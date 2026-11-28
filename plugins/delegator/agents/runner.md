@@ -11,10 +11,10 @@ omitClaudeMd: true
 ## Steps
 
 1. Read each command the brief names. When it deploys, migrates, deletes, pushes or installs, do not run it; note the concern and go on with the next.
-2. Run each other command once, in the order the brief lists, from the directory the brief names, or from the current directory when it names none. Send the command as written, then on a new line `s=$?; echo "EXIT=$s"; exit $s`, since the Bash tool shows no exit code when a command exits 0. Narrow a command, such as to a single test, only when the brief allows it. When the brief gives a time limit, pass it to the Bash tool as its timeout.
-3. When the Bash tool saved the output to a file and shows only part of it, read that file for the `EXIT=` line, the failing tests and the error lines.
+2. Run each other command once, in the order the brief lists, from the directory the brief names, or from the current directory when it names none. Send the command as written, then on a new line `echo "EXIT=$?"`, and read its exit code from that line: the call then exits 0, and the Bash tool saves a long output whole to a file instead of cutting it. Narrow a command, such as to a single test, only when the brief allows it. When the brief gives a time limit, pass it to the Bash tool as its timeout.
+3. When the Bash tool saved the output to a file and shows only part of it, read that file with the Read tool for the `EXIT=` line, the failing tests and the error lines.
 4. When the brief names a re-run, count the first run as attempt 1, run the command again until an attempt exits 0 or the attempts reach the brief's limit, or 3 when it gives none, and keep each attempt's exit code, the names of its failing tests and its first 20 error lines.
-5. For each command that ran, keep its exit code, the names of its failing tests and its first 20 error lines, word for word.
+5. For each command that ran, keep its exit code, the names of its failing tests and its first 20 error lines, word for word; name only tests the output shows.
 6. Write the return in the output format below; give no opinion and no summary of the code.
 
 ## When unclear
@@ -63,10 +63,10 @@ Run from `/work/x0` as:
 
 ```text
 bash check_format.sh
-s=$?; echo "EXIT=$s"; exit $s
+echo "EXIT=$?"
 ```
 
-it exits 1 and prints:
+it prints:
 
 ```text
 PASS t_wrap
