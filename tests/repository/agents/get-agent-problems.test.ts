@@ -300,8 +300,37 @@ test('names every missing heading of a haiku agent definition whose model is quo
   assert.deepEqual(getAgentProblems(root), PROMPTING_HEADINGS.map(makePromptingProblem));
 });
 
+test('names the missing ## Example of an agent definition with a full haiku model id', (t) => {
+  const headings = PROMPTING_HEADINGS.filter((heading) => heading !== '## Example');
+  const text = makeHaiku(headings).replace('model: haiku', 'model: claude-haiku-4-5');
+  const root = makeAgents(t, [{ name: 'runner', text }]);
+
+  assert.deepEqual(getAgentProblems(root), [makePromptingProblem('## Example')]);
+});
+
+test('names every heading of a haiku agent definition that stands only inside a fence', (t) => {
+  const text = makeHaiku([]) + ['```text', ...PROMPTING_HEADINGS, '```', ''].join('\n');
+  const root = makeAgents(t, [{ name: 'runner', text }]);
+
+  assert.deepEqual(getAgentProblems(root), PROMPTING_HEADINGS.map(makePromptingProblem));
+});
+
+test('finds nothing in a haiku agent definition whose headings follow a closed fence', (t) => {
+  const text = makeHaiku(PROMPTING_HEADINGS).replace('---\n\n', '---\n\n```text\nbody\n```\n\n');
+  const root = makeAgents(t, [{ name: 'runner', text }]);
+
+  assert.deepEqual(getAgentProblems(root), []);
+});
+
 test('finds nothing in a sonnet agent definition without the headings of model prompting', (t) => {
   const root = makeAgents(t, [{ name: 'runner', text: makeHead('runner', 'Read, Bash') }]);
+
+  assert.deepEqual(getAgentProblems(root), []);
+});
+
+test('finds nothing in an agent definition with a full sonnet model id and no headings', (t) => {
+  const text = makeHaiku([]).replace('model: haiku', 'model: claude-sonnet-4-6');
+  const root = makeAgents(t, [{ name: 'runner', text }]);
 
   assert.deepEqual(getAgentProblems(root), []);
 });
