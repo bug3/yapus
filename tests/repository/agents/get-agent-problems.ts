@@ -28,6 +28,15 @@ const LOCAL_TOOLS: readonly string[] = ['Bash', 'Glob', 'Grep', 'LSP', 'PowerShe
 const BRACKETED = /^\[(.*)\]$/;
 const QUOTED = /^(["'])(.*)\1$/;
 const SCOPE = /\(.*$/;
+// Model prompting: the headings an agent definition's body holds for its
+// model tier, keyed by the tier.
+const HAIKU = 'haiku';
+const MODEL_PROMPTING: ReadonlyMap<string, readonly string[]> = new Map([
+  [HAIKU, ['## Steps', '## When unclear', '## Output format', '## Example']],
+]);
+// The start of every full model id of the haiku tier, such as claude-haiku-4-5.
+const HAIKU_ID_PREFIX = 'claude-haiku-';
+const FENCE = '```';
 
 // Every way an agent definition of a plugin under root leaves the roster's
 // limits: a missing field (one of tools or disallowedTools is enough), a name
@@ -43,11 +52,18 @@ const SCOPE = /\(.*$/;
 // pair of surrounding brackets is removed, else one pair of surrounding
 // quotes; the value is split at commas; each entry is trimmed and loses one
 // pair of surrounding quotes; a value with no character is a missing field.
-// A YAML block list reads as no tools.
+// A YAML block list reads as no tools. An agent definition whose model's
+// tier MODEL_PROMPTING keys also leaves them by each heading of its model
+// prompting that no line of its body outside a fenced block equals.
 export function getAgentProblems(root: string): string[] {
   return listFiles(root, '.md')
     .filter((path) => AGENT_FILE.test(path))
-    .flatMap((path) => getFileProblems(path, getFields(readUtf8(join(root, path)) ?? '')));
+    .flatMap((path) => {
+      const text = readUtf8(join(root, path)) ?? '';
+      const fields = getFields(text);
+
+      return [...getFileProblems(path, fields), ...getPromptingProblems(path, fields, text)];
+    });
 }
 
 function getFileProblems(path: string, fields: ReadonlyMap<string, string>): string[] {
@@ -81,6 +97,45 @@ function getFileProblems(path: string, fields: ReadonlyMap<string, string>): str
     ...listedDenied.map((entry) => `${ path }: lists ${ entry }`),
     ...unlistedDenied.map((tool) => `${ path }: does not disallow ${ tool }`),
   ];
+}
+
+// The headings of the model prompting of the tier of the definition's model
+// that no line of its body, the text after its frontmatter, equals outside a
+// fenced block, in their order. A line starting with FENCE opens a fenced
+// block and the next such line closes it. The model is read like a tools
+// entry: trimmed, then one pair of surrounding quotes removed.
+function getPromptingProblems(
+  path: string,
+  fields: ReadonlyMap<string, string>,
+  text: string,
+): string[] {
+  const tier = getTier(unquote((fields.get('model') ?? '').trim()));
+  const lines = new Set(getUnfencedLines(text.replace(FRONTMATTER, '')));
+
+  return (MODEL_PROMPTING.get(tier) ?? [])
+    .filter((heading) => !lines.has(heading))
+    .map((heading) => `${ path }: model prompting for ${ tier } needs a ${ heading } section`);
+}
+
+// The tier of a model: haiku for the alias and for every id starting with
+// HAIKU_ID_PREFIX, else the model as written.
+function getTier(model: string): string {
+  return model.startsWith(HAIKU_ID_PREFIX) ? HAIKU : model;
+}
+
+// The lines of the text outside its fenced blocks, fence lines left out.
+function getUnfencedLines(text: string): string[] {
+  let isFenced = false;
+
+  return text.split('\n').filter((line) => {
+    if (line.startsWith(FENCE)) {
+      isFenced = !isFenced;
+
+      return false;
+    }
+
+    return !isFenced;
+  });
 }
 
 // Whether the tool reads outside content.
