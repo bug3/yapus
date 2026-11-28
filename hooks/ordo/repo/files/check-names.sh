@@ -3,7 +3,7 @@ set -u
 
 # Checks every segment of every path git keeps in the work tree, tracked or
 # untracked but not ignored, from its top level. A segment passes when it is
-# lowercase words joined by hyphens, parts by underscores, with a UTC time
+# lowercase words joined by hyphens, fields by underscores, with a UTC time
 # such as 2026-04-11T22-06-47Z as one word, when it is in the uppercase class
 # of names such as README.md, or when a tool owns it. Go and Python files are
 # skipped, their folders are not. It exits 0 when every path passes and 2
@@ -25,7 +25,7 @@ readonly BRACKET_ROUTE='^\[[][A-Za-z0-9._-]+\](\.[a-z0-9]+)*$'
 readonly SASS_PARTIAL="^_$NAME\\.(scss|sass)$"
 # No segment holds a slash.
 readonly SKIP_BELOW=/
-readonly RULE='is not lowercase words joined by hyphens, parts by underscores; rename it'
+readonly RULE='is not lowercase words joined by hyphens, fields by underscores; rename it'
 
 fail() {
   printf '%s\n' "yapus names: $1" >&2
