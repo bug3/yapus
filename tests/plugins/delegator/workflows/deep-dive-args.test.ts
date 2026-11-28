@@ -137,7 +137,7 @@ test('returns the directory error and launches no agent for a month of 13', asyn
 
   assert.deepEqual(run.returned, {
     error:
-      'deep-dive: directory ".yapus/plans/2026-13/x" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, parts by underscores, at most 64 characters; pass the plan\'s directory',
+      'deep-dive: directory ".yapus/plans/2026-13/x" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, fields by underscores, at most 64 characters; pass the plan\'s directory',
   });
   assert.deepEqual(run.calls, []);
 });
@@ -149,7 +149,7 @@ test('returns the directory error and launches no agent for a path that climbs',
 
   assert.deepEqual(run.returned, {
     error:
-      'deep-dive: directory ".yapus/plans/2026-11/../x" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, parts by underscores, at most 64 characters; pass the plan\'s directory',
+      'deep-dive: directory ".yapus/plans/2026-11/../x" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, fields by underscores, at most 64 characters; pass the plan\'s directory',
   });
   assert.deepEqual(run.calls, []);
 });
@@ -161,7 +161,7 @@ test('returns the directory error and launches no agent for a path outside .yapu
 
   assert.deepEqual(run.returned, {
     error:
-      'deep-dive: directory "plans/2026-11/x" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, parts by underscores, at most 64 characters; pass the plan\'s directory',
+      'deep-dive: directory "plans/2026-11/x" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, fields by underscores, at most 64 characters; pass the plan\'s directory',
   });
   assert.deepEqual(run.calls, []);
 });
@@ -173,7 +173,7 @@ test('returns the directory error and launches no agent for another root', async
 
   assert.deepEqual(run.returned, {
     error:
-      'deep-dive: directory ".other/plans/2026-11/x" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, parts by underscores, at most 64 characters; pass the plan\'s directory',
+      'deep-dive: directory ".other/plans/2026-11/x" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, fields by underscores, at most 64 characters; pass the plan\'s directory',
   });
   assert.deepEqual(run.calls, []);
 });
@@ -185,7 +185,7 @@ test('returns the directory error and launches no agent for a path below a topic
 
   assert.deepEqual(run.returned, {
     error:
-      'deep-dive: directory ".yapus/plans/2026-11/x/notes" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, parts by underscores, at most 64 characters; pass the plan\'s directory',
+      'deep-dive: directory ".yapus/plans/2026-11/x/notes" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, fields by underscores, at most 64 characters; pass the plan\'s directory',
   });
   assert.deepEqual(run.calls, []);
 });
@@ -197,7 +197,7 @@ test('returns the directory error and launches no agent for a month with no topi
 
   assert.deepEqual(run.returned, {
     error:
-      'deep-dive: directory ".yapus/plans/2026-11" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, parts by underscores, at most 64 characters; pass the plan\'s directory',
+      'deep-dive: directory ".yapus/plans/2026-11" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, fields by underscores, at most 64 characters; pass the plan\'s directory',
   });
   assert.deepEqual(run.calls, []);
 });
@@ -209,7 +209,7 @@ test('returns the directory error and launches no agent for a topic of 65 units'
 
   assert.deepEqual(run.returned, {
     error:
-      `deep-dive: directory ".yapus/plans/2026-11/${ LONGEST_TOPIC }a" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, parts by underscores, at most 64 characters; pass the plan's directory`,
+      `deep-dive: directory ".yapus/plans/2026-11/${ LONGEST_TOPIC }a" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, fields by underscores, at most 64 characters; pass the plan's directory`,
   });
   assert.deepEqual(run.calls, []);
 });
@@ -224,7 +224,7 @@ test('returns the directory error and launches no agent for a topic not in NAME-
     topics.map((topic) => [
       {
         error:
-          `deep-dive: directory ".yapus/plans/2026-11/${ topic }" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, parts by underscores, at most 64 characters; pass the plan's directory`,
+          `deep-dive: directory ".yapus/plans/2026-11/${ topic }" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, fields by underscores, at most 64 characters; pass the plan's directory`,
       },
       [],
     ]),
