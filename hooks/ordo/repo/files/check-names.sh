@@ -13,9 +13,9 @@ set -u
 export LC_ALL=C
 
 readonly UTC_TIME='[0-9]+(-[0-9]+)*T[0-9]+(-[0-9]+)*Z'
-readonly UNIT="([a-z0-9]+|$UTC_TIME)"
-readonly WORD="$UNIT(-$UNIT)*"
-readonly NAME="$WORD(_$WORD)*"
+readonly WORD="([a-z0-9]+|$UTC_TIME)"
+readonly FIELD="$WORD(-$WORD)*"
+readonly NAME="$FIELD(_$FIELD)*"
 readonly CHOSEN="^\\.?$NAME(\\.$NAME)*$"
 readonly UPPERCASE='^[A-Z][A-Z0-9]*([_-][A-Z0-9]+)*(\.[a-z0-9]+(-[A-Za-z0-9]+)*)*$'
 readonly NEXT_PAGE='^_(app|document|error)(\.[a-z0-9]+)+$'
