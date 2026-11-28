@@ -9,7 +9,7 @@ import { getGitEnv, runGit } from '../../../../helpers/run-git.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..', '..');
 const CHECK_NAMES = join(ROOT, 'hooks', 'ordo', 'repo', 'files', 'check-names.sh');
-const RULE = 'is not lowercase words joined by hyphens, parts by underscores; rename it';
+const RULE = 'is not lowercase words joined by hyphens, fields by underscores; rename it';
 const NO_WORK_TREE_STEP = 'run it inside a git work tree, or run git status there to see why';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const BASH = getCommandPath('bash');

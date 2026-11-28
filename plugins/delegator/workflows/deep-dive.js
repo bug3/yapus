@@ -919,7 +919,7 @@ function readInput(runArgs) {
     return {
       kind: 'failure',
       detail:
-        `deep-dive: directory "${ runArgs.directory }" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, parts by underscores, at most ${ MAX_TOPIC_LENGTH } characters; pass the plan's directory`,
+        `deep-dive: directory "${ runArgs.directory }" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, fields by underscores, at most ${ MAX_TOPIC_LENGTH } characters; pass the plan's directory`,
     };
   }
 
