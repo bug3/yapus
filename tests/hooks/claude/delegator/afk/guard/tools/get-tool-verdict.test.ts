@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import type {
+  GuardContext,
+  GuardVerdict,
+} from '../../../../../../../hooks/claude/delegator/afk/guard/bash/get-bash-verdict.ts';
+import {
+  guardReasons,
+} from '../../../../../../../hooks/claude/delegator/afk/guard/bash/guard-reasons.ts';
+import {
+  getToolVerdict,
+} from '../../../../../../../hooks/claude/delegator/afk/guard/tools/get-tool-verdict.ts';
+import {
+  toolReasons,
+} from '../../../../../../../hooks/claude/delegator/afk/guard/tools/tool-reasons.ts';
+import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
+import { getGitEnv } from '../../../../../../helpers/run-git.ts';
+import { makeAfkRun } from '../../helpers/make-afk-run.ts';
+
+interface Fixture {
+  readonly root: string;
+  readonly home: string;
+  readonly outside: string;
+  readonly context: GuardContext;
+}
+
+const PASS: GuardVerdict = { kind: 'pass' };
+
+// A run's repository with a tracked, an untracked and an ignored file, a home
+// directory with a directory of credentials, and a directory outside both.
+function makeFixture(t: TestContext): Fixture {
+  const afkRun = makeAfkRun(t, {
+    files: [
+      { path: 'tracked.txt', text: 't\n' },
+      { path: '.gitignore', text: '*.log\n' },
+    ],
+  });
+  const root = realpathSync(afkRun.projectRoot);
+  const home = realpathSync(makeTempDir(t));
+  const outside = realpathSync(makeTempDir(t));
+
+  writeFileSync(join(root, 'untracked.txt'), 'u\n');
+  writeFileSync(join(root, 'ignored.log'), 'i\n');
+  writeFileSync(join(root, 'notebook.ipynb'), '{}\n');
+  writeFileSync(join(outside, 'a.txt'), 'a\n');
+  mkdirSync(join(home, '.ssh'));
+  writeFileSync(join(home, '.ssh', 'config'), 'Host x\n');
+
+  return {
+    root,
+    home,
+    outside,
+    context: { cwd: root, home, env: getGitEnv(process.env), run: afkRun.state },
+  };
+}
+
+test('backs up an untracked file before a Write over it', (t) => {
+  const { context, root } = makeFixture(t);
+  const path = join(root, 'untracked.txt');
+
+  assert.deepEqual(
+    getToolVerdict('Write', { file_path: path, content: 'x' }, context),
+    { kind: 'backup', paths: [path] },
+  );
+});
+
+test('backs up an ignored file before an Edit of it', (t) => {
+  const { context, root } = makeFixture(t);
+  const path = join(root, 'ignored.log');
+
+  assert.deepEqual(
+    getToolVerdict('Edit', { file_path: path, old_string: 'i', new_string: 'j' }, context),
+    { kind: 'backup', paths: [path] },
+  );
+});
+
+test('backs up a file outside the project before a Write over it', (t) => {
+  const { context, outside } = makeFixture(t);
+  const path = join(outside, 'a.txt');
+
+  assert.deepEqual(
+    getToolVerdict('Write', { file_path: path, content: 'x' }, context),
+    { kind: 'backup', paths: [path] },
+  );
+});
+
+test('backs up an untracked notebook before a NotebookEdit of it', (t) => {
+  const { context, root } = makeFixture(t);
+  const path = join(root, 'notebook.ipynb');
+
+  assert.deepEqual(
+    getToolVerdict('NotebookEdit', { notebook_path: path, new_source: 'x' }, context),
+    { kind: 'backup', paths: [path] },
+  );
+});
+
+test('backs up the file a link points at before a Write through the link', (t) => {
+  const { context, root, outside } = makeFixture(t);
+
+  symlinkSync(join(outside, 'a.txt'), join(root, 'link.txt'));
+
+  assert.deepEqual(
+    getToolVerdict('Write', { file_path: join(root, 'link.txt'), content: 'x' }, context),
+    { kind: 'backup', paths: [join(outside, 'a.txt')] },
+  );
+});
+
+test('reads a relative path from the directory the call runs in', (t) => {
+  const { context, root } = makeFixture(t);
+
+  assert.deepEqual(
+    getToolVerdict('Write', { file_path: 'untracked.txt', content: 'x' }, context),
+    { kind: 'backup', paths: [join(root, 'untracked.txt')] },
+  );
+});
+
+test('passes a Write over a tracked file inside the project', (t) => {
+  const { context, root } = makeFixture(t);
+
+  assert.deepEqual(
+    getToolVerdict('Write', { file_path: join(root, 'tracked.txt'), content: 'x' }, context),
+    PASS,
+  );
+});
+
+test('passes a Write of a new file', (t) => {
+  const { context, outside } = makeFixture(t);
+
+  assert.deepEqual(
+    getToolVerdict('Write', { file_path: join(outside, 'new.txt'), content: 'x' }, context),
+    PASS,
+  );
+});
+
+test('refuses a Write through a link into ~/.ssh that leads to nothing', (t) => {
+  const { context, root, home } = makeFixture(t);
+  const link = join(root, 'keys');
+
+  symlinkSync(join(home, '.ssh', 'authorized_keys'), link);
+
+  assert.deepEqual(getToolVerdict('Write', { file_path: link, content: 'x' }, context), {
+    kind: 'refuse',
+    guard: 'no-backup',
+    cause: 'not-literal',
+    reason: toolReasons.danglingLink(link),
+  });
+});
+
+test('skips a Write under ~/.ssh as credentials with the path as written', (t) => {
+  const { context, home } = makeFixture(t);
+
+  assert.deepEqual(
+    getToolVerdict('Write', { file_path: '~/.ssh/config', content: 'secret' }, context),
+    {
+      kind: 'skip',
+      guard: 'credentials',
+      reason: guardReasons.skip(guardReasons.credentials.path(join(home, '.ssh', 'config'))),
+      command: 'Write ~/.ssh/config',
+    },
+  );
+});
+
+test('skips an Edit through a link into ~/.ssh as credentials', (t) => {
+  const { context, home, root } = makeFixture(t);
+  const link = join(root, 'ssh-config');
+
+  symlinkSync(join(home, '.ssh', 'config'), link);
+
+  assert.deepEqual(
+    getToolVerdict('Edit', { file_path: link, old_string: 'x', new_string: 'y' }, context),
+    {
+      kind: 'skip',
+      guard: 'credentials',
+      reason: guardReasons.skip(guardReasons.credentials.path(join(home, '.ssh', 'config'))),
+      command: `Edit ${ link }`,
+    },
+  );
+});
+
+test('skips an MCP tool that writes as others with its name and input', (t) => {
+  const { context } = makeFixture(t);
+
+  assert.deepEqual(
+    getToolVerdict('mcp__tracker__create_issue', { title: 'Bug' }, context),
+    {
+      kind: 'skip',
+      guard: 'others',
+      reason: guardReasons.skip(toolReasons.mcp.others),
+      command: 'mcp__tracker__create_issue {"title":"Bug"}',
+    },
+  );
+});
+
+test('skips an MCP purchase as money with its name and input', (t) => {
+  const { context } = makeFixture(t);
+
+  assert.deepEqual(
+    getToolVerdict('mcp__shop__purchase_item', { id: 7 }, context),
+    {
+      kind: 'skip',
+      guard: 'money',
+      reason: guardReasons.skip(toolReasons.mcp.money),
+      command: 'mcp__shop__purchase_item {"id":7}',
+    },
+  );
+});
+
+test('passes an MCP tool that lists', (t) => {
+  const { context } = makeFixture(t);
+
+  assert.deepEqual(getToolVerdict('mcp__shop__list_items', {}, context), PASS);
+});
+
+test('judges a Bash command by the Bash guard', (t) => {
+  const { context } = makeFixture(t);
+
+  assert.deepEqual(getToolVerdict('Bash', { command: 'git push' }, context), {
+    kind: 'skip',
+    guard: 'others',
+    reason: guardReasons.skip(guardReasons.others.gitPush),
+    command: 'git push',
+  });
+});
+
+test('passes a tool that writes no file', (t) => {
+  const { context, root } = makeFixture(t);
+
+  assert.deepEqual(
+    getToolVerdict('Read', { file_path: join(root, 'untracked.txt') }, context),
+    PASS,
+  );
+});
