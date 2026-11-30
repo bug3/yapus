@@ -1,0 +1,194 @@
+import { readFileSync } from 'node:fs';
+import { isRecord } from '../../../../shared/is-record.ts';
+import { getRunStatePath } from './get-run-state-path.ts';
+
+// Where the run's plan came from: the session's last plan line in the prompt
+// log, the newest plan.md when the log names none (delegator's mode off), or
+// no plan.
+export const PLAN_SOURCES = ['prompt-log', 'candidate', 'none'] as const;
+
+export type PlanSource = (typeof PLAN_SOURCES)[number];
+
+// How a run ended: its finish list passed, every failing item is held on a
+// guard row, its time limit passed, or the person typed /afk off.
+export const END_REASONS = ['finished', 'held', 'time-limit', 'off'] as const;
+
+export type EndReason = (typeof END_REASONS)[number];
+
+// The two values of claude auth status --json the guard keeps to tell a
+// subscription from a billed login.
+export interface Billing {
+  readonly authMethod: string;
+  readonly apiProvider: string;
+}
+
+// The state of a session's run, kept in the plugin's data dir. Times are ISO
+// in UTC. An absent value, which the file leaves out, is undefined: no plan,
+// no handover text, or a run not yet ended.
+export interface RunState {
+  readonly runDirectory: string;
+  readonly projectRoot: string;
+  // <YYYY-MM-DD>T<HH-MM-SS>Z, the start in UTC.
+  readonly runId: string;
+  readonly startedAt: string;
+  readonly deadline: string;
+  // <YYYY-MM>/<topic> under .yapus/plans.
+  readonly plan: string | undefined;
+  readonly planSource: PlanSource;
+  readonly text: string | undefined;
+  readonly billing: Billing;
+  readonly nestedSessions: boolean;
+  readonly launchLimit: number;
+  // Blocked stops in a row with an unchanged tree stamp and finish results.
+  readonly unchangedStops: number;
+  readonly endedAt: string | undefined;
+  readonly endReason: EndReason | undefined;
+}
+
+export type ReadRunState =
+  | { readonly kind: 'absent' }
+  | { readonly kind: 'invalid'; readonly path: string }
+  | { readonly kind: 'run'; readonly state: RunState };
+
+const MISSING = 'ENOENT';
+const RUN_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$/u;
+
+// An optional value as the file holds it: left out or null is absent, any
+// other value that is not of its type makes the file invalid.
+type Optional<T> = { readonly kind: 'value'; readonly value: T | undefined } | undefined;
+
+type Fields = Readonly<Record<string, unknown>>;
+
+// The run state of the session: absent when there is no file, invalid with
+// its path when the file is not JSON or a field is missing or of another
+// type. A file that exists but cannot be read throws.
+export function readRunState(dataDir: string, sessionId: string): ReadRunState {
+  const path = getRunStatePath(dataDir, sessionId);
+  let text: string;
+
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (error) {
+    if (isMissing(error)) {
+      return { kind: 'absent' };
+    }
+
+    throw error;
+  }
+
+  const state = parseRunState(text);
+
+  return state === undefined ? { kind: 'invalid', path } : { kind: 'run', state };
+}
+
+function parseRunState(text: string): RunState | undefined {
+  let fields: unknown;
+
+  try {
+    fields = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+
+  if (!isRecord(fields)) {
+    return undefined;
+  }
+
+  const {
+    runDirectory, projectRoot, runId, startedAt, deadline, nestedSessions, launchLimit,
+    unchangedStops,
+  } = fields;
+  const planSource = findIn(PLAN_SOURCES, fields.planSource);
+  const billing = parseBilling(fields.billing);
+  const plan = getOptional(fields, 'plan', isString);
+  const handoverText = getOptional(fields, 'text', isString);
+  const endedAt = getOptional(fields, 'endedAt', isIsoTime);
+  const endReason = getOptional(fields, 'endReason', isEndReason);
+  const hasFields = typeof runDirectory === 'string' && typeof projectRoot === 'string'
+    && typeof runId === 'string' && RUN_ID.test(runId)
+    && isIsoTime(startedAt) && isIsoTime(deadline)
+    && typeof nestedSessions === 'boolean'
+    && isCount(launchLimit) && isCount(unchangedStops);
+
+  if (
+    !hasFields || planSource === undefined || billing === undefined || plan === undefined
+    || handoverText === undefined || endedAt === undefined || endReason === undefined
+  ) {
+    return undefined;
+  }
+
+  return {
+    runDirectory,
+    projectRoot,
+    runId,
+    startedAt,
+    deadline,
+    plan: plan.value,
+    planSource,
+    text: handoverText.value,
+    billing,
+    nestedSessions,
+    launchLimit,
+    unchangedStops,
+    endedAt: endedAt.value,
+    endReason: endReason.value,
+  };
+}
+
+function parseBilling(value: unknown): Billing | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const { authMethod, apiProvider } = value;
+
+  return typeof authMethod === 'string' && typeof apiProvider === 'string'
+    ? { authMethod, apiProvider }
+    : undefined;
+}
+
+function getOptional<T>(
+  fields: Fields,
+  name: string,
+  isOfType: (value: unknown) => value is T,
+): Optional<T> {
+  const value = fields[name];
+
+  if (value === undefined || value === null) {
+    return { kind: 'value', value: undefined };
+  }
+
+  return isOfType(value) ? { kind: 'value', value } : undefined;
+}
+
+function findIn<T extends string>(values: readonly T[], value: unknown): T | undefined {
+  return values.find((known) => known === value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
+// A time as toISOString writes it, in UTC with milliseconds, so a deadline
+// compares as a number and never as NaN.
+function isIsoTime(value: unknown): value is string {
+  if (typeof value !== 'string') {
+    return false;
+  }
+
+  const time = Date.parse(value);
+
+  return !Number.isNaN(time) && new Date(time).toISOString() === value;
+}
+
+function isEndReason(value: unknown): value is EndReason {
+  return findIn(END_REASONS, value) !== undefined;
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === MISSING;
+}
