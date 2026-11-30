@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { type TestContext, test } from 'node:test';
 import {
   getTreeStamp,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
@@ -75,6 +75,24 @@ test('differs after a tracked file an ignore rule matches changes', (t) => {
   assert.notEqual(getTreeStamp(root), before);
 });
 
+test('stays equal after a file changes that an excludes file given with -c ignores', (t) => {
+  const root = makeTempFiles(t, FILES);
+  const excludes = join(makeTempDir(t), 'excludes');
+
+  writeFileSync(excludes, 'secret.env\n');
+  setEnv(t, {
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'core.excludesFile',
+    GIT_CONFIG_VALUE_0: excludes,
+  });
+
+  const before = getTreeStamp(root);
+
+  writeFileSync(join(root, 'secret.env'), 'TOKEN=1\n');
+
+  assert.equal(getTreeStamp(root), before);
+});
+
 test('leaves the repository\'s index as it is', (t) => {
   const root = makeTempFiles(t, FILES);
 
@@ -87,3 +105,22 @@ test('leaves the repository\'s index as it is', (t) => {
 test('throws outside a git work tree', (t) => {
   assert.throws(() => getTreeStamp(makeTempDir(t)), /git rev-parse --git-path index/u);
 });
+
+// Sets each variable in process.env for the test and gives back the values it
+// replaced when the test ends.
+function setEnv(t: TestContext, values: Readonly<Record<string, string>>): void {
+  const saved = { ...process.env };
+
+  t.after(() => {
+    for (const name of Object.keys(values)) {
+      const value = saved[name];
+
+      if (value === undefined) {
+        Reflect.deleteProperty(process.env, name);
+      } else {
+        process.env[name] = value;
+      }
+    }
+  });
+  Object.assign(process.env, values);
+}
