@@ -50,8 +50,11 @@ import { type AfkRun, makeAfkRun, SESSION_ID } from '../helpers/make-afk-run.ts'
 
 const FIRST_UNDO = '2026-11-30T22:00:00.000Z';
 const SECOND_UNDO = '2026-11-30T22:00:01.000Z';
+const THIRD_UNDO = '2026-11-30T22:00:02.000Z';
 const FIRST_UNDO_DIRECTORY = 'undo_2026-11-30T22-00-00Z';
 const ROW_TIME = '2026-11-30T21:00:00.000Z';
+// An object id git does not have.
+const PRUNED = 'f'.repeat(40);
 const ASKING_SESSION = 'asking-session';
 const NOT_RECORDED = 'it is to be removed, and no backup row of this run names it';
 const FILES = [
@@ -183,7 +186,7 @@ test('brings back the handover again on a third undo', (t) => {
   workAsTheRun(handover);
   undo(handover, FIRST_UNDO);
   undo(handover, SECOND_UNDO);
-  undo(handover, '2026-11-30T22:00:02.000Z');
+  undo(handover, THIRD_UNDO);
 
   assert.deepEqual(readSnapshot(handover), before);
 });
@@ -640,6 +643,153 @@ test('refuses an undo while a rebase, am, cherry-pick, revert or bisect is in pr
       + `end it with ${ command }, then type /afk undo again`));
 });
 
+test('brings back a tag whose name the run made a directory, and the run\'s tag again', (t) => {
+  const handover = makeHandover(t, true, tagRelease);
+  const before = readSnapshot(handover);
+
+  workAsTheRun(handover);
+  moveRelease(handover);
+
+  const end = readSnapshot(handover);
+
+  undo(handover, FIRST_UNDO);
+
+  const first = readSnapshot(handover);
+
+  undo(handover, SECOND_UNDO);
+
+  const second = readSnapshot(handover);
+
+  undo(handover, THIRD_UNDO);
+
+  assert.deepEqual([first, second, readSnapshot(handover)], [before, end, before]);
+});
+
+test('finishes an undo that stopped after it deleted refs, before it created others', (t) => {
+  const handover = makeHandover(t, true, tagRelease);
+  const before = readSnapshot(handover);
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  moveRelease(handover);
+
+  const marker = refuseRefs(t, root, ' refs/tags/release$');
+
+  assert.throws(() => undo(handover, FIRST_UNDO), /update-ref/u);
+
+  const stopped = read(root, ['for-each-ref', '--format=%(refname)', 'refs/tags/']);
+
+  rmSync(marker);
+
+  const outcome = undo(handover, SECOND_UNDO);
+
+  assert.deepEqual(
+    [
+      stopped,
+      outcome.kind === 'undone' ? outcome.resumed : outcome.reason,
+      readSnapshot(handover),
+    ],
+    [
+      'refs/tags/v1',
+      `${ getRestorePointRef(handover.run.state.runId) }/resume_2026-11-30T22-00-01Z`,
+      before,
+    ],
+  );
+});
+
+test('finishes an undo that stopped while it moved its refs to end/', (t) => {
+  const handover = makeHandover(t);
+  const before = readSnapshot(handover);
+  const { projectRoot, runDirectory, runId } = handover.run.state;
+  const ref = getRestorePointRef(runId);
+  const resumed = `${ ref }/resume_2026-11-30T22-00-02Z`;
+
+  workAsTheRun(handover);
+
+  const end = readSnapshot(handover);
+
+  undo(handover, FIRST_UNDO);
+
+  const marker = refuseRefs(t, projectRoot, '^[0-9a-f]+ [0-9a-f]*[1-9a-f][0-9a-f]* [^ ]*/end/');
+
+  assert.throws(() => undo(handover, SECOND_UNDO), /update-ref/u);
+
+  const stopped = [
+    read(projectRoot, ['for-each-ref', `${ ref }/end/`]),
+    read(projectRoot, ['rev-parse', `${ ref }/previous-end/working-tree^{tree}`]),
+  ];
+
+  rmSync(marker);
+  runGit(['checkout', '--quiet', '-b', 'feat/after-stop'], projectRoot);
+
+  const after = read(projectRoot, ['rev-parse', 'HEAD']);
+  const outcome = undo(handover, THIRD_UNDO);
+
+  assert.deepEqual(
+    [
+      stopped,
+      outcome.kind === 'undone' ? outcome.resumed : outcome.reason,
+      read(projectRoot, ['rev-parse', `${ resumed }/heads/feat/after-stop`]),
+      readSnapshot(handover),
+      read(projectRoot, ['rev-parse', `${ ref }/end/working-tree^{tree}`]),
+      read(projectRoot, ['for-each-ref', `${ ref }/next/`, `${ ref }/previous-end/`]),
+      existsSync(join(runDirectory, 'refs_next.json')),
+    ],
+    [['', end.stamp], resumed, after, end, before.stamp, '', false],
+  );
+});
+
+test('finishes an undo that stopped after it moved its refs, before the rename', (t) => {
+  const handover = makeHandover(t);
+  const { runDirectory } = handover.run.state;
+  const endPath = join(runDirectory, 'refs_end.json');
+
+  workAsTheRun(handover);
+
+  const end = readSnapshot(handover);
+
+  undo(handover, FIRST_UNDO);
+
+  const replaced = readEndPoint(endPath);
+
+  undo(handover, SECOND_UNDO);
+
+  const moved = readFileSync(endPath, 'utf8');
+
+  assert.ok(replaced !== undefined);
+  // The second undo as it stands between its move to end/ and its rename,
+  // once git pruned the replaced point, which no ref keeps any more.
+  writeFileSync(join(runDirectory, 'refs_next.json'), moved);
+  writeEndPoint(endPath, {
+    ...replaced,
+    point: { ...replaced.point, index: PRUNED, workingTree: PRUNED },
+  });
+
+  const outcome = undo(handover, THIRD_UNDO);
+
+  assert.deepEqual(
+    [
+      outcome.kind === 'undone' ? outcome.to : outcome.reason,
+      readSnapshot(handover),
+      readFileSync(endPath, 'utf8'),
+      existsSync(join(runDirectory, 'refs_next.json')),
+    ],
+    ['end', end, moved, false],
+  );
+});
+
+// A tag release at the handover.
+function tagRelease(root: string): void {
+  runGit(['tag', 'release'], root);
+}
+
+// The run deletes the tag release and makes release/v2, so that a ref of one
+// state is a directory of the other's.
+function moveRelease(handover: Handover): void {
+  runGit(['tag', '--delete', 'release'], handover.run.projectRoot);
+  runGit(['tag', 'release/v2'], handover.run.projectRoot);
+}
+
 // A repository at the handover of an ended run of SESSION_ID, or an active
 // one: a staged change, an untracked file, an ignored file, a tag, a file
 // outside the project, what prepare adds in the project root, and the
@@ -722,18 +872,27 @@ function backUp(handover: Handover, original: string): void {
 // Does the run's work, then an undo that a reference-transaction hook stops
 // when it moves its refs to end/, after it changed the repository.
 function stopUndo(t: TestContext, handover: Handover): void {
+  const marker = refuseRefs(t, handover.run.projectRoot, '/end/');
+
+  workAsTheRun(handover);
+  assert.throws(() => undo(handover, FIRST_UNDO), /update-ref/u);
+  rmSync(marker);
+}
+
+// Makes a reference-transaction hook of the repository refuse every ref
+// transaction with a line "<old> <new> <ref>" that the extended pattern
+// matches, while the marker file it returns exists.
+function refuseRefs(t: TestContext, root: string, pattern: string): string {
   const hooks = makeTempDir(t);
   const marker = join(hooks, 'refuse');
 
   writeFileSync(join(hooks, 'reference-transaction'), '#!/bin/sh\n'
-    + `[ "$1" = prepared ] && [ -e "${ marker }" ] && grep -q '/end/' && exit 1\nexit 0\n`, {
-    mode: 0o755,
-  });
+    + `[ "$1" = prepared ] && [ -e "${ marker }" ] && grep -Eq '${ pattern }' && exit 1\n`
+    + 'exit 0\n', { mode: 0o755 });
   writeFileSync(marker, '');
-  runGit(['config', 'core.hooksPath', hooks], handover.run.projectRoot);
-  workAsTheRun(handover);
-  assert.throws(() => undo(handover, FIRST_UNDO), /update-ref/u);
-  rmSync(marker);
+  runGit(['config', 'core.hooksPath', hooks], root);
+
+  return marker;
 }
 
 function undo(handover: Handover, time: string): UndoOutcome {

@@ -146,17 +146,19 @@ function getIgnoredByCommit(
   }
 }
 
+// The deletes run in a transaction before the one of the updates, since git
+// refuses one transaction that deletes a ref and creates one whose name holds
+// the deleted name as a directory, or the reverse (feat/login and
+// feat/login/v2). A retry after the first reads the refs again and finishes.
 function restoreRefs(git: Git, target: Readonly<Record<string, string>>): void {
   const present = new Map(RECORDED_REFS.flatMap((prefix) => [...readRefsUnder(git, prefix)]));
 
-  runRefTransaction(git, [
-    ...Object.entries(target)
-      .filter(([name, value]) => present.get(name) !== value)
-      .map(([name, value]): RefCommand => ({ verb: 'update', name, value })),
-    ...[...present]
-      .filter(([name]) => !Object.hasOwn(target, name))
-      .map(([name, value]): RefCommand => ({ verb: 'delete', name, value })),
-  ]);
+  runRefTransaction(git, [...present]
+    .filter(([name]) => !Object.hasOwn(target, name))
+    .map(([name, value]): RefCommand => ({ verb: 'delete', name, value })));
+  runRefTransaction(git, Object.entries(target)
+    .filter(([name, value]) => present.get(name) !== value)
+    .map(([name, value]): RefCommand => ({ verb: 'update', name, value })));
 }
 
 function restoreHead(git: Git, target: RestorePoint): void {

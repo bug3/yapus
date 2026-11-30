@@ -22,7 +22,7 @@ import {
   UNDO_DIRECTORY_PREFIX,
 } from './get-backups-to-restore.ts';
 import { getGit, type Git } from './get-git.ts';
-import { deleteRefs, moveRefs, readRefsUnder } from './move-refs.ts';
+import { deleteRefs, moveRefs, readRefsUnder, type RefMove } from './move-refs.ts';
 import { parseRunDirectory } from './parse-run-directory.ts';
 import {
   END_POINT_FILE,
@@ -44,6 +44,9 @@ import { restoreRepository } from './restore-repository.ts';
 // replaces the end point.
 const NEXT = 'next';
 const END = 'end';
+// The end point an undo replaces, kept under this ref name while it moves
+// next to end.
+const PREVIOUS_END = 'previous-end';
 // The state an undo finds when it finishes one that stopped midway, kept
 // under <restore point ref>/resume_<time> and in refs_resume_<time>.json.
 const RESUME_PREFIX = 'resume_';
@@ -102,7 +105,6 @@ interface KeptPoint {
 interface Undo {
   readonly git: Git;
   readonly request: UndoRequest;
-  readonly next: string;
   readonly nextPath: string;
   readonly backups: readonly Backup[];
 }
@@ -183,17 +185,39 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
   const endRef = `${ ref }/${ END }`;
   const nextPath = join(runDirectory, NEXT_POINT_FILE);
   const stopped = readEndPoint(nextPath);
+  const previousEnd = `${ ref }/${ PREVIOUS_END }`;
   const hasNext = readRefsUnder(git, next).size > 0;
-  const targetKept: KeptPoint = end === undefined
-    ? { file: RUN_FILES.refs, point: target, kept: ref }
-    : { file: END_POINT_FILE, point: target, kept: endRef };
+  // An undo that stopped while it moved next to end left the end point's refs
+  // under previous-end. One that stopped after the move has only the rename
+  // left, and end then holds the stopped one's point, not the target's.
+  const endKept = readRefsUnder(git, endRef).size > 0 ? endRef : previousEnd;
+  const isRenameLeft = stopped !== undefined && !hasNext;
+  const targetKept: readonly KeptPoint[] = isRenameLeft
+    ? []
+    : [end === undefined
+      ? { file: RUN_FILES.refs, point: target, kept: ref }
+      : { file: END_POINT_FILE, point: target, kept: endKept }];
   const stoppedKept: readonly KeptPoint[] = stopped === undefined
     ? []
     : [{ file: NEXT_POINT_FILE, point: stopped.point, kept: hasNext ? next : endRef }];
-  const refusal = getFileRefusal(git, [targetKept, ...stoppedKept]);
+  const refusal = getFileRefusal(git, [...targetKept, ...stoppedKept]);
 
   if (refusal !== undefined) {
     return { kind: 'refused', reason: refusal };
+  }
+
+  // The target is left unread: no ref keeps it after the move.
+  if (isRenameLeft) {
+    renameSync(nextPath, endPath);
+
+    return {
+      kind: 'undone',
+      to: end === undefined ? 'handover' : 'end',
+      end: endRef,
+      restored: [],
+      skipped: [],
+      resumed: undefined,
+    };
   }
 
   const selected = getBackupsToRestore(git, {
@@ -210,12 +234,11 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
   const undo = {
     git,
     request,
-    next,
     nextPath,
     backups: checked.flatMap(({ backup, reason }) => reason === undefined ? [backup] : []),
   };
   const resumeName = `${ RESUME_PREFIX }${ getRunId(time) }`;
-  const resumed = stopped !== undefined && hasNext ? `${ ref }/${ resumeName }` : undefined;
+  const resumed = stopped === undefined ? undefined : `${ ref }/${ resumeName }`;
 
   checkObjects(git, target);
 
@@ -228,9 +251,7 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
     recordReplaced(undo, resumed, join(runDirectory, `${ REFS_FILE_PREFIX }${ resumeName }.json`));
   }
 
-  const restored = stopped === undefined || hasNext
-    ? finishUndo(undo, target, endRef)
-    : { restored: [], skipped: [] };
+  const restored = finishUndo(undo, target, { from: next, to: endRef, aside: previousEnd });
 
   renameSync(nextPath, endPath);
 
@@ -250,12 +271,12 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
 }
 
 // Brings back the target and the backups, then moves next to end.
-function finishUndo(undo: Undo, target: RestorePoint, end: string): Restored {
+function finishUndo(undo: Undo, target: RestorePoint, move: RefMove): Restored {
   restoreRepository(undo.git, target);
 
   const restored = restoreBackups(undo.backups);
 
-  moveRefs(undo.git, undo.next, end);
+  moveRefs(undo.git, move);
 
   return restored;
 }

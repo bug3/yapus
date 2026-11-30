@@ -10,6 +10,8 @@ import { makeAfkRun } from '../helpers/make-afk-run.ts';
 
 const FROM = 'refs/yapus/afk/run/next';
 const TO = 'refs/yapus/afk/run/end';
+const ASIDE = 'refs/yapus/afk/run/previous-end';
+const MOVE = { from: FROM, to: TO, aside: ASIDE };
 
 test('moves every ref under from/ to to/, replacing what to/ held', (t) => {
   const root = makeAfkRun(t).projectRoot;
@@ -23,7 +25,7 @@ test('moves every ref under from/ to to/, replacing what to/ held', (t) => {
   runGit(['update-ref', `${ TO }/heads/gone`, first], root);
   runGit(['update-ref', `${ FROM }/index`, second], root);
   runGit(['update-ref', `${ FROM }/heads/main`, second], root);
-  moveRefs(getGit(root), FROM, TO);
+  moveRefs(getGit(root), MOVE);
 
   assert.deepEqual(
     read(root, ['for-each-ref', '--format=%(refname) %(objectname)', 'refs/yapus/']).split('\n'),
@@ -31,10 +33,38 @@ test('moves every ref under from/ to to/, replacing what to/ held', (t) => {
   );
 });
 
+test('moves a ref whose name is a directory of one it replaces', (t) => {
+  const root = makeAfkRun(t).projectRoot;
+  const head = read(root, ['rev-parse', 'HEAD']);
+
+  runGit(['update-ref', `${ TO }/tags/release/v2`, head], root);
+  runGit(['update-ref', `${ FROM }/tags/release`, head], root);
+  moveRefs(getGit(root), MOVE);
+
+  assert.equal(
+    read(root, ['for-each-ref', '--format=%(refname)', 'refs/yapus/']),
+    `${ TO }/tags/release`,
+  );
+});
+
+test('finishes a move that stopped after it put the refs of to/ aside', (t) => {
+  const root = makeAfkRun(t).projectRoot;
+  const head = read(root, ['rev-parse', 'HEAD']);
+
+  runGit(['update-ref', `${ ASIDE }/tags/release/v2`, head], root);
+  runGit(['update-ref', `${ FROM }/tags/release`, head], root);
+  moveRefs(getGit(root), MOVE);
+
+  assert.equal(
+    read(root, ['for-each-ref', '--format=%(refname)', 'refs/yapus/']),
+    `${ TO }/tags/release`,
+  );
+});
+
 test('changes nothing when neither holds a ref', (t) => {
   const root = makeAfkRun(t).projectRoot;
 
-  moveRefs(getGit(root), FROM, TO);
+  moveRefs(getGit(root), MOVE);
 
   assert.equal(read(root, ['for-each-ref', 'refs/yapus/']), '');
 });

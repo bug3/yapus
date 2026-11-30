@@ -10,26 +10,50 @@ export interface RefCommand {
 
 const NUL = '\0';
 
+// Where moveRefs moves refs: from from/ to to/, keeping what to/ held under
+// aside/ until the move is done.
+export interface RefMove {
+  readonly from: string;
+  readonly to: string;
+  readonly aside: string;
+}
+
 // Moves every ref under from/ to the same name under to/, replacing the refs
-// under to/, in one update-ref transaction: after it, to/ holds exactly what
-// from/ held and from/ holds nothing, or, when it fails, both are as before.
-export function moveRefs(git: Git, from: string, to: string): void {
+// under to/, in two update-ref transactions, since git refuses one that
+// deletes a ref and creates one whose name holds the deleted name as a
+// directory, or the reverse (feat/login and feat/login/v2). The first moves
+// the refs under to/ to aside/; the second moves those under from/ to to/ and
+// deletes those under aside/. After both, to/ holds exactly what from/ held,
+// and from/ and aside/ nothing. When the second fails, aside/ holds what to/
+// held and to/ nothing, and a retry, finding to/ empty, leaves aside/ to the
+// second transaction.
+export function moveRefs(git: Git, move: RefMove): void {
+  const { from, to, aside } = move;
   const moving = readRefsUnder(git, from);
   const replaced = readRefsUnder(git, to);
 
-  runRefTransaction(git, [
-    ...[...moving].flatMap(([name, value]): RefCommand[] => {
-      const target = `${ to }/${ name.slice(from.length + 1) }`;
+  if (replaced.size > 0) {
+    runRefTransaction(git, [...replaced].flatMap((ref) => getMoveCommands(ref, to, aside)));
+  }
 
-      return [
-        { verb: replaced.has(target) ? 'update' : 'create', name: target, value },
-        { verb: 'delete', name, value },
-      ];
-    }),
-    ...[...replaced]
-      .filter(([name]) => !moving.has(`${ from }/${ name.slice(to.length + 1) }`))
+  runRefTransaction(git, [
+    ...[...moving].flatMap((ref) => getMoveCommands(ref, from, to)),
+    ...[...readRefsUnder(git, aside)]
       .map(([name, value]): RefCommand => ({ verb: 'delete', name, value })),
   ]);
+}
+
+// The commands that move a ref, its name under from/ and its value, to the
+// same name under to/.
+function getMoveCommands(
+  [name, value]: readonly [string, string],
+  from: string,
+  to: string,
+): readonly RefCommand[] {
+  return [
+    { verb: 'create', name: `${ to }/${ name.slice(from.length + 1) }`, value },
+    { verb: 'delete', name, value },
+  ];
 }
 
 // Deletes every ref under prefix/ in one update-ref transaction.
