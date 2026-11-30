@@ -1,0 +1,94 @@
+import { statSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
+import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { parseHandover } from '../command/parse-handover.ts';
+import { getGitRefusal } from './get-git-refusal.ts';
+import { parseSubmit } from './parse-submit.ts';
+import { type PromptFile, writePromptFile } from './write-prompt-file.ts';
+
+export interface Input {
+  readonly stdinText: string;
+  // CLAUDE_PLUGIN_DATA, which Claude Code sets for a plugin's hooks.
+  readonly dataDir: string | undefined;
+  // CLAUDE_PROJECT_DIR, the directory the session was opened in, which the
+  // skill's shell line does not get.
+  readonly projectRoot: string | undefined;
+  readonly env: NodeJS.ProcessEnv;
+  readonly time: string;
+}
+
+// block keeps the prompt from the model and shows the person why.
+export type Outcome =
+  | { readonly kind: 'silence' }
+  | { readonly kind: 'block'; readonly detail: string }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+// A run in plan mode would wait on the plan approval dialog, which no hook
+// answers.
+const PLAN_MODE = 'plan';
+const NOT_RUN = '/afk cannot run';
+
+// For a typed /afk prompt, writes the prompt as typed to the session's prompt
+// file, for the skill's shell line to read, or blocks it with the reason. A
+// start is refused in plan mode, outside a git work tree and while a merge,
+// rebase, cherry-pick, revert or bisect is in progress; off and undo are not
+// starts. Every other prompt is silence.
+export function getOutcome(input: Input): Outcome {
+  const parsed = parseSubmit(input.stdinText);
+
+  if (parsed.kind === 'failure') {
+    return { kind: 'failure', detail: `${ parsed.reason }; an /afk prompt would not be read` };
+  }
+
+  const { sessionId, prompt, permissionMode } = parsed.submit;
+  const handover = parseHandover(prompt);
+
+  if (handover === undefined) {
+    return { kind: 'silence' };
+  }
+
+  const { dataDir, projectRoot } = input;
+
+  if (handover.kind !== 'word' && permissionMode === PLAN_MODE) {
+    return block('/afk does not start in plan mode, where the run would wait on the plan '
+      + 'approval; leave plan mode with shift+tab, then type /afk again');
+  }
+
+  if (projectRoot === undefined || !isDirectory(projectRoot)) {
+    return block(`CLAUDE_PROJECT_DIR is not an absolute directory; ${ NOT_RUN }`);
+  }
+
+  const refusal = handover.kind === 'word' ? undefined : getGitRefusal(projectRoot, input.env);
+
+  if (refusal !== undefined) {
+    return block(refusal);
+  }
+
+  if (dataDir === undefined || dataDir === '') {
+    return block(`CLAUDE_PLUGIN_DATA is not set; ${ NOT_RUN }; reinstall the plugin`);
+  }
+
+  return write(dataDir, sessionId, { time: input.time, prompt, projectRoot });
+}
+
+function write(dataDir: string, sessionId: string, file: PromptFile): Outcome {
+  try {
+    writePromptFile(dataDir, sessionId, file);
+  } catch (error) {
+    const cause = getFirstLine(error);
+
+    return block(`cannot write the prompt file in ${ dataDir }: ${ cause }; ${ NOT_RUN }`);
+  }
+
+  return { kind: 'silence' };
+}
+
+// An existing absolute directory only, so a relative root never resolves
+// against the hook's working directory.
+function isDirectory(path: string): boolean {
+  return isAbsolute(path) && statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+}
+
+function block(detail: string): Outcome {
+  return { kind: 'block', detail };
+}
