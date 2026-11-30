@@ -248,8 +248,8 @@ test('refuses a path that is no literal word, naming the retry', (t) => {
     ['git clean -f :/x', guardReasons.notLiteral(':/x')],
     ['git clean -fdx {build,dist}', guardReasons.notLiteral('{build,dist}')],
     ['git --icase-pathspecs clean -fd build', guardReasons.notLiteral('--icase-pathspecs')],
-    ['echo k >> "$HOME/.ssh/keys"', guardReasons.notLiteral('$HOME/.ssh/keys')],
-    ['tee -a $HOME/.aws/credentials', guardReasons.notLiteral('$HOME/.aws/credentials')],
+    ['echo k >> "$KEYS/.ssh/keys"', guardReasons.notLiteral('$KEYS/.ssh/keys')],
+    ['tee -a $AWS/credentials', guardReasons.notLiteral('$AWS/credentials')],
     ['rm -rf {build,dist}', guardReasons.notLiteral('{build,dist}')],
     ['echo x > "$F"; git push', guardReasons.notLiteral('$F')],
   ];
@@ -808,6 +808,92 @@ test('skips a word whose text before an expansion lies in credentials', (t) => {
     PASS,
     PASS,
     PASS,
+    PASS,
+  ]);
+});
+
+test('reads $HOME and ${HOME} at the start of a word as the home directory', (t) => {
+  const { context, home } = makeFixture(t);
+
+  assert.deepEqual([
+    getBashVerdict('cat $HOME/.ssh/config', context),
+    getBashVerdict('cat "$HOME/.ssh/id_rsa"', context),
+    getBashVerdict('cat "${HOME}/.aws/credentials"', context),
+    getBashVerdict('echo t > "$HOME/.npmrc"', context),
+    getBashVerdict('rm -rf $HOME', context),
+    getBashVerdict('rm $HOME/notes.txt', context),
+  ], [
+    skip(
+      'credentials',
+      guardReasons.credentials.path(join(home, '.ssh', 'config')),
+      'cat $HOME/.ssh/config',
+    ),
+    skip(
+      'credentials',
+      guardReasons.credentials.path(join(home, '.ssh', 'id_rsa')),
+      'cat "$HOME/.ssh/id_rsa"',
+    ),
+    skip(
+      'credentials',
+      guardReasons.credentials.path(join(home, '.aws', 'credentials')),
+      'cat "${HOME}/.aws/credentials"',
+    ),
+    skip(
+      'credentials',
+      guardReasons.credentials.path(join(home, '.npmrc')),
+      'echo t > "$HOME/.npmrc"',
+    ),
+    {
+      kind: 'refuse',
+      guard: 'no-backup',
+      cause: 'critical-path',
+      reason: guardReasons.criticalPath(home),
+    },
+    { kind: 'backup', paths: [join(home, 'notes.txt')] },
+  ]);
+});
+
+test('keeps any other variable and a quoted $HOME as they are', (t) => {
+  const { context } = makeFixture(t);
+
+  assert.deepEqual([
+    getBashVerdict('cat $HOME/notes.txt', context),
+    getBashVerdict('cat $HOMEDIR/.ssh/config', context),
+    getBashVerdict('cat \'$HOME/.ssh/config\'', context),
+    getBashVerdict('rm $XDG_DATA/x', context),
+  ], [PASS, PASS, PASS, refuseNotLiteral(guardReasons.notLiteral('$XDG_DATA/x'))]);
+});
+
+test('skips a glob that can match a credentials place, tested against those places', (t) => {
+  const { context, home } = makeFixture(t);
+
+  assert.deepEqual([
+    getBashVerdict('cat ~/.s*/id_rsa', context),
+    getBashVerdict('cat ~/.[an]*/credentials', context),
+    getBashVerdict('cat ~/.*rc', context),
+    getBashVerdict('cat $HOME/.s*/config', context),
+    getBashVerdict('cat ~/notes/*.md', context),
+    getBashVerdict('ls ~/*.txt', context),
+    getBashVerdict('cat ~/.s*/$f', context),
+    getBashVerdict('cat ~/{.gitconfig,.ssh/config}', context),
+    getBashVerdict('cat ~/{.gitconfig,notes/a.md}', context),
+  ], [
+    skip('credentials', guardReasons.credentials.path(join(home, '.ssh')), 'cat ~/.s*/id_rsa'),
+    skip(
+      'credentials',
+      guardReasons.credentials.path(join(home, '.aws')),
+      'cat ~/.[an]*/credentials',
+    ),
+    skip('credentials', guardReasons.credentials.path(join(home, '.netrc')), 'cat ~/.*rc'),
+    skip('credentials', guardReasons.credentials.path(join(home, '.ssh')), 'cat $HOME/.s*/config'),
+    PASS,
+    PASS,
+    PASS,
+    skip(
+      'credentials',
+      guardReasons.credentials.path(join(home, '.ssh')),
+      'cat ~/{.gitconfig,.ssh/config}',
+    ),
     PASS,
   ]);
 });

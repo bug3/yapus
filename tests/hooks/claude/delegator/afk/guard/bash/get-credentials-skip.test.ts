@@ -5,6 +5,7 @@ import {
   getCredentialsSkip,
   isCredentialPath,
   listCredentialPlaces,
+  matchCredentialPlace,
   touchesCredentialPlace,
 } from '../../../../../../../hooks/claude/delegator/afk/guard/bash/get-credentials-skip.ts';
 import {
@@ -133,4 +134,30 @@ test('tells a path that is a place of credentials or holds one', () => {
   for (const [path, isTouching] of paths) {
     assert.equal(touchesCredentialPlace(path, HOME, toReal), isTouching, path);
   }
+});
+
+test('matches a glob against the places of credentials alone', () => {
+  const toReal = (written: string): string => written;
+
+  assert.deepEqual([
+    matchCredentialPlace(join(HOME, '.s*', 'id_rsa'), HOME, toReal),
+    matchCredentialPlace(join(HOME, '.{aws,x}'), HOME, toReal),
+    matchCredentialPlace(join(HOME, '.*rc'), HOME, toReal),
+    matchCredentialPlace(join(HOME, '*'), HOME, toReal),
+    matchCredentialPlace(join(HOME, '.c*'), HOME, toReal),
+    matchCredentialPlace(join(HOME, 'notes', '*.md'), HOME, toReal),
+    matchCredentialPlace(join(HOME, '{.gitconfig,.ssh/config}'), HOME, toReal),
+    matchCredentialPlace(join(HOME, '{.netrc,x}'), HOME, toReal),
+    matchCredentialPlace(join(HOME, '{.gitconfig,notes/a}'), HOME, toReal),
+  ], [
+    join(HOME, '.ssh'),
+    join(HOME, '.aws'),
+    join(HOME, '.netrc'),
+    undefined,
+    undefined,
+    undefined,
+    join(HOME, '.ssh'),
+    join(HOME, '.netrc'),
+    undefined,
+  ]);
 });

@@ -1,4 +1,4 @@
-import { join, sep } from 'node:path';
+import { join, matchesGlob, sep } from 'node:path';
 import { guardReasons } from './guard-reasons.ts';
 import {
   DOCKER_VALUED_OPTIONS,
@@ -32,6 +32,11 @@ const GPG_KEY_OPTION = /^--(?:[a-z-]*key[a-z-]*|import|export|passwd|change-pass
 // The security subcommands that read or change the keychain.
 const KEYCHAIN_SUBCOMMAND = /key|password|certificate|identit|^export$|^import$/u;
 const GIT_CREDENTIAL = 'credential';
+const BRACE_OPEN = '{';
+const BRACE_CLOSE = '}';
+const BRACE_COMMA = ',';
+// The most patterns a brace expansion gives, which bounds the work.
+const MAX_PATTERNS = 64;
 // The directories and files under the home directory that hold credentials.
 const CREDENTIAL_DIRECTORIES: readonly string[] = ['.ssh', '.aws', join('.config', 'gh')];
 const CREDENTIAL_FILES: readonly string[] = ['.netrc', '.npmrc'];
@@ -77,6 +82,88 @@ export function isCredentialPath(
 
   return directories.some((directory) => isSelfOrInside(folded, foldCase(directory)))
     || files.some((file) => foldCase(file) === folded);
+}
+
+// The place of credentials under `home` that a glob pattern, an absolute
+// path, can match, itself or a path under it, by matching the pattern against
+// these few places alone, listing no directory, without regard to case where
+// the file system ignores it; undefined when it can match none.
+export function matchCredentialPlace(
+  pattern: string,
+  home: string,
+  toReal: (written: string) => string,
+): string | undefined {
+  const patterns = expandBraces(foldCase(pattern)).map((each) => each.split(sep));
+  const { directories, files } = listCredentialPlaces(home, toReal);
+
+  return [...directories, ...files].find((place) => {
+    const placeParts = foldCase(place).split(sep);
+
+    return patterns.some((parts) => parts.length >= placeParts.length
+      && matchesGlob(placeParts.join(sep), parts.slice(0, placeParts.length).join(sep)));
+  });
+}
+
+// The patterns a brace list stands for, so a list whose alternatives hold a
+// separator (`~/{.gitconfig,.ssh/config}`) is matched whole and not cut by
+// the split into parts; a brace with no comma at its top level, or one left
+// open, stays as written, and the expansion stops at MAX_PATTERNS.
+function expandBraces(pattern: string): readonly string[] {
+  const open = pattern.indexOf(BRACE_OPEN);
+  const close = open < 0 ? -1 : findBraceClose(pattern, open);
+
+  if (close < 0) {
+    return [pattern];
+  }
+
+  const head = pattern.slice(0, open);
+  const alternatives = splitTopLevel(pattern.slice(open + 1, close));
+  const tails = expandBraces(pattern.slice(close + 1));
+  const bodies = alternatives.length < 2
+    ? [pattern.slice(open, close + 1)]
+    : alternatives.flatMap((alternative) => expandBraces(alternative));
+
+  return bodies.flatMap((body) => tails.map((tail) => `${ head }${ body }${ tail }`))
+    .slice(0, MAX_PATTERNS);
+}
+
+// The index of the brace that closes the one at `open`, or -1.
+function findBraceClose(pattern: string, open: number): number {
+  let depth = 0;
+
+  for (let index = open; index < pattern.length; index += 1) {
+    const character = pattern.charAt(index);
+
+    depth += character === BRACE_OPEN ? 1 : 0;
+    depth -= character === BRACE_CLOSE ? 1 : 0;
+
+    if (depth === 0) {
+      return index;
+    }
+  }
+
+  return -1;
+}
+
+// The alternatives of a brace's body, split at its top-level commas.
+function splitTopLevel(body: string): readonly string[] {
+  const alternatives: string[] = [];
+  let depth = 0;
+  let start = 0;
+
+  for (let index = 0; index < body.length; index += 1) {
+    const character = body.charAt(index);
+
+    depth += character === BRACE_OPEN ? 1 : 0;
+    depth -= character === BRACE_CLOSE ? 1 : 0;
+
+    if (character === BRACE_COMMA && depth === 0) {
+      alternatives.push(body.slice(start, index));
+      start = index + 1;
+    }
+  }
+
+  return [...alternatives, body.slice(start)];
 }
 
 // Whether an absolute path is a place of credentials under `home` or holds

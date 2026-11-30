@@ -16,7 +16,11 @@ import {
   readFindStarts,
   type PathWrite,
 } from './find-path-writes.ts';
-import { getCredentialsSkip, isCredentialPath } from './get-credentials-skip.ts';
+import {
+  getCredentialsSkip,
+  isCredentialPath,
+  matchCredentialPlace,
+} from './get-credentials-skip.ts';
 import { getMoneySkip } from './get-money-skip.ts';
 import { getOthersSkip } from './get-others-skip.ts';
 import { guardReasons } from './guard-reasons.ts';
@@ -42,6 +46,7 @@ import { readExtractTarget } from './read-extract-target.ts';
 import {
   EXPANSION,
   foldCase,
+  resolvePathPattern,
   resolvePathPrefix,
   resolvePathWord,
   toFullRealPath,
@@ -373,19 +378,38 @@ function unread({ text }: Word): Word {
 }
 
 // The first word of a command that names a credentials path, a read of it
-// included (M25); a word the guard cannot resolve names one when the text
-// before its first expansion lies in a credentials directory or names a
-// credentials file (`~/.ssh/id_*`), and not when it is only the home
-// directory (`~/notes/*.md`).
+// included (M25).
 function findCredentialPath(
   words: readonly Word[],
   cwd: string | undefined,
   place: Place,
 ): string | undefined {
-  return words
-    .map((word) => resolvePathWord(word, cwd, place.home)
-      ?? resolvePathPrefix(word, cwd, place.home))
-    .find((path) => path !== undefined && isCredentialPath(path, place.home, toFullRealPath));
+  return words.map((word) => findWordCredentials(word, cwd, place))
+    .find((path) => path !== undefined);
+}
+
+// The credentials path a word names: its path; for a word the guard cannot
+// resolve, the text before its first expansion when that lies in a
+// credentials directory or names a credentials file (`~/.ssh/id_*`), and not
+// when it is only the home directory (`~/notes/*.md`); and for a word whose
+// only expansions are globs, the credentials place its pattern can match
+// (`~/.s*/id_rsa`, `~/.*rc`), tested against those places alone.
+function findWordCredentials(
+  word: Word,
+  cwd: string | undefined,
+  place: Place,
+): string | undefined {
+  const path = resolvePathWord(word, cwd, place.home) ?? resolvePathPrefix(word, cwd, place.home);
+
+  if (path !== undefined && isCredentialPath(path, place.home, toFullRealPath)) {
+    return path;
+  }
+
+  const pattern = resolvePathPattern(word, cwd, place.home);
+
+  return pattern === undefined
+    ? undefined
+    : matchCredentialPlace(pattern, place.home, toFullRealPath);
 }
 
 function findSkip(program: Command, place: Place): GuardVerdict | undefined {

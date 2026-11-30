@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   foldCase,
+  resolvePathPattern,
   resolvePathPrefix,
   resolvePathWord,
 } from '../../../../../../../hooks/claude/delegator/afk/guard/bash/resolve-path-word.ts';
@@ -91,5 +92,33 @@ test('resolves the text of a word before its first expansion', () => {
     undefined,
     undefined,
     '/no-such-work/~/.ssh/id_',
+  ]);
+});
+
+test('reads a leading $HOME or ${HOME} as the home directory, and no other variable', () => {
+  assert.deepEqual([
+    resolvePathWord(expanded('$HOME/.ssh/config'), CWD, HOME),
+    resolvePathWord(expanded('${HOME}'), CWD, HOME),
+    resolvePathWord(expanded('$HOMEDIR/x'), CWD, HOME),
+    resolvePathWord(literal('$HOME/x'), CWD, HOME),
+    resolvePathPrefix(expanded('$HOME/.ssh/id_*'), CWD, HOME),
+  ], ['/no-such-home/.ssh/config', HOME, undefined, undefined, '/no-such-home/.ssh/id_']);
+});
+
+test('gives the absolute pattern of a word whose only expansions are globs', () => {
+  assert.deepEqual([
+    resolvePathPattern(expanded('~/.s*/id_rsa'), CWD, HOME),
+    resolvePathPattern(expanded('$HOME/.[an]*'), CWD, HOME),
+    resolvePathPattern(literal('logs/*.txt'), CWD, HOME),
+    resolvePathPattern(expanded('~/.s*/$f'), CWD, HOME),
+    resolvePathPattern(expanded('~/notes.txt'), CWD, HOME),
+    resolvePathPattern(literal('*.txt'), undefined, HOME),
+  ], [
+    '/no-such-home/.s*/id_rsa',
+    '/no-such-home/.[an]*',
+    '/no-such-work/logs/*.txt',
+    undefined,
+    undefined,
+    undefined,
   ]);
 });

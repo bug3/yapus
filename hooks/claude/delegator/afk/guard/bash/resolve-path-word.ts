@@ -7,6 +7,13 @@ import type { Word } from '../../../../gates/gh/shell/split-commands.ts';
 const CASE_FREE_PLATFORMS: readonly NodeJS.Platform[] = ['darwin', 'win32'];
 const HOME_MARK = '~';
 const HOME_PREFIX = '~/';
+// A variable that names the home directory at the start of a word, in or
+// out of double quotes: `$HOME` or `${HOME}`, then `/` or the end. No other
+// variable is read.
+const HOME_VARIABLE = /^(?:\$HOME|\$\{HOME\})(?=\/|$)/u;
+// What the shell expands that is no glob: a variable or a command
+// substitution.
+const UNREAD = /[$`]/u;
 
 // What the shell would expand in the text of a word: a variable, a command
 // substitution, a glob, a brace list or range (`{a,b}`, `{1..3}`).
@@ -22,7 +29,7 @@ export function resolvePathWord(
   cwd: string | undefined,
   home: string,
 ): string | undefined {
-  const text = readLiteralText(word, home);
+  const text = readLiteralText(readHomeVariable(word), home);
 
   if (text === undefined || text === '' || EXPANSION.test(text)) {
     return undefined;
@@ -43,8 +50,9 @@ export function resolvePathPrefix(
   cwd: string | undefined,
   home: string,
 ): string | undefined {
-  const at = word.text.search(EXPANSION);
-  const prefix = at < 0 ? '' : word.text.slice(0, at);
+  const read = readHomeVariable(word);
+  const at = read.text.search(EXPANSION);
+  const prefix = at < 0 ? '' : read.text.slice(0, at);
   // A leading tilde keeps its meaning: one the split left unquoted leads home,
   // and one in a literal word, which was quoted, stays text. A word that holds
   // a `$` or a backtick is not literal, so a quoted tilde in it is read as
@@ -53,7 +61,39 @@ export function resolvePathPrefix(
 
   return prefix === ''
     ? undefined
-    : resolvePathWord({ text: prefix, isLiteral: word.isLiteral || !isTilde }, cwd, home);
+    : resolvePathWord({ text: prefix, isLiteral: read.isLiteral || !isTilde }, cwd, home);
+}
+
+// The absolute glob pattern a word names, for a word whose only expansions
+// are globs (`~/.s*/id_rsa`, `$HOME/.[an]*/credentials`); undefined for a
+// word that holds a variable other than a leading HOME or a command
+// substitution, one with no glob, `~user`, or a relative word with no known
+// cwd.
+export function resolvePathPattern(
+  word: Word,
+  cwd: string | undefined,
+  home: string,
+): string | undefined {
+  const { text, isLiteral } = readHomeVariable(word);
+  const isTilde = !isLiteral && (text === HOME_MARK || text.startsWith(HOME_PREFIX));
+
+  if (UNREAD.test(text) || !EXPANSION.test(text)) {
+    return undefined;
+  }
+
+  if (isTilde) {
+    return join(home, text.slice(HOME_MARK.length));
+  }
+
+  if (!isLiteral) {
+    return undefined;
+  }
+
+  if (isAbsolute(text)) {
+    return resolve(text);
+  }
+
+  return cwd === undefined ? undefined : resolve(cwd, text);
 }
 
 // The path with every symbolic link resolved, a link at the end included,
@@ -86,6 +126,14 @@ export function toRealPath(path: string): string {
 // systems ignore case, so a name written in another case is the same file.
 export function foldCase(path: string, platform: NodeJS.Platform = process.platform): string {
   return CASE_FREE_PLATFORMS.includes(platform) ? path.toLowerCase() : path;
+}
+
+// A word the split left not literal whose text starts with `$HOME` or
+// `${HOME}`, read as one that starts with a tilde; any other word as it is.
+function readHomeVariable(word: Word): Word {
+  return !word.isLiteral && HOME_VARIABLE.test(word.text)
+    ? { text: word.text.replace(HOME_VARIABLE, HOME_MARK), isLiteral: false }
+    : word;
 }
 
 function readLiteralText(word: Word, home: string): string | undefined {
