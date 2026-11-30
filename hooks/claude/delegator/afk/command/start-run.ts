@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { LIMIT } from '../../settings/read-limit.ts';
+import { countLaunches } from '../../../gates/launch/admit-launch.ts';
+import { LIMIT, readLimit } from '../../settings/read-limit.ts';
 import { getSettingPath } from '../../settings/resolve-setting.ts';
 import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
 import {
@@ -23,8 +24,8 @@ import { writeRunState } from '../state/write-run-state.ts';
 import type { PlanChoice } from './read-plan-source.ts';
 import { recordLaunchLimit } from './words/record-launch-limit.ts';
 
-// The run's launch limit, above the 60 of a session, so a run of many slices
-// does not hand back for want of subagents.
+// The launches a run may make past those its session made before it, so a
+// run of many slices does not hand back for want of subagents.
 export const RUN_LAUNCH_LIMIT = 200;
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -80,7 +81,7 @@ export function startRun(start: RunStart): StartedRun {
 
   writeRestorePoint(runDirectory, point.point);
   addRunToIndex(dataDir, runDirectory, runId);
-  writeLaunchLimit(dataDir, sessionId);
+  const launchLimit = writeLaunchLimit(dataDir, sessionId);
 
   const state: RunState = {
     runDirectory,
@@ -93,7 +94,7 @@ export function startRun(start: RunStart): StartedRun {
     text: start.text,
     billing: start.billing,
     nestedSessions: start.nestedSessions,
-    launchLimit: RUN_LAUNCH_LIMIT,
+    launchLimit,
     unchangedStops: 0,
     endedAt: undefined,
     endReason: undefined,
@@ -155,12 +156,23 @@ function recordPoint(projectRoot: string, runId: string, runDirectory: string): 
   }
 }
 
-// Sets the run's launch limit in the session's file, recording the file as
-// it was, which the end of the run puts back.
-function writeLaunchLimit(dataDir: string, sessionId: string): void {
+// Sets the run's launch limit, the session's launches so far plus
+// RUN_LAUNCH_LIMIT, in the session's file, recording the file as it was,
+// which the end of the run puts back. A higher limit in force for the session
+// is left as it is. Returns the limit in force for the run.
+function writeLaunchLimit(dataDir: string, sessionId: string): number {
   const path = getSettingPath(dataDir, LIMIT.name, sessionId);
+  const own = readLimit(dataDir, sessionId);
+  const limit = countLaunches(dataDir, sessionId) + RUN_LAUNCH_LIMIT;
 
   recordLaunchLimit(dataDir, sessionId);
+
+  if (own.kind === 'value' && own.value >= limit) {
+    return own.value;
+  }
+
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${ String(RUN_LAUNCH_LIMIT) }\n`);
+  writeFileSync(path, `${ String(limit) }\n`);
+
+  return limit;
 }

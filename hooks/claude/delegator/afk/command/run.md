@@ -45,7 +45,7 @@ Item ids run `F1` to `Fn`; `limitSeconds` runs from 1 to 1800, is 600 when left 
 - A failed check is work to repair. Hold an item only when the guard skips its own check, or refuses it for the size of its copies: `{record} hold F<n> <row>`, with the row number the guard named. When an item cannot pass without a step the guard skipped, make that step the item's check with `{record} revise`, run the finish check, then hold it.
 - Change `finish.json` only together with `{record} revise --reason <text>`; the report shows every revision first.
 - For a review item, run `{record} judge F<n>` and launch `delegator:diff-reviewer` as the line it prints says, with the description `[standard] judge F<n>`. The verdict counts while the item's paths stay as they were judged.
-- The run's launch limit is 200. When a launch is refused at it, go on in this session without new subagents; a judge launch for a review item still passes three times past the limit.
+- The run may launch 200 subagents, more when the session's own limit is higher. When a launch is refused at it, go on in this session without new subagents; a judge launch for a review item still passes three times past the limit.
 - Do not enter plan mode; plan in a file and go on.
 - When the person types a line during the run, answer it and go on with the run.
 - Run `{finish}` to see which items fail. Give its Bash call a timeout of 600000 ms, or run it in the background when the `limitSeconds` of the command items add up to more than 600. When you stop, the Stop hook runs the same check and sends you back with each failing item; after three stops with no change, take another approach and record it with `decide`.

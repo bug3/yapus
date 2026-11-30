@@ -8,8 +8,10 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { admitLaunch } from '../../../../../../hooks/claude/gates/launch/admit-launch.ts';
+import type { Launch } from '../../../../../../hooks/claude/gates/launch/parse-launch.ts';
 import {
   type RunStart,
   startRun,
@@ -31,6 +33,9 @@ const SESSION_ID = 's1';
 const STARTED_AT = '2026-11-30T11:23:04.539Z';
 const RUN_DIRECTORY = '.yapus/afk/2026-11/30T11-23-04Z_s1';
 const BILLING = { authMethod: 'claude.ai', apiProvider: 'firstParty' };
+const LAUNCHES_BEFORE = 141;
+const RUN_REFUSAL = "the run's launch limit is used up; "
+  + 'go on in this session without new subagents';
 
 test('writes the run state of I1 with the deadline the hours give', (t) => {
   const start = makeStart(t, { hours: 3, nestedSessions: false, text: 'finish it' });
@@ -78,6 +83,71 @@ test('writes the ignore file, refs.json, the launch limit and the active marker'
       existsSync(getActiveMarkerPath(start.dataDir)),
     ],
     ['*\n', true, '200\n', true],
+  );
+});
+
+test('sets the launch limit 200 above the launches the session made before the run', (t) => {
+  const start = makeStart(t);
+
+  writeLaunches(start.dataDir, LAUNCHES_BEFORE);
+  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '150\n');
+
+  const started = startRun(start);
+
+  assert.ok(started.kind === 'started');
+  assert.deepEqual(
+    [readLimitFile(start.dataDir), started.state.launchLimit],
+    ['341\n', 341],
+  );
+});
+
+test('leaves a session limit higher than the run\'s as it is', (t) => {
+  const start = makeStart(t);
+
+  writeLaunches(start.dataDir, LAUNCHES_BEFORE);
+  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '500\n');
+
+  const started = startRun(start);
+
+  assert.ok(started.kind === 'started');
+  assert.deepEqual(
+    [readLimitFile(start.dataDir), started.state.launchLimit],
+    ['500\n', 500],
+  );
+});
+
+test('writes no session limit under a higher limit of every session', (t) => {
+  const start = makeStart(t);
+
+  writeLaunches(start.dataDir, LAUNCHES_BEFORE);
+  writeLimit(join(start.dataDir, 'launch-limit'), '500\n');
+
+  const started = startRun(start);
+
+  assert.ok(started.kind === 'started');
+  assert.deepEqual(
+    [
+      existsSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`)),
+      started.state.launchLimit,
+    ],
+    [false, 500],
+  );
+});
+
+test('admits 200 launches in the run and refuses the next with the run\'s refusal', (t) => {
+  const start = makeStart(t);
+
+  writeLaunches(start.dataDir, LAUNCHES_BEFORE);
+  startRun(start);
+
+  const refusals = Array.from(
+    { length: 201 },
+    () => admitLaunch(start.dataDir, makeLaunch()),
+  );
+
+  assert.deepEqual(
+    [refusals.slice(0, 200).every((refusal) => refusal === undefined), refusals[200]],
+    [true, RUN_REFUSAL],
   );
 });
 
@@ -190,6 +260,33 @@ test('leaves a link standing at the ignore file unfollowed', (t) => {
   assert.equal(startRun(start).kind, 'started');
   assert.equal(existsSync(target), false);
 });
+
+function writeLaunches(dataDir: string, count: number): void {
+  mkdirSync(join(dataDir, 'launches'), { recursive: true });
+  writeFileSync(join(dataDir, 'launches', `${ SESSION_ID }.log`), '+\n'.repeat(count));
+}
+
+function writeLimit(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+function readLimitFile(dataDir: string): string {
+  return readFileSync(join(dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), 'utf8');
+}
+
+function makeLaunch(): Launch {
+  return {
+    sessionId: SESSION_ID,
+    caller: undefined,
+    subagentType: 'delegator:runner',
+    description: '[standard] run the tests',
+    toolUseId: undefined,
+    promptId: undefined,
+    model: undefined,
+    effort: undefined,
+  };
+}
 
 function makeStart(t: TestContext, values: Partial<RunStart> = {}): RunStart {
   const projectRoot = makeTempFiles(t, [{ path: 'tracked.txt', text: 'start\n' }]);
