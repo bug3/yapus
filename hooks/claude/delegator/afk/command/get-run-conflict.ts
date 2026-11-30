@@ -10,7 +10,8 @@ import { readRunState } from '../state/read-run-state.ts';
 // can: the session has an active run or an unreadable run state, or another
 // session's active run lies in the same repository, whose refs the two runs'
 // restore points and undos would share. A run is active until its state
-// holds endedAt.
+// holds endedAt; another session's run past its deadline is not, so a run
+// whose session died blocks the repository only until its deadline.
 export function getRunConflict(
   target: Target,
   projectRoot: string,
@@ -33,7 +34,8 @@ export function getRunConflict(
     .find((id) => {
       const read = readRunState(dataDir, id);
 
-      if (read.kind !== 'run' || read.state.endedAt !== undefined) {
+      if (read.kind !== 'run' || read.state.endedAt !== undefined
+        || Date.now() > Date.parse(read.state.deadline)) {
         return false;
       }
 

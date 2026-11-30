@@ -24,6 +24,8 @@ import {
 const ASKING = 'asking-session';
 const OTHER = 'other-session';
 const LATER = '2026-12-01T09:00:00.000Z';
+// A deadline, or the start of a run whose deadline is, a month ago.
+const LONG_AGO = '2026-11-01T09:00:00.000Z';
 
 test('passes when every run of the project has ended', (t) => {
   const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'finished' } });
@@ -34,7 +36,11 @@ test('passes when every run of the project has ended', (t) => {
 test('passes when the only active run is of another repository', (t) => {
   const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
 
-  writeRunState(run.dataDir, OTHER, getRunState(makeTempRepo(t), OTHER, LATER));
+  writeRunState(
+    run.dataDir,
+    OTHER,
+    getRunState(makeTempRepo(t), OTHER, new Date().toISOString()),
+  );
 
   assert.equal(getActiveRefusal(run.dataDir, getAsker(run, ASKING)), undefined);
 });
@@ -85,6 +91,24 @@ test('refuses the asking session\'s active run', (t) => {
   );
 });
 
+test('refuses the asking session\'s active run past its deadline', (t) => {
+  const run = makeIndexedRun(t, { state: { deadline: LONG_AGO } });
+
+  assert.equal(
+    getActiveRefusal(run.dataDir, getAsker(run, SESSION_ID)),
+    `the run ${ basename(run.state.runDirectory) } is still active in this session; `
+      + 'end it with /afk off before undoing a run',
+  );
+});
+
+test('passes another session\'s run of the repository past its deadline', (t) => {
+  const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
+
+  writeRunState(run.dataDir, OTHER, getRunState(run.projectRoot, OTHER, LONG_AGO));
+
+  assert.equal(getActiveRefusal(run.dataDir, getAsker(run, ASKING)), undefined);
+});
+
 test('passes a run whose session has since started and ended another run', (t) => {
   const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
 
@@ -99,7 +123,7 @@ test('passes a run whose session has since started and ended another run', (t) =
 
 test('refuses an active run of a project root below the top of the repository', (t) => {
   const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
-  const below = getRunState(join(run.projectRoot, '.yapus'), OTHER, LATER);
+  const below = getRunState(join(run.projectRoot, '.yapus'), OTHER, new Date().toISOString());
 
   writeRunState(run.dataDir, OTHER, below);
 
@@ -114,7 +138,7 @@ test('refuses an active run of the project named through a link', (t) => {
   const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
   const link = join(makeTempDir(t), 'link');
 
-  const linked = getRunState(link, OTHER, LATER);
+  const linked = getRunState(link, OTHER, new Date().toISOString());
 
   symlinkSync(run.projectRoot, link);
   writeRunState(run.dataDir, OTHER, linked);

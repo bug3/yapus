@@ -17,7 +17,9 @@ import { runGit } from '../../../../../helpers/run-git.ts';
 import { getRunState } from '../helpers/make-afk-run.ts';
 
 const ROOT = '/work/app';
-const STARTED_AT = '2026-11-30T11:23:04.539Z';
+// A run started now is before its deadline; one started a month ago, past it.
+const STARTED_AT = new Date().toISOString();
+const LONG_AGO = '2026-11-01T11:23:04.539Z';
 const ENDED = { endedAt: '2026-11-30T12:00:00.000Z', endReason: 'finished' } as const;
 
 test('passes a data dir with no run', (t) => {
@@ -53,6 +55,25 @@ test('refuses a start in a project another session\'s active run names', (t) => 
     'the /afk run of session s2 is active in this repository; type /afk off in that '
       + 'session first, since two runs would share one restore point',
   );
+});
+
+test('refuses a start in a session whose run is past its deadline', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeRunState(dataDir, 's1', getRunState(ROOT, 's1', LONG_AGO));
+
+  assert.equal(
+    getConflict(dataDir, ROOT),
+    'this session has an active /afk run; type /afk off to end it before a new one',
+  );
+});
+
+test('passes another session\'s run of this project past its deadline', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeRunState(dataDir, 's2', getRunState(ROOT, 's2', LONG_AGO));
+
+  assert.equal(getConflict(dataDir, ROOT), undefined);
 });
 
 test('passes another session\'s active run in another project and an ended one here', (t) => {

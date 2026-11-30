@@ -208,7 +208,11 @@ test('refuses a start in a session whose run is active', (t) => {
 test('refuses a start in a project another session\'s active run names', (t) => {
   const start = makeStart(t);
 
-  writeRunState(start.dataDir, 's2', getRunState(start.projectRoot, 's2', STARTED_AT));
+  writeRunState(
+    start.dataDir,
+    's2',
+    getRunState(start.projectRoot, 's2', new Date().toISOString()),
+  );
 
   const commandRun = runCommand(start, '/afk');
 

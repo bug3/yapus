@@ -24,9 +24,11 @@ export interface UndoAsker {
 // someone else prepared could have planted the files the undo reads; or a
 // session's state names a run that has not ended, this session's or
 // another's, in the project's repository, since an undo resets the whole
-// repository under it. A repository is matched by the real path of its git
-// common dir, so a project root below the top, a linked worktree and a path
-// through a link all match. Undefined when the undo may go ahead.
+// repository under it. Another session's run past its deadline does not
+// refuse, so a run whose session died blocks the undo only until its
+// deadline. A repository is matched by the real path of its git common dir,
+// so a project root below the top, a linked worktree and a path through a
+// link all match. Undefined when the undo may go ahead.
 export function getActiveRefusal(dataDir: string, asker: UndoAsker): string | undefined {
   const own = readRunState(dataDir, asker.runSessionId);
 
@@ -44,6 +46,7 @@ export function getActiveRefusal(dataDir: string, asker: UndoAsker): string | un
     const read = readRunState(dataDir, sessionId);
 
     return read.kind === 'run' && read.state.endedAt === undefined
+      && (sessionId === asker.sessionId || Date.now() <= Date.parse(read.state.deadline))
       ? [{ sessionId, state: read.state }]
       : [];
   });
