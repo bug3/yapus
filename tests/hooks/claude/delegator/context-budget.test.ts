@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  MAX_CHARACTERS as POINTER_MAX_CHARACTERS,
+} from '../../../../hooks/claude/delegator/afk/recall/get-pointer.ts';
+import {
   MAX_CHARACTERS as HANDOVER_MAX_CHARACTERS,
 } from '../../../../hooks/claude/delegator/memory/handover/get-handover.ts';
 import { CAP_CHARACTERS } from '../../../../hooks/claude/delegator/memory/start/get-context.ts';
@@ -11,13 +14,14 @@ import {
 } from '../../../../hooks/claude/delegator/policy/get-context.ts';
 import { BUDGET_CHARACTERS } from '../../../../hooks/claude/delegator/recall/format-recall.ts';
 
-// Both add context at compact, and Claude Code may cap their sum at 10,000
-// characters, so the two together keep a margin under it.
-test('keeps the policy and the recall budget together under 9,000 characters', () => {
+// The three add context at compact in an afk run, and Claude Code may cap
+// their sum at 10,000 characters, so the three together keep a margin under
+// it.
+test('keeps the policy, the recall budget and the afk pointer under 9,000 characters', () => {
   const policy = readPolicy(POLICY_PATH);
 
   assert.ok(policy.kind === 'text');
-  assert.ok(policy.text.length + BUDGET_CHARACTERS < 9000);
+  assert.ok(policy.text.length + BUDGET_CHARACTERS + POINTER_MAX_CHARACTERS < 9000);
 });
 
 // The memory list is a hook of its own, measured at startup to be capped
