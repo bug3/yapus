@@ -13,7 +13,6 @@ import { guardReasons } from '../bash/guard-reasons.ts';
 import { listBackupPaths } from '../bash/list-backup-paths.ts';
 import { toFullRealPath, toRealPath } from '../bash/resolve-path-word.ts';
 import { getMcpSkip, MCP_PREFIX } from './get-mcp-skip.ts';
-import { toolReasons } from './tool-reasons.ts';
 
 // Where a tool call runs: the Bash guard's context, the run's directory,
 // the plugin's data directory, which holds the run's state, and the
@@ -145,7 +144,7 @@ function judgeFileWrite(tool: string, written: string, context: ToolContext): Gu
   const { path } = landing;
 
   if (landing.kind === 'dangling') {
-    return refuse('not-literal', toolReasons.danglingLink(path));
+    return refuse('not-literal', guardReasons.danglingLink(path));
   }
 
   const runs = getAfkDirectory(context.run.projectRoot);
@@ -154,7 +153,7 @@ function judgeFileWrite(tool: string, written: string, context: ToolContext): Gu
   const dataDir = fold(toFullRealPath(context.dataDir));
 
   if (isRunFile(fold(path), runDirectories, finish) || isSelfOrInside(fold(path), dataDir)) {
-    return refuse('critical-path', toolReasons.runFile(path));
+    return refuse('critical-path', guardReasons.runFile(path));
   }
 
   const credentials = judgeCredentials(`${ tool } ${ written }`, path, context);

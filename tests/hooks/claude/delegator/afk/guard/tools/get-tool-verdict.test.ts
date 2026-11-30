@@ -161,7 +161,7 @@ test('refuses a Write through a link into ~/.ssh that leads to nothing', (t) => 
     kind: 'refuse',
     guard: 'no-backup',
     cause: 'not-literal',
-    reason: toolReasons.danglingLink(link),
+    reason: guardReasons.danglingLink(link),
   });
 });
 
@@ -469,7 +469,7 @@ test('refuses a Write to the record of the run', (t) => {
     kind: 'refuse',
     guard: 'no-backup',
     cause: 'critical-path',
-    reason: toolReasons.runFile(path),
+    reason: guardReasons.runFile(path),
   });
 });
 
@@ -497,7 +497,7 @@ test('refuses a Write or an Edit of another run\'s files and of the runs\' ignor
     kind: 'refuse',
     guard: 'no-backup',
     cause: 'critical-path',
-    reason: toolReasons.runFile(path),
+    reason: guardReasons.runFile(path),
   })));
 });
 
@@ -519,7 +519,7 @@ test('refuses a Write to a file of the run in another case where case is ignored
     kind: 'refuse',
     guard: 'no-backup',
     cause: 'critical-path',
-    reason: toolReasons.runFile(path).toLowerCase(),
+    reason: guardReasons.runFile(path).toLowerCase(),
   });
 });
 
@@ -568,7 +568,7 @@ test('refuses an Edit of the run state in the data directory', (t) => {
     kind: 'refuse',
     guard: 'no-backup',
     cause: 'critical-path',
-    reason: toolReasons.runFile(path),
+    reason: guardReasons.runFile(path),
   });
 });
 
