@@ -33,18 +33,22 @@ type Landing =
 const PASS: GuardVerdict = { kind: 'pass' };
 const BASH = 'Bash';
 const BASH_COMMAND = 'command';
-// The input fields that name the file a tool reads or writes, in Read,
-// NotebookRead, Write, Edit, MultiEdit and NotebookEdit and in any file tool
-// this list does not know.
+// The input fields that name the file a tool writes, in Write, Edit,
+// MultiEdit and NotebookEdit and in any file tool this list does not know.
 const PATH_FIELDS: readonly string[] = ['file_path', 'notebook_path'];
-// The tools that name a file only to read it.
-const READING_TOOLS: readonly string[] = ['Read', 'NotebookRead'];
+// The tools that read the contents of the files they name, each with the
+// input fields that name them; Glob, which lists names only, is none.
+const READING_TOOLS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['Read', ['file_path']],
+  ['NotebookRead', ['notebook_path']],
+  ['Grep', ['path']],
+]);
 // The platforms whose file systems ignore case by default.
 const CASELESS_PLATFORMS: readonly NodeJS.Platform[] = ['darwin', 'win32'];
 const HOME_MARK = '~';
 const HOME_PREFIX = '~/';
 
-// The guard's verdict on a tool call of a run (W6, M19, M23, M25): a Bash
+// The guard's verdict on a tool call of a run (W6, M19, M23, M25, M27): a Bash
 // command by the Bash guard; an MCP tool that may spend money or send a
 // change off the machine is skipped, with the tool's name and input as the
 // ready command; a reading tool is skipped on a directory or a file of
@@ -68,8 +72,9 @@ export function getToolVerdict(
     return judgeMcp(tool, input);
   }
 
-  const judge = READING_TOOLS.includes(tool) ? judgeFileRead : judgeFileWrite;
-  const verdicts = PATH_FIELDS.map((field) => input[field])
+  const readFields = READING_TOOLS.get(tool);
+  const judge = readFields === undefined ? judgeFileWrite : judgeFileRead;
+  const verdicts = (readFields ?? PATH_FIELDS).map((field) => input[field])
     .filter((written): written is string => typeof written === 'string' && written !== '')
     .map((written) => judge(tool, written, context));
   const stop = verdicts.find(({ kind }) => kind === 'skip' || kind === 'refuse');

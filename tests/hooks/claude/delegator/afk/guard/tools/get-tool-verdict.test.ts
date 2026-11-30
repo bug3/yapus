@@ -266,6 +266,29 @@ test('skips a Read of ~/.SSH/config as credentials where case is ignored', (t) =
   });
 });
 
+test('skips a Grep in ~/.ssh as credentials with the path as written', (t) => {
+  const { context, home } = makeFixture(t);
+
+  assert.deepEqual(getToolVerdict('Grep', { pattern: 'Host', path: '~/.ssh' }, context), {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(join(home, '.ssh'))),
+    command: 'Grep ~/.ssh',
+  });
+});
+
+test('passes a Grep in the project', (t) => {
+  const { context, root } = makeFixture(t);
+
+  assert.deepEqual(getToolVerdict('Grep', { pattern: 'x', path: root }, context), PASS);
+});
+
+test('passes a Glob in ~/.ssh, which lists names only', (t) => {
+  const { context } = makeFixture(t);
+
+  assert.deepEqual(getToolVerdict('Glob', { pattern: '*', path: '~/.ssh' }, context), PASS);
+});
+
 test('passes a Read of the record of the run', (t) => {
   const { context, runDirectory } = makeFixture(t);
 
