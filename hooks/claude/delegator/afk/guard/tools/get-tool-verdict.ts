@@ -49,7 +49,7 @@ const CASELESS_PLATFORMS: readonly NodeJS.Platform[] = ['darwin', 'win32'];
 const HOME_MARK = '~';
 const HOME_PREFIX = '~/';
 
-// The guard's verdict on a tool call of a run (W6, M19, M23, M25, M27, M29):
+// The guard's verdict on a tool call of a run:
 // a Bash command by the Bash guard; an MCP tool that may spend money or send
 // a change off the machine is skipped, with the tool's name and input as the
 // ready command; a reading tool is skipped on a directory or a file of
@@ -101,8 +101,8 @@ function judgeMcp(tool: string, input: Readonly<Record<string, unknown>>): Guard
   };
 }
 
-// A reading tool's read: skipped on a directory or a file of credentials
-// (M25), as a write there is.
+// A reading tool's read: skipped on a directory or a file of credentials,
+// as a write there is.
 function judgeFileRead(tool: string, written: string, context: ToolContext): GuardVerdict {
   const home = toFullRealPath(context.home);
   const { path } = toLanding(resolveFilePath(written, context.cwd, home));
@@ -112,7 +112,7 @@ function judgeFileRead(tool: string, written: string, context: ToolContext): Gua
 
 // A Grep, which reads the tree under its root, the session's directory when
 // it names none: skipped when the root, in its written or its real form,
-// is a place of credentials or holds one (M29, M31), the home directory and
+// is a place of credentials or holds one, the home directory and
 // above it included, by comparing the root with the known places as written
 // and with their links resolved (a `~/.ssh` linked into `~/dotfiles`), and
 // listing no directory.
@@ -131,10 +131,10 @@ function judgeGrep(input: Readonly<Record<string, unknown>>, context: ToolContex
   return held === undefined ? PASS : skipCredentials(`${ GREP } ${ written }`, held);
 }
 
-// A file tool's write: refused through a dangling link (M17), with the real
+// A file tool's write: refused through a dangling link, with the real
 // path as the retry, and inside the project's directory of runs but for the
 // run's finish.json, or inside the plugin's data directory, which hold the
-// runs' records and state (M21, M23), with the record command as the retry;
+// runs' records and state, with the record command as the retry;
 // skipped on a directory or a file of credentials; else the files to copy before it. Paths compare
 // without regard to case where the platform's file systems ignore it.
 function judgeFileWrite(tool: string, written: string, context: ToolContext): GuardVerdict {

@@ -5,7 +5,8 @@ import { readSubcommand, type Command } from './read-command.ts';
 const { money } = guardReasons;
 
 const CLAUDE = 'claude';
-// The login measured as a subscription (F17); every other value is billed.
+// The login claude auth status printed on a claude.ai subscription; every
+// other value is billed.
 const SUBSCRIPTION = { authMethod: 'claude.ai', apiProvider: 'firstParty' } as const;
 // claude subcommands that start no session.
 const SESSIONLESS_SUBCOMMANDS: readonly string[] = [

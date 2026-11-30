@@ -9,7 +9,7 @@ import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const EXECUTABLE = 0o755;
 const UNKNOWN = { authMethod: 'unknown', apiProvider: 'unknown' };
-// The values a claude.ai subscription printed (F17), with the account's
+// The values a claude.ai subscription printed, with the account's
 // others beside them.
 const SUBSCRIPTION = JSON.stringify({
   loggedIn: true,

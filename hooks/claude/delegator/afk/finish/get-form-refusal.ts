@@ -20,7 +20,7 @@ const MIN_SECONDS = 1;
 const WORD_BREAK = /[^A-Za-z0-9]+/u;
 
 // Why finish.json cannot be checked, or undefined when it can: it changed
-// after its last revision row or has none (M6); it has no item; an id is not
+// after its last revision row or has none; it has no item; an id is not
 // F<n> or is used twice; a command's limit lies outside 1 to 1800 seconds or
 // the limits add up to more than 1800; or it leaves out a criterion of the
 // plan that no revision row's reason names as removed.

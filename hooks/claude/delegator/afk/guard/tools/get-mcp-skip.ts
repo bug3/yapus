@@ -43,7 +43,7 @@ const MONEY_WORDS: readonly string[] = [
   'buy', 'purchase', 'checkout', 'pay', 'payment', 'order', 'subscribe', 'charge',
 ];
 
-// Why the guard skips an MCP tool, or undefined (W6, M18, M19, M23, M27):
+// Why the guard skips an MCP tool, or undefined:
 // the action word decides, so a tool passes as a read when the first word
 // after its server's name is a read word, no later word is a verb word, and
 // no noun-verb word stands where a second action stands: right after `and`,

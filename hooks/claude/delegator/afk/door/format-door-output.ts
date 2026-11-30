@@ -3,7 +3,7 @@ import type { DoorEvent } from './parse-door-call.ts';
 
 // The door's decision as the JSON its event takes on stdout: PreToolUse's
 // permissionDecision with its reason, or PermissionRequest's decision with
-// a behavior and, for a refusal, its message (F7, F14).
+// a behavior and, for a refusal, its message.
 export function formatDoorOutput(event: DoorEvent, decision: Decision): string {
   switch (event) {
     case 'PreToolUse':

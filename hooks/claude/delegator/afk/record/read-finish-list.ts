@@ -18,9 +18,9 @@ export type ReadFinishList =
 const MISSING = 'ENOENT';
 
 // The run's finish.json with its text, or why it cannot be used: it does
-// not exist, or it is not of the form of I3. A command check without a limit
-// gets the default; the limits' range and sum are the finish check's to
-// judge.
+// not exist, or it is not of the form of FinishList. A command check
+// without a limit gets the default; the limits' range and sum are the finish
+// check's to judge.
 export function readFinishList(runDirectory: string): ReadFinishList {
   const path = join(runDirectory, RUN_FILES.finish);
   let text: string;

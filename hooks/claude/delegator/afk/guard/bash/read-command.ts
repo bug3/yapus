@@ -66,7 +66,7 @@ const PREFIXES: ReadonlyMap<string, Prefix> = new Map([
   ['timeout', { valued: ['-s', '--signal', '-k', '--kill-after'], operands: 1 }],
   ['gtimeout', { valued: ['-s', '--signal', '-k', '--kill-after'], operands: 1 }],
 ]);
-// The options of the shells and of xargs below are read by one rule (M24): an
+// The options of the shells and of xargs below are read by one rule: an
 // option the guard does not know ends the reading as an unknown option, and
 // the caller refuses with the retry for a word it cannot tell, since what the
 // option takes, and so where the command starts, cannot be told with

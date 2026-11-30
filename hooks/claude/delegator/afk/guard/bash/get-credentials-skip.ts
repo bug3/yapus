@@ -90,7 +90,7 @@ export function isCredentialPath(
 // these few places alone, listing no directory, without regard to case where
 // the file system ignores it; undefined when it can match none. A pattern
 // whose braces give more than MAX_PATTERNS patterns is not read and is
-// returned itself, as one that may name credentials (M24): a brace list that
+// returned itself, as one that may name credentials: a brace list that
 // long is no ordinary work.
 export function matchCredentialPlace(
   pattern: string,

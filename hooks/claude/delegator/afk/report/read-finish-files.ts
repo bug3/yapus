@@ -9,7 +9,8 @@ import type {
 } from '../state/finish-limits.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 
-// The outcomes of I3 in the order the report counts them.
+// The outcomes of an item of finish-results.json in the order the report
+// counts them.
 export const OUTCOMES = [
   'pass', 'held', 'fail', 'timeout', 'guarded', 'unjudged',
 ] as const satisfies readonly Outcome[];

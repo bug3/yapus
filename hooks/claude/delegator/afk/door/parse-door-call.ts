@@ -8,7 +8,7 @@ export const DOOR_EVENTS = ['PreToolUse', 'PermissionRequest'] as const;
 export type DoorEvent = (typeof DOOR_EVENTS)[number];
 
 // A tool call as the door reads it from the hook's input. A subagent's call
-// carries the main session's id and its own agent id and type (F13).
+// carries the main session's id and its own agent id and type.
 export interface DoorCall {
   readonly event: DoorEvent;
   readonly sessionId: string;

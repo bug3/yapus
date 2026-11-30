@@ -41,23 +41,23 @@ type StopState = ReadRunState | { readonly kind: 'unreadable'; readonly cause: s
 const PASS: StopAnswer = { kind: 'pass', detail: undefined };
 const PLAN_MODE = 'plan';
 // The count of blocks the registered command's fallback printed in a row
-// when run.sh failed (W3): <dataDir>/afk-stop-fallbacks. Its absence is 0.
+// when run.sh failed: <dataDir>/afk-stop-fallbacks. Its absence is 0.
 const FALLBACKS_NAME = 'afk-stop-fallbacks';
 const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; the stop is let '
   + 'through';
 
-// The stop hook's answer (W3), on Stop and StopFailure alike. Each run sets
+// The stop hook's answer, on Stop and StopFailure alike. Each run sets
 // the registered command's fallback count to 0. With no data dir, no run, an
 // ended run or a state that cannot be read the stop passes. StopFailure,
 // which no hook can continue, writes the report as it stands and changes
 // nothing else.
 // In a run, in this order: while the person has switched the session to
-// plan mode the report is written as it stands and the stop passes (M9);
+// plan mode the report is written as it stands and the stop passes;
 // past the deadline, compared strictly as the door compares it, the run
 // ends as time-limit, unless a background subagent runs, which keeps it
-// active (M34); while a background subagent runs the report is written as
+// active; while a background subagent runs the report is written as
 // it stands and the stop passes, since the subagent's completion starts a
-// new turn (F15); else the finish check decides. Every end goes
+// new turn; else the finish check decides. Every end goes
 // through endRun, which puts the launch limit back and takes the marker
 // away, and blocks once with the report's head; the next stop finds the run
 // ended and passes. A crash blocks with its cause while the run is active
@@ -171,7 +171,7 @@ function passWithReport(target: Target, state: RunState): StopAnswer {
   };
 }
 
-// Past the deadline while a background subagent runs (M34) the run stays
+// Past the deadline while a background subagent runs the run stays
 // active, so the door goes on refusing every call but a handback, and the
 // subagent's later calls and the turn its completion starts stay guarded.
 // The report is written as it stands under the time-limit end, and the stop

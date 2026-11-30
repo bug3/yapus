@@ -35,7 +35,7 @@ function stop(answer: StopAnswer): never {
 
 // Every answer leaves at exit 0, a block as JSON on stdout, never exit 2,
 // which Claude Code takes as a non-blocking error when the script is
-// missing (F21). The detail goes to stderr, which the registered command
+// missing. The detail goes to stderr, which the registered command
 // sends to the hook's error log. writeSync, because process.exit can drop a
 // pending write to a pipe.
 function write(answer: StopAnswer): void {

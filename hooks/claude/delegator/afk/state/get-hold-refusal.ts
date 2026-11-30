@@ -20,10 +20,10 @@ export interface HeldItem {
   readonly isGuarded: boolean;
 }
 
-// Why row n of the rows cannot hold the item, or undefined when it can
-// (O42, M5, M16): only a command item whose check the guard keeps from
-// running is held, and only on a row the guard wrote for that item's own
-// check command, a skip or a refusal for the size of its copies. An item that
+// Why row n of the rows cannot hold the item, or undefined when it can: only
+// a command item whose check the guard keeps from running is held, and only
+// on a row the guard wrote for that item's own check command, a skip or a
+// refusal for the size of its copies. An item that
 // cannot pass without another skipped step is revised first so that step is
 // its check. The finish check counts a hold row and the record program writes
 // one by this one rule.

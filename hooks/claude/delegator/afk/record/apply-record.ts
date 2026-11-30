@@ -54,8 +54,7 @@ function decide(
 
 // An item is held only on a row the finish check counts (getHoldRefusal).
 // Whether the guard keeps its check from running is the item's last outcome
-// in finish-results.json, which the finish check alone asks the guard for
-// (M28).
+// in finish-results.json, which the finish check alone asks the guard for.
 function hold(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'hold' }>,

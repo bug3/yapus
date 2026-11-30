@@ -24,16 +24,16 @@ type Checked = Extract<FinishCheck, { kind: 'checked' }>;
 const UNCHANGED_STOPS = 3;
 // The judge launches an item gets past the launch limit, and the line the
 // launch gate logs for each, as hooks/claude/gates/launch/admit-launch.ts
-// counts them (M10).
+// counts them.
 const REVIEWS_PAST_LIMIT = 3;
 
-// Runs the finish check of the session's active run at the ISO time (W3):
+// Runs the finish check of the session's active run at the ISO time:
 // every item passing ends the run as finished, every failing item held as
 // held. Otherwise the report is written as it stands and the stop is
-// blocked with the check's lines, W10's line for a review item that has
-// had its reviews past the launch limit, after three unchanged stops the
-// line asking for another approach, and the reminder that a failure is
-// work. A refused finish.json is blocked with its cause, as work to repair.
+// blocked with the check's lines, the reviewLimit line for a review item
+// that has had its reviews past the launch limit, after three unchanged
+// stops the line asking for another approach, and the reminder that a
+// failure is work. A refused finish.json is blocked with its cause, as work to repair.
 // A run another writer ended while the check ran is left as it ended.
 export async function getCheckAnswer(
   state: RunState,
@@ -83,8 +83,9 @@ function describeChecked(check: Checked): string {
   });
 }
 
-// The finish check's lines as the finish command prints them, then W10's
-// line for each review item whose reviews past the limit are used up.
+// The finish check's lines as the finish command prints them, then the
+// reviewLimit line for each review item whose reviews past the limit are
+// used up.
 function getCheckedLines(check: Checked, state: RunState, target: Target): string[] {
   return [
     stopReasons.goOn,
@@ -93,8 +94,9 @@ function getCheckedLines(check: Checked, state: RunState, target: Target): strin
   ];
 }
 
-// W10's line for each failing review item whose judge launches past the
-// launch limit are used up in this run, counted from the launch log.
+// The reviewLimit line for each failing review item whose judge launches
+// past the launch limit are used up in this run, counted from the launch
+// log.
 function getReviewLimitLines(check: Checked, state: RunState, target: Target): string[] {
   const log = readLaunchLog(target.dataDir, target.sessionId);
 

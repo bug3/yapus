@@ -311,7 +311,7 @@ test('exits 0 from the afk prompt command when run.sh exits 2', (t) => {
 });
 
 // While a run is active on the machine a broken door blocks the call, never
-// letting it through to a prompt or an allow (review defect 17).
+// letting it through to a prompt or an allow.
 test('exits 2 from the afk door command when run.sh exits 2 during a run', (t) => {
   const dataDir = makeTempDir(t);
 
@@ -348,7 +348,7 @@ test('blocks naming the error log from the afk stop command when run.sh fails in
 });
 
 // A broken install ends the turn after three blocks instead of looping
-// without a deadline check (W3).
+// without a deadline check.
 test('passes the fourth stop in a row from the afk stop command when run.sh fails', (t) => {
   const dataDir = makeTempDir(t);
   const plugin = makeFailingPlugin(t, dataDir);

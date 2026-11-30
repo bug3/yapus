@@ -161,7 +161,7 @@ function isBsdSuffix(word: Word, before: Word | undefined): boolean {
 // (`-D tree`, `-O3`, `-files0-from x`) as well as the start of the
 // expression, so it comes back as the one start path, not literal, which
 // refuses a write over the found files with the retry for a word the guard
-// cannot tell (M24).
+// cannot tell.
 export function readFindStarts(args: readonly Word[]): readonly Word[] {
   const lead = args.findIndex(({ text }) => !FIND_LEAD_OPTIONS.includes(text));
   const rest = args.slice(lead < 0 ? args.length : lead);

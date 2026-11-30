@@ -22,10 +22,10 @@ export type FinishCheck =
     readonly isDone: boolean;
   };
 
-// Checks the run's finish.json at the ISO time (W4), with the plugin's data
+// Checks the run's finish.json at the ISO time, with the plugin's data
 // directory for the Bash guard: refuses one whose form does not hold, writing
 // nothing; else checks each item in order, each command judged by the guard
-// and run in one environment, git's as the run sees it (M12), and writes
+// and run in one environment, git's as the run sees it, and writes
 // finish-results.json with the tree stamp taken before the first item.
 export async function checkFinish(
   state: RunState,

@@ -24,7 +24,7 @@ export interface ItemRun {
   readonly dataDir: string;
 }
 
-// The outcome of one item of finish.json (W4, M28). A command that is the
+// The outcome of one item of finish.json. A command that is the
 // text of a skip row of the run, such as the tool and JSON input of a
 // skipped MCP call, is guarded by that row and never handed to bash; a
 // command the Bash guard would skip, refuse or back up does not run and is
@@ -32,7 +32,7 @@ export interface ItemRun {
 // A review passes or fails by the item's last verdict row while the diff of
 // its paths since the restore point hashes as that verdict's does, and is
 // unjudged otherwise. An item whose check the guard kept from running is held
-// when a hold row ties it to a guard row getHoldRefusal lets hold it (O42);
+// when a hold row ties it to a guard row getHoldRefusal lets hold it;
 // an item whose check ran is never held.
 export async function getItemResult(item: FinishItem, run: ItemRun): Promise<ItemResult> {
   const { id, check } = item;

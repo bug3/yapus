@@ -15,7 +15,7 @@ interface HeadsGiven {
 
 // Whether the run's stops past the deadline have not yet been blocked with
 // this head, recording it when they have not, so each head blocks one stop
-// at most and the stop after it passes (M34).
+// at most and the stop after it passes.
 export function markHeadGiven(target: Target, runId: string, head: string): boolean {
   const path = getSettingPath(target.dataDir, HEADS_NAME, target.sessionId);
   const given = readHeadsGiven(path);

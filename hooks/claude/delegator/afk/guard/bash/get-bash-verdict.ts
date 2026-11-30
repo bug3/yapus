@@ -155,7 +155,7 @@ const READ_OPERATOR = '<';
 const APPEND_OPERATORS: readonly string[] = ['>>', '&>>'];
 
 // The guard's verdict on a Bash command of a run, read from its literal
-// words (W6): a step that sends a change off the machine, spends money or
+// words: a step that sends a change off the machine, spends money or
 // touches credentials is skipped; a path that is no literal word, a critical
 // path, or an extraction over files no restore point holds is refused; a
 // file outside the project root or one git does not track is copied before a
@@ -342,7 +342,7 @@ function judgeFindExecs(program: Command, scope: Scope, place: Place): GuardVerd
 // directory with found files as sources may replace any file under it, and
 // any other write stays. A word that holds `{}` beside other text (`{}.bak`)
 // is made not literal, so it is refused with the retry for a word the guard
-// cannot tell (M24).
+// cannot tell.
 function placeFoundWrite(write: PathWrite, source: Source): readonly PathWrite[] {
   const starts = source.kind === 'find' ? source.starts : [];
 
@@ -378,7 +378,7 @@ function unread({ text }: Word): Word {
 }
 
 // The first word of a command that names a credentials path, a read of it
-// included (M25).
+// included.
 function findCredentialPath(
   words: readonly Word[],
   cwd: string | undefined,
@@ -491,7 +491,7 @@ function judgeExtract(word: Word, cwd: string | undefined, place: Place): GuardV
     : PASS;
 }
 
-// A redirection: a read of a credentials path is skipped as one (M25); a
+// A redirection: a read of a credentials path is skipped as one; a
 // write is placed by where its scope's operands come from: in a shell
 // string a find runs, a target with `{}` lands under the find's start paths;
 // in one xargs runs, an overwrite is refused whatever its target, as the pipe
@@ -714,7 +714,7 @@ function landThrough(path: string): Resolved {
 // A link whose real path cannot be read: none for one whose end is a pipe,
 // a device or a socket, as /dev/stderr into a pipe on Linux, which holds no
 // file to copy; a dangling link where it leads to nothing; and otherwise a
-// path the guard cannot tell (M24).
+// path the guard cannot tell.
 function landOnUnreadLink(path: string): Resolved {
   const end = readStats(path);
 

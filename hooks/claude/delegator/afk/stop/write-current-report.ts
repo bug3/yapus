@@ -19,7 +19,7 @@ export type CurrentReport =
 // latest report behind. The state is read again first, since a finish check
 // can run for many minutes: a run ended meanwhile keeps the report its end
 // wrote. A run past its deadline that a background subagent keeps active
-// (M34) gives its end, time-limit, so the report says the time limit has
+// gives its end, time-limit, so the report says the time limit has
 // passed; the state keeps the run active. A report reads git and throws on
 // its failure, which a stop must not fail on, so the cause is returned.
 export function writeCurrentReport(

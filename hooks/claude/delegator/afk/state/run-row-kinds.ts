@@ -65,9 +65,9 @@ export interface RefuseRow extends Base {
   readonly reason: string;
 }
 
-// A finish item held on the guard row whose number it names (O42, M28): a
-// command item whose check the guard keeps from running, on a skip row or a
-// size refusal whose command is that check (getHoldRefusal).
+// A finish item held on the guard row whose number it names: a command item
+// whose check the guard keeps from running, on a skip row or a size refusal
+// whose command is that check (getHoldRefusal).
 export interface HoldRow extends Base {
   readonly kind: 'hold';
   readonly item: string;

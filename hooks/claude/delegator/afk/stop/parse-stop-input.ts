@@ -2,7 +2,7 @@ import { isRecord } from '../../../../shared/is-record.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
 
 // The two events the stop hook answers: a turn about to end, and a turn
-// that an API error ended, which no hook can continue (F20).
+// that an API error ended, which no hook can continue.
 export const STOP_EVENTS = ['Stop', 'StopFailure'] as const;
 
 export type StopEvent = (typeof STOP_EVENTS)[number];
@@ -13,7 +13,8 @@ export interface StopInput {
   readonly sessionId: string;
   readonly permissionMode: string | undefined;
   // Whether a background task of type subagent is running, whose completion
-  // starts a new turn by itself (F15); a shell task does not count (U6).
+  // starts a new turn by itself; a shell task does not count, since whether
+  // its completion starts a turn is not known.
   readonly isSubagentRunning: boolean;
 }
 

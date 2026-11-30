@@ -43,14 +43,13 @@ const PLAN_MODE = 'plan';
 const ENTER_PLAN_MODE = 'EnterPlanMode';
 const EXIT_PLAN_MODE = 'ExitPlanMode';
 const QUESTION = 'AskUserQuestion';
-// A subagent's handback to its launcher (F41), the way a subagent ends its
-// turn.
+// A subagent's handback to its launcher, the way a subagent ends its turn.
 const HANDBACK = 'SubagentHandback';
 const BASH = 'Bash';
 const BASH_COMMAND = 'command';
 const FILE_PATH_FIELDS: readonly string[] = ['file_path', 'notebook_path'];
-// The one cause of a refusal an item can be held on (M16, O42), as the
-// record program's hold check reads it in record/apply-record.ts.
+// The one cause of a refusal an item can be held on, as the record
+// program's hold check reads it in state/get-hold-refusal.ts.
 const HOLD_CAUSE: RefuseRow['cause'] = 'size';
 // The runner the plugin's hook commands call, beside the hook tree, and the
 // record program the run's model calls through it.
@@ -59,19 +58,19 @@ const RECORD = 'claude/delegator/afk/record';
 // A word the shell reads as itself, with no quoting.
 const PLAIN_WORD = /^[\w./-]+$/u;
 
-// The door's answer to a tool call of the session's active run (W5), for
+// The door's answer to a tool call of the session's active run, for
 // PreToolUse and PermissionRequest alike. Outside a run, in an ended run and
 // with no data dir it is silence, whatever delegator's mode. In a run:
 // while the person has switched the session to plan mode the run pauses, so
-// ExitPlanMode is refused and every other call is silence (M9); past the
+// ExitPlanMode is refused and every other call is silence; past the
 // deadline every call but a subagent's handback is refused, so a subagent
-// returns and the model ends its turn, where the Stop hook ends the run
-// (M26); EnterPlanMode and ExitPlanMode are refused; a question is
+// returns and the model ends its turn, where the Stop hook ends the run;
+// EnterPlanMode and ExitPlanMode are refused; a question is
 // refused after its question rows, with the record command that answers it;
 // a reviewer's Read of a judge diff is allowed after a judge-agent row; every
 // other call gets the guard's verdict, its skip and refuse rows and its
 // copies. A judge launch past the launch limit and a
-// subagent's handback (SubagentHandback, F41) pass the guard and are allowed
+// subagent's handback (SubagentHandback) pass the guard and are allowed
 // here; the launch gate decides the limit.
 export function getDoorAnswer(input: Input): DoorAnswer {
   const call = parseDoorCall(input.stdinText);
@@ -166,8 +165,8 @@ function decide(
 
 // The guard's verdict as the door's decision: a pass is allowed; a skip and
 // a refusal are refused after their row, and the denial names the row only
-// where a hold can rest on it, a skip row or a refuse row of cause `size`
-// (M16, O42), since a row named on another refusal invites a hold the record
+// where a hold can rest on it, a skip row or a refuse row of cause `size`,
+// since a row named on another refusal invites a hold the record
 // program refuses; a backup is allowed once its copies and rows are
 // written, or refused when the copies pass the limit. A row holds a Bash
 // command exactly as it was called, since a hold is matched against it.
