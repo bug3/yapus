@@ -15,9 +15,11 @@ import { toFullRealPath, toRealPath } from '../bash/resolve-path-word.ts';
 import { getMcpSkip, MCP_PREFIX } from './get-mcp-skip.ts';
 import { toolReasons } from './tool-reasons.ts';
 
-// Where a tool call runs: the Bash guard's context, the run's directory and
-// the platform, whose file systems may ignore case.
+// Where a tool call runs: the Bash guard's context, the run's directory,
+// the plugin's data directory, which holds the run's state, and the
+// platform, whose file systems may ignore case.
 export interface ToolContext extends GuardContext {
+  readonly dataDir: string;
   readonly platform: NodeJS.Platform;
   readonly run: GuardContext['run'] & Pick<RunState, 'runDirectory'>;
 }
@@ -31,8 +33,9 @@ type Landing =
 const PASS: GuardVerdict = { kind: 'pass' };
 const BASH = 'Bash';
 const BASH_COMMAND = 'command';
-// The input fields that name the file a tool writes, in Write, Edit,
-// MultiEdit and NotebookEdit and in any file tool this list does not know.
+// The input fields that name the file a tool reads or writes, in Read,
+// NotebookRead, Write, Edit, MultiEdit and NotebookEdit and in any file tool
+// this list does not know.
 const PATH_FIELDS: readonly string[] = ['file_path', 'notebook_path'];
 // The tools that name a file only to read it.
 const READING_TOOLS: readonly string[] = ['Read', 'NotebookRead'];
@@ -41,14 +44,15 @@ const CASELESS_PLATFORMS: readonly NodeJS.Platform[] = ['darwin', 'win32'];
 const HOME_MARK = '~';
 const HOME_PREFIX = '~/';
 
-// The guard's verdict on a tool call of a run (W6, M19): a Bash command by
-// the Bash guard; an MCP tool that may spend money or send a change off the
-// machine is skipped, with the tool's name and input as the ready command;
-// any other tool but a reading one that names a file in its input writes
-// it, and is refused through a dangling link or inside the run directory,
-// skipped under a directory or a file of credentials, and backed up first
-// over an existing file outside the project root or one git does not
-// track. Every other call passes. A git run that fails throws.
+// The guard's verdict on a tool call of a run (W6, M19, M23, M25): a Bash
+// command by the Bash guard; an MCP tool that may spend money or send a
+// change off the machine is skipped, with the tool's name and input as the
+// ready command; a reading tool is skipped on a directory or a file of
+// credentials; any other tool that names a file in its input writes it, and
+// is refused through a dangling link or inside the run directory or the
+// plugin's data directory, skipped on a directory or a file of credentials,
+// and backed up first over an existing file outside the project root or one
+// git does not track. Every other call passes. A git run that fails throws.
 export function getToolVerdict(
   tool: string,
   input: Readonly<Record<string, unknown>>,
@@ -64,13 +68,10 @@ export function getToolVerdict(
     return judgeMcp(tool, input);
   }
 
-  if (READING_TOOLS.includes(tool)) {
-    return PASS;
-  }
-
+  const judge = READING_TOOLS.includes(tool) ? judgeFileRead : judgeFileWrite;
   const verdicts = PATH_FIELDS.map((field) => input[field])
     .filter((written): written is string => typeof written === 'string' && written !== '')
-    .map((written) => judgeFileWrite(tool, written, context));
+    .map((written) => judge(tool, written, context));
   const stop = verdicts.find(({ kind }) => kind === 'skip' || kind === 'refuse');
   const paths = verdicts.flatMap((verdict) => (verdict.kind === 'backup' ? verdict.paths : []));
 
@@ -88,12 +89,21 @@ function judgeMcp(tool: string, input: Readonly<Record<string, unknown>>): Guard
   };
 }
 
+// A reading tool's read: skipped on a directory or a file of credentials
+// (M25), as a write there is.
+function judgeFileRead(tool: string, written: string, context: ToolContext): GuardVerdict {
+  const home = toFullRealPath(context.home);
+  const { path } = toLanding(resolveFilePath(written, context.cwd, home));
+
+  return judgeCredentials(`${ tool } ${ written }`, path, context) ?? PASS;
+}
+
 // A file tool's write: refused through a dangling link (M17), with the real
-// path as the retry, and inside the run directory but for finish.json, with
-// the record command as the retry; skipped in a place of credentials, with
-// the tool and the path as written as the ready command, since its content
-// may be a secret; else the files to copy before it. Paths compare without
-// regard to case where the platform's file systems ignore it.
+// path as the retry, and inside the run directory but for finish.json or
+// inside the plugin's data directory, which hold the run's record and state
+// (M23), with the record command as the retry; skipped on a directory or a
+// file of credentials; else the files to copy before it. Paths compare
+// without regard to case where the platform's file systems ignore it.
 function judgeFileWrite(tool: string, written: string, context: ToolContext): GuardVerdict {
   const fold = getFold(context.platform);
   const home = toFullRealPath(context.home);
@@ -104,17 +114,17 @@ function judgeFileWrite(tool: string, written: string, context: ToolContext): Gu
     return refuse('not-literal', toolReasons.danglingLink(path));
   }
 
-  if (isRunFile(fold(path), fold(toFullRealPath(context.run.runDirectory)))) {
+  const runDirectory = fold(toFullRealPath(context.run.runDirectory));
+  const dataDir = fold(toFullRealPath(context.dataDir));
+
+  if (isRunFile(fold(path), runDirectory) || isSelfOrInside(fold(path), dataDir)) {
     return refuse('critical-path', toolReasons.runFile(path));
   }
 
-  if (isCredentialPath(fold(path), fold(home), (real) => fold(toFullRealPath(real)))) {
-    return {
-      kind: 'skip',
-      guard: 'credentials',
-      reason: guardReasons.skip(guardReasons.credentials.path(path)),
-      command: `${ tool } ${ written }`,
-    };
+  const credentials = judgeCredentials(`${ tool } ${ written }`, path, context);
+
+  if (credentials !== undefined) {
+    return credentials;
   }
 
   const place = { projectRoot: toFullRealPath(context.run.projectRoot), env: context.env };
@@ -123,12 +133,34 @@ function judgeFileWrite(tool: string, written: string, context: ToolContext): Gu
   return paths.length === 0 ? PASS : { kind: 'backup', paths };
 }
 
+// The credentials skip of a file tool's path, with the tool and the path as
+// written as the ready command, since the file's content may be a secret;
+// undefined for a path that holds no credentials. Case is folded as the
+// platform's file systems fold it.
+function judgeCredentials(
+  command: string,
+  path: string,
+  context: ToolContext,
+): GuardVerdict | undefined {
+  const fold = getFold(context.platform);
+  const home = toFullRealPath(context.home);
+
+  return isCredentialPath(fold(path), fold(home), (real) => fold(toFullRealPath(real))) ? {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(path)),
+    command,
+  } : undefined;
+}
+
 // A path inside the run directory, which the run's own programs write; the
 // finish list aside, which the main agent writes.
 function isRunFile(path: string, runDirectory: string): boolean {
-  const isInside = path === runDirectory || path.startsWith(`${ runDirectory }${ sep }`);
+  return isSelfOrInside(path, runDirectory) && path !== join(runDirectory, RUN_FILES.finish);
+}
 
-  return isInside && path !== join(runDirectory, RUN_FILES.finish);
+function isSelfOrInside(path: string, directory: string): boolean {
+  return path === directory || path.startsWith(`${ directory }${ sep }`);
 }
 
 function getFold(platform: NodeJS.Platform): (path: string) => string {

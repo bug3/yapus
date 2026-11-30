@@ -94,6 +94,54 @@ test('reads a write word in the server name as no write word', () => {
   assert.equal(getMcpSkip('mcp__deploy__list_releases'), undefined);
 });
 
+test('passes a reading tool whose noun is also a write verb', () => {
+  assert.equal(getMcpSkip('mcp__forge__get_merge_request'), undefined);
+});
+
+test('skips a tool whose action is that write verb as others', () => {
+  assert.deepEqual(getMcpSkip('mcp__forge__merge_request'), OTHERS);
+});
+
+test('passes a reading tool of a workflow run', () => {
+  assert.equal(getMcpSkip('mcp__ci__get_workflow_run'), undefined);
+});
+
+test('skips a reading tool that then runs a workflow as others', () => {
+  assert.deepEqual(getMcpSkip('mcp__ci__get_then_run_workflow'), OTHERS);
+});
+
+test('passes a reading tool of a post', () => {
+  assert.equal(getMcpSkip('mcp__blog__get_post'), undefined);
+});
+
+test('skips a tool that posts as others', () => {
+  assert.deepEqual(getMcpSkip('mcp__blog__post_comment'), OTHERS);
+});
+
+test('skips a reading tool that also purges as others', () => {
+  assert.deepEqual(getMcpSkip('mcp__cdn__get_and_purge_cache'), OTHERS);
+});
+
+test('passes a reading tool of a purge', () => {
+  assert.equal(getMcpSkip('mcp__cdn__get_purge_status'), undefined);
+});
+
+test('skips a reading tool that also wipes as others', () => {
+  assert.deepEqual(getMcpSkip('mcp__cache__get_and_wipe_all'), OTHERS);
+});
+
+test('skips a reading tool that then destroys as others', () => {
+  assert.deepEqual(getMcpSkip('mcp__cloud__fetch_then_destroy_bucket'), OTHERS);
+});
+
+test('skips a tool that lists or clears as others', () => {
+  assert.deepEqual(getMcpSkip('mcp__cache__list_or_clear_cache'), OTHERS);
+});
+
+test('skips a later segment that starts with a write verb as others', () => {
+  assert.deepEqual(getMcpSkip('mcp__store__list__reset_items'), OTHERS);
+});
+
 test('skips a query tool as others', () => {
   assert.deepEqual(getMcpSkip('mcp__database__query'), OTHERS);
 });

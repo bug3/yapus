@@ -24,6 +24,7 @@ interface Fixture {
   readonly home: string;
   readonly outside: string;
   readonly runDirectory: string;
+  readonly dataDir: string;
   readonly context: ToolContext;
 }
 
@@ -42,6 +43,7 @@ function makeFixture(t: TestContext, platform: NodeJS.Platform = 'linux'): Fixtu
   const root = realpathSync(afkRun.projectRoot);
   const home = realpathSync(makeTempDir(t));
   const outside = realpathSync(makeTempDir(t));
+  const dataDir = realpathSync(afkRun.dataDir);
 
   writeFileSync(join(root, 'untracked.txt'), 'u\n');
   writeFileSync(join(root, 'ignored.log'), 'i\n');
@@ -55,7 +57,10 @@ function makeFixture(t: TestContext, platform: NodeJS.Platform = 'linux'): Fixtu
     home,
     outside,
     runDirectory: realpathSync(afkRun.state.runDirectory),
-    context: { cwd: root, home, env: getGitEnv(process.env), platform, run: afkRun.state },
+    dataDir,
+    context: {
+      cwd: root, home, env: getGitEnv(process.env), dataDir, platform, run: afkRun.state,
+    },
   };
 }
 
@@ -227,11 +232,45 @@ test('judges a Bash command by the Bash guard', (t) => {
   });
 });
 
-test('passes a tool that writes no file', (t) => {
+test('passes a Read of a file in the project', (t) => {
   const { context, root } = makeFixture(t);
 
   assert.deepEqual(
     getToolVerdict('Read', { file_path: join(root, 'untracked.txt') }, context),
+    PASS,
+  );
+});
+
+test('skips a Read of ~/.ssh/config as credentials with the path as written', (t) => {
+  const { context, home } = makeFixture(t);
+
+  assert.deepEqual(getToolVerdict('Read', { file_path: '~/.ssh/config' }, context), {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(join(home, '.ssh', 'config'))),
+    command: 'Read ~/.ssh/config',
+  });
+});
+
+test('skips a Read of ~/.SSH/config as credentials where case is ignored', (t) => {
+  const { context, home } = makeFixture(t, 'darwin');
+  const verdict = getToolVerdict('Read', { file_path: '~/.SSH/config' }, context);
+  const path = join(home, '.SSH', 'config');
+
+  assert.ok(verdict.kind === 'skip');
+  assert.deepEqual({ ...verdict, reason: verdict.reason.toLowerCase() }, {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(path)).toLowerCase(),
+    command: 'Read ~/.SSH/config',
+  });
+});
+
+test('passes a Read of the record of the run', (t) => {
+  const { context, runDirectory } = makeFixture(t);
+
+  assert.deepEqual(
+    getToolVerdict('Read', { file_path: join(runDirectory, 'record.jsonl') }, context),
     PASS,
   );
 });
@@ -279,41 +318,42 @@ test('passes a Write of the finish list of the run', (t) => {
 test('refuses a Write to a file of the run in another case where case is ignored', (t) => {
   const { context, runDirectory } = makeFixture(t, 'darwin');
   const path = join(runDirectory.replace('/.yapus/', '/.YAPUS/'), 'record.jsonl');
+  const verdict = getToolVerdict('Write', { file_path: path, content: '{}' }, context);
 
-  assert.deepEqual(getToolVerdict('Write', { file_path: path, content: '{}' }, context), {
+  assert.ok(verdict.kind === 'refuse');
+  assert.deepEqual({ ...verdict, reason: verdict.reason.toLowerCase() }, {
     kind: 'refuse',
     guard: 'no-backup',
     cause: 'critical-path',
-    reason: toolReasons.runFile(path),
+    reason: toolReasons.runFile(path).toLowerCase(),
   });
 });
 
 test('skips a Write under ~/.SSH as credentials where case is ignored', (t) => {
   const { context, home } = makeFixture(t, 'darwin');
+  const verdict = getToolVerdict('Write', { file_path: '~/.SSH/config', content: 'x' }, context);
+  const path = join(home, '.SSH', 'config');
 
-  assert.deepEqual(
-    getToolVerdict('Write', { file_path: '~/.SSH/config', content: 'secret' }, context),
-    {
-      kind: 'skip',
-      guard: 'credentials',
-      reason: guardReasons.skip(guardReasons.credentials.path(join(home, '.SSH', 'config'))),
-      command: 'Write ~/.SSH/config',
-    },
-  );
+  assert.ok(verdict.kind === 'skip');
+  assert.deepEqual({ ...verdict, reason: verdict.reason.toLowerCase() }, {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(path)).toLowerCase(),
+    command: 'Write ~/.SSH/config',
+  });
 });
 
 test('skips a Write of ~/.Npmrc as credentials where case is ignored', (t) => {
   const { context, home } = makeFixture(t, 'win32');
+  const verdict = getToolVerdict('Write', { file_path: '~/.Npmrc', content: 'token' }, context);
 
-  assert.deepEqual(
-    getToolVerdict('Write', { file_path: '~/.Npmrc', content: 'token' }, context),
-    {
-      kind: 'skip',
-      guard: 'credentials',
-      reason: guardReasons.skip(guardReasons.credentials.path(join(home, '.Npmrc'))),
-      command: 'Write ~/.Npmrc',
-    },
-  );
+  assert.ok(verdict.kind === 'skip');
+  assert.deepEqual({ ...verdict, reason: verdict.reason.toLowerCase() }, {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(join(home, '.Npmrc'))).toLowerCase(),
+    command: 'Write ~/.Npmrc',
+  });
 });
 
 test('passes a Write of a new file beside ~/.ssh where case is ignored', (t) => {
@@ -321,6 +361,28 @@ test('passes a Write of a new file beside ~/.ssh where case is ignored', (t) => 
 
   assert.deepEqual(
     getToolVerdict('Write', { file_path: '~/.sshx/config', content: 'x' }, context),
+    PASS,
+  );
+});
+
+test('refuses an Edit of the run state in the data directory', (t) => {
+  const { context, dataDir } = makeFixture(t);
+  const path = join(dataDir, 'sessions', 'afk-session.afk.json');
+  const input = { file_path: path, old_string: 'a', new_string: 'b' };
+
+  assert.deepEqual(getToolVerdict('Edit', input, context), {
+    kind: 'refuse',
+    guard: 'no-backup',
+    cause: 'critical-path',
+    reason: toolReasons.runFile(path),
+  });
+});
+
+test('passes a Write of a new file beside the data directory', (t) => {
+  const { context, dataDir } = makeFixture(t);
+
+  assert.deepEqual(
+    getToolVerdict('Write', { file_path: `${ dataDir }-notes.txt`, content: 'x' }, context),
     PASS,
   );
 });
