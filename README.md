@@ -131,7 +131,7 @@ delegator records every launch and return verdict in a file that never leaves th
 
 ### Prompt Log
 
-The prompt log keeps what the person typed, so a compaction does not lose it. delegator writes each prompt, with its time, as one JSON line to the session's file, `.yapus/sessions/<YYYY-MM>/<DD>T<HH-MM-SS>Z_<session id>.jsonl` under the directory the session opened in, named for the UTC time of the session's first prompt. A write to a file in a plan's directory adds a line that names the plan and the file. Right after a compaction it gives the session those prompts back, the newest that fit in 5,850 characters, with the paths of the five newest plans in `.yapus/plans/`.
+The prompt log keeps what the person typed, so a compaction does not lose it. delegator writes each prompt, with its time, as one JSON line to the session's file, `.yapus/sessions/<YYYY-MM>/<DD>T<HH-MM-SS>Z_<session id>.jsonl` under the directory the session opened in, named for the UTC time of the session's first prompt. A write to a file in a plan's directory adds a line that names the plan and the file. Right after a compaction it gives the session those prompts back, the newest that fit in 5,400 characters, with the paths of the five newest plans in `.yapus/plans/`.
 
 It creates the sessions directory with a `.gitignore` that keeps it out of git; the person changes that file to keep their prompts in git. `/delegator:upgrade` moves the files of an older layout, `.yapus/prompts/` and the plans directly in `.yapus/plans/`, into this one and prints each move.
 
@@ -140,6 +140,82 @@ It creates the sessions directory with a `.gitignore` that keeps it out of git; 
 In a project that holds `.yapus/memory`, delegator keeps Claude Code's auto memory, which loads in every session, for what every session needs, and every other fact in that directory: `work` for open items, `rules` for how to act in a named situation, `reference` for the rest. Each file starts with a `description` line, and those lines are a directory's index. A write of a new file to auto memory is refused with the order to sort the fact by; a file that says in its frontmatter why every session needs it passes, and so does a write the gate cannot judge. A rule that names a `gh` command or an agent launch as its `event` is given to the session when that call passes its gate. At the session's start delegator names the directories with their counts, lists every other rule by its description, and lists what needs tidying: a work item left unchanged past its limit, a `MEMORY.md` past its line limit, a line or a file it cannot use.
 
 `/delegator:consolidate-memory` creates `.yapus/memory`, with a `.gitignore` that keeps it out of git, and sorts an existing auto memory: it shows the steps and makes them after the person's ok and a backup beside the auto memory directory. The person changes the `.gitignore` to commit the project's memory. Without the directory delegator leaves memory alone.
+
+### Unattended Runs
+
+`/afk` hands an interactive session to the main agent while the person is away. The run works until its finish list passes or one of the ends below, and keeps its changes on the machine for every step its guard can read: no push, no pull request, no merge. `/delegator:afk` is the same command.
+
+| The person types | Effect |
+| --- | --- |
+| `/afk` | a run of the plan the session wrote last, or of the work the conversation left open |
+| `/afk <text>` | the same, with items for what the text asks |
+| `--hours <n>` after `/afk`, before the text | a time limit of `n` hours, above 0 and up to 72, with at most two decimals; 12 without it |
+| `--no-nested` after `/afk`, before the text | no nested Claude session in the run |
+| `/afk off` | the run ended, with its report |
+| `/afk undo` | the repository back at the handover of the newest run; typed again, back at the state the last undo replaced |
+| `/afk undo <run directory name>` | the same for the run it names |
+
+`/afk` does not start in plan mode, outside a git work tree, during a merge, rebase, cherry-pick, revert or bisect, while this session has an active run, or while another session's run is active in the repository. At the start delegator records a restore point: the checked-out branch in the run's `refs.json`, and every branch and tag, the index and the working tree with every file git does not ignore under `refs/yapus/afk/<run id>/`. The main agent then writes the finish list: one item for each acceptance criterion of the plan, with its oracle, and one that every slice is done, or items for the open work, and items for the text; each is checked by a command or, where no command can check it, judged by `delegator:diff-reviewer` on a diff file. Beside it go the fences, what the person said to leave alone. The main agent shows both in its next message and starts without waiting. On the default branch, the run text tells it to open a branch named by the project's convention before its first commit.
+
+During a run a hook answers every tool call of the session and its subagents, so no question or permission prompt is put to the person but those named below:
+
+- The question box is refused. The main agent takes its own recommendation, architecture and dependencies included, and records the decision with its source, reason and way back.
+- Code and text in the repository change without a question, product text included; a change to a public interface goes ahead and stands first among the report's decisions.
+- Plan mode is refused. When the person switches the session to plan mode, the run pauses and prompts can open; it goes on at the first tool call in another mode, its deadline unchanged.
+- At each stop the Stop hook runs the finish check and sends the main agent back while an item fails; a failed check is work to repair. After three stops with no change, it asks for another approach.
+- A line the person types during a run is answered, and the run goes on.
+- The launch budget is 200 for the run and goes back to its old value at the end. Past it the run goes on without new subagents, but for three judge launches of each review item.
+- After a compaction the session gets back a pointer to the run text and the run's files.
+- At a subscription usage limit the run relies on Claude Code's own wait.
+- `/delegator:switch off` does not end a run.
+
+The guard reads each tool call before it runs and treats the steps the restore point cannot undo:
+
+| Step | In a run |
+| --- | --- |
+| a change sent off the machine or to other people: `git push`, `git send-email`, a `gh` write, a publish, `ssh`, `scp` or `rsync` to a host, an upload, `docker push`, an MCP tool that is not a read | skipped, its command listed in the report |
+| money: an MCP tool that is not a read with a money word in its name, a nested Claude session not billed to a claude.ai subscription or turned off with `--no-nested` | skipped, its command listed in the report |
+| credentials: a command such as `gh auth`, `ssh-add` or `docker login`, a read or a write under `~/.ssh`, `~/.aws`, `~/.config/gh`, `~/.netrc` or `~/.npmrc` | skipped, its command listed in the report |
+| a delete or an overwrite of a file outside the repository, or of one git does not track, ignored files included | a copy in the run's `backups/` first |
+| copies over 100 MB in one step | refused |
+| a delete of `/`, the home directory or the repository's root, a path or a wrapped command the guard cannot tell | refused, with the retry named |
+| a change to a tracked file of the repository | runs, held by the restore point |
+| a read of the web, an MCP tool whose name starts with a read verb and holds no write action after it, such as `get_order` | runs |
+
+An item is held only when the guard skipped its own check, or refused it for the size of its copies. The run ends as `finished` when every item passes, `held` when every failing item is held, `time limit` at the deadline, after which every tool call but a subagent's handback is refused, and `off` on `/afk off` or `/afk undo`. At the end the Stop hook, `/afk off` or `/afk undo` writes the report `return.md`, built by a program from the run's files and git, never from a transcript. It holds the outcome with the finish check's counts, the revisions of the finish list, the decisions taken in the person's place, the held items, the skipped steps with their commands, whether git shows a change under each fence, the backups, the restore point, and, when the run ends on a branch other than the default one whose name does not start with `-`, a ready command for push and pull request and one for merge. The session's last message is its head: the counts, the ready commands, the undo command and the report's path.
+
+The run directory is `.yapus/afk/<YYYY-MM>/<DD>T<HH-MM-SS>Z_<session id>/` under the project root, kept out of git by `.yapus/afk/.gitignore`. A write into it by hand is refused, `finish.json` aside, which changes only with a recorded revision the report shows first.
+
+| File | Holds |
+| --- | --- |
+| `run.md` | the run text: deadline, plan, branch, the record and finish commands, the handover text |
+| `finish.json` | the finish list and the fences |
+| `finish-results.json` | the last finish check's outcome of each item |
+| `record.jsonl` | revisions, questions, decisions, skipped and refused steps, holds, backups, reviews |
+| `backups/` | the guard's copies, each under its file's absolute path |
+| `judge/` | the diff file of each review item |
+| `refs.json` | the branch and the refs at the handover |
+| `refs_end.json` and the other `refs_*.json` | the states an undo replaced |
+| `return.md` | the report |
+
+`/afk undo` first ends this session's run, and refuses while another session's run is active in the repository. It sets the branches and tags back, deletes the refs the run created, checks out the recorded branch, makes the index and the working tree equal to the restore point, removing the files the run created that git does not ignore, and puts the backed-up files back. That also undoes what the person changed after the handover: the state it replaced stays under the run's refs, the overwritten files under `backups/undo_<time>/`, and the same command typed again brings them back. It undoes only a run this machine started, and leaves the run directory.
+
+While a run is active on the machine, a door hook that cannot run blocks the tool call in every session, and a Stop hook that cannot run blocks the stop three times and then lets it through. Outside a run the door and the Stop hook answer nothing.
+
+Limits of the first version:
+
+- The guard reads command lines, tool names and paths, not what a program does. A script, a package script, a Makefile target or an interpreter's one-liner that pushes, publishes, deletes or spends is not seen; the run text tells the main agent to read such a program first and run its guarded step as a command of its own. An operating-system sandbox would close this and is later work.
+- The guard does not see what the command line hides: an alias, a git alias, a program held in a variable, a write to `/dev/tcp`, a request held in a `curl -K` file, an option value before a `gh` action (`gh pr --title list create`), the command after an option of a prefix word the guard does not know (`env --chdir d ...`), a `-c` string after zsh's joined `-opipefail`, a quoted `'~/x'` start path of `find` after a `cd` the guard cannot follow, which it reads under the home directory.
+- These deletes and overwrites get no backup: a file written through an option, such as `curl -o`, `wget -O`, `tar -cf`, `zip`, `npm install` or a compiler's output; `git checkout -- <file>`; `cp -rt`; `mv -T` and a long option cut to a prefix; a remote source of `rsync` or `scp`; `xargs find ... -delete`; `git clean` after an `export` of a `GIT_` variable; a path `sudo` sees otherwise than the person; and, not verified, the files of a nested repository git does not know.
+- These reads of credentials pass: a path joined to an option (`--userconfig=~/.npmrc`, `if=~/.ssh/id_rsa`), a glob that matches only a directory holding a credentials place (`cp -r ~/.c* x`), a variable when the text before it names no credentials place (`cat ~/.s*/$f`, `cat $DOTS/.ssh/x`), a brace list whose alternatives start with `~` (`cat {~/.ssh/config,~/.gitconfig}`), a brace list whose comma follows a nested brace, and a recursive read in a shell command of a directory that holds a credentials place.
+- An MCP tool is judged by its name alone: a read verb followed by a write word the guard does not list passes, and a browser tool such as `navigate` is skipped. A skipped MCP tool's command in the report holds its whole input, which can be a file's content.
+- Two steps at once can change a file while the guard copies it, and a step that dies between a copy and its row leaves a copy no row records, which neither the report nor `/afk undo` uses.
+- On a file system that ignores case, the guard compares paths in lower case, and it does not tell apart two Unicode spellings of one path.
+- The run lives inside the session. A crash, a closed terminal, a machine shutdown, a usage limit whose reset is more than 24 hours away or the fourth in the session, an API error that outlasts Claude Code's retries and a request with no response end the turn, and nothing restarts it; the report written at the last stop stays. Claude Code's documentation names `CLAUDE_CODE_RETRY_WATCHDOG` for unattended sessions. Machine sleep is left to the person's sleep preventer.
+- A dialog no hook answers still waits: the workspace trust dialog, an MCP server approval, an operating system dialog, and the prompt of the default mode for a delete of a critical path the guard does not see as one.
+- A background subagent that never ends leaves the session idle after a stop the Stop hook let through.
+- A run that makes no progress works until its time limit.
+- Bare `/afk` was measured with the plugin loaded by `--plugin-dir`, not from a marketplace install or beside another skill named `afk`. Not measured: whether the record and finish commands the run text gives find the plugin's program in a marketplace install, and whether Claude Code takes the door's answer to a permission request after a hook's allow.
 
 ### Commands
 
@@ -157,6 +233,9 @@ Off means no rules at the session's start, no check on its launches, no prompt w
 | `/delegator:write-plan` | the deep work flow, from the plan to the slices |
 | `/delegator:deep-dive` | the research before a plan: questions, claims checked against their sources, `research_<digest>.md` beside the plan |
 | `/delegator:dive-report <run directory>` | the workflow agents, tokens, time, models and tools of one workflow run per stage, and its web fetches per host |
+| `/afk` | an unattended run, with a report at its end |
+| `/afk off` | the run ended, with its report |
+| `/afk undo` | the repository back at a run's handover, or at the state the last undo replaced |
 
 <!-- #endregion delegator -->
 
