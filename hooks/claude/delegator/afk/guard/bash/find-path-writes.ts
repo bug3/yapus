@@ -1,6 +1,7 @@
 import type { Word } from '../../../../gates/gh/shell/split-commands.ts';
 import {
   CURRENT_DIRECTORY,
+  isOption,
   readOperands,
   readOptionValue,
   type Command,
@@ -155,12 +156,23 @@ function isBsdSuffix(word: Word, before: Word | undefined): boolean {
   return word.text === '' && before?.text === SED_SHORT_IN_PLACE;
 }
 
-// The start paths of a find, `.` when it names none.
+// The start paths of a find, `.` when it names none. An option word right
+// after the options the guard knows could be an option it does not know
+// (`-D tree`, `-O3`, `-files0-from x`) as well as the start of the
+// expression, so it comes back as the one start path, not literal, which
+// refuses a write over the found files with the retry for a word the guard
+// cannot tell (M24).
 export function readFindStarts(args: readonly Word[]): readonly Word[] {
   const lead = args.findIndex(({ text }) => !FIND_LEAD_OPTIONS.includes(text));
   const rest = args.slice(lead < 0 ? args.length : lead);
   const expression = rest.findIndex(({ text }) => FIND_EXPRESSION.test(text));
   const starts = rest.slice(0, expression < 0 ? rest.length : expression);
+
+  const [first] = rest;
+
+  if (first !== undefined && isOption(first.text)) {
+    return [{ text: first.text, isLiteral: false }];
+  }
 
   return starts.length === 0 ? [CURRENT_DIRECTORY] : starts;
 }

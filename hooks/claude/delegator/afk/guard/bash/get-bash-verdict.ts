@@ -1,4 +1,4 @@
-import { lstatSync, realpathSync, statSync } from 'node:fs';
+import { lstatSync, realpathSync, statSync, type Stats } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { readCd, UNKNOWN_CD, type Cd } from '../../../../gates/gh/calls/read-cd.ts';
 import {
@@ -73,11 +73,15 @@ export interface GuardContext {
   readonly home: string;
   readonly env: NodeJS.ProcessEnv;
   readonly run: Pick<RunState, 'projectRoot' | 'billing' | 'nestedSessions'>;
+  // The plugin's data directory, absolute, which holds the run's state, its
+  // launch limit and its launch log.
+  readonly dataDir: string;
 }
 
 interface Place extends GitPlace {
   readonly line: string;
   readonly home: string;
+  readonly dataDir: string;
   readonly run: GuardContext['run'];
 }
 
@@ -161,6 +165,7 @@ export function getBashVerdict(command: string, context: GuardContext): GuardVer
     line: command,
     home: toFullRealPath(context.home),
     projectRoot: toFullRealPath(context.run.projectRoot),
+    dataDir: context.dataDir,
     env: context.env,
     run: context.run,
   };
@@ -225,6 +230,12 @@ function judgeCommand(words: readonly Word[], scope: Scope, place: Place): Guard
     return refuse('not-literal', guardReasons.runItself('a command substitution'));
   }
 
+  const credentials = findCredentialPath(words, scope.cwd, place);
+
+  if (credentials !== undefined) {
+    return skip('credentials', guardReasons.credentials.path(credentials), place);
+  }
+
   const skipped = findSkip(program, place);
 
   return skipped ?? judgeWrapped({ program, lead }, scope, place);
@@ -240,6 +251,15 @@ function judgeWrapped(
 ): GuardVerdict {
   const shellString = readShellString(program);
   const xargsWords = readXargsCommand(program);
+
+  if (shellString !== undefined && 'unknown' in shellString) {
+    return refuse('not-literal', guardReasons.notLiteral(shellString.unknown.text));
+  }
+
+  if (xargsWords !== undefined && 'unknown' in xargsWords) {
+    return refuse('not-literal', guardReasons.notLiteral(xargsWords.unknown.text));
+  }
+
   const clean = program.name === GIT ? readSubcommand(program, GIT_VALUED_OPTIONS) : undefined;
 
   if (shellString !== undefined) {
@@ -311,20 +331,56 @@ function judgeFindExecs(program: Command, scope: Scope, place: Place): GuardVerd
   ]);
 }
 
-// A write of a command a find runs: one to the found files (`{}`) removes or
-// replaces under the start paths, one into a directory with found files as
-// sources may replace any file under it, and any other write stays.
+// A write of a command a find runs: one to the found files (a word that is
+// exactly `{}`) removes or replaces under the start paths, one into a
+// directory with found files as sources may replace any file under it, and
+// any other write stays. A word that holds `{}` beside other text (`{}.bak`)
+// is made not literal, so it is refused with the retry for a word the guard
+// cannot tell (M24).
 function placeFoundWrite(write: PathWrite, source: Source): readonly PathWrite[] {
   const starts = source.kind === 'find' ? source.starts : [];
-  const isFound = write.word.text.includes(FOUND_FILES);
 
-  if (isFound) {
+  if (write.word.text === FOUND_FILES) {
     return starts.map((word) => ({ kind: write.kind === 'append' ? 'append' : 'search', word }));
   }
 
-  return write.kind === 'target' && write.sources.some(({ text }) => text.includes(FOUND_FILES))
+  if (isBesideFound(write.word)) {
+    return [{ ...write, word: unread(write.word) }];
+  }
+
+  if (write.kind !== 'target') {
+    return [write];
+  }
+
+  if (write.sources.some(isBesideFound)) {
+    const sources = write.sources.map((word) => (isBesideFound(word) ? unread(word) : word));
+
+    return [{ ...write, sources }];
+  }
+
+  return write.sources.some(({ text }) => text === FOUND_FILES)
     ? [{ kind: 'search', word: write.word }]
     : [write];
+}
+
+function isBesideFound({ text }: Word): boolean {
+  return text.includes(FOUND_FILES) && text !== FOUND_FILES;
+}
+
+function unread({ text }: Word): Word {
+  return { text, isLiteral: false };
+}
+
+// The first word of a command that names a credentials path, a read of it
+// included (M25).
+function findCredentialPath(
+  words: readonly Word[],
+  cwd: string | undefined,
+  place: Place,
+): string | undefined {
+  return words
+    .map((word) => resolvePathWord(word, cwd, place.home))
+    .find((path) => path !== undefined && isCredentialPath(path, place.home, toFullRealPath));
 }
 
 function findSkip(program: Command, place: Place): GuardVerdict | undefined {
@@ -406,13 +462,18 @@ function judgeExtract(word: Word, cwd: string | undefined, place: Place): GuardV
     : PASS;
 }
 
-// A redirection, placed by where its scope's operands come from: in a shell
+// A redirection: a read of a credentials path is skipped as one (M25); a
+// write is placed by where its scope's operands come from: in a shell
 // string a find runs, a target with `{}` lands under the find's start paths;
 // in one xargs runs, an overwrite is refused whatever its target, as the pipe
 // may name it (`-I %`), a device file such as /dev/null aside.
 function judgeRedirection(target: RedirectionTarget, scope: Scope, place: Place): GuardVerdict {
   if (target.operator === READ_OPERATOR) {
-    return PASS;
+    const credentials = findCredentialPath([target.word], scope.cwd, place);
+
+    return credentials === undefined
+      ? PASS
+      : skip('credentials', guardReasons.credentials.path(credentials), place);
   }
 
   const kind = APPEND_OPERATORS.includes(target.operator) ? 'append' : 'overwrite';
@@ -526,22 +587,34 @@ function isCriticalPath(path: string, place: Place): boolean {
     || folded === foldCase(join(place.projectRoot, GIT_DIRECTORY));
 }
 
-// A path in the project's directory of runs, which only the run's own
-// programs write, a run's finish list aside, which the main agent writes;
-// for a delete, also a directory that holds it. The directory counts as
-// written and with its links resolved, as the path was.
+// A path a run keeps from the model: one in the project's directory of runs,
+// which the run's own programs write, a run's finish list aside, which the
+// main agent writes, or one in the plugin's data directory, which delegator's
+// programs and hooks write and where an edit would end the run or move its
+// deadline; for a delete, also a directory that holds either. Each directory
+// counts as written and with its links resolved, as the path was.
 function isRunFile(path: string, place: Place, isDelete: boolean): boolean {
   const folded = foldCase(path);
-  const written = getAfkDirectory(place.projectRoot);
-
-  return [written, toFullRealPath(written)].some((directory) => {
-    const runs = foldCase(directory);
+  const isUnder = (directory: string): boolean => isSelfOrInside(folded, directory)
+    || (isDelete && isSelfOrAncestor(folded, directory));
+  const isRunsFile = withLinks(getAfkDirectory(place.projectRoot)).some((runs) => {
     const names = relative(runs, folded).split(sep);
-    const isInside = folded === runs || folded.startsWith(`${ runs }${ sep }`);
     const isFinish = names.length === FINISH_DEPTH && names.at(-1) === RUN_FILES.finish;
 
-    return (isInside && !isFinish) || (isDelete && isSelfOrAncestor(folded, runs));
+    return isUnder(runs) && !(isFinish && isSelfOrInside(folded, runs));
   });
+
+  return isRunsFile || withLinks(place.dataDir).some(isUnder);
+}
+
+// A directory as written and with its links resolved, each folded for
+// comparison.
+function withLinks(directory: string): readonly string[] {
+  return [directory, toFullRealPath(directory)].map((each) => foldCase(each));
+}
+
+function isSelfOrInside(path: string, directory: string): boolean {
+  return path === directory || path.startsWith(`${ directory }${ sep }`);
 }
 
 // Whether a path is a device file, such as /dev/null.
@@ -605,10 +678,24 @@ function landThrough(path: string): Resolved {
       return { kind: 'paths', paths: [toRealPath(path)] };
     }
 
-    return isReachable(path)
-      ? { kind: 'paths', paths: [] }
-      : { kind: 'dangling', path: toRealPath(path) };
+    return landOnUnreadLink(path);
   }
+}
+
+// A link whose real path cannot be read: none for one whose end is a pipe,
+// a device or a socket, as /dev/stderr into a pipe on Linux, which holds no
+// file to copy; a dangling link where it leads to nothing; and otherwise a
+// path the guard cannot tell (M24).
+function landOnUnreadLink(path: string): Resolved {
+  const end = readStats(path);
+
+  if (end === undefined) {
+    return { kind: 'dangling', path: toRealPath(path) };
+  }
+
+  const isNoFile = end.isFIFO() || end.isCharacterDevice() || end.isSocket();
+
+  return isNoFile ? { kind: 'paths', paths: [] } : { kind: 'hidden', word: toRealPath(path) };
 }
 
 // Where a write that replaces a link itself lands.
@@ -616,14 +703,12 @@ function landOnEntry(path: string): Resolved {
   return { kind: 'paths', paths: [toRealPath(path)] };
 }
 
-// Whether a path, its links followed, leads to something.
-function isReachable(path: string): boolean {
+// What a path, its links followed, leads to, or undefined for nothing.
+function readStats(path: string): Stats | undefined {
   try {
-    statSync(path);
-
-    return true;
+    return statSync(path);
   } catch {
-    return false;
+    return undefined;
   }
 }
 

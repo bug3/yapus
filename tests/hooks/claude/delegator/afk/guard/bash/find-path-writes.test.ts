@@ -47,7 +47,7 @@ test('finds the paths each command removes, replaces or appends to', () => {
     ['dd if=a of=b bs=1', ['overwrite b']],
     ['find build -name x -delete', ['search build']],
     ['find -L a b -delete', ['search a', 'search b']],
-    ['find -delete', ['search .']],
+    ['find -delete', ['search -delete']],
     ['find build -name x', []],
     ['cat a', []],
   ];
@@ -58,10 +58,28 @@ test('finds the paths each command removes, replaces or appends to', () => {
 });
 
 test('reads the start paths of a find, . when it names none', () => {
+  const starts = (line: string): readonly (readonly [string, boolean])[] => readFindStarts(
+    readLineCommand(line).args,
+  ).map(({ text, isLiteral }) => [text, isLiteral]);
+
   assert.deepEqual([
-    readFindStarts(readLineCommand('find -L a b -name x').args).map(({ text }) => text),
-    readFindStarts(readLineCommand('find -name x').args).map(({ text }) => text),
-  ], [['a', 'b'], ['.']]);
+    starts('find -L a b -name x'),
+    starts('find ( -name x )'),
+    starts('find'),
+  ], [[['a', true], ['b', true]], [['.', true]], [['.', true]]]);
+});
+
+test('gives an option it cannot tell from the expression as the start, not literal', () => {
+  const starts = (line: string): readonly (readonly [string, boolean])[] => readFindStarts(
+    readLineCommand(line).args,
+  ).map(({ text, isLiteral }) => [text, isLiteral]);
+
+  assert.deepEqual([
+    starts('find -D tree build -delete'),
+    starts('find -L -O3 build'),
+    starts('find -files0-from list -delete'),
+    starts('find -name x'),
+  ], [[['-D', false]], [['-O3', false]], [['-files0-from', false]], [['-name', false]]]);
 });
 
 test('reads each command a find runs, up to its ; or +', () => {

@@ -7,7 +7,11 @@ import {
   readShellString,
   readSubcommand,
   readXargsCommand,
+  type UnknownOption,
 } from '../../../../../../../hooks/claude/delegator/afk/guard/bash/read-command.ts';
+import type {
+  Word,
+} from '../../../../../../../hooks/claude/gates/gh/shell/split-commands.ts';
 import { readLineCommand } from './read-line-command.ts';
 
 function texts(words: readonly { text: string }[]): string[] {
@@ -69,11 +73,28 @@ test('reads the value of the last named option in each spelling', () => {
   }
 });
 
+// What a reader gave, as text: the words, `unknown <option>`, or undefined.
+function show(read: Word | readonly Word[] | UnknownOption | undefined): string | undefined {
+  if (read === undefined) {
+    return undefined;
+  }
+
+  if ('unknown' in read) {
+    return `unknown ${ read.unknown.text }`;
+  }
+
+  return 'text' in read ? read.text : texts(read).join(' ');
+}
+
 test('reads the string of a shell -c, and none for a file or another program', () => {
   const cases: readonly (readonly [string, string | undefined])[] = [
     ['bash -c \'git push\'', 'git push'],
     ['sh -ec "a; b" name', 'a; b'],
     ['zsh -o pipefail -lc x', 'x'],
+    ['bash --norc --rcfile x -c y', 'y'],
+    ['bash --init-file=x -c y', 'y'],
+    ['bash -euo pipefail -c y', 'y'],
+    ['bash +o posix -ec y', 'y'],
     ['bash -- script.sh', undefined],
     ['bash script.sh', undefined],
     ['bash --norc script.sh', undefined],
@@ -81,14 +102,32 @@ test('reads the string of a shell -c, and none for a file or another program', (
   ];
 
   for (const [line, text] of cases) {
-    assert.equal(readShellString(readLineCommand(line))?.text, text, line);
+    assert.equal(show(readShellString(readLineCommand(line))), text, line);
   }
+});
+
+test('gives an unknown option of a shell, a long one included', () => {
+  assert.deepEqual([
+    show(readShellString(readLineCommand('bash --debug-fd 3 -c x'))),
+    show(readShellString(readLineCommand('sh --foo -c x'))),
+  ], ['unknown --debug-fd', 'unknown --foo']);
 });
 
 test('reads the command of xargs after its options, and none for another program', () => {
   assert.deepEqual([
-    texts(readXargsCommand(readLineCommand('xargs -0 -n 1 -I {} rm {}')) ?? []),
-    texts(readXargsCommand(readLineCommand('xargs')) ?? []),
-    readXargsCommand(readLineCommand('rm x')),
-  ], [['rm', '{}'], [], undefined]);
+    show(readXargsCommand(readLineCommand('xargs -0 -n 1 -I {} rm {}'))),
+    show(readXargsCommand(readLineCommand('xargs -0r -n1 -i{} -P4 --max-args=2 --null rm'))),
+    show(readXargsCommand(readLineCommand('xargs -L 1 --delimiter , grep x'))),
+    show(readXargsCommand(readLineCommand('xargs'))),
+    show(readXargsCommand(readLineCommand('rm x'))),
+    show(readXargsCommand(readLineCommand('xargs --replace rm {}'))),
+  ], ['rm {}', 'rm', 'grep x', '', undefined, 'rm {}']);
+});
+
+test('gives an unknown option of xargs, a long one included', () => {
+  assert.deepEqual([
+    show(readXargsCommand(readLineCommand('xargs -q rm'))),
+    show(readXargsCommand(readLineCommand('xargs -0q rm'))),
+    show(readXargsCommand(readLineCommand('xargs --foo rm'))),
+  ], ['unknown -q', 'unknown -0q', 'unknown --foo']);
 });

@@ -8,6 +8,11 @@ export interface Command {
   readonly args: readonly Word[];
 }
 
+// An option a wrapper's reader does not know, before the command it runs.
+export interface UnknownOption {
+  readonly unknown: Word;
+}
+
 // A subcommand with the option words before it, which belong to its program.
 export interface Subcommand extends Command {
   readonly lead: readonly Word[];
@@ -61,17 +66,40 @@ const PREFIXES: ReadonlyMap<string, Prefix> = new Map([
   ['timeout', { valued: ['-s', '--signal', '-k', '--kill-after'], operands: 1 }],
   ['gtimeout', { valued: ['-s', '--signal', '-k', '--kill-after'], operands: 1 }],
 ]);
+// The options of the shells and of xargs below are read by one rule (M24): an
+// option the guard does not know ends the reading as an unknown option, and
+// the caller
+// refuses with the retry for a word it cannot tell, since what the option
+// takes, and so where the command starts, cannot be told with confidence.
 const SHELLS: readonly string[] = ['bash', 'sh', 'zsh'];
-// The shell options that take the next word as value, and a word of short
-// options that holds `c` (`-c`, `-lc`, `-ec`).
-const SHELL_VALUED_OPTIONS: readonly string[] = ['-o', '+o', '-O', '+O'];
-const SHELL_OPTION = /^[-+]./u;
+// A word of short shell options (`-lc`, `+x`), one that holds `o` or `O`,
+// which takes the next word as value (`-o pipefail`, `-euo pipefail`), one
+// that holds `c` (`-c`, `-lc`, `-ec`), and the long options the guard knows,
+// alone and with a value.
+const SHELL_SHORT_OPTIONS = /^[-+][A-Za-z]+$/u;
+const SHELL_VALUED_SHORT_OPTIONS = /^[-+][A-Za-z]*[oO]/u;
 const SHELL_COMMAND_OPTION = /^-[A-Za-z]*c/u;
-const XARGS = 'xargs';
-const XARGS_VALUED_OPTIONS: readonly string[] = [
-  '-I', '-L', '-n', '-P', '-s', '-d', '-E', '-a', '-J', '-R', '-S', '--arg-file',
-  '--delimiter', '--max-args', '--max-procs', '--max-lines', '--max-chars', '--eof',
+const SHELL_LONG_OPTIONS: readonly string[] = [
+  '--login', '--noprofile', '--norc', '--posix', '--restricted', '--verbose', '--noediting',
+  '--debugger', '--protected',
 ];
+const SHELL_LONG_VALUED_OPTIONS: readonly string[] = ['--rcfile', '--init-file'];
+const XARGS = 'xargs';
+// The short options of xargs: flags, ones that take the rest of the word or
+// the next word as value, and ones whose value can only be joined (`-i{}`).
+const XARGS_FLAG_LETTERS = '0rtpxo';
+const XARGS_VALUED_LETTERS = 'ILnPsdEaJRS';
+const XARGS_JOINED_LETTERS = 'eil';
+const XARGS_LONG_OPTIONS: readonly string[] = [
+  '--null', '--no-run-if-empty', '--verbose', '--interactive', '--exit', '--open-tty',
+  '--show-limits',
+];
+const XARGS_LONG_VALUED_OPTIONS: readonly string[] = [
+  '--arg-file', '--delimiter', '--max-args', '--max-procs', '--max-chars',
+  '--process-slot-var',
+];
+// The long options of xargs whose value can only follow `=` (`--replace=R`).
+const XARGS_LONG_JOINED_OPTIONS: readonly string[] = ['--replace', '--eof', '--max-lines'];
 
 // The program a command runs, after the `NAME=value` words, the shell
 // keywords and the prefix words (`sudo`, `env`, `time`, `timeout 60`, `nice`
@@ -102,9 +130,10 @@ export function readCommand(words: readonly Word[]): Command | undefined {
 }
 
 // The command string of `bash -c`, `sh -c` or `zsh -c`: the first word after
-// the shell's options when one of them holds `c`; undefined for any other
-// command and for a shell that runs a file or reads its input.
-export function readShellString(command: Command): Word | undefined {
+// the shell's options when one of them holds `c`; an unknown option before
+// it; undefined for any other command and for a shell that runs a file or
+// reads its input.
+export function readShellString(command: Command): Word | UnknownOption | undefined {
   if (!SHELLS.includes(command.name)) {
     return undefined;
   }
@@ -113,26 +142,53 @@ export function readShellString(command: Command): Word | undefined {
   let index = 0;
 
   while (index < command.args.length) {
-    const text = command.args[index]?.text ?? '';
+    const word = command.args[index] ?? CURRENT_DIRECTORY;
+    const [name = ''] = word.text.split(LONG_VALUE_MARK);
+    const step = readShellOption(word.text, name);
 
-    if (!SHELL_OPTION.test(text) || text === END_OF_OPTIONS) {
-      index += text === END_OF_OPTIONS ? 1 : 0;
+    if (step === undefined) {
+      return { unknown: word };
+    }
+
+    if (step === 0) {
+      index += word.text === END_OF_OPTIONS ? 1 : 0;
       break;
     }
 
-    isCommandString ||= SHELL_COMMAND_OPTION.test(text);
-    index += SHELL_VALUED_OPTIONS.includes(text) ? 2 : 1;
+    isCommandString ||= SHELL_COMMAND_OPTION.test(word.text);
+    index += step;
   }
 
   return isCommandString ? command.args[index] : undefined;
 }
 
-// The words of the command xargs runs, after its options; undefined for any
-// other command. xargs adds the operands it reads from its input.
-export function readXargsCommand(command: Command): readonly Word[] | undefined {
-  return command.name === XARGS
-    ? command.args.slice(skipOptions(command.args, 0, XARGS_VALUED_OPTIONS))
-    : undefined;
+// The words of the command xargs runs, after its options, or an unknown
+// option before it; undefined for any other command. xargs adds the operands
+// it reads from its input.
+export function readXargsCommand(command: Command): readonly Word[] | UnknownOption | undefined {
+  if (command.name !== XARGS) {
+    return undefined;
+  }
+
+  let index = 0;
+
+  while (index < command.args.length) {
+    const word = command.args[index] ?? CURRENT_DIRECTORY;
+    const step = readXargsOption(word.text);
+
+    if (step === undefined) {
+      return { unknown: word };
+    }
+
+    if (step === 0) {
+      index += word.text === END_OF_OPTIONS ? 1 : 0;
+      break;
+    }
+
+    index += step;
+  }
+
+  return command.args.slice(index);
 }
 
 // The first word after the options of the command, read as a subcommand, or
@@ -202,6 +258,74 @@ export function readOptionValue(
   });
 
   return value;
+}
+
+// How many words a shell option takes up, itself included: 0 for the first
+// word that is no option, undefined for an option the guard does not know.
+function readShellOption(text: string, name: string): number | undefined {
+  if (!SHELL_SHORT_OPTIONS.test(text) && !text.startsWith(END_OF_OPTIONS)) {
+    return 0;
+  }
+
+  if (text === END_OF_OPTIONS) {
+    return 0;
+  }
+
+  if (SHELL_VALUED_SHORT_OPTIONS.test(text) || SHELL_LONG_VALUED_OPTIONS.includes(text)) {
+    return 2;
+  }
+
+  const isKnownLong = SHELL_LONG_OPTIONS.includes(text)
+    || (SHELL_LONG_VALUED_OPTIONS.includes(name) && text.includes(LONG_VALUE_MARK));
+
+  return SHELL_SHORT_OPTIONS.test(text) || isKnownLong ? 1 : undefined;
+}
+
+// How many words an xargs option takes up, itself included: 0 for the first
+// word that is no option, undefined for an option the guard does not know.
+function readXargsOption(text: string): number | undefined {
+  if (!isOption(text) || text === END_OF_OPTIONS) {
+    return 0;
+  }
+
+  if (text.startsWith(END_OF_OPTIONS)) {
+    const [name = ''] = text.split(LONG_VALUE_MARK);
+
+    if (XARGS_LONG_OPTIONS.includes(text) || XARGS_LONG_JOINED_OPTIONS.includes(name)) {
+      return 1;
+    }
+
+    if (XARGS_LONG_VALUED_OPTIONS.includes(name)) {
+      return text.includes(LONG_VALUE_MARK) ? 1 : 2;
+    }
+
+    return undefined;
+  }
+
+  return readXargsLetters(text.slice(1));
+}
+
+// How many words a word of xargs short options takes up, or undefined when a
+// letter is none the guard knows.
+function readXargsLetters(letters: string): number | undefined {
+  for (let position = 0; position < letters.length; position += 1) {
+    const letter = letters.charAt(position);
+    const isLast = position === letters.length - 1;
+
+    if (XARGS_VALUED_LETTERS.includes(letter)) {
+      return isLast ? 2 : 1;
+    }
+
+    if (XARGS_JOINED_LETTERS.includes(letter)) {
+      return 1;
+    }
+
+    if (!XARGS_FLAG_LETTERS.includes(letter)) {
+      return undefined;
+    }
+  }
+
+  return 1;
 }
 
 // Whether a word is an option word: it starts with `-` and is not `-` alone.
