@@ -9,14 +9,15 @@ import { OUTCOMES } from './read-finish-files.ts';
 const RUNNING = 'running';
 
 // The head of the report, at most 12 lines: the outcome with the finish
-// check's counts first, then the counts of the sections, the ready commands,
-// the undo and the report's path. The session's last message holds it.
+// check's counts first, then the counts of the sections, the held items of
+// that check among them, the ready commands, the undo and the report's path.
+// The session's last message holds it.
 export function formatHead(facts: ReportFacts): string[] {
   const { rows } = facts.rows;
   const decisions = rows.filter((row) => row.kind === 'decision');
   const revisions = rows.filter((row) => row.kind === 'revision').length;
   const skipped = rows.filter((row) => row.kind === 'skip' || row.kind === 'refuse').length;
-  const held = rows.filter((row) => row.kind === 'hold').length;
+  const held = getHeldCount(facts.finish.results);
   const backups = rows.filter((row) => row.kind === 'backup').length;
   const publicCount = decisions.filter((row) => row.publicInterface).length;
 
@@ -99,6 +100,15 @@ function getEndWords(endReason: EndReason): string {
     case 'off':
       return 'off';
   }
+}
+
+// The items the last finish check found held, as the first line counts them;
+// none when no check has run or its file could not be read, which the first
+// line says.
+function getHeldCount(results: ReportFacts['finish']['results']): number {
+  return results.kind === 'read'
+    ? results.value.items.filter((item) => item.outcome === 'held').length
+    : 0;
 }
 
 function getCounts(results: ReportFacts['finish']['results']): string {

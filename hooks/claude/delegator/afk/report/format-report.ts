@@ -33,7 +33,7 @@ export function formatReport(facts: ReportFacts): string {
     )),
     ...formatSection('Decisions taken in your place', formatDecisions(rows)),
     ...formatSection('Finish items', formatItems(facts)),
-    ...formatSection('Held items', formatHolds(rows)),
+    ...formatSection('Held items', formatHolds(facts)),
     ...formatSection('Skipped steps', formatSkips(rows)),
     ...formatSection('Fences', [
       ...getUnreadList(facts),
@@ -117,15 +117,34 @@ function getUnreadList(facts: ReportFacts): string[] {
     : [];
 }
 
-// Each hold row with the guard row it points at.
-function formatHolds(rows: readonly ReportRow[]): string[] {
-  return filterKind(rows, 'hold').map((hold: HoldRow) => {
-    const guard = rows.find((row) => row.n === hold.row);
-    const isGuard = guard?.kind === 'skip' || guard?.kind === 'refuse';
-    const kind = isGuard ? `, ${ formatGuard(guard) }` : '';
+// Each item the last finish check holds, as the head counts them, in the
+// check's order, with the newest hold row of that item and the guard row it
+// points at. An item with no readable hold row has no line. The hold rows of
+// every other item stay in record.jsonl.
+function formatHolds(facts: ReportFacts): string[] {
+  const { results } = facts.finish;
+  const { rows } = facts.rows;
 
-    return `- ${ toOneLine(hold.item) }, held on row ${ String(hold.row) }${ kind }.`;
-  });
+  if (results.kind !== 'read') {
+    return [];
+  }
+
+  const holds = filterKind(rows, 'hold');
+
+  return results.value.items
+    .filter(({ outcome }) => outcome === 'held')
+    .map(({ id }) => holds.findLast((hold) => hold.item === id))
+    .filter((hold) => hold !== undefined)
+    .map((hold) => formatHold(hold, rows));
+}
+
+// A hold row with the guard row it points at.
+function formatHold(hold: HoldRow, rows: readonly ReportRow[]): string {
+  const guard = rows.find((row) => row.n === hold.row);
+  const isGuard = guard?.kind === 'skip' || guard?.kind === 'refuse';
+  const kind = isGuard ? `, ${ formatGuard(guard) }` : '';
+
+  return `- ${ toOneLine(hold.item) }, held on row ${ String(hold.row) }${ kind }.`;
 }
 
 // Each step the guard skipped or refused, with its reason and its command.

@@ -214,6 +214,42 @@ test('gives a head of at most 12 lines that opens the report, outcome and counts
   );
 });
 
+test('counts and lists the held items of the last finish check, not the hold rows', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const rows = [
+    { n: 1, time: 't', kind: 'skip', guard: 'others', command: 'git push', reason: 'r' },
+    { n: 2, time: 't', kind: 'skip', guard: 'others', command: 'gh pr create', reason: 'r' },
+    { n: 3, time: 't', kind: 'hold', item: 'F1', row: 1 },
+    { n: 4, time: 't', kind: 'hold', item: 'F3', row: 1 },
+    { n: 5, time: 't', kind: 'hold', item: 'F3', row: 2 },
+  ];
+  const getHeld = (): (string | undefined)[] => {
+    const report = writeReport(run.state, restorePoint);
+
+    return [
+      report.head.split('\n').find((line) => line.startsWith('- Held items')),
+      getSection(readFileSync(report.path, 'utf8'), 'Held items'),
+    ];
+  };
+
+  writeFileSync(
+    join(run.state.runDirectory, 'record.jsonl'),
+    `${ rows.map((row) => JSON.stringify(row)).join('\n') }\n`,
+  );
+  const before = getHeld();
+
+  writeFileSync(join(run.state.runDirectory, 'finish-results.json'), JSON.stringify(RESULTS));
+
+  assert.deepEqual(
+    [before, getHeld()],
+    [
+      ['- Held items: 0. Skipped steps: 2. Backups: 0.', 'None.'],
+      ['- Held items: 1. Skipped steps: 2. Backups: 0.', '- F3, held on row 2, others.'],
+    ],
+  );
+});
+
 test('holds no value of the session transcript where Claude Code keeps it', (t) => {
   const { run, state, restorePoint } = makeScene(t);
   const home = makeTempDir(t);
@@ -349,6 +385,7 @@ test('keeps a field with a carriage return, U+2028 or U+2029 on one line', (t) =
     },
     { n: 3, time: 't', kind: 'hold', item: 'F1\r- not an item', row: 2 },
   ];
+  const results = { ...RESULTS, items: [{ id: 'F1\r- not an item', outcome: 'held' }] };
 
   runGit(['switch', '--quiet', '--create', 'afk/run'], run.projectRoot);
   runGit(['commit', '--quiet', '--allow-empty', '--message', 'add\rsplit'], run.projectRoot);
@@ -356,6 +393,7 @@ test('keeps a field with a carriage return, U+2028 or U+2029 on one line', (t) =
     join(run.state.runDirectory, 'record.jsonl'),
     `${ rows.map((row) => JSON.stringify(row)).join('\n') }\n`,
   );
+  writeFileSync(join(run.state.runDirectory, 'finish-results.json'), JSON.stringify(results));
 
   const text = readFileSync(writeReport(run.state, restorePoint).path, 'utf8');
   const hash = runGit(['log', '-1', '--format=%h'], run.projectRoot).trim();
