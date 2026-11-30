@@ -79,6 +79,10 @@ const ROWS = [
     bytes: 12,
   },
   { n: 9, time: 't', kind: 'revision', hash: 'h1', reason: 'F4 had no command' },
+  {
+    n: 10, time: 't', kind: 'refuse', guard: 'no-backup', cause: 'not-literal', command: 'rm "$X"',
+    reason: 'retry with literal paths',
+  },
 ];
 
 interface Scene {
@@ -162,7 +166,7 @@ test('shows the revisions first, then the decisions 1 to n, public interface fir
   );
 });
 
-test('lists each skipped and refused step with its ready command', (t) => {
+test('lists each skipped step and size refusal with its command, not a retry', (t) => {
   const { state, restorePoint } = makeScene(t);
   const text = readFileSync(writeReport(state, restorePoint).path, 'utf8');
 

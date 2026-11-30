@@ -7,7 +7,7 @@ import type {
   SkipRow,
 } from '../state/run-row-kinds.ts';
 import { formatCode, formatCodeBlock, toOneLine } from './format-code.ts';
-import { formatHead } from './format-head.ts';
+import { formatHead, getSkippedSteps } from './format-head.ts';
 import type { FenceChange } from './get-fence-changes.ts';
 import type { ReportFacts } from './get-report-facts.ts';
 import type { ReportRow } from './read-report-rows.ts';
@@ -147,10 +147,9 @@ function formatHold(hold: HoldRow, rows: readonly ReportRow[]): string {
   return `- ${ toOneLine(hold.item) }, held on row ${ String(hold.row) }${ kind }.`;
 }
 
-// Each step the guard skipped or refused, with its reason and its command.
+// Each step left for the person, with its reason and its command.
 function formatSkips(rows: readonly ReportRow[]): string[] {
-  return rows
-    .filter((row) => row.kind === 'skip' || row.kind === 'refuse')
+  return getSkippedSteps(rows)
     .flatMap((row) => [
       `- Row ${ String(row.n) }, ${ formatGuard(row) }: ${ toOneLine(row.reason) }`,
       '',

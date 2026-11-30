@@ -10,7 +10,7 @@ export interface RecordedRow {
 // The cause of a refusal an item may be held on; the others, critical-path,
 // not-literal and extract-target, name a retry with a narrower path, literal
 // paths or another target.
-const HOLD_CAUSE = 'size';
+export const HOLD_CAUSE = 'size';
 
 // An item of finish.json, and whether the guard keeps its check from running:
 // for the finish check, a skip row of its command or the guard's verdict on

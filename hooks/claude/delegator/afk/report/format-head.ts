@@ -1,9 +1,12 @@
 import { isDefaultBranch } from '../state/get-default-branches.ts';
+import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
 import type { EndReason } from '../state/read-run-state.ts';
+import type { RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
 import { formatCode } from './format-code.ts';
 import { getReadyCommands } from './get-ready-commands.ts';
 import type { ReportFacts } from './get-report-facts.ts';
 import { OUTCOMES } from './read-finish-files.ts';
+import type { ReportRow } from './read-report-rows.ts';
 
 // A run not yet ended, as the person reads it.
 const RUNNING = 'running';
@@ -16,7 +19,7 @@ export function formatHead(facts: ReportFacts): string[] {
   const { rows } = facts.rows;
   const decisions = rows.filter((row) => row.kind === 'decision');
   const revisions = rows.filter((row) => row.kind === 'revision').length;
-  const skipped = rows.filter((row) => row.kind === 'skip' || row.kind === 'refuse').length;
+  const skipped = getSkippedSteps(rows).length;
   const held = getHeldCount(facts.finish.results);
   const backups = rows.filter((row) => row.kind === 'backup').length;
   const publicCount = decisions.filter((row) => row.publicInterface).length;
@@ -36,6 +39,15 @@ export function formatHead(facts: ReportFacts): string[] {
     `- Undo: ${ formatCode(`/afk undo ${ facts.runName }`) }`,
     `- Report: ${ formatCode(facts.reportPath) }`,
   ];
+}
+
+// The steps left for the person, as the head counts them and the report
+// lists them: each step the guard skipped, and each it refused for the size
+// of its copies, which the person may take; a refusal whose reason names a
+// retry is a step for the run to retry, and is left out.
+export function getSkippedSteps(rows: readonly ReportRow[]): (SkipRow | RefuseRow)[] {
+  return rows.filter((row): row is SkipRow | RefuseRow =>
+    row.kind === 'skip' || (row.kind === 'refuse' && row.cause === HOLD_CAUSE));
 }
 
 // Push and pull request on one line and merge on another, for after the
