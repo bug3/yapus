@@ -1,0 +1,27 @@
+import { formatCode } from '../../report/format-code.ts';
+import type { UndoOutcome } from '../../undo/undo-run.ts';
+
+type Undone = Extract<UndoOutcome, { kind: 'undone' }>;
+
+// What /afk undo prints once the run in the named run directory is undone:
+// the state the repository is back in, the ref the replaced state is kept
+// under and the undo that brings it back, the files put back or removed
+// again, and the state found when a stopped undo was finished.
+export function formatUndone(name: string, undone: Undone): string {
+  const back = undone.to === 'handover'
+    ? 'back at the handover'
+    : 'back at the state the last undo replaced';
+  const files = undone.restored.map((path) => `  - ${ formatCode(path) }`);
+
+  return [
+    `afk undo of ${ formatCode(name) }: ${ back }.`,
+    `- The state it replaced: ${ formatCode(undone.end) }; `
+      + `${ formatCode(`/afk undo ${ name }`) } brings it back.`,
+    `- Files put back or removed again: ${ String(files.length) }.`,
+    ...files,
+    ...(undone.resumed === undefined
+      ? []
+      : ['- An undo that had stopped is finished; the state it found: '
+        + `${ formatCode(undone.resumed) }.`]),
+  ].map((line) => `${ line }\n`).join('');
+}

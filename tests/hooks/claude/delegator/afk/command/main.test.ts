@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { startRun } from '../../../../../../hooks/claude/delegator/afk/command/start-run.ts';
 import {
   writePromptFile,
 } from '../../../../../../hooks/claude/delegator/afk/prompt/write-prompt-file.ts';
@@ -34,6 +35,7 @@ const AUTH_STATUS = JSON.stringify({
 });
 const SUBSCRIPTION = { authMethod: 'claude.ai', apiProvider: 'firstParty' };
 const STARTED_AT = '2026-11-30T11:23:04.539Z';
+const MINUTE_MS = 60 * 1000;
 
 interface Start {
   readonly dataDir: string;
@@ -271,14 +273,98 @@ test('refuses /afk off with no active run and /afk off with text', (t) => {
   );
 });
 
-test('refuses /afk undo, which this version does not hold', (t) => {
-  const commandRun = runCommand(makeStart(t), '/afk undo');
+test('undoes the newest run on a bare /afk undo', (t) => {
+  const start = makeStart(t);
+  const handover = readHead(start);
+
+  runCommand(start, '/afk');
+
+  const { runDirectory } = readState(start);
+
+  workAsTheRun(start);
+  runCommand(start, '/afk off');
+
+  const commandRun = runCommand(start, '/afk undo');
+  const name = basename(runDirectory);
+
+  assert.deepEqual([commandRun.status, commandRun.stderr], [0, '']);
+  assert.ok(commandRun.stdout.startsWith(`afk undo of \`${ name }\`: back at the handover.\n`));
+  assert.deepEqual(
+    [readHead(start), readFileSync(join(start.projectRoot, 'tracked.txt'), 'utf8')],
+    [handover, 'start\n'],
+  );
+  assert.equal(existsSync(join(runDirectory, 'refs_end.json')), true);
+});
+
+test('ends this session\'s active run as off before /afk undo undoes it', (t) => {
+  const start = makeStart(t);
+  const handover = readHead(start);
+
+  runCommand(start, '/afk');
+  workAsTheRun(start);
+
+  const commandRun = runCommand(start, '/afk undo');
+  const state = readState(start);
+
+  assert.deepEqual([commandRun.status, commandRun.stderr, state.endReason], [0, '', 'off']);
+  assert.match(commandRun.stdout, new RegExp(`^afk run ${ state.runId }: off, `, 'u'));
+  assert.match(commandRun.stdout, /\nafk undo of `[^`]+`: back at the handover\.\n/u);
+  assert.equal(readHead(start), handover);
+});
+
+test('undoes the run /afk undo names and not the newest', (t) => {
+  const start = makeStart(t);
+
+  runCommand(start, '/afk');
+
+  const older = readState(start).runDirectory;
+
+  runCommand(start, '/afk off');
+
+  const newer = startLaterRun(start);
+  const commandRun = runCommand(start, `/afk undo ${ basename(older) }`);
+
+  assert.deepEqual([commandRun.status, commandRun.stderr], [0, '']);
+  assert.deepEqual(
+    [existsSync(join(older, 'refs_end.json')), existsSync(join(newer, 'refs_end.json'))],
+    [true, false],
+  );
+});
+
+test('refuses /afk undo of a name no run directory has, naming those that exist', (t) => {
+  const start = makeStart(t);
+
+  runCommand(start, '/afk');
+  runCommand(start, '/afk off');
+
+  const name = basename(readState(start).runDirectory);
+  const commandRun = runCommand(start, '/afk undo 01T00-00-00Z_nope');
 
   assert.deepEqual([commandRun.status, commandRun.stdout, commandRun.stderr], [
     2,
     '',
-    'yapus delegator afk command: /afk undo is not available in this version of delegator\n',
+    'yapus delegator afk command: no run directory is named 01T00-00-00Z_nope; the runs of this '
+      + `project, newest first: ${ name }\n`,
   ]);
+});
+
+test('refuses /afk undo in a project with no run', (t) => {
+  const start = makeStart(t);
+  const commandRun = runCommand(start, '/afk undo');
+
+  assert.equal(commandRun.status, 2);
+  assert.match(
+    commandRun.stderr,
+    /^yapus delegator afk command: no run directory under .+; this project has no \/afk run to undo\n$/u,
+  );
+});
+
+test('fails with the usage for an unsafe session id', (t) => {
+  const start = makeStart(t);
+  const commandRun = runCommandArgs(start, [start.dataDir, '../x']);
+
+  assert.deepEqual([commandRun.status, commandRun.stdout], [2, '']);
+  assert.match(commandRun.stderr, /^yapus delegator afk command: usage: /u);
 });
 
 // A committed repository with an untracked file, an empty data dir, and a
@@ -334,4 +420,39 @@ function readState(start: Start): RunState {
 
 function getRunHours(state: RunState): number {
   return (Date.parse(state.deadline) - Date.parse(state.startedAt)) / HOUR_MS;
+}
+
+function readHead(start: Start): string {
+  return runGit(['rev-parse', 'HEAD'], start.projectRoot).trim();
+}
+
+// A commit that changes the tracked file, as a run's work would.
+function workAsTheRun(start: Start): void {
+  writeFileSync(join(start.projectRoot, 'tracked.txt'), 'run\n');
+  runGit(['commit', '--quiet', '--all', '--message', 'run'], start.projectRoot);
+}
+
+// A run of another session started a minute from now and ended, whose run
+// directory is the project's newest; returns that directory.
+function startLaterRun(start: Start): string {
+  const started = startRun({
+    dataDir: start.dataDir,
+    sessionId: 's2',
+    projectRoot: start.projectRoot,
+    startedAt: new Date(Date.now() + MINUTE_MS).toISOString(),
+    hours: 1,
+    nestedSessions: true,
+    text: undefined,
+    billing: SUBSCRIPTION,
+    plan: { plan: undefined, planSource: 'none' },
+  });
+
+  assert.ok(started.kind === 'started');
+  writeRunState(start.dataDir, 's2', {
+    ...started.state,
+    endedAt: new Date().toISOString(),
+    endReason: 'off',
+  });
+
+  return started.state.runDirectory;
 }
