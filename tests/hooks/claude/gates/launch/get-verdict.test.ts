@@ -96,7 +96,11 @@ test('logs a launch by the main agent without a caller id', (t) => {
 });
 
 test('in a run at its limit allows the review of an item and denies another launch', (t) => {
-  const { dataDir, sessionId } = makeAfkRun(t);
+  const { dataDir, sessionId, state } = makeAfkRun(t);
+  const finishList = {
+    items: [{ id: 'F1', text: 'one', check: { kind: 'review', paths: ['src/**'] } }],
+    fences: [],
+  };
   const judge = JSON.stringify({
     session_id: sessionId,
     tool_name: 'Agent',
@@ -104,6 +108,7 @@ test('in a run at its limit allows the review of an item and denies another laun
   });
 
   writeFileSync(join(dataDir, 'launch-limit'), '0');
+  writeFileSync(join(state.runDirectory, 'finish.json'), JSON.stringify(finishList));
 
   assert.deepEqual(getVerdict({ stdinText: judge, dataDir, time: 't' }), { kind: 'allow' });
   const other = JSON.stringify({ ...FIELDS, session_id: sessionId });

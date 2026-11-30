@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { readRunState } from '../../delegator/afk/state/read-run-state.ts';
+import { readFinishList } from '../../delegator/afk/record/read-finish-list.ts';
+import { readRunState, type RunState } from '../../delegator/afk/state/read-run-state.ts';
 import { DEFAULT_LIMIT, readLimit } from '../../delegator/settings/read-limit.ts';
 import type { Launch } from './parse-launch.ts';
 
@@ -19,8 +20,9 @@ const MAX_JUDGE_LAUNCHES = 3;
 // in <dataDir>/launch-limit and for one session in
 // <dataDir>/sessions/<sessionId>.launch-limit, which wins; a file that holds
 // no whole number refuses. In an active /afk run the refusal names no person,
-// and the review of a finish item passes the limit three times for the item
-// of that run, each logged as 'judge <runId> F<n>' in place of '+'.
+// and the review of an item the run's finish list checks by a review passes
+// the limit three times for the item of that run, each logged as
+// 'judge <runId> F<n>' in place of '+'.
 export function admitLaunch(dataDir: string, launch: Launch): string | undefined {
   const { sessionId } = launch;
   const limit = readLimit(dataDir, sessionId);
@@ -34,14 +36,14 @@ export function admitLaunch(dataDir: string, launch: Launch): string | undefined
   let line = '+';
 
   if (lines.length >= limit.value) {
-    const runId = findActiveRunId(dataDir, sessionId);
+    const run = findActiveRun(dataDir, sessionId);
 
-    if (runId === undefined) {
+    if (run === undefined) {
       return `${ String(lines.length) } subagents were launched in this session and its limit is `
         + `${ String(limit.value) }; the person can raise it with /delegator:agent-limit <n>`;
     }
 
-    const judgeLine = getJudgeLine(launch, runId);
+    const judgeLine = getJudgeLine(launch, run);
 
     if (judgeLine === undefined || countOf(lines, judgeLine) >= MAX_JUDGE_LAUNCHES) {
       return RUN_REFUSAL;
@@ -75,22 +77,36 @@ function getLogPath(dataDir: string, sessionId: string): string {
   return join(dataDir, LAUNCHES_DIR, `${ sessionId }.log`);
 }
 
-// The id of the session's run while it has not ended; an invalid state
-// counts as no run.
-function findActiveRunId(dataDir: string, sessionId: string): string | undefined {
+// The session's run while it has not ended; an invalid state counts as no
+// run.
+function findActiveRun(dataDir: string, sessionId: string): RunState | undefined {
   const read = readRunState(dataDir, sessionId);
 
-  return read.kind === 'run' && read.state.endedAt === undefined ? read.state.runId : undefined;
+  return read.kind === 'run' && read.state.endedAt === undefined ? read.state : undefined;
 }
 
-// The log line of the launch when it is the review of a finish item of the
-// run, whose ids start again at F1 in every run.
-function getJudgeLine(launch: Launch, runId: string): string | undefined {
+// The log line of the launch when it is the review of an item the run's
+// finish list checks by a review; item ids start again at F1 in every run.
+function getJudgeLine(launch: Launch, run: RunState): string | undefined {
   const item = JUDGE_DESCRIPTION.exec(launch.description)?.[1];
 
   return launch.subagentType === JUDGE_TYPE && item !== undefined
-    ? `judge ${ runId } ${ item }`
+    && isReviewItem(run.runDirectory, item)
+    ? `judge ${ run.runId } ${ item }`
     : undefined;
+}
+
+// Whether the run's finish.json holds the item with a review as its check;
+// a list that is missing, unreadable or not of its form holds none.
+function isReviewItem(runDirectory: string, item: string): boolean {
+  try {
+    const read = readFinishList(runDirectory);
+
+    return read.kind === 'list'
+      && read.list.items.some(({ id, check }) => id === item && check.kind === 'review');
+  } catch {
+    return false;
+  }
 }
 
 function countOf(lines: readonly string[], line: string): number {

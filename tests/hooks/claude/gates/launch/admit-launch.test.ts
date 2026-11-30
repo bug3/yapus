@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -21,6 +21,16 @@ import {
 const RUN_REFUSAL = "the run's launch limit is used up; "
   + 'go on in this session without new subagents';
 const JUDGE_TYPE = 'delegator:diff-reviewer';
+const REVIEW = { kind: 'review', paths: ['src/**'] };
+const FINISH_LIST = {
+  items: [
+    { id: 'F1', text: 'one', check: REVIEW },
+    { id: 'F2', text: 'two', check: REVIEW },
+    { id: 'F3', text: 'three', check: { kind: 'command', command: 'true', limitSeconds: 60 } },
+    { id: 'F12', text: 'twelve', check: REVIEW },
+  ],
+  fences: [],
+};
 
 test('admits a launch and counts it in the session log', (t) => {
   const dataDir = makeTempDir(t);
@@ -282,8 +292,58 @@ test('refuses as outside a run when the run state is invalid or of another sessi
   );
 });
 
+test('in a run at its limit refuses the review of an item absent from the finish list', (t) => {
+  const run = makeRunAtLimit(t, 2);
+
+  assert.equal(judge(run, 'F4'), RUN_REFUSAL);
+  assert.equal(countLaunches(run.dataDir, run.sessionId), 2);
+});
+
+test('in a run at its limit refuses the review of an item checked by a command', (t) => {
+  const run = makeRunAtLimit(t, 2);
+
+  assert.equal(judge(run, 'F3'), RUN_REFUSAL);
+  assert.equal(countLaunches(run.dataDir, run.sessionId), 2);
+});
+
+test('in a run at its limit refuses the review of an item with no finish list', (t) => {
+  const run = makeRunAtLimit(t, 2);
+
+  rmSync(join(run.state.runDirectory, 'finish.json'));
+
+  assert.equal(judge(run, 'F1'), RUN_REFUSAL);
+});
+
+test('in a run at its limit refuses the review of an item with a finish list not JSON', (t) => {
+  const run = makeRunAtLimit(t, 2);
+
+  writeFileSync(join(run.state.runDirectory, 'finish.json'), '{');
+
+  assert.equal(judge(run, 'F1'), RUN_REFUSAL);
+});
+
+test('in a run at its limit refuses the review of an item with an unreadable finish list', (t) => {
+  const run = makeRunAtLimit(t, 2);
+  const finishPath = join(run.state.runDirectory, 'finish.json');
+
+  rmSync(finishPath);
+  mkdirSync(finishPath);
+
+  assert.equal(judge(run, 'F1'), RUN_REFUSAL);
+});
+
+test('in a run below its limit admits the review of an item absent from the finish list', (t) => {
+  const run = makeRunAtLimit(t, 1);
+
+  rmSync(join(run.state.runDirectory, 'finish.json'));
+
+  assert.equal(judge(run, 'F4'), undefined);
+  assert.deepEqual(readLaunchLog(run.dataDir, run.sessionId), ['+', '+']);
+});
+
 // A run of the session whose launch limit file holds 2, with the launches
-// already admitted.
+// already admitted, and whose finish list checks F1, F2 and F12 by a review
+// and F3 by a command.
 function makeRunAtLimit(
   t: TestContext,
   launches: number,
@@ -291,6 +351,7 @@ function makeRunAtLimit(
 ): AfkRun {
   const run = makeAfkRun(t, { state });
 
+  writeFileSync(join(run.state.runDirectory, 'finish.json'), JSON.stringify(FINISH_LIST));
   writeSessionLimit(run.dataDir, run.sessionId, '2\n');
   mkdirSync(join(run.dataDir, 'launches'), { recursive: true });
   writeFileSync(join(run.dataDir, 'launches', `${ run.sessionId }.log`), '+\n'.repeat(launches));
