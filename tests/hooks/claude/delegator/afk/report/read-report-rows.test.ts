@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import {
+  readReportRows,
+} from '../../../../../../hooks/claude/delegator/afk/report/read-report-rows.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+
+const SKIP = { n: 1, time: 't', kind: 'skip', guard: 'money', command: 'buy', reason: 'r' };
+const DECISION = {
+  n: 2, time: 't', kind: 'decision', source: 'project', subject: 's', choice: 'c',
+  reason: 'r', wayBack: 'w', publicInterface: false,
+};
+const VERDICT = {
+  n: 3, time: 't', kind: 'verdict', item: 'F1', verdict: 'APPROVE', hash: 'h', agentId: 'a',
+};
+
+test('reads the rows the report shows in the record order', (t) => {
+  const path = writeRecord(t, [SKIP, DECISION]);
+
+  assert.deepEqual(readReportRows(path), { rows: [SKIP, DECISION], unread: 0 });
+});
+
+test('leaves out a row of a kind the report does not show without counting it', (t) => {
+  const path = writeRecord(t, [VERDICT, SKIP]);
+
+  assert.deepEqual(readReportRows(path), { rows: [SKIP], unread: 0 });
+});
+
+test('counts a line that is not JSON, of no known kind or missing a field as unread', (t) => {
+  const path = writeRecord(t, [
+    '{damaged',
+    '[1]',
+    { ...SKIP, kind: 'other' },
+    { ...SKIP, guard: 'no-backup' },
+    { ...DECISION, question: 'one' },
+    { ...DECISION, n: -1 },
+  ]);
+
+  assert.deepEqual(readReportRows(path), { rows: [], unread: 6 });
+});
+
+test('keeps the question number of a decision that answers one', (t) => {
+  const path = writeRecord(t, [{ ...DECISION, question: 1 }]);
+
+  assert.deepEqual(readReportRows(path).rows, [{ ...DECISION, question: 1 }]);
+});
+
+test('reads no rows from a missing record', (t) => {
+  assert.deepEqual(readReportRows(join(makeTempDir(t), 'record.jsonl')), { rows: [], unread: 0 });
+});
+
+function writeRecord(t: TestContext, lines: readonly unknown[]): string {
+  const path = join(makeTempDir(t), 'record.jsonl');
+  const text = lines.map((line) => (typeof line === 'string' ? line : JSON.stringify(line)));
+
+  writeFileSync(path, `${ text.join('\n') }\n`);
+
+  return path;
+}

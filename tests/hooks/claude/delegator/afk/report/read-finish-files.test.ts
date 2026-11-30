@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import {
+  readFinishFiles,
+} from '../../../../../../hooks/claude/delegator/afk/report/read-finish-files.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+
+const ITEM = {
+  id: 'F1',
+  text: 'tests pass',
+  check: { kind: 'command', command: 'x', limitSeconds: 9 },
+};
+const FENCE = { text: 'docs', paths: ['docs/**'] };
+const RESULTS = {
+  checkedAt: 't',
+  stamp: 's',
+  items: [
+    { id: 'F1', outcome: 'timeout', exitCode: 143 },
+    { id: 'F2', outcome: 'guarded', tail: 'x' },
+  ],
+};
+
+test('reads the items texts, the fences and the last check', (t) => {
+  const directory = makeTempDir(t);
+  const list = { items: [ITEM], fences: [FENCE] };
+
+  writeFileSync(join(directory, 'finish.json'), JSON.stringify(list));
+  writeFileSync(join(directory, 'finish-results.json'), JSON.stringify(RESULTS));
+
+  assert.deepEqual(readFinishFiles(directory), {
+    list: { kind: 'read', value: { items: [{ id: 'F1', text: 'tests pass' }], fences: [FENCE] } },
+    results: { kind: 'read', value: RESULTS },
+  });
+});
+
+test('reads missing files as absent', (t) => {
+  assert.deepEqual(readFinishFiles(makeTempDir(t)), {
+    list: { kind: 'absent' },
+    results: { kind: 'absent' },
+  });
+});
+
+test('reads a file that is not JSON or not of its form as invalid', (t) => {
+  const directory = makeTempDir(t);
+  const list = { items: [ITEM], fences: [{ text: 'x' }] };
+
+  writeFileSync(join(directory, 'finish.json'), JSON.stringify(list));
+  writeFileSync(join(directory, 'finish-results.json'), '{');
+
+  assert.deepEqual(readFinishFiles(directory), {
+    list: { kind: 'invalid' },
+    results: { kind: 'invalid' },
+  });
+});
+
+test('reads results with an unknown outcome as invalid', (t) => {
+  const directory = makeTempDir(t);
+
+  writeFileSync(
+    join(directory, 'finish-results.json'),
+    JSON.stringify({ ...RESULTS, items: [{ id: 'F1', outcome: 'skipped' }] }),
+  );
+
+  assert.deepEqual(readFinishFiles(directory).results, { kind: 'invalid' });
+});

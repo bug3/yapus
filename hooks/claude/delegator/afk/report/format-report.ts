@@ -1,0 +1,180 @@
+import type {
+  BackupRow,
+  DecisionRow,
+  HoldRow,
+  RefuseRow,
+  RevisionRow,
+  SkipRow,
+} from '../state/run-row-kinds.ts';
+import { formatCode, formatCodeBlock, toOneLine } from './format-code.ts';
+import { formatHead } from './format-head.ts';
+import type { FenceChange } from './get-fence-changes.ts';
+import type { ReportFacts } from './get-report-facts.ts';
+import type { ReportRow } from './read-report-rows.ts';
+
+const NONE = 'None.';
+const ITEM_INDENT = '   ';
+const BLOCK_INDENT = '  ';
+
+// The report as markdown: the head, its first line the title, then the
+// revisions of the finish list, the decisions taken in the person's place
+// numbered 1 to n with those that change a public interface first, the finish
+// items, the held items, the skipped steps with their ready commands, the
+// fences, the commits, the backups and the restore point.
+export function formatReport(facts: ReportFacts): string {
+  const [outcome = '', ...head] = formatHead(facts);
+  const { rows } = facts.rows;
+
+  return [
+    `# ${ outcome }`,
+    ...head,
+    ...formatSection('Finish list revisions', filterKind(rows, 'revision').map(
+      (row, index) => formatRevision(row, index),
+    )),
+    ...formatSection('Decisions taken in your place', formatDecisions(rows)),
+    ...formatSection('Finish items', formatItems(facts)),
+    ...formatSection('Held items', formatHolds(rows)),
+    ...formatSection('Skipped steps', formatSkips(rows)),
+    ...formatSection('Fences', [
+      ...getUnreadList(facts),
+      ...facts.fences.map((change) => formatFence(change)),
+    ]),
+    ...formatSection('Commits since the handover', facts.commits.map(
+      ({ id, subject }) => `- ${ formatCode(id) } ${ subject }`,
+    )),
+    ...formatSection('Backups', filterKind(rows, 'backup').map(formatBackup)),
+    ...formatSection('Restore point', facts.restoreRefs.map((ref) => `- ${ formatCode(ref) }`)),
+    '',
+  ].join('\n');
+}
+
+function formatSection(heading: string, lines: readonly string[]): string[] {
+  return ['', `## ${ heading }`, '', ...(lines.length === 0 ? [NONE] : lines)];
+}
+
+function formatRevision(row: RevisionRow, index: number): string {
+  return `- Revision ${ String(index) }, row ${ String(row.n) }: ${ toOneLine(row.reason) }`;
+}
+
+// Those that change a public interface first, each kind in the record's order.
+function formatDecisions(rows: readonly ReportRow[]): string[] {
+  const decisions = filterKind(rows, 'decision');
+  const ordered = [
+    ...decisions.filter((row) => row.publicInterface),
+    ...decisions.filter((row) => !row.publicInterface),
+  ];
+
+  return ordered.flatMap((row, index) => formatDecision(row, index));
+}
+
+function formatDecision(row: DecisionRow, index: number): string[] {
+  return [
+    `${ String(index + 1) }. ${ toOneLine(row.subject) }: ${ toOneLine(row.choice) }`,
+    ...(row.publicInterface ? [`${ ITEM_INDENT }- Changes a public interface.`] : []),
+    `${ ITEM_INDENT }- Source: ${ row.source }, row ${ String(row.n) }.`,
+    `${ ITEM_INDENT }- Reason: ${ toOneLine(row.reason) }`,
+    `${ ITEM_INDENT }- Way back: ${ toOneLine(row.wayBack) }`,
+  ];
+}
+
+// The last finish check's outcome of each item, with its exit code and the
+// item's text from finish.json.
+function formatItems(facts: ReportFacts): string[] {
+  const { list, results } = facts.finish;
+  const items = list.kind === 'read' ? list.value.items : [];
+  const unreadList = getUnreadList(facts);
+
+  switch (results.kind) {
+    case 'absent':
+      return [
+        ...unreadList,
+        'No finish check has run.',
+        ...items.map(({ id, text }) => `- ${ id }: ${ toOneLine(text) }`),
+      ];
+    case 'invalid':
+      return [...unreadList, `${ formatCode('finish-results.json') } could not be read.`];
+    case 'read':
+      return [
+        ...unreadList,
+        `Finish check of ${ results.value.checkedAt }:`,
+        '',
+        ...results.value.items.map(({ id, outcome, exitCode }) => {
+          const code = exitCode === undefined ? '' : `, exit ${ String(exitCode) }`;
+          const text = items.find((item) => item.id === id)?.text;
+          const label = text === undefined ? '' : `: ${ toOneLine(text) }`;
+
+          return `- ${ id }, ${ outcome }${ code }${ label }`;
+        }),
+      ];
+  }
+}
+
+// A section's first line when finish.json is there but not of its form, so
+// its items and fences are not shown.
+function getUnreadList(facts: ReportFacts): string[] {
+  return facts.finish.list.kind === 'invalid'
+    ? [`${ formatCode('finish.json') } could not be read.`]
+    : [];
+}
+
+// Each hold row with the guard row it points at.
+function formatHolds(rows: readonly ReportRow[]): string[] {
+  return filterKind(rows, 'hold').map((hold: HoldRow) => {
+    const guard = rows.find((row) => row.n === hold.row);
+    const isGuard = guard?.kind === 'skip' || guard?.kind === 'refuse';
+    const kind = isGuard ? `, ${ formatGuard(guard) }` : '';
+
+    return `- ${ hold.item }, held on row ${ String(hold.row) }${ kind }.`;
+  });
+}
+
+// Each step the guard skipped or refused, with its reason and its command.
+function formatSkips(rows: readonly ReportRow[]): string[] {
+  return rows
+    .filter((row) => row.kind === 'skip' || row.kind === 'refuse')
+    .flatMap((row) => [
+      `- Row ${ String(row.n) }, ${ formatGuard(row) }: ${ toOneLine(row.reason) }`,
+      '',
+      ...formatCodeBlock(row.command, BLOCK_INDENT),
+    ]);
+}
+
+function formatGuard(row: SkipRow | RefuseRow): string {
+  return row.kind === 'skip' ? row.guard : `${ row.guard } (${ row.cause })`;
+}
+
+// What git shows of a fence since the restore point, and the backups the
+// guard made under it, which cover the files git ignores.
+function formatFence(change: FenceChange): string {
+  const text = toOneLine(change.fence.text);
+
+  if (change.kind === 'unchecked') {
+    return `- ${ text }: not checked, it names no path.`;
+  }
+
+  const globs = change.fence.paths.map((glob) => formatCode(glob)).join(', ');
+  const shown = change.changed.length === 0
+    ? 'git shows no change.'
+    : `git shows a change in ${ formatPaths(change.changed) }.`;
+  const backedUp = change.backedUp.length === 0
+    ? ''
+    : ` Backed up before a delete or an overwrite: ${ formatPaths(change.backedUp) }.`;
+
+  return `- ${ text } (${ globs }): ${ shown }${ backedUp }`;
+}
+
+function formatPaths(paths: readonly string[]): string {
+  return paths.map((path) => formatCode(path)).join(', ');
+}
+
+function formatBackup(row: BackupRow): string {
+  return `- ${ formatCode(row.original) } to ${ formatCode(row.copy) }, `
+    + `${ String(row.bytes) } bytes.`;
+}
+
+function filterKind<K extends ReportRow['kind']>(
+  rows: readonly ReportRow[],
+  kind: K,
+): Extract<ReportRow, { kind: K }>[] {
+  return rows.filter((row): row is Extract<ReportRow, { kind: K }> => row.kind === kind);
+}

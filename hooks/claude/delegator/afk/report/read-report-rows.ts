@@ -1,0 +1,176 @@
+import { readFileSync } from 'node:fs';
+import { isRecord } from '../../../../shared/is-record.ts';
+import type {
+  BackupRow,
+  DecisionRow,
+  HoldRow,
+  RefuseRow,
+  RevisionRow,
+  RunRowKind,
+  SkipRow,
+} from '../state/run-row-kinds.ts';
+import { runRowKinds } from '../state/run-row-kinds.ts';
+
+// The rows the report shows; a question, a judge, a judge-agent or a verdict
+// row is left out.
+export type ReportRow = RevisionRow | DecisionRow | SkipRow | RefuseRow | HoldRow | BackupRow;
+
+export interface ReportRows {
+  readonly rows: readonly ReportRow[];
+  // Lines that are not a row of a known kind with its fields: counted for the
+  // report, never fatal, so a damaged line costs one row and not the report.
+  readonly unread: number;
+}
+
+type Fields = Readonly<Record<string, unknown>>;
+
+interface Base {
+  readonly n: number;
+  readonly time: string;
+}
+
+type Reader = (fields: Fields, base: Base) => ReportRow | undefined;
+
+const READERS: Readonly<Partial<Record<RunRowKind, Reader>>> = {
+  revision: readRevision,
+  decision: readDecision,
+  skip: readSkip,
+  refuse: readRefuse,
+  hold: readHold,
+  backup: readBackup,
+};
+
+const DECISION_SOURCES = ['recommendation', 'plan', 'project'] as const;
+const SKIP_GUARDS = ['others', 'money', 'credentials'] as const;
+const REFUSE_CAUSES = ['size', 'critical-path', 'not-literal', 'extract-target'] as const;
+const MISSING = 'ENOENT';
+
+// The rows of the run's record.jsonl the report shows, in the record's order;
+// a missing file holds none.
+export function readReportRows(recordPath: string): ReportRows {
+  let text: string;
+
+  try {
+    text = readFileSync(recordPath, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === MISSING) {
+      return { rows: [], unread: 0 };
+    }
+
+    throw error;
+  }
+
+  const rows: ReportRow[] = [];
+  let unread = 0;
+
+  for (const line of text.split('\n').filter((part) => part !== '')) {
+    const row = readRow(line);
+
+    if (row === 'unread') {
+      unread += 1;
+    } else if (row !== undefined) {
+      rows.push(row);
+    }
+  }
+
+  return { rows, unread };
+}
+
+// A row the report shows, undefined for a row of a kind it leaves out, or
+// unread.
+function readRow(line: string): ReportRow | 'unread' | undefined {
+  let fields: unknown;
+
+  try {
+    fields = JSON.parse(line);
+  } catch {
+    return 'unread';
+  }
+
+  if (!isRecord(fields)) {
+    return 'unread';
+  }
+
+  const kind = runRowKinds.find((known) => known === fields.kind);
+  const { n, time } = fields;
+
+  if (kind === undefined || !isCount(n) || typeof time !== 'string') {
+    return 'unread';
+  }
+
+  const reader = READERS[kind];
+
+  if (reader === undefined) {
+    return undefined;
+  }
+
+  return reader(fields, { n, time }) ?? 'unread';
+}
+
+function readRevision(fields: Fields, base: Base): RevisionRow | undefined {
+  const { hash, reason } = fields;
+
+  return typeof hash === 'string' && typeof reason === 'string'
+    ? { ...base, kind: 'revision', hash, reason }
+    : undefined;
+}
+
+function readDecision(fields: Fields, base: Base): DecisionRow | undefined {
+  const { subject, choice, reason, wayBack, publicInterface, question } = fields;
+  const source = findIn(DECISION_SOURCES, fields.source);
+  const hasFields = typeof subject === 'string' && typeof choice === 'string'
+    && typeof reason === 'string' && typeof wayBack === 'string'
+    && typeof publicInterface === 'boolean' && source !== undefined;
+
+  if (!hasFields || (question !== undefined && !isCount(question))) {
+    return undefined;
+  }
+
+  const row: DecisionRow = {
+    ...base, kind: 'decision', source, subject, choice, reason, wayBack, publicInterface,
+  };
+
+  return question === undefined ? row : { ...row, question };
+}
+
+function readSkip(fields: Fields, base: Base): SkipRow | undefined {
+  const { command, reason } = fields;
+  const guard = findIn(SKIP_GUARDS, fields.guard);
+
+  return guard !== undefined && typeof command === 'string' && typeof reason === 'string'
+    ? { ...base, kind: 'skip', guard, command, reason }
+    : undefined;
+}
+
+function readRefuse(fields: Fields, base: Base): RefuseRow | undefined {
+  const { guard, command, reason } = fields;
+  const cause = findIn(REFUSE_CAUSES, fields.cause);
+  const hasFields = guard === 'no-backup' && cause !== undefined
+    && typeof command === 'string' && typeof reason === 'string';
+
+  return hasFields ? { ...base, kind: 'refuse', guard, cause, command, reason } : undefined;
+}
+
+function readHold(fields: Fields, base: Base): HoldRow | undefined {
+  const { item, row } = fields;
+
+  return typeof item === 'string' && isCount(row)
+    ? { ...base, kind: 'hold', item, row }
+    : undefined;
+}
+
+function readBackup(fields: Fields, base: Base): BackupRow | undefined {
+  const { original, copy, bytes } = fields;
+
+  return typeof original === 'string' && typeof copy === 'string' && isCount(bytes)
+    ? { ...base, kind: 'backup', original, copy, bytes }
+    : undefined;
+}
+
+function findIn<T extends string>(values: readonly T[], value: unknown): T | undefined {
+  return values.find((known) => known === value);
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}

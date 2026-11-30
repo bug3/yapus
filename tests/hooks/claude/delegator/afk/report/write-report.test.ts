@@ -1,0 +1,434 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import type {
+  RestorePoint,
+} from '../../../../../../hooks/claude/delegator/afk/report/get-report-facts.ts';
+import {
+  writeReport,
+} from '../../../../../../hooks/claude/delegator/afk/report/write-report.ts';
+import {
+  getTreeStamp,
+} from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
+import type {
+  RunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+import type {
+  BackupRow,
+} from '../../../../../../hooks/claude/delegator/afk/state/run-row-kinds.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { runGit } from '../../../../../helpers/run-git.ts';
+import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
+
+const MAX_HEAD_LINES = 12;
+const EMAIL = 'person@example.invalid';
+// Claude Code names a project's transcript directory after its path, each
+// character but a letter or a digit read as '-'.
+const NOT_ALPHANUMERIC = /[^a-zA-Z0-9]/gu;
+
+const FINISH = {
+  items: [
+    {
+      id: 'F1', text: 'the tests pass', criterion: 'A1',
+      check: { kind: 'command', command: 'npm test', limitSeconds: 600 },
+    },
+    { id: 'F2', text: 'the parser reads `a`', check: { kind: 'review', paths: ['src/**'] } },
+    {
+      id: 'F3', text: 'the release is out',
+      check: { kind: 'command', command: 'npm view x', limitSeconds: 60 },
+    },
+  ],
+  fences: [
+    { text: 'leave the docs alone', paths: ['docs/**'] },
+    { text: 'leave the legacy code alone', paths: ['src/legacy'] },
+    { text: 'leave the API alone', paths: [] },
+  ],
+};
+const RESULTS = {
+  checkedAt: '2026-11-30T20:00:00.000Z',
+  stamp: 'stamp',
+  items: [
+    { id: 'F1', outcome: 'pass', exitCode: 0, tail: 'ok' },
+    { id: 'F2', outcome: 'fail', exitCode: 1, tail: 'no' },
+    { id: 'F3', outcome: 'held' },
+  ],
+};
+const ROWS = [
+  { n: 1, time: 't', kind: 'revision', hash: 'h0', reason: 'the first list' },
+  {
+    n: 2, time: 't', kind: 'decision', source: 'recommendation', subject: 'cache',
+    choice: 'keep it in memory', reason: 'no store', wayBack: 'revert abc', publicInterface: false,
+  },
+  { n: 3, time: 't', kind: 'question', text: 'which flag?', options: ['a', 'b'] },
+  {
+    n: 4, time: 't', kind: 'decision', source: 'plan', question: 3, subject: 'flag name',
+    choice: '--fast', reason: 'the plan names it', wayBack: 'rename it', publicInterface: true,
+  },
+  {
+    n: 5, time: 't', kind: 'skip', guard: 'others', command: 'git push origin main',
+    reason: 'a push leaves the machine',
+  },
+  {
+    n: 6, time: 't', kind: 'refuse', guard: 'no-backup', cause: 'size', command: 'rm -rf big',
+    reason: 'copies over 100 MB',
+  },
+  { n: 7, time: 't', kind: 'hold', item: 'F3', row: 5 },
+  {
+    n: 8, time: 't', kind: 'backup', original: '/tmp/a.txt', copy: '/run/backups/tmp/a.txt',
+    bytes: 12,
+  },
+  { n: 9, time: 't', kind: 'revision', hash: 'h1', reason: 'F4 had no command' },
+];
+
+interface Scene {
+  readonly run: AfkRun;
+  readonly state: RunState;
+  readonly restorePoint: RestorePoint;
+}
+
+test('writes every fact of the run equal to the git output and the rows it comes from', (t) => {
+  const { run, state, restorePoint } = makeScene(t);
+  const root = run.projectRoot;
+  const report = writeReport(state, restorePoint);
+  const text = readFileSync(report.path, 'utf8');
+  const commits = runGit(['log', '--format=- `%h` %s', `${ restorePoint.commit }..HEAD`], root)
+    .trimEnd();
+  const docs = runGit(['ls-files', '--others', '--exclude-standard', 'docs'], root).trim();
+  const cache = getCacheBackup(run, state);
+
+  assert.deepEqual(
+    [
+      report.path,
+      getSection(text, 'Commits since the handover'),
+      getSection(text, 'Fences'),
+      getSection(text, 'Finish items'),
+      getSection(text, 'Backups'),
+      getSection(text, 'Held items'),
+      getSection(text, 'Restore point'),
+    ],
+    [
+      join(state.runDirectory, 'return.md'),
+      commits,
+      [
+        `- leave the docs alone (\`docs/**\`): git shows a change in \`${ docs }\`.`,
+        '- leave the legacy code alone (`src/legacy`): git shows no change. '
+          + 'Backed up before a delete or an overwrite: `src/legacy/cache.tmp`.',
+        '- leave the API alone: not checked, it names no path.',
+      ].join('\n'),
+      [
+        'Finish check of 2026-11-30T20:00:00.000Z:',
+        '',
+        '- F1, pass, exit 0: the tests pass',
+        '- F2, fail, exit 1: the parser reads `a`',
+        '- F3, held: the release is out',
+      ].join('\n'),
+      [
+        '- `/tmp/a.txt` to `/run/backups/tmp/a.txt`, 12 bytes.',
+        `- \`${ cache.original }\` to \`${ cache.copy }\`, 3 bytes.`,
+      ].join('\n'),
+      '- F3, held on row 5, others.',
+      `- \`refs/yapus/afk/${ state.runId }/worktree\``,
+    ],
+  );
+});
+
+test('shows the revisions first, then the decisions 1 to n, public interface first', (t) => {
+  const { state, restorePoint } = makeScene(t);
+  const text = readFileSync(writeReport(state, restorePoint).path, 'utf8');
+  const headings = text.split('\n').filter((line) => line.startsWith('## '));
+
+  assert.deepEqual(
+    [
+      headings.slice(0, 2),
+      getSection(text, 'Finish list revisions'),
+      getSection(text, 'Decisions taken in your place'),
+    ],
+    [
+      ['## Finish list revisions', '## Decisions taken in your place'],
+      '- Revision 0, row 1: the first list\n- Revision 1, row 9: F4 had no command',
+      [
+        '1. flag name: --fast',
+        '   - Changes a public interface.',
+        '   - Source: plan, row 4.',
+        '   - Reason: the plan names it',
+        '   - Way back: rename it',
+        '2. cache: keep it in memory',
+        '   - Source: recommendation, row 2.',
+        '   - Reason: no store',
+        '   - Way back: revert abc',
+      ].join('\n'),
+    ],
+  );
+});
+
+test('lists each skipped and refused step with its ready command', (t) => {
+  const { state, restorePoint } = makeScene(t);
+  const text = readFileSync(writeReport(state, restorePoint).path, 'utf8');
+
+  assert.equal(
+    getSection(text, 'Skipped steps'),
+    [
+      '- Row 5, others: a push leaves the machine',
+      '',
+      '  ```',
+      '  git push origin main',
+      '  ```',
+      '- Row 6, no-backup (size): copies over 100 MB',
+      '',
+      '  ```',
+      '  rm -rf big',
+      '  ```',
+    ].join('\n'),
+  );
+});
+
+test('gives a head of at most 12 lines that opens the report, outcome and counts first', (t) => {
+  const { run, state, restorePoint } = makeScene(t);
+  const report = writeReport(state, restorePoint);
+  const text = readFileSync(report.path, 'utf8');
+  const head = report.head.trimEnd().split('\n');
+
+  assert.deepEqual(
+    [
+      head.length <= MAX_HEAD_LINES,
+      text.startsWith(`# ${ report.head.trimEnd() }\n\n## `),
+      head,
+    ],
+    [
+      true,
+      true,
+      [
+        `afk run ${ state.runId }: time limit, 1 pass, 1 held, 1 fail of 3 finish items.`,
+        '- Finish list revisions after the first: 1.',
+        '- Decisions taken in your place: 2, 1 changing a public interface.',
+        '- Held items: 1. Skipped steps: 2. Backups: 2.',
+        '- Commits since the handover: 2. Fences where git shows a change: 1 of 2 checked, 1 not checked.',
+        '- Unread lines of record.jsonl: 1.',
+        `- Push and pull request: \`git push -u origin ${ getBranch(run) } && gh pr create --fill\``,
+        `- Merge, once the checks pass: \`gh pr merge ${ getBranch(run) }\``,
+        `- Undo: \`/afk undo ${ basename(state.runDirectory) }\``,
+        `- Report: \`${ report.path }\``,
+      ],
+    ],
+  );
+});
+
+test('holds no value of the session transcript where Claude Code keeps it', (t) => {
+  const { run, state, restorePoint } = makeScene(t);
+  const home = makeTempDir(t);
+  const projectDirectory = join(
+    home, '.claude', 'projects', run.projectRoot.replaceAll(NOT_ALPHANUMERIC, '-'),
+  );
+  const transcript = { type: 'system', session_context: { email: EMAIL, org: 'org-1' } };
+  const { HOME: callerHome } = process.env;
+
+  process.env.HOME = home;
+  t.after(() => {
+    if (callerHome === undefined) {
+      delete process.env.HOME;
+    } else {
+      process.env.HOME = callerHome;
+    }
+  });
+  mkdirSync(projectDirectory, { recursive: true });
+  writeFileSync(
+    join(projectDirectory, `${ run.sessionId }.jsonl`),
+    `${ JSON.stringify(transcript) }\n`,
+  );
+
+  const report = writeReport(state, restorePoint);
+
+  assert.equal(
+    [readFileSync(report.path, 'utf8'), report.head].some((text) => text.includes(EMAIL)),
+    false,
+  );
+});
+
+test('reads a run with no finish list, no check and no rows as running with none', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const report = writeReport(run.state, restorePoint);
+  const text = readFileSync(report.path, 'utf8');
+
+  assert.deepEqual(
+    [
+      report.head.split('\n')[0],
+      getSection(text, 'Finish items'),
+      getSection(text, 'Decisions taken in your place'),
+      getSection(text, 'Fences'),
+      getSection(text, 'Commits since the handover'),
+    ],
+    [
+      `afk run ${ run.state.runId }: running, no finish check has run.`,
+      'No finish check has run.',
+      'None.',
+      'None.',
+      'None.',
+    ],
+  );
+});
+
+test('names no ready command and no merge when HEAD is detached', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['checkout', '--quiet', '--detach'], run.projectRoot);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint).head), [
+    '- Push and pull request: none, no branch is checked out.',
+  ]);
+});
+
+test('names no ready command and no merge on main with a remote and no origin/HEAD', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['branch', '--move', 'main'], run.projectRoot);
+  runGit(['remote', 'add', 'origin', '/nowhere/origin.git'], run.projectRoot);
+
+  assert.deepEqual(
+    [
+      runGit(['for-each-ref', 'refs/remotes'], run.projectRoot),
+      getReadyLines(writeReport(run.state, restorePoint).head),
+    ],
+    ['', ['- Push and pull request: none, the run ended on the default branch.']],
+  );
+});
+
+test('names no ready command and no merge on the branch the remote HEAD names', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'trunk'], run.projectRoot);
+  setOriginHead(run, 'trunk');
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint).head), [
+    '- Push and pull request: none, the run ended on the default branch.',
+  ]);
+});
+
+test('names both ready commands on a branch other than the default branch', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  setOriginHead(run, getBranch(run));
+  runGit(['switch', '--quiet', '--create', 'afk/work'], run.projectRoot);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint).head), [
+    '- Push and pull request: `git push -u origin afk/work && gh pr create --fill`',
+    '- Merge, once the checks pass: `gh pr merge afk/work`',
+  ]);
+});
+
+test('says in the fences and the head that a finish.json not of its form was not read', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  writeFileSync(join(run.state.runDirectory, 'finish.json'), '{');
+
+  const report = writeReport(run.state, restorePoint);
+
+  assert.deepEqual(
+    [
+      getSection(readFileSync(report.path, 'utf8'), 'Fences'),
+      report.head.split('\n').find((line) => line.startsWith('- Commits')),
+    ],
+    [
+      '`finish.json` could not be read.',
+      '- Commits since the handover: 0. Fences: finish.json could not be read.',
+    ],
+  );
+});
+
+// A run that started from a repository with a src/legacy file, then made two
+// commits on a branch of its own and a new docs file, with its finish files
+// and rows, ended at its time limit.
+function makeScene(t: TestContext): Scene {
+  const run = makeAfkRun(t, {
+    files: [{ path: 'src/legacy/old.ts', text: 'old\n' }, { path: 'README.md', text: 'r\n' }],
+  });
+  const restorePoint = getRestorePoint(run);
+  const state: RunState = {
+    ...run.state,
+    endedAt: new Date().toISOString(),
+    endReason: 'time-limit',
+  };
+
+  runGit(['switch', '--quiet', '--create', 'afk/run'], run.projectRoot);
+
+  for (const name of ['a', 'b']) {
+    writeFileSync(join(run.projectRoot, `${ name }.ts`), `${ name }\n`);
+    runGit(['add', '--all'], run.projectRoot);
+    runGit(['commit', '--quiet', '--message', `add ${ name }`], run.projectRoot);
+  }
+
+  mkdirSync(join(run.projectRoot, 'docs'));
+  writeFileSync(join(run.projectRoot, 'docs', 'new.md'), 'new\n');
+  writeFileSync(join(state.runDirectory, 'finish.json'), JSON.stringify(FINISH));
+  writeFileSync(join(state.runDirectory, 'finish-results.json'), JSON.stringify(RESULTS));
+  writeFileSync(
+    join(state.runDirectory, 'record.jsonl'),
+    `${ [...ROWS, getCacheBackup(run, state)].map((row) => JSON.stringify(row)).join('\n') }\n`
+      + '{damaged\n',
+  );
+
+  return { run, state, restorePoint };
+}
+
+// The backup row of a file the run deleted under the legacy fence, inside the
+// project and in neither git tree.
+function getCacheBackup(run: AfkRun, state: RunState): BackupRow {
+  const original = join(run.projectRoot, 'src', 'legacy', 'cache.tmp');
+
+  return {
+    n: ROWS.length + 1,
+    time: 't',
+    kind: 'backup',
+    original,
+    copy: join(state.runDirectory, 'backups', original),
+    bytes: 3,
+  };
+}
+
+// Points refs/remotes/origin/HEAD at the branch, as a clone of a remote whose
+// default branch it is would.
+function setOriginHead(run: AfkRun, branch: string): void {
+  runGit(['update-ref', `refs/remotes/origin/${ branch }`, 'HEAD'], run.projectRoot);
+  runGit(
+    ['symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${ branch }`],
+    run.projectRoot,
+  );
+}
+
+// The head's lines for push, pull request and merge.
+function getReadyLines(head: string): string[] {
+  return head.split('\n')
+    .filter((line) => line.startsWith('- Push') || line.startsWith('- Merge'));
+}
+
+// The handover of the run as now: HEAD, and a commit of the working tree's
+// stamp kept under the run's refs.
+function getRestorePoint(run: AfkRun): RestorePoint {
+  const root = run.projectRoot;
+  const commit = runGit(['rev-parse', 'HEAD'], root).trim();
+  const args = ['commit-tree', getTreeStamp(root), '-p', commit, '-m', 'work tree'];
+  const workTree = runGit(args, root).trim();
+
+  runGit(['update-ref', `refs/yapus/afk/${ run.state.runId }/worktree`, workTree], root);
+
+  return { commit, workTree };
+}
+
+function getBranch(run: AfkRun): string {
+  return runGit(['branch', '--show-current'], run.projectRoot).trim();
+}
+
+// The lines under a heading of the report, up to the next heading, trimmed.
+function getSection(text: string, heading: string): string {
+  const start = text.indexOf(`\n## ${ heading }\n`);
+  const body = text.slice(start + heading.length + 5);
+  const end = body.indexOf('\n## ');
+
+  return (end === -1 ? body : body.slice(0, end)).trim();
+}
