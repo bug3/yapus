@@ -1,0 +1,282 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import {
+  getActiveMarkerPath,
+  getRunStatePath,
+} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+import {
+  readRunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+import {
+  writeRunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
+import {
+  getStopAnswer,
+} from '../../../../../../hooks/claude/delegator/afk/stop/get-stop-answer.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { writeFinish } from '../finish/write-finish.ts';
+import { getPastDeadline, getStopInput, makeStopRun } from './make-stop-run.ts';
+
+const ENDED_AT = '2026-11-30T23:00:00.000Z';
+const PLAN = { permission_mode: 'plan' };
+const SUBAGENT = {
+  background_tasks: [
+    { id: 'a1', type: 'subagent', status: 'running', description: 'work' },
+  ],
+};
+const SHELL = {
+  background_tasks: [
+    { id: 'b1', type: 'shell', status: 'running', description: 'sleep', command: 'sleep 100' },
+  ],
+};
+const PASSING = {
+  items: [{ id: 'F1', text: 'passes', check: { kind: 'command', command: 'true' } }],
+  fences: [],
+};
+const PUSHING = {
+  items: [{ id: 'F1', text: 'pushes', check: { kind: 'command', command: 'git push' } }],
+  fences: [],
+};
+const HOLD_ROWS = [
+  { kind: 'skip', guard: 'others', command: 'git push', reason: 'r' },
+  { kind: 'hold', item: 'F1', row: 1 },
+];
+
+test('passes a stop of a session with no run', async (t) => {
+  const dataDir = makeTempDir(t);
+  const stop = { session_id: 's1', hook_event_name: 'Stop' };
+  const answer = await getStopAnswer({ stdinText: JSON.stringify(stop), dataDir, time: ENDED_AT });
+
+  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
+});
+
+test('passes a stop of an ended run in plan mode past its deadline', async (t) => {
+  const run = makeStopRun(t);
+  const ended = { ...run.state, endedAt: ENDED_AT, endReason: 'off' } as const;
+
+  writeRunState(run.dataDir, run.sessionId, ended);
+  const answer = await getStopAnswer(getStopInput(run, getPastDeadline(run), PLAN));
+
+  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
+  assert.equal(existsSync(join(run.state.runDirectory, 'return.md')), false);
+});
+
+test('writes the report and passes a stop in plan mode past the deadline', async (t) => {
+  const run = makeStopRun(t);
+  const answer = await getStopAnswer(getStopInput(run, getPastDeadline(run), PLAN));
+
+  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
+  assert.equal(existsSync(join(run.state.runDirectory, 'return.md')), true);
+  assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
+});
+
+test('ends the run as time-limit past the deadline and blocks with the head', async (t) => {
+  const run = makeStopRun(t);
+  const time = getPastDeadline(run);
+  const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, new RegExp('^the afk run has ended and its report is written\\. '
+    + `End your turn now with this head as your last message:\n\nafk run ${
+      run.state.runId }: time limit, `, 'u'));
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } }, false],
+  );
+});
+
+test('judges a stop at the deadline itself by the finish list', async (t) => {
+  const run = makeStopRun(t);
+  const answer = await getStopAnswer(getStopInput(run, run.state.deadline));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+  assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
+});
+
+test('writes the report and passes while a background subagent runs', async (t) => {
+  const run = makeStopRun(t);
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt, SUBAGENT));
+
+  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
+  assert.equal(existsSync(join(run.state.runDirectory, 'return.md')), true);
+  assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
+});
+
+test('judges a stop by the finish list while only a shell task runs', async (t) => {
+  const run = makeStopRun(t);
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt, SHELL));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+});
+
+test('ends the run as finished when every item passes and blocks with the head', async (t) => {
+  const run = makeStopRun(t);
+  const time = run.state.startedAt;
+
+  writeFinish(run, PASSING);
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false],
+  );
+});
+
+test('ends the run as held when every failing item is held', async (t) => {
+  const run = makeStopRun(t);
+  const time = run.state.startedAt;
+
+  writeFinish(run, PUSHING, HOLD_ROWS);
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: held, `, 'u'));
+  assert.deepEqual(
+    readRunState(run.dataDir, run.sessionId),
+    { kind: 'run', state: { ...run.state, endedAt: time, endReason: 'held' } },
+  );
+});
+
+test('ends the run and blocks with the cause when its report cannot be written', async (t) => {
+  const run = makeStopRun(t);
+  const time = getPastDeadline(run);
+
+  writeFileSync(join(run.state.runDirectory, 'refs.json'), '{');
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run has ended, but its report cannot be written: .*refs\.json/u);
+  assert.deepEqual(
+    readRunState(run.dataDir, run.sessionId),
+    { kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } },
+  );
+});
+
+test('writes the report on StopFailure and changes nothing else', async (t) => {
+  const run = makeStopRun(t);
+  const fields = { hook_event_name: 'StopFailure', error: 'server_error' };
+  const answer = await getStopAnswer(getStopInput(run, getPastDeadline(run), fields));
+
+  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
+  assert.equal(existsSync(join(run.state.runDirectory, 'return.md')), true);
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [{ kind: 'run', state: run.state }, true],
+  );
+});
+
+test('blocks with the cause when the hook crashes before the deadline', async (t) => {
+  const run = makeStopRun(t);
+
+  writeFinish(run, PASSING);
+  renameSync(join(run.projectRoot, '.git'), join(run.projectRoot, 'git-moved'));
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk stop hook crashed: .+\. The run goes on: /u);
+  assert.match(answer.detail ?? '', /^crashed: .+; fix the hook$/u);
+});
+
+test('blocks with the cause when the fallback count cannot be reset in a run', async (t) => {
+  const run = makeStopRun(t);
+  const fallbacks = join(run.dataDir, 'afk-stop-fallbacks');
+
+  // A directory holding a file in place of the count makes its removal throw.
+  mkdirSync(fallbacks);
+  writeFileSync(join(fallbacks, 'file'), '');
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk stop hook crashed: .+\. The run goes on: /u);
+});
+
+test('passes a crash past the deadline', async (t) => {
+  const run = makeStopRun(t);
+  const staging = `${ getRunStatePath(run.dataDir, run.sessionId) }.${ String(process.pid) }.new`;
+
+  // A directory where the state's writer puts its staging file makes the
+  // end's write throw EISDIR.
+  mkdirSync(staging);
+  const answer = await getStopAnswer(getStopInput(run, getPastDeadline(run)));
+
+  assert.equal(answer.kind, 'pass');
+  assert.match(answer.detail ?? '', /^crashed: .+; fix the hook$/u);
+});
+
+test('passes a crash after the run has ended', async (t) => {
+  const run = makeStopRun(t);
+  const marker = getActiveMarkerPath(run.dataDir);
+  const time = getPastDeadline(run);
+
+  // A marker that is a directory holding a file makes its removal throw
+  // after the state is ended.
+  rmSync(marker);
+  mkdirSync(marker);
+  writeFileSync(join(marker, 'file'), '');
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.equal(answer.kind, 'pass');
+  assert.match(answer.detail ?? '', /^crashed: .+; fix the hook$/u);
+  assert.deepEqual(
+    readRunState(run.dataDir, run.sessionId),
+    { kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } },
+  );
+});
+
+test('sets the fallback count to 0 at every run, with no stop in its input too', async (t) => {
+  const dataDir = makeTempDir(t);
+  const fallbacks = join(dataDir, 'afk-stop-fallbacks');
+
+  writeFileSync(fallbacks, '2\n');
+  await getStopAnswer({ stdinText: '{}', dataDir, time: ENDED_AT });
+
+  assert.equal(existsSync(fallbacks), false);
+});
+
+test('sets the fallback count to 0 and passes when the run state cannot be read', async (t) => {
+  const run = makeStopRun(t);
+  const fallbacks = join(run.dataDir, 'afk-stop-fallbacks');
+  const path = getRunStatePath(run.dataDir, run.sessionId);
+
+  // A directory in place of the state makes its read throw EISDIR.
+  rmSync(path);
+  mkdirSync(path);
+  writeFileSync(fallbacks, '2\n');
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.equal(answer.kind, 'pass');
+  assert.match(answer.detail ?? '', /^the run state cannot be read: .+; the stop is let through$/u);
+  assert.equal(existsSync(fallbacks), false);
+});
+
+test('passes a stop whose run state is not valid, naming the file', async (t) => {
+  const run = makeStopRun(t);
+  const path = getRunStatePath(run.dataDir, run.sessionId);
+
+  writeFileSync(path, '{');
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.deepEqual(answer, {
+    kind: 'pass',
+    detail: `${ path } is not a run state; the stop is let through`,
+  });
+});
+
+test('passes an input that is not a stop, naming the cause', async (t) => {
+  const answer = await getStopAnswer({
+    stdinText: '{"hook_event_name":"PreToolUse","session_id":"s1"}',
+    dataDir: makeTempDir(t),
+    time: ENDED_AT,
+  });
+
+  assert.deepEqual(answer, {
+    kind: 'pass',
+    detail: 'stdin is not a Stop or StopFailure input with session_id; the stop is let through',
+  });
+});

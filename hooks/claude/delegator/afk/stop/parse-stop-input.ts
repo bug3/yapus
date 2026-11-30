@@ -1,0 +1,57 @@
+import { isRecord } from '../../../../shared/is-record.ts';
+import { isSafeId } from '../../../../shared/is-safe-id.ts';
+
+// The two events the stop hook answers: a turn about to end, and a turn
+// that an API error ended, which no hook can continue (F20).
+export const STOP_EVENTS = ['Stop', 'StopFailure'] as const;
+
+export type StopEvent = (typeof STOP_EVENTS)[number];
+
+// A stop as the hook reads it from its input.
+export interface StopInput {
+  readonly event: StopEvent;
+  readonly sessionId: string;
+  readonly permissionMode: string | undefined;
+  // Whether a background task of type subagent is running, whose completion
+  // starts a new turn by itself (F15); a shell task does not count (U6).
+  readonly isSubagentRunning: boolean;
+}
+
+const SUBAGENT = 'subagent';
+const RUNNING = 'running';
+
+// The stop in the hook's stdin, or undefined when stdin is not a Stop or
+// StopFailure input with a safe session id.
+export function parseStopInput(stdinText: string): StopInput | undefined {
+  let payload: unknown;
+
+  try {
+    payload = JSON.parse(stdinText);
+  } catch {
+    return undefined;
+  }
+
+  if (!isRecord(payload)) {
+    return undefined;
+  }
+
+  const { hook_event_name: eventName, session_id: sessionId } = payload;
+  const event = STOP_EVENTS.find((known) => known === eventName);
+
+  if (event === undefined || !isSafeId(sessionId)) {
+    return undefined;
+  }
+
+  const { permission_mode: permissionMode, background_tasks: tasks } = payload;
+
+  return {
+    event,
+    sessionId,
+    permissionMode: typeof permissionMode === 'string' ? permissionMode : undefined,
+    isSubagentRunning: Array.isArray(tasks) && tasks.some((task) => isRunningSubagent(task)),
+  };
+}
+
+function isRunningSubagent(task: unknown): boolean {
+  return isRecord(task) && task.type === SUBAGENT && task.status === RUNNING;
+}
