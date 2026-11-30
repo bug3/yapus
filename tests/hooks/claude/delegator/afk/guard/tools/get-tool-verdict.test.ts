@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  mkdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type {
   GuardVerdict,
@@ -281,6 +287,140 @@ test('passes a Grep in the project', (t) => {
   const { context, root } = makeFixture(t);
 
   assert.deepEqual(getToolVerdict('Grep', { pattern: 'x', path: root }, context), PASS);
+});
+
+test('skips a Grep rooted at the home directory as credentials', (t) => {
+  const { context, home } = makeFixture(t);
+
+  assert.deepEqual(getToolVerdict('Grep', { pattern: 'x', path: '~' }, context), {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(home)),
+    command: 'Grep ~',
+  });
+});
+
+test('skips a Grep rooted above the home directory as credentials', (t) => {
+  const { context, home } = makeFixture(t);
+  const above = dirname(home);
+
+  assert.deepEqual(getToolVerdict('Grep', { pattern: 'x', path: above }, context), {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(above)),
+    command: `Grep ${ above }`,
+  });
+});
+
+test('skips a Grep rooted at the root of the file system as credentials', (t) => {
+  const { context } = makeFixture(t);
+
+  assert.deepEqual(getToolVerdict('Grep', { pattern: 'x', path: '/' }, context), {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path('/')),
+    command: 'Grep /',
+  });
+});
+
+test('skips a Grep rooted at a folder that holds a linked place of credentials', (t) => {
+  const { context, home } = makeFixture(t);
+  const dotfiles = join(home, 'dotfiles');
+
+  mkdirSync(join(dotfiles, 'ssh', '.ssh'), { recursive: true });
+  rmSync(join(home, '.ssh'), { recursive: true });
+  symlinkSync(join(dotfiles, 'ssh', '.ssh'), join(home, '.ssh'));
+
+  assert.deepEqual(getToolVerdict('Grep', { pattern: 'x', path: '~/dotfiles' }, context), {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(dotfiles)),
+    command: 'Grep ~/dotfiles',
+  });
+});
+
+test('passes a Grep rooted at a folder of dotfiles that holds no place', (t) => {
+  const { context, home } = makeFixture(t);
+
+  mkdirSync(join(home, 'dotfiles', 'zsh'), { recursive: true });
+
+  assert.deepEqual(getToolVerdict('Grep', { pattern: 'x', path: '~/dotfiles' }, context), PASS);
+});
+
+test('passes a Grep rooted in a folder of notes under the home directory', (t) => {
+  const { context, home } = makeFixture(t);
+
+  mkdirSync(join(home, 'notes'));
+  writeFileSync(join(home, 'notes', 'a.md'), 'a\n');
+
+  assert.deepEqual(getToolVerdict('Grep', { pattern: 'x', path: '~/notes' }, context), PASS);
+});
+
+test('skips a Grep with no path in the home directory as credentials', (t) => {
+  const { context, home } = makeFixture(t);
+
+  assert.deepEqual(getToolVerdict('Grep', { pattern: 'x' }, { ...context, cwd: home }), {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(home)),
+    command: `Grep ${ home }`,
+  });
+});
+
+test('passes a Grep with no path in the project', (t) => {
+  const { context } = makeFixture(t);
+
+  assert.deepEqual(getToolVerdict('Grep', { pattern: 'x' }, context), PASS);
+});
+
+test('skips a Grep rooted at a folder that holds a place of credentials', (t) => {
+  const { context, home } = makeFixture(t);
+
+  assert.deepEqual(getToolVerdict('Grep', { pattern: 'x', path: '~/.config' }, context), {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(join(home, '.config'))),
+    command: 'Grep ~/.config',
+  });
+});
+
+test('passes a Grep rooted at a folder that holds no place of credentials', (t) => {
+  const { context, home } = makeFixture(t);
+
+  mkdirSync(join(home, '.config', 'git'), { recursive: true });
+
+  assert.deepEqual(
+    getToolVerdict('Grep', { pattern: 'x', path: '~/.config/git' }, context),
+    PASS,
+  );
+});
+
+test('skips a Grep rooted at a link to the home directory by its real form', (t) => {
+  const { context, home, root } = makeFixture(t);
+  const link = join(root, 'home-link');
+
+  symlinkSync(home, link);
+
+  assert.deepEqual(getToolVerdict('Grep', { pattern: 'x', path: link }, context), {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(home)),
+    command: `Grep ${ link }`,
+  });
+});
+
+test('skips a Grep rooted at the home directory in another case where case is ignored', (t) => {
+  const { context, home } = makeFixture(t, 'darwin');
+  const upper = home.toUpperCase();
+  const verdict = getToolVerdict('Grep', { pattern: 'x', path: upper }, context);
+
+  assert.ok(verdict.kind === 'skip');
+  assert.deepEqual({ ...verdict, reason: verdict.reason.toLowerCase() }, {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(home)).toLowerCase(),
+    command: `Grep ${ upper }`,
+  });
 });
 
 test('passes a Glob in ~/.ssh, which lists names only', (t) => {

@@ -8,7 +8,7 @@ import {
   type GuardContext,
   type GuardVerdict,
 } from '../bash/get-bash-verdict.ts';
-import { isCredentialPath } from '../bash/get-credentials-skip.ts';
+import { isCredentialPath, touchesCredentialPlace } from '../bash/get-credentials-skip.ts';
 import { guardReasons } from '../bash/guard-reasons.ts';
 import { listBackupPaths } from '../bash/list-backup-paths.ts';
 import { toFullRealPath, toRealPath } from '../bash/resolve-path-word.ts';
@@ -37,26 +37,29 @@ const BASH_COMMAND = 'command';
 // MultiEdit and NotebookEdit and in any file tool this list does not know.
 const PATH_FIELDS: readonly string[] = ['file_path', 'notebook_path'];
 // The tools that read the contents of the files they name, each with the
-// input fields that name them; Glob, which lists names only, is none.
+// input fields that name them; Grep, which reads a tree, is judged apart,
+// and Glob, which lists names only, is none.
 const READING_TOOLS: ReadonlyMap<string, readonly string[]> = new Map([
   ['Read', ['file_path']],
   ['NotebookRead', ['notebook_path']],
-  ['Grep', ['path']],
 ]);
+const GREP = 'Grep';
+const GREP_ROOT = 'path';
 // The platforms whose file systems ignore case by default.
 const CASELESS_PLATFORMS: readonly NodeJS.Platform[] = ['darwin', 'win32'];
 const HOME_MARK = '~';
 const HOME_PREFIX = '~/';
 
-// The guard's verdict on a tool call of a run (W6, M19, M23, M25, M27): a Bash
-// command by the Bash guard; an MCP tool that may spend money or send a
-// change off the machine is skipped, with the tool's name and input as the
+// The guard's verdict on a tool call of a run (W6, M19, M23, M25, M27, M29):
+// a Bash command by the Bash guard; an MCP tool that may spend money or send
+// a change off the machine is skipped, with the tool's name and input as the
 // ready command; a reading tool is skipped on a directory or a file of
-// credentials; any other tool that names a file in its input writes it, and
-// is refused through a dangling link or inside the run directory or the
-// plugin's data directory, skipped on a directory or a file of credentials,
-// and backed up first over an existing file outside the project root or one
-// git does not track. Every other call passes. A git run that fails throws.
+// credentials, and a Grep also on a root that holds one; any other tool
+// that names a file in its input writes it, and is refused through a
+// dangling link or inside the run directory or the plugin's data directory,
+// skipped on a directory or a file of credentials, and backed up first over
+// an existing file outside the project root or one git does not track.
+// Every other call passes. A git run that fails throws.
 export function getToolVerdict(
   tool: string,
   input: Readonly<Record<string, unknown>>,
@@ -70,6 +73,10 @@ export function getToolVerdict(
 
   if (tool.startsWith(MCP_PREFIX)) {
     return judgeMcp(tool, input);
+  }
+
+  if (tool === GREP) {
+    return judgeGrep(input, context);
   }
 
   const readFields = READING_TOOLS.get(tool);
@@ -101,6 +108,27 @@ function judgeFileRead(tool: string, written: string, context: ToolContext): Gua
   const { path } = toLanding(resolveFilePath(written, context.cwd, home));
 
   return judgeCredentials(`${ tool } ${ written }`, path, context) ?? PASS;
+}
+
+// A Grep, which reads the tree under its root, the session's directory when
+// it names none: skipped when the root, in its written or its real form,
+// is a place of credentials or holds one (M29, M31), the home directory and
+// above it included, by comparing the root with the known places as written
+// and with their links resolved (a `~/.ssh` linked into `~/dotfiles`), and
+// listing no directory.
+function judgeGrep(input: Readonly<Record<string, unknown>>, context: ToolContext): GuardVerdict {
+  const named = input[GREP_ROOT];
+  const written = typeof named === 'string' && named !== '' ? named : context.cwd;
+  const fold = getFold(context.platform);
+  const home = toFullRealPath(context.home);
+  const root = resolveFilePath(written, context.cwd, home);
+  const held = [root, toFullRealPath(root)].find((form) => touchesCredentialPlace(
+    fold(form),
+    fold(home),
+    (real) => fold(toFullRealPath(real)),
+  ));
+
+  return held === undefined ? PASS : skipCredentials(`${ GREP } ${ written }`, held);
 }
 
 // A file tool's write: refused through a dangling link (M17), with the real
@@ -147,15 +175,25 @@ function judgeCredentials(
   path: string,
   context: ToolContext,
 ): GuardVerdict | undefined {
-  const fold = getFold(context.platform);
-  const home = toFullRealPath(context.home);
+  return isCredential(path, context) ? skipCredentials(command, path) : undefined;
+}
 
-  return isCredentialPath(fold(path), fold(home), (real) => fold(toFullRealPath(real))) ? {
+function skipCredentials(command: string, path: string): GuardVerdict {
+  return {
     kind: 'skip',
     guard: 'credentials',
     reason: guardReasons.skip(guardReasons.credentials.path(path)),
     command,
-  } : undefined;
+  };
+}
+
+// Whether a path is a directory or a file of credentials or lies in one,
+// its case folded as the platform's file systems fold it.
+function isCredential(path: string, context: ToolContext): boolean {
+  const fold = getFold(context.platform);
+  const home = toFullRealPath(context.home);
+
+  return isCredentialPath(fold(path), fold(home), (real) => fold(toFullRealPath(real)));
 }
 
 // A path inside the run directory, which the run's own programs write; the
