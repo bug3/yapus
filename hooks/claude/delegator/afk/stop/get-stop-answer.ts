@@ -10,6 +10,7 @@ import {
   type RunState,
 } from '../state/read-run-state.ts';
 import { getCheckAnswer } from './get-check-answer.ts';
+import { markHeadGiven } from './mark-head-given.ts';
 import { parseStopInput, type StopInput } from './parse-stop-input.ts';
 import { stopReasons } from './stop-reasons.ts';
 import { writeCurrentReport } from './write-current-report.ts';
@@ -53,9 +54,10 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // In a run, in this order: while the person has switched the session to
 // plan mode the report is written as it stands and the stop passes (M9);
 // past the deadline, compared strictly as the door compares it, the run
-// ends as time-limit; while a background subagent runs the report is
-// written as it stands and the stop passes, since the subagent's completion
-// starts a new turn (F15); else the finish check decides. Every end goes
+// ends as time-limit, unless a background subagent runs, which keeps it
+// active (M34); while a background subagent runs the report is written as
+// it stands and the stop passes, since the subagent's completion starts a
+// new turn (F15); else the finish check decides. Every end goes
 // through endRun, which puts the launch limit back and takes the marker
 // away, and blocks once with the report's head; the next stop finds the run
 // ended and passes. A crash blocks with its cause while the run is active
@@ -135,7 +137,9 @@ async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer>
   }
 
   if (isPastDeadline(state, time)) {
-    return end(target, time, 'time-limit');
+    return stop.isSubagentRunning
+      ? waitForSubagent(target, state)
+      : end(target, time, 'time-limit');
   }
 
   if (stop.isSubagentRunning) {
@@ -165,6 +169,28 @@ function passWithReport(target: Target, state: RunState): StopAnswer {
     kind: 'pass',
     detail: describeUnreported(report.kind === 'unreported' ? report.cause : undefined),
   };
+}
+
+// Past the deadline while a background subagent runs (M34) the run stays
+// active, so the door goes on refusing every call but a handback, and the
+// subagent's later calls and the turn its completion starts stay guarded.
+// The report is written as it stands under the time-limit end, and the stop
+// is blocked with its head once for each head, so a subagent that never
+// ends leaves the head as the session's last message and the stop after it
+// passes. A report that cannot be written gives no head and passes.
+function waitForSubagent(target: Target, state: RunState): StopAnswer {
+  const report = writeCurrentReport(target, state.runId, 'time-limit');
+
+  switch (report.kind) {
+    case 'written':
+      return markHeadGiven(target, state.runId, report.head)
+        ? { kind: 'block', reason: stopReasons.waiting(report.head), detail: undefined }
+        : PASS;
+    case 'unreported':
+      return { kind: 'pass', detail: describeUnreported(report.cause) };
+    case 'ended':
+      return PASS;
+  }
 }
 
 // Ends the run for the reason and blocks once with the report's head, or

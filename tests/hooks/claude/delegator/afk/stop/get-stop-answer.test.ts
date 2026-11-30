@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import {
+  appendRunRow,
+} from '../../../../../../hooks/claude/delegator/afk/record/append-run-row.ts';
 import {
   getActiveMarkerPath,
   getRunStatePath,
@@ -26,6 +29,12 @@ const SUBAGENT = {
     { id: 'a1', type: 'subagent', status: 'running', description: 'work' },
   ],
 };
+const FINISHED_SUBAGENT = {
+  background_tasks: [
+    { id: 'a1', type: 'subagent', status: 'completed', description: 'work' },
+  ],
+};
+const SKIP_ROW = { kind: 'skip', guard: 'others', command: 'git push', reason: 'r' } as const;
 const SHELL = {
   background_tasks: [
     { id: 'b1', type: 'shell', status: 'running', description: 'sleep', command: 'sleep 100' },
@@ -75,7 +84,7 @@ test('writes the report and passes a stop in plan mode past the deadline', async
 test('ends the run as time-limit past the deadline and blocks with the head', async (t) => {
   const run = makeStopRun(t);
   const time = getPastDeadline(run);
-  const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+  const answer = await getStopAnswer(getStopInput(run, time));
 
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, new RegExp('^the afk run has ended and its report is written\\. '
@@ -85,6 +94,71 @@ test('ends the run as time-limit past the deadline and blocks with the head', as
     [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
     [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } }, false],
   );
+});
+
+test('keeps the run active past the deadline while a background subagent runs', async (t) => {
+  const run = makeStopRun(t);
+  const answer = await getStopAnswer(getStopInput(run, getPastDeadline(run), SUBAGENT));
+  const report = readFileSync(join(run.state.runDirectory, 'return.md'), 'utf8');
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, new RegExp('^the afk run\'s time limit has passed and its report '
+    + 'is written; the run ends at the first stop with no background subagent running\\. End '
+    + `your turn now with this head as your last message:\n\nafk run ${
+      run.state.runId }: time limit, `, 'u'));
+  assert.match(report, new RegExp(`afk run ${ run.state.runId }: time limit, `, 'u'));
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [{ kind: 'run', state: run.state }, true],
+  );
+});
+
+test('blocks a stop past the deadline once for each head it gives', async (t) => {
+  const run = makeStopRun(t);
+  const time = getPastDeadline(run);
+  const first = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+  const again = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+
+  appendRunRow(run.state.runDirectory, SKIP_ROW, time);
+  const changed = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+  const changedAgain = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+
+  assert.deepEqual(
+    [first.kind, again, changed.kind, changedAgain],
+    ['block', { kind: 'pass', detail: undefined }, 'block', { kind: 'pass', detail: undefined }],
+  );
+  assert.ok(changed.kind === 'block');
+  assert.match(changed.reason, /Skipped steps: 1\./u);
+  assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
+});
+
+test('ends the run as time-limit at the first stop after the subagent ends', async (t) => {
+  const run = makeStopRun(t);
+  const time = getPastDeadline(run);
+
+  await getStopAnswer(getStopInput(run, time, SUBAGENT));
+  await getStopAnswer(getStopInput(run, time, SUBAGENT));
+  const answer = await getStopAnswer(getStopInput(run, time, FINISHED_SUBAGENT));
+  const after = await getStopAnswer(getStopInput(run, time));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run has ended and its report is written\. /u);
+  assert.deepEqual(after, { kind: 'pass', detail: undefined });
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } }, false],
+  );
+});
+
+test('keeps the run active and passes past the deadline with no report to give', async (t) => {
+  const run = makeStopRun(t);
+
+  writeFileSync(join(run.state.runDirectory, 'refs.json'), '{');
+  const answer = await getStopAnswer(getStopInput(run, getPastDeadline(run), SUBAGENT));
+
+  assert.equal(answer.kind, 'pass');
+  assert.match(answer.detail ?? '', /^the report cannot be written: .*refs\.json/u);
+  assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
 });
 
 test('judges a stop at the deadline itself by the finish list', async (t) => {

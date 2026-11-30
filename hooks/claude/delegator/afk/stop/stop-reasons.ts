@@ -1,6 +1,7 @@
 // The reasons the stop hook gives the run's model when it blocks a stop:
-// the run goes on with the finish check's lines, or the run has ended and
-// the turn ends with the report's head.
+// the run goes on with the finish check's lines, or the run has ended, or
+// its time limit has passed while a background subagent works, and the turn
+// ends with the report's head.
 export const stopReasons = {
   goOn: 'the afk run goes on: not every item of the finish list passes or is held.',
   refused: (cause: string): string => 'the afk run goes on, and the finish check refuses '
@@ -16,6 +17,9 @@ export const stopReasons = {
   crashed: (cause: string): string => `the afk stop hook crashed: ${ cause }. The run goes on: `
     + 'run the finish check of the run text as your next step and go on with the work.',
   ended: (head: string): string => 'the afk run has ended and its report is written. End your '
+    + `turn now with this head as your last message:\n\n${ head }`,
+  waiting: (head: string): string => 'the afk run\'s time limit has passed and its report is '
+    + 'written; the run ends at the first stop with no background subagent running. End your '
     + `turn now with this head as your last message:\n\n${ head }`,
   unreported: (cause: string): string => 'the afk run has ended, but its report cannot be '
     + `written: ${ cause }. End your turn now and name that cause in your last message.`,
