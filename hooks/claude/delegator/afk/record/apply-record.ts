@@ -13,9 +13,10 @@ export type Recorded =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'failure'; readonly detail: string };
 
-// The causes of a refusal an item may be held on; the others, not-literal
-// and extract-target, name a retry with literal paths or another target.
-const HOLD_CAUSES: readonly unknown[] = ['size', 'critical-path'];
+// The causes of a refusal an item may be held on; the others, critical-path,
+// not-literal and extract-target, name a retry with a narrower path, literal
+// paths or another target.
+const HOLD_CAUSES: readonly unknown[] = ['size'];
 
 // Writes the request's row to the run's record.jsonl at the ISO time and
 // returns the line the main agent reads, or why nothing was written.
@@ -54,7 +55,7 @@ function decide(
 }
 
 // An item is held only on a guard row: a skip, or a refusal whose cause
-// names no retry.
+// names no retry (size).
 function hold(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'hold' }>,

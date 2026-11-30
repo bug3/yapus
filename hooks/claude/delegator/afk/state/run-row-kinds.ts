@@ -66,7 +66,7 @@ export interface RefuseRow extends Base {
 }
 
 // A finish item held on the guard row whose number it names: a skip row, or
-// a refuse row whose cause names no retry (size or critical-path).
+// a refuse row whose cause names no retry (size).
 export interface HoldRow extends Base {
   readonly kind: 'hold';
   readonly item: string;

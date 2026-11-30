@@ -131,7 +131,7 @@ for (const [item, detail] of [
   });
 }
 
-for (const row of [1, 2, 3]) {
+for (const row of [1, 2]) {
   test(`holds an item on guard row ${ String(row) }`, (t) => {
     const run = makeRun(t);
     const recorded = applyRecord(run.state, { kind: 'hold', item: 'F1', row }, TIME);
@@ -146,6 +146,7 @@ for (const row of [1, 2, 3]) {
 
 const REFUSED_HOLDS = [
   ['F1', 9, "row 9 does not exist; hold an item only on a guard's skip or refuse row"],
+  ['F1', 3, 'row 3 is a refusal whose reason names a retry; retry the step as it says'],
   ['F1', 4, 'row 4 is a refusal whose reason names a retry; retry the step as it says'],
   ['F1', 5, 'row 5 is a refusal whose reason names a retry; retry the step as it says'],
   ['F1', 6, 'row 6 is a question row; hold an item only on a skip or refuse row'],
