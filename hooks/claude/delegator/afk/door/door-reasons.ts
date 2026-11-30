@@ -12,6 +12,7 @@ export const doorReasons = {
   enterPlanMode: 'a run does not enter plan mode; plan in a file and go on',
   exitPlanMode: 'the person switched this session to plan mode; write the plan to a file and '
     + 'end your turn',
+  deadline: 'the run\'s time limit has passed; end your turn, and the run ends with its report',
   row: (reason: string, row: number): string => `${ reason }; recorded as row ${
     String(row) }`,
 };

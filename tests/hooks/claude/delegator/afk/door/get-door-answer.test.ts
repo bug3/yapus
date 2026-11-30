@@ -36,18 +36,21 @@ import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { getGitEnv } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 
-const TIME = '2026-11-30T12:00:00.000Z';
 const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks', 'run.sh');
 const ALLOW: DoorAnswer = { kind: 'decision', event: 'PreToolUse', decision: { kind: 'allow' } };
 const SILENCE: DoorAnswer = { kind: 'silence' };
 const REVIEWER = 'delegator:diff-reviewer';
+const SECOND_MS = 1000;
+const PAST_DEADLINE = 'the run\'s time limit has passed; end your turn, and the run ends with its '
+  + 'report';
 // The fields of a row that hold its number and time.
 const NUMBERING = ['n', 'time'];
 
 interface Fixture {
   readonly afkRun: AfkRun;
   readonly root: string;
-  readonly ask: (fields: object) => DoorAnswer;
+  // The door's answer at the ISO time, by default the run's start.
+  readonly ask: (fields: object, time?: string) => DoorAnswer;
 }
 
 // A run's repository with a tracked and an untracked file, and a door that
@@ -62,7 +65,7 @@ function makeFixture(t: TestContext, dataDir?: string): Fixture {
   return {
     afkRun,
     root,
-    ask: (fields) => getDoorAnswer({
+    ask: (fields, time = afkRun.state.startedAt) => getDoorAnswer({
       stdinText: JSON.stringify({
         hook_event_name: 'PreToolUse',
         session_id: afkRun.sessionId,
@@ -75,7 +78,7 @@ function makeFixture(t: TestContext, dataDir?: string): Fixture {
       home,
       env: getGitEnv(process.env),
       platform: process.platform,
-      time: TIME,
+      time,
     }),
   };
 }
@@ -366,6 +369,66 @@ test('gives a permission prompt the same answers in its own event', (t) => {
   );
 });
 
+test('answers a call one second before the deadline as before', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const time = new Date(Date.parse(afkRun.state.deadline) - SECOND_MS).toISOString();
+
+  assert.deepEqual(
+    ask({ tool_name: 'Bash', tool_input: { command: 'git status' } }, time),
+    ALLOW,
+  );
+});
+
+test('refuses every call one second past the deadline in each mode it answers in', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const time = new Date(Date.parse(afkRun.state.deadline) + SECOND_MS).toISOString();
+  const modes = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
+  const calls = [
+    { tool_name: 'Bash', tool_input: { command: 'git status' } },
+    { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Q?' }] } },
+    { tool_name: 'EnterPlanMode' },
+    { tool_name: 'SubagentHandback' },
+  ];
+  const answers = modes.flatMap((mode) => calls.map((call) => ask(
+    { ...call, permission_mode: mode },
+    time,
+  )));
+
+  assert.deepEqual(
+    [answers, readRows(afkRun)],
+    [Array.from({ length: modes.length * calls.length }, () => deny(PAST_DEADLINE)), []],
+  );
+});
+
+test('refuses a permission prompt past the deadline in its own event', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const time = new Date(Date.parse(afkRun.state.deadline) + SECOND_MS).toISOString();
+  const event = 'PermissionRequest';
+
+  assert.deepEqual(
+    ask({ hook_event_name: event, tool_name: 'Bash', tool_input: { command: 'ls' } }, time),
+    deny(PAST_DEADLINE, event),
+  );
+});
+
+test('keeps the pause of plan mode past the deadline', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const time = new Date(Date.parse(afkRun.state.deadline) + SECOND_MS).toISOString();
+  const plan = { permission_mode: 'plan' };
+
+  assert.deepEqual(
+    [
+      ask({ ...plan, tool_name: 'Bash', tool_input: { command: 'git push' } }, time),
+      ask({ ...plan, tool_name: 'ExitPlanMode' }, time),
+    ],
+    [
+      SILENCE,
+      deny('the person switched this session to plan mode; write the plan to a file and '
+        + 'end your turn'),
+    ],
+  );
+});
+
 test('is silent with no data dir, no run and an ended run', (t) => {
   const { afkRun, ask } = makeFixture(t);
   const noData = makeFixture(t, '').ask;
@@ -375,7 +438,7 @@ test('is silent with no data dir, no run and an ended run', (t) => {
 
   writeRunState(afkRun.dataDir, afkRun.sessionId, {
     ...afkRun.state,
-    endedAt: TIME,
+    endedAt: afkRun.state.startedAt,
     endReason: 'off',
   });
 

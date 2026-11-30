@@ -59,12 +59,14 @@ const PLAIN_WORD = /^[\w./-]+$/u;
 // The door's answer to a tool call of the session's active run (W5), for
 // PreToolUse and PermissionRequest alike. Outside a run, in an ended run and
 // with no data dir it is silence, whatever delegator's mode. In a run:
-// EnterPlanMode and ExitPlanMode are refused; while the person has switched
-// the session to plan mode the run pauses and every other call is silence
-// (M9); a question is refused after its question rows, with the record
-// command that answers it; a reviewer's Read of a judge diff is allowed after
-// a judge-agent row; every other call gets the guard's verdict, its skip and
-// refuse rows and its copies. A judge launch past the launch limit and a
+// while the person has switched the session to plan mode the run pauses, so
+// ExitPlanMode is refused and every other call is silence (M9); past the
+// deadline every call is refused, so the turn ends and the Stop hook ends
+// the run (M26); EnterPlanMode and ExitPlanMode are refused; a question is
+// refused after its question rows, with the record command that answers it;
+// a reviewer's Read of a judge diff is allowed after a judge-agent row; every
+// other call gets the guard's verdict, its skip and refuse rows and its
+// copies. A judge launch past the launch limit and a
 // subagent's handback (SubagentHandback, F41) pass the guard and are allowed
 // here; the launch gate decides the limit.
 export function getDoorAnswer(input: Input): DoorAnswer {
@@ -110,16 +112,20 @@ function decide(
   state: RunState,
   input: Input & { readonly dataDir: string },
 ): Decision | undefined {
+  if (call.permissionMode === PLAN_MODE) {
+    return call.tool === EXIT_PLAN_MODE ? deny(doorReasons.exitPlanMode) : undefined;
+  }
+
+  if (Date.parse(input.time) > Date.parse(state.deadline)) {
+    return deny(doorReasons.deadline);
+  }
+
   if (call.tool === ENTER_PLAN_MODE) {
     return deny(doorReasons.enterPlanMode);
   }
 
   if (call.tool === EXIT_PLAN_MODE) {
     return deny(doorReasons.exitPlanMode);
-  }
-
-  if (call.permissionMode === PLAN_MODE) {
-    return undefined;
   }
 
   const { runDirectory } = state;
