@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { getCallerGitEnv } from './get-caller-git-env.ts';
@@ -14,8 +14,11 @@ const GIT_TIMEOUT_MS = 60000;
 // caller's git configuration, so the ignore rules are the person's own. The
 // temporary index starts as a copy of the repository's, so a tracked file
 // stays in the tree even where an ignore rule matches it and unchanged files
-// are not hashed again; the repository's index is left as it is. A git
-// command that fails throws with git's first line.
+// are not hashed again; the repository's index is left as it is. The copy
+// keeps the index's times: with a later time, git takes a file rewritten at
+// the same size in the second the index was written as unchanged (20 of 20
+// such files, git 2.56). A git command that fails throws with git's first
+// line.
 export function getTreeStamp(projectRoot: string): string {
   const env = getCallerGitEnv(process.env);
   const indexPath = resolve(
@@ -26,8 +29,11 @@ export function getTreeStamp(projectRoot: string): string {
   const tempEnv = { ...env, GIT_INDEX_FILE: join(tempDirectory, 'index') };
 
   try {
-    if (existsSync(indexPath)) {
+    const index = statSync(indexPath, { throwIfNoEntry: false });
+
+    if (index !== undefined) {
       copyFileSync(indexPath, tempEnv.GIT_INDEX_FILE);
+      utimesSync(tempEnv.GIT_INDEX_FILE, index.atime, index.mtime);
     }
 
     runGit(['add', '-A'], projectRoot, tempEnv);

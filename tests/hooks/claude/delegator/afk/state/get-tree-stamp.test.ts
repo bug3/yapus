@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -14,6 +14,9 @@ const FILES = [
   { path: 'src/b.ts', text: 'b\n' },
 ];
 const TREE_ID = /^[0-9a-f]{40}$/u;
+// A whole second, so the index entry's time and the index file's time agree
+// as git reads them.
+const PAST = new Date('2026-01-01T00:00:00.000Z');
 
 test('gives a tree id, the same again for an unchanged tree', (t) => {
   const root = makeTempFiles(t, FILES);
@@ -91,6 +94,25 @@ test('stays equal after a file changes that an excludes file given with -c ignor
   writeFileSync(join(root, 'secret.env'), 'TOKEN=1\n');
 
   assert.equal(getTreeStamp(root), before);
+});
+
+test('holds a file rewritten at the same size in the second the index was written', (t) => {
+  const root = makeTempFiles(t, FILES);
+  const file = join(root, 'a.md');
+  const index = join(root, '.git', 'index');
+
+  // ctime cannot be set back, so git is told not to compare it.
+  runGit(['config', 'core.trustctime', 'false'], root);
+  utimesSync(file, PAST, PAST);
+  runGit(['add', 'a.md'], root);
+  utimesSync(index, PAST, PAST);
+  writeFileSync(file, 'z\n');
+  utimesSync(file, PAST, PAST);
+
+  assert.equal(
+    runGit(['rev-parse', `${ getTreeStamp(root) }:a.md`], root),
+    runGit(['hash-object', 'a.md'], root),
+  );
 });
 
 test('leaves the repository\'s index as it is', (t) => {
