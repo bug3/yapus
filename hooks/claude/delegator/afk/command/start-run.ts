@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { LIMIT } from '../../settings/read-limit.ts';
 import { getSettingPath } from '../../settings/resolve-setting.ts';
@@ -26,6 +26,8 @@ import type { PlanChoice } from './read-plan-source.ts';
 export const RUN_LAUNCH_LIMIT = 200;
 
 const HOUR_MS = 60 * 60 * 1000;
+const PARENT = '..';
+const EXISTING = 'EEXIST';
 
 type RecordedPoint =
   | { readonly kind: 'point'; readonly point: RestorePoint }
@@ -50,12 +52,18 @@ export type StartedRun =
 // Starts the run: the run directory, kept out of git by the ignore file of
 // the directory of runs, the restore point under refs/yapus/afk/<run id> and
 // its refs.json, the session's launch limit, the run state and the marker
-// that a run is active on the machine. When the restore point cannot be
+// that a run is active on the machine. Nothing is written when a link leads
+// the run directory out of the project. When the restore point cannot be
 // recorded the run directory is removed and only the ignore file stays.
 export function startRun(start: RunStart): StartedRun {
   const { dataDir, sessionId, projectRoot, startedAt } = start;
   const runId = getRunId(startedAt);
   const runDirectory = getRunDirectory(projectRoot, sessionId, startedAt);
+  const outside = getOutsideRefusal(projectRoot, runDirectory);
+
+  if (outside !== undefined) {
+    return { kind: 'failure', detail: outside };
+  }
 
   writeIgnoreFile(projectRoot);
   mkdirSync(runDirectory, { recursive: true });
@@ -92,14 +100,40 @@ export function startRun(start: RunStart): StartedRun {
   return { kind: 'started', state, point: point.point };
 }
 
-// The ignore file is written only when it is missing, so the person's own
-// edit of it stays; it ignores itself too, so the restore point holds no run.
+// Why the start must not write, or undefined: the real path of the nearest
+// part of the run directory's path that exists, the run directory itself,
+// .yapus/afk or a directory above them, lies outside the project root's real
+// path, so a link on the way would carry the run's files elsewhere.
+function getOutsideRefusal(projectRoot: string, runDirectory: string): string | undefined {
+  const existing = findExisting(runDirectory);
+  const real = realpathSync(existing);
+  const path = relative(realpathSync(projectRoot), real);
+  const isInside = path !== PARENT && !path.startsWith(`${ PARENT }${ sep }`) && !isAbsolute(path);
+
+  return isInside
+    ? undefined
+    : `${ existing } leads to ${ real }, outside the project; make it a directory inside the `
+      + 'project, then type /afk again';
+}
+
+function findExisting(path: string): string {
+  return existsSync(path) ? path : findExisting(dirname(path));
+}
+
+// The ignore file is written only when nothing stands at its path, so the
+// person's own edit of it stays and a link there is never followed; it
+// ignores itself too, so the restore point holds no run.
 function writeIgnoreFile(projectRoot: string): void {
   const path = join(getAfkDirectory(projectRoot), IGNORE_FILE);
 
-  if (!existsSync(path)) {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, IGNORE_ALL);
+  mkdirSync(dirname(path), { recursive: true });
+
+  try {
+    writeFileSync(path, IGNORE_ALL, { flag: 'wx' });
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === EXISTING)) {
+      throw error;
+    }
   }
 }
 

@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -121,6 +128,52 @@ test('starts nothing and keeps only the ignore file when the point cannot be rec
     ],
     [false, { kind: 'absent' }, false, false, '*\n'],
   );
+});
+
+test('refuses a start that a link at .yapus/afk leads out of the project', (t) => {
+  const start = makeStart(t);
+  const outside = makeTempDir(t);
+  const afk = join(start.projectRoot, '.yapus', 'afk');
+
+  mkdirSync(join(start.projectRoot, '.yapus'));
+  symlinkSync(outside, afk);
+
+  const started = startRun(start);
+
+  assert.ok(started.kind === 'failure');
+  assert.match(
+    started.detail,
+    /^\/.+\/\.yapus\/afk leads to \/.+, outside the project; make it a directory inside the project, then type \/afk again$/u,
+  );
+  assert.deepEqual(
+    [
+      readdirSync(outside),
+      readRunState(start.dataDir, SESSION_ID),
+      existsSync(getActiveMarkerPath(start.dataDir)),
+      existsSync(join(start.dataDir, 'sessions')),
+    ],
+    [[], { kind: 'absent' }, false, false],
+  );
+});
+
+test('starts in a project root given through a link', (t) => {
+  const start = makeStart(t);
+  const link = join(makeTempDir(t), 'project');
+
+  symlinkSync(start.projectRoot, link);
+
+  assert.equal(startRun({ ...start, projectRoot: link }).kind, 'started');
+});
+
+test('leaves a link standing at the ignore file unfollowed', (t) => {
+  const start = makeStart(t);
+  const target = join(makeTempDir(t), 'written-through-link');
+
+  mkdirSync(join(start.projectRoot, '.yapus', 'afk'), { recursive: true });
+  symlinkSync(target, join(start.projectRoot, '.yapus', 'afk', '.gitignore'));
+
+  assert.equal(startRun(start).kind, 'started');
+  assert.equal(existsSync(target), false);
 });
 
 function makeStart(t: TestContext, values: Partial<RunStart> = {}): RunStart {
