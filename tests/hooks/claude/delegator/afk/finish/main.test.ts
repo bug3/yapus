@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   writeRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
@@ -12,7 +13,11 @@ import { writeFinish } from './write-finish.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
+const ENTRY = join(HOOKS, 'claude', 'delegator', 'afk', 'finish', 'main.ts');
 const SUBPROCESS_TIMEOUT_MS = 30000;
+// Well below the 30 s the command sleeps, so a command left running fails.
+const WAIT_MS = 10000;
+const POLL_MS = 50;
 const PREFIX = 'yapus delegator afk finish: ';
 const PLAN = '2026-11/some-topic';
 const ONE_ITEM = {
@@ -135,6 +140,18 @@ test('checks the list of a run that has ended', (t) => {
   assert.equal(runFinish([run.dataDir, run.sessionId]).status, 0);
 });
 
+test('kills the running command and ends by the signal on SIGTERM', async (t) => {
+  assert.deepEqual(await cutFinish(t, 'SIGTERM'), { signal: 'SIGTERM', isCommandGone: true });
+});
+
+test('kills the running command and ends by the signal on SIGINT', async (t) => {
+  assert.deepEqual(await cutFinish(t, 'SIGINT'), { signal: 'SIGINT', isCommandGone: true });
+});
+
+test('kills the running command and ends by the signal on SIGHUP', async (t) => {
+  assert.deepEqual(await cutFinish(t, 'SIGHUP'), { signal: 'SIGHUP', isCommandGone: true });
+});
+
 test('exits 2 when the session has no run, or for other arguments', (t) => {
   const dataDir = makeTempDir(t);
 
@@ -149,6 +166,73 @@ test('exits 2 when the session has no run, or for other arguments', (t) => {
     stderr: `${ PREFIX }usage: delegator afk finish <dataDir> <sessionId>\n`,
   });
 });
+
+// Starts the finish program on a command that writes its pid and sleeps,
+// sends the program the signal once the command runs, and gives the signal
+// that ended the program and whether the command is gone after it.
+async function cutFinish(t: TestContext, signal: NodeJS.Signals): Promise<{
+  readonly signal: NodeJS.Signals | null;
+  readonly isCommandGone: boolean;
+}> {
+  const run = makeAfkRun(t);
+  const pidFile = join(run.projectRoot, 'command.pid');
+
+  writeFinish(run, {
+    items: [{
+      id: 'F1',
+      text: 'sleeps',
+      check: { kind: 'command', command: 'echo $$ > command.pid; exec sleep 30' },
+    }],
+    fences: [],
+  });
+
+  const program = spawn(process.execPath, [ENTRY, run.dataDir, run.sessionId], {
+    stdio: 'ignore',
+  });
+  const ended = new Promise<NodeJS.Signals | null>((resolve) => {
+    program.on('exit', () => {
+      resolve(program.signalCode);
+    });
+  });
+  const pid = await readPidFile(pidFile);
+
+  assert.ok(pid > 0, 'the command wrote no pid');
+  program.kill(signal);
+
+  return { signal: await ended, isCommandGone: await isGone(pid) };
+}
+
+async function readPidFile(path: string): Promise<number> {
+  const deadline = Date.now() + WAIT_MS;
+
+  while (Date.now() < deadline && readIfWritten(path) === '') {
+    await delay(POLL_MS);
+  }
+
+  return Number(readIfWritten(path));
+}
+
+function readIfWritten(path: string): string {
+  return existsSync(path) ? readFileSync(path, 'utf8').trim() : '';
+}
+
+// Whether the process is gone within WAIT_MS; one that waits to be reaped
+// counts as gone.
+async function isGone(pid: number): Promise<boolean> {
+  const deadline = Date.now() + WAIT_MS;
+
+  while (Date.now() < deadline && isAlive(pid)) {
+    await delay(POLL_MS);
+  }
+
+  return !isAlive(pid);
+}
+
+function isAlive(pid: number): boolean {
+  const ps = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' });
+
+  return ps.status === 0 && !ps.stdout.trim().startsWith('Z');
+}
 
 function runFinish(args: readonly string[]): {
   readonly status: number | null;

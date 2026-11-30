@@ -16,6 +16,8 @@ const KILL = 'SIGKILL';
 // The group is gone (ESRCH), or, on macOS, holds only processes that have
 // exited and wait to be reaped (EPERM): either way nothing is left to kill.
 const NOTHING_TO_KILL: readonly unknown[] = ['ESRCH', 'EPERM'];
+// The process group ids of the commands running now.
+const running = new Set<number>();
 
 // Where a finish command runs: the project root and the environment the guard
 // judged it under.
@@ -40,6 +42,7 @@ export async function runFinishCommand(
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  const { pid } = child;
   let kept = Buffer.alloc(0);
   let hasExited = false;
   let isTimedOut = false;
@@ -53,12 +56,16 @@ export async function runFinishCommand(
   child.stdout.on('data', keep);
   child.stderr.on('data', keep);
 
+  if (pid !== undefined) {
+    running.add(pid);
+  }
+
   return new Promise((resolve, reject) => {
     // A process outside the group may still hold the output open after the
     // shell exited; dropping the streams then ends the wait at the limit.
     const timer = setTimeout(() => {
       isTimedOut = !hasExited;
-      killGroup(child.pid);
+      killGroup(pid);
 
       if (hasExited) {
         child.stdout.destroy();
@@ -68,20 +75,36 @@ export async function runFinishCommand(
 
     child.on('error', (error) => {
       clearTimeout(timer);
+      forget(pid);
       reject(error);
     });
     child.on('exit', (code) => {
       hasExited = true;
       exitCode = code ?? undefined;
-      killGroup(child.pid);
+      killGroup(pid);
     });
     child.on('close', () => {
       const tail = getTail(kept.toString('utf8'));
 
       clearTimeout(timer);
+      forget(pid);
       resolve(isTimedOut ? { kind: 'timeout', tail } : { kind: 'exit', exitCode, tail });
     });
   });
+}
+
+// Kills the group of every command running now, for a program that is about
+// to end before its commands do, such as on a signal.
+export function killRunningCommands(): void {
+  for (const pid of running) {
+    killGroup(pid);
+  }
+}
+
+function forget(pid: number | undefined): void {
+  if (pid !== undefined) {
+    running.delete(pid);
+  }
 }
 
 function killGroup(pid: number | undefined): void {

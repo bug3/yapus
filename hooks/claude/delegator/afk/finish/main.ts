@@ -5,9 +5,13 @@ import { getTarget } from '../../settings/get-target.ts';
 import { readRunState } from '../state/read-run-state.ts';
 import { checkFinish } from './check-finish.ts';
 import { formatFinishCheck } from './format-finish-check.ts';
+import { killRunningCommands } from './run-finish-command.ts';
 
 const PROGRAM = 'delegator afk finish';
 const USAGE = 'usage: delegator afk finish <dataDir> <sessionId>';
+// The signals that end the program before its commands: a Bash call cut at
+// its timeout, an interrupt, a closed terminal.
+const ENDING_SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
 
 type Outcome =
   | { readonly kind: 'checked'; readonly text: string; readonly isDone: boolean }
@@ -16,6 +20,12 @@ type Outcome =
 // Exit 0 only when every item passes or is held; a failing item, a refused
 // finish.json and a crash exit 2, which run.sh passes on as it is.
 async function main(): Promise<void> {
+  for (const signal of ENDING_SIGNALS) {
+    process.once(signal, () => {
+      endBySignal(signal);
+    });
+  }
+
   try {
     stop(await getOutcome(process.argv.slice(2)));
   } catch (error) {
@@ -50,6 +60,14 @@ async function getOutcome(args: readonly string[]): Promise<Outcome> {
   return check.kind === 'refused'
     ? { kind: 'failure', detail: check.cause }
     : { kind: 'checked', text: formatFinishCheck(check), isDone: check.isDone };
+}
+
+// Kills the commands still running, each in a group of its own that the
+// signal does not reach, then ends the program by the same signal, its
+// handler gone.
+function endBySignal(signal: NodeJS.Signals): void {
+  killRunningCommands();
+  process.kill(process.pid, signal);
 }
 
 function stop(outcome: Outcome): never {
