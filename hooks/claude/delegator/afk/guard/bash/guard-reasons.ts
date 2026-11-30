@@ -13,6 +13,16 @@ export const guardReasons = {
     + 'retry without -e or --exclude, or name the paths to clean',
   cleanVariable: 'the guard cannot tell which files a git clean behind a GIT_ variable '
     + 'removes; retry the command without the variable',
+  cleanOption: 'the guard cannot tell which files a git clean behind -c, --config-env or '
+    + '--exec-path removes; retry the command without that option',
+  runItself: (wrapper: string): string => `the guard cannot read the command ${ wrapper } `
+    + 'runs; run the command itself',
+  pipedPaths: (program: string): string => `the guard cannot tell which paths ${ program } `
+    + 'changes, since xargs reads them from a pipe; retry with the paths named in the command',
+  danglingLink: (path: string): string => `${ path } is a link to a file that does not `
+    + 'exist; retry with the real path',
+  runFile: (path: string): string => `${ path } is a file of the run, which only the run's `
+    + 'own programs write; use the record command',
   extractTarget: (directory: string): string => `extracting into ${ directory } could overwrite `
     + 'files no restore point holds; extract into the repository or a new directory',
   others: {

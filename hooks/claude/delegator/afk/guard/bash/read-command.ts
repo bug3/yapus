@@ -34,36 +34,63 @@ const LONG_VALUE_MARK = '=';
 const KEYWORDS: readonly string[] = [
   '!', '{', 'if', 'elif', 'then', 'else', 'while', 'until', 'do',
 ];
-// Words that run the program after them, each with its options that take the
-// next word as value.
-const PREFIXES: ReadonlyMap<string, readonly string[]> = new Map([
-  ['sudo', ['-u', '-g', '-C', '-h', '-p', '-r', '-t', '-D', '-R', '-T', '-U']],
-  ['env', ['-u', '-C', '-S', '-P']],
-  ['time', []],
-  ['nohup', []],
-  ['command', []],
-  ['exec', ['-a']],
-  ['nice', ['-n']],
+
+// A word that runs the program after it: its options that take the next word
+// as value, and the operands it reads before the program (the duration of
+// `timeout 60 git push`).
+interface Prefix {
+  readonly valued: readonly string[];
+  readonly operands: number;
+}
+
+const PREFIXES: ReadonlyMap<string, Prefix> = new Map([
+  [
+    'sudo',
+    { valued: ['-u', '-g', '-C', '-h', '-p', '-r', '-t', '-D', '-R', '-T', '-U'], operands: 0 },
+  ],
+  ['doas', { valued: ['-u', '-C'], operands: 0 }],
+  ['env', { valued: ['-u', '-C', '-S', '-P'], operands: 0 }],
+  ['time', { valued: [], operands: 0 }],
+  ['nohup', { valued: [], operands: 0 }],
+  ['command', { valued: [], operands: 0 }],
+  ['exec', { valued: ['-a'], operands: 0 }],
+  ['nice', { valued: ['-n'], operands: 0 }],
+  ['ionice', { valued: ['-c', '-n', '-p'], operands: 0 }],
+  ['stdbuf', { valued: ['-i', '-o', '-e'], operands: 0 }],
+  ['caffeinate', { valued: ['-t', '-w'], operands: 0 }],
+  ['timeout', { valued: ['-s', '--signal', '-k', '--kill-after'], operands: 1 }],
+  ['gtimeout', { valued: ['-s', '--signal', '-k', '--kill-after'], operands: 1 }],
 ]);
+const SHELLS: readonly string[] = ['bash', 'sh', 'zsh'];
+// The shell options that take the next word as value, and a word of short
+// options that holds `c` (`-c`, `-lc`, `-ec`).
+const SHELL_VALUED_OPTIONS: readonly string[] = ['-o', '+o', '-O', '+O'];
+const SHELL_OPTION = /^[-+]./u;
+const SHELL_COMMAND_OPTION = /^-[A-Za-z]*c/u;
+const XARGS = 'xargs';
+const XARGS_VALUED_OPTIONS: readonly string[] = [
+  '-I', '-L', '-n', '-P', '-s', '-d', '-E', '-a', '-J', '-R', '-S', '--arg-file',
+  '--delimiter', '--max-args', '--max-procs', '--max-lines', '--max-chars', '--eof',
+];
 
 // The program a command runs, after the `NAME=value` words, the shell
-// keywords and the prefix words (`sudo`, `env`, `time`, `nohup`, `command`,
-// `exec`, `nice`) with their options, or undefined when no word is left. The
-// program is named by the last name of its word, literal or not, so
-// `~/bin/git` reads as git.
+// keywords and the prefix words (`sudo`, `env`, `time`, `timeout 60`, `nice`
+// and their like) with their options and operands, or undefined when no word
+// is left. The program is named by the last name of its word, literal or not,
+// so `~/bin/git` reads as git.
 export function readCommand(words: readonly Word[]): Command | undefined {
   let index = 0;
 
   while (index < words.length) {
     const text = words[index]?.text ?? '';
-    const valued = PREFIXES.get(text);
+    const prefix = PREFIXES.get(text);
 
     if (ASSIGNMENT.test(text) || KEYWORDS.includes(text)) {
       index += 1;
-    } else if (valued === undefined) {
+    } else if (prefix === undefined) {
       break;
     } else {
-      index = skipOptions(words, index + 1, valued);
+      index = skipOptions(words, index + 1, prefix.valued) + prefix.operands;
     }
   }
 
@@ -72,6 +99,40 @@ export function readCommand(words: readonly Word[]): Command | undefined {
   return program === undefined
     ? undefined
     : { name: basename(program.text), args: words.slice(index + 1) };
+}
+
+// The command string of `bash -c`, `sh -c` or `zsh -c`: the first word after
+// the shell's options when one of them holds `c`; undefined for any other
+// command and for a shell that runs a file or reads its input.
+export function readShellString(command: Command): Word | undefined {
+  if (!SHELLS.includes(command.name)) {
+    return undefined;
+  }
+
+  let isCommandString = false;
+  let index = 0;
+
+  while (index < command.args.length) {
+    const text = command.args[index]?.text ?? '';
+
+    if (!SHELL_OPTION.test(text) || text === END_OF_OPTIONS) {
+      index += text === END_OF_OPTIONS ? 1 : 0;
+      break;
+    }
+
+    isCommandString ||= SHELL_COMMAND_OPTION.test(text);
+    index += SHELL_VALUED_OPTIONS.includes(text) ? 2 : 1;
+  }
+
+  return isCommandString ? command.args[index] : undefined;
+}
+
+// The words of the command xargs runs, after its options; undefined for any
+// other command. xargs adds the operands it reads from its input.
+export function readXargsCommand(command: Command): readonly Word[] | undefined {
+  return command.name === XARGS
+    ? command.args.slice(skipOptions(command.args, 0, XARGS_VALUED_OPTIONS))
+    : undefined;
 }
 
 // The first word after the options of the command, read as a subcommand, or

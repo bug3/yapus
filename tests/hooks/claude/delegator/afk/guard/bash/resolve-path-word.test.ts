@@ -3,6 +3,7 @@ import { mkdirSync, realpathSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  foldCase,
   resolvePathWord,
 } from '../../../../../../../hooks/claude/delegator/afk/guard/bash/resolve-path-word.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
@@ -64,4 +65,12 @@ test('resolves the links of the directory and keeps a link at the end', (t) => {
     resolvePathWord(literal('link/a.txt'), root, HOME),
     resolvePathWord(literal('link'), root, HOME),
   ], [join(root, 'real', 'a.txt'), join(root, 'link')]);
+});
+
+test('folds the case of a path only where the file system ignores case', () => {
+  assert.deepEqual([
+    foldCase('/Home/.SSH', 'darwin'),
+    foldCase('/Home/.SSH', 'win32'),
+    foldCase('/Home/.SSH', 'linux'),
+  ], ['/home/.ssh', '/home/.ssh', '/Home/.SSH']);
 });

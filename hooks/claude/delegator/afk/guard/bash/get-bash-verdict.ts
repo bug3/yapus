@@ -1,5 +1,5 @@
 import { lstatSync, realpathSync, statSync } from 'node:fs';
-import { basename, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { readCd, UNKNOWN_CD, type Cd } from '../../../../gates/gh/calls/read-cd.ts';
 import {
   splitCommands,
@@ -7,9 +7,15 @@ import {
   type Split,
   type Word,
 } from '../../../../gates/gh/shell/split-commands.ts';
+import { getAfkDirectory, RUN_FILES } from '../../state/get-run-directory.ts';
 import type { RunState } from '../../state/read-run-state.ts';
 import type { RefuseRow, SkipRow } from '../../state/run-row-kinds.ts';
-import { findPathWrites, type PathWrite } from './find-path-writes.ts';
+import {
+  findPathWrites,
+  readFindExecs,
+  readFindStarts,
+  type PathWrite,
+} from './find-path-writes.ts';
 import { getCredentialsSkip, isCredentialPath } from './get-credentials-skip.ts';
 import { getMoneySkip } from './get-money-skip.ts';
 import { getOthersSkip } from './get-others-skip.ts';
@@ -26,13 +32,16 @@ import {
   GIT_VALUED_OPTIONS,
   readCommand,
   readOperands,
+  readShellString,
   readSubcommand,
+  readXargsCommand,
   type Command,
   type Subcommand,
 } from './read-command.ts';
 import { readExtractTarget } from './read-extract-target.ts';
 import {
   EXPANSION,
+  foldCase,
   resolvePathWord,
   toFullRealPath,
   toRealPath,
@@ -72,18 +81,48 @@ interface Place extends GitPlace {
   readonly run: GuardContext['run'];
 }
 
-// A path a write lands on, and whether a file there can be copied: a link
-// whose end cannot be read keeps its own path for the checks and has none.
-interface Landing {
-  readonly path: string;
-  readonly isBackedUp: boolean;
+// Where a command's operands come from: its own line; a find, whose -exec
+// gets the files under the find's start paths, made absolute where the guard
+// can tell them and left not literal where it cannot; or xargs, which adds
+// operands read from a pipe. A shell string a find or xargs runs keeps the
+// source for its commands and its redirections, as its `{}` and its
+// arguments name the same files.
+type Source =
+  | { readonly kind: 'line' }
+  | { readonly kind: 'find'; readonly starts: readonly Word[] }
+  | { readonly kind: 'pipe' };
+
+// The directory a command runs in, undefined when the guard cannot tell, and
+// where its operands come from.
+interface Scope {
+  readonly cwd: string | undefined;
+  readonly source: Source;
 }
 
+// The paths a write lands on, a word the guard cannot read, or a link that
+// leads to no file, through which the write would create one unseen.
 type Resolved =
-  | { readonly kind: 'paths'; readonly landings: readonly Landing[] }
-  | { readonly kind: 'hidden'; readonly word: string };
+  | { readonly kind: 'paths'; readonly paths: readonly string[] }
+  | { readonly kind: 'hidden'; readonly word: string }
+  | { readonly kind: 'dangling'; readonly path: string };
 
 const PASS: GuardVerdict = { kind: 'pass' };
+const LINE: Source = { kind: 'line' };
+const PIPE: Source = { kind: 'pipe' };
+const EVAL = 'eval';
+// A program word that is a command substitution: the split leaves `$` alone
+// before the parenthesis of `$(which git)`, keeps `"$(which git)"` whole, and
+// a backtick in `` `which git` ``.
+const SUBSTITUTION = /\$$|^\$\(|`/u;
+// The placeholder for the files a find gives its -exec.
+const FOUND_FILES = '{}';
+// The writer a pipedPaths refusal names for a redirection.
+const SHELL_REDIRECTION = 'a redirection';
+// The depth of the finish list under the directory of runs:
+// <YYYY-MM>/<run directory>/finish.json.
+const FINISH_DEPTH = 3;
+// The operands xargs adds to its command, read from a pipe.
+const PIPED_OPERANDS: Word = { text: FOUND_FILES, isLiteral: false };
 const GIT = 'git';
 const CLEAN = 'clean';
 // A pathspec with magic, which the dry run, whose pathspecs are literal,
@@ -99,6 +138,9 @@ const CLEAN_EXCLUDE = /^(?:--exclude(?:=|$)|-[dfinqxX]*e)/u;
 // A variable before git that sends it to another repository or changes how
 // its pathspecs read, which the dry run would not see.
 const GIT_ASSIGNMENT = /^GIT_[A-Za-z0-9_]*=/u;
+// The options of git before clean that the dry run would run under too: a
+// config, a config from the environment, another git.
+const GIT_RUN_OPTION = /^(?:-c$|--config-env(?:=|$)|--exec-path(?:=|$))/u;
 const READ_OPERATOR = '<';
 const APPEND_OPERATORS: readonly string[] = ['>>', '&>>'];
 
@@ -109,14 +151,12 @@ const APPEND_OPERATORS: readonly string[] = ['>>', '&>>'];
 // file outside the project root or one git does not track is copied before a
 // command removes or replaces it. The first skip or refusal answers for the
 // whole line, command by command in the order written, each command's
-// redirections before it. A git run that fails throws.
+// redirections before it. The guard reads through the wrappers a model
+// writes in ordinary work: a prefix such as `timeout 60`, `bash -c` with a
+// literal string, the -exec of a find and the command of xargs; it refuses
+// eval and a program word that is a command substitution. A git run that
+// fails throws.
 export function getBashVerdict(command: string, context: GuardContext): GuardVerdict {
-  const split = splitCommands(command);
-
-  if ('failure' in split) {
-    return refuse('not-literal', guardReasons.unreadable(split.failure));
-  }
-
   const place: Place = {
     line: command,
     home: toFullRealPath(context.home),
@@ -124,14 +164,33 @@ export function getBashVerdict(command: string, context: GuardContext): GuardVer
     env: context.env,
     run: context.run,
   };
-  const cwds = getCwds(split, toFullRealPath(context.cwd));
-  const paths: string[] = [];
-  const judgments = cwds.flatMap((cwd, index) => [
-    ...split.redirections.filter(({ command: at }) => at === index)
-      .map((target) => () => judgeRedirection(target, cwd, place)),
+
+  return judgeLine(command, { cwd: toFullRealPath(context.cwd), source: LINE }, place);
+}
+
+// Every command of a line and its redirections, from the scope's directory,
+// each command's operands coming from the scope's source.
+function judgeLine(line: string, scope: Scope, place: Place): GuardVerdict {
+  const split = splitCommands(line);
+
+  if ('failure' in split) {
+    return refuse('not-literal', guardReasons.unreadable(split.failure));
+  }
+
+  const cwds = getCwds(split, scope.cwd);
+
+  return combine(cwds.flatMap((at, index) => [
+    ...split.redirections.filter(({ command }) => command === index)
+      .map((target) => () => judgeRedirection(target, { cwd: at, source: scope.source }, place)),
     ...split.commands.slice(index, index + 1)
-      .map((words) => () => judgeCommand(words, cwd, place)),
-  ]);
+      .map((words) => () => judgeCommand(words, { cwd: at, source: scope.source }, place)),
+  ]));
+}
+
+// The first skip or refusal of the judgments in order, or the backups of
+// them all.
+function combine(judgments: readonly (() => GuardVerdict)[]): GuardVerdict {
+  const paths: string[] = [];
 
   for (const judge of judgments) {
     const verdict = judge();
@@ -148,38 +207,124 @@ export function getBashVerdict(command: string, context: GuardContext): GuardVer
   return paths.length === 0 ? PASS : { kind: 'backup', paths: [...new Set(paths)] };
 }
 
-function judgeCommand(
-  words: readonly Word[],
-  cwd: string | undefined,
-  place: Place,
-): GuardVerdict {
+function judgeCommand(words: readonly Word[], scope: Scope, place: Place): GuardVerdict {
   const program = readCommand(words);
 
   if (program === undefined) {
     return PASS;
   }
 
-  const skipped = findSkip(program, place);
+  const lead = words.slice(0, words.length - program.args.length - 1);
+  const programWord = words[lead.length];
 
-  if (skipped !== undefined) {
-    return skipped;
+  if (program.name === EVAL) {
+    return refuse('not-literal', guardReasons.runItself(EVAL));
   }
 
-  const clean = program.name === GIT ? readSubcommand(program, GIT_VALUED_OPTIONS) : undefined;
-  const lead = words.slice(0, words.length - program.args.length - 1);
+  if (programWord !== undefined && !programWord.isLiteral && SUBSTITUTION.test(programWord.text)) {
+    return refuse('not-literal', guardReasons.runItself('a command substitution'));
+  }
 
-  if (clean?.name === CLEAN && lead.some(({ text }) => GIT_ASSIGNMENT.test(text))) {
-    return refuse('not-literal', guardReasons.cleanVariable);
+  const skipped = findSkip(program, place);
+
+  return skipped ?? judgeWrapped({ program, lead }, scope, place);
+}
+
+// A command no skip names: the command a wrapper runs, a git clean, an
+// extraction, and the paths it writes; `lead` holds the words before the
+// program.
+function judgeWrapped(
+  { program, lead }: { readonly program: Command; readonly lead: readonly Word[] },
+  scope: Scope,
+  place: Place,
+): GuardVerdict {
+  const shellString = readShellString(program);
+  const xargsWords = readXargsCommand(program);
+  const clean = program.name === GIT ? readSubcommand(program, GIT_VALUED_OPTIONS) : undefined;
+
+  if (shellString !== undefined) {
+    return shellString.isLiteral
+      ? judgeLine(shellString.text, scope, place)
+      : refuse('not-literal', guardReasons.runItself(`this ${ program.name } -c string`));
+  }
+
+  if (xargsWords !== undefined) {
+    return judgeCommand([...xargsWords, PIPED_OPERANDS], { cwd: scope.cwd, source: PIPE }, place);
   }
 
   if (clean?.name === CLEAN) {
-    return judgeGitClean(clean, cwd, place);
+    return judgeGitCleanLead(clean, lead) ?? judgeGitClean(clean, scope.cwd, place);
   }
 
-  const extractTarget = readExtractTarget(program);
-  const extract = extractTarget === undefined ? PASS : judgeExtract(extractTarget, cwd, place);
+  const execs = readFindExecs(program);
 
-  return extract.kind === 'pass' ? judgeWrites(findPathWrites(program), cwd, place) : extract;
+  if (execs.length > 0) {
+    return judgeFindExecs(program, scope, place);
+  }
+
+  return judgeOwnWrites(program, scope, place);
+}
+
+// The extraction and the path writes of a command, placed by where its
+// operands come from: a write to the files a find gives lands under the
+// find's start paths, and a delete or an overwrite from xargs is refused, as
+// the guard cannot read the pipe that names its paths; an append to them is
+// left unread.
+function judgeOwnWrites(program: Command, scope: Scope, place: Place): GuardVerdict {
+  const extractTarget = readExtractTarget(program);
+  const writes = findPathWrites(program);
+  const isChange = extractTarget !== undefined || writes.some(({ kind }) => kind !== 'append');
+
+  if (scope.source.kind === 'pipe' && isChange) {
+    return refuse('not-literal', guardReasons.pipedPaths(program.name));
+  }
+
+  const extract = extractTarget === undefined
+    ? PASS
+    : judgeExtract(extractTarget, scope.cwd, place);
+  const placed = scope.source.kind === 'find'
+    ? writes.flatMap((write) => placeFoundWrite(write, scope.source))
+    : writes.filter(({ word }) => word !== PIPED_OPERANDS);
+
+  return extract.kind === 'pass' ? judgeWrites(placed, scope.cwd, place) : extract;
+}
+
+// A find's own -delete and the commands of its -exec, each over the files
+// under the find's start paths; -execdir runs in each file's directory, so a
+// relative path of its own cannot be told. A start path the guard cannot
+// tell refuses only a write to the files found under it.
+function judgeFindExecs(program: Command, scope: Scope, place: Place): GuardVerdict {
+  const starts = readFindStarts(program.args).map((start): Word => {
+    const path = resolvePathWord(start, scope.cwd, place.home);
+
+    return path === undefined
+      ? { text: start.text, isLiteral: false }
+      : { text: path, isLiteral: true };
+  });
+
+  return combine([
+    () => judgeOwnWrites(program, scope, place),
+    ...readFindExecs(program).map(({ words, isInFileDirectory }) => () => judgeCommand(words, {
+      cwd: isInFileDirectory ? undefined : scope.cwd,
+      source: { kind: 'find', starts },
+    }, place)),
+  ]);
+}
+
+// A write of a command a find runs: one to the found files (`{}`) removes or
+// replaces under the start paths, one into a directory with found files as
+// sources may replace any file under it, and any other write stays.
+function placeFoundWrite(write: PathWrite, source: Source): readonly PathWrite[] {
+  const starts = source.kind === 'find' ? source.starts : [];
+  const isFound = write.word.text.includes(FOUND_FILES);
+
+  if (isFound) {
+    return starts.map((word) => ({ kind: write.kind === 'append' ? 'append' : 'search', word }));
+  }
+
+  return write.kind === 'target' && write.sources.some(({ text }) => text.includes(FOUND_FILES))
+    ? [{ kind: 'search', word: write.word }]
+    : [write];
 }
 
 function findSkip(program: Command, place: Place): GuardVerdict | undefined {
@@ -196,6 +341,18 @@ function findSkip(program: Command, place: Place): GuardVerdict | undefined {
   }
 
   return others === undefined ? undefined : skip('others', others, place);
+}
+
+// A git clean the dry run would not match: behind a GIT_ variable, or with an
+// option of git that the dry run would run under too.
+function judgeGitCleanLead(clean: Subcommand, lead: readonly Word[]): GuardVerdict | undefined {
+  if (lead.some(({ text }) => GIT_ASSIGNMENT.test(text))) {
+    return refuse('not-literal', guardReasons.cleanVariable);
+  }
+
+  return clean.lead.some(({ text }) => GIT_RUN_OPTION.test(text))
+    ? refuse('not-literal', guardReasons.cleanOption)
+    : undefined;
 }
 
 // git clean: the files git clean -n lists with the same words; an exclude,
@@ -220,6 +377,12 @@ function judgeGitClean(clean: Subcommand, cwd: string | undefined, place: Place)
     args: clean.args.map(({ text }) => text),
   }, cwd, place);
 
+  const runFile = paths.find((path) => isRunFile(path, place, true));
+
+  if (runFile !== undefined) {
+    return refuse('not-literal', guardReasons.runFile(runFile));
+  }
+
   return paths.length === 0 ? PASS : { kind: 'backup', paths };
 }
 
@@ -243,18 +406,26 @@ function judgeExtract(word: Word, cwd: string | undefined, place: Place): GuardV
     : PASS;
 }
 
-function judgeRedirection(
-  target: RedirectionTarget,
-  cwd: string | undefined,
-  place: Place,
-): GuardVerdict {
+// A redirection, placed by where its scope's operands come from: in a shell
+// string a find runs, a target with `{}` lands under the find's start paths;
+// in one xargs runs, an overwrite is refused whatever its target, as the pipe
+// may name it (`-I %`), a device file such as /dev/null aside.
+function judgeRedirection(target: RedirectionTarget, scope: Scope, place: Place): GuardVerdict {
   if (target.operator === READ_OPERATOR) {
     return PASS;
   }
 
   const kind = APPEND_OPERATORS.includes(target.operator) ? 'append' : 'overwrite';
+  const write: PathWrite = { kind, word: target.word };
+  const targetPath = resolvePathWord(target.word, scope.cwd, place.home);
 
-  return judgeWrites([{ kind, word: target.word }], cwd, place);
+  if (scope.source.kind === 'pipe' && kind === 'overwrite' && !isDevice(targetPath)) {
+    return refuse('not-literal', guardReasons.pipedPaths(SHELL_REDIRECTION));
+  }
+
+  const placed = scope.source.kind === 'find' ? placeFoundWrite(write, scope.source) : [write];
+
+  return judgeWrites(placed, scope.cwd, place);
 }
 
 function judgeWrites(
@@ -271,24 +442,34 @@ function judgeWrites(
       return refuse('not-literal', guardReasons.notLiteral(resolved.word));
     }
 
-    for (const { path, isBackedUp } of resolved.landings) {
+    if (resolved.kind === 'dangling') {
+      return isCredentialPath(resolved.path, place.home, toFullRealPath)
+        ? skip('credentials', guardReasons.credentials.path(resolved.path), place)
+        : refuse('not-literal', guardReasons.danglingLink(resolved.path));
+    }
+
+    for (const path of resolved.paths) {
+      const isDelete = write.kind === 'replace' || write.kind === 'search';
+
       if (isCredentialPath(path, place.home, toFullRealPath)) {
         return skip('credentials', guardReasons.credentials.path(path), place);
+      }
+
+      const isCritical = isCriticalPath(path, place) || (isDelete && holdsGit(path));
+
+      if (write.kind !== 'append' && isCritical) {
+        return refuse('critical-path', guardReasons.criticalPath(path));
+      }
+
+      if (isRunFile(path, place, isDelete)) {
+        return refuse('not-literal', guardReasons.runFile(path));
       }
 
       if (write.kind === 'append') {
         continue;
       }
 
-      const isDelete = write.kind === 'replace' || write.kind === 'search';
-
-      if (isCriticalPath(path, place) || (isDelete && holdsGit(path))) {
-        return refuse('critical-path', guardReasons.criticalPath(path));
-      }
-
-      if (isBackedUp) {
-        paths.push(...listBackupPaths(path, place));
-      }
+      paths.push(...listBackupPaths(path, place));
     }
   }
 
@@ -302,36 +483,74 @@ function resolveWrite(write: PathWrite, cwd: string | undefined, home: string): 
   const path = resolvePathWord(write.word, cwd, home);
   const isThroughLinks = write.kind === 'overwrite' || write.kind === 'append'
     || (write.kind === 'target' && write.isThroughLinks);
-  const toLanding = isThroughLinks ? toThroughPath : toEntryPath;
+  const toLanding = isThroughLinks ? landThrough : landOnEntry;
 
   if (path === undefined) {
     return { kind: 'hidden', word: write.word.text };
   }
 
   if (write.kind !== 'target' || !isDirectory(path)) {
-    return { kind: 'paths', landings: [toLanding(path)] };
+    return toLanding(path);
   }
 
-  const landings: Landing[] = [];
+  const paths: string[] = [];
 
   for (const source of write.sources) {
     const sourcePath = resolvePathWord(source, cwd, home);
+    const landing = sourcePath === undefined
+      ? undefined
+      : toLanding(join(path, basename(sourcePath)));
 
-    if (sourcePath === undefined) {
+    if (landing === undefined) {
       return { kind: 'hidden', word: source.text };
     }
 
-    landings.push(toLanding(join(path, basename(sourcePath))));
+    if (landing.kind !== 'paths') {
+      return landing;
+    }
+
+    paths.push(...landing.paths);
   }
 
-  return { kind: 'paths', landings };
+  return { kind: 'paths', paths };
 }
 
 // `/`, the home directory, the project root, an ancestor of either, and the
-// project's .git, whose removal would take the restore point with it.
+// project's .git, whose removal would take the restore point with it; in
+// any case where the file system ignores case.
 function isCriticalPath(path: string, place: Place): boolean {
-  return isSelfOrAncestor(path, place.home) || isSelfOrAncestor(path, place.projectRoot)
-    || path === join(place.projectRoot, GIT_DIRECTORY);
+  const folded = foldCase(path);
+
+  return isSelfOrAncestor(folded, foldCase(place.home))
+    || isSelfOrAncestor(folded, foldCase(place.projectRoot))
+    || folded === foldCase(join(place.projectRoot, GIT_DIRECTORY));
+}
+
+// A path in the project's directory of runs, which only the run's own
+// programs write, a run's finish list aside, which the main agent writes;
+// for a delete, also a directory that holds it. The directory counts as
+// written and with its links resolved, as the path was.
+function isRunFile(path: string, place: Place, isDelete: boolean): boolean {
+  const folded = foldCase(path);
+  const written = getAfkDirectory(place.projectRoot);
+
+  return [written, toFullRealPath(written)].some((directory) => {
+    const runs = foldCase(directory);
+    const names = relative(runs, folded).split(sep);
+    const isInside = folded === runs || folded.startsWith(`${ runs }${ sep }`);
+    const isFinish = names.length === FINISH_DEPTH && names.at(-1) === RUN_FILES.finish;
+
+    return (isInside && !isFinish) || (isDelete && isSelfOrAncestor(folded, runs));
+  });
+}
+
+// Whether a path is a device file, such as /dev/null.
+function isDevice(path: string | undefined): boolean {
+  try {
+    return path !== undefined && statSync(path).isCharacterDevice();
+  } catch {
+    return false;
+  }
 }
 
 // A directory that holds a .git, the root of a repository whose history a
@@ -346,7 +565,7 @@ function isSelfOrAncestor(path: string, of: string): boolean {
 
 // The directory each command starts in, and after the last one, moved by
 // each `cd` before it; undefined from a move the guard cannot follow.
-function getCwds(split: Split, cwd: string): readonly (string | undefined)[] {
+function getCwds(split: Split, cwd: string | undefined): readonly (string | undefined)[] {
   const cwds: (string | undefined)[] = [cwd];
 
   split.commands.forEach((words, index) => {
@@ -375,20 +594,37 @@ function getNextCwd(cwd: string | undefined, cd: Cd): string | undefined {
   }
 }
 
-// Where a write through links lands, every link resolved; a link whose end
-// cannot be read (a dangling link, /dev/stderr into a pipe on Linux) keeps
-// its own path and has no file to copy.
-function toThroughPath(path: string): Landing {
+// Where a write through links lands, every link resolved: a new path where
+// nothing is, no path for a link to a file of no name (/dev/stderr into a
+// pipe on Linux), and a dangling link where the link leads to nothing.
+function landThrough(path: string): Resolved {
   try {
-    return { path: realpathSync(path), isBackedUp: true };
+    return { kind: 'paths', paths: [realpathSync.native(path)] };
   } catch {
-    return { path: toRealPath(path), isBackedUp: !isLink(path) };
+    if (!isLink(path)) {
+      return { kind: 'paths', paths: [toRealPath(path)] };
+    }
+
+    return isReachable(path)
+      ? { kind: 'paths', paths: [] }
+      : { kind: 'dangling', path: toRealPath(path) };
   }
 }
 
 // Where a write that replaces a link itself lands.
-function toEntryPath(path: string): Landing {
-  return { path: toRealPath(path), isBackedUp: true };
+function landOnEntry(path: string): Resolved {
+  return { kind: 'paths', paths: [toRealPath(path)] };
+}
+
+// Whether a path, its links followed, leads to something.
+function isReachable(path: string): boolean {
+  try {
+    statSync(path);
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isLink(path: string): boolean {

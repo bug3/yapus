@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   findPathWrites,
+  readFindExecs,
+  readFindStarts,
   type PathWrite,
 } from '../../../../../../../hooks/claude/delegator/afk/guard/bash/find-path-writes.ts';
 import { readLineCommand } from './read-line-command.ts';
@@ -53,4 +55,23 @@ test('finds the paths each command removes, replaces or appends to', () => {
   for (const [line, writes] of cases) {
     assert.deepEqual(findPathWrites(readLineCommand(line)).map(show), writes, line);
   }
+});
+
+test('reads the start paths of a find, . when it names none', () => {
+  assert.deepEqual([
+    readFindStarts(readLineCommand('find -L a b -name x').args).map(({ text }) => text),
+    readFindStarts(readLineCommand('find -name x').args).map(({ text }) => text),
+  ], [['a', 'b'], ['.']]);
+});
+
+test('reads each command a find runs, up to its ; or +', () => {
+  const execs = readFindExecs(readLineCommand(
+    'find a -exec rm {} + -execdir mv {} x \\; -ok cat {} \\; -okdir ls {} \\;',
+  ));
+
+  assert.deepEqual(execs.map(({ words, isInFileDirectory }) => [
+    words.map(({ text }) => text).join(' '),
+    isInFileDirectory,
+  ]), [['rm {}', false], ['mv {} x', true], ['cat {}', false], ['ls {}', true]]);
+  assert.deepEqual(readFindExecs(readLineCommand('rm -exec x \\;')), []);
 });

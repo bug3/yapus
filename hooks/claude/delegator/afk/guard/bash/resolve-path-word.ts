@@ -2,6 +2,9 @@ import { realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { Word } from '../../../../gates/gh/shell/split-commands.ts';
 
+// The platforms whose usual file systems ignore case, where `~/.SSH` is
+// `~/.ssh`.
+const CASE_FREE_PLATFORMS: readonly NodeJS.Platform[] = ['darwin', 'win32'];
 const HOME_MARK = '~';
 const HOME_PREFIX = '~/';
 
@@ -37,23 +40,31 @@ export function resolvePathWord(
 // does not exist resolves as toRealPath resolves it.
 export function toFullRealPath(path: string): string {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path);
   } catch {
     return toRealPath(path);
   }
 }
 
-// The path with the symbolic links of its directory resolved; the last name
-// is kept, since rm and mv act on a link itself. A path whose directory does
-// not exist is kept as it is.
+// The path with the symbolic links of its directory resolved, in the case
+// the file system holds it; the last name is kept, since rm and mv act on a
+// link itself. A path whose directory does not exist is kept as it is.
 export function toRealPath(path: string): string {
   const directory = dirname(path);
 
   try {
-    return directory === path ? realpathSync(path) : join(realpathSync(directory), basename(path));
+    return directory === path
+      ? realpathSync.native(path)
+      : join(realpathSync.native(directory), basename(path));
   } catch {
     return path;
   }
+}
+
+// A path as the guard compares it: in lower case on a platform whose file
+// systems ignore case, so a name written in another case is the same file.
+export function foldCase(path: string, platform: NodeJS.Platform = process.platform): string {
+  return CASE_FREE_PLATFORMS.includes(platform) ? path.toLowerCase() : path;
 }
 
 function readLiteralText(word: Word, home: string): string | undefined {

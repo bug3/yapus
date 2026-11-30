@@ -24,6 +24,13 @@ export type PathWrite =
     readonly isThroughLinks: boolean;
   };
 
+// The command a find runs for the files it finds (`-exec rm {} +`), and
+// whether it runs it in each file's directory (`-execdir`).
+export interface FindExec {
+  readonly words: readonly Word[];
+  readonly isInFileDirectory: boolean;
+}
+
 const NONE: readonly PathWrite[] = [];
 const REMOVERS: readonly string[] = ['rm', 'rmdir', 'unlink'];
 const TARGET_DIRECTORY_OPTIONS: readonly string[] = ['-t', '--target-directory'];
@@ -50,6 +57,10 @@ const FIND_DELETE = '-delete';
 // expression after them.
 const FIND_LEAD_OPTIONS: readonly string[] = ['-H', '-L', '-P', '-E', '-X', '-d', '-s', '-x'];
 const FIND_EXPRESSION = /^[-(!]/u;
+const FIND = 'find';
+const FIND_EXEC_OPTIONS: readonly string[] = ['-exec', '-ok'];
+const FIND_EXECDIR_OPTIONS: readonly string[] = ['-execdir', '-okdir'];
+const FIND_EXEC_ENDS: readonly string[] = [';', '+'];
 
 // The paths a command removes, replaces or appends to: the operands of rm,
 // rmdir, unlink and truncate, the sources and target of mv, the target of cp,
@@ -144,17 +155,46 @@ function isBsdSuffix(word: Word, before: Word | undefined): boolean {
   return word.text === '' && before?.text === SED_SHORT_IN_PLACE;
 }
 
-function findDeletedStarts(args: readonly Word[]): readonly Word[] {
-  if (!args.some(({ text }) => text === FIND_DELETE)) {
-    return [];
-  }
-
+// The start paths of a find, `.` when it names none.
+export function readFindStarts(args: readonly Word[]): readonly Word[] {
   const lead = args.findIndex(({ text }) => !FIND_LEAD_OPTIONS.includes(text));
   const rest = args.slice(lead < 0 ? args.length : lead);
   const expression = rest.findIndex(({ text }) => FIND_EXPRESSION.test(text));
   const starts = rest.slice(0, expression < 0 ? rest.length : expression);
 
   return starts.length === 0 ? [CURRENT_DIRECTORY] : starts;
+}
+
+// The commands of a find's -exec, -execdir, -ok and -okdir, each up to its
+// `;` or `+`; none for any other command.
+export function readFindExecs(command: Command): readonly FindExec[] {
+  if (command.name !== FIND) {
+    return [];
+  }
+
+  const execs: FindExec[] = [];
+  const { args } = command;
+  let index = 0;
+
+  while (index < args.length) {
+    const text = args[index]?.text ?? '';
+    const isInFileDirectory = FIND_EXECDIR_OPTIONS.includes(text);
+    const end = args.findIndex((word, at) => at > index && FIND_EXEC_ENDS.includes(word.text));
+    const stop = end < 0 ? args.length : end;
+
+    if (isInFileDirectory || FIND_EXEC_OPTIONS.includes(text)) {
+      execs.push({ words: args.slice(index + 1, stop), isInFileDirectory });
+      index = stop;
+    }
+
+    index += 1;
+  }
+
+  return execs;
+}
+
+function findDeletedStarts(args: readonly Word[]): readonly Word[] {
+  return args.some(({ text }) => text === FIND_DELETE) ? readFindStarts(args) : [];
 }
 
 // The path of a dd of=, not literal when a tilde starts it.

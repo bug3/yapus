@@ -4,7 +4,9 @@ import {
   GIT_VALUED_OPTIONS,
   readOperands,
   readOptionValue,
+  readShellString,
   readSubcommand,
+  readXargsCommand,
 } from '../../../../../../../hooks/claude/delegator/afk/guard/bash/read-command.ts';
 import { readLineCommand } from './read-line-command.ts';
 
@@ -20,6 +22,9 @@ test('reads the program after assignments, keywords and prefix words with their 
     ['sudo -u root env -i A=1 nohup time nice -n 5 git push', 'git', ['push']],
     ['! command exec -a x git push', 'git', ['push']],
     ['then gh pr create', 'gh', ['pr', 'create']],
+    ['timeout 60 git push', 'git', ['push']],
+    ['timeout -k 5 -s KILL 60 git push', 'git', ['push']],
+    ['stdbuf -o L caffeinate -i doas -u root git push', 'git', ['push']],
   ];
 
   for (const [line, name, args] of cases) {
@@ -62,4 +67,28 @@ test('reads the value of the last named option in each spelling', () => {
 
     assert.equal(readOptionValue(args, ['-X', '--request'])?.text, value, line);
   }
+});
+
+test('reads the string of a shell -c, and none for a file or another program', () => {
+  const cases: readonly (readonly [string, string | undefined])[] = [
+    ['bash -c \'git push\'', 'git push'],
+    ['sh -ec "a; b" name', 'a; b'],
+    ['zsh -o pipefail -lc x', 'x'],
+    ['bash -- script.sh', undefined],
+    ['bash script.sh', undefined],
+    ['bash --norc script.sh', undefined],
+    ['node -c x', undefined],
+  ];
+
+  for (const [line, text] of cases) {
+    assert.equal(readShellString(readLineCommand(line))?.text, text, line);
+  }
+});
+
+test('reads the command of xargs after its options, and none for another program', () => {
+  assert.deepEqual([
+    texts(readXargsCommand(readLineCommand('xargs -0 -n 1 -I {} rm {}')) ?? []),
+    texts(readXargsCommand(readLineCommand('xargs')) ?? []),
+    readXargsCommand(readLineCommand('rm x')),
+  ], [['rm', '{}'], [], undefined]);
 });

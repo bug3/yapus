@@ -6,6 +6,7 @@ import {
   readSubcommand,
   type Command,
 } from './read-command.ts';
+import { foldCase } from './resolve-path-word.ts';
 
 const { credentials } = guardReasons;
 
@@ -45,17 +46,20 @@ export function getCredentialsSkip(command: Command): string | undefined {
 
 // Whether an absolute path lies in a directory of credentials under `home`
 // or is one of its files of credentials, each named as written or with its
-// links resolved by `toReal`, as the path was.
+// links resolved by `toReal`, as the path was, without regard to case where
+// the file system ignores it.
 export function isCredentialPath(
   path: string,
   home: string,
   toReal: (written: string) => string,
 ): boolean {
+  const folded = foldCase(path);
   const places = (names: readonly string[]): readonly string[] => names
-    .flatMap((name) => [join(home, name), toReal(join(home, name))]);
+    .flatMap((name) => [join(home, name), toReal(join(home, name))])
+    .map((place) => foldCase(place));
 
-  return places(CREDENTIAL_DIRECTORIES).some((directory) => isSelfOrInside(path, directory))
-    || places(CREDENTIAL_FILES).includes(path);
+  return places(CREDENTIAL_DIRECTORIES).some((directory) => isSelfOrInside(folded, directory))
+    || places(CREDENTIAL_FILES).includes(folded);
 }
 
 function touchesCredentials(command: Command): boolean {
