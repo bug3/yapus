@@ -1,7 +1,6 @@
 import {
   closeSync,
   existsSync,
-  lstatSync,
   openSync,
   renameSync,
   rmSync,
@@ -19,6 +18,7 @@ import {
   type Backup,
   getBackupsToRestore,
   MISSING_OBJECT,
+  type Skipped,
   UNDO_DIRECTORY_PREFIX,
 } from './get-backups-to-restore.ts';
 import { getGit, type Git } from './get-git.ts';
@@ -31,8 +31,13 @@ import {
   readEndPoint,
   writeEndPoint,
 } from './read-end-point.ts';
-import { readRestorePoint } from './read-restore-point.ts';
-import { restoreBackups, saveOriginals } from './restore-backups.ts';
+import { getPointRefusal, readRestorePoint } from './read-restore-point.ts';
+import {
+  getOriginalRefusal,
+  type Restored,
+  restoreBackups,
+  saveOriginals,
+} from './restore-backups.ts';
 import { restoreRepository } from './restore-repository.ts';
 
 // The state an undo under way replaces, kept under this ref name until it
@@ -68,9 +73,18 @@ export type UndoOutcome =
     readonly end: string;
     // The files put back from their copies or removed again.
     readonly restored: readonly string[];
+    // The files not put back, each with why.
+    readonly skipped: readonly Skipped[];
     // The ref the state found when finishing a stopped undo is kept under.
     readonly resumed: string | undefined;
   };
+
+// A point a file of the run directory holds, with the ref git keeps it under.
+interface KeptPoint {
+  readonly file: string;
+  readonly point: RestorePoint;
+  readonly kept: string;
+}
 
 interface Undo {
   readonly git: Git;
@@ -90,8 +104,12 @@ interface Undo {
 // refs_end.json. An undo that stopped midway is finished by the next one,
 // which first records the state it finds, as the stopped one left it or as
 // changed since, under <restore point ref>/resume_<time> and in
-// refs_resume_<time>.json. An undo is refused while a run of the repository
-// is active or another undo of it holds the lock. Every check that needs no
+// refs_resume_<time>.json. An undo is refused for a run directory no run
+// state of this machine names, while a run of the repository is active,
+// while another undo of it holds the lock, and when a point a file of the
+// run directory holds differs from the refs git keeps for it. A file whose
+// copy, recorded path or parent directory fails a check is not put back and
+// is named in skipped with why; the rest goes on. Every check that needs no
 // change runs before the first change.
 export function undoRun(request: UndoRequest): UndoOutcome {
   const { projectRoot, runDirectory } = request;
@@ -106,6 +124,7 @@ export function undoRun(request: UndoRequest): UndoOutcome {
     projectRoot,
     runDirectory,
     runSessionId: name.sessionId,
+    runId: name.runId,
   });
 
   if (reason !== undefined) {
@@ -140,51 +159,101 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
   const endPath = join(runDirectory, END_POINT_FILE);
   const end = readEndPoint(endPath);
   const target = end?.point ?? readRestorePoint(join(runDirectory, RUN_FILES.refs));
+  const next = `${ ref }/${ NEXT }`;
+  const endRef = `${ ref }/${ END }`;
+  const nextPath = join(runDirectory, NEXT_POINT_FILE);
+  const stopped = readEndPoint(nextPath);
+  const hasNext = readRefsUnder(git, next).size > 0;
+  const targetKept: KeptPoint = end === undefined
+    ? { file: RUN_FILES.refs, point: target, kept: ref }
+    : { file: END_POINT_FILE, point: target, kept: endRef };
+  const stoppedKept: readonly KeptPoint[] = stopped === undefined
+    ? []
+    : [{ file: NEXT_POINT_FILE, point: stopped.point, kept: hasNext ? next : endRef }];
+  const refusal = getFileRefusal(git, [targetKept, ...stoppedKept]);
+
+  if (refusal !== undefined) {
+    return { kind: 'refused', reason: refusal };
+  }
+
+  const selected = getBackupsToRestore(git, {
+    projectRoot,
+    runDirectory,
+    rows: readRunRows(runDirectory),
+    from: end,
+    commit: target.workingTree,
+  });
+  const checked = selected.backups.map((backup) => ({
+    backup,
+    reason: getOriginalRefusal(backup.original),
+  }));
   const undo = {
     git,
     request,
-    next: `${ ref }/${ NEXT }`,
-    nextPath: join(runDirectory, NEXT_POINT_FILE),
-    backups: getBackupsToRestore(git, {
-      projectRoot,
-      runDirectory,
-      rows: readRunRows(runDirectory),
-      from: end,
-      commit: target.workingTree,
-    }),
+    next,
+    nextPath,
+    backups: checked.flatMap(({ backup, reason }) => reason === undefined ? [backup] : []),
   };
-  const isStopped = readEndPoint(undo.nextPath) !== undefined;
-  const hasNext = readRefsUnder(git, undo.next).size > 0;
   const resumeName = `${ RESUME_PREFIX }${ getRunId(time) }`;
-  const resumed = isStopped && hasNext ? `${ ref }/${ resumeName }` : undefined;
+  const resumed = stopped !== undefined && hasNext ? `${ ref }/${ resumeName }` : undefined;
 
   checkObjects(git, target);
-  checkBackups(undo.backups);
 
-  if (!isStopped) {
+  if (stopped === undefined) {
     // Under the lock, refs under next with no refs_next.json are those of an
     // undo that stopped before it changed anything.
-    deleteRefs(git, undo.next);
-    recordReplaced(undo, undo.next, undo.nextPath);
+    deleteRefs(git, next);
+    recordReplaced(undo, next, nextPath);
   } else if (resumed !== undefined) {
     recordReplaced(undo, resumed, join(runDirectory, `${ REFS_FILE_PREFIX }${ resumeName }.json`));
   }
 
-  if (!isStopped || hasNext) {
-    restoreRepository(git, target);
-    restoreBackups(undo.backups);
-    moveRefs(git, undo.next, `${ ref }/${ END }`);
-  }
+  const restored = stopped === undefined || hasNext
+    ? finishUndo(undo, target, endRef)
+    : { restored: [], skipped: [] };
 
-  renameSync(undo.nextPath, endPath);
+  renameSync(nextPath, endPath);
 
   return {
     kind: 'undone',
     to: end === undefined ? 'handover' : 'end',
-    end: `${ ref }/${ END }`,
-    restored: undo.backups.map(({ original }) => original),
+    end: endRef,
+    restored: restored.restored,
+    skipped: [
+      ...selected.skipped,
+      ...checked.flatMap(({ backup, reason }) =>
+        reason === undefined ? [] : [{ original: backup.original, reason }]),
+      ...restored.skipped,
+    ],
     resumed,
   };
+}
+
+// Brings back the target and the backups, then moves next to end.
+function finishUndo(undo: Undo, target: RestorePoint, end: string): Restored {
+  restoreRepository(undo.git, target);
+
+  const restored = restoreBackups(undo.backups);
+
+  moveRefs(undo.git, undo.next, end);
+
+  return restored;
+}
+
+// Why the undo may not use a point a file of the run directory holds, which
+// someone could have planted: the first refusal of getPointRefusal, with the
+// file it names; undefined when every point matches the refs git keeps.
+function getFileRefusal(git: Git, points: readonly KeptPoint[]): string | undefined {
+  for (const { file, point, kept } of points) {
+    const reason = getPointRefusal(git, point, kept);
+
+    if (reason !== undefined) {
+      return `${ file } of the run does not match the restore point git keeps: ${ reason }; `
+        + 'the undo changed nothing';
+    }
+  }
+
+  return undefined;
 }
 
 // Records the state the undo is about to replace under the ref and in the
@@ -216,21 +285,5 @@ function checkObjects(git: Git, point: RestorePoint): void {
 
   if (missing.length > 0) {
     throw new Error(`the restore point's objects are gone: ${ missing.join(', ') }`);
-  }
-}
-
-// Throws naming a copy that is gone or an original that is neither a file
-// nor absent, which a copy put back would write through or fail on.
-function checkBackups(backups: readonly Backup[]): void {
-  for (const { original, copy } of backups) {
-    if (copy !== undefined && lstatSync(copy, { throwIfNoEntry: false })?.isFile() !== true) {
-      throw new Error(`the copy ${ copy } of ${ original } is gone`);
-    }
-
-    const present = lstatSync(original, { throwIfNoEntry: false });
-
-    if (present !== undefined && !present.isFile()) {
-      throw new Error(`${ original } is not a file; move it away to put its copy back`);
-    }
   }
 }

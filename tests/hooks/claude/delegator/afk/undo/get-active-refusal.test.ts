@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { symlinkSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
   writeRunState,
@@ -30,13 +30,40 @@ test('passes when the only active run is of another repository', (t) => {
   assert.equal(getActiveRefusal(run.dataDir, getAsker(run, ASKING)), undefined);
 });
 
-test('passes when no session has a run state', (t) => {
-  assert.equal(getActiveRefusal(makeTempDir(t), {
-    sessionId: ASKING,
-    projectRoot: '/work/app',
-    runDirectory: '/work/app/.yapus/afk/2026-11/30T11-23-04Z_gone',
-    runSessionId: 'gone',
-  }), undefined);
+test('refuses a planted run directory no run state of this machine names', (t) => {
+  const run = makeAfkRun(t, { state: { endedAt: LATER, endReason: 'off' } });
+  const planted = join(dirname(run.state.runDirectory), '30T11-23-04Z_planted');
+
+  mkdirSync(planted);
+
+  assert.equal(
+    getActiveRefusal(run.dataDir, {
+      sessionId: ASKING,
+      projectRoot: run.projectRoot,
+      runDirectory: planted,
+      runSessionId: 'planted',
+      runId: '2026-11-30T11-23-04Z',
+    }),
+    'no run state of this machine names the run 30T11-23-04Z_planted; '
+      + 'only a run started here, and the last of its session, can be undone',
+  );
+});
+
+test('refuses a link named for another run id that leads to the run directory', (t) => {
+  const run = makeAfkRun(t, { state: { endedAt: LATER, endReason: 'off' } });
+  const link = join(dirname(run.state.runDirectory), `01T00-00-00Z_${ SESSION_ID }`);
+
+  symlinkSync(run.state.runDirectory, link);
+
+  assert.equal(
+    getActiveRefusal(run.dataDir, {
+      ...getAsker(run, ASKING),
+      runDirectory: link,
+      runId: `${ run.state.runId.slice(0, 8) }01T00-00-00Z`,
+    }),
+    `no run state of this machine names the run 01T00-00-00Z_${ SESSION_ID }; `
+      + 'only a run started here, and the last of its session, can be undone',
+  );
 });
 
 test('refuses the asking session\'s active run', (t) => {
@@ -49,16 +76,15 @@ test('refuses the asking session\'s active run', (t) => {
   );
 });
 
-test('refuses a later active run of the project in the session that started this one', (t) => {
+test('refuses a run whose session has since started another run', (t) => {
   const run = makeAfkRun(t, { state: { endedAt: LATER, endReason: 'off' } });
-  const later = getRunState(run.projectRoot, SESSION_ID, LATER);
 
-  writeRunState(run.dataDir, SESSION_ID, later);
+  writeRunState(run.dataDir, SESSION_ID, getRunState(run.projectRoot, SESSION_ID, LATER));
 
   assert.equal(
     getActiveRefusal(run.dataDir, getAsker(run, ASKING)),
-    `the run ${ basename(later.runDirectory) } of this repository is active in session `
-      + `${ SESSION_ID }; end it there with /afk off before undoing a run`,
+    `no run state of this machine names the run ${ basename(run.state.runDirectory) }; `
+      + 'only a run started here, and the last of its session, can be undone',
   );
 });
 
@@ -111,5 +137,6 @@ function getAsker(run: AfkRun, sessionId: string): Parameters<typeof getActiveRe
     projectRoot: run.projectRoot,
     runDirectory: run.state.runDirectory,
     runSessionId: SESSION_ID,
+    runId: run.state.runId,
   };
 }

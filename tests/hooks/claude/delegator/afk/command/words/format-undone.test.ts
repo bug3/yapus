@@ -14,6 +14,7 @@ test('names the handover, the kept state and its undo with no file put back', ()
       to: 'handover',
       end: END,
       restored: [],
+      skipped: [],
       resumed: undefined,
     }),
     `afk undo of \`${ NAME }\`: back at the handover.\n`
@@ -22,7 +23,7 @@ test('names the handover, the kept state and its undo with no file put back', ()
   );
 });
 
-test('names the state the last undo replaced, each file and a finished stopped undo', () => {
+test('names the state the last undo replaced, each file, each skip and a stopped undo', () => {
   const resumed = 'refs/yapus/afk/2026-11-30T11-23-04Z/resume_2026-11-30T12-00-00Z';
 
   assert.equal(
@@ -31,6 +32,10 @@ test('names the state the last undo replaced, each file and a finished stopped u
       to: 'end',
       end: END,
       restored: ['/work/app/notes.log', '/home/x/a`b.txt'],
+      skipped: [
+        { original: '/work/app/gone.log', reason: 'its copy is gone' },
+        { original: 'relative.txt', reason: 'its recorded path is not absolute' },
+      ],
       resumed,
     }),
     `afk undo of \`${ NAME }\`: back at the state the last undo replaced.\n`
@@ -38,6 +43,9 @@ test('names the state the last undo replaced, each file and a finished stopped u
       + '- Files put back or removed again: 2.\n'
       + '  - `/work/app/notes.log`\n'
       + '  - ``/home/x/a`b.txt``\n'
+      + '- Files not put back: 2.\n'
+      + '  - `/work/app/gone.log`: its copy is gone.\n'
+      + '  - `relative.txt`: its recorded path is not absolute.\n'
       + `- An undo that had stopped is finished; the state it found: \`${ resumed }\`.\n`,
   );
 });

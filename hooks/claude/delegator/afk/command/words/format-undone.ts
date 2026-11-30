@@ -6,7 +6,8 @@ type Undone = Extract<UndoOutcome, { kind: 'undone' }>;
 // What /afk undo prints once the run in the named run directory is undone:
 // the state the repository is back in, the ref the replaced state is kept
 // under and the undo that brings it back, the files put back or removed
-// again, and the state found when a stopped undo was finished.
+// again, those not put back with the reason for each, and the state found
+// when a stopped undo was finished.
 export function formatUndone(name: string, undone: Undone): string {
   const back = undone.to === 'handover'
     ? 'back at the handover'
@@ -19,6 +20,10 @@ export function formatUndone(name: string, undone: Undone): string {
       + `${ formatCode(`/afk undo ${ name }`) } brings it back.`,
     `- Files put back or removed again: ${ String(files.length) }.`,
     ...files,
+    ...(undone.skipped.length === 0
+      ? []
+      : [`- Files not put back: ${ String(undone.skipped.length) }.`]),
+    ...undone.skipped.map(({ original, reason }) => `  - ${ formatCode(original) }: ${ reason }.`),
     ...(undone.resumed === undefined
       ? []
       : ['- An undo that had stopped is finished; the state it found: '

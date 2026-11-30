@@ -4,7 +4,7 @@ import { join, relative, resolve } from 'node:path';
 import type { RestorePoint } from '../restore-point/record-restore-point.ts';
 import { getAfkDirectory } from '../state/get-run-directory.ts';
 import type { Git } from './get-git.ts';
-import { readRefsUnder } from './move-refs.ts';
+import { readRefsUnder, type RefCommand, runRefTransaction } from './move-refs.ts';
 
 const RECORDED_REFS = ['refs/heads', 'refs/tags'];
 
@@ -14,7 +14,8 @@ const RECORDED_REFS = ['refs/heads', 'refs/tags'];
 // working tree gets target's working tree commit: files git does not ignore
 // that it lacks are removed, ignored files stay, and so does every file under
 // the directory of runs of git's cwd, the project root, even when an ignore
-// rule no longer covers it. The index gets target's index commit.
+// rule no longer covers it. The index gets target's index commit. target's
+// names and values must have passed getPointRefusal.
 export function restoreRepository(git: Git, target: RestorePoint): void {
   restoreRefs(git, target.refs);
   restoreHead(git, target);
@@ -26,18 +27,15 @@ export function restoreRepository(git: Git, target: RestorePoint): void {
 
 function restoreRefs(git: Git, target: Readonly<Record<string, string>>): void {
   const present = new Map(RECORDED_REFS.flatMap((prefix) => [...readRefsUnder(git, prefix)]));
-  const lines = [
+
+  runRefTransaction(git, [
     ...Object.entries(target)
       .filter(([name, value]) => present.get(name) !== value)
-      .map(([name, value]) => `update ${ name } ${ value }`),
+      .map(([name, value]): RefCommand => ({ verb: 'update', name, value })),
     ...[...present]
       .filter(([name]) => !Object.hasOwn(target, name))
-      .map(([name, value]) => `delete ${ name } ${ value }`),
-  ];
-
-  if (lines.length > 0) {
-    git.run(['update-ref', '--stdin'], { input: lines.map((line) => `${ line }\n`).join('') });
-  }
+      .map(([name, value]): RefCommand => ({ verb: 'delete', name, value })),
+  ]);
 }
 
 function restoreHead(git: Git, target: RestorePoint): void {

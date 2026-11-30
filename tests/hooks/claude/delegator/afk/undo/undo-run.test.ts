@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -21,6 +30,13 @@ import {
   getTreeStamp,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
 import {
+  readEndPoint,
+  writeEndPoint,
+} from '../../../../../../hooks/claude/delegator/afk/undo/read-end-point.ts';
+import {
+  readRestorePoint,
+} from '../../../../../../hooks/claude/delegator/afk/undo/read-restore-point.ts';
+import {
   undoRun,
   type UndoOutcome,
 } from '../../../../../../hooks/claude/delegator/afk/undo/undo-run.ts';
@@ -33,6 +49,7 @@ const SECOND_UNDO = '2026-11-30T22:00:01.000Z';
 const FIRST_UNDO_DIRECTORY = 'undo_2026-11-30T22-00-00Z';
 const ROW_TIME = '2026-11-30T21:00:00.000Z';
 const ASKING_SESSION = 'asking-session';
+const NOT_RECORDED = 'it is to be removed, and no backup row of this run names it';
 const FILES = [
   { path: '.gitignore', text: '*.log\n' },
   { path: 'tracked.md', text: 'handover\n' },
@@ -75,6 +92,7 @@ test('brings back the refs, the branch, the index, the tree and the backed-up fi
         to: 'handover',
         end: `${ getRestorePointRef(handover.run.state.runId) }/end`,
         restored: [handover.ignored, handover.outside],
+        skipped: [],
         resumed: undefined,
       },
       before,
@@ -315,18 +333,103 @@ test('throws for a path that is not a run directory', (t) => {
   );
 });
 
-test('throws before any change when a backup\'s copy is gone', (t) => {
+test('skips a backup whose copy is gone, names it, and undoes the rest', (t) => {
+  const handover = makeHandover(t);
+  const before = readSnapshot(handover);
+
+  workAsTheRun(handover);
+
+  // The first copy of the outside file, the one the undo puts back.
+  rmSync(join(handover.run.state.runDirectory, 'backups', '2'), { recursive: true });
+
+  const outcome = undo(handover, FIRST_UNDO);
+
+  assert.deepEqual(
+    [outcome.kind === 'undone' ? outcome.skipped : outcome.reason, readSnapshot(handover)],
+    [
+      [{ original: handover.outside, reason: 'its copy is gone' }],
+      { ...before, outside: 'outside run again\n' },
+    ],
+  );
+});
+
+test('refuses a planted run directory no run state names and changes nothing', (t) => {
   const handover = makeHandover(t);
 
   workAsTheRun(handover);
 
   const during = readSnapshot(handover);
+  const { runDirectory } = handover.run.state;
+  const planted = join(dirname(runDirectory), '30T11-23-04Z_planted');
 
-  // The first copy of the outside file, the one the undo puts back.
-  rmSync(join(handover.run.state.runDirectory, 'backups', '2'), { recursive: true });
+  cpSync(runDirectory, planted, { recursive: true });
 
-  assert.throws(() => undo(handover, FIRST_UNDO), /is gone/u);
-  assert.deepEqual(readSnapshot(handover), during);
+  const outcome = undoRun({
+    dataDir: handover.run.dataDir,
+    sessionId: ASKING_SESSION,
+    projectRoot: handover.run.projectRoot,
+    runDirectory: planted,
+    time: FIRST_UNDO,
+  });
+
+  assert.deepEqual([outcome, readSnapshot(handover)], [
+    {
+      kind: 'refused',
+      reason: 'no run state of this machine names the run 30T11-23-04Z_planted; '
+        + 'only a run started here, and the last of its session, can be undone',
+    },
+    during,
+  ]);
+});
+
+test('refuses a refs.json whose ref name holds a line break and changes nothing', (t) => {
+  const handover = makeHandover(t);
+  const path = join(handover.run.state.runDirectory, 'refs.json');
+  const name = 'refs/heads/x\ndelete refs/heads/main';
+  const { runDirectory } = handover.run.state;
+
+  writeRestorePoint(runDirectory, {
+    ...readRestorePoint(path),
+    refs: Object.fromEntries([[name, 'a'.repeat(40)]]),
+  });
+  workAsTheRun(handover);
+
+  const during = readSnapshot(handover);
+
+  assert.deepEqual([undo(handover, FIRST_UNDO), readSnapshot(handover)], [
+    {
+      kind: 'refused',
+      reason: 'refs.json of the run does not match the restore point git keeps: '
+        + `it names ${ JSON.stringify(name) }, not a branch, a tag or an object id; `
+        + 'the undo changed nothing',
+    },
+    during,
+  ]);
+});
+
+test('takes no absent entry of refs_end.json that no backup row names', (t) => {
+  const handover = makeHandover(t);
+  const victim = join(dirname(handover.outside), 'victim.txt');
+  const path = join(handover.run.state.runDirectory, 'refs_end.json');
+
+  writeFileSync(victim, 'keep me\n');
+  workAsTheRun(handover);
+  undo(handover, FIRST_UNDO);
+
+  const end = readEndPoint(path);
+
+  assert.ok(end !== undefined);
+  writeEndPoint(path, { ...end, absent: [victim] });
+
+  const outcome = undo(handover, SECOND_UNDO);
+
+  assert.deepEqual(
+    [outcome.kind === 'undone' ? outcome.skipped : outcome.reason, readFileSync(victim, 'utf8')],
+    [
+      [{ original: victim, reason: NOT_RECORDED }],
+      'keep me\n',
+    ],
+  );
 });
 
 // A repository at the handover of an ended run of SESSION_ID, or an active
@@ -339,8 +442,9 @@ function makeHandover(t: TestContext, isEnded = true): Handover {
     state: isEnded ? { endedAt, endReason: 'off' } : {},
   });
   const root = run.projectRoot;
-  const ignored = join(root, 'cache.log');
-  const outside = join(makeTempDir(t), 'outside.txt');
+  // A backup row records the real path of its original.
+  const ignored = join(realpathSync(root), 'cache.log');
+  const outside = join(realpathSync(makeTempDir(t)), 'outside.txt');
 
   runGit(['tag', 'v1'], root);
   writeFileSync(join(root, 'tracked.md'), 'staged\n');
@@ -371,7 +475,7 @@ function workAsTheRun(handover: Handover): void {
   runGit(['commit', '--quiet', '--message', 'delete'], root);
   runGit(['tag', 'v2'], root);
   writeFileSync(join(root, 'new.md'), 'new\n');
-  backUp(handover, join(root, 'draft.md'));
+  backUp(handover, join(realpathSync(root), 'draft.md'));
   rmSync(join(root, 'draft.md'));
   backUp(handover, handover.ignored);
   writeFileSync(handover.ignored, 'run log\n');
