@@ -5,9 +5,10 @@ import {
   type Texts,
 } from './read-texts.ts';
 
-// The most characters the recall adds, so the policy beside it at the same
-// compaction stays under Claude Code's cap on added context.
-export const BUDGET_CHARACTERS = 5850;
+// The most characters the recall adds, so the policy and the afk run's
+// pointer beside it at the same compaction stay under Claude Code's cap on
+// added context.
+export const BUDGET_CHARACTERS = 5400;
 
 // A prompt longer than this is cut to its start, so one long paste does not
 // push out every prompt before it.
