@@ -3,7 +3,6 @@ import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type {
-  GuardContext,
   GuardVerdict,
 } from '../../../../../../../hooks/claude/delegator/afk/guard/bash/get-bash-verdict.ts';
 import {
@@ -11,6 +10,7 @@ import {
 } from '../../../../../../../hooks/claude/delegator/afk/guard/bash/guard-reasons.ts';
 import {
   getToolVerdict,
+  type ToolContext,
 } from '../../../../../../../hooks/claude/delegator/afk/guard/tools/get-tool-verdict.ts';
 import {
   toolReasons,
@@ -23,14 +23,16 @@ interface Fixture {
   readonly root: string;
   readonly home: string;
   readonly outside: string;
-  readonly context: GuardContext;
+  readonly runDirectory: string;
+  readonly context: ToolContext;
 }
 
 const PASS: GuardVerdict = { kind: 'pass' };
 
 // A run's repository with a tracked, an untracked and an ignored file, a home
-// directory with a directory of credentials, and a directory outside both.
-function makeFixture(t: TestContext): Fixture {
+// directory with a directory of credentials, and a directory outside both,
+// on a platform whose file systems tell case apart unless one is named.
+function makeFixture(t: TestContext, platform: NodeJS.Platform = 'linux'): Fixture {
   const afkRun = makeAfkRun(t, {
     files: [
       { path: 'tracked.txt', text: 't\n' },
@@ -52,7 +54,8 @@ function makeFixture(t: TestContext): Fixture {
     root,
     home,
     outside,
-    context: { cwd: root, home, env: getGitEnv(process.env), run: afkRun.state },
+    runDirectory: realpathSync(afkRun.state.runDirectory),
+    context: { cwd: root, home, env: getGitEnv(process.env), platform, run: afkRun.state },
   };
 }
 
@@ -229,6 +232,95 @@ test('passes a tool that writes no file', (t) => {
 
   assert.deepEqual(
     getToolVerdict('Read', { file_path: join(root, 'untracked.txt') }, context),
+    PASS,
+  );
+});
+
+test('backs up an untracked file before a MultiEdit of it', (t) => {
+  const { context, root } = makeFixture(t);
+  const path = join(root, 'untracked.txt');
+
+  assert.deepEqual(
+    getToolVerdict('MultiEdit', { file_path: path, edits: [] }, context),
+    { kind: 'backup', paths: [path] },
+  );
+});
+
+test('judges a tool it does not know that names a file as a write', (t) => {
+  const { context, outside } = makeFixture(t);
+  const path = join(outside, 'a.txt');
+
+  assert.deepEqual(
+    getToolVerdict('FutureWrite', { file_path: path }, context),
+    { kind: 'backup', paths: [path] },
+  );
+});
+
+test('refuses a Write to the record of the run', (t) => {
+  const { context, runDirectory } = makeFixture(t);
+  const path = join(runDirectory, 'record.jsonl');
+
+  assert.deepEqual(getToolVerdict('Write', { file_path: path, content: '{}' }, context), {
+    kind: 'refuse',
+    guard: 'no-backup',
+    cause: 'critical-path',
+    reason: toolReasons.runFile(path),
+  });
+});
+
+test('passes a Write of the finish list of the run', (t) => {
+  const { context, runDirectory } = makeFixture(t);
+
+  const path = join(runDirectory, 'finish.json');
+
+  assert.deepEqual(getToolVerdict('Write', { file_path: path, content: '{}' }, context), PASS);
+});
+
+test('refuses a Write to a file of the run in another case where case is ignored', (t) => {
+  const { context, runDirectory } = makeFixture(t, 'darwin');
+  const path = join(runDirectory.replace('/.yapus/', '/.YAPUS/'), 'record.jsonl');
+
+  assert.deepEqual(getToolVerdict('Write', { file_path: path, content: '{}' }, context), {
+    kind: 'refuse',
+    guard: 'no-backup',
+    cause: 'critical-path',
+    reason: toolReasons.runFile(path),
+  });
+});
+
+test('skips a Write under ~/.SSH as credentials where case is ignored', (t) => {
+  const { context, home } = makeFixture(t, 'darwin');
+
+  assert.deepEqual(
+    getToolVerdict('Write', { file_path: '~/.SSH/config', content: 'secret' }, context),
+    {
+      kind: 'skip',
+      guard: 'credentials',
+      reason: guardReasons.skip(guardReasons.credentials.path(join(home, '.SSH', 'config'))),
+      command: 'Write ~/.SSH/config',
+    },
+  );
+});
+
+test('skips a Write of ~/.Npmrc as credentials where case is ignored', (t) => {
+  const { context, home } = makeFixture(t, 'win32');
+
+  assert.deepEqual(
+    getToolVerdict('Write', { file_path: '~/.Npmrc', content: 'token' }, context),
+    {
+      kind: 'skip',
+      guard: 'credentials',
+      reason: guardReasons.skip(guardReasons.credentials.path(join(home, '.Npmrc'))),
+      command: 'Write ~/.Npmrc',
+    },
+  );
+});
+
+test('passes a Write of a new file beside ~/.ssh where case is ignored', (t) => {
+  const { context } = makeFixture(t, 'darwin');
+
+  assert.deepEqual(
+    getToolVerdict('Write', { file_path: '~/.sshx/config', content: 'x' }, context),
     PASS,
   );
 });

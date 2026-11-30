@@ -66,6 +66,42 @@ test('passes a reading tool of a server with a money word', () => {
   assert.equal(getMcpSkip('mcp__payment__list_invoices'), undefined);
 });
 
+test('skips a reading tool that also deletes as others', () => {
+  assert.deepEqual(getMcpSkip('mcp__mail__fetch_and_delete_messages'), OTHERS);
+});
+
+test('passes a tool that only fetches', () => {
+  assert.equal(getMcpSkip('mcp__mail__fetch_messages'), undefined);
+});
+
+test('skips a reading tool that also creates an order as money', () => {
+  assert.deepEqual(getMcpSkip('mcp__shop__get_or_create_order'), MONEY);
+});
+
+test('skips a reading tool that also pays as money', () => {
+  assert.deepEqual(getMcpSkip('mcp__billing__get_and_pay_invoice'), MONEY);
+});
+
+test('judges every segment after the server, not the last one alone', () => {
+  assert.deepEqual(getMcpSkip('mcp__store__list__delete_all'), OTHERS);
+});
+
+test('passes a reading tool whose name holds more segments', () => {
+  assert.equal(getMcpSkip('mcp__store__list__all_items'), undefined);
+});
+
+test('reads a write word in the server name as no write word', () => {
+  assert.equal(getMcpSkip('mcp__deploy__list_releases'), undefined);
+});
+
+test('skips a query tool as others', () => {
+  assert.deepEqual(getMcpSkip('mcp__database__query'), OTHERS);
+});
+
+test('passes a tool that describes a table', () => {
+  assert.equal(getMcpSkip('mcp__database__describe_table'), undefined);
+});
+
 test('takes a word that only starts with a read word as no read word', () => {
   assert.deepEqual(getMcpSkip('mcp__radio__listen_start'), OTHERS);
 });
