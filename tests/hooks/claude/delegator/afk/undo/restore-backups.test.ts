@@ -22,7 +22,7 @@ import {
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const TIME = '2026-11-30T22:00:00.000Z';
-const PARENT_MOVED = 'a parent directory is a link or lies elsewhere than the backup recorded';
+const PARENT_MOVED = 'a parent directory is no longer the directory the backup recorded';
 
 test('puts each copy back, makes the directories, and removes a file with no copy', (t) => {
   const directory = realpathSync(makeTempDir(t));

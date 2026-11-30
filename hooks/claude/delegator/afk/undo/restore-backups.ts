@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { appendRunRow } from '../record/append-run-row.ts';
 import type { Backup, Skipped } from './get-backups-to-restore.ts';
 
-const PARENT_MOVED = 'a parent directory is a link or lies elsewhere than the backup recorded';
+const PARENT_MOVED = 'a parent directory is no longer the directory the backup recorded';
 const NO_ENTRY: readonly string[] = ['ENOENT', 'ENOTDIR'];
 const NOT_A_FILE = 'it is neither a file nor a link';
 
