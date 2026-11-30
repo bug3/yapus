@@ -30,12 +30,40 @@ test('skips a camel-case tool that writes as others', () => {
   assert.deepEqual(getMcpSkip('mcp__tracker__createIssue'), OTHERS);
 });
 
-test('skips a reading tool with a money word as money', () => {
-  assert.deepEqual(getMcpSkip('mcp__shop__get_order'), MONEY);
+test('passes a reading tool whose name holds a money word', () => {
+  assert.equal(getMcpSkip('mcp__shop__get_order'), undefined);
 });
 
-test('skips a tool of a server with a money word as money', () => {
-  assert.deepEqual(getMcpSkip('mcp__payment__list_invoices'), MONEY);
+test('skips a tool that creates an order as money', () => {
+  assert.deepEqual(getMcpSkip('mcp__shop__create_order'), MONEY);
+});
+
+test('passes a tool that lists payments', () => {
+  assert.equal(getMcpSkip('mcp__bank__list_payments'), undefined);
+});
+
+test('skips a tool that refunds a payment as money', () => {
+  assert.deepEqual(getMcpSkip('mcp__bank__refund_payment'), MONEY);
+});
+
+test('passes a tool that searches subscriptions', () => {
+  assert.equal(getMcpSkip('mcp__billing__search_subscriptions'), undefined);
+});
+
+test('skips a tool whose action word is a money word as money', () => {
+  assert.deepEqual(getMcpSkip('mcp__billing__pay_invoice'), MONEY);
+});
+
+test('skips a tool named by one money word as money', () => {
+  assert.deepEqual(getMcpSkip('mcp__shop__checkout'), MONEY);
+});
+
+test('skips a writing tool of a server with a money word as money', () => {
+  assert.deepEqual(getMcpSkip('mcp__payment__send_invoice'), MONEY);
+});
+
+test('passes a reading tool of a server with a money word', () => {
+  assert.equal(getMcpSkip('mcp__payment__list_invoices'), undefined);
 });
 
 test('takes a word that only starts with a read word as no read word', () => {
@@ -43,7 +71,7 @@ test('takes a word that only starts with a read word as no read word', () => {
 });
 
 test('takes a word that only holds a money word as no money word', () => {
-  assert.equal(getMcpSkip('mcp__layout__get_display_border'), undefined);
+  assert.deepEqual(getMcpSkip('mcp__layout__set_display_border'), OTHERS);
 });
 
 test('passes a tool that is no MCP tool', () => {

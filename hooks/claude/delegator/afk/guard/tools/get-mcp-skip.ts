@@ -20,9 +20,10 @@ const MONEY_WORDS: readonly string[] = [
   'buy', 'purchase', 'checkout', 'pay', 'payment', 'order', 'subscribe', 'charge',
 ];
 
-// Why the guard skips an MCP tool, or undefined (W6): `money` when a word of
-// its server or tool segment is a money word, whatever else it does;
-// `others` when the first word of its tool segment is no read word. A tool
+// Why the guard skips an MCP tool, or undefined (W6, M18): the action word
+// decides, so a tool whose tool segment starts with a read word passes,
+// whatever follows it (`get_order`); any other is `money` when a word of its
+// server or tool segment is a money word, and `others` otherwise. A tool
 // that is no MCP tool is none.
 export function getMcpSkip(tool: string): McpSkip | undefined {
   if (!tool.startsWith(MCP_PREFIX)) {
@@ -30,15 +31,14 @@ export function getMcpSkip(tool: string): McpSkip | undefined {
   }
 
   const segments = tool.slice(MCP_PREFIX.length).split(SEGMENT_MARK);
-  const isMoney = segments.flatMap(toWords).some((word) => MONEY_WORDS.includes(word));
   const action = toWords(segments.at(-1) ?? '')[0] ?? '';
 
-  if (isMoney) {
-    return { guard: 'money', cause: toolReasons.mcp.money };
+  if (READ_WORDS.includes(action)) {
+    return undefined;
   }
 
-  return READ_WORDS.includes(action)
-    ? undefined
+  return segments.flatMap(toWords).some((word) => MONEY_WORDS.includes(word))
+    ? { guard: 'money', cause: toolReasons.mcp.money }
     : { guard: 'others', cause: toolReasons.mcp.others };
 }
 
