@@ -141,6 +141,7 @@ export function undoRun(request: UndoRequest): UndoOutcome {
     runDirectory,
     runSessionId: name.sessionId,
     runId: name.runId,
+    time: request.time,
   });
 
   if (reason !== undefined) {

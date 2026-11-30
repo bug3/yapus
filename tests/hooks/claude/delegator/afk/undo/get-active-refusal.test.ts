@@ -24,7 +24,10 @@ import {
 const ASKING = 'asking-session';
 const OTHER = 'other-session';
 const LATER = '2026-12-01T09:00:00.000Z';
-// A deadline, or the start of a run whose deadline is, a month ago.
+// The time of the undo, before the deadline of a run started at STARTED_AT.
+const ASKED_AT = '2026-11-30T12:00:00.000Z';
+const STARTED_AT = '2026-11-30T11:23:04.539Z';
+// A deadline, or the start of a run whose deadline is, a month before the undo.
 const LONG_AGO = '2026-11-01T09:00:00.000Z';
 
 test('passes when every run of the project has ended', (t) => {
@@ -39,7 +42,7 @@ test('passes when the only active run is of another repository', (t) => {
   writeRunState(
     run.dataDir,
     OTHER,
-    getRunState(makeTempRepo(t), OTHER, new Date().toISOString()),
+    getRunState(makeTempRepo(t), OTHER, STARTED_AT),
   );
 
   assert.equal(getActiveRefusal(run.dataDir, getAsker(run, ASKING)), undefined);
@@ -58,6 +61,7 @@ test('refuses a planted run directory no entry of the run index names', (t) => {
       runDirectory: planted,
       runSessionId: 'planted',
       runId: '2026-11-30T11-23-04Z',
+      time: ASKED_AT,
     }),
     'no run state of this machine names the run 30T11-23-04Z_planted; '
       + 'only a run started here can be undone',
@@ -123,7 +127,7 @@ test('passes a run whose session has since started and ended another run', (t) =
 
 test('refuses an active run of a project root below the top of the repository', (t) => {
   const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
-  const below = getRunState(join(run.projectRoot, '.yapus'), OTHER, new Date().toISOString());
+  const below = getRunState(join(run.projectRoot, '.yapus'), OTHER, STARTED_AT);
 
   writeRunState(run.dataDir, OTHER, below);
 
@@ -138,7 +142,7 @@ test('refuses an active run of the project named through a link', (t) => {
   const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
   const link = join(makeTempDir(t), 'link');
 
-  const linked = getRunState(link, OTHER, new Date().toISOString());
+  const linked = getRunState(link, OTHER, STARTED_AT);
 
   symlinkSync(run.projectRoot, link);
   writeRunState(run.dataDir, OTHER, linked);
@@ -171,6 +175,7 @@ function getAsker(run: AfkRun, sessionId: string): Parameters<typeof getActiveRe
     runDirectory: run.state.runDirectory,
     runSessionId: SESSION_ID,
     runId: run.state.runId,
+    time: ASKED_AT,
   };
 }
 

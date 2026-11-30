@@ -16,6 +16,9 @@ export interface UndoAsker {
   readonly runDirectory: string;
   readonly runSessionId: string;
   readonly runId: string;
+  // The ISO time of the request, which another session's deadline is
+  // compared with.
+  readonly time: string;
 }
 
 // Why the run may not be undone now: the state of the session that started
@@ -46,7 +49,8 @@ export function getActiveRefusal(dataDir: string, asker: UndoAsker): string | un
     const read = readRunState(dataDir, sessionId);
 
     return read.kind === 'run' && read.state.endedAt === undefined
-      && (sessionId === asker.sessionId || Date.now() <= Date.parse(read.state.deadline))
+      && (sessionId === asker.sessionId
+        || Date.parse(asker.time) <= Date.parse(read.state.deadline))
       ? [{ sessionId, state: read.state }]
       : [];
   });

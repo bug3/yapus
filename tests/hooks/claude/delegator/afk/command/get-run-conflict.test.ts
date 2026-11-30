@@ -17,8 +17,10 @@ import { runGit } from '../../../../../helpers/run-git.ts';
 import { getRunState } from '../helpers/make-afk-run.ts';
 
 const ROOT = '/work/app';
-// A run started now is before its deadline; one started a month ago, past it.
-const STARTED_AT = new Date().toISOString();
+// The time of the start, before the deadline of a run started at STARTED_AT
+// and past that of one started a month earlier.
+const NOW = '2026-11-30T12:00:00.000Z';
+const STARTED_AT = '2026-11-30T11:23:04.539Z';
 const LONG_AGO = '2026-11-01T11:23:04.539Z';
 const ENDED = { endedAt: '2026-11-30T12:00:00.000Z', endReason: 'finished' } as const;
 
@@ -161,5 +163,9 @@ test('passes another session\'s active run in another repository', (t) => {
 });
 
 function getConflict(dataDir: string, projectRoot: string): string | undefined {
-  return getRunConflict({ dataDir, sessionId: 's1' }, projectRoot, process.env);
+  return getRunConflict(
+    { dataDir, sessionId: 's1' },
+    projectRoot,
+    { env: process.env, time: NOW },
+  );
 }

@@ -81,7 +81,7 @@ interface StartRequest {
 
 function start(target: Target, projectRoot: string, request: StartRequest): Outcome {
   const { dataDir, sessionId } = target;
-  const conflict = getRunConflict(target, projectRoot, request.env);
+  const conflict = getRunConflict(target, projectRoot, request);
 
   if (conflict !== undefined) {
     return { kind: 'failure', detail: conflict };

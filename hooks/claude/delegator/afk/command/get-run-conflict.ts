@@ -6,18 +6,26 @@ import type { Target } from '../../settings/get-target.ts';
 import { getRunStatePath } from '../state/get-run-state-path.ts';
 import { readRunState } from '../state/read-run-state.ts';
 
+// The start's request: the environment git runs in, and its ISO time.
+export interface ConflictRequest {
+  readonly env: NodeJS.ProcessEnv;
+  readonly time: string;
+}
+
 // Why a run cannot start in the session and project, or undefined when it
 // can: the session has an active run or an unreadable run state, or another
 // session's active run lies in the same repository, whose refs the two runs'
 // restore points and undos would share. A run is active until its state
-// holds endedAt; another session's run past its deadline is not, so a run
-// whose session died blocks the repository only until its deadline.
+// holds endedAt; another session's run past its deadline at the request's
+// time is not, so a run whose session died blocks the repository only until
+// its deadline.
 export function getRunConflict(
   target: Target,
   projectRoot: string,
-  env: NodeJS.ProcessEnv,
+  request: ConflictRequest,
 ): string | undefined {
   const { dataDir, sessionId } = target;
+  const { env, time } = request;
   const own = readRunState(dataDir, sessionId);
 
   if (own.kind === 'invalid') {
@@ -35,7 +43,7 @@ export function getRunConflict(
       const read = readRunState(dataDir, id);
 
       if (read.kind !== 'run' || read.state.endedAt !== undefined
-        || Date.now() > Date.parse(read.state.deadline)) {
+        || Date.parse(time) > Date.parse(read.state.deadline)) {
         return false;
       }
 
