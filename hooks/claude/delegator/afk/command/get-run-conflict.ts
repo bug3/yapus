@@ -66,7 +66,7 @@ function getRepository(projectRoot: string, env: NodeJS.ProcessEnv): string | un
 // The ids of the sessions with a run state file in the directory that holds
 // the session's own. An id holds no dot, so the part of a file name before
 // the first dot is its session.
-function listSessionIds(dataDir: string, sessionId: string): string[] {
+export function listSessionIds(dataDir: string, sessionId: string): string[] {
   const directory = dirname(getRunStatePath(dataDir, sessionId));
 
   if (!existsSync(directory)) {
