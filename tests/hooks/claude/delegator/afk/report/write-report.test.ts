@@ -321,6 +321,63 @@ test('names both ready commands on a branch other than the default branch', (t) 
   ]);
 });
 
+test('names no ready command and no merge on a branch whose name starts with a dash', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['update-ref', 'refs/heads/-x', 'HEAD'], run.projectRoot);
+  runGit(['symbolic-ref', 'HEAD', 'refs/heads/-x'], run.projectRoot);
+
+  assert.deepEqual(
+    [getBranch(run), getReadyLines(writeReport(run.state, restorePoint).head)],
+    ['-x', ['- Push and pull request: none, the branch name starts with "-".']],
+  );
+});
+
+test('keeps a field with a carriage return, U+2028 or U+2029 on one line', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const rows = [
+    {
+      n: 1, time: 't', kind: 'decision', source: 'recommendation', subject: 'cache',
+      choice: 'memory', reason: 'no store\r\n## not a heading', wayBack: 'revert\u2028it',
+      publicInterface: false,
+    },
+    {
+      n: 2, time: 't', kind: 'skip', guard: 'others', command: 'git status\r## gone',
+      reason: 'a\u2029b',
+    },
+    { n: 3, time: 't', kind: 'hold', item: 'F1\r- not an item', row: 2 },
+  ];
+
+  runGit(['switch', '--quiet', '--create', 'afk/run'], run.projectRoot);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'add\rsplit'], run.projectRoot);
+  writeFileSync(
+    join(run.state.runDirectory, 'record.jsonl'),
+    `${ rows.map((row) => JSON.stringify(row)).join('\n') }\n`,
+  );
+
+  const text = readFileSync(writeReport(run.state, restorePoint).path, 'utf8');
+  const hash = runGit(['log', '-1', '--format=%h'], run.projectRoot).trim();
+
+  assert.deepEqual(
+    [
+      /[\r\u0085\u2028\u2029]/u.test(text),
+      getSection(text, 'Decisions taken in your place').split('\n').slice(2),
+      getSection(text, 'Skipped steps'),
+      getSection(text, 'Held items'),
+      getSection(text, 'Commits since the handover'),
+    ],
+    [
+      false,
+      ['   - Reason: no store ## not a heading', '   - Way back: revert it'],
+      ['- Row 2, others: a b', '', '  ```', '  git status', '  ## gone', '  ```'].join('\n'),
+      '- F1 - not an item, held on row 2, others.',
+      `- \`${ hash }\` add split`,
+    ],
+  );
+});
+
 test('says in the fences and the head that a finish.json not of its form was not read', (t) => {
   const run = makeAfkRun(t);
   const restorePoint = getRestorePoint(run);

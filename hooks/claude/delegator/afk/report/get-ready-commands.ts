@@ -9,8 +9,14 @@ export interface ReadyCommands {
   readonly merge: string;
 }
 
-// The ready commands of the branch, quoted for the shell where it needs it.
-export function getReadyCommands(branch: string): ReadyCommands {
+// The ready commands of the branch, quoted for the shell where it needs it;
+// none for a name that starts with "-", which git would read as an option
+// however it is quoted.
+export function getReadyCommands(branch: string): ReadyCommands | undefined {
+  if (branch.startsWith('-')) {
+    return undefined;
+  }
+
   const word = PLAIN_WORD.test(branch) ? branch : `'${ branch.replaceAll("'", "'\\''") }'`;
 
   return {

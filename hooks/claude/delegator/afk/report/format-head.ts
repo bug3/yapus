@@ -38,8 +38,9 @@ export function formatHead(facts: ReportFacts): string[] {
 }
 
 // Push and pull request on one line and merge on another, for after the
-// checks pass; none when no branch is checked out or the run ended on the
-// default branch, which a run is not to commit to.
+// checks pass; none when no branch is checked out, when the run ended on the
+// default branch, which a run is not to commit to, or when the branch name
+// starts with "-".
 function getReadyLines(facts: ReportFacts): string[] {
   if (facts.branch === '') {
     return ['- Push and pull request: none, no branch is checked out.'];
@@ -49,11 +50,15 @@ function getReadyLines(facts: ReportFacts): string[] {
     return ['- Push and pull request: none, the run ended on the default branch.'];
   }
 
-  const { push, merge } = getReadyCommands(facts.branch);
+  const commands = getReadyCommands(facts.branch);
+
+  if (commands === undefined) {
+    return ['- Push and pull request: none, the branch name starts with "-".'];
+  }
 
   return [
-    `- Push and pull request: ${ formatCode(push) }`,
-    `- Merge, once the checks pass: ${ formatCode(merge) }`,
+    `- Push and pull request: ${ formatCode(commands.push) }`,
+    `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
   ];
 }
 

@@ -40,7 +40,7 @@ export function formatReport(facts: ReportFacts): string {
       ...facts.fences.map((change) => formatFence(change)),
     ]),
     ...formatSection('Commits since the handover', facts.commits.map(
-      ({ id, subject }) => `- ${ formatCode(id) } ${ subject }`,
+      ({ id, subject }) => `- ${ formatCode(id) } ${ toOneLine(subject) }`,
     )),
     ...formatSection('Backups', filterKind(rows, 'backup').map(formatBackup)),
     ...formatSection('Restore point', facts.restoreRefs.map((ref) => `- ${ formatCode(ref) }`)),
@@ -89,21 +89,21 @@ function formatItems(facts: ReportFacts): string[] {
       return [
         ...unreadList,
         'No finish check has run.',
-        ...items.map(({ id, text }) => `- ${ id }: ${ toOneLine(text) }`),
+        ...items.map(({ id, text }) => `- ${ toOneLine(id) }: ${ toOneLine(text) }`),
       ];
     case 'invalid':
       return [...unreadList, `${ formatCode('finish-results.json') } could not be read.`];
     case 'read':
       return [
         ...unreadList,
-        `Finish check of ${ results.value.checkedAt }:`,
+        `Finish check of ${ toOneLine(results.value.checkedAt) }:`,
         '',
         ...results.value.items.map(({ id, outcome, exitCode }) => {
           const code = exitCode === undefined ? '' : `, exit ${ String(exitCode) }`;
           const text = items.find((item) => item.id === id)?.text;
           const label = text === undefined ? '' : `: ${ toOneLine(text) }`;
 
-          return `- ${ id }, ${ outcome }${ code }${ label }`;
+          return `- ${ toOneLine(id) }, ${ outcome }${ code }${ label }`;
         }),
       ];
   }
@@ -124,7 +124,7 @@ function formatHolds(rows: readonly ReportRow[]): string[] {
     const isGuard = guard?.kind === 'skip' || guard?.kind === 'refuse';
     const kind = isGuard ? `, ${ formatGuard(guard) }` : '';
 
-    return `- ${ hold.item }, held on row ${ String(hold.row) }${ kind }.`;
+    return `- ${ toOneLine(hold.item) }, held on row ${ String(hold.row) }${ kind }.`;
   });
 }
 

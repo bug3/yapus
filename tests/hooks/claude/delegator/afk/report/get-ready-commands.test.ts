@@ -17,3 +17,7 @@ test('quotes a branch the shell would read otherwise', () => {
     merge: "gh pr merge 'it'\\''s$x;y'",
   });
 });
+
+test('gives no commands for a branch whose name starts with a dash', () => {
+  assert.equal(getReadyCommands('-x'), undefined);
+});
