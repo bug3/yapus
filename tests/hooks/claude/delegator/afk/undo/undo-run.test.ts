@@ -577,6 +577,69 @@ test('puts back a file of a repository nested in the project at the handover', (
   assert.equal(readFileSync(nested, 'utf8'), 'nested\n');
 });
 
+test('refuses an undo in the middle of a merge with conflicts and changes nothing', (t) => {
+  const handover = makeHandover(t);
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  runGit(['checkout', '--quiet', '-b', 'feat/other', 'feat/afk-work~2'], root);
+  writeFileSync(join(root, 'tracked.md'), 'other\n');
+  runGit(['commit', '--quiet', '--all', '--message', 'other'], root);
+  runGit(['checkout', '--quiet', 'feat/afk-work'], root);
+  assert.throws(() => runGit(['merge', '--quiet', 'feat/other'], root));
+
+  const refs = read(root, ['for-each-ref', '--format=%(refname) %(objectname)']);
+
+  assert.deepEqual(
+    [
+      undo(handover, FIRST_UNDO),
+      read(root, ['for-each-ref', '--format=%(refname) %(objectname)']),
+      read(root, ['ls-files', '--unmerged', '--', 'tracked.md']) !== '',
+      existsSync(join(root, '.git', 'MERGE_HEAD')),
+    ],
+    [
+      {
+        kind: 'refused',
+        reason: '/afk undo does not run while a merge is in progress; '
+          + 'end it with git merge --abort, then type /afk undo again',
+      },
+      refs,
+      true,
+      true,
+    ],
+  );
+});
+
+test('refuses an undo while a rebase, am, cherry-pick, revert or bisect is in progress', (t) => {
+  const handover = makeHandover(t);
+  const git = join(handover.run.projectRoot, '.git');
+  const states = [
+    { path: 'rebase-merge', name: 'a rebase', command: 'git rebase --abort' },
+    { path: 'rebase-apply/applying', name: 'an am session', command: 'git am --abort' },
+    { path: 'rebase-apply/patch', name: 'a rebase', command: 'git rebase --abort' },
+    { path: 'CHERRY_PICK_HEAD', name: 'a cherry-pick', command: 'git cherry-pick --abort' },
+    { path: 'REVERT_HEAD', name: 'a revert', command: 'git revert --abort' },
+    { path: 'BISECT_LOG', name: 'a bisect', command: 'git bisect reset' },
+  ];
+
+  workAsTheRun(handover);
+
+  const reasons = states.map(({ path }) => {
+    mkdirSync(dirname(join(git, path)), { recursive: true });
+    writeFileSync(join(git, path), '');
+
+    const outcome = undo(handover, FIRST_UNDO);
+
+    rmSync(join(git, path.split('/')[0] ?? path), { recursive: true });
+
+    return outcome.kind === 'refused' ? outcome.reason : outcome.kind;
+  });
+
+  assert.deepEqual(reasons, states.map(({ name, command }) =>
+    `/afk undo does not run while ${ name } is in progress; `
+      + `end it with ${ command }, then type /afk undo again`));
+});
+
 // A repository at the handover of an ended run of SESSION_ID, or an active
 // one: a staged change, an untracked file, an ignored file, a tag, a file
 // outside the project, what prepare adds in the project root, and the

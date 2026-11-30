@@ -51,6 +51,19 @@ const REFS_FILE_PREFIX = 'refs_';
 // One undo at a time in a repository, in its git common dir.
 const UNDO_LOCK = 'yapus-afk-undo.lock';
 const EXISTS = 'EEXIST';
+// The files git keeps while an operation waits for the person, each under the
+// git directory of the work tree, with the operation's name and the command
+// that ends it, as the start refuses the same states; an am session keeps
+// rebase-apply too, so it comes first.
+const OPERATIONS = [
+  { file: 'MERGE_HEAD', name: 'a merge', command: 'git merge --abort' },
+  { file: 'rebase-merge', name: 'a rebase', command: 'git rebase --abort' },
+  { file: 'rebase-apply/applying', name: 'an am session', command: 'git am --abort' },
+  { file: 'rebase-apply', name: 'a rebase', command: 'git rebase --abort' },
+  { file: 'CHERRY_PICK_HEAD', name: 'a cherry-pick', command: 'git cherry-pick --abort' },
+  { file: 'REVERT_HEAD', name: 'a revert', command: 'git revert --abort' },
+  { file: 'BISECT_LOG', name: 'a bisect', command: 'git bisect reset' },
+] as const;
 
 export interface UndoRequest {
   readonly dataDir: string;
@@ -106,11 +119,12 @@ interface Undo {
 // changed since, under <restore point ref>/resume_<time> and in
 // refs_resume_<time>.json. An undo is refused for a run directory no entry
 // of the machine's run index names, while a run of the repository is active,
-// while another undo of it holds the lock, and when a point a file of the
-// run directory holds differs from the refs git keeps for it. A file whose
-// copy, recorded path or parent directory fails a check is not put back and
-// is named in skipped with why; the rest goes on. Every check that needs no
-// change runs before the first change.
+// while a merge, rebase, am session, cherry-pick, revert or bisect is in
+// progress in it, while another undo of it holds the lock, and when a point a
+// file of the run directory holds differs from the refs git keeps for it. A
+// file whose copy, recorded path or parent directory fails a check is not put
+// back and is named in skipped with why; the rest goes on. Every check that
+// needs no change runs before the first change.
 export function undoRun(request: UndoRequest): UndoOutcome {
   const { projectRoot, runDirectory } = request;
   const name = parseRunDirectory(runDirectory);
@@ -132,6 +146,12 @@ export function undoRun(request: UndoRequest): UndoOutcome {
   }
 
   const git = getGit(projectRoot);
+  const operation = getOperationRefusal(git);
+
+  if (operation !== undefined) {
+    return { kind: 'refused', reason: operation };
+  }
+
   const lock = resolve(projectRoot, git.run(['rev-parse', '--git-common-dir']), UNDO_LOCK);
 
   try {
@@ -238,6 +258,22 @@ function finishUndo(undo: Undo, target: RestorePoint, end: string): Restored {
   moveRefs(undo.git, undo.next, end);
 
   return restored;
+}
+
+// Why the undo cannot bring the repository back while git waits for the
+// person to end an operation, whose files the undo would leave and whose
+// conflicts git cannot record; undefined when none is in progress.
+function getOperationRefusal(git: Git): string | undefined {
+  const paths = git.run(['rev-parse', ...OPERATIONS.flatMap(({ file }) => ['--git-path', file])])
+    .split('\n');
+  const operation = OPERATIONS
+    .map((entry, index) => ({ ...entry, path: paths[index] ?? '' }))
+    .find(({ path }) => path !== '' && existsSync(resolve(git.cwd, path)));
+
+  return operation === undefined
+    ? undefined
+    : `/afk undo does not run while ${ operation.name } is in progress; `
+      + `end it with ${ operation.command }, then type /afk undo again`;
 }
 
 // Why the undo may not use a point a file of the run directory holds, which
