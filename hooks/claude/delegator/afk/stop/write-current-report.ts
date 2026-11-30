@@ -42,7 +42,7 @@ export function writeCurrentReport(
     // handover, or with no commit then the index commit.
     const report = writeReport(
       { ...state, endReason },
-      { commit: point.head ?? point.index, workTree: point.workingTree },
+      { commit: point.head ?? point.index, workTree: point.workingTree, branch: point.branch },
     );
 
     return { kind: 'written', head: report.head };

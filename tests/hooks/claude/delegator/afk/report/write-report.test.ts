@@ -132,7 +132,13 @@ test('writes every fact of the run equal to the git output and the rows it comes
         `- \`${ cache.original }\` to \`${ cache.copy }\`, 3 bytes.`,
       ].join('\n'),
       '- F3, held on row 5, others.',
-      `- \`refs/yapus/afk/${ state.runId }/worktree\``,
+      [
+        `- Index: \`refs/yapus/afk/${ state.runId }/index\``,
+        `- Working tree: \`refs/yapus/afk/${ state.runId }/working-tree\``,
+        `- Branch checked out at the handover: \`refs/yapus/afk/${ state.runId }/${
+          restorePoint.branch?.slice('refs/'.length) ?? '' }\``,
+        `- Other copies: 1, under \`refs/yapus/afk/${ state.runId }/\`.`,
+      ].join('\n'),
     ],
   );
 });
@@ -420,6 +426,28 @@ test('keeps a field with a carriage return, U+2028 or U+2029 on one line', (t) =
   );
 });
 
+test('names no branch copy in the restore point when HEAD was detached at the handover', (t) => {
+  const run = makeAfkRun(t);
+
+  runGit(['checkout', '--quiet', '--detach'], run.projectRoot);
+
+  const restorePoint = getRestorePoint(run);
+  const text = readFileSync(writeReport(run.state, restorePoint).path, 'utf8');
+  const prefix = `refs/yapus/afk/${ run.state.runId }`;
+
+  assert.deepEqual(
+    [restorePoint.branch, getSection(text, 'Restore point')],
+    [
+      undefined,
+      [
+        `- Index: \`${ prefix }/index\``,
+        `- Working tree: \`${ prefix }/working-tree\``,
+        `- Other copies: 2, under \`${ prefix }/\`.`,
+      ].join('\n'),
+    ],
+  );
+});
+
 test('says in the fences and the head that a finish.json not of its form was not read', (t) => {
   const run = makeAfkRun(t);
   const restorePoint = getRestorePoint(run);
@@ -506,17 +534,29 @@ function getReadyLines(head: string): string[] {
     .filter((line) => line.startsWith('- Push') || line.startsWith('- Merge'));
 }
 
-// The handover of the run as now: HEAD, and a commit of the working tree's
-// stamp kept under the run's refs.
+// The handover of the run as now: HEAD, a commit of the working tree's stamp
+// and the checked-out branch, with the refs of the restore point: the index
+// and the working tree, and a copy of each branch and of a tag v1.
 function getRestorePoint(run: AfkRun): RestorePoint {
   const root = run.projectRoot;
+  const prefix = `refs/yapus/afk/${ run.state.runId }`;
   const commit = runGit(['rev-parse', 'HEAD'], root).trim();
   const args = ['commit-tree', getTreeStamp(root), '-p', commit, '-m', 'work tree'];
   const workTree = runGit(args, root).trim();
+  const branch = getBranch(run);
 
-  runGit(['update-ref', `refs/yapus/afk/${ run.state.runId }/worktree`, workTree], root);
+  runGit(['tag', 'v1'], root);
 
-  return { commit, workTree };
+  const copies = runGit(['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/tags'], root)
+    .split('\n')
+    .filter((ref) => ref !== '')
+    .map((ref) => `${ prefix }/${ ref.slice('refs/'.length) }`);
+
+  for (const ref of [`${ prefix }/index`, `${ prefix }/working-tree`, ...copies]) {
+    runGit(['update-ref', ref, ref.endsWith('/working-tree') ? workTree : commit], root);
+  }
+
+  return { commit, workTree, branch: branch === '' ? undefined : `refs/heads/${ branch }` };
 }
 
 function getBranch(run: AfkRun): string {

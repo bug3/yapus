@@ -15,12 +15,14 @@ import type { ReportRow } from './read-report-rows.ts';
 const NONE = 'None.';
 const ITEM_INDENT = '   ';
 const BLOCK_INDENT = '  ';
+// A full ref's prefix, which the restore point's copy of a ref leaves out.
+const REFS_PREFIX = 'refs/';
 
 // The report as markdown: the head, its first line the title, then the
 // revisions of the finish list, the decisions taken in the person's place
 // numbered 1 to n with those that change a public interface first, the finish
 // items, the held items, the skipped steps with their ready commands, the
-// fences, the commits, the backups and the restore point.
+// fences, the commits, the backups and the restore point's refs.
 export function formatReport(facts: ReportFacts): string {
   const [outcome = '', ...head] = formatHead(facts);
   const { rows } = facts.rows;
@@ -43,7 +45,7 @@ export function formatReport(facts: ReportFacts): string {
       ({ id, subject }) => `- ${ formatCode(id) } ${ toOneLine(subject) }`,
     )),
     ...formatSection('Backups', filterKind(rows, 'backup').map(formatBackup)),
-    ...formatSection('Restore point', facts.restoreRefs.map((ref) => `- ${ formatCode(ref) }`)),
+    ...formatSection('Restore point', formatRestoreRefs(facts)),
     '',
   ].join('\n');
 }
@@ -183,6 +185,31 @@ function formatFence(change: FenceChange): string {
 
 function formatPaths(paths: readonly string[]): string {
   return paths.map((path) => formatCode(path)).join(', ');
+}
+
+// The restore point's refs of the index, the working tree and the branch
+// checked out at the handover, each that git holds, then the count of the
+// other copies, which can run to thousands in a repository with many
+// branches and tags.
+function formatRestoreRefs(facts: ReportFacts): string[] {
+  const { restorePrefix: prefix, restoreRefs: refs, handoverBranch: branch } = facts;
+  const named = [
+    { label: 'Index', ref: `${ prefix }index` },
+    { label: 'Working tree', ref: `${ prefix }working-tree` },
+    ...(branch?.startsWith(REFS_PREFIX) === true
+      ? [{
+        label: 'Branch checked out at the handover',
+        ref: `${ prefix }${ branch.slice(REFS_PREFIX.length) }`,
+      }]
+      : []),
+  ].filter(({ ref }) => refs.includes(ref));
+  const others = refs.length - named.length;
+  const othersLine = `- Other copies: ${ String(others) }, under ${ formatCode(prefix) }.`;
+
+  return [
+    ...named.map(({ label, ref }) => `- ${ label }: ${ formatCode(ref) }`),
+    ...(others === 0 ? [] : [othersLine]),
+  ];
 }
 
 function formatBackup(row: BackupRow): string {

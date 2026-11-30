@@ -62,7 +62,7 @@ export function endRun(target: Target, time: string, endReason: EndReason): Ende
 function getReportPoint(state: RunState): RestorePoint {
   const point = readRestorePoint(join(state.runDirectory, RUN_FILES.refs));
 
-  return { commit: point.head ?? point.index, workTree: point.workingTree };
+  return { commit: point.head ?? point.index, workTree: point.workingTree, branch: point.branch };
 }
 
 // Removes the marker when no session's state names an active run. A start

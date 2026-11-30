@@ -7,11 +7,13 @@ import { type FenceChange, getFenceChanges } from './get-fence-changes.ts';
 import { type FinishFiles, readFinishFiles } from './read-finish-files.ts';
 import { readReportRows, type ReportRows } from './read-report-rows.ts';
 
-// The handover the run started from: the commit HEAD named and the commit of
-// the working tree, untracked files git does not ignore included.
+// The handover the run started from: the commit HEAD named, the commit of
+// the working tree, untracked files git does not ignore included, and the
+// branch checked out then as a full ref, undefined when HEAD was detached.
 export interface RestorePoint {
   readonly commit: string;
   readonly workTree: string;
+  readonly branch: string | undefined;
 }
 
 export interface Commit {
@@ -36,8 +38,11 @@ export interface ReportFacts {
   readonly branch: string;
   // The branches that count as the default, as full refs.
   readonly defaultBranches: readonly string[];
-  // The refs of the restore point, under refs/yapus/afk/<run id>/.
+  // The refs of the restore point, all under restorePrefix, and the branch
+  // checked out at the handover, whose copy the report names.
+  readonly restorePrefix: string;
   readonly restoreRefs: readonly string[];
+  readonly handoverBranch: string | undefined;
 }
 
 const RESTORE_REF_PREFIX = 'refs/yapus/afk';
@@ -50,6 +55,7 @@ export function getReportFacts(state: RunState, restorePoint: RestorePoint): Rep
   const fences = finish.list.kind === 'read' ? finish.list.value.fences : [];
   const rows = readReportRows(join(state.runDirectory, RUN_FILES.record));
   const backups = rows.rows.flatMap((row) => (row.kind === 'backup' ? [row.original] : []));
+  const restorePrefix = `${ RESTORE_REF_PREFIX }/${ state.runId }/`;
 
   return {
     runId: state.runId,
@@ -66,10 +72,9 @@ export function getReportFacts(state: RunState, restorePoint: RestorePoint): Rep
       .map(readCommit),
     branch: getLines(root, ['branch', '--show-current']).join(''),
     defaultBranches: getDefaultBranches(root),
-    restoreRefs: getLines(
-      root,
-      ['for-each-ref', '--format=%(refname)', `${ RESTORE_REF_PREFIX }/${ state.runId }/`],
-    ),
+    restorePrefix,
+    restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix]),
+    handoverBranch: restorePoint.branch,
   };
 }
 
