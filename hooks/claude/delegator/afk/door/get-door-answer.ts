@@ -43,6 +43,9 @@ const PLAN_MODE = 'plan';
 const ENTER_PLAN_MODE = 'EnterPlanMode';
 const EXIT_PLAN_MODE = 'ExitPlanMode';
 const QUESTION = 'AskUserQuestion';
+// A subagent's handback to its launcher (F41), the way a subagent ends its
+// turn.
+const HANDBACK = 'SubagentHandback';
 const BASH = 'Bash';
 const BASH_COMMAND = 'command';
 const FILE_PATH_FIELDS: readonly string[] = ['file_path', 'notebook_path'];
@@ -61,8 +64,9 @@ const PLAIN_WORD = /^[\w./-]+$/u;
 // with no data dir it is silence, whatever delegator's mode. In a run:
 // while the person has switched the session to plan mode the run pauses, so
 // ExitPlanMode is refused and every other call is silence (M9); past the
-// deadline every call is refused, so the turn ends and the Stop hook ends
-// the run (M26); EnterPlanMode and ExitPlanMode are refused; a question is
+// deadline every call but a subagent's handback is refused, so a subagent
+// returns and the model ends its turn, where the Stop hook ends the run
+// (M26); EnterPlanMode and ExitPlanMode are refused; a question is
 // refused after its question rows, with the record command that answers it;
 // a reviewer's Read of a judge diff is allowed after a judge-agent row; every
 // other call gets the guard's verdict, its skip and refuse rows and its
@@ -116,7 +120,7 @@ function decide(
     return call.tool === EXIT_PLAN_MODE ? deny(doorReasons.exitPlanMode) : undefined;
   }
 
-  if (Date.parse(input.time) > Date.parse(state.deadline)) {
+  if (Date.parse(input.time) > Date.parse(state.deadline) && call.tool !== HANDBACK) {
     return deny(doorReasons.deadline);
   }
 

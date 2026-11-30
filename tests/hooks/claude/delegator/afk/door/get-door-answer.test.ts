@@ -387,7 +387,7 @@ test('refuses every call one second past the deadline in each mode it answers in
     { tool_name: 'Bash', tool_input: { command: 'git status' } },
     { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Q?' }] } },
     { tool_name: 'EnterPlanMode' },
-    { tool_name: 'SubagentHandback' },
+    { tool_name: 'Read', tool_input: { file_path: 'a.txt' } },
   ];
   const answers = modes.flatMap((mode) => calls.map((call) => ask(
     { ...call, permission_mode: mode },
@@ -397,6 +397,20 @@ test('refuses every call one second past the deadline in each mode it answers in
   assert.deepEqual(
     [answers, readRows(afkRun)],
     [Array.from({ length: modes.length * calls.length }, () => deny(PAST_DEADLINE)), []],
+  );
+});
+
+test('lets a subagent hand back past the deadline and refuses its other calls', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const time = new Date(Date.parse(afkRun.state.deadline) + SECOND_MS).toISOString();
+  const subagent = { agent_id: 'a1', agent_type: 'general-purpose' };
+
+  assert.deepEqual(
+    [
+      ask({ ...subagent, tool_name: 'SubagentHandback' }, time),
+      ask({ ...subagent, tool_name: 'Bash', tool_input: { command: 'git status' } }, time),
+    ],
+    [ALLOW, deny(PAST_DEADLINE)],
   );
 });
 
