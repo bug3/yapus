@@ -5,6 +5,7 @@ import { type TestContext, test } from 'node:test';
 import {
   admitLaunch,
   countLaunches,
+  readLaunchLog,
 } from '../../../../../hooks/claude/gates/launch/admit-launch.ts';
 import type { Launch } from '../../../../../hooks/claude/gates/launch/parse-launch.ts';
 import {
@@ -134,6 +135,15 @@ test('counts only the launches of the given session', (t) => {
 
   assert.equal(countLaunches(dataDir, 's1'), 3);
   assert.equal(countLaunches(dataDir, 's3'), 0);
+});
+
+test('reads one line for each launch admitted, and none for a session with no log', (t) => {
+  const dataDir = makeSessionLog(t, 0);
+
+  writeFileSync(join(dataDir, 'launches', 's1.log'), '+\njudge 2026-11-30T12-00-00Z F1\n');
+
+  assert.deepEqual(readLaunchLog(dataDir, 's1'), ['+', 'judge 2026-11-30T12-00-00Z F1']);
+  assert.deepEqual(readLaunchLog(dataDir, 's2'), []);
 });
 
 test('in a run below its limit admits a launch and counts it', (t) => {

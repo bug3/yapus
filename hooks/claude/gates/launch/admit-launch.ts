@@ -30,7 +30,7 @@ export function admitLaunch(dataDir: string, launch: Launch): string | undefined
       + `such as ${ String(DEFAULT_LIMIT) }`;
   }
 
-  const lines = readLog(dataDir, sessionId);
+  const lines = readLaunchLog(dataDir, sessionId);
   let line = '+';
 
   if (lines.length >= limit.value) {
@@ -60,12 +60,12 @@ export function admitLaunch(dataDir: string, launch: Launch): string | undefined
 
 // Counts the launches admitted for the session.
 export function countLaunches(dataDir: string, sessionId: string): number {
-  return readLog(dataDir, sessionId).length;
+  return readLaunchLog(dataDir, sessionId).length;
 }
 
 // One line for each launch admitted: '+', or 'judge <runId> F<n>' for the
 // review of a finish item admitted past the limit of a run.
-function readLog(dataDir: string, sessionId: string): readonly string[] {
+export function readLaunchLog(dataDir: string, sessionId: string): readonly string[] {
   const logPath = getLogPath(dataDir, sessionId);
 
   return existsSync(logPath) ? readFileSync(logPath, 'utf8').split('\n').slice(0, -1) : [];
