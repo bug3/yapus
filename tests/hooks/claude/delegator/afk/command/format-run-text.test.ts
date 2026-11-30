@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import {
+  formatRunText,
+  type RunFacts,
+} from '../../../../../../hooks/claude/delegator/afk/command/format-run-text.ts';
+import {
+  RUN_TEXT_PATH,
+} from '../../../../../../hooks/claude/delegator/afk/recall/get-pointer.ts';
+import type {
+  RunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+import { getRunState } from '../helpers/make-afk-run.ts';
+
+const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
+const RUN_SH = join(HOOKS, 'run.sh');
+const STATE = getRunState('/work/app', 's1', '2026-11-30T11:23:04.539Z');
+const FACTS: RunFacts = {
+  state: STATE,
+  dataDir: '/data',
+  sessionId: 's1',
+  branch: { kind: 'other', name: 'feat/x' },
+};
+
+test('fills every placeholder of the run text', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_PATH, 'utf8'), FACTS);
+
+  assert.doesNotMatch(text, /\{[a-z-]+\}/u);
+  assert.match(text, /^- Deadline: 2026-11-30T23:23:04\.539Z, 12 hours after the handover\.$/mu);
+});
+
+test('gives the record and finish command lines with absolute paths', () => {
+  assert.equal(
+    formatRunText('{record}\n{finish}', FACTS),
+    `bash ${ RUN_SH } claude/delegator/afk/record /data s1\n`
+      + `bash ${ RUN_SH } claude/delegator/afk/finish /data s1`,
+  );
+});
+
+test('quotes a data dir the shell would split or expand', () => {
+  assert.equal(
+    formatRunText('{record}', { ...FACTS, dataDir: '/my data/it\'s $HOME' }),
+    `bash ${ RUN_SH } claude/delegator/afk/record '/my data/it'\\''s $HOME' s1`,
+  );
+});
+
+test('gives the hours of a quarter-hour run', () => {
+  const state = { ...STATE, deadline: '2026-11-30T11:38:04.539Z' };
+
+  assert.equal(formatRunText('{hours}', { ...FACTS, state }), '0.25');
+});
+
+test('names the plan the prompt log gives', () => {
+  const state: RunState = { ...STATE, plan: '2026-11/the-plan', planSource: 'prompt-log' };
+
+  assert.equal(
+    formatRunText('{plan}', { ...FACTS, state }),
+    '`/work/app/.yapus/plans/2026-11/the-plan/plan.md`, the plan this session wrote last.',
+  );
+});
+
+test('names the candidate plan for the main agent to confirm', () => {
+  const state: RunState = { ...STATE, plan: '2026-11/the-plan', planSource: 'candidate' };
+
+  assert.equal(
+    formatRunText('{plan}', { ...FACTS, state }),
+    'none in the prompt log, since delegator is off in this session; the newest plan is '
+      + '`/work/app/.yapus/plans/2026-11/the-plan/plan.md`. Take it as the run\'s plan when the '
+      + 'conversation is about it; otherwise record with `decide` that the run has no plan.',
+  );
+});
+
+test('says the run has no plan', () => {
+  assert.equal(
+    formatRunText('{plan}', FACTS),
+    'none; the finish list comes from the conversation and the handover text.',
+  );
+});
+
+test('asks for a branch of the project\'s convention on the default branch', () => {
+  assert.equal(
+    formatRunText('{branch}', { ...FACTS, branch: { kind: 'default', name: 'main' } }),
+    '`main`, the default branch. Before your first commit, open a branch named by the '
+      + 'project\'s convention and name it in your next message; no commit of this run lands '
+      + 'on `main`.',
+  );
+});
+
+test('names another branch and a detached HEAD', () => {
+  assert.deepEqual(
+    [
+      formatRunText('{branch}', FACTS),
+      formatRunText('{branch}', { ...FACTS, branch: { kind: 'detached' } }),
+    ],
+    ['`feat/x`; commit on it.', 'none, HEAD is detached.'],
+  );
+});
+
+test('allows nested sessions on a claude.ai subscription', () => {
+  assert.equal(
+    formatRunText('{nested}', FACTS),
+    'allowed: this session runs on a claude.ai subscription, whose limits are not money.',
+  );
+});
+
+test('skips nested sessions the person turned off', () => {
+  const state = { ...STATE, nestedSessions: false };
+
+  assert.equal(
+    formatRunText('{nested}', { ...FACTS, state }),
+    'skipped: the person turned them off for this run with `--no-nested`.',
+  );
+});
+
+test('skips nested sessions as money on a login billed otherwise', () => {
+  const state = { ...STATE, billing: { authMethod: 'apiKey', apiProvider: 'firstParty' } };
+
+  assert.equal(
+    formatRunText('{nested}', { ...FACTS, state }),
+    'skipped as money: this session\'s login reads `apiKey` with `firstParty`, which is '
+      + 'billed otherwise than a claude.ai subscription.',
+  );
+});
+
+test('skips nested sessions as money when the login could not be read', () => {
+  const state = { ...STATE, billing: { authMethod: 'unknown', apiProvider: 'unknown' } };
+
+  assert.equal(
+    formatRunText('{nested}', { ...FACTS, state }),
+    'skipped as money: `claude auth status` could not tell this session\'s login, so it counts '
+      + 'as billed.',
+  );
+});
+
+test('gives the handover text as a code block whose fence outlasts its backticks', () => {
+  const state = { ...STATE, text: 'run ```x``` and {plan}' };
+
+  assert.deepEqual(
+    [formatRunText('{text}', { ...FACTS, state }), formatRunText('{text}', FACTS)],
+    ['````\nrun ```x``` and {plan}\n````', 'None.'],
+  );
+});

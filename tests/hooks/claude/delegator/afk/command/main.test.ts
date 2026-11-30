@@ -1,0 +1,290 @@
+import assert from 'node:assert/strict';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import {
+  writePromptFile,
+} from '../../../../../../hooks/claude/delegator/afk/prompt/write-prompt-file.ts';
+import {
+  getActiveMarkerPath,
+} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+import {
+  readRunState,
+  type RunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+import {
+  writeRunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeTempFiles } from '../../../../../helpers/make-temp-repo.ts';
+import { runGit } from '../../../../../helpers/run-git.ts';
+import { getRunState } from '../helpers/make-afk-run.ts';
+
+const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
+const RUN_SH = join(HOOKS, 'run.sh');
+const SUBPROCESS_TIMEOUT_MS = 30000;
+const SESSION_ID = 's1';
+const EXECUTABLE = 0o755;
+const HOUR_MS = 60 * 60 * 1000;
+const AUTH_STATUS = JSON.stringify({
+  authMethod: 'claude.ai',
+  apiProvider: 'firstParty',
+  email: 'x@example.invalid',
+});
+const SUBSCRIPTION = { authMethod: 'claude.ai', apiProvider: 'firstParty' };
+const STARTED_AT = '2026-11-30T11:23:04.539Z';
+
+interface Start {
+  readonly dataDir: string;
+  readonly projectRoot: string;
+  readonly env: NodeJS.ProcessEnv;
+}
+
+test('starts a run and prints the run text with the run\'s facts', (t) => {
+  const start = makeStart(t);
+  const commandRun = runCommand(start, '/afk finish the parser');
+  const state = readState(start);
+
+  assert.deepEqual([commandRun.status, commandRun.stderr], [0, '']);
+  assert.match(commandRun.stdout, /^# \/afk run\n/u);
+  assert.ok(commandRun.stdout.includes(`\n- Run directory: \`${ state.runDirectory }\`\n`));
+  assert.match(commandRun.stdout, /\n```\nfinish the parser\n```\n$/u);
+  assert.deepEqual(
+    [state.text, state.planSource, state.billing, state.nestedSessions, state.launchLimit],
+    ['finish the parser', 'none', SUBSCRIPTION, true, 200],
+  );
+});
+
+test('writes the run directory, its ignore file, refs.json, the limit and the marker', (t) => {
+  const start = makeStart(t);
+
+  runCommand(start, '/afk');
+
+  const { runDirectory } = readState(start);
+
+  assert.deepEqual(
+    [
+      existsSync(runDirectory),
+      readFileSync(join(start.projectRoot, '.yapus', 'afk', '.gitignore'), 'utf8'),
+      existsSync(join(runDirectory, 'refs.json')),
+      readFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), 'utf8'),
+      existsSync(getActiveMarkerPath(start.dataDir)),
+    ],
+    [true, '*\n', true, '200\n', true],
+  );
+});
+
+test('sets the deadline 12 hours after the start with no --hours', (t) => {
+  const start = makeStart(t);
+
+  runCommand(start, '/afk');
+
+  assert.equal(getRunHours(readState(start)), 12);
+});
+
+test('sets the deadline 3 hours after the start with --hours 3', (t) => {
+  const start = makeStart(t);
+
+  runCommand(start, '/afk --hours 3 finish');
+
+  assert.equal(getRunHours(readState(start)), 3);
+});
+
+test('sets the deadline 15 minutes after the start with --hours 0.25', (t) => {
+  const start = makeStart(t);
+
+  runCommand(start, '/afk --hours 0.25');
+
+  assert.equal(getRunHours(readState(start)), 0.25);
+});
+
+test('refuses --hours 0 and --hours 73 and starts nothing', (t) => {
+  const zero = makeStart(t);
+  const over = makeStart(t);
+  const runs = [runCommand(zero, '/afk --hours 0 x'), runCommand(over, '/afk --hours 73 x')];
+  const refusal = 'yapus delegator afk command: --hours takes hours above 0 and at most 72, '
+    + 'with at most two decimals, such as --hours 3 or --hours 0.25; got ';
+
+  assert.deepEqual(
+    runs.map((commandRun) => [commandRun.status, commandRun.stdout, commandRun.stderr]),
+    [[2, '', `${ refusal }0\n`], [2, '', `${ refusal }73\n`]],
+  );
+  assert.deepEqual(
+    [readRunState(zero.dataDir, SESSION_ID), readRunState(over.dataDir, SESSION_ID)],
+    [{ kind: 'absent' }, { kind: 'absent' }],
+  );
+});
+
+test('turns nested sessions off with --no-nested alone and before --hours', (t) => {
+  const alone = makeStart(t);
+  const beforeHours = makeStart(t);
+
+  runCommand(alone, '/afk --no-nested x');
+  runCommand(beforeHours, '/afk --no-nested --hours 2 x');
+
+  assert.deepEqual(
+    [readState(alone).nestedSessions, readState(beforeHours).nestedSessions],
+    [false, false],
+  );
+  assert.equal(getRunHours(readState(beforeHours)), 2);
+});
+
+test('records the plan the prompt log names', (t) => {
+  const start = makeStart(t);
+  const log = join(start.projectRoot, '.yapus', 'sessions', '2026-11');
+
+  mkdirSync(log, { recursive: true });
+  writeFileSync(
+    join(log, `30T11-23-04Z_${ SESSION_ID }.jsonl`),
+    '{"time":"2026-11-30T11:30:00.000Z","plan":"2026-11/the-plan","file":"plan.md"}\n',
+  );
+  runCommand(start, '/afk');
+
+  assert.deepEqual(
+    [readState(start).plan, readState(start).planSource],
+    ['2026-11/the-plan', 'prompt-log'],
+  );
+});
+
+test('records the newest plan as a candidate in a session delegator is off in', (t) => {
+  const start = makeStart(t);
+  const planDirectory = join(start.projectRoot, '.yapus', 'plans', '2026-11', 'the-plan');
+
+  mkdirSync(planDirectory, { recursive: true });
+  writeFileSync(join(planDirectory, 'plan.md'), '# plan\n');
+  mkdirSync(join(start.dataDir, 'sessions'), { recursive: true });
+  writeFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+
+  const commandRun = runCommand(start, '/afk');
+
+  assert.deepEqual(
+    [readState(start).plan, readState(start).planSource],
+    ['2026-11/the-plan', 'candidate'],
+  );
+  assert.match(commandRun.stdout, /^- Plan: none in the prompt log, since delegator is off/mu);
+});
+
+test('asks for a branch of its own on the default branch and not on another', (t) => {
+  const onDefault = makeStart(t);
+  const onFeature = makeStart(t);
+
+  runGit(['switch', '--quiet', '--create', 'feat/parser'], onFeature.projectRoot);
+
+  const defaultRun = runCommand(onDefault, '/afk');
+  const featureRun = runCommand(onFeature, '/afk');
+
+  assert.match(defaultRun.stdout, /^- Branch: `(main|master)`, the default branch\. Before your/mu);
+  assert.match(featureRun.stdout, /^- Branch: `feat\/parser`; commit on it\.$/mu);
+});
+
+test('refuses a start in a session whose run is active', (t) => {
+  const start = makeStart(t);
+
+  writeRunState(start.dataDir, SESSION_ID, getRunState(start.projectRoot, SESSION_ID, STARTED_AT));
+
+  const commandRun = runCommand(start, '/afk');
+
+  assert.deepEqual([commandRun.status, commandRun.stdout, commandRun.stderr], [
+    2,
+    '',
+    'yapus delegator afk command: this session has an active /afk run; type /afk off to end it '
+      + 'before a new one\n',
+  ]);
+});
+
+test('refuses a start in a project another session\'s active run names', (t) => {
+  const start = makeStart(t);
+
+  writeRunState(start.dataDir, 's2', getRunState(start.projectRoot, 's2', STARTED_AT));
+
+  const commandRun = runCommand(start, '/afk');
+
+  assert.equal(commandRun.status, 2);
+  assert.match(commandRun.stderr, /: the \/afk run of session s2 is active in this repository; /u);
+  assert.equal(existsSync(join(start.projectRoot, '.yapus', 'afk')), false);
+});
+
+test('fails naming the prompt file when the prompt hook wrote none', (t) => {
+  const start = makeStart(t);
+  const commandRun = runCommandOnly(start);
+
+  assert.equal(commandRun.status, 2);
+  assert.match(
+    commandRun.stderr,
+    /^yapus delegator afk command: the prompt hook wrote no .+ within 2 seconds; check that /u,
+  );
+});
+
+test('refuses /afk off, which this version does not hold', (t) => {
+  const commandRun = runCommand(makeStart(t), '/afk off');
+
+  assert.deepEqual([commandRun.status, commandRun.stdout, commandRun.stderr], [
+    2,
+    '',
+    'yapus delegator afk command: /afk off is not available in this version of delegator\n',
+  ]);
+});
+
+test('fails with the usage for an unsafe session id', (t) => {
+  const start = makeStart(t);
+  const commandRun = runCommandArgs(start, [start.dataDir, '../x']);
+
+  assert.deepEqual([commandRun.status, commandRun.stdout], [2, '']);
+  assert.match(commandRun.stderr, /^yapus delegator afk command: usage: /u);
+});
+
+// A committed repository with an untracked file, an empty data dir, and a
+// PATH whose claude prints a subscription's auth status, so the machine's
+// own claude is never asked.
+function makeStart(t: TestContext): Start {
+  const projectRoot = makeTempFiles(t, [{ path: 'tracked.txt', text: 'start\n' }]);
+  const bin = makeTempDir(t);
+  const claude = join(bin, 'claude');
+
+  runGit(['add', '--all'], projectRoot);
+  runGit(['commit', '--quiet', '--message', 'start'], projectRoot);
+  writeFileSync(join(projectRoot, 'untracked.txt'), 'new\n');
+  writeFileSync(claude, `#!/bin/sh\nprintf '%s\\n' '${ AUTH_STATUS }'\n`);
+  chmodSync(claude, EXECUTABLE);
+
+  return {
+    dataDir: makeTempDir(t),
+    projectRoot,
+    env: { ...process.env, PATH: `${ bin }:${ process.env.PATH ?? '' }` },
+  };
+}
+
+function runCommand(start: Start, prompt: string): SpawnSyncReturns<string> {
+  writePromptFile(start.dataDir, SESSION_ID, {
+    time: new Date().toISOString(),
+    prompt,
+    projectRoot: start.projectRoot,
+  });
+
+  return runCommandOnly(start);
+}
+
+function runCommandOnly(start: Start): SpawnSyncReturns<string> {
+  return runCommandArgs(start, [start.dataDir, SESSION_ID]);
+}
+
+function runCommandArgs(start: Start, args: readonly string[]): SpawnSyncReturns<string> {
+  return spawnSync('bash', [RUN_SH, 'claude/delegator/afk/command', ...args], {
+    encoding: 'utf8',
+    env: start.env,
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+}
+
+function readState(start: Start): RunState {
+  const read = readRunState(start.dataDir, SESSION_ID);
+
+  assert.ok(read.kind === 'run');
+
+  return read.state;
+}
+
+function getRunHours(state: RunState): number {
+  return (Date.parse(state.deadline) - Date.parse(state.startedAt)) / HOUR_MS;
+}

@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import {
+  getRunConflict,
+} from '../../../../../../hooks/claude/delegator/afk/command/get-run-conflict.ts';
+import {
+  getRunStatePath,
+} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+import {
+  writeRunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
+import { runGit } from '../../../../../helpers/run-git.ts';
+import { getRunState } from '../helpers/make-afk-run.ts';
+
+const ROOT = '/work/app';
+const STARTED_AT = '2026-11-30T11:23:04.539Z';
+const ENDED = { endedAt: '2026-11-30T12:00:00.000Z', endReason: 'finished' } as const;
+
+test('passes a data dir with no run', (t) => {
+  assert.equal(getConflict(makeTempDir(t), ROOT), undefined);
+});
+
+test('refuses a start in a session whose run is active', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeRunState(dataDir, 's1', getRunState('/work/other', 's1', STARTED_AT));
+
+  assert.equal(
+    getConflict(dataDir, ROOT),
+    'this session has an active /afk run; type /afk off to end it before a new one',
+  );
+});
+
+test('passes a session whose run has ended', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeRunState(dataDir, 's1', { ...getRunState(ROOT, 's1', STARTED_AT), ...ENDED });
+
+  assert.equal(getConflict(dataDir, ROOT), undefined);
+});
+
+test('refuses a start in a project another session\'s active run names', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeRunState(dataDir, 's2', getRunState(ROOT, 's2', STARTED_AT));
+
+  assert.equal(
+    getConflict(dataDir, ROOT),
+    'the /afk run of session s2 is active in this repository; type /afk off in that '
+      + 'session first, since two runs would share one restore point',
+  );
+});
+
+test('passes another session\'s active run in another project and an ended one here', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeRunState(dataDir, 's2', getRunState('/work/other', 's2', STARTED_AT));
+  writeRunState(dataDir, 's3', { ...getRunState(ROOT, 's3', STARTED_AT), ...ENDED });
+
+  assert.equal(getConflict(dataDir, ROOT), undefined);
+});
+
+test('refuses a start in a session whose run state cannot be read', (t) => {
+  const dataDir = makeTempDir(t);
+  const path = getRunStatePath(dataDir, 's1');
+
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, '{');
+
+  assert.equal(
+    getConflict(dataDir, ROOT),
+    `${ path } is not an afk run state; remove it, then type /afk again`,
+  );
+});
+
+test('passes beside the session settings and another session\'s unreadable state', (t) => {
+  const dataDir = makeTempDir(t);
+  const path = getRunStatePath(dataDir, 's2');
+
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, '{');
+  writeFileSync(`${ dirname(path) }/s2.launch-limit`, '200\n');
+
+  assert.equal(getConflict(dataDir, ROOT), undefined);
+});
+
+test('refuses a start in a subdirectory of the repository another run names', (t) => {
+  const dataDir = makeTempDir(t);
+  const root = makeTempRepo(t);
+  const subdirectory = join(root, 'app');
+
+  mkdirSync(subdirectory);
+  writeRunState(dataDir, 's2', getRunState(root, 's2', STARTED_AT));
+
+  assert.match(
+    getConflict(dataDir, subdirectory) ?? '',
+    /^the \/afk run of session s2 is active in this repository; /u,
+  );
+});
+
+test('refuses a start through a link to the repository another run names', (t) => {
+  const dataDir = makeTempDir(t);
+  const root = makeTempRepo(t);
+  const link = join(makeTempDir(t), 'link');
+
+  symlinkSync(root, link);
+  writeRunState(dataDir, 's2', getRunState(root, 's2', STARTED_AT));
+
+  assert.match(
+    getConflict(dataDir, link) ?? '',
+    /^the \/afk run of session s2 is active in this repository; /u,
+  );
+});
+
+test('refuses a start in a linked work tree of the repository another run names', (t) => {
+  const dataDir = makeTempDir(t);
+  const root = makeTempRepo(t);
+  const linked = join(makeTempDir(t), 'linked');
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'start'], root);
+  runGit(['worktree', 'add', '--quiet', linked], root);
+  writeRunState(dataDir, 's2', getRunState(root, 's2', STARTED_AT));
+
+  assert.match(
+    getConflict(dataDir, linked) ?? '',
+    /^the \/afk run of session s2 is active in this repository; /u,
+  );
+});
+
+test('passes another session\'s active run in another repository', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeRunState(dataDir, 's2', getRunState(makeTempRepo(t), 's2', STARTED_AT));
+
+  assert.equal(getConflict(dataDir, makeTempRepo(t)), undefined);
+});
+
+function getConflict(dataDir: string, projectRoot: string): string | undefined {
+  return getRunConflict({ dataDir, sessionId: 's1' }, projectRoot, process.env);
+}
