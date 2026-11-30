@@ -1,0 +1,98 @@
+import { spawn } from 'node:child_process';
+
+// How a finish command ended, with the last lines of its stdout and stderr
+// read together: it exited, with its code unless a signal ended it, or it
+// passed its limit and was killed.
+export type CommandRun =
+  | { readonly kind: 'exit'; readonly exitCode: number | undefined; readonly tail: string }
+  | { readonly kind: 'timeout'; readonly tail: string };
+
+const MS_PER_SECOND = 1000;
+const TAIL_LINES = 20;
+const TAIL_CHARACTERS = 2000;
+// The output kept while the command runs, its end; the tail is cut from it.
+const KEPT_BYTES = 64 * 1024;
+const KILL = 'SIGKILL';
+// The group is gone (ESRCH), or, on macOS, holds only processes that have
+// exited and wait to be reaped (EPERM): either way nothing is left to kill.
+const NOTHING_TO_KILL: readonly unknown[] = ['ESRCH', 'EPERM'];
+
+// Runs the command with bash from the project root, with an empty stdin, in
+// a process group of its own. At the limit the group is killed; once the
+// shell exits, what it left running in the group is killed too, so no process
+// of the check outlives it and a child that holds the output open does not
+// hold the check until the limit.
+export async function runFinishCommand(
+  command: string,
+  projectRoot: string,
+  limitSeconds: number,
+): Promise<CommandRun> {
+  const child = spawn('bash', ['-c', command], {
+    cwd: projectRoot,
+    detached: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let kept = Buffer.alloc(0);
+  let hasExited = false;
+  let isTimedOut = false;
+  let exitCode: number | undefined;
+
+  function keep(chunk: Buffer): void {
+    kept = Buffer.concat([kept, chunk]);
+    kept = kept.subarray(Math.max(0, kept.length - KEPT_BYTES));
+  }
+
+  child.stdout.on('data', keep);
+  child.stderr.on('data', keep);
+
+  return new Promise((resolve, reject) => {
+    // A process outside the group may still hold the output open after the
+    // shell exited; dropping the streams then ends the wait at the limit.
+    const timer = setTimeout(() => {
+      isTimedOut = !hasExited;
+      killGroup(child.pid);
+
+      if (hasExited) {
+        child.stdout.destroy();
+        child.stderr.destroy();
+      }
+    }, limitSeconds * MS_PER_SECOND);
+
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on('exit', (code) => {
+      hasExited = true;
+      exitCode = code ?? undefined;
+      killGroup(child.pid);
+    });
+    child.on('close', () => {
+      const tail = getTail(kept.toString('utf8'));
+
+      clearTimeout(timer);
+      resolve(isTimedOut ? { kind: 'timeout', tail } : { kind: 'exit', exitCode, tail });
+    });
+  });
+}
+
+function killGroup(pid: number | undefined): void {
+  if (pid === undefined) {
+    return;
+  }
+
+  try {
+    process.kill(-pid, KILL);
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && NOTHING_TO_KILL.includes(error.code))) {
+      throw error;
+    }
+  }
+}
+
+// The last lines of the output, at most TAIL_CHARACTERS of them.
+function getTail(output: string): string {
+  const tail = output.trimEnd().split('\n').slice(-TAIL_LINES).join('\n');
+
+  return tail.slice(Math.max(0, tail.length - TAIL_CHARACTERS));
+}

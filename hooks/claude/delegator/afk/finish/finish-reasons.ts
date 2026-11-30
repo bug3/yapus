@@ -1,0 +1,38 @@
+// The lines the finish check gives the model: why it refuses finish.json, why
+// a command it did not run fails, and how each item stands.
+export const finishReasons = {
+  noRevision: 'finish.json has no revision row; record it with record revise --reason <why>',
+  changed: (row: number): string => 'finish.json changed after its last revision row '
+    + `${ String(row) }; record the change with record revise --reason <why>`,
+  noItem: 'finish.json has no item; add the items that say when the work is done',
+  badId: (id: string): string => `${ id } is not an item id of the form F<n> used once; `
+    + 'give each item its own id, F1 to Fn',
+  limit: (id: string, seconds: number): string => `${ id } has limitSeconds ${ String(seconds) }; `
+    + 'give a command item 1 to 1800 seconds',
+  total: (seconds: number): string => 'the limitSeconds of the command items add up to '
+    + `${ String(seconds) }; keep the sum at most 1800 seconds`,
+  missingCriterion: (criterion: string, plan: string): string => 'finish.json leaves out '
+    + `criterion ${ criterion } of the plan ${ plan }; add an item for it, or remove it with `
+    + `record revise --reason <why> naming ${ criterion }`,
+  skipped: (id: string): string => 'the guard skips this command, so the finish check does not '
+    + 'run it; run it once as a Bash call, which the guard records as a skip row, then hold '
+    + `${ id } with record hold ${ id } <row>`,
+  backup: (path: string, more: number): string => `this command removes or overwrites ${ path }`
+    + `${ more === 0 ? '' : ` and ${ String(more) } more` }, which the restore point does not `
+    + 'hold; write a finish command that leaves them alone',
+  item: {
+    pass: (id: string): string => `${ id } pass`,
+    held: (id: string): string => `${ id } held`,
+    exit: (id: string, code: number): string => `${ id } fail, exit ${ String(code) }`,
+    signal: (id: string): string => `${ id } fail, ended by a signal`,
+    timeout: (id: string, seconds: number): string => `${ id } timeout, killed after `
+      + `${ String(seconds) } s`,
+    guarded: (id: string, reason: string): string => `${ id } guarded, not run: ${ reason }`,
+    rework: (id: string): string => `${ id } fail: the review of its diff as it is now asks `
+      + `for rework; repair what it names, then judge it again with record judge ${ id }`,
+    unjudged: (id: string): string => `${ id } unjudged: no review of its diff as it is now; `
+      + `judge it with record judge ${ id }`,
+  },
+  summary: (done: number, all: number): string => `${ String(done) } of ${ String(all) } `
+    + 'items pass or are held',
+};

@@ -1,0 +1,73 @@
+import { writeSync } from 'node:fs';
+import { formatMessage } from '../../../../shared/format-message.ts';
+import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { getTarget } from '../../settings/get-target.ts';
+import { readRunState } from '../state/read-run-state.ts';
+import { checkFinish } from './check-finish.ts';
+import { formatFinishCheck } from './format-finish-check.ts';
+
+const PROGRAM = 'delegator afk finish';
+const USAGE = 'usage: delegator afk finish <dataDir> <sessionId>';
+
+type Outcome =
+  | { readonly kind: 'checked'; readonly text: string; readonly isDone: boolean }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+// Exit 0 only when every item passes or is held; a failing item, a refused
+// finish.json and a crash exit 2, which run.sh passes on as it is.
+async function main(): Promise<void> {
+  try {
+    stop(await getOutcome(process.argv.slice(2)));
+  } catch (error) {
+    stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the program` });
+  }
+}
+
+// The data dir and the session id come from the two arguments, never from the
+// environment. An ended run is checked too, so its finish list can be
+// checked again after the run.
+async function getOutcome(args: readonly string[]): Promise<Outcome> {
+  const [dataDir, sessionId, ...rest] = args;
+  const target = getTarget(dataDir, sessionId);
+
+  if (target === undefined || rest.length > 0) {
+    return { kind: 'failure', detail: USAGE };
+  }
+
+  const read = readRunState(target.dataDir, target.sessionId);
+
+  switch (read.kind) {
+    case 'absent':
+      return { kind: 'failure', detail: 'this session has no afk run' };
+    case 'invalid':
+      return { kind: 'failure', detail: `${ read.path } is not an afk run state` };
+    case 'run':
+      break;
+  }
+
+  const check = await checkFinish(read.state, target.dataDir, new Date().toISOString());
+
+  return check.kind === 'refused'
+    ? { kind: 'failure', detail: check.cause }
+    : { kind: 'checked', text: formatFinishCheck(check), isDone: check.isDone };
+}
+
+function stop(outcome: Outcome): never {
+  process.exit(write(outcome));
+}
+
+// writeSync, because process.exit can drop a pending write to a pipe.
+function write(outcome: Outcome): 0 | 2 {
+  switch (outcome.kind) {
+    case 'checked':
+      writeSync(process.stdout.fd, outcome.text);
+
+      return outcome.isDone ? 0 : 2;
+    case 'failure':
+      writeSync(process.stderr.fd, `${ formatMessage(PROGRAM, outcome.detail) }\n`);
+
+      return 2;
+  }
+}
+
+await main();

@@ -1,0 +1,68 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readFinishList } from '../record/read-finish-list.ts';
+import { readRunRows } from '../record/read-run-rows.ts';
+import type { FinishList, FinishResults, ItemResult } from '../state/finish-limits.ts';
+import { RUN_FILES } from '../state/get-run-directory.ts';
+import { getTreeStamp } from '../state/get-tree-stamp.ts';
+import type { RunState } from '../state/read-run-state.ts';
+import { getFormRefusal } from './get-form-refusal.ts';
+import { getItemResult } from './get-item-result.ts';
+import { readPlanCriteria } from './read-plan-criteria.ts';
+
+// The finish check's answer: why finish.json cannot be checked, or the
+// results it wrote, and whether every item passes or is held.
+export type FinishCheck =
+  | { readonly kind: 'refused'; readonly cause: string }
+  | {
+    readonly kind: 'checked';
+    readonly list: FinishList;
+    readonly results: FinishResults;
+    readonly isDone: boolean;
+  };
+
+// Checks the run's finish.json at the ISO time (W4), with the plugin's data
+// directory for the Bash guard: refuses one whose form does not hold, writing
+// nothing; else checks each item in order and writes finish-results.json with
+// the tree stamp taken before the first item.
+export async function checkFinish(
+  state: RunState,
+  dataDir: string,
+  time: string,
+): Promise<FinishCheck> {
+  const { runDirectory, projectRoot, plan } = state;
+  const read = readFinishList(runDirectory);
+
+  if (read.kind === 'failure') {
+    return { kind: 'refused', cause: read.reason };
+  }
+
+  const rows = readRunRows(runDirectory);
+  const criteria = plan === undefined
+    ? undefined
+    : { plan, criteria: readPlanCriteria(projectRoot, plan) };
+  const cause = getFormRefusal(read, rows, criteria);
+
+  if (cause !== undefined) {
+    return { kind: 'refused', cause };
+  }
+
+  const stamp = getTreeStamp(projectRoot);
+  const items: ItemResult[] = [];
+
+  for (const item of read.list.items) {
+    items.push(await getItemResult(item, { state, rows, dataDir }));
+  }
+
+  const results: FinishResults = { checkedAt: time, stamp, items };
+  const path = join(runDirectory, RUN_FILES.results);
+
+  writeFileSync(path, `${ JSON.stringify(results, undefined, 2) }\n`);
+
+  return {
+    kind: 'checked',
+    list: read.list,
+    results,
+    isDone: items.every(({ outcome }) => outcome === 'pass' || outcome === 'held'),
+  };
+}
