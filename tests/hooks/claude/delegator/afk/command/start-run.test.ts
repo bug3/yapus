@@ -37,7 +37,7 @@ const LAUNCHES_BEFORE = 141;
 const RUN_REFUSAL = "the run's launch limit is used up; "
   + 'go on in this session without new subagents';
 
-test('writes the run state of I1 with the deadline the hours give', (t) => {
+test('writes the run state with the deadline the hours give', (t) => {
   const start = makeStart(t, { hours: 3, nestedSessions: false, text: 'finish it' });
 
   startRun(start);

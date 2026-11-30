@@ -51,7 +51,7 @@ const DECISION = {
   publicInterface: false,
 } as const;
 
-test('appends a decision row of I4 and names its number', (t) => {
+test('appends a decision row with every field and names its number', (t) => {
   const run = makeRun(t);
   const recorded = applyRecord(run.state, { kind: 'decide', ...DECISION, question: 6 }, TIME);
 

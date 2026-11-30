@@ -158,7 +158,7 @@ test('refuses EnterPlanMode', (t) => {
   );
 });
 
-test('refuses ExitPlanMode with M9\'s reason in plan mode and in any other', (t) => {
+test('refuses ExitPlanMode naming the person\'s switch, in plan mode and in any other', (t) => {
   const { ask } = makeFixture(t);
   const reason = 'the person switched this session to plan mode; write the plan to a file and '
     + 'end your turn';
