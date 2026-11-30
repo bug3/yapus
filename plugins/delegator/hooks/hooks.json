@@ -23,6 +23,11 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/recall",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/recall",
+            "timeout": 10
           }
         ]
       }
@@ -33,6 +38,11 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/remember || exit 0",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/prompt || exit 0",
             "timeout": 10
           }
         ]
@@ -76,6 +86,30 @@
             "if": "Edit(**/projects/*/memory/**)",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/gates/memory || exit 0",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/door || { [ -e \"${CLAUDE_PLUGIN_DATA}/afk-active\" ] && exit 2; exit 0; }",
+            "timeout": 60,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/door || { [ -e \"${CLAUDE_PLUGIN_DATA}/afk-active\" ] && exit 2; exit 0; }",
+            "timeout": 60,
+            "onFailure": "block"
           }
         ]
       }
@@ -140,6 +174,38 @@
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/gates/return",
             "timeout": 10,
             "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "^delegator:diff-reviewer$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/verdict || exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/stop 2>>\"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log\" || { [ -e \"${CLAUDE_PLUGIN_DATA}/afk-active\" ] || exit 0; n=$(cat \"${CLAUDE_PLUGIN_DATA}/afk-stop-fallbacks\" 2>/dev/null) || n=0; case \"$n\" in 0 | 1 | 2) ;; *) exit 0 ;; esac; echo $((n + 1)) >\"${CLAUDE_PLUGIN_DATA}/afk-stop-fallbacks\" || exit 0; printf '{\"decision\":\"block\",\"reason\":\"the afk stop hook could not run; its error is in %s/afk-stop-errors.log. The run goes on: run the finish check of the run text as your next step and go on with the work.\"}\\n' \"${CLAUDE_PLUGIN_DATA}\"; }",
+            "timeout": 3600
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/stop 2>>\"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log\"",
+            "timeout": 3600
           }
         ]
       }
