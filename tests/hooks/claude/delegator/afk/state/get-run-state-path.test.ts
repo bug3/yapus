@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   getActiveMarkerPath,
+  getLimitRecordPath,
   getPromptPath,
   getRunIndexPath,
   getRunStatePath,
@@ -12,6 +13,10 @@ test('names the state and the prompt file of the session in the sessions directo
     [getRunStatePath('/data', 's1'), getPromptPath('/data', 's1')],
     ['/data/sessions/s1.afk.json', '/data/sessions/s1.afk-prompt.json'],
   );
+});
+
+test('names the record of the session\'s launch limit in the sessions directory', () => {
+  assert.equal(getLimitRecordPath('/data', 's1'), '/data/sessions/s1.afk-launch-limit.json');
 });
 
 test('names the active marker and the run index in the data dir', () => {

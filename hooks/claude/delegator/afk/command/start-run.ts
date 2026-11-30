@@ -21,6 +21,7 @@ import { getActiveMarkerPath } from '../state/get-run-state-path.ts';
 import type { Billing, RunState } from '../state/read-run-state.ts';
 import { writeRunState } from '../state/write-run-state.ts';
 import type { PlanChoice } from './read-plan-source.ts';
+import { recordLaunchLimit } from './words/record-launch-limit.ts';
 
 // The run's launch limit, above the 60 of a session, so a run of many slices
 // does not hand back for want of subagents.
@@ -53,10 +54,11 @@ export type StartedRun =
 // Starts the run: the run directory, kept out of git by the ignore file of
 // the directory of runs, the restore point under refs/yapus/afk/<run id> and
 // its refs.json, the run's entry in the machine's run index, which an undo
-// asks for, the session's launch limit, the run state and the marker
-// that a run is active on the machine. Nothing is written when a link leads
-// the run directory out of the project. When the restore point cannot be
-// recorded the run directory is removed and only the ignore file stays.
+// asks for, the session's launch limit with a record of the one it
+// replaces, the run state and the marker that a run is active on the
+// machine. Nothing is written when a link leads the run directory out of the
+// project. When the restore point cannot be recorded the run directory is
+// removed and only the ignore file stays.
 export function startRun(start: RunStart): StartedRun {
   const { dataDir, sessionId, projectRoot, startedAt } = start;
   const runId = getRunId(startedAt);
@@ -153,9 +155,12 @@ function recordPoint(projectRoot: string, runId: string, runDirectory: string): 
   }
 }
 
+// Sets the run's launch limit in the session's file, recording the file as
+// it was, which the end of the run puts back.
 function writeLaunchLimit(dataDir: string, sessionId: string): void {
   const path = getSettingPath(dataDir, LIMIT.name, sessionId);
 
+  recordLaunchLimit(dataDir, sessionId);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${ String(RUN_LAUNCH_LIMIT) }\n`);
 }

@@ -6,6 +6,9 @@ import {
   endRun,
 } from '../../../../../../../hooks/claude/delegator/afk/command/words/end-run.ts';
 import {
+  recordLaunchLimit,
+} from '../../../../../../../hooks/claude/delegator/afk/command/words/record-launch-limit.ts';
+import {
   getRestorePointRef,
 } from '../../../../../../../hooks/claude/delegator/afk/restore-point/get-restore-point-ref.ts';
 import {
@@ -32,7 +35,7 @@ const OTHER_START = '2026-11-30T11:23:04.539Z';
 
 test('ends the run as off, writes the report and gives its head', (t) => {
   const run = makeRunWithPoint(t);
-  const ended = endRun(run, ENDED_AT);
+  const ended = endRun(run, ENDED_AT, 'off');
   const read = readRunState(run.dataDir, run.sessionId);
   const report = readFileSync(join(run.state.runDirectory, 'return.md'), 'utf8');
 
@@ -48,6 +51,27 @@ test('ends the run as off, writes the report and gives its head', (t) => {
   assert.ok(report.startsWith(`# ${ ended.head.split('\n')[0] ?? '' }\n`));
 });
 
+test('ends the run for the reason given and puts back the launch limit', (t) => {
+  const run = makeRunWithPoint(t);
+  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }.launch-limit`);
+
+  writeFileSync(limit, '150\n');
+  recordLaunchLimit(run.dataDir, run.sessionId);
+  writeFileSync(limit, '200\n');
+
+  const ended = endRun(run, ENDED_AT, 'time-limit');
+
+  assert.ok(ended.kind === 'ended');
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), readFileSync(limit, 'utf8')],
+    [
+      { kind: 'run', state: { ...run.state, endedAt: ENDED_AT, endReason: 'time-limit' } },
+      '150\n',
+    ],
+  );
+  assert.match(ended.head, new RegExp(`^afk run ${ run.state.runId }: time limit, `, 'u'));
+});
+
 test('counts the commits since the handover in the head', (t) => {
   const run = makeRunWithPoint(t);
 
@@ -55,7 +79,7 @@ test('counts the commits since the handover in the head', (t) => {
   runGit(['add', 'work.txt'], run.projectRoot);
   runGit(['commit', '--quiet', '--message', 'work'], run.projectRoot);
 
-  const ended = endRun(run, ENDED_AT);
+  const ended = endRun(run, ENDED_AT, 'off');
 
   assert.ok(ended.kind === 'ended');
   assert.match(ended.head, /^- Commits since the handover: 1\. /mu);
@@ -64,7 +88,7 @@ test('counts the commits since the handover in the head', (t) => {
 test('removes the marker when no run is left active', (t) => {
   const run = makeRunWithPoint(t);
 
-  endRun(run, ENDED_AT);
+  endRun(run, ENDED_AT, 'off');
 
   assert.equal(existsSync(getActiveMarkerPath(run.dataDir)), false);
 });
@@ -73,7 +97,7 @@ test('keeps the marker while another session\'s run is active', (t) => {
   const run = makeRunWithPoint(t);
 
   writeRunState(run.dataDir, 'other', getRunState('/work/other', 'other', OTHER_START));
-  endRun(run, ENDED_AT);
+  endRun(run, ENDED_AT, 'off');
 
   assert.equal(existsSync(getActiveMarkerPath(run.dataDir)), true);
 });
@@ -83,18 +107,18 @@ test('ends the run and removes the marker past another state it cannot read', (t
 
   mkdirSync(getRunStatePath(run.dataDir, 'other'));
 
-  assert.equal(endRun(run, ENDED_AT).kind, 'ended');
+  assert.equal(endRun(run, ENDED_AT, 'off').kind, 'ended');
   assert.equal(existsSync(getActiveMarkerPath(run.dataDir)), false);
 });
 
 test('ends nothing in a session with no run or an ended run', (t) => {
   const run = makeRunWithPoint(t);
   const ended = { ...run.state, endedAt: ENDED_AT, endReason: 'finished' } as const;
-  const none = endRun({ dataDir: run.dataDir, sessionId: 'nobody' }, ENDED_AT);
+  const none = endRun({ dataDir: run.dataDir, sessionId: 'nobody' }, ENDED_AT, 'off');
 
   writeRunState(run.dataDir, run.sessionId, ended);
 
-  assert.deepEqual([none, endRun(run, ENDED_AT)], [{ kind: 'none' }, { kind: 'none' }]);
+  assert.deepEqual([none, endRun(run, ENDED_AT, 'off')], [{ kind: 'none' }, { kind: 'none' }]);
   assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: ended });
   assert.equal(existsSync(getActiveMarkerPath(run.dataDir)), true);
 });
@@ -105,12 +129,12 @@ test('names an unreadable run state and ends nothing', (t) => {
 
   writeFileSync(path, '{');
 
-  assert.deepEqual(endRun(run, ENDED_AT), { kind: 'invalid', path });
+  assert.deepEqual(endRun(run, ENDED_AT, 'off'), { kind: 'invalid', path });
 });
 
 test('ends the run when its report cannot be written, with the cause', (t) => {
   const run = makeAfkRun(t);
-  const ended = endRun(run, ENDED_AT);
+  const ended = endRun(run, ENDED_AT, 'off');
 
   assert.ok(ended.kind === 'unreported');
   assert.match(ended.cause, /refs\.json/u);

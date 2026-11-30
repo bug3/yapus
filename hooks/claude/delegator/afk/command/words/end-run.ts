@@ -6,10 +6,11 @@ import type { RestorePoint } from '../../report/get-report-facts.ts';
 import { writeReport } from '../../report/write-report.ts';
 import { RUN_FILES } from '../../state/get-run-directory.ts';
 import { getActiveMarkerPath } from '../../state/get-run-state-path.ts';
-import { readRunState, type RunState } from '../../state/read-run-state.ts';
+import { type EndReason, readRunState, type RunState } from '../../state/read-run-state.ts';
 import { writeRunState } from '../../state/write-run-state.ts';
 import { readRestorePoint } from '../../undo/read-restore-point.ts';
 import { listSessionIds } from '../get-run-conflict.ts';
+import { restoreLaunchLimit } from './record-launch-limit.ts';
 
 export type EndedRun =
   // The session has no run, or its run has ended already.
@@ -19,12 +20,14 @@ export type EndedRun =
   // The run has ended, and its report could not be written.
   | { readonly kind: 'unreported'; readonly runName: string; readonly cause: string };
 
-// Ends the session's active run as off at the ISO time: the run state takes
-// the end, the marker that a run is active on the machine goes when no run of
-// any session is left active, and the report is written from the run's files
-// and git. The run ends before the report is written, so a report that fails
-// leaves no run active.
-export function endRun(target: Target, time: string): EndedRun {
+// Ends the session's active run at the ISO time for the reason: /afk off and
+// /afk undo give off, the Stop hook its own. The run state takes the end,
+// the session's launch limit is put back as it was before the run, the
+// marker that a run is active on the machine goes when no run of any session
+// is left active, and the report is written from the run's files and git.
+// The run ends before the report is written, so a report that fails leaves
+// no run active.
+export function endRun(target: Target, time: string, endReason: EndReason): EndedRun {
   const { dataDir, sessionId } = target;
   const read = readRunState(dataDir, sessionId);
 
@@ -36,10 +39,11 @@ export function endRun(target: Target, time: string): EndedRun {
     return { kind: 'none' };
   }
 
-  const state: RunState = { ...read.state, endedAt: time, endReason: 'off' };
+  const state: RunState = { ...read.state, endedAt: time, endReason };
   const runName = basename(state.runDirectory);
 
   writeRunState(dataDir, sessionId, state);
+  restoreLaunchLimit(dataDir, sessionId);
   removeActiveMarker(target);
 
   try {

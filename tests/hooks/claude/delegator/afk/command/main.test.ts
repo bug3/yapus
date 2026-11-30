@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { startRun } from '../../../../../../hooks/claude/delegator/afk/command/start-run.ts';
 import {
@@ -247,6 +247,34 @@ test('ends the run as off on /afk off, writes the report and prints its head', (
   );
   assert.ok(report.startsWith(`# ${ commandRun.stdout.split('\n')[0] ?? '' }\n`));
   assert.equal(existsSync(getActiveMarkerPath(start.dataDir)), false);
+});
+
+test('puts back on /afk off the launch limit of 150 the session had before the run', (t) => {
+  const start = makeStart(t);
+  const limit = join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`);
+
+  mkdirSync(dirname(limit), { recursive: true });
+  writeFileSync(limit, '150\n');
+  runCommand(start, '/afk');
+
+  const during = readFileSync(limit, 'utf8');
+
+  runCommand(start, '/afk off');
+
+  assert.deepEqual([during, readFileSync(limit, 'utf8')], ['200\n', '150\n']);
+});
+
+test('removes on /afk off the launch limit a session had no file for before the run', (t) => {
+  const start = makeStart(t);
+  const limit = join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`);
+
+  runCommand(start, '/afk');
+
+  const during = readFileSync(limit, 'utf8');
+
+  runCommand(start, '/afk off');
+
+  assert.deepEqual([during, existsSync(limit)], ['200\n', false]);
 });
 
 test('keeps the marker on /afk off while another session\'s run is active', (t) => {

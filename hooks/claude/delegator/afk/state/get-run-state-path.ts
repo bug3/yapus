@@ -2,6 +2,7 @@ import { getSettingPath } from '../../settings/resolve-setting.ts';
 
 const STATE_NAME = 'afk.json';
 const PROMPT_NAME = 'afk-prompt.json';
+const LIMIT_RECORD_NAME = 'afk-launch-limit.json';
 const ACTIVE_MARKER = 'afk-active';
 const RUN_INDEX = 'afk-runs.jsonl';
 
@@ -14,6 +15,12 @@ export function getRunStatePath(dataDir: string, sessionId: string): string {
 // <dataDir>/sessions/<sessionId>.afk-prompt.json.
 export function getPromptPath(dataDir: string, sessionId: string): string {
   return getSettingPath(dataDir, PROMPT_NAME, sessionId);
+}
+
+// The session's launch limit file as it was before its run set the run's
+// limit: <dataDir>/sessions/<sessionId>.afk-launch-limit.json.
+export function getLimitRecordPath(dataDir: string, sessionId: string): string {
+  return getSettingPath(dataDir, LIMIT_RECORD_NAME, sessionId);
 }
 
 // The file that exists while a run is active in any session on the machine:

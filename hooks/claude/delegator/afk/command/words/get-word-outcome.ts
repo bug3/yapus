@@ -42,7 +42,7 @@ export function getWordOutcome(request: WordRequest): Outcome {
 }
 
 function getOffOutcome(request: WordRequest): Outcome {
-  const ended = endRun(request.target, request.time);
+  const ended = endRun(request.target, request.time, 'off');
 
   switch (ended.kind) {
     case 'none':
@@ -65,7 +65,7 @@ function getUndoOutcome(request: WordRequest): Outcome {
     return found;
   }
 
-  const ended = endRun(target, time);
+  const ended = endRun(target, time, 'off');
 
   switch (ended.kind) {
     case 'invalid':
