@@ -35,6 +35,27 @@ export function resolvePathWord(
   return cwd === undefined ? undefined : toRealPath(resolve(cwd, text));
 }
 
+// The path that the text of a word before its first expansion names, for a
+// word that cannot be resolved whole (`~/.ssh/id_*`, `~/.aws/$f`); undefined
+// when no text stands before the expansion or the word holds none.
+export function resolvePathPrefix(
+  word: Word,
+  cwd: string | undefined,
+  home: string,
+): string | undefined {
+  const at = word.text.search(EXPANSION);
+  const prefix = at < 0 ? '' : word.text.slice(0, at);
+  // A leading tilde keeps its meaning: one the split left unquoted leads home,
+  // and one in a literal word, which was quoted, stays text. A word that holds
+  // a `$` or a backtick is not literal, so a quoted tilde in it is read as
+  // home, an over-skip written as a limit.
+  const isTilde = prefix === HOME_MARK || prefix.startsWith(HOME_PREFIX);
+
+  return prefix === ''
+    ? undefined
+    : resolvePathWord({ text: prefix, isLiteral: word.isLiteral || !isTilde }, cwd, home);
+}
+
 // The path with every symbolic link resolved, a link at the end included,
 // for a write that goes through a link to the file it points at; a path that
 // does not exist resolves as toRealPath resolves it.

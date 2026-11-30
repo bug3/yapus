@@ -110,7 +110,20 @@ test('gives an unknown option of a shell, a long one included', () => {
   assert.deepEqual([
     show(readShellString(readLineCommand('bash --debug-fd 3 -c x'))),
     show(readShellString(readLineCommand('sh --foo -c x'))),
-  ], ['unknown --debug-fd', 'unknown --foo']);
+    show(readShellString(readLineCommand('bash -2 -c x'))),
+    show(readShellString(readLineCommand('zsh +9 -c x'))),
+    show(readShellString(readLineCommand('bash -c- x'))),
+    show(readShellString(readLineCommand('bash - x'))),
+    show(readShellString(readLineCommand('bash -o9 -c x'))),
+  ], [
+    'unknown --debug-fd',
+    'unknown --foo',
+    'unknown -2',
+    'unknown +9',
+    'unknown -c-',
+    undefined,
+    'unknown -o9',
+  ]);
 });
 
 test('reads the command of xargs after its options, and none for another program', () => {

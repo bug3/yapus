@@ -42,6 +42,7 @@ import { readExtractTarget } from './read-extract-target.ts';
 import {
   EXPANSION,
   foldCase,
+  resolvePathPrefix,
   resolvePathWord,
   toFullRealPath,
   toRealPath,
@@ -372,14 +373,18 @@ function unread({ text }: Word): Word {
 }
 
 // The first word of a command that names a credentials path, a read of it
-// included (M25).
+// included (M25); a word the guard cannot resolve names one when the text
+// before its first expansion lies in a credentials directory or names a
+// credentials file (`~/.ssh/id_*`), and not when it is only the home
+// directory (`~/notes/*.md`).
 function findCredentialPath(
   words: readonly Word[],
   cwd: string | undefined,
   place: Place,
 ): string | undefined {
   return words
-    .map((word) => resolvePathWord(word, cwd, place.home))
+    .map((word) => resolvePathWord(word, cwd, place.home)
+      ?? resolvePathPrefix(word, cwd, place.home))
     .find((path) => path !== undefined && isCredentialPath(path, place.home, toFullRealPath));
 }
 

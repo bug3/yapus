@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   foldCase,
+  resolvePathPrefix,
   resolvePathWord,
 } from '../../../../../../../hooks/claude/delegator/afk/guard/bash/resolve-path-word.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
@@ -73,4 +74,22 @@ test('folds the case of a path only where the file system ignores case', () => {
     foldCase('/Home/.SSH', 'win32'),
     foldCase('/Home/.SSH', 'linux'),
   ], ['/home/.ssh', '/home/.ssh', '/Home/.SSH']);
+});
+
+test('resolves the text of a word before its first expansion', () => {
+  assert.deepEqual([
+    resolvePathPrefix(expanded('~/.ssh/id_*'), CWD, HOME),
+    resolvePathPrefix(expanded('~/.aws/$f'), CWD, HOME),
+    resolvePathPrefix(literal('logs/*.txt'), CWD, HOME),
+    resolvePathPrefix(expanded('$X/a'), CWD, HOME),
+    resolvePathPrefix(expanded('~/a.txt'), CWD, HOME),
+    resolvePathPrefix(literal('~/.ssh/id_*'), CWD, HOME),
+  ], [
+    '/no-such-home/.ssh/id_',
+    '/no-such-home/.aws',
+    '/no-such-work/logs',
+    undefined,
+    undefined,
+    '/no-such-work/~/.ssh/id_',
+  ]);
 });

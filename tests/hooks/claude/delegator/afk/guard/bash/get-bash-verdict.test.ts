@@ -741,6 +741,8 @@ test('refuses an option it does not know before the command of xargs or a shell'
     getBashVerdict('bash --norc -c \'git status\'', context),
     getBashVerdict('bash -euo pipefail -c \'git push\'', context),
     getBashVerdict('bash -euo pipefail -c \'git status\'', context),
+    getBashVerdict('bash -2 -c \'git status\'', context),
+    getBashVerdict('bash - script.sh', context),
     getBashVerdict('ls | xargs --replace rm {}', context),
   ], [
     refuseNotLiteral(guardReasons.notLiteral('--foo')),
@@ -749,6 +751,8 @@ test('refuses an option it does not know before the command of xargs or a shell'
     PASS,
     PASS,
     skip('others', guardReasons.others.gitPush, 'bash -euo pipefail -c \'git push\''),
+    PASS,
+    refuseNotLiteral(guardReasons.notLiteral('-2')),
     PASS,
     refuseNotLiteral(guardReasons.pipedPaths('rm')),
   ]);
@@ -776,6 +780,32 @@ test('skips a command that names a credentials path, a read included', (t) => {
       guardReasons.credentials.path(join(home, '.ssh', 'known_hosts')),
       'wc -l < ~/.ssh/known_hosts',
     ),
+    PASS,
+    PASS,
+    PASS,
+  ]);
+});
+
+test('skips a word whose text before an expansion lies in credentials', (t) => {
+  const { context, home } = makeFixture(t);
+
+  assert.deepEqual([
+    getBashVerdict('cat ~/.ssh/id_*', context),
+    getBashVerdict('cat ~/.aws/$f', context),
+    getBashVerdict('cat ~/.npmrc*', context),
+    getBashVerdict('cat ~/notes/*.md', context),
+    getBashVerdict('ls ~/*', context),
+    getBashVerdict('cat \'~/.ssh/id_*\'', context),
+    getBashVerdict('rg -n \'~/.aws/*\' tests', context),
+  ], [
+    skip(
+      'credentials',
+      guardReasons.credentials.path(join(home, '.ssh', 'id_')),
+      'cat ~/.ssh/id_*',
+    ),
+    skip('credentials', guardReasons.credentials.path(join(home, '.aws')), 'cat ~/.aws/$f'),
+    skip('credentials', guardReasons.credentials.path(join(home, '.npmrc')), 'cat ~/.npmrc*'),
+    PASS,
     PASS,
     PASS,
     PASS,

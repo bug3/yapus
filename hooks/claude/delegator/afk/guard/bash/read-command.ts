@@ -68,20 +68,22 @@ const PREFIXES: ReadonlyMap<string, Prefix> = new Map([
 ]);
 // The options of the shells and of xargs below are read by one rule (M24): an
 // option the guard does not know ends the reading as an unknown option, and
-// the caller
-// refuses with the retry for a word it cannot tell, since what the option
-// takes, and so where the command starts, cannot be told with confidence.
+// the caller refuses with the retry for a word it cannot tell, since what the
+// option takes, and so where the command starts, cannot be told with
+// confidence.
 const SHELLS: readonly string[] = ['bash', 'sh', 'zsh'];
+// A word shaped like a shell option, a bare `-` or `+` aside.
+const SHELL_OPTION_SHAPE = /^[-+]./u;
 // A word of short shell options (`-lc`, `+x`), one that holds `o` or `O`,
 // which takes the next word as value (`-o pipefail`, `-euo pipefail`), one
 // that holds `c` (`-c`, `-lc`, `-ec`), and the long options the guard knows,
 // alone and with a value.
 const SHELL_SHORT_OPTIONS = /^[-+][A-Za-z]+$/u;
-const SHELL_VALUED_SHORT_OPTIONS = /^[-+][A-Za-z]*[oO]/u;
+const SHELL_VALUED_SHORT_OPTIONS = /^[-+][A-Za-z]*[oO][A-Za-z]*$/u;
 const SHELL_COMMAND_OPTION = /^-[A-Za-z]*c/u;
 const SHELL_LONG_OPTIONS: readonly string[] = [
   '--login', '--noprofile', '--norc', '--posix', '--restricted', '--verbose', '--noediting',
-  '--debugger', '--protected',
+  '--debugger', '--protected', '--version', '--help',
 ];
 const SHELL_LONG_VALUED_OPTIONS: readonly string[] = ['--rcfile', '--init-file'];
 const XARGS = 'xargs';
@@ -263,11 +265,7 @@ export function readOptionValue(
 // How many words a shell option takes up, itself included: 0 for the first
 // word that is no option, undefined for an option the guard does not know.
 function readShellOption(text: string, name: string): number | undefined {
-  if (!SHELL_SHORT_OPTIONS.test(text) && !text.startsWith(END_OF_OPTIONS)) {
-    return 0;
-  }
-
-  if (text === END_OF_OPTIONS) {
+  if (!SHELL_OPTION_SHAPE.test(text) || text === END_OF_OPTIONS) {
     return 0;
   }
 
