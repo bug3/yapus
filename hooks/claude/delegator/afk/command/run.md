@@ -52,7 +52,7 @@ Item ids run `F1` to `Fn`; `limitSeconds` runs from 1 to 1800, is 600 when left 
 
 ## The end
 
-The run ends when every item passes, when every failing item is held, at the deadline, or when the person types `/afk off`. The Stop hook then writes `return.md` in the run directory and gives you its head; end your turn with that head as your last message.
+The run ends when every item passes, when every failing item is held, at the first stop past the deadline with no background subagent running, or when the person types `/afk off`. Past the deadline every tool call but a subagent's handback is refused. At the end, and at a stop past the deadline while a background subagent runs, the Stop hook writes `return.md` in the run directory and gives you its head; end your turn with that head as your last message.
 
 ## Handover text
 
