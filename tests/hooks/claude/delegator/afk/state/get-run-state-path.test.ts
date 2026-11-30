@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   getActiveMarkerPath,
   getPromptPath,
+  getRunIndexPath,
   getRunStatePath,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
 
@@ -13,6 +14,9 @@ test('names the state and the prompt file of the session in the sessions directo
   );
 });
 
-test('names the active marker in the data dir', () => {
-  assert.equal(getActiveMarkerPath('/data'), '/data/afk-active');
+test('names the active marker and the run index in the data dir', () => {
+  assert.deepEqual(
+    [getActiveMarkerPath('/data'), getRunIndexPath('/data')],
+    ['/data/afk-active', '/data/afk-runs.jsonl'],
+  );
 });

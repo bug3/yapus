@@ -1,6 +1,8 @@
 import { type Dirent, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { getAfkDirectory } from '../../state/get-run-directory.ts';
+import { isRunIndexed, readRunIndex } from '../../run-index/read-run-index.ts';
+import { getNotStartedHereRefusal } from '../../undo/get-active-refusal.ts';
 import { parseRunDirectory } from '../../undo/parse-run-directory.ts';
 
 const MISSING = 'ENOENT';
@@ -12,29 +14,44 @@ export type FoundRunDirectory =
 interface RunDirectory {
   readonly path: string;
   readonly name: string;
+  readonly runId: string;
 }
 
 // The project's run directory /afk undo takes: the one whose name, the last
 // part <DD>T<HH-MM-SS>Z_<id>, is the name given, or with no name the newest.
 // Only directories of the form <YYYY-MM>/<DD>T<HH-MM-SS>Z_<id> under
-// .yapus/afk count, links not followed; the names sort by the run's start.
+// .yapus/afk are run directories, links not followed, and of those only one
+// an entry of the machine's run index names is taken or listed, so a planted
+// directory never stands in front of a run started here. A run directory no
+// entry names gets the undo's own refusal; the names sort by the run's start.
 export function findRunDirectory(
+  dataDir: string,
   projectRoot: string,
   name: string | undefined,
 ): FoundRunDirectory {
   const afkDirectory = getAfkDirectory(projectRoot);
-  const runs = listRunDirectories(afkDirectory);
+  const all = listRunDirectories(afkDirectory);
+  const index = readRunIndex(dataDir);
+  const runs = all.filter((run) => isRunIndexed(index, run.path, run.runId));
   const run = name === undefined ? runs.at(-1) : runs.find((each) => each.name === name);
 
   if (run !== undefined) {
     return { kind: 'found', runDirectory: run.path, name: run.name };
   }
 
-  if (runs.length === 0) {
+  if (all.length === 0) {
     return {
       kind: 'failure',
       detail: `no run directory under ${ afkDirectory }; this project has no /afk run to undo`,
     };
+  }
+
+  // A directory of the name, or with no name the newest, that no entry
+  // names; or a name no directory has when no run here was started.
+  const unindexed = name === undefined ? all.at(-1) : all.find((each) => each.name === name);
+
+  if (unindexed !== undefined || runs.length === 0) {
+    return { kind: 'failure', detail: getNotStartedHereRefusal(unindexed?.name ?? String(name)) };
   }
 
   const names = runs.map((each) => each.name).reverse().join(', ');
@@ -46,11 +63,16 @@ export function findRunDirectory(
   };
 }
 
+// Every run directory of the project with its run id, by the run's start.
 function listRunDirectories(afkDirectory: string): RunDirectory[] {
   return listDirectories(afkDirectory)
     .flatMap((month) => listDirectories(join(afkDirectory, month))
-      .map((name) => ({ path: join(afkDirectory, month, name), name })))
-    .filter(({ path }) => parseRunDirectory(path) !== undefined)
+      .flatMap((name) => {
+        const path = join(afkDirectory, month, name);
+        const runId = parseRunDirectory(path)?.runId;
+
+        return runId === undefined ? [] : [{ path, name, runId }];
+      }))
     .sort((first, second) => compare(first.path, second.path));
 }
 

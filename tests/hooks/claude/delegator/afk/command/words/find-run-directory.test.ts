@@ -5,16 +5,25 @@ import { type TestContext, test } from 'node:test';
 import {
   findRunDirectory,
 } from '../../../../../../../hooks/claude/delegator/afk/command/words/find-run-directory.ts';
+import {
+  addRunToIndex,
+} from '../../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 
 const OLDER = '30T11-23-04Z_s1';
 const NEWER = '01T08-00-00Z_s2';
 const NEWEST_IN_OLDER_MONTH = '30T23-59-59Z_s3';
+const PLANTED = '31T00-00-00Z_planted';
+
+interface Runs {
+  readonly dataDir: string;
+  readonly projectRoot: string;
+}
 
 test('takes the newest run directory with no name, across months', (t) => {
-  const projectRoot = makeRuns(t);
+  const { dataDir, projectRoot } = makeRuns(t);
 
-  assert.deepEqual(findRunDirectory(projectRoot, undefined), {
+  assert.deepEqual(findRunDirectory(dataDir, projectRoot, undefined), {
     kind: 'found',
     runDirectory: join(projectRoot, '.yapus', 'afk', '2026-12', NEWER),
     name: NEWER,
@@ -22,9 +31,9 @@ test('takes the newest run directory with no name, across months', (t) => {
 });
 
 test('takes the run directory the name gives', (t) => {
-  const projectRoot = makeRuns(t);
+  const { dataDir, projectRoot } = makeRuns(t);
 
-  assert.deepEqual(findRunDirectory(projectRoot, OLDER), {
+  assert.deepEqual(findRunDirectory(dataDir, projectRoot, OLDER), {
     kind: 'found',
     runDirectory: join(projectRoot, '.yapus', 'afk', '2026-11', OLDER),
     name: OLDER,
@@ -32,17 +41,74 @@ test('takes the run directory the name gives', (t) => {
 });
 
 test('refuses a name no run directory has, naming those that exist, newest first', (t) => {
-  const projectRoot = makeRuns(t);
+  const { dataDir, projectRoot } = makeRuns(t);
 
-  assert.deepEqual(findRunDirectory(projectRoot, 'other'), {
+  assert.deepEqual(findRunDirectory(dataDir, projectRoot, 'other'), {
     kind: 'failure',
     detail: 'no run directory is named other; the runs of this project, newest first: '
       + `${ NEWER }, ${ NEWEST_IN_OLDER_MONTH }, ${ OLDER }`,
   });
 });
 
+test('takes and lists only runs of the index, past a newer planted directory', (t) => {
+  const { dataDir, projectRoot } = makeRuns(t);
+
+  mkdirSync(join(projectRoot, '.yapus', 'afk', '2026-12', PLANTED));
+
+  assert.deepEqual(
+    [
+      findRunDirectory(dataDir, projectRoot, undefined),
+      findRunDirectory(dataDir, projectRoot, 'other'),
+    ],
+    [
+      {
+        kind: 'found',
+        runDirectory: join(projectRoot, '.yapus', 'afk', '2026-12', NEWER),
+        name: NEWER,
+      },
+      {
+        kind: 'failure',
+        detail: 'no run directory is named other; the runs of this project, newest first: '
+          + `${ NEWER }, ${ NEWEST_IN_OLDER_MONTH }, ${ OLDER }`,
+      },
+    ],
+  );
+});
+
+test('refuses a run directory the index does not name with the undo\'s refusal', (t) => {
+  const { dataDir, projectRoot } = makeRuns(t);
+
+  mkdirSync(join(projectRoot, '.yapus', 'afk', '2026-12', PLANTED));
+
+  assert.deepEqual(findRunDirectory(dataDir, projectRoot, PLANTED), {
+    kind: 'failure',
+    detail: `no run state of this machine names the run ${ PLANTED }; only a run started here `
+      + 'can be undone',
+  });
+});
+
+test('refuses the newest directory of a project with no run of the index', (t) => {
+  const { projectRoot } = makeRuns(t);
+
+  assert.deepEqual(findRunDirectory(makeTempDir(t), projectRoot, undefined), {
+    kind: 'failure',
+    detail: `no run state of this machine names the run ${ NEWER }; only a run started here `
+      + 'can be undone',
+  });
+});
+
+test('refuses a name no directory has in a project with no run of the index', (t) => {
+  const { projectRoot } = makeRuns(t);
+
+  assert.deepEqual(findRunDirectory(makeTempDir(t), projectRoot, 'other'), {
+    kind: 'failure',
+    detail: 'no run state of this machine names the run other; only a run started here '
+      + 'can be undone',
+  });
+});
+
 test('counts no file, no link and no directory of another form as a run', (t) => {
-  const projectRoot = makeRuns(t);
+  const { dataDir, projectRoot } = makeRuns(t);
   const month = join(projectRoot, '.yapus', 'afk', '2026-12');
   const elsewhere = makeTempDir(t);
 
@@ -50,12 +116,13 @@ test('counts no file, no link and no directory of another form as a run', (t) =>
   mkdirSync(join(month, 'notes'));
   mkdirSync(join(projectRoot, '.yapus', 'afk', 'drafts', '03T00-00-00Z_s4'), { recursive: true });
   symlinkSync(elsewhere, join(month, '04T00-00-00Z_link'));
+  addRunToIndex(dataDir, elsewhere, '2026-12-04T00-00-00Z');
 
   assert.deepEqual(
     [
-      findRunDirectory(projectRoot, undefined),
-      findRunDirectory(projectRoot, '04T00-00-00Z_link').kind,
-      findRunDirectory(projectRoot, 'notes').kind,
+      findRunDirectory(dataDir, projectRoot, undefined),
+      findRunDirectory(dataDir, projectRoot, '04T00-00-00Z_link').kind,
+      findRunDirectory(dataDir, projectRoot, 'notes').kind,
     ],
     [
       { kind: 'found', runDirectory: join(month, NEWER), name: NEWER },
@@ -68,22 +135,31 @@ test('counts no file, no link and no directory of another form as a run', (t) =>
 test('refuses a project with no run directory', (t) => {
   const projectRoot = makeTempDir(t);
 
-  assert.deepEqual(findRunDirectory(projectRoot, undefined), {
+  assert.deepEqual(findRunDirectory(makeTempDir(t), projectRoot, undefined), {
     kind: 'failure',
     detail: `no run directory under ${ join(projectRoot, '.yapus', 'afk') }; this project has `
       + 'no /afk run to undo',
   });
 });
 
-// A project with three run directories over two months and the ignore file.
-function makeRuns(t: TestContext): string {
+// A project with three run directories over two months, each in the run
+// index of the data dir, and the ignore file.
+function makeRuns(t: TestContext): Runs {
   const projectRoot = makeTempDir(t);
+  const dataDir = makeTempDir(t);
   const afk = join(projectRoot, '.yapus', 'afk');
+  const runs = [
+    { month: '2026-11', name: OLDER, runId: '2026-11-30T11-23-04Z' },
+    { month: '2026-11', name: NEWEST_IN_OLDER_MONTH, runId: '2026-11-30T23-59-59Z' },
+    { month: '2026-12', name: NEWER, runId: '2026-12-01T08-00-00Z' },
+  ];
 
-  mkdirSync(join(afk, '2026-11', OLDER), { recursive: true });
-  mkdirSync(join(afk, '2026-11', NEWEST_IN_OLDER_MONTH));
-  mkdirSync(join(afk, '2026-12', NEWER), { recursive: true });
+  for (const { month, name, runId } of runs) {
+    mkdirSync(join(afk, month, name), { recursive: true });
+    addRunToIndex(dataDir, join(afk, month, name), runId);
+  }
+
   writeFileSync(join(afk, '.gitignore'), '*\n');
 
-  return projectRoot;
+  return { dataDir, projectRoot };
 }

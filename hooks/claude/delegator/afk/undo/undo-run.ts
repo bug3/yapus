@@ -104,8 +104,8 @@ interface Undo {
 // refs_end.json. An undo that stopped midway is finished by the next one,
 // which first records the state it finds, as the stopped one left it or as
 // changed since, under <restore point ref>/resume_<time> and in
-// refs_resume_<time>.json. An undo is refused for a run directory no run
-// state of this machine names, while a run of the repository is active,
+// refs_resume_<time>.json. An undo is refused for a run directory no entry
+// of the machine's run index names, while a run of the repository is active,
 // while another undo of it holds the lock, and when a point a file of the
 // run directory holds differs from the refs git keeps for it. A file whose
 // copy, recorded path or parent directory fails a check is not put back and

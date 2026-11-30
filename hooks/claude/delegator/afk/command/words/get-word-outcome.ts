@@ -58,7 +58,8 @@ function getOffOutcome(request: WordRequest): Outcome {
 
 function getUndoOutcome(request: WordRequest): Outcome {
   const { target, projectRoot, time } = request;
-  const found = findRunDirectory(projectRoot, request.rest === '' ? undefined : request.rest);
+  const name = request.rest === '' ? undefined : request.rest;
+  const found = findRunDirectory(target.dataDir, projectRoot, name);
 
   if (found.kind === 'failure') {
     return found;

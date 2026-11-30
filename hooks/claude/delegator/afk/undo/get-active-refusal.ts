@@ -1,5 +1,6 @@
 import { readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
+import { isRunIndexed, readRunIndex } from '../run-index/read-run-index.ts';
 import { getRunStatePath } from '../state/get-run-state-path.ts';
 import { readRunState } from '../state/read-run-state.ts';
 import { getGit } from './get-git.ts';
@@ -17,17 +18,15 @@ export interface UndoAsker {
   readonly runId: string;
 }
 
-// Why the run may not be undone now: no run state of this machine names its
-// run directory and run id, since a repository someone else prepared could
-// have planted the files the undo reads; the state of the session that
-// started it cannot be read, so whether it is active is not known; or a
+// Why the run may not be undone now: the state of the session that started
+// it cannot be read, so whether it is active is not known; no entry of the
+// machine's run index names its run directory and run id, since a repository
+// someone else prepared could have planted the files the undo reads; or a
 // session's state names a run that has not ended, this session's or
 // another's, in the project's repository, since an undo resets the whole
-// repository under it. A session keeps one state, so a run its session
-// followed with another is refused too. A repository is matched by the real
-// path of its git common dir, so a project root below the top, a linked
-// worktree and a path through a link all match. Undefined when the undo may
-// go ahead.
+// repository under it. A repository is matched by the real path of its git
+// common dir, so a project root below the top, a linked worktree and a path
+// through a link all match. Undefined when the undo may go ahead.
 export function getActiveRefusal(dataDir: string, asker: UndoAsker): string | undefined {
   const own = readRunState(dataDir, asker.runSessionId);
 
@@ -37,12 +36,8 @@ export function getActiveRefusal(dataDir: string, asker: UndoAsker): string | un
       + 'fix or remove it before undoing the run';
   }
 
-  if (
-    own.kind === 'absent' || own.state.runId !== asker.runId
-    || !isSamePath(own.state.runDirectory, asker.runDirectory)
-  ) {
-    return `no run state of this machine names the run ${ basename(asker.runDirectory) }; `
-      + 'only a run started here, and the last of its session, can be undone';
+  if (!isRunIndexed(readRunIndex(dataDir), asker.runDirectory, asker.runId)) {
+    return getNotStartedHereRefusal(basename(asker.runDirectory));
   }
 
   const active = listStateSessions(dataDir).flatMap((sessionId) => {
@@ -69,13 +64,11 @@ export function getActiveRefusal(dataDir: string, asker: UndoAsker): string | un
   return undefined;
 }
 
-// Whether the two paths name one directory, links resolved.
-function isSamePath(first: string, second: string): boolean {
-  try {
-    return realpathSync(first) === realpathSync(second);
-  } catch {
-    return false;
-  }
+// Why the run of the run directory name may not be undone when no entry of
+// the machine's run index names it.
+export function getNotStartedHereRefusal(runDirectoryName: string): string {
+  return `no run state of this machine names the run ${ runDirectoryName }; `
+    + 'only a run started here can be undone';
 }
 
 // The ids of the sessions with a run state file, in name order.

@@ -9,6 +9,7 @@ import {
   recordRestorePoint,
 } from '../restore-point/record-restore-point.ts';
 import { writeRestorePoint } from '../restore-point/write-restore-point.ts';
+import { addRunToIndex } from '../run-index/read-run-index.ts';
 import {
   getAfkDirectory,
   getRunDirectory,
@@ -51,7 +52,8 @@ export type StartedRun =
 
 // Starts the run: the run directory, kept out of git by the ignore file of
 // the directory of runs, the restore point under refs/yapus/afk/<run id> and
-// its refs.json, the session's launch limit, the run state and the marker
+// its refs.json, the run's entry in the machine's run index, which an undo
+// asks for, the session's launch limit, the run state and the marker
 // that a run is active on the machine. Nothing is written when a link leads
 // the run directory out of the project. When the restore point cannot be
 // recorded the run directory is removed and only the ignore file stays.
@@ -75,6 +77,7 @@ export function startRun(start: RunStart): StartedRun {
   }
 
   writeRestorePoint(runDirectory, point.point);
+  addRunToIndex(dataDir, runDirectory, runId);
   writeLaunchLimit(dataDir, sessionId);
 
   const state: RunState = {

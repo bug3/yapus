@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -16,6 +17,9 @@ import {
 import {
   getActiveMarkerPath,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+import {
+  readRunIndex,
+} from '../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
 import {
   readRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
@@ -75,6 +79,17 @@ test('writes the ignore file, refs.json, the launch limit and the active marker'
     ],
     ['*\n', true, '200\n', true],
   );
+});
+
+test('adds the run to the machine\'s run index under its real path', (t) => {
+  const start = makeStart(t);
+
+  startRun(start);
+
+  assert.deepEqual(readRunIndex(start.dataDir), [{
+    runDirectory: realpathSync(join(start.projectRoot, RUN_DIRECTORY)),
+    runId: '2026-11-30T11-23-04Z',
+  }]);
 });
 
 test('records the restore point under the run id and leaves the run out of it', (t) => {

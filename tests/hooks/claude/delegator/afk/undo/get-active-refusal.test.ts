@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { test } from 'node:test';
+import { type TestContext, test } from 'node:test';
+import {
+  addRunToIndex,
+} from '../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
 import {
   writeRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
@@ -10,28 +13,34 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/undo/get-active-refusal.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
-import { type AfkRun, getRunState, makeAfkRun, SESSION_ID } from '../helpers/make-afk-run.ts';
+import {
+  type AfkRun,
+  type AfkRunOptions,
+  getRunState,
+  makeAfkRun,
+  SESSION_ID,
+} from '../helpers/make-afk-run.ts';
 
 const ASKING = 'asking-session';
 const OTHER = 'other-session';
 const LATER = '2026-12-01T09:00:00.000Z';
 
 test('passes when every run of the project has ended', (t) => {
-  const run = makeAfkRun(t, { state: { endedAt: LATER, endReason: 'finished' } });
+  const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'finished' } });
 
   assert.equal(getActiveRefusal(run.dataDir, getAsker(run, ASKING)), undefined);
 });
 
 test('passes when the only active run is of another repository', (t) => {
-  const run = makeAfkRun(t, { state: { endedAt: LATER, endReason: 'off' } });
+  const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
 
   writeRunState(run.dataDir, OTHER, getRunState(makeTempRepo(t), OTHER, LATER));
 
   assert.equal(getActiveRefusal(run.dataDir, getAsker(run, ASKING)), undefined);
 });
 
-test('refuses a planted run directory no run state of this machine names', (t) => {
-  const run = makeAfkRun(t, { state: { endedAt: LATER, endReason: 'off' } });
+test('refuses a planted run directory no entry of the run index names', (t) => {
+  const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
   const planted = join(dirname(run.state.runDirectory), '30T11-23-04Z_planted');
 
   mkdirSync(planted);
@@ -45,12 +54,12 @@ test('refuses a planted run directory no run state of this machine names', (t) =
       runId: '2026-11-30T11-23-04Z',
     }),
     'no run state of this machine names the run 30T11-23-04Z_planted; '
-      + 'only a run started here, and the last of its session, can be undone',
+      + 'only a run started here can be undone',
   );
 });
 
 test('refuses a link named for another run id that leads to the run directory', (t) => {
-  const run = makeAfkRun(t, { state: { endedAt: LATER, endReason: 'off' } });
+  const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
   const link = join(dirname(run.state.runDirectory), `01T00-00-00Z_${ SESSION_ID }`);
 
   symlinkSync(run.state.runDirectory, link);
@@ -62,12 +71,12 @@ test('refuses a link named for another run id that leads to the run directory', 
       runId: `${ run.state.runId.slice(0, 8) }01T00-00-00Z`,
     }),
     `no run state of this machine names the run 01T00-00-00Z_${ SESSION_ID }; `
-      + 'only a run started here, and the last of its session, can be undone',
+      + 'only a run started here can be undone',
   );
 });
 
 test('refuses the asking session\'s active run', (t) => {
-  const run = makeAfkRun(t);
+  const run = makeIndexedRun(t);
 
   assert.equal(
     getActiveRefusal(run.dataDir, getAsker(run, SESSION_ID)),
@@ -76,20 +85,20 @@ test('refuses the asking session\'s active run', (t) => {
   );
 });
 
-test('refuses a run whose session has since started another run', (t) => {
-  const run = makeAfkRun(t, { state: { endedAt: LATER, endReason: 'off' } });
+test('passes a run whose session has since started and ended another run', (t) => {
+  const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
 
-  writeRunState(run.dataDir, SESSION_ID, getRunState(run.projectRoot, SESSION_ID, LATER));
+  writeRunState(run.dataDir, SESSION_ID, {
+    ...getRunState(run.projectRoot, SESSION_ID, LATER),
+    endedAt: LATER,
+    endReason: 'off',
+  });
 
-  assert.equal(
-    getActiveRefusal(run.dataDir, getAsker(run, ASKING)),
-    `no run state of this machine names the run ${ basename(run.state.runDirectory) }; `
-      + 'only a run started here, and the last of its session, can be undone',
-  );
+  assert.equal(getActiveRefusal(run.dataDir, getAsker(run, ASKING)), undefined);
 });
 
 test('refuses an active run of a project root below the top of the repository', (t) => {
-  const run = makeAfkRun(t, { state: { endedAt: LATER, endReason: 'off' } });
+  const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
   const below = getRunState(join(run.projectRoot, '.yapus'), OTHER, LATER);
 
   writeRunState(run.dataDir, OTHER, below);
@@ -102,7 +111,7 @@ test('refuses an active run of a project root below the top of the repository', 
 });
 
 test('refuses an active run of the project named through a link', (t) => {
-  const run = makeAfkRun(t, { state: { endedAt: LATER, endReason: 'off' } });
+  const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
   const link = join(makeTempDir(t), 'link');
 
   const linked = getRunState(link, OTHER, LATER);
@@ -118,7 +127,7 @@ test('refuses an active run of the project named through a link', (t) => {
 });
 
 test('refuses when the state of the session that started the run cannot be read', (t) => {
-  const run = makeAfkRun(t);
+  const run = makeIndexedRun(t);
   const path = join(run.dataDir, 'sessions', `${ SESSION_ID }.afk.json`);
 
   writeFileSync(path, 'not json');
@@ -139,4 +148,14 @@ function getAsker(run: AfkRun, sessionId: string): Parameters<typeof getActiveRe
     runSessionId: SESSION_ID,
     runId: run.state.runId,
   };
+}
+
+// A run of makeAfkRun with its entry in the machine's run index, as the start
+// writes it.
+function makeIndexedRun(t: TestContext, options: AfkRunOptions = {}): AfkRun {
+  const run = makeAfkRun(t, options);
+
+  addRunToIndex(run.dataDir, run.state.runDirectory, run.state.runId);
+
+  return run;
 }

@@ -312,7 +312,7 @@ test('ends this session\'s active run as off before /afk undo undoes it', (t) =>
   assert.equal(readHead(start), handover);
 });
 
-test('undoes the run /afk undo names and not the newest', (t) => {
+test('undoes an older run of the session /afk undo names and not the newest', (t) => {
   const start = makeStart(t);
 
   runCommand(start, '/afk');
@@ -432,12 +432,13 @@ function workAsTheRun(start: Start): void {
   runGit(['commit', '--quiet', '--all', '--message', 'run'], start.projectRoot);
 }
 
-// A run of another session started a minute from now and ended, whose run
-// directory is the project's newest; returns that directory.
+// A second run of the session started a minute from now and ended, whose run
+// directory is the project's newest and whose state replaces the session's
+// first; returns that directory.
 function startLaterRun(start: Start): string {
   const started = startRun({
     dataDir: start.dataDir,
-    sessionId: 's2',
+    sessionId: SESSION_ID,
     projectRoot: start.projectRoot,
     startedAt: new Date(Date.now() + MINUTE_MS).toISOString(),
     hours: 1,
@@ -448,7 +449,7 @@ function startLaterRun(start: Start): string {
   });
 
   assert.ok(started.kind === 'started');
-  writeRunState(start.dataDir, 's2', {
+  writeRunState(start.dataDir, SESSION_ID, {
     ...started.state,
     endedAt: new Date().toISOString(),
     endReason: 'off',

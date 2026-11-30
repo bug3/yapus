@@ -3,6 +3,7 @@ import { getSettingPath } from '../../settings/resolve-setting.ts';
 const STATE_NAME = 'afk.json';
 const PROMPT_NAME = 'afk-prompt.json';
 const ACTIVE_MARKER = 'afk-active';
+const RUN_INDEX = 'afk-runs.jsonl';
 
 // The run state of the session: <dataDir>/sessions/<sessionId>.afk.json.
 export function getRunStatePath(dataDir: string, sessionId: string): string {
@@ -19,4 +20,10 @@ export function getPromptPath(dataDir: string, sessionId: string): string {
 // <dataDir>/afk-active.
 export function getActiveMarkerPath(dataDir: string): string {
   return getSettingPath(dataDir, ACTIVE_MARKER);
+}
+
+// The index of every run started on the machine, one line per run:
+// <dataDir>/afk-runs.jsonl.
+export function getRunIndexPath(dataDir: string): string {
+  return getSettingPath(dataDir, RUN_INDEX);
 }

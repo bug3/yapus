@@ -27,6 +27,9 @@ import {
   writeRestorePoint,
 } from '../../../../../../hooks/claude/delegator/afk/restore-point/write-restore-point.ts';
 import {
+  addRunToIndex,
+} from '../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
+import {
   getTreeStamp,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
 import {
@@ -376,7 +379,7 @@ test('refuses a planted run directory no run state names and changes nothing', (
     {
       kind: 'refused',
       reason: 'no run state of this machine names the run 30T11-23-04Z_planted; '
-        + 'only a run started here, and the last of its session, can be undone',
+        + 'only a run started here can be undone',
     },
     during,
   ]);
@@ -442,6 +445,9 @@ function makeHandover(t: TestContext, isEnded = true): Handover {
     state: isEnded ? { endedAt, endReason: 'off' } : {},
   });
   const root = run.projectRoot;
+
+  addRunToIndex(run.dataDir, run.state.runDirectory, run.state.runId);
+
   // A backup row records the real path of its original.
   const ignored = join(realpathSync(root), 'cache.log');
   const outside = join(realpathSync(makeTempDir(t)), 'outside.txt');
