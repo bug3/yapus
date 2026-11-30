@@ -159,6 +159,31 @@ test('refuses a list that leaves out a criterion of the run\'s plan', async (t) 
   });
 });
 
+test('does not hold a list to a candidate plan none of its items takes', async (t) => {
+  const run = makeAfkRun(t, { state: { plan: PLAN, planSource: 'candidate' } });
+
+  writePlan(run, '## Acceptance\n\n- A1. One.\n- A2. Two.\n- A3. Three.\n');
+  writeFinish(run, {
+    items: [{ id: 'F1', text: 'passes', check: { kind: 'command', command: 'true' } }],
+    fences: [],
+  });
+
+  assert.equal((await checkFinish(run.state, run.dataDir, TIME)).kind, 'checked');
+});
+
+test('holds a list to a candidate plan once an item names one of its criteria', async (t) => {
+  const run = makeAfkRun(t, { state: { plan: PLAN, planSource: 'candidate' } });
+
+  writePlan(run, '## Acceptance\n\n- A1. One.\n- A2. Two.\n');
+  writeFinish(run, LIST);
+
+  assert.deepEqual(await checkFinish(run.state, run.dataDir, TIME), {
+    kind: 'refused',
+    cause: `finish.json leaves out criterion A2 of the plan ${ PLAN }; add an item for it, or `
+      + 'remove it with record revise --reason <why> naming A2',
+  });
+});
+
 test('refuses a run directory with no finish.json', async (t) => {
   const run = makeAfkRun(t);
   const path = join(run.state.runDirectory, 'finish.json');
@@ -168,6 +193,13 @@ test('refuses a run directory with no finish.json', async (t) => {
     cause: `${ path } does not exist; write the finish list first`,
   });
 });
+
+function writePlan(run: AfkRun, text: string): void {
+  const directory = join(run.projectRoot, '.yapus', 'plans', PLAN);
+
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, 'plan.md'), text);
+}
 
 function readResults(run: AfkRun): unknown {
   return JSON.parse(readFileSync(join(run.state.runDirectory, 'finish-results.json'), 'utf8'));

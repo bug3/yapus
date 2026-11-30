@@ -23,7 +23,7 @@ const WORD_BREAK = /[^A-Za-z0-9]+/u;
 // after its last revision row or has none (M6); it has no item; an id is not
 // F<n> or is used twice; a command's limit lies outside 1 to 1800 seconds or
 // the limits add up to more than 1800; or it leaves out a criterion of the
-// plan that the reason of its last revision row does not name as removed.
+// plan that no revision row's reason names as removed.
 export function getFormRefusal(
   read: ReadList,
   rows: readonly StoredRow[],
@@ -51,7 +51,7 @@ export function getFormRefusal(
     return finishReasons.badId(badId.id);
   }
 
-  return getLimitRefusal(read.list) ?? getCriterionRefusal(read.list, revision, plan);
+  return getLimitRefusal(read.list) ?? getCriterionRefusal(read.list, rows, plan);
 }
 
 function getLimitRefusal(list: FinishList): string | undefined {
@@ -72,21 +72,22 @@ function getLimitRefusal(list: FinishList): string | undefined {
   return total > finishLimits.maxTotalSeconds ? finishReasons.total(total) : undefined;
 }
 
-// A criterion counts as removed when the reason of the revision row of the
-// list as it is names its id as a word; a reason of an earlier list may have
-// named it as added.
+// A criterion counts as removed once the reason of any revision row names its
+// id as a word, so a removal holds in every later revision and naming one
+// criterion never takes back another. The cost: a reason that named a
+// criterion as added also lets a later list leave it out.
 function getCriterionRefusal(
   list: FinishList,
-  revision: StoredRow,
+  rows: readonly StoredRow[],
   plan: PlanCriteria | undefined,
 ): string | undefined {
   if (plan === undefined) {
     return undefined;
   }
 
-  const { reason } = revision.fields;
   const covered = new Set(list.items.map(({ criterion }) => criterion));
-  const removed = new Set(typeof reason === 'string' ? reason.split(WORD_BREAK) : []);
+  const removed = new Set(rows.flatMap(({ kind, fields }) => kind === 'revision'
+    && typeof fields.reason === 'string' ? fields.reason.split(WORD_BREAK) : []));
   const missing = plan.criteria.find((id) => !covered.has(id) && !removed.has(id));
 
   return missing === undefined ? undefined : finishReasons.missingCriterion(missing, plan.plan);

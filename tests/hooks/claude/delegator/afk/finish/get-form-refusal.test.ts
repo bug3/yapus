@@ -102,11 +102,23 @@ test('passes a criterion that a revision row removes by naming it', () => {
   assert.equal(getFormRefusal({ list, text }, rows, PLAN), undefined);
 });
 
-test('does not take a criterion as removed by the reason of an earlier revision', () => {
+test('keeps a criterion removed by an earlier revision removed in every later one', () => {
+  const list = makeList([command('F1', 600)]);
+  const text = JSON.stringify(list);
+  const rows = [
+    row(1, 'revision', { hash: hashText('the first list'), reason: 'revision 0' }),
+    row(2, 'revision', { hash: hashText('the second list'), reason: 'drop A1' }),
+    row(3, 'revision', { hash: hashText(text), reason: 'drop A2' }),
+  ];
+
+  assert.equal(getFormRefusal({ list, text }, rows, PLAN), undefined);
+});
+
+test('does not take a criterion as removed by a reason that names no criterion', () => {
   const list = makeList([command('F1', 600, 'A1')]);
   const text = JSON.stringify(list);
   const rows = [
-    row(1, 'revision', { hash: hashText('the first list'), reason: 'add F2 for A2' }),
+    row(1, 'revision', { hash: hashText('the first list'), reason: 'revision 0' }),
     row(2, 'revision', { hash: hashText(text), reason: 'restructure the list' }),
   ];
 
