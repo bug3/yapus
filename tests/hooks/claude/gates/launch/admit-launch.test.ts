@@ -1,17 +1,30 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   admitLaunch,
   countLaunches,
 } from '../../../../../hooks/claude/gates/launch/admit-launch.ts';
+import type { Launch } from '../../../../../hooks/claude/gates/launch/parse-launch.ts';
+import {
+  writeRunState,
+} from '../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
+import {
+  type AfkRun,
+  type AfkRunOptions,
+  makeAfkRun,
+} from '../../delegator/afk/helpers/make-afk-run.ts';
+
+const RUN_REFUSAL = "the run's launch limit is used up; "
+  + 'go on in this session without new subagents';
+const JUDGE_TYPE = 'delegator:diff-reviewer';
 
 test('admits a launch and counts it in the session log', (t) => {
   const dataDir = makeTempDir(t);
 
-  assert.equal(admitLaunch(dataDir, 's1'), undefined);
+  assert.equal(admitLaunch(dataDir, makeLaunch('s1')), undefined);
   assert.equal(readFileSync(join(dataDir, 'launches', 's1.log'), 'utf8'), '+\n');
 });
 
@@ -19,7 +32,7 @@ test('refuses the launch past the default limit of 60', (t) => {
   const dataDir = makeSessionLog(t, 60);
 
   assert.equal(
-    admitLaunch(dataDir, 's1'),
+    admitLaunch(dataDir, makeLaunch('s1')),
     '60 subagents were launched in this session and its limit is 60; the person can raise it '
       + 'with /delegator:agent-limit <n>',
   );
@@ -31,7 +44,7 @@ test('states the count and the limit when the count is past the limit', (t) => {
   writeFileSync(join(dataDir, 'launch-limit'), '5\n');
 
   assert.equal(
-    admitLaunch(dataDir, 's1'),
+    admitLaunch(dataDir, makeLaunch('s1')),
     '7 subagents were launched in this session and its limit is 5; the person can raise it '
       + 'with /delegator:agent-limit <n>',
   );
@@ -42,7 +55,7 @@ test('takes the limit the person wrote', (t) => {
 
   writeFileSync(join(dataDir, 'launch-limit'), '61\n');
 
-  assert.equal(admitLaunch(dataDir, 's1'), undefined);
+  assert.equal(admitLaunch(dataDir, makeLaunch('s1')), undefined);
 });
 
 test('refuses on a limit file that holds no whole number', (t) => {
@@ -52,7 +65,7 @@ test('refuses on a limit file that holds no whole number', (t) => {
   writeFileSync(limitPath, 'many\n');
 
   assert.equal(
-    admitLaunch(dataDir, 's1'),
+    admitLaunch(dataDir, makeLaunch('s1')),
     `${ limitPath } holds no whole number; the person writes one there, such as 60`,
   );
 });
@@ -64,7 +77,7 @@ test('takes the session limit over the global one', (t) => {
   writeFileSync(join(dataDir, 'launch-limit'), '99\n');
 
   assert.equal(
-    admitLaunch(dataDir, 's1'),
+    admitLaunch(dataDir, makeLaunch('s1')),
     '5 subagents were launched in this session and its limit is 5; the person can raise it '
       + 'with /delegator:agent-limit <n>',
   );
@@ -78,7 +91,7 @@ test('leaves another session on the global limit', (t) => {
   mkdirSync(join(dataDir, 'launches'), { recursive: true });
   writeFileSync(join(dataDir, 'launches', 's2.log'), '+\n'.repeat(5));
 
-  assert.equal(admitLaunch(dataDir, 's2'), undefined);
+  assert.equal(admitLaunch(dataDir, makeLaunch('s2')), undefined);
 });
 
 test('refuses on a session limit file that holds no whole number', (t) => {
@@ -88,7 +101,7 @@ test('refuses on a session limit file that holds no whole number', (t) => {
   writeSessionLimit(dataDir, 's1', 'many\n');
 
   assert.equal(
-    admitLaunch(dataDir, 's1'),
+    admitLaunch(dataDir, makeLaunch('s1')),
     `${ join(dataDir, 'sessions', 's1.launch-limit') } holds no whole number; `
       + 'the person writes one there, such as 60',
   );
@@ -101,7 +114,7 @@ test('refuses on a global limit file with no whole number when the session has n
   writeSessionLimit(dataDir, 's2', '3\n');
 
   assert.equal(
-    admitLaunch(dataDir, 's1'),
+    admitLaunch(dataDir, makeLaunch('s1')),
     `${ join(dataDir, 'launch-limit') } holds no whole number; `
       + 'the person writes one there, such as 60',
   );
@@ -110,7 +123,7 @@ test('refuses on a global limit file with no whole number when the session has n
 test('admits the 60th launch when no limit file exists', (t) => {
   const dataDir = makeSessionLog(t, 59);
 
-  assert.equal(admitLaunch(dataDir, 's1'), undefined);
+  assert.equal(admitLaunch(dataDir, makeLaunch('s1')), undefined);
   assert.equal(countLaunches(dataDir, 's1'), 60);
 });
 
@@ -122,6 +135,188 @@ test('counts only the launches of the given session', (t) => {
   assert.equal(countLaunches(dataDir, 's1'), 3);
   assert.equal(countLaunches(dataDir, 's3'), 0);
 });
+
+test('in a run below its limit admits a launch and counts it', (t) => {
+  const run = makeRunAtLimit(t, 1);
+
+  writeSessionLimit(run.dataDir, run.sessionId, '2\n');
+
+  assert.equal(admitLaunch(run.dataDir, makeLaunch(run.sessionId)), undefined);
+  assert.equal(countLaunches(run.dataDir, run.sessionId), 2);
+});
+
+test('in a run at its limit refuses without naming the person', (t) => {
+  const run = makeRunAtLimit(t, 2);
+  const refusal = admitLaunch(run.dataDir, makeLaunch(run.sessionId));
+
+  assert.equal(refusal, RUN_REFUSAL);
+  assert.doesNotMatch(refusal, /person/u);
+  assert.equal(countLaunches(run.dataDir, run.sessionId), 2);
+});
+
+test('counts a review that returns BLOCKED or QUESTIONS as one of three', (t) => {
+  const run = makeRunAtLimit(t, 2);
+
+  assert.equal(judge(run, 'F2'), undefined);
+  appendRow(run, { kind: 'judge', item: 'F2', diff: 'judge/F2.diff', hash: 'h' });
+  appendRow(run, { kind: 'judge-agent', item: 'F2', agentId: 'a1' });
+  assert.equal(judge(run, 'F2'), undefined);
+  appendRow(run, { kind: 'judge-agent', item: 'F2', agentId: 'a2' });
+  assert.equal(judge(run, 'F2'), undefined);
+  appendRow(run, { kind: 'judge-agent', item: 'F2', agentId: 'a3' });
+  assert.equal(judge(run, 'F2'), RUN_REFUSAL);
+  assert.equal(countLaunches(run.dataDir, run.sessionId), 5);
+});
+
+test('counts a review that never reads its diff file as one of three', (t) => {
+  const run = makeRunAtLimit(t, 2);
+
+  appendRow(run, { kind: 'judge', item: 'F2', diff: 'judge/F2.diff', hash: 'h' });
+  assert.equal(judge(run, 'F2'), undefined);
+  assert.equal(judge(run, 'F2'), undefined);
+  assert.equal(judge(run, 'F2'), undefined);
+  assert.equal(judge(run, 'F2'), RUN_REFUSAL);
+});
+
+test('counts reviews launched before the first verdict lands, each as one of three', (t) => {
+  const run = makeRunAtLimit(t, 2);
+  const admitted = [judge(run, 'F2'), judge(run, 'F2'), judge(run, 'F2')];
+
+  appendRow(run, { kind: 'verdict', item: 'F2', verdict: 'REWORK', hash: 'h', agentId: 'a1' });
+
+  assert.deepEqual(admitted, [undefined, undefined, undefined]);
+  assert.equal(judge(run, 'F2'), RUN_REFUSAL);
+});
+
+test('counts the reviews past the limit for each item apart', (t) => {
+  const run = makeRunAtLimit(t, 2);
+  const admitted = [judge(run, 'F1'), judge(run, 'F1'), judge(run, 'F1')];
+
+  assert.deepEqual(admitted, [undefined, undefined, undefined]);
+  assert.equal(judge(run, 'F12'), undefined);
+  assert.equal(judge(run, 'F1'), RUN_REFUSAL);
+});
+
+test('leaves the three to the reviews past the limit, whatever the verdicts', (t) => {
+  const run = makeRunAtLimit(t, 0);
+  const withinLimit = [judge(run, 'F1'), judge(run, 'F1')];
+
+  appendRow(run, { kind: 'verdict', item: 'F1', verdict: 'REWORK', hash: 'h', agentId: 'a1' });
+  appendRow(run, { kind: 'verdict', item: 'F1', verdict: 'REWORK', hash: 'h', agentId: 'a2' });
+  appendRow(run, { kind: 'verdict', item: 'F1', verdict: 'REWORK', hash: 'h', agentId: 'a3' });
+
+  assert.deepEqual(withinLimit, [undefined, undefined]);
+  assert.equal(judge(run, 'F1'), undefined);
+  assert.equal(
+    readFileSync(join(run.dataDir, 'launches', `${ run.sessionId }.log`), 'utf8'),
+    `+\n+\njudge ${ run.state.runId } F1\n`,
+  );
+});
+
+test('starts the three again in a later run of the session', (t) => {
+  const run = makeRunAtLimit(t, 2);
+  const firstRun = [judge(run, 'F2'), judge(run, 'F2'), judge(run, 'F2')];
+  const laterRun = { ...run.state, runId: '2026-12-01T00-00-00Z' };
+
+  writeRunState(run.dataDir, run.sessionId, laterRun);
+
+  assert.deepEqual(firstRun, [undefined, undefined, undefined]);
+  assert.equal(judge(run, 'F2'), undefined);
+});
+
+test('in a run at its limit refuses a launch that is not the review of an item', (t) => {
+  const run = makeRunAtLimit(t, 2);
+  const launches = [
+    makeLaunch(run.sessionId, 'delegator:reader', '[standard] judge F1'),
+    makeLaunch(run.sessionId, JUDGE_TYPE, '[deep] judge F1'),
+    makeLaunch(run.sessionId, JUDGE_TYPE, '[standard] judge F1 again'),
+    makeLaunch(run.sessionId, JUDGE_TYPE, '[standard] judge F0'),
+  ];
+
+  assert.deepEqual(
+    launches.map((launch) => admitLaunch(run.dataDir, launch)),
+    launches.map(() => RUN_REFUSAL),
+  );
+});
+
+test('after the run has ended refuses as outside a run', (t) => {
+  const run = makeRunAtLimit(t, 2, { endedAt: new Date().toISOString(), endReason: 'off' });
+
+  assert.equal(
+    admitLaunch(run.dataDir, makeLaunch(run.sessionId, JUDGE_TYPE, '[standard] judge F1')),
+    '2 subagents were launched in this session and its limit is 2; the person can raise it '
+      + 'with /delegator:agent-limit <n>',
+  );
+});
+
+test('refuses as outside a run when the run state is invalid or of another session', (t) => {
+  const run = makeRunAtLimit(t, 2);
+  const otherSession = 'other-session';
+
+  mkdirSync(join(run.dataDir, 'launches'), { recursive: true });
+  writeFileSync(join(run.dataDir, 'launches', `${ otherSession }.log`), '+\n'.repeat(2));
+  writeSessionLimit(run.dataDir, otherSession, '2\n');
+
+  assert.equal(
+    admitLaunch(run.dataDir, makeLaunch(otherSession)),
+    '2 subagents were launched in this session and its limit is 2; the person can raise it '
+      + 'with /delegator:agent-limit <n>',
+  );
+
+  writeFileSync(join(run.dataDir, 'sessions', `${ run.sessionId }.afk.json`), '{');
+
+  assert.equal(
+    admitLaunch(run.dataDir, makeLaunch(run.sessionId)),
+    '2 subagents were launched in this session and its limit is 2; the person can raise it '
+      + 'with /delegator:agent-limit <n>',
+  );
+});
+
+// A run of the session whose launch limit file holds 2, with the launches
+// already admitted.
+function makeRunAtLimit(
+  t: TestContext,
+  launches: number,
+  state: AfkRunOptions['state'] = {},
+): AfkRun {
+  const run = makeAfkRun(t, { state });
+
+  writeSessionLimit(run.dataDir, run.sessionId, '2\n');
+  mkdirSync(join(run.dataDir, 'launches'), { recursive: true });
+  writeFileSync(join(run.dataDir, 'launches', `${ run.sessionId }.log`), '+\n'.repeat(launches));
+
+  return run;
+}
+
+// The review of the item, launched by the main agent of the run's session.
+function judge(run: AfkRun, item: string): string | undefined {
+  const launch = makeLaunch(run.sessionId, JUDGE_TYPE, `[standard] judge ${ item }`);
+
+  return admitLaunch(run.dataDir, launch);
+}
+
+function appendRow(run: AfkRun, row: Readonly<Record<string, string>>): void {
+  const line = JSON.stringify({ n: 1, time: new Date().toISOString(), ...row });
+
+  appendFileSync(join(run.state.runDirectory, 'record.jsonl'), `${ line }\n`);
+}
+
+function makeLaunch(
+  sessionId: string,
+  subagentType = 'delegator:reader',
+  description = '[standard] Find x',
+): Launch {
+  return {
+    sessionId,
+    caller: undefined,
+    subagentType,
+    description,
+    toolUseId: undefined,
+    promptId: undefined,
+    model: undefined,
+    effort: undefined,
+  };
+}
 
 function writeSessionLimit(dataDir: string, sessionId: string, text: string): void {
   mkdirSync(join(dataDir, 'sessions'), { recursive: true });
