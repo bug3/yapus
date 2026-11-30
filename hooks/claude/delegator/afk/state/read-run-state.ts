@@ -38,6 +38,8 @@ export interface RunState {
   readonly text: string | undefined;
   readonly billing: Billing;
   readonly nestedSessions: boolean;
+  // Launches the session made before the run, so the end knows the run's own.
+  readonly launchesBefore: number;
   // Blocked stops in a row with an unchanged tree stamp and finish results.
   readonly unchangedStops: number;
   readonly endedAt: string | undefined;
@@ -94,7 +96,8 @@ function parseRunState(text: string): RunState | undefined {
   }
 
   const {
-    runDirectory, projectRoot, runId, startedAt, deadline, nestedSessions, unchangedStops,
+    runDirectory, projectRoot, runId, startedAt, deadline, nestedSessions, launchesBefore,
+    unchangedStops,
   } = fields;
   const planSource = findIn(PLAN_SOURCES, fields.planSource);
   const billing = parseBilling(fields.billing);
@@ -106,7 +109,7 @@ function parseRunState(text: string): RunState | undefined {
     && typeof runId === 'string' && RUN_ID.test(runId)
     && isIsoTime(startedAt) && isIsoTime(deadline)
     && typeof nestedSessions === 'boolean'
-    && isCount(unchangedStops);
+    && isCount(launchesBefore) && isCount(unchangedStops);
 
   if (
     !hasFields || planSource === undefined || billing === undefined || plan === undefined
@@ -126,6 +129,7 @@ function parseRunState(text: string): RunState | undefined {
     text: handoverText.value,
     billing,
     nestedSessions,
+    launchesBefore,
     unchangedStops,
     endedAt: endedAt.value,
     endReason: endReason.value,

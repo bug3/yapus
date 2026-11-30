@@ -52,6 +52,7 @@ export function getRunState(projectRoot: string, sessionId: string, startedAt: s
     text: undefined,
     billing: { authMethod: 'claude.ai', apiProvider: 'firstParty' },
     nestedSessions: true,
+    launchesBefore: 0,
     unchangedStops: 0,
     endedAt: undefined,
     endReason: undefined,

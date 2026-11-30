@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isRecord } from '../../../../../shared/is-record.ts';
-import { LIMIT } from '../../../settings/read-limit.ts';
+import { LIMIT, readLimit } from '../../../settings/read-limit.ts';
 import { getSettingPath } from '../../../settings/resolve-setting.ts';
 import { getLimitRecordPath } from '../../state/get-run-state-path.ts';
 
@@ -26,8 +26,10 @@ export function recordLaunchLimit(dataDir: string, sessionId: string): void {
 
 // Puts the session's launch limit file back as the record holds it, writing
 // its text or removing it when the session had none, and removes the record.
+// After a run that made launches, the session's file then holds the limit in
+// force before the run plus those launches, unless that limit is invalid.
 // With no record, or one that cannot be read, the file stays as it is.
-export function restoreLaunchLimit(dataDir: string, sessionId: string): void {
+export function restoreLaunchLimit(dataDir: string, sessionId: string, launches: number): void {
   const path = getLimitRecordPath(dataDir, sessionId);
   const record = parseRecord(readText(path));
 
@@ -44,6 +46,16 @@ export function restoreLaunchLimit(dataDir: string, sessionId: string): void {
   }
 
   rmSync(path, { force: true });
+
+  if (launches <= 0) {
+    return;
+  }
+
+  const limit = readLimit(dataDir, sessionId);
+
+  if (limit.kind === 'value') {
+    writeFileSync(limitPath, `${ String(limit.value + launches) }\n`);
+  }
 }
 
 function readText(path: string): string | undefined {

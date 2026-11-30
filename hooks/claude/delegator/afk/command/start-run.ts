@@ -81,7 +81,9 @@ export function startRun(start: RunStart): StartedRun {
 
   writeRestorePoint(runDirectory, point.point);
   addRunToIndex(dataDir, runDirectory, runId);
-  writeLaunchLimit(dataDir, sessionId);
+  const launchesBefore = countLaunches(dataDir, sessionId);
+
+  writeLaunchLimit(dataDir, sessionId, launchesBefore);
 
   const state: RunState = {
     runDirectory,
@@ -94,6 +96,7 @@ export function startRun(start: RunStart): StartedRun {
     text: start.text,
     billing: start.billing,
     nestedSessions: start.nestedSessions,
+    launchesBefore,
     unchangedStops: 0,
     endedAt: undefined,
     endReason: undefined,
@@ -159,10 +162,10 @@ function recordPoint(projectRoot: string, runId: string, runDirectory: string): 
 // RUN_LAUNCH_LIMIT, in the session's file, recording the file as it was,
 // which the end of the run puts back. A higher limit in force for the session
 // is left as it is.
-function writeLaunchLimit(dataDir: string, sessionId: string): void {
+function writeLaunchLimit(dataDir: string, sessionId: string, launchesBefore: number): void {
   const path = getSettingPath(dataDir, LIMIT.name, sessionId);
   const own = readLimit(dataDir, sessionId);
-  const limit = countLaunches(dataDir, sessionId) + RUN_LAUNCH_LIMIT;
+  const limit = launchesBefore + RUN_LAUNCH_LIMIT;
 
   recordLaunchLimit(dataDir, sessionId);
 

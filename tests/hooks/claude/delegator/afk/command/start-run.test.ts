@@ -55,6 +55,7 @@ test('writes the run state of I1 with the deadline the hours give', (t) => {
       text: 'finish it',
       billing: BILLING,
       nestedSessions: false,
+      launchesBefore: 0,
       unchangedStops: 0,
       endedAt: undefined,
       endReason: undefined,
@@ -91,9 +92,13 @@ test('sets the launch limit 200 above the launches the session made before the r
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
   writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '150\n');
 
-  startRun(start);
+  const started = startRun(start);
 
-  assert.equal(readLimitFile(start.dataDir), '341\n');
+  assert.ok(started.kind === 'started');
+  assert.deepEqual(
+    [readLimitFile(start.dataDir), started.state.launchesBefore],
+    ['341\n', LAUNCHES_BEFORE],
+  );
 });
 
 test('leaves a session limit higher than the run\'s as it is', (t) => {

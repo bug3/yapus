@@ -72,6 +72,21 @@ test('ends the run for the reason given and puts back the launch limit', (t) => 
   assert.match(ended.head, new RegExp(`^afk run ${ run.state.runId }: time limit, `, 'u'));
 });
 
+test('raises the launch limit by the run\'s launches, leaving those left at the handover', (t) => {
+  const run = makeRunWithPoint(t);
+  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }.launch-limit`);
+
+  writeRunState(run.dataDir, run.sessionId, { ...run.state, launchesBefore: 141 });
+  writeFileSync(limit, '500\n');
+  recordLaunchLimit(run.dataDir, run.sessionId);
+  mkdirSync(join(run.dataDir, 'launches'));
+  writeFileSync(join(run.dataDir, 'launches', `${ run.sessionId }.log`), '+\n'.repeat(291));
+
+  endRun(run, ENDED_AT, 'held');
+
+  assert.equal(readFileSync(limit, 'utf8'), '650\n');
+});
+
 test('counts the commits since the handover in the head', (t) => {
   const run = makeRunWithPoint(t);
 

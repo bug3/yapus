@@ -1,6 +1,7 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { getFirstLine } from '../../../../../shared/get-first-line.ts';
+import { countLaunches } from '../../../../gates/launch/admit-launch.ts';
 import type { Target } from '../../../settings/get-target.ts';
 import type { RestorePoint } from '../../report/get-report-facts.ts';
 import { writeReport } from '../../report/write-report.ts';
@@ -22,7 +23,8 @@ export type EndedRun =
 
 // Ends the session's active run at the ISO time for the reason: /afk off and
 // /afk undo give off, the Stop hook its own. The run state takes the end,
-// the session's launch limit is put back as it was before the run, the
+// the session's launch limit is put back as it was before the run, raised by
+// the launches the run made so the session keeps the launches it had left, the
 // marker that a run is active on the machine goes when no run of any session
 // is left active, and the report is written from the run's files and git.
 // The run ends before the report is written, so a report that fails leaves
@@ -41,9 +43,10 @@ export function endRun(target: Target, time: string, endReason: EndReason): Ende
 
   const state: RunState = { ...read.state, endedAt: time, endReason };
   const runName = basename(state.runDirectory);
+  const runLaunches = countLaunches(dataDir, sessionId) - state.launchesBefore;
 
   writeRunState(dataDir, sessionId, state);
-  restoreLaunchLimit(dataDir, sessionId);
+  restoreLaunchLimit(dataDir, sessionId, runLaunches);
   removeActiveMarker(target);
 
   try {
