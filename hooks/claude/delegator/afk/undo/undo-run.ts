@@ -1,0 +1,236 @@
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  openSync,
+  renameSync,
+  rmSync,
+} from 'node:fs';
+import { join, resolve } from 'node:path';
+import { readRunRows } from '../record/read-run-rows.ts';
+import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
+import {
+  recordRestorePoint,
+  type RestorePoint,
+} from '../restore-point/record-restore-point.ts';
+import { getRunId, RUN_FILES } from '../state/get-run-directory.ts';
+import { getActiveRefusal } from './get-active-refusal.ts';
+import {
+  type Backup,
+  getBackupsToRestore,
+  MISSING_OBJECT,
+  UNDO_DIRECTORY_PREFIX,
+} from './get-backups-to-restore.ts';
+import { getGit, type Git } from './get-git.ts';
+import { deleteRefs, moveRefs, readRefsUnder } from './move-refs.ts';
+import { parseRunDirectory } from './parse-run-directory.ts';
+import {
+  END_POINT_FILE,
+  type EndPoint,
+  NEXT_POINT_FILE,
+  readEndPoint,
+  writeEndPoint,
+} from './read-end-point.ts';
+import { readRestorePoint } from './read-restore-point.ts';
+import { restoreBackups, saveOriginals } from './restore-backups.ts';
+import { restoreRepository } from './restore-repository.ts';
+
+// The state an undo under way replaces, kept under this ref name until it
+// replaces the end point.
+const NEXT = 'next';
+const END = 'end';
+// The state an undo finds when it finishes one that stopped midway, kept
+// under <restore point ref>/resume_<time> and in refs_resume_<time>.json.
+const RESUME_PREFIX = 'resume_';
+const REFS_FILE_PREFIX = 'refs_';
+// One undo at a time in a repository, in its git common dir.
+const UNDO_LOCK = 'yapus-afk-undo.lock';
+const EXISTS = 'EEXIST';
+
+export interface UndoRequest {
+  readonly dataDir: string;
+  // The session that asks for the undo.
+  readonly sessionId: string;
+  readonly projectRoot: string;
+  readonly runDirectory: string;
+  // The ISO time of the undo, which names its directory under backups/.
+  readonly time: string;
+}
+
+export type UndoOutcome =
+  | { readonly kind: 'refused'; readonly reason: string }
+  | {
+    readonly kind: 'undone';
+    // The state the repository is back in: the handover, on the first undo,
+    // or the state the last undo replaced.
+    readonly to: 'handover' | 'end';
+    // The ref the replaced state is kept under.
+    readonly end: string;
+    // The files put back from their copies or removed again.
+    readonly restored: readonly string[];
+    // The ref the state found when finishing a stopped undo is kept under.
+    readonly resumed: string | undefined;
+  };
+
+interface Undo {
+  readonly git: Git;
+  readonly request: UndoRequest;
+  readonly next: string;
+  readonly nextPath: string;
+  readonly backups: readonly Backup[];
+}
+
+// Undoes the run in the run directory. The first undo brings the repository
+// back to the restore point of refs.json and puts back the guard's copies;
+// each later one brings back the state the undo before it replaced, with the
+// contents it overwrote. An undo first records the state it replaces under
+// <restore point ref>/next and in refs_next.json, copying each file it will
+// put back into backups/undo_<time>/ with a backup row; once done, that
+// state becomes the end point, under <restore point ref>/end and in
+// refs_end.json. An undo that stopped midway is finished by the next one,
+// which first records the state it finds, as the stopped one left it or as
+// changed since, under <restore point ref>/resume_<time> and in
+// refs_resume_<time>.json. An undo is refused while a run of the repository
+// is active or another undo of it holds the lock. Every check that needs no
+// change runs before the first change.
+export function undoRun(request: UndoRequest): UndoOutcome {
+  const { projectRoot, runDirectory } = request;
+  const name = parseRunDirectory(runDirectory);
+
+  if (name === undefined) {
+    throw new Error(`${ runDirectory } is not a run directory <YYYY-MM>/<DD>T<HH-MM-SS>Z_<id>`);
+  }
+
+  const reason = getActiveRefusal(request.dataDir, {
+    sessionId: request.sessionId,
+    projectRoot,
+    runDirectory,
+    runSessionId: name.sessionId,
+  });
+
+  if (reason !== undefined) {
+    return { kind: 'refused', reason };
+  }
+
+  const git = getGit(projectRoot);
+  const lock = resolve(projectRoot, git.run(['rev-parse', '--git-common-dir']), UNDO_LOCK);
+
+  try {
+    closeSync(openSync(lock, 'wx'));
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === EXISTS) {
+      return {
+        kind: 'refused',
+        reason: `another undo of this repository holds ${ lock }; when none runs, remove it`,
+      };
+    }
+
+    throw error;
+  }
+
+  try {
+    return undoLocked(git, request, getRestorePointRef(name.runId));
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
+function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
+  const { projectRoot, runDirectory, time } = request;
+  const endPath = join(runDirectory, END_POINT_FILE);
+  const end = readEndPoint(endPath);
+  const target = end?.point ?? readRestorePoint(join(runDirectory, RUN_FILES.refs));
+  const undo = {
+    git,
+    request,
+    next: `${ ref }/${ NEXT }`,
+    nextPath: join(runDirectory, NEXT_POINT_FILE),
+    backups: getBackupsToRestore(git, {
+      projectRoot,
+      runDirectory,
+      rows: readRunRows(runDirectory),
+      from: end,
+      commit: target.workingTree,
+    }),
+  };
+  const isStopped = readEndPoint(undo.nextPath) !== undefined;
+  const hasNext = readRefsUnder(git, undo.next).size > 0;
+  const resumeName = `${ RESUME_PREFIX }${ getRunId(time) }`;
+  const resumed = isStopped && hasNext ? `${ ref }/${ resumeName }` : undefined;
+
+  checkObjects(git, target);
+  checkBackups(undo.backups);
+
+  if (!isStopped) {
+    // Under the lock, refs under next with no refs_next.json are those of an
+    // undo that stopped before it changed anything.
+    deleteRefs(git, undo.next);
+    recordReplaced(undo, undo.next, undo.nextPath);
+  } else if (resumed !== undefined) {
+    recordReplaced(undo, resumed, join(runDirectory, `${ REFS_FILE_PREFIX }${ resumeName }.json`));
+  }
+
+  if (!isStopped || hasNext) {
+    restoreRepository(git, target);
+    restoreBackups(undo.backups);
+    moveRefs(git, undo.next, `${ ref }/${ END }`);
+  }
+
+  renameSync(undo.nextPath, endPath);
+
+  return {
+    kind: 'undone',
+    to: end === undefined ? 'handover' : 'end',
+    end: `${ ref }/${ END }`,
+    restored: undo.backups.map(({ original }) => original),
+    resumed,
+  };
+}
+
+// Records the state the undo is about to replace under the ref and in the
+// file at path, with a copy of each file it will put back in a directory
+// backups/undo_<time>/ of its own.
+function recordReplaced(undo: Undo, ref: string, path: string): void {
+  const { projectRoot, runDirectory, time } = undo.request;
+  const backups = `${ UNDO_DIRECTORY_PREFIX }${ getRunId(time) }`;
+  const undoDirectory = join(runDirectory, RUN_FILES.backups, backups);
+
+  if (existsSync(undoDirectory)) {
+    throw new Error(`${ undoDirectory } exists: an undo of this run ran in this second; `
+      + 'run it again');
+  }
+
+  const point = recordRestorePoint(projectRoot, ref);
+  const absent = saveOriginals(undo.backups, { runDirectory, undoDirectory, time });
+  const replaced: EndPoint = { point, backups, absent };
+
+  writeEndPoint(path, replaced);
+}
+
+// Throws naming the objects of the point git no longer has.
+function checkObjects(git: Git, point: RestorePoint): void {
+  const objects = [point.index, point.workingTree, ...Object.values(point.refs)];
+  const missing = git.run(['cat-file', '--batch-check'], {
+    input: objects.map((object) => `${ object }\n`).join(''),
+  }).split('\n').filter((line) => line.endsWith(MISSING_OBJECT));
+
+  if (missing.length > 0) {
+    throw new Error(`the restore point's objects are gone: ${ missing.join(', ') }`);
+  }
+}
+
+// Throws naming a copy that is gone or an original that is neither a file
+// nor absent, which a copy put back would write through or fail on.
+function checkBackups(backups: readonly Backup[]): void {
+  for (const { original, copy } of backups) {
+    if (copy !== undefined && lstatSync(copy, { throwIfNoEntry: false })?.isFile() !== true) {
+      throw new Error(`the copy ${ copy } of ${ original } is gone`);
+    }
+
+    const present = lstatSync(original, { throwIfNoEntry: false });
+
+    if (present !== undefined && !present.isFile()) {
+      throw new Error(`${ original } is not a file; move it away to put its copy back`);
+    }
+  }
+}
