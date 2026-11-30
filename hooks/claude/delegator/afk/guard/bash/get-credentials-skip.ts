@@ -35,7 +35,8 @@ const GIT_CREDENTIAL = 'credential';
 const BRACE_OPEN = '{';
 const BRACE_CLOSE = '}';
 const BRACE_COMMA = ',';
-// The most patterns a brace expansion gives, which bounds the work.
+// The most patterns a brace expansion may give and be read; past it a word
+// is taken as one that may name credentials.
 const MAX_PATTERNS = 64;
 // The directories and files under the home directory that hold credentials.
 const CREDENTIAL_DIRECTORIES: readonly string[] = ['.ssh', '.aws', join('.config', 'gh')];
@@ -87,13 +88,22 @@ export function isCredentialPath(
 // The place of credentials under `home` that a glob pattern, an absolute
 // path, can match, itself or a path under it, by matching the pattern against
 // these few places alone, listing no directory, without regard to case where
-// the file system ignores it; undefined when it can match none.
+// the file system ignores it; undefined when it can match none. A pattern
+// whose braces give more than MAX_PATTERNS patterns is not read and is
+// returned itself, as one that may name credentials (M24): a brace list that
+// long is no ordinary work.
 export function matchCredentialPlace(
   pattern: string,
   home: string,
   toReal: (written: string) => string,
 ): string | undefined {
-  const patterns = expandBraces(foldCase(pattern)).map((each) => each.split(sep));
+  const expanded = expandBraces(foldCase(pattern));
+
+  if (expanded.length > MAX_PATTERNS) {
+    return pattern;
+  }
+
+  const patterns = expanded.map((each) => each.split(sep));
   const { directories, files } = listCredentialPlaces(home, toReal);
 
   return [...directories, ...files].find((place) => {
@@ -106,25 +116,35 @@ export function matchCredentialPlace(
 
 // The patterns a brace list stands for, so a list whose alternatives hold a
 // separator (`~/{.gitconfig,.ssh/config}`) is matched whole and not cut by
-// the split into parts; a brace with no comma at its top level, or one left
-// open, stays as written, and the expansion stops at MAX_PATTERNS.
+// the split into parts. As bash expands them, a brace with no comma at its
+// top level stays with its inner lists expanded (`{{a,b}}` gives `{a}` and
+// `{b}`), and one left open stays as text before the lists after it are
+// expanded (`{{a,b}` gives `{a` and `{b`). The expansion stops one past
+// MAX_PATTERNS, so a caller can tell that it stopped.
 function expandBraces(pattern: string): readonly string[] {
   const open = pattern.indexOf(BRACE_OPEN);
-  const close = open < 0 ? -1 : findBraceClose(pattern, open);
+
+  if (open < 0) {
+    return [pattern];
+  }
+
+  const close = findBraceClose(pattern, open);
 
   if (close < 0) {
-    return [pattern];
+    return expandBraces(pattern.slice(open + 1))
+      .map((rest) => `${ pattern.slice(0, open + 1) }${ rest }`);
   }
 
   const head = pattern.slice(0, open);
   const alternatives = splitTopLevel(pattern.slice(open + 1, close));
   const tails = expandBraces(pattern.slice(close + 1));
   const bodies = alternatives.length < 2
-    ? [pattern.slice(open, close + 1)]
+    ? expandBraces(pattern.slice(open + 1, close))
+      .map((inner) => `${ BRACE_OPEN }${ inner }${ BRACE_CLOSE }`)
     : alternatives.flatMap((alternative) => expandBraces(alternative));
 
   return bodies.flatMap((body) => tails.map((tail) => `${ head }${ body }${ tail }`))
-    .slice(0, MAX_PATTERNS);
+    .slice(0, MAX_PATTERNS + 1);
 }
 
 // The index of the brace that closes the one at `open`, or -1.
