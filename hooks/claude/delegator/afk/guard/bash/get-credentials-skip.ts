@@ -44,6 +44,25 @@ export function getCredentialsSkip(command: Command): string | undefined {
   return touchesCredentials(command) ? credentials.command : undefined;
 }
 
+// The places of credentials under a home directory.
+export interface CredentialPlaces {
+  readonly directories: readonly string[];
+  readonly files: readonly string[];
+}
+
+// The directories and files of credentials under `home`, each as written and
+// with its links resolved by `toReal`, which resolves these few places alone
+// and lists no directory.
+export function listCredentialPlaces(
+  home: string,
+  toReal: (written: string) => string,
+): CredentialPlaces {
+  const places = (names: readonly string[]): readonly string[] => names
+    .flatMap((name) => [join(home, name), toReal(join(home, name))]);
+
+  return { directories: places(CREDENTIAL_DIRECTORIES), files: places(CREDENTIAL_FILES) };
+}
+
 // Whether an absolute path lies in a directory of credentials under `home`
 // or is one of its files of credentials, each named as written or with its
 // links resolved by `toReal`, as the path was, without regard to case where
@@ -54,12 +73,26 @@ export function isCredentialPath(
   toReal: (written: string) => string,
 ): boolean {
   const folded = foldCase(path);
-  const places = (names: readonly string[]): readonly string[] => names
-    .flatMap((name) => [join(home, name), toReal(join(home, name))])
-    .map((place) => foldCase(place));
+  const { directories, files } = listCredentialPlaces(home, toReal);
 
-  return places(CREDENTIAL_DIRECTORIES).some((directory) => isSelfOrInside(folded, directory))
-    || places(CREDENTIAL_FILES).includes(folded);
+  return directories.some((directory) => isSelfOrInside(folded, foldCase(directory)))
+    || files.some((file) => foldCase(file) === folded);
+}
+
+// Whether an absolute path is a place of credentials under `home` or holds
+// one, as a directory a search reads through would: by comparing paths, the
+// places named as written or with their links resolved by `toReal`, without
+// regard to case where the file system ignores it, and listing no directory.
+export function touchesCredentialPlace(
+  path: string,
+  home: string,
+  toReal: (written: string) => string,
+): boolean {
+  const folded = foldCase(path);
+  const { directories, files } = listCredentialPlaces(home, toReal);
+
+  return isCredentialPath(path, home, toReal)
+    || [...directories, ...files].some((place) => isSelfOrInside(foldCase(place), folded));
 }
 
 function touchesCredentials(command: Command): boolean {
@@ -87,5 +120,6 @@ function touchesCredentials(command: Command): boolean {
 }
 
 function isSelfOrInside(path: string, directory: string): boolean {
-  return path === directory || path.startsWith(`${ directory }${ sep }`);
+  return path === directory
+    || path.startsWith(directory.endsWith(sep) ? directory : `${ directory }${ sep }`);
 }

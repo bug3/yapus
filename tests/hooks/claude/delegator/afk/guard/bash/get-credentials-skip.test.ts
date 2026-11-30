@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import {
   getCredentialsSkip,
   isCredentialPath,
+  listCredentialPlaces,
+  touchesCredentialPlace,
 } from '../../../../../../../hooks/claude/delegator/afk/guard/bash/get-credentials-skip.ts';
 import {
   guardReasons,
@@ -94,4 +96,41 @@ test('names a path under the place a linked directory of credentials points at',
     isCredentialPath(join(HOME, 'dotfiles', 'ssh', 'config'), HOME, toReal),
     isCredentialPath(join(HOME, 'dotfiles', 'other'), HOME, toReal),
   ], [true, false]);
+});
+
+test('lists the places of credentials as written and with their links resolved', () => {
+  const toReal = (written: string): string => written.replace('/.ssh', '/dotfiles/ssh');
+
+  assert.deepEqual(listCredentialPlaces(HOME, toReal), {
+    directories: [
+      join(HOME, '.ssh'),
+      join(HOME, 'dotfiles', 'ssh'),
+      join(HOME, '.aws'),
+      join(HOME, '.aws'),
+      join(HOME, '.config', 'gh'),
+      join(HOME, '.config', 'gh'),
+    ],
+    files: [
+      join(HOME, '.netrc'),
+      join(HOME, '.netrc'),
+      join(HOME, '.npmrc'),
+      join(HOME, '.npmrc'),
+    ],
+  });
+});
+
+test('tells a path that is a place of credentials or holds one', () => {
+  const toReal = (written: string): string => written;
+  const paths: readonly (readonly [string, boolean])[] = [
+    [HOME, true],
+    [join(HOME, '.config'), true],
+    [join(HOME, '.ssh', 'config'), true],
+    ['/', true],
+    [join(HOME, 'projects'), false],
+    [join(HOME, '.configx'), false],
+  ];
+
+  for (const [path, isTouching] of paths) {
+    assert.equal(touchesCredentialPlace(path, HOME, toReal), isTouching, path);
+  }
 });
