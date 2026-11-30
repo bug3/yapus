@@ -5,10 +5,8 @@ import { test } from 'node:test';
 import {
   formatRunText,
   type RunFacts,
+  RUN_TEXT_TEMPLATE_PATH,
 } from '../../../../../../hooks/claude/delegator/afk/command/format-run-text.ts';
-import {
-  RUN_TEXT_PATH,
-} from '../../../../../../hooks/claude/delegator/afk/recall/get-pointer.ts';
 import type {
   RunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
@@ -25,7 +23,7 @@ const FACTS: RunFacts = {
 };
 
 test('fills every placeholder of the run text', () => {
-  const text = formatRunText(readFileSync(RUN_TEXT_PATH, 'utf8'), FACTS);
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
 
   assert.doesNotMatch(text, /\{[a-z-]+\}/u);
   assert.match(text, /^- Deadline: 2026-11-30T23:23:04\.539Z, 12 hours after the handover\.$/mu);

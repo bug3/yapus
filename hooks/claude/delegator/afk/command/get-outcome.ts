@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { getTarget, type Target } from '../../settings/get-target.ts';
-import { RUN_TEXT_PATH } from '../recall/get-pointer.ts';
 import { getDefaultBranches, isDefaultBranch } from '../state/get-default-branches.ts';
-import { type Branch, formatRunText } from './format-run-text.ts';
+import { type Branch, formatRunText, RUN_TEXT_TEMPLATE_PATH } from './format-run-text.ts';
 import { type Handover, parseHandover } from './parse-handover.ts';
 import { getRunConflict } from './get-run-conflict.ts';
 import { readBilling } from './read-billing.ts';
@@ -85,7 +84,7 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
 
   // Read before the start, so a missing run text or an unreadable remote HEAD
   // stops the start instead of leaving a run whose text was never printed.
-  const template = readFileSync(RUN_TEXT_PATH, 'utf8');
+  const template = readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8');
   const defaultBranches = getDefaultBranches(projectRoot);
   const { handover } = request;
   const started = startRun({

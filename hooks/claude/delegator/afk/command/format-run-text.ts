@@ -17,6 +17,9 @@ export interface RunFacts {
   readonly branch: Branch;
 }
 
+// The run text with its placeholders, beside this module.
+export const RUN_TEXT_TEMPLATE_PATH = join(import.meta.dirname, 'run.md');
+
 // The runner the plugin's hook commands call, beside the hook tree.
 const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', 'run.sh');
 const RECORD = 'claude/delegator/afk/record';
