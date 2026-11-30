@@ -465,7 +465,7 @@ function judgeGitClean(clean: Subcommand, cwd: string | undefined, place: Place)
   const runFile = paths.find((path) => isRunFile(path, place, true));
 
   if (runFile !== undefined) {
-    return refuse('not-literal', guardReasons.runFile(runFile));
+    return refuse('critical-path', guardReasons.runFile(runFile));
   }
 
   return paths.length === 0 ? PASS : { kind: 'backup', paths };
@@ -552,7 +552,7 @@ function judgeWrites(
       }
 
       if (isRunFile(path, place, isDelete)) {
-        return refuse('not-literal', guardReasons.runFile(path));
+        return refuse('critical-path', guardReasons.runFile(path));
       }
 
       if (write.kind === 'append') {

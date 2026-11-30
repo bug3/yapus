@@ -21,6 +21,9 @@ import {
 import {
   toolReasons,
 } from '../../../../../../../hooks/claude/delegator/afk/guard/tools/tool-reasons.ts';
+import {
+  getRunDirectory,
+} from '../../../../../../../hooks/claude/delegator/afk/state/get-run-directory.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 import { getGitEnv } from '../../../../../../helpers/run-git.ts';
 import { makeAfkRun } from '../../helpers/make-afk-run.ts';
@@ -468,6 +471,34 @@ test('refuses a Write to the record of the run', (t) => {
     cause: 'critical-path',
     reason: toolReasons.runFile(path),
   });
+});
+
+test('refuses a Write or an Edit of another run\'s files and of the runs\' ignore file', (t) => {
+  const { context, root } = makeFixture(t);
+  const other = getRunDirectory(root, 'other-session', '2026-10-01T08:00:00.000Z');
+  const record = join(other, 'record.jsonl');
+  const copy = join(other, 'backups', 'a.txt');
+  const finish = join(other, 'finish.json');
+  const ignore = join(root, '.yapus', 'afk', '.gitignore');
+  const edit = { old_string: 'a', new_string: 'b' };
+
+  mkdirSync(dirname(copy), { recursive: true });
+  writeFileSync(record, '');
+  writeFileSync(copy, 'a\n');
+  writeFileSync(finish, '{}\n');
+
+  assert.deepEqual([
+    getToolVerdict('Write', { file_path: record, content: '{}' }, context),
+    getToolVerdict('Edit', { file_path: copy, ...edit }, context),
+    getToolVerdict('Write', { file_path: finish, content: '{}' }, context),
+    getToolVerdict('Write', { file_path: ignore, content: '' }, context),
+    getToolVerdict('Edit', { file_path: ignore, ...edit }, context),
+  ], [record, copy, finish, ignore, ignore].map((path) => ({
+    kind: 'refuse',
+    guard: 'no-backup',
+    cause: 'critical-path',
+    reason: toolReasons.runFile(path),
+  })));
 });
 
 test('passes a Write of the finish list of the run', (t) => {

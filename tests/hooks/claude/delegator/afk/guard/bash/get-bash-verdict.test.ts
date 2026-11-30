@@ -83,6 +83,12 @@ function refuseNotLiteral(reason: string): GuardVerdict {
   return { kind: 'refuse', guard: 'no-backup', cause: 'not-literal', reason };
 }
 
+function refuseRunFile(path: string): GuardVerdict {
+  return {
+    kind: 'refuse', guard: 'no-backup', cause: 'critical-path', reason: guardReasons.runFile(path),
+  };
+}
+
 function skip(guard: SkipRow['guard'], cause: string, command: string): GuardVerdict {
   return { kind: 'skip', guard, reason: guardReasons.skip(cause), command };
 }
@@ -609,10 +615,10 @@ test('refuses a write, a delete or a move of a run file, the finish list aside',
     getBashVerdict(`cat ${ record }`, context),
     getBashVerdict('git clean -fdx', context).kind,
   ], [
-    refuseNotLiteral(guardReasons.runFile(record)),
-    refuseNotLiteral(guardReasons.runFile(record)),
-    refuseNotLiteral(guardReasons.runFile(join(runDirectory, 'backups'))),
-    refuseNotLiteral(guardReasons.runFile(join(root, '.yapus'))),
+    refuseRunFile(record),
+    refuseRunFile(record),
+    refuseRunFile(join(runDirectory, 'backups')),
+    refuseRunFile(join(root, '.yapus')),
     PASS,
     PASS,
     'refuse',
@@ -668,7 +674,7 @@ test('refuses a run file reached through a linked directory of runs', (t) => {
 
   assert.deepEqual(
     getBashVerdict(`echo x >> ${ join('.yapus', 'afk', record) }`, context),
-    refuseNotLiteral(guardReasons.runFile(join(moved, record))),
+    refuseRunFile(join(moved, record)),
   );
 });
 
@@ -693,12 +699,12 @@ test('refuses a write, an append, a delete or a move in the plugin\'s data direc
     getBashVerdict(`echo x > ${ join(sibling, 'a.txt') }`, nested),
     getBashVerdict(`echo x > ${ join(outside, 'plugins', 'a.txt') }`, nested),
   ], [
-    refuseNotLiteral(guardReasons.runFile(state)),
-    refuseNotLiteral(guardReasons.runFile(join(dataDir, 'launch-log.jsonl'))),
-    refuseNotLiteral(guardReasons.runFile(state)),
-    refuseNotLiteral(guardReasons.runFile(dataDir)),
-    refuseNotLiteral(guardReasons.runFile(join(outside, 'plugins'))),
-    refuseNotLiteral(guardReasons.runFile(state)),
+    refuseRunFile(state),
+    refuseRunFile(join(dataDir, 'launch-log.jsonl')),
+    refuseRunFile(state),
+    refuseRunFile(dataDir),
+    refuseRunFile(join(outside, 'plugins')),
+    refuseRunFile(state),
     PASS,
     PASS,
     PASS,

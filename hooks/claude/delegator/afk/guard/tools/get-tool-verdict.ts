@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import type { RunState } from '../../state/read-run-state.ts';
-import { RUN_FILES } from '../../state/get-run-directory.ts';
+import { getAfkDirectory, RUN_FILES } from '../../state/get-run-directory.ts';
 import type { RefuseRow } from '../../state/run-row-kinds.ts';
 import {
   getBashVerdict,
@@ -56,7 +56,8 @@ const HOME_PREFIX = '~/';
 // ready command; a reading tool is skipped on a directory or a file of
 // credentials, and a Grep also on a root that holds one; any other tool
 // that names a file in its input writes it, and is refused through a
-// dangling link or inside the run directory or the plugin's data directory,
+// dangling link or inside the project's directory of runs or the plugin's
+// data directory,
 // skipped on a directory or a file of credentials, and backed up first over
 // an existing file outside the project root or one git does not track.
 // Every other call passes. A git run that fails throws.
@@ -132,10 +133,10 @@ function judgeGrep(input: Readonly<Record<string, unknown>>, context: ToolContex
 }
 
 // A file tool's write: refused through a dangling link (M17), with the real
-// path as the retry, and inside the run directory but for finish.json or
-// inside the plugin's data directory, which hold the run's record and state
-// (M23), with the record command as the retry; skipped on a directory or a
-// file of credentials; else the files to copy before it. Paths compare
+// path as the retry, and inside the project's directory of runs but for the
+// run's finish.json, or inside the plugin's data directory, which hold the
+// runs' records and state (M21, M23), with the record command as the retry;
+// skipped on a directory or a file of credentials; else the files to copy before it. Paths compare
 // without regard to case where the platform's file systems ignore it.
 function judgeFileWrite(tool: string, written: string, context: ToolContext): GuardVerdict {
   const fold = getFold(context.platform);
@@ -147,10 +148,12 @@ function judgeFileWrite(tool: string, written: string, context: ToolContext): Gu
     return refuse('not-literal', toolReasons.danglingLink(path));
   }
 
-  const runDirectory = fold(toFullRealPath(context.run.runDirectory));
+  const runs = getAfkDirectory(context.run.projectRoot);
+  const runDirectories = [runs, toFullRealPath(runs)].map(fold);
+  const finish = join(fold(toFullRealPath(context.run.runDirectory)), RUN_FILES.finish);
   const dataDir = fold(toFullRealPath(context.dataDir));
 
-  if (isRunFile(fold(path), runDirectory) || isSelfOrInside(fold(path), dataDir)) {
+  if (isRunFile(fold(path), runDirectories, finish) || isSelfOrInside(fold(path), dataDir)) {
     return refuse('critical-path', toolReasons.runFile(path));
   }
 
@@ -196,10 +199,11 @@ function isCredential(path: string, context: ToolContext): boolean {
   return isCredentialPath(fold(path), fold(home), (real) => fold(toFullRealPath(real)));
 }
 
-// A path inside the run directory, which the run's own programs write; the
-// finish list aside, which the main agent writes.
-function isRunFile(path: string, runDirectory: string): boolean {
-  return isSelfOrInside(path, runDirectory) && path !== join(runDirectory, RUN_FILES.finish);
+// A path inside the project's directory of runs, as written or with its
+// links resolved, which the run's own programs write and a later undo of any
+// run there trusts; the run's finish list aside, which the main agent writes.
+function isRunFile(path: string, runDirectories: readonly string[], finish: string): boolean {
+  return runDirectories.some((runs) => isSelfOrInside(path, runs)) && path !== finish;
 }
 
 function isSelfOrInside(path: string, directory: string): boolean {
