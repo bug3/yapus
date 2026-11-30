@@ -48,7 +48,7 @@ Item ids run `F1` to `Fn`; `limitSeconds` runs from 1 to 1800, is 600 when left 
 - The run's launch limit is 200. When a launch is refused at it, go on in this session without new subagents; a judge launch for a review item still passes three times past the limit.
 - Do not enter plan mode; plan in a file and go on.
 - When the person types a line during the run, answer it and go on with the run.
-- Run `{finish}` to see which items fail. When you stop, the Stop hook runs the same check and sends you back with each failing item; after three stops with no change, take another approach and record it with `decide`.
+- Run `{finish}` to see which items fail. Give its Bash call a timeout of 600000 ms, or run it in the background when the `limitSeconds` of the command items add up to more than 600. When you stop, the Stop hook runs the same check and sends you back with each failing item; after three stops with no change, take another approach and record it with `decide`.
 
 ## The end
 
