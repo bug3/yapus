@@ -3,12 +3,25 @@ export interface Word {
   readonly isLiteral: boolean;
 }
 
+// A file a redirection opens.
+export interface RedirectionTarget {
+  // The operator as written, without a file descriptor before it: `<`, `>`,
+  // `>>`, `>|`, `<>`, `&>`, `&>>` or `>&`.
+  readonly operator: string;
+  readonly word: Word;
+  // The index in `commands` of the command the redirection stands in; one in a
+  // command with no word gets the index of the command after it.
+  readonly command: number;
+}
+
 export interface Split {
   readonly commands: readonly (readonly Word[])[];
   // One per command, in the same order: whether the command runs apart from the
   // ones after it (in parentheses, a pipeline or the background), so that a `cd`
   // there moves none of them.
   readonly isolated: readonly boolean[];
+  // The files the redirections open, in the order written.
+  readonly redirections: readonly RedirectionTarget[];
 }
 
 export interface SplitFailure {
@@ -20,9 +33,13 @@ interface Heredoc {
   readonly isTabStripped: boolean;
 }
 
-// What the next word is when it is no word of the command: a redirection target,
-// or the delimiter of a heredoc.
+// What the next word is when it is no word of the command: a file a
+// redirection opens, a target that `>&` duplicates when it names a file
+// descriptor and opens otherwise, a word dropped (the text of `<<<`, the file
+// descriptor of `<&`), or the delimiter of a heredoc.
 type Target =
+  | { readonly kind: 'file'; readonly operator: string }
+  | { readonly kind: 'duplicate'; readonly operator: string }
   | { readonly kind: 'drop' }
   | { readonly kind: 'heredoc'; readonly isTabStripped: boolean };
 
@@ -51,6 +68,7 @@ interface Scan {
   readonly heredocs: Heredoc[];
   readonly commands: (readonly Word[])[];
   readonly isolated: boolean[];
+  readonly redirections: RedirectionTarget[];
 }
 
 const DROP: Target = { kind: 'drop' };
@@ -71,20 +89,22 @@ const REDIRECTIONS: readonly Redirection[] = [
   { text: '<<<', target: DROP },
   { text: '<<-', target: { kind: 'heredoc', isTabStripped: true } },
   { text: '<<', target: { kind: 'heredoc', isTabStripped: false } },
-  { text: '&>>', target: DROP },
-  { text: '&>', target: DROP },
-  { text: '>>', target: DROP },
-  { text: '>&', target: DROP },
-  { text: '>|', target: DROP },
+  { text: '&>>', target: { kind: 'file', operator: '&>>' } },
+  { text: '&>', target: { kind: 'file', operator: '&>' } },
+  { text: '>>', target: { kind: 'file', operator: '>>' } },
+  { text: '>&', target: { kind: 'duplicate', operator: '>&' } },
+  { text: '>|', target: { kind: 'file', operator: '>|' } },
   { text: '<&', target: DROP },
-  { text: '<>', target: DROP },
-  { text: '>', target: DROP },
-  { text: '<', target: DROP },
+  { text: '<>', target: { kind: 'file', operator: '<>' } },
+  { text: '>', target: { kind: 'file', operator: '>' } },
+  { text: '<', target: { kind: 'file', operator: '<' } },
 ];
 
 // The characters a backslash escapes inside double quotes.
 const DOUBLE_QUOTE_ESCAPES: readonly string[] = ['"', '\\', '$', '`'];
 const FILE_DESCRIPTOR = /^\d+$/u;
+// What `>&` duplicates or closes instead of opening a file: `1`, `-`, `3-`.
+const DUPLICATED_DESCRIPTOR = /^(?:\d+-?|-)$/u;
 const LEADING_TABS = /^\t+/u;
 const UNTERMINATED_HEREDOC = 'a heredoc has no delimiter line';
 
@@ -104,6 +124,7 @@ export function splitCommands(command: string): Split | SplitFailure {
     heredocs: [],
     commands: [],
     isolated: [],
+    redirections: [],
   };
 
   while (scan.index < command.length) {
@@ -118,7 +139,7 @@ export function splitCommands(command: string): Split | SplitFailure {
 
   return scan.heredocs.length > 0
     ? { failure: UNTERMINATED_HEREDOC }
-    : { commands: scan.commands, isolated: scan.isolated };
+    : { commands: scan.commands, isolated: scan.isolated, redirections: scan.redirections };
 }
 
 function readNext(scan: Scan): string | undefined {
@@ -361,9 +382,19 @@ function endWord(scan: Scan): void {
 
   if (target === undefined) {
     scan.words.push(word);
-  } else if (target.kind === 'heredoc') {
-    scan.heredocs.push({ delimiter: word.text, isTabStripped: target.isTabStripped });
+
+    return;
   }
+
+  if (target.kind === 'heredoc') {
+    scan.heredocs.push({ delimiter: word.text, isTabStripped: target.isTabStripped });
+  } else if (target.kind !== 'drop' && !isDuplicatedDescriptor(target, word)) {
+    scan.redirections.push({ operator: target.operator, word, command: scan.commands.length });
+  }
+}
+
+function isDuplicatedDescriptor(target: Target, word: Word): boolean {
+  return target.kind === 'duplicate' && word.isLiteral && DUPLICATED_DESCRIPTOR.test(word.text);
 }
 
 function endCommand(scan: Scan, isEndIsolated: boolean): void {
