@@ -1,12 +1,30 @@
-import { copyFileSync, mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  utimesSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import type { RestorePoint } from '../restore-point/record-restore-point.ts';
 import { getAfkDirectory } from '../state/get-run-directory.ts';
-import type { Git } from './get-git.ts';
+import { getGit, type Git } from './get-git.ts';
 import { readRefsUnder, type RefCommand, runRefTransaction } from './move-refs.ts';
 
 const RECORDED_REFS = ['refs/heads', 'refs/tags'];
+const IGNORE_FILES = ':(glob)**/.gitignore';
+const NUL = '\0';
+// git cat-file --batch-check's answer for an object it does not have ends
+// with this.
+const MISSING = ' missing';
+const TEMP_PREFIX = 'yapus-undo-';
+// The name of a path's stage 0 entry in the index, for git cat-file.
+const INDEX_ENTRY = ':0:';
+const GIT_DIRECTORY = '.git';
 
 // Makes the repository equal to target: every value under refs/heads/ and
 // refs/tags/ (a ref target does not hold is deleted), HEAD, the working tree
@@ -23,6 +41,108 @@ export function restoreRepository(git: Git, target: RestorePoint): void {
   git.run(['read-tree', '--reset', target.index]);
   // Exit 1 names a file that differs from the index: an unstaged change.
   git.read(['update-index', '-q', '--refresh']);
+}
+
+// Of the paths, relative to the repository's top, that the commit lacks,
+// those the restore of the working tree to the commit removes: the ones git
+// add -A takes, tracked in the index or not ignored by the present rules and
+// below no link, file or repository nested now, that the commit's own ignore
+// rules do not ignore either. A file ignored at the handover or now stays.
+// The undo leaves out the copies of these files, which the run created.
+export function getRemovedByRestore(
+  git: Git,
+  commit: string,
+  paths: readonly string[],
+): ReadonlySet<string> {
+  if (paths.length === 0) {
+    return new Set();
+  }
+
+  const top = getTopGit(git);
+  const plain = paths.filter((path) => isBelowPlainDirectories(top.cwd, path));
+
+  if (plain.length === 0) {
+    return new Set();
+  }
+
+  const ignoredNow = new Set(top.read(['check-ignore', '--no-index', '-z', '--stdin'], {
+    input: plain.map((path) => `${ path }${ NUL }`).join(''),
+  }).stdout.split(NUL));
+  const indexed = top.run(['cat-file', '--batch-check'], {
+    input: plain.map((path) => `${ INDEX_ENTRY }${ path }\n`).join(''),
+  }).split('\n');
+  const ignoredThen = getIgnoredByCommit(git, commit, plain);
+
+  return new Set(plain.filter((path, index) =>
+    (indexed[index] !== `${ INDEX_ENTRY }${ path }${ MISSING }` || !ignoredNow.has(path))
+    && !ignoredThen.has(path)));
+}
+
+// Whether each directory above path, from top, is a directory that holds no
+// .git, or does not exist: git add -A takes no file below a link, and only
+// the gitlink of a repository nested in the work tree.
+function isBelowPlainDirectories(top: string, path: string): boolean {
+  const names = path.split(sep).slice(0, -1);
+
+  return names.every((name, index) => {
+    const directory = join(top, ...names.slice(0, index), name);
+    const entry = lstatSync(directory, { throwIfNoEntry: false });
+
+    return entry === undefined
+      || (entry.isDirectory() && !existsSync(join(directory, GIT_DIRECTORY)));
+  });
+}
+
+// git in the repository's top, which reads every path relative to it.
+function getTopGit(git: Git): Git {
+  return getGit(resolve(git.cwd, git.run(['rev-parse', '--show-cdup'])));
+}
+
+// The paths, relative to the repository's top, that the commit's ignore rules
+// ignore: its .gitignore files, with the repository's info/exclude and
+// core.excludesFile. check-ignore reads them in a temporary work tree that
+// holds the commit's .gitignore files alone, and with an empty index, so a
+// path the present rules or index treat otherwise is judged as at the commit.
+// A .gitignore the commit lacks, such as one that ignores itself, adds no
+// rule. A git command that fails throws with git's first line.
+function getIgnoredByCommit(
+  git: Git,
+  commit: string,
+  paths: readonly string[],
+): ReadonlySet<string> {
+  if (paths.length === 0) {
+    return new Set();
+  }
+
+  const gitDirectory = git.run(['rev-parse', '--absolute-git-dir']);
+  const tempDirectory = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
+  const workTree = join(tempDirectory, 'tree');
+  const rules = getGit(workTree);
+  const repository = ['--git-dir', gitDirectory, '--work-tree', workTree];
+  const commitIndex = { indexFile: join(tempDirectory, 'index') };
+
+  try {
+    mkdirSync(workTree);
+    rules.run([...repository, 'read-tree', commit], commitIndex);
+
+    const files = rules.read([...repository, 'ls-files', '-z', '--', IGNORE_FILES], commitIndex);
+
+    if (files.stdout !== '') {
+      rules.run([...repository, 'checkout-index', '-z', '--stdin'], {
+        ...commitIndex,
+        input: files.stdout,
+      });
+    }
+
+    const ignored = rules.read([...repository, 'check-ignore', '--no-index', '-z', '--stdin'], {
+      indexFile: join(tempDirectory, 'empty-index'),
+      input: paths.map((path) => `${ path }${ NUL }`).join(''),
+    });
+
+    return new Set(ignored.stdout.split(NUL).filter((path) => path !== ''));
+  } finally {
+    rmSync(tempDirectory, { recursive: true, force: true });
+  }
 }
 
 function restoreRefs(git: Git, target: Readonly<Record<string, string>>): void {
@@ -55,7 +175,7 @@ function restoreHead(git: Git, target: RestorePoint): void {
 function restoreWorkingTree(git: Git, commit: string): void {
   const kept = relative(git.cwd, getAfkDirectory(git.cwd));
   const indexPath = resolve(git.cwd, git.run(['rev-parse', '--git-path', 'index']));
-  const tempDirectory = mkdtempSync(join(tmpdir(), 'yapus-undo-'));
+  const tempDirectory = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
   const indexFile = join(tempDirectory, 'index');
 
   try {

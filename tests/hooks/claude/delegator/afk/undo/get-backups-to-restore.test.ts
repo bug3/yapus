@@ -132,8 +132,8 @@ test('takes every copy as outside when backups/ is itself a link', (t) => {
   );
 });
 
-// A run whose first commit holds tracked.md and sub/inner.md, with cache.log
-// outside it, and backup rows: the outside file twice, a tracked file the
+// A run whose first commit holds tracked.md, sub/inner.md and an ignore file,
+// with cache.log ignored outside it, and backup rows: the outside file twice, a tracked file the
 // commit holds, cache.log with a copy path relative to the run directory, a
 // row of another kind, the outside file in an undo directory, a copy outside
 // backups/, a copy reached through a link in backups/ that leads outside, a
@@ -142,7 +142,11 @@ test('takes every copy as outside when backups/ is itself a link', (t) => {
 // lies outside backups/.
 function makeFixture(t: TestContext): Fixture {
   const run = makeAfkRun(t, {
-    files: [{ path: 'tracked.md', text: 'tracked\n' }, { path: 'sub/inner.md', text: 'inner\n' }],
+    files: [
+      { path: 'tracked.md', text: 'tracked\n' },
+      { path: 'sub/inner.md', text: 'inner\n' },
+      { path: '.gitignore', text: '*.log\n' },
+    ],
   });
   const root = realpathSync(run.projectRoot);
   const outside = realpathSync(makeTempDir(t));

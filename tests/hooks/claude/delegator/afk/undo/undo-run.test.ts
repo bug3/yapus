@@ -7,6 +7,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -435,10 +436,156 @@ test('takes no absent entry of refs_end.json that no backup row names', (t) => {
   );
 });
 
+test('leaves out the first copy of a file the run created, then changed', (t) => {
+  const handover = makeHandover(t);
+  const before = readSnapshot(handover);
+  const created = join(realpathSync(handover.run.projectRoot), 'src', 'new.ts');
+
+  workAsTheRun(handover);
+  mkdirSync(dirname(created));
+  writeFileSync(created, 'version 1\n');
+  backUp(handover, created);
+  writeFileSync(created, 'version 2\n');
+
+  const outcome = undo(handover, FIRST_UNDO);
+
+  assert.deepEqual(
+    [outcome.kind === 'undone' ? outcome.restored : outcome.reason, existsSync(created)],
+    [[handover.ignored, handover.outside], false],
+  );
+  assert.deepEqual(readSnapshot(handover), before);
+});
+
+test('puts back a file the handover\'s rules ignore after the run changed the rules', (t) => {
+  const handover = makeHandover(t);
+  const before = readSnapshot(handover);
+
+  workAsTheRun(handover);
+  writeFileSync(join(handover.run.projectRoot, '.gitignore'), 'other\n');
+
+  const outcome = undo(handover, FIRST_UNDO);
+
+  assert.deepEqual(
+    [outcome.kind === 'undone' ? outcome.restored : outcome.reason, readSnapshot(handover)],
+    [[handover.ignored, handover.outside], before],
+  );
+});
+
+test('puts back a file in a directory that ignores itself, as the restore leaves it', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, '.cache'));
+    writeFileSync(join(root, '.cache', '.gitignore'), '*\n');
+    writeFileSync(join(root, '.cache', 'data'), 'handover\n');
+  });
+  const cached = join(realpathSync(handover.run.projectRoot), '.cache', 'data');
+
+  workAsTheRun(handover);
+  backUp(handover, cached);
+  writeFileSync(cached, 'run\n');
+  undo(handover, FIRST_UNDO);
+
+  assert.equal(readFileSync(cached, 'utf8'), 'handover\n');
+});
+
+test('puts back the first copy of a file the run created when its own rule ignores it', (t) => {
+  const handover = makeHandover(t);
+  const created = join(realpathSync(handover.run.projectRoot), 'notes.tmp');
+
+  workAsTheRun(handover);
+  writeFileSync(created, 'version 1\n');
+  backUp(handover, created);
+  writeFileSync(created, 'version 2\n');
+  writeFileSync(join(handover.run.projectRoot, '.gitignore'), '*.log\n*.tmp\n');
+  undo(handover, FIRST_UNDO);
+
+  assert.equal(readFileSync(created, 'utf8'), 'version 1\n');
+});
+
+test('leaves out the first copy of a file the run created and added, though ignored', (t) => {
+  const handover = makeHandover(t);
+  const created = join(realpathSync(handover.run.projectRoot), 'notes.tmp');
+
+  workAsTheRun(handover);
+  writeFileSync(created, 'version 1\n');
+  backUp(handover, created);
+  writeFileSync(created, 'version 2\n');
+  writeFileSync(join(handover.run.projectRoot, '.gitignore'), '*.log\n*.tmp\n');
+  runGit(['add', '--force', 'notes.tmp'], handover.run.projectRoot);
+  undo(handover, FIRST_UNDO);
+
+  assert.equal(existsSync(created), false);
+});
+
+test('puts back the first copy of a file in a repository the run nested', (t) => {
+  const handover = makeHandover(t);
+  const created = join(realpathSync(handover.run.projectRoot), 'lib', 'x.c');
+
+  workAsTheRun(handover);
+  mkdirSync(dirname(created));
+  runGit(['init', '--quiet'], dirname(created));
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'nested'], dirname(created));
+  writeFileSync(created, 'version 1\n');
+  backUp(handover, created);
+  writeFileSync(created, 'version 2\n');
+  undo(handover, FIRST_UNDO);
+
+  assert.equal(readFileSync(created, 'utf8'), 'version 1\n');
+});
+
+test('skips a copy whose parent directory the run made a link, and undoes the rest', (t) => {
+  const handover = makeHandover(t);
+  const before = readSnapshot(handover);
+  const root = realpathSync(handover.run.projectRoot);
+  const created = join(root, 'gen', 'x.txt');
+
+  workAsTheRun(handover);
+  mkdirSync(dirname(created));
+  writeFileSync(created, 'version 1\n');
+  backUp(handover, created);
+  rmSync(dirname(created), { recursive: true });
+  symlinkSync(makeTempDir(t), dirname(created));
+
+  const outcome = undo(handover, FIRST_UNDO);
+
+  assert.deepEqual(
+    [outcome.kind === 'undone' ? outcome.skipped : outcome.reason, readSnapshot(handover)],
+    [
+      [{
+        original: created,
+        reason: 'a parent directory is no longer the directory the backup recorded',
+      }],
+      before,
+    ],
+  );
+});
+
+test('puts back a file of a repository nested in the project at the handover', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'vendor'));
+    writeFileSync(join(root, 'vendor', 'lib.c'), 'nested\n');
+    runGit(['init', '--quiet'], join(root, 'vendor'));
+    runGit(['add', '--all'], join(root, 'vendor'));
+    runGit(['commit', '--quiet', '--message', 'nested'], join(root, 'vendor'));
+  });
+  const nested = join(realpathSync(handover.run.projectRoot), 'vendor', 'lib.c');
+
+  workAsTheRun(handover);
+  backUp(handover, nested);
+  writeFileSync(nested, 'run\n');
+  undo(handover, FIRST_UNDO);
+
+  assert.equal(readFileSync(nested, 'utf8'), 'nested\n');
+});
+
 // A repository at the handover of an ended run of SESSION_ID, or an active
 // one: a staged change, an untracked file, an ignored file, a tag, a file
-// outside the project, and the restore point recorded with its refs.json.
-function makeHandover(t: TestContext, isEnded = true): Handover {
+// outside the project, what prepare adds in the project root, and the
+// restore point recorded with its refs.json.
+function makeHandover(
+  t: TestContext,
+  isEnded = true,
+  prepare: (root: string) => void = () => undefined,
+): Handover {
   const endedAt = new Date().toISOString();
   const run = makeAfkRun(t, {
     files: FILES,
@@ -459,6 +606,7 @@ function makeHandover(t: TestContext, isEnded = true): Handover {
   writeFileSync(join(root, 'draft.md'), 'draft\n');
   writeFileSync(ignored, 'handover log\n');
   writeFileSync(outside, 'outside handover\n');
+  prepare(root);
   writeRestorePoint(
     run.state.runDirectory,
     recordRestorePoint(root, getRestorePointRef(run.state.runId)),

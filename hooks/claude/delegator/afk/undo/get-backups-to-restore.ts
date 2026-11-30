@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { StoredRow } from '../record/read-run-rows.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { Git } from './get-git.ts';
+import { getRemovedByRestore } from './restore-repository.ts';
 
 // The directories under backups/ that hold what an undo overwrote start with
 // this; the guard's copies lie outside them.
@@ -13,6 +14,9 @@ export const UNDO_DIRECTORY_PREFIX = 'undo_';
 export const MISSING_OBJECT = ' missing';
 
 const PARENT = '..';
+// What git cat-file --batch-check gives in place of the type of a repository
+// a tree holds nested in it.
+const NESTED_REPOSITORY = 'submodule';
 const NOT_ABSOLUTE = 'its recorded path is not absolute';
 const COPY_GONE = 'its copy is gone';
 const COPY_OUTSIDE = 'its copy lies outside the run\'s backups directory';
@@ -54,7 +58,8 @@ export interface BackupsToRestore {
 // for each original its first row, which holds its content before the run,
 // or the undo, first changed it, and each file the source's undo found
 // absent. An original inside the repository whose path the commit holds is
-// left out, since the restore of the working tree brings it back as it was.
+// left out, since the restore of the working tree brings it back as it was,
+// and so is one the run created there, which that restore leaves absent.
 // The run directory may hold what someone planted, so a file is skipped, with
 // its reason, when its recorded path is not absolute, when its copy is gone,
 // is neither a file nor a link, or lies in a directory whose real path is
@@ -152,9 +157,13 @@ function findRealPath(path: string): string | undefined {
   }
 }
 
-// The originals inside the repository whose path the commit holds, asked of
-// git cat-file in one call. A backup row records the real path of its
-// original, so the repository's top is taken by its real path too.
+// The originals inside the repository that the restore of the working tree
+// brings back as the commit holds them: those whose path the commit holds,
+// and those it lacks that lie in no repository the commit holds nested and
+// that the restore removes, by getRemovedByRestore, since the commit holds
+// every such file that existed, so the run created them. A backup row
+// records the real path of its original, so the repository's top is taken by
+// its real path too.
 function getCoveredOriginals(
   git: Git,
   source: BackupSource,
@@ -166,18 +175,51 @@ function getCoveredOriginals(
     const isInside = path !== '' && path.split(sep)[0] !== PARENT && !isAbsolute(path)
       && !path.includes('\n');
 
-    return isInside ? [{ original, object: `${ source.commit }:${ path }` }] : [];
+    return isInside ? [{ original, path }] : [];
   });
+  const types = getObjectTypes(git, source.commit, inside.flatMap(({ path }) =>
+    [path, ...getParents(path)]));
+  const lacked = inside.filter(({ path }) => types.get(path) === undefined
+    && !getParents(path).some((parent) => types.get(parent) === NESTED_REPOSITORY));
+  const removed = getRemovedByRestore(git, source.commit, lacked.map(({ path }) => path));
 
-  if (inside.length === 0) {
-    return new Set();
+  return new Set([
+    ...inside.filter(({ path }) => types.get(path) !== undefined),
+    ...lacked.filter(({ path }) => removed.has(path)),
+  ].map(({ original }) => original));
+}
+
+// The directories above path, relative to the same top, nearest the top
+// first.
+function getParents(path: string): readonly string[] {
+  const names = path.split(sep);
+
+  return names.slice(0, -1).map((name, index) => [...names.slice(0, index), name].join(sep));
+}
+
+// The type of each path the commit holds, asked of git cat-file in one call;
+// a path it lacks has none.
+function getObjectTypes(
+  git: Git,
+  commit: string,
+  paths: readonly string[],
+): ReadonlyMap<string, string> {
+  const unique = [...new Set(paths)];
+
+  if (unique.length === 0) {
+    return new Map();
   }
 
+  const objects = unique.map((path) => `${ commit }:${ path }`);
   const answers = git.run(['cat-file', '--batch-check'], {
-    input: inside.map(({ object }) => `${ object }\n`).join(''),
+    input: objects.map((object) => `${ object }\n`).join(''),
   }).split('\n');
 
-  return new Set(inside
-    .filter(({ object }, index) => answers[index] !== `${ object }${ MISSING_OBJECT }`)
-    .map(({ original }) => original));
+  return new Map(unique.flatMap((path, index) => {
+    const answer = answers[index] ?? '';
+
+    return answer === `${ objects[index] ?? '' }${ MISSING_OBJECT }`
+      ? []
+      : [[path, answer.split(' ')[1] ?? ''] as const];
+  }));
 }
