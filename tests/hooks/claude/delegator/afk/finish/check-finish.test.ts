@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkFinish } from '../../../../../../hooks/claude/delegator/afk/finish/check-finish.ts';
+import {
+  checkFinish,
+  type FinishCheck,
+} from '../../../../../../hooks/claude/delegator/afk/finish/check-finish.ts';
+import { applyRecord } from '../../../../../../hooks/claude/delegator/afk/record/apply-record.ts';
 import {
   getTreeStamp,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
@@ -10,6 +14,7 @@ import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 import { writeFinish } from './write-finish.ts';
 
 const TIME = '2026-11-30T12:00:00.000Z';
+const TIME_AFTER = '2026-11-30T12:00:01.000Z';
 const PLAN = '2026-11/some-topic';
 const LIST = {
   items: [
@@ -53,9 +58,8 @@ test('writes each item\'s outcome with the tree stamp and says the list fails', 
       {
         id: 'F3',
         outcome: 'held',
-        tail: 'the guard skips this command, so the finish check does not run it; run it once as '
-          + 'a Bash call, which the guard records as a skip row, then hold F3 with record hold F3 '
-          + '<row>',
+        tail: 'row 1 records this command as a step the guard skipped, so the finish check does '
+          + 'not run it; hold F3 with record hold F3 1',
       },
       { id: 'F4', outcome: 'unjudged' },
     ],
@@ -73,6 +77,56 @@ test('says the list is done when every item passes or is held', async (t) => {
   const check = await checkFinish(run.state, run.dataDir, TIME);
 
   assert.equal(check.kind === 'checked' && check.isDone, true);
+});
+
+test('judges and runs each command in git\'s environment as the run sees it', async (t) => {
+  const run = makeAfkRun(t);
+  const kept = process.env.GIT_DIR;
+  const command = 'git rev-parse --is-inside-work-tree';
+
+  t.after(() => {
+    if (kept === undefined) {
+      delete process.env.GIT_DIR;
+    } else {
+      process.env.GIT_DIR = kept;
+    }
+  });
+  writeFinish(run, {
+    items: [{ id: 'F1', text: 'in the repository', check: { kind: 'command', command } }],
+    fences: [],
+  });
+  process.env.GIT_DIR = join(run.projectRoot, 'no-such-git-directory');
+  const check = await checkFinish(run.state, run.dataDir, TIME);
+
+  assert.deepEqual(check.kind === 'checked' ? check.results.items : check, [
+    { id: 'F1', outcome: 'pass', exitCode: 0, tail: 'true' },
+  ]);
+});
+
+test('holds an item revised to a skipped MCP call once a finish check guards it', async (t) => {
+  const run = makeAfkRun(t);
+  const call = 'mcp__shop__create_order {"item":"book"}';
+  const hold = { kind: 'hold', item: 'F1', row: 1 } as const;
+  const failing = { kind: 'command', command: 'exit 1', limitSeconds: 60 };
+
+  writeFinish(run, { items: [{ id: 'F1', text: 'ordered', check: failing }], fences: [] }, [
+    { kind: 'skip', guard: 'money', command: call, reason: 'r' },
+  ]);
+  await checkFinish(run.state, run.dataDir, '2026-11-30T12:00:00.000Z');
+  writeFileSync(join(run.state.runDirectory, 'finish.json'), JSON.stringify({
+    items: [{ id: 'F1', text: 'ordered', check: { ...failing, command: call } }],
+    fences: [],
+  }));
+  applyRecord(run.state, { kind: 'revise', reason: 'the order is the step' }, TIME_AFTER);
+  const early = applyRecord(run.state, hold, TIME_AFTER);
+  const guarded = await checkFinish(run.state, run.dataDir, '2026-11-30T12:00:02.000Z');
+  const recorded = applyRecord(run.state, hold, TIME_AFTER);
+  const held = await checkFinish(run.state, run.dataDir, '2026-11-30T12:00:03.000Z');
+
+  assert.deepEqual(
+    [early.kind, getOutcome(guarded), recorded.kind, getOutcome(held)],
+    ['failure', 'guarded', 'text', 'held'],
+  );
 });
 
 test('refuses a list changed without a revision and writes no results', async (t) => {
@@ -117,4 +171,8 @@ test('refuses a run directory with no finish.json', async (t) => {
 
 function readResults(run: AfkRun): unknown {
   return JSON.parse(readFileSync(join(run.state.runDirectory, 'finish-results.json'), 'utf8'));
+}
+
+function getOutcome(check: FinishCheck): string | undefined {
+  return check.kind === 'checked' ? check.results.items[0]?.outcome : check.cause;
 }

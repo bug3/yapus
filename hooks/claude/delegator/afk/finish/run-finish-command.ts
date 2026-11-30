@@ -17,18 +17,26 @@ const KILL = 'SIGKILL';
 // exited and wait to be reaped (EPERM): either way nothing is left to kill.
 const NOTHING_TO_KILL: readonly unknown[] = ['ESRCH', 'EPERM'];
 
-// Runs the command with bash from the project root, with an empty stdin, in
-// a process group of its own. At the limit the group is killed; once the
-// shell exits, what it left running in the group is killed too, so no process
-// of the check outlives it and a child that holds the output open does not
-// hold the check until the limit.
+// Where a finish command runs: the project root and the environment the guard
+// judged it under.
+export interface CommandPlace {
+  readonly projectRoot: string;
+  readonly env: NodeJS.ProcessEnv;
+}
+
+// Runs the command with bash from the project root in the place's
+// environment, with an empty stdin, in a process group of its own. At the
+// limit the group is killed; once the shell exits, what it left running in
+// the group is killed too, so no process of the check outlives it and a child
+// that holds the output open does not hold the check until the limit.
 export async function runFinishCommand(
   command: string,
-  projectRoot: string,
+  place: CommandPlace,
   limitSeconds: number,
 ): Promise<CommandRun> {
   const child = spawn('bash', ['-c', command], {
-    cwd: projectRoot,
+    cwd: place.projectRoot,
+    env: place.env,
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });

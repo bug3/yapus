@@ -1,5 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readFinishFiles } from '../report/read-finish-files.ts';
+import type { Outcome } from '../state/finish-limits.ts';
 import { getHoldRefusal } from '../state/get-hold-refusal.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { RunState } from '../state/read-run-state.ts';
@@ -8,7 +10,7 @@ import { getJudgeDiff } from './get-judge-diff.ts';
 import { hashText } from './hash-text.ts';
 import type { RecordRequest } from './parse-record-args.ts';
 import { readFinishList } from './read-finish-list.ts';
-import { readRunRows } from './read-run-rows.ts';
+import { readRunRows, type StoredRow } from './read-run-rows.ts';
 
 export type Recorded =
   | { readonly kind: 'text'; readonly text: string }
@@ -51,6 +53,9 @@ function decide(
 }
 
 // An item is held only on a row the finish check counts (getHoldRefusal).
+// Whether the guard keeps its check from running is the item's last outcome
+// in finish-results.json, which the finish check alone asks the guard for
+// (M28).
 function hold(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'hold' }>,
@@ -64,14 +69,26 @@ function hold(
     return fail(finish.reason);
   }
 
-  if (!finish.list.items.some((listed) => listed.id === item)) {
+  const listed = finish.list.items.find((candidate) => candidate.id === item);
+
+  if (listed === undefined) {
     return fail(`${ item } is not an item of finish.json`);
   }
 
-  const refusal = getHoldRefusal(row, readRunRows(runDirectory));
+  // A held item was guarded when the finish check held it. An item with no
+  // outcome yet is judged on its row first and then sent to the finish check.
+  const rows = readRunRows(runDirectory);
+  const outcome = readLastOutcome(runDirectory, item, rows);
+  const isGuarded = outcome === undefined || outcome === 'guarded' || outcome === 'held';
+  const refusal = getHoldRefusal({ item: listed, isGuarded }, row, rows);
 
   if (refusal !== undefined) {
     return fail(refusal);
+  }
+
+  if (outcome === undefined) {
+    return fail(`${ item } has no outcome of its current check yet; run the finish check first, `
+      + 'then hold it');
   }
 
   const n = appendRunRow(runDirectory, { kind: 'hold', item, row }, time);
@@ -144,4 +161,27 @@ function judge(
 
 function fail(detail: string): Recorded {
   return { kind: 'failure', detail };
+}
+
+// The item's outcome in the run's last finish check, or undefined when there
+// is none, or when finish.json was revised after that check, whose outcomes
+// then belong to an earlier list.
+function readLastOutcome(
+  runDirectory: string,
+  item: string,
+  rows: readonly StoredRow[],
+): Outcome | undefined {
+  const { results } = readFinishFiles(runDirectory);
+
+  if (results.kind !== 'read') {
+    return undefined;
+  }
+
+  const { checkedAt, items } = results.value;
+  const revision = rows.findLast(({ kind }) => kind === 'revision');
+  const revisedAt = typeof revision?.fields.time === 'string' ? revision.fields.time : '';
+
+  return Date.parse(revisedAt) > Date.parse(checkedAt)
+    ? undefined
+    : items.find(({ id }) => id === item)?.outcome;
 }

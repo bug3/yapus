@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
+  type CommandPlace,
   runFinishCommand,
 } from '../../../../../../hooks/claude/delegator/afk/finish/run-finish-command.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
@@ -22,7 +23,7 @@ test('runs from the project root and gives the exit code and the output', async 
   const projectRoot = makeTempDir(t);
   const ran = await runFinishCommand(
     'pwd -P; sleep 0.2; echo to-stderr >&2; exit 3',
-    projectRoot,
+    at(projectRoot),
     LIMIT_SECONDS,
   );
 
@@ -34,14 +35,14 @@ test('runs from the project root and gives the exit code and the output', async 
 });
 
 test('keeps the last 20 lines of the output', async (t) => {
-  const ran = await runFinishCommand('seq 1 100', makeTempDir(t), LIMIT_SECONDS);
+  const ran = await runFinishCommand('seq 1 100', at(makeTempDir(t)), LIMIT_SECONDS);
   const lines = [...Array.from({ length: 20 }).keys()].map((index) => String(81 + index));
 
   assert.deepEqual(ran, { kind: 'exit', exitCode: 0, tail: lines.join('\n') });
 });
 
 test('gives the command an empty stdin', async (t) => {
-  const ran = await runFinishCommand('cat; echo read', makeTempDir(t), LIMIT_SECONDS);
+  const ran = await runFinishCommand('cat; echo read', at(makeTempDir(t)), LIMIT_SECONDS);
 
   assert.deepEqual(ran, { kind: 'exit', exitCode: 0, tail: 'read' });
 });
@@ -51,7 +52,7 @@ test('kills the process group at the limit', async (t) => {
   const started = Date.now();
   const ran = await runFinishCommand(
     'echo started; sleep 30 & echo $! > child.pid; wait',
-    projectRoot,
+    at(projectRoot),
     BRIEF_LIMIT_SECONDS,
   );
 
@@ -65,7 +66,7 @@ test('kills what the command left running once its shell exits', async (t) => {
   const started = Date.now();
   const ran = await runFinishCommand(
     'sleep 30 & echo $! > child.pid; echo done',
-    projectRoot,
+    at(projectRoot),
     LIMIT_SECONDS,
   );
 
@@ -79,7 +80,7 @@ test('ends the wait at the limit when a process outside the group holds the outp
   const ran = await runFinishCommand(
     "node -e \"require('node:child_process').spawn('sleep', ['30'], "
       + "{ detached: true, stdio: ['ignore', 1, 2] }).unref()\"; echo done",
-    makeTempDir(t),
+    at(makeTempDir(t)),
     1,
   );
 
@@ -87,11 +88,22 @@ test('ends the wait at the limit when a process outside the group holds the outp
   assert.ok(Date.now() - started < QUICK_MS);
 });
 
+test('runs the command in the environment of its place', async (t) => {
+  const place = { projectRoot: makeTempDir(t), env: { ...process.env, AFK_PROBE: 'given' } };
+  const ran = await runFinishCommand('echo "$AFK_PROBE"', place, LIMIT_SECONDS);
+
+  assert.deepEqual(ran, { kind: 'exit', exitCode: 0, tail: 'given' });
+});
+
 test('gives no exit code when a signal ends the shell', async (t) => {
-  const ran = await runFinishCommand('kill -TERM $$', makeTempDir(t), LIMIT_SECONDS);
+  const ran = await runFinishCommand('kill -TERM $$', at(makeTempDir(t)), LIMIT_SECONDS);
 
   assert.deepEqual(ran, { kind: 'exit', exitCode: undefined, tail: '' });
 });
+
+function at(projectRoot: string): CommandPlace {
+  return { projectRoot, env: process.env };
+}
 
 function readPid(projectRoot: string): number {
   return Number(readFileSync(join(projectRoot, 'child.pid'), 'utf8').trim());

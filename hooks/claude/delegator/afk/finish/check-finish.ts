@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { readFinishList } from '../record/read-finish-list.ts';
 import { readRunRows } from '../record/read-run-rows.ts';
 import type { FinishList, FinishResults, ItemResult } from '../state/finish-limits.ts';
+import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
 import type { RunState } from '../state/read-run-state.ts';
@@ -23,8 +24,9 @@ export type FinishCheck =
 
 // Checks the run's finish.json at the ISO time (W4), with the plugin's data
 // directory for the Bash guard: refuses one whose form does not hold, writing
-// nothing; else checks each item in order and writes finish-results.json with
-// the tree stamp taken before the first item.
+// nothing; else checks each item in order, each command judged by the guard
+// and run in one environment, git's as the run sees it (M12), and writes
+// finish-results.json with the tree stamp taken before the first item.
 export async function checkFinish(
   state: RunState,
   dataDir: string,
@@ -48,10 +50,11 @@ export async function checkFinish(
   }
 
   const stamp = getTreeStamp(projectRoot);
+  const env = getCallerGitEnv(process.env);
   const items: ItemResult[] = [];
 
   for (const item of read.list.items) {
-    items.push(await getItemResult(item, { state, rows, dataDir }));
+    items.push(await getItemResult(item, { state, rows, env, dataDir }));
   }
 
   const results: FinishResults = { checkedAt: time, stamp, items };

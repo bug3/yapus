@@ -22,6 +22,9 @@ import {
 import type {
   FinishItem,
 } from '../../../../../../hooks/claude/delegator/afk/state/finish-limits.ts';
+import {
+  getCallerGitEnv,
+} from '../../../../../../hooks/claude/delegator/afk/state/get-caller-git-env.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 import { writeFinish } from './write-finish.ts';
@@ -32,14 +35,18 @@ const REVIEW: FinishItem = {
   text: 'the guide reads well',
   check: { kind: 'review', paths: ['docs/**'] },
 };
+const PUSH = 'git push origin main';
+const SKIPPED = 'the guard skips this command, so the finish check does not run it; run it once '
+  + 'as a Bash call, which the guard records as a skip row, then hold F1 with record hold F1 '
+  + '<row>';
+// Guard rows: rows 1 and 2 hold an item whose check is their command.
 const GUARD_ROWS = [
-  row(1, 'skip', { guard: 'others', command: 'git push', reason: 'r' }),
-  row(2, 'refuse', { guard: 'no-backup', cause: 'size', command: 'rm -rf big', reason: 'r' }),
-  row(3, 'refuse', {
-    guard: 'no-backup', cause: 'critical-path', command: 'rm -rf ~', reason: 'r',
-  }),
-  row(4, 'refuse', { guard: 'no-backup', cause: 'not-literal', command: 'rm "$X"', reason: 'r' }),
+  row(1, 'skip', { guard: 'others', command: PUSH, reason: 'r' }),
+  row(2, 'refuse', { guard: 'no-backup', cause: 'size', command: 'rm notes.txt', reason: 'r' }),
+  row(3, 'refuse', { guard: 'no-backup', cause: 'critical-path', command: PUSH, reason: 'r' }),
+  row(4, 'refuse', { guard: 'no-backup', cause: 'not-literal', command: PUSH, reason: 'r' }),
   row(5, 'decision', { subject: 's', choice: 'c', reason: 'r', wayBack: 'w' }),
+  row(6, 'skip', { guard: 'others', command: 'git push', reason: 'r' }),
 ];
 
 test('passes a command that exits 0, with its exit code and output', async (t) => {
@@ -79,9 +86,7 @@ test('does not run a command the guard skips, naming the hold', async (t) => {
   assert.deepEqual(await getItemResult(item, at(run)), {
     id: 'F1',
     outcome: 'guarded',
-    tail: 'the guard skips this command, so the finish check does not run it; run it once '
-      + 'as a Bash call, which the guard records as a skip row, then hold F1 with record hold '
-      + 'F1 <row>',
+    tail: SKIPPED,
   });
   assert.equal(existsSync(join(run.projectRoot, 'ran')), false);
 });
@@ -149,47 +154,124 @@ test('leaves a review unjudged with no verdict, or a verdict of another item', (
   return assertReview(run, [other], { id: 'F2', outcome: 'unjudged' });
 });
 
-test('holds a failing item on a skip row or a refuse row whose cause is size', async (t) => {
+test('holds an item on a skip row of its own check command', async (t) => {
   const run = makeRun(t);
-  const failing = command('echo broken; exit 1');
+  const rows = [...GUARD_ROWS, row(7, 'hold', { item: 'F1', row: 1 })];
 
-  for (const guardRow of [1, 2]) {
-    const rows = [...GUARD_ROWS, row(6, 'hold', { item: 'F1', row: guardRow })];
+  assert.deepEqual(await getItemResult(command(PUSH), at(run, rows)), {
+    id: 'F1',
+    outcome: 'held',
+    tail: 'row 1 records this command as a step the guard skipped, so the finish check does not '
+      + 'run it; hold F1 with record hold F1 1',
+  });
+});
 
-    assert.deepEqual(await getItemResult(failing, at(run, rows)), {
-      id: 'F1',
-      outcome: 'held',
-      exitCode: 1,
-      tail: 'broken',
-    });
+test('guards a check that is a skipped MCP call\'s text, running nothing', async (t) => {
+  const run = makeRun(t);
+  const call = 'mcp__shop__create_order {"note":"`touch ran`"}';
+  const rows = [row(1, 'skip', { guard: 'money', command: call, reason: 'r' })];
+
+  assert.deepEqual(await getItemResult(command(call), at(run, rows)), {
+    id: 'F1',
+    outcome: 'guarded',
+    tail: 'row 1 records this command as a step the guard skipped, so the finish check does not '
+      + 'run it; hold F1 with record hold F1 1',
+  });
+  assert.equal(existsSync(join(run.projectRoot, 'ran')), false);
+});
+
+test('holds a check that is a skipped MCP call\'s text on its row', async (t) => {
+  const run = makeRun(t);
+  const call = 'mcp__shop__create_order {"item":"book"}';
+  const rows = [
+    row(1, 'skip', { guard: 'money', command: call, reason: 'r' }),
+    row(2, 'hold', { item: 'F1', row: 1 }),
+  ];
+
+  assert.equal((await getItemResult(command(call), at(run, rows))).outcome, 'held');
+});
+
+test('runs a text that matches no skip row as an ordinary command', async (t) => {
+  const run = makeRun(t);
+  const call = 'mcp__shop__create_order {"item":"book"}';
+  const rows = [row(1, 'skip', { guard: 'money', command: `${ call } `, reason: 'r' })];
+  const result = await getItemResult(command(call), at(run, rows));
+
+  assert.deepEqual([result.outcome, result.exitCode], ['fail', 127]);
+});
+
+test('holds an item on a size refusal of its own check command', async (t) => {
+  const run = makeRun(t);
+  const rows = [...GUARD_ROWS, row(7, 'hold', { item: 'F1', row: 2 })];
+
+  writeFileSync(join(run.projectRoot, 'notes.txt'), 'mine\n');
+
+  assert.equal((await getItemResult(command('rm notes.txt'), at(run, rows))).outcome, 'held');
+});
+
+test('holds no item on a refusal that names a retry, another row or a missing one', async (t) => {
+  const run = makeRun(t);
+
+  for (const guardRow of [3, 4, 5, 9]) {
+    const rows = [...GUARD_ROWS, row(7, 'hold', { item: 'F1', row: guardRow })];
+
+    assert.equal((await getItemResult(command(PUSH), at(run, rows))).outcome, 'guarded');
   }
 });
 
-test('holds no item on a refusal that names a retry or on another row', async (t) => {
+test('holds no item on a skip row of another command', async (t) => {
   const run = makeRun(t);
-  const failing = command('exit 1');
+  const rows = [...GUARD_ROWS, row(7, 'hold', { item: 'F1', row: 6 })];
 
-  for (const guardRow of [3, 4, 5, 9]) {
-    const rows = [...GUARD_ROWS, row(6, 'hold', { item: 'F1', row: guardRow })];
+  assert.equal((await getItemResult(command(PUSH), at(run, rows))).outcome, 'guarded');
+});
 
-    assert.equal((await getItemResult(failing, at(run, rows))).outcome, 'fail');
-  }
+test('holds no review item', (t) => {
+  const run = makeReviewRun(t);
+  const rows = [...GUARD_ROWS, row(7, 'hold', { item: 'F2', row: 1 })];
+
+  return assertReview(run, rows, { id: 'F2', outcome: 'unjudged' });
 });
 
 test('holds no item a hold row of another item names', async (t) => {
   const run = makeRun(t);
-  const rows = [...GUARD_ROWS, row(6, 'hold', { item: 'F2', row: 1 })];
+  const rows = [...GUARD_ROWS, row(7, 'hold', { item: 'F2', row: 1 })];
 
-  const result = await getItemResult(command('exit 1'), at(run, rows));
-
-  assert.equal(result.outcome, 'fail');
+  assert.equal((await getItemResult(command(PUSH), at(run, rows))).outcome, 'guarded');
 });
 
-test('passes a held item whose command passes', async (t) => {
+test('holds no item whose check ran and failed, though a size refusal of it exists', async (t) => {
   const run = makeRun(t);
-  const rows = [...GUARD_ROWS, row(6, 'hold', { item: 'F1', row: 1 })];
+  const failing = 'echo broken; exit 1';
+  const rows = [
+    row(1, 'refuse', { guard: 'no-backup', cause: 'size', command: failing, reason: 'r' }),
+    row(2, 'hold', { item: 'F1', row: 1 }),
+  ];
+
+  assert.deepEqual(await getItemResult(command(failing), at(run, rows)), {
+    id: 'F1',
+    outcome: 'fail',
+    exitCode: 1,
+    tail: 'broken',
+  });
+});
+
+test('passes an item whose command passes, though it has a hold row', async (t) => {
+  const run = makeRun(t);
+  const rows = [
+    row(1, 'refuse', { guard: 'no-backup', cause: 'size', command: 'true', reason: 'r' }),
+    row(2, 'hold', { item: 'F1', row: 1 }),
+  ];
 
   assert.equal((await getItemResult(command('true'), at(run, rows))).outcome, 'pass');
+});
+
+test('runs a command in the environment it is given', async (t) => {
+  const run = makeRun(t);
+  const item = command('echo "$AFK_PROBE"');
+  const given: ItemRun = { ...at(run), env: { ...at(run).env, AFK_PROBE: 'given' } };
+
+  assert.equal((await getItemResult(item, given)).tail, 'given');
 });
 
 test('leaves an item failing when record refuses its hold on no guard row', async (t) => {
@@ -229,9 +311,10 @@ async function assertReview(
   assert.deepEqual(await getItemResult(REVIEW, at(run, rows)), expected);
 }
 
-// The item run of the run, with the data directory the finish check gives it.
+// The item run of the run, with the environment and the data directory the
+// finish check gives it.
 function at(run: AfkRun, rows: readonly StoredRow[] = []): ItemRun {
-  return { state: run.state, rows, dataDir: run.dataDir };
+  return { state: run.state, rows, env: getCallerGitEnv(process.env), dataDir: run.dataDir };
 }
 
 function hashDiff(run: AfkRun): string {

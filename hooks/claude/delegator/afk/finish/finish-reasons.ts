@@ -17,6 +17,9 @@ export const finishReasons = {
   skipped: (id: string): string => 'the guard skips this command, so the finish check does not '
     + 'run it; run it once as a Bash call, which the guard records as a skip row, then hold '
     + `${ id } with record hold ${ id } <row>`,
+  skippedRow: (id: string, row: number): string => `row ${ String(row) } records this command `
+    + 'as a step the guard skipped, so the finish check does not run it; hold '
+    + `${ id } with record hold ${ id } ${ String(row) }`,
   backup: (path: string, more: number): string => `this command removes or overwrites ${ path }`
     + `${ more === 0 ? '' : ` and ${ String(more) } more` }, which the restore point does not `
     + 'hold; write a finish command that leaves them alone',

@@ -9,45 +9,58 @@ import type {
   ItemResult,
   ReviewCheck,
 } from '../state/finish-limits.ts';
-import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
-import { getHoldRefusal } from '../state/get-hold-refusal.ts';
+import { getHoldRefusal, type HeldItem } from '../state/get-hold-refusal.ts';
 import type { RunState } from '../state/read-run-state.ts';
 import { finishReasons } from './finish-reasons.ts';
 import { runFinishCommand } from './run-finish-command.ts';
 
-// The run an item is checked in, the rows of its record, and the plugin's
-// data directory, which the guard keeps writes out of.
+// The run an item is checked in, the rows of its record, the environment a
+// command is both judged by the guard under and run in, and the plugin's data
+// directory, which the guard keeps writes out of.
 export interface ItemRun {
   readonly state: RunState;
   readonly rows: readonly StoredRow[];
+  readonly env: NodeJS.ProcessEnv;
   readonly dataDir: string;
 }
 
-// The outcome of one item of finish.json (W4). A command the Bash guard would
-// skip, refuse or back up does not run and is guarded, with why; any other
-// runs from the project root within its limit. A review passes or fails by
-// the item's last verdict row while the diff of its paths since the restore
-// point hashes as that verdict's does, and is unjudged otherwise. An item
-// that does not pass is held when a hold row ties it to a guard row it may be
-// held on (M5, M16).
+// The outcome of one item of finish.json (W4, M28). A command that is the
+// text of a skip row of the run, such as the tool and JSON input of a
+// skipped MCP call, is guarded by that row and never handed to bash; a
+// command the Bash guard would skip, refuse or back up does not run and is
+// guarded, with why; any other runs from the project root within its limit.
+// A review passes or fails by the item's last verdict row while the diff of
+// its paths since the restore point hashes as that verdict's does, and is
+// unjudged otherwise. An item whose check the guard kept from running is held
+// when a hold row ties it to a guard row getHoldRefusal lets hold it (O42);
+// an item whose check ran is never held.
 export async function getItemResult(item: FinishItem, run: ItemRun): Promise<ItemResult> {
   const { id, check } = item;
   const result = check.kind === 'command'
     ? await checkCommand(id, check, run)
     : checkReview(id, check, run);
 
-  return result.outcome !== 'pass' && isHeld(id, run.rows)
+  const held = { item, isGuarded: result.outcome === 'guarded' };
+
+  return result.outcome !== 'pass' && isHeld(held, run.rows)
     ? { ...result, outcome: 'held' }
     : result;
 }
 
 async function checkCommand(id: string, check: CommandCheck, run: ItemRun): Promise<ItemResult> {
-  const { state, dataDir } = run;
+  const { state, env, rows, dataDir } = run;
   const { projectRoot } = state;
+  const skipped = rows.findLast(({ kind, fields }) => kind === 'skip'
+    && fields.command === check.command);
+
+  if (skipped !== undefined) {
+    return { id, outcome: 'guarded', tail: finishReasons.skippedRow(id, skipped.n) };
+  }
+
   const verdict = getBashVerdict(check.command, {
     cwd: projectRoot,
     home: homedir(),
-    env: getCallerGitEnv(process.env),
+    env,
     run: state,
     dataDir,
   });
@@ -56,7 +69,7 @@ async function checkCommand(id: string, check: CommandCheck, run: ItemRun): Prom
     return { id, outcome: 'guarded', tail: getGuardReason(id, verdict) };
   }
 
-  const ran = await runFinishCommand(check.command, projectRoot, check.limitSeconds);
+  const ran = await runFinishCommand(check.command, { projectRoot, env }, check.limitSeconds);
   const tail = ran.tail === '' ? {} : { tail: ran.tail };
 
   if (ran.kind === 'timeout') {
@@ -101,8 +114,7 @@ function checkReview(id: string, check: ReviewCheck, run: ItemRun): ItemResult {
   return { id, outcome: verdict.fields.verdict === 'APPROVE' ? 'pass' : 'fail' };
 }
 
-// A hold row of the item whose guard row getHoldRefusal lets hold it.
-function isHeld(id: string, rows: readonly StoredRow[]): boolean {
-  return rows.some(({ kind, fields }) => kind === 'hold' && fields.item === id
-    && typeof fields.row === 'number' && getHoldRefusal(fields.row, rows) === undefined);
+function isHeld(held: HeldItem, rows: readonly StoredRow[]): boolean {
+  return rows.some(({ kind, fields }) => kind === 'hold' && fields.item === held.item.id
+    && typeof fields.row === 'number' && getHoldRefusal(held, fields.row, rows) === undefined);
 }

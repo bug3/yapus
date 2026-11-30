@@ -1,3 +1,5 @@
+import type { FinishItem } from './finish-limits.ts';
+
 // A row of the run's record as its number, its kind and every field.
 export interface RecordedRow {
   readonly n: number;
@@ -10,12 +12,34 @@ export interface RecordedRow {
 // paths or another target.
 const HOLD_CAUSE = 'size';
 
-// Why row n of the rows cannot hold an item, or undefined when it can (M5,
-// M16): a skip row, or a refusal for the size of its copies. The finish check
-// counts a hold row and the record program writes one by this one rule.
-export function getHoldRefusal(n: number, rows: readonly RecordedRow[]): string | undefined {
+// An item of finish.json, and whether the guard keeps its check from running:
+// for the finish check, a skip row of its command or the guard's verdict on
+// it; for the record program, the item's outcome in the last finish check.
+export interface HeldItem {
+  readonly item: FinishItem;
+  readonly isGuarded: boolean;
+}
+
+// Why row n of the rows cannot hold the item, or undefined when it can
+// (O42, M5, M16): only a command item whose check the guard keeps from
+// running is held, and only on a row the guard wrote for that item's own
+// check command, a skip or a refusal for the size of its copies. An item that
+// cannot pass without another skipped step is revised first so that step is
+// its check. The finish check counts a hold row and the record program writes
+// one by this one rule.
+export function getHoldRefusal(
+  held: HeldItem,
+  n: number,
+  rows: readonly RecordedRow[],
+): string | undefined {
+  const { id, check } = held.item;
   const row = rows.find((candidate) => candidate.n === n);
   const named = `row ${ String(n) }`;
+
+  if (check.kind !== 'command') {
+    return `${ id } is a review item, which is never held; revise finish.json so the step it `
+      + 'cannot pass without is its check, run the finish check, then hold it';
+  }
 
   if (row === undefined) {
     return `${ named } does not exist; hold an item only on a guard's skip or refuse row`;
@@ -25,7 +49,18 @@ export function getHoldRefusal(n: number, rows: readonly RecordedRow[]): string 
     return `${ named } is a refusal whose reason names a retry; retry the step as it says`;
   }
 
-  return row.kind === 'skip' || row.kind === 'refuse'
+  if (row.kind !== 'skip' && row.kind !== 'refuse') {
+    return `${ named } is a ${ row.kind } row; hold an item only on a skip or refuse row`;
+  }
+
+  if (row.fields.command !== check.command) {
+    return `${ named } records another command than the check of ${ id }; revise finish.json so `
+      + `that step is the check of ${ id }, run the finish check, then hold it on a row of its `
+      + 'check';
+  }
+
+  return held.isGuarded
     ? undefined
-    : `${ named } is a ${ row.kind } row; hold an item only on a skip or refuse row`;
+    : `the guard lets the check of ${ id } run, and an item is held only while the guard keeps `
+      + `its check from running; repair what makes ${ id } fail`;
 }
