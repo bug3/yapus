@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, realpathSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import {
+  resolvePathWord,
+} from '../../../../../../../hooks/claude/delegator/afk/guard/bash/resolve-path-word.ts';
+import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
+
+// Paths whose directories do not exist, which resolve as they are.
+const HOME = '/no-such-home';
+const CWD = '/no-such-work';
+
+function literal(text: string): { text: string; isLiteral: boolean } {
+  return { text, isLiteral: true };
+}
+
+function expanded(text: string): { text: string; isLiteral: boolean } {
+  return { text, isLiteral: false };
+}
+
+test('resolves a literal path from cwd and a leading tilde to the home directory', () => {
+  assert.deepEqual([
+    resolvePathWord(literal('a/b.txt'), CWD, HOME),
+    resolvePathWord(literal('/etc/../x'), CWD, HOME),
+    resolvePathWord(expanded('~'), CWD, HOME),
+    resolvePathWord(expanded('~/.ssh/config'), CWD, HOME),
+    resolvePathWord(literal('~/x'), CWD, HOME),
+  ], [
+    '/no-such-work/a/b.txt',
+    '/x',
+    HOME,
+    '/no-such-home/.ssh/config',
+    '/no-such-work/~/x',
+  ]);
+});
+
+test('tells no path for an expansion, a glob, ~user, an empty word or an unknown cwd', () => {
+  const words: readonly (readonly [{ text: string; isLiteral: boolean }, string | undefined])[] = [
+    [expanded('$X'), CWD],
+    [expanded('~/$X'), CWD],
+    [expanded('~other/x'), CWD],
+    [literal('*.log'), CWD],
+    [literal('a?.txt'), CWD],
+    [literal('[ab].txt'), CWD],
+    [literal('{build,dist}'), CWD],
+    [literal('a{1..3}'), CWD],
+    [literal(''), CWD],
+    [literal('a.txt'), undefined],
+  ];
+
+  for (const [word, cwd] of words) {
+    assert.equal(resolvePathWord(word, cwd, HOME), undefined, word.text);
+  }
+});
+
+test('resolves the links of the directory and keeps a link at the end', (t) => {
+  const root = realpathSync(makeTempDir(t));
+
+  mkdirSync(join(root, 'real'));
+  symlinkSync(join(root, 'real'), join(root, 'link'));
+
+  assert.deepEqual([
+    resolvePathWord(literal('link/a.txt'), root, HOME),
+    resolvePathWord(literal('link'), root, HOME),
+  ], [join(root, 'real', 'a.txt'), join(root, 'link')]);
+});

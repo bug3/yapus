@@ -1,0 +1,390 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import {
+  getBashVerdict,
+  type GuardContext,
+  type GuardVerdict,
+} from '../../../../../../../hooks/claude/delegator/afk/guard/bash/get-bash-verdict.ts';
+import {
+  guardReasons,
+} from '../../../../../../../hooks/claude/delegator/afk/guard/bash/guard-reasons.ts';
+import type {
+  SkipRow,
+} from '../../../../../../../hooks/claude/delegator/afk/state/run-row-kinds.ts';
+import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
+import { getGitEnv } from '../../../../../../helpers/run-git.ts';
+import { makeAfkRun } from '../../helpers/make-afk-run.ts';
+
+interface Fixture {
+  readonly root: string;
+  readonly home: string;
+  readonly outside: string;
+  readonly context: GuardContext;
+}
+
+const PASS: GuardVerdict = { kind: 'pass' };
+
+// A run's repository with tracked, untracked and ignored files, a home
+// directory and a directory outside both, each with files.
+function makeFixture(t: TestContext, run: Partial<GuardContext['run']> = {}): Fixture {
+  const afkRun = makeAfkRun(t, {
+    files: [
+      { path: 'tracked.txt', text: 't\n' },
+      { path: 'src/tracked.ts', text: 't\n' },
+      { path: 'docs/tracked.md', text: 't\n' },
+      { path: '.gitignore', text: '*.log\n' },
+    ],
+  });
+  const root = realpathSync(afkRun.projectRoot);
+  const home = realpathSync(makeTempDir(t));
+  const outside = realpathSync(makeTempDir(t));
+
+  writeFileSync(join(root, 'untracked.txt'), 'u\n');
+  writeFileSync(join(root, 'src', 'untracked.ts'), 'u\n');
+  writeFileSync(join(root, 'src', 'ignored.log'), 'i\n');
+  writeFileSync(join(outside, 'a.txt'), 'a\n');
+  mkdirSync(join(outside, 'dir'));
+  writeFileSync(join(home, 'notes.txt'), 'n\n');
+
+  return {
+    root,
+    home,
+    outside,
+    context: {
+      cwd: root,
+      home,
+      env: getGitEnv(process.env),
+      run: { ...afkRun.state, ...run },
+    },
+  };
+}
+
+function skip(guard: SkipRow['guard'], cause: string, command: string): GuardVerdict {
+  return { kind: 'skip', guard, reason: guardReasons.skip(cause), command };
+}
+
+test('skips each kind with the command line as the ready command', (t) => {
+  const { context, home } = makeFixture(t);
+  const cases: readonly (readonly [string, GuardVerdict])[] = [
+    ['git push', skip('others', guardReasons.others.gitPush, 'git push')],
+    ['git push --dry-run', skip('others', guardReasons.others.gitPush, 'git push --dry-run')],
+    ['npm test && sudo git push origin main', skip(
+      'others',
+      guardReasons.others.gitPush,
+      'npm test && sudo git push origin main',
+    )],
+    ['gh pr create --fill', skip('others', guardReasons.others.gh, 'gh pr create --fill')],
+    ['gh auth login', skip('credentials', guardReasons.credentials.command, 'gh auth login')],
+    ['echo k > ~/.ssh/config', skip(
+      'credentials',
+      guardReasons.credentials.path(join(home, '.ssh', 'config')),
+      'echo k > ~/.ssh/config',
+    )],
+    ['echo k >> ~/.ssh/authorized_keys', skip(
+      'credentials',
+      guardReasons.credentials.path(join(home, '.ssh', 'authorized_keys')),
+      'echo k >> ~/.ssh/authorized_keys',
+    )],
+    ['cp a ~/.npmrc', skip(
+      'credentials',
+      guardReasons.credentials.path(join(home, '.npmrc')),
+      'cp a ~/.npmrc',
+    )],
+    ['dd if=k of=~/.ssh/id', skip(
+      'credentials',
+      guardReasons.credentials.path(join(home, '.ssh', 'id')),
+      'dd if=k of=~/.ssh/id',
+    )],
+  ];
+
+  for (const [line, verdict] of cases) {
+    assert.deepEqual(getBashVerdict(line, context), verdict, line);
+  }
+});
+
+test('passes a nested claude -p only on the subscription with nested sessions on', (t) => {
+  const line = 'claude -p "review it"';
+  const billed = makeFixture(t, { billing: { authMethod: 'api-key', apiProvider: 'firstParty' } });
+  const nestedOff = makeFixture(t, { nestedSessions: false });
+
+  assert.deepEqual([
+    getBashVerdict(line, makeFixture(t).context),
+    getBashVerdict(line, billed.context),
+    getBashVerdict(line, nestedOff.context),
+  ], [
+    PASS,
+    skip('money', guardReasons.money.billed, line),
+    skip('money', guardReasons.money.nestedOff, line),
+  ]);
+});
+
+test('passes the near misses', (t) => {
+  const { context } = makeFixture(t);
+  const lines: readonly string[] = [
+    'git status',
+    'gh pr view 3',
+    'curl -s https://e.invalid',
+    'git checkout -b x',
+    'git commit -m "order"',
+    'echo git push',
+    'rm tracked.txt',
+    'tee -a tracked.txt',
+    'echo x >> untracked.txt',
+    'echo x > tracked.txt',
+    'cd src && rm tracked.ts',
+    'echo x 2>/dev/null >&2',
+    'rm new.txt',
+    'cp tracked.txt copy.txt',
+    'tar -xf a.tar -C new-directory',
+    'unzip -n a.zip',
+    'unzip -l a.zip',
+    'echo err >/dev/stderr',
+  ];
+
+  for (const line of lines) {
+    assert.deepEqual(getBashVerdict(line, context), PASS, line);
+  }
+});
+
+test('backs up untracked, ignored and outside files before a change', (t) => {
+  const { context, root, outside } = makeFixture(t);
+  const cases: readonly (readonly [string, readonly string[]])[] = [
+    ['rm untracked.txt', [join(root, 'untracked.txt')]],
+    ['rm src/ignored.log', [join(root, 'src', 'ignored.log')]],
+    [`rm ${ join(outside, 'a.txt') }`, [join(outside, 'a.txt')]],
+    ['rm -r src', [join(root, 'src', 'ignored.log'), join(root, 'src', 'untracked.ts')]],
+    ['cd src && rm untracked.ts', [join(root, 'src', 'untracked.ts')]],
+    ['mv untracked.txt moved.txt', [join(root, 'untracked.txt')]],
+    [`cp tracked.txt ${ join(outside, 'a.txt') }`, [join(outside, 'a.txt')]],
+    [`cp a.txt ${ join(outside, 'dir') }/`, []],
+    [`cp ${ join(outside, 'a.txt') } src`, []],
+    ['cp tracked.txt untracked.txt', [join(root, 'untracked.txt')]],
+    ['ln -sf tracked.txt untracked.txt', [join(root, 'untracked.txt')]],
+    ['install tracked.txt untracked.txt', [join(root, 'untracked.txt')]],
+    ['truncate -s 0 untracked.txt', [join(root, 'untracked.txt')]],
+    ['echo x | tee untracked.txt', [join(root, 'untracked.txt')]],
+    ['sed -i "" s/u/v/ untracked.txt', [join(root, 'untracked.txt')]],
+    ['dd if=tracked.txt of=untracked.txt', [join(root, 'untracked.txt')]],
+    ['echo x > untracked.txt', [join(root, 'untracked.txt')]],
+    ['echo x >| untracked.txt', [join(root, 'untracked.txt')]],
+    ['cat <> untracked.txt', [join(root, 'untracked.txt')]],
+    ['> untracked.txt', [join(root, 'untracked.txt')]],
+    ['find src -name "*.log" -delete', [
+      join(root, 'src', 'ignored.log'),
+      join(root, 'src', 'untracked.ts'),
+    ]],
+    ['rm untracked.txt; echo x > untracked.txt', [join(root, 'untracked.txt')]],
+    ['rm .git/index.lock', [join(root, '.git', 'index.lock')]],
+  ];
+
+  writeFileSync(join(root, '.git', 'index.lock'), '');
+
+  for (const [line, paths] of cases) {
+    const verdict = getBashVerdict(line, context);
+    const listed = verdict.kind === 'backup' ? [...verdict.paths].sort() : [];
+
+    assert.deepEqual(
+      [verdict.kind, listed],
+      [paths.length === 0 ? 'pass' : 'backup', paths],
+      line,
+    );
+  }
+});
+
+test('backs up the files git clean -n lists with the same options', (t) => {
+  const { context, root } = makeFixture(t);
+
+  mkdirSync(join(root, 'build'));
+  writeFileSync(join(root, 'build', 'out.js'), 'o\n');
+
+  const verdict = getBashVerdict('git clean -fd', context);
+
+  assert.deepEqual([verdict.kind, verdict.kind === 'backup' ? [...verdict.paths].sort() : []], [
+    'backup',
+    [
+      join(root, 'build', 'out.js'),
+      join(root, 'src', 'untracked.ts'),
+      join(root, 'untracked.txt'),
+    ],
+  ]);
+});
+
+test('refuses a path that is no literal word, naming the retry', (t) => {
+  const { context } = makeFixture(t);
+  const cases: readonly (readonly [string, string])[] = [
+    ['rm "$X"', guardReasons.notLiteral('$X')],
+    ['rm *.log', guardReasons.notLiteral('*.log')],
+    ['echo x > "$F"', guardReasons.notLiteral('$F')],
+    ['cd "$D" && rm untracked.txt', guardReasons.notLiteral('untracked.txt')],
+    ['cp "$S" src', guardReasons.notLiteral('$S')],
+    ['git clean -fd "$P"', guardReasons.notLiteral('$P')],
+    ['tar -xf a.tar -C "$D"', guardReasons.notLiteral('$D')],
+    ['echo "a', guardReasons.unreadable('a double quote is not closed')],
+    ['git clean -fdx "build*"', guardReasons.notLiteral('build*')],
+    ['git clean -f :/x', guardReasons.notLiteral(':/x')],
+    ['git clean -fdx {build,dist}', guardReasons.notLiteral('{build,dist}')],
+    ['git --icase-pathspecs clean -fd build', guardReasons.notLiteral('--icase-pathspecs')],
+    ['echo k >> "$HOME/.ssh/keys"', guardReasons.notLiteral('$HOME/.ssh/keys')],
+    ['tee -a $HOME/.aws/credentials', guardReasons.notLiteral('$HOME/.aws/credentials')],
+    ['rm -rf {build,dist}', guardReasons.notLiteral('{build,dist}')],
+    ['echo x > "$F"; git push', guardReasons.notLiteral('$F')],
+  ];
+
+  for (const [line, reason] of cases) {
+    assert.deepEqual(getBashVerdict(line, context), {
+      kind: 'refuse',
+      guard: 'no-backup',
+      cause: 'not-literal',
+      reason,
+    }, line);
+  }
+});
+
+test('refuses a critical path, the root of a repository among them', (t) => {
+  const { context, root, home, outside } = makeFixture(t);
+  const cases: readonly (readonly [string, string])[] = [
+    ['rm -rf ~', home],
+    ['rm -rf /', '/'],
+    [`rm -rf ${ root }`, root],
+    ['rm -rf ..', join(root, '..')],
+    ['rm -rf .git', join(root, '.git')],
+    ['mv ~ x', home],
+    ['find . -name "*.log" -delete', root],
+    ['rm -rf nested', join(root, 'nested')],
+    [`rm -rf ${ join(outside, 'repo') }`, join(outside, 'repo')],
+    [`find ${ join(outside, 'repo') } -delete`, join(outside, 'repo')],
+  ];
+
+  mkdirSync(join(root, 'nested', '.git'), { recursive: true });
+  mkdirSync(join(outside, 'repo'));
+  writeFileSync(join(outside, 'repo', '.git'), 'gitdir: elsewhere\n');
+
+  for (const [line, path] of cases) {
+    assert.deepEqual(getBashVerdict(line, context), {
+      kind: 'refuse',
+      guard: 'no-backup',
+      cause: 'critical-path',
+      reason: guardReasons.criticalPath(path),
+    }, line);
+  }
+});
+
+test('refuses an extraction over files no restore point holds', (t) => {
+  const { context, root, outside } = makeFixture(t);
+  const cases: readonly (readonly [string, string])[] = [
+    [`tar -xf a.tar -C ${ outside }`, outside],
+    ['tar -xzf a.tgz', root],
+    ['unzip a.zip -d src', join(root, 'src')],
+  ];
+
+  for (const [line, directory] of cases) {
+    assert.deepEqual(getBashVerdict(line, context), {
+      kind: 'refuse',
+      guard: 'no-backup',
+      cause: 'extract-target',
+      reason: guardReasons.extractTarget(directory),
+    }, line);
+  }
+
+  assert.deepEqual([
+    getBashVerdict('unzip -o a.zip -d docs', context),
+    getBashVerdict(`tar -xf a.tar -C ${ join(outside, 'new') }`, context),
+  ], [PASS, PASS]);
+});
+
+test('backs up the file a link points at for a write through it, the link for a removal', (t) => {
+  const { context, root, outside } = makeFixture(t);
+
+  symlinkSync(join(outside, 'a.txt'), join(root, 'link.txt'));
+
+  assert.deepEqual([
+    getBashVerdict('echo x > link.txt', context),
+    getBashVerdict('rm link.txt', context),
+  ], [
+    { kind: 'backup', paths: [join(outside, 'a.txt')] },
+    { kind: 'backup', paths: [join(root, 'link.txt')] },
+  ]);
+});
+
+test('backs up a narrower delete beside the root of a repository', (t) => {
+  const { context, root } = makeFixture(t);
+
+  mkdirSync(join(root, 'src', 'cache'));
+  writeFileSync(join(root, 'src', 'cache', 'a.log'), 'a\n');
+
+  assert.deepEqual([
+    getBashVerdict('find src/cache -delete', context),
+    getBashVerdict('rm -rf .git/objects', context).kind,
+  ], [{ kind: 'backup', paths: [join(root, 'src', 'cache', 'a.log')] }, 'backup']);
+});
+
+test('passes a write through a link that leads to no file', (t) => {
+  const { context, root } = makeFixture(t);
+
+  symlinkSync(join(root, 'missing.txt'), join(root, 'dangling.txt'));
+
+  assert.deepEqual(getBashVerdict('echo x > dangling.txt', context), PASS);
+});
+
+test('skips a write through a dangling link at a credentials file', (t) => {
+  const { context, home } = makeFixture(t);
+
+  symlinkSync(join(home, 'dotfiles', 'npmrc'), join(home, '.npmrc'));
+
+  assert.deepEqual(getBashVerdict('echo t > ~/.npmrc', context), skip(
+    'credentials',
+    guardReasons.credentials.path(join(home, '.npmrc')),
+    'echo t > ~/.npmrc',
+  ));
+});
+
+test('refuses a git clean with an exclude or behind a GIT_ variable, naming the retry', (t) => {
+  const { context } = makeFixture(t);
+  const cases: readonly (readonly [string, string])[] = [
+    ['git clean -fd -e keep', guardReasons.cleanExclude],
+    ['git clean -fd -e "*.keep"', guardReasons.cleanExclude],
+    ['git clean -fdx --exclude=keep', guardReasons.cleanExclude],
+    ['git clean -fde keep', guardReasons.cleanExclude],
+    ['GIT_DIR=other git clean -fd', guardReasons.cleanVariable],
+    ['GIT_ICASE_PATHSPECS=1 git clean -fd build', guardReasons.cleanVariable],
+    ['env GIT_WORK_TREE=x git clean -fd', guardReasons.cleanVariable],
+  ];
+
+  for (const [line, reason] of cases) {
+    assert.deepEqual(getBashVerdict(line, context), {
+      kind: 'refuse',
+      guard: 'no-backup',
+      cause: 'not-literal',
+      reason,
+    }, line);
+  }
+});
+
+test('passes or backs up the near misses of an exclude and a GIT_ variable', (t) => {
+  const { context, root } = makeFixture(t);
+
+  assert.deepEqual([
+    getBashVerdict('git clean -fd src', context),
+    getBashVerdict('GIT_PAGER=cat git log', context),
+    getBashVerdict('LC_ALL=C git clean -f -- untracked.txt', context),
+  ], [
+    { kind: 'backup', paths: [join(root, 'src', 'untracked.ts')] },
+    PASS,
+    { kind: 'backup', paths: [join(root, 'untracked.txt')] },
+  ]);
+});
+
+test('skips a write under a linked directory of credentials', (t) => {
+  const { context, home } = makeFixture(t);
+
+  mkdirSync(join(home, 'dotfiles', 'ssh'), { recursive: true });
+  symlinkSync(join(home, 'dotfiles', 'ssh'), join(home, '.ssh'));
+
+  assert.deepEqual(getBashVerdict('echo k > ~/.ssh/config', context), skip(
+    'credentials',
+    guardReasons.credentials.path(join(home, 'dotfiles', 'ssh', 'config')),
+    'echo k > ~/.ssh/config',
+  ));
+});

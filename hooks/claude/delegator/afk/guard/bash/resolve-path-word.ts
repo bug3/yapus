@@ -1,0 +1,73 @@
+import { realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import type { Word } from '../../../../gates/gh/shell/split-commands.ts';
+
+const HOME_MARK = '~';
+const HOME_PREFIX = '~/';
+
+// What the shell would expand in the text of a word: a variable, a command
+// substitution, a glob, a brace list or range (`{a,b}`, `{1..3}`).
+export const EXPANSION = /[$`*?[]|\{[^}]*(?:,|\.\.)[^}]*\}/u;
+
+// The absolute path a word names, from `cwd` (undefined when a cd hid it),
+// with its directory's symbolic links resolved so a path compares with the
+// project root; `~` and `~/...` lead to `home`. Undefined when the word does
+// not tell the path: a variable, a command substitution, a glob, a brace
+// expansion, `~user`, an empty word, or a relative path with no known cwd.
+export function resolvePathWord(
+  word: Word,
+  cwd: string | undefined,
+  home: string,
+): string | undefined {
+  const text = readLiteralText(word, home);
+
+  if (text === undefined || text === '' || EXPANSION.test(text)) {
+    return undefined;
+  }
+
+  if (isAbsolute(text)) {
+    return toRealPath(resolve(text));
+  }
+
+  return cwd === undefined ? undefined : toRealPath(resolve(cwd, text));
+}
+
+// The path with every symbolic link resolved, a link at the end included,
+// for a write that goes through a link to the file it points at; a path that
+// does not exist resolves as toRealPath resolves it.
+export function toFullRealPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return toRealPath(path);
+  }
+}
+
+// The path with the symbolic links of its directory resolved; the last name
+// is kept, since rm and mv act on a link itself. A path whose directory does
+// not exist is kept as it is.
+export function toRealPath(path: string): string {
+  const directory = dirname(path);
+
+  try {
+    return directory === path ? realpathSync(path) : join(realpathSync(directory), basename(path));
+  } catch {
+    return path;
+  }
+}
+
+function readLiteralText(word: Word, home: string): string | undefined {
+  if (word.isLiteral) {
+    return word.text;
+  }
+
+  // A word is not literal when a tilde starts it; the rest must hold no
+  // other expansion.
+  if (word.text === HOME_MARK) {
+    return home;
+  }
+
+  return word.text.startsWith(HOME_PREFIX) && !EXPANSION.test(word.text)
+    ? join(home, word.text.slice(HOME_PREFIX.length))
+    : undefined;
+}

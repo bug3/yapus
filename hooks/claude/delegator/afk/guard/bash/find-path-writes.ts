@@ -1,0 +1,177 @@
+import type { Word } from '../../../../gates/gh/shell/split-commands.ts';
+import {
+  CURRENT_DIRECTORY,
+  readOperands,
+  readOptionValue,
+  type Command,
+} from './read-command.ts';
+
+// A path a command writes, as written: one whose entry it removes or
+// replaces, a link itself included; one it overwrites or appends to, through
+// a link to the file the link points at; the start of a find -delete, under
+// which it removes; or the target of a copy, move or link, which is the path
+// itself or, when it is a directory, each source's name inside it, a copy
+// writing through a link and a move, a link or an install replacing it.
+export type PathWrite =
+  | { readonly kind: 'replace'; readonly word: Word }
+  | { readonly kind: 'overwrite'; readonly word: Word }
+  | { readonly kind: 'append'; readonly word: Word }
+  | { readonly kind: 'search'; readonly word: Word }
+  | {
+    readonly kind: 'target';
+    readonly word: Word;
+    readonly sources: readonly Word[];
+    readonly isThroughLinks: boolean;
+  };
+
+const NONE: readonly PathWrite[] = [];
+const REMOVERS: readonly string[] = ['rm', 'rmdir', 'unlink'];
+const TARGET_DIRECTORY_OPTIONS: readonly string[] = ['-t', '--target-directory'];
+const COPY_VALUED_OPTIONS: readonly string[] = [...TARGET_DIRECTORY_OPTIONS, '-S', '--suffix'];
+const INSTALL_VALUED_OPTIONS: readonly string[] = [
+  ...COPY_VALUED_OPTIONS, '-m', '--mode', '-o', '--owner', '-g', '--group', '-B', '-f',
+];
+const INSTALL_DIRECTORY_OPTIONS: readonly string[] = ['-d', '--directory'];
+const TRUNCATE_VALUED_OPTIONS: readonly string[] = ['-s', '--size', '-r', '--reference'];
+const SED_VALUED_OPTIONS: readonly string[] = [
+  '-e', '--expression', '-f', '--file', '-l', '--line-length',
+];
+const SED_SCRIPT_OPTIONS: readonly string[] = ['-e', '--expression', '-f', '--file'];
+// `-i`, `-i.bak`, `-Ei`, `--in-place`, `--in-place=.bak`.
+const SED_IN_PLACE = /^(?:-[Enrsuz]*i|--in-place(?:=|$))/u;
+const SED_SHORT_IN_PLACE = '-i';
+const TEE_APPEND = /^(?:-[a-z]*a[a-z]*|--append)$/u;
+const LINK_FORCE = /^(?:-[a-zA-Z]*f[a-zA-Z]*|--force)$/u;
+const DD_OUTPUT = 'of=';
+// Bash expands a tilde after `of=`, as in an assignment.
+const HOME_MARK = '~';
+const FIND_DELETE = '-delete';
+// The options of find before its start paths, and the words that start its
+// expression after them.
+const FIND_LEAD_OPTIONS: readonly string[] = ['-H', '-L', '-P', '-E', '-X', '-d', '-s', '-x'];
+const FIND_EXPRESSION = /^[-(!]/u;
+
+// The paths a command removes, replaces or appends to: the operands of rm,
+// rmdir, unlink and truncate, the sources and target of mv, the target of cp,
+// install and ln -f, the files of tee and sed -i, the of= of dd, and the start
+// paths of a find with -delete. Redirections are read apart.
+export function findPathWrites(command: Command): readonly PathWrite[] {
+  const { name, args } = command;
+
+  if (REMOVERS.includes(name)) {
+    return readOperands(args, []).map(replace);
+  }
+
+  switch (name) {
+    case 'mv':
+      return [...findTargets(args, COPY_VALUED_OPTIONS, false), ...findSources(args).map(replace)];
+    case 'cp':
+      return findTargets(args, COPY_VALUED_OPTIONS, true);
+    case 'ln':
+      return args.some(({ text }) => LINK_FORCE.test(text))
+        ? findTargets(args, COPY_VALUED_OPTIONS, false)
+        : NONE;
+    case 'install':
+      return args.some(({ text }) => INSTALL_DIRECTORY_OPTIONS.includes(text))
+        ? NONE
+        : findTargets(args, INSTALL_VALUED_OPTIONS, false);
+    case 'truncate':
+      return readOperands(args, TRUNCATE_VALUED_OPTIONS).map(overwrite);
+    case 'tee':
+      return readOperands(args, []).map(args.some(({ text }) => TEE_APPEND.test(text))
+        ? append
+        : overwrite);
+    case 'sed':
+      return findSedFiles(args).map(replace);
+    case 'dd':
+      return args.filter(({ text }) => text.startsWith(DD_OUTPUT))
+        .map((word) => overwrite(readDdOutput(word)));
+    case 'find':
+      return findDeletedStarts(args).map((word) => ({ kind: 'search', word }));
+    default:
+      return NONE;
+  }
+}
+
+// The target of a copy, move or link: the directory of -t, or the last operand
+// with the others as sources; one operand alone lands in the current
+// directory.
+function findTargets(
+  args: readonly Word[],
+  valued: readonly string[],
+  isThroughLinks: boolean,
+): readonly PathWrite[] {
+  const operands = readOperands(args, valued);
+  const directory = readOptionValue(args, TARGET_DIRECTORY_OPTIONS);
+  const target = operands.at(-1);
+
+  if (directory !== undefined) {
+    return [{ kind: 'target', word: directory, sources: operands, isThroughLinks }];
+  }
+
+  if (target === undefined) {
+    return NONE;
+  }
+
+  return operands.length === 1
+    ? [{ kind: 'target', word: CURRENT_DIRECTORY, sources: operands, isThroughLinks }]
+    : [{ kind: 'target', word: target, sources: operands.slice(0, -1), isThroughLinks }];
+}
+
+function findSources(args: readonly Word[]): readonly Word[] {
+  const operands = readOperands(args, COPY_VALUED_OPTIONS);
+
+  return readOptionValue(args, TARGET_DIRECTORY_OPTIONS) === undefined
+    ? operands.slice(0, -1)
+    : operands;
+}
+
+// The files sed -i edits: its operands, after the script when no -e or -f
+// gives it, and after the empty suffix BSD sed reads after `-i`.
+function findSedFiles(args: readonly Word[]): readonly Word[] {
+  if (!args.some(({ text }) => SED_IN_PLACE.test(text))) {
+    return [];
+  }
+
+  const kept = args.filter((word, index) => !isBsdSuffix(word, args[index - 1]));
+  const operands = readOperands(kept, SED_VALUED_OPTIONS);
+  const hasScriptOption = kept.some(({ text }) => SED_SCRIPT_OPTIONS.includes(text));
+
+  return hasScriptOption ? operands : operands.slice(1);
+}
+
+function isBsdSuffix(word: Word, before: Word | undefined): boolean {
+  return word.text === '' && before?.text === SED_SHORT_IN_PLACE;
+}
+
+function findDeletedStarts(args: readonly Word[]): readonly Word[] {
+  if (!args.some(({ text }) => text === FIND_DELETE)) {
+    return [];
+  }
+
+  const lead = args.findIndex(({ text }) => !FIND_LEAD_OPTIONS.includes(text));
+  const rest = args.slice(lead < 0 ? args.length : lead);
+  const expression = rest.findIndex(({ text }) => FIND_EXPRESSION.test(text));
+  const starts = rest.slice(0, expression < 0 ? rest.length : expression);
+
+  return starts.length === 0 ? [CURRENT_DIRECTORY] : starts;
+}
+
+// The path of a dd of=, not literal when a tilde starts it.
+function readDdOutput({ text, isLiteral }: Word): Word {
+  const path = text.slice(DD_OUTPUT.length);
+
+  return { text: path, isLiteral: isLiteral && !path.startsWith(HOME_MARK) };
+}
+
+function replace(word: Word): PathWrite {
+  return { kind: 'replace', word };
+}
+
+function overwrite(word: Word): PathWrite {
+  return { kind: 'overwrite', word };
+}
+
+function append(word: Word): PathWrite {
+  return { kind: 'append', word };
+}
