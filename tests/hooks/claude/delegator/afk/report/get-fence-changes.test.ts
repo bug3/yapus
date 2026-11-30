@@ -45,6 +45,27 @@ test('names the paths under each fence added, changed or deleted since the resto
   );
 });
 
+test('names the changed paths from the project root in a subdirectory of the repository', (t) => {
+  const repository = makeTempFiles(t, [
+    ...FILES.map(({ path, text }) => ({ path: `app/${ path }`, text })),
+    { path: 'src/outside.ts', text: 'outside\n' },
+  ]);
+  const root = join(repository, 'app');
+  const workTree = getTreeStamp(root);
+  const fences = [
+    { text: 'src', paths: ['src'] },
+    { text: 'app from the top', paths: ['app'] },
+  ];
+
+  writeFileSync(join(root, 'src/c.ts'), 'c changed\n');
+  writeFileSync(join(repository, 'src/outside.ts'), 'outside changed\n');
+
+  assert.deepEqual(
+    getFenceChanges(fences, { projectRoot: root, workTree, backups: [] }).map(getPaths),
+    [[['src/c.ts'], []], [[], []]],
+  );
+});
+
 test('names the backups under a fence inside the project, a file git ignores included', (t) => {
   const root = makeTempFiles(t, FILES);
   const workTree = getTreeStamp(root);

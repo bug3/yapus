@@ -39,6 +39,24 @@ test('gives the diff of the globbed paths from the restore point, untracked file
   assert.equal(getJudgeDiff(projectRoot, state.runId, ['missing/**']), '');
 });
 
+test('globs from the project root in a subdirectory of the repository', (t) => {
+  const { projectRoot: repository, state } = makeAfkRun(t, {
+    files: [
+      { path: 'app/docs/guide.md', text: 'old\n' },
+      { path: 'docs/guide.md', text: 'old\n' },
+    ],
+  });
+  const projectRoot = join(repository, 'app');
+
+  runGit(['update-ref', getRestoreTreeRef(state.runId), 'HEAD'], repository);
+  writeFileSync(join(projectRoot, 'docs', 'guide.md'), 'new\n');
+  writeFileSync(join(repository, 'docs', 'guide.md'), 'new\n');
+  const diff = getJudgeDiff(projectRoot, state.runId, ['docs/**/*.md']);
+
+  assert.match(diff, /^diff --git a\/app\/docs\/guide\.md b\/app\/docs\/guide\.md$/mu);
+  assert.doesNotMatch(diff, /^diff --git a\/docs\//mu);
+});
+
 test('throws with git\'s line when the run has no restore point', (t) => {
   const { projectRoot, state } = makeAfkRun(t);
   const ref = getRestoreTreeRef(state.runId);

@@ -59,9 +59,13 @@ export function getFenceChanges(
   });
 }
 
+// The changed paths inside the project, relative to its root, as the fence
+// globs are, where the project is a subdirectory of its repository too.
 function getChangedPaths(projectRoot: string, workTree: string): string[] {
   const stamp = getTreeStamp(projectRoot);
-  const args = ['diff-tree', '-r', '-z', '--name-only', '--no-renames', workTree, stamp];
+  const args = [
+    'diff-tree', '-r', '-z', '--name-only', '--no-renames', '--relative', workTree, stamp,
+  ];
   const run = runGit(args, projectRoot, process.env);
 
   if (run.status !== 0) {
