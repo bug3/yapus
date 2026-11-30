@@ -10,6 +10,7 @@ import type {
   ReviewCheck,
 } from '../state/finish-limits.ts';
 import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
+import { getHoldRefusal } from '../state/get-hold-refusal.ts';
 import type { RunState } from '../state/read-run-state.ts';
 import { finishReasons } from './finish-reasons.ts';
 import { runFinishCommand } from './run-finish-command.ts';
@@ -100,16 +101,8 @@ function checkReview(id: string, check: ReviewCheck, run: ItemRun): ItemResult {
   return { id, outcome: verdict.fields.verdict === 'APPROVE' ? 'pass' : 'fail' };
 }
 
-// A skip row, or a refuse row whose cause is size: every other refusal names
-// a retry.
+// A hold row of the item whose guard row getHoldRefusal lets hold it.
 function isHeld(id: string, rows: readonly StoredRow[]): boolean {
-  return rows.some(({ kind, fields }) => {
-    if (kind !== 'hold' || fields.item !== id) {
-      return false;
-    }
-
-    const guard = rows.find(({ n }) => n === fields.row);
-
-    return guard?.kind === 'skip' || (guard?.kind === 'refuse' && guard.fields.cause === 'size');
-  });
+  return rows.some(({ kind, fields }) => kind === 'hold' && fields.item === id
+    && typeof fields.row === 'number' && getHoldRefusal(fields.row, rows) === undefined);
 }

@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { getHoldRefusal } from '../state/get-hold-refusal.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { RunState } from '../state/read-run-state.ts';
 import { appendRunRow } from './append-run-row.ts';
@@ -12,11 +13,6 @@ import { readRunRows } from './read-run-rows.ts';
 export type Recorded =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'failure'; readonly detail: string };
-
-// The causes of a refusal an item may be held on; the others, critical-path,
-// not-literal and extract-target, name a retry with a narrower path, literal
-// paths or another target.
-const HOLD_CAUSES: readonly unknown[] = ['size'];
 
 // Writes the request's row to the run's record.jsonl at the ISO time and
 // returns the line the main agent reads, or why nothing was written.
@@ -54,8 +50,7 @@ function decide(
   return { kind: 'text', text: `recorded decision row ${ String(n) }\n` };
 }
 
-// An item is held only on a guard row: a skip, or a refusal whose cause
-// names no retry (size).
+// An item is held only on a row the finish check counts (getHoldRefusal).
 function hold(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'hold' }>,
@@ -73,24 +68,18 @@ function hold(
     return fail(`${ item } is not an item of finish.json`);
   }
 
-  const stored = readRunRows(runDirectory).find((candidate) => candidate.n === row);
-  const named = `row ${ String(row) }`;
+  const refusal = getHoldRefusal(row, readRunRows(runDirectory));
 
-  if (stored === undefined) {
-    return fail(`${ named } does not exist; hold an item only on a guard's skip or refuse row`);
-  }
-
-  if (stored.kind === 'refuse' && !HOLD_CAUSES.includes(stored.fields.cause)) {
-    return fail(`${ named } is a refusal whose reason names a retry; retry the step as it says`);
-  }
-
-  if (stored.kind !== 'skip' && stored.kind !== 'refuse') {
-    return fail(`${ named } is a ${ stored.kind } row; hold an item only on a skip or refuse row`);
+  if (refusal !== undefined) {
+    return fail(refusal);
   }
 
   const n = appendRunRow(runDirectory, { kind: 'hold', item, row }, time);
 
-  return { kind: 'text', text: `recorded hold row ${ String(n) }: ${ item } on ${ named }\n` };
+  return {
+    kind: 'text',
+    text: `recorded hold row ${ String(n) }: ${ item } on row ${ String(row) }\n`,
+  };
 }
 
 function revise(
