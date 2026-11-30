@@ -55,7 +55,6 @@ test('writes the run state of I1 with the deadline the hours give', (t) => {
       text: 'finish it',
       billing: BILLING,
       nestedSessions: false,
-      launchLimit: 200,
       unchangedStops: 0,
       endedAt: undefined,
       endReason: undefined,
@@ -92,13 +91,9 @@ test('sets the launch limit 200 above the launches the session made before the r
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
   writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '150\n');
 
-  const started = startRun(start);
+  startRun(start);
 
-  assert.ok(started.kind === 'started');
-  assert.deepEqual(
-    [readLimitFile(start.dataDir), started.state.launchLimit],
-    ['341\n', 341],
-  );
+  assert.equal(readLimitFile(start.dataDir), '341\n');
 });
 
 test('leaves a session limit higher than the run\'s as it is', (t) => {
@@ -107,13 +102,9 @@ test('leaves a session limit higher than the run\'s as it is', (t) => {
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
   writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '500\n');
 
-  const started = startRun(start);
+  startRun(start);
 
-  assert.ok(started.kind === 'started');
-  assert.deepEqual(
-    [readLimitFile(start.dataDir), started.state.launchLimit],
-    ['500\n', 500],
-  );
+  assert.equal(readLimitFile(start.dataDir), '500\n');
 });
 
 test('writes no session limit under a higher limit of every session', (t) => {
@@ -122,16 +113,9 @@ test('writes no session limit under a higher limit of every session', (t) => {
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
   writeLimit(join(start.dataDir, 'launch-limit'), '500\n');
 
-  const started = startRun(start);
+  startRun(start);
 
-  assert.ok(started.kind === 'started');
-  assert.deepEqual(
-    [
-      existsSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`)),
-      started.state.launchLimit,
-    ],
-    [false, 500],
-  );
+  assert.equal(existsSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`)), false);
 });
 
 test('admits 200 launches in the run and refuses the next with the run\'s refusal', (t) => {

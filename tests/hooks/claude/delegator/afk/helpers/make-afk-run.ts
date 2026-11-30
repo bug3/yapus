@@ -22,7 +22,6 @@ export const SESSION_ID = 'afk-session';
 
 const HOUR_MS = 60 * 60 * 1000;
 const RUN_HOURS = 12;
-const LAUNCH_LIMIT = 200;
 
 export interface AfkRun {
   readonly projectRoot: string;
@@ -53,7 +52,6 @@ export function getRunState(projectRoot: string, sessionId: string, startedAt: s
     text: undefined,
     billing: { authMethod: 'claude.ai', apiProvider: 'firstParty' },
     nestedSessions: true,
-    launchLimit: LAUNCH_LIMIT,
     unchangedStops: 0,
     endedAt: undefined,
     endReason: undefined,

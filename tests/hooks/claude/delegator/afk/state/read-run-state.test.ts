@@ -37,7 +37,6 @@ for (const [name, value] of [
   ['runId', '2026-11-30T11:23:04Z'],
   ['planSource', 'guess'],
   ['endReason', 'crashed'],
-  ['launchLimit', -1],
   ['unchangedStops', 1.5],
   ['nestedSessions', 'yes'],
   ['plan', 3],

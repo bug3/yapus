@@ -53,8 +53,8 @@ test('starts a run and prints the run text with the run\'s facts', (t) => {
   assert.ok(commandRun.stdout.includes(`\n- Run directory: \`${ state.runDirectory }\`\n`));
   assert.match(commandRun.stdout, /\n```\nfinish the parser\n```\n$/u);
   assert.deepEqual(
-    [state.text, state.planSource, state.billing, state.nestedSessions, state.launchLimit],
-    ['finish the parser', 'none', SUBSCRIPTION, true, 200],
+    [state.text, state.planSource, state.billing, state.nestedSessions],
+    ['finish the parser', 'none', SUBSCRIPTION, true],
   );
 });
 

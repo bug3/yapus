@@ -38,7 +38,6 @@ export interface RunState {
   readonly text: string | undefined;
   readonly billing: Billing;
   readonly nestedSessions: boolean;
-  readonly launchLimit: number;
   // Blocked stops in a row with an unchanged tree stamp and finish results.
   readonly unchangedStops: number;
   readonly endedAt: string | undefined;
@@ -95,8 +94,7 @@ function parseRunState(text: string): RunState | undefined {
   }
 
   const {
-    runDirectory, projectRoot, runId, startedAt, deadline, nestedSessions, launchLimit,
-    unchangedStops,
+    runDirectory, projectRoot, runId, startedAt, deadline, nestedSessions, unchangedStops,
   } = fields;
   const planSource = findIn(PLAN_SOURCES, fields.planSource);
   const billing = parseBilling(fields.billing);
@@ -108,7 +106,7 @@ function parseRunState(text: string): RunState | undefined {
     && typeof runId === 'string' && RUN_ID.test(runId)
     && isIsoTime(startedAt) && isIsoTime(deadline)
     && typeof nestedSessions === 'boolean'
-    && isCount(launchLimit) && isCount(unchangedStops);
+    && isCount(unchangedStops);
 
   if (
     !hasFields || planSource === undefined || billing === undefined || plan === undefined
@@ -128,7 +126,6 @@ function parseRunState(text: string): RunState | undefined {
     text: handoverText.value,
     billing,
     nestedSessions,
-    launchLimit,
     unchangedStops,
     endedAt: endedAt.value,
     endReason: endReason.value,

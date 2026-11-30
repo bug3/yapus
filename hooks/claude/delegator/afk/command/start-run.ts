@@ -81,7 +81,7 @@ export function startRun(start: RunStart): StartedRun {
 
   writeRestorePoint(runDirectory, point.point);
   addRunToIndex(dataDir, runDirectory, runId);
-  const launchLimit = writeLaunchLimit(dataDir, sessionId);
+  writeLaunchLimit(dataDir, sessionId);
 
   const state: RunState = {
     runDirectory,
@@ -94,7 +94,6 @@ export function startRun(start: RunStart): StartedRun {
     text: start.text,
     billing: start.billing,
     nestedSessions: start.nestedSessions,
-    launchLimit,
     unchangedStops: 0,
     endedAt: undefined,
     endReason: undefined,
@@ -159,8 +158,8 @@ function recordPoint(projectRoot: string, runId: string, runDirectory: string): 
 // Sets the run's launch limit, the session's launches so far plus
 // RUN_LAUNCH_LIMIT, in the session's file, recording the file as it was,
 // which the end of the run puts back. A higher limit in force for the session
-// is left as it is. Returns the limit in force for the run.
-function writeLaunchLimit(dataDir: string, sessionId: string): number {
+// is left as it is.
+function writeLaunchLimit(dataDir: string, sessionId: string): void {
   const path = getSettingPath(dataDir, LIMIT.name, sessionId);
   const own = readLimit(dataDir, sessionId);
   const limit = countLaunches(dataDir, sessionId) + RUN_LAUNCH_LIMIT;
@@ -168,11 +167,9 @@ function writeLaunchLimit(dataDir: string, sessionId: string): number {
   recordLaunchLimit(dataDir, sessionId);
 
   if (own.kind === 'value' && own.value >= limit) {
-    return own.value;
+    return;
   }
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${ String(limit) }\n`);
-
-  return limit;
 }
