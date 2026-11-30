@@ -20,6 +20,10 @@ export interface RunFacts {
 // The run text with its placeholders, beside this module.
 export const RUN_TEXT_TEMPLATE_PATH = join(import.meta.dirname, 'run.md');
 
+// The file in the run directory that holds the run text the start printed,
+// for the main agent to read again after a compaction.
+export const RUN_TEXT_FILE = 'run.md';
+
 // The runner the plugin's hook commands call, beside the hook tree.
 const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', 'run.sh');
 const RECORD = 'claude/delegator/afk/record';

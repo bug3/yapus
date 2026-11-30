@@ -6,46 +6,38 @@ import {
   getPointer,
   MAX_CHARACTERS,
   POINTER_PATH,
-  RUN_TEXT_PATH,
 } from '../../../../../../hooks/claude/delegator/afk/recall/get-pointer.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const RUN_DIRECTORY = '.yapus/afk/2026-11/30T11-23-04Z_s1';
 
-test('puts the run text and the run directory into the approved line', () => {
+test('puts the saved run text and the run directory into the approved line', () => {
   const text = 'An /afk run is active in this session. Read its run text again before your'
-    + ` next step: \`${ RUN_TEXT_PATH }\`. Its files are in \`${ RUN_DIRECTORY }\` under the`
-    + ' project root.';
+    + ' next step: `.yapus/afk/2026-11/30T11-23-04Z_s1/run.md`. Its files are in'
+    + ' `.yapus/afk/2026-11/30T11-23-04Z_s1` under the project root.';
 
   assert.deepEqual(getPointer(POINTER_PATH, RUN_DIRECTORY), { kind: 'text', text });
 });
 
-test('names the run text of the start of a run', () => {
-  assert.equal(
-    RUN_TEXT_PATH,
-    join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks', 'claude', 'delegator',
-      'afk', 'command', 'run.md'),
-  );
-});
-
+// '{run-text}x{run-directory}' gives twice the run directory, '/run.md' and
+// one x: 2 * 196 + 7 + 1 = 400.
 test('gives a pointer of exactly 400 characters', (t) => {
-  const path = writePointer(t, '{run-text}{run-directory}\n');
-  const runDirectory = 'd'.repeat(MAX_CHARACTERS - RUN_TEXT_PATH.length);
+  const path = writePointer(t, '{run-text}x{run-directory}\n');
+  const runDirectory = 'd'.repeat(196);
 
   assert.deepEqual(getPointer(path, runDirectory), {
     kind: 'text',
-    text: `${ RUN_TEXT_PATH }${ runDirectory }`,
+    text: `${ runDirectory }/run.mdx${ runDirectory }`,
   });
+  assert.equal(MAX_CHARACTERS, 400);
 });
 
 test('fails on a pointer of 401 characters', (t) => {
-  const path = writePointer(t, '{run-text}{run-directory}\n');
-  const runDirectory = 'd'.repeat(MAX_CHARACTERS + 1 - RUN_TEXT_PATH.length);
+  const path = writePointer(t, '{run-text}xx{run-directory}\n');
 
-  assert.deepEqual(getPointer(path, runDirectory), {
+  assert.deepEqual(getPointer(path, 'd'.repeat(196)), {
     kind: 'failure',
-    detail: 'the pointer has 401 characters, over 400; install the plugin under a shorter path'
-      + ` than ${ RUN_TEXT_PATH }`,
+    detail: `the pointer has 401 characters, over 400; shorten the line in ${ path }`,
   });
 });
 
@@ -54,7 +46,7 @@ test('keeps a run directory that holds a replacement pattern as it is', (t) => {
 
   assert.deepEqual(getPointer(path, '/a/$&/$1'), {
     kind: 'text',
-    text: `${ RUN_TEXT_PATH } /a/$&/$1`,
+    text: '/a/$&/$1/run.md /a/$&/$1',
   });
 });
 

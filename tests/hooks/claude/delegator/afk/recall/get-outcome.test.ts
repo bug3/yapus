@@ -5,7 +5,6 @@ import { type TestContext, test } from 'node:test';
 import { getOutcome } from '../../../../../../hooks/claude/delegator/afk/recall/get-outcome.ts';
 import {
   MAX_CHARACTERS,
-  RUN_TEXT_PATH,
 } from '../../../../../../hooks/claude/delegator/afk/recall/get-pointer.ts';
 import {
   getRunStatePath,
@@ -26,7 +25,7 @@ const COMPACT = makeStart('compact');
 test('adds the pointer to the run text and the run directory at compact in a run', (t) => {
   const dataDir = writeState(t, STATE);
   const pointer = 'An /afk run is active in this session. Read its run text again before your'
-    + ` next step: \`${ RUN_TEXT_PATH }\`. Its files are in`
+    + ' next step: `.yapus/afk/2026-11/30T11-23-04Z_s1/run.md`. Its files are in'
     + ' `.yapus/afk/2026-11/30T11-23-04Z_s1` under the project root.';
 
   assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir }), {
@@ -48,7 +47,7 @@ test('adds the pointer within 400 characters under a project root of 300', (t) =
   writeRunState(dataDir, sessionId, state);
 
   const pointer = 'An /afk run is active in this session. Read its run text again before your'
-    + ` next step: \`${ RUN_TEXT_PATH }\`. Its files are in`
+    + ` next step: \`.yapus/afk/2026-11/30T11-23-04Z_${ sessionId }/run.md\`. Its files are in`
     + ` \`.yapus/afk/2026-11/30T11-23-04Z_${ sessionId }\` under the project root.`;
 
   const stdinText = JSON.stringify({ session_id: sessionId, source: 'compact' });
@@ -127,7 +126,7 @@ test('fails with the pointer\'s cause when the pointer passes 400 characters', (
   assert.ok(outcome.kind === 'failure');
   assert.match(
     outcome.detail,
-    /^the pointer has \d+ characters, over 400; install the plugin under a shorter path than .*run\.md; the afk run is not given back$/u,
+    /^the pointer has \d+ characters, over 400; shorten the line in .*pointer\.md; the afk run is not given back$/u,
   );
 });
 

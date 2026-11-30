@@ -56,6 +56,16 @@ test('starts a run and prints the run text with the run\'s facts', (t) => {
   );
 });
 
+test('saves the printed run text in the run directory', (t) => {
+  const start = makeStart(t);
+  const commandRun = runCommand(start, '/afk finish the parser');
+
+  const saved = readFileSync(join(readState(start).runDirectory, 'run.md'), 'utf8');
+
+  assert.equal(saved, commandRun.stdout);
+  assert.match(commandRun.stdout, /^# \/afk run\n/u);
+});
+
 test('writes the run directory, its ignore file, refs.json, the limit and the marker', (t) => {
   const start = makeStart(t);
 

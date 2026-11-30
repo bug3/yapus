@@ -4,9 +4,6 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
-  RUN_TEXT_PATH,
-} from '../../../../../../hooks/claude/delegator/afk/recall/get-pointer.ts';
-import {
   getRunStatePath,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
 import {
@@ -30,7 +27,7 @@ test('exits 0 and writes the pointer as SessionStart context at compact in a run
 
   const hookRun = runHook(env, COMPACT);
   const pointer = 'An /afk run is active in this session. Read its run text again before your'
-    + ` next step: \`${ RUN_TEXT_PATH }\`. Its files are in`
+    + ' next step: `.yapus/afk/2026-11/30T11-23-04Z_s1/run.md`. Its files are in'
     + ' `.yapus/afk/2026-11/30T11-23-04Z_s1` under the project root.';
 
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);

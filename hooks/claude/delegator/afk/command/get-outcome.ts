@@ -1,7 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { getTarget, type Target } from '../../settings/get-target.ts';
 import { getDefaultBranches, isDefaultBranch } from '../state/get-default-branches.ts';
-import { type Branch, formatRunText, RUN_TEXT_TEMPLATE_PATH } from './format-run-text.ts';
+import {
+  type Branch,
+  formatRunText,
+  RUN_TEXT_FILE,
+  RUN_TEXT_TEMPLATE_PATH,
+} from './format-run-text.ts';
 import { type Handover, parseHandover } from './parse-handover.ts';
 import { getRunConflict } from './get-run-conflict.ts';
 import { readBilling } from './read-billing.ts';
@@ -27,7 +33,8 @@ const PROMPT_WAIT_MS = 2000;
 const BRANCHES = 'refs/heads/';
 
 // What /afk prints, from the prompt the prompt hook took as typed: for a
-// start, the run text of the run it started, or why it did not start.
+// start, the run text of the run it started, also saved in its run
+// directory, or why it did not start.
 export async function getOutcome(input: Input): Promise<Outcome> {
   const [dataDir, sessionId, ...rest] = input.args;
   const target = getTarget(dataDir, sessionId);
@@ -105,8 +112,13 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
 
   const branch = getBranch(defaultBranches, started.point.branch);
   const facts = { state: started.state, dataDir, sessionId, branch };
+  const runText = formatRunText(template, facts);
 
-  return { kind: 'text', text: formatRunText(template, facts) };
+  // Saved, since the pointer after a compaction names this file and the
+  // printed text is gone from the context by then.
+  writeFileSync(join(started.state.runDirectory, RUN_TEXT_FILE), runText);
+
+  return { kind: 'text', text: runText };
 }
 
 // The branch the restore point recorded, a full ref, and whether it is a
