@@ -1,0 +1,136 @@
+import type { DecisionRow } from '../state/run-row-kinds.ts';
+
+export type RecordRequest =
+  | ({ readonly kind: 'decide' } & Omit<DecisionRow, 'n' | 'time' | 'kind'>)
+  | { readonly kind: 'hold'; readonly item: string; readonly row: number }
+  | { readonly kind: 'revise'; readonly reason: string }
+  | { readonly kind: 'judge'; readonly item: string };
+
+const SOURCES: readonly DecisionRow['source'][] = ['recommendation', 'plan', 'project'];
+const ITEM_ID = /^F[1-9]\d*$/u;
+const ROW_NUMBER = /^[1-9]\d*$/u;
+const PUBLIC_INTERFACE = '--public-interface';
+const DECIDE_VALUES = new Set([
+  '--source',
+  '--question',
+  '--subject',
+  '--choice',
+  '--reason',
+  '--way-back',
+]);
+const REVISE_VALUES = new Set(['--reason']);
+
+// The arguments after the session id: a word and its own arguments.
+//   decide --subject <text> --choice <text> --reason <text> --way-back <text>
+//     [--source recommendation|plan|project] [--question <row>] [--public-interface]
+//   hold F<n> <row>
+//   revise --reason <text>
+//   judge F<n>
+// Each option at most once, in any order, and every text not empty; anything
+// else is not a request.
+export function parseRecordArgs(args: readonly string[]): RecordRequest | undefined {
+  const [word, ...rest] = args;
+
+  switch (word) {
+    case 'decide':
+      return parseDecide(rest);
+    case 'hold':
+      return parseHold(rest);
+    case 'revise':
+      return parseRevise(rest);
+    case 'judge':
+      return parseJudge(rest);
+    case undefined:
+    default:
+      return undefined;
+  }
+}
+
+function parseDecide(args: readonly string[]): RecordRequest | undefined {
+  const values = readOptions(args, DECIDE_VALUES, PUBLIC_INTERFACE);
+  const subject = values?.get('--subject');
+  const choice = values?.get('--choice');
+  const reason = values?.get('--reason');
+  const wayBack = values?.get('--way-back');
+  const questionText = values?.get('--question');
+  const source = SOURCES.find((known) => known === (values?.get('--source') ?? SOURCES[0]));
+  const question = questionText === undefined ? undefined : parseRow(questionText);
+
+  if (
+    values === undefined || subject === undefined || choice === undefined
+    || reason === undefined || wayBack === undefined || source === undefined
+    || (questionText !== undefined && question === undefined)
+  ) {
+    return undefined;
+  }
+
+  return {
+    kind: 'decide',
+    source,
+    ...(question === undefined ? {} : { question }),
+    subject,
+    choice,
+    reason,
+    wayBack,
+    publicInterface: values.has(PUBLIC_INTERFACE),
+  };
+}
+
+function parseHold(args: readonly string[]): RecordRequest | undefined {
+  const [item, row, ...rest] = args;
+  const rowNumber = row === undefined ? undefined : parseRow(row);
+
+  return item !== undefined && ITEM_ID.test(item) && rowNumber !== undefined && rest.length === 0
+    ? { kind: 'hold', item, row: rowNumber }
+    : undefined;
+}
+
+function parseRevise(args: readonly string[]): RecordRequest | undefined {
+  const reason = readOptions(args, REVISE_VALUES)?.get('--reason');
+
+  return reason === undefined ? undefined : { kind: 'revise', reason };
+}
+
+function parseJudge(args: readonly string[]): RecordRequest | undefined {
+  const [item, ...rest] = args;
+
+  return item !== undefined && ITEM_ID.test(item) && rest.length === 0
+    ? { kind: 'judge', item }
+    : undefined;
+}
+
+// The options by name, each followed by a value that is not empty, and the
+// flag with an empty value when given; undefined for any other argument or
+// an option given twice.
+function readOptions(
+  args: readonly string[],
+  names: ReadonlySet<string>,
+  flag?: string,
+): ReadonlyMap<string, string> | undefined {
+  const values = new Map<string, string>();
+
+  let index = 0;
+
+  while (index < args.length) {
+    const name = args[index] ?? '';
+    const isFlag = name === flag;
+    const value = isFlag ? '' : args[index + 1];
+
+    const isValue = isFlag || (names.has(name) && value !== '');
+
+    if (values.has(name) || value === undefined || !isValue) {
+      return undefined;
+    }
+
+    values.set(name, value);
+    index += isFlag ? 1 : 2;
+  }
+
+  return values;
+}
+
+function parseRow(text: string): number | undefined {
+  const row = Number(text);
+
+  return ROW_NUMBER.test(text) && Number.isSafeInteger(row) ? row : undefined;
+}
