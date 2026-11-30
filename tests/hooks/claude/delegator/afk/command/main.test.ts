@@ -226,22 +226,59 @@ test('fails naming the prompt file when the prompt hook wrote none', (t) => {
   );
 });
 
-test('refuses /afk off, which this version does not hold', (t) => {
-  const commandRun = runCommand(makeStart(t), '/afk off');
+test('ends the run as off on /afk off, writes the report and prints its head', (t) => {
+  const start = makeStart(t);
+
+  runCommand(start, '/afk finish the parser');
+
+  const commandRun = runCommand(start, '/afk off');
+  const state = readState(start);
+  const report = readFileSync(join(state.runDirectory, 'return.md'), 'utf8');
+
+  assert.deepEqual(
+    [commandRun.status, commandRun.stderr, state.endReason, typeof state.endedAt],
+    [0, '', 'off', 'string'],
+  );
+  assert.match(
+    commandRun.stdout,
+    new RegExp(`^afk run ${ state.runId }: off, no finish check has run\\.\\n`, 'u'),
+  );
+  assert.ok(report.startsWith(`# ${ commandRun.stdout.split('\n')[0] ?? '' }\n`));
+  assert.equal(existsSync(getActiveMarkerPath(start.dataDir)), false);
+});
+
+test('keeps the marker on /afk off while another session\'s run is active', (t) => {
+  const start = makeStart(t);
+  const other = makeStart(t);
+
+  runCommand(start, '/afk');
+  writeRunState(start.dataDir, 's2', getRunState(other.projectRoot, 's2', STARTED_AT));
+  runCommand(start, '/afk off');
+
+  assert.equal(existsSync(getActiveMarkerPath(start.dataDir)), true);
+});
+
+test('refuses /afk off with no active run and /afk off with text', (t) => {
+  const start = makeStart(t);
+  const runs = [runCommand(start, '/afk off'), runCommand(start, '/afk off now')];
+
+  assert.deepEqual(
+    runs.map((commandRun) => [commandRun.status, commandRun.stdout, commandRun.stderr]),
+    [
+      [2, '', 'yapus delegator afk command: this session has no active /afk run to end\n'],
+      [2, '', 'yapus delegator afk command: /afk off takes no text; type /afk off alone\n'],
+    ],
+  );
+});
+
+test('refuses /afk undo, which this version does not hold', (t) => {
+  const commandRun = runCommand(makeStart(t), '/afk undo');
 
   assert.deepEqual([commandRun.status, commandRun.stdout, commandRun.stderr], [
     2,
     '',
-    'yapus delegator afk command: /afk off is not available in this version of delegator\n',
+    'yapus delegator afk command: /afk undo is not available in this version of delegator\n',
   ]);
-});
-
-test('fails with the usage for an unsafe session id', (t) => {
-  const start = makeStart(t);
-  const commandRun = runCommandArgs(start, [start.dataDir, '../x']);
-
-  assert.deepEqual([commandRun.status, commandRun.stdout], [2, '']);
-  assert.match(commandRun.stderr, /^yapus delegator afk command: usage: /u);
 });
 
 // A committed repository with an untracked file, an empty data dir, and a

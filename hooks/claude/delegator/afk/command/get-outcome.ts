@@ -14,6 +14,7 @@ import { readBilling } from './read-billing.ts';
 import { readPlanSource } from './read-plan-source.ts';
 import { readPromptFile } from './read-prompt-file.ts';
 import { startRun } from './start-run.ts';
+import { getWordOutcome } from './words/get-word-outcome.ts';
 
 export interface Input {
   readonly args: readonly string[];
@@ -34,7 +35,7 @@ const BRANCHES = 'refs/heads/';
 
 // What /afk prints, from the prompt the prompt hook took as typed: for a
 // start, the run text of the run it started, also saved in its run
-// directory, or why it did not start.
+// directory, or why it did not start; for off and undo, what they did.
 export async function getOutcome(input: Input): Promise<Outcome> {
   const [dataDir, sessionId, ...rest] = input.args;
   const target = getTarget(dataDir, sessionId);
@@ -60,10 +61,13 @@ export async function getOutcome(input: Input): Promise<Outcome> {
     case 'failure':
       return handover;
     case 'word':
-      return {
-        kind: 'failure',
-        detail: `/afk ${ handover.word } is not available in this version of delegator`,
-      };
+      return getWordOutcome({
+        target,
+        projectRoot,
+        word: handover.word,
+        rest: handover.rest,
+        time: input.time,
+      });
     case 'start':
       return start(target, projectRoot, { handover, env: input.env, time: input.time });
   }
