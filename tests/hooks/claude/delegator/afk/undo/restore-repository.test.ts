@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -66,6 +66,32 @@ test('brings back a file changed in the second the index was written', (t) => {
   restoreRepository(getGit(root), target);
 
   assert.equal(readFileSync(join(root, 'a.md'), 'utf8'), 'a\n');
+});
+
+test('keeps the files the handover\'s rules ignore when the run dropped the rule', (t) => {
+  const root = makeAfkRun(t, { files: [{ path: '.gitignore', text: '*.env\n' }] }).projectRoot;
+
+  mkdirSync(join(root, 'config'));
+  writeFileSync(join(root, 'config', '.env'), 'unstaged\n');
+  writeFileSync(join(root, 'keys.env'), 'staged\n');
+
+  const target = recordRestorePoint(root, 'refs/yapus/afk/run');
+
+  writeFileSync(join(root, '.gitignore'), '');
+  runGit(['add', 'keys.env'], root);
+  writeFileSync(join(root, 'created.env'), 'run\n');
+  // git's cwd lies below the repository's top.
+  restoreRepository(getGit(join(root, 'config')), target);
+
+  assert.deepEqual(
+    [
+      readFileSync(join(root, 'config', '.env'), 'utf8'),
+      readFileSync(join(root, 'keys.env'), 'utf8'),
+      readFileSync(join(root, '.gitignore'), 'utf8'),
+      runGit(['status', '--porcelain'], root),
+    ],
+    ['unstaged\n', 'staged\n', '*.env\n', ''],
+  );
 });
 
 function read(root: string, args: readonly string[]): string {
