@@ -1,4 +1,8 @@
-import { readLaunchLog } from '../../../gates/launch/admit-launch.ts';
+import {
+  formatJudgeLine,
+  MAX_JUDGE_LAUNCHES,
+  readLaunchLog,
+} from '../../../gates/launch/admit-launch.ts';
 import type { Target } from '../../settings/get-target.ts';
 import { checkFinish, type FinishCheck } from '../finish/check-finish.ts';
 import { formatFinishCheck } from '../finish/format-finish-check.ts';
@@ -23,10 +27,6 @@ type Checked = Extract<FinishCheck, { kind: 'checked' }>;
 // The stops in a row with no change after which the reason asks for
 // another approach.
 const UNCHANGED_STOPS = 3;
-// The judge launches an item gets past the launch limit, and the line the
-// launch gate logs for each, as hooks/claude/gates/launch/admit-launch.ts
-// counts them.
-const REVIEWS_PAST_LIMIT = 3;
 const MS_PER_SECOND = 1000;
 // The Stop hook's timeout, as plugins/delegator/hooks/hooks.json registers it.
 const STOP_TIMEOUT_MS = 3600 * MS_PER_SECOND;
@@ -122,8 +122,8 @@ function getReviewLimitLines(check: Checked, state: RunState, target: Target): s
 
   return check.list.items
     .filter(({ id, check: itemCheck }) => itemCheck.kind === 'review' && !isDone(check, id))
-    .filter(({ id }) => log.filter((line) => line === getJudgeLine(state.runId, id)).length
-      >= REVIEWS_PAST_LIMIT)
+    .filter(({ id }) => log.filter((line) => line === formatJudgeLine(state.runId, id)).length
+      >= MAX_JUDGE_LAUNCHES)
     .map(({ id }) => stopReasons.reviewLimit(id));
 }
 
@@ -131,8 +131,4 @@ function isDone(check: Checked, id: string): boolean {
   const outcome = check.results.items.find((result) => result.id === id)?.outcome;
 
   return outcome === 'pass' || outcome === 'held';
-}
-
-function getJudgeLine(runId: string, id: string): string {
-  return `judge ${ runId } ${ id }`;
 }

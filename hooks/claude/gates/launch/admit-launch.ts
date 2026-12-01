@@ -13,7 +13,9 @@ const RUN_REFUSAL = "the run's launch limit is used up; "
 // MAX_JUDGE_LAUNCHES times for each item, whether or not a verdict follows.
 const JUDGE_TYPE = 'delegator:diff-reviewer';
 const JUDGE_DESCRIPTION = /^\[standard\] judge (F[1-9]\d*)$/u;
-const MAX_JUDGE_LAUNCHES = 3;
+
+// The judge launches an item gets past the limit of its run.
+export const MAX_JUDGE_LAUNCHES = 3;
 
 // Counts the launch against the session's budget and returns undefined, or
 // returns why it does not fit. The person sets the budget for every session
@@ -21,7 +23,7 @@ const MAX_JUDGE_LAUNCHES = 3;
 // <dataDir>/sessions/<sessionId>.launch-limit, which wins; a file that holds
 // no whole number refuses. In an active /afk run the refusal names no person,
 // and the review of an item the run's finish list checks by a review passes
-// the limit three times for the item of that run, each logged as
+// the limit MAX_JUDGE_LAUNCHES times for the item of that run, each logged as
 // 'judge <runId> F<n>' in place of '+'.
 export function admitLaunch(dataDir: string, launch: Launch): string | undefined {
   const { sessionId } = launch;
@@ -73,6 +75,11 @@ export function readLaunchLog(dataDir: string, sessionId: string): readonly stri
   return existsSync(logPath) ? readFileSync(logPath, 'utf8').split('\n').slice(0, -1) : [];
 }
 
+// The log line of a review of the run's item admitted past the limit.
+export function formatJudgeLine(runId: string, item: string): string {
+  return `judge ${ runId } ${ item }`;
+}
+
 function getLogPath(dataDir: string, sessionId: string): string {
   return join(dataDir, LAUNCHES_DIR, `${ sessionId }.log`);
 }
@@ -92,7 +99,7 @@ function getJudgeLine(launch: Launch, run: RunState): string | undefined {
 
   return launch.subagentType === JUDGE_TYPE && item !== undefined
     && isReviewItem(run.runDirectory, item)
-    ? `judge ${ run.runId } ${ item }`
+    ? formatJudgeLine(run.runId, item)
     : undefined;
 }
 
