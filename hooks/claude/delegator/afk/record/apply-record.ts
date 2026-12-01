@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { classifyDecisions } from '../../decisions/search/classify-decisions.ts';
 import { formatSearch } from '../../decisions/search/format-search.ts';
 import { searchDecisions } from '../../decisions/search/search-decisions.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
@@ -62,6 +63,14 @@ function decide(
     return fail(`row ${ String(question) } is not a question row; name the question's row`);
   }
 
+  const precedentRefusal = request.source === 'precedent'
+    ? getPrecedentRefusal(recordDirectory, request.precedents)
+    : undefined;
+
+  if (precedentRefusal !== undefined) {
+    return fail(precedentRefusal);
+  }
+
   const n = appendRunRow(runDirectory, { ...request, kind: 'decision' }, time);
   const questionText = questionRow?.fields.text;
   const written: ModelRowWrite = recordDirectory === undefined
@@ -80,6 +89,26 @@ function decide(
     }
     : fail(`recorded decision row ${ String(n) } in the run's record alone, not in the person's `
       + `decision record: ${ written.cause }; the report lists the decision, go on`);
+}
+
+// Why the ids cannot stand as precedents, or undefined when the search of the
+// person's decision record can show every one of them (classifyDecisions).
+function getPrecedentRefusal(
+  recordDirectory: string | undefined,
+  precedents: readonly string[],
+): string | undefined {
+  if (recordDirectory === undefined) {
+    return `${ NO_RECORD_DIRECTORY }; decide without precedents`;
+  }
+
+  const shown = new Set(classifyDecisions(readDecisionRows(recordDirectory).rows)
+    .map(({ row }) => row.id));
+  const unshown = precedents.filter((id) => !shown.has(id));
+
+  return unshown.length === 0
+    ? undefined
+    : `the search of the decision record shows no row ${ unshown.join(', ') }; give as `
+      + 'precedents only ids that record search printed';
 }
 
 // An item is held only on a row the finish check counts (getHoldRefusal).

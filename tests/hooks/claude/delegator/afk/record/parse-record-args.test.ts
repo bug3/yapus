@@ -39,6 +39,21 @@ test('reads the source, the question row and the public-interface flag in any or
   });
 });
 
+test('reads a decision by precedents with their ids, each trimmed', () => {
+  const args = [...DECIDE, '--precedents', '2026-11:3, 2026-12:14', '--source', 'precedent'];
+
+  assert.deepEqual(parseRecordArgs(args), {
+    kind: 'decide',
+    source: 'precedent',
+    precedents: ['2026-11:3', '2026-12:14'],
+    subject: 'the config format',
+    choice: 'JSON',
+    reason: 'the project reads JSON already',
+    wayBack: 'revert the commit',
+    publicInterface: false,
+  });
+});
+
 test('keeps a text with quotes, a dollar sign, a semicolon and a backtick whole', () => {
   const text = 'it\'s "x"; $HOME `y`';
   const parsed = parseRecordArgs(['revise', '--reason', text]);
@@ -80,6 +95,12 @@ const REFUSED: readonly (readonly string[])[] = [
   DECIDE.slice(0, -2),
   [...DECIDE, '--choice', 'YAML'],
   [...DECIDE, '--source', 'guess'],
+  [...DECIDE, '--source', 'precedent'],
+  [...DECIDE, '--precedents', '2026-11:3'],
+  [...DECIDE, '--source', 'plan', '--precedents', '2026-11:3'],
+  [...DECIDE, '--source', 'precedent', '--precedents', '2026-11:3,'],
+  [...DECIDE, '--source', 'precedent', '--precedents', '2026-11:3, '],
+  [...DECIDE, '--source', 'precedent', '--precedents', '2026-11:3,2026-11:3'],
   [...DECIDE, '--question', '0'],
   [...DECIDE, '--question', 'x'],
   [...DECIDE, '--public-interface', '--public-interface'],

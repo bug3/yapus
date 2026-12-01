@@ -9,7 +9,8 @@ import { parseRecordArgs } from './parse-record-args.ts';
 const PROGRAM = 'delegator afk record';
 const USAGE = 'usage: delegator afk record <dataDir> <sessionId> followed by one of: '
   + 'decide --subject <text> --choice <text> --reason <text> --way-back <text> '
-  + '[--source recommendation|plan|project] [--question <row>] [--public-interface]; '
+  + '[--source recommendation|plan|project | --source precedent --precedents <id>,<id>] '
+  + '[--question <row>] [--public-interface]; '
   + 'hold F<n> <row>; revise --reason <text>; judge F<n>; search <group> [<group> ...]';
 
 function main(): void {

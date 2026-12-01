@@ -115,6 +115,85 @@ test('writes a model row with no question for a decision that answers none', (t)
   assert.deepEqual(rows.map((row) => 'question' in row), [false, false]);
 });
 
+test('writes the precedent ids into the decision row and its source into the model row', (t) => {
+  const run = makeRun(t);
+  const directory = String(run.state.recordDirectory);
+  const precedents = ['2026-11:4', '2026-11:1'];
+
+  writePrecedents(directory, run.projectRoot);
+  const recorded = applyRecord(
+    run.state,
+    { kind: 'decide', ...DECISION, source: 'precedent', precedents },
+    TIME,
+  );
+
+  assert.deepEqual(recorded, {
+    kind: 'text',
+    text: "recorded decision row 7 and row 2026-11:6 of the person's decision record\n",
+  });
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 7,
+    time: TIME,
+    kind: 'decision',
+    ...DECISION,
+    source: 'precedent',
+    precedents,
+  });
+  assert.deepEqual(
+    readDecisionRows(directory).rows.map((row) => [row.id, row.kind === 'model' && row.source]),
+    [
+      ['2026-11:1', false],
+      ['2026-11:2', 'recommendation'],
+      ['2026-11:3', false],
+      ['2026-11:4', false],
+      ['2026-11:5', false],
+      ['2026-11:6', 'precedent'],
+    ],
+  );
+});
+
+test('refuses precedents the search cannot show and writes no row', (t) => {
+  const run = makeRun(t);
+  const directory = String(run.state.recordDirectory);
+  const precedents = [
+    '2026-11:1', '2026-11:2', '2026-11:3', '2026-11:4', '2026-11:5', '2026-11:9',
+  ];
+
+  writePrecedents(directory, run.projectRoot);
+  const month = readFileSync(join(directory, '2026-11.jsonl'), 'utf8');
+  const recorded = applyRecord(
+    run.state,
+    { kind: 'decide', ...DECISION, source: 'precedent', precedents },
+    TIME,
+  );
+
+  assert.deepEqual(recorded, {
+    kind: 'failure',
+    detail: 'the search of the decision record shows no row 2026-11:2, 2026-11:3, 2026-11:5, '
+      + '2026-11:9; give as precedents only ids that record search printed',
+  });
+  assert.deepEqual(
+    [readRows(run).length, readFileSync(join(directory, '2026-11.jsonl'), 'utf8')],
+    [6, month],
+  );
+});
+
+test('refuses a decision by precedents in a run whose state names no record directory', (t) => {
+  const run = makeRun(t);
+  const state = { ...run.state, recordDirectory: undefined };
+  const request = {
+    kind: 'decide', ...DECISION, source: 'precedent', precedents: ['2026-11:1'],
+  } as const;
+
+  assert.deepEqual(applyRecord(state, request, TIME), {
+    kind: 'failure',
+    detail: 'the run state names no decision record directory, since the run started before '
+      + 'delegator kept one or with neither CLAUDE_CONFIG_DIR nor HOME set; decide without '
+      + 'precedents',
+  });
+  assert.equal(readRows(run).length, 6);
+});
+
 test('refuses a decision whose question row is not a question', (t) => {
   const run = makeRun(t);
 
@@ -391,6 +470,38 @@ function makeRun(t: TestContext): AfkRun {
   writeFileSync(join(runDirectory, 'finish-results.json'), `${ JSON.stringify(RESULTS) }\n`);
 
   return run;
+}
+
+// Rows 2026-11:1 to 2026-11:5 of the person's decision record: a box answer
+// and a correction the search shows, an unconfirmed model row, a box answer
+// the correction replaced and a confirmation, which it never shows.
+function writePrecedents(directory: string, project: string): void {
+  const base = { project, session: 's0' } as const;
+  const box = {
+    ...base,
+    kind: 'box',
+    header: 'Format',
+    options: [{ label: 'JSON', description: 'd' }, { label: 'YAML', description: 'd' }],
+    multiSelect: false,
+    recommended: ['JSON'],
+    question: 'Which config format?',
+    answer: 'JSON',
+    form: 'took-recommended',
+  } as const;
+  const quoted = { quote: 'use YAML', quoteTime: TIME } as const;
+
+  appendDecisionRow(directory, box, TIME);
+  appendDecisionRow(directory, {
+    ...base, kind: 'model', run: 'r0', runRow: 1, subject: 's', choice: 'c', reason: 'r',
+    source: 'recommendation',
+  }, TIME);
+  appendDecisionRow(directory, box, TIME);
+  appendDecisionRow(directory, {
+    ...base, ...quoted, kind: 'correction', choice: 'YAML', corrects: '2026-11:3',
+  }, TIME);
+  appendDecisionRow(directory, {
+    ...base, ...quoted, kind: 'confirmation', confirms: '2026-11:9',
+  }, TIME);
 }
 
 function readRows(run: AfkRun): readonly unknown[] {

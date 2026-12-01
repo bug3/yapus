@@ -1,18 +1,25 @@
-import type { DecisionRow } from '../state/run-row-kinds.ts';
+import type { DecisionRow, DecisionSource, DecisionTerms } from '../state/run-row-kinds.ts';
 
 export type RecordRequest =
-  | ({ readonly kind: 'decide' } & Omit<DecisionRow, 'n' | 'time' | 'kind'>)
+  | ({ readonly kind: 'decide' } & DecisionTerms & DecisionSource)
   | { readonly kind: 'hold'; readonly item: string; readonly row: number }
   | { readonly kind: 'revise'; readonly reason: string }
   | { readonly kind: 'judge'; readonly item: string }
   | { readonly kind: 'search'; readonly groups: readonly string[] };
 
-const SOURCES: readonly DecisionRow['source'][] = ['recommendation', 'plan', 'project'];
+const SOURCES: readonly DecisionRow['source'][] = [
+  'recommendation',
+  'plan',
+  'project',
+  'precedent',
+];
 const ITEM_ID = /^F[1-9]\d*$/u;
 const ROW_NUMBER = /^[1-9]\d*$/u;
+const LIST_SEPARATOR = ',';
 const PUBLIC_INTERFACE = '--public-interface';
 const DECIDE_VALUES = new Set([
   '--source',
+  '--precedents',
   '--question',
   '--subject',
   '--choice',
@@ -23,7 +30,8 @@ const REVISE_VALUES = new Set(['--reason']);
 
 // The arguments after the session id: a word and its own arguments.
 //   decide --subject <text> --choice <text> --reason <text> --way-back <text>
-//     [--source recommendation|plan|project] [--question <row>] [--public-interface]
+//     [--source recommendation|plan|project | --source precedent --precedents <id>,<id>]
+//     [--question <row>] [--public-interface]
 //   hold F<n> <row>
 //   revise --reason <text>
 //   judge F<n>
@@ -57,7 +65,7 @@ function parseDecide(args: readonly string[]): RecordRequest | undefined {
   const reason = values?.get('--reason');
   const wayBack = values?.get('--way-back');
   const questionText = values?.get('--question');
-  const source = SOURCES.find((known) => known === (values?.get('--source') ?? SOURCES[0]));
+  const source = values === undefined ? undefined : readSource(values);
   const question = questionText === undefined ? undefined : parseRow(questionText);
 
   if (
@@ -70,7 +78,7 @@ function parseDecide(args: readonly string[]): RecordRequest | undefined {
 
   return {
     kind: 'decide',
-    source,
+    ...source,
     ...(question === undefined ? {} : { question }),
     subject,
     choice,
@@ -78,6 +86,21 @@ function parseDecide(args: readonly string[]): RecordRequest | undefined {
     wayBack,
     publicInterface: values.has(PUBLIC_INTERFACE),
   };
+}
+
+// The source, recommendation when none is given. Only precedent takes the ids
+// of --precedents, and it needs them.
+function readSource(values: ReadonlyMap<string, string>): DecisionSource | undefined {
+  const source = SOURCES.find((known) => known === (values.get('--source') ?? SOURCES[0]));
+  const precedentsText = values.get('--precedents');
+
+  if (source === 'precedent') {
+    const precedents = precedentsText === undefined ? undefined : parseList(precedentsText);
+
+    return precedents === undefined ? undefined : { source, precedents };
+  }
+
+  return source === undefined || precedentsText !== undefined ? undefined : { source };
 }
 
 function parseHold(args: readonly string[]): RecordRequest | undefined {
@@ -137,6 +160,16 @@ function readOptions(
   }
 
   return values;
+}
+
+// The parts of a comma-separated list, each trimmed; undefined when a part is
+// empty or given twice.
+function parseList(text: string): readonly string[] | undefined {
+  const parts = text.split(LIST_SEPARATOR).map((part) => part.trim());
+
+  return parts.every((part) => part !== '') && new Set(parts).size === parts.length
+    ? parts
+    : undefined;
 }
 
 function parseRow(text: string): number | undefined {

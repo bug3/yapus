@@ -35,11 +35,15 @@ export interface QuestionRow extends Base {
   readonly options: readonly string[];
 }
 
-// A decision taken in the person's place, with the number of the question
-// row it answers, when it answers one.
-export interface DecisionRow extends Base {
-  readonly kind: 'decision';
-  readonly source: 'recommendation' | 'plan' | 'project';
+// What a decision followed: the model's own recommendation, the plan, the
+// project, or past decisions of the person's decision record, named by
+// their ids there.
+export type DecisionSource =
+  | { readonly source: 'recommendation' | 'plan' | 'project' }
+  | { readonly source: 'precedent'; readonly precedents: readonly string[] };
+
+// A decision's fields but its source.
+export interface DecisionTerms {
   readonly question?: number;
   readonly subject: string;
   readonly choice: string;
@@ -47,6 +51,10 @@ export interface DecisionRow extends Base {
   readonly wayBack: string;
   readonly publicInterface: boolean;
 }
+
+// A decision taken in the person's place, with the number of the question
+// row it answers, when it answers one.
+export type DecisionRow = Base & { readonly kind: 'decision' } & DecisionTerms & DecisionSource;
 
 // A step the guard skipped, with the command that takes it later.
 export interface SkipRow extends Base {
