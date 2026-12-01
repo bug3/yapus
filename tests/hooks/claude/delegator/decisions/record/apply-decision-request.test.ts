@@ -47,6 +47,7 @@ const RUN_SESSION = 'afk-session';
 const OTHER_RUN_SESSION = 'other-afk-session';
 const STARTED = '2026-12-01T10:00:00.000Z';
 const LATER_STARTED = '2026-12-01T11:00:00.000Z';
+const RECORDED = '2026-12-01T12:10:00.000Z';
 const NOW = '2026-12-01T12:30:00.000Z';
 const EARLIER: LoggedPrompt = {
   time: '2026-12-01T09:00:00.000Z',
@@ -135,6 +136,22 @@ function appendUntimedDecision(project: Project): void {
     { n: 7, time: 'not a time', kind: 'decision', choice: 'tabs' },
   ]));
   appendDecisionRow(recordDirectory, { ...MODEL_ROW, runRow: 7, project: projectRoot }, STARTED);
+}
+
+// A typed decision quoting the line typed at the quote time, recorded at
+// RECORDED, after the person had typed ANSWER, and its id.
+function appendTyped(project: Project, quote: string, quoteTime: string): string {
+  const { projectRoot, recordDirectory } = project.target;
+
+  return appendDecisionRow(recordDirectory, {
+    kind: 'typed',
+    project: projectRoot,
+    session: PERSON_SESSION,
+    question: 'Which format?',
+    choice: 'JSON',
+    quote,
+    quoteTime,
+  }, RECORDED);
 }
 
 function writePromptLog(
@@ -357,6 +374,45 @@ test('correct --corrects refuses a quote only a line older than the row holds', 
       + `${ RUN_ROWS[1].time }; quote the person's answer to it`,
   });
   assert.equal(readRows(project).length, 1);
+});
+
+test('correct --corrects of a typed row takes a line later than the line it quotes', (t) => {
+  const project = makeProject(t, [EARLIER, ANSWER]);
+  const typed = appendTyped(project, 'config in JSON', EARLIER.time);
+  const applied = apply(project, {
+    kind: 'correct',
+    choice: 'YAML',
+    quote: 'YAML instead',
+    corrects: typed,
+  });
+
+  assert.equal(applied.kind, 'text');
+  assert.deepEqual(readRows(project)[2], {
+    id: '2026-12:3',
+    ...getQuoted(project, 'YAML instead', ANSWER.time),
+    n: 3,
+    kind: 'correction',
+    choice: 'YAML',
+    corrects: '2026-12:2',
+  });
+});
+
+test('correct --corrects of a typed row refuses a line older than the line it quotes', (t) => {
+  const project = makeProject(t, [EARLIER, ANSWER]);
+  const typed = appendTyped(project, 'YAML instead', ANSWER.time);
+  const applied = apply(project, {
+    kind: 'correct',
+    choice: 'JSON',
+    quote: 'JSON, please',
+    corrects: typed,
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `the quoted line, typed at ${ EARLIER.time }, is not later than row 2026-12:2 of `
+      + `${ ANSWER.time }; quote the person's answer to it`,
+  });
+  assert.equal(readRows(project).length, 2);
 });
 
 test('correct --corrects names the record and the cause when the record cannot be read', (t) => {

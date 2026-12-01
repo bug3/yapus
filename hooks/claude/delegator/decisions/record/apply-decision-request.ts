@@ -147,9 +147,12 @@ function getCorrection(
       };
     }
 
-    // A run's model row can be corrected by its id as well as by its number,
-    // so the same rule holds for every kind: the person saw the row first.
-    const early = checkLater(context.base.quoteTime, `row ${ corrects }`, corrected.time);
+    // A row the command wrote was given when the person typed the line it
+    // quotes, which can be before the row was written; any other row was
+    // given when it was written. A run's model row can be corrected by its id
+    // as well as by its number, so the rule holds for every kind.
+    const said = 'quoteTime' in corrected ? corrected.quoteTime : corrected.time;
+    const early = checkLater(context.base.quoteTime, `row ${ corrects }`, said);
 
     if (early !== undefined) {
       return early;
@@ -249,8 +252,8 @@ function readRecord(directory: string): ReadRecord {
 }
 
 // Why a quoted line typed at quoteTime cannot answer the row named by label,
-// written at rowTime: a line that is not later was typed before the person
-// saw the row.
+// given at rowTime: a line that is not later was typed before the person saw
+// the row.
 function checkLater(
   quoteTime: string,
   label: string,
