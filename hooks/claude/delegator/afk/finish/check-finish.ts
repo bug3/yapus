@@ -23,23 +23,26 @@ export type FinishCheck =
     readonly isDone: boolean;
   };
 
-// Checks the run's finish.json at the ISO time, with the plugin's data
-// directory for the Bash guard: refuses one whose form does not hold, writing
+// Where and when a finish check runs: the plugin's data directory, for the
+// Bash guard, and the ISO time.
+export interface FinishContext {
+  readonly dataDir: string;
+  readonly time: string;
+}
+
+// Checks the run's finish.json in the context: refuses one whose form does not hold, writing
 // nothing; else checks each item in order, each command judged by the guard
 // and run in one environment, git's as the run sees it, and writes
 // finish-results.json with the tree stamp taken before the first item. One
 // check of a run runs at a time, whether the finish program or the Stop hook
 // starts it; a later one waits for the running one to end, then checks.
-export async function checkFinish(
-  state: RunState,
-  dataDir: string,
-  time: string,
-): Promise<FinishCheck> {
-  return withFinishLock(state.runDirectory, async () => checkList(state, dataDir, time));
+export async function checkFinish(state: RunState, context: FinishContext): Promise<FinishCheck> {
+  return withFinishLock(state.runDirectory, async () => checkList(state, context));
 }
 
-async function checkList(state: RunState, dataDir: string, time: string): Promise<FinishCheck> {
+async function checkList(state: RunState, context: FinishContext): Promise<FinishCheck> {
   const { runDirectory, projectRoot } = state;
+  const { dataDir, time } = context;
   const read = readFinishList(runDirectory);
 
   if (read.kind === 'failure') {

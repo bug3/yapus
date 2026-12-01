@@ -55,7 +55,10 @@ async function getOutcome(args: readonly string[]): Promise<Outcome> {
       break;
   }
 
-  const check = await checkFinish(read.state, target.dataDir, new Date().toISOString());
+  const check = await checkFinish(read.state, {
+    dataDir: target.dataDir,
+    time: new Date().toISOString(),
+  });
 
   return check.kind === 'refused'
     ? { kind: 'failure', detail: check.cause }

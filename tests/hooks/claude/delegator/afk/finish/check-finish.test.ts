@@ -48,7 +48,7 @@ test('writes each item\'s outcome with the tree stamp and says the list fails', 
   const stamp = getTreeStamp(run.projectRoot);
 
   writeFinish(run, LIST, HOLD_ROWS);
-  const check = await checkFinish(run.state, run.dataDir, TIME);
+  const check = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
   const results = {
     checkedAt: TIME,
     stamp,
@@ -74,7 +74,7 @@ test('says the list is done when every item passes or is held', async (t) => {
   const list = { items: [LIST.items[0], LIST.items[2]], fences: [] };
 
   writeFinish(run, list, HOLD_ROWS);
-  const check = await checkFinish(run.state, run.dataDir, TIME);
+  const check = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
 
   assert.equal(check.kind === 'checked' && check.isDone, true);
 });
@@ -96,7 +96,7 @@ test('judges and runs each command in git\'s environment as the run sees it', as
     fences: [],
   });
   process.env.GIT_DIR = join(run.projectRoot, 'no-such-git-directory');
-  const check = await checkFinish(run.state, run.dataDir, TIME);
+  const check = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
 
   assert.deepEqual(check.kind === 'checked' ? check.results.items : check, [
     { id: 'F1', outcome: 'pass', exitCode: 0, tail: 'true' },
@@ -112,16 +112,22 @@ test('holds an item revised to a skipped MCP call once a finish check guards it'
   writeFinish(run, { items: [{ id: 'F1', text: 'ordered', check: failing }], fences: [] }, [
     { kind: 'skip', guard: 'money', command: call, reason: 'r' },
   ]);
-  await checkFinish(run.state, run.dataDir, '2026-11-30T12:00:00.000Z');
+  await checkFinish(run.state, { dataDir: run.dataDir, time: '2026-11-30T12:00:00.000Z' });
   writeFileSync(join(run.state.runDirectory, 'finish.json'), JSON.stringify({
     items: [{ id: 'F1', text: 'ordered', check: { ...failing, command: call } }],
     fences: [],
   }));
   applyRecord(run.state, { kind: 'revise', reason: 'the order is the step' }, TIME_AFTER);
   const early = applyRecord(run.state, hold, TIME_AFTER);
-  const guarded = await checkFinish(run.state, run.dataDir, '2026-11-30T12:00:02.000Z');
+  const guarded = await checkFinish(run.state, {
+    dataDir: run.dataDir,
+    time: '2026-11-30T12:00:02.000Z',
+  });
   const recorded = applyRecord(run.state, hold, TIME_AFTER);
-  const held = await checkFinish(run.state, run.dataDir, '2026-11-30T12:00:03.000Z');
+  const held = await checkFinish(run.state, {
+    dataDir: run.dataDir,
+    time: '2026-11-30T12:00:03.000Z',
+  });
 
   assert.deepEqual(
     [early.kind, getOutcome(guarded), recorded.kind, getOutcome(held)],
@@ -136,7 +142,7 @@ test('refuses a list changed without a revision and writes no results', async (t
   writeFinish(run, LIST);
   writeFileSync(path, readFileSync(path, 'utf8').replace('"true"', '"false"'));
 
-  assert.deepEqual(await checkFinish(run.state, run.dataDir, TIME), {
+  assert.deepEqual(await checkFinish(run.state, { dataDir: run.dataDir, time: TIME }), {
     kind: 'refused',
     cause: 'finish.json changed after its last revision row 1; record the change with record '
       + 'revise --reason <why>',
@@ -152,7 +158,7 @@ test('refuses a list that leaves out a criterion of the run\'s plan', async (t) 
   writeFileSync(join(directory, 'plan.md'), '## Acceptance\n\n- A1. One.\n- A2. Two.\n');
   writeFinish(run, LIST);
 
-  assert.deepEqual(await checkFinish(run.state, run.dataDir, TIME), {
+  assert.deepEqual(await checkFinish(run.state, { dataDir: run.dataDir, time: TIME }), {
     kind: 'refused',
     cause: `finish.json leaves out criterion A2 of the plan ${ PLAN }; add an item for it, or `
       + 'remove it with record revise --reason <why> naming A2',
@@ -168,7 +174,9 @@ test('does not hold a list to a candidate plan none of its items takes', async (
     fences: [],
   });
 
-  assert.equal((await checkFinish(run.state, run.dataDir, TIME)).kind, 'checked');
+  const check = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
+
+  assert.equal(check.kind, 'checked');
 });
 
 test('holds a list to a candidate plan once an item names one of its criteria', async (t) => {
@@ -177,7 +185,7 @@ test('holds a list to a candidate plan once an item names one of its criteria', 
   writePlan(run, '## Acceptance\n\n- A1. One.\n- A2. Two.\n');
   writeFinish(run, LIST);
 
-  assert.deepEqual(await checkFinish(run.state, run.dataDir, TIME), {
+  assert.deepEqual(await checkFinish(run.state, { dataDir: run.dataDir, time: TIME }), {
     kind: 'refused',
     cause: `finish.json leaves out criterion A2 of the plan ${ PLAN }; add an item for it, or `
       + 'remove it with record revise --reason <why> naming A2',
@@ -188,7 +196,7 @@ test('refuses a run directory with no finish.json', async (t) => {
   const run = makeAfkRun(t);
   const path = join(run.state.runDirectory, 'finish.json');
 
-  assert.deepEqual(await checkFinish(run.state, run.dataDir, TIME), {
+  assert.deepEqual(await checkFinish(run.state, { dataDir: run.dataDir, time: TIME }), {
     kind: 'refused',
     cause: `${ path } does not exist; write the finish list first`,
   });

@@ -40,7 +40,7 @@ export async function getCheckAnswer(
   target: Target,
   time: string,
 ): Promise<CheckAnswer> {
-  const check = await checkFinish(state, target.dataDir, time);
+  const check = await checkFinish(state, { dataDir: target.dataDir, time });
 
   if (check.kind === 'checked' && check.isDone) {
     const isFinished = check.results.items.every(({ outcome }) => outcome === 'pass');
