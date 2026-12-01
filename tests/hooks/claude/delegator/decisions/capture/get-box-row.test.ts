@@ -45,6 +45,23 @@ test('writes a pick of the recommended option as took-recommended', () => {
   });
 });
 
+test('writes a single pick of one of several recommended options as took-recommended', () => {
+  const twoRecommended: BoxQuestion = {
+    ...COLOR_BOX,
+    options: [
+      { label: 'A (Recommended)', description: 'The first' },
+      { label: 'B (Recommended)', description: 'The second' },
+      { label: 'C', description: 'The third' },
+    ],
+  };
+
+  assert.deepEqual(pick(getBoxRow(answer(twoRecommended, 'A (Recommended)'))), [
+    'A (Recommended)',
+    'took-recommended',
+  ]);
+  assert.deepEqual(pick(getBoxRow(answer(twoRecommended, 'C'))), ['C', 'other-option']);
+});
+
 test('writes a pick of another option as other-option', () => {
   assert.deepEqual(pick(getBoxRow(answer(COLOR_BOX, 'Blue'))), ['Blue', 'other-option']);
 });

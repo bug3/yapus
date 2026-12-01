@@ -98,23 +98,30 @@ function getAnswerValue(answer: Answer): string | readonly string[] {
 }
 
 function getForm(answer: Answer, recommended: readonly string[]): BoxForm {
-  switch (answer.kind) {
-    case 'label':
-      return getPickForm([answer.label], recommended);
-    case 'labels':
-      return getPickForm(answer.labels, recommended);
-    case 'text':
-      return 'own-text';
+  if (answer.kind === 'text') {
+    return 'own-text';
   }
-}
 
-// A pick took the recommendation when its labels are the recommended ones.
-function getPickForm(picked: readonly string[], recommended: readonly string[]): BoxForm {
   if (recommended.length === 0) {
     return 'no-recommendation';
   }
 
-  return isSameSet(picked, recommended) ? 'took-recommended' : 'other-option';
+  return tookRecommendation(answer, recommended) ? 'took-recommended' : 'other-option';
+}
+
+// A single-select pick took the recommendation when its label is one of the
+// recommended ones, since one pick cannot take several; a multi-select pick
+// when its labels are the recommended ones.
+function tookRecommendation(
+  pick: Exclude<Answer, { readonly kind: 'text' }>,
+  recommended: readonly string[],
+): boolean {
+  switch (pick.kind) {
+    case 'label':
+      return recommended.includes(pick.label);
+    case 'labels':
+      return isSameSet(pick.labels, recommended);
+  }
 }
 
 function isSameSet(first: readonly string[], second: readonly string[]): boolean {
