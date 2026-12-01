@@ -41,6 +41,26 @@ test('fills the limits the run is held to', () => {
   assert.ok(text.includes('after three stops with no change, take another approach'));
 });
 
+test('gives the decision order as four steps with the record lines they write', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+  const record = `bash ${ RUN_SH } claude/delegator/afk/record /data s1`;
+
+  assert.match(text, /^## Decisions\n\n.+\n\n1\. A step the guard skips or refuses, as below: .+\n2\. The plan or the project: .+\n3\. A precedent: .+\n4\. Your own recommendation: .+\n\n/mu);
+  assert.ok(text.includes(`run \`${ record } search "<words>" "<words>"\`, one quoted group of `
+    + 'the question\'s key words in English and, when the person writes another language, one '
+    + 'in that language;'));
+  assert.ok(text.includes('take its answer, with `--source precedent --precedents <id>,<id>`, '
+    + 'the ids as the search printed them.'));
+  assert.ok(text.includes('or the search finds no row or fails, take your recommendation, with '
+    + 'no `--source`; the report marks it as without precedent. Go on with the work.'));
+  assert.ok(text.includes(`Record the decision with \`${ record } decide --subject <text> `
+    + '--choice <text> --reason <text> --way-back <text>` and its step\'s `--source`;'));
+  assert.ok(text.includes(`propose that rule: \`${ record } propose --rule <text> --scope `
+    + 'project|all --reason <text> [--decisions <row>,<row>]`, with the decision rows `decide` '
+    + 'printed that the rule comes from.'));
+  assert.doesNotMatch(text, /take your own recommendation/iu);
+});
+
 test('gives the record and finish command lines with absolute paths', () => {
   assert.equal(
     formatRunText('{record}\n{finish}', FACTS),
