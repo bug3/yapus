@@ -60,14 +60,18 @@ test('confirms by number the model row an afk run\'s decide wrote', (t) => {
   assert.deepEqual([model?.kind, confirmation?.kind], ['model', 'confirmation']);
   // Each row goes to the month file of the time its program wrote it, so a
   // test that crosses the end of a UTC month finds the model row in either.
+  // The confirmation is row 2 of the model row's month file, else row 1 of
+  // the next month's.
+  const confirmationId = model?.id === `${ after }:1` ? `${ after }:2` : `${ after }:1`;
+
   assert.ok([`${ before }:1`, `${ after }:1`].includes(model?.id ?? ''));
   assert.ok(confirmation?.kind === 'confirmation');
-  assert.equal(confirmation.confirms, model?.id);
+  assert.deepEqual([confirmation.id, confirmation.confirms], [confirmationId, model?.id]);
   assert.deepEqual(
     [confirmRun.status, confirmRun.stdout, confirmRun.stderr],
     [
       0,
-      `recorded confirmation row ${ confirmation.id } for decision 1 "the config format" of run `
+      `recorded confirmation row ${ confirmationId } for decision 1 "the config format" of run `
         + `${ basename(run.state.runDirectory) }\n`,
       '',
     ],
