@@ -350,8 +350,8 @@ test('exits 0 with no output from the afk door command when run.sh exits 2 with 
   assert.equal(commandRun.stdout, '');
 });
 
-// A capture that fails never blocks or answers the box's call; its cause
-// stays on stderr.
+// A capture that exits 2, which only a defect of the program does, never
+// blocks or answers the box's call; its cause stays on stderr.
 test('exits 0 from the decisions capture command when run.sh exits 2', (t) => {
   const plugin = makeFailingPlugin(t, makeTempDir(t), 'echo "capture failed" >&2\nexit 2\n');
   const commandRun = runRegistered(DECISIONS_CAPTURE_COMMAND, plugin);
