@@ -11,8 +11,8 @@ import type { DecisionRecordRow, ModelRow } from '../store/decision-row-kinds.ts
 // decision row's time and the name of the run's directory; a rule proposal,
 // named and with the scope it proposes, for the caller to name its rules
 // directory; why the number binds to no decision the person's record holds,
-// or to a decision row that has no time that can be read, for the caller to
-// say what the answer becomes; or why the row cannot be bound.
+// or to one whose decision row has no time that can be read, for the caller
+// to say what the answer becomes; or why the row cannot be bound.
 export type RunDecision =
   | {
     readonly kind: 'decision';
@@ -67,11 +67,11 @@ const SESSION_SEPARATOR = '_';
 // that session's run's, while a newer run of another session may exist. A
 // run of the project is one whose directory lies in the project's directory
 // of runs. Refuses a run named that the index does not hold for the project,
-// a row the run does not hold and a row of another kind. With a decision row
-// whose time cannot be read, the number is untimed; with no run named and
-// none of the project, and with a decision row the person's record holds no
-// model row of, it is unrecorded. A proposal of a scope other than all is
-// taken as the project's. A run index or a record.jsonl that
+// a row the run does not hold and a row of another kind. With no run named
+// and none of the project, and with a decision row the person's record holds
+// no model row of, the number is unrecorded; with a model row but a decision
+// row whose time cannot be read, it is untimed. A proposal of a scope other
+// than all is taken as the project's. A run index or a record.jsonl that
 // exists and cannot be read is a failure that names the file and its cause.
 // Reads the run index, the run's record.jsonl and nothing else; the rows are
 // the person's record as read once by the caller.
@@ -120,20 +120,20 @@ export function findRunDecision(
     return fail(`${ label } is a ${ stored.kind } row; confirm or correct a decision row`);
   }
 
+  const model = rows.find((row) => row.kind === 'model' && row.run === run.entry.runId
+    && row.runRow === request.row && row.session === run.session);
+
+  if (model?.kind !== 'model') {
+    return { kind: 'unrecorded', cause: `the decision record holds no model row of ${ label }` };
+  }
+
   const { time } = stored.fields;
 
   // The caller asks for a quoted line later than this time, which no line is
   // of a time that cannot be read.
-  if (typeof time !== 'string' || Number.isNaN(Date.parse(time))) {
-    return { kind: 'untimed', cause: `${ label } has no time that can be read` };
-  }
-
-  const model = rows.find((row) => row.kind === 'model' && row.run === run.entry.runId
-    && row.runRow === request.row && row.session === run.session);
-
-  return model?.kind === 'model'
+  return typeof time === 'string' && !Number.isNaN(Date.parse(time))
     ? { kind: 'decision', model, time, run: run.name }
-    : { kind: 'unrecorded', cause: `the decision record holds no model row of ${ label }` };
+    : { kind: 'untimed', cause: `${ label } has no time that can be read` };
 }
 
 // The project's runs in the order they started. A project with no directory

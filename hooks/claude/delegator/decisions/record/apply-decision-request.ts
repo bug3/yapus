@@ -8,10 +8,13 @@ import {
 } from '../store/get-rules-directories.ts';
 import { readDecisionRows } from '../store/read-decision-rows.ts';
 import { findQuotedLine } from './find-quoted-line.ts';
-import { findRunDecision } from './find-run-decision.ts';
+import { findRunDecision, type RunDecision } from './find-run-decision.ts';
 import type { DecisionRequest } from './parse-decision-args.ts';
 
 const NO_ROW_NUMBER = 'record the answer with correct and no row number';
+const NOTHING_TO_CONFIRM = 'so there is nothing to confirm';
+const CANNOT_CONFIRM = 'so it cannot be confirmed';
+const GO_ON = 'record nothing for this answer and go on';
 
 // Where the command writes and reads, every path filled in by the hook that
 // named the command: the person's record directory, the plugin's data dir
@@ -183,7 +186,7 @@ function getRunAnswer(
       return found;
     case 'unrecorded':
     case 'untimed':
-      return { kind: 'failure', detail: `${ found.cause }; ${ NO_ROW_NUMBER }` };
+      return { kind: 'failure', detail: getUnboundDetail(found, request.kind) };
     case 'proposal':
       return {
         kind: 'failure',
@@ -212,6 +215,23 @@ function getRunAnswer(
     answers: `for decision ${ String(request.row) } ${ JSON.stringify(subject) } of run ${
       found.run }`,
   };
+}
+
+// Why a number binds to no decision the command can answer, and what the main
+// agent does with the answer instead: a correction still says what the person
+// chose, so it is recorded with no number; an ok says nothing, and recorded
+// as a correction it would outweigh the rest.
+function getUnboundDetail(
+  found: Extract<RunDecision, { kind: 'unrecorded' | 'untimed' }>,
+  answer: Extract<DecisionRequest, { kind: 'correct-run' | 'confirm-run' }>['kind'],
+): string {
+  if (answer === 'correct-run') {
+    return `${ found.cause }; ${ NO_ROW_NUMBER }`;
+  }
+
+  const unconfirmed = found.kind === 'unrecorded' ? NOTHING_TO_CONFIRM : CANNOT_CONFIRM;
+
+  return `${ found.cause }, ${ unconfirmed }; ${ GO_ON }`;
 }
 
 // The rows of the person's record, or why the directory or a month file in it

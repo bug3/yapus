@@ -569,7 +569,7 @@ test('confirm refuses a run row of another kind', (t) => {
   });
 });
 
-test('confirm refuses a decision row whose time cannot be read', (t) => {
+test('confirm records nothing for a decision row whose time cannot be read', (t) => {
   const project = makeProject(t, [ANSWER]);
 
   appendUntimedDecision(project);
@@ -577,10 +577,26 @@ test('confirm refuses a decision row whose time cannot be read', (t) => {
 
   assert.deepEqual(applied, {
     kind: 'failure',
-    detail: `row 7 of run ${ project.run } has no time that can be read; record the answer with `
-      + 'correct and no row number',
+    detail: `row 7 of run ${ project.run } has no time that can be read, so it cannot be `
+      + 'confirmed; record nothing for this answer and go on',
   });
   assert.equal(readRows(project).length, 2);
+});
+
+test('confirm names the missing model row before a decision row\'s unread time', (t) => {
+  const project = makeProject(t, [ANSWER]);
+  const { projectRoot } = project.target;
+
+  appendFileSync(join(getRunDirectory(projectRoot, RUN_SESSION, STARTED), RUN_FILES.record),
+    toLines([{ n: 7, time: 'not a time', kind: 'decision', choice: 'tabs' }]));
+  const applied = apply(project, { kind: 'confirm-run', row: 7, quote: '2 ok' });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `the decision record holds no model row of row 7 of run ${ project.run }, so there is `
+      + 'nothing to confirm; record nothing for this answer and go on',
+  });
+  assert.equal(readRows(project).length, 1);
 });
 
 test('correct of a row number refuses a decision row whose time cannot be read', (t) => {
@@ -602,13 +618,48 @@ test('correct of a row number refuses a decision row whose time cannot be read',
   assert.equal(readRows(project).length, 2);
 });
 
-test('confirm refuses a decision row the person\'s record holds no model row of', (t) => {
+test('confirm records nothing for a decision row the record holds no model row of', (t) => {
   const project = makeProject(t, [ANSWER]);
   const applied = apply(project, { kind: 'confirm-run', row: 6, quote: '2 ok' });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `the decision record holds no model row of row 6 of run ${ project.run }, so there is `
+      + 'nothing to confirm; record nothing for this answer and go on',
+  });
+  assert.equal(readRows(project).length, 1);
+});
+
+test('correct of a row number the record holds no model row of asks for no number', (t) => {
+  const project = makeProject(t, [ANSWER]);
+  const applied = apply(project, {
+    kind: 'correct-run',
+    row: 6,
+    choice: 'spaces',
+    quote: '2 -> YAML instead',
+  });
 
   assert.deepEqual(applied, {
     kind: 'failure',
     detail: `the decision record holds no model row of row 6 of run ${ project.run }; record the `
       + 'answer with correct and no row number',
   });
+  assert.equal(readRows(project).length, 1);
+});
+
+test('confirm with no run named records nothing in a project with no run', (t) => {
+  const project = makeProject(t, [ANSWER]);
+  const projectRoot = makeTempDir(t);
+
+  writePromptLog(projectRoot, PERSON_SESSION, [ANSWER]);
+  const target = { ...project.target, projectRoot };
+  const request = { kind: 'confirm-run', row: 2, quote: '2 ok' } as const;
+  const applied = applyDecisionRequest(target, request, NOW);
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: 'the run index holds no afk run of this project, so there is nothing to confirm; '
+      + 'record nothing for this answer and go on',
+  });
+  assert.equal(readRows(project).length, 1);
 });
