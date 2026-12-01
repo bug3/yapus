@@ -17,8 +17,9 @@ export type SearchClass = (typeof SEARCH_CLASSES)[number];
 export type ShownRow = Exclude<DecisionRecordRow, ConfirmationRow>;
 
 // A row a search may show, its class, and, for a correction, the rows it
-// stands in place of, the row it names first and then the rows that row
-// names in turn.
+// stands in place of: the row it names first and the rows on from it, a
+// correction it names followed by what that names, then the rest of that
+// decision's chains and its older corrections.
 export interface ShownDecision {
   readonly row: ShownRow;
   readonly searchClass: SearchClass;
@@ -28,11 +29,14 @@ export interface ShownDecision {
 // Every row a search may show, in the record's order, with its class. A
 // model row is shown only once the person confirmed it, as a weak answer,
 // since the person saw the model's choice and kept it. A row a correction
-// names is not shown: the correction stands in its place.
+// names is not shown: the correction stands in its place. Of several
+// corrections of one decision, named directly or through a chain of
+// corrections, the newest stands in place of that decision and of the older
+// ones, which the person took back.
 export function classifyDecisions(rows: readonly DecisionRecordRow[]): ShownDecision[] {
   const byId = new Map(rows.map((row) => [row.id, row]));
-  const correctedIds = new Set(rows.flatMap((row) =>
-    (row.kind === 'correction' && row.corrects !== undefined ? [row.corrects] : [])));
+  const replaced = getReplaced(rows, byId);
+  const correctedIds = new Set([...replaced.values()].flat());
   const confirmedIds = new Set(rows.flatMap((row) =>
     (row.kind === 'confirmation' ? [row.confirms] : [])));
 
@@ -45,7 +49,7 @@ export function classifyDecisions(rows: readonly DecisionRecordRow[]): ShownDeci
 
     return searchClass === undefined
       ? []
-      : [{ row, searchClass, corrected: getCorrected(row, byId) }];
+      : [{ row, searchClass, corrected: getCorrected(row, byId, replaced) }];
   });
 }
 
@@ -77,28 +81,60 @@ function getBoxClass(form: BoxForm): SearchClass {
   }
 }
 
-// The rows a correction stands in place of, following each one's own
-// correction link; a link to a row the record does not hold, or back to a
-// row already met, ends the chain.
+// The ids each correction stands in place of, by the correction's id: for
+// the newest correction of a decision, every id on the chains the
+// corrections of that decision name, then the older corrections, newest
+// first, its own id aside. A decision is the row at the end of a chain: a
+// correction may name a correction. Newest is the latest time, of rows of
+// one time the later in the record, as the search orders them.
+function getReplaced(
+  rows: readonly DecisionRecordRow[],
+  byId: ReadonlyMap<string, DecisionRecordRow>,
+): Map<string, string[]> {
+  const chained = rows.flatMap((row) => (row.kind === 'correction' && row.corrects !== undefined
+    ? [{ row, chain: getChain(row.corrects, byId, []) }]
+    : []));
+  const byDecision = Map.groupBy(chained, ({ chain }) => chain.at(-1));
+
+  return new Map([...byDecision.values()].flatMap((corrections): [string, string[]][] => {
+    const newestFirst = [...corrections].reverse()
+      .sort((left, right) => Date.parse(right.row.time) - Date.parse(left.row.time));
+    const [newest, ...older] = newestFirst;
+    const ids = [...newestFirst.flatMap(({ chain }) => chain), ...older.map(({ row }) => row.id)];
+
+    return newest === undefined
+      ? []
+      : [[newest.row.id, [...new Set(ids)].filter((id) => id !== newest.row.id)]];
+  }));
+}
+
+// The ids from the one given to the row at the end of its chain, following
+// each correction's link; an id the record does not hold, or a link back to
+// an id already met, ends it.
+function getChain(
+  id: string,
+  byId: ReadonlyMap<string, DecisionRecordRow>,
+  before: readonly string[],
+): string[] {
+  const chain = [...before, id];
+  const next = getNextId(byId.get(id));
+
+  return next === undefined || chain.includes(next) ? chain : getChain(next, byId, chain);
+}
+
+function getNextId(row: DecisionRecordRow | undefined): string | undefined {
+  return row?.kind === 'correction' ? row.corrects : undefined;
+}
+
+// The rows a correction stands in place of, those the record holds.
 function getCorrected(
   row: ShownRow,
   byId: ReadonlyMap<string, DecisionRecordRow>,
+  replaced: ReadonlyMap<string, readonly string[]>,
 ): DecisionRecordRow[] {
-  return row.kind === 'correction' ? followCorrection(row.corrects, byId, new Set([row.id])) : [];
-}
+  return (replaced.get(row.id) ?? []).flatMap((id) => {
+    const target = byId.get(id);
 
-function followCorrection(
-  id: string | undefined,
-  byId: ReadonlyMap<string, DecisionRecordRow>,
-  seen: ReadonlySet<string>,
-): DecisionRecordRow[] {
-  const target = id === undefined || seen.has(id) ? undefined : byId.get(id);
-
-  if (target === undefined) {
-    return [];
-  }
-
-  const next = target.kind === 'correction' ? target.corrects : undefined;
-
-  return [target, ...followCorrection(next, byId, new Set([...seen, target.id]))];
+    return target === undefined ? [] : [target];
+  });
 }

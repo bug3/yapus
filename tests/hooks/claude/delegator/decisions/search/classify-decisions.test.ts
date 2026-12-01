@@ -13,6 +13,7 @@ const BASE = {
   project: '/project',
   session: 'session',
 } as const;
+const LATER = '2026-12-01T09:00:00.000Z';
 
 test('gives each kind and form its class', () => {
   const rows = [
@@ -66,9 +67,64 @@ test('shows a correction of a row the record does not hold with no row behind it
   ]);
 });
 
+test('shows of several corrections of one row the newest alone, in place of the others', () => {
+  const rows = [
+    box(1, 'took-recommended'),
+    correction(2, { corrects: '2026-12:1' }),
+    correction(3, { corrects: '2026-12:1' }),
+    correction(4, { corrects: '2026-12:1' }),
+  ];
+
+  assert.deepEqual(
+    classifyDecisions(rows).map(({ row, corrected }) => [row.id, corrected.map(({ id }) => id)]),
+    [['2026-12:4', ['2026-12:1', '2026-12:3', '2026-12:2']]],
+  );
+});
+
+test('takes the newest correction of one row by its time before its place in the record', () => {
+  const rows = [
+    box(1, 'took-recommended'),
+    correction(2, { corrects: '2026-12:1', time: LATER }),
+    correction(3, { corrects: '2026-12:1' }),
+  ];
+
+  assert.deepEqual(
+    classifyDecisions(rows).map(({ row, corrected }) => [row.id, corrected.map(({ id }) => id)]),
+    [['2026-12:2', ['2026-12:1', '2026-12:3']]],
+  );
+});
+
+test('takes a correction of a correction and a later one of the first row as one decision', () => {
+  const rows = [
+    model(1),
+    correction(2, { corrects: '2026-12:1' }),
+    correction(3, { corrects: '2026-12:2' }),
+    correction(4, { corrects: '2026-12:1' }),
+    confirmation(5, '2026-12:1'),
+  ];
+
+  assert.deepEqual(
+    classifyDecisions(rows).map(({ row, corrected }) => [row.id, corrected.map(({ id }) => id)]),
+    [['2026-12:4', ['2026-12:1', '2026-12:2', '2026-12:3']]],
+  );
+});
+
+test('shows the newest correction by time when an older one names it', () => {
+  const rows = [
+    model(1),
+    correction(2, { corrects: '2026-12:1', time: LATER }),
+    correction(3, { corrects: '2026-12:2' }),
+  ];
+
+  assert.deepEqual(
+    classifyDecisions(rows).map(({ row, corrected }) => [row.id, corrected.map(({ id }) => id)]),
+    [['2026-12:2', ['2026-12:1', '2026-12:3']]],
+  );
+});
+
 test('ends a correction chain where it loops back to a row already met', () => {
   const rows = [
-    correction(1, { corrects: '2026-12:2' }),
+    correction(1, { corrects: '2026-12:2', time: LATER }),
     correction(2, { corrects: '2026-12:3' }),
     correction(3, { corrects: '2026-12:2' }),
   ];
@@ -108,7 +164,10 @@ function typed(n: number): DecisionRecordRow {
   };
 }
 
-function correction(n: number, link: { readonly corrects?: string } = {}): DecisionRecordRow {
+function correction(
+  n: number,
+  fields: { readonly corrects?: string; readonly time?: string } = {},
+): DecisionRecordRow {
   return {
     ...BASE,
     id: `2026-12:${ String(n) }`,
@@ -117,7 +176,7 @@ function correction(n: number, link: { readonly corrects?: string } = {}): Decis
     choice: 'b',
     quote: '-> b',
     quoteTime: BASE.time,
-    ...link,
+    ...fields,
   };
 }
 
