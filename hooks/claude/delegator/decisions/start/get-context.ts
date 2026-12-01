@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { quoteWord } from '../../../../shared/shell/quote-word.ts';
+import { formatRunCommand, RUN_SH } from '../../../../shared/shell/format-run-command.ts';
 import { formatCode } from '../../afk/report/format-code.ts';
 import { parseStart } from '../../recall/parse-start.ts';
 import { NO_CONFIG_DIRECTORY } from '../store/get-record-directory.ts';
@@ -35,8 +35,6 @@ export const MAX_CHARACTERS = 1500;
 
 export const NOT_GIVEN = 'the decision record\'s start text is not given';
 
-// The runner the plugin's hook commands call, beside the hook tree.
-const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', 'run.sh');
 const RECORD = 'claude/delegator/decisions/record';
 const PLACEHOLDER = /\{[a-z-]+\}/gu;
 // The line terminators formatCode turns into a space.
@@ -72,9 +70,9 @@ export function getContext(input: Input): Context {
   }
 
   const { dataDir, projectRoot, recordDirectory } = found.directories;
-  const command = [
-    'bash', RUN_SH, RECORD, recordDirectory, dataDir, parsed.start.sessionId, projectRoot,
-  ].map(quoteWord).join(' ');
+  const command = formatRunCommand(
+    RECORD, [recordDirectory, dataDir, parsed.start.sessionId, projectRoot],
+  );
   const values: ReadonlyMap<string, string> = new Map([
     ['{command}', formatCode(command)],
     ['{rules}', formatRulesOffer(getRulesDirectories(recordDirectory, projectRoot))],
