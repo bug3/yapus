@@ -58,7 +58,8 @@ interface Listed {
   readonly memory: Entries | undefined;
   // Undefined where the person's rules are not read.
   readonly personRules: PersonRules | undefined;
-  readonly findings: readonly string[];
+  readonly projectFindings: readonly string[];
+  readonly personFindings: readonly string[];
 }
 
 // The SessionStart output that lists the project's memory: its directories
@@ -107,8 +108,12 @@ export function getContext(input: Input): Context {
   const projectFindings = memory === undefined
     ? []
     : getFindings(read.texts, { memory, transcriptPath, now: input.now });
-  const findings = [...projectFindings, ...personFindings];
-  const additionalContext = formatList(read.texts, { memory, personRules, findings });
+  const additionalContext = formatList(read.texts, {
+    memory,
+    personRules,
+    projectFindings,
+    personFindings,
+  });
 
   if (additionalContext === undefined) {
     return makeFailure(
@@ -212,15 +217,18 @@ function getTranscriptPath(stdinText: string): string | undefined {
 }
 
 // The list with as many of the project's rules, then of the person's, then
-// of its findings, as the cap holds; each group ends in the count of its
-// lines left out. The directories and the upkeep rules are the project's and
-// are left out with its memory. Undefined when the fixed lines alone pass the
-// cap.
+// of its findings, the project's before the person's, as the cap holds; each
+// group ends in the count of its lines left out. The directories, the upkeep
+// rules and the tidy line after the findings are the project's: the first two
+// are left out with its memory, the tidy line where the project has no
+// finding, since it speaks of work items and MEMORY.md alone. Undefined when
+// the fixed lines alone pass the cap.
 function formatList(
   texts: StartTexts,
-  { memory, personRules, findings }: Listed,
+  { memory, personRules, projectFindings, personFindings }: Listed,
 ): string | undefined {
   const entries = memory?.entries ?? [];
+  const findings = [...projectFindings, ...personFindings];
   const directories = formatDirectories(texts.directories, entries);
   const signposts = formatRules(
     texts.signpost,
@@ -245,7 +253,7 @@ function formatList(
         ? []
         : [
           ...cutLines(findings, personKept - personLines.length, texts.more),
-          texts.tidy,
+          ...projectFindings.length === 0 ? [] : [texts.tidy],
         ],
     ];
 

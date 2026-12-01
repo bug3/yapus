@@ -196,7 +196,7 @@ test('lists the rules once when the configuration directory links to the project
   );
 });
 
-test('lists a file of the person\'s rules that cannot be used, by its absolute path', (t) => {
+test('lists alone a person\'s rule file that cannot be used, by its absolute path', (t) => {
   const configDirectory = makeMemoryProject(t, [
     { path: 'rules/bare.md', text: 'No frontmatter.\n' },
     { path: 'reference/bare.md', text: 'No frontmatter.\n' },
@@ -204,8 +204,24 @@ test('lists a file of the person\'s rules that cannot be used, by its absolute p
   const context = getContext(makeInput({ projectRoot: makeTempDir(t), configDirectory }));
 
   assert.deepEqual(
-    getBlocks(context).map((block) => block.split('\n')[0]),
+    getBlocks(context),
     [`${ configDirectory }/.yapus/memory/rules/bare.md: no description`],
+  );
+});
+
+test('gives the tidy line after the person\'s finding when the project has one', (t) => {
+  const projectRoot = makeMemoryProject(t, [
+    BRIEFS,
+    { path: 'reference/bare.md', text: 'No frontmatter.\n' },
+  ]);
+  const configDirectory = makeMemoryProject(t, [
+    { path: 'rules/bare.md', text: 'No frontmatter.\n' },
+  ]);
+
+  assert.equal(
+    getBlocks(getContext(makeInput({ projectRoot, configDirectory }))).at(-1),
+    `.yapus/memory/reference/bare.md: no description\n${
+      configDirectory }/.yapus/memory/rules/bare.md: no description\n${ TIDY }`,
   );
 });
 
@@ -286,7 +302,7 @@ test('lists the project\'s rules and a finding for a person\'s rule it cannot re
     'Rules for a situation; read the file when its situation comes up:\n'
     + 'rules/briefs.md: Keep a brief short',
     `${ rulesDirectory }/: cannot be read (EACCES: permission denied, open '${
-      rulesDirectory }/paid-runs.md')\n${ TIDY }`,
+      rulesDirectory }/paid-runs.md')`,
   ]);
   assert.match(blocks[2] ?? '', UPKEEP_START);
 });
@@ -301,7 +317,7 @@ test('gives the finding alone in a project with no memory where the person\'s ru
     getBlocks(getContext(makeInput({ projectRoot: makeTempDir(t), configDirectory }))),
     [
       `${ rulesDirectory }/: cannot be read (EACCES: permission denied, open '${
-        rulesDirectory }/paid-runs.md')\n${ TIDY }`,
+        rulesDirectory }/paid-runs.md')`,
     ],
   );
 });
