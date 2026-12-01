@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeAfkRun } from '../helpers/make-afk-run.ts';
+
+const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
+const RUN_SH = join(HOOKS, 'run.sh');
+const SUBPROCESS_TIMEOUT_MS = 10000;
+
+test('writes the verdict row through the bash entry point and exits 0 with no output', (t) => {
+  const run = makeAfkRun(t);
+  const recordPath = join(run.state.runDirectory, 'record.jsonl');
+
+  writeFileSync(
+    recordPath,
+    '{"n":1,"time":"t","kind":"judge","item":"F1","diff":"/d","hash":"h"}\n'
+      + '{"n":2,"time":"t","kind":"judge-agent","item":"F1","agentId":"a1"}\n',
+  );
+  const hookRun = runHook(run.dataDir, {
+    session_id: run.sessionId,
+    agent_id: 'a1',
+    agent_type: 'delegator:diff-reviewer',
+    last_assistant_message: 'DONE\nAPPROVE',
+  });
+  const lines = readFileSync(recordPath, 'utf8').trim().split('\n');
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
+  assert.match(lines[2] ?? '', /^\{"n":3,"time":"[^"]+","kind":"verdict","item":"F1",/u);
+});
+
+test('exits 0 with no output for a reviewer outside a run', (t) => {
+  const hookRun = runHook(makeTempDir(t), {
+    session_id: 's1',
+    agent_id: 'a1',
+    last_assistant_message: 'DONE\nAPPROVE',
+  });
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
+});
+
+test('exits 0 naming the cause on stderr when the hook crashes', (t) => {
+  const tempDir = makeTempDir(t);
+  const file = join(tempDir, 'file');
+
+  // A data dir below a file makes the state's read throw ENOTDIR.
+  writeFileSync(file, '');
+  const hookRun = runHook(join(file, 'data'), {
+    session_id: 's1',
+    agent_id: 'a1',
+    last_assistant_message: 'DONE\nAPPROVE',
+  });
+
+  assert.equal(hookRun.status, 0);
+  assert.match(hookRun.stderr, /^yapus delegator afk verdict: crashed: /u);
+});
+
+function runHook(dataDir: string, fields: object) {
+  return spawnSync('bash', [RUN_SH, 'claude/delegator/afk/verdict'], {
+    cwd: import.meta.dirname,
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_PLUGIN_DATA: dataDir },
+    input: JSON.stringify(fields),
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+}

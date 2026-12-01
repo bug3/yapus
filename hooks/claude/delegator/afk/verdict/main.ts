@@ -1,0 +1,45 @@
+import { writeSync } from 'node:fs';
+import { text } from 'node:stream/consumers';
+import { formatMessage } from '../../../../shared/format-message.ts';
+import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
+import { type Input, recordVerdict } from './record-verdict.ts';
+
+const PROGRAM = 'delegator afk verdict';
+const LIMIT_SECONDS = 5;
+
+// Always exit 0: an exit 2 would send the reviewer back to work on a stop it
+// cannot change. A failure goes to stderr, and the item stays unjudged.
+async function main(): Promise<void> {
+  try {
+    const input = await getWithinLimit(readInput(), LIMIT_SECONDS);
+
+    if (input === undefined) {
+      stop(`no input within ${ String(LIMIT_SECONDS) } seconds`);
+    }
+
+    recordVerdict(input);
+    stop(undefined);
+  } catch (error) {
+    stop(`crashed: ${ getFirstLine(error) }; fix the hook`);
+  }
+}
+
+async function readInput(): Promise<Input> {
+  return {
+    stdinText: await text(process.stdin),
+    dataDir: process.env.CLAUDE_PLUGIN_DATA,
+    time: new Date().toISOString(),
+  };
+}
+
+// writeSync, because process.exit can drop a pending write to a pipe.
+function stop(failure: string | undefined): never {
+  if (failure !== undefined) {
+    writeSync(process.stderr.fd, `${ formatMessage(PROGRAM, failure) }\n`);
+  }
+
+  process.exit(0);
+}
+
+await main();

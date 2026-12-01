@@ -1,0 +1,186 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readFinishFiles } from '../report/read-finish-files.ts';
+import type { Outcome } from '../state/finish-limits.ts';
+import { getHoldRefusal } from '../state/get-hold-refusal.ts';
+import { RUN_FILES } from '../state/get-run-directory.ts';
+import type { RunState } from '../state/read-run-state.ts';
+import { appendRunRow } from './append-run-row.ts';
+import { getJudgeDiff } from './get-judge-diff.ts';
+import { hashText } from './hash-text.ts';
+import type { RecordRequest } from './parse-record-args.ts';
+import { readFinishList } from './read-finish-list.ts';
+import { readRunRows, type StoredRow } from './read-run-rows.ts';
+
+export type Recorded =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+// Writes the request's row to the run's record.jsonl at the ISO time and
+// returns the line the main agent reads, or why nothing was written.
+export function applyRecord(state: RunState, request: RecordRequest, time: string): Recorded {
+  switch (request.kind) {
+    case 'decide':
+      return decide(state, request, time);
+    case 'hold':
+      return hold(state, request, time);
+    case 'revise':
+      return revise(state, request, time);
+    case 'judge':
+      return judge(state, request, time);
+  }
+}
+
+function decide(
+  state: RunState,
+  request: Extract<RecordRequest, { kind: 'decide' }>,
+  time: string,
+): Recorded {
+  const { runDirectory } = state;
+  const { question } = request;
+
+  if (question !== undefined) {
+    const row = readRunRows(runDirectory).find((stored) => stored.n === question);
+
+    if (row?.kind !== 'question') {
+      return fail(`row ${ String(question) } is not a question row; name the question's row`);
+    }
+  }
+
+  const n = appendRunRow(runDirectory, { ...request, kind: 'decision' }, time);
+
+  return { kind: 'text', text: `recorded decision row ${ String(n) }\n` };
+}
+
+// An item is held only on a row the finish check counts (getHoldRefusal).
+// Whether the guard keeps its check from running is the item's last outcome
+// in finish-results.json, which the finish check alone asks the guard for.
+function hold(
+  state: RunState,
+  request: Extract<RecordRequest, { kind: 'hold' }>,
+  time: string,
+): Recorded {
+  const { runDirectory } = state;
+  const { item, row } = request;
+  const finish = readFinishList(runDirectory);
+
+  if (finish.kind === 'failure') {
+    return fail(finish.reason);
+  }
+
+  const listed = finish.list.items.find((candidate) => candidate.id === item);
+
+  if (listed === undefined) {
+    return fail(`${ item } is not an item of finish.json`);
+  }
+
+  // A held item was guarded when the finish check held it. An item with no
+  // outcome yet is judged on its row first and then sent to the finish check.
+  const rows = readRunRows(runDirectory);
+  const outcome = readLastOutcome(runDirectory, item, rows);
+  const isGuarded = outcome === undefined || outcome === 'guarded' || outcome === 'held';
+  const refusal = getHoldRefusal({ item: listed, isGuarded }, row, rows);
+
+  if (refusal !== undefined) {
+    return fail(refusal);
+  }
+
+  if (outcome === undefined) {
+    return fail(`${ item } has no outcome of its current check yet; run the finish check first, `
+      + 'then hold it');
+  }
+
+  const n = appendRunRow(runDirectory, { kind: 'hold', item, row }, time);
+
+  return {
+    kind: 'text',
+    text: `recorded hold row ${ String(n) }: ${ item } on row ${ String(row) }\n`,
+  };
+}
+
+function revise(
+  state: RunState,
+  request: Extract<RecordRequest, { kind: 'revise' }>,
+  time: string,
+): Recorded {
+  const { runDirectory } = state;
+  const finish = readFinishList(runDirectory);
+
+  if (finish.kind === 'failure') {
+    return fail(finish.reason);
+  }
+
+  const hash = hashText(finish.text);
+  const n = appendRunRow(runDirectory, { kind: 'revision', hash, reason: request.reason }, time);
+
+  return { kind: 'text', text: `recorded revision row ${ String(n) } of finish.json ${ hash }\n` };
+}
+
+// Writes judge/<item>.diff and a judge row with its hash, and prints the
+// launch that judges it.
+function judge(
+  state: RunState,
+  request: Extract<RecordRequest, { kind: 'judge' }>,
+  time: string,
+): Recorded {
+  const { runDirectory, projectRoot, runId } = state;
+  const { item } = request;
+  const finish = readFinishList(runDirectory);
+
+  if (finish.kind === 'failure') {
+    return fail(finish.reason);
+  }
+
+  const listed = finish.list.items.find((candidate) => candidate.id === item);
+
+  if (listed?.check.kind !== 'review') {
+    return fail(`${ item } is not a review item of finish.json`);
+  }
+
+  if (listed.check.paths.length === 0) {
+    return fail(`${ item } names no paths to judge; revise finish.json`);
+  }
+
+  const diff = getJudgeDiff(projectRoot, runId, listed.check.paths);
+  const directory = join(runDirectory, RUN_FILES.judge);
+  const path = join(directory, `${ item }.diff`);
+  const hash = hashText(diff);
+
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(path, diff);
+  const n = appendRunRow(runDirectory, { kind: 'judge', item, diff: path, hash }, time);
+
+  return {
+    kind: 'text',
+    text: `recorded judge row ${ String(n) }; launch delegator:diff-reviewer with the `
+      + `description "[standard] judge ${ item }", the diff file ${ path } and the `
+      + `acceptance criterion: ${ listed.text }\n`,
+  };
+}
+
+function fail(detail: string): Recorded {
+  return { kind: 'failure', detail };
+}
+
+// The item's outcome in the run's last finish check, or undefined when there
+// is none, or when finish.json was revised after that check, whose outcomes
+// then belong to an earlier list.
+function readLastOutcome(
+  runDirectory: string,
+  item: string,
+  rows: readonly StoredRow[],
+): Outcome | undefined {
+  const { results } = readFinishFiles(runDirectory);
+
+  if (results.kind !== 'read') {
+    return undefined;
+  }
+
+  const { checkedAt, items } = results.value;
+  const revision = rows.findLast(({ kind }) => kind === 'revision');
+  const revisedAt = typeof revision?.fields.time === 'string' ? revision.fields.time : '';
+
+  return Date.parse(revisedAt) > Date.parse(checkedAt)
+    ? undefined
+    : items.find(({ id }) => id === item)?.outcome;
+}

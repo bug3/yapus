@@ -1,0 +1,32 @@
+import { getNumberWord } from '../report/get-number-word.ts';
+
+// The reasons the stop hook gives the run's model when it blocks a stop:
+// the run goes on with the finish check's lines or while another finish
+// check runs, or the run has ended, or
+// its time limit has passed while a background subagent works, and the turn
+// ends with the report's head.
+export const stopReasons = {
+  goOn: 'the afk run goes on: not every item of the finish list passes or is held.',
+  refused: (cause: string): string => 'the afk run goes on, and the finish check refuses '
+    + `finish.json: ${ cause }.`,
+  reviewLimit: (id: string, reviews: number): string => `${ id } has had `
+    + `${ getNumberWord(reviews) } reviews past the launch limit: `
+    + 'repair what the last REWORK names and judge it again within the launch limit, or record '
+    + 'with `record revise` a command check that tests the same thing.',
+  approach: (stops: number): string => `${ String(stops) } stops in a row changed neither the `
+    + 'tree nor the finish results; record with `record decide` the other approach you take now.',
+  busy: 'the afk run goes on, and a finish check of the run is still running. End your turn '
+    + 'again once that check has ended; the Stop hook then runs the finish check.',
+  work: 'Nobody will answer a question: take your own recommendation, record it with '
+    + '`record decide` and go on. A failed check is work to repair. Run the finish check of the '
+    + 'run text as your next step, then repair what it shows.',
+  crashed: (cause: string): string => `the afk stop hook crashed: ${ cause }. The run goes on: `
+    + 'run the finish check of the run text as your next step and go on with the work.',
+  ended: (head: string): string => 'the afk run has ended and its report is written. End your '
+    + `turn now with this head as your last message:\n\n${ head }`,
+  waiting: (head: string): string => 'the afk run\'s time limit has passed and its report is '
+    + 'written; the run ends at the first stop with no background subagent running. End your '
+    + `turn now with this head as your last message:\n\n${ head }`,
+  unreported: (cause: string): string => 'the afk run has ended, but its report cannot be '
+    + `written: ${ cause }. End your turn now and name that cause in your last message.`,
+};

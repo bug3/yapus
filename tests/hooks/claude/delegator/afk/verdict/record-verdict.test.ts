@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import {
+  writeRunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
+import {
+  recordVerdict,
+} from '../../../../../../hooks/claude/delegator/afk/verdict/record-verdict.ts';
+import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
+
+const TIME = '2026-11-30T12:00:00.000Z';
+const ROWS = [
+  { kind: 'judge', item: 'F2', diff: '/d/F2.diff', hash: 'old' },
+  { kind: 'judge', item: 'F3', diff: '/d/F3.diff', hash: 'other' },
+  { kind: 'judge', item: 'F2', diff: '/d/F2.diff', hash: 'read' },
+  { kind: 'judge-agent', item: 'F2', agentId: 'a1' },
+  { kind: 'judge', item: 'F2', diff: '/d/F2.diff', hash: 'later' },
+];
+
+test('writes a verdict row for the item the reviewer\'s judge-agent row names', (t) => {
+  const run = makeRun(t);
+  const recorded = recordVerdict(getInput(run, 'DONE\nREWORK with 2 defects\n- a'));
+
+  assert.deepEqual(recorded, { kind: 'recorded', n: 6 });
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 6,
+    time: TIME,
+    kind: 'verdict',
+    item: 'F2',
+    verdict: 'REWORK',
+    hash: 'read',
+    agentId: 'a1',
+  });
+});
+
+test('reads APPROVE on the line after the status word past blank lines', (t) => {
+  const run = makeRun(t);
+
+  recordVerdict(getInput(run, '\nDONE\n\n  APPROVE, nits: none\n'));
+
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 6,
+    time: TIME,
+    kind: 'verdict',
+    item: 'F2',
+    verdict: 'APPROVE',
+    hash: 'read',
+    agentId: 'a1',
+  });
+});
+
+const IGNORED = [
+  ['a return without a verdict line', 'DONE\nThe diff looks fine.', 'a1'],
+  ['a verdict on the status line', 'APPROVE\n', 'a1'],
+  ['a verdict inside a word', 'DONE\nAPPROVED', 'a1'],
+  ['a verdict past the second line', 'DONE\nnotes\nAPPROVE', 'a1'],
+  ['a reviewer that read no diff', 'DONE\nAPPROVE', 'a2'],
+] as const;
+
+for (const [name, message, agentId] of IGNORED) {
+  test(`records nothing for ${ name }`, (t) => {
+    const run = makeRun(t);
+    const recorded = recordVerdict(getInput(run, message, agentId));
+
+    assert.equal(recorded.kind, 'none');
+    assert.equal(readRows(run).length, ROWS.length);
+  });
+}
+
+test('records nothing for a run that has ended', (t) => {
+  const run = makeRun(t);
+
+  writeRunState(run.dataDir, run.sessionId, { ...run.state, endedAt: TIME, endReason: 'off' });
+
+  assert.deepEqual(recordVerdict(getInput(run, 'DONE\nAPPROVE')), {
+    kind: 'none',
+    why: 'the session has no active afk run',
+  });
+  assert.equal(readRows(run).length, ROWS.length);
+});
+
+test('records nothing for a session without a run or without a data dir', (t) => {
+  const run = makeRun(t);
+  const stdinText = JSON.stringify({
+    session_id: 'other',
+    agent_id: 'a1',
+    last_assistant_message: 'DONE\nAPPROVE',
+  });
+
+  assert.deepEqual(
+    [
+      recordVerdict({ stdinText, dataDir: run.dataDir, time: TIME }).kind,
+      recordVerdict({ ...getInput(run, 'DONE\nAPPROVE'), dataDir: undefined }).kind,
+      recordVerdict({ stdinText: 'not json', dataDir: run.dataDir, time: TIME }).kind,
+    ],
+    ['none', 'none', 'none'],
+  );
+  assert.equal(readRows(run).length, ROWS.length);
+});
+
+// A run whose record holds ROWS as rows 1 to 5: agent a1 read F2's diff
+// after the judge row of hash "read", and a later judge row followed.
+function makeRun(t: TestContext): AfkRun {
+  const run = makeAfkRun(t);
+  const rows = ROWS.map((row, index) => JSON.stringify({ n: index + 1, time: TIME, ...row }));
+
+  writeFileSync(join(run.state.runDirectory, 'record.jsonl'), `${ rows.join('\n') }\n`);
+
+  return run;
+}
+
+function getInput(run: AfkRun, message: string, agentId = 'a1') {
+  return {
+    stdinText: JSON.stringify({
+      session_id: run.sessionId,
+      agent_id: agentId,
+      agent_type: 'delegator:diff-reviewer',
+      last_assistant_message: message,
+    }),
+    dataDir: run.dataDir,
+    time: TIME,
+  };
+}
+
+function readRows(run: AfkRun): readonly unknown[] {
+  return readFileSync(join(run.state.runDirectory, 'record.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line): unknown => JSON.parse(line));
+}

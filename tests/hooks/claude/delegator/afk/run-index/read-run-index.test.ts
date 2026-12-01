@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { appendFileSync, mkdirSync, realpathSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import {
+  getRunIndexPath,
+} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+import {
+  addRunToIndex,
+  isRunIndexed,
+  readRunIndex,
+} from '../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+
+const FIRST_ID = '2026-11-30T11-23-04Z';
+const SECOND_ID = '2026-11-30T12-00-00Z';
+
+test('reads no entry from a data dir with no index', (t) => {
+  assert.deepEqual(readRunIndex(join(makeTempDir(t), 'absent')), []);
+});
+
+test('reads back each run added, in order, under its real path', (t) => {
+  const dataDir = makeTempDir(t);
+  const runs = makeTempDir(t);
+  const link = join(makeTempDir(t), 'link');
+
+  mkdirSync(join(runs, 'first'));
+  mkdirSync(join(runs, 'second'));
+  symlinkSync(runs, link);
+  addRunToIndex(dataDir, join(link, 'first'), FIRST_ID);
+  addRunToIndex(dataDir, join(runs, 'second'), SECOND_ID);
+
+  assert.deepEqual(readRunIndex(dataDir), [
+    { runDirectory: realpathSync(join(runs, 'first')), runId: FIRST_ID },
+    { runDirectory: realpathSync(join(runs, 'second')), runId: SECOND_ID },
+  ]);
+});
+
+test('leaves out a line that is no entry', (t) => {
+  const dataDir = makeTempDir(t);
+  const runDirectory = makeTempDir(t);
+
+  addRunToIndex(dataDir, runDirectory, FIRST_ID);
+  appendFileSync(getRunIndexPath(dataDir), '{\n[]\n{"runDirectory":1,"runId":"x"}\n\n');
+
+  assert.deepEqual(readRunIndex(dataDir), [
+    { runDirectory: realpathSync(runDirectory), runId: FIRST_ID },
+  ]);
+});
+
+test('names a run directory through a link with its run id, and no other', (t) => {
+  const dataDir = makeTempDir(t);
+  const runDirectory = makeTempDir(t);
+  const link = join(makeTempDir(t), 'link');
+
+  symlinkSync(runDirectory, link);
+  addRunToIndex(dataDir, runDirectory, FIRST_ID);
+
+  const index = readRunIndex(dataDir);
+
+  assert.deepEqual(
+    [
+      isRunIndexed(index, link, FIRST_ID),
+      isRunIndexed(index, runDirectory, SECOND_ID),
+      isRunIndexed(index, makeTempDir(t), FIRST_ID),
+      isRunIndexed(index, join(runDirectory, 'gone'), FIRST_ID),
+    ],
+    [true, false, false, false],
+  );
+});

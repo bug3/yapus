@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeAfkRun } from '../helpers/make-afk-run.ts';
+
+const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
+const RUN_SH = join(HOOKS, 'run.sh');
+const SUBPROCESS_TIMEOUT_MS = 10000;
+const PUSH = { tool_name: 'Bash', tool_input: { command: 'git push' } };
+
+test('denies a push in a run through the bash entry point as JSON at exit 0', (t) => {
+  const run = makeAfkRun(t);
+  const hookRun = runHook(run.dataDir, {
+    hook_event_name: 'PreToolUse',
+    session_id: run.sessionId,
+    cwd: run.projectRoot,
+    ...PUSH,
+  });
+  const output: unknown = JSON.parse(hookRun.stdout);
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.partialDeepStrictEqual(output, {
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny' },
+  });
+});
+
+test('answers a permission prompt in its own shape', (t) => {
+  const run = makeAfkRun(t);
+  const hookRun = runHook(run.dataDir, {
+    hook_event_name: 'PermissionRequest',
+    session_id: run.sessionId,
+    cwd: run.projectRoot,
+    tool_name: 'Bash',
+    tool_input: { command: 'git status' },
+  });
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
+    0,
+    '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}\n',
+    '',
+  ]);
+});
+
+test('exits 0 with no output outside a run', (t) => {
+  const hookRun = runHook(makeTempDir(t), {
+    hook_event_name: 'PreToolUse',
+    session_id: 's1',
+    ...PUSH,
+  });
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
+});
+
+test('exits 2 naming the cause on stderr when stdin is no tool call', (t) => {
+  const hookRun = runHook(makeTempDir(t), { session_id: 's1' });
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(hookRun.stderr, /^yapus delegator afk door: stdin is not a PreToolUse /u);
+});
+
+test('exits 2 naming the cause on stderr when the hook crashes', (t) => {
+  const tempDir = makeTempDir(t);
+  const file = join(tempDir, 'file');
+
+  // A data dir below a file makes the state's read throw ENOTDIR.
+  writeFileSync(file, '');
+  const hookRun = runHook(join(file, 'data'), {
+    hook_event_name: 'PreToolUse',
+    session_id: 's1',
+    ...PUSH,
+  });
+
+  assert.equal(hookRun.status, 2);
+  assert.match(hookRun.stderr, /^yapus delegator afk door: crashed: /u);
+});
+
+function runHook(dataDir: string, fields: object) {
+  return spawnSync('bash', [RUN_SH, 'claude/delegator/afk/door'], {
+    cwd: import.meta.dirname,
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_PLUGIN_DATA: dataDir },
+    input: JSON.stringify(fields),
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+}

@@ -1,0 +1,116 @@
+import { isRecord } from '../../../../shared/is-record.ts';
+import { isSafeId } from '../../../../shared/is-safe-id.ts';
+import { appendRunRow } from '../record/append-run-row.ts';
+import { readRunRows } from '../record/read-run-rows.ts';
+import { readRunState } from '../state/read-run-state.ts';
+import type { VerdictRow } from '../state/run-row-kinds.ts';
+
+export interface Input {
+  readonly stdinText: string;
+  // CLAUDE_PLUGIN_DATA, where the session's run state lives.
+  readonly dataDir: string | undefined;
+  readonly time: string;
+}
+
+// The verdict row written, or why the return records none.
+export type RecordedVerdict =
+  | { readonly kind: 'recorded'; readonly n: number }
+  | { readonly kind: 'none'; readonly why: string };
+
+// The verdict delegator:diff-reviewer puts first on the line after its
+// status word.
+const VERDICT = /^(APPROVE|REWORK)\b/u;
+
+// Writes a verdict row when a reviewer's return judges a finish item of the
+// session's active run: the item its judge-agent row names, the hash of the
+// last judge row of that item before the reviewer read the diff, and the
+// verdict on the line after the status word. A return without a verdict
+// line, or of a reviewer that read no item's diff, records nothing.
+export function recordVerdict(input: Input): RecordedVerdict {
+  const stop = parseStop(input.stdinText);
+
+  if (stop === undefined) {
+    return none('stdin is not a subagent stop with session_id, agent_id and its return');
+  }
+
+  if (input.dataDir === undefined || input.dataDir === '') {
+    return none('CLAUDE_PLUGIN_DATA is not set');
+  }
+
+  const read = readRunState(input.dataDir, stop.sessionId);
+
+  if (read.kind !== 'run' || read.state.endedAt !== undefined) {
+    return none('the session has no active afk run');
+  }
+
+  const verdict = getVerdict(stop.message);
+
+  if (verdict === undefined) {
+    return none('the return has no APPROVE or REWORK on the line after its status word');
+  }
+
+  const { runDirectory } = read.state;
+  const rows = readRunRows(runDirectory);
+  const reader = rows.findLast((row) => row.kind === 'judge-agent'
+    && row.fields.agentId === stop.agentId);
+  const item = reader?.fields.item;
+  const judged = reader === undefined
+    ? undefined
+    : rows.findLast((row) => row.n < reader.n && row.kind === 'judge' && row.fields.item === item);
+  const hash = judged?.fields.hash;
+
+  if (typeof item !== 'string' || typeof hash !== 'string') {
+    return none(`agent ${ stop.agentId } read no judge diff of the run`);
+  }
+
+  const { agentId } = stop;
+  const n = appendRunRow(
+    runDirectory,
+    { kind: 'verdict', item, verdict, hash, agentId },
+    input.time,
+  );
+
+  return { kind: 'recorded', n };
+}
+
+interface Stop {
+  readonly sessionId: string;
+  readonly agentId: string;
+  readonly message: string;
+}
+
+function parseStop(stdinText: string): Stop | undefined {
+  let payload: unknown;
+
+  try {
+    payload = JSON.parse(stdinText);
+  } catch {
+    return undefined;
+  }
+
+  if (!isRecord(payload)) {
+    return undefined;
+  }
+
+  const {
+    session_id: sessionId,
+    agent_id: agentId,
+    last_assistant_message: message,
+  } = payload;
+
+  return isSafeId(sessionId) && typeof agentId === 'string' && typeof message === 'string'
+    ? { sessionId, agentId, message }
+    : undefined;
+}
+
+// The verdict at the start of the second non-empty line.
+function getVerdict(message: string): VerdictRow['verdict'] | undefined {
+  const lines = message.split('\n').map((line) => line.trim()).filter((line) => line !== '');
+  const match = VERDICT.exec(lines[1] ?? '');
+
+  return match?.[1] === 'APPROVE' || match?.[1] === 'REWORK' ? match[1] : undefined;
+}
+
+function none(why: string): RecordedVerdict {
+  return { kind: 'none', why };
+}

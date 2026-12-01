@@ -1,0 +1,485 @@
+import assert from 'node:assert/strict';
+import {
+  closeSync,
+  ftruncateSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
+import { join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import {
+  guardReasons,
+} from '../../../../../../hooks/claude/delegator/afk/guard/bash/guard-reasons.ts';
+import {
+  toolReasons,
+} from '../../../../../../hooks/claude/delegator/afk/guard/tools/tool-reasons.ts';
+import {
+  type DoorAnswer,
+  getDoorAnswer,
+} from '../../../../../../hooks/claude/delegator/afk/door/get-door-answer.ts';
+import type {
+  DoorEvent,
+} from '../../../../../../hooks/claude/delegator/afk/door/parse-door-call.ts';
+import {
+  readRunRows,
+} from '../../../../../../hooks/claude/delegator/afk/record/read-run-rows.ts';
+import {
+  writeRunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
+import {
+  getRunStatePath,
+} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { getGitEnv } from '../../../../../helpers/run-git.ts';
+import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
+
+const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks', 'run.sh');
+const ALLOW: DoorAnswer = { kind: 'decision', event: 'PreToolUse', decision: { kind: 'allow' } };
+const SILENCE: DoorAnswer = { kind: 'silence' };
+const REVIEWER = 'delegator:diff-reviewer';
+const SECOND_MS = 1000;
+const PAST_DEADLINE = 'the run\'s time limit has passed; end your turn, and the run ends with its '
+  + 'report';
+// The fields of a row that hold its number and time.
+const NUMBERING = ['n', 'time'];
+
+interface Fixture {
+  readonly afkRun: AfkRun;
+  readonly root: string;
+  // The door's answer at the ISO time, by default the run's start.
+  readonly ask: (fields: object, time?: string) => DoorAnswer;
+}
+
+// A run's repository with a tracked and an untracked file, and a door that
+// answers the run's session with a home of its own.
+function makeFixture(t: TestContext, dataDir?: string): Fixture {
+  const afkRun = makeAfkRun(t, { files: [{ path: 'tracked.txt', text: 't\n' }] });
+  const root = realpathSync(afkRun.projectRoot);
+  const home = makeTempDir(t);
+
+  writeFileSync(join(root, 'untracked.txt'), 'u\n');
+
+  return {
+    afkRun,
+    root,
+    ask: (fields, time = afkRun.state.startedAt) => getDoorAnswer({
+      stdinText: JSON.stringify({
+        hook_event_name: 'PreToolUse',
+        session_id: afkRun.sessionId,
+        cwd: root,
+        permission_mode: 'default',
+        tool_input: {},
+        ...fields,
+      }),
+      dataDir: dataDir ?? afkRun.dataDir,
+      home,
+      env: getGitEnv(process.env),
+      platform: process.platform,
+      time,
+    }),
+  };
+}
+
+function deny(reason: string, event: DoorEvent = 'PreToolUse'): DoorAnswer {
+  return { kind: 'decision', event, decision: { kind: 'deny', reason } };
+}
+
+// The rows of the run's record without their number and time, for comparing
+// what a call wrote.
+function readRows(afkRun: AfkRun): readonly Readonly<Record<string, unknown>>[] {
+  return readRunRows(afkRun.state.runDirectory).map(({ fields }) => Object.fromEntries(
+    Object.entries(fields).filter(([name]) => !NUMBERING.includes(name)),
+  ));
+}
+
+function getRecordLine(afkRun: AfkRun): string {
+  return `bash ${ RUN_SH } claude/delegator/afk/record ${ afkRun.dataDir } ${ afkRun.sessionId }`;
+}
+
+test('refuses a question after its question row, naming the row in the decide line', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const answer = ask({
+    tool_name: 'AskUserQuestion',
+    tool_input: {
+      questions: [{
+        question: 'Which store?',
+        header: 'Store',
+        options: [{ label: 'SQLite', description: 'a file' }, { label: 'Postgres' }],
+        multiSelect: false,
+      }],
+    },
+  });
+
+  assert.deepEqual(answer, deny('nobody is here to answer; take your own recommendation, '
+    + `record it with \`${ getRecordLine(afkRun) } decide --question 1 --subject <text> `
+    + '--choice <text> --reason <text> --way-back <text>` and continue'));
+  assert.deepEqual(readRows(afkRun), [
+    { kind: 'question', text: 'Which store?', options: ['SQLite', 'Postgres'] },
+  ]);
+});
+
+test('refuses several questions after a row for each, naming the rows in order', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const answer = ask({
+    tool_name: 'AskUserQuestion',
+    tool_input: {
+      questions: [
+        { question: 'One?', options: [{ label: 'a' }] },
+        { question: 'Two?', options: [{ label: 'b' }] },
+        { question: 'Three?', options: [] },
+      ],
+    },
+  });
+
+  assert.deepEqual(answer, deny('nobody is here to answer; take your own recommendation on '
+    + `each question, record each with \`${ getRecordLine(afkRun) } decide --question <n> `
+    + '--subject <text> --choice <text> --reason <text> --way-back <text>`, <n> being 1, 2 '
+    + 'and 3 in the order of the questions, and continue'));
+  assert.deepEqual(readRows(afkRun).map(({ text }) => text), ['One?', 'Two?', 'Three?']);
+});
+
+test('records a question with no question field as its input', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+
+  ask({ tool_name: 'AskUserQuestion', tool_input: { prompt: 'x' } });
+
+  assert.deepEqual(readRows(afkRun), [{ kind: 'question', text: '{"prompt":"x"}', options: [] }]);
+});
+
+test('refuses EnterPlanMode', (t) => {
+  const { ask } = makeFixture(t);
+
+  assert.deepEqual(
+    ask({ tool_name: 'EnterPlanMode' }),
+    deny('a run does not enter plan mode; plan in a file and go on'),
+  );
+});
+
+test('refuses ExitPlanMode naming the person\'s switch, in plan mode and in any other', (t) => {
+  const { ask } = makeFixture(t);
+  const reason = 'the person switched this session to plan mode; write the plan to a file and '
+    + 'end your turn';
+
+  assert.deepEqual(
+    [
+      ask({ tool_name: 'ExitPlanMode', permission_mode: 'plan' }),
+      ask({ tool_name: 'ExitPlanMode', permission_mode: 'auto' }),
+    ],
+    [deny(reason), deny(reason)],
+  );
+});
+
+test('pauses in plan mode: a question and a push get no answer and no row', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const answers = [
+    ask({ tool_name: 'AskUserQuestion', permission_mode: 'plan', tool_input: { questions: [] } }),
+    ask({ tool_name: 'Bash', permission_mode: 'plan', tool_input: { command: 'git push' } }),
+  ];
+
+  assert.deepEqual([answers, readRows(afkRun)], [[SILENCE, SILENCE], []]);
+});
+
+test('allows a subagent\'s handback', (t) => {
+  const { ask } = makeFixture(t);
+
+  assert.deepEqual(ask({ tool_name: 'SubagentHandback', agent_id: 'a1' }), ALLOW);
+});
+
+test('allows a judge launch of the reviewer and writes no row', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const answer = ask({
+    tool_name: 'Agent',
+    tool_input: { subagent_type: REVIEWER, description: '[standard] judge F1', prompt: 'p' },
+  });
+
+  assert.deepEqual([answer, readRows(afkRun)], [ALLOW, []]);
+});
+
+test('allows the reviewer\'s Read of a judge diff once tied to the item by one row', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const judge = join(afkRun.state.runDirectory, 'judge');
+  const read = {
+    tool_name: 'Read',
+    agent_id: 'a1',
+    agent_type: REVIEWER,
+    tool_input: { file_path: join(judge, 'F2.diff') },
+  };
+
+  mkdirSync(judge);
+  writeFileSync(join(judge, 'F2.diff'), 'diff\n');
+
+  assert.deepEqual([ask(read), ask(read)], [ALLOW, ALLOW]);
+  assert.deepEqual(readRows(afkRun), [{ kind: 'judge-agent', item: 'F2', agentId: 'a1' }]);
+});
+
+test('ties the reviewer to an item again when it reads another item between', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const judge = join(afkRun.state.runDirectory, 'judge');
+  const readOf = (item: string) => ({
+    tool_name: 'Read',
+    agent_id: 'a1',
+    agent_type: REVIEWER,
+    tool_input: { file_path: join(judge, `${ item }.diff`) },
+  });
+
+  mkdirSync(judge);
+  writeFileSync(join(judge, 'F1.diff'), '1\n');
+  writeFileSync(join(judge, 'F2.diff'), '2\n');
+  ask(readOf('F1'));
+  ask(readOf('F2'));
+  ask(readOf('F1'));
+
+  assert.deepEqual(readRows(afkRun).map(({ item }) => item), ['F1', 'F2', 'F1']);
+});
+
+test('writes no judge-agent row for another agent\'s Read or another file', (t) => {
+  const { afkRun, ask, root } = makeFixture(t);
+  const judge = join(afkRun.state.runDirectory, 'judge');
+
+  mkdirSync(judge);
+  writeFileSync(join(judge, 'F1.diff'), '1\n');
+  writeFileSync(join(judge, 'notes.txt'), 'n\n');
+  const answers = [
+    ask({
+      tool_name: 'Read',
+      agent_id: 'a1',
+      agent_type: 'delegator:reader',
+      tool_input: { file_path: join(judge, 'F1.diff') },
+    }),
+    ask({
+      tool_name: 'Read',
+      agent_id: 'a2',
+      agent_type: REVIEWER,
+      tool_input: { file_path: join(judge, 'notes.txt') },
+    }),
+    ask({
+      tool_name: 'Read',
+      agent_id: 'a3',
+      agent_type: REVIEWER,
+      tool_input: { file_path: join(root, 'F1.diff') },
+    }),
+  ];
+
+  assert.deepEqual([answers, readRows(afkRun)], [[ALLOW, ALLOW, ALLOW], []]);
+});
+
+test('refuses a push with the guard\'s reason and the skip row it can be held on', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const reason = guardReasons.skip(guardReasons.others.gitPush);
+
+  assert.deepEqual(
+    ask({ tool_name: 'Bash', tool_input: { command: 'git push origin main' } }),
+    deny(`${ reason }; recorded as row 1`),
+  );
+  assert.deepEqual(readRows(afkRun), [
+    { kind: 'skip', guard: 'others', command: 'git push origin main', reason },
+  ]);
+});
+
+test('records the whole Bash line of a skip exactly as it was called', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const command = 'npm test  &&  git push origin main # then done';
+
+  ask({ tool_name: 'Bash', tool_input: { command } });
+
+  assert.deepEqual(readRows(afkRun).map((row) => row.command), [command]);
+});
+
+test('refuses an MCP purchase as money with its skip row', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const reason = guardReasons.skip(toolReasons.mcp.money);
+
+  assert.deepEqual(
+    ask({ tool_name: 'mcp__shop__purchase_item', tool_input: { id: 3 } }),
+    deny(`${ reason }; recorded as row 1`),
+  );
+  assert.deepEqual(readRows(afkRun), [
+    { kind: 'skip', guard: 'money', command: 'mcp__shop__purchase_item {"id":3}', reason },
+  ]);
+});
+
+test('refuses a path it cannot tell with the retry and a refuse row, naming no row', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const reason = guardReasons.notLiteral('$X');
+
+  assert.deepEqual(ask({ tool_name: 'Bash', tool_input: { command: 'rm "$X"' } }), deny(reason));
+  assert.deepEqual(readRows(afkRun), [
+    { kind: 'refuse', guard: 'no-backup', cause: 'not-literal', command: 'rm "$X"', reason },
+  ]);
+});
+
+test('backs up an untracked file before a Write over it and allows the Write', (t) => {
+  const { afkRun, ask, root } = makeFixture(t);
+  const path = join(root, 'untracked.txt');
+  const copy = join(afkRun.state.runDirectory, 'backups', path);
+
+  const answer = ask({ tool_name: 'Write', tool_input: { file_path: path, content: 'x' } });
+
+  assert.deepEqual(answer, ALLOW);
+  assert.deepEqual(readRows(afkRun), [{ kind: 'backup', original: path, copy, bytes: 2 }]);
+  assert.equal(readFileSync(copy, 'utf8'), 'u\n');
+});
+
+test('refuses a Write whose copy passes 100 MB, naming the size row', (t) => {
+  const { afkRun, ask, root } = makeFixture(t);
+  const path = join(root, 'large.bin');
+  const descriptor = openSync(path, 'w');
+  const reason = guardReasons.skip(toolReasons.size(101, 100));
+
+  ftruncateSync(descriptor, 100 * 1000 * 1000 + 1);
+  closeSync(descriptor);
+
+  assert.deepEqual(
+    ask({ tool_name: 'Write', tool_input: { file_path: path, content: 'x' } }),
+    deny(`${ reason }; recorded as row 1`),
+  );
+  assert.deepEqual(readRows(afkRun), [
+    { kind: 'refuse', guard: 'no-backup', cause: 'size', command: `Write ${ path }`, reason },
+  ]);
+});
+
+test('allows a tracked file\'s Write, a Read and a plain command with no row', (t) => {
+  const { afkRun, ask, root } = makeFixture(t);
+  const tracked = join(root, 'tracked.txt');
+  const answers = [
+    ask({ tool_name: 'Write', tool_input: { file_path: tracked, content: 'x' } }),
+    ask({ tool_name: 'Read', tool_input: { file_path: tracked } }),
+    ask({ tool_name: 'Bash', tool_input: { command: 'git status' } }),
+  ];
+
+  assert.deepEqual([answers, readRows(afkRun)], [[ALLOW, ALLOW, ALLOW], []]);
+});
+
+test('gives a permission prompt the same answers in its own event', (t) => {
+  const { ask } = makeFixture(t);
+  const event = 'PermissionRequest';
+
+  assert.deepEqual(
+    [
+      ask({ hook_event_name: event, tool_name: 'Bash', tool_input: { command: 'git status' } }),
+      ask({ hook_event_name: event, tool_name: 'Bash', tool_input: { command: 'git push' } }),
+    ],
+    [
+      { kind: 'decision', event, decision: { kind: 'allow' } },
+      deny(`${ guardReasons.skip(guardReasons.others.gitPush) }; recorded as row 1`, event),
+    ],
+  );
+});
+
+test('answers a call one second before the deadline as before', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const time = new Date(Date.parse(afkRun.state.deadline) - SECOND_MS).toISOString();
+
+  assert.deepEqual(
+    ask({ tool_name: 'Bash', tool_input: { command: 'git status' } }, time),
+    ALLOW,
+  );
+});
+
+test('refuses every call one second past the deadline in each mode it answers in', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const time = new Date(Date.parse(afkRun.state.deadline) + SECOND_MS).toISOString();
+  const modes = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
+  const calls = [
+    { tool_name: 'Bash', tool_input: { command: 'git status' } },
+    { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Q?' }] } },
+    { tool_name: 'EnterPlanMode' },
+    { tool_name: 'Read', tool_input: { file_path: 'a.txt' } },
+  ];
+  const answers = modes.flatMap((mode) => calls.map((call) => ask(
+    { ...call, permission_mode: mode },
+    time,
+  )));
+
+  assert.deepEqual(
+    [answers, readRows(afkRun)],
+    [Array.from({ length: modes.length * calls.length }, () => deny(PAST_DEADLINE)), []],
+  );
+});
+
+test('lets a subagent hand back past the deadline and refuses its other calls', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const time = new Date(Date.parse(afkRun.state.deadline) + SECOND_MS).toISOString();
+  const subagent = { agent_id: 'a1', agent_type: 'general-purpose' };
+
+  assert.deepEqual(
+    [
+      ask({ ...subagent, tool_name: 'SubagentHandback' }, time),
+      ask({ ...subagent, tool_name: 'Bash', tool_input: { command: 'git status' } }, time),
+    ],
+    [ALLOW, deny(PAST_DEADLINE)],
+  );
+});
+
+test('refuses a permission prompt past the deadline in its own event', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const time = new Date(Date.parse(afkRun.state.deadline) + SECOND_MS).toISOString();
+  const event = 'PermissionRequest';
+
+  assert.deepEqual(
+    ask({ hook_event_name: event, tool_name: 'Bash', tool_input: { command: 'ls' } }, time),
+    deny(PAST_DEADLINE, event),
+  );
+});
+
+test('keeps the pause of plan mode past the deadline', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const time = new Date(Date.parse(afkRun.state.deadline) + SECOND_MS).toISOString();
+  const plan = { permission_mode: 'plan' };
+
+  assert.deepEqual(
+    [
+      ask({ ...plan, tool_name: 'Bash', tool_input: { command: 'git push' } }, time),
+      ask({ ...plan, tool_name: 'ExitPlanMode' }, time),
+    ],
+    [
+      SILENCE,
+      deny('the person switched this session to plan mode; write the plan to a file and '
+        + 'end your turn'),
+    ],
+  );
+});
+
+test('is silent with no data dir, no run and an ended run', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const noData = makeFixture(t, '').ask;
+  const noRun = makeFixture(t, makeTempDir(t)).ask;
+  const push = { tool_name: 'Bash', tool_input: { command: 'git push' } };
+  const before = [noData(push), noRun(push)];
+
+  writeRunState(afkRun.dataDir, afkRun.sessionId, {
+    ...afkRun.state,
+    endedAt: afkRun.state.startedAt,
+    endReason: 'off',
+  });
+
+  assert.deepEqual([...before, ask(push), readRows(afkRun)], [SILENCE, SILENCE, SILENCE, []]);
+});
+
+test('fails naming the state file when the state is not a run state', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const path = getRunStatePath(afkRun.dataDir, afkRun.sessionId);
+
+  writeFileSync(path, '{}');
+
+  assert.deepEqual(ask({ tool_name: 'Bash', tool_input: { command: 'ls' } }), {
+    kind: 'failure',
+    detail: `${ path } is not a run state; the afk door cannot answer this call`,
+  });
+});
+
+test('fails on stdin that is no tool call of the door\'s events', (t) => {
+  const { ask } = makeFixture(t);
+  const failure = {
+    kind: 'failure',
+    detail: 'stdin is not a PreToolUse or PermissionRequest call with session_id and tool_name',
+  };
+
+  assert.deepEqual(
+    [ask({ hook_event_name: 'Stop', tool_name: 'Bash' }), ask({ tool_name: '' })],
+    [failure, failure],
+  );
+});

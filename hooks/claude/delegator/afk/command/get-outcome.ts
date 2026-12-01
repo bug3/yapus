@@ -1,0 +1,140 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { getTarget, type Target } from '../../settings/get-target.ts';
+import { getDefaultBranches, isDefaultBranch } from '../state/get-default-branches.ts';
+import {
+  type Branch,
+  formatRunText,
+  RUN_TEXT_FILE,
+  RUN_TEXT_TEMPLATE_PATH,
+} from './format-run-text.ts';
+import { type Handover, parseHandover } from './parse-handover.ts';
+import { getRunConflict } from './get-run-conflict.ts';
+import { readBilling } from './read-billing.ts';
+import { readPlanSource } from './read-plan-source.ts';
+import { readPromptFile } from './read-prompt-file.ts';
+import { startRun } from './start-run.ts';
+import { getWordOutcome } from './words/get-word-outcome.ts';
+
+export interface Input {
+  readonly args: readonly string[];
+  readonly env: NodeJS.ProcessEnv;
+  readonly time: string;
+}
+
+export type Outcome =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+export const USAGE = 'usage: delegator afk command <dataDir> <sessionId>; give a data dir and '
+  + 'an id of letters, digits and hyphens';
+
+// The prompt hook writes the prompt file about 0.1 s before the skill's line.
+const PROMPT_WAIT_MS = 2000;
+const BRANCHES = 'refs/heads/';
+
+// What /afk prints, from the prompt the prompt hook took as typed: for a
+// start, the run text of the run it started, also saved in its run
+// directory, or why it did not start; for off and undo, what they did.
+export async function getOutcome(input: Input): Promise<Outcome> {
+  const [dataDir, sessionId, ...rest] = input.args;
+  const target = getTarget(dataDir, sessionId);
+
+  if (target === undefined || rest.length > 0) {
+    return { kind: 'failure', detail: USAGE };
+  }
+
+  const read = await readPromptFile(target.dataDir, target.sessionId, PROMPT_WAIT_MS);
+
+  if (read.kind === 'failure') {
+    return read;
+  }
+
+  const { prompt, projectRoot } = read.file;
+  const handover = parseHandover(prompt);
+
+  if (handover === undefined) {
+    return { kind: 'failure', detail: 'the prompt file holds no /afk prompt; type /afk again' };
+  }
+
+  switch (handover.kind) {
+    case 'failure':
+      return handover;
+    case 'word':
+      return getWordOutcome({
+        target,
+        projectRoot,
+        word: handover.word,
+        rest: handover.rest,
+        time: input.time,
+      });
+    case 'start':
+      return start(target, projectRoot, { handover, env: input.env, time: input.time });
+  }
+}
+
+interface StartRequest {
+  readonly handover: Extract<Handover, { kind: 'start' }>;
+  readonly env: NodeJS.ProcessEnv;
+  readonly time: string;
+}
+
+function start(target: Target, projectRoot: string, request: StartRequest): Outcome {
+  const { dataDir, sessionId } = target;
+  const conflict = getRunConflict(target, projectRoot, request);
+
+  if (conflict !== undefined) {
+    return { kind: 'failure', detail: conflict };
+  }
+
+  const plan = readPlanSource(projectRoot, dataDir, sessionId);
+
+  if (plan.kind === 'failure') {
+    return plan;
+  }
+
+  // Read before the start, so a missing run text or an unreadable remote HEAD
+  // stops the start instead of leaving a run whose text was never printed.
+  const template = readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8');
+  const defaultBranches = getDefaultBranches(projectRoot);
+  const { handover } = request;
+  const started = startRun({
+    dataDir,
+    sessionId,
+    projectRoot,
+    startedAt: request.time,
+    hours: handover.hours,
+    nestedSessions: handover.nestedSessions,
+    text: handover.text,
+    billing: readBilling(request.env),
+    plan: plan.choice,
+  });
+
+  if (started.kind === 'failure') {
+    return started;
+  }
+
+  const branch = getBranch(defaultBranches, started.point.branch);
+  const facts = { state: started.state, dataDir, sessionId, branch };
+  const runText = formatRunText(template, facts);
+
+  // Saved, since the pointer after a compaction names this file and the
+  // printed text is gone from the context by then.
+  writeFileSync(join(started.state.runDirectory, RUN_TEXT_FILE), runText);
+
+  return { kind: 'text', text: runText };
+}
+
+// The branch the restore point recorded, a full ref, and whether it is a
+// default branch, which a run is not to commit to.
+function getBranch(defaultBranches: readonly string[], ref: string | undefined): Branch {
+  if (ref === undefined) {
+    return { kind: 'detached' };
+  }
+
+  const name = ref.slice(BRANCHES.length);
+
+  return isDefaultBranch(defaultBranches, name)
+    ? { kind: 'default', name }
+    : { kind: 'other', name };
+}

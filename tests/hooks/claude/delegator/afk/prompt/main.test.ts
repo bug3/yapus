@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
+import {
+  getPromptPath,
+} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
+
+const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
+const RUN_SH = join(HOOKS, 'run.sh');
+const SUBPROCESS_TIMEOUT_MS = 10000;
+const SESSION_ID = 's1';
+const TYPED = '/afk it\'s "done" when $HOME; echo `x` passes';
+
+interface Hook {
+  readonly dataDir: string;
+  readonly projectRoot: string;
+}
+
+test('exits 0 with no output and writes the /afk prompt as typed', (t) => {
+  const hook = makeHook(t);
+  const hookRun = runHook(hook, { session_id: SESSION_ID, prompt: TYPED });
+  const file: unknown = JSON.parse(readFileSync(getPromptPath(hook.dataDir, SESSION_ID), 'utf8'));
+
+  assert.ok(isRecord(file));
+
+  const { time, ...rest } = file;
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
+  assert.deepEqual(rest, { prompt: TYPED, projectRoot: hook.projectRoot });
+  assert.match(String(time), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u);
+});
+
+test('exits 0 with a block the person reads for a start in plan mode', (t) => {
+  const hook = makeHook(t);
+  const hookRun = runHook(hook, {
+    session_id: SESSION_ID,
+    prompt: '/afk finish it',
+    permission_mode: 'plan',
+  });
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.deepEqual(JSON.parse(hookRun.stdout), {
+    decision: 'block',
+    reason: 'yapus delegator afk prompt: /afk does not start in plan mode, where the run would '
+      + 'wait on the plan approval; leave plan mode with shift+tab, then type /afk again',
+  });
+  assert.equal(existsSync(getPromptPath(hook.dataDir, SESSION_ID)), false);
+});
+
+test('exits 0 with no output for another prompt', (t) => {
+  const hook = makeHook(t);
+  const hookRun = runHook(hook, { session_id: SESSION_ID, prompt: 'fix the test' });
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
+  assert.equal(existsSync(getPromptPath(hook.dataDir, SESSION_ID)), false);
+});
+
+test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
+  const hookRun = runHookText(makeHook(t), '{');
+
+  assert.deepEqual(
+    [hookRun.status, hookRun.stdout, hookRun.stderr],
+    [2, '', 'yapus delegator afk prompt: stdin is not JSON; an /afk prompt would not be read\n'],
+  );
+});
+
+function makeHook(t: TestContext): Hook {
+  return { dataDir: makeTempDir(t), projectRoot: makeTempRepo(t) };
+}
+
+function runHook(hook: Hook, payload: Readonly<Record<string, string>>): SpawnSyncReturns<string> {
+  return runHookText(hook, JSON.stringify(payload));
+}
+
+function runHookText(hook: Hook, input: string): SpawnSyncReturns<string> {
+  return spawnSync('bash', [RUN_SH, 'claude/delegator/afk/prompt'], {
+    encoding: 'utf8',
+    input,
+    env: {
+      ...process.env,
+      CLAUDE_PLUGIN_DATA: hook.dataDir,
+      CLAUDE_PROJECT_DIR: hook.projectRoot,
+    },
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+}

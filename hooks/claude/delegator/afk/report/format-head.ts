@@ -1,0 +1,147 @@
+import { isDefaultBranch } from '../state/get-default-branches.ts';
+import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
+import type { EndReason } from '../state/read-run-state.ts';
+import type { RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
+import { formatCode } from './format-code.ts';
+import { getReadyCommands } from './get-ready-commands.ts';
+import type { ReportFacts } from './get-report-facts.ts';
+import { OUTCOMES } from './read-finish-files.ts';
+import type { ReportRow } from './read-report-rows.ts';
+
+// A run not yet ended, as the person reads it.
+const RUNNING = 'running';
+
+// The head of the report, at most 12 lines: the outcome with the finish
+// check's counts first, then the counts of the sections, the held items of
+// that check among them, the ready commands, the undo and the report's path.
+// The session's last message holds it.
+export function formatHead(facts: ReportFacts): string[] {
+  const { rows } = facts.rows;
+  const decisions = rows.filter((row) => row.kind === 'decision');
+  const revisions = rows.filter((row) => row.kind === 'revision').length;
+  const skipped = getSkippedSteps(rows).length;
+  const held = getHeldCount(facts.finish.results);
+  const backups = rows.filter((row) => row.kind === 'backup').length;
+  const publicCount = decisions.filter((row) => row.publicInterface).length;
+
+  return [
+    getOutcomeLine(facts),
+    `- Finish list revisions after the first: ${ String(Math.max(0, revisions - 1)) }.`,
+    `- Decisions taken in your place: ${ String(decisions.length) }, `
+      + `${ String(publicCount) } changing a public interface.`,
+    `- Held items: ${ String(held) }. Skipped steps: ${ String(skipped) }. `
+      + `Backups: ${ String(backups) }.`,
+    `- Commits since the handover: ${ String(facts.commits.length) }. ${ getFenceCounts(facts) }`,
+    ...(facts.rows.unread === 0
+      ? []
+      : [`- Unread lines of record.jsonl: ${ String(facts.rows.unread) }.`]),
+    ...getReadyLines(facts),
+    `- Undo: ${ formatCode(`/afk undo ${ facts.runName }`) }`,
+    `- Report: ${ formatCode(facts.reportPath) }`,
+  ];
+}
+
+// The steps left for the person, as the head counts them and the report
+// lists them: each step the guard skipped, and each it refused for the size
+// of its copies, which the person may take; a refusal whose reason names a
+// retry is a step for the run to retry, and is left out.
+export function getSkippedSteps(rows: readonly ReportRow[]): (SkipRow | RefuseRow)[] {
+  return rows.filter((row): row is SkipRow | RefuseRow =>
+    row.kind === 'skip' || (row.kind === 'refuse' && row.cause === HOLD_CAUSE));
+}
+
+// Push and pull request on one line and merge on another, for after the
+// checks pass; none when no branch is checked out, when the run ended on the
+// default branch, which a run is not to commit to, or when the branch name
+// starts with "-".
+function getReadyLines(facts: ReportFacts): string[] {
+  if (facts.branch === '') {
+    return ['- Push and pull request: none, no branch is checked out.'];
+  }
+
+  if (isDefaultBranch(facts.defaultBranches, facts.branch)) {
+    return ['- Push and pull request: none, the run ended on the default branch.'];
+  }
+
+  const commands = getReadyCommands(facts.branch);
+
+  if (commands === undefined) {
+    return ['- Push and pull request: none, the branch name starts with "-".'];
+  }
+
+  return [
+    `- Push and pull request: ${ formatCode(commands.push) }`,
+    `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
+  ];
+}
+
+// The fences git shows a change under, of those checked, and those not
+// checked since they name no path.
+function getFenceCounts(facts: ReportFacts): string {
+  if (facts.finish.list.kind === 'invalid') {
+    return 'Fences: finish.json could not be read.';
+  }
+
+  const checked = facts.fences.filter((change) => change.kind === 'checked');
+  const changed = checked.filter((change) => change.changed.length > 0).length;
+  const unchecked = facts.fences.length - checked.length;
+  const notChecked = unchecked === 0 ? '' : `, ${ String(unchecked) } not checked`;
+
+  return `Fences where git shows a change: ${ String(changed) } of `
+    + `${ String(checked.length) } checked${ notChecked }.`;
+}
+
+// The run's id, its end, and the count of the last finish check's items by
+// outcome.
+function getOutcomeLine(facts: ReportFacts): string {
+  const end = facts.endReason === undefined ? RUNNING : getEndWords(facts.endReason);
+  const { results } = facts.finish;
+
+  return `afk run ${ facts.runId }: ${ end }, ${ getCounts(results) }.`;
+}
+
+// How the person reads the end of a run.
+function getEndWords(endReason: EndReason): string {
+  switch (endReason) {
+    case 'finished':
+      return 'finished';
+    case 'held':
+      return 'held';
+    case 'time-limit':
+      return 'time limit';
+    case 'off':
+      return 'off';
+  }
+}
+
+// The items the last finish check found held, as the first line counts them;
+// none when no check has run or its file could not be read, which the first
+// line says.
+function getHeldCount(results: ReportFacts['finish']['results']): number {
+  return results.kind === 'read'
+    ? results.value.items.filter((item) => item.outcome === 'held').length
+    : 0;
+}
+
+function getCounts(results: ReportFacts['finish']['results']): string {
+  switch (results.kind) {
+    case 'absent':
+      return 'no finish check has run';
+    case 'invalid':
+      return 'finish-results.json could not be read';
+
+    case 'read': {
+      const { items } = results.value;
+      const counts = OUTCOMES
+        .map((outcome) => ({
+          outcome,
+          count: items.filter((item) => item.outcome === outcome).length,
+        }))
+        .filter(({ count }) => count > 0)
+        .map(({ outcome, count }) => `${ String(count) } ${ outcome }`);
+      const text = counts.length === 0 ? '0' : counts.join(', ');
+
+      return `${ text } of ${ String(items.length) } finish items`;
+    }
+  }
+}

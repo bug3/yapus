@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  parseRecordArgs,
+} from '../../../../../../hooks/claude/delegator/afk/record/parse-record-args.ts';
+
+const DECIDE = [
+  'decide',
+  '--subject', 'the config format',
+  '--choice', 'JSON',
+  '--reason', 'the project reads JSON already',
+  '--way-back', 'revert the commit',
+];
+
+test('reads a decision taken by recommendation with the four texts', () => {
+  assert.deepEqual(parseRecordArgs(DECIDE), {
+    kind: 'decide',
+    source: 'recommendation',
+    subject: 'the config format',
+    choice: 'JSON',
+    reason: 'the project reads JSON already',
+    wayBack: 'revert the commit',
+    publicInterface: false,
+  });
+});
+
+test('reads the source, the question row and the public-interface flag in any order', () => {
+  const args = [...DECIDE, '--public-interface', '--question', '4', '--source', 'plan'];
+
+  assert.deepEqual(parseRecordArgs(args), {
+    kind: 'decide',
+    source: 'plan',
+    question: 4,
+    subject: 'the config format',
+    choice: 'JSON',
+    reason: 'the project reads JSON already',
+    wayBack: 'revert the commit',
+    publicInterface: true,
+  });
+});
+
+test('keeps a text with quotes, a dollar sign, a semicolon and a backtick whole', () => {
+  const text = 'it\'s "x"; $HOME `y`';
+  const parsed = parseRecordArgs(['revise', '--reason', text]);
+
+  assert.deepEqual(parsed, { kind: 'revise', reason: text });
+});
+
+test('reads a hold, a revision and a judge', () => {
+  assert.deepEqual(
+    [
+      parseRecordArgs(['hold', 'F3', '12']),
+      parseRecordArgs(['revise', '--reason', 'F2 has no command']),
+      parseRecordArgs(['judge', 'F10']),
+    ],
+    [
+      { kind: 'hold', item: 'F3', row: 12 },
+      { kind: 'revise', reason: 'F2 has no command' },
+      { kind: 'judge', item: 'F10' },
+    ],
+  );
+});
+
+const REFUSED: readonly (readonly string[])[] = [
+  [],
+  ['note'],
+  DECIDE.slice(0, -2),
+  [...DECIDE, '--choice', 'YAML'],
+  [...DECIDE, '--source', 'guess'],
+  [...DECIDE, '--question', '0'],
+  [...DECIDE, '--question', 'x'],
+  [...DECIDE, '--public-interface', '--public-interface'],
+  [...DECIDE, 'extra'],
+  ['decide', '--subject', '', '--choice', 'a', '--reason', 'b', '--way-back', 'c'],
+  [...DECIDE.slice(0, -1)],
+  ['hold', 'F3'],
+  ['hold', 'F0', '1'],
+  ['hold', 'f3', '1'],
+  ['hold', 'F3', '1.5'],
+  ['hold', 'F3', '1', '2'],
+  ['revise'],
+  ['revise', '--reason'],
+  ['revise', '--reason', ''],
+  ['revise', 'why'],
+  ['judge'],
+  ['judge', 'F1', 'F2'],
+  ['judge', 'A1'],
+];
+
+for (const args of REFUSED) {
+  test(`refuses ${ JSON.stringify(args) }`, () => {
+    assert.equal(parseRecordArgs(args), undefined);
+  });
+}

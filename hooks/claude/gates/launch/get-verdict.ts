@@ -63,5 +63,5 @@ function getReason(dataDir: string, launch: Launch): string | undefined {
     return undefined;
   }
 
-  return getRefusal(launch) ?? admitLaunch(dataDir, launch.sessionId);
+  return getRefusal(launch) ?? admitLaunch(dataDir, launch);
 }

@@ -1,0 +1,150 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { isRecord } from '../../../../shared/is-record.ts';
+import type {
+  Fence,
+  FinishResults,
+  ItemResult,
+  Outcome,
+} from '../state/finish-limits.ts';
+import { RUN_FILES } from '../state/get-run-directory.ts';
+
+// The outcomes of an item of finish-results.json in the order the report
+// counts them.
+export const OUTCOMES = [
+  'pass', 'held', 'fail', 'timeout', 'guarded', 'unjudged',
+] as const satisfies readonly Outcome[];
+
+// What the report shows of an item of finish.json.
+export interface ListedItem {
+  readonly id: string;
+  readonly text: string;
+}
+
+// What the report shows of finish.json: the items' texts and the fences.
+export interface ListedFinish {
+  readonly items: readonly ListedItem[];
+  readonly fences: readonly Fence[];
+}
+
+// A file of the run directory: not there yet, there but not of its form, or
+// read.
+export type FileRead<T> =
+  | { readonly kind: 'absent' }
+  | { readonly kind: 'invalid' }
+  | { readonly kind: 'read'; readonly value: T };
+
+export interface FinishFiles {
+  readonly list: FileRead<ListedFinish>;
+  readonly results: FileRead<FinishResults>;
+}
+
+const MISSING = 'ENOENT';
+
+// finish.json, as far as the report shows it, and finish-results.json, the
+// last finish check, from the run directory.
+export function readFinishFiles(runDirectory: string): FinishFiles {
+  return {
+    list: readJson(join(runDirectory, RUN_FILES.finish), parseList),
+    results: readJson(join(runDirectory, RUN_FILES.results), parseResults),
+  };
+}
+
+function readJson<T>(path: string, parse: (value: unknown) => T | undefined): FileRead<T> {
+  let text: string;
+
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === MISSING) {
+      return { kind: 'absent' };
+    }
+
+    throw error;
+  }
+
+  let value: T | undefined;
+
+  try {
+    value = parse(JSON.parse(text));
+  } catch {
+    value = undefined;
+  }
+
+  return value === undefined ? { kind: 'invalid' } : { kind: 'read', value };
+}
+
+function parseList(value: unknown): ListedFinish | undefined {
+  if (!isRecord(value) || !Array.isArray(value.items) || !Array.isArray(value.fences)) {
+    return undefined;
+  }
+
+  const items = value.items.map(parseItem);
+  const fences = value.fences.map(parseFence);
+
+  return isAll(items) && isAll(fences) ? { items, fences } : undefined;
+}
+
+function parseItem(value: unknown): ListedItem | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const { id, text } = value;
+
+  return typeof id === 'string' && typeof text === 'string' ? { id, text } : undefined;
+}
+
+function parseFence(value: unknown): Fence | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const { text, paths } = value;
+
+  return typeof text === 'string' && isStrings(paths) ? { text, paths } : undefined;
+}
+
+function parseResults(value: unknown): FinishResults | undefined {
+  if (!isRecord(value) || !Array.isArray(value.items)) {
+    return undefined;
+  }
+
+  const { checkedAt, stamp } = value;
+  const items = value.items.map(parseResult);
+
+  return typeof checkedAt === 'string' && typeof stamp === 'string' && isAll(items)
+    ? { checkedAt, stamp, items }
+    : undefined;
+}
+
+function parseResult(value: unknown): ItemResult | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const { id, exitCode, tail } = value;
+  const outcome = OUTCOMES.find((known) => known === value.outcome);
+  const hasFields = typeof id === 'string' && outcome !== undefined
+    && (exitCode === undefined || typeof exitCode === 'number')
+    && (tail === undefined || typeof tail === 'string');
+
+  if (!hasFields) {
+    return undefined;
+  }
+
+  return {
+    id,
+    outcome,
+    ...(exitCode === undefined ? {} : { exitCode }),
+    ...(tail === undefined ? {} : { tail }),
+  };
+}
+
+function isAll<T>(values: readonly (T | undefined)[]): values is readonly T[] {
+  return values.every((value) => value !== undefined);
+}
+
+function isStrings(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((part) => typeof part === 'string');
+}

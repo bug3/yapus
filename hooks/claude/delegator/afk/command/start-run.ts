@@ -1,0 +1,180 @@
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { countLaunches } from '../../../gates/launch/admit-launch.ts';
+import { LIMIT, readLimit } from '../../settings/read-limit.ts';
+import { getSettingPath } from '../../settings/resolve-setting.ts';
+import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
+import {
+  type RestorePoint,
+  recordRestorePoint,
+} from '../restore-point/record-restore-point.ts';
+import { writeRestorePoint } from '../restore-point/write-restore-point.ts';
+import { addRunToIndex } from '../run-index/read-run-index.ts';
+import {
+  getAfkDirectory,
+  getRunDirectory,
+  getRunId,
+  IGNORE_ALL,
+  IGNORE_FILE,
+} from '../state/get-run-directory.ts';
+import { getActiveMarkerPath } from '../state/get-run-state-path.ts';
+import type { Billing, RunState } from '../state/read-run-state.ts';
+import { writeRunState } from '../state/write-run-state.ts';
+import type { PlanChoice } from './read-plan-source.ts';
+import { recordLaunchLimit } from './words/record-launch-limit.ts';
+
+// The launches a run may make past those its session made before it, so a
+// run of many slices does not hand back for want of subagents.
+export const RUN_LAUNCH_LIMIT = 200;
+
+const HOUR_MS = 60 * 60 * 1000;
+const PARENT = '..';
+const EXISTING = 'EEXIST';
+
+type RecordedPoint =
+  | { readonly kind: 'point'; readonly point: RestorePoint }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+export interface RunStart {
+  readonly dataDir: string;
+  readonly sessionId: string;
+  readonly projectRoot: string;
+  readonly startedAt: string;
+  readonly hours: number;
+  readonly nestedSessions: boolean;
+  readonly text: string | undefined;
+  readonly billing: Billing;
+  readonly plan: PlanChoice;
+}
+
+export type StartedRun =
+  | { readonly kind: 'started'; readonly state: RunState; readonly point: RestorePoint }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+// Starts the run: the run directory, kept out of git by the ignore file of
+// the directory of runs, the restore point under refs/yapus/afk/<run id> and
+// its refs.json, the run's entry in the machine's run index, which an undo
+// asks for, the session's launch limit with a record of the one it
+// replaces, the run state and the marker that a run is active on the
+// machine. Nothing is written when a link leads the run directory out of the
+// project. When the restore point cannot be recorded the run directory is
+// removed and only the ignore file stays.
+export function startRun(start: RunStart): StartedRun {
+  const { dataDir, sessionId, projectRoot, startedAt } = start;
+  const runId = getRunId(startedAt);
+  const runDirectory = getRunDirectory(projectRoot, sessionId, startedAt);
+  const outside = getOutsideRefusal(projectRoot, runDirectory);
+
+  if (outside !== undefined) {
+    return { kind: 'failure', detail: outside };
+  }
+
+  writeIgnoreFile(projectRoot);
+  mkdirSync(runDirectory, { recursive: true });
+
+  const point = recordPoint(projectRoot, runId, runDirectory);
+
+  if (point.kind === 'failure') {
+    return point;
+  }
+
+  writeRestorePoint(runDirectory, point.point);
+  addRunToIndex(dataDir, runDirectory, runId);
+  const launchesBefore = countLaunches(dataDir, sessionId);
+
+  writeLaunchLimit(dataDir, sessionId, launchesBefore);
+
+  const state: RunState = {
+    runDirectory,
+    projectRoot,
+    runId,
+    startedAt,
+    deadline: new Date(Date.parse(startedAt) + Math.round(start.hours * HOUR_MS)).toISOString(),
+    plan: start.plan.plan,
+    planSource: start.plan.planSource,
+    text: start.text,
+    billing: start.billing,
+    nestedSessions: start.nestedSessions,
+    launchesBefore,
+    unchangedStops: 0,
+    endedAt: undefined,
+    endReason: undefined,
+  };
+
+  writeRunState(dataDir, sessionId, state);
+  writeFileSync(getActiveMarkerPath(dataDir), '');
+
+  return { kind: 'started', state, point: point.point };
+}
+
+// Why the start must not write, or undefined: the real path of the nearest
+// part of the run directory's path that exists, the run directory itself,
+// .yapus/afk or a directory above them, lies outside the project root's real
+// path, so a link on the way would carry the run's files elsewhere.
+function getOutsideRefusal(projectRoot: string, runDirectory: string): string | undefined {
+  const existing = findExisting(runDirectory);
+  const real = realpathSync(existing);
+  const path = relative(realpathSync(projectRoot), real);
+  const isInside = path !== PARENT && !path.startsWith(`${ PARENT }${ sep }`) && !isAbsolute(path);
+
+  return isInside
+    ? undefined
+    : `${ existing } leads to ${ real }, outside the project; make it a directory inside the `
+      + 'project, then type /afk again';
+}
+
+function findExisting(path: string): string {
+  return existsSync(path) ? path : findExisting(dirname(path));
+}
+
+// The ignore file is written only when nothing stands at its path, so the
+// person's own edit of it stays and a link there is never followed; it
+// ignores itself too, so the restore point holds no run.
+function writeIgnoreFile(projectRoot: string): void {
+  const path = join(getAfkDirectory(projectRoot), IGNORE_FILE);
+
+  mkdirSync(dirname(path), { recursive: true });
+
+  try {
+    writeFileSync(path, IGNORE_ALL, { flag: 'wx' });
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === EXISTING)) {
+      throw error;
+    }
+  }
+}
+
+function recordPoint(projectRoot: string, runId: string, runDirectory: string): RecordedPoint {
+  try {
+    return { kind: 'point', point: recordRestorePoint(projectRoot, getRestorePointRef(runId)) };
+  } catch (error) {
+    rmSync(runDirectory, { recursive: true, force: true });
+
+    return {
+      kind: 'failure',
+      detail: `cannot record the restore point: ${ getFirstLine(error) }; the run did not start`,
+    };
+  }
+}
+
+// Sets the run's launch limit, the session's launches so far plus
+// RUN_LAUNCH_LIMIT, in the session's file, recording the file as it was,
+// which the end of the run puts back, and as the start leaves it, which tells
+// the end whether the person changed it during the run. A higher limit in
+// force for the session is left as it is.
+function writeLaunchLimit(dataDir: string, sessionId: string, launchesBefore: number): void {
+  const path = getSettingPath(dataDir, LIMIT.name, sessionId);
+  const own = readLimit(dataDir, sessionId);
+  const limit = launchesBefore + RUN_LAUNCH_LIMIT;
+  const text = own.kind === 'value' && own.value >= limit ? undefined : `${ String(limit) }\n`;
+
+  recordLaunchLimit(dataDir, sessionId, text);
+
+  if (text === undefined) {
+    return;
+  }
+
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}

@@ -1,0 +1,84 @@
+import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { isRecord } from '../../../../shared/is-record.ts';
+import { getRunIndexPath } from '../state/get-run-state-path.ts';
+
+const MISSING = 'ENOENT';
+
+// A run started on the machine: the real path of its run directory and its
+// run id. A session keeps only its last run's state, so an older run of a
+// session is known by its entry alone.
+export interface RunIndexEntry {
+  readonly runDirectory: string;
+  readonly runId: string;
+}
+
+// The runs started on the machine, in the order they started; none when the
+// index is missing. A line that is no entry is left out.
+export function readRunIndex(dataDir: string): RunIndexEntry[] {
+  let text: string;
+
+  try {
+    text = readFileSync(getRunIndexPath(dataDir), 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === MISSING) {
+      return [];
+    }
+
+    throw error;
+  }
+
+  return text.split('\n').flatMap((line) => {
+    const entry = parseEntry(line);
+
+    return entry === undefined ? [] : [entry];
+  });
+}
+
+// Adds the run to the index, its run directory as its real path, which must
+// exist. One line is appended, so two starts at once each keep theirs.
+export function addRunToIndex(dataDir: string, runDirectory: string, runId: string): void {
+  const path = getRunIndexPath(dataDir);
+  const entry: RunIndexEntry = { runDirectory: realpathSync(runDirectory), runId };
+
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, `${ JSON.stringify(entry) }\n`);
+}
+
+// Whether an entry names the run directory, links resolved, with the run id;
+// a run directory that is gone is named by none.
+export function isRunIndexed(
+  entries: readonly RunIndexEntry[],
+  runDirectory: string,
+  runId: string,
+): boolean {
+  let real: string;
+
+  try {
+    real = realpathSync(runDirectory);
+  } catch {
+    return false;
+  }
+
+  return entries.some((entry) => entry.runId === runId && entry.runDirectory === real);
+}
+
+function parseEntry(line: string): RunIndexEntry | undefined {
+  let value: unknown;
+
+  try {
+    value = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const { runDirectory, runId } = value;
+
+  return typeof runDirectory === 'string' && typeof runId === 'string'
+    ? { runDirectory, runId }
+    : undefined;
+}

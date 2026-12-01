@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { getVerdict } from '../../../../../hooks/claude/gates/launch/get-verdict.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
+import { makeAfkRun } from '../../delegator/afk/helpers/make-afk-run.ts';
 
 const FIELDS = {
   session_id: 's1',
@@ -91,6 +92,33 @@ test('logs a launch by the main agent without a caller id', (t) => {
     readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'),
     '{"time":"t","hook":"launch","sessionId":"s1","subject":"delegator:reader","allowed":true,'
       + '"reason":"","description":"[deep] Find x"}\n',
+  );
+});
+
+test('in a run at its limit allows the review of an item and denies another launch', (t) => {
+  const { dataDir, sessionId, state } = makeAfkRun(t);
+  const finishList = {
+    items: [{ id: 'F1', text: 'one', check: { kind: 'review', paths: ['src/**'] } }],
+    fences: [],
+  };
+  const judge = JSON.stringify({
+    session_id: sessionId,
+    tool_name: 'Agent',
+    tool_input: { subagent_type: 'delegator:diff-reviewer', description: '[standard] judge F1' },
+  });
+
+  writeFileSync(join(dataDir, 'launch-limit'), '0');
+  writeFileSync(join(state.runDirectory, 'finish.json'), JSON.stringify(finishList));
+
+  assert.deepEqual(getVerdict({ stdinText: judge, dataDir, time: 't' }), { kind: 'allow' });
+  const other = JSON.stringify({ ...FIELDS, session_id: sessionId });
+
+  assert.deepEqual(
+    getVerdict({ stdinText: other, dataDir, time: 't' }),
+    {
+      kind: 'deny',
+      detail: "the run's launch limit is used up; go on in this session without new subagents",
+    },
   );
 });
 

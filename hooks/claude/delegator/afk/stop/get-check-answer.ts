@@ -1,0 +1,135 @@
+import {
+  formatJudgeLine,
+  MAX_JUDGE_LAUNCHES,
+  readLaunchLog,
+} from '../../../gates/launch/admit-launch.ts';
+import type { Target } from '../../settings/get-target.ts';
+import { checkFinish, type FinishCheck } from '../finish/check-finish.ts';
+import { formatFinishCheck } from '../finish/format-finish-check.ts';
+import { LONGEST_CHECK_MS } from '../finish/with-finish-lock.ts';
+import { getTreeStamp } from '../state/get-tree-stamp.ts';
+import type { EndReason, RunState } from '../state/read-run-state.ts';
+import { countUnchangedStops } from './count-unchanged-stops.ts';
+import { stopReasons } from './stop-reasons.ts';
+import { writeCurrentReport } from './write-current-report.ts';
+
+// What a stop judged by the finish list comes to: the run ends, finished or
+// held; the run was ended by another while the check ran; or the stop is
+// blocked with the reason the model reads, and the first line of why the
+// report could not be written, if it could not.
+export type CheckAnswer =
+  | { readonly kind: 'end'; readonly endReason: Extract<EndReason, 'finished' | 'held'> }
+  | { readonly kind: 'ended' }
+  | { readonly kind: 'block'; readonly reason: string; readonly unreported: string | undefined };
+
+type Checked = Extract<FinishCheck, { kind: 'checked' }>;
+
+// The stops in a row with no change after which the reason asks for
+// another approach.
+export const UNCHANGED_STOPS = 3;
+
+const MS_PER_SECOND = 1000;
+// The Stop hook's timeout, as plugins/delegator/hooks/hooks.json registers it.
+const STOP_TIMEOUT_MS = 3600 * MS_PER_SECOND;
+// Room inside the timeout for the hook's start, the report and its answer.
+const MARGIN_MS = 300 * MS_PER_SECOND;
+// How long from its time a stop waits for another finish check of the run:
+// what leaves room for its own check inside the timeout.
+const STOP_WAIT_MS = STOP_TIMEOUT_MS - LONGEST_CHECK_MS - MARGIN_MS;
+
+// Runs the finish check of the session's active run at the ISO time:
+// every item passing ends the run as finished, every failing item held as
+// held. Otherwise the report is written as it stands and the stop is
+// blocked with the check's lines, the reviewLimit line for a review item
+// that has had its reviews past the launch limit, after UNCHANGED_STOPS
+// unchanged stops the line asking for another approach, and the reminder that a
+// failure is work. A refused finish.json is blocked with its cause, as work to repair.
+// Another check of the run that still runs STOP_WAIT_MS after the stop's time
+// blocks the stop with no check of its own and the busy line, so the hook
+// never passes its timeout waiting. A run another writer ended while the
+// check ran is left as it ended.
+export async function getCheckAnswer(
+  state: RunState,
+  target: Target,
+  time: string,
+): Promise<CheckAnswer> {
+  const check = await checkFinish(state, {
+    dataDir: target.dataDir,
+    time,
+    waitUntil: Date.parse(time) + STOP_WAIT_MS,
+  });
+
+  if (check.kind === 'checked' && check.isDone) {
+    const isFinished = check.results.items.every(({ outcome }) => outcome === 'pass');
+
+    return { kind: 'end', endReason: isFinished ? 'finished' : 'held' };
+  }
+
+  const report = writeCurrentReport(target, state.runId);
+
+  if (report.kind === 'ended') {
+    return { kind: 'ended' };
+  }
+
+  const unreported = report.kind === 'unreported' ? report.cause : undefined;
+
+  if (check.kind === 'busy') {
+    return { kind: 'block', reason: stopReasons.busy, unreported };
+  }
+
+  const seen = check.kind === 'checked'
+    ? describeChecked(check)
+    : `${ getTreeStamp(state.projectRoot) } ${ check.cause }`;
+  const stops = countUnchangedStops(target, state.runId, seen);
+  const lines = [
+    ...(check.kind === 'checked'
+      ? getCheckedLines(check, state, target)
+      : [stopReasons.refused(check.cause)]),
+    ...(stops >= UNCHANGED_STOPS ? [stopReasons.approach(stops)] : []),
+    stopReasons.work,
+  ];
+
+  return { kind: 'block', reason: lines.join('\n'), unreported };
+}
+
+// The tree stamp and each item's outcome and exit code, the facts of a check
+// that tell one stop from the next; the output tail is left out, since a
+// command can print another time or order on every run.
+function describeChecked(check: Checked): string {
+  const { stamp, items } = check.results;
+
+  return JSON.stringify({
+    stamp,
+    items: items.map(({ id, outcome, exitCode }) => ({ id, outcome, exitCode })),
+  });
+}
+
+// The finish check's lines as the finish command prints them, then the
+// reviewLimit line for each review item whose reviews past the limit are
+// used up.
+function getCheckedLines(check: Checked, state: RunState, target: Target): string[] {
+  return [
+    stopReasons.goOn,
+    formatFinishCheck(check).trimEnd(),
+    ...getReviewLimitLines(check, state, target),
+  ];
+}
+
+// The reviewLimit line for each failing review item whose judge launches
+// past the launch limit are used up in this run, counted from the launch
+// log.
+function getReviewLimitLines(check: Checked, state: RunState, target: Target): string[] {
+  const log = readLaunchLog(target.dataDir, target.sessionId);
+
+  return check.list.items
+    .filter(({ id, check: itemCheck }) => itemCheck.kind === 'review' && !isDone(check, id))
+    .filter(({ id }) => log.filter((line) => line === formatJudgeLine(state.runId, id)).length
+      >= MAX_JUDGE_LAUNCHES)
+    .map(({ id }) => stopReasons.reviewLimit(id, MAX_JUDGE_LAUNCHES));
+}
+
+function isDone(check: Checked, id: string): boolean {
+  const outcome = check.results.items.find((result) => result.id === id)?.outcome;
+
+  return outcome === 'pass' || outcome === 'held';
+}

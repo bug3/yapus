@@ -1,0 +1,98 @@
+import { rmSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { getFirstLine } from '../../../../../shared/get-first-line.ts';
+import { countLaunches } from '../../../../gates/launch/admit-launch.ts';
+import type { Target } from '../../../settings/get-target.ts';
+import type { RestorePoint } from '../../report/get-report-facts.ts';
+import { writeReport } from '../../report/write-report.ts';
+import { RUN_FILES } from '../../state/get-run-directory.ts';
+import { getActiveMarkerPath } from '../../state/get-run-state-path.ts';
+import { type EndReason, readRunState, type RunState } from '../../state/read-run-state.ts';
+import { writeRunState } from '../../state/write-run-state.ts';
+import { readRestorePoint } from '../../undo/read-restore-point.ts';
+import { listSessionIds } from '../get-run-conflict.ts';
+import { restoreLaunchLimit } from './record-launch-limit.ts';
+
+export type EndedRun =
+  // The session has no run, or its run has ended already.
+  | { readonly kind: 'none' }
+  | { readonly kind: 'invalid'; readonly path: string }
+  | { readonly kind: 'ended'; readonly runName: string; readonly head: string }
+  // The run has ended, and its report could not be written.
+  | { readonly kind: 'unreported'; readonly runName: string; readonly cause: string };
+
+// Ends the session's active run at the ISO time for the reason: /afk off and
+// /afk undo give off, the Stop hook its own. The run state takes the end,
+// the session's launch limit is put back as it was before the run, raised by
+// the launches the run made so the session keeps the launches it had left,
+// unless the person set a limit during the run, which stays as it is; the
+// marker that a run is active on the machine goes when no run of any session
+// is left active, and the report is written from the run's files and git.
+// The run ends before the report is written, so a report that fails leaves
+// no run active.
+export function endRun(target: Target, time: string, endReason: EndReason): EndedRun {
+  const { dataDir, sessionId } = target;
+  const read = readRunState(dataDir, sessionId);
+
+  if (read.kind === 'invalid') {
+    return { kind: 'invalid', path: read.path };
+  }
+
+  if (read.kind === 'absent' || read.state.endedAt !== undefined) {
+    return { kind: 'none' };
+  }
+
+  const state: RunState = { ...read.state, endedAt: time, endReason };
+  const runName = basename(state.runDirectory);
+  const runLaunches = countLaunches(dataDir, sessionId) - state.launchesBefore;
+
+  writeRunState(dataDir, sessionId, state);
+  restoreLaunchLimit(dataDir, sessionId, runLaunches);
+  removeActiveMarker(target);
+
+  try {
+    return { kind: 'ended', runName, head: writeReport(state, getReportPoint(state)).head };
+  } catch (error) {
+    return { kind: 'unreported', runName, cause: getFirstLine(error) };
+  }
+}
+
+// The restore point as the report takes it: the commit HEAD named at the
+// handover, or with no commit then the index commit, a root commit, so the
+// report counts every commit since either way.
+function getReportPoint(state: RunState): RestorePoint {
+  const point = readRestorePoint(join(state.runDirectory, RUN_FILES.refs));
+
+  return { commit: point.head ?? point.index, workTree: point.workingTree, branch: point.branch };
+}
+
+// Removes the marker when no session's state names an active run. A start
+// writes its state before the marker, so a run that starts while the marker
+// goes is seen by the second look, which puts the marker back.
+function removeActiveMarker(target: Target): void {
+  const path = getActiveMarkerPath(target.dataDir);
+
+  if (!hasActiveRun(target)) {
+    rmSync(path, { force: true });
+
+    if (hasActiveRun(target)) {
+      writeFileSync(path, '');
+    }
+  }
+}
+
+// Whether a session's state names an active run; a state that cannot be
+// read or parsed names none.
+function hasActiveRun(target: Target): boolean {
+  const { dataDir, sessionId } = target;
+
+  return listSessionIds(dataDir, sessionId).some((id) => {
+    try {
+      const read = readRunState(dataDir, id);
+
+      return read.kind === 'run' && read.state.endedAt === undefined;
+    } catch {
+      return false;
+    }
+  });
+}

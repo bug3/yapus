@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
+import {
+  getRunStatePath,
+} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+import {
+  writeRunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
+
+const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
+const MAIN = join(HOOKS, 'claude', 'delegator', 'afk', 'record', 'main.ts');
+const RUN_SH = join(HOOKS, 'run.sh');
+const SUBPROCESS_TIMEOUT_MS = 10000;
+const DECIDE = [
+  'decide',
+  '--subject', 'the config format',
+  '--choice', 'JSON',
+  '--reason', 'it\'s what "the project" reads; $HOME `x`',
+  '--way-back', 'revert the commit',
+];
+
+test('appends a decision row through the bash entry point and names it', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = spawnSync(
+    'bash',
+    [RUN_SH, 'claude/delegator/afk/record', run.dataDir, run.sessionId, ...DECIDE],
+    { cwd: run.projectRoot, encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
+  );
+  const [row] = readRows(run);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stdout, recordRun.stderr],
+    [0, 'recorded decision row 1\n', ''],
+  );
+  assert.deepEqual(row, {
+    n: 1,
+    time: getTime(row),
+    kind: 'decision',
+    source: 'recommendation',
+    subject: 'the config format',
+    choice: 'JSON',
+    reason: 'it\'s what "the project" reads; $HOME `x`',
+    wayBack: 'revert the commit',
+    publicInterface: false,
+  });
+});
+
+test('exits 2 naming the cause for a hold on no guard row', (t) => {
+  const run = makeAfkRun(t);
+
+  writeFileSync(join(run.state.runDirectory, 'finish.json'), JSON.stringify({
+    items: [{ id: 'F1', text: 'x', check: { kind: 'command', command: 'true' } }],
+    fences: [],
+  }));
+  const recordRun = runRecord([run.dataDir, run.sessionId, 'hold', 'F1', '1']);
+
+  assert.deepEqual([recordRun.status, recordRun.stdout], [2, '']);
+  assert.equal(
+    recordRun.stderr,
+    'yapus delegator afk record: row 1 does not exist; hold an item only on a guard\'s skip '
+      + 'or refuse row\n',
+  );
+  assert.equal(existsSync(join(run.state.runDirectory, 'record.jsonl')), false);
+});
+
+test('exits 2 with the usage for arguments that are not a request', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = runRecord([run.dataDir, run.sessionId, 'decide', '--subject', 'x']);
+
+  assert.equal(recordRun.status, 2);
+  assert.match(recordRun.stderr, /^yapus delegator afk record: usage: /u);
+});
+
+test('exits 2 with the usage for an unsafe session id', (t) => {
+  const recordRun = runRecord([makeTempDir(t), '../s1', 'judge', 'F1']);
+
+  assert.equal(recordRun.status, 2);
+  assert.match(recordRun.stderr, /usage: /u);
+});
+
+test('exits 2 when the session has no run', (t) => {
+  const recordRun = runRecord([makeTempDir(t), 's1', 'judge', 'F1']);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stderr],
+    [2, 'yapus delegator afk record: this session has no afk run\n'],
+  );
+});
+
+test('exits 2 naming a run state that is not valid', (t) => {
+  const run = makeAfkRun(t);
+  const path = getRunStatePath(run.dataDir, run.sessionId);
+
+  writeFileSync(path, '{}');
+  const recordRun = runRecord([run.dataDir, run.sessionId, ...DECIDE]);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stderr],
+    [2, `yapus delegator afk record: ${ path } is not an afk run state\n`],
+  );
+});
+
+test('exits 2 and writes no row when the run has ended', (t) => {
+  const run = makeAfkRun(t);
+
+  writeRunState(run.dataDir, run.sessionId, {
+    ...run.state,
+    endedAt: new Date().toISOString(),
+    endReason: 'off',
+  });
+  const recordRun = runRecord([run.dataDir, run.sessionId, ...DECIDE]);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stderr],
+    [2, 'yapus delegator afk record: the afk run of this session has ended\n'],
+  );
+  assert.equal(existsSync(join(run.state.runDirectory, 'record.jsonl')), false);
+});
+
+function runRecord(args: readonly string[]) {
+  return spawnSync(process.execPath, [MAIN, ...args], {
+    encoding: 'utf8',
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+}
+
+function readRows(run: AfkRun): readonly unknown[] {
+  return readFileSync(join(run.state.runDirectory, 'record.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line): unknown => JSON.parse(line));
+}
+
+// The row's time, when it is what toISOString writes.
+function getTime(row: unknown): string | undefined {
+  const time = isRecord(row) ? row.time : undefined;
+  const parsed = typeof time === 'string' ? Date.parse(time) : Number.NaN;
+
+  return !Number.isNaN(parsed) && new Date(parsed).toISOString() === time ? time : undefined;
+}
