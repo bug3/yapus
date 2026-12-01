@@ -28,7 +28,8 @@ export type Context =
 // The start text with its placeholders, beside this module.
 export const START_TEXT_PATH = join(import.meta.dirname, 'start.md');
 
-// The most characters the start text adds to a session's start.
+// The most characters the start text holds before its placeholders are filled
+// in; the paths filled in add their own length, so no path fails the start.
 export const MAX_CHARACTERS = 1500;
 
 export const NOT_GIVEN = 'the decision record\'s start text is not given';
@@ -86,14 +87,6 @@ export function getContext(input: Input): Context {
   // One pass, so a path that holds a placeholder's name is left as it is.
   const additionalContext = template.text
     .replace(PLACEHOLDER, (placeholder) => values.get(placeholder) ?? placeholder);
-
-  if (additionalContext.length > MAX_CHARACTERS) {
-    const count = `${ String(additionalContext.length) } characters, over ${
-      String(MAX_CHARACTERS) }`;
-
-    return makeFailure(`the start text has ${ count }; shorten ${ START_TEXT_PATH }`);
-  }
-
   const hookSpecificOutput = { hookEventName: 'SessionStart', additionalContext };
 
   return { kind: 'output', json: JSON.stringify({ hookSpecificOutput }) };

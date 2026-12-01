@@ -88,36 +88,19 @@ test('quotes a directory the shell would split', (t) => {
   );
 });
 
-// A project root of 40 characters past the temporary directory and a
-// configuration directory of 40 are longer than most.
-test('stays within 1,500 characters under long directories', (t) => {
-  const projectRoot = join(makeRulesProject(t), 'p'.repeat(40));
-  const configDirectory = `/${ 'c'.repeat(39) }`;
+// The cap counts the template alone, so directories that fill in past it
+// still give the whole text.
+test('gives the whole text when the directories fill it past its cap', (t) => {
+  const projectRoot = join(makeRulesProject(t), 'p'.repeat(200));
+  const dataDir = `/${ 'd'.repeat(MAX_CHARACTERS) }`;
 
   mkdirSync(projectRoot);
 
-  const additionalContext = getAdditionalContext(getContext(makeInput({
-    projectRoot,
-    configDirectory,
-    recordDirectory: join(configDirectory, '.yapus', 'decisions'),
-    dataDir: join(configDirectory, 'plugins', 'data', 'delegator-yapus'),
-  })));
+  const additionalContext = getAdditionalContext(getContext(makeInput({ projectRoot, dataDir })));
 
-  assert.ok(additionalContext.length <= MAX_CHARACTERS, String(additionalContext.length));
-});
-
-test('fails with the count when the text would pass 1,500 characters', (t) => {
-  const projectRoot = join(makeTempDir(t), 'p'.repeat(200));
-
-  mkdirSync(projectRoot);
-
-  const context = getContext(makeInput({ projectRoot, dataDir: `/${ 'd'.repeat(500) }` }));
-
-  assert.equal(context.kind, 'failure');
-  assert.match(
-    context.detail,
-    /^the start text has \d+ characters, over 1500; shorten .*start\.md; the decision record's/u,
-  );
+  assert.ok(additionalContext.length > MAX_CHARACTERS, String(additionalContext.length));
+  assert.ok(additionalContext.includes(` ${ dataDir } `));
+  assert.ok(additionalContext.endsWith(RULE_FORM));
 });
 
 test('is silent in a session switched off', (t) => {
