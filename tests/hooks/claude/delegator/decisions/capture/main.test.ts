@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type {
   BoxRow,
@@ -25,6 +25,9 @@ const PROGRAM = 'claude/delegator/decisions/capture';
 const MAIN = join(HOOKS, PROGRAM, 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
+const NO_RECORD_DIRECTORY = 'yapus delegator decisions capture: the configuration directory, '
+  + 'CLAUDE_CONFIG_DIR or else .claude under HOME, is not set or not an absolute path; the box '
+  + 'answer is not written to the decision record';
 
 interface HookEnv {
   readonly env: NodeJS.ProcessEnv;
@@ -74,20 +77,24 @@ test('exits 0 with the proposal line as PostToolUse context after another option
   );
 });
 
-test('exits 2 with one line on stderr and writes nothing for stdin it cannot read', (t) => {
+test('exits 0 with the cause as a systemMessage and writes nothing for stdin it cannot '
+  + 'read', (t) => {
   const hookEnv = makeHookEnv(t);
   const hookRun = runHook(hookEnv.env, '{');
 
-  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
-    2,
+  assert.deepEqual([hookRun.status, JSON.parse(hookRun.stdout), hookRun.stderr], [
+    0,
+    {
+      systemMessage: 'yapus delegator decisions capture: stdin is not JSON; the box answer is not '
+        + 'written to the decision record',
+    },
     '',
-    'yapus delegator decisions capture: stdin is not JSON; the box answer is not written to the '
-      + 'decision record\n',
   ]);
   assert.equal(existsSync(join(hookEnv.home, '.claude')), false);
 });
 
-test('exits 2 with one line on stderr and writes nothing without a project root', (t) => {
+test('exits 0 with the cause as a systemMessage and writes nothing without a project '
+  + 'root', (t) => {
   const hookEnv = makeHookEnv(t);
   const env = { ...hookEnv.env };
 
@@ -95,11 +102,12 @@ test('exits 2 with one line on stderr and writes nothing without a project root'
 
   const hookRun = runHook(env, makeBoxInput(RECOMMENDED));
 
-  assert.deepEqual([hookRun.status, hookRun.stdout, getLineCount(hookRun.stderr)], [2, '', 1]);
+  assert.deepEqual([hookRun.status, getLineCount(hookRun.stdout), hookRun.stderr], [0, 1, '']);
+  assert.match(String(readSystemMessage(hookRun.stdout)), /CLAUDE_PROJECT_DIR is not an absolute/u);
   assert.equal(existsSync(join(hookEnv.home, '.claude')), false);
 });
 
-test('exits 2 with one line on stderr without HOME or CLAUDE_CONFIG_DIR', (t) => {
+test('exits 0 with the cause as a systemMessage without HOME or CLAUDE_CONFIG_DIR', (t) => {
   const hookEnv = makeHookEnv(t);
   const env = { ...hookEnv.env };
 
@@ -107,28 +115,42 @@ test('exits 2 with one line on stderr without HOME or CLAUDE_CONFIG_DIR', (t) =>
 
   const hookRun = runHook(env, makeBoxInput(RECOMMENDED));
 
-  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
-    2,
+  assert.deepEqual([hookRun.status, JSON.parse(hookRun.stdout), hookRun.stderr], [
+    0,
+    { systemMessage: NO_RECORD_DIRECTORY },
     '',
-    'yapus delegator decisions capture: the configuration directory, CLAUDE_CONFIG_DIR or else '
-      + '.claude under HOME, is not set or not an absolute path; the box answer is not written '
-      + 'to the decision record\n',
   ]);
 });
 
-test('exits 2 with one line and writes nothing for a relative CLAUDE_CONFIG_DIR', (t) => {
+test('exits 0 with the cause as a systemMessage and writes nothing for a relative '
+  + 'CLAUDE_CONFIG_DIR', (t) => {
   const hookEnv = makeHookEnv(t);
   const env = { ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' };
   const hookRun = runHook(env, makeBoxInput(RECOMMENDED));
 
-  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
-    2,
+  assert.deepEqual([hookRun.status, JSON.parse(hookRun.stdout), hookRun.stderr], [
+    0,
+    { systemMessage: NO_RECORD_DIRECTORY },
     '',
-    'yapus delegator decisions capture: the configuration directory, CLAUDE_CONFIG_DIR or else '
-      + '.claude under HOME, is not set or not an absolute path; the box answer is not written '
-      + 'to the decision record\n',
   ]);
   assert.deepEqual(readdirSync(hookEnv.home), []);
+});
+
+test('exits 0 with the cause as a systemMessage and asks for no rule when the record cannot be '
+  + 'written', (t) => {
+  const hookEnv = makeHookEnv(t);
+  const recordDirectory = join(hookEnv.home, '.claude', '.yapus', 'decisions');
+
+  mkdirSync(dirname(recordDirectory), { recursive: true });
+  writeFileSync(recordDirectory, 'a file');
+
+  const hookRun = runHook(hookEnv.env, makeBoxInput(OTHER));
+
+  assert.deepEqual([hookRun.status, getLineCount(hookRun.stdout), hookRun.stderr], [0, 1, '']);
+  assert.match(
+    String(readSystemMessage(hookRun.stdout)),
+    /^yapus delegator decisions capture: cannot write the decision record: .+; the box answer is not written to the decision record$/u,
+  );
 });
 
 test('exits 0 through the bash entry point and writes the rows', (t) => {
@@ -170,6 +192,16 @@ function readForms(recordDirectory: string, projectRoot: string): readonly (read
   assert.deepEqual(boxRows.map(({ question }) => question), [COLOR, SIZES]);
 
   return boxRows.map((row) => [row.answer, row.form]);
+}
+
+// The systemMessage of the hook's JSON output, which holds no other field.
+function readSystemMessage(stdout: string): unknown {
+  const output: unknown = JSON.parse(stdout);
+
+  assert.ok(isRecord(output));
+  assert.deepEqual(Object.keys(output), ['systemMessage']);
+
+  return output.systemMessage;
 }
 
 // The lines of text that ends in a newline.

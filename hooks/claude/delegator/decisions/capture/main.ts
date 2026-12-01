@@ -16,7 +16,7 @@ async function main(): Promise<void> {
 
     stop(input === undefined ? { kind: 'failure', detail: late } : getOutcome(input));
   } catch (error) {
-    stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
+    crash(error);
   }
 }
 
@@ -30,25 +30,38 @@ async function readInput(): Promise<Input> {
 }
 
 function stop(outcome: Outcome): never {
-  process.exit(write(outcome));
+  write(outcome);
+  process.exit(0);
 }
 
-// Exit 2 after a tool call stops nothing; it shows the agent the reason on
-// stderr, and the registered command's `|| exit 0` keeps even that from the
-// call. writeSync, because process.exit can drop a pending write to a pipe.
-function write(outcome: Outcome): 0 | 2 {
+// A failure the capture expects goes to the person's screen as the hook's
+// systemMessage with exit 0: under the registered command's `|| exit 0` a
+// line on stderr reaches nobody (S1's added case). writeSync, because
+// process.exit can drop a pending write to a pipe.
+function write(outcome: Outcome): void {
   switch (outcome.kind) {
     case 'silence':
-      return 0;
+      return;
     case 'output':
       writeSync(process.stdout.fd, `${ outcome.json }\n`);
 
-      return 0;
+      return;
     case 'failure':
-      writeSync(process.stderr.fd, `${ formatMessage(PROGRAM, outcome.detail) }\n`);
-
-      return 2;
+      writeSync(
+        process.stdout.fd,
+        `${ JSON.stringify({ systemMessage: formatMessage(PROGRAM, outcome.detail) }) }\n`,
+      );
   }
+}
+
+// A defect of the program exits 2 with its cause on stderr, which the
+// registered command's `|| exit 0` keeps from the call.
+function crash(error: unknown): never {
+  writeSync(
+    process.stderr.fd,
+    `${ formatMessage(PROGRAM, `crashed: ${ getFirstLine(error) }; fix the hook`) }\n`,
+  );
+  process.exit(2);
 }
 
 await main();
