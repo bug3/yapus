@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  classifyDecisions,
+} from '../../../../../../hooks/claude/delegator/decisions/search/classify-decisions.ts';
+import type {
+  BoxForm,
+  DecisionRecordRow,
+} from '../../../../../../hooks/claude/delegator/decisions/store/decision-row-kinds.ts';
+
+const BASE = {
+  time: '2026-12-01T08:00:00.000Z',
+  project: '/project',
+  session: 'session',
+} as const;
+
+test('gives each kind and form its class', () => {
+  const rows = [
+    box(1, 'took-recommended'),
+    box(2, 'other-option'),
+    box(3, 'no-recommendation'),
+    box(4, 'own-text'),
+    typed(5),
+    correction(6),
+  ];
+
+  assert.deepEqual(classifyDecisions(rows).map(({ row, searchClass }) => [row.id, searchClass]), [
+    ['2026-12:1', 'weak'],
+    ['2026-12:2', 'dissent'],
+    ['2026-12:3', 'pick'],
+    ['2026-12:4', 'dissent'],
+    ['2026-12:5', 'dissent'],
+    ['2026-12:6', 'correction'],
+  ]);
+});
+
+test('shows a model row only once confirmed, as weak, and never a confirmation', () => {
+  const rows = [model(1), model(2), confirmation(3, '2026-12:2')];
+
+  assert.deepEqual(classifyDecisions(rows).map(({ row, searchClass }) => [row.id, searchClass]), [
+    ['2026-12:2', 'weak'],
+  ]);
+});
+
+test('shows a corrected row as its correction, with the rows it stands for', () => {
+  const rows = [
+    model(1),
+    correction(2, { corrects: '2026-12:1' }),
+    correction(3, { corrects: '2026-12:2' }),
+    box(4, 'took-recommended'),
+    confirmation(5, '2026-12:4'),
+  ];
+  const shown = classifyDecisions(rows);
+
+  assert.deepEqual(shown.map(({ row, corrected }) => [row.id, corrected.map(({ id }) => id)]), [
+    ['2026-12:3', ['2026-12:2', '2026-12:1']],
+    ['2026-12:4', []],
+  ]);
+});
+
+test('shows a correction of a row the record does not hold with no row behind it', () => {
+  const rows = [correction(1, { corrects: '2026-11:9' })];
+
+  assert.deepEqual(classifyDecisions(rows).map(({ row, corrected }) => [row.id, corrected]), [
+    ['2026-12:1', []],
+  ]);
+});
+
+test('ends a correction chain where it loops back to a row already met', () => {
+  const rows = [
+    correction(1, { corrects: '2026-12:2' }),
+    correction(2, { corrects: '2026-12:3' }),
+    correction(3, { corrects: '2026-12:2' }),
+  ];
+
+  assert.deepEqual(
+    classifyDecisions(rows).map(({ row, corrected }) => [row.id, corrected.map(({ id }) => id)]),
+    [['2026-12:1', ['2026-12:2', '2026-12:3']]],
+  );
+});
+
+function box(n: number, form: BoxForm): DecisionRecordRow {
+  return {
+    ...BASE,
+    id: `2026-12:${ String(n) }`,
+    n,
+    kind: 'box',
+    question: 'Which name?',
+    header: 'Name',
+    options: [{ label: 'a (Recommended)', description: 'A' }, { label: 'b', description: 'B' }],
+    multiSelect: false,
+    recommended: ['a (Recommended)'],
+    answer: 'b',
+    form,
+  };
+}
+
+function typed(n: number): DecisionRecordRow {
+  return {
+    ...BASE,
+    id: `2026-12:${ String(n) }`,
+    n,
+    kind: 'typed',
+    question: 'Which name?',
+    choice: 'b',
+    quote: 'b',
+    quoteTime: BASE.time,
+  };
+}
+
+function correction(n: number, link: { readonly corrects?: string } = {}): DecisionRecordRow {
+  return {
+    ...BASE,
+    id: `2026-12:${ String(n) }`,
+    n,
+    kind: 'correction',
+    choice: 'b',
+    quote: '-> b',
+    quoteTime: BASE.time,
+    ...link,
+  };
+}
+
+function confirmation(n: number, confirms: string): DecisionRecordRow {
+  return {
+    ...BASE,
+    id: `2026-12:${ String(n) }`,
+    n,
+    kind: 'confirmation',
+    confirms,
+    quote: '1 ok',
+    quoteTime: BASE.time,
+  };
+}
+
+function model(n: number): DecisionRecordRow {
+  return {
+    ...BASE,
+    id: `2026-12:${ String(n) }`,
+    n,
+    kind: 'model',
+    run: 'run',
+    runRow: n,
+    subject: 'name',
+    choice: 'a',
+    reason: 'no precedent',
+    source: 'recommendation',
+  };
+}
