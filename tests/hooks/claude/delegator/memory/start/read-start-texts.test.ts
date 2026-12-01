@@ -7,10 +7,10 @@ import {
 } from '../../../../../../hooks/claude/delegator/memory/start/read-start-texts.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
-test('reads the nine lines of a file as the texts, in their order', (t) => {
+test('reads the eleven lines of a file as the texts, in their order', (t) => {
   const path = join(makeTempDir(t), 'start.md');
 
-  writeFileSync(path, 'a\nb\nc\nd\ne\nf\ng\nh\ni\n');
+  writeFileSync(path, 'a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\n');
 
   assert.deepEqual(readStartTexts(path), {
     kind: 'texts',
@@ -18,12 +18,14 @@ test('reads the nine lines of a file as the texts, in their order', (t) => {
       directories: 'a',
       signpostsHeader: 'b',
       signpost: 'c',
-      upkeep: 'd',
-      staleWork: 'e',
-      longIndex: 'f',
-      missingTarget: 'g',
-      tidy: 'h',
-      more: 'i',
+      personRulesHeader: 'd',
+      personRule: 'e',
+      upkeep: 'f',
+      staleWork: 'g',
+      longIndex: 'h',
+      missingTarget: 'i',
+      tidy: 'j',
+      more: 'k',
     },
   });
 });

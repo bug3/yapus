@@ -19,6 +19,8 @@ const TEXTS: StartTexts = {
   directories: '',
   signpostsHeader: '',
   signpost: '',
+  personRulesHeader: '',
+  personRule: '',
   upkeep: '',
   staleWork: 'work/<name>.md: <n> days',
   longIndex: 'index: <n> lines, over <limit>',

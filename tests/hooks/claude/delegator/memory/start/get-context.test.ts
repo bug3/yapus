@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import {
   type Context,
   getContext,
+  type Input,
 } from '../../../../../../hooks/claude/delegator/memory/start/get-context.ts';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
@@ -17,6 +18,15 @@ const SIXTY_RULES: readonly TempFile[] = [...Array.from({ length: 60 }).keys()].
   path: `rules/rule-${ String(index + 10) }.md`,
   text: `---\ndescription: "${ 'd'.repeat(80) }"\n---\n`,
 }));
+const BRIEFS: TempFile = {
+  path: 'rules/briefs.md',
+  text: '---\ndescription: "Keep a brief short"\n---\n',
+};
+const PAID_RUNS: TempFile = {
+  path: 'rules/paid-runs.md',
+  text: '---\ndescription: "Ask before a paid run"\n---\n',
+};
+const UPKEEP_START = /^When a rule replaces another, /u;
 const EIGHTY_BARE_FILES: readonly TempFile[] = [...Array.from({ length: 80 }).keys()].map(
   (index) => ({ path: `reference/bare-${ String(index + 10) }.md`, text: 'No frontmatter.\n' }),
 );
@@ -25,14 +35,14 @@ test('is silent in a session switched off', (t) => {
   const projectRoot = makeMemoryProject(t, [WORK_ITEM]);
 
   assert.deepEqual(
-    getContext({ stdinText: '{}', isOff: true, projectRoot, now: NOW }),
+    getContext(makeInput({ isOff: true, projectRoot })),
     { kind: 'silence' },
   );
 });
 
 test('is silent for a project root that is not set', () => {
   assert.deepEqual(
-    getContext({ stdinText: '{}', isOff: false, projectRoot: undefined, now: NOW }),
+    getContext(makeInput({})),
     { kind: 'silence' },
   );
 });
@@ -41,7 +51,7 @@ test('is silent for a project root that is not absolute', (t) => {
   const projectRoot = relative(process.cwd(), makeMemoryProject(t, [WORK_ITEM]));
 
   assert.deepEqual(
-    getContext({ stdinText: '{}', isOff: false, projectRoot, now: NOW }),
+    getContext(makeInput({ projectRoot })),
     { kind: 'silence' },
   );
 });
@@ -53,14 +63,14 @@ test('is silent where a file stands in the place of the memory directory', (t) =
   writeFileSync(join(projectRoot, '.yapus', 'memory'), '');
 
   assert.deepEqual(
-    getContext({ stdinText: '{}', isOff: false, projectRoot, now: NOW }),
+    getContext(makeInput({ projectRoot })),
     { kind: 'silence' },
   );
 });
 
 test('lists the memory for stdin that is not JSON', (t) => {
   const projectRoot = makeMemoryProject(t, [WORK_ITEM]);
-  const context = getContext({ stdinText: 'not json', isOff: false, projectRoot, now: NOW });
+  const context = getContext(makeInput({ stdinText: 'not json', projectRoot }));
 
   assert.match(getBlocks(context)[0] ?? '', /: work 1 \(open items\), rules 0, reference 0\. /u);
 });
@@ -70,7 +80,7 @@ test('writes no rules header with no rule to list', (t) => {
     WORK_ITEM,
     { path: 'rules/merge.md', text: '---\ndescription: "d"\nevent: "gh pr merge"\n---\n' },
   ]);
-  const context = getContext({ stdinText: '{}', isOff: false, projectRoot, now: NOW });
+  const context = getContext(makeInput({ projectRoot }));
 
   assert.deepEqual(
     getBlocks(context).map((block) => block.split(' ')[0]),
@@ -84,7 +94,7 @@ test('leaves out every finding once a rule is left out, each group with its coun
     { path: 'reference/bare-1.md', text: 'No frontmatter.\n' },
     { path: 'reference/bare-2.md', text: 'No frontmatter.\n' },
   ]);
-  const blocks = getBlocks(getContext({ stdinText: '{}', isOff: false, projectRoot, now: NOW }));
+  const blocks = getBlocks(getContext(makeInput({ projectRoot })));
   const [, signposts = '', , findings = ''] = blocks;
 
   assert.deepEqual(
@@ -103,7 +113,7 @@ test('keeps every rule and leaves out the findings past the cap with their count
     { path: 'rules/briefs.md', text: '---\ndescription: "Keep a brief short"\n---\n' },
     ...EIGHTY_BARE_FILES,
   ]);
-  const blocks = getBlocks(getContext({ stdinText: '{}', isOff: false, projectRoot, now: NOW }));
+  const blocks = getBlocks(getContext(makeInput({ projectRoot })));
   const [, signposts = '', , findings = ''] = blocks;
 
   assert.deepEqual(
@@ -116,6 +126,159 @@ test('keeps every rule and leaves out the findings past the cap with their count
     [2989, 'rules/briefs.md: Keep a brief short', 44, 'and 38 more'],
   );
 });
+
+test('lists the person\'s rules after the project\'s, also those of a call', (t) => {
+  const projectRoot = makeMemoryProject(t, [BRIEFS]);
+  const configDirectory = makeMemoryProject(t, [
+    PAID_RUNS,
+    { path: 'rules/merge.md', text: '---\ndescription: "Squash"\nevent: "gh pr merge"\n---\n' },
+    { path: 'rules/old.md', text: '---\ndescription: "d"\nsuperseded-by: "paid-runs"\n---\n' },
+    { path: 'reference/dns.md', text: '---\ndescription: "The DNS rows"\n---\n' },
+  ]);
+  const blocks = getBlocks(getContext(makeInput({ projectRoot, configDirectory })));
+
+  assert.deepEqual([blocks.length, ...blocks.slice(1, 3)], [
+    4,
+    'Rules for a situation; read the file when its situation comes up:\n'
+    + 'rules/briefs.md: Keep a brief short',
+    `Rules for every project, in ${ configDirectory }/.yapus/memory/rules/; read the file when`
+    + ' its situation comes up:\nmerge.md: Squash\npaid-runs.md: Ask before a paid run',
+  ]);
+  assert.match(blocks[3] ?? '', UPKEEP_START);
+});
+
+test('lists the person\'s rules alone in a project with no memory directory', (t) => {
+  const projectRoot = makeTempDir(t);
+  const configDirectory = makeMemoryProject(t, [PAID_RUNS]);
+
+  assert.deepEqual(getBlocks(getContext(makeInput({ projectRoot, configDirectory }))), [
+    `Rules for every project, in ${ configDirectory }/.yapus/memory/rules/; read the file when`
+    + ' its situation comes up:\npaid-runs.md: Ask before a paid run',
+  ]);
+});
+
+test('lists the person\'s rules with no project root', (t) => {
+  const configDirectory = makeMemoryProject(t, [PAID_RUNS]);
+
+  assert.deepEqual(getBlocks(getContext(makeInput({ configDirectory }))), [
+    `Rules for every project, in ${ configDirectory }/.yapus/memory/rules/; read the file when`
+    + ' its situation comes up:\npaid-runs.md: Ask before a paid run',
+  ]);
+});
+
+test('lists the rules once when the project is the configuration directory', (t) => {
+  const projectRoot = makeMemoryProject(t, [PAID_RUNS]);
+  const blocks = getBlocks(
+    getContext(makeInput({ projectRoot, configDirectory: `${ projectRoot }/` })),
+  );
+
+  assert.deepEqual(
+    blocks.map((block) => block.split(' ')[0]),
+    ['Project', 'Rules', 'When'],
+  );
+  assert.equal(blocks[1], 'Rules for a situation; read the file when its situation comes up:\n'
+    + 'rules/paid-runs.md: Ask before a paid run');
+});
+
+test('lists the rules once when the configuration directory links to the project', (t) => {
+  const projectRoot = makeMemoryProject(t, [PAID_RUNS]);
+  const configDirectory = join(makeTempDir(t), 'config');
+
+  symlinkSync(projectRoot, configDirectory);
+
+  assert.deepEqual(
+    getBlocks(getContext(makeInput({ projectRoot, configDirectory })))
+      .map((block) => block.split(' ')[0]),
+    ['Project', 'Rules', 'When'],
+  );
+});
+
+test('lists a file of the person\'s rules that cannot be used, by its absolute path', (t) => {
+  const configDirectory = makeMemoryProject(t, [
+    { path: 'rules/bare.md', text: 'No frontmatter.\n' },
+    { path: 'reference/bare.md', text: 'No frontmatter.\n' },
+  ]);
+  const context = getContext(makeInput({ projectRoot: makeTempDir(t), configDirectory }));
+
+  assert.deepEqual(
+    getBlocks(context).map((block) => block.split('\n')[0]),
+    [`${ configDirectory }/.yapus/memory/rules/bare.md: no description`],
+  );
+});
+
+test('is silent in a project with no memory directory where the person has no rule', (t) => {
+  const configDirectory = makeMemoryProject(t, [
+    { path: 'rules/old.md', text: '---\ndescription: "d"\nsuperseded-by: "old"\n---\n' },
+    { path: 'reference/dns.md', text: '---\ndescription: "The DNS rows"\n---\n' },
+  ]);
+
+  assert.deepEqual(
+    getContext(makeInput({ projectRoot: makeTempDir(t), configDirectory })),
+    { kind: 'silence' },
+  );
+});
+
+test('is silent for a configuration directory that is not absolute', (t) => {
+  const configDirectory = relative(process.cwd(), makeMemoryProject(t, [PAID_RUNS]));
+
+  assert.deepEqual(
+    getContext(makeInput({ projectRoot: makeTempDir(t), configDirectory })),
+    { kind: 'silence' },
+  );
+});
+
+test('lists the project\'s rules before the person\'s when the cap cuts them', (t) => {
+  const projectRoot = makeMemoryProject(t, SIXTY_RULES);
+  const configDirectory = makeMemoryProject(t, [PAID_RUNS]);
+  const [, signposts = '', personRules = ''] = getBlocks(
+    getContext(makeInput({ projectRoot, configDirectory })),
+  );
+
+  assert.deepEqual(
+    [signposts.split('\n')[1], personRules.split('\n').slice(1)],
+    [`rules/rule-10.md: ${ 'd'.repeat(80) }`, ['and 1 more']],
+  );
+});
+
+// The kept and the left-out lines of 60 rules add up to 60.
+test('keeps 60 of the person\'s rules within 3,000 characters with the count left out', (t) => {
+  const configDirectory = makeMemoryProject(t, SIXTY_RULES);
+  const context = getContext(makeInput({ projectRoot: makeTempDir(t), configDirectory }));
+  const blocks = getBlocks(context);
+  const lines = (blocks[0] ?? '').split('\n');
+  const leftOut = Number(/^and (?<count>\d+) more$/u.exec(lines.at(-1) ?? '')?.groups?.count);
+
+  assert.ok(blocks.join('\n\n').length <= 3000);
+  assert.equal(lines.length - 2 + leftOut, 60);
+});
+
+test('fails with the person\'s memory directory when a file in it cannot be read', (t) => {
+  const configDirectory = makeMemoryProject(t, [PAID_RUNS]);
+
+  chmodSync(join(configDirectory, '.yapus', 'memory', PAID_RUNS.path), 0o000);
+
+  const context = getContext(makeInput({ projectRoot: makeTempDir(t), configDirectory }));
+
+  assert.ok(context.kind === 'failure');
+  assert.match(
+    context.detail,
+    /^cannot read .*\.yapus\/memory: EACCES.*; the memory list is not given$/u,
+  );
+  assert.ok(context.detail.includes(configDirectory));
+});
+
+// A session that is on, at NOW, with stdin {} and no directory but those
+// given.
+function makeInput(fields: Partial<Input>): Input {
+  return {
+    stdinText: '{}',
+    isOff: false,
+    projectRoot: undefined,
+    configDirectory: undefined,
+    now: NOW,
+    ...fields,
+  };
+}
 
 // The blocks of the context an output holds.
 function getBlocks(context: Context): string[] {

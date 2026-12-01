@@ -44,6 +44,19 @@ test('writes nothing and creates nothing in a project with no memory directory',
   );
 });
 
+test('writes the person\'s rules as context in a project with no memory directory', (t) => {
+  const session = makeSession(t, makeTempDir(t), []);
+  const rulesDirectory = join(String(session.env.CLAUDE_CONFIG_DIR), '.yapus', 'memory', 'rules');
+
+  mkdirSync(rulesDirectory, { recursive: true });
+  writeFileSync(join(rulesDirectory, 'paid-runs.md'), '---\ndescription: "Ask first"\n---\n');
+
+  assert.deepEqual(getBlocks(runHook(session)), [
+    `Rules for every project, in ${ rulesDirectory }/; read the file when its situation comes`
+    + ' up:\npaid-runs.md: Ask first',
+  ]);
+});
+
 test('writes the directories, the rules of no call and the upkeep rules as context', (t) => {
   const projectRoot = makeMemoryProject(t, [
     WORK_ITEM,

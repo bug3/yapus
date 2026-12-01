@@ -14,6 +14,8 @@ export const LIMIT_PLACEHOLDER = '<limit>';
 
 export const TARGET_PLACEHOLDER = '<target>';
 
+export const PATH_PLACEHOLDER = '<path>';
+
 // The memory list's own words, one line each in the texts file. The reasons
 // of a file that cannot be read are not among them: the reader of the memory
 // directory words those.
@@ -23,6 +25,10 @@ export interface StartTexts {
   readonly signpostsHeader: string;
   // One rule, by its name and description.
   readonly signpost: string;
+  // What heads the person's rules, with the path of their directory.
+  readonly personRulesHeader: string;
+  // One of the person's rules, by its name and description.
+  readonly personRule: string;
   readonly upkeep: string;
   // A work file by its name, with its days.
   readonly staleWork: string;
@@ -40,7 +46,7 @@ export type ReadStartTexts =
   | { readonly kind: 'texts'; readonly texts: StartTexts }
   | { readonly kind: 'failure'; readonly detail: string };
 
-// The nine lines of the file at path, in the order of StartTexts, or why the
+// The eleven lines of the file at path, in the order of StartTexts, or why the
 // file cannot be read.
 export function readStartTexts(path: string): ReadStartTexts {
   let text: string;
@@ -55,6 +61,8 @@ export function readStartTexts(path: string): ReadStartTexts {
     directories = '',
     signpostsHeader = '',
     signpost = '',
+    personRulesHeader = '',
+    personRule = '',
     upkeep = '',
     staleWork = '',
     longIndex = '',
@@ -69,6 +77,8 @@ export function readStartTexts(path: string): ReadStartTexts {
       directories,
       signpostsHeader,
       signpost,
+      personRulesHeader,
+      personRule,
       upkeep,
       staleWork,
       longIndex,
