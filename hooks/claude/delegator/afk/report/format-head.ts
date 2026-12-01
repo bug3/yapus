@@ -15,8 +15,16 @@ const RUNNING = 'running';
 // as the person reads it.
 export const WITHOUT_PRECEDENT = 'without precedent';
 
+// How the person answers a decision or a proposed rule by its number, in the
+// run's session or a later one: the main agent records a decision's answer
+// through the decision record's confirm and correct, and writes an accepted
+// rule's file itself, since confirm refuses a proposal row.
+const ANSWER_LINE = '- Answer by number: `<n> ok` confirms a decision or accepts a rule, '
+  + '`<n> -> <choice>` corrects a decision.';
+
 // The head of the report, at most 12 lines: the outcome with the finish
-// check's counts first, then the counts of the sections, the held items of
+// check's counts first, then the counts of the sections, with how to answer
+// the decisions and the proposed rules when there is one, the held items of
 // that check among them, the ready commands, the undo and the report's path.
 // The session's last message holds it.
 export function formatHead(facts: ReportFacts): string[] {
@@ -37,6 +45,7 @@ export function formatHead(facts: ReportFacts): string[] {
       + `${ String(publicCount) } changing a public interface, `
       + `${ String(withoutPrecedent) } ${ WITHOUT_PRECEDENT }. `
       + `Proposed rules: ${ String(proposals) }.`,
+    ...(decisions.length + proposals === 0 ? [] : [ANSWER_LINE]),
     `- Held items: ${ String(held) }. Skipped steps: ${ String(skipped) }. `
       + `Backups: ${ String(backups) }.`,
     `- Commits since the handover: ${ String(facts.commits.length) }. ${ getFenceCounts(facts) }`,

@@ -367,6 +367,8 @@ test('gives a head of at most 12 lines that opens the report, outcome and counts
         '- Finish list revisions after the first: 1.',
         '- Decisions taken in your place: 2, 1 changing a public interface, 1 without precedent. '
           + 'Proposed rules: 2.',
+        '- Answer by number: `<n> ok` confirms a decision or accepts a rule, '
+          + '`<n> -> <choice>` corrects a decision.',
         '- Held items: 1. Skipped steps: 2. Backups: 2.',
         '- Commits since the handover: 2. Fences where git shows a change: 1 of 2 checked, 1 not checked.',
         '- Unread lines of record.jsonl: 1.',
@@ -375,6 +377,27 @@ test('gives a head of at most 12 lines that opens the report, outcome and counts
         `- Undo: \`/afk undo ${ basename(state.runDirectory) }\``,
         `- Report: \`${ report.path }\``,
       ],
+    ],
+  );
+});
+
+test('gives the answer line when the run proposed a rule and took no decision', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const getAnswerLine = (): string | undefined => writeReport(run.state, restorePoint).head
+    .split('\n').find((line) => line.startsWith('- Answer'));
+  const before = getAnswerLine();
+
+  writeRecordRows(run.state, [
+    { n: 1, time: 't', kind: 'proposal', rule: 'r', scope: 'all', reason: 'w' },
+  ]);
+
+  assert.deepEqual(
+    [before, getAnswerLine()],
+    [
+      undefined,
+      '- Answer by number: `<n> ok` confirms a decision or accepts a rule, '
+        + '`<n> -> <choice>` corrects a decision.',
     ],
   );
 });
