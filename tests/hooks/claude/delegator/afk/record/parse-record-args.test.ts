@@ -54,6 +54,35 @@ test('reads a decision by precedents with their ids, each trimmed', () => {
   });
 });
 
+test('reads a rule proposal for every project with the decision rows it comes from', () => {
+  const args = [
+    'propose',
+    '--decisions', '7, 12',
+    '--scope', 'all',
+    '--reason', 'the person took JSON twice',
+    '--rule', 'Write configuration as JSON.',
+  ];
+
+  assert.deepEqual(parseRecordArgs(args), {
+    kind: 'propose',
+    rule: 'Write configuration as JSON.',
+    scope: 'all',
+    reason: 'the person took JSON twice',
+    decisions: [7, 12],
+  });
+});
+
+test('reads a rule proposal for the project with no decision rows', () => {
+  const args = ['propose', '--rule', 'r', '--scope', 'project', '--reason', 'why'];
+
+  assert.deepEqual(parseRecordArgs(args), {
+    kind: 'propose',
+    rule: 'r',
+    scope: 'project',
+    reason: 'why',
+  });
+});
+
 test('keeps a text with quotes, a dollar sign, a semicolon and a backtick whole', () => {
   const text = 'it\'s "x"; $HOME `y`';
   const parsed = parseRecordArgs(['revise', '--reason', text]);
@@ -107,6 +136,16 @@ const REFUSED: readonly (readonly string[])[] = [
   [...DECIDE, 'extra'],
   ['decide', '--subject', '', '--choice', 'a', '--reason', 'b', '--way-back', 'c'],
   [...DECIDE.slice(0, -1)],
+  ['propose', '--rule', 'r', '--scope', 'session', '--reason', 'why'],
+  ['propose', '--rule', 'r', '--scope', 'All', '--reason', 'why'],
+  ['propose', '--rule', 'r', '--reason', 'why'],
+  ['propose', '--scope', 'all', '--reason', 'why'],
+  ['propose', '--rule', 'r', '--scope', 'all'],
+  ['propose', '--rule', 'r', '--scope', 'all', '--reason', 'why', '--decisions', '0'],
+  ['propose', '--rule', 'r', '--scope', 'all', '--reason', 'why', '--decisions', '7,x'],
+  ['propose', '--rule', 'r', '--scope', 'all', '--reason', 'why', '--decisions', '7,7'],
+  ['propose', '--rule', 'r', '--scope', 'all', '--reason', 'why', '--decisions', '7,'],
+  ['propose', '--rule', 'r', '--scope', 'all', '--reason', 'why', 'extra'],
   ['hold', 'F3'],
   ['hold', 'F0', '1'],
   ['hold', 'f3', '1'],

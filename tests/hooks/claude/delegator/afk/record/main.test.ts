@@ -78,6 +78,32 @@ test('prints a search through the bash entry point', (t) => {
   );
 });
 
+test('appends a rule proposal through the bash entry point and names it', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = spawnSync(
+    'bash',
+    [
+      RUN_SH, 'claude/delegator/afk/record', run.dataDir, run.sessionId,
+      'propose', '--rule', 'Write configuration as JSON.', '--scope', 'all', '--reason', 'why',
+    ],
+    { cwd: run.projectRoot, encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
+  );
+  const [row] = readRows(run);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stdout, recordRun.stderr],
+    [0, 'recorded proposal row 1\n', ''],
+  );
+  assert.deepEqual(row, {
+    n: 1,
+    time: getTime(row),
+    kind: 'proposal',
+    rule: 'Write configuration as JSON.',
+    scope: 'all',
+    reason: 'why',
+  });
+});
+
 test('exits 2 naming the cause for a hold on no guard row', (t) => {
   const run = makeAfkRun(t);
 

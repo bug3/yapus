@@ -1,7 +1,13 @@
-import type { DecisionRow, DecisionSource, DecisionTerms } from '../state/run-row-kinds.ts';
+import type {
+  DecisionRow,
+  DecisionSource,
+  DecisionTerms,
+  ProposalRow,
+} from '../state/run-row-kinds.ts';
 
 export type RecordRequest =
   | ({ readonly kind: 'decide' } & DecisionTerms & DecisionSource)
+  | ({ readonly kind: 'propose' } & Omit<ProposalRow, 'n' | 'time' | 'kind'>)
   | { readonly kind: 'hold'; readonly item: string; readonly row: number }
   | { readonly kind: 'revise'; readonly reason: string }
   | { readonly kind: 'judge'; readonly item: string }
@@ -26,12 +32,15 @@ const DECIDE_VALUES = new Set([
   '--reason',
   '--way-back',
 ]);
+const SCOPES: readonly ProposalRow['scope'][] = ['project', 'all'];
+const PROPOSE_VALUES = new Set(['--rule', '--scope', '--reason', '--decisions']);
 const REVISE_VALUES = new Set(['--reason']);
 
 // The arguments after the session id: a word and its own arguments.
 //   decide --subject <text> --choice <text> --reason <text> --way-back <text>
 //     [--source recommendation|plan|project | --source precedent --precedents <id>,<id>]
 //     [--question <row>] [--public-interface]
+//   propose --rule <text> --scope project|all --reason <text> [--decisions <row>,<row>]
 //   hold F<n> <row>
 //   revise --reason <text>
 //   judge F<n>
@@ -44,6 +53,8 @@ export function parseRecordArgs(args: readonly string[]): RecordRequest | undefi
   switch (word) {
     case 'decide':
       return parseDecide(rest);
+    case 'propose':
+      return parsePropose(rest);
     case 'hold':
       return parseHold(rest);
     case 'revise':
@@ -101,6 +112,30 @@ function readSource(values: ReadonlyMap<string, string>): DecisionSource | undef
   }
 
   return source === undefined || precedentsText !== undefined ? undefined : { source };
+}
+
+function parsePropose(args: readonly string[]): RecordRequest | undefined {
+  const values = readOptions(args, PROPOSE_VALUES);
+  const rule = values?.get('--rule');
+  const reason = values?.get('--reason');
+  const scope = SCOPES.find((known) => known === values?.get('--scope'));
+  const decisionsText = values?.get('--decisions');
+  const decisions = decisionsText === undefined ? undefined : parseRows(decisionsText);
+
+  if (
+    rule === undefined || reason === undefined || scope === undefined
+    || (decisionsText !== undefined && decisions === undefined)
+  ) {
+    return undefined;
+  }
+
+  return {
+    kind: 'propose',
+    rule,
+    scope,
+    reason,
+    ...(decisions === undefined ? {} : { decisions }),
+  };
 }
 
 function parseHold(args: readonly string[]): RecordRequest | undefined {
@@ -170,6 +205,14 @@ function parseList(text: string): readonly string[] | undefined {
   return parts.every((part) => part !== '') && new Set(parts).size === parts.length
     ? parts
     : undefined;
+}
+
+// The row numbers of a comma-separated list; undefined when a part is not a
+// row number or a number is given twice.
+function parseRows(text: string): readonly number[] | undefined {
+  const rows = parseList(text)?.map(parseRow);
+
+  return rows?.every((row) => row !== undefined) === true ? rows : undefined;
 }
 
 function parseRow(text: string): number | undefined {
