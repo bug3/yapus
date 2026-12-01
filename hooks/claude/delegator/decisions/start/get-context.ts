@@ -4,6 +4,7 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { formatCode } from '../../afk/report/format-code.ts';
 import { getMemoryDirectory } from '../../memory/get-memory-directory.ts';
 import { parseStart } from '../../recall/parse-start.ts';
+import { NO_CONFIG_DIRECTORY } from '../store/get-record-directory.ts';
 
 export interface Input {
   readonly stdinText: string;
@@ -125,7 +126,7 @@ function findDirectories(input: Input): FoundDirectories {
   }
 
   if (configDirectory === undefined || recordDirectory === undefined) {
-    return { kind: 'failure', detail: 'neither CLAUDE_CONFIG_DIR nor HOME is set' };
+    return { kind: 'failure', detail: NO_CONFIG_DIRECTORY };
   }
 
   const broken = [

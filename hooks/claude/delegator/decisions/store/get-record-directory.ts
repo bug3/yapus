@@ -1,6 +1,9 @@
 import { join } from 'node:path';
 import { getConfigDirectory } from '../../memory/auto/get-config-directory.ts';
 
+// Why getRecordDirectory gives none, as each caller's failure names it.
+export const NO_CONFIG_DIRECTORY = 'neither CLAUDE_CONFIG_DIR nor HOME is set';
+
 // The person's decision record, one for every project, under Claude Code's
 // configuration directory: <config>/.yapus/decisions, or undefined when the
 // environment names neither CLAUDE_CONFIG_DIR nor HOME. Only a hook calls it

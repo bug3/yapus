@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getRulesDirectories, type RulesDirectories } from '../record/get-rules-directories.ts';
 import { appendDecisionRow } from '../store/append-decision-row.ts';
+import { NO_CONFIG_DIRECTORY } from '../store/get-record-directory.ts';
 import { type BoxAnswerFields, getBoxRow } from './get-box-row.ts';
 import { parseBoxCall } from './parse-box-call.ts';
 
@@ -47,7 +48,7 @@ export function getOutcome(input: Input): Outcome {
   }
 
   if (recordDirectory === undefined) {
-    return makeFailure(`neither CLAUDE_CONFIG_DIR nor HOME is set; ${ NOT_WRITTEN }`);
+    return makeFailure(`${ NO_CONFIG_DIRECTORY }; ${ NOT_WRITTEN }`);
   }
 
   const parsed = parseBoxCall(input.stdinText);
