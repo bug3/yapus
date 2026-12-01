@@ -1,0 +1,34 @@
+import type { SettingChange } from '../../settings/parse-change.ts';
+import { BUG_HUNT, type BugHunt, readBugHunt } from '../../settings/read-bug-hunt.ts';
+import { writeSetting } from '../../settings/write-setting.ts';
+import { formatHuntText, type HuntTarget } from '../format-hunt-text.ts';
+
+export type Applied =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+// Writes the switch to the session's file, or to the global one, and returns
+// a first line naming the file and the switch now in force for the session
+// with its source, then for on the session text with this session's count
+// command. A switch file that holds neither on nor off is named instead, with
+// no session text. The switch is written even when the text cannot be made.
+export function applyBugHunt(target: HuntTarget, change: SettingChange<BugHunt>): Applied {
+  const { dataDir, sessionId } = target;
+  const path = writeSetting({ dataDir, sessionId }, BUG_HUNT.name, change);
+  const inForce = readBugHunt(dataDir, sessionId);
+
+  if (inForce.kind === 'invalid') {
+    return { kind: 'text', text: `wrote ${ path }; ${ inForce.path } holds no bug hunt state\n` };
+  }
+
+  const first = `wrote ${ path }; this session's bug hunt is ${ inForce.value } `
+    + `(${ inForce.source })\n`;
+
+  if (inForce.value === 'off') {
+    return { kind: 'text', text: first };
+  }
+
+  const hunt = formatHuntText(target);
+
+  return hunt.kind === 'text' ? { kind: 'text', text: `${ first }${ hunt.text }` } : hunt;
+}
