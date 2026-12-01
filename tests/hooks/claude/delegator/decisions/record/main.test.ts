@@ -46,6 +46,11 @@ function makeSession(t: TestContext): Session {
   };
 }
 
+// The UTC month of the clock, as a month file names it.
+function getMonth(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
 function runRecord(session: Session, args: readonly string[]): SpawnSyncReturns<string> {
   const { recordDirectory, dataDir, projectRoot } = session;
 
@@ -58,12 +63,16 @@ function runRecord(session: Session, args: readonly string[]): SpawnSyncReturns<
 
 test('writes a typed row through the bash entry point and prints its id', (t) => {
   const session = makeSession(t);
-  // The row is written at the time the program runs, in that month's file.
-  const id = `${ new Date().toISOString().slice(0, 7) }:1`;
+  const before = getMonth();
   const recordRun = runRecord(session, DECIDE);
+  const after = getMonth();
   const rules = join(dirname(session.recordDirectory), 'memory', 'rules');
   const [row] = readDecisionRows(session.recordDirectory).rows;
+  const id = row?.id ?? '';
 
+  // The row goes to the month file of the time the program wrote it, so a
+  // test that crosses the end of a UTC month finds it in either month.
+  assert.ok([`${ before }:1`, `${ after }:1`].includes(id));
   assert.deepEqual([recordRun.status, recordRun.stderr], [0, '']);
   assert.equal(
     recordRun.stdout,

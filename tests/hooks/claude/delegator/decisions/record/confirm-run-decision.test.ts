@@ -44,7 +44,7 @@ interface Run {
 // other's side by hand.
 test('confirms by number the model row an afk run\'s decide wrote', (t) => {
   const run = startAfkRun(t);
-  const month = new Date().toISOString().slice(0, 7);
+  const before = getMonth();
   const decideRun = runProgram(AFK_RECORD, [run.dataDir, SESSION_ID, ...DECIDE]);
 
   logPrompt(run.state.projectRoot, new Date(Date.now() + MINUTE_MS).toISOString(), '1 ok');
@@ -53,25 +53,31 @@ test('confirms by number the model row an afk run\'s decide wrote', (t) => {
     run.recordDirectory, run.dataDir, SESSION_ID, run.state.projectRoot,
     'confirm', '1', '--quote', '1 ok',
   ]);
+  const after = getMonth();
   const [model, confirmation] = readDecisionRows(run.recordDirectory).rows;
 
   assert.deepEqual([decideRun.status, decideRun.stderr], [0, '']);
+  assert.deepEqual([model?.kind, confirmation?.kind], ['model', 'confirmation']);
+  // Each row goes to the month file of the time its program wrote it, so a
+  // test that crosses the end of a UTC month finds the model row in either.
+  assert.ok([`${ before }:1`, `${ after }:1`].includes(model?.id ?? ''));
+  assert.ok(confirmation?.kind === 'confirmation');
+  assert.equal(confirmation.confirms, model?.id);
   assert.deepEqual(
     [confirmRun.status, confirmRun.stdout, confirmRun.stderr],
     [
       0,
-      `recorded confirmation row ${ month }:2 for decision 1 "the config format" of run `
+      `recorded confirmation row ${ confirmation.id } for decision 1 "the config format" of run `
         + `${ basename(run.state.runDirectory) }\n`,
       '',
     ],
   );
-  assert.deepEqual(
-    [model?.kind, model?.id, confirmation?.kind],
-    ['model', `${ month }:1`, 'confirmation'],
-  );
-  assert.ok(confirmation?.kind === 'confirmation');
-  assert.equal(confirmation.confirms, `${ month }:1`);
 });
+
+// The UTC month of the clock, as a month file names it.
+function getMonth(): string {
+  return new Date().toISOString().slice(0, 7);
+}
 
 // An active run of SESSION_ID started now in a committed repository, through
 // the start the afk command makes, so the run index holds it, with a record
