@@ -1,7 +1,11 @@
 import { isAbsolute } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { parseStart } from '../../recall/parse-start.ts';
-import { type BugHunt, readBugHunt } from '../../settings/read-bug-hunt.ts';
+import {
+  type BugHunt,
+  describeInvalidBugHunt,
+  readBugHunt,
+} from '../../settings/read-bug-hunt.ts';
 import { formatHuntText, NOT_GIVEN } from '../format-hunt-text.ts';
 
 export interface Input {
@@ -84,7 +88,7 @@ function readSwitch(dataDir: string, sessionId: string): Switch {
 
     return inForce.kind === 'value'
       ? { kind: inForce.value }
-      : { kind: 'failure', detail: `${ inForce.path } holds no bug hunt state` };
+      : { kind: 'failure', detail: describeInvalidBugHunt(inForce.path) };
   } catch (error) {
     const detail = `cannot read the bug hunt switch: ${ getFirstLine(error) }`;
 

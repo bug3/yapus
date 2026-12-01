@@ -1,5 +1,10 @@
 import type { SettingChange } from '../../settings/parse-change.ts';
-import { BUG_HUNT, type BugHunt, readBugHunt } from '../../settings/read-bug-hunt.ts';
+import {
+  BUG_HUNT,
+  type BugHunt,
+  describeInvalidBugHunt,
+  readBugHunt,
+} from '../../settings/read-bug-hunt.ts';
 import { readMode } from '../../settings/read-mode.ts';
 import { writeSetting } from '../../settings/write-setting.ts';
 import { formatHuntText, type HuntTarget } from '../format-hunt-text.ts';
@@ -23,7 +28,7 @@ export function applyBugHunt(target: HuntTarget, change: SettingChange<BugHunt>)
   const inForce = readBugHunt(dataDir, sessionId);
 
   if (inForce.kind === 'invalid') {
-    return { kind: 'text', text: `wrote ${ path }; ${ inForce.path } holds no bug hunt state\n` };
+    return { kind: 'text', text: `wrote ${ path }; ${ describeInvalidBugHunt(inForce.path) }\n` };
   }
 
   const first = `wrote ${ path }; this session's bug hunt is ${ inForce.value } `

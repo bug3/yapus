@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { formatRunCommand } from '../../../../shared/shell/format-run-command.ts';
 import { MAX_JUDGE_LAUNCHES } from '../../../gates/launch/admit-launch.ts';
 import { getPlansDirectory } from '../../plans/get-plans-directory.ts';
-import type { BugHunt } from '../../settings/read-bug-hunt.ts';
+import { type BugHunt, describeInvalidBugHunt } from '../../settings/read-bug-hunt.ts';
 import type { ResolvedSetting } from '../../settings/resolve-setting.ts';
 import { formatCode, formatCodeBlock } from '../report/format-code.ts';
 import { getNumberWord } from '../report/get-number-word.ts';
@@ -146,6 +146,6 @@ function describeNested(state: RunState): string {
 
 function describeBugHunt(bugHunt: ResolvedSetting<BugHunt>): string {
   return bugHunt.kind === 'invalid'
-    ? `${ formatCode(bugHunt.path) } holds no bug hunt state`
+    ? describeInvalidBugHunt(formatCode(bugHunt.path))
     : `${ bugHunt.value } (${ bugHunt.source })`;
 }

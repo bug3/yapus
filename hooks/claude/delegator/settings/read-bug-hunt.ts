@@ -15,6 +15,11 @@ export function readBugHunt(dataDir: string, sessionId: string): ResolvedSetting
   return resolveSetting(dataDir, sessionId, BUG_HUNT);
 }
 
+// The words for a switch file at path that holds neither on nor off.
+export function describeInvalidBugHunt(path: string): string {
+  return `${ path } holds no bug hunt state`;
+}
+
 function parseBugHunt(text: string): BugHunt | undefined {
   return text === 'on' || text === 'off' ? text : undefined;
 }
