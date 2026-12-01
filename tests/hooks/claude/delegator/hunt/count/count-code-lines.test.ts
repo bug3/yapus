@@ -66,7 +66,7 @@ test('counts the added and deleted lines from the merge base with main to the ti
   });
 });
 
-test('leaves out binary files, tests, markdown, JSON and .yapus', (t) => {
+test('leaves out binary files, tests, markdown, JSON, lockfiles and .yapus', (t) => {
   const root = makeRepository(t, []);
 
   commitFiles(root, [
@@ -81,16 +81,22 @@ test('leaves out binary files, tests, markdown, JSON and .yapus', (t) => {
     ['g.spec.js', makeLines(1)],
     ['h_test.go', makeLines(1)],
     ['lib/test_i.py', makeLines(1)],
+    ['web/__snapshots__/m.snap', makeLines(1)],
+    ['pkg/testdata/n.go', makeLines(1)],
+    ['yarn.lock', makeLines(1)],
+    ['app/pnpm-lock.yaml', makeLines(1)],
+    ['go.sum', makeLines(1)],
     ['image.bin', Buffer.from([0, 1, 2, 0, 255])],
     ['src/contest/j.ts', makeLines(2)],
     ['src/testing.ts', makeLines(3)],
     ['docs/.yapus/k.ts', makeLines(4)],
     ['test_l.ts', makeLines(5)],
+    ['src/fixtures/o.ts', makeLines(6)],
   ]);
 
   assert.deepEqual(
     countCodeLines(root, BRANCH, process.env),
-    { kind: 'count', range: getRange(root), lines: 2 + 3 + 4 + 5 },
+    { kind: 'count', range: getRange(root), lines: 2 + 3 + 4 + 5 + 6 },
   );
 });
 

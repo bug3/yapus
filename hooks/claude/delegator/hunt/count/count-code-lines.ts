@@ -6,8 +6,10 @@ export type CodeLineCount =
   | { readonly kind: 'count'; readonly range: string; readonly lines: number }
   | { readonly kind: 'failure'; readonly detail: string };
 
-// The paths whose lines are not counted: tests in the forms of several
-// languages, markdown, JSON and the project's .yapus folder.
+// The paths whose lines are not counted: tests, snapshots and test data in
+// the forms of several languages, markdown, JSON, the lockfiles a tool writes
+// and the project's .yapus folder. A fixtures folder outside a test folder
+// counts, since it can hold code.
 const LEFT_OUT: readonly RegExp[] = [
   /(?:^|\/)tests?\//u,
   /\.test\.[a-z]+$/u,
@@ -19,6 +21,11 @@ const LEFT_OUT: readonly RegExp[] = [
   /\.spec\.[a-z]+$/u,
   /_test\.[a-z]+$/u,
   /(?:^|\/)test_[^/]*\.py$/u,
+  /(?:^|\/)__snapshots__\//u,
+  /(?:^|\/)testdata\//u,
+  /(?:^|\/)[^/]+\.lock$/u,
+  /(?:^|\/)pnpm-lock\.yaml$/u,
+  /(?:^|\/)go\.sum$/u,
 ];
 // One record of git diff --numstat -z: "added TAB deleted TAB path NUL", or
 // for a rename "added TAB deleted TAB NUL old NUL new NUL"; the path caught is
