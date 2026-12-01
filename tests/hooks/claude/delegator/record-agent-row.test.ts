@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  getAgentsPath,
   recordAgentRow,
   type ResumeRow,
   type ReturnRow,
@@ -26,6 +27,11 @@ const RETURN: ReturnRow = {
   durationMs: undefined,
   model: undefined,
 };
+const RETURN_LINE = '{"time":"t","hook":"return","sessionId":"s","subject":"delegator:reader",'
+  + '"allowed":true,"reason":"","agentId":"a1","status":"DONE","length":4}\n';
+// Rows of the record under its old name, a torn last line among them.
+const OLD_ROWS = '{"time":"t0","hook":"resume","sessionId":"s","agentId":"a0","toolUseId":"u"}\n'
+  + '{"time":"t1","hook":"re';
 
 test('appends each row as one JSON line, creating the directory', (t) => {
   const dataDir = join(makeTempDir(t), 'data');
@@ -34,7 +40,7 @@ test('appends each row as one JSON line, creating the directory', (t) => {
   recordAgentRow(dataDir, { ...RETURN, allowed: false, reason: 'r' });
 
   assert.equal(
-    readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'),
+    readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
     '{"time":"t","hook":"return","sessionId":"s","subject":"delegator:reader","allowed":true,'
       + '"reason":"","agentId":"a1","status":"DONE","length":4}\n'
       + '{"time":"t","hook":"return","sessionId":"s","subject":"delegator:reader","allowed":false,'
@@ -55,7 +61,63 @@ test('appends a resume row as one JSON line', (t) => {
   recordAgentRow(dataDir, resume);
 
   assert.equal(
-    readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'),
+    readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
     '{"time":"t","hook":"resume","sessionId":"s","agentId":"a1","toolUseId":"toolu_1"}\n',
+  );
+});
+
+test('renames a record under its old name byte for byte before the first write', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeFileSync(join(dataDir, 'decisions.jsonl'), OLD_ROWS);
+  recordAgentRow(dataDir, RETURN);
+
+  assert.deepEqual(
+    [
+      readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
+      existsSync(join(dataDir, 'decisions.jsonl')),
+    ],
+    [`${ OLD_ROWS }${ RETURN_LINE }`, false],
+  );
+});
+
+test('renames a record under its old name byte for byte when its path is read', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeFileSync(join(dataDir, 'decisions.jsonl'), OLD_ROWS);
+
+  assert.equal(getAgentsPath(dataDir), join(dataDir, 'agents.jsonl'));
+  assert.deepEqual(
+    [
+      readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
+      existsSync(join(dataDir, 'decisions.jsonl')),
+    ],
+    [OLD_ROWS, false],
+  );
+});
+
+test('moves neither file when the record is under both names', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeFileSync(join(dataDir, 'decisions.jsonl'), OLD_ROWS);
+  writeFileSync(join(dataDir, 'agents.jsonl'), RETURN_LINE);
+  recordAgentRow(dataDir, RETURN);
+
+  assert.deepEqual(
+    [
+      readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'),
+      readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
+    ],
+    [OLD_ROWS, `${ RETURN_LINE }${ RETURN_LINE }`],
+  );
+});
+
+test('creates no file when the path of a missing record is read', (t) => {
+  const dataDir = makeTempDir(t);
+
+  assert.equal(getAgentsPath(dataDir), join(dataDir, 'agents.jsonl'));
+  assert.deepEqual(
+    [existsSync(join(dataDir, 'agents.jsonl')), existsSync(join(dataDir, 'decisions.jsonl'))],
+    [false, false],
   );
 });

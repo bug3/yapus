@@ -18,7 +18,7 @@ test('allows a roster launch, counts it and logs it', (t) => {
 
   assert.deepEqual(getVerdict({ stdinText: CALL, dataDir, time: 't' }), { kind: 'allow' });
   assert.equal(readFileSync(join(dataDir, 'launches', 's1.log'), 'utf8'), '+\n');
-  assert.match(readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'), /"allowed":true/);
+  assert.match(readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'), /"allowed":true/);
 });
 
 test('allows an off-roster launch, counts it and logs it', (t) => {
@@ -29,7 +29,7 @@ test('allows an off-roster launch, counts it and logs it', (t) => {
 
   assert.deepEqual(getVerdict({ stdinText: call, dataDir, time: 't' }), { kind: 'allow' });
   assert.equal(readFileSync(join(dataDir, 'launches', 's1.log'), 'utf8'), '+\n');
-  assert.match(readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'), /"allowed":true/);
+  assert.match(readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'), /"allowed":true/);
 });
 
 test('denies a general-purpose launch and logs it', (t) => {
@@ -39,7 +39,7 @@ test('denies a general-purpose launch and logs it', (t) => {
   });
 
   assert.equal(getVerdict({ stdinText: call, dataDir, time: 't' }).kind, 'deny');
-  assert.match(readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'), /"allowed":false/);
+  assert.match(readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'), /"allowed":false/);
 });
 
 test('logs the description and the keys the payload carries, and no absent key', (t) => {
@@ -48,7 +48,7 @@ test('logs the description and the keys the payload carries, and no absent key',
 
   getVerdict({ stdinText: call, dataDir, time: 't' });
 
-  const line = readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8');
+  const line = readFileSync(join(dataDir, 'agents.jsonl'), 'utf8');
 
   assert.match(line, /"description":"\[deep\] Find x","toolUseId":"toolu_1","effort":"high"/);
   assert.doesNotMatch(line, /promptId|model/);
@@ -63,7 +63,7 @@ test('denies a nested launch, logs why and leaves the budget alone', (t) => {
     detail: 'a subagent launches no subagent; return the work to your launcher',
   });
   assert.equal(existsSync(join(dataDir, 'launches')), false);
-  assert.match(readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'), /"allowed":false/);
+  assert.match(readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'), /"allowed":false/);
 });
 
 test('logs the caller id of a refused nested launch', (t) => {
@@ -71,7 +71,7 @@ test('logs the caller id of a refused nested launch', (t) => {
 
   getVerdict({ stdinText: JSON.stringify({ ...FIELDS, agent_id: 'a1' }), dataDir, time: 't' });
 
-  assert.match(readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'), /"allowed":false.*"callerId":"a1"/);
+  assert.match(readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'), /"allowed":false.*"callerId":"a1"/);
 });
 
 test('logs the caller id of an allowed nested launch', (t) => {
@@ -80,7 +80,7 @@ test('logs the caller id of an allowed nested launch', (t) => {
   writeFileSync(join(dataDir, 'mode'), 'off');
   getVerdict({ stdinText: JSON.stringify({ ...FIELDS, agent_id: 'a1' }), dataDir, time: 't' });
 
-  assert.match(readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'), /"allowed":true.*"callerId":"a1"/);
+  assert.match(readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'), /"allowed":true.*"callerId":"a1"/);
 });
 
 test('logs a launch by the main agent without a caller id', (t) => {
@@ -89,7 +89,7 @@ test('logs a launch by the main agent without a caller id', (t) => {
   getVerdict({ stdinText: CALL, dataDir, time: 't' });
 
   assert.equal(
-    readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'),
+    readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
     '{"time":"t","hook":"launch","sessionId":"s1","subject":"delegator:reader","allowed":true,'
       + '"reason":"","description":"[deep] Find x"}\n',
   );
@@ -139,7 +139,7 @@ test('denies stdin it cannot read, without a log line', (t) => {
     kind: 'deny',
     detail: 'stdin is not JSON; the launch is blocked',
   });
-  assert.equal(existsSync(join(dataDir, 'decisions.jsonl')), false);
+  assert.equal(existsSync(join(dataDir, 'agents.jsonl')), false);
 });
 
 test('allows in off a launch every rule would refuse, records it and counts nothing', (t) => {
@@ -156,7 +156,7 @@ test('allows in off a launch every rule would refuse, records it and counts noth
   const verdicts = launches.map((launch) => (
     getVerdict({ stdinText: JSON.stringify(launch), dataDir, time: 't' })
   ));
-  const log = readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8');
+  const log = readFileSync(join(dataDir, 'agents.jsonl'), 'utf8');
 
   assert.deepEqual(verdicts, launches.map(() => ({ kind: 'allow' })));
   assert.equal(log.trim().split('\n').length, 4);

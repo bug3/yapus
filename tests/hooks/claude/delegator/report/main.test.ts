@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import {
   RETURN_WORDS_PATH,
 } from '../../../../../hooks/claude/delegator/contract/read-return-words.ts';
+import { OLD_AGENTS_FILE } from '../../../../../hooks/claude/delegator/record-agent-row.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
@@ -17,7 +18,7 @@ const ROW = '{"time":"t","hook":"launch","sessionId":"s","subject":"delegator:re
 test('exits 0 and prints the report of the record in the directory argument', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'decisions.jsonl'), ROW);
+  writeFileSync(join(dataDir, 'agents.jsonl'), ROW);
 
   const run = runReport([dataDir], {});
 
@@ -29,9 +30,26 @@ test('exits 0 and prints the report of the record in the directory argument', (t
 test('reads the record from CLAUDE_PLUGIN_DATA without an argument', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'decisions.jsonl'), ROW);
+  writeFileSync(join(dataDir, 'agents.jsonl'), ROW);
 
   assert.equal(runReport([], { CLAUDE_PLUGIN_DATA: dataDir }).status, 0);
+});
+
+test('renames a record under its old name and reports its rows', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeFileSync(join(dataDir, OLD_AGENTS_FILE), ROW);
+
+  const run = runReport([dataDir], {});
+
+  assert.match(run.stdout, /\n\| delegator:reader \| 1 \|/u);
+  assert.deepEqual(
+    [
+      readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
+      existsSync(join(dataDir, OLD_AGENTS_FILE)),
+    ],
+    [ROW, false],
+  );
 });
 
 test('exits 2 and names the file it cannot read', (t) => {
@@ -41,7 +59,7 @@ test('exits 2 and names the file it cannot read', (t) => {
   assert.equal(run.status, 2);
   assert.match(
     run.stderr,
-    /^yapus delegator report: cannot read .*decisions\.jsonl: ENOENT/u,
+    /^yapus delegator report: cannot read .*agents\.jsonl: ENOENT/u,
   );
 });
 

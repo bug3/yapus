@@ -1,10 +1,9 @@
 import { closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
-import { join } from 'node:path';
 import type { ReturnWords, ReturnWordsViolation } from '../contract/read-return-words.ts';
 import {
   type EndRow,
+  getAgentsPath,
   type LaunchRow,
-  AGENTS_FILE,
   type ResumeRow,
   type ReturnRow,
   type Row,
@@ -31,7 +30,8 @@ interface Call {
 // One line for each background launch of the session that is still running:
 // the tool call its subagent waits on with the whole minutes it has waited,
 // or that its transcript cannot be read; no line for a subagent whose every
-// call has its result. Only reads; a missing record gives no line, and return
+// call has its result. Only reads, but for the move of a record under its old
+// name; a record that is missing or cannot be moved gives no line, and return
 // words that could not be read give the one line that says why.
 export function getWaits(
   { dataDir, sessionId }: Target,
@@ -55,7 +55,7 @@ function readRecord(dataDir: string): readonly Row[] {
   let text: string;
 
   try {
-    text = readFileSync(join(dataDir, AGENTS_FILE), 'utf8');
+    text = readFileSync(getAgentsPath(dataDir), 'utf8');
   } catch {
     return [];
   }

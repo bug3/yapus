@@ -19,7 +19,7 @@ const LINES = [
 ];
 
 test('reports the extent, the agent types, the rules and the refusals of a record text', () => {
-  const markdown = getReport('/d/decisions.jsonl', `${ LINES.join('\n') }\n`, WORDS);
+  const markdown = getReport('/d/agents.jsonl', `${ LINES.join('\n') }\n`, WORDS);
 
   assert.match(
     markdown,
