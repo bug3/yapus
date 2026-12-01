@@ -158,12 +158,10 @@ function getRunAnswer(
       break;
   }
 
-  if (Date.parse(base.quoteTime) <= Date.parse(found.time)) {
-    return {
-      kind: 'failure',
-      detail: `the quoted line, typed at ${ base.quoteTime }, is not later than decision row `
-        + `${ String(request.row) } of ${ found.time }; quote the person's answer to it`,
-    };
+  const early = checkLater(base.quoteTime, `decision row ${ String(request.row) }`, found.time);
+
+  if (early !== undefined) {
+    return early;
   }
 
   const { id } = found.model;
@@ -174,6 +172,23 @@ function getRunAnswer(
       ? { ...base, kind: 'confirmation', confirms: id }
       : { ...base, kind: 'correction', choice: request.choice, corrects: id },
   };
+}
+
+// Why a quoted line typed at quoteTime cannot answer the row named by label,
+// written at rowTime: a line that is not later was typed before the person
+// saw the row.
+function checkLater(
+  quoteTime: string,
+  label: string,
+  rowTime: string,
+): Extract<NewRow, { kind: 'failure' }> | undefined {
+  return Date.parse(quoteTime) <= Date.parse(rowTime)
+    ? {
+      kind: 'failure',
+      detail: `the quoted line, typed at ${ quoteTime }, is not later than ${ label } of `
+        + `${ rowTime }; quote the person's answer to it`,
+    }
+    : undefined;
 }
 
 // The line that asks the main agent to propose a rule while the person is
