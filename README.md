@@ -164,7 +164,7 @@ During a run a hook answers every tool call of the session and its subagents, so
 - Plan mode is refused. When the person switches the session to plan mode, the run pauses and prompts can open; it goes on at the first tool call in another mode, its deadline unchanged.
 - At each stop the Stop hook runs the finish check and sends the main agent back while an item fails, or while another finish check of the run is still running; a failed check is work to repair. After three stops with no change, it asks for another approach.
 - A line the person types during a run is answered, and the run goes on.
-- The run may launch 200 subagents, more when the session's own limit is higher; at its end the session has the launches left that it had at the handover. Past it the run goes on without new subagents, but for three judge launches of each review item.
+- The run may launch 200 subagents, more when the session's own limit is higher; at its end the session has the launches left that it had at the handover, or the limit the person set during the run. Past the run's limit the run goes on without new subagents, but for three judge launches of each review item.
 - After a compaction the session gets back a pointer to the run text and the run's files.
 - At a subscription usage limit the run relies on Claude Code's own wait.
 - `/delegator:switch off` does not end a run.
