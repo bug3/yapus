@@ -74,6 +74,55 @@ test('says a session file overrides a global write', (t) => {
   assert.equal(run.stdout, `wrote ${ path }; this session's bug hunt is off (session)\n`);
 });
 
+test('writes on in a session switched off and says the session text is not given', (t) => {
+  const dataDir = makeTempDir(t);
+  const path = join(dataDir, 'sessions', 's1.bug-hunt');
+
+  mkdirSync(join(dataDir, 'sessions'));
+  writeFileSync(join(dataDir, 'sessions', 's1.mode'), 'off\n');
+
+  const run = runSwitch([dataDir, 's1', PROJECT, 'on'], makeTempDir(t));
+
+  assert.deepEqual([run.status, run.stderr], [0, '']);
+  assert.equal(readFileSync(path, 'utf8'), 'on\n');
+  assert.equal(
+    run.stdout,
+    `wrote ${ path }; this session's bug hunt is on (session); delegator is off in this `
+    + 'session, so the bug hunt text is not given\n',
+  );
+});
+
+test('writes on --global with delegator off for every session and gives no session text', (t) => {
+  const dataDir = makeTempDir(t);
+  const path = join(dataDir, 'bug-hunt');
+
+  writeFileSync(join(dataDir, 'mode'), 'off\n');
+
+  const run = runSwitch([dataDir, 's1', PROJECT, 'on', '--global'], makeTempDir(t));
+
+  assert.deepEqual([run.status, run.stderr], [0, '']);
+  assert.equal(readFileSync(path, 'utf8'), 'on\n');
+  assert.equal(
+    run.stdout,
+    `wrote ${ path }; this session's bug hunt is on (global); delegator is off in this `
+    + 'session, so the bug hunt text is not given\n',
+  );
+});
+
+test('writes off in a session switched off with the reply of off', (t) => {
+  const dataDir = makeTempDir(t);
+  const path = join(dataDir, 'sessions', 's1.bug-hunt');
+
+  mkdirSync(join(dataDir, 'sessions'));
+  writeFileSync(join(dataDir, 'sessions', 's1.mode'), 'off\n');
+
+  const run = runSwitch([dataDir, 's1', PROJECT, 'off'], makeTempDir(t));
+
+  assert.deepEqual([run.status, run.stderr], [0, '']);
+  assert.equal(readFileSync(path, 'utf8'), 'off\n');
+  assert.equal(run.stdout, `wrote ${ path }; this session's bug hunt is off (session)\n`);
+});
+
 test('names an invalid switch file in force and prints no session text', (t) => {
   const dataDir = makeTempDir(t);
   const bad = join(dataDir, 'sessions', 's1.bug-hunt');
