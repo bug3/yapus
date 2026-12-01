@@ -120,6 +120,15 @@ function writePromptLog(projectRoot: string, prompts: readonly LoggedPrompt[]): 
   writeFileSync(path, toLines(prompts));
 }
 
+// A file where a record directory is expected, in a temporary directory.
+function makeFile(t: TestContext): string {
+  const path = join(makeTempDir(t), 'decisions');
+
+  writeFileSync(path, '');
+
+  return path;
+}
+
 function toLines(rows: readonly object[]): string {
   return rows.map((row) => `${ JSON.stringify(row) }\n`).join('');
 }
@@ -278,6 +287,39 @@ test('correct --corrects refuses a quote only a line older than the row holds', 
       + `${ RUN_ROWS[1].time }; quote the person's answer to it`,
   });
   assert.equal(readRows(project).length, 1);
+});
+
+test('correct --corrects names the record and the cause when the record cannot be read', (t) => {
+  const project = makeProject(t, [ANSWER]);
+  const recordDirectory = makeFile(t);
+  const applied = applyDecisionRequest({ ...project.target, recordDirectory }, {
+    kind: 'correct',
+    choice: 'YAML',
+    quote: 'YAML',
+    corrects: project.modelId,
+  }, NOW);
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `cannot read the decision record in ${ recordDirectory }: ENOTDIR: not a directory, `
+      + `scandir '${ recordDirectory }'; make the directory and its month files readable, then `
+      + 'run the command again',
+  });
+});
+
+test('confirm names the record and the cause when a month file cannot be read', (t) => {
+  const project = makeProject(t, [ANSWER]);
+  const { recordDirectory } = project.target;
+
+  mkdirSync(join(recordDirectory, '2026-11.jsonl'));
+  const applied = apply(project, { kind: 'confirm-run', row: 2, quote: '2 ok' });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `cannot read the decision record in ${ recordDirectory }: EISDIR: illegal operation `
+      + 'on a directory, read; make the directory and its month files readable, then run the '
+      + 'command again',
+  });
 });
 
 test('confirm binds a decision row of the project\'s last run to its model row', (t) => {

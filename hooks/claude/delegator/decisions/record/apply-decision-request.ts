@@ -1,6 +1,6 @@
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { appendDecisionRow } from '../store/append-decision-row.ts';
-import type { NewDecisionRecordRow } from '../store/decision-row-kinds.ts';
+import type { DecisionRecordRow, NewDecisionRecordRow } from '../store/decision-row-kinds.ts';
 import { readDecisionRows } from '../store/read-decision-rows.ts';
 import { findQuotedLine } from './find-quoted-line.ts';
 import { findRunDecision } from './find-run-decision.ts';
@@ -38,6 +38,10 @@ interface Context {
 
 type NewRow =
   | { readonly kind: 'row'; readonly row: NewDecisionRecordRow }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+type ReadRecord =
+  | { readonly kind: 'rows'; readonly rows: readonly DecisionRecordRow[] }
   | { readonly kind: 'failure'; readonly detail: string };
 
 // Writes the request's row to the person's record at the ISO time and returns
@@ -115,8 +119,13 @@ function getCorrection(
   const { corrects, question, choice } = request;
 
   if (corrects !== undefined) {
-    const corrected = readDecisionRows(context.target.recordDirectory).rows
-      .find((row) => row.id === corrects);
+    const read = readRecord(context.target.recordDirectory);
+
+    if (read.kind === 'failure') {
+      return read;
+    }
+
+    const corrected = read.rows.find((row) => row.id === corrects);
 
     if (corrected === undefined) {
       return {
@@ -151,8 +160,13 @@ function getRunAnswer(
   request: Extract<DecisionRequest, { kind: 'correct-run' | 'confirm-run' }>,
 ): NewRow {
   const { target, base, rules } = context;
-  const { rows } = readDecisionRows(target.recordDirectory);
-  const found = findRunDecision(target, request, rows);
+  const read = readRecord(target.recordDirectory);
+
+  if (read.kind === 'failure') {
+    return read;
+  }
+
+  const found = findRunDecision(target, request, read.rows);
 
   switch (found.kind) {
     case 'failure':
@@ -181,6 +195,20 @@ function getRunAnswer(
       ? { ...base, kind: 'confirmation', confirms: id }
       : { ...base, kind: 'correction', choice: request.choice, corrects: id },
   };
+}
+
+// The rows of the person's record, or why the directory or a month file in it
+// cannot be read: the person's files, not a defect of the program.
+function readRecord(directory: string): ReadRecord {
+  try {
+    return { kind: 'rows', rows: readDecisionRows(directory).rows };
+  } catch (error) {
+    return {
+      kind: 'failure',
+      detail: `cannot read the decision record in ${ directory }: ${ getFirstLine(error) }; make `
+        + 'the directory and its month files readable, then run the command again',
+    };
+  }
 }
 
 // Why a quoted line typed at quoteTime cannot answer the row named by label,
