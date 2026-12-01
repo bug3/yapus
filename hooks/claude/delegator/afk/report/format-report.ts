@@ -74,18 +74,40 @@ function formatDecisions(rows: readonly ReportRow[], recordIds: RecordIds): stri
     ? [`Your decision record was not read: ${ toOneLine(recordIds.cause) }.`, '']
     : [];
 
-  return [...unread, ...ordered.flatMap((row) => formatDecision(row, recordIds))];
+  return [
+    ...unread,
+    ...ordered.flatMap((row) => formatDecision(row, rows, recordIds)),
+  ];
 }
 
-function formatDecision(row: DecisionRow, recordIds: RecordIds): string[] {
+function formatDecision(
+  row: DecisionRow,
+  rows: readonly ReportRow[],
+  recordIds: RecordIds,
+): string[] {
   return [
     `- Decision ${ String(row.n) }, ${ toOneLine(row.subject) }: ${ toOneLine(row.choice) }`,
+    ...formatQuestion(row, rows),
     ...(row.publicInterface ? [`${ ITEM_INDENT }- Changes a public interface.`] : []),
     `${ ITEM_INDENT }- Source: ${ formatSource(row) }.`,
     ...formatRecordId(row, recordIds),
     `${ ITEM_INDENT }- Reason: ${ toOneLine(row.reason) }`,
     `${ ITEM_INDENT }- Way back: ${ toOneLine(row.wayBack) }`,
   ];
+}
+
+// The text of the question row the decision answers, when it answers one.
+function formatQuestion(row: DecisionRow, rows: readonly ReportRow[]): string[] {
+  if (row.question === undefined) {
+    return [];
+  }
+
+  const label = `${ ITEM_INDENT }- Question, row ${ String(row.question) }`;
+  const question = rows.find((candidate) => candidate.n === row.question);
+
+  return question?.kind === 'question'
+    ? [`${ label }: ${ toOneLine(question.text) }`]
+    : [`${ label }: not a question row of the record.`];
 }
 
 // A precedent source with the ids of the past decisions it followed.

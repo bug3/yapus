@@ -41,6 +41,17 @@ test('counts a line that is not JSON, of no known kind or missing a field as unr
   assert.deepEqual(readReportRows(path), { rows: [], unread: 6 });
 });
 
+test('reads a question row with its text and options and counts one without as unread', (t) => {
+  const question = { n: 1, time: 't', kind: 'question', text: 'which flag?', options: ['a', 'b'] };
+  const path = writeRecord(t, [
+    question,
+    { ...question, n: 2, options: 'a' },
+    { ...question, n: 3, text: undefined },
+  ]);
+
+  assert.deepEqual(readReportRows(path), { rows: [question], unread: 2 });
+});
+
 test('keeps the question number of a decision that answers one', (t) => {
   const path = writeRecord(t, [{ ...DECISION, question: 1 }]);
 

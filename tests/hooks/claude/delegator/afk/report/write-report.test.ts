@@ -163,6 +163,7 @@ test('shows the revisions first, then the decisions by row, public interface fir
       '- Revision 0, row 1: the first list\n- Revision 1, row 9: F4 had no command',
       [
         '- Decision 4, flag name: --fast',
+        '  - Question, row 3: which flag?',
         '  - Changes a public interface.',
         '  - Source: plan.',
         '  - Your decision record: 2026-12:2.',
@@ -192,6 +193,25 @@ test('names the past decisions a decision followed by their ids', (t) => {
     getSection(readFileSync(writeReport(run.state, getRestorePoint(run)).path, 'utf8'),
       'Decisions taken in your place').split('\n')[1],
     '  - Source: precedent, 2026-11:3, 2026-12:1.',
+  );
+});
+
+test('says so when the question row a decision names is not one of the record', (t) => {
+  const run = makeAfkRun(t);
+  const decision = {
+    n: 2, time: 't', kind: 'decision', source: 'plan', question: 1, subject: 's', choice: 'c',
+    reason: 'r', wayBack: 'w', publicInterface: false,
+  };
+
+  writeRecordRows(run.state, [
+    { n: 1, time: 't', kind: 'revision', hash: 'h', reason: 'r' },
+    decision,
+  ]);
+
+  assert.equal(
+    getSection(readFileSync(writeReport(run.state, getRestorePoint(run)).path, 'utf8'),
+      'Decisions taken in your place').split('\n')[1],
+    '  - Question, row 1: not a question row of the record.',
   );
 });
 

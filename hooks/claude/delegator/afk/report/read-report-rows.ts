@@ -6,6 +6,7 @@ import {
   type DecisionSource,
   decisionSources,
   type HoldRow,
+  type QuestionRow,
   type RefuseRow,
   type RevisionRow,
   type RunRowKind,
@@ -13,9 +14,16 @@ import {
   type SkipRow,
 } from '../state/run-row-kinds.ts';
 
-// The rows the report shows; a question, a judge, a judge-agent or a verdict
-// row is left out.
-export type ReportRow = RevisionRow | DecisionRow | SkipRow | RefuseRow | HoldRow | BackupRow;
+// The rows the report shows, and the question rows its decisions answer; a
+// judge, a judge-agent or a verdict row is left out.
+export type ReportRow =
+  | RevisionRow
+  | QuestionRow
+  | DecisionRow
+  | SkipRow
+  | RefuseRow
+  | HoldRow
+  | BackupRow;
 
 export interface ReportRows {
   readonly rows: readonly ReportRow[];
@@ -35,6 +43,7 @@ type Reader = (fields: Fields, base: Base) => ReportRow | undefined;
 
 const READERS: Readonly<Partial<Record<RunRowKind, Reader>>> = {
   revision: readRevision,
+  question: readQuestion,
   decision: readDecision,
   skip: readSkip,
   refuse: readRefuse,
@@ -113,6 +122,14 @@ function readRevision(fields: Fields, base: Base): RevisionRow | undefined {
 
   return typeof hash === 'string' && typeof reason === 'string'
     ? { ...base, kind: 'revision', hash, reason }
+    : undefined;
+}
+
+function readQuestion(fields: Fields, base: Base): QuestionRow | undefined {
+  const { text, options } = fields;
+
+  return typeof text === 'string' && isTextList(options)
+    ? { ...base, kind: 'question', text, options }
     : undefined;
 }
 
