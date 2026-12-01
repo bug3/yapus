@@ -5,8 +5,8 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
 import { getConfigDirectory } from '../../memory/auto/get-config-directory.ts';
 import { isSessionOff } from '../../policy/is-session-off.ts';
+import { getRecordDirectory } from '../store/get-record-directory.ts';
 import { type Context, getContext, type Input, NOT_GIVEN } from './get-context.ts';
-import { getRecordDirectory } from './get-record-directory.ts';
 
 const PROGRAM = 'delegator decisions start';
 const LIMIT_SECONDS = 5;
