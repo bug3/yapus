@@ -63,12 +63,13 @@ const SESSION_SEPARATOR = '_';
 // that session's run's, while a newer run of another session may exist. A
 // run of the project is one whose directory lies in the project's directory
 // of runs. Refuses a run the index does not hold for the project, a row the
-// run does not hold, a row of another kind and a decision row the person's
-// record holds no model row of; a proposal of a scope other than all is taken
-// as the project's. A run index or a record.jsonl that exists and cannot be
-// read is a failure that names the file and its cause. Reads the run index,
-// the run's record.jsonl and nothing else; the rows are the person's record
-// as read once by the caller.
+// run does not hold, a row of another kind, a decision row with no time that
+// can be read and a decision row the person's record holds no model row of;
+// a proposal of a scope other than all is taken as the project's. A run
+// index or a record.jsonl that exists and cannot be read is a failure that
+// names the file and its cause. Reads the run index, the run's record.jsonl
+// and nothing else; the rows are the person's record as read once by the
+// caller.
 export function findRunDecision(
   place: RunPlace,
   request: { readonly row: number; readonly run?: string },
@@ -111,15 +112,24 @@ export function findRunDecision(
     return { kind: 'proposal', label, scope: stored.fields.scope === ALL ? ALL : PROJECT };
   }
 
-  if (stored.kind !== DECISION || typeof stored.fields.time !== 'string') {
+  if (stored.kind !== DECISION) {
     return fail(`${ label } is a ${ stored.kind } row; confirm or correct a decision row`);
+  }
+
+  const { time } = stored.fields;
+
+  // The caller asks for a quoted line later than this time, which no line is
+  // of a time that cannot be read.
+  if (typeof time !== 'string' || Number.isNaN(Date.parse(time))) {
+    return fail(`${ label } has no time that can be read; record the answer with correct and no `
+      + 'row number');
   }
 
   const model = rows.find((row) => row.kind === 'model' && row.run === run.entry.runId
     && row.runRow === request.row && row.session === run.session);
 
   return model?.kind === 'model'
-    ? { kind: 'decision', model, time: stored.fields.time, run: run.name }
+    ? { kind: 'decision', model, time, run: run.name }
     : fail(`the decision record holds no model row of ${ label }; record the answer with `
       + 'correct and no row number');
 }

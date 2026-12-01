@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -27,6 +27,9 @@ import type {
 import type {
   DecisionRecordRow,
 } from '../../../../../../hooks/claude/delegator/decisions/store/decision-row-kinds.ts';
+import {
+  appendDecisionRow,
+} from '../../../../../../hooks/claude/delegator/decisions/store/append-decision-row.ts';
 import {
   readDecisionRows,
 } from '../../../../../../hooks/claude/delegator/decisions/store/read-decision-rows.ts';
@@ -119,6 +122,19 @@ function writeRun(
   addRunToIndex(dataDir, runDirectory, getRunId(startedAt));
 
   return runDirectory;
+}
+
+// A decision row 7 whose time no clock reads, appended to the run's
+// record.jsonl, and its model row in the person's record, so the record
+// holds two rows.
+function appendUntimedDecision(project: Project): void {
+  const { projectRoot, recordDirectory } = project.target;
+  const runDirectory = getRunDirectory(projectRoot, RUN_SESSION, STARTED);
+
+  appendFileSync(join(runDirectory, RUN_FILES.record), toLines([
+    { n: 7, time: 'not a time', kind: 'decision', choice: 'tabs' },
+  ]));
+  appendDecisionRow(recordDirectory, { ...MODEL_ROW, runRow: 7, project: projectRoot }, STARTED);
 }
 
 function writePromptLog(
@@ -551,6 +567,39 @@ test('confirm refuses a run row of another kind', (t) => {
     kind: 'failure',
     detail: `row 5 of run ${ project.run } is a revision row; confirm or correct a decision row`,
   });
+});
+
+test('confirm refuses a decision row whose time cannot be read', (t) => {
+  const project = makeProject(t, [ANSWER]);
+
+  appendUntimedDecision(project);
+  const applied = apply(project, { kind: 'confirm-run', row: 7, quote: '2 ok' });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `row 7 of run ${ project.run } has no time that can be read; record the answer with `
+      + 'correct and no row number',
+  });
+  assert.equal(readRows(project).length, 2);
+});
+
+test('correct of a row number refuses a decision row whose time cannot be read', (t) => {
+  const project = makeProject(t, [ANSWER]);
+
+  appendUntimedDecision(project);
+  const applied = apply(project, {
+    kind: 'correct-run',
+    row: 7,
+    choice: 'YAML',
+    quote: '2 -> YAML instead',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `row 7 of run ${ project.run } has no time that can be read; record the answer with `
+      + 'correct and no row number',
+  });
+  assert.equal(readRows(project).length, 2);
 });
 
 test('confirm refuses a decision row the person\'s record holds no model row of', (t) => {
