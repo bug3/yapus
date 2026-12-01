@@ -9,18 +9,22 @@ import type {
 import { formatCode, formatCodeBlock, toOneLine } from './format-code.ts';
 import { formatHead, getSkippedSteps } from './format-head.ts';
 import type { FenceChange } from './get-fence-changes.ts';
-import type { ReportFacts } from './get-report-facts.ts';
+import type { RecordIds, ReportFacts } from './get-report-facts.ts';
 import type { ReportRow } from './read-report-rows.ts';
 
 const NONE = 'None.';
-const ITEM_INDENT = '   ';
+// A decision whose row the person's decision record does not hold, as when
+// decide could not write it.
+const NOT_WRITTEN = 'not written';
+const ITEM_INDENT = '  ';
 const BLOCK_INDENT = '  ';
 // A full ref's prefix, which the restore point's copy of a ref leaves out.
 const REFS_PREFIX = 'refs/';
 
 // The report as markdown: the head, its first line the title, then the
-// revisions of the finish list, the decisions taken in the person's place
-// numbered 1 to n with those that change a public interface first, the finish
+// revisions of the finish list, the decisions taken in the person's place,
+// each by the number of its row in record.jsonl, which the person answers
+// with, those that change a public interface first, the finish
 // items, the held items, the skipped steps with their ready commands, the
 // fences, the commits, the backups and the restore point's refs.
 export function formatReport(facts: ReportFacts): string {
@@ -33,7 +37,7 @@ export function formatReport(facts: ReportFacts): string {
     ...formatSection('Finish list revisions', filterKind(rows, 'revision').map(
       (row, index) => formatRevision(row, index),
     )),
-    ...formatSection('Decisions taken in your place', formatDecisions(rows)),
+    ...formatSection('Decisions taken in your place', formatDecisions(rows, facts.recordIds)),
     ...formatSection('Finish items', formatItems(facts)),
     ...formatSection('Held items', formatHolds(facts)),
     ...formatSection('Skipped steps', formatSkips(rows)),
@@ -58,25 +62,47 @@ function formatRevision(row: RevisionRow, index: number): string {
   return `- Revision ${ String(index) }, row ${ String(row.n) }: ${ toOneLine(row.reason) }`;
 }
 
-// Those that change a public interface first, each kind in the record's order.
-function formatDecisions(rows: readonly ReportRow[]): string[] {
+// Those that change a public interface first, each kind in the record's order,
+// after the line that says why the person's decision record was not read.
+function formatDecisions(rows: readonly ReportRow[], recordIds: RecordIds): string[] {
   const decisions = filterKind(rows, 'decision');
   const ordered = [
     ...decisions.filter((row) => row.publicInterface),
     ...decisions.filter((row) => !row.publicInterface),
   ];
+  const unread = recordIds.kind === 'unread' && ordered.length > 0
+    ? [`Your decision record was not read: ${ toOneLine(recordIds.cause) }.`, '']
+    : [];
 
-  return ordered.flatMap((row, index) => formatDecision(row, index));
+  return [...unread, ...ordered.flatMap((row) => formatDecision(row, recordIds))];
 }
 
-function formatDecision(row: DecisionRow, index: number): string[] {
+function formatDecision(row: DecisionRow, recordIds: RecordIds): string[] {
   return [
-    `${ String(index + 1) }. ${ toOneLine(row.subject) }: ${ toOneLine(row.choice) }`,
+    `- Decision ${ String(row.n) }, ${ toOneLine(row.subject) }: ${ toOneLine(row.choice) }`,
     ...(row.publicInterface ? [`${ ITEM_INDENT }- Changes a public interface.`] : []),
-    `${ ITEM_INDENT }- Source: ${ row.source }, row ${ String(row.n) }.`,
+    `${ ITEM_INDENT }- Source: ${ formatSource(row) }.`,
+    ...formatRecordId(row, recordIds),
     `${ ITEM_INDENT }- Reason: ${ toOneLine(row.reason) }`,
     `${ ITEM_INDENT }- Way back: ${ toOneLine(row.wayBack) }`,
   ];
+}
+
+// A precedent source with the ids of the past decisions it followed.
+function formatSource(row: DecisionRow): string {
+  return row.source === 'precedent'
+    ? `precedent, ${ row.precedents.map((id) => toOneLine(id)).join(', ') }`
+    : row.source;
+}
+
+// The decision's id in the person's decision record; none when the record was
+// not read, which the section's first line says.
+function formatRecordId(row: DecisionRow, recordIds: RecordIds): string[] {
+  if (recordIds.kind === 'unread') {
+    return [];
+  }
+
+  return [`${ ITEM_INDENT }- Your decision record: ${ recordIds.ids.get(row.n) ?? NOT_WRITTEN }.`];
 }
 
 // The last finish check's outcome of each item, with its exit code and the

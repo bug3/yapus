@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import {
+  appendDecisionRow,
+} from '../../../../../../hooks/claude/delegator/decisions/store/append-decision-row.ts';
 import type {
   RestorePoint,
 } from '../../../../../../hooks/claude/delegator/afk/report/get-report-facts.ts';
@@ -22,6 +25,7 @@ import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 
 const MAX_HEAD_LINES = 12;
+const MODEL_ROW_TIME = '2026-12-01T10:00:00.000Z';
 const EMAIL = 'person@example.invalid';
 // Claude Code names a project's transcript directory after its path, each
 // character but a letter or a digit read as '-'.
@@ -143,7 +147,7 @@ test('writes every fact of the run equal to the git output and the rows it comes
   );
 });
 
-test('shows the revisions first, then the decisions 1 to n, public interface first', (t) => {
+test('shows the revisions first, then the decisions by row, public interface first', (t) => {
   const { state, restorePoint } = makeScene(t);
   const text = readFileSync(writeReport(state, restorePoint).path, 'utf8');
   const headings = text.split('\n').filter((line) => line.startsWith('## '));
@@ -158,17 +162,90 @@ test('shows the revisions first, then the decisions 1 to n, public interface fir
       ['## Finish list revisions', '## Decisions taken in your place'],
       '- Revision 0, row 1: the first list\n- Revision 1, row 9: F4 had no command',
       [
-        '1. flag name: --fast',
-        '   - Changes a public interface.',
-        '   - Source: plan, row 4.',
-        '   - Reason: the plan names it',
-        '   - Way back: rename it',
-        '2. cache: keep it in memory',
-        '   - Source: recommendation, row 2.',
-        '   - Reason: no store',
-        '   - Way back: revert abc',
+        '- Decision 4, flag name: --fast',
+        '  - Changes a public interface.',
+        '  - Source: plan.',
+        '  - Your decision record: 2026-12:2.',
+        '  - Reason: the plan names it',
+        '  - Way back: rename it',
+        '- Decision 2, cache: keep it in memory',
+        '  - Source: recommendation.',
+        '  - Your decision record: not written.',
+        '  - Reason: no store',
+        '  - Way back: revert abc',
       ].join('\n'),
     ],
+  );
+});
+
+test('names the past decisions a decision followed by their ids', (t) => {
+  const run = makeAfkRun(t);
+  const decision = {
+    n: 1, time: 't', kind: 'decision', source: 'precedent',
+    precedents: ['2026-11:3', '2026-12:1'], subject: 'cache', choice: 'memory',
+    reason: 'as before', wayBack: 'revert', publicInterface: false,
+  };
+
+  writeRecordRows(run.state, [decision]);
+
+  assert.equal(
+    getSection(readFileSync(writeReport(run.state, getRestorePoint(run)).path, 'utf8'),
+      'Decisions taken in your place').split('\n')[1],
+    '  - Source: precedent, 2026-11:3, 2026-12:1.',
+  );
+});
+
+test('takes the record ids of the run\'s own decisions alone', (t) => {
+  const run = makeAfkRun(t);
+  const { state } = run;
+  const decision = {
+    n: 1, time: 't', kind: 'decision', source: 'plan', subject: 's', choice: 'c', reason: 'r',
+    wayBack: 'w', publicInterface: false,
+  };
+  const restorePoint = getRestorePoint(run);
+  const getRecordLine = (): string | undefined => getSection(
+    readFileSync(writeReport(state, restorePoint).path, 'utf8'),
+    'Decisions taken in your place',
+  ).split('\n')[2];
+
+  writeRecordRows(state, [decision]);
+  writeModelRow(state, 1, { run: 'other-run' });
+  writeModelRow(state, 1, { project: '/other/project' });
+  const before = getRecordLine();
+
+  writeModelRow(state, 1);
+
+  assert.deepEqual(
+    [before, getRecordLine()],
+    ['  - Your decision record: not written.', '  - Your decision record: 2026-12:3.'],
+  );
+});
+
+test('says once why the person\'s decision record was not read', (t) => {
+  const run = makeAfkRun(t);
+  const state = { ...run.state, recordDirectory: undefined };
+  const decision = {
+    n: 1, time: 't', kind: 'decision', source: 'plan', subject: 's', choice: 'c', reason: 'r',
+    wayBack: 'w', publicInterface: false,
+  };
+
+  writeRecordRows(state, [decision, { ...decision, n: 2 }]);
+
+  assert.deepEqual(
+    getSection(readFileSync(writeReport(state, getRestorePoint(run)).path, 'utf8'),
+      'Decisions taken in your place'),
+    [
+      'Your decision record was not read: the run names no decision record directory.',
+      '',
+      '- Decision 1, s: c',
+      '  - Source: plan.',
+      '  - Reason: r',
+      '  - Way back: w',
+      '- Decision 2, s: c',
+      '  - Source: plan.',
+      '  - Reason: r',
+      '  - Way back: w',
+    ].join('\n'),
   );
 });
 
@@ -411,14 +488,14 @@ test('keeps a field with a carriage return, U+2028 or U+2029 on one line', (t) =
   assert.deepEqual(
     [
       /[\r\u0085\u2028\u2029]/u.test(text),
-      getSection(text, 'Decisions taken in your place').split('\n').slice(2),
+      getSection(text, 'Decisions taken in your place').split('\n').slice(3),
       getSection(text, 'Skipped steps'),
       getSection(text, 'Held items'),
       getSection(text, 'Commits since the handover'),
     ],
     [
       false,
-      ['   - Reason: no store ## not a heading', '   - Way back: revert it'],
+      ['  - Reason: no store ## not a heading', '  - Way back: revert it'],
       ['- Row 2, others: a b', '', '  ```', '  git status', '  ## gone', '  ```'].join('\n'),
       '- F1 - not an item, held on row 2, others.',
       `- \`${ hash }\` add split`,
@@ -499,8 +576,31 @@ function makeScene(t: TestContext): Scene {
     `${ [...ROWS, getCacheBackup(run, state)].map((row) => JSON.stringify(row)).join('\n') }\n`
       + '{damaged\n',
   );
+  writeModelRow(state, 2, { run: 'earlier-run' });
+  writeModelRow(state, 4);
 
   return { run, state, restorePoint };
+}
+
+function writeRecordRows(state: RunState, rows: readonly object[]): void {
+  writeFileSync(
+    join(state.runDirectory, 'record.jsonl'),
+    `${ rows.map((row) => JSON.stringify(row)).join('\n') }\n`,
+  );
+}
+
+// The model row decide writes into the person's decision record for the
+// run's decision row n, in its file of 2026-12, with the run's id and
+// project unless given.
+function writeModelRow(
+  state: RunState,
+  runRow: number,
+  given: { readonly run?: string; readonly project?: string } = {},
+): void {
+  appendDecisionRow(String(state.recordDirectory), {
+    kind: 'model', project: given.project ?? state.projectRoot, session: 'afk-session',
+    run: given.run ?? state.runId, runRow, subject: 's', choice: 'c', reason: 'r', source: 'plan',
+  }, MODEL_ROW_TIME);
 }
 
 // The backup row of a file the run deleted under the legacy fence, inside the

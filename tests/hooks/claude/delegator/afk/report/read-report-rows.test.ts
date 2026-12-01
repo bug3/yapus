@@ -47,6 +47,27 @@ test('keeps the question number of a decision that answers one', (t) => {
   assert.deepEqual(readReportRows(path).rows, [{ ...DECISION, question: 1 }]);
 });
 
+test('reads every source of the record, a precedent with its ids', (t) => {
+  const sources = ['recommendation', 'plan', 'project'].map((source, index) => ({
+    ...DECISION, n: index + 1, source,
+  }));
+  const precedent = { ...DECISION, n: 4, source: 'precedent', precedents: ['2026-11:3'] };
+  const path = writeRecord(t, [...sources, precedent]);
+
+  assert.deepEqual(readReportRows(path), { rows: [...sources, precedent], unread: 0 });
+});
+
+test('counts a precedent without ids and ids on another source as unread', (t) => {
+  const path = writeRecord(t, [
+    { ...DECISION, source: 'precedent' },
+    { ...DECISION, source: 'precedent', precedents: [] },
+    { ...DECISION, source: 'precedent', precedents: [3] },
+    { ...DECISION, precedents: ['2026-11:3'] },
+  ]);
+
+  assert.deepEqual(readReportRows(path), { rows: [], unread: 4 });
+});
+
 test('reads no rows from a missing record', (t) => {
   assert.deepEqual(readReportRows(join(makeTempDir(t), 'record.jsonl')), { rows: [], unread: 0 });
 });
