@@ -125,7 +125,7 @@ function getReviewLimitLines(check: Checked, state: RunState, target: Target): s
     .filter(({ id, check: itemCheck }) => itemCheck.kind === 'review' && !isDone(check, id))
     .filter(({ id }) => log.filter((line) => line === formatJudgeLine(state.runId, id)).length
       >= MAX_JUDGE_LAUNCHES)
-    .map(({ id }) => stopReasons.reviewLimit(id));
+    .map(({ id }) => stopReasons.reviewLimit(id, MAX_JUDGE_LAUNCHES));
 }
 
 function isDone(check: Checked, id: string): boolean {

@@ -1,3 +1,5 @@
+import { getNumberWord } from '../report/get-number-word.ts';
+
 // The reasons the stop hook gives the run's model when it blocks a stop:
 // the run goes on with the finish check's lines or while another finish
 // check runs, or the run has ended, or
@@ -7,7 +9,8 @@ export const stopReasons = {
   goOn: 'the afk run goes on: not every item of the finish list passes or is held.',
   refused: (cause: string): string => 'the afk run goes on, and the finish check refuses '
     + `finish.json: ${ cause }.`,
-  reviewLimit: (id: string): string => `${ id } has had three reviews past the launch limit: `
+  reviewLimit: (id: string, reviews: number): string => `${ id } has had `
+    + `${ getNumberWord(reviews) } reviews past the launch limit: `
     + 'repair what the last REWORK names and judge it again within the launch limit, or record '
     + 'with `record revise` a command check that tests the same thing.',
   approach: (stops: number): string => `${ String(stops) } stops in a row changed neither the `
