@@ -1,0 +1,110 @@
+import { realpathSync } from 'node:fs';
+import { basename, dirname } from 'node:path';
+import { readRunRows } from '../../afk/record/read-run-rows.ts';
+import { readRunIndex, type RunIndexEntry } from '../../afk/run-index/read-run-index.ts';
+import { getAfkDirectory } from '../../afk/state/get-run-directory.ts';
+import type { DecisionRecordRow, ModelRow } from '../store/decision-row-kinds.ts';
+
+// The model row the person's record holds for a decision row of a run, and
+// the decision row's time; a rule proposal, named and with the scope it
+// proposes, for the caller to name its rules directory; or why the row
+// cannot be bound.
+export type RunDecision =
+  | { readonly kind: 'decision'; readonly model: ModelRow; readonly time: string }
+  | { readonly kind: 'proposal'; readonly label: string; readonly scope: RuleScope }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+export type RuleScope = 'project' | 'all';
+
+// The project whose runs are read and the data dir whose run index lists
+// them.
+export interface RunPlace {
+  readonly dataDir: string;
+  readonly projectRoot: string;
+}
+
+// A run of the project and the name of its run directory,
+// <DD>T<HH-MM-SS>Z_<sessionId>.
+interface ProjectRun {
+  readonly entry: RunIndexEntry;
+  readonly name: string;
+}
+
+const DECISION = 'decision';
+const PROPOSAL = 'proposal';
+const ALL = 'all';
+const PROJECT = 'project';
+const SESSION_SEPARATOR = '_';
+
+// Binds row n to the model row of that decision row: in the run whose
+// directory's name is given, or else in the project's last run in the run
+// index of the data dir, ended or not. A run of the project is one whose
+// directory lies in the project's directory of runs. Refuses a run the index
+// does not hold for the project, a row the run does not hold, a row of
+// another kind and a decision row the person's record holds no model row of;
+// a proposal of a scope other than all is taken as the project's. Reads the
+// run index, the run's record.jsonl and nothing else; the rows are the
+// person's record as read once by the caller.
+export function findRunDecision(
+  place: RunPlace,
+  request: { readonly row: number; readonly run?: string },
+  rows: readonly DecisionRecordRow[],
+): RunDecision {
+  const { dataDir, projectRoot } = place;
+  const runs = listProjectRuns(dataDir, projectRoot);
+  const run = request.run === undefined
+    ? runs.at(-1)
+    : runs.findLast((candidate) => candidate.name === request.run);
+
+  if (run === undefined) {
+    return fail(request.run === undefined
+      ? 'the run index holds no afk run of this project; record the answer with correct and '
+        + 'no row number'
+      : `the run index holds no afk run ${ request.run } of this project; name the run by its `
+        + `directory under ${ getAfkDirectory(projectRoot) }`);
+  }
+
+  const label = `row ${ String(request.row) } of run ${ run.name }`;
+  const stored = readRunRows(run.entry.runDirectory).find((row) => row.n === request.row);
+
+  if (stored === undefined) {
+    return fail(`there is no ${ label }; give the number the report shows`);
+  }
+
+  if (stored.kind === PROPOSAL) {
+    return { kind: 'proposal', label, scope: stored.fields.scope === ALL ? ALL : PROJECT };
+  }
+
+  if (stored.kind !== DECISION || typeof stored.fields.time !== 'string') {
+    return fail(`${ label } is a ${ stored.kind } row; confirm or correct a decision row`);
+  }
+
+  const session = run.name.slice(run.name.indexOf(SESSION_SEPARATOR) + 1);
+  const model = rows.find((row) => row.kind === 'model' && row.run === run.entry.runId
+    && row.runRow === request.row && row.session === session);
+
+  return model?.kind === 'model'
+    ? { kind: 'decision', model, time: stored.fields.time }
+    : fail(`the decision record holds no model row of ${ label }; record the answer with `
+      + 'correct and no row number');
+}
+
+// The project's runs in the order they started. A project with no directory
+// of runs has none.
+function listProjectRuns(dataDir: string, projectRoot: string): readonly ProjectRun[] {
+  let afkDirectory: string;
+
+  try {
+    afkDirectory = realpathSync(getAfkDirectory(projectRoot));
+  } catch {
+    return [];
+  }
+
+  return readRunIndex(dataDir)
+    .filter((entry) => dirname(dirname(entry.runDirectory)) === afkDirectory)
+    .map((entry) => ({ entry, name: basename(entry.runDirectory) }));
+}
+
+function fail(detail: string): RunDecision {
+  return { kind: 'failure', detail };
+}

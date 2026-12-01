@@ -1,0 +1,190 @@
+import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { appendDecisionRow } from '../store/append-decision-row.ts';
+import type { NewDecisionRecordRow } from '../store/decision-row-kinds.ts';
+import { readDecisionRows } from '../store/read-decision-rows.ts';
+import { findQuotedLine } from './find-quoted-line.ts';
+import { findRunDecision } from './find-run-decision.ts';
+import { getRulesDirectories, type RulesDirectories } from './get-rules-directories.ts';
+import type { DecisionRequest } from './parse-decision-args.ts';
+
+// Where the command writes and reads, every path filled in by the hook that
+// named the command: the person's record directory, the plugin's data dir
+// with the afk run index, the session and the directory it opened in.
+export interface DecisionTarget {
+  readonly recordDirectory: string;
+  readonly dataDir: string;
+  readonly sessionId: string;
+  readonly projectRoot: string;
+}
+
+export type Applied =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+// The fields every row the command writes carries: the project, the session,
+// the quote and the time of the line that holds it.
+interface QuotedBase {
+  readonly project: string;
+  readonly session: string;
+  readonly quote: string;
+  readonly quoteTime: string;
+}
+
+interface Context {
+  readonly target: DecisionTarget;
+  readonly base: QuotedBase;
+  readonly rules: RulesDirectories;
+}
+
+type NewRow =
+  | { readonly kind: 'row'; readonly row: NewDecisionRecordRow }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+// Writes the request's row to the person's record at the ISO time and returns
+// the lines the main agent reads, or why nothing was written. Every row
+// quotes a line the person typed in the session and keeps that line's time;
+// a confirmation or a correction of a run's decision row quotes a line typed
+// after that row. A typed decision and a correction add the line asking for a
+// rule. Reads the prompt log, the person's record and, for a run's row, the
+// run index and the run's record.jsonl; writes one row.
+export function applyDecisionRequest(
+  target: DecisionTarget,
+  request: DecisionRequest,
+  time: string,
+): Applied {
+  const { recordDirectory, sessionId, projectRoot } = target;
+  const quoted = findQuotedLine(projectRoot, sessionId, request.quote);
+
+  if (quoted.kind === 'failure') {
+    return quoted;
+  }
+
+  const base = {
+    project: projectRoot,
+    session: sessionId,
+    quote: request.quote,
+    quoteTime: quoted.time,
+  };
+  const rules = getRulesDirectories(recordDirectory, projectRoot);
+  const built = getRow({ target, base, rules }, request);
+
+  if (built.kind === 'failure') {
+    return built;
+  }
+
+  let id: string;
+
+  try {
+    id = appendDecisionRow(recordDirectory, built.row, time);
+  } catch (error) {
+    return {
+      kind: 'failure',
+      detail: `cannot write the decision record: ${ getFirstLine(error) }`,
+    };
+  }
+
+  const { kind } = built.row;
+  const proposal = kind === 'typed' || kind === 'correction'
+    ? `${ getProposalLine(rules) }\n`
+    : '';
+
+  return { kind: 'text', text: `recorded ${ kind } row ${ id }\n${ proposal }` };
+}
+
+function getRow(context: Context, request: DecisionRequest): NewRow {
+  switch (request.kind) {
+    case 'decide': {
+      const { question, choice } = request;
+
+      return { kind: 'row', row: { ...context.base, kind: 'typed', question, choice } };
+    }
+
+    case 'correct':
+      return getCorrection(context, request);
+    case 'correct-run':
+    case 'confirm-run':
+      return getRunAnswer(context, request);
+  }
+}
+
+function getCorrection(
+  context: Context,
+  request: Extract<DecisionRequest, { kind: 'correct' }>,
+): NewRow {
+  const { corrects, question, choice } = request;
+
+  const { recordDirectory } = context.target;
+
+  if (
+    corrects !== undefined
+    && !readDecisionRows(recordDirectory).rows.some((row) => row.id === corrects)
+  ) {
+    return {
+      kind: 'failure',
+      detail: `the decision record holds no row ${ corrects }; give an id the record holds`,
+    };
+  }
+
+  return {
+    kind: 'row',
+    row: {
+      ...context.base,
+      kind: 'correction',
+      choice,
+      ...(question === undefined ? {} : { question }),
+      ...(corrects === undefined ? {} : { corrects }),
+    },
+  };
+}
+
+function getRunAnswer(
+  context: Context,
+  request: Extract<DecisionRequest, { kind: 'correct-run' | 'confirm-run' }>,
+): NewRow {
+  const { target, base, rules } = context;
+  const { rows } = readDecisionRows(target.recordDirectory);
+  const found = findRunDecision(target, request, rows);
+
+  switch (found.kind) {
+    case 'failure':
+      return found;
+    case 'proposal':
+      return {
+        kind: 'failure',
+        detail: `${ found.label } is a rule proposal; when the person accepts it, write the rule `
+          + `as a file in ${ found.scope === 'all' ? rules.person : rules.project }`,
+      };
+    case 'decision':
+      break;
+  }
+
+  if (Date.parse(base.quoteTime) <= Date.parse(found.time)) {
+    return {
+      kind: 'failure',
+      detail: `the quoted line, typed at ${ base.quoteTime }, is not later than decision row `
+        + `${ String(request.row) } of ${ found.time }; quote the person's answer to it`,
+    };
+  }
+
+  const { id } = found.model;
+
+  return {
+    kind: 'row',
+    row: request.kind === 'confirm-run'
+      ? { ...base, kind: 'confirmation', confirms: id }
+      : { ...base, kind: 'correction', choice: request.choice, corrects: id },
+  };
+}
+
+// The line that asks the main agent to propose a rule while the person is
+// present: a rule for the project alone only where the project keeps memory
+// rules, else one for every project.
+function getProposalLine(rules: RulesDirectories): string {
+  const where = rules.projectExists
+    ? `for this project in ${ rules.project } or for every project in ${ rules.person }; `
+      + 'say which you propose'
+    : `for every project in ${ rules.person }`;
+
+  return `Propose a rule from this to the person now, ${ where }, and write it there when the `
+    + 'person accepts.';
+}

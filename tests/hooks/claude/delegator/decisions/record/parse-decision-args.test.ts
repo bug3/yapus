@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  parseDecisionArgs,
+} from '../../../../../../hooks/claude/delegator/decisions/record/parse-decision-args.ts';
+
+const QUOTE = ['--quote', 'use JSON'];
+
+test('reads decide with its question, choice and quote in any order', () => {
+  assert.deepEqual(
+    parseDecisionArgs(['decide', ...QUOTE, '--choice', 'JSON', '--question', 'Which format?']),
+    {
+      kind: 'request',
+      request: { kind: 'decide', question: 'Which format?', choice: 'JSON', quote: 'use JSON' },
+    },
+  );
+});
+
+test('reads correct with and without its question and the id it corrects', () => {
+  assert.deepEqual(parseDecisionArgs(['correct', '--choice', 'YAML', ...QUOTE]), {
+    kind: 'request',
+    request: { kind: 'correct', choice: 'YAML', quote: 'use JSON' },
+  });
+  assert.deepEqual(
+    parseDecisionArgs([
+      'correct', '--choice', 'YAML', ...QUOTE, '--question', 'Which?', '--corrects', '2026-12:4',
+    ]),
+    {
+      kind: 'request',
+      request: {
+        kind: 'correct',
+        choice: 'YAML',
+        quote: 'use JSON',
+        question: 'Which?',
+        corrects: '2026-12:4',
+      },
+    },
+  );
+});
+
+test('reads correct and confirm of a row number, with and without the run', () => {
+  assert.deepEqual(parseDecisionArgs(['correct', '3', '--choice', 'YAML', ...QUOTE]), {
+    kind: 'request',
+    request: { kind: 'correct-run', row: 3, choice: 'YAML', quote: 'use JSON' },
+  });
+  assert.deepEqual(parseDecisionArgs(['confirm', '3', ...QUOTE, '--run', '01T10-00-00Z_s']), {
+    kind: 'request',
+    request: { kind: 'confirm-run', row: 3, quote: 'use JSON', run: '01T10-00-00Z_s' },
+  });
+});
+
+test('names a missing quote apart from the usage', () => {
+  assert.deepEqual(
+    parseDecisionArgs(['decide', '--question', 'Which?', '--choice', 'JSON']),
+    { kind: 'no-quote' },
+  );
+  assert.deepEqual(parseDecisionArgs(['correct', '--choice', 'YAML']), { kind: 'no-quote' });
+  assert.deepEqual(parseDecisionArgs(['correct', '2', '--choice', 'YAML']), { kind: 'no-quote' });
+  assert.deepEqual(parseDecisionArgs(['confirm', '2']), { kind: 'no-quote' });
+});
+
+test('is the usage for anything else', () => {
+  const argsList = [
+    [],
+    ['write', ...QUOTE],
+    ['decide', '--choice', 'JSON', ...QUOTE],
+    ['decide', '--question', 'Which?', '--choice', ' ', ...QUOTE],
+    ['decide', '--question', 'Which?', '--choice', 'JSON', ...QUOTE, ...QUOTE],
+    ['decide', '--question', 'Which?', '--choice', 'JSON', '--quote'],
+    ['correct', '--choice', 'YAML', ...QUOTE, '--run', 'r'],
+    ['correct', '2', '--choice', 'YAML', ...QUOTE, '--corrects', '2026-12:1'],
+    ['confirm', ...QUOTE],
+    ['confirm', '0', ...QUOTE],
+    ['confirm', '2', '--choice', 'YAML', ...QUOTE],
+  ];
+
+  assert.deepEqual(
+    argsList.map((args) => parseDecisionArgs(args)),
+    argsList.map(() => ({ kind: 'usage' })),
+  );
+});
