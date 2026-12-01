@@ -186,6 +186,20 @@ test('records the newest plan as a candidate in a session delegator is off in', 
   assert.match(commandRun.stdout, /^- Plan: none in the prompt log, since delegator is off/mu);
 });
 
+test('names the bug hunt off by default and on as the session file says', (t) => {
+  const byDefault = makeStart(t);
+  const onInSession = makeStart(t);
+
+  mkdirSync(join(onInSession.dataDir, 'sessions'), { recursive: true });
+  writeFileSync(join(onInSession.dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`), 'on\n');
+
+  const defaultRun = runCommand(byDefault, '/afk');
+  const sessionRun = runCommand(onInSession, '/afk');
+
+  assert.match(defaultRun.stdout, /^- Bug hunt: off \(default\)$/mu);
+  assert.match(sessionRun.stdout, /^- Bug hunt: on \(session\)$/mu);
+});
+
 test('asks for a branch of its own on the default branch and not on another', (t) => {
   const onDefault = makeStart(t);
   const onFeature = makeStart(t);

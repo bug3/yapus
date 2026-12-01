@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getTarget, type Target } from '../../settings/get-target.ts';
+import { readBugHunt } from '../../settings/read-bug-hunt.ts';
 import { getDefaultBranches, isDefaultBranch } from '../state/get-default-branches.ts';
 import {
   type Branch,
@@ -122,7 +123,8 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
   }
 
   const branch = getBranch(defaultBranches, started.point.branch);
-  const facts = { state: started.state, dataDir, sessionId, branch };
+  const bugHunt = readBugHunt(dataDir, sessionId);
+  const facts = { state: started.state, dataDir, sessionId, branch, bugHunt };
   const runText = formatRunText(template, facts);
 
   // Saved, since the pointer after a compaction names this file and the
