@@ -1,10 +1,10 @@
 import { realpathSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { findMemoryDirectory } from '../find-memory-directory.ts';
 import { DIRECTORIES, getMemoryDirectory } from '../get-memory-directory.ts';
-import { type Entries, type Entry, readEntries } from '../read-entries.ts';
+import { type Entries, type Entry, readEntries, readRuleEntries } from '../read-entries.ts';
 import { getFindings } from './get-findings.ts';
 import {
   COUNT_PLACEHOLDER,
@@ -47,16 +47,13 @@ type ReadMemory =
   | { readonly kind: 'failure'; readonly detail: string };
 
 // The person's rules that are not replaced, with the directory that holds
-// them and a line for each file of it that cannot be used.
+// them and a line for each file of it that cannot be used, or the one line
+// of why the directory cannot be read.
 interface PersonRules {
   readonly directory: string;
   readonly rules: readonly Entry[];
   readonly problems: readonly string[];
 }
-
-type ReadPersonRules =
-  | { readonly kind: 'rules'; readonly personRules: PersonRules }
-  | { readonly kind: 'failure'; readonly detail: string };
 
 interface Listed {
   // The project's memory, or undefined where the project holds none.
@@ -73,9 +70,11 @@ interface Listed {
 // configuration directory's memory, listed also in a project with no memory
 // directory and left to the project's list when the project is the
 // configuration directory itself; a file of the person's rules that cannot be
-// used is a finding, by its absolute path. A session switched off, and a
+// used is a finding, by its absolute path, and so is a rules directory that
+// cannot be read, so the project's list is still given. Nothing of the
+// person's memory outside its rules is read. A session switched off, and a
 // project with no memory directory where the person has no rule and no such
-// file, are silence. Writes nothing to disk.
+// finding, are silence. Writes nothing to disk.
 export function getContext(input: Input): Context {
   if (input.isOff) {
     return { kind: 'silence' };
@@ -89,14 +88,10 @@ export function getContext(input: Input): Context {
   }
 
   const configDirectory = getPersonDirectory(input);
-  const readPerson = configDirectory === undefined ? undefined : readPersonRules(configDirectory);
-
-  if (readPerson?.kind === 'failure') {
-    return makeFailure(readPerson.detail);
-  }
-
+  const personRules = configDirectory === undefined
+    ? undefined
+    : readPersonRules(configDirectory);
   const memory = readProject?.memory;
-  const personRules = readPerson?.personRules;
   const personFindings = personRules?.problems ?? [];
 
   if (memory === undefined && (personRules?.rules ?? []).length === 0
@@ -160,30 +155,31 @@ function isSameDirectory(first: string, second: string): boolean {
 
 // Every rule of the person's that is not replaced, also one that belongs to
 // a hooked call, since no hook hands the person's rules over at a call, and
-// each problem of a file under the rules directory, as the project's problems
-// are worded.
-function readPersonRules(configDirectory: string): ReadPersonRules {
-  const read = readMemory(configDirectory);
+// each problem of a file under the rules directory by its absolute path; a
+// directory that cannot be read gives no rule and the one line of why.
+function readPersonRules(configDirectory: string): PersonRules {
+  const directory = `${ join(getMemoryDirectory(configDirectory), RULES) }/`;
+  let read: Entries;
 
-  if (read.kind === 'failure') {
-    return read;
+  try {
+    read = readRuleEntries(configDirectory);
+  } catch (error) {
+    return {
+      directory,
+      rules: [],
+      problems: [`${ directory }: cannot be read (${ getFirstLine(error) })`],
+    };
   }
 
-  const rulesDirectory = join(getMemoryDirectory(configDirectory), RULES);
-  const rulesPrefix = `${ relative(configDirectory, rulesDirectory) }${ sep }`;
-  const rules = read.memory.entries.filter(({ directory, supersededBy }) =>
-    directory === RULES && supersededBy === undefined);
-  const problems = read.memory.problems
-    .filter(({ path }) => path.startsWith(rulesPrefix))
-    .map(({ path, reason }) => `${ join(configDirectory, path) }: ${ reason }`);
-
   return {
-    kind: 'rules',
-    personRules: { directory: `${ rulesDirectory }/`, rules, problems },
+    directory,
+    rules: read.entries.filter(({ supersededBy }) => supersededBy === undefined),
+    problems: read.problems.map(({ path, reason }) =>
+      `${ join(configDirectory, path) }: ${ reason }`),
   };
 }
 
-// The memory under root, a project root or the configuration directory.
+// The memory under the project root.
 function readMemory(root: string): ReadMemory {
   try {
     return { kind: 'memory', memory: readEntries(root) };

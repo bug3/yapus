@@ -241,6 +241,28 @@ test('exits 2 with one line on stderr for a memory file it cannot read', (t) => 
   );
 });
 
+test('writes the project\'s list for a file of the person\'s memory it cannot read', (t) => {
+  const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM]), []);
+  const referenceDirectory = join(
+    String(session.env.CLAUDE_CONFIG_DIR),
+    '.yapus',
+    'memory',
+    'reference',
+  );
+
+  mkdirSync(referenceDirectory, { recursive: true });
+  writeFileSync(join(referenceDirectory, 'secret.md'), '---\ndescription: "d"\n---\n');
+  chmodSync(join(referenceDirectory, 'secret.md'), 0o000);
+
+  const hookRun = runHook(session);
+
+  assert.deepEqual([hookRun.status, hookRun.stderr, getBlocks(hookRun)], [
+    0,
+    '',
+    [ONE_WORK_ITEM, UPKEEP],
+  ]);
+});
+
 // A mode file that exists but cannot be read throws inside the program.
 test('exits 2 with one line on stderr when the program crashes', (t) => {
   const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM]), []);

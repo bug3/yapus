@@ -27,6 +27,9 @@ const PAID_RUNS: TempFile = {
   text: '---\ndescription: "Ask before a paid run"\n---\n',
 };
 const UPKEEP_START = /^When a rule replaces another, /u;
+const TIDY = 'Tidy these when the task allows: ask the person about a work item that may be'
+  + ' finished, and sort what MEMORY.md holds beyond every session\'s need; an edit to an open'
+  + ' entry restarts its count.';
 const EIGHTY_BARE_FILES: readonly TempFile[] = [...Array.from({ length: 80 }).keys()].map(
   (index) => ({ path: `reference/bare-${ String(index + 10) }.md`, text: 'No frontmatter.\n' }),
 );
@@ -252,19 +255,68 @@ test('keeps 60 of the person\'s rules within 3,000 characters with the count lef
   assert.equal(lines.length - 2 + leftOut, 60);
 });
 
-test('fails with the person\'s memory directory when a file in it cannot be read', (t) => {
-  const configDirectory = makeMemoryProject(t, [PAID_RUNS]);
+test('lists the project\'s memory when a file beside the person\'s rules cannot be read', (t) => {
+  const projectRoot = makeMemoryProject(t, [BRIEFS]);
+  const configDirectory = makeMemoryProject(t, [
+    PAID_RUNS,
+    { path: 'reference/secret.md', text: '---\ndescription: "d"\n---\n' },
+    { path: 'work/bare.md', text: 'No frontmatter.\n' },
+  ]);
 
-  chmodSync(join(configDirectory, '.yapus', 'memory', PAID_RUNS.path), 0o000);
+  chmodSync(join(configDirectory, '.yapus', 'memory', 'reference', 'secret.md'), 0o000);
 
-  const context = getContext(makeInput({ projectRoot: makeTempDir(t), configDirectory }));
-
-  assert.ok(context.kind === 'failure');
-  assert.match(
-    context.detail,
-    /^cannot read .*\.yapus\/memory: EACCES.*; the memory list is not given$/u,
+  assert.deepEqual(
+    getBlocks(getContext(makeInput({ projectRoot, configDirectory })))
+      .map((block) => block.split('\n').at(-1)?.split(' ')[0]),
+    ['Project', 'rules/briefs.md:', 'paid-runs.md:', 'When'],
   );
-  assert.ok(context.detail.includes(configDirectory));
+});
+
+test('lists the project\'s rules and a finding for a person\'s rule it cannot read', (t) => {
+  const projectRoot = makeMemoryProject(t, [BRIEFS]);
+  const configDirectory = makeMemoryProject(t, [PAID_RUNS]);
+  const rulesDirectory = join(configDirectory, '.yapus', 'memory', 'rules');
+
+  chmodSync(join(rulesDirectory, 'paid-runs.md'), 0o000);
+
+  const blocks = getBlocks(getContext(makeInput({ projectRoot, configDirectory })));
+
+  assert.deepEqual([blocks.length, blocks[1], blocks[3]], [
+    4,
+    'Rules for a situation; read the file when its situation comes up:\n'
+    + 'rules/briefs.md: Keep a brief short',
+    `${ rulesDirectory }/: cannot be read (EACCES: permission denied, open '${
+      rulesDirectory }/paid-runs.md')\n${ TIDY }`,
+  ]);
+  assert.match(blocks[2] ?? '', UPKEEP_START);
+});
+
+test('gives the finding alone in a project with no memory where the person\'s rules fail', (t) => {
+  const configDirectory = makeMemoryProject(t, [PAID_RUNS]);
+  const rulesDirectory = join(configDirectory, '.yapus', 'memory', 'rules');
+
+  chmodSync(join(rulesDirectory, 'paid-runs.md'), 0o000);
+
+  assert.deepEqual(
+    getBlocks(getContext(makeInput({ projectRoot: makeTempDir(t), configDirectory }))),
+    [
+      `${ rulesDirectory }/: cannot be read (EACCES: permission denied, open '${
+        rulesDirectory }/paid-runs.md')\n${ TIDY }`,
+    ],
+  );
+});
+
+test('is silent in a project with no memory where only a file beside the rules fails', (t) => {
+  const configDirectory = makeMemoryProject(t, [
+    { path: 'reference/secret.md', text: '---\ndescription: "d"\n---\n' },
+  ]);
+
+  chmodSync(join(configDirectory, '.yapus', 'memory', 'reference', 'secret.md'), 0o000);
+
+  assert.deepEqual(
+    getContext(makeInput({ projectRoot: makeTempDir(t), configDirectory })),
+    { kind: 'silence' },
+  );
 });
 
 // A session that is on, at NOW, with stdin {} and no directory but those
