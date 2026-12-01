@@ -9,7 +9,7 @@ import type {
   LaunchRow,
   ResumeRow,
   ReturnRow,
-} from '../../../../../hooks/claude/delegator/record-row.ts';
+} from '../../../../../hooks/claude/delegator/record-agent-row.ts';
 import { readShippedWords } from '../read-shipped-words.ts';
 
 const WORDS = readShippedWords();

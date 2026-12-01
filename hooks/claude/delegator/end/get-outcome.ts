@@ -1,4 +1,4 @@
-import { recordRow } from '../record-row.ts';
+import { recordAgentRow } from '../record-agent-row.ts';
 import { parseEnd } from './parse-end.ts';
 
 export interface Input {
@@ -27,7 +27,7 @@ export function getOutcome(input: Input): Outcome {
 
   const { end } = parsed;
 
-  recordRow(input.dataDir, {
+  recordAgentRow(input.dataDir, {
     time: input.time,
     hook: 'end',
     sessionId: end.sessionId,

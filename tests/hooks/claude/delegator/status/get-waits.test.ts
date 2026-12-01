@@ -8,11 +8,11 @@ import {
 import {
   type EndRow,
   type LaunchRow,
-  RECORD_FILE,
+  AGENTS_FILE,
   type ResumeRow,
   type ReturnRow,
   type Row,
-} from '../../../../../hooks/claude/delegator/record-row.ts';
+} from '../../../../../hooks/claude/delegator/record-agent-row.ts';
 import { getWaits } from '../../../../../hooks/claude/delegator/status/get-waits.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { readShippedWords } from '../read-shipped-words.ts';
@@ -286,7 +286,7 @@ function writeRecord(t: TestContext, rows: readonly Row[]): string {
   const dataDir = makeTempDir(t);
 
   writeFileSync(
-    join(dataDir, RECORD_FILE),
+    join(dataDir, AGENTS_FILE),
     rows.map((row) => `${ JSON.stringify(row) }\n`).join(''),
   );
 

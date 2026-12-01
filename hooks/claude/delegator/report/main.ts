@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { RETURN_WORDS_PATH, readReturnWords } from '../contract/read-return-words.ts';
-import { RECORD_FILE } from '../record-row.ts';
+import { AGENTS_FILE } from '../record-agent-row.ts';
 import { getReport } from './get-report.ts';
 
 const PROGRAM = 'delegator report';
@@ -29,7 +29,7 @@ function main(): void {
 function readInput(): string {
   const dataDir = process.argv[2] ?? process.env.CLAUDE_PLUGIN_DATA ?? DEFAULT_DATA_DIR;
 
-  return join(dataDir, RECORD_FILE);
+  return join(dataDir, AGENTS_FILE);
 }
 
 function getOutcome(path: string): Outcome {

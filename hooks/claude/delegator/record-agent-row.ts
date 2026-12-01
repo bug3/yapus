@@ -82,11 +82,11 @@ export interface ResumeRow {
 
 export type Row = LaunchRow | ReturnRow | EndRow | ResumeRow;
 
-export const RECORD_FILE = 'decisions.jsonl';
+export const AGENTS_FILE = 'decisions.jsonl';
 
-// Appends the row as one JSON line to <dataDir>/RECORD_FILE, the record the
+// Appends the row as one JSON line to <dataDir>/AGENTS_FILE, the record the
 // plugin's numbers are tuned from.
-export function recordRow(dataDir: string, row: Row): void {
+export function recordAgentRow(dataDir: string, row: Row): void {
   mkdirSync(dataDir, { recursive: true });
-  appendFileSync(join(dataDir, RECORD_FILE), `${ JSON.stringify(row) }\n`);
+  appendFileSync(join(dataDir, AGENTS_FILE), `${ JSON.stringify(row) }\n`);
 }

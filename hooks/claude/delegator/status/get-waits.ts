@@ -4,11 +4,11 @@ import type { ReturnWords, ReturnWordsViolation } from '../contract/read-return-
 import {
   type EndRow,
   type LaunchRow,
-  RECORD_FILE,
+  AGENTS_FILE,
   type ResumeRow,
   type ReturnRow,
   type Row,
-} from '../record-row.ts';
+} from '../record-agent-row.ts';
 import { readRows } from '../report/read-rows.ts';
 import type { Target } from '../settings/get-target.ts';
 import { getBlocks } from '../transcript/get-blocks.ts';
@@ -55,7 +55,7 @@ function readRecord(dataDir: string): readonly Row[] {
   let text: string;
 
   try {
-    text = readFileSync(join(dataDir, RECORD_FILE), 'utf8');
+    text = readFileSync(join(dataDir, AGENTS_FILE), 'utf8');
   } catch {
     return [];
   }

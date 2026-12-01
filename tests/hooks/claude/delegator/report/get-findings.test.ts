@@ -4,7 +4,7 @@ import {
   type AgentStats,
   getAgentStats,
 } from '../../../../../hooks/claude/delegator/report/get-agent-stats.ts';
-import type { EndRow, ResumeRow } from '../../../../../hooks/claude/delegator/record-row.ts';
+import type { EndRow, ResumeRow } from '../../../../../hooks/claude/delegator/record-agent-row.ts';
 import {
   getFindings,
   GO,

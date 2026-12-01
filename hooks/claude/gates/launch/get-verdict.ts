@@ -1,6 +1,6 @@
 import { admitLaunch } from './admit-launch.ts';
 import { getRefusal } from './get-refusal.ts';
-import { recordRow } from '../../delegator/record-row.ts';
+import { recordAgentRow } from '../../delegator/record-agent-row.ts';
 import { type Launch, parseLaunch } from './parse-launch.ts';
 import { readMode } from '../../delegator/settings/read-mode.ts';
 
@@ -32,7 +32,7 @@ export function getVerdict(input: Input): Verdict {
   const { launch } = parsed;
   const reason = getReason(input.dataDir, launch);
 
-  recordRow(input.dataDir, {
+  recordAgentRow(input.dataDir, {
     time: input.time,
     hook: 'launch',
     sessionId: launch.sessionId,

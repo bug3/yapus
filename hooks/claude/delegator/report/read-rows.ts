@@ -1,5 +1,5 @@
 import { isRecord } from '../../../shared/is-record.ts';
-import type { EndRow, LaunchRow, ResumeRow, ReturnRow, Row } from '../record-row.ts';
+import type { EndRow, LaunchRow, ResumeRow, ReturnRow, Row } from '../record-agent-row.ts';
 
 export interface Rows {
   readonly rows: readonly Row[];

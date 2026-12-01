@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  recordRow,
+  recordAgentRow,
   type ResumeRow,
   type ReturnRow,
-} from '../../../../hooks/claude/delegator/record-row.ts';
+} from '../../../../hooks/claude/delegator/record-agent-row.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 
 const RETURN: ReturnRow = {
@@ -30,8 +30,8 @@ const RETURN: ReturnRow = {
 test('appends each row as one JSON line, creating the directory', (t) => {
   const dataDir = join(makeTempDir(t), 'data');
 
-  recordRow(dataDir, RETURN);
-  recordRow(dataDir, { ...RETURN, allowed: false, reason: 'r' });
+  recordAgentRow(dataDir, RETURN);
+  recordAgentRow(dataDir, { ...RETURN, allowed: false, reason: 'r' });
 
   assert.equal(
     readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'),
@@ -52,7 +52,7 @@ test('appends a resume row as one JSON line', (t) => {
     toolUseId: 'toolu_1',
   };
 
-  recordRow(dataDir, resume);
+  recordAgentRow(dataDir, resume);
 
   assert.equal(
     readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'),

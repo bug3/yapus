@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { RECORD_FILE } from '../../../../../hooks/claude/delegator/record-row.ts';
+import { AGENTS_FILE } from '../../../../../hooks/claude/delegator/record-agent-row.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
@@ -122,7 +122,7 @@ test('prints the call a background subagent waits on after the three lines', (t)
 
   writeFileSync(outputFile, `${ JSON.stringify(BASH_CALL) }\n`);
   writeFileSync(
-    join(dataDir, RECORD_FILE),
+    join(dataDir, AGENTS_FILE),
     `${ JSON.stringify(LAUNCH) }\n${ JSON.stringify({ ...BACKGROUND_END, outputFile }) }\n`,
   );
 
@@ -135,7 +135,7 @@ test('prints the call a background subagent waits on after the three lines', (t)
 test('names a background launch with no transcript after the three lines', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, RECORD_FILE), `${ JSON.stringify(BACKGROUND_END) }\n`);
+  writeFileSync(join(dataDir, AGENTS_FILE), `${ JSON.stringify(BACKGROUND_END) }\n`);
 
   assert.match(
     runStatus([dataDir, 's1'], makeTempDir(t)).stdout,
