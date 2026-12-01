@@ -263,6 +263,23 @@ test('correct --corrects refuses an id the record does not hold', (t) => {
   assert.equal(readRows(project).length, 1);
 });
 
+test('correct --corrects refuses a quote only a line older than the row holds', (t) => {
+  const project = makeProject(t, [EARLIER, ANSWER]);
+  const applied = apply(project, {
+    kind: 'correct',
+    choice: 'JSON',
+    quote: 'JSON, please',
+    corrects: project.modelId,
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `the quoted line, typed at ${ EARLIER.time }, is not later than row 2026-12:1 of `
+      + `${ RUN_ROWS[1].time }; quote the person's answer to it`,
+  });
+  assert.equal(readRows(project).length, 1);
+});
+
 test('confirm binds a decision row of the project\'s last run to its model row', (t) => {
   const project = makeProject(t, [EARLIER, ANSWER]);
 

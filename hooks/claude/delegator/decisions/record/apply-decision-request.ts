@@ -43,8 +43,9 @@ type NewRow =
 // Writes the request's row to the person's record at the ISO time and returns
 // the lines the main agent reads, or why nothing was written. Every row
 // quotes a line the person typed in the session and keeps that line's time;
-// a confirmation or a correction of a run's decision row quotes a line typed
-// after that row. A typed decision and a correction add the line asking for a
+// a confirmation of a run's decision row, and a correction that names a row
+// by its id or a run's decision row by its number, quote a line typed after
+// that row. A typed decision and a correction add the line asking for a
 // rule. Reads the prompt log, the person's record and, for a run's row, the
 // run index and the run's record.jsonl; writes one row.
 export function applyDecisionRequest(
@@ -113,16 +114,24 @@ function getCorrection(
 ): NewRow {
   const { corrects, question, choice } = request;
 
-  const { recordDirectory } = context.target;
+  if (corrects !== undefined) {
+    const corrected = readDecisionRows(context.target.recordDirectory).rows
+      .find((row) => row.id === corrects);
 
-  if (
-    corrects !== undefined
-    && !readDecisionRows(recordDirectory).rows.some((row) => row.id === corrects)
-  ) {
-    return {
-      kind: 'failure',
-      detail: `the decision record holds no row ${ corrects }; give an id the record holds`,
-    };
+    if (corrected === undefined) {
+      return {
+        kind: 'failure',
+        detail: `the decision record holds no row ${ corrects }; give an id the record holds`,
+      };
+    }
+
+    // A run's model row can be corrected by its id as well as by its number,
+    // so the same rule holds for every kind: the person saw the row first.
+    const early = checkLater(context.base.quoteTime, `row ${ corrects }`, corrected.time);
+
+    if (early !== undefined) {
+      return early;
+    }
   }
 
   return {
