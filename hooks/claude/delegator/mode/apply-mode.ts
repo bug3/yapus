@@ -1,8 +1,8 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { POLICY_PATH, readPolicy } from '../policy/get-context.ts';
 import { MODE, readMode } from '../settings/read-mode.ts';
-import { getSettingPath } from '../settings/resolve-setting.ts';
+import { writeSetting } from '../settings/write-setting.ts';
 import type { ModeChange } from './parse-args.ts';
 
 const OFF_PATH = join(import.meta.dirname, 'off.md');
@@ -17,7 +17,7 @@ export type Applied =
 // line for off. A mode file that holds neither on nor off gets the policy, so
 // the rules hold. The mode is written even when the policy cannot be read.
 export function applyMode(dataDir: string, sessionId: string, change: ModeChange): Applied {
-  const path = write(dataDir, sessionId, change);
+  const path = writeSetting({ dataDir, sessionId }, MODE.name, change);
   const inForce = readMode(dataDir, sessionId);
 
   if (inForce.kind === 'value' && inForce.value === 'off') {
@@ -44,14 +44,4 @@ export function applyMode(dataDir: string, sessionId: string, change: ModeChange
 
 function describeWrite(path: string, state: string): string {
   return `wrote ${ path }; ${ state }`;
-}
-
-function write(dataDir: string, sessionId: string, change: ModeChange): string {
-  const { mode, isGlobal } = change;
-  const path = getSettingPath(dataDir, MODE.name, isGlobal ? undefined : sessionId);
-
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${ mode }\n`);
-
-  return path;
 }
