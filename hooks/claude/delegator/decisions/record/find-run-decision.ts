@@ -1,8 +1,10 @@
 import { realpathSync } from 'node:fs';
-import { basename, dirname } from 'node:path';
-import { readRunRows } from '../../afk/record/read-run-rows.ts';
+import { basename, dirname, join } from 'node:path';
+import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { readRunRows, type StoredRow } from '../../afk/record/read-run-rows.ts';
 import { readRunIndex, type RunIndexEntry } from '../../afk/run-index/read-run-index.ts';
-import { getAfkDirectory } from '../../afk/state/get-run-directory.ts';
+import { getAfkDirectory, RUN_FILES } from '../../afk/state/get-run-directory.ts';
+import { getRunIndexPath } from '../../afk/state/get-run-state-path.ts';
 import type { DecisionRecordRow, ModelRow } from '../store/decision-row-kinds.ts';
 
 // The model row the person's record holds for a decision row of a run, the
@@ -37,6 +39,16 @@ interface ProjectRun {
   readonly session: string;
 }
 
+type Failure = Extract<RunDecision, { kind: 'failure' }>;
+
+type ProjectRuns =
+  | { readonly kind: 'runs'; readonly runs: readonly ProjectRun[] }
+  | Failure;
+
+type RunRows =
+  | { readonly kind: 'rows'; readonly rows: readonly StoredRow[] }
+  | Failure;
+
 const DECISION = 'decision';
 const PROPOSAL = 'proposal';
 const ALL = 'all';
@@ -53,15 +65,23 @@ const SESSION_SEPARATOR = '_';
 // of runs. Refuses a run the index does not hold for the project, a row the
 // run does not hold, a row of another kind and a decision row the person's
 // record holds no model row of; a proposal of a scope other than all is taken
-// as the project's. Reads the run index, the run's record.jsonl and nothing
-// else; the rows are the person's record as read once by the caller.
+// as the project's. A run index or a record.jsonl that exists and cannot be
+// read is a failure that names the file and its cause. Reads the run index,
+// the run's record.jsonl and nothing else; the rows are the person's record
+// as read once by the caller.
 export function findRunDecision(
   place: RunPlace,
   request: { readonly row: number; readonly run?: string },
   rows: readonly DecisionRecordRow[],
 ): RunDecision {
   const { dataDir, projectRoot, sessionId } = place;
-  const runs = listProjectRuns(dataDir, projectRoot);
+  const listed = listProjectRuns(dataDir, projectRoot);
+
+  if (listed.kind === 'failure') {
+    return listed;
+  }
+
+  const { runs } = listed;
   const run = request.run === undefined
     ? runs.findLast((candidate) => candidate.session === sessionId) ?? runs.at(-1)
     : runs.findLast((candidate) => candidate.name === request.run);
@@ -75,7 +95,13 @@ export function findRunDecision(
   }
 
   const label = `row ${ String(request.row) } of run ${ run.name }`;
-  const stored = readRunRows(run.entry.runDirectory).find((row) => row.n === request.row);
+  const read = readRows(run.entry.runDirectory);
+
+  if (read.kind === 'failure') {
+    return read;
+  }
+
+  const stored = read.rows.find((row) => row.n === request.row);
 
   if (stored === undefined) {
     return fail(`there is no ${ label }; give the number the report shows`);
@@ -100,24 +126,50 @@ export function findRunDecision(
 
 // The project's runs in the order they started. A project with no directory
 // of runs has none.
-function listProjectRuns(dataDir: string, projectRoot: string): readonly ProjectRun[] {
+function listProjectRuns(dataDir: string, projectRoot: string): ProjectRuns {
   let afkDirectory: string;
 
   try {
     afkDirectory = realpathSync(getAfkDirectory(projectRoot));
   } catch {
-    return [];
+    return { kind: 'runs', runs: [] };
   }
 
-  return readRunIndex(dataDir)
+  let entries: readonly RunIndexEntry[];
+
+  try {
+    entries = readRunIndex(dataDir);
+  } catch (error) {
+    return failToRead(getRunIndexPath(dataDir), error);
+  }
+
+  const runs = entries
     .filter((entry) => dirname(dirname(entry.runDirectory)) === afkDirectory)
     .map((entry) => {
       const name = basename(entry.runDirectory);
 
       return { entry, name, session: name.slice(name.indexOf(SESSION_SEPARATOR) + 1) };
     });
+
+  return { kind: 'runs', runs };
 }
 
-function fail(detail: string): RunDecision {
+// The rows of the run's record.jsonl, none when it does not exist.
+function readRows(runDirectory: string): RunRows {
+  try {
+    return { kind: 'rows', rows: readRunRows(runDirectory) };
+  } catch (error) {
+    return failToRead(join(runDirectory, RUN_FILES.record), error);
+  }
+}
+
+// A file of the plugin's data or of a run that cannot be read is the
+// machine's, not a defect of the program.
+function failToRead(path: string, error: unknown): Failure {
+  return fail(`cannot read ${ path }: ${ getFirstLine(error) }; make the file readable, then run `
+    + 'the command again');
+}
+
+function fail(detail: string): Failure {
   return { kind: 'failure', detail };
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -10,6 +10,9 @@ import {
   getRunId,
   RUN_FILES,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-directory.ts';
+import {
+  getRunIndexPath,
+} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
 import {
   type Applied,
   applyDecisionRequest,
@@ -335,6 +338,40 @@ test('confirm names the record and the cause when a month file cannot be read', 
       + 'on a directory, read; make the directory and its month files readable, then run the '
       + 'command again',
   });
+});
+
+test('confirm names the run index and the cause when it cannot be read', (t) => {
+  const project = makeProject(t, [ANSWER]);
+  const index = getRunIndexPath(project.target.dataDir);
+
+  rmSync(index);
+  mkdirSync(index);
+  const applied = apply(project, { kind: 'confirm-run', row: 2, quote: '2 ok' });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `cannot read ${ index }: EISDIR: illegal operation on a directory, read; make the `
+      + 'file readable, then run the command again',
+  });
+  assert.equal(readRows(project).length, 1);
+});
+
+test('confirm names the run\'s record and the cause when it cannot be read', (t) => {
+  const project = makeProject(t, [ANSWER]);
+  // The run index names the run directory by its real path.
+  const record = join(realpathSync(getRunDirectory(project.target.projectRoot, RUN_SESSION,
+    STARTED)), RUN_FILES.record);
+
+  rmSync(record);
+  mkdirSync(record);
+  const applied = apply(project, { kind: 'confirm-run', row: 2, quote: '2 ok' });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `cannot read ${ record }: EISDIR: illegal operation on a directory, read; make the `
+      + 'file readable, then run the command again',
+  });
+  assert.equal(readRows(project).length, 1);
 });
 
 test('confirm binds a decision row of the project\'s last run to its model row', (t) => {
