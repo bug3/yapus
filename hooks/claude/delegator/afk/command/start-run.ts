@@ -160,19 +160,21 @@ function recordPoint(projectRoot: string, runId: string, runDirectory: string): 
 
 // Sets the run's launch limit, the session's launches so far plus
 // RUN_LAUNCH_LIMIT, in the session's file, recording the file as it was,
-// which the end of the run puts back. A higher limit in force for the session
-// is left as it is.
+// which the end of the run puts back, and as the start leaves it, which tells
+// the end whether the person changed it during the run. A higher limit in
+// force for the session is left as it is.
 function writeLaunchLimit(dataDir: string, sessionId: string, launchesBefore: number): void {
   const path = getSettingPath(dataDir, LIMIT.name, sessionId);
   const own = readLimit(dataDir, sessionId);
   const limit = launchesBefore + RUN_LAUNCH_LIMIT;
+  const text = own.kind === 'value' && own.value >= limit ? undefined : `${ String(limit) }\n`;
 
-  recordLaunchLimit(dataDir, sessionId);
+  recordLaunchLimit(dataDir, sessionId, text);
 
-  if (own.kind === 'value' && own.value >= limit) {
+  if (text === undefined) {
     return;
   }
 
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${ String(limit) }\n`);
+  writeFileSync(path, text);
 }

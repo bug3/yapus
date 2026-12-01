@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -20,7 +20,7 @@ test('puts back the text the session\'s limit file held and removes the record',
 
   mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '150\n');
-  recordLaunchLimit(dataDir, SESSION_ID);
+  recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
   writeFileSync(limit, RUN_LIMIT);
   restoreLaunchLimit(dataDir, SESSION_ID, 0);
 
@@ -34,7 +34,7 @@ test('removes the limit file of a session that had none', (t) => {
   const dataDir = makeTempDir(t);
   const limit = getLimitPath(dataDir);
 
-  recordLaunchLimit(dataDir, SESSION_ID);
+  recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
   writeFileSync(limit, RUN_LIMIT);
   restoreLaunchLimit(dataDir, SESSION_ID, 0);
 
@@ -56,10 +56,34 @@ test('leaves the limit file as it is with a record it cannot read', (t) => {
 
   mkdirSync(join(dataDir, 'sessions'), { recursive: true });
   writeFileSync(getLimitPath(dataDir), RUN_LIMIT);
-  writeFileSync(getLimitRecordPath(dataDir, SESSION_ID), '{"text":150}\n');
+  writeFileSync(
+    getLimitRecordPath(dataDir, SESSION_ID),
+    '{"text":150,"left":{"text":"200\\n"}}\n',
+  );
   restoreLaunchLimit(dataDir, SESSION_ID, 0);
 
-  assert.equal(readFileSync(getLimitPath(dataDir), 'utf8'), RUN_LIMIT);
+  assert.deepEqual(
+    [
+      readFileSync(getLimitPath(dataDir), 'utf8'),
+      existsSync(getLimitRecordPath(dataDir, SESSION_ID)),
+    ],
+    [RUN_LIMIT, true],
+  );
+});
+
+test('puts back the limit of a record written before the start kept what it left', (t) => {
+  const dataDir = makeTempDir(t);
+  const limit = getLimitPath(dataDir);
+
+  mkdirSync(dirname(limit), { recursive: true });
+  writeFileSync(limit, RUN_LIMIT);
+  writeFileSync(getLimitRecordPath(dataDir, SESSION_ID), '{"text":"150\\n"}\n');
+  restoreLaunchLimit(dataDir, SESSION_ID, 40);
+
+  assert.deepEqual(
+    [readFileSync(limit, 'utf8'), existsSync(getLimitRecordPath(dataDir, SESSION_ID))],
+    ['190\n', false],
+  );
 });
 
 test('adds the run\'s launches to the limit file the session had before the run', (t) => {
@@ -68,7 +92,7 @@ test('adds the run\'s launches to the limit file the session had before the run'
 
   mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '150\n');
-  recordLaunchLimit(dataDir, SESSION_ID);
+  recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
   writeFileSync(limit, RUN_LIMIT);
   restoreLaunchLimit(dataDir, SESSION_ID, 40);
 
@@ -82,7 +106,7 @@ test('adds the run\'s launches to the default limit of a session that had no fil
   const dataDir = makeTempDir(t);
   const limit = getLimitPath(dataDir);
 
-  recordLaunchLimit(dataDir, SESSION_ID);
+  recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
   writeFileSync(limit, RUN_LIMIT);
   restoreLaunchLimit(dataDir, SESSION_ID, 150);
 
@@ -94,7 +118,7 @@ test('adds the run\'s launches to the limit for every session with no session fi
 
   mkdirSync(join(dataDir, 'sessions'), { recursive: true });
   writeFileSync(join(dataDir, 'launch-limit'), '500\n');
-  recordLaunchLimit(dataDir, SESSION_ID);
+  recordLaunchLimit(dataDir, SESSION_ID, undefined);
   restoreLaunchLimit(dataDir, SESSION_ID, 10);
 
   assert.equal(readFileSync(getLimitPath(dataDir), 'utf8'), '510\n');
@@ -106,11 +130,60 @@ test('puts back a limit file holding no whole number though the run made launche
 
   mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, 'many\n');
-  recordLaunchLimit(dataDir, SESSION_ID);
+  recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
   writeFileSync(limit, RUN_LIMIT);
   restoreLaunchLimit(dataDir, SESSION_ID, 5);
 
   assert.equal(readFileSync(limit, 'utf8'), 'many\n');
+});
+
+test('leaves a limit the person set during the run and removes the record', (t) => {
+  const dataDir = makeTempDir(t);
+  const limit = getLimitPath(dataDir);
+
+  mkdirSync(dirname(limit), { recursive: true });
+  writeFileSync(limit, '150\n');
+  recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
+  writeFileSync(limit, '500\n');
+  restoreLaunchLimit(dataDir, SESSION_ID, 40);
+
+  assert.deepEqual(
+    [readFileSync(limit, 'utf8'), existsSync(getLimitRecordPath(dataDir, SESSION_ID))],
+    ['500\n', false],
+  );
+});
+
+test('leaves a limit file the person wrote where the start left none', (t) => {
+  const dataDir = makeTempDir(t);
+  const limit = getLimitPath(dataDir);
+
+  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
+  writeFileSync(join(dataDir, 'launch-limit'), '500\n');
+  recordLaunchLimit(dataDir, SESSION_ID, undefined);
+  writeFileSync(limit, '50\n');
+  restoreLaunchLimit(dataDir, SESSION_ID, 10);
+
+  assert.deepEqual(
+    [readFileSync(limit, 'utf8'), existsSync(getLimitRecordPath(dataDir, SESSION_ID))],
+    ['50\n', false],
+  );
+});
+
+test('leaves no limit file where the person removed the one the start left', (t) => {
+  const dataDir = makeTempDir(t);
+  const limit = getLimitPath(dataDir);
+
+  mkdirSync(dirname(limit), { recursive: true });
+  writeFileSync(limit, '150\n');
+  recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
+  writeFileSync(limit, RUN_LIMIT);
+  rmSync(limit);
+  restoreLaunchLimit(dataDir, SESSION_ID, 40);
+
+  assert.deepEqual(
+    [existsSync(limit), existsSync(getLimitRecordPath(dataDir, SESSION_ID))],
+    [false, false],
+  );
 });
 
 function getLimitPath(dataDir: string): string {

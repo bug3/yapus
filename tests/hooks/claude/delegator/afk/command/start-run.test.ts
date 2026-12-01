@@ -17,6 +17,9 @@ import {
   startRun,
 } from '../../../../../../hooks/claude/delegator/afk/command/start-run.ts';
 import {
+  restoreLaunchLimit,
+} from '../../../../../../hooks/claude/delegator/afk/command/words/record-launch-limit.ts';
+import {
   getActiveMarkerPath,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
 import {
@@ -121,6 +124,41 @@ test('writes no session limit under a higher limit of every session', (t) => {
   startRun(start);
 
   assert.equal(existsSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`)), false);
+});
+
+test('lets the end of the run keep a session limit the person set during it', (t) => {
+  const start = makeStart(t);
+
+  writeLaunches(start.dataDir, LAUNCHES_BEFORE);
+  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '150\n');
+  startRun(start);
+  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '500\n');
+  restoreLaunchLimit(start.dataDir, SESSION_ID, 40);
+
+  assert.equal(readLimitFile(start.dataDir), '500\n');
+});
+
+test('lets the end of the run raise the limit it set when no one changed it', (t) => {
+  const start = makeStart(t);
+
+  writeLaunches(start.dataDir, LAUNCHES_BEFORE);
+  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '150\n');
+  startRun(start);
+  restoreLaunchLimit(start.dataDir, SESSION_ID, 40);
+
+  assert.equal(readLimitFile(start.dataDir), '190\n');
+});
+
+test('lets the end of the run keep a session limit the person wrote under a higher one', (t) => {
+  const start = makeStart(t);
+
+  writeLaunches(start.dataDir, LAUNCHES_BEFORE);
+  writeLimit(join(start.dataDir, 'launch-limit'), '500\n');
+  startRun(start);
+  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '600\n');
+  restoreLaunchLimit(start.dataDir, SESSION_ID, 40);
+
+  assert.equal(readLimitFile(start.dataDir), '600\n');
 });
 
 test('admits 200 launches in the run and refuses the next with the run\'s refusal', (t) => {
