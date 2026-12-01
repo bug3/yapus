@@ -122,7 +122,7 @@ test('takes a correction of a correction and a later one of the first row as one
     model(1),
     correction(2, { corrects: '2026-12:1' }),
     correction(3, { corrects: '2026-12:2' }),
-    correction(4, { corrects: '2026-12:1' }),
+    correction(4, { corrects: '2026-12:1', time: LATER }),
     confirmation(5, '2026-12:1'),
   ];
 
@@ -142,6 +142,49 @@ test('shows the newest correction by time when an older one names it', () => {
   assert.deepEqual(
     classifyDecisions(rows).map(({ row, corrected }) => [row.id, corrected.map(({ id }) => id)]),
     [['2026-12:2', ['2026-12:1', '2026-12:3']]],
+  );
+});
+
+test('shows a decision confirmed after its corrections as confirmed, without them', () => {
+  const rows = [
+    model(1),
+    correction(2, { corrects: '2026-12:1' }),
+    correction(3, { corrects: '2026-12:2' }),
+    confirmation(4, '2026-12:1', LATER),
+  ];
+
+  assert.deepEqual(
+    classifyDecisions(rows).map(({ row, searchClass, corrected }) =>
+      [row.id, searchClass, corrected.map(({ id }) => id)]),
+    [['2026-12:1', 'weak', []]],
+  );
+});
+
+test('shows a correction given after a confirmation of the same decision', () => {
+  const rows = [
+    model(1),
+    confirmation(2, '2026-12:1'),
+    correction(3, { corrects: '2026-12:1', time: LATER }),
+  ];
+
+  assert.deepEqual(
+    classifyDecisions(rows).map(({ row, searchClass, corrected }) =>
+      [row.id, searchClass, corrected.map(({ id }) => id)]),
+    [['2026-12:3', 'correction', ['2026-12:1']]],
+  );
+});
+
+test('takes the newest of a correction and a confirmation by time before place', () => {
+  const rows = [
+    model(1),
+    correction(2, { corrects: '2026-12:1', time: LATER }),
+    confirmation(3, '2026-12:1'),
+  ];
+
+  assert.deepEqual(
+    classifyDecisions(rows).map(({ row, searchClass, corrected }) =>
+      [row.id, searchClass, corrected.map(({ id }) => id)]),
+    [['2026-12:2', 'correction', ['2026-12:1']]],
   );
 });
 
@@ -203,7 +246,11 @@ function correction(
   };
 }
 
-function confirmation(n: number, confirms: string): DecisionRecordRow {
+function confirmation(
+  n: number,
+  confirms: string,
+  time: string = BASE.time,
+): DecisionRecordRow {
   return {
     ...BASE,
     id: `2026-12:${ String(n) }`,
@@ -212,6 +259,7 @@ function confirmation(n: number, confirms: string): DecisionRecordRow {
     confirms,
     quote: '1 ok',
     quoteTime: BASE.time,
+    time,
   };
 }
 

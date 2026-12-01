@@ -31,10 +31,12 @@ export interface ShownDecision {
 // model row is shown only once the person confirmed it, as a weak answer,
 // since the person saw the model's choice and kept it. A row a correction
 // names is not shown: the correction stands in its place, and in place of
-// the row a confirmation it names confirms. Of several corrections of one
-// decision, named directly or through a chain of corrections, the newest
-// stands in place of that decision and of the older ones, which the person
-// took back.
+// the row a confirmation it names confirms. Of the corrections and
+// confirmations of one decision, named directly or through a chain, the
+// newest is the person's answer: a correction stands in place of that
+// decision and of the older corrections, which the person took back; a
+// confirmation shows the decision as confirmed and leaves its corrections
+// out.
 export function classifyDecisions(rows: readonly DecisionRecordRow[]): ShownDecision[] {
   const byId = new Map(rows.map((row) => [row.id, row]));
   const replaced = getReplaced(rows, byId);
@@ -83,31 +85,44 @@ function getBoxClass(form: BoxForm): SearchClass {
   }
 }
 
-// The ids each correction stands in place of, by the correction's id: for
-// the newest correction of a decision, every id on the chains the
-// corrections of that decision name, then the older corrections, newest
-// first, its own id aside. A decision is the row at the end of a chain: a
-// correction may name a correction, and a confirmation leads on to the row
-// it confirms. Newest is the latest time, of rows of one time the later in
-// the record, as the search orders them.
+// The ids each newest answer stands in place of, by that answer's id. The
+// corrections and confirmations aimed at one decision, the row at the end of
+// their chains (a correction may name a correction, and a confirmation leads
+// on to the row it confirms), are the person's answers to it, and the newest
+// decides: the latest time, of rows of one time the later in the record, as
+// the search orders them. A newest correction stands in place of every id on
+// the chains the decision's corrections name, then of the older corrections,
+// newest first, its own id aside. A newest confirmation, never shown itself,
+// stands in place of the same ids but the decision, which shows as
+// confirmed.
 function getReplaced(
   rows: readonly DecisionRecordRow[],
   byId: ReadonlyMap<string, DecisionRecordRow>,
 ): Map<string, string[]> {
-  const chained = rows.flatMap((row) => (row.kind === 'correction' && row.corrects !== undefined
-    ? [{ row, chain: getChain(row.corrects, byId, []) }]
-    : []));
+  const chained = rows.flatMap((row) => {
+    const next = getNextId(row);
+
+    return next === undefined ? [] : [{ row, chain: getChain(next, byId, []) }];
+  });
   const byDecision = Map.groupBy(chained, ({ chain }) => chain.at(-1));
 
-  return new Map([...byDecision.values()].flatMap((corrections): [string, string[]][] => {
-    const newestFirst = [...corrections].reverse()
+  return new Map([...byDecision.entries()].flatMap(([decision, answers]): [string, string[]][] => {
+    const newestFirst = [...answers].reverse()
       .sort((left, right) => Date.parse(right.row.time) - Date.parse(left.row.time));
-    const [newest, ...older] = newestFirst;
-    const ids = [...newestFirst.flatMap(({ chain }) => chain), ...older.map(({ row }) => row.id)];
+    const [newest] = newestFirst;
+    const corrections = newestFirst.filter(({ row }) => row.kind === 'correction');
+    const ids = [
+      ...corrections.flatMap(({ chain }) => chain),
+      ...corrections.map(({ row }) => row.id),
+    ];
 
-    return newest === undefined
-      ? []
-      : [[newest.row.id, [...new Set(ids)].filter((id) => id !== newest.row.id)]];
+    if (newest === undefined) {
+      return [];
+    }
+
+    const shown = newest.row.kind === 'confirmation' ? decision : newest.row.id;
+
+    return [[newest.row.id, [...new Set(ids)].filter((id) => id !== shown)]];
   }));
 }
 
