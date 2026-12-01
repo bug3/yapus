@@ -232,6 +232,30 @@ test('fails naming the prompt file when the prompt hook wrote none', (t) => {
   );
 });
 
+test('removes and never undoes on a prompt file over a minute old', (t) => {
+  const start = makeStart(t);
+
+  runCommand(start, '/afk');
+  workAsTheRun(start);
+  runCommand(start, '/afk off');
+
+  const head = readHead(start);
+  const path = writePromptFile(start.dataDir, SESSION_ID, {
+    time: new Date(Date.now() - 2 * MINUTE_MS).toISOString(),
+    prompt: '/afk undo',
+    projectRoot: start.projectRoot,
+  });
+  const commandRun = runCommandOnly(start);
+
+  assert.equal(commandRun.status, 2);
+  assert.match(
+    commandRun.stderr,
+    /^yapus delegator afk command: the prompt hook wrote no .+ within 2 seconds; check that /u,
+  );
+  assert.deepEqual([readHead(start), existsSync(path)], [head, false]);
+  assert.equal(existsSync(join(readState(start).runDirectory, 'refs_end.json')), false);
+});
+
 test('ends the run as off on /afk off, writes the report and prints its head', (t) => {
   const start = makeStart(t);
 
