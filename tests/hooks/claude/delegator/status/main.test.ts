@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { RECORD_FILE } from '../../../../../hooks/claude/delegator/record-row.ts';
+import {
+  AGENTS_FILE,
+  OLD_AGENTS_FILE,
+} from '../../../../../hooks/claude/delegator/record-agent-row.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
@@ -122,7 +125,7 @@ test('prints the call a background subagent waits on after the three lines', (t)
 
   writeFileSync(outputFile, `${ JSON.stringify(BASH_CALL) }\n`);
   writeFileSync(
-    join(dataDir, RECORD_FILE),
+    join(dataDir, AGENTS_FILE),
     `${ JSON.stringify(LAUNCH) }\n${ JSON.stringify({ ...BACKGROUND_END, outputFile }) }\n`,
   );
 
@@ -135,11 +138,27 @@ test('prints the call a background subagent waits on after the three lines', (t)
 test('names a background launch with no transcript after the three lines', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, RECORD_FILE), `${ JSON.stringify(BACKGROUND_END) }\n`);
+  writeFileSync(join(dataDir, AGENTS_FILE), `${ JSON.stringify(BACKGROUND_END) }\n`);
 
   assert.match(
     runStatus([dataDir, 's1'], makeTempDir(t)).stdout,
     /\nlaunches this session: 0\nno transcript to read: delegator:finisher\n$/u,
+  );
+});
+
+test('renames a record under its old name and reads its rows', (t) => {
+  const dataDir = makeTempDir(t);
+  const rows = `${ JSON.stringify(BACKGROUND_END) }\n`;
+
+  writeFileSync(join(dataDir, OLD_AGENTS_FILE), rows);
+
+  assert.match(
+    runStatus([dataDir, 's1'], makeTempDir(t)).stdout,
+    /\nno transcript to read: delegator:finisher\n$/u,
+  );
+  assert.deepEqual(
+    [readFileSync(join(dataDir, AGENTS_FILE), 'utf8'), existsSync(join(dataDir, OLD_AGENTS_FILE))],
+    [rows, false],
   );
 });
 

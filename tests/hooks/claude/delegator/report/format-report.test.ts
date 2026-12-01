@@ -6,7 +6,7 @@ import {
 } from '../../../../../hooks/claude/delegator/report/format-report.ts';
 
 const REPORT: Report = {
-  path: '/d/decisions.jsonl',
+  path: '/d/agents.jsonl',
   rowCount: 3,
   skipped: 1,
   sessions: 1,
@@ -41,7 +41,7 @@ const REPORT: Report = {
 test('writes the extent, one row per agent type with rounded medians and the findings', () => {
   const markdown = formatReport(REPORT);
 
-  assert.match(markdown, /^# delegator record report\n\nRecord `\/d\/decisions\.jsonl`: 3 rows, 1 skipped, 1 sessions, from t1 to t3\.\n/u);
+  assert.match(markdown, /^# delegator record report\n\nRecord `\/d\/agents\.jsonl`: 3 rows, 1 skipped, 1 sessions, from t1 to t3\.\n/u);
   assert.match(markdown, /\| completed \| capped \| no return \| returns \|/u);
   assert.match(markdown, /\n\| delegator:runner \| 1 \| 0 \| 1 \| 0 \| 2 \| 1 \| 0 \| 1 \| APPROVE 1 \| 1 \| 3738 \| - \|\n/u);
   assert.match(markdown, /\n\| cap-stop rate \| delegator:runner \| 0 of 1, 0 percent \| 1 \| over 30 percent at n 20 \| wait \|\n/u);

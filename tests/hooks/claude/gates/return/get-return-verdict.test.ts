@@ -16,7 +16,7 @@ test('passes a return at the cap and logs it', (t) => {
   const dataDir = makeTempDir(t);
 
   assert.deepEqual(getReturnVerdict({ stdinText: SHORT, dataDir, time: 't' }), { kind: 'pass' });
-  assert.match(readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'), /"hook":"return".*"allowed":true/);
+  assert.match(readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'), /"hook":"return".*"allowed":true/);
 });
 
 test('logs the agent id, the first words of the first two lines and the length', (t) => {
@@ -27,7 +27,7 @@ test('logs the agent id, the first words of the first two lines and the length',
   getReturnVerdict({ stdinText: stop, dataDir, time: 't' });
 
   assert.match(
-    readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'),
+    readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
     /"agentId":"a1","status":"DONE","verdict":"REWORK","length":23/,
   );
 });
@@ -37,7 +37,7 @@ test('logs no verdict for a return of one line', (t) => {
 
   getReturnVerdict({ stdinText: SHORT, dataDir, time: 't' });
 
-  assert.doesNotMatch(readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'), /verdict/);
+  assert.doesNotMatch(readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'), /verdict/);
 });
 
 test('logs the totals of the transcript the payload names', (t) => {
@@ -84,7 +84,7 @@ test('logs the totals of the transcript the payload names', (t) => {
   getReturnVerdict({ stdinText: stop, dataDir, time: 't' });
 
   assert.match(
-    readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'),
+    readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
     /"turns":2,"toolUses":1,"tokens":4,"durationMs":1500,"model":"model-b"/,
   );
 });
@@ -94,7 +94,7 @@ test('logs no totals when the payload names no transcript', (t) => {
 
   getReturnVerdict({ stdinText: SHORT, dataDir, time: 't' });
 
-  assert.doesNotMatch(readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'), /turns/);
+  assert.doesNotMatch(readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'), /turns/);
 });
 
 test('passes and logs no totals when the named transcript does not exist', (t) => {
@@ -106,7 +106,7 @@ test('passes and logs no totals when the named transcript does not exist', (t) =
   });
 
   assert.deepEqual(getReturnVerdict({ stdinText: stop, dataDir, time: 't' }), { kind: 'pass' });
-  assert.doesNotMatch(readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'), /"turns"/);
+  assert.doesNotMatch(readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'), /"turns"/);
 });
 
 test('sends back a first return over the cap and says why', (t) => {
@@ -117,7 +117,7 @@ test('sends back a first return over the cap and says why', (t) => {
     detail: 'the return has 12001 characters, over the cap of 12000; return the most useful '
       + 'part, say what was cut and name the follow-up questions',
   });
-  assert.match(readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'), /"allowed":false/);
+  assert.match(readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'), /"allowed":false/);
 });
 
 test('passes a second return over the cap and logs its length', (t) => {
@@ -125,7 +125,7 @@ test('passes a second return over the cap and logs its length', (t) => {
   const retry = JSON.stringify({ ...LONG_FIELDS, stop_hook_active: true });
 
   assert.deepEqual(getReturnVerdict({ stdinText: retry, dataDir, time: 't' }), { kind: 'pass' });
-  assert.match(readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'), /"reason":"12001 characters"/);
+  assert.match(readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'), /"reason":"12001 characters"/);
 });
 
 // A log written to an empty directory name would throw, so passing is the

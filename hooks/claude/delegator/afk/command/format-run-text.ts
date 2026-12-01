@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { formatRunCommand } from '../../../../shared/shell/format-run-command.ts';
 import { MAX_JUDGE_LAUNCHES } from '../../../gates/launch/admit-launch.ts';
 import { getPlansDirectory } from '../../plans/get-plans-directory.ts';
 import { formatCode, formatCodeBlock } from '../report/format-code.ts';
@@ -29,8 +30,6 @@ export const RUN_TEXT_TEMPLATE_PATH = join(import.meta.dirname, 'run.md');
 // for the main agent to read again after a compaction.
 export const RUN_TEXT_FILE = 'run.md';
 
-// The runner the plugin's hook commands call, beside the hook tree.
-const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', 'run.sh');
 const RECORD = 'claude/delegator/afk/record';
 const FINISH = 'claude/delegator/afk/finish';
 const PLAN_FILE = 'plan.md';
@@ -44,8 +43,6 @@ const HOUR_MS = 60 * 60 * MS_PER_SECOND;
 const BASH_TIMEOUT_SECONDS = 600;
 const HUNDREDTHS = 100;
 const PLACEHOLDER = /\{[a-z-]+\}/gu;
-// A word the shell reads as itself, with no quoting.
-const PLAIN_WORD = /^[\w./-]+$/u;
 
 // The run text with this run's facts in place of its placeholders: the
 // deadline, the run directory, the record and finish command lines with
@@ -85,7 +82,7 @@ function getHours(state: RunState): string {
 }
 
 function getCommandLine(program: string, facts: RunFacts): string {
-  return ['bash', RUN_SH, program, facts.dataDir, facts.sessionId].map(quoteWord).join(' ');
+  return formatRunCommand(program, [facts.dataDir, facts.sessionId]);
 }
 
 function describePlan(state: RunState): string {
@@ -141,8 +138,4 @@ function describeNested(state: RunState): string {
 
   return `skipped as money: this session's login reads ${ formatCode(authMethod) } with `
     + `${ formatCode(apiProvider) }, which is billed otherwise than a claude.ai subscription.`;
-}
-
-function quoteWord(word: string): string {
-  return PLAIN_WORD.test(word) ? word : `'${ word.replaceAll("'", "'\\''") }'`;
 }

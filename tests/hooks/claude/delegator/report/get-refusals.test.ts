@@ -5,7 +5,7 @@ import type {
   LaunchRow,
   ResumeRow,
   ReturnRow,
-} from '../../../../../hooks/claude/delegator/record-row.ts';
+} from '../../../../../hooks/claude/delegator/record-agent-row.ts';
 
 const LAUNCH: LaunchRow = {
   time: 't',

@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { formatRunCommand } from '../../../../shared/shell/format-run-command.ts';
 import type { GuardVerdict } from '../guard/bash/get-bash-verdict.ts';
 import { backUpPaths } from '../guard/tools/back-up-paths.ts';
 import { getToolVerdict } from '../guard/tools/get-tool-verdict.ts';
@@ -51,12 +51,8 @@ const FILE_PATH_FIELDS: readonly string[] = ['file_path', 'notebook_path'];
 // The one cause of a refusal an item can be held on, as the record
 // program's hold check reads it in state/get-hold-refusal.ts.
 const HOLD_CAUSE: RefuseRow['cause'] = 'size';
-// The runner the plugin's hook commands call, beside the hook tree, and the
-// record program the run's model calls through it.
-const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', 'run.sh');
+// The record program the run's model calls through the runner.
 const RECORD = 'claude/delegator/afk/record';
-// A word the shell reads as itself, with no quoting.
-const PLAIN_WORD = /^[\w./-]+$/u;
 
 // The door's answer to a tool call of the session's active run, for
 // PreToolUse and PermissionRequest alike. Outside a run, in an ended run and
@@ -228,11 +224,7 @@ function getQuestionReason(record: string, rows: readonly number[]): string {
 // The record program's command line for the session, with absolute paths,
 // as the run text gives it.
 function getRecordLine(dataDir: string, sessionId: string): string {
-  return ['bash', RUN_SH, RECORD, dataDir, sessionId].map(quoteWord).join(' ');
-}
-
-function quoteWord(word: string): string {
-  return PLAIN_WORD.test(word) ? word : `'${ word.replaceAll("'", "'\\''") }'`;
+  return formatRunCommand(RECORD, [dataDir, sessionId]);
 }
 
 // The command of a Bash call exactly as it was called, or undefined for

@@ -7,7 +7,12 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/prompt/write-prompt-file.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
-const FILE = { time: '2026-11-30T11:23:04.539Z', prompt: '/afk x', projectRoot: '/work/app' };
+const FILE = {
+  time: '2026-11-30T11:23:04.539Z',
+  prompt: '/afk x',
+  projectRoot: '/work/app',
+  recordDirectory: '/home/p/.claude/.yapus/decisions',
+};
 const OWNER_ONLY = 0o600;
 const PERMISSION_BITS = 0o777;
 
@@ -16,6 +21,16 @@ test('writes the prompt file as one JSON line under the sessions directory', (t)
   const path = writePromptFile(dataDir, 's1', FILE);
 
   assert.equal(path, `${ dataDir }/sessions/s1.afk-prompt.json`);
+  assert.equal(
+    readFileSync(path, 'utf8'),
+    '{"time":"2026-11-30T11:23:04.539Z","prompt":"/afk x","projectRoot":"/work/app",'
+      + '"recordDirectory":"/home/p/.claude/.yapus/decisions"}\n',
+  );
+});
+
+test('leaves out a record directory the hook resolved none of', (t) => {
+  const path = writePromptFile(makeTempDir(t), 's1', { ...FILE, recordDirectory: undefined });
+
   assert.equal(
     readFileSync(path, 'utf8'),
     '{"time":"2026-11-30T11:23:04.539Z","prompt":"/afk x","projectRoot":"/work/app"}\n',

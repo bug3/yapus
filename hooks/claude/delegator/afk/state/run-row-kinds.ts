@@ -3,6 +3,7 @@ export const runRowKinds = [
   'revision',
   'question',
   'decision',
+  'proposal',
   'skip',
   'refuse',
   'hold',
@@ -35,17 +36,44 @@ export interface QuestionRow extends Base {
   readonly options: readonly string[];
 }
 
-// A decision taken in the person's place, with the number of the question
-// row it answers, when it answers one.
-export interface DecisionRow extends Base {
-  readonly kind: 'decision';
-  readonly source: 'recommendation' | 'plan' | 'project';
+// What a decision followed: the model's own recommendation, the plan, the
+// project, or past decisions of the person's decision record.
+export const decisionSources = ['recommendation', 'plan', 'project', 'precedent'] as const;
+
+type DecisionSourceName = (typeof decisionSources)[number];
+
+// A decision's source, with the ids in the person's decision record of the
+// past decisions it followed.
+export type DecisionSource =
+  | { readonly source: Exclude<DecisionSourceName, 'precedent'> }
+  | { readonly source: 'precedent'; readonly precedents: readonly string[] };
+
+// A decision's fields but its source.
+export interface DecisionTerms {
   readonly question?: number;
   readonly subject: string;
   readonly choice: string;
   readonly reason: string;
   readonly wayBack: string;
   readonly publicInterface: boolean;
+}
+
+// A decision taken in the person's place, with the number of the question
+// row it answers, when it answers one.
+export type DecisionRow = Base & { readonly kind: 'decision' } & DecisionTerms & DecisionSource;
+
+// Where a proposed rule goes: the project's memory rules, or the person's
+// rules of every project.
+export const proposalScopes = ['project', 'all'] as const;
+
+// A rule proposed to the person, with its scope, why, and the numbers of the
+// decision rows it comes from, when it names them.
+export interface ProposalRow extends Base {
+  readonly kind: 'proposal';
+  readonly rule: string;
+  readonly scope: (typeof proposalScopes)[number];
+  readonly reason: string;
+  readonly decisions?: readonly number[];
 }
 
 // A step the guard skipped, with the command that takes it later.
@@ -110,6 +138,7 @@ export type RunRow =
   | RevisionRow
   | QuestionRow
   | DecisionRow
+  | ProposalRow
   | SkipRow
   | RefuseRow
   | HoldRow

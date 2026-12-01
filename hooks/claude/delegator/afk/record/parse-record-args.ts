@@ -1,31 +1,46 @@
-import type { DecisionRow } from '../state/run-row-kinds.ts';
+import {
+  type DecisionSource,
+  type DecisionTerms,
+  decisionSources,
+  type ProposalRow,
+  proposalScopes,
+} from '../state/run-row-kinds.ts';
 
 export type RecordRequest =
-  | ({ readonly kind: 'decide' } & Omit<DecisionRow, 'n' | 'time' | 'kind'>)
+  | ({ readonly kind: 'decide' } & DecisionTerms & DecisionSource)
+  | ({ readonly kind: 'propose' } & Omit<ProposalRow, 'n' | 'time' | 'kind'>)
   | { readonly kind: 'hold'; readonly item: string; readonly row: number }
   | { readonly kind: 'revise'; readonly reason: string }
-  | { readonly kind: 'judge'; readonly item: string };
+  | { readonly kind: 'judge'; readonly item: string }
+  | { readonly kind: 'search'; readonly groups: readonly string[] };
 
-const SOURCES: readonly DecisionRow['source'][] = ['recommendation', 'plan', 'project'];
+// The source of a decide that names none.
+const DEFAULT_SOURCE = 'recommendation';
 const ITEM_ID = /^F[1-9]\d*$/u;
 const ROW_NUMBER = /^[1-9]\d*$/u;
+const LIST_SEPARATOR = ',';
 const PUBLIC_INTERFACE = '--public-interface';
 const DECIDE_VALUES = new Set([
   '--source',
+  '--precedents',
   '--question',
   '--subject',
   '--choice',
   '--reason',
   '--way-back',
 ]);
+const PROPOSE_VALUES = new Set(['--rule', '--scope', '--reason', '--decisions']);
 const REVISE_VALUES = new Set(['--reason']);
 
 // The arguments after the session id: a word and its own arguments.
 //   decide --subject <text> --choice <text> --reason <text> --way-back <text>
-//     [--source recommendation|plan|project] [--question <row>] [--public-interface]
+//     [--source recommendation|plan|project | --source precedent --precedents <id>,<id>]
+//     [--question <row>] [--public-interface]
+//   propose --rule <text> --scope project|all --reason <text> [--decisions <row>,<row>]
 //   hold F<n> <row>
 //   revise --reason <text>
 //   judge F<n>
+//   search <group> [<group> ...], each group of words one argument
 // Each option at most once, in any order, and every text not empty; anything
 // else is not a request.
 export function parseRecordArgs(args: readonly string[]): RecordRequest | undefined {
@@ -34,12 +49,16 @@ export function parseRecordArgs(args: readonly string[]): RecordRequest | undefi
   switch (word) {
     case 'decide':
       return parseDecide(rest);
+    case 'propose':
+      return parsePropose(rest);
     case 'hold':
       return parseHold(rest);
     case 'revise':
       return parseRevise(rest);
     case 'judge':
       return parseJudge(rest);
+    case 'search':
+      return parseSearch(rest);
     case undefined:
     default:
       return undefined;
@@ -53,7 +72,7 @@ function parseDecide(args: readonly string[]): RecordRequest | undefined {
   const reason = values?.get('--reason');
   const wayBack = values?.get('--way-back');
   const questionText = values?.get('--question');
-  const source = SOURCES.find((known) => known === (values?.get('--source') ?? SOURCES[0]));
+  const source = values === undefined ? undefined : readSource(values);
   const question = questionText === undefined ? undefined : parseRow(questionText);
 
   if (
@@ -66,13 +85,53 @@ function parseDecide(args: readonly string[]): RecordRequest | undefined {
 
   return {
     kind: 'decide',
-    source,
+    ...source,
     ...(question === undefined ? {} : { question }),
     subject,
     choice,
     reason,
     wayBack,
     publicInterface: values.has(PUBLIC_INTERFACE),
+  };
+}
+
+// The source, recommendation when none is given. Only precedent takes the ids
+// of --precedents, and it needs them.
+function readSource(values: ReadonlyMap<string, string>): DecisionSource | undefined {
+  const source = decisionSources
+    .find((known) => known === (values.get('--source') ?? DEFAULT_SOURCE));
+  const precedentsText = values.get('--precedents');
+
+  if (source === 'precedent') {
+    const precedents = precedentsText === undefined ? undefined : parseList(precedentsText);
+
+    return precedents === undefined ? undefined : { source, precedents };
+  }
+
+  return source === undefined || precedentsText !== undefined ? undefined : { source };
+}
+
+function parsePropose(args: readonly string[]): RecordRequest | undefined {
+  const values = readOptions(args, PROPOSE_VALUES);
+  const rule = values?.get('--rule');
+  const reason = values?.get('--reason');
+  const scope = proposalScopes.find((known) => known === values?.get('--scope'));
+  const decisionsText = values?.get('--decisions');
+  const decisions = decisionsText === undefined ? undefined : parseRows(decisionsText);
+
+  if (
+    rule === undefined || reason === undefined || scope === undefined
+    || (decisionsText !== undefined && decisions === undefined)
+  ) {
+    return undefined;
+  }
+
+  return {
+    kind: 'propose',
+    rule,
+    scope,
+    reason,
+    ...(decisions === undefined ? {} : { decisions }),
   };
 }
 
@@ -96,6 +155,12 @@ function parseJudge(args: readonly string[]): RecordRequest | undefined {
 
   return item !== undefined && ITEM_ID.test(item) && rest.length === 0
     ? { kind: 'judge', item }
+    : undefined;
+}
+
+function parseSearch(groups: readonly string[]): RecordRequest | undefined {
+  return groups.length > 0 && groups.every((group) => group !== '')
+    ? { kind: 'search', groups }
     : undefined;
 }
 
@@ -127,6 +192,24 @@ function readOptions(
   }
 
   return values;
+}
+
+// The parts of a comma-separated list, each trimmed; undefined when a part is
+// empty or given twice.
+function parseList(text: string): readonly string[] | undefined {
+  const parts = text.split(LIST_SEPARATOR).map((part) => part.trim());
+
+  return parts.every((part) => part !== '') && new Set(parts).size === parts.length
+    ? parts
+    : undefined;
+}
+
+// The row numbers of a comma-separated list; undefined when a part is not a
+// row number or a number is given twice.
+function parseRows(text: string): readonly number[] | undefined {
+  const rows = parseList(text)?.map(parseRow);
+
+  return rows?.every((row) => row !== undefined) === true ? rows : undefined;
 }
 
 function parseRow(text: string): number | undefined {

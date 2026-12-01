@@ -35,10 +35,22 @@ Item ids run `F1` to `Fn`; `limitSeconds` runs from 1 to {max-seconds}, is {defa
 }
 ```
 
+## Decisions
+
+The question box is refused, and nobody answers a question you would put to the person. Take the first step of this decision order that answers it:
+
+1. A step the guard skips or refuses, as below: leave the step to the guard, which records it, and go on with the work that does not need it.
+2. The plan or the project: when the plan, or the project's standards or memory rules, decide it, take that, with `--source plan` or `--source project`.
+3. A precedent: run `{record} search "<words>" "<words>"`, one quoted group of the question's key words in English and, when the person writes another language, one in that language; a row matches when every word of a group starts one of its words. The search prints the person's corrections first and answers that took a shown recommendation last. When a row answers the same question, take its answer, with `--source precedent --precedents <id>,<id>`, the ids as the search printed them.
+4. Your own recommendation: when no step above answers it, or the search finds no row or fails, take your recommendation, with no `--source`; the report marks it as without precedent. Go on with the work.
+
+Record the decision with `{record} decide --subject <text> --choice <text> --reason <text> --way-back <text>` and its step's `--source`; add `--question <row>` when it answers a refused question, and `--public-interface` when it changes an interface other people use.
+
+When a precedent you take is a correction of the person's or an answer that left a shown recommendation, and no rule of the project or of the person holds it yet, propose that rule: `{record} propose --rule <text> --scope project|all --reason <text> [--decisions <row>,<row>]`, with the decision rows `decide` printed that the rule comes from. Give `--scope project` only when the project has `.yapus/memory/rules/`, and `--scope all` for a rule of the person's in every project. The report lists it for the person to accept.
+
 ## While the run lasts
 
-- The question box is refused. Take your own recommendation, record it with `{record} decide --subject <text> --choice <text> --reason <text> --way-back <text>` and go on; add `--question <row>` when it answers a refused question, `--source plan` or `--source project` when the plan or the project decided it, and `--public-interface` when it changes an interface other people use.
-- This run comes before every line that asks the person: P-11's decisions, write-plan's open decisions, the memory start question, ORCH-1's "leave lowering it to the person" and ORCH-6's "tell the person". Take your recommendation, record it and go on.
+- This run comes before every line that asks the person: P-11's decisions, write-plan's open decisions, the memory start question, ORCH-1's "leave lowering it to the person" and ORCH-6's "tell the person". Decide by the decision order above, record it and go on.
 - Keep every change on this machine: no push, no pull request, no merge. The guard skips a step that sends a change off the machine, spends money or touches credentials, and records it with the command that takes it later; go on with the work that does not need it. When a subagent returns a concern about such a step, run the step yourself, so the guard records it.
 - The guard backs up a file outside the repository or not tracked by git before a delete or an overwrite, and refuses a step it cannot back up, naming the retry. A tracked file needs no backup: `/afk undo` brings the repository back to the handover.
 - The guard reads command lines, not what a program does. Before you run a script, a package script, a Makefile target or an interpreter's one-liner, read what it does, since inside it these rules are yours to keep. Run a step of it that would send a change off the machine, spend money, or delete or overwrite a file outside the repository or not tracked by git as a command of its own, so the guard skips it or copies the file first and records it, and do the rest of the work without it.

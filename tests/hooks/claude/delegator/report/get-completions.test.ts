@@ -9,7 +9,7 @@ import type {
   ResumeRow,
   ReturnRow,
   Row,
-} from '../../../../../hooks/claude/delegator/record-row.ts';
+} from '../../../../../hooks/claude/delegator/record-agent-row.ts';
 
 const BUILDER = 'delegator:builder';
 const END: EndRow = {

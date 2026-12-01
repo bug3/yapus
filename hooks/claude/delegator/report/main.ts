@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { RETURN_WORDS_PATH, readReturnWords } from '../contract/read-return-words.ts';
-import { RECORD_FILE } from '../record-row.ts';
+import { AGENTS_FILE, getAgentsPath } from '../record-agent-row.ts';
 import { getReport } from './get-report.ts';
 
 const PROGRAM = 'delegator report';
@@ -24,25 +24,24 @@ function main(): void {
   }
 }
 
-// The record file: in the directory given as the argument, else in
-// CLAUDE_PLUGIN_DATA, else in the default directory.
+// The data directory of the record: the argument, else CLAUDE_PLUGIN_DATA,
+// else the default directory.
 function readInput(): string {
-  const dataDir = process.argv[2] ?? process.env.CLAUDE_PLUGIN_DATA ?? DEFAULT_DATA_DIR;
-
-  return join(dataDir, RECORD_FILE);
+  return process.argv[2] ?? process.env.CLAUDE_PLUGIN_DATA ?? DEFAULT_DATA_DIR;
 }
 
-function getOutcome(path: string): Outcome {
+function getOutcome(dataDir: string): Outcome {
   const words = readReturnWords(RETURN_WORDS_PATH);
 
   if ('violation' in words) {
     return { kind: 'failure', detail: words.violation };
   }
 
+  const path = join(dataDir, AGENTS_FILE);
   let text: string;
 
   try {
-    text = readFileSync(path, 'utf8');
+    text = readFileSync(getAgentsPath(dataDir), 'utf8');
   } catch (error) {
     return { kind: 'failure', detail: `cannot read ${ path }: ${ getFirstLine(error) }` };
   }

@@ -36,7 +36,12 @@ test('appends a decision row through the bash entry point and names it', (t) => 
 
   assert.deepEqual(
     [recordRun.status, recordRun.stdout, recordRun.stderr],
-    [0, 'recorded decision row 1\n', ''],
+    [
+      0,
+      `recorded decision row 1 and row ${ String(getTime(row)).slice(0, 7) }:1 of the person's `
+        + 'decision record\n',
+      '',
+    ],
   );
   assert.deepEqual(row, {
     n: 1,
@@ -48,6 +53,54 @@ test('appends a decision row through the bash entry point and names it', (t) => 
     reason: 'it\'s what "the project" reads; $HOME `x`',
     wayBack: 'revert the commit',
     publicInterface: false,
+  });
+});
+
+test('exits 2 naming the decision row kept when the run names no record directory', (t) => {
+  const run = makeAfkRun(t, { state: { recordDirectory: undefined } });
+  const recordRun = runRecord([run.dataDir, run.sessionId, ...DECIDE]);
+
+  assert.equal(recordRun.status, 2);
+  assert.match(
+    recordRun.stderr,
+    /^yapus delegator afk record: recorded decision row 1 in the run's record alone, not in /u,
+  );
+  assert.equal(readRows(run).length, 1);
+});
+
+test('prints a search through the bash entry point', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = runRecord([run.dataDir, run.sessionId, 'search', 'config format', 'biçim']);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stdout, recordRun.stderr],
+    [0, 'no decision of the record matches\n', ''],
+  );
+});
+
+test('appends a rule proposal through the bash entry point and names it', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = spawnSync(
+    'bash',
+    [
+      RUN_SH, 'claude/delegator/afk/record', run.dataDir, run.sessionId,
+      'propose', '--rule', 'Write configuration as JSON.', '--scope', 'all', '--reason', 'why',
+    ],
+    { cwd: run.projectRoot, encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
+  );
+  const [row] = readRows(run);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stdout, recordRun.stderr],
+    [0, 'recorded proposal row 1\n', ''],
+  );
+  assert.deepEqual(row, {
+    n: 1,
+    time: getTime(row),
+    kind: 'proposal',
+    rule: 'Write configuration as JSON.',
+    scope: 'all',
+    reason: 'why',
   });
 });
 
@@ -103,6 +156,22 @@ test('exits 2 naming a run state that is not valid', (t) => {
   assert.deepEqual(
     [recordRun.status, recordRun.stderr],
     [2, `yapus delegator afk record: ${ path } is not an afk run state\n`],
+  );
+});
+
+test('exits 2 and prints no search when the run has ended', (t) => {
+  const run = makeAfkRun(t);
+
+  writeRunState(run.dataDir, run.sessionId, {
+    ...run.state,
+    endedAt: new Date().toISOString(),
+    endReason: 'off',
+  });
+  const recordRun = runRecord([run.dataDir, run.sessionId, 'search', 'config']);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stdout, recordRun.stderr],
+    [2, '', 'yapus delegator afk record: the afk run of this session has ended\n'],
   );
 });
 

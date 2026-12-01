@@ -44,6 +44,19 @@ test('writes nothing and creates nothing in a project with no memory directory',
   );
 });
 
+test('writes the person\'s rules as context in a project with no memory directory', (t) => {
+  const session = makeSession(t, makeTempDir(t), []);
+  const rulesDirectory = join(String(session.env.CLAUDE_CONFIG_DIR), '.yapus', 'memory', 'rules');
+
+  mkdirSync(rulesDirectory, { recursive: true });
+  writeFileSync(join(rulesDirectory, 'paid-runs.md'), '---\ndescription: "Ask first"\n---\n');
+
+  assert.deepEqual(getBlocks(runHook(session)), [
+    `Rules for every project, in ${ rulesDirectory }/; read the file when its situation comes`
+    + ' up:\npaid-runs.md: Ask first',
+  ]);
+});
+
 test('writes the directories, the rules of no call and the upkeep rules as context', (t) => {
   const projectRoot = makeMemoryProject(t, [
     WORK_ITEM,
@@ -226,6 +239,28 @@ test('exits 2 with one line on stderr for a memory file it cannot read', (t) => 
     hookRun.stderr,
     /^yapus delegator memory start: cannot read .*memory: EACCES.*; the memory list is not given\n$/u,
   );
+});
+
+test('writes the project\'s list for a file of the person\'s memory it cannot read', (t) => {
+  const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM]), []);
+  const referenceDirectory = join(
+    String(session.env.CLAUDE_CONFIG_DIR),
+    '.yapus',
+    'memory',
+    'reference',
+  );
+
+  mkdirSync(referenceDirectory, { recursive: true });
+  writeFileSync(join(referenceDirectory, 'secret.md'), '---\ndescription: "d"\n---\n');
+  chmodSync(join(referenceDirectory, 'secret.md'), 0o000);
+
+  const hookRun = runHook(session);
+
+  assert.deepEqual([hookRun.status, hookRun.stderr, getBlocks(hookRun)], [
+    0,
+    '',
+    [ONE_WORK_ITEM, UPKEEP],
+  ]);
 });
 
 // A mode file that exists but cannot be read throws inside the program.

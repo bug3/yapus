@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   MAX_CHARACTERS as POINTER_MAX_CHARACTERS,
 } from '../../../../hooks/claude/delegator/afk/recall/get-pointer.ts';
+import {
+  MAX_CHARACTERS as DECISIONS_MAX_CHARACTERS,
+  START_TEXT_PATH as DECISIONS_TEXT_PATH,
+} from '../../../../hooks/claude/delegator/decisions/start/get-context.ts';
 import {
   MAX_CHARACTERS as HANDOVER_MAX_CHARACTERS,
 } from '../../../../hooks/claude/delegator/memory/handover/get-handover.ts';
@@ -37,4 +42,19 @@ test('keeps the bound of a rule hand-over under the cap on one hook\'s context',
   const bound: number = HANDOVER_MAX_CHARACTERS;
 
   assert.ok(bound < MAX_CHARACTERS);
+});
+
+// The decisions start is a hook of its own at every start.
+test('keeps the cap of the decisions start under the cap on one hook\'s context', () => {
+  const cap: number = DECISIONS_MAX_CHARACTERS;
+
+  assert.ok(cap < MAX_CHARACTERS);
+});
+
+// The cap counts the start text before its paths are filled in, so a long
+// path cannot fail the start; this test holds the text to it.
+test('keeps the decisions start text within its cap', () => {
+  const template = readFileSync(DECISIONS_TEXT_PATH, 'utf8').trimEnd();
+
+  assert.ok(template.length <= DECISIONS_MAX_CHARACTERS, String(template.length));
 });

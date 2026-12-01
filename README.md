@@ -127,7 +127,7 @@ The budget is 60 by default, above the 53 launches of the busiest measured sessi
 
 The launch check also refuses a `quick` launch and a finisher outside `deep`. After a refusal the main agent tells the person what was refused and why, and does not split the work into smaller launches.
 
-delegator records every launch and return verdict in a file that never leaves the machine; `/delegator:agent-report` prints the record's counts per agent type.
+delegator records every launch and return verdict in `agents.jsonl` in its data directory, which never leaves the machine; `/delegator:agent-report` prints the record's counts per agent type.
 
 ### Prompt Log
 
@@ -137,9 +137,9 @@ It creates the sessions directory with a `.gitignore` that keeps it out of git; 
 
 ### Memory
 
-In a project that holds `.yapus/memory`, delegator keeps Claude Code's auto memory, which loads in every session, for what every session needs, and every other fact in that directory: `work` for open items, `rules` for how to act in a named situation, `reference` for the rest. Each file starts with a `description` line, and those lines are a directory's index. A write of a new file to auto memory is refused with the order to sort the fact by; a file that says in its frontmatter why every session needs it passes, and so does a write the gate cannot judge. A rule that names a `gh` command or an agent launch as its `event` is given to the session when that call passes its gate. At the session's start delegator names the directories with their counts, lists every other rule by its description, and lists what needs tidying: a work item left unchanged past its limit, a `MEMORY.md` past its line limit, a line or a file it cannot use.
+In a project that holds `.yapus/memory`, delegator keeps Claude Code's auto memory, which loads in every session, for what every session needs, and every other fact in that directory: `work` for open items, `rules` for how to act in a named situation, `reference` for the rest. Each file starts with a `description` line, and those lines are a directory's index. A write of a new file to auto memory is refused with the order to sort the fact by; a file that says in its frontmatter why every session needs it passes, and so does a write the gate cannot judge. A rule that names a `gh` command or an agent launch as its `event` is given to the session when that call passes its gate. At the session's start delegator names the directories with their counts, lists every other rule by its description, then the person's rules for every project, described under Decision Record, and lists what needs tidying: a work item left unchanged past its limit, a `MEMORY.md` past its line limit, a line or a file it cannot use.
 
-`/delegator:consolidate-memory` creates `.yapus/memory`, with a `.gitignore` that keeps it out of git, and sorts an existing auto memory: it shows the steps and makes them after the person's ok and a backup beside the auto memory directory. The person changes the `.gitignore` to commit the project's memory. Without the directory delegator leaves memory alone.
+`/delegator:consolidate-memory` creates `.yapus/memory`, with a `.gitignore` that keeps it out of git, and sorts an existing auto memory: it shows the steps and makes them after the person's ok and a backup beside the auto memory directory. The person changes the `.gitignore` to commit the project's memory. Without the directory delegator leaves memory alone, but for the list of the person's rules.
 
 ### Unattended Runs
 
@@ -159,7 +159,7 @@ In a project that holds `.yapus/memory`, delegator keeps Claude Code's auto memo
 
 During a run a hook answers every tool call of the session and its subagents, so no question or permission prompt is put to the person but those named below:
 
-- The question box is refused. The main agent takes its own recommendation, architecture and dependencies included, and records the decision with its source, reason and way back.
+- The question box is refused. The main agent takes the first step of the run text's decision order that answers the question: a step the guard skips or refuses is left to the guard; what the plan or the project's standards or memory rules decide; a past decision of the person's that `record search` finds in the decision record; last, its own recommendation, marked as without precedent. Architecture and dependencies are decided the same way, and each decision is recorded with its source, reason and way back.
 - Code and text in the repository change without a question, product text included; a change to a public interface goes ahead and stands first among the report's decisions.
 - Plan mode is refused. When the person switches the session to plan mode, the run pauses and prompts can open; it goes on at the first tool call in another mode, its deadline unchanged.
 - At each stop the Stop hook runs the finish check and sends the main agent back while an item fails, or while another finish check of the run is still running; a failed check is work to repair. After three stops with no change, it asks for another approach.
@@ -182,7 +182,7 @@ The guard reads each tool call before it runs and treats the steps the restore p
 | a change to a tracked file of the repository | runs, held by the restore point |
 | a read of the web, an MCP tool whose name starts with a read verb and holds no write action after it, such as `get_order` | runs |
 
-An item is held only when the guard skipped its own check, or refused it for the size of its copies. The run ends as `finished` when every item passes, `held` when every failing item is held, `time limit` at the first stop past the deadline with no background subagent running, and `off` on `/afk off` or `/afk undo`. Past the deadline every tool call but a subagent's handback is refused, and a stop while a background subagent runs writes the report and leaves the run active. At the end the Stop hook, `/afk off` or `/afk undo` writes the report `return.md`, built by a program from the run's files and git, never from a transcript. It holds the outcome with the finish check's counts, the revisions of the finish list, the decisions taken in the person's place, the held items, the skipped steps with their commands, whether git shows a change under each fence, the backups, the restore point, and, when the run ends on a branch other than the default one whose name does not start with `-`, a ready command for push and pull request and one for merge. The session's last message is its head: the counts, the ready commands, the undo command and the report's path.
+An item is held only when the guard skipped its own check, or refused it for the size of its copies. The run ends as `finished` when every item passes, `held` when every failing item is held, `time limit` at the first stop past the deadline with no background subagent running, and `off` on `/afk off` or `/afk undo`. Past the deadline every tool call but a subagent's handback is refused, and a stop while a background subagent runs writes the report and leaves the run active. At the end the Stop hook, `/afk off` or `/afk undo` writes the report `return.md`, built by a program from the run's files and git, never from a transcript. It holds the outcome with the finish check's counts, the revisions of the finish list, the decisions taken in the person's place, the proposed rules, the held items, the skipped steps with their commands, whether git shows a change under each fence, the backups, the restore point, and, when the run ends on a branch other than the default one whose name does not start with `-`, a ready command for push and pull request and one for merge. The session's last message is its head: the counts, the decision record's answer line when there is a decision or a rule to answer, the ready commands, the undo command and the report's path.
 
 The run directory is `.yapus/afk/<YYYY-MM>/<DD>T<HH-MM-SS>Z_<session id>/` under the project root, kept out of git by `.yapus/afk/.gitignore`. A write into it by hand is refused, `finish.json` aside, which changes only with a recorded revision the report shows first.
 
@@ -191,7 +191,7 @@ The run directory is `.yapus/afk/<YYYY-MM>/<DD>T<HH-MM-SS>Z_<session id>/` under
 | `run.md` | the run text: deadline, plan, branch, the record and finish commands, the handover text |
 | `finish.json` | the finish list and the fences |
 | `finish-results.json` | the last finish check's outcome of each item |
-| `record.jsonl` | revisions, questions, decisions, skipped and refused steps, holds, backups, reviews |
+| `record.jsonl` | revisions, questions, decisions, proposed rules, skipped and refused steps, holds, backups, reviews |
 | `backups/` | the guard's copies, each under its file's absolute path |
 | `judge/` | the diff file of each review item |
 | `refs.json` | the branch and the refs at the handover |
@@ -221,9 +221,53 @@ Limits of the first version:
 - A run that makes no progress works until its time limit.
 - Bare `/afk` was measured with the plugin loaded by `--plugin-dir`, not from a marketplace install or beside another skill named `afk`. Not measured: whether the record and finish commands the run text gives find the plugin's program in a marketplace install, and whether Claude Code takes the door's answer to a permission request after a hook's allow.
 
+### Decision Record
+
+The decision record keeps the person's decisions, so an unattended run can decide as the person did. It is one record for every project on the machine, in `~/.claude/.yapus/decisions/`, under `CLAUDE_CONFIG_DIR` instead of `~/.claude` when that is set, with one file per month, such as `2026-12.jsonl`, and each row naming its project. delegator creates the directory with a `.gitignore` that keeps it out of git. A row's id is its month and its number in the month's file, such as `2026-12:4`.
+
+In every session of every project where delegator is installed, a hook writes each question box the person answers, at the moment of the answer: the question, the options, the recommended one, the answer and its form, which is the recommended option, another option, a pick with none recommended, or the person's own text; a single pick of one of several recommended options took the recommendation, and a multi-select took it only with the recommended set. The capture has no off switch and runs with delegator switched off. When it fails, the answer still reaches the main agent; a failure the capture expects, such as a record it cannot write, shows its cause on the person's screen as the hook's system message, and a crash of the program shows nothing. An option counts as recommended when its label ends in `(Recommended)`, Claude Code's own marker, and the session start tells the main agent to mark its recommendation that way in any language. A box the person closes with Esc or answers with "chat about this" writes nothing.
+
+A decision the person types and a correction of the main agent are written by the main agent at once, through the command `claude/delegator/decisions/record`, which the session start names with its paths filled in, followed by one of these words:
+
+| Words | Row written |
+| --- | --- |
+| `decide --question <q> --choice <c> --quote <line>` | a decision the person typed |
+| `correct --choice <c> --quote <line> [--question <q>] [--corrects <id>]` | a correction of the main agent or of an earlier row |
+| `confirm <n> --quote <line> [--run <run directory name>]` | the person's `<n> ok` to a run's report |
+| `correct <n> --choice <c> --quote <line> [--run <run directory name>]` | the person's `<n> -> <choice>` to a run's report |
+
+Each quote must be part of a line the person typed in the session, as the prompt log holds it, and for an answer to a report or a correction by id, a line typed after the row it answers or corrects; the command refuses any other quote. A line typed while delegator is switched off is not logged and cannot be quoted, and a session that starts switched off is not given the command.
+
+While the person is present the main agent does not search the record; the person's command reads it only to find the row an answer binds to. A run reads it at the third step of its decision order, through `record search` and the check of the precedents a decision names. The run's `record search` takes one or more groups of words, and the run text asks for one in English and, when the person writes another language, one in that language; a row matches when every word of a group starts one of its words, compared without case or accents and with a dotless `ı` read as `i`. It shows at most 20 rows: corrections first; then answers that left the recommendation, the person's own text and decisions the person typed; then picks with none recommended; last, marked weak, answers that took the recommendation and run decisions the person confirmed; inside each class the project's own rows before the others', the newest first. A decision shows as the person's newest answer to it: its newest correction, or the decision itself, confirmed, when a confirmation came after. When the record cannot be read, `record search` and a decision with precedents say so, and the run decides without precedents. A decision the run takes from the search names the rows' ids as its precedents. Each decision of a run enters the record as the model's, unconfirmed, and the search shows it only after the person confirms or corrects it.
+
+The run's report lists each decision as `- Decision <n>, ...` and each proposed rule as `- Rule <n>: ...` under "Proposed rules", `<n>` being its row in the run's `record.jsonl`. Decisions that change a public interface come first, then those without precedent, then the rest, each with the question it answers, its source with the precedents' ids, and its id in the decision record. When there is anything to answer, the report's head holds the line for answering by number. The person answers in the run's session or a later one:
+
+| The person types | Effect |
+| --- | --- |
+| `<n> ok` | decision `<n>` confirmed, or rule `<n>` accepted and written |
+| `<n> -> <choice>` | decision `<n>` corrected |
+
+A number names a row of the last run of the session the answer is typed in, else of the project's last run, and `--run <run directory name>` names another. The main agent writes the confirmation or the correction with the command above, whose line names the run and the decision it bound to, and writes the file of an accepted rule itself. `<n> ok` to a decision the record does not hold, such as one of a run that ended before delegator 0.32.0, writes nothing.
+
+After a correction, a decision the person typed, or a box answer that left the recommendation, by another option or by the person's own text while one was recommended, the main agent proposes a rule at once; for the box, the capture adds a line to the main agent's context that names the question and the answer's row and asks for the rule. A run proposes its rules in one batch, under "Proposed rules" in its report. A proposal names its place, and the person may change the place when accepting: the project's `.yapus/memory/rules/` for a rule of one project, which the session start, the capture and the command offer, and a run's `record propose` takes, only where that directory exists, or `~/.claude/.yapus/memory/rules/`, under `CLAUDE_CONFIG_DIR` instead of `~/.claude` when that is set, a directory of the same form for a rule of every project. At the session's start delegator lists the rules of both by their descriptions, the project's first, also in a project with no `.yapus/memory`; when a rule file of the person's cannot be read, the person's rules are left out with one line that names it, and the project's are still listed.
+
+delegator's own record of launches and returns is `agents.jsonl` in the plugin's data directory. Its first write or read after an upgrade renames an older `decisions.jsonl` there when `agents.jsonl` does not exist yet.
+
+Limits of the decision record:
+
+- The record holds what the hook sees and what the main agent writes: a question asked in plain text, a decision the main agent does not notice as one and a correction it misses are not written.
+- A recommendation marked other than by `(Recommended)` is written as none.
+- A quote lifted out of its context passes the command's check, and so does a quote of a prompt that reached the session without the person typing it, such as a scheduled one, when the prompt log holds it like a typed line; not measured.
+- Another plugin's hook that answers the box writes its answers as the person's.
+- The search goes by words: a past decision worded otherwise, in words the main agent did not give, is not found.
+- A project is the directory the session opened in: a worktree or a moved checkout of the same repository is another project for the order of the search.
+- A session that runs an older delegator version keeps writing `decisions.jsonl` after the rename.
+- With no configuration directory, or one that is not an absolute path, there is no record directory: the capture writes nothing, and the session start gives no command, each naming the cause, and a run keeps its decisions in its own `record.jsonl`, its `decide` exiting 2 and its `record search` refused.
+- A box whose write fails after another question's row was written keeps that row.
+
 ### Commands
 
-Off means no rules at the session's start, no check on its launches, no prompt written or given back, and no memory refusal, list or hand-over.
+Off means no rules at the session's start, no check on its launches, no prompt written or given back, no memory refusal, list or hand-over, and no decision record command named at the start; the question box is still written to the decision record.
 
 | Command | Effect |
 | --- | --- |

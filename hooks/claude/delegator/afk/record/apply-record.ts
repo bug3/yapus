@@ -1,5 +1,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { classifyDecisions } from '../../decisions/search/classify-decisions.ts';
+import { formatSearch } from '../../decisions/search/format-search.ts';
+import { searchDecisions } from '../../decisions/search/search-decisions.ts';
+import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
+import { NO_CONFIG_DIRECTORY } from '../../decisions/store/get-record-directory.ts';
+import { getProjectRules } from '../../decisions/store/get-rules-directories.ts';
+import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
 import { readFinishFiles } from '../report/read-finish-files.ts';
 import type { Outcome } from '../state/finish-limits.ts';
 import { getHoldRefusal } from '../state/get-hold-refusal.ts';
@@ -11,45 +19,139 @@ import { hashText } from './hash-text.ts';
 import type { RecordRequest } from './parse-record-args.ts';
 import { readFinishList } from './read-finish-list.ts';
 import { readRunRows, type StoredRow } from './read-run-rows.ts';
+import { type ModelRowWrite, recordModelRow } from './record-model-row.ts';
 
 export type Recorded =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'failure'; readonly detail: string };
 
+// A run whose state names no decision record directory: one started before
+// the run state held it, or whose prompt hook found no absolute configuration
+// directory.
+const NO_RECORD_DIRECTORY = 'the run state names no decision record directory, since the run '
+  + `started before delegator kept one or while ${ NO_CONFIG_DIRECTORY }`;
+const WITHOUT_PRECEDENTS = 'decide without precedents';
+
+type RecordRead =
+  | { readonly kind: 'read'; readonly rows: readonly DecisionRecordRow[] }
+  | { readonly kind: 'unread'; readonly cause: string };
+
 // Writes the request's row to the run's record.jsonl at the ISO time and
-// returns the line the main agent reads, or why nothing was written.
+// returns the line the main agent reads, or why nothing was written; a search
+// writes nothing and returns the rows it found.
 export function applyRecord(state: RunState, request: RecordRequest, time: string): Recorded {
   switch (request.kind) {
     case 'decide':
       return decide(state, request, time);
+    case 'propose':
+      return propose(state, request, time);
     case 'hold':
       return hold(state, request, time);
     case 'revise':
       return revise(state, request, time);
     case 'judge':
       return judge(state, request, time);
+    case 'search':
+      return search(state, request);
   }
 }
 
+// Writes the decision row, then the person's decision record row of it. When
+// that second write fails, the decision row stays, since the report lists it
+// from the run's record, and the failure names it and the cause.
 function decide(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'decide' }>,
   time: string,
 ): Recorded {
-  const { runDirectory } = state;
+  const { runDirectory, recordDirectory } = state;
   const { question } = request;
+  const questionRow = question === undefined
+    ? undefined
+    : readRunRows(runDirectory).find((stored) => stored.n === question);
 
-  if (question !== undefined) {
-    const row = readRunRows(runDirectory).find((stored) => stored.n === question);
+  if (question !== undefined && questionRow?.kind !== 'question') {
+    return fail(`row ${ String(question) } is not a question row; name the question's row`);
+  }
 
-    if (row?.kind !== 'question') {
-      return fail(`row ${ String(question) } is not a question row; name the question's row`);
-    }
+  const precedentRefusal = request.source === 'precedent'
+    ? getPrecedentRefusal(recordDirectory, request.precedents)
+    : undefined;
+
+  if (precedentRefusal !== undefined) {
+    return fail(precedentRefusal);
   }
 
   const n = appendRunRow(runDirectory, { ...request, kind: 'decision' }, time);
+  const questionText = questionRow?.fields.text;
+  const written: ModelRowWrite = recordDirectory === undefined
+    ? { kind: 'failure', cause: NO_RECORD_DIRECTORY }
+    : recordModelRow(
+      { ...state, recordDirectory },
+      { ...request, kind: 'decision', n, time },
+      typeof questionText === 'string' ? questionText : undefined,
+    );
 
-  return { kind: 'text', text: `recorded decision row ${ String(n) }\n` };
+  return written.kind === 'written'
+    ? {
+      kind: 'text',
+      text: `recorded decision row ${ String(n) } and row ${ written.id } of the person's `
+        + 'decision record\n',
+    }
+    : fail(`recorded decision row ${ String(n) } in the run's record alone, not in the person's `
+      + `decision record: ${ written.cause }; the report lists the decision, go on`);
+}
+
+// Why the ids cannot stand as precedents, or undefined when the search of the
+// person's decision record can show every one of them (classifyDecisions).
+function getPrecedentRefusal(
+  recordDirectory: string | undefined,
+  precedents: readonly string[],
+): string | undefined {
+  const read = readRecord(recordDirectory);
+
+  if (read.kind === 'unread') {
+    return read.cause;
+  }
+
+  const shown = new Set(classifyDecisions(read.rows).map(({ row }) => row.id));
+  const unshown = precedents.filter((id) => !shown.has(id));
+
+  return unshown.length === 0
+    ? undefined
+    : `the search of the decision record shows no row ${ unshown.join(', ') }; give as `
+      + 'precedents only ids that record search printed';
+}
+
+// Writes a rule proposal row for the person to accept on return, when every
+// row it names is a decision row of the run's record and, for a rule of the
+// project alone, the project keeps its rules.
+function propose(
+  state: RunState,
+  request: Extract<RecordRequest, { kind: 'propose' }>,
+  time: string,
+): Recorded {
+  const { runDirectory, projectRoot } = state;
+  const rules = getProjectRules(projectRoot);
+
+  if (request.scope === 'project' && !rules.projectExists) {
+    return fail(`this project has no ${ rules.project } for a rule of its own; propose the rule `
+      + 'with --scope all, for every project');
+  }
+
+  const decisionRows = new Set(readRunRows(runDirectory)
+    .filter(({ kind }) => kind === 'decision')
+    .map(({ n }) => n));
+  const others = (request.decisions ?? []).filter((row) => !decisionRows.has(row));
+
+  if (others.length > 0) {
+    return fail(`rows that are not decision rows of the run: ${ others.join(', ') }; name the `
+      + 'decision rows the rule comes from');
+  }
+
+  const n = appendRunRow(runDirectory, { ...request, kind: 'proposal' }, time);
+
+  return { kind: 'text', text: `recorded proposal row ${ String(n) }\n` };
 }
 
 // An item is held only on a row the finish check counts (getHoldRefusal).
@@ -156,6 +258,43 @@ function judge(
       + `description "[standard] judge ${ item }", the diff file ${ path } and the `
       + `acceptance criterion: ${ listed.text }\n`,
   };
+}
+
+// The rows of the person's decision record that match a group of words, in
+// the search's order for the run's project.
+function search(
+  state: RunState,
+  request: Extract<RecordRequest, { kind: 'search' }>,
+): Recorded {
+  const { recordDirectory, projectRoot } = state;
+  const read = readRecord(recordDirectory);
+
+  if (read.kind === 'unread') {
+    return fail(read.cause);
+  }
+
+  const found = searchDecisions(read.rows, request.groups, projectRoot);
+
+  return { kind: 'text', text: formatSearch(found, projectRoot) };
+}
+
+// The rows of the person's decision record, or why there are none to read.
+// A record the run cannot read is the person's file, not a defect of this
+// program, so its cause sends the main agent on to decide without precedents.
+function readRecord(recordDirectory: string | undefined): RecordRead {
+  if (recordDirectory === undefined) {
+    return { kind: 'unread', cause: `${ NO_RECORD_DIRECTORY }; ${ WITHOUT_PRECEDENTS }` };
+  }
+
+  try {
+    return { kind: 'read', rows: readDecisionRows(recordDirectory).rows };
+  } catch (error) {
+    return {
+      kind: 'unread',
+      cause: `cannot read the decision record in ${ recordDirectory }: `
+        + `${ getFirstLine(error) }; ${ WITHOUT_PRECEDENTS }`,
+    };
+  }
 }
 
 function fail(detail: string): Recorded {

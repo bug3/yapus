@@ -1,4 +1,4 @@
-import type { LaunchRow, ReturnRow, Row } from '../record-row.ts';
+import type { LaunchRow, ReturnRow, Row } from '../record-agent-row.ts';
 
 // Every reason a launch or a return was refused, with its count, most
 // frequent first.

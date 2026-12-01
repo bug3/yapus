@@ -1,7 +1,8 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { findMemoryDirectory } from './find-memory-directory.ts';
-import { DIRECTORIES, type Directory } from './get-memory-directory.ts';
+import { findRulesDirectory } from './find-rules-directory.ts';
+import { DIRECTORIES, type Directory, RULES } from './get-memory-directory.ts';
 import { isFile } from './is-file.ts';
 import { type MemoryEvent, parseEvent } from './parse-event.ts';
 import { readFrontmatter } from './read-frontmatter.ts';
@@ -75,7 +76,33 @@ export function readEntries(projectRoot: string): Entries {
     return { entries: [], problems: [] };
   }
 
-  const listed = listMarkdownFiles(memoryDirectory).map((segments) => ({
+  return readListed(projectRoot, memoryDirectory, listMarkdownFiles(memoryDirectory));
+}
+
+// The entries and problems of rules/ alone, as readEntries gives them, so no
+// file of the other directories is opened; two empty lists when the project
+// holds no rules directory or a file or a link stands in its place. Throws
+// when the rules directory or a file in it cannot be read.
+export function readRuleEntries(projectRoot: string): Entries {
+  const rulesDirectory = findRulesDirectory(projectRoot);
+
+  if (rulesDirectory === undefined) {
+    return { entries: [], problems: [] };
+  }
+
+  const listed = listMarkdownFiles(rulesDirectory).map((segments) => [RULES, ...segments]);
+
+  return readListed(projectRoot, dirname(rulesDirectory), listed);
+}
+
+// The entries and problems of the files listed below the memory directory,
+// each as the names that lead to it from there.
+function readListed(
+  projectRoot: string,
+  memoryDirectory: string,
+  segmentLists: readonly (readonly string[])[],
+): Entries {
+  const listed = segmentLists.map((segments) => ({
     path: relative(projectRoot, join(memoryDirectory, ...segments)),
     segments,
   }));
@@ -85,7 +112,7 @@ export function readEntries(projectRoot: string): Entries {
     .sort((a, b) => compareFiles(a, b));
   const placed = new Set(files.map(({ path }) => path));
   const ruleNames = new Set(
-    files.filter(({ directory }) => directory === 'rules').map(({ name }) => name),
+    files.filter(({ directory }) => directory === RULES).map(({ name }) => name),
   );
   const reads = files.map((file) => readFile(projectRoot, file, ruleNames));
   const problems = [
@@ -129,9 +156,9 @@ function readFile(
   const absolutePath = join(projectRoot, file.path);
   const { fields, body } = readFrontmatter(readFileSync(absolutePath, 'utf8'));
   const description = fields.get('description') ?? '';
-  const eventText = file.directory === 'rules' ? fields.get('event') : undefined;
+  const eventText = file.directory === RULES ? fields.get('event') : undefined;
   const event = eventText === undefined ? undefined : parseEvent(eventText);
-  const supersededBy = file.directory === 'rules' ? fields.get('superseded-by') : undefined;
+  const supersededBy = file.directory === RULES ? fields.get('superseded-by') : undefined;
   const plan = file.directory === 'work' ? fields.get('plan') : undefined;
   const reasons = [
     description === '' ? 'no description' : undefined,

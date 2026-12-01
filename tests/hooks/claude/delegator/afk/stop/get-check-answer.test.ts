@@ -28,9 +28,11 @@ const REVIEWED = {
   items: [{ id: 'F1', text: 'reads well', check: { kind: 'review', paths: ['docs/**'] } }],
   fences: [],
 };
-const WORK = 'Nobody will answer a question: take your own recommendation, record it with '
-  + '`record decide` and go on. A failed check is work to repair. Run the finish check of the '
-  + 'run text as your next step, then repair what it shows.';
+const WORK = 'Nobody will answer a question: take the first step of the run text\'s decision '
+  + 'order that answers it (a step the guard skips or refuses, the plan or the project, a '
+  + 'precedent `record search` finds, your own recommendation), record it with `record decide` '
+  + 'and go on. A failed check is work to repair. Run the finish check of the run text as your '
+  + 'next step, then repair what it shows.';
 const APPROACH = '3 stops in a row changed neither the tree nor the finish results; record with '
   + '`record decide` the other approach you take now.';
 const BUSY = 'the afk run goes on, and a finish check of the run is still running. End your turn '

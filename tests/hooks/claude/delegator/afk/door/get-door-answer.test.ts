@@ -113,9 +113,11 @@ test('refuses a question after its question row, naming the row in the decide li
     },
   });
 
-  assert.deepEqual(answer, deny('nobody is here to answer; take your own recommendation, '
-    + `record it with \`${ getRecordLine(afkRun) } decide --question 1 --subject <text> `
-    + '--choice <text> --reason <text> --way-back <text>` and continue'));
+  assert.deepEqual(answer, deny('nobody is here to answer; take the first step of the run '
+    + 'text\'s decision order that answers it: a step the guard skips or refuses, the plan or '
+    + 'the project, a precedent `record search` finds, your own recommendation; record it with '
+    + `\`${ getRecordLine(afkRun) } decide --question 1 --subject <text> --choice <text> `
+    + '--reason <text> --way-back <text>` and that step\'s `--source`, and continue'));
   assert.deepEqual(readRows(afkRun), [
     { kind: 'question', text: 'Which store?', options: ['SQLite', 'Postgres'] },
   ]);
@@ -134,10 +136,12 @@ test('refuses several questions after a row for each, naming the rows in order',
     },
   });
 
-  assert.deepEqual(answer, deny('nobody is here to answer; take your own recommendation on '
-    + `each question, record each with \`${ getRecordLine(afkRun) } decide --question <n> `
-    + '--subject <text> --choice <text> --reason <text> --way-back <text>`, <n> being 1, 2 '
-    + 'and 3 in the order of the questions, and continue'));
+  assert.deepEqual(answer, deny('nobody is here to answer; on each question, take the first '
+    + 'step of the run text\'s decision order that answers it: a step the guard skips or '
+    + 'refuses, the plan or the project, a precedent `record search` finds, your own '
+    + `recommendation; record each with \`${ getRecordLine(afkRun) } decide --question <n> `
+    + '--subject <text> --choice <text> --reason <text> --way-back <text>` and that step\'s '
+    + '`--source`, <n> being 1, 2 and 3 in the order of the questions, and continue'));
   assert.deepEqual(readRows(afkRun).map(({ text }) => text), ['One?', 'Two?', 'Three?']);
 });
 

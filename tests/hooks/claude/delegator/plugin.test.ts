@@ -29,6 +29,10 @@ const AFK_STOP_FALLBACK = '{ [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] || exit 0
 const AFK_STOP_COMMAND = `${ AFK_STOP_FAILURE_COMMAND } || ${ AFK_STOP_FALLBACK }`;
 const AFK_VERDICT_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/afk/verdict || exit 0';
+const DECISIONS_START_COMMAND =
+  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/decisions/start';
+const DECISIONS_CAPTURE_COMMAND =
+  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/decisions/capture || exit 0';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 
 // A plugin root and its data dir, as Claude Code gives them to a hook command.
@@ -57,6 +61,11 @@ test('registers every delegator hook', () => {
             {
               type: 'command',
               command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/memory/start',
+              timeout: 10,
+            },
+            {
+              type: 'command',
+              command: DECISIONS_START_COMMAND,
               timeout: 10,
             },
           ],
@@ -202,6 +211,18 @@ test('registers every delegator hook', () => {
             },
           ],
         },
+        // PostToolUse alone: a box answered with "chat about this" or Esc
+        // fires no hook, so PostToolUseFailure would carry no answer.
+        {
+          matcher: '^AskUserQuestion$',
+          hooks: [
+            {
+              type: 'command',
+              command: DECISIONS_CAPTURE_COMMAND,
+              timeout: 10,
+            },
+          ],
+        },
       ],
       SubagentStart: [
         {
@@ -329,6 +350,18 @@ test('exits 0 with no output from the afk door command when run.sh exits 2 with 
   assert.equal(commandRun.stdout, '');
 });
 
+// A capture that exits 2, which only a defect of the program does, never
+// blocks or answers the box's call; its cause stays on stderr.
+test('exits 0 from the decisions capture command when run.sh exits 2', (t) => {
+  const plugin = makeFailingPlugin(t, makeTempDir(t), 'echo "capture failed" >&2\nexit 2\n');
+  const commandRun = runRegistered(DECISIONS_CAPTURE_COMMAND, plugin);
+
+  assert.deepEqual(
+    [commandRun.status, commandRun.stdout, commandRun.stderr],
+    [0, '', 'capture failed\n'],
+  );
+});
+
 // Exit 2 at SubagentStop sends the reviewer back to work.
 test('exits 0 from the afk verdict command when run.sh exits 2', (t) => {
   const commandRun = runRegistered(AFK_VERDICT_COMMAND, makeFailingPlugin(t, makeTempDir(t)));
@@ -404,6 +437,18 @@ test('exits 0 from the afk prompt command under zsh when run.sh exits 2', {
   skip: !hasZsh,
 }, (t) => {
   const commandRun = runRegistered(AFK_PROMPT_COMMAND, makeFailingPlugin(t, makeTempDir(t)), ZSH);
+
+  assert.equal(commandRun.status, 0);
+});
+
+test('exits 0 from the decisions capture command under zsh when run.sh exits 2', {
+  skip: !hasZsh,
+}, (t) => {
+  const commandRun = runRegistered(
+    DECISIONS_CAPTURE_COMMAND,
+    makeFailingPlugin(t, makeTempDir(t)),
+    ZSH,
+  );
 
   assert.equal(commandRun.status, 0);
 });
@@ -494,6 +539,16 @@ test('exits 0 with no output from the afk door command under sh with no run', (t
 
   assert.equal(commandRun.status, 0);
   assert.equal(commandRun.stdout, '');
+});
+
+test('exits 0 from the decisions capture command under sh when run.sh exits 2', (t) => {
+  const commandRun = runRegistered(
+    DECISIONS_CAPTURE_COMMAND,
+    makeFailingPlugin(t, makeTempDir(t)),
+    SH,
+  );
+
+  assert.equal(commandRun.status, 0);
 });
 
 test('exits 0 from the afk verdict command under sh when run.sh exits 2', (t) => {

@@ -38,12 +38,13 @@ export interface AfkRunOptions {
 }
 
 // The state of an active run of the session in the project, started at the
-// ISO time with a deadline 12 hours later: no plan, no text, billed on the
-// subscription, nested sessions on.
+// ISO time with a deadline 12 hours later: no record directory, no plan, no
+// text, billed on the subscription, nested sessions on.
 export function getRunState(projectRoot: string, sessionId: string, startedAt: string): RunState {
   return {
     runDirectory: getRunDirectory(projectRoot, sessionId, startedAt),
     projectRoot,
+    recordDirectory: undefined,
     runId: getRunId(startedAt),
     startedAt,
     deadline: new Date(Date.parse(startedAt) + RUN_HOURS * HOUR_MS).toISOString(),
@@ -61,13 +62,16 @@ export function getRunState(projectRoot: string, sessionId: string, startedAt: s
 
 // A temporary git repository whose first commit holds the files, with an
 // active run of SESSION_ID started now: the run's state in a temporary data
-// dir and its empty run directory, which the ignore file of the directory of
-// runs keeps out of git. Both directories are removed when the test ends.
+// dir, naming a decision record directory in a temporary directory that does
+// not exist until the first row, and its empty run directory, which the
+// ignore file of the directory of runs keeps out of git. Every directory is
+// removed when the test ends.
 export function makeAfkRun(t: TestContext, options: AfkRunOptions = {}): AfkRun {
   const projectRoot = makeTempFiles(t, options.files ?? []);
   const dataDir = makeTempDir(t);
   const state = {
     ...getRunState(projectRoot, SESSION_ID, new Date().toISOString()),
+    recordDirectory: join(makeTempDir(t), 'decisions'),
     ...options.state,
   };
 

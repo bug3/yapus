@@ -1,5 +1,8 @@
 import { basename, join } from 'node:path';
+import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
+import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
+import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
 import { getDefaultBranches } from '../state/get-default-branches.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { EndReason, RunState } from '../state/read-run-state.ts';
@@ -16,6 +19,12 @@ export interface RestorePoint {
   readonly branch: string | undefined;
 }
 
+// The ids in the person's decision record of the run's decisions, by the
+// number of their row in record.jsonl; or why the record was not read.
+export type RecordIds =
+  | { readonly kind: 'read'; readonly ids: ReadonlyMap<number, string> }
+  | { readonly kind: 'unread'; readonly cause: string };
+
 export interface Commit {
   readonly id: string;
   readonly subject: string;
@@ -31,6 +40,7 @@ export interface ReportFacts {
   readonly endReason: EndReason | undefined;
   readonly finish: FinishFiles;
   readonly rows: ReportRows;
+  readonly recordIds: RecordIds;
   readonly fences: readonly FenceChange[];
   // The commits HEAD holds since the restore point, newest first.
   readonly commits: readonly Commit[];
@@ -64,6 +74,7 @@ export function getReportFacts(state: RunState, restorePoint: RestorePoint): Rep
     endReason: state.endReason,
     finish,
     rows,
+    recordIds: getRecordIds(state),
     fences: getFenceChanges(
       fences,
       { projectRoot: root, workTree: restorePoint.workTree, backups },
@@ -75,6 +86,33 @@ export function getReportFacts(state: RunState, restorePoint: RestorePoint): Rep
     restorePrefix,
     restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix]),
     handoverBranch: restorePoint.branch,
+  };
+}
+
+// The model rows the run's decide wrote into the person's decision record,
+// found by the run's id and project: a run's id is its start to the second.
+function getRecordIds(state: RunState): RecordIds {
+  const { recordDirectory: directory, runId, projectRoot } = state;
+
+  if (directory === undefined) {
+    return { kind: 'unread', cause: 'the run names no decision record directory' };
+  }
+
+  let rows: readonly DecisionRecordRow[];
+
+  try {
+    ({ rows } = readDecisionRows(directory));
+  } catch (error) {
+    return { kind: 'unread', cause: `cannot read ${ directory }: ${ getFirstLine(error) }` };
+  }
+
+  return {
+    kind: 'read',
+    ids: new Map(rows.flatMap((row) => (
+      row.kind === 'model' && row.run === runId && row.project === projectRoot
+        ? [[row.runRow, row.id] as const]
+        : []
+    ))),
   };
 }
 

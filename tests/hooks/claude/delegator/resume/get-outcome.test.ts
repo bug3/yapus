@@ -35,7 +35,7 @@ test('records a resume as one resume row', (t) => {
 
   assert.deepEqual(getOutcome({ stdinText: RESUMED, dataDir, time: 't' }), { kind: 'recorded' });
   assert.equal(
-    readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'),
+    readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
     '{"time":"t","hook":"resume","sessionId":"s1","agentId":"a1","toolUseId":"toolu_1"}\n',
   );
 });
@@ -44,7 +44,7 @@ test('skips a queued message without a row', (t) => {
   const dataDir = makeTempDir(t);
 
   assert.deepEqual(getOutcome({ stdinText: QUEUED, dataDir, time: 't' }), { kind: 'skipped' });
-  assert.equal(existsSync(join(dataDir, 'decisions.jsonl')), false);
+  assert.equal(existsSync(join(dataDir, 'agents.jsonl')), false);
 });
 
 test('fails without a row when the plugin data directory is unset or empty', () => {
@@ -67,5 +67,5 @@ test('fails without a row on stdin it cannot read', (t) => {
     kind: 'failure',
     detail: 'stdin is not JSON; the resume is not recorded',
   });
-  assert.equal(existsSync(join(dataDir, 'decisions.jsonl')), false);
+  assert.equal(existsSync(join(dataDir, 'agents.jsonl')), false);
 });

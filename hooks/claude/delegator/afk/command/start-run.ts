@@ -40,6 +40,7 @@ export interface RunStart {
   readonly dataDir: string;
   readonly sessionId: string;
   readonly projectRoot: string;
+  readonly recordDirectory: string | undefined;
   readonly startedAt: string;
   readonly hours: number;
   readonly nestedSessions: boolean;
@@ -88,6 +89,7 @@ export function startRun(start: RunStart): StartedRun {
   const state: RunState = {
     runDirectory,
     projectRoot,
+    recordDirectory: start.recordDirectory,
     runId,
     startedAt,
     deadline: new Date(Date.parse(startedAt) + Math.round(start.hours * HOUR_MS)).toISOString(),

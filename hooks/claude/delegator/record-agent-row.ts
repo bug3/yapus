@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, mkdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
 // What every row of the record carries: the time, the session and the
@@ -82,11 +82,46 @@ export interface ResumeRow {
 
 export type Row = LaunchRow | ReturnRow | EndRow | ResumeRow;
 
-export const RECORD_FILE = 'decisions.jsonl';
+export const AGENTS_FILE = 'agents.jsonl';
 
-// Appends the row as one JSON line to <dataDir>/RECORD_FILE, the record the
-// plugin's numbers are tuned from.
-export function recordRow(dataDir: string, row: Row): void {
+// The record's name before it was renamed to AGENTS_FILE.
+export const OLD_AGENTS_FILE = 'decisions.jsonl';
+
+// Appends the row as one JSON line to the agent record, the record the
+// plugin's numbers are tuned from, creating the directory. Throws when the
+// record cannot be written.
+export function recordAgentRow(dataDir: string, row: Row): void {
   mkdirSync(dataDir, { recursive: true });
-  appendFileSync(join(dataDir, RECORD_FILE), `${ JSON.stringify(row) }\n`);
+  appendFileSync(getAgentsPath(dataDir), `${ JSON.stringify(row) }\n`);
+}
+
+// The path of the agent record, <dataDir>/AGENTS_FILE. A data directory that
+// holds the record under OLD_AGENTS_FILE alone has it moved first, so the
+// rows written before the upgrade stay in the record; with both files present
+// neither moves. A move that fails leaves the old file where it is and
+// throws nothing: the launch and return gates write through this path.
+export function getAgentsPath(dataDir: string): string {
+  const path = join(dataDir, AGENTS_FILE);
+  const oldPath = join(dataDir, OLD_AGENTS_FILE);
+
+  if (existsSync(oldPath) && !existsSync(path)) {
+    moveOldRecord(oldPath, path);
+  }
+
+  return path;
+}
+
+// A link and an unlink, not a rename: a rename replaces a target that exists,
+// and the hooks of launches made at once can reach the move together, while
+// a session on an older version writes the old file again, so a rename could
+// replace the record another hook has just moved. A link that fails, overtaken
+// by another hook's move or refused by the filesystem, leaves both files as
+// they are; an unlink that fails leaves two names of one file.
+function moveOldRecord(oldPath: string, path: string): void {
+  try {
+    linkSync(oldPath, path);
+    unlinkSync(oldPath);
+  } catch {
+    // The record goes on under AGENTS_FILE; the old file keeps its rows.
+  }
 }

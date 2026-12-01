@@ -1,6 +1,6 @@
 import { RETURN_CAP_CHARACTERS } from '../../delegator/contract/get-context.ts';
-import type { ReturnRow } from '../../delegator/record-row.ts';
-import { recordRow } from '../../delegator/record-row.ts';
+import type { ReturnRow } from '../../delegator/record-agent-row.ts';
+import { recordAgentRow } from '../../delegator/record-agent-row.ts';
 import type { TranscriptStats } from './get-transcript-stats.ts';
 import { readTranscriptStats } from './get-transcript-stats.ts';
 import { isWorkflowAgent } from './is-workflow-agent.ts';
@@ -45,7 +45,7 @@ export function getReturnVerdict(input: Input): ReturnVerdict {
   const isSentBack = isOver && !stop.isRetry;
 
   if (input.dataDir !== undefined && input.dataDir !== '') {
-    recordRow(input.dataDir, {
+    recordAgentRow(input.dataDir, {
       time: input.time,
       hook: 'return',
       sessionId: stop.sessionId,

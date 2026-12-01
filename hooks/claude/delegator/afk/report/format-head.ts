@@ -1,7 +1,7 @@
 import { isDefaultBranch } from '../state/get-default-branches.ts';
 import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
 import type { EndReason } from '../state/read-run-state.ts';
-import type { RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
+import type { DecisionRow, RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
 import { formatCode } from './format-code.ts';
 import { getReadyCommands } from './get-ready-commands.ts';
 import type { ReportFacts } from './get-report-facts.ts';
@@ -11,8 +11,20 @@ import type { ReportRow } from './read-report-rows.ts';
 // A run not yet ended, as the person reads it.
 const RUNNING = 'running';
 
+// A decision that followed no plan, project or past decision of the person,
+// as the person reads it.
+export const WITHOUT_PRECEDENT = 'without precedent';
+
+// How the person answers a decision or a proposed rule by its number, in the
+// run's session or a later one: the main agent records a decision's answer
+// through the decision record's confirm and correct, and writes an accepted
+// rule's file itself, since confirm refuses a proposal row.
+const ANSWER_LINE = '- Answer by number: `<n> ok` confirms a decision or accepts a rule, '
+  + '`<n> -> <choice>` corrects a decision.';
+
 // The head of the report, at most 12 lines: the outcome with the finish
-// check's counts first, then the counts of the sections, the held items of
+// check's counts first, then the counts of the sections, with how to answer
+// the decisions and the proposed rules when there is one, the held items of
 // that check among them, the ready commands, the undo and the report's path.
 // The session's last message holds it.
 export function formatHead(facts: ReportFacts): string[] {
@@ -23,12 +35,17 @@ export function formatHead(facts: ReportFacts): string[] {
   const held = getHeldCount(facts.finish.results);
   const backups = rows.filter((row) => row.kind === 'backup').length;
   const publicCount = decisions.filter((row) => row.publicInterface).length;
+  const withoutPrecedent = decisions.filter((row) => isWithoutPrecedent(row)).length;
+  const proposals = rows.filter((row) => row.kind === 'proposal').length;
 
   return [
     getOutcomeLine(facts),
     `- Finish list revisions after the first: ${ String(Math.max(0, revisions - 1)) }.`,
     `- Decisions taken in your place: ${ String(decisions.length) }, `
-      + `${ String(publicCount) } changing a public interface.`,
+      + `${ String(publicCount) } changing a public interface, `
+      + `${ String(withoutPrecedent) } ${ WITHOUT_PRECEDENT }. `
+      + `Proposed rules: ${ String(proposals) }.`,
+    ...(decisions.length + proposals === 0 ? [] : [ANSWER_LINE]),
     `- Held items: ${ String(held) }. Skipped steps: ${ String(skipped) }. `
       + `Backups: ${ String(backups) }.`,
     `- Commits since the handover: ${ String(facts.commits.length) }. ${ getFenceCounts(facts) }`,
@@ -39,6 +56,12 @@ export function formatHead(facts: ReportFacts): string[] {
     `- Undo: ${ formatCode(`/afk undo ${ facts.runName }`) }`,
     `- Report: ${ formatCode(facts.reportPath) }`,
   ];
+}
+
+// A decision the model took on its own recommendation, with no plan, project
+// or past decision of the person behind it.
+export function isWithoutPrecedent(row: DecisionRow): boolean {
+  return row.source === 'recommendation';
 }
 
 // The steps left for the person, as the head counts them and the report

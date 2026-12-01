@@ -40,6 +40,7 @@ const MINUTE_MS = 60 * 1000;
 interface Start {
   readonly dataDir: string;
   readonly projectRoot: string;
+  readonly recordDirectory: string;
   readonly env: NodeJS.ProcessEnv;
 }
 
@@ -56,6 +57,14 @@ test('starts a run and prints the run text with the run\'s facts', (t) => {
     [state.text, state.planSource, state.billing, state.nestedSessions],
     ['finish the parser', 'none', SUBSCRIPTION, true],
   );
+});
+
+test('keeps the record directory of the prompt file in the run state', (t) => {
+  const start = makeStart(t);
+
+  runCommand(start, '/afk');
+
+  assert.equal(readState(start).recordDirectory, start.recordDirectory);
 });
 
 test('saves the printed run text in the run directory', (t) => {
@@ -244,6 +253,7 @@ test('removes and never undoes on a prompt file over a minute old', (t) => {
     time: new Date(Date.now() - 2 * MINUTE_MS).toISOString(),
     prompt: '/afk undo',
     projectRoot: start.projectRoot,
+    recordDirectory: start.recordDirectory,
   });
   const commandRun = runCommandOnly(start);
 
@@ -440,6 +450,7 @@ function makeStart(t: TestContext): Start {
   return {
     dataDir: makeTempDir(t),
     projectRoot,
+    recordDirectory: join(makeTempDir(t), 'decisions'),
     env: { ...process.env, PATH: `${ bin }:${ process.env.PATH ?? '' }` },
   };
 }
@@ -449,6 +460,7 @@ function runCommand(start: Start, prompt: string): SpawnSyncReturns<string> {
     time: new Date().toISOString(),
     prompt,
     projectRoot: start.projectRoot,
+    recordDirectory: start.recordDirectory,
   });
 
   return runCommandOnly(start);
@@ -496,6 +508,7 @@ function startLaterRun(start: Start): string {
     dataDir: start.dataDir,
     sessionId: SESSION_ID,
     projectRoot: start.projectRoot,
+    recordDirectory: start.recordDirectory,
     startedAt: new Date(Date.now() + MINUTE_MS).toISOString(),
     hours: 1,
     nestedSessions: true,

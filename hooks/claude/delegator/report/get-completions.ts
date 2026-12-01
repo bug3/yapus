@@ -1,4 +1,4 @@
-import type { EndRow, ResumeRow, ReturnRow, Row } from '../record-row.ts';
+import type { EndRow, ResumeRow, ReturnRow, Row } from '../record-agent-row.ts';
 
 // One subagent that finished: it has a return row, or an end row that
 // completed. A total comes from the end row first, then from the last return

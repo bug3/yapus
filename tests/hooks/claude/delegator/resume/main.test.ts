@@ -27,7 +27,7 @@ test('exits 0 with no output and writes the row for a resume', (t) => {
   const hookRun = runHook(env, RESUMED);
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
-  assert.equal(existsSync(join(env.CLAUDE_PLUGIN_DATA ?? '', 'decisions.jsonl')), true);
+  assert.equal(existsSync(join(env.CLAUDE_PLUGIN_DATA ?? '', 'agents.jsonl')), true);
 });
 
 test('exits 0 with no output and no row for a queued message', (t) => {
@@ -35,7 +35,7 @@ test('exits 0 with no output and no row for a queued message', (t) => {
   const hookRun = runHook(env, QUEUED);
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
-  assert.equal(existsSync(join(env.CLAUDE_PLUGIN_DATA ?? '', 'decisions.jsonl')), false);
+  assert.equal(existsSync(join(env.CLAUDE_PLUGIN_DATA ?? '', 'agents.jsonl')), false);
 });
 
 test('exits 2 and names the reason for stdin it cannot read', (t) => {
@@ -46,7 +46,7 @@ test('exits 2 and names the reason for stdin it cannot read', (t) => {
     [hookRun.status, hookRun.stderr],
     [2, 'yapus delegator resume: stdin is not JSON; the resume is not recorded\n'],
   );
-  assert.equal(existsSync(join(env.CLAUDE_PLUGIN_DATA ?? '', 'decisions.jsonl')), false);
+  assert.equal(existsSync(join(env.CLAUDE_PLUGIN_DATA ?? '', 'agents.jsonl')), false);
 });
 
 test('exits 2 with one line on stderr when CLAUDE_PLUGIN_DATA is empty', (t) => {

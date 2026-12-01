@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { getRecordDirectory } from '../../decisions/store/get-record-directory.ts';
 import { parseHandover } from '../command/parse-handover.ts';
 import { getGitRefusal } from './get-git-refusal.ts';
 import { parseSubmit } from './parse-submit.ts';
@@ -29,10 +30,11 @@ const PLAN_MODE = 'plan';
 const NOT_RUN = '/afk cannot run';
 
 // For a typed /afk prompt, writes the prompt as typed to the session's prompt
-// file, for the skill's shell line to read, or blocks it with the reason. A
-// start is refused in plan mode, outside a git work tree and while a merge,
-// rebase, cherry-pick, revert or bisect is in progress; off and undo are not
-// starts. Every other prompt is silence.
+// file with the person's decision record directory, for the skill's shell
+// line to read, or blocks it with the reason. A start is refused in plan
+// mode, outside a git work tree and while a merge, rebase, cherry-pick,
+// revert or bisect is in progress; off and undo are not starts. Every other
+// prompt is silence.
 export function getOutcome(input: Input): Outcome {
   const parsed = parseSubmit(input.stdinText);
 
@@ -68,7 +70,12 @@ export function getOutcome(input: Input): Outcome {
     return block(`CLAUDE_PLUGIN_DATA is not set; ${ NOT_RUN }; reinstall the plugin`);
   }
 
-  return write(dataDir, sessionId, { time: input.time, prompt, projectRoot });
+  return write(dataDir, sessionId, {
+    time: input.time,
+    prompt,
+    projectRoot,
+    recordDirectory: getRecordDirectory(input.env),
+  });
 }
 
 function write(dataDir: string, sessionId: string, file: PromptFile): Outcome {

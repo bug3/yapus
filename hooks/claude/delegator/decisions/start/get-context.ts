@@ -1,0 +1,148 @@
+import { readFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { formatRunCommand, RUN_SH } from '../../../../shared/shell/format-run-command.ts';
+import { formatCode } from '../../afk/report/format-code.ts';
+import { parseStart } from '../../recall/parse-start.ts';
+import { NO_CONFIG_DIRECTORY } from '../store/get-record-directory.ts';
+import { formatRulesOffer, getRulesDirectories } from '../store/get-rules-directories.ts';
+
+export interface Input {
+  readonly stdinText: string;
+  // Whether the person switched the session off.
+  readonly isOff: boolean;
+  // CLAUDE_PLUGIN_DATA, which Claude Code sets for a plugin's hooks.
+  readonly dataDir: string | undefined;
+  // CLAUDE_PROJECT_DIR, the directory the session was opened in.
+  readonly projectRoot: string | undefined;
+  // Claude Code's configuration directory, which holds the person's rules.
+  readonly configDirectory: string | undefined;
+  // The person's record of decisions, which the command writes.
+  readonly recordDirectory: string | undefined;
+}
+
+export type Context =
+  | { readonly kind: 'output'; readonly json: string }
+  | { readonly kind: 'silence' }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+// The start text with its placeholders, beside this module.
+export const START_TEXT_PATH = join(import.meta.dirname, 'start.md');
+
+// The most characters the start text holds before its placeholders are filled
+// in; the paths filled in add their own length, so no path fails the start.
+export const MAX_CHARACTERS = 1500;
+
+export const NOT_GIVEN = 'the decision record\'s start text is not given';
+
+const RECORD = 'claude/delegator/decisions/record';
+const PLACEHOLDER = /\{[a-z-]+\}/gu;
+// The line terminators formatCode turns into a space.
+const LINE_BREAK = /[\n\v\f\r\u0085\u2028\u2029]/u;
+
+// The SessionStart output that names the person's command of the decision
+// record with this session's directories and id, the marker of a recommended
+// option, the answers to an /afk report and the rules directories a proposed
+// rule may go to, or why it cannot. A session switched off is silence, since
+// its prompts are not logged and the command cannot check a quote. Reads the
+// start text and whether the project has a rules directory; writes nothing.
+export function getContext(input: Input): Context {
+  if (input.isOff) {
+    return { kind: 'silence' };
+  }
+
+  const parsed = parseStart(input.stdinText);
+
+  if (parsed.kind === 'failure') {
+    return makeFailure(parsed.reason);
+  }
+
+  const found = findDirectories(input);
+
+  if (found.kind === 'failure') {
+    return makeFailure(found.detail);
+  }
+
+  const template = readTemplate(START_TEXT_PATH);
+
+  if (template.kind === 'failure') {
+    return makeFailure(template.detail);
+  }
+
+  const { dataDir, projectRoot, recordDirectory } = found.directories;
+  const command = formatRunCommand(
+    RECORD, [recordDirectory, dataDir, parsed.start.sessionId, projectRoot],
+  );
+  const values: ReadonlyMap<string, string> = new Map([
+    ['{command}', formatCode(command)],
+    ['{rules}', formatRulesOffer(getRulesDirectories(recordDirectory, projectRoot))],
+  ]);
+  // One pass, so a path that holds a placeholder's name is left as it is.
+  const additionalContext = template.text
+    .replace(PLACEHOLDER, (placeholder) => values.get(placeholder) ?? placeholder);
+  const hookSpecificOutput = { hookEventName: 'SessionStart', additionalContext };
+
+  return { kind: 'output', json: JSON.stringify({ hookSpecificOutput }) };
+}
+
+interface Directories {
+  readonly dataDir: string;
+  readonly projectRoot: string;
+  readonly recordDirectory: string;
+}
+
+type FoundDirectories =
+  | { readonly kind: 'directories'; readonly directories: Directories }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+// The directories the command and the text name, or which one is missing or
+// cannot be printed. A relative project root would resolve against the
+// command's working directory, and a code span turns a line break into a
+// space, which would print another path.
+function findDirectories(input: Input): FoundDirectories {
+  const { dataDir, projectRoot, configDirectory, recordDirectory } = input;
+
+  if (dataDir === undefined || dataDir === '') {
+    return { kind: 'failure', detail: 'CLAUDE_PLUGIN_DATA is not set' };
+  }
+
+  if (projectRoot === undefined || !isAbsolute(projectRoot)) {
+    return { kind: 'failure', detail: 'CLAUDE_PROJECT_DIR is not an absolute path' };
+  }
+
+  if (configDirectory === undefined || recordDirectory === undefined) {
+    return { kind: 'failure', detail: NO_CONFIG_DIRECTORY };
+  }
+
+  const broken = [
+    { name: 'the plugin directory', directory: RUN_SH },
+    { name: 'CLAUDE_PLUGIN_DATA', directory: dataDir },
+    { name: 'CLAUDE_PROJECT_DIR', directory: projectRoot },
+    { name: 'the configuration directory', directory: configDirectory },
+  ].find(({ directory }) => LINE_BREAK.test(directory));
+
+  if (broken !== undefined) {
+    return { kind: 'failure', detail: `${ broken.name } holds a line break` };
+  }
+
+  return {
+    kind: 'directories',
+    directories: { dataDir, projectRoot, recordDirectory },
+  };
+}
+
+type Template =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+function readTemplate(path: string): Template {
+  try {
+    return { kind: 'text', text: readFileSync(path, 'utf8').trimEnd() };
+  } catch (error) {
+    return { kind: 'failure', detail: `cannot read ${ path }: ${ getFirstLine(error) }` };
+  }
+}
+
+function makeFailure(detail: string): Context {
+  return { kind: 'failure', detail: `${ detail }; ${ NOT_GIVEN }` };
+}

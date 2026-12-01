@@ -50,6 +50,7 @@ test('writes the run state with the deadline the hours give', (t) => {
     state: {
       runDirectory: join(start.projectRoot, RUN_DIRECTORY),
       projectRoot: start.projectRoot,
+      recordDirectory: start.recordDirectory,
       runId: '2026-11-30T11-23-04Z',
       startedAt: STARTED_AT,
       deadline: '2026-11-30T14:23:04.539Z',
@@ -326,6 +327,7 @@ function makeStart(t: TestContext, values: Partial<RunStart> = {}): RunStart {
     dataDir: makeTempDir(t),
     sessionId: SESSION_ID,
     projectRoot,
+    recordDirectory: join(makeTempDir(t), 'decisions'),
     startedAt: STARTED_AT,
     hours: 12,
     nestedSessions: true,

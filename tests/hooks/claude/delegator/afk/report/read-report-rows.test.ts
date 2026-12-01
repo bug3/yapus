@@ -41,10 +41,64 @@ test('counts a line that is not JSON, of no known kind or missing a field as unr
   assert.deepEqual(readReportRows(path), { rows: [], unread: 6 });
 });
 
+test('reads a question row with its text and options and counts one without as unread', (t) => {
+  const question = { n: 1, time: 't', kind: 'question', text: 'which flag?', options: ['a', 'b'] };
+  const path = writeRecord(t, [
+    question,
+    { ...question, n: 2, options: 'a' },
+    { ...question, n: 3, text: undefined },
+  ]);
+
+  assert.deepEqual(readReportRows(path), { rows: [question], unread: 2 });
+});
+
+test('reads a proposal row with or without the decisions it comes from', (t) => {
+  const proposal = { n: 1, time: 't', kind: 'proposal', rule: 'r', scope: 'all', reason: 'w' };
+  const path = writeRecord(t, [proposal, { ...proposal, n: 2, scope: 'project', decisions: [1] }]);
+
+  assert.deepEqual(readReportRows(path), {
+    rows: [proposal, { ...proposal, n: 2, scope: 'project', decisions: [1] }],
+    unread: 0,
+  });
+});
+
+test('counts a proposal of another scope or with decisions that are not rows as unread', (t) => {
+  const proposal = { n: 1, time: 't', kind: 'proposal', rule: 'r', scope: 'all', reason: 'w' };
+  const path = writeRecord(t, [
+    { ...proposal, scope: 'team' },
+    { ...proposal, decisions: ['1'] },
+    { ...proposal, decisions: 1 },
+    { ...proposal, rule: undefined },
+  ]);
+
+  assert.deepEqual(readReportRows(path), { rows: [], unread: 4 });
+});
+
 test('keeps the question number of a decision that answers one', (t) => {
   const path = writeRecord(t, [{ ...DECISION, question: 1 }]);
 
   assert.deepEqual(readReportRows(path).rows, [{ ...DECISION, question: 1 }]);
+});
+
+test('reads every source of the record, a precedent with its ids', (t) => {
+  const sources = ['recommendation', 'plan', 'project'].map((source, index) => ({
+    ...DECISION, n: index + 1, source,
+  }));
+  const precedent = { ...DECISION, n: 4, source: 'precedent', precedents: ['2026-11:3'] };
+  const path = writeRecord(t, [...sources, precedent]);
+
+  assert.deepEqual(readReportRows(path), { rows: [...sources, precedent], unread: 0 });
+});
+
+test('counts a precedent without ids and ids on another source as unread', (t) => {
+  const path = writeRecord(t, [
+    { ...DECISION, source: 'precedent' },
+    { ...DECISION, source: 'precedent', precedents: [] },
+    { ...DECISION, source: 'precedent', precedents: [3] },
+    { ...DECISION, precedents: ['2026-11:3'] },
+  ]);
+
+  assert.deepEqual(readReportRows(path), { rows: [], unread: 4 });
 });
 
 test('reads no rows from a missing record', (t) => {

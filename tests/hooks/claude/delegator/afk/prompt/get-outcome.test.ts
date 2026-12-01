@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import {
@@ -25,7 +26,36 @@ test('writes an /afk prompt as typed, quotes, $, ; and backticks whole', (t) => 
     time: TIME,
     prompt: TYPED,
     projectRoot: input.projectRoot,
+    recordDirectory: join(String(input.env.CLAUDE_CONFIG_DIR), '.yapus', 'decisions'),
   });
+});
+
+test('writes the record directory under .claude in HOME with no CLAUDE_CONFIG_DIR', (t) => {
+  const input = makeInput(t, '/afk finish it');
+  const home = makeTempDir(t);
+
+  getOutcome({ ...input, env: { ...input.env, CLAUDE_CONFIG_DIR: '', HOME: home } });
+
+  assert.equal(
+    readPromptFile(input).recordDirectory,
+    join(home, '.claude', '.yapus', 'decisions'),
+  );
+});
+
+test('writes the prompt with no record directory when the environment names none', (t) => {
+  const input = makeInput(t, '/afk finish it');
+  const env = { ...input.env, CLAUDE_CONFIG_DIR: '', HOME: '' };
+
+  assert.deepEqual(getOutcome({ ...input, env }), { kind: 'silence' });
+  assert.deepEqual(Object.keys(readPromptFile(input)), ['time', 'prompt', 'projectRoot']);
+});
+
+test('writes the prompt with no record directory for a relative CLAUDE_CONFIG_DIR', (t) => {
+  const input = makeInput(t, '/afk finish it');
+  const env = { ...input.env, CLAUDE_CONFIG_DIR: '.claude' };
+
+  assert.deepEqual(getOutcome({ ...input, env }), { kind: 'silence' });
+  assert.deepEqual(Object.keys(readPromptFile(input)), ['time', 'prompt', 'projectRoot']);
 });
 
 test('writes a /delegator:afk prompt as typed', (t) => {
@@ -158,7 +188,7 @@ function makeInput(t: TestContext, prompt: string, permissionMode = 'default'): 
     stdinText: JSON.stringify(payload),
     dataDir: makeTempDir(t),
     projectRoot: makeTempRepo(t),
-    env: process.env,
+    env: { ...process.env, CLAUDE_CONFIG_DIR: makeTempDir(t) },
     time: TIME,
   };
 }

@@ -39,6 +39,50 @@ test('reads the source, the question row and the public-interface flag in any or
   });
 });
 
+test('reads a decision by precedents with their ids, each trimmed', () => {
+  const args = [...DECIDE, '--precedents', '2026-11:3, 2026-12:14', '--source', 'precedent'];
+
+  assert.deepEqual(parseRecordArgs(args), {
+    kind: 'decide',
+    source: 'precedent',
+    precedents: ['2026-11:3', '2026-12:14'],
+    subject: 'the config format',
+    choice: 'JSON',
+    reason: 'the project reads JSON already',
+    wayBack: 'revert the commit',
+    publicInterface: false,
+  });
+});
+
+test('reads a rule proposal for every project with the decision rows it comes from', () => {
+  const args = [
+    'propose',
+    '--decisions', '7, 12',
+    '--scope', 'all',
+    '--reason', 'the person took JSON twice',
+    '--rule', 'Write configuration as JSON.',
+  ];
+
+  assert.deepEqual(parseRecordArgs(args), {
+    kind: 'propose',
+    rule: 'Write configuration as JSON.',
+    scope: 'all',
+    reason: 'the person took JSON twice',
+    decisions: [7, 12],
+  });
+});
+
+test('reads a rule proposal for the project with no decision rows', () => {
+  const args = ['propose', '--rule', 'r', '--scope', 'project', '--reason', 'why'];
+
+  assert.deepEqual(parseRecordArgs(args), {
+    kind: 'propose',
+    rule: 'r',
+    scope: 'project',
+    reason: 'why',
+  });
+});
+
 test('keeps a text with quotes, a dollar sign, a semicolon and a backtick whole', () => {
   const text = 'it\'s "x"; $HOME `y`';
   const parsed = parseRecordArgs(['revise', '--reason', text]);
@@ -61,18 +105,47 @@ test('reads a hold, a revision and a judge', () => {
   );
 });
 
+test('reads a search of one group and of two, each group one argument', () => {
+  assert.deepEqual(
+    [
+      parseRecordArgs(['search', 'config format']),
+      parseRecordArgs(['search', 'config format', 'yapılandırma biçimi']),
+    ],
+    [
+      { kind: 'search', groups: ['config format'] },
+      { kind: 'search', groups: ['config format', 'yapılandırma biçimi'] },
+    ],
+  );
+});
+
 const REFUSED: readonly (readonly string[])[] = [
   [],
   ['note'],
   DECIDE.slice(0, -2),
   [...DECIDE, '--choice', 'YAML'],
   [...DECIDE, '--source', 'guess'],
+  [...DECIDE, '--source', 'precedent'],
+  [...DECIDE, '--precedents', '2026-11:3'],
+  [...DECIDE, '--source', 'plan', '--precedents', '2026-11:3'],
+  [...DECIDE, '--source', 'precedent', '--precedents', '2026-11:3,'],
+  [...DECIDE, '--source', 'precedent', '--precedents', '2026-11:3, '],
+  [...DECIDE, '--source', 'precedent', '--precedents', '2026-11:3,2026-11:3'],
   [...DECIDE, '--question', '0'],
   [...DECIDE, '--question', 'x'],
   [...DECIDE, '--public-interface', '--public-interface'],
   [...DECIDE, 'extra'],
   ['decide', '--subject', '', '--choice', 'a', '--reason', 'b', '--way-back', 'c'],
   [...DECIDE.slice(0, -1)],
+  ['propose', '--rule', 'r', '--scope', 'session', '--reason', 'why'],
+  ['propose', '--rule', 'r', '--scope', 'All', '--reason', 'why'],
+  ['propose', '--rule', 'r', '--reason', 'why'],
+  ['propose', '--scope', 'all', '--reason', 'why'],
+  ['propose', '--rule', 'r', '--scope', 'all'],
+  ['propose', '--rule', 'r', '--scope', 'all', '--reason', 'why', '--decisions', '0'],
+  ['propose', '--rule', 'r', '--scope', 'all', '--reason', 'why', '--decisions', '7,x'],
+  ['propose', '--rule', 'r', '--scope', 'all', '--reason', 'why', '--decisions', '7,7'],
+  ['propose', '--rule', 'r', '--scope', 'all', '--reason', 'why', '--decisions', '7,'],
+  ['propose', '--rule', 'r', '--scope', 'all', '--reason', 'why', 'extra'],
   ['hold', 'F3'],
   ['hold', 'F0', '1'],
   ['hold', 'f3', '1'],
@@ -85,6 +158,9 @@ const REFUSED: readonly (readonly string[])[] = [
   ['judge'],
   ['judge', 'F1', 'F2'],
   ['judge', 'A1'],
+  ['search'],
+  ['search', ''],
+  ['search', 'config', ''],
 ];
 
 for (const args of REFUSED) {

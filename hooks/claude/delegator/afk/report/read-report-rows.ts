@@ -1,19 +1,32 @@
 import { readFileSync } from 'node:fs';
 import { isRecord } from '../../../../shared/is-record.ts';
-import type {
-  BackupRow,
-  DecisionRow,
-  HoldRow,
-  RefuseRow,
-  RevisionRow,
-  RunRowKind,
-  SkipRow,
+import {
+  type BackupRow,
+  type DecisionRow,
+  type DecisionSource,
+  decisionSources,
+  type HoldRow,
+  type ProposalRow,
+  proposalScopes,
+  type QuestionRow,
+  type RefuseRow,
+  type RevisionRow,
+  type RunRowKind,
+  runRowKinds,
+  type SkipRow,
 } from '../state/run-row-kinds.ts';
-import { runRowKinds } from '../state/run-row-kinds.ts';
 
-// The rows the report shows; a question, a judge, a judge-agent or a verdict
-// row is left out.
-export type ReportRow = RevisionRow | DecisionRow | SkipRow | RefuseRow | HoldRow | BackupRow;
+// The rows the report shows, and the question rows its decisions answer; a
+// judge, a judge-agent or a verdict row is left out.
+export type ReportRow =
+  | RevisionRow
+  | QuestionRow
+  | DecisionRow
+  | ProposalRow
+  | SkipRow
+  | RefuseRow
+  | HoldRow
+  | BackupRow;
 
 export interface ReportRows {
   readonly rows: readonly ReportRow[];
@@ -33,14 +46,15 @@ type Reader = (fields: Fields, base: Base) => ReportRow | undefined;
 
 const READERS: Readonly<Partial<Record<RunRowKind, Reader>>> = {
   revision: readRevision,
+  question: readQuestion,
   decision: readDecision,
+  proposal: readProposal,
   skip: readSkip,
   refuse: readRefuse,
   hold: readHold,
   backup: readBackup,
 };
 
-const DECISION_SOURCES = ['recommendation', 'plan', 'project'] as const;
 const SKIP_GUARDS = ['others', 'money', 'credentials'] as const;
 const REFUSE_CAUSES = ['size', 'critical-path', 'not-literal', 'extract-target'] as const;
 const MISSING = 'ENOENT';
@@ -115,9 +129,17 @@ function readRevision(fields: Fields, base: Base): RevisionRow | undefined {
     : undefined;
 }
 
+function readQuestion(fields: Fields, base: Base): QuestionRow | undefined {
+  const { text, options } = fields;
+
+  return typeof text === 'string' && isTextList(options)
+    ? { ...base, kind: 'question', text, options }
+    : undefined;
+}
+
 function readDecision(fields: Fields, base: Base): DecisionRow | undefined {
   const { subject, choice, reason, wayBack, publicInterface, question } = fields;
-  const source = findIn(DECISION_SOURCES, fields.source);
+  const source = readSource(fields);
   const hasFields = typeof subject === 'string' && typeof choice === 'string'
     && typeof reason === 'string' && typeof wayBack === 'string'
     && typeof publicInterface === 'boolean' && source !== undefined;
@@ -127,10 +149,38 @@ function readDecision(fields: Fields, base: Base): DecisionRow | undefined {
   }
 
   const row: DecisionRow = {
-    ...base, kind: 'decision', source, subject, choice, reason, wayBack, publicInterface,
+    ...base, kind: 'decision', ...source, subject, choice, reason, wayBack, publicInterface,
   };
 
   return question === undefined ? row : { ...row, question };
+}
+
+// A precedent source with its ids in the person's decision record, one at
+// least; any other source with none.
+function readSource(fields: Fields): DecisionSource | undefined {
+  const source = findIn(decisionSources, fields.source);
+  const { precedents } = fields;
+
+  if (source === 'precedent') {
+    return isTextList(precedents) && precedents.length > 0 ? { source, precedents } : undefined;
+  }
+
+  return source === undefined || precedents !== undefined ? undefined : { source };
+}
+
+function readProposal(fields: Fields, base: Base): ProposalRow | undefined {
+  const { rule, reason, decisions } = fields;
+  const scope = findIn(proposalScopes, fields.scope);
+  const hasFields = typeof rule === 'string' && typeof reason === 'string' && scope !== undefined;
+  const isDecisionList = Array.isArray(decisions) && decisions.every((row) => isCount(row));
+
+  if (!hasFields || (decisions !== undefined && !isDecisionList)) {
+    return undefined;
+  }
+
+  const row: ProposalRow = { ...base, kind: 'proposal', rule, scope, reason };
+
+  return isDecisionList ? { ...row, decisions } : row;
 }
 
 function readSkip(fields: Fields, base: Base): SkipRow | undefined {
@@ -169,6 +219,10 @@ function readBackup(fields: Fields, base: Base): BackupRow | undefined {
 
 function findIn<T extends string>(values: readonly T[], value: unknown): T | undefined {
   return values.find((known) => known === value);
+}
+
+function isTextList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((part) => typeof part === 'string');
 }
 
 function isCount(value: unknown): value is number {
