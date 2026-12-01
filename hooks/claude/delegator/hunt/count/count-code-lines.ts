@@ -29,24 +29,41 @@ const BINARY = '-';
 const SUCCESS = 0;
 const NO_MERGE_BASE = 1;
 const REMOTE_HEADS = 'refs/remotes/*/HEAD';
+// How a failure line that names a git call starts.
+const GIT_CALL = 'git ';
 
 // The lines added and deleted between the tip's nearest merge base with a
 // default branch and the tip, in files that are not binary and whose path is
 // not left out, with the range as two commit ids. A rename counts the lines
 // it changes, under its new path. A tip that names no commit, no default
-// branch, no shared history, a tip every related default branch already holds
-// or a git exit is a failure; a git call that times out or cannot start throws.
-// Git runs with env. Reads the repository; writes nothing.
+// branch, no shared history, a tip every related default branch already holds,
+// a git exit or a git call that times out or cannot start is a failure, each
+// with what to do next. The count's own git calls run with env; those that
+// read the default branches run with process.env. Reads the repository;
+// writes nothing.
 export function countCodeLines(
   projectRoot: string,
   tip: string,
   env: NodeJS.ProcessEnv,
 ): CodeLineCount {
-  const repository = { projectRoot, env };
+  try {
+    return countRange({ projectRoot, env }, tip);
+  } catch (error) {
+    // runGit throws on a timeout, a spawn error or a kill, naming the git call.
+    return { kind: 'failure', detail: `${ getFirstLine(error) }; ${ getRerun(projectRoot) }` };
+  }
+}
+
+function countRange(repository: Repository, tip: string): CodeLineCount {
+  const { projectRoot, env } = repository;
   const tipId = readCommit(repository, tip);
 
   if (tipId === undefined) {
-    return { kind: 'failure', detail: `${ tip } names no commit in ${ projectRoot }` };
+    return {
+      kind: 'failure',
+      detail: `${ tip } names no commit in ${ projectRoot }; run the count with the landing `
+        + 'branch\'s tip',
+    };
   }
 
   const base = findBase(repository, tip, tipId);
@@ -102,7 +119,8 @@ function findBase(repository: Repository, tip: string, tipId: string): Base {
 
     return {
       kind: 'failure',
-      detail: `no default branch in ${ projectRoot }: none of ${ names } exists`,
+      detail: `no default branch in ${ projectRoot }: none of ${ names } exists; the person `
+        + 'names it with git config init.defaultBranch',
     };
   }
 
@@ -126,7 +144,8 @@ function findBase(repository: Repository, tip: string, tipId: string): Base {
   // hold it.
   const holders = bases.map((candidate) => candidate.ref).join(', ');
   const detail = bases.length === 0
-    ? `${ tipId } shares no history with a default branch in ${ projectRoot }`
+    ? `${ tipId } shares no history with a default branch in ${ projectRoot }; run the count `
+      + 'with the tip of a branch cut from a default branch'
     : `${ tip } is already on ${ holders } in ${ projectRoot }; run the count with the `
       + 'landing branch\'s tip before it lands';
 
@@ -147,7 +166,14 @@ function listDefaultRefs(repository: Repository): DefaultRefs {
   try {
     branches = getDefaultBranches(projectRoot);
   } catch (error) {
-    return { kind: 'failure', detail: getFirstLine(error) };
+    const reason = getFirstLine(error);
+    // A git call that failed is run again; a remote HEAD that points outside
+    // its remote, the one line that names none, is repaired.
+    const next = reason.startsWith(GIT_CALL)
+      ? getRerun(projectRoot)
+      : `the person repairs the default branch of ${ projectRoot }`;
+
+    return { kind: 'failure', detail: `${ reason }; ${ next }` };
   }
 
   const args = ['for-each-ref', '--format=%(refname)', REMOTE_HEADS];
@@ -236,5 +262,10 @@ function isLeftOut(path: string): boolean {
 }
 
 function describeExit(args: readonly string[], projectRoot: string, status: number): string {
-  return `git ${ args.join(' ') } in ${ projectRoot }: exit ${ String(status) }`;
+  return `git ${ args.join(' ') }: exit ${ String(status) }; ${ getRerun(projectRoot) }`;
+}
+
+// The next step of a failure line that names a git call.
+function getRerun(projectRoot: string): string {
+  return `the person runs that git command in ${ projectRoot } to see why`;
 }

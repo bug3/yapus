@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   countCodeLines,
 } from '../../../../../../hooks/claude/delegator/hunt/count/count-code-lines.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 
@@ -214,7 +215,8 @@ test('fails on a tip that shares no history with a default branch', (t) => {
 
   assert.deepEqual(countCodeLines(root, 'alone', process.env), {
     kind: 'failure',
-    detail: `${ tipId } shares no history with a default branch in ${ root }`,
+    detail: `${ tipId } shares no history with a default branch in ${ root }; run the count `
+      + 'with the tip of a branch cut from a default branch',
   });
 });
 
@@ -223,7 +225,7 @@ test('fails on a tip that names no commit', (t) => {
 
   assert.deepEqual(countCodeLines(root, 'nothing', process.env), {
     kind: 'failure',
-    detail: `nothing names no commit in ${ root }`,
+    detail: `nothing names no commit in ${ root }; run the count with the landing branch's tip`,
   });
 });
 
@@ -253,6 +255,35 @@ test('fails when no default branch exists', (t) => {
   assert.deepEqual(countCodeLines(root, 'trunk', process.env), {
     kind: 'failure',
     detail: `no default branch in ${ root }: none of refs/heads/main, refs/heads/master, `
-      + 'refs/heads/develop exists',
+      + 'refs/heads/develop exists; the person names it with git config init.defaultBranch',
+  });
+});
+
+test('fails with the repair step on a remote HEAD that points outside its remote', (t) => {
+  const root = makeRepository(t, []);
+
+  runGit(['update-ref', 'refs/remotes/upstream/main', 'main'], root);
+  runGit(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/upstream/main'], root);
+
+  assert.deepEqual(countCodeLines(root, BRANCH, process.env), {
+    kind: 'failure',
+    detail: 'cannot read the default branch: refs/remotes/origin/HEAD points to '
+      + `refs/remotes/upstream/main; the person repairs the default branch of ${ root }`,
+  });
+});
+
+// A git on PATH that outlasts runGit's time limit.
+test('fails naming the git call that times out', (t) => {
+  const root = makeRepository(t, []);
+  const bin = makeTempDir(t);
+
+  writeFileSync(join(bin, 'git'), '#!/bin/sh\nexec sleep 10\n', { mode: 0o755 });
+
+  const env = { ...process.env, PATH: `${ bin }${ delimiter }${ process.env.PATH ?? '' }` };
+
+  assert.deepEqual(countCodeLines(root, BRANCH, env), {
+    kind: 'failure',
+    detail: `git rev-parse --verify --quiet --end-of-options ${ BRANCH }^{commit}: spawnSync `
+      + `git ETIMEDOUT; the person runs that git command in ${ root } to see why`,
   });
 });

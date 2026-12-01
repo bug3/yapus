@@ -147,7 +147,8 @@ test('exits 2 when git cannot resolve the tip', (t) => {
   assert.deepEqual([run.status, run.stdout], [2, '']);
   assert.equal(
     run.stderr,
-    `yapus delegator hunt count: nothing names no commit in ${ change.projectRoot }\n`,
+    `yapus delegator hunt count: nothing names no commit in ${ change.projectRoot }; run the `
+      + 'count with the landing branch\'s tip\n',
   );
 });
 
