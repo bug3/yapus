@@ -1,0 +1,54 @@
+import { readBugHunt } from '../../settings/read-bug-hunt.ts';
+import { countCodeLines } from './count-code-lines.ts';
+
+// The most changed non-test code lines a change holds with no bug hunt, and
+// the bug-hunters a larger one gets; the one place of both numbers.
+const MOST_LINES = 333;
+const BUG_HUNTERS = 'two';
+
+export interface Change {
+  readonly dataDir: string;
+  readonly sessionId: string;
+  readonly projectRoot: string;
+  readonly tip: string;
+}
+
+export type BugHuntLine =
+  | { readonly kind: 'line'; readonly text: string }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+// The line that tells the main agent whether to launch the bug hunt on the
+// change: none while the session's switch is off, which counts nothing; else
+// the bug-hunters on the range from the merge base to the tip when the change
+// holds more than the most lines, or none. A switch file that holds neither on
+// nor off, or a count that fails, is a failure. Reads the switch and the
+// repository; writes nothing.
+export function getBugHuntLine(change: Change): BugHuntLine {
+  const { dataDir, sessionId, projectRoot, tip } = change;
+  const bugHunt = readBugHunt(dataDir, sessionId);
+
+  if (bugHunt.kind === 'invalid') {
+    return {
+      kind: 'failure',
+      detail: `${ bugHunt.path } holds neither on nor off; the person writes on or off there`,
+    };
+  }
+
+  if (bugHunt.value === 'off') {
+    return { kind: 'line', text: `bug hunt: none, the switch is off (${ bugHunt.source })` };
+  }
+
+  const count = countCodeLines(projectRoot, tip);
+
+  if (count.kind === 'failure') {
+    return count;
+  }
+
+  const lines = `${ String(count.lines) } changed non-test code lines`;
+  const text = count.lines > MOST_LINES
+    ? `bug hunt: launch ${ BUG_HUNTERS } delegator:bug-hunter on ${ count.range } `
+      + `(${ lines }, over ${ String(MOST_LINES) })`
+    : `bug hunt: none, ${ lines }, at most ${ String(MOST_LINES) }`;
+
+  return { kind: 'line', text };
+}
