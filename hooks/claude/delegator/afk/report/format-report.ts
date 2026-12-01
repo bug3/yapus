@@ -7,7 +7,12 @@ import type {
   SkipRow,
 } from '../state/run-row-kinds.ts';
 import { formatCode, formatCodeBlock, toOneLine } from './format-code.ts';
-import { formatHead, getSkippedSteps } from './format-head.ts';
+import {
+  formatHead,
+  getSkippedSteps,
+  isWithoutPrecedent,
+  WITHOUT_PRECEDENT,
+} from './format-head.ts';
 import type { FenceChange } from './get-fence-changes.ts';
 import type { RecordIds, ReportFacts } from './get-report-facts.ts';
 import type { ReportRow } from './read-report-rows.ts';
@@ -24,7 +29,8 @@ const REFS_PREFIX = 'refs/';
 // The report as markdown: the head, its first line the title, then the
 // revisions of the finish list, the decisions taken in the person's place,
 // each by the number of its row in record.jsonl, which the person answers
-// with, those that change a public interface first, the finish
+// with, those that change a public interface first, then those without
+// precedent, the finish
 // items, the held items, the skipped steps with their ready commands, the
 // fences, the commits, the backups and the restore point's refs.
 export function formatReport(facts: ReportFacts): string {
@@ -62,13 +68,17 @@ function formatRevision(row: RevisionRow, index: number): string {
   return `- Revision ${ String(index) }, row ${ String(row.n) }: ${ toOneLine(row.reason) }`;
 }
 
-// Those that change a public interface first, each kind in the record's order,
-// after the line that says why the person's decision record was not read.
+// Those that change a public interface first, then those without precedent,
+// the model's own recommendation, then the rest, each group in the record's
+// order, after the line that says why the person's decision record was not
+// read.
 function formatDecisions(rows: readonly ReportRow[], recordIds: RecordIds): string[] {
   const decisions = filterKind(rows, 'decision');
+  const others = decisions.filter((row) => !row.publicInterface);
   const ordered = [
     ...decisions.filter((row) => row.publicInterface),
-    ...decisions.filter((row) => !row.publicInterface),
+    ...others.filter((row) => isWithoutPrecedent(row)),
+    ...others.filter((row) => !isWithoutPrecedent(row)),
   ];
   const unread = recordIds.kind === 'unread' && ordered.length > 0
     ? [`Your decision record was not read: ${ toOneLine(recordIds.cause) }.`, '']
@@ -110,11 +120,18 @@ function formatQuestion(row: DecisionRow, rows: readonly ReportRow[]): string[] 
     : [`${ label }: not a question row of the record.`];
 }
 
-// A precedent source with the ids of the past decisions it followed.
+// A precedent source with the ids of the past decisions it followed, and the
+// model's own recommendation marked as without precedent.
 function formatSource(row: DecisionRow): string {
-  return row.source === 'precedent'
-    ? `precedent, ${ row.precedents.map((id) => toOneLine(id)).join(', ') }`
-    : row.source;
+  switch (row.source) {
+    case 'precedent':
+      return `precedent, ${ row.precedents.map((id) => toOneLine(id)).join(', ') }`;
+    case 'recommendation':
+      return `recommendation, ${ WITHOUT_PRECEDENT }`;
+    case 'plan':
+    case 'project':
+      return row.source;
+  }
 }
 
 // The decision's id in the person's decision record; none when the record was

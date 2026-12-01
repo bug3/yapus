@@ -170,11 +170,41 @@ test('shows the revisions first, then the decisions by row, public interface fir
         '  - Reason: the plan names it',
         '  - Way back: rename it',
         '- Decision 2, cache: keep it in memory',
-        '  - Source: recommendation.',
+        '  - Source: recommendation, without precedent.',
         '  - Your decision record: not written.',
         '  - Reason: no store',
         '  - Way back: revert abc',
       ].join('\n'),
+    ],
+  );
+});
+
+test('orders the decisions public interface first, then those without precedent', (t) => {
+  const run = makeAfkRun(t);
+  const decision = {
+    time: 't', kind: 'decision', subject: 's', choice: 'c', reason: 'r', wayBack: 'w',
+    publicInterface: false,
+  };
+
+  writeRecordRows(run.state, [
+    { ...decision, n: 1, source: 'plan' },
+    { ...decision, n: 2, source: 'precedent', precedents: ['2026-11:3'] },
+    { ...decision, n: 3, source: 'recommendation' },
+    { ...decision, n: 4, source: 'project', publicInterface: true },
+    { ...decision, n: 5, source: 'recommendation' },
+    { ...decision, n: 6, source: 'project' },
+  ]);
+
+  assert.deepEqual(
+    getSection(readFileSync(writeReport(run.state, getRestorePoint(run)).path, 'utf8'),
+      'Decisions taken in your place').split('\n').filter((line) => line.startsWith('- ')),
+    [
+      '- Decision 4, s: c',
+      '- Decision 3, s: c',
+      '- Decision 5, s: c',
+      '- Decision 1, s: c',
+      '- Decision 2, s: c',
+      '- Decision 6, s: c',
     ],
   );
 });
@@ -308,7 +338,7 @@ test('gives a head of at most 12 lines that opens the report, outcome and counts
       [
         `afk run ${ state.runId }: time limit, 1 pass, 1 held, 1 fail of 3 finish items.`,
         '- Finish list revisions after the first: 1.',
-        '- Decisions taken in your place: 2, 1 changing a public interface.',
+        '- Decisions taken in your place: 2, 1 changing a public interface, 1 without precedent.',
         '- Held items: 1. Skipped steps: 2. Backups: 2.',
         '- Commits since the handover: 2. Fences where git shows a change: 1 of 2 checked, 1 not checked.',
         '- Unread lines of record.jsonl: 1.',
