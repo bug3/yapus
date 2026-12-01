@@ -5,12 +5,17 @@ import { readRunIndex, type RunIndexEntry } from '../../afk/run-index/read-run-i
 import { getAfkDirectory } from '../../afk/state/get-run-directory.ts';
 import type { DecisionRecordRow, ModelRow } from '../store/decision-row-kinds.ts';
 
-// The model row the person's record holds for a decision row of a run, and
-// the decision row's time; a rule proposal, named and with the scope it
-// proposes, for the caller to name its rules directory; or why the row
-// cannot be bound.
+// The model row the person's record holds for a decision row of a run, the
+// decision row's time and the name of the run's directory; a rule proposal,
+// named and with the scope it proposes, for the caller to name its rules
+// directory; or why the row cannot be bound.
 export type RunDecision =
-  | { readonly kind: 'decision'; readonly model: ModelRow; readonly time: string }
+  | {
+    readonly kind: 'decision';
+    readonly model: ModelRow;
+    readonly time: string;
+    readonly run: string;
+  }
   | { readonly kind: 'proposal'; readonly label: string; readonly scope: RuleScope }
   | { readonly kind: 'failure'; readonly detail: string };
 
@@ -88,7 +93,7 @@ export function findRunDecision(
     && row.runRow === request.row && row.session === run.session);
 
   return model?.kind === 'model'
-    ? { kind: 'decision', model, time: stored.fields.time }
+    ? { kind: 'decision', model, time: stored.fields.time, run: run.name }
     : fail(`the decision record holds no model row of ${ label }; record the answer with `
       + 'correct and no row number');
 }

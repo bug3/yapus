@@ -36,8 +36,10 @@ interface Context {
   readonly rules: RulesDirectories;
 }
 
+// The row to write and, for an answer to a run's decision row, the words
+// naming that decision in the line that reports the write.
 type NewRow =
-  | { readonly kind: 'row'; readonly row: NewDecisionRecordRow }
+  | { readonly kind: 'row'; readonly row: NewDecisionRecordRow; readonly answers?: string }
   | { readonly kind: 'failure'; readonly detail: string };
 
 type ReadRecord =
@@ -93,7 +95,9 @@ export function applyDecisionRequest(
     ? `${ getProposalLine(rules) }\n`
     : '';
 
-  return { kind: 'text', text: `recorded ${ kind } row ${ id }\n${ proposal }` };
+  const answers = built.answers === undefined ? '' : ` ${ built.answers }`;
+
+  return { kind: 'text', text: `recorded ${ kind } row ${ id }${ answers }\n${ proposal }` };
 }
 
 function getRow(context: Context, request: DecisionRequest): NewRow {
@@ -187,13 +191,17 @@ function getRunAnswer(
     return early;
   }
 
-  const { id } = found.model;
+  const { id, subject } = found.model;
 
   return {
     kind: 'row',
     row: request.kind === 'confirm-run'
       ? { ...base, kind: 'confirmation', confirms: id }
       : { ...base, kind: 'correction', choice: request.choice, corrects: id },
+    // The run and the subject show which decision a number bound to, since
+    // with no run named the number binds to a run the person did not name.
+    answers: `for decision ${ String(request.row) } ${ JSON.stringify(subject) } of run ${
+      found.run }`,
   };
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { startRun } from '../../../../../../hooks/claude/delegator/afk/command/start-run.ts';
 import type {
@@ -58,7 +58,12 @@ test('confirms by number the model row an afk run\'s decide wrote', (t) => {
   assert.deepEqual([decideRun.status, decideRun.stderr], [0, '']);
   assert.deepEqual(
     [confirmRun.status, confirmRun.stdout, confirmRun.stderr],
-    [0, `recorded confirmation row ${ month }:2\n`, ''],
+    [
+      0,
+      `recorded confirmation row ${ month }:2 for decision 1 "the config format" of run `
+        + `${ basename(run.state.runDirectory) }\n`,
+      '',
+    ],
   );
   assert.deepEqual(
     [model?.kind, model?.id, confirmation?.kind],

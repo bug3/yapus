@@ -338,7 +338,11 @@ test('confirm binds a decision row of the project\'s last run to its model row',
   writeRun({ dataDir: project.target.dataDir, projectRoot: makeTempDir(t) }, LATER_STARTED, []);
   const applied = apply(project, { kind: 'confirm-run', row: 2, quote: '2 ok' });
 
-  assert.deepEqual(applied, { kind: 'text', text: 'recorded confirmation row 2026-12:2\n' });
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded confirmation row 2026-12:2 for decision 2 "the config format" of run '
+      + `${ project.run }\n`,
+  });
   assert.deepEqual(readRows(project)[1], {
     id: '2026-12:2',
     ...getQuoted(project, '2 ok', ANSWER.time),
@@ -370,9 +374,9 @@ test('correct of a row number writes a correction of its model row and asks for 
 
   assert.deepEqual(applied, {
     kind: 'text',
-    text: 'recorded correction row 2026-12:2\nPropose a rule from this to the person now, for '
-      + `every project in ${ getPersonRules(project) }, and write it there when the person `
-      + 'accepts.\n',
+    text: 'recorded correction row 2026-12:2 for decision 2 "the config format" of run '
+      + `${ project.run }\nPropose a rule from this to the person now, for every project in `
+      + `${ getPersonRules(project) }, and write it there when the person accepts.\n`,
   });
   assert.deepEqual(readRows(project)[1], {
     id: '2026-12:2',
@@ -431,7 +435,11 @@ test('confirm with no run named binds to the last run of the session it is given
   const request = { kind: 'confirm-run', row: 2, quote: '2 ok' } as const;
   const applied = applyDecisionRequest(target, request, NOW);
 
-  assert.equal(applied.kind, 'text');
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded confirmation row 2026-12:2 for decision 2 "the config format" of run '
+      + `${ project.run }\n`,
+  });
   assert.deepEqual(readRows(project)[1], {
     id: '2026-12:2',
     ...getQuoted(project, '2 ok', ANSWER.time),
