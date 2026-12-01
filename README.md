@@ -82,7 +82,7 @@ The main agent raises the depth when an oracle fails twice or a review asks for 
 
 ### Subagents
 
-Each subagent is launched as `delegator:<name>`, or as a `fork` when the work needs content of the conversation that no brief can carry. The launch check refuses the built-in agent types that stand in for the roster (`general-purpose`, `Explore`, `Plan`, `claude`), and a subagent launches no other subagent, except a finisher that launches the diff reviewer for its own diff.
+Each subagent is launched as `delegator:<name>`, or as a `fork` when the work needs content of the conversation that no brief can carry. The launch check refuses the built-in agent types that stand in for the roster (`general-purpose`, `Explore`, `Plan`, `claude`), and a subagent launches no other subagent, except a finisher that launches the diff reviewer for its own diff; the `/code-review` a bug-hunter calls runs as a subagent of the bug-hunter.
 
 | Agent definition | Job |
 | --- | --- |
@@ -95,6 +95,7 @@ Each subagent is launched as `delegator:<name>`, or as a `fork` when the work ne
 | `plan-reviewer` | a GO or REVISE verdict on a written plan |
 | `finisher` | one part of a plan: edit, oracle, review, commit |
 | `diff-reviewer` | an APPROVE or REWORK verdict on a finished diff |
+| `bug-hunter` | Claude Code's `/code-review` on the whole change of a plan, its findings in a file |
 
 Every subagent receives a return contract at its start: a return written as text opens with DONE, PARTIAL, QUESTIONS or BLOCKED and stays within 12,000 characters, about 3,000 tokens, so one return cannot flood the session. A longer return is sent back once to be shortened and passes on the second try. A workflow agent answers a script through a structured answer, which the limit does not bind and the gate does not judge.
 
@@ -109,7 +110,9 @@ Deep work is a task rated `deep`: it is planned in writing before the first edit
 5. Diff review: unless the slice changed only files in the plan's directory, the finisher writes the slice's diff to a file and launches `delegator:diff-reviewer`, the one nested launch the launch check admits, then repairs what a REWORK names and has the repair's diff alone reviewed.
 6. Commit: the finisher commits the slice alone, or nothing when it changed only files in the plan's directory, never pushes, and returns the commits, the oracle's exit code, the verdict when a review ran and the path of the detail file `<slice id>.md` beside the plan, which holds the rest.
 7. Landing: the main agent cherry-picks the slices' commits onto one branch in the plan's order when a later slice needs them and at the end, the version commit after the whole review of step 8 when it applies, and a subagent runs the oracle on the landed tip and, while the next slices run, on each landed commit in a separate worktree; a slice whose finisher returns that it changed only files in the plan's directory has landed when it returns.
-8. Whole review: when every slice of the plan has returned in a plan of five or more slices, or of slices that share state or a code path, the main agent lands every commit but the version commit, starts in one message `delegator:diff-reviewer` on the whole diff and each other review the person or the project names, lands the version commit after the repairs of their findings and runs the plan's measurements of the whole on the repaired tip.
+8. Whole review: when every slice of the plan has returned and a review of the whole change applies, the main agent lands every commit but the version commit and starts in one message each review that applies: `delegator:diff-reviewer` on the whole diff in a plan of five or more slices, or of slices that share state or a code path; the bug hunt when it is on and its count names it; each other review the person or the project names. It lands the version commit after the repairs of their findings and runs the plan's measurements of the whole on the repaired tip.
+
+The bug hunt is off by default; `/delegator:bug-hunt on` turns it on. While it is on, the main agent counts the changed non-test code lines from the merge base with the default branch to the landing branch's tip with a program, and when the count passes the program's limit it launches `delegator:bug-hunter` subagents, pinned to Opus whatever the session's model. Each runs Claude Code's `/code-review high` on that range and writes the findings to `review_bug-hunter-<n>.json` beside the plan. Each important finding becomes a repair slice, the nits one slice, and a `pre_existing` finding stays open in the plan's Status.
 
 Outside deep work, a change of more than 150 lines goes once to `delegator:diff-reviewer` before the main agent reports it done.
 
@@ -273,8 +276,10 @@ Off means no rules at the session's start, no check on its launches, no prompt w
 | --- | --- |
 | `/delegator:switch off` | delegator off for the session, or with `--global` for every session |
 | `/delegator:switch on` | delegator back on |
-| `/delegator:status` | the mode and the limit in force, the session's launches, the tool calls its background subagents wait on |
+| `/delegator:status` | the mode, the bug hunt switch and the limit in force, the session's launches, the tool calls its background subagents wait on |
 | `/delegator:agent-limit <n>` | the launch budget for the session, or with `--global` for every session |
+| `/delegator:bug-hunt on` | the bug hunt on for the session, or with `--global` for every session |
+| `/delegator:bug-hunt off` | the bug hunt off, its default |
 | `/delegator:agent-report` | the record's counts per agent type |
 | `/delegator:upgrade` | the `.yapus/` files of an older layout moved into the present one |
 | `/delegator:consolidate-memory` | `.yapus/memory` created and the steps that sort the auto memory into it, made after the person's ok |
