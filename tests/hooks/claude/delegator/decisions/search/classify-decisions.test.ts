@@ -94,6 +94,29 @@ test('takes the newest correction of one row by its time before its place in the
   );
 });
 
+test('hides the confirmed row behind a correction that names its confirmation', () => {
+  const rows = [model(1), confirmation(2, '2026-12:1'), correction(3, { corrects: '2026-12:2' })];
+
+  assert.deepEqual(
+    classifyDecisions(rows).map(({ row, corrected }) => [row.id, corrected.map(({ id }) => id)]),
+    [['2026-12:3', ['2026-12:2', '2026-12:1']]],
+  );
+});
+
+test('takes a correction of a confirmation and one of the row it confirms as one decision', () => {
+  const rows = [
+    model(1),
+    confirmation(2, '2026-12:1'),
+    correction(3, { corrects: '2026-12:1' }),
+    correction(4, { corrects: '2026-12:2' }),
+  ];
+
+  assert.deepEqual(
+    classifyDecisions(rows).map(({ row, corrected }) => [row.id, corrected.map(({ id }) => id)]),
+    [['2026-12:4', ['2026-12:2', '2026-12:1', '2026-12:3']]],
+  );
+});
+
 test('takes a correction of a correction and a later one of the first row as one decision', () => {
   const rows = [
     model(1),
