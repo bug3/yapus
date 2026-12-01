@@ -161,7 +161,8 @@ test('writes the switch and exits 2 when the session text cannot be given', (t) 
   assert.equal(
     run.stderr,
     'yapus delegator hunt switch: the project directory holds a line break; '
-    + 'the bug hunt\'s session text is not given\n',
+    + 'the bug hunt\'s session text is not given; the person fixes that and runs '
+    + '/delegator:bug-hunt on\n',
   );
   assert.equal(readFileSync(join(dataDir, 'sessions', 's1.bug-hunt'), 'utf8'), 'on\n');
 });

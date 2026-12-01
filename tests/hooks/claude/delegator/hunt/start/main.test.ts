@@ -13,7 +13,8 @@ const TEMPLATE = readFileSync(join(HOOKS, 'claude', 'delegator', 'hunt', 'hunt.m
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
 const STARTUP = JSON.stringify({ session_id: SESSION_ID, source: 'startup' });
-const NOT_GIVEN = 'the bug hunt\'s session text is not given';
+const NOT_GIVEN = 'the bug hunt\'s session text is not given; the person fixes that and runs '
+  + '/delegator:bug-hunt on';
 
 interface HookEnv {
   readonly env: NodeJS.ProcessEnv;

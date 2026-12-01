@@ -14,7 +14,8 @@ const RUN_SH = join(HOOKS, 'run.sh');
 const TEMPLATE = readFileSync(join(HOOKS, 'claude', 'delegator', 'hunt', 'hunt.md'), 'utf8');
 const SESSION_ID = '0f3c2a9e-6b1d-4c7a-9e2f-5d8b1a7c3e40';
 const PROJECT = '/home/person/work/app';
-const NOT_GIVEN = 'the bug hunt\'s session text is not given';
+const NOT_GIVEN = 'the bug hunt\'s session text is not given; the person fixes that and runs '
+  + '/delegator:bug-hunt on';
 
 test('gives the session text with this session\'s count command while its switch is on', (t) => {
   const dataDir = makeTempDir(t);
