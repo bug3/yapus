@@ -1,7 +1,8 @@
 // What the person's command asks to write: a decision the person typed; a
 // correction, of a row the record holds or of none; a correction or a
-// confirmation of a decision row of an afk run, the project's last run or
-// the run named by its directory's name.
+// confirmation of a decision row of an afk run, the run named by its
+// directory's name or else the session's last run of the project, or the
+// project's last run when the session has none.
 export type DecisionRequest =
   | {
     readonly kind: 'decide';

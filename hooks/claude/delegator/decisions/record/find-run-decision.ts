@@ -16,18 +16,20 @@ export type RunDecision =
 
 export type RuleScope = 'project' | 'all';
 
-// The project whose runs are read and the data dir whose run index lists
-// them.
+// The project whose runs are read, the data dir whose run index lists them
+// and the session the command was given in.
 export interface RunPlace {
   readonly dataDir: string;
   readonly projectRoot: string;
+  readonly sessionId: string;
 }
 
-// A run of the project and the name of its run directory,
-// <DD>T<HH-MM-SS>Z_<sessionId>.
+// A run of the project, the name of its run directory,
+// <DD>T<HH-MM-SS>Z_<sessionId>, and that session id.
 interface ProjectRun {
   readonly entry: RunIndexEntry;
   readonly name: string;
+  readonly session: string;
 }
 
 const DECISION = 'decision';
@@ -37,23 +39,26 @@ const PROJECT = 'project';
 const SESSION_SEPARATOR = '_';
 
 // Binds row n to the model row of that decision row: in the run whose
-// directory's name is given, or else in the project's last run in the run
-// index of the data dir, ended or not. A run of the project is one whose
-// directory lies in the project's directory of runs. Refuses a run the index
-// does not hold for the project, a row the run does not hold, a row of
-// another kind and a decision row the person's record holds no model row of;
-// a proposal of a scope other than all is taken as the project's. Reads the
-// run index, the run's record.jsonl and nothing else; the rows are the
-// person's record as read once by the caller.
+// directory's name is given, or else in the last run of the session the
+// command was given in, or else in the project's last run, each as the run
+// index of the data dir lists the project's runs, ended or not. The session's
+// own run comes first since the report the person answers in a session is
+// that session's run's, while a newer run of another session may exist. A
+// run of the project is one whose directory lies in the project's directory
+// of runs. Refuses a run the index does not hold for the project, a row the
+// run does not hold, a row of another kind and a decision row the person's
+// record holds no model row of; a proposal of a scope other than all is taken
+// as the project's. Reads the run index, the run's record.jsonl and nothing
+// else; the rows are the person's record as read once by the caller.
 export function findRunDecision(
   place: RunPlace,
   request: { readonly row: number; readonly run?: string },
   rows: readonly DecisionRecordRow[],
 ): RunDecision {
-  const { dataDir, projectRoot } = place;
+  const { dataDir, projectRoot, sessionId } = place;
   const runs = listProjectRuns(dataDir, projectRoot);
   const run = request.run === undefined
-    ? runs.at(-1)
+    ? runs.findLast((candidate) => candidate.session === sessionId) ?? runs.at(-1)
     : runs.findLast((candidate) => candidate.name === request.run);
 
   if (run === undefined) {
@@ -79,9 +84,8 @@ export function findRunDecision(
     return fail(`${ label } is a ${ stored.kind } row; confirm or correct a decision row`);
   }
 
-  const session = run.name.slice(run.name.indexOf(SESSION_SEPARATOR) + 1);
   const model = rows.find((row) => row.kind === 'model' && row.run === run.entry.runId
-    && row.runRow === request.row && row.session === session);
+    && row.runRow === request.row && row.session === run.session);
 
   return model?.kind === 'model'
     ? { kind: 'decision', model, time: stored.fields.time }
@@ -102,7 +106,11 @@ function listProjectRuns(dataDir: string, projectRoot: string): readonly Project
 
   return readRunIndex(dataDir)
     .filter((entry) => dirname(dirname(entry.runDirectory)) === afkDirectory)
-    .map((entry) => ({ entry, name: basename(entry.runDirectory) }));
+    .map((entry) => {
+      const name = basename(entry.runDirectory);
+
+      return { entry, name, session: name.slice(name.indexOf(SESSION_SEPARATOR) + 1) };
+    });
 }
 
 function fail(detail: string): RunDecision {

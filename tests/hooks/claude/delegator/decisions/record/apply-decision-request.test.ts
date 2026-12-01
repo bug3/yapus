@@ -38,6 +38,7 @@ import { makeDecisionRecord } from '../helpers/make-decision-record.ts';
 
 const PERSON_SESSION = 'person-session';
 const RUN_SESSION = 'afk-session';
+const OTHER_RUN_SESSION = 'other-afk-session';
 const STARTED = '2026-12-01T10:00:00.000Z';
 const LATER_STARTED = '2026-12-01T11:00:00.000Z';
 const NOW = '2026-12-01T12:30:00.000Z';
@@ -91,7 +92,7 @@ function makeProject(t: TestContext, prompts: readonly LoggedPrompt[]): Project 
   ]);
   const runDirectory = writeRun({ dataDir, projectRoot }, STARTED, RUN_ROWS);
 
-  writePromptLog(projectRoot, prompts);
+  writePromptLog(projectRoot, PERSON_SESSION, prompts);
 
   return {
     target: { recordDirectory: record.directory, dataDir, sessionId: PERSON_SESSION, projectRoot },
@@ -102,7 +103,11 @@ function makeProject(t: TestContext, prompts: readonly LoggedPrompt[]): Project 
 
 // A run of RUN_SESSION in the project, started at the time, with the rows in
 // its record.jsonl, added to the data dir's run index.
-function writeRun(place: RunPlace, startedAt: string, rows: readonly object[]): string {
+function writeRun(
+  place: Pick<RunPlace, 'dataDir' | 'projectRoot'>,
+  startedAt: string,
+  rows: readonly object[],
+): string {
   const { dataDir, projectRoot } = place;
   const runDirectory = getRunDirectory(projectRoot, RUN_SESSION, startedAt);
 
@@ -113,8 +118,12 @@ function writeRun(place: RunPlace, startedAt: string, rows: readonly object[]): 
   return runDirectory;
 }
 
-function writePromptLog(projectRoot: string, prompts: readonly LoggedPrompt[]): void {
-  const path = getSessionPath(projectRoot, PERSON_SESSION, EARLIER.time);
+function writePromptLog(
+  projectRoot: string,
+  sessionId: string,
+  prompts: readonly LoggedPrompt[],
+): void {
+  const path = getSessionPath(projectRoot, sessionId, EARLIER.time);
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, toLines(prompts));
@@ -405,6 +414,31 @@ test('correct --run binds to the run named when a later run of the project exist
 
   assert.equal(applied.kind, 'text');
   assert.equal(readRows(project)[1]?.kind, 'correction');
+});
+
+test('confirm with no run named binds to the last run of the session it is given in', (t) => {
+  const project = makeProject(t, [EARLIER]);
+
+  const { dataDir, projectRoot } = project.target;
+  // The report of the run of RUN_SESSION is answered in that session after a
+  // later run of another session in the project started.
+  const later = getRunDirectory(projectRoot, OTHER_RUN_SESSION, LATER_STARTED);
+
+  mkdirSync(later, { recursive: true });
+  addRunToIndex(dataDir, later, getRunId(LATER_STARTED));
+  writePromptLog(projectRoot, RUN_SESSION, [ANSWER]);
+  const target = { ...project.target, sessionId: RUN_SESSION };
+  const request = { kind: 'confirm-run', row: 2, quote: '2 ok' } as const;
+  const applied = applyDecisionRequest(target, request, NOW);
+
+  assert.equal(applied.kind, 'text');
+  assert.deepEqual(readRows(project)[1], {
+    id: '2026-12:2',
+    ...getQuoted(project, '2 ok', ANSWER.time),
+    session: RUN_SESSION,
+    kind: 'confirmation',
+    confirms: '2026-12:1',
+  });
 });
 
 test('confirm with no run named refuses a row the project\'s last run does not hold', (t) => {
