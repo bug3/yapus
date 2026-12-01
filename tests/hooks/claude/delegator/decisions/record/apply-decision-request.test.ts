@@ -332,6 +332,23 @@ test('correct of a row number writes a correction of its model row and asks for 
   });
 });
 
+test('correct of a row number refuses a quote only a line older than the row holds', (t) => {
+  const project = makeProject(t, [EARLIER, ANSWER]);
+  const applied = apply(project, {
+    kind: 'correct-run',
+    row: 2,
+    choice: 'JSON',
+    quote: 'JSON, please',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `the quoted line, typed at ${ EARLIER.time }, is not later than decision row 2 of `
+      + `${ RUN_ROWS[1].time }; quote the person's answer to it`,
+  });
+  assert.equal(readRows(project).length, 1);
+});
+
 test('correct --run binds to the run named when a later run of the project exists', (t) => {
   const project = makeProject(t, [ANSWER]);
 
