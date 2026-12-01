@@ -81,6 +81,19 @@ test('numbers one past the highest number, a line of an unknown kind included', 
   assert.equal(appendDecisionRow(directory, ROW, DECEMBER), '2026-12:5');
 });
 
+// A spread of one argument per line into one call passes the call stack at
+// about 120,000 arguments.
+test('numbers one past the highest number in a month file of 300,000 lines', (t) => {
+  const directory = makeTempDir(t);
+
+  writeFileSync(
+    join(directory, '2026-12.jsonl'),
+    `${ '{"n":1}\n'.repeat(299_999) }{"n":300000}\n`,
+  );
+
+  assert.equal(appendDecisionRow(directory, ROW, DECEMBER), '2026-12:300001');
+});
+
 test('starts the row on a line of its own after a line a writer left torn', (t) => {
   const directory = makeTempDir(t);
   const path = join(directory, '2026-12.jsonl');

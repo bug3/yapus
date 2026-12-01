@@ -96,9 +96,11 @@ function readMonthFile(path: string): string {
 
 // The highest whole number n from 1 on a line of the month file's text, 0
 // for none. A line of a kind this version cannot read still holds its
-// number, so it counts here although the reader skips it.
+// number, so it counts here although the reader skips it. One line at a time,
+// since a spread of every line into one call passes the call stack in a
+// month file of some 120,000 rows.
 function getHighestNumber(text: string): number {
-  return Math.max(0, ...text.split('\n').map(getNumber));
+  return text.split('\n').reduce((highest, line) => Math.max(highest, getNumber(line)), 0);
 }
 
 function getNumber(line: string): number {
