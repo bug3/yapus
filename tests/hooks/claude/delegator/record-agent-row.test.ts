@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -119,5 +119,20 @@ test('creates no file when the path of a missing record is read', (t) => {
   assert.deepEqual(
     [existsSync(join(dataDir, 'agents.jsonl')), existsSync(join(dataDir, 'decisions.jsonl'))],
     [false, false],
+  );
+});
+
+test('writes to the new name and leaves an old record the link refuses', (t) => {
+  const dataDir = makeTempDir(t);
+
+  mkdirSync(join(dataDir, 'decisions.jsonl'));
+  recordAgentRow(dataDir, RETURN);
+
+  assert.deepEqual(
+    [
+      readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
+      statSync(join(dataDir, 'decisions.jsonl')).isDirectory(),
+    ],
+    [RETURN_LINE, true],
   );
 });
