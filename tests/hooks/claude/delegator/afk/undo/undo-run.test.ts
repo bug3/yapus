@@ -57,6 +57,9 @@ const ROW_TIME = '2026-11-30T21:00:00.000Z';
 const PRUNED = 'f'.repeat(40);
 const ASKING_SESSION = 'asking-session';
 const NOT_RECORDED = 'it is to be removed, and no backup row of this run names it';
+// The identity of a commit in a nested repository, which the runner of the CI
+// cannot derive from its account and the isolated git config does not give.
+const NESTED_IDENTITY = ['-c', 'user.name=yapus test', '-c', 'user.email=test@example.invalid'];
 const FILES = [
   { path: '.gitignore', text: '*.log\n' },
   { path: 'tracked.md', text: 'handover\n' },
@@ -526,7 +529,10 @@ test('puts back the first copy of a file in a repository the run nested', (t) =>
   workAsTheRun(handover);
   mkdirSync(dirname(created));
   runGit(['init', '--quiet'], dirname(created));
-  runGit(['commit', '--quiet', '--allow-empty', '--message', 'nested'], dirname(created));
+  runGit(
+    [...NESTED_IDENTITY, 'commit', '--quiet', '--allow-empty', '--message', 'nested'],
+    dirname(created),
+  );
   writeFileSync(created, 'version 1\n');
   backUp(handover, created);
   writeFileSync(created, 'version 2\n');
@@ -568,7 +574,7 @@ test('puts back a file of a repository nested in the project at the handover', (
     writeFileSync(join(root, 'vendor', 'lib.c'), 'nested\n');
     runGit(['init', '--quiet'], join(root, 'vendor'));
     runGit(['add', '--all'], join(root, 'vendor'));
-    runGit(['commit', '--quiet', '--message', 'nested'], join(root, 'vendor'));
+    runGit([...NESTED_IDENTITY, 'commit', '--quiet', '--message', 'nested'], join(root, 'vendor'));
   });
   const nested = join(realpathSync(handover.run.projectRoot), 'vendor', 'lib.c');
 
