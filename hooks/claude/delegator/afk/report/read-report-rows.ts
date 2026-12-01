@@ -6,6 +6,8 @@ import {
   type DecisionSource,
   decisionSources,
   type HoldRow,
+  type ProposalRow,
+  proposalScopes,
   type QuestionRow,
   type RefuseRow,
   type RevisionRow,
@@ -20,6 +22,7 @@ export type ReportRow =
   | RevisionRow
   | QuestionRow
   | DecisionRow
+  | ProposalRow
   | SkipRow
   | RefuseRow
   | HoldRow
@@ -45,6 +48,7 @@ const READERS: Readonly<Partial<Record<RunRowKind, Reader>>> = {
   revision: readRevision,
   question: readQuestion,
   decision: readDecision,
+  proposal: readProposal,
   skip: readSkip,
   refuse: readRefuse,
   hold: readHold,
@@ -162,6 +166,21 @@ function readSource(fields: Fields): DecisionSource | undefined {
   }
 
   return source === undefined || precedents !== undefined ? undefined : { source };
+}
+
+function readProposal(fields: Fields, base: Base): ProposalRow | undefined {
+  const { rule, reason, decisions } = fields;
+  const scope = findIn(proposalScopes, fields.scope);
+  const hasFields = typeof rule === 'string' && typeof reason === 'string' && scope !== undefined;
+  const isDecisionList = Array.isArray(decisions) && decisions.every((row) => isCount(row));
+
+  if (!hasFields || (decisions !== undefined && !isDecisionList)) {
+    return undefined;
+  }
+
+  const row: ProposalRow = { ...base, kind: 'proposal', rule, scope, reason };
+
+  return isDecisionList ? { ...row, decisions } : row;
 }
 
 function readSkip(fields: Fields, base: Base): SkipRow | undefined {

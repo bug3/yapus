@@ -87,6 +87,11 @@ const ROWS = [
     n: 10, time: 't', kind: 'refuse', guard: 'no-backup', cause: 'not-literal', command: 'rm "$X"',
     reason: 'retry with literal paths',
   },
+  {
+    n: 11, time: 't', kind: 'proposal', rule: 'keep caches in memory', scope: 'all',
+    reason: 'row 2 had no store', decisions: [2],
+  },
+  { n: 12, time: 't', kind: 'proposal', rule: 'name flags short', scope: 'project', reason: 'r' },
 ];
 
 interface Scene {
@@ -299,6 +304,28 @@ test('says once why the person\'s decision record was not read', (t) => {
   );
 });
 
+test('lists each proposed rule by its row after the decisions, with scope and reason', (t) => {
+  const { state, restorePoint } = makeScene(t);
+  const text = readFileSync(writeReport(state, restorePoint).path, 'utf8');
+  const headings = text.split('\n').filter((line) => line.startsWith('## '));
+
+  assert.deepEqual(
+    [headings[2], getSection(text, 'Proposed rules')],
+    [
+      '## Proposed rules',
+      [
+        '- Rule 11: keep caches in memory',
+        '  - Scope: your rules of every project.',
+        '  - Reason: row 2 had no store',
+        '  - From decisions: 2.',
+        '- Rule 12: name flags short',
+        '  - Scope: this project\'s memory rules.',
+        '  - Reason: r',
+      ].join('\n'),
+    ],
+  );
+});
+
 test('lists each skipped step and size refusal with its command, not a retry', (t) => {
   const { state, restorePoint } = makeScene(t);
   const text = readFileSync(writeReport(state, restorePoint).path, 'utf8');
@@ -338,7 +365,8 @@ test('gives a head of at most 12 lines that opens the report, outcome and counts
       [
         `afk run ${ state.runId }: time limit, 1 pass, 1 held, 1 fail of 3 finish items.`,
         '- Finish list revisions after the first: 1.',
-        '- Decisions taken in your place: 2, 1 changing a public interface, 1 without precedent.',
+        '- Decisions taken in your place: 2, 1 changing a public interface, 1 without precedent. '
+          + 'Proposed rules: 2.',
         '- Held items: 1. Skipped steps: 2. Backups: 2.',
         '- Commits since the handover: 2. Fences where git shows a change: 1 of 2 checked, 1 not checked.',
         '- Unread lines of record.jsonl: 1.',

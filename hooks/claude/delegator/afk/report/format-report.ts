@@ -2,6 +2,7 @@ import type {
   BackupRow,
   DecisionRow,
   HoldRow,
+  ProposalRow,
   RefuseRow,
   RevisionRow,
   SkipRow,
@@ -23,6 +24,11 @@ const NONE = 'None.';
 const NOT_WRITTEN = 'not written';
 const ITEM_INDENT = '  ';
 const BLOCK_INDENT = '  ';
+// Where a proposed rule goes, as the person reads it.
+const SCOPE_WORDS: Readonly<Record<ProposalRow['scope'], string>> = {
+  project: 'this project\'s memory rules',
+  all: 'your rules of every project',
+};
 // A full ref's prefix, which the restore point's copy of a ref leaves out.
 const REFS_PREFIX = 'refs/';
 
@@ -30,7 +36,7 @@ const REFS_PREFIX = 'refs/';
 // revisions of the finish list, the decisions taken in the person's place,
 // each by the number of its row in record.jsonl, which the person answers
 // with, those that change a public interface first, then those without
-// precedent, the finish
+// precedent, the rules proposed to the person, by row too, the finish
 // items, the held items, the skipped steps with their ready commands, the
 // fences, the commits, the backups and the restore point's refs.
 export function formatReport(facts: ReportFacts): string {
@@ -44,6 +50,7 @@ export function formatReport(facts: ReportFacts): string {
       (row, index) => formatRevision(row, index),
     )),
     ...formatSection('Decisions taken in your place', formatDecisions(rows, facts.recordIds)),
+    ...formatSection('Proposed rules', filterKind(rows, 'proposal').flatMap(formatProposal)),
     ...formatSection('Finish items', formatItems(facts)),
     ...formatSection('Held items', formatHolds(facts)),
     ...formatSection('Skipped steps', formatSkips(rows)),
@@ -103,6 +110,21 @@ function formatDecision(
     ...formatRecordId(row, recordIds),
     `${ ITEM_INDENT }- Reason: ${ toOneLine(row.reason) }`,
     `${ ITEM_INDENT }- Way back: ${ toOneLine(row.wayBack) }`,
+  ];
+}
+
+// A rule proposed to the person, where it would go, why, and the decisions it
+// comes from, when it names them.
+function formatProposal(row: ProposalRow): string[] {
+  const { decisions } = row;
+
+  return [
+    `- Rule ${ String(row.n) }: ${ toOneLine(row.rule) }`,
+    `${ ITEM_INDENT }- Scope: ${ SCOPE_WORDS[row.scope] }.`,
+    `${ ITEM_INDENT }- Reason: ${ toOneLine(row.reason) }`,
+    ...(decisions === undefined || decisions.length === 0
+      ? []
+      : [`${ ITEM_INDENT }- From decisions: ${ decisions.map((n) => String(n)).join(', ') }.`]),
   ];
 }
 

@@ -28,13 +28,15 @@ export function formatHead(facts: ReportFacts): string[] {
   const backups = rows.filter((row) => row.kind === 'backup').length;
   const publicCount = decisions.filter((row) => row.publicInterface).length;
   const withoutPrecedent = decisions.filter((row) => isWithoutPrecedent(row)).length;
+  const proposals = rows.filter((row) => row.kind === 'proposal').length;
 
   return [
     getOutcomeLine(facts),
     `- Finish list revisions after the first: ${ String(Math.max(0, revisions - 1)) }.`,
     `- Decisions taken in your place: ${ String(decisions.length) }, `
       + `${ String(publicCount) } changing a public interface, `
-      + `${ String(withoutPrecedent) } ${ WITHOUT_PRECEDENT }.`,
+      + `${ String(withoutPrecedent) } ${ WITHOUT_PRECEDENT }. `
+      + `Proposed rules: ${ String(proposals) }.`,
     `- Held items: ${ String(held) }. Skipped steps: ${ String(skipped) }. `
       + `Backups: ${ String(backups) }.`,
     `- Commits since the handover: ${ String(facts.commits.length) }. ${ getFenceCounts(facts) }`,
