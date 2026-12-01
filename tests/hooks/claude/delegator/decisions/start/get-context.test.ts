@@ -27,8 +27,9 @@ const TEXT_TAIL = [
   + ' of you or of an earlier decision;',
   '- `confirm <n> --quote <line>`: "<n> ok" to an /afk report;',
   '- `correct <n> --choice <c> --quote <line>`: "<n> -> <c>" to it.',
-  '<n> is a row of the project\'s last run; `--run <run directory name>` names another.'
-  + ' "<n> ok" to a proposed rule: write the rule file.',
+  '<n> is a row of this session\'s last run, else of the project\'s; for the report of another'
+  + ' run, add `--run <the report\'s run directory name>`. "<n> ok" to a proposed rule: write'
+  + ' the rule file.',
 ];
 const NOT_ABSOLUTE = 'CLAUDE_PROJECT_DIR is not an absolute path';
 const RULE_FORM = 'A rule file holds `description: "<the rule and its situation>"` in its'
