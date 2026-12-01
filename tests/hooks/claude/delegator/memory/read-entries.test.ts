@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readEntries } from '../../../../../hooks/claude/delegator/memory/read-entries.ts';
+import {
+  readEntries,
+  readRuleEntries,
+} from '../../../../../hooks/claude/delegator/memory/read-entries.ts';
 import { makeMemoryProject } from '../../../../helpers/memory/make-memory-project.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
@@ -339,5 +342,84 @@ test('reads no entry and no problem in an empty memory directory or without one'
   assert.deepEqual(
     [readEntries(makeMemoryProject(t, [])), readEntries(makeTempDir(t))],
     [{ entries: [], problems: [] }, { entries: [], problems: [] }],
+  );
+});
+
+test('reads the rules alone and opens no file of the other directories', (t) => {
+  const projectRoot = makeMemoryProject(t, [
+    { path: 'rules/briefs.md', text: '---\ndescription: "Keep it short"\n---\n' },
+    { path: 'rules/bare.md', text: 'No frontmatter.\n' },
+    { path: 'rules/deeper/nested.md', text: '---\ndescription: "d"\n---\n' },
+    { path: 'work/item.md', text: '---\ndescription: "d"\n---\n' },
+    { path: 'reference/secret.md', text: '---\ndescription: "d"\n---\n' },
+    { path: 'loose.md', text: '---\ndescription: "d"\n---\n' },
+  ]);
+
+  chmodSync(join(projectRoot, '.yapus/memory/reference/secret.md'), 0o000);
+
+  const { entries, problems } = readRuleEntries(projectRoot);
+
+  assert.deepEqual([entries.map(({ path }) => path), problems], [
+    ['.yapus/memory/rules/briefs.md'],
+    [
+      { path: '.yapus/memory/rules/bare.md', reason: 'no description' },
+      {
+        path: '.yapus/memory/rules/deeper/nested.md',
+        reason: 'outside work/, rules/ and reference/',
+      },
+    ],
+  ]);
+});
+
+test('reads the successor of a rule among the rules alone', (t) => {
+  const projectRoot = makeMemoryProject(t, [
+    { path: 'rules/new.md', text: '---\ndescription: "d"\n---\n' },
+    { path: 'rules/old.md', text: '---\ndescription: "d"\nsuperseded-by: "new"\n---\n' },
+    { path: 'rules/gone.md', text: '---\ndescription: "d"\nsuperseded-by: "item"\n---\n' },
+    { path: 'work/item.md', text: '---\ndescription: "d"\n---\n' },
+  ]);
+  const { entries, problems } = readRuleEntries(projectRoot);
+
+  assert.deepEqual([entries.map(({ supersededBy }) => supersededBy), problems], [
+    ['item', undefined, 'new'],
+    [{
+      path: '.yapus/memory/rules/gone.md',
+      reason: 'superseded-by names item, which is not in rules/',
+    }],
+  ]);
+});
+
+test('throws for a rule file it cannot read', (t) => {
+  const projectRoot = makeMemoryProject(t, [
+    { path: 'rules/briefs.md', text: '---\ndescription: "d"\n---\n' },
+  ]);
+
+  chmodSync(join(projectRoot, '.yapus/memory/rules/briefs.md'), 0o000);
+
+  assert.throws(() => readRuleEntries(projectRoot), { code: 'EACCES' });
+});
+
+test('reads no rule where rules is missing, a file or a link, or there is no memory', (t) => {
+  const linked = makeMemoryProject(t, []);
+
+  symlinkSync(
+    join(makeMemoryProject(t, [{ path: 'rules/a.md', text: '---\ndescription: "a"\n---\n' }]),
+      '.yapus/memory/rules'),
+    join(linked, '.yapus/memory/rules'),
+  );
+
+  assert.deepEqual(
+    [
+      readRuleEntries(makeMemoryProject(t, [{ path: 'work/c.md', text: 'No frontmatter.\n' }])),
+      readRuleEntries(makeMemoryProject(t, [{ path: 'rules', text: 'a file\n' }])),
+      readRuleEntries(linked),
+      readRuleEntries(makeTempDir(t)),
+    ],
+    [
+      { entries: [], problems: [] },
+      { entries: [], problems: [] },
+      { entries: [], problems: [] },
+      { entries: [], problems: [] },
+    ],
   );
 });
