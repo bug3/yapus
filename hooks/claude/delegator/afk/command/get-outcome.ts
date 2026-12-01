@@ -100,10 +100,12 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
     return plan;
   }
 
-  // Read before the start, so a missing run text or an unreadable remote HEAD
-  // stops the start instead of leaving a run whose text was never printed.
+  // Read before the start, so a missing run text, an unreadable remote HEAD or
+  // an unreadable bug hunt switch stops the start instead of leaving a run
+  // whose text was never printed.
   const template = readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8');
   const defaultBranches = getDefaultBranches(projectRoot);
+  const bugHunt = readBugHunt(dataDir, sessionId);
   const { handover } = request;
   const started = startRun({
     dataDir,
@@ -123,7 +125,6 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
   }
 
   const branch = getBranch(defaultBranches, started.point.branch);
-  const bugHunt = readBugHunt(dataDir, sessionId);
   const facts = { state: started.state, dataDir, sessionId, branch, bugHunt };
   const runText = formatRunText(template, facts);
 

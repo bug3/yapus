@@ -200,6 +200,21 @@ test('names the bug hunt off by default and on as the session file says', (t) =>
   assert.match(sessionRun.stdout, /^- Bug hunt: on \(session\)$/mu);
 });
 
+test('starts no run when the bug hunt switch file cannot be read', (t) => {
+  const start = makeStart(t);
+
+  // A directory at the file's path exists but cannot be read as a file.
+  mkdirSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`), { recursive: true });
+
+  const commandRun = runCommand(start, '/afk');
+
+  assert.deepEqual([commandRun.status, commandRun.stdout], [2, '']);
+  assert.deepEqual(
+    [readRunState(start.dataDir, SESSION_ID), existsSync(getActiveMarkerPath(start.dataDir))],
+    [{ kind: 'absent' }, false],
+  );
+});
+
 test('asks for a branch of its own on the default branch and not on another', (t) => {
   const onDefault = makeStart(t);
   const onFeature = makeStart(t);
