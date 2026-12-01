@@ -1,6 +1,7 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { findMemoryDirectory } from './find-memory-directory.ts';
+import { findRulesDirectory } from './find-rules-directory.ts';
 import { DIRECTORIES, type Directory } from './get-memory-directory.ts';
 import { isFile } from './is-file.ts';
 import { type MemoryEvent, parseEvent } from './parse-event.ts';
@@ -10,9 +11,6 @@ import { readFrontmatter } from './read-frontmatter.ts';
 const ENDING = '.md';
 
 const RULES = 'rules';
-
-// The code of a path that does not exist.
-const MISSING = 'ENOENT';
 
 const DIRECTORY_NAMES = DIRECTORIES.map((name) => `${ name }/`);
 
@@ -88,21 +86,15 @@ export function readEntries(projectRoot: string): Entries {
 // holds no rules directory or a file or a link stands in its place. Throws
 // when the rules directory or a file in it cannot be read.
 export function readRuleEntries(projectRoot: string): Entries {
-  const memoryDirectory = findMemoryDirectory(projectRoot);
+  const rulesDirectory = findRulesDirectory(projectRoot);
 
-  if (memoryDirectory === undefined) {
-    return { entries: [], problems: [] };
-  }
-
-  const rulesDirectory = join(memoryDirectory, RULES);
-
-  if (!isOwnDirectory(rulesDirectory)) {
+  if (rulesDirectory === undefined) {
     return { entries: [], problems: [] };
   }
 
   const listed = listMarkdownFiles(rulesDirectory).map((segments) => [RULES, ...segments]);
 
-  return readListed(projectRoot, memoryDirectory, listed);
+  return readListed(projectRoot, dirname(rulesDirectory), listed);
 }
 
 // The entries and problems of the files listed below the memory directory,
@@ -136,20 +128,6 @@ function readListed(
     entries: reads.map(({ entry }) => entry).filter((entry) => entry !== undefined),
     problems: problems.sort((a, b) => compareText(a.path, b.path)),
   };
-}
-
-// Whether the path is a directory itself, not a link to one; false where
-// nothing is there.
-function isOwnDirectory(path: string): boolean {
-  try {
-    return lstatSync(path).isDirectory();
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === MISSING) {
-      return false;
-    }
-
-    throw error;
-  }
 }
 
 // The Markdown files below the directory, at any depth, each as the names
