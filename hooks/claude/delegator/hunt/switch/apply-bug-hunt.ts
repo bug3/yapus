@@ -3,7 +3,7 @@ import {
   BUG_HUNT,
   type BugHunt,
   describeInvalidBugHunt,
-  readBugHunt,
+  tryReadBugHunt,
 } from '../../settings/read-bug-hunt.ts';
 import { readMode } from '../../settings/read-mode.ts';
 import { writeSetting } from '../../settings/write-setting.ts';
@@ -19,13 +19,18 @@ export type Applied =
 // a first line naming the file and the switch now in force for the session
 // with its source, then for on the session text with this session's count
 // command. A switch file that holds neither on nor off is named instead, with
-// no session text. In a session switched off the first line says the text is
-// not given, as the session-start hook gives none there. The switch is written
-// even when the text cannot be made.
+// no session text; one that cannot be read is a failure. In a session
+// switched off the first line says the text is not given, as the
+// session-start hook gives none there. The switch is written even when the
+// text cannot be made.
 export function applyBugHunt(target: HuntTarget, change: SettingChange<BugHunt>): Applied {
   const { dataDir, sessionId } = target;
   const path = writeSetting({ dataDir, sessionId }, BUG_HUNT.name, change);
-  const inForce = readBugHunt(dataDir, sessionId);
+  const inForce = tryReadBugHunt(dataDir, sessionId);
+
+  if (inForce.kind === 'unreadable') {
+    return { kind: 'failure', detail: inForce.detail };
+  }
 
   if (inForce.kind === 'invalid') {
     return { kind: 'text', text: `wrote ${ path }; ${ describeInvalidBugHunt(inForce.path) }\n` };

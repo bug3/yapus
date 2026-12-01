@@ -55,12 +55,18 @@ function getOutcome(dataDir: string): Outcome {
 }
 
 // The person's global bug hunt switch, <dataDir>/bug-hunt, since the report
-// has no session; a missing or invalid file reads as the fallback, off. A file
-// that exists but cannot be read throws.
+// has no session; a missing or invalid file, or one that cannot be read,
+// reads as the fallback, off.
 function readGlobalBugHunt(dataDir: string): BugHunt {
-  const file = readSettingFile(getSettingPath(dataDir, BUG_HUNT.name), BUG_HUNT.parse);
+  const path = getSettingPath(dataDir, BUG_HUNT.name);
 
-  return file.kind === 'value' ? file.value : BUG_HUNT.fallback;
+  try {
+    const file = readSettingFile(path, BUG_HUNT.parse);
+
+    return file.kind === 'value' ? file.value : BUG_HUNT.fallback;
+  } catch {
+    return BUG_HUNT.fallback;
+  }
 }
 
 function stop(outcome: Outcome): never {

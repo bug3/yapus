@@ -138,6 +138,20 @@ test('names an invalid switch file in force and prints no session text', (t) => 
   assert.equal(run.stdout, `wrote ${ path }; ${ bad } holds no bug hunt state\n`);
 });
 
+test('writes the global file and exits 2 naming a session file it cannot read', (t) => {
+  const dataDir = makeTempDir(t);
+  const bad = join(dataDir, 'sessions', 's1.bug-hunt');
+
+  mkdirSync(bad, { recursive: true });
+
+  const run = runSwitch([dataDir, 's1', PROJECT, 'on', '--global'], makeTempDir(t));
+
+  assert.deepEqual([run.status, run.stdout], [2, '']);
+  assert.equal(readFileSync(join(dataDir, 'bug-hunt'), 'utf8'), 'on\n');
+  assert.ok(run.stderr.startsWith(`yapus delegator hunt switch: cannot read ${ bad }: EISDIR`));
+  assert.ok(run.stderr.endsWith('; the person replaces it with a file that holds on or off\n'));
+});
+
 test('writes the switch and exits 2 when the session text cannot be given', (t) => {
   const dataDir = makeTempDir(t);
   const run = runSwitch([dataDir, 's1', '/work\n/other', 'on'], makeTempDir(t));

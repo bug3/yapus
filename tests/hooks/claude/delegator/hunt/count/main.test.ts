@@ -124,6 +124,19 @@ test('exits 2 naming the switch file that holds neither on nor off', (t) => {
   );
 });
 
+test('exits 2 naming the switch file it cannot read', (t) => {
+  const change = makeChange(t, 334);
+  const path = join(change.dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`);
+
+  mkdirSync(path, { recursive: true });
+
+  const run = runOnChange(change);
+
+  assert.deepEqual([run.status, run.stdout], [2, '']);
+  assert.ok(run.stderr.startsWith(`yapus delegator hunt count: cannot read ${ path }: EISDIR`));
+  assert.ok(run.stderr.endsWith('; the person replaces it with a file that holds on or off\n'));
+});
+
 test('exits 2 when git cannot resolve the tip', (t) => {
   const change = makeChange(t, 334);
 

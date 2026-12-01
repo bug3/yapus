@@ -1,4 +1,4 @@
-import { describeInvalidBugHunt, readBugHunt } from '../../settings/read-bug-hunt.ts';
+import { describeInvalidBugHunt, tryReadBugHunt } from '../../settings/read-bug-hunt.ts';
 import { countCodeLines } from './count-code-lines.ts';
 
 // The most changed non-test code lines a change holds with no bug hunt, and
@@ -23,11 +23,15 @@ export type BugHuntLine =
 // change: none while the session's switch is off, which counts nothing; else
 // the bug-hunters on the range from the merge base to the tip when the change
 // holds more than the most lines, or none. A switch file that holds neither on
-// nor off, or a count that fails, is a failure. Reads the switch and the
+// nor off or cannot be read, or a count that fails, is a failure. Reads the switch and the
 // repository; writes nothing.
 export function getBugHuntLine(change: Change): BugHuntLine {
   const { dataDir, sessionId, projectRoot, tip, env } = change;
-  const bugHunt = readBugHunt(dataDir, sessionId);
+  const bugHunt = tryReadBugHunt(dataDir, sessionId);
+
+  if (bugHunt.kind === 'unreadable') {
+    return { kind: 'failure', detail: bugHunt.detail };
+  }
 
   if (bugHunt.kind === 'invalid') {
     return {
