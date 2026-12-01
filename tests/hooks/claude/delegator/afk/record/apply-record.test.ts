@@ -236,11 +236,28 @@ test('appends a proposal row of the project that names no decision row', (t) => 
   const run = makeRun(t);
   const proposal = { rule: 'r', scope: 'project', reason: 'why' } as const;
 
+  mkdirSync(join(run.state.projectRoot, '.yapus', 'memory', 'rules'), { recursive: true });
+
   assert.deepEqual(applyRecord(run.state, { kind: 'propose', ...proposal }, TIME), {
     kind: 'text',
     text: 'recorded proposal row 7\n',
   });
   assert.deepEqual(readRows(run).at(-1), { n: 7, time: TIME, kind: 'proposal', ...proposal });
+});
+
+test('refuses a proposal of the project where it keeps no rules and writes no row', (t) => {
+  const run = makeRun(t);
+  const rules = join(run.state.projectRoot, '.yapus', 'memory', 'rules');
+
+  assert.deepEqual(
+    applyRecord(run.state, { kind: 'propose', rule: 'r', scope: 'project', reason: 'why' }, TIME),
+    {
+      kind: 'failure',
+      detail: `this project has no ${ rules } for a rule of its own; propose the rule with `
+        + '--scope all, for every project',
+    },
+  );
+  assert.equal(readRows(run).length, 6);
 });
 
 test('refuses a proposal that names rows that are not decision rows and writes no row', (t) => {

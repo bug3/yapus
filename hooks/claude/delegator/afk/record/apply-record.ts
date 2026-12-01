@@ -6,6 +6,7 @@ import { formatSearch } from '../../decisions/search/format-search.ts';
 import { searchDecisions } from '../../decisions/search/search-decisions.ts';
 import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
 import { NO_CONFIG_DIRECTORY } from '../../decisions/store/get-record-directory.ts';
+import { getProjectRules } from '../../decisions/store/get-rules-directories.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
 import { readFinishFiles } from '../report/read-finish-files.ts';
 import type { Outcome } from '../state/finish-limits.ts';
@@ -123,13 +124,21 @@ function getPrecedentRefusal(
 }
 
 // Writes a rule proposal row for the person to accept on return, when every
-// row it names is a decision row of the run's record.
+// row it names is a decision row of the run's record and, for a rule of the
+// project alone, the project keeps its rules.
 function propose(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'propose' }>,
   time: string,
 ): Recorded {
-  const { runDirectory } = state;
+  const { runDirectory, projectRoot } = state;
+  const rules = getProjectRules(projectRoot);
+
+  if (request.scope === 'project' && !rules.projectExists) {
+    return fail(`this project has no ${ rules.project } for a rule of its own; propose the rule `
+      + 'with --scope all, for every project');
+  }
+
   const decisionRows = new Set(readRunRows(runDirectory)
     .filter(({ kind }) => kind === 'decision')
     .map(({ n }) => n));
