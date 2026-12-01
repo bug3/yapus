@@ -3,13 +3,23 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
+import { killRunningCommands } from '../finish/run-finish-command.ts';
 import { getStopAnswer, type Input, type StopAnswer } from './get-stop-answer.ts';
 
 const PROGRAM = 'delegator afk stop';
 const LIMIT_SECONDS = 5;
 const BLOCK = 'block';
+// The signals that end the program before the commands of its finish check:
+// the hook cut at its timeout, an interrupt, a closed terminal.
+const ENDING_SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
 
 async function main(): Promise<void> {
+  for (const signal of ENDING_SIGNALS) {
+    process.once(signal, () => {
+      endBySignal(signal);
+    });
+  }
+
   try {
     const input = await getWithinLimit(readInput(), LIMIT_SECONDS);
     const late = `no input within ${ String(LIMIT_SECONDS) } seconds; the stop is let through`;
@@ -26,6 +36,14 @@ async function readInput(): Promise<Input> {
     dataDir: process.env.CLAUDE_PLUGIN_DATA,
     time: new Date().toISOString(),
   };
+}
+
+// Kills the commands still running, each in a group of its own that the
+// signal does not reach, then ends the program by the same signal, its
+// handler gone.
+function endBySignal(signal: NodeJS.Signals): void {
+  killRunningCommands();
+  process.kill(process.pid, signal);
 }
 
 function stop(answer: StopAnswer): never {
