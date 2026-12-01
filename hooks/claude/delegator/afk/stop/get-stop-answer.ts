@@ -9,6 +9,7 @@ import {
   type ReadRunState,
   type RunState,
 } from '../state/read-run-state.ts';
+import { countCrashedStops, resetCrashedStops } from './count-crashed-stops.ts';
 import { getCheckAnswer } from './get-check-answer.ts';
 import { markHeadGiven } from './mark-head-given.ts';
 import { parseStopInput, type StopInput } from './parse-stop-input.ts';
@@ -43,6 +44,8 @@ const PLAN_MODE = 'plan';
 // The count of blocks the registered command's fallback printed in a row
 // when run.sh failed: <dataDir>/afk-stop-fallbacks. Its absence is 0.
 const FALLBACKS_NAME = 'afk-stop-fallbacks';
+// The crashes in a row that block, as many as the fallback's blocks.
+const CRASH_BLOCKS = 3;
 const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; the stop is let '
   + 'through';
 
@@ -61,8 +64,9 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // through endRun, which puts the launch limit back and takes the marker
 // away, and blocks once with the report's head; the next stop finds the run
 // ended and passes. A crash blocks with its cause while the run is active
-// and before its deadline, and passes otherwise, so no stop loops past the
-// deadline.
+// and before its deadline, at most CRASH_BLOCKS stops in a row, and passes
+// otherwise, so no crash loops past the deadline or for hours before it; a
+// stop answered with no crash sets the count of crashes to 0 when it can.
 export async function getStopAnswer(input: Input): Promise<StopAnswer> {
   const { dataDir, time } = input;
 
@@ -76,17 +80,25 @@ export async function getStopAnswer(input: Input): Promise<StopAnswer> {
   if (stop === undefined || read?.kind !== 'run' || read.state.endedAt !== undefined) {
     resetFallbacks(dataDir);
 
+    if (stop !== undefined) {
+      resetCrashedStops({ dataDir, sessionId: stop.sessionId });
+    }
+
     return getIdleAnswer(read);
   }
 
   const runStop: RunStop = { stop, target: { dataDir, sessionId: stop.sessionId }, time };
 
-  // The reset is judged with the stop, so a reset that throws in an active
-  // run before its deadline blocks as any crash does.
+  // The fallback reset is judged with the stop, so a reset that throws in an
+  // active run before its deadline blocks as any crash does.
   try {
     resetFallbacks(dataDir);
 
-    return await judgeStop(runStop, read.state);
+    const answer = await judgeStop(runStop, read.state);
+
+    resetCrashedStops(runStop.target);
+
+    return answer;
   } catch (error) {
     return getCrashAnswer(runStop, getFirstLine(error));
   }
@@ -216,8 +228,10 @@ function end(target: Target, time: string, endReason: EndReason): StopAnswer {
 }
 
 // A crash blocks only a Stop of a run still active before its deadline, as
-// the state reads again after the crash; else, or when the state cannot be
-// read, the stop passes.
+// the state reads again after the crash, and at most CRASH_BLOCKS of them in
+// a row, as the registered command's fallback blocks; else, or when the
+// state or the count cannot be read, the stop passes and the run stays as it
+// is.
 function getCrashAnswer({ stop, target, time }: RunStop, cause: string): StopAnswer {
   const detail = `crashed: ${ cause }; fix the hook`;
   let read: ReadRunState | undefined;
@@ -231,9 +245,27 @@ function getCrashAnswer({ stop, target, time }: RunStop, cause: string): StopAns
   const isActive = read?.kind === 'run' && read.state.endedAt === undefined
     && !isPastDeadline(read.state, time);
 
-  return stop.event === 'Stop' && isActive
-    ? { kind: 'block', reason: stopReasons.crashed(cause), detail }
-    : { kind: 'pass', detail };
+  if (stop.event !== 'Stop' || !isActive) {
+    return { kind: 'pass', detail };
+  }
+
+  const crashes = countCrashedStops(target);
+
+  if (crashes === undefined) {
+    return {
+      kind: 'pass',
+      detail: `crashed: ${ cause }; the count of crashes in a row cannot be kept, so the stop `
+        + 'is let through and the run stays active; fix the hook',
+    };
+  }
+
+  return crashes > CRASH_BLOCKS
+    ? {
+      kind: 'pass',
+      detail: `crashed: ${ cause }; ${ String(crashes) } crashes in a row, so the stop is let `
+        + 'through and the run stays active; fix the hook',
+    }
+    : { kind: 'block', reason: stopReasons.crashed(cause), detail };
 }
 
 function isPastDeadline(state: RunState, time: string): boolean {

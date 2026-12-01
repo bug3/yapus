@@ -257,6 +257,89 @@ test('blocks with the cause when the hook crashes before the deadline', async (t
   assert.match(answer.detail ?? '', /^crashed: .+; fix the hook$/u);
 });
 
+test('passes the fourth crash in a row, naming the count, and keeps the run active', async (t) => {
+  const run = makeStopRun(t);
+  const input = getStopInput(run, run.state.startedAt);
+
+  writeFinish(run, PASSING);
+  renameSync(join(run.projectRoot, '.git'), join(run.projectRoot, 'git-moved'));
+  const answers = [];
+
+  for (let stop = 0; stop < 4; stop += 1) {
+    answers.push(await getStopAnswer(input));
+  }
+
+  assert.deepEqual(answers.map(({ kind }) => kind), ['block', 'block', 'block', 'pass']);
+  assert.match(
+    answers[3]?.detail ?? '',
+    /^crashed: .+; 4 crashes in a row, so the stop is let through and the run stays active; fix the hook$/u,
+  );
+  assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
+});
+
+test('starts the count of crashes again after a stop with no crash', async (t) => {
+  const run = makeStopRun(t);
+  const input = getStopInput(run, run.state.startedAt);
+  const git = join(run.projectRoot, '.git');
+  const moved = join(run.projectRoot, 'git-moved');
+  const kinds = [];
+
+  writeFinish(run, PASSING);
+  renameSync(git, moved);
+
+  for (let stop = 0; stop < 3; stop += 1) {
+    kinds.push((await getStopAnswer(input)).kind);
+  }
+
+  renameSync(moved, git);
+  kinds.push((await getStopAnswer(getStopInput(run, run.state.startedAt, PLAN))).kind);
+  renameSync(git, moved);
+
+  for (let stop = 0; stop < 3; stop += 1) {
+    kinds.push((await getStopAnswer(input)).kind);
+  }
+
+  assert.deepEqual(kinds, ['block', 'block', 'block', 'pass', 'block', 'block', 'block']);
+});
+
+test('sets the count of crashes to 0 at a stop of a session with no active run', async (t) => {
+  const dataDir = makeTempDir(t);
+  const crashes = join(dataDir, 'sessions', 's1.afk-stop-crashes');
+  const stop = { session_id: 's1', hook_event_name: 'Stop' };
+
+  mkdirSync(join(dataDir, 'sessions'));
+  writeFileSync(crashes, '3\n');
+  await getStopAnswer({ stdinText: JSON.stringify(stop), dataDir, time: ENDED_AT });
+
+  assert.equal(existsSync(crashes), false);
+});
+
+test('keeps the judged answer when the count of crashes cannot be removed', async (t) => {
+  const run = makeStopRun(t);
+  const crashes = join(run.dataDir, 'sessions', `${ run.sessionId }.afk-stop-crashes`);
+
+  // A directory holding a file in place of the count makes its removal throw.
+  mkdirSync(crashes);
+  writeFileSync(join(crashes, 'file'), '');
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+});
+
+test('passes a crash whose count cannot be kept', async (t) => {
+  const run = makeStopRun(t);
+
+  writeFinish(run, PASSING);
+  renameSync(join(run.projectRoot, '.git'), join(run.projectRoot, 'git-moved'));
+  // A directory in place of the count makes its read throw EISDIR.
+  mkdirSync(join(run.dataDir, 'sessions', `${ run.sessionId }.afk-stop-crashes`));
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.equal(answer.kind, 'pass');
+  assert.match(answer.detail ?? '', /^crashed: .+; the count of crashes in a row cannot be kept, /u);
+});
+
 test('blocks with the cause when the fallback count cannot be reset in a run', async (t) => {
   const run = makeStopRun(t);
   const fallbacks = join(run.dataDir, 'afk-stop-fallbacks');
