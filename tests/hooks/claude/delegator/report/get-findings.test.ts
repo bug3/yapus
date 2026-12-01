@@ -8,6 +8,7 @@ import type { EndRow, ResumeRow } from '../../../../../hooks/claude/delegator/re
 import {
   getFindings,
   GO,
+  type Measured,
   REVISE,
 } from '../../../../../hooks/claude/delegator/report/get-findings.ts';
 import { readShippedWords } from '../read-shipped-words.ts';
@@ -63,13 +64,14 @@ const PLAN_REVIEWER: AgentStats = {
   contractWords: 25,
   verdicts: { GO: 24, REVISE: 1 },
 };
-const MEASURED = {
+const MEASURED: Measured = {
   stats: [BUILDER, PLAN_REVIEWER],
   rework: {
     builders: 40, reworked: 10, finishers: 0, reworkedFinishers: 0,
     planReviews: 0, reworkedPlanReviews: 0,
   },
   sessions: 31,
+  bugHunt: 'off',
 };
 
 function getState(rule: string, agent: string) {
@@ -120,7 +122,6 @@ test('names every agent type of the roster never launched, acting only after 30 
     .filter((finding) => finding.rule === 'unused agent type');
 
   assert.deepEqual(unused.map((finding) => finding.agent), [
-    'delegator:bug-hunter',
     'delegator:diff-reviewer',
     'delegator:finisher',
     'delegator:mcp-operator',
@@ -130,6 +131,17 @@ test('names every agent type of the roster never launched, acting only after 30 
     'delegator:web-researcher',
   ]);
   assert.deepEqual([unused[0]?.state, early[0]?.state], ['act', 'wait']);
+});
+
+test('names a bug-hunter never launched unused only while the bug hunt is on', () => {
+  const namesBugHunter = (measured: Measured) => getFindings(measured).some(
+    (finding) => finding.rule === 'unused agent type' && finding.agent === 'delegator:bug-hunter',
+  );
+
+  assert.deepEqual(
+    [namesBugHunter(MEASURED), namesBugHunter({ ...MEASURED, bugHunt: 'on' })],
+    [false, true],
+  );
 });
 
 test('applies the rate rules to agent types of the roster only, not to a refused launch', () => {

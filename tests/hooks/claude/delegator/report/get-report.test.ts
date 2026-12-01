@@ -17,9 +17,11 @@ const LINES = [
     + '"allowed":false,"reason":"start the description with the depth in brackets",'
     + '"description":"x"}',
 ];
+const TEXT = `${ LINES.join('\n') }\n`;
+const BUG_HUNTER_ROW = '\n| unused agent type | delegator:bug-hunter | ';
 
 test('reports the extent, the agent types, the rules and the refusals of a record text', () => {
-  const markdown = getReport('/d/agents.jsonl', `${ LINES.join('\n') }\n`, WORDS);
+  const markdown = getReport('/d/agents.jsonl', TEXT, { words: WORDS, bugHunt: 'off' });
 
   assert.match(
     markdown,
@@ -35,4 +37,11 @@ test('reports the extent, the agent types, the rules and the refusals of a recor
   );
   assert.match(markdown, /\n\| unused agent type \| delegator:builder \| 0 launches in 2 sessions \| 2 \| /u);
   assert.match(markdown, /\n\| start the description with the depth in brackets \| 1 \|\n$/u);
+});
+
+test('names the bug-hunter an unused agent type only while the bug hunt is on', () => {
+  const off = getReport('/d/agents.jsonl', TEXT, { words: WORDS, bugHunt: 'off' });
+  const on = getReport('/d/agents.jsonl', TEXT, { words: WORDS, bugHunt: 'on' });
+
+  assert.deepEqual([off.includes(BUG_HUNTER_ROW), on.includes(BUG_HUNTER_ROW)], [false, true]);
 });

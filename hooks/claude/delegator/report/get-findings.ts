@@ -1,4 +1,5 @@
 import { ROSTER } from '../../gates/launch/get-refusal.ts';
+import type { BugHunt } from '../settings/read-bug-hunt.ts';
 import type { AgentStats } from './get-agent-stats.ts';
 import type { Rework } from './get-rework.ts';
 
@@ -14,10 +15,12 @@ export interface Finding {
   readonly state: 'act' | 'wait' | 'ok';
 }
 
+// bugHunt is the person's global bug hunt switch: the record has no session.
 export interface Measured {
   readonly stats: readonly AgentStats[];
   readonly rework: Rework;
   readonly sessions: number;
+  readonly bugHunt: BugHunt;
 }
 
 // A rate over an agent type's counts: its name, the count and the sample it
@@ -36,6 +39,7 @@ export const MIN_SAMPLE = 20;
 export const MIN_SESSIONS = 30;
 
 const PLAN_REVIEWER = 'delegator:plan-reviewer';
+const BUG_HUNTER = 'delegator:bug-hunter';
 
 // The two plan-reviewer verdicts the GO rate weighs; return-words.json holds
 // every verdict word.
@@ -156,12 +160,16 @@ function makeRateFinding(
 }
 
 // An agent type of the roster never launched is a drop candidate once enough
-// sessions ran.
+// sessions ran. The bug-hunter is left out while the bug hunt is off, since
+// nothing launches it then.
 function getUnusedFindings(measured: Measured): Finding[] {
   const launched = new Set(measured.stats.filter((stats) => stats.launches > 0)
     .map((stats) => stats.agent));
+  const watched = measured.bugHunt === 'on'
+    ? ROSTER_AGENTS
+    : ROSTER_AGENTS.filter((agent) => agent !== BUG_HUNTER);
 
-  return ROSTER_AGENTS
+  return watched
     .filter((agent) => !launched.has(agent))
     .map((agent) => ({
       rule: 'unused agent type',
