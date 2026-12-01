@@ -29,6 +29,18 @@ test('fills every placeholder of the run text', () => {
   assert.match(text, /^- Deadline: 2026-11-30T23:23:04\.539Z, 12 hours after the handover\.$/mu);
 });
 
+test('fills the limits the run is held to', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+
+  assert.ok(text.includes('`limitSeconds` runs from 1 to 1800, is 600 when left out, and adds up '
+    + 'to at most 1800 over all items:'));
+  assert.ok(text.includes('- The run may launch 200 subagents,'));
+  assert.ok(text.includes('still passes three times past the limit.'));
+  assert.ok(text.includes('Give its Bash call a timeout of 600000 ms, or run it in the background '
+    + 'when the `limitSeconds` of the command items add up to more than 600.'));
+  assert.ok(text.includes('after three stops with no change, take another approach'));
+});
+
 test('gives the record and finish command lines with absolute paths', () => {
   assert.equal(
     formatRunText('{record}\n{finish}', FACTS),

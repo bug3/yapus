@@ -26,7 +26,8 @@ type Checked = Extract<FinishCheck, { kind: 'checked' }>;
 
 // The stops in a row with no change after which the reason asks for
 // another approach.
-const UNCHANGED_STOPS = 3;
+export const UNCHANGED_STOPS = 3;
+
 const MS_PER_SECOND = 1000;
 // The Stop hook's timeout, as plugins/delegator/hooks/hooks.json registers it.
 const STOP_TIMEOUT_MS = 3600 * MS_PER_SECOND;
@@ -40,8 +41,8 @@ const STOP_WAIT_MS = STOP_TIMEOUT_MS - LONGEST_CHECK_MS - MARGIN_MS;
 // every item passing ends the run as finished, every failing item held as
 // held. Otherwise the report is written as it stands and the stop is
 // blocked with the check's lines, the reviewLimit line for a review item
-// that has had its reviews past the launch limit, after three unchanged
-// stops the line asking for another approach, and the reminder that a
+// that has had its reviews past the launch limit, after UNCHANGED_STOPS
+// unchanged stops the line asking for another approach, and the reminder that a
 // failure is work. A refused finish.json is blocked with its cause, as work to repair.
 // Another check of the run that still runs STOP_WAIT_MS after the stop's time
 // blocks the stop with no check of its own and the busy line, so the hook

@@ -1,8 +1,12 @@
 import { join } from 'node:path';
+import { MAX_JUDGE_LAUNCHES } from '../../../gates/launch/admit-launch.ts';
 import { getPlansDirectory } from '../../plans/get-plans-directory.ts';
 import { formatCode, formatCodeBlock } from '../report/format-code.ts';
+import { finishLimits } from '../state/finish-limits.ts';
 import type { RunState } from '../state/read-run-state.ts';
+import { UNCHANGED_STOPS } from '../stop/get-check-answer.ts';
 import { UNKNOWN_BILLING } from './read-billing.ts';
+import { RUN_LAUNCH_LIMIT } from './start-run.ts';
 
 // The checked-out branch at the handover, by its short name.
 export type Branch =
@@ -31,16 +35,25 @@ const FINISH = 'claude/delegator/afk/finish';
 const PLAN_FILE = 'plan.md';
 // The login the guard counts as a subscription; any other is billed.
 const SUBSCRIPTION = { authMethod: 'claude.ai', apiProvider: 'firstParty' } as const;
-const HOUR_MS = 60 * 60 * 1000;
+const MS_PER_SECOND = 1000;
+const HOUR_MS = 60 * 60 * MS_PER_SECOND;
+// The Bash tool's longest foreground timeout, which the run text gives the
+// finish check's call; a check whose command limits add up to more runs in
+// the background.
+const BASH_TIMEOUT_SECONDS = 600;
 const HUNDREDTHS = 100;
 const PLACEHOLDER = /\{[a-z-]+\}/gu;
 // A word the shell reads as itself, with no quoting.
 const PLAIN_WORD = /^[\w./-]+$/u;
+const NUMBER_WORDS: readonly string[] = [
+  'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
+];
 
 // The run text with this run's facts in place of its placeholders: the
 // deadline, the run directory, the record and finish command lines with
 // absolute paths, the plan, the branch, whether nested sessions run, and the
-// handover text.
+// handover text; and the limits the run is held to, from the constants that
+// hold them.
 export function formatRunText(template: string, facts: RunFacts): string {
   const { state } = facts;
   const values: ReadonlyMap<string, string> = new Map([
@@ -53,6 +66,14 @@ export function formatRunText(template: string, facts: RunFacts): string {
     ['{branch}', describeBranch(facts.branch)],
     ['{nested}', describeNested(state)],
     ['{text}', state.text === undefined ? 'None.' : formatCodeBlock(state.text, '').join('\n')],
+    ['{max-seconds}', String(finishLimits.maxSeconds)],
+    ['{default-seconds}', String(finishLimits.defaultSeconds)],
+    ['{max-total-seconds}', String(finishLimits.maxTotalSeconds)],
+    ['{run-launches}', String(RUN_LAUNCH_LIMIT)],
+    ['{judge-launches}', getNumberWord(MAX_JUDGE_LAUNCHES)],
+    ['{bash-timeout-ms}', String(BASH_TIMEOUT_SECONDS * MS_PER_SECOND)],
+    ['{bash-timeout-seconds}', String(BASH_TIMEOUT_SECONDS)],
+    ['{unchanged-stops}', getNumberWord(UNCHANGED_STOPS)],
   ]);
 
   // One pass, so a value that holds a placeholder's name is left as it is.
@@ -122,6 +143,11 @@ function describeNested(state: RunState): string {
 
   return `skipped as money: this session's login reads ${ formatCode(authMethod) } with `
     + `${ formatCode(apiProvider) }, which is billed otherwise than a claude.ai subscription.`;
+}
+
+// The number as a word below ten, as the run text writes it, or in digits.
+function getNumberWord(value: number): string {
+  return NUMBER_WORDS[value] ?? String(value);
 }
 
 function quoteWord(word: string): string {
