@@ -24,7 +24,8 @@ export type EndedRun =
 // Ends the session's active run at the ISO time for the reason: /afk off and
 // /afk undo give off, the Stop hook its own. The run state takes the end,
 // the session's launch limit is put back as it was before the run, raised by
-// the launches the run made so the session keeps the launches it had left, the
+// the launches the run made so the session keeps the launches it had left,
+// unless the person set a limit during the run, which stays as it is; the
 // marker that a run is active on the machine goes when no run of any session
 // is left active, and the report is written from the run's files and git.
 // The run ends before the report is written, so a report that fails leaves
