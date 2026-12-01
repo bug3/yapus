@@ -68,6 +68,11 @@ test('registers every delegator hook', () => {
               command: DECISIONS_START_COMMAND,
               timeout: 10,
             },
+            {
+              type: 'command',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/hunt/start',
+              timeout: 10,
+            },
           ],
         },
         {
