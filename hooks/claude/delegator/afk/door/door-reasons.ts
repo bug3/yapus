@@ -1,12 +1,17 @@
+// The run text's decision order in one clause, for a refused question.
+const ORDER = 'take the first step of the run text\'s decision order that answers it: a step '
+  + 'the guard skips or refuses, the plan or the project, a precedent `record search` finds, '
+  + 'your own recommendation';
+
 // The reasons the door gives the run's model for a call it refuses, and the
 // row number it adds to the guard's reason for a skip or a refusal an item
 // can be held on.
 export const doorReasons = {
-  question: (decide: string): string => 'nobody is here to answer; take your own '
-    + `recommendation, record it with \`${ decide }\` and continue`,
+  question: (decide: string): string => `nobody is here to answer; ${ ORDER }; record it with `
+    + `\`${ decide }\` and that step's \`--source\`, and continue`,
   questions: (decide: string, rows: readonly number[]): string => 'nobody is here to answer; '
-    + `take your own recommendation on each question, record each with \`${ decide }\`, <n> `
-    + `being ${ joinRows(rows) } in the order of the questions, and continue`,
+    + `on each question, ${ ORDER }; record each with \`${ decide }\` and that step's `
+    + `\`--source\`, <n> being ${ joinRows(rows) } in the order of the questions, and continue`,
   decide: (record: string, question: string): string => `${ record } decide --question `
     + `${ question } --subject <text> --choice <text> --reason <text> --way-back <text>`,
   enterPlanMode: 'a run does not enter plan mode; plan in a file and go on',
