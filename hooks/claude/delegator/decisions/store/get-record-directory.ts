@@ -1,0 +1,15 @@
+import { join } from 'node:path';
+import { getConfigDirectory } from '../../memory/auto/get-config-directory.ts';
+
+// The person's decision record, one for every project, under Claude Code's
+// configuration directory: <config>/.yapus/decisions, or undefined when the
+// environment names neither CLAUDE_CONFIG_DIR nor HOME. Only a hook calls it
+// and passes the directory on, so a program the main agent runs never takes
+// the record's place from its own environment.
+export function getRecordDirectory(env: NodeJS.ProcessEnv): string | undefined {
+  const configDirectory = getConfigDirectory(env);
+
+  return configDirectory === undefined
+    ? undefined
+    : join(configDirectory, '.yapus', 'decisions');
+}
