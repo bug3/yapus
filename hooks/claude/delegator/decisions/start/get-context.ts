@@ -1,10 +1,10 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { formatCode } from '../../afk/report/format-code.ts';
-import { getMemoryDirectory } from '../../memory/get-memory-directory.ts';
 import { parseStart } from '../../recall/parse-start.ts';
 import { NO_CONFIG_DIRECTORY } from '../store/get-record-directory.ts';
+import { formatRulesOffer, getRulesDirectories } from '../store/get-rules-directories.ts';
 
 export interface Input {
   readonly stdinText: string;
@@ -37,9 +37,6 @@ export const NOT_GIVEN = 'the decision record\'s start text is not given';
 // The runner the plugin's hook commands call, beside the hook tree.
 const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', 'run.sh');
 const RECORD = 'claude/delegator/decisions/record';
-const RULES = 'rules';
-// The project's rules directory as the text names it, under the project root.
-const PROJECT_RULES = '.yapus/memory/rules/';
 const PLACEHOLDER = /\{[a-z-]+\}/gu;
 // The line terminators formatCode turns into a space.
 const LINE_BREAK = /[\n\v\f\r\u0085\u2028\u2029]/u;
@@ -75,14 +72,13 @@ export function getContext(input: Input): Context {
     return makeFailure(template.detail);
   }
 
-  const { dataDir, projectRoot, configDirectory, recordDirectory } = found.directories;
-  const personRules = `${ join(getMemoryDirectory(configDirectory), RULES) }/`;
+  const { dataDir, projectRoot, recordDirectory } = found.directories;
   const command = [
     'bash', RUN_SH, RECORD, recordDirectory, dataDir, parsed.start.sessionId, projectRoot,
   ].map(quoteWord).join(' ');
   const values: ReadonlyMap<string, string> = new Map([
     ['{command}', formatCode(command)],
-    ['{rules}', describeRules(projectRoot, personRules)],
+    ['{rules}', formatRulesOffer(getRulesDirectories(recordDirectory, projectRoot))],
   ]);
   // One pass, so a path that holds a placeholder's name is left as it is.
   const additionalContext = template.text
@@ -95,7 +91,6 @@ export function getContext(input: Input): Context {
 interface Directories {
   readonly dataDir: string;
   readonly projectRoot: string;
-  readonly configDirectory: string;
   readonly recordDirectory: string;
 }
 
@@ -135,7 +130,7 @@ function findDirectories(input: Input): FoundDirectories {
 
   return {
     kind: 'directories',
-    directories: { dataDir, projectRoot, configDirectory, recordDirectory },
+    directories: { dataDir, projectRoot, recordDirectory },
   };
 }
 
@@ -149,31 +144,6 @@ function readTemplate(path: string): Template {
   } catch (error) {
     return { kind: 'failure', detail: `cannot read ${ path }: ${ getFirstLine(error) }` };
   }
-}
-
-// A rule for this project goes only where the project keeps its rules.
-function describeRules(projectRoot: string, personRules: string): string {
-  return hasProjectRules(projectRoot)
-    ? describeBothRules(formatCode(personRules))
-    : describePersonRules(formatCode(personRules));
-}
-
-function describeBothRules(personRules: string): string {
-  return `${ formatCode(PROJECT_RULES) } for this project or ${ personRules } for all; the `
-    + 'person may change it.';
-}
-
-function describePersonRules(personRules: string): string {
-  return `${ personRules } for all projects, since this project has no `
-    + `${ formatCode(PROJECT_RULES) }.`;
-}
-
-// Asked of existsSync first, which answers false where a stat throws: a path
-// that runs through a file.
-function hasProjectRules(projectRoot: string): boolean {
-  const rulesDirectory = join(getMemoryDirectory(projectRoot), RULES);
-
-  return existsSync(rulesDirectory) && statSync(rulesDirectory).isDirectory();
 }
 
 // The twin of quoteWord in afk/command/format-run-text.ts.

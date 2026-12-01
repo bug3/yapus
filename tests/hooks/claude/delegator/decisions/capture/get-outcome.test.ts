@@ -98,7 +98,8 @@ test('writes a pick of another option and asks for a rule for every project', (t
     `The person's answer to "${ COLOR }" left your recommendation; it is row 2026-12:1 of the `
       + 'person\'s decision record.',
     `Propose a rule from this to the person now, for every project in ${
-      join(dirname(place.recordDirectory), 'memory', 'rules') }, and write it there when the `
+      join(dirname(place.recordDirectory), 'memory', 'rules') }, since this project has no ${
+      join(place.projectRoot, '.yapus', 'memory', 'rules') }, and write it there when the `
       + 'person accepts.',
   ].join('\n'));
 });

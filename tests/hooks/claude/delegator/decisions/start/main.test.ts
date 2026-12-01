@@ -42,7 +42,7 @@ test('names the record directory and the person\'s rules under HOME/.claude', (t
     ` ${ join(hookEnv.home, '.claude', '.yapus', 'decisions') } ${ hookEnv.dataDir } `,
   ));
   assert.ok(additionalContext.includes(
-    `\`${ join(hookEnv.home, '.claude', '.yapus', 'memory', 'rules') }/\``,
+    ` for every project in ${ join(hookEnv.home, '.claude', '.yapus', 'memory', 'rules') }, `,
   ));
 });
 

@@ -154,6 +154,11 @@ function getPersonRules(project: Project): string {
   return join(dirname(project.target.recordDirectory), 'memory', 'rules');
 }
 
+function getNoProjectRules(project: Project): string {
+  return `since this project has no ${
+    join(project.target.projectRoot, '.yapus', 'memory', 'rules') }`;
+}
+
 function getQuoted(project: Project, quote: string, quoteTime: string): object {
   return {
     n: 2,
@@ -177,7 +182,8 @@ test('decide writes a typed row with the quoted line\'s time and asks for a rule
   assert.deepEqual(applied, {
     kind: 'text',
     text: 'recorded typed row 2026-12:2\nPropose a rule from this to the person now, for every '
-      + `project in ${ getPersonRules(project) }, and write it there when the person accepts.\n`,
+      + `project in ${ getPersonRules(project) }, ${ getNoProjectRules(project) }, and write it `
+      + 'there when the person accepts.\n',
   });
   assert.deepEqual(readRows(project)[1], {
     id: '2026-12:2',
@@ -376,7 +382,8 @@ test('correct of a row number writes a correction of its model row and asks for 
     kind: 'text',
     text: 'recorded correction row 2026-12:2 for decision 2 "the config format" of run '
       + `${ project.run }\nPropose a rule from this to the person now, for every project in `
-      + `${ getPersonRules(project) }, and write it there when the person accepts.\n`,
+      + `${ getPersonRules(project) }, ${ getNoProjectRules(project) }, and write it there when `
+      + 'the person accepts.\n',
   });
   assert.deepEqual(readRows(project)[1], {
     id: '2026-12:2',

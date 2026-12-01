@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -17,7 +17,7 @@ const SESSION_ID = '0f3c2a9e-6b1d-4c7a-9e2f-5d8b1a7c3e40';
 const CONFIG_DIRECTORY = '/home/person/.claude';
 const RECORD_DIRECTORY = '/home/person/.claude/.yapus/decisions';
 const DATA_DIR = '/home/person/.claude/plugins/data/delegator-yapus';
-const PERSON_RULES = '`/home/person/.claude/.yapus/memory/rules/`';
+const PERSON_RULES = '/home/person/.claude/.yapus/memory/rules';
 const TEXT_HEAD = 'Decision record: a hook writes each question box the person answers to'
   + ' their record. When you recommend an option, end its label with "(Recommended)" in any'
   + ' language.';
@@ -34,10 +34,6 @@ const TEXT_TAIL = [
 const NOT_ABSOLUTE = 'CLAUDE_PROJECT_DIR is not an absolute path';
 const RULE_FORM = 'A rule file holds `description: "<the rule and its situation>"` in its'
   + ' front matter.';
-const BOTH_RULES = `\`.yapus/memory/rules/\` for this project or ${ PERSON_RULES } for all; the`
-  + ' person may change it.';
-const PERSON_RULES_ONLY = `${ PERSON_RULES } for all projects, since this project has no`
-  + ' `.yapus/memory/rules/`.';
 
 for (const source of ['startup', 'resume', 'clear', 'compact']) {
   test(`names the command, the marker and both rule directories at ${ source }`, (t) => {
@@ -45,7 +41,7 @@ for (const source of ['startup', 'resume', 'clear', 'compact']) {
 
     assert.deepEqual(
       getContext(makeInput({ projectRoot, stdinText: makeStart(source) })),
-      makeOutput(projectRoot, BOTH_RULES),
+      makeOutput(projectRoot, getBothRules(projectRoot)),
     );
   });
 }
@@ -55,7 +51,7 @@ test('names the person\'s rules alone in a project with no .yapus/memory', (t) =
 
   assert.deepEqual(
     getContext(makeInput({ projectRoot })),
-    makeOutput(projectRoot, PERSON_RULES_ONLY),
+    makeOutput(projectRoot, getPersonRulesOnly(projectRoot)),
   );
 });
 
@@ -64,7 +60,7 @@ test('names the person\'s rules alone where .yapus/memory holds no rules directo
 
   assert.deepEqual(
     getContext(makeInput({ projectRoot })),
-    makeOutput(projectRoot, PERSON_RULES_ONLY),
+    makeOutput(projectRoot, getPersonRulesOnly(projectRoot)),
   );
 });
 
@@ -75,7 +71,21 @@ test('reads a rules path that is a file as no rules directory', (t) => {
 
   assert.deepEqual(
     getContext(makeInput({ projectRoot })),
-    makeOutput(projectRoot, PERSON_RULES_ONLY),
+    makeOutput(projectRoot, getPersonRulesOnly(projectRoot)),
+  );
+});
+
+test('reads a rules path that is a link to a directory as no rules directory', (t) => {
+  const projectRoot = makeMemoryProject(t, []);
+
+  symlinkSync(
+    join(makeRulesProject(t), '.yapus', 'memory', 'rules'),
+    join(projectRoot, '.yapus', 'memory', 'rules'),
+  );
+
+  assert.deepEqual(
+    getContext(makeInput({ projectRoot })),
+    makeOutput(projectRoot, getPersonRulesOnly(projectRoot)),
   );
 });
 
@@ -150,6 +160,20 @@ for (const [name, change, detail] of failures) {
   });
 }
 
+function getBothRules(projectRoot: string): string {
+  return `for this project in ${ getProjectRules(projectRoot) } or for every project in ${
+    PERSON_RULES }; say which you propose`;
+}
+
+function getPersonRulesOnly(projectRoot: string): string {
+  return `for every project in ${ PERSON_RULES }, since this project has no ${
+    getProjectRules(projectRoot) }`;
+}
+
+function getProjectRules(projectRoot: string): string {
+  return join(projectRoot, '.yapus', 'memory', 'rules');
+}
+
 function makeRulesProject(t: TestContext): string {
   return makeMemoryProject(t, [{ path: 'rules/briefs.md', text: '---\ndescription: "d"\n---\n' }]);
 }
@@ -177,8 +201,8 @@ function makeOutput(projectRoot: string, rules: string): Context {
     `Record the rest at once: ${ command } plus one of these, each value quoted, each quote`
     + ' copied from a line the person typed in this session:',
     ...TEXT_TAIL,
-    'After a typed decision or a correction, propose a rule in one line with its place:'
-    + ` ${ rules } ${ RULE_FORM }`,
+    `After a typed decision or a correction, propose a rule in one line, ${ rules }. ${
+      RULE_FORM }`,
   ].join('\n');
 
   return {

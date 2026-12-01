@@ -77,7 +77,9 @@ test('writes a typed row through the bash entry point and prints its id', (t) =>
   assert.equal(
     recordRun.stdout,
     `recorded typed row ${ id }\nPropose a rule from this to the person now, for every `
-      + `project in ${ rules }, and write it there when the person accepts.\n`,
+      + `project in ${ rules }, since this project has no ${
+        join(session.projectRoot, '.yapus', 'memory', 'rules') }, and write it there when the `
+      + 'person accepts.\n',
   );
   assert.deepEqual(row, {
     id,
