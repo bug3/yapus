@@ -230,6 +230,42 @@ test('decide refuses a quote no line of the session holds and writes nothing', (
   assert.equal(readRows(project).length, 1);
 });
 
+test('decide refuses a quote only a line whose time cannot be read holds', (t) => {
+  const project = makeProject(t, [{ time: 'not a time', prompt: 'use YAML' }]);
+  const applied = apply(project, {
+    kind: 'decide',
+    question: 'Which format?',
+    choice: 'YAML',
+    quote: 'use YAML',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: 'no line the person typed in this session holds the quote "use YAML"; quote the '
+      + 'person\'s words as typed',
+  });
+  assert.equal(readRows(project).length, 1);
+});
+
+test('decide takes the newest line holding the quote whose time can be read', (t) => {
+  const project = makeProject(t, [EARLIER, { time: 'not a time', prompt: 'JSON' }]);
+  const applied = apply(project, {
+    kind: 'decide',
+    question: 'Which format?',
+    choice: 'JSON',
+    quote: 'JSON',
+  });
+
+  assert.equal(applied.kind, 'text');
+  assert.deepEqual(readRows(project)[1], {
+    id: '2026-12:2',
+    ...getQuoted(project, 'JSON', EARLIER.time),
+    kind: 'typed',
+    question: 'Which format?',
+    choice: 'JSON',
+  });
+});
+
 test('decide refuses in a session with no prompt log', (t) => {
   const project = makeProject(t, []);
   const target = { ...project.target, sessionId: 'other-session' };

@@ -11,9 +11,10 @@ const NO_LOG = 'this session has no prompt log, which a session switched off doe
   + 'record nothing the person did not type here';
 
 // The newest line the person typed in the session, as the project's prompt
-// log holds it, that holds the quote as a contiguous part, and that line's
-// time; with no prompt log or no such line, why. A line is one logged
-// prompt, its line breaks included. Reads the prompt log; writes nothing.
+// log holds it, that holds the quote as a contiguous part and has a time that
+// can be read, and that line's time; with no prompt log or no such line, why.
+// A line is one logged prompt, its line breaks included. Reads the prompt
+// log; writes nothing.
 export function findQuotedLine(
   projectRoot: string,
   sessionId: string,
@@ -42,7 +43,11 @@ export function findQuotedLine(
 }
 
 function getLine(prompts: readonly LoggedPrompt[], quote: string): QuotedLine {
-  const line = prompts.findLast((logged) => logged.prompt.includes(quote));
+  // A row keeps the line's time, and the record drops a row whose time it
+  // cannot read, so a line of such a time is not one the person can be quoted
+  // from.
+  const line = prompts.findLast((logged) => !Number.isNaN(Date.parse(logged.time))
+    && logged.prompt.includes(quote));
 
   return line === undefined
     ? {
