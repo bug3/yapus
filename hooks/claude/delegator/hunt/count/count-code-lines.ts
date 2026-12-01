@@ -36,15 +36,20 @@ const REMOTE_HEADS = 'refs/remotes/*/HEAD';
 // it changes, under its new path. A tip that names no commit, no default
 // branch, no shared history, a tip every related default branch already holds
 // or a git exit is a failure; a git call that times out or cannot start throws.
-// Reads the repository; writes nothing.
-export function countCodeLines(projectRoot: string, tip: string): CodeLineCount {
-  const tipId = readCommit(projectRoot, tip);
+// Git runs with env. Reads the repository; writes nothing.
+export function countCodeLines(
+  projectRoot: string,
+  tip: string,
+  env: NodeJS.ProcessEnv,
+): CodeLineCount {
+  const repository = { projectRoot, env };
+  const tipId = readCommit(repository, tip);
 
   if (tipId === undefined) {
     return { kind: 'failure', detail: `${ tip } names no commit in ${ projectRoot }` };
   }
 
-  const base = findBase(projectRoot, tip, tipId);
+  const base = findBase(repository, tip, tipId);
 
   if (base.kind === 'failure') {
     return base;
@@ -52,13 +57,19 @@ export function countCodeLines(projectRoot: string, tip: string): CodeLineCount 
 
   const range = `${ base.id }..${ tipId }`;
   const args = ['diff', '--numstat', '-z', '--find-renames', range];
-  const diff = runGit(args, projectRoot, process.env);
+  const diff = runGit(args, projectRoot, env);
 
   if (diff.status !== SUCCESS) {
     return { kind: 'failure', detail: describeExit(args, projectRoot, diff.status) };
   }
 
   return { kind: 'count', range, lines: sumLines(diff.stdout) };
+}
+
+// The project's repository and the environment git runs with there.
+interface Repository {
+  readonly projectRoot: string;
+  readonly env: NodeJS.ProcessEnv;
 }
 
 type Base =
@@ -72,15 +83,16 @@ type Base =
 // is the tip itself is left out: a default branch that already holds the tip
 // is not where the change left it. A default ref that shares no history with
 // the tip is no candidate.
-function findBase(projectRoot: string, tip: string, tipId: string): Base {
-  const refs = listDefaultRefs(projectRoot);
+function findBase(repository: Repository, tip: string, tipId: string): Base {
+  const { projectRoot } = repository;
+  const refs = listDefaultRefs(repository);
 
   if (refs.kind === 'failure') {
     return refs;
   }
 
   const commits = refs.names.flatMap((name) => {
-    const id = readCommit(projectRoot, name);
+    const id = readCommit(repository, name);
 
     return id === undefined ? [] : [{ name, id }];
   });
@@ -94,7 +106,7 @@ function findBase(projectRoot: string, tip: string, tipId: string): Base {
     };
   }
 
-  const measured = commits.map((commit) => measureBase(projectRoot, tipId, commit));
+  const measured = commits.map((commit) => measureBase(repository, tipId, commit));
   const failure = measured.find((candidate) => candidate.kind === 'failure');
 
   if (failure !== undefined) {
@@ -128,7 +140,8 @@ type DefaultRefs =
 // The default branches, then each remote's HEAD, which follows the remote's
 // default branch where the local branch of that name can lag behind; each
 // once, since a remote's HEAD also names its branch among the default ones.
-function listDefaultRefs(projectRoot: string): DefaultRefs {
+function listDefaultRefs(repository: Repository): DefaultRefs {
+  const { projectRoot, env } = repository;
   let branches: string[];
 
   try {
@@ -138,7 +151,7 @@ function listDefaultRefs(projectRoot: string): DefaultRefs {
   }
 
   const args = ['for-each-ref', '--format=%(refname)', REMOTE_HEADS];
-  const run = runGit(args, projectRoot, process.env);
+  const run = runGit(args, projectRoot, env);
 
   if (run.status !== SUCCESS) {
     return { kind: 'failure', detail: describeExit(args, projectRoot, run.status) };
@@ -169,12 +182,13 @@ type MeasuredBase =
 // commits from it to the tip, or unrelated when the two share no history, which
 // merge-base answers with exit 1.
 function measureBase(
-  projectRoot: string,
+  repository: Repository,
   tipId: string,
   commit: DefaultCommit,
 ): MeasuredBase {
+  const { projectRoot, env } = repository;
   const baseArgs = ['merge-base', tipId, commit.id];
-  const base = runGit(baseArgs, projectRoot, process.env);
+  const base = runGit(baseArgs, projectRoot, env);
 
   if (base.status === NO_MERGE_BASE) {
     return { kind: 'unrelated' };
@@ -186,7 +200,7 @@ function measureBase(
 
   const baseId = base.stdout.trim();
   const countArgs = ['rev-list', '--count', `${ baseId }..${ tipId }`];
-  const count = runGit(countArgs, projectRoot, process.env);
+  const count = runGit(countArgs, projectRoot, env);
 
   if (count.status !== SUCCESS) {
     return { kind: 'failure', detail: describeExit(countArgs, projectRoot, count.status) };
@@ -203,9 +217,9 @@ function measureBase(
 // The commit id the name resolves to, or undefined when it names none. The
 // name comes after --end-of-options, so a name that starts with a hyphen is
 // never read as an option.
-function readCommit(projectRoot: string, name: string): string | undefined {
+function readCommit(repository: Repository, name: string): string | undefined {
   const args = ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ name }^{commit}`];
-  const run = runGit(args, projectRoot, process.env);
+  const run = runGit(args, repository.projectRoot, repository.env);
 
   return run.status === SUCCESS ? run.stdout.trim() : undefined;
 }

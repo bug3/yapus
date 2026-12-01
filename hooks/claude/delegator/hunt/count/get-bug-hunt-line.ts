@@ -11,6 +11,8 @@ export interface Change {
   readonly sessionId: string;
   readonly projectRoot: string;
   readonly tip: string;
+  // The environment git runs with.
+  readonly env: NodeJS.ProcessEnv;
 }
 
 export type BugHuntLine =
@@ -24,7 +26,7 @@ export type BugHuntLine =
 // nor off, or a count that fails, is a failure. Reads the switch and the
 // repository; writes nothing.
 export function getBugHuntLine(change: Change): BugHuntLine {
-  const { dataDir, sessionId, projectRoot, tip } = change;
+  const { dataDir, sessionId, projectRoot, tip, env } = change;
   const bugHunt = readBugHunt(dataDir, sessionId);
 
   if (bugHunt.kind === 'invalid') {
@@ -38,7 +40,7 @@ export function getBugHuntLine(change: Change): BugHuntLine {
     return { kind: 'line', text: `bug hunt: none, the switch is off (${ bugHunt.source })` };
   }
 
-  const count = countCodeLines(projectRoot, tip);
+  const count = countCodeLines(projectRoot, tip, env);
 
   if (count.kind === 'failure') {
     return count;

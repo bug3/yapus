@@ -12,15 +12,16 @@ const USAGE = 'usage: delegator hunt count <dataDir> <sessionId> <projectRoot> <
 
 function main(): void {
   try {
-    stop(getOutcome(process.argv.slice(2)));
+    stop(getOutcome(process.argv.slice(2), process.env));
   } catch (error) {
     stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the program` });
   }
 }
 
 // The data dir and the session id come from the arguments, never from the
-// environment, so the switch is read where the status reads it.
-function getOutcome(args: readonly string[]): BugHuntLine {
+// environment, so the switch is read where the status reads it; git runs
+// with the environment.
+function getOutcome(args: readonly string[], env: NodeJS.ProcessEnv): BugHuntLine {
   const [dataDir, sessionId, projectRoot = '', tip = '', ...extra] = args;
   const target = getTarget(dataDir, sessionId);
 
@@ -28,7 +29,7 @@ function getOutcome(args: readonly string[]): BugHuntLine {
     return { kind: 'failure', detail: USAGE };
   }
 
-  return getBugHuntLine({ ...target, projectRoot, tip });
+  return getBugHuntLine({ ...target, projectRoot, tip, env });
 }
 
 function stop(outcome: BugHuntLine): never {

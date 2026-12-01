@@ -58,7 +58,7 @@ test('counts the added and deleted lines from the merge base with main to the ti
   runGit(['checkout', '--quiet', 'main'], root);
   commitFiles(root, [['src/c.ts', makeLines(50)]]);
 
-  assert.deepEqual(countCodeLines(root, BRANCH), {
+  assert.deepEqual(countCodeLines(root, BRANCH, process.env), {
     kind: 'count',
     range: `${ base }..${ getHead(root, BRANCH) }`,
     lines: 6 + 5,
@@ -88,7 +88,7 @@ test('leaves out binary files, tests, markdown, JSON and .yapus', (t) => {
   ]);
 
   assert.deepEqual(
-    countCodeLines(root, BRANCH),
+    countCodeLines(root, BRANCH, process.env),
     { kind: 'count', range: getRange(root), lines: 2 + 3 + 4 + 5 },
   );
 });
@@ -103,7 +103,7 @@ test('counts a renamed file by its changed lines under its new path', (t) => {
   ]);
 
   assert.deepEqual(
-    countCodeLines(root, BRANCH),
+    countCodeLines(root, BRANCH, process.env),
     { kind: 'count', range: getRange(root), lines: 1 },
   );
 });
@@ -116,7 +116,7 @@ test('takes master when the repository has no main', (t) => {
   runGit(['checkout', '--quiet', '-b', BRANCH], root);
   commitFiles(root, [['a.ts', makeLines(7)]]);
 
-  assert.deepEqual(countCodeLines(root, BRANCH), {
+  assert.deepEqual(countCodeLines(root, BRANCH, process.env), {
     kind: 'count',
     range: `${ getHead(root, 'master') }..${ getHead(root, BRANCH) }`,
     lines: 7,
@@ -133,7 +133,7 @@ test('counts from the default branch the change was cut from when two exist', (t
   runGit(['checkout', '--quiet', '-B', BRANCH, 'develop'], root);
   commitFiles(root, [['b.ts', makeLines(7)]]);
 
-  assert.deepEqual(countCodeLines(root, BRANCH), {
+  assert.deepEqual(countCodeLines(root, BRANCH, process.env), {
     kind: 'count',
     range: `${ getHead(root, 'develop') }..${ getHead(root, BRANCH) }`,
     lines: 7,
@@ -148,7 +148,7 @@ test('counts from a remote HEAD that is ahead of a stale local main', (t) => {
   runGit(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], root);
   commitFiles(root, [['b.ts', makeLines(7)]]);
 
-  assert.deepEqual(countCodeLines(root, BRANCH), {
+  assert.deepEqual(countCodeLines(root, BRANCH, process.env), {
     kind: 'count',
     range: `${ getHead(root, 'origin/main') }..${ getHead(root, BRANCH) }`,
     lines: 7,
@@ -166,7 +166,7 @@ test('counts from a remote HEAD that is behind a local main at the tip', (t) => 
   commitFiles(root, [['a.ts', makeLines(9)]]);
   runGit(['update-ref', 'refs/heads/main', BRANCH], root);
 
-  assert.deepEqual(countCodeLines(root, BRANCH), {
+  assert.deepEqual(countCodeLines(root, BRANCH, process.env), {
     kind: 'count',
     range: `${ base }..${ getHead(root, BRANCH) }`,
     lines: 9,
@@ -182,7 +182,7 @@ test('fails naming each default ref when every one already holds the tip', (t) =
   runGit(['update-ref', 'refs/remotes/origin/main', BRANCH], root);
   runGit(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], root);
 
-  assert.deepEqual(countCodeLines(root, BRANCH), {
+  assert.deepEqual(countCodeLines(root, BRANCH, process.env), {
     kind: 'failure',
     detail: `${ BRANCH } is already on refs/heads/main, refs/remotes/origin/HEAD in ${ root }; `
       + 'run the count with the landing branch\'s tip before it lands',
@@ -197,7 +197,7 @@ test('fails naming only the default ref that holds the tip beside an unrelated o
   runGit(['checkout', '--quiet', '--orphan', 'master'], root);
   commitFiles(root, [['b.ts', makeLines(1)]]);
 
-  assert.deepEqual(countCodeLines(root, BRANCH), {
+  assert.deepEqual(countCodeLines(root, BRANCH, process.env), {
     kind: 'failure',
     detail: `${ BRANCH } is already on refs/heads/main in ${ root }; run the count with the `
       + 'landing branch\'s tip before it lands',
@@ -212,7 +212,7 @@ test('fails on a tip that shares no history with a default branch', (t) => {
 
   const tipId = getHead(root, 'alone');
 
-  assert.deepEqual(countCodeLines(root, 'alone'), {
+  assert.deepEqual(countCodeLines(root, 'alone', process.env), {
     kind: 'failure',
     detail: `${ tipId } shares no history with a default branch in ${ root }`,
   });
@@ -221,7 +221,7 @@ test('fails on a tip that shares no history with a default branch', (t) => {
 test('fails on a tip that names no commit', (t) => {
   const root = makeRepository(t, []);
 
-  assert.deepEqual(countCodeLines(root, 'nothing'), {
+  assert.deepEqual(countCodeLines(root, 'nothing', process.env), {
     kind: 'failure',
     detail: `nothing names no commit in ${ root }`,
   });
@@ -236,7 +236,7 @@ test('reads a tip that starts with a hyphen as a name, never an option', (t) => 
   runGit(['update-ref', 'refs/heads/-x', BRANCH], root);
 
   assert.deepEqual(
-    countCodeLines(root, '-x'),
+    countCodeLines(root, '-x', process.env),
     { kind: 'count', range: getRange(root), lines: 3 },
   );
 });
@@ -250,7 +250,7 @@ test('fails when no default branch exists', (t) => {
   runGit(['symbolic-ref', 'HEAD', 'refs/heads/trunk'], root);
   commitFiles(root, [['a.ts', makeLines(1)]]);
 
-  assert.deepEqual(countCodeLines(root, 'trunk'), {
+  assert.deepEqual(countCodeLines(root, 'trunk', process.env), {
     kind: 'failure',
     detail: `no default branch in ${ root }: none of refs/heads/main, refs/heads/master, `
       + 'refs/heads/develop exists',
