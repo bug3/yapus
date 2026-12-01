@@ -34,8 +34,9 @@ const REMOTE_HEADS = 'refs/remotes/*/HEAD';
 // default branch and the tip, in files that are not binary and whose path is
 // not left out, with the range as two commit ids. A rename counts the lines
 // it changes, under its new path. A tip that names no commit, no default
-// branch, no shared history or a git exit is a failure; a git call that times
-// out or cannot start throws. Reads the repository; writes nothing.
+// branch, no shared history, a tip every related default branch already holds
+// or a git exit is a failure; a git call that times out or cannot start throws.
+// Reads the repository; writes nothing.
 export function countCodeLines(projectRoot: string, tip: string): CodeLineCount {
   const tipId = readCommit(projectRoot, tip);
 
@@ -43,7 +44,7 @@ export function countCodeLines(projectRoot: string, tip: string): CodeLineCount 
     return { kind: 'failure', detail: `${ tip } names no commit in ${ projectRoot }` };
   }
 
-  const base = findBase(projectRoot, tipId);
+  const base = findBase(projectRoot, tip, tipId);
 
   if (base.kind === 'failure') {
     return base;
@@ -67,17 +68,22 @@ type Base =
 // The merge base nearest to the tip among the default branches and the
 // remotes' HEADs that exist, so a change cut from one of them counts from
 // where it left that one, not from where another, or a stale local copy,
-// stands. A tie goes to the first in the order of the refs.
-function findBase(projectRoot: string, tipId: string): Base {
+// stands. A tie goes to the first in the order of the refs. A merge base that
+// is the tip itself is left out: a default branch that already holds the tip
+// is not where the change left it. A default ref that shares no history with
+// the tip is no candidate.
+function findBase(projectRoot: string, tip: string, tipId: string): Base {
   const refs = listDefaultRefs(projectRoot);
 
   if (refs.kind === 'failure') {
     return refs;
   }
 
-  const commits = refs.names
-    .map((ref) => readCommit(projectRoot, ref))
-    .filter((id) => id !== undefined);
+  const commits = refs.names.flatMap((name) => {
+    const id = readCommit(projectRoot, name);
+
+    return id === undefined ? [] : [{ name, id }];
+  });
 
   if (commits.length === 0) {
     const names = refs.names.join(', ');
@@ -88,23 +94,31 @@ function findBase(projectRoot: string, tipId: string): Base {
     };
   }
 
-  const measured = commits.map((id) => measureBase(projectRoot, tipId, id));
+  const measured = commits.map((commit) => measureBase(projectRoot, tipId, commit));
   const failure = measured.find((candidate) => candidate.kind === 'failure');
 
   if (failure !== undefined) {
     return failure;
   }
 
-  const [nearest] = measured
-    .filter((candidate) => candidate.kind === 'base')
+  const bases = measured.filter((candidate) => candidate.kind === 'base');
+  const [nearest] = bases
+    .filter((candidate) => candidate.id !== tipId)
     .toSorted((left, right) => left.distance - right.distance);
 
-  return nearest === undefined
-    ? {
-      kind: 'failure',
-      detail: `${ tipId } shares no history with a default branch in ${ projectRoot }`,
-    }
-    : { kind: 'base', id: nearest.id };
+  if (nearest !== undefined) {
+    return { kind: 'base', id: nearest.id };
+  }
+
+  // Every base left is the tip, so the refs of the bases are the ones that
+  // hold it.
+  const holders = bases.map((candidate) => candidate.ref).join(', ');
+  const detail = bases.length === 0
+    ? `${ tipId } shares no history with a default branch in ${ projectRoot }`
+    : `${ tip } is already on ${ holders } in ${ projectRoot }; run the count with the `
+      + 'landing branch\'s tip before it lands';
+
+  return { kind: 'failure', detail };
 }
 
 type DefaultRefs =
@@ -112,7 +126,8 @@ type DefaultRefs =
   | { readonly kind: 'failure'; readonly detail: string };
 
 // The default branches, then each remote's HEAD, which follows the remote's
-// default branch where the local branch of that name can lag behind.
+// default branch where the local branch of that name can lag behind; each
+// once, since a remote's HEAD also names its branch among the default ones.
 function listDefaultRefs(projectRoot: string): DefaultRefs {
   let branches: string[];
 
@@ -131,19 +146,34 @@ function listDefaultRefs(projectRoot: string): DefaultRefs {
 
   const remoteHeads = run.stdout.split('\n').filter((line) => line !== '');
 
-  return { kind: 'refs', names: [...branches, ...remoteHeads] };
+  return { kind: 'refs', names: [...new Set([...branches, ...remoteHeads])] };
+}
+
+// A default ref that exists, by its full name and its commit id.
+interface DefaultCommit {
+  readonly name: string;
+  readonly id: string;
 }
 
 type MeasuredBase =
-  | { readonly kind: 'base'; readonly id: string; readonly distance: number }
+  | {
+    readonly kind: 'base';
+    readonly ref: string;
+    readonly id: string;
+    readonly distance: number;
+  }
   | { readonly kind: 'unrelated' }
   | { readonly kind: 'failure'; readonly detail: string };
 
-// The merge base of the tip and a default commit with the count of commits
-// from it to the tip, or unrelated when the two share no history, which
+// The merge base of the tip and a default commit with its ref and the count of
+// commits from it to the tip, or unrelated when the two share no history, which
 // merge-base answers with exit 1.
-function measureBase(projectRoot: string, tipId: string, id: string): MeasuredBase {
-  const baseArgs = ['merge-base', tipId, id];
+function measureBase(
+  projectRoot: string,
+  tipId: string,
+  commit: DefaultCommit,
+): MeasuredBase {
+  const baseArgs = ['merge-base', tipId, commit.id];
   const base = runGit(baseArgs, projectRoot, process.env);
 
   if (base.status === NO_MERGE_BASE) {
@@ -162,7 +192,12 @@ function measureBase(projectRoot: string, tipId: string, id: string): MeasuredBa
     return { kind: 'failure', detail: describeExit(countArgs, projectRoot, count.status) };
   }
 
-  return { kind: 'base', id: baseId, distance: Number(count.stdout.trim()) };
+  return {
+    kind: 'base',
+    ref: commit.name,
+    id: baseId,
+    distance: Number(count.stdout.trim()),
+  };
 }
 
 // The commit id the name resolves to, or undefined when it names none. The

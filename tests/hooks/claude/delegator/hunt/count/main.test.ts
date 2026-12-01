@@ -138,6 +138,22 @@ test('exits 2 when git cannot resolve the tip', (t) => {
   );
 });
 
+test('exits 2 naming the default branch that already holds the tip', (t) => {
+  const change = makeChange(t, 334);
+
+  writeSessionSwitch(change.dataDir, 'on');
+  runGit(['update-ref', 'refs/heads/main', BRANCH], change.projectRoot);
+
+  const run = runOnChange(change);
+
+  assert.deepEqual([run.status, run.stdout], [2, '']);
+  assert.equal(
+    run.stderr,
+    `yapus delegator hunt count: ${ BRANCH } is already on refs/heads/main in `
+      + `${ change.projectRoot }; run the count with the landing branch's tip before it lands\n`,
+  );
+});
+
 test('exits 2 with the usage on a relative project path', (t) => {
   const run = runCount([makeTempDir(t), SESSION_ID, 'project', BRANCH]);
 

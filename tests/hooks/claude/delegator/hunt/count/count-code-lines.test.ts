@@ -155,6 +155,55 @@ test('counts from a remote HEAD that is ahead of a stale local main', (t) => {
   });
 });
 
+// The plan landed straight on main, with origin's HEAD left where the change
+// started.
+test('counts from a remote HEAD that is behind a local main at the tip', (t) => {
+  const root = makeRepository(t, []);
+  const base = getHead(root, 'main');
+
+  runGit(['update-ref', 'refs/remotes/origin/main', 'main'], root);
+  runGit(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], root);
+  commitFiles(root, [['a.ts', makeLines(9)]]);
+  runGit(['update-ref', 'refs/heads/main', BRANCH], root);
+
+  assert.deepEqual(countCodeLines(root, BRANCH), {
+    kind: 'count',
+    range: `${ base }..${ getHead(root, BRANCH) }`,
+    lines: 9,
+  });
+});
+
+// origin's HEAD names main, so main is listed once.
+test('fails naming each default ref when every one already holds the tip', (t) => {
+  const root = makeRepository(t, []);
+
+  commitFiles(root, [['a.ts', makeLines(9)]]);
+  runGit(['update-ref', 'refs/heads/main', BRANCH], root);
+  runGit(['update-ref', 'refs/remotes/origin/main', BRANCH], root);
+  runGit(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], root);
+
+  assert.deepEqual(countCodeLines(root, BRANCH), {
+    kind: 'failure',
+    detail: `${ BRANCH } is already on refs/heads/main, refs/remotes/origin/HEAD in ${ root }; `
+      + 'run the count with the landing branch\'s tip before it lands',
+  });
+});
+
+test('fails naming only the default ref that holds the tip beside an unrelated one', (t) => {
+  const root = makeRepository(t, []);
+
+  commitFiles(root, [['a.ts', makeLines(9)]]);
+  runGit(['update-ref', 'refs/heads/main', BRANCH], root);
+  runGit(['checkout', '--quiet', '--orphan', 'master'], root);
+  commitFiles(root, [['b.ts', makeLines(1)]]);
+
+  assert.deepEqual(countCodeLines(root, BRANCH), {
+    kind: 'failure',
+    detail: `${ BRANCH } is already on refs/heads/main in ${ root }; run the count with the `
+      + 'landing branch\'s tip before it lands',
+  });
+});
+
 test('fails on a tip that shares no history with a default branch', (t) => {
   const root = makeRepository(t, []);
 
