@@ -31,8 +31,9 @@ interface Call {
 // the tool call its subagent waits on with the whole minutes it has waited,
 // or that its transcript cannot be read; no line for a subagent whose every
 // call has its result. Only reads, but for the move of a record under its old
-// name; a record that is missing or cannot be moved gives no line, and return
-// words that could not be read give the one line that says why.
+// name; a missing record gives no line, a record that cannot be moved leaves
+// the rows under its old name unread, and return words that could not be read
+// give the one line that says why.
 export function getWaits(
   { dataDir, sessionId }: Target,
   now: Date,
