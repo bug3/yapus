@@ -1,8 +1,9 @@
-import type {
-  DecisionRow,
-  DecisionSource,
-  DecisionTerms,
-  ProposalRow,
+import {
+  type DecisionSource,
+  type DecisionTerms,
+  decisionSources,
+  type ProposalRow,
+  proposalScopes,
 } from '../state/run-row-kinds.ts';
 
 export type RecordRequest =
@@ -13,12 +14,8 @@ export type RecordRequest =
   | { readonly kind: 'judge'; readonly item: string }
   | { readonly kind: 'search'; readonly groups: readonly string[] };
 
-const SOURCES: readonly DecisionRow['source'][] = [
-  'recommendation',
-  'plan',
-  'project',
-  'precedent',
-];
+// The source of a decide that names none.
+const DEFAULT_SOURCE = 'recommendation';
 const ITEM_ID = /^F[1-9]\d*$/u;
 const ROW_NUMBER = /^[1-9]\d*$/u;
 const LIST_SEPARATOR = ',';
@@ -32,7 +29,6 @@ const DECIDE_VALUES = new Set([
   '--reason',
   '--way-back',
 ]);
-const SCOPES: readonly ProposalRow['scope'][] = ['project', 'all'];
 const PROPOSE_VALUES = new Set(['--rule', '--scope', '--reason', '--decisions']);
 const REVISE_VALUES = new Set(['--reason']);
 
@@ -102,7 +98,8 @@ function parseDecide(args: readonly string[]): RecordRequest | undefined {
 // The source, recommendation when none is given. Only precedent takes the ids
 // of --precedents, and it needs them.
 function readSource(values: ReadonlyMap<string, string>): DecisionSource | undefined {
-  const source = SOURCES.find((known) => known === (values.get('--source') ?? SOURCES[0]));
+  const source = decisionSources
+    .find((known) => known === (values.get('--source') ?? DEFAULT_SOURCE));
   const precedentsText = values.get('--precedents');
 
   if (source === 'precedent') {
@@ -118,7 +115,7 @@ function parsePropose(args: readonly string[]): RecordRequest | undefined {
   const values = readOptions(args, PROPOSE_VALUES);
   const rule = values?.get('--rule');
   const reason = values?.get('--reason');
-  const scope = SCOPES.find((known) => known === values?.get('--scope'));
+  const scope = proposalScopes.find((known) => known === values?.get('--scope'));
   const decisionsText = values?.get('--decisions');
   const decisions = decisionsText === undefined ? undefined : parseRows(decisionsText);
 

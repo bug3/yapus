@@ -37,10 +37,15 @@ export interface QuestionRow extends Base {
 }
 
 // What a decision followed: the model's own recommendation, the plan, the
-// project, or past decisions of the person's decision record, named by
-// their ids there.
+// project, or past decisions of the person's decision record.
+export const decisionSources = ['recommendation', 'plan', 'project', 'precedent'] as const;
+
+type DecisionSourceName = (typeof decisionSources)[number];
+
+// A decision's source, with the ids in the person's decision record of the
+// past decisions it followed.
 export type DecisionSource =
-  | { readonly source: 'recommendation' | 'plan' | 'project' }
+  | { readonly source: Exclude<DecisionSourceName, 'precedent'> }
   | { readonly source: 'precedent'; readonly precedents: readonly string[] };
 
 // A decision's fields but its source.
@@ -57,13 +62,16 @@ export interface DecisionTerms {
 // row it answers, when it answers one.
 export type DecisionRow = Base & { readonly kind: 'decision' } & DecisionTerms & DecisionSource;
 
-// A rule proposed to the person, for the project's memory rules or for the
-// person's rules of every project, with why, and the numbers of the decision
-// rows it comes from, when it names them.
+// Where a proposed rule goes: the project's memory rules, or the person's
+// rules of every project.
+export const proposalScopes = ['project', 'all'] as const;
+
+// A rule proposed to the person, with its scope, why, and the numbers of the
+// decision rows it comes from, when it names them.
 export interface ProposalRow extends Base {
   readonly kind: 'proposal';
   readonly rule: string;
-  readonly scope: 'project' | 'all';
+  readonly scope: (typeof proposalScopes)[number];
   readonly reason: string;
   readonly decisions?: readonly number[];
 }
