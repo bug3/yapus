@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { quoteWord } from '../../../../shared/shell/quote-word.ts';
 import type { GuardVerdict } from '../guard/bash/get-bash-verdict.ts';
 import { backUpPaths } from '../guard/tools/back-up-paths.ts';
 import { getToolVerdict } from '../guard/tools/get-tool-verdict.ts';
@@ -55,8 +56,6 @@ const HOLD_CAUSE: RefuseRow['cause'] = 'size';
 // record program the run's model calls through it.
 const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', 'run.sh');
 const RECORD = 'claude/delegator/afk/record';
-// A word the shell reads as itself, with no quoting.
-const PLAIN_WORD = /^[\w./-]+$/u;
 
 // The door's answer to a tool call of the session's active run, for
 // PreToolUse and PermissionRequest alike. Outside a run, in an ended run and
@@ -229,10 +228,6 @@ function getQuestionReason(record: string, rows: readonly number[]): string {
 // as the run text gives it.
 function getRecordLine(dataDir: string, sessionId: string): string {
   return ['bash', RUN_SH, RECORD, dataDir, sessionId].map(quoteWord).join(' ');
-}
-
-function quoteWord(word: string): string {
-  return PLAIN_WORD.test(word) ? word : `'${ word.replaceAll("'", "'\\''") }'`;
 }
 
 // The command of a Bash call exactly as it was called, or undefined for

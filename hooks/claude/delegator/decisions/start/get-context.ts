@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { quoteWord } from '../../../../shared/shell/quote-word.ts';
 import { formatCode } from '../../afk/report/format-code.ts';
 import { parseStart } from '../../recall/parse-start.ts';
 import { NO_CONFIG_DIRECTORY } from '../store/get-record-directory.ts';
@@ -40,8 +41,6 @@ const RECORD = 'claude/delegator/decisions/record';
 const PLACEHOLDER = /\{[a-z-]+\}/gu;
 // The line terminators formatCode turns into a space.
 const LINE_BREAK = /[\n\v\f\r\u0085\u2028\u2029]/u;
-// A word the shell reads as itself, with no quoting.
-const PLAIN_WORD = /^[\w./-]+$/u;
 
 // The SessionStart output that names the person's command of the decision
 // record with this session's directories and id, the marker of a recommended
@@ -144,11 +143,6 @@ function readTemplate(path: string): Template {
   } catch (error) {
     return { kind: 'failure', detail: `cannot read ${ path }: ${ getFirstLine(error) }` };
   }
-}
-
-// The twin of quoteWord in afk/command/format-run-text.ts.
-function quoteWord(word: string): string {
-  return PLAIN_WORD.test(word) ? word : `'${ word.replaceAll("'", "'\\''") }'`;
 }
 
 function makeFailure(detail: string): Context {

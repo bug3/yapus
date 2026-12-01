@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { quoteWord } from '../../../../shared/shell/quote-word.ts';
 import { MAX_JUDGE_LAUNCHES } from '../../../gates/launch/admit-launch.ts';
 import { getPlansDirectory } from '../../plans/get-plans-directory.ts';
 import { formatCode, formatCodeBlock } from '../report/format-code.ts';
@@ -44,8 +45,6 @@ const HOUR_MS = 60 * 60 * MS_PER_SECOND;
 const BASH_TIMEOUT_SECONDS = 600;
 const HUNDREDTHS = 100;
 const PLACEHOLDER = /\{[a-z-]+\}/gu;
-// A word the shell reads as itself, with no quoting.
-const PLAIN_WORD = /^[\w./-]+$/u;
 
 // The run text with this run's facts in place of its placeholders: the
 // deadline, the run directory, the record and finish command lines with
@@ -141,8 +140,4 @@ function describeNested(state: RunState): string {
 
   return `skipped as money: this session's login reads ${ formatCode(authMethod) } with `
     + `${ formatCode(apiProvider) }, which is billed otherwise than a claude.ai subscription.`;
-}
-
-function quoteWord(word: string): string {
-  return PLAIN_WORD.test(word) ? word : `'${ word.replaceAll("'", "'\\''") }'`;
 }
