@@ -18,6 +18,7 @@ const BRIEF_LIMIT_SECONDS = 2;
 const QUICK_MS = 10000;
 const GONE_MS = 5000;
 const POLL_MS = 50;
+const MS_PER_SECOND = 1000;
 
 test('runs from the project root and gives the exit code and the output', async (t) => {
   const projectRoot = makeTempDir(t);
@@ -86,6 +87,19 @@ test('ends the wait at the limit when a process outside the group holds the outp
 
   assert.deepEqual(ran, { kind: 'exit', exitCode: 0, tail: 'done' });
   assert.ok(Date.now() - started < QUICK_MS);
+});
+
+test('times out near the limit when a process outside the group holds the output', async (t) => {
+  const started = Date.now();
+  const ran = await runFinishCommand(
+    "node -e \"require('node:child_process').spawn('sleep', ['30'], "
+      + "{ detached: true, stdio: ['ignore', 1, 2] }).unref()\"; echo started; sleep 30",
+    at(makeTempDir(t)),
+    BRIEF_LIMIT_SECONDS,
+  );
+
+  assert.deepEqual(ran, { kind: 'timeout', tail: 'started' });
+  assert.ok(Date.now() - started < (BRIEF_LIMIT_SECONDS + 1) * MS_PER_SECOND);
 });
 
 test('runs the command in the environment of its place', async (t) => {

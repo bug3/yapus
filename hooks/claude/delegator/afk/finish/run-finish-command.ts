@@ -12,6 +12,9 @@ const TAIL_LINES = 20;
 const TAIL_CHARACTERS = 2000;
 // The output kept while the command runs, its end; the tail is cut from it.
 const KEPT_BYTES = 64 * 1024;
+// The time after the limit for the output already written to be read before
+// the streams are dropped.
+const DRAIN_MS = 200;
 const KILL = 'SIGKILL';
 // The group is gone (ESRCH), or, on macOS, holds only processes that have
 // exited and wait to be reaped (EPERM): either way nothing is left to kill.
@@ -61,20 +64,23 @@ export async function runFinishCommand(
   }
 
   return new Promise((resolve, reject) => {
-    // A process outside the group may still hold the output open after the
-    // shell exited; dropping the streams then ends the wait at the limit.
+    let drop: NodeJS.Timeout | undefined;
+
+    // A process outside the group may still hold the output open, whether
+    // the shell exited before the limit or was killed at it; dropping the
+    // streams DRAIN_MS after the limit then ends the wait.
     const timer = setTimeout(() => {
       isTimedOut = !hasExited;
       killGroup(pid);
-
-      if (hasExited) {
+      drop = setTimeout(() => {
         child.stdout.destroy();
         child.stderr.destroy();
-      }
+      }, DRAIN_MS);
     }, limitSeconds * MS_PER_SECOND);
 
     child.on('error', (error) => {
       clearTimeout(timer);
+      clearTimeout(drop);
       forget(pid);
       reject(error);
     });
@@ -87,6 +93,7 @@ export async function runFinishCommand(
       const tail = getTail(kept.toString('utf8'));
 
       clearTimeout(timer);
+      clearTimeout(drop);
       forget(pid);
       resolve(isTimedOut ? { kind: 'timeout', tail } : { kind: 'exit', exitCode, tail });
     });
