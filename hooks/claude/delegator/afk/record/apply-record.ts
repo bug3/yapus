@@ -1,8 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { classifyDecisions } from '../../decisions/search/classify-decisions.ts';
 import { formatSearch } from '../../decisions/search/format-search.ts';
 import { searchDecisions } from '../../decisions/search/search-decisions.ts';
+import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
 import { NO_CONFIG_DIRECTORY } from '../../decisions/store/get-record-directory.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
 import { readFinishFiles } from '../report/read-finish-files.ts';
@@ -27,6 +29,11 @@ export type Recorded =
 // directory.
 const NO_RECORD_DIRECTORY = 'the run state names no decision record directory, since the run '
   + `started before delegator kept one or while ${ NO_CONFIG_DIRECTORY }`;
+const WITHOUT_PRECEDENTS = 'decide without precedents';
+
+type RecordRead =
+  | { readonly kind: 'read'; readonly rows: readonly DecisionRecordRow[] }
+  | { readonly kind: 'unread'; readonly cause: string };
 
 // Writes the request's row to the run's record.jsonl at the ISO time and
 // returns the line the main agent reads, or why nothing was written; a search
@@ -100,12 +107,13 @@ function getPrecedentRefusal(
   recordDirectory: string | undefined,
   precedents: readonly string[],
 ): string | undefined {
-  if (recordDirectory === undefined) {
-    return `${ NO_RECORD_DIRECTORY }; decide without precedents`;
+  const read = readRecord(recordDirectory);
+
+  if (read.kind === 'unread') {
+    return read.cause;
   }
 
-  const shown = new Set(classifyDecisions(readDecisionRows(recordDirectory).rows)
-    .map(({ row }) => row.id));
+  const shown = new Set(classifyDecisions(read.rows).map(({ row }) => row.id));
   const unshown = precedents.filter((id) => !shown.has(id));
 
   return unshown.length === 0
@@ -250,15 +258,34 @@ function search(
   request: Extract<RecordRequest, { kind: 'search' }>,
 ): Recorded {
   const { recordDirectory, projectRoot } = state;
+  const read = readRecord(recordDirectory);
 
-  if (recordDirectory === undefined) {
-    return fail(`${ NO_RECORD_DIRECTORY }; decide without precedents`);
+  if (read.kind === 'unread') {
+    return fail(read.cause);
   }
 
-  const { rows } = readDecisionRows(recordDirectory);
-  const found = searchDecisions(rows, request.groups, projectRoot);
+  const found = searchDecisions(read.rows, request.groups, projectRoot);
 
   return { kind: 'text', text: formatSearch(found, projectRoot) };
+}
+
+// The rows of the person's decision record, or why there are none to read.
+// A record the run cannot read is the person's file, not a defect of this
+// program, so its cause sends the main agent on to decide without precedents.
+function readRecord(recordDirectory: string | undefined): RecordRead {
+  if (recordDirectory === undefined) {
+    return { kind: 'unread', cause: `${ NO_RECORD_DIRECTORY }; ${ WITHOUT_PRECEDENTS }` };
+  }
+
+  try {
+    return { kind: 'read', rows: readDecisionRows(recordDirectory).rows };
+  } catch (error) {
+    return {
+      kind: 'unread',
+      cause: `cannot read the decision record in ${ recordDirectory }: `
+        + `${ getFirstLine(error) }; ${ WITHOUT_PRECEDENTS }`,
+    };
+  }
 }
 
 function fail(detail: string): Recorded {

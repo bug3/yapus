@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { applyRecord } from '../../../../../../hooks/claude/delegator/afk/record/apply-record.ts';
@@ -195,6 +197,25 @@ test('refuses a decision by precedents in a run whose state names no record dire
   assert.equal(readRows(run).length, 6);
 });
 
+test('refuses a decision by precedents when a month file of the record cannot be read', (t) => {
+  const run = makeRun(t);
+  const directory = String(run.state.recordDirectory);
+  const request = {
+    kind: 'decide', ...DECISION, source: 'precedent', precedents: ['2026-11:1'],
+  } as const;
+
+  mkdirSync(join(directory, '2026-11.jsonl'), { recursive: true });
+  const recorded = applyRecord(run.state, request, TIME);
+
+  assert.ok(recorded.kind === 'failure');
+  assert.match(
+    recorded.detail,
+    new RegExp(`^cannot read the decision record in ${ RegExp.escape(directory) }: .+; decide `
+      + 'without precedents$', 'u'),
+  );
+  assert.equal(readRows(run).length, 6);
+});
+
 test('appends a proposal row with the decision rows it comes from and names its number', (t) => {
   const run = makeRun(t);
   const proposal = {
@@ -342,6 +363,21 @@ test('refuses a search in a run whose state names no record directory', (t) => {
       + '.claude under HOME, is not set or not an absolute path; decide without '
       + 'precedents',
   });
+});
+
+test('refuses a search when the record directory cannot be read', (t) => {
+  const run = makeRun(t);
+  const directory = String(run.state.recordDirectory);
+
+  writeFileSync(directory, 'a file where the record directory should be\n');
+  const recorded = applyRecord(run.state, { kind: 'search', groups: ['config'] }, TIME);
+
+  assert.ok(recorded.kind === 'failure');
+  assert.match(
+    recorded.detail,
+    new RegExp(`^cannot read the decision record in ${ RegExp.escape(directory) }: .+; decide `
+      + 'without precedents$', 'u'),
+  );
 });
 
 test('appends a revision row with the hash of finish.json', (t) => {
