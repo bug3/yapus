@@ -119,7 +119,7 @@ test('exits 2 naming the switch file that holds neither on nor off', (t) => {
   assert.deepEqual([run.status, run.stdout], [2, '']);
   assert.equal(
     run.stderr,
-    `yapus delegator hunt count: ${ path } holds neither on nor off; `
+    `yapus delegator hunt count: ${ path } holds no bug hunt state; `
       + 'the person writes on or off there\n',
   );
 });

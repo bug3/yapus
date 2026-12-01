@@ -1,4 +1,4 @@
-import { readBugHunt } from '../../settings/read-bug-hunt.ts';
+import { describeInvalidBugHunt, readBugHunt } from '../../settings/read-bug-hunt.ts';
 import { countCodeLines } from './count-code-lines.ts';
 
 // The most changed non-test code lines a change holds with no bug hunt, and
@@ -32,7 +32,7 @@ export function getBugHuntLine(change: Change): BugHuntLine {
   if (bugHunt.kind === 'invalid') {
     return {
       kind: 'failure',
-      detail: `${ bugHunt.path } holds neither on nor off; the person writes on or off there`,
+      detail: `${ describeInvalidBugHunt(bugHunt.path) }; the person writes on or off there`,
     };
   }
 
