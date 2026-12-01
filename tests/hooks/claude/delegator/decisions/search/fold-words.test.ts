@@ -9,13 +9,17 @@ test('takes lower case and removes accents', () => {
 });
 
 test('folds the dotted capital I to i without a locale', () => {
-  assert.deepEqual(foldWords('İSİM ısı'), ['isim', 'ısı']);
+  assert.deepEqual(foldWords('İSİM'), ['isim']);
+});
+
+test('folds one word written with a capital I and with a dotless i alike', () => {
+  assert.deepEqual(foldWords('ISI ısı'), ['isi', 'isi']);
 });
 
 test('splits on every character that is not a letter or a digit', () => {
   assert.deepEqual(foldWords("dosya'nın v2-plan, (Recommended)"), [
     'dosya',
-    'nın',
+    'nin',
     'v2',
     'plan',
     'recommended',
