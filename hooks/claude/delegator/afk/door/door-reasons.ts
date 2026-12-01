@@ -1,7 +1,12 @@
+// The steps of the run text's decision order in short, for the door's and
+// the stop's reasons; their long form is the Decisions section of
+// command/run.md.
+export const DECISION_ORDER_STEPS = 'a step the guard skips or refuses, the plan or the '
+  + 'project, a precedent `record search` finds, your own recommendation';
+
 // The run text's decision order in one clause, for a refused question.
-const ORDER = 'take the first step of the run text\'s decision order that answers it: a step '
-  + 'the guard skips or refuses, the plan or the project, a precedent `record search` finds, '
-  + 'your own recommendation';
+const ORDER = `take the first step of the run text's decision order that answers it: ${
+  DECISION_ORDER_STEPS }`;
 
 // The reasons the door gives the run's model for a call it refuses, and the
 // row number it adds to the guard's reason for a skip or a refusal an item

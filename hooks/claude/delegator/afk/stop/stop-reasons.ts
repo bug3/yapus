@@ -1,3 +1,4 @@
+import { DECISION_ORDER_STEPS } from '../door/door-reasons.ts';
 import { getNumberWord } from '../report/get-number-word.ts';
 
 // The reasons the stop hook gives the run's model when it blocks a stop:
@@ -18,8 +19,7 @@ export const stopReasons = {
   busy: 'the afk run goes on, and a finish check of the run is still running. End your turn '
     + 'again once that check has ended; the Stop hook then runs the finish check.',
   work: 'Nobody will answer a question: take the first step of the run text\'s decision order '
-    + 'that answers it (a step the guard skips or refuses, the plan or the project, a precedent '
-    + '`record search` finds, your own recommendation), record it with `record decide` and go '
+    + `that answers it (${ DECISION_ORDER_STEPS }), record it with \`record decide\` and go `
     + 'on. A failed check is work to repair. Run the finish check of the run text as your next '
     + 'step, then repair what it shows.',
   crashed: (cause: string): string => `the afk stop hook crashed: ${ cause }. The run goes on: `
