@@ -10,6 +10,7 @@ import type { RunState } from '../state/read-run-state.ts';
 import { getFormRefusal, type PlanCriteria } from './get-form-refusal.ts';
 import { getItemResult } from './get-item-result.ts';
 import { readPlanCriteria } from './read-plan-criteria.ts';
+import { withFinishLock } from './with-finish-lock.ts';
 
 // The finish check's answer: why finish.json cannot be checked, or the
 // results it wrote, and whether every item passes or is held.
@@ -26,12 +27,18 @@ export type FinishCheck =
 // directory for the Bash guard: refuses one whose form does not hold, writing
 // nothing; else checks each item in order, each command judged by the guard
 // and run in one environment, git's as the run sees it, and writes
-// finish-results.json with the tree stamp taken before the first item.
+// finish-results.json with the tree stamp taken before the first item. One
+// check of a run runs at a time, whether the finish program or the Stop hook
+// starts it; a later one waits for the running one to end, then checks.
 export async function checkFinish(
   state: RunState,
   dataDir: string,
   time: string,
 ): Promise<FinishCheck> {
+  return withFinishLock(state.runDirectory, async () => checkList(state, dataDir, time));
+}
+
+async function checkList(state: RunState, dataDir: string, time: string): Promise<FinishCheck> {
   const { runDirectory, projectRoot } = state;
   const read = readFinishList(runDirectory);
 

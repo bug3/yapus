@@ -8,7 +8,7 @@ import {
   writeRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
-import { makeAfkRun } from '../helpers/make-afk-run.ts';
+import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 import { writeFinish } from './write-finish.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
@@ -140,6 +140,24 @@ test('checks the list of a run that has ended', (t) => {
   assert.equal(runFinish([run.dataDir, run.sessionId]).status, 0);
 });
 
+test('runs no command of two programs started at once at the same time', {
+  timeout: SUBPROCESS_TIMEOUT_MS,
+}, async (t) => {
+  const run = makeAfkRun(t);
+
+  // A second copy of the script running at once finds the directory taken
+  // and fails.
+  writeFileSync(join(run.projectRoot, 'probe.sh'), 'mkdir busy || exit 1\nsleep 2\nrmdir busy\n');
+  writeFinish(run, {
+    items: [{ id: 'F1', text: 'alone', check: { kind: 'command', command: 'bash probe.sh' } }],
+    fences: [],
+  });
+
+  const codes = await Promise.all([startFinish(run), startFinish(run)]);
+
+  assert.deepEqual(codes, [0, 0]);
+});
+
 test('kills the running command and ends by the signal on SIGTERM', async (t) => {
   assert.deepEqual(await cutFinish(t, 'SIGTERM'), { signal: 'SIGTERM', isCommandGone: true });
 });
@@ -200,6 +218,19 @@ async function cutFinish(t: TestContext, signal: NodeJS.Signals): Promise<{
   program.kill(signal);
 
   return { signal: await ended, isCommandGone: await isGone(pid) };
+}
+
+// Starts the finish program on the run and gives its exit code.
+async function startFinish(run: AfkRun): Promise<number | null> {
+  const program = spawn(process.execPath, [ENTRY, run.dataDir, run.sessionId], {
+    stdio: 'ignore',
+  });
+
+  return new Promise((resolve) => {
+    program.on('exit', (code) => {
+      resolve(code);
+    });
+  });
 }
 
 async function readPidFile(path: string): Promise<number> {
