@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { MAX_JUDGE_LAUNCHES } from '../../../gates/launch/admit-launch.ts';
 import { getPlansDirectory } from '../../plans/get-plans-directory.ts';
 import { formatCode, formatCodeBlock } from '../report/format-code.ts';
+import { getNumberWord } from '../report/get-number-word.ts';
 import { finishLimits } from '../state/finish-limits.ts';
 import type { RunState } from '../state/read-run-state.ts';
 import { UNCHANGED_STOPS } from '../stop/get-check-answer.ts';
@@ -45,9 +46,6 @@ const HUNDREDTHS = 100;
 const PLACEHOLDER = /\{[a-z-]+\}/gu;
 // A word the shell reads as itself, with no quoting.
 const PLAIN_WORD = /^[\w./-]+$/u;
-const NUMBER_WORDS: readonly string[] = [
-  'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
-];
 
 // The run text with this run's facts in place of its placeholders: the
 // deadline, the run directory, the record and finish command lines with
@@ -143,11 +141,6 @@ function describeNested(state: RunState): string {
 
   return `skipped as money: this session's login reads ${ formatCode(authMethod) } with `
     + `${ formatCode(apiProvider) }, which is billed otherwise than a claude.ai subscription.`;
-}
-
-// The number as a word below ten, as the run text writes it, or in digits.
-function getNumberWord(value: number): string {
-  return NUMBER_WORDS[value] ?? String(value);
 }
 
 function quoteWord(word: string): string {
