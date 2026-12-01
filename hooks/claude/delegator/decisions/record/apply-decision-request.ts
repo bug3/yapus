@@ -1,10 +1,14 @@
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { appendDecisionRow } from '../store/append-decision-row.ts';
 import type { DecisionRecordRow, NewDecisionRecordRow } from '../store/decision-row-kinds.ts';
+import {
+  getProposalLine,
+  getRulesDirectories,
+  type RulesDirectories,
+} from '../store/get-rules-directories.ts';
 import { readDecisionRows } from '../store/read-decision-rows.ts';
 import { findQuotedLine } from './find-quoted-line.ts';
 import { findRunDecision } from './find-run-decision.ts';
-import { getRulesDirectories, type RulesDirectories } from './get-rules-directories.ts';
 import type { DecisionRequest } from './parse-decision-args.ts';
 
 // Where the command writes and reads, every path filled in by the hook that
@@ -234,17 +238,4 @@ function checkLater(
         + `${ rowTime }; quote the person's answer to it`,
     }
     : undefined;
-}
-
-// The line that asks the main agent to propose a rule while the person is
-// present: a rule for the project alone only where the project keeps memory
-// rules, else one for every project.
-function getProposalLine(rules: RulesDirectories): string {
-  const where = rules.projectExists
-    ? `for this project in ${ rules.project } or for every project in ${ rules.person }; `
-      + 'say which you propose'
-    : `for every project in ${ rules.person }`;
-
-  return `Propose a rule from this to the person now, ${ where }, and write it there when the `
-    + 'person accepts.';
 }

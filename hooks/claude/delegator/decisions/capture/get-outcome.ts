@@ -1,8 +1,12 @@
 import { isAbsolute } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { getRulesDirectories, type RulesDirectories } from '../record/get-rules-directories.ts';
 import { appendDecisionRow } from '../store/append-decision-row.ts';
 import { NO_CONFIG_DIRECTORY } from '../store/get-record-directory.ts';
+import {
+  getProposalLine,
+  getRulesDirectories,
+  type RulesDirectories,
+} from '../store/get-rules-directories.ts';
 import { type BoxAnswerFields, getBoxRow } from './get-box-row.ts';
 import { parseBoxCall } from './parse-box-call.ts';
 
@@ -131,20 +135,6 @@ function isLeft(row: BoxAnswerFields): boolean {
     case 'no-recommendation':
       return false;
   }
-}
-
-// The line that asks the main agent to propose a rule while the person is
-// present: a rule for the project alone only where the project keeps memory
-// rules, else one for every project. A copy of the person's command's line in
-// decisions/record/apply-decision-request.ts (P-6, the second use).
-function getProposalLine(rules: RulesDirectories): string {
-  const where = rules.projectExists
-    ? `for this project in ${ rules.project } or for every project in ${ rules.person }; `
-      + 'say which you propose'
-    : `for every project in ${ rules.person }`;
-
-  return `Propose a rule from this to the person now, ${ where }, and write it there when the `
-    + 'person accepts.';
 }
 
 function makeFailure(detail: string): Outcome {

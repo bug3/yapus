@@ -33,3 +33,16 @@ export function getRulesDirectories(
     person: join(dirname(recordDirectory), MEMORY, RULES),
   };
 }
+
+// The line that asks the main agent to propose a rule while the person is
+// present: a rule for the project alone only where the project keeps memory
+// rules, else one for every project.
+export function getProposalLine(rules: RulesDirectories): string {
+  const where = rules.projectExists
+    ? `for this project in ${ rules.project } or for every project in ${ rules.person }; `
+      + 'say which you propose'
+    : `for every project in ${ rules.person }`;
+
+  return `Propose a rule from this to the person now, ${ where }, and write it there when the `
+    + 'person accepts.';
+}
