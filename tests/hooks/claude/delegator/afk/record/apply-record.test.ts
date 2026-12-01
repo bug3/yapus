@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { applyRecord } from '../../../../../../hooks/claude/delegator/afk/record/apply-record.ts';
 import {
+  appendDecisionRow,
+} from '../../../../../../hooks/claude/delegator/decisions/store/append-decision-row.ts';
+import {
   getRestoreTreeRef,
 } from '../../../../../../hooks/claude/delegator/afk/record/get-judge-diff.ts';
 import { hashText } from '../../../../../../hooks/claude/delegator/afk/record/hash-text.ts';
@@ -73,6 +76,66 @@ test('refuses a decision whose question row is not a question', (t) => {
     detail: "row 1 is not a question row; name the question's row",
   });
   assert.equal(readRows(run).length, 6);
+});
+
+test('prints the search of the record directory for the run project, writing nothing', (t) => {
+  const run = makeRun(t);
+  const directory = String(run.state.recordDirectory);
+  const box = {
+    kind: 'box',
+    project: run.projectRoot,
+    session: 's0',
+    header: 'Format',
+    options: [{ label: 'JSON', description: 'd' }, { label: 'YAML', description: 'd' }],
+    multiSelect: false,
+    recommended: ['JSON'],
+    form: 'took-recommended',
+  } as const;
+
+  appendDecisionRow(directory, { ...box, question: 'Which config format?', answer: 'JSON' }, TIME);
+  appendDecisionRow(directory, {
+    kind: 'correction',
+    project: '/work/other',
+    session: 's0',
+    question: 'Which config format for the tool?',
+    choice: 'YAML',
+    quote: 'use YAML',
+    quoteTime: TIME,
+  }, TIME);
+  appendDecisionRow(directory, { ...box, question: 'Which test runner?', answer: 'JSON' }, TIME);
+  const month = readFileSync(join(directory, '2026-11.jsonl'), 'utf8');
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'search', groups: ['config format'] }, TIME), {
+    kind: 'text',
+    text: '2026-11:2 correction, other, 2026-11-30: Which config format for the tool? -> YAML '
+      + '(quote: "use YAML")\n'
+      + '2026-11:1 weak, this project, 2026-11-30: Which config format? -> JSON\n',
+  });
+  assert.deepEqual(
+    [readFileSync(join(directory, '2026-11.jsonl'), 'utf8'), readRows(run).length],
+    [month, 6],
+  );
+});
+
+test('prints that no row matches for a record directory that does not exist yet', (t) => {
+  const run = makeRun(t);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'search', groups: ['config'] }, TIME), {
+    kind: 'text',
+    text: 'no decision of the record matches\n',
+  });
+});
+
+test('refuses a search in a run whose state names no record directory', (t) => {
+  const run = makeRun(t);
+  const state = { ...run.state, recordDirectory: undefined };
+
+  assert.deepEqual(applyRecord(state, { kind: 'search', groups: ['config'] }, TIME), {
+    kind: 'failure',
+    detail: 'the run state names no decision record directory, since the run started before '
+      + 'delegator kept one or with neither CLAUDE_CONFIG_DIR nor HOME set; decide without '
+      + 'precedents',
+  });
 });
 
 test('appends a revision row with the hash of finish.json', (t) => {

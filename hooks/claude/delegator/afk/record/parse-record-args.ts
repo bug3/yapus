@@ -4,7 +4,8 @@ export type RecordRequest =
   | ({ readonly kind: 'decide' } & Omit<DecisionRow, 'n' | 'time' | 'kind'>)
   | { readonly kind: 'hold'; readonly item: string; readonly row: number }
   | { readonly kind: 'revise'; readonly reason: string }
-  | { readonly kind: 'judge'; readonly item: string };
+  | { readonly kind: 'judge'; readonly item: string }
+  | { readonly kind: 'search'; readonly groups: readonly string[] };
 
 const SOURCES: readonly DecisionRow['source'][] = ['recommendation', 'plan', 'project'];
 const ITEM_ID = /^F[1-9]\d*$/u;
@@ -26,6 +27,7 @@ const REVISE_VALUES = new Set(['--reason']);
 //   hold F<n> <row>
 //   revise --reason <text>
 //   judge F<n>
+//   search <group> [<group> ...], each group of words one argument
 // Each option at most once, in any order, and every text not empty; anything
 // else is not a request.
 export function parseRecordArgs(args: readonly string[]): RecordRequest | undefined {
@@ -40,6 +42,8 @@ export function parseRecordArgs(args: readonly string[]): RecordRequest | undefi
       return parseRevise(rest);
     case 'judge':
       return parseJudge(rest);
+    case 'search':
+      return parseSearch(rest);
     case undefined:
     default:
       return undefined;
@@ -96,6 +100,12 @@ function parseJudge(args: readonly string[]): RecordRequest | undefined {
 
   return item !== undefined && ITEM_ID.test(item) && rest.length === 0
     ? { kind: 'judge', item }
+    : undefined;
+}
+
+function parseSearch(groups: readonly string[]): RecordRequest | undefined {
+  return groups.length > 0 && groups.every((group) => group !== '')
+    ? { kind: 'search', groups }
     : undefined;
 }
 

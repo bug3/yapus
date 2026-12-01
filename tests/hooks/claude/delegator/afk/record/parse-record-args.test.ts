@@ -61,6 +61,19 @@ test('reads a hold, a revision and a judge', () => {
   );
 });
 
+test('reads a search of one group and of two, each group one argument', () => {
+  assert.deepEqual(
+    [
+      parseRecordArgs(['search', 'config format']),
+      parseRecordArgs(['search', 'config format', 'yapılandırma biçimi']),
+    ],
+    [
+      { kind: 'search', groups: ['config format'] },
+      { kind: 'search', groups: ['config format', 'yapılandırma biçimi'] },
+    ],
+  );
+});
+
 const REFUSED: readonly (readonly string[])[] = [
   [],
   ['note'],
@@ -85,6 +98,9 @@ const REFUSED: readonly (readonly string[])[] = [
   ['judge'],
   ['judge', 'F1', 'F2'],
   ['judge', 'A1'],
+  ['search'],
+  ['search', ''],
+  ['search', 'config', ''],
 ];
 
 for (const args of REFUSED) {

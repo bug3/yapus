@@ -1,5 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { formatSearch } from '../../decisions/search/format-search.ts';
+import { searchDecisions } from '../../decisions/search/search-decisions.ts';
+import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
 import { readFinishFiles } from '../report/read-finish-files.ts';
 import type { Outcome } from '../state/finish-limits.ts';
 import { getHoldRefusal } from '../state/get-hold-refusal.ts';
@@ -16,8 +19,15 @@ export type Recorded =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'failure'; readonly detail: string };
 
+// A run whose state names no decision record directory: one started before
+// the run state held it, or whose prompt hook found neither CLAUDE_CONFIG_DIR
+// nor HOME.
+const NO_RECORD_DIRECTORY = 'the run state names no decision record directory, since the run '
+  + 'started before delegator kept one or with neither CLAUDE_CONFIG_DIR nor HOME set';
+
 // Writes the request's row to the run's record.jsonl at the ISO time and
-// returns the line the main agent reads, or why nothing was written.
+// returns the line the main agent reads, or why nothing was written; a search
+// writes nothing and returns the rows it found.
 export function applyRecord(state: RunState, request: RecordRequest, time: string): Recorded {
   switch (request.kind) {
     case 'decide':
@@ -28,6 +38,8 @@ export function applyRecord(state: RunState, request: RecordRequest, time: strin
       return revise(state, request, time);
     case 'judge':
       return judge(state, request, time);
+    case 'search':
+      return search(state, request);
   }
 }
 
@@ -156,6 +168,24 @@ function judge(
       + `description "[standard] judge ${ item }", the diff file ${ path } and the `
       + `acceptance criterion: ${ listed.text }\n`,
   };
+}
+
+// The rows of the person's decision record that match a group of words, in
+// the search's order for the run's project.
+function search(
+  state: RunState,
+  request: Extract<RecordRequest, { kind: 'search' }>,
+): Recorded {
+  const { recordDirectory, projectRoot } = state;
+
+  if (recordDirectory === undefined) {
+    return fail(`${ NO_RECORD_DIRECTORY }; decide without precedents`);
+  }
+
+  const { rows } = readDecisionRows(recordDirectory);
+  const found = searchDecisions(rows, request.groups, projectRoot);
+
+  return { kind: 'text', text: formatSearch(found, projectRoot) };
 }
 
 function fail(detail: string): Recorded {

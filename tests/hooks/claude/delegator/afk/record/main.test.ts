@@ -51,6 +51,16 @@ test('appends a decision row through the bash entry point and names it', (t) => 
   });
 });
 
+test('prints a search through the bash entry point', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = runRecord([run.dataDir, run.sessionId, 'search', 'config format', 'biçim']);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stdout, recordRun.stderr],
+    [0, 'no decision of the record matches\n', ''],
+  );
+});
+
 test('exits 2 naming the cause for a hold on no guard row', (t) => {
   const run = makeAfkRun(t);
 
@@ -103,6 +113,22 @@ test('exits 2 naming a run state that is not valid', (t) => {
   assert.deepEqual(
     [recordRun.status, recordRun.stderr],
     [2, `yapus delegator afk record: ${ path } is not an afk run state\n`],
+  );
+});
+
+test('exits 2 and prints no search when the run has ended', (t) => {
+  const run = makeAfkRun(t);
+
+  writeRunState(run.dataDir, run.sessionId, {
+    ...run.state,
+    endedAt: new Date().toISOString(),
+    endReason: 'off',
+  });
+  const recordRun = runRecord([run.dataDir, run.sessionId, 'search', 'config']);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stdout, recordRun.stderr],
+    [2, '', 'yapus delegator afk record: the afk run of this session has ended\n'],
   );
 });
 
