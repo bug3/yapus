@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { applyRecord } from '../../../../../../hooks/claude/delegator/afk/record/apply-record.ts';
 import {
   appendDecisionRow,
 } from '../../../../../../hooks/claude/delegator/decisions/store/append-decision-row.ts';
+import {
+  readDecisionRows,
+} from '../../../../../../hooks/claude/delegator/decisions/store/read-decision-rows.ts';
 import {
   getRestoreTreeRef,
 } from '../../../../../../hooks/claude/delegator/afk/record/get-judge-diff.ts';
@@ -58,7 +61,10 @@ test('appends a decision row with every field and names its number', (t) => {
   const run = makeRun(t);
   const recorded = applyRecord(run.state, { kind: 'decide', ...DECISION, question: 6 }, TIME);
 
-  assert.deepEqual(recorded, { kind: 'text', text: 'recorded decision row 7\n' });
+  assert.deepEqual(recorded, {
+    kind: 'text',
+    text: "recorded decision row 7 and row 2026-11:1 of the person's decision record\n",
+  });
   assert.deepEqual(readRows(run).at(-1), {
     n: 7,
     time: TIME,
@@ -66,6 +72,47 @@ test('appends a decision row with every field and names its number', (t) => {
     ...DECISION,
     question: 6,
   });
+});
+
+test('writes a model row of the decision with the question row\'s text into the record', (t) => {
+  const run = makeRun(t);
+
+  applyRecord(run.state, { kind: 'decide', ...DECISION, question: 6 }, TIME);
+
+  assert.deepEqual(readDecisionRows(String(run.state.recordDirectory)), {
+    rows: [
+      {
+        id: '2026-11:1',
+        n: 1,
+        time: TIME,
+        kind: 'model',
+        project: run.projectRoot,
+        session: run.sessionId,
+        run: run.state.runId,
+        runRow: 7,
+        subject: DECISION.subject,
+        choice: DECISION.choice,
+        reason: DECISION.reason,
+        source: DECISION.source,
+        question: 'Which format?',
+      },
+    ],
+    unreadable: 0,
+  });
+});
+
+test('writes a model row with no question for a decision that answers none', (t) => {
+  const run = makeRun(t);
+
+  applyRecord(run.state, { kind: 'decide', ...DECISION }, TIME);
+  applyRecord(run.state, { kind: 'decide', ...DECISION, source: 'plan' }, TIME);
+  const { rows } = readDecisionRows(String(run.state.recordDirectory));
+
+  assert.deepEqual(
+    rows.map((row) => [row.id, row.kind === 'model' ? [row.runRow, row.source] : []]),
+    [['2026-11:1', [7, 'recommendation']], ['2026-11:2', [8, 'plan']]],
+  );
+  assert.deepEqual(rows.map((row) => 'question' in row), [false, false]);
 });
 
 test('refuses a decision whose question row is not a question', (t) => {
@@ -76,6 +123,38 @@ test('refuses a decision whose question row is not a question', (t) => {
     detail: "row 1 is not a question row; name the question's row",
   });
   assert.equal(readRows(run).length, 6);
+  assert.equal(existsSync(String(run.state.recordDirectory)), false);
+});
+
+test('keeps the decision row and fails naming it when the record cannot be written', (t) => {
+  const run = makeRun(t);
+  const directory = String(run.state.recordDirectory);
+
+  writeFileSync(directory, 'a file where the record directory should be\n');
+  const recorded = applyRecord(run.state, { kind: 'decide', ...DECISION }, TIME);
+
+  assert.ok(recorded.kind === 'failure');
+  assert.match(
+    recorded.detail,
+    new RegExp('^recorded decision row 7 in the run\'s record alone, not in the person\'s '
+      + `decision record: cannot write the decision record in ${ RegExp.escape(directory) }: `
+      + '.+; the report lists the decision, go on$', 'u'),
+  );
+  assert.deepEqual(readRows(run).at(-1), { n: 7, time: TIME, kind: 'decision', ...DECISION });
+});
+
+test('keeps the decision row and fails naming it when the run names no record directory', (t) => {
+  const run = makeRun(t);
+  const state = { ...run.state, recordDirectory: undefined };
+
+  assert.deepEqual(applyRecord(state, { kind: 'decide', ...DECISION }, TIME), {
+    kind: 'failure',
+    detail: "recorded decision row 7 in the run's record alone, not in the person's decision "
+      + 'record: the run state names no decision record directory, since the run started '
+      + 'before delegator kept one or with neither CLAUDE_CONFIG_DIR nor HOME set; the report '
+      + 'lists the decision, go on',
+  });
+  assert.deepEqual(readRows(run).at(-1), { n: 7, time: TIME, kind: 'decision', ...DECISION });
 });
 
 test('prints the search of the record directory for the run project, writing nothing', (t) => {

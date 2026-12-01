@@ -14,6 +14,7 @@ import { hashText } from './hash-text.ts';
 import type { RecordRequest } from './parse-record-args.ts';
 import { readFinishList } from './read-finish-list.ts';
 import { readRunRows, type StoredRow } from './read-run-rows.ts';
+import { type ModelRowWrite, recordModelRow } from './record-model-row.ts';
 
 export type Recorded =
   | { readonly kind: 'text'; readonly text: string }
@@ -43,25 +44,42 @@ export function applyRecord(state: RunState, request: RecordRequest, time: strin
   }
 }
 
+// Writes the decision row, then the person's decision record row of it. When
+// that second write fails, the decision row stays, since the report lists it
+// from the run's record, and the failure names it and the cause.
 function decide(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'decide' }>,
   time: string,
 ): Recorded {
-  const { runDirectory } = state;
+  const { runDirectory, recordDirectory } = state;
   const { question } = request;
+  const questionRow = question === undefined
+    ? undefined
+    : readRunRows(runDirectory).find((stored) => stored.n === question);
 
-  if (question !== undefined) {
-    const row = readRunRows(runDirectory).find((stored) => stored.n === question);
-
-    if (row?.kind !== 'question') {
-      return fail(`row ${ String(question) } is not a question row; name the question's row`);
-    }
+  if (question !== undefined && questionRow?.kind !== 'question') {
+    return fail(`row ${ String(question) } is not a question row; name the question's row`);
   }
 
   const n = appendRunRow(runDirectory, { ...request, kind: 'decision' }, time);
+  const questionText = questionRow?.fields.text;
+  const written: ModelRowWrite = recordDirectory === undefined
+    ? { kind: 'failure', cause: NO_RECORD_DIRECTORY }
+    : recordModelRow(
+      { ...state, recordDirectory },
+      { ...request, kind: 'decision', n, time },
+      typeof questionText === 'string' ? questionText : undefined,
+    );
 
-  return { kind: 'text', text: `recorded decision row ${ String(n) }\n` };
+  return written.kind === 'written'
+    ? {
+      kind: 'text',
+      text: `recorded decision row ${ String(n) } and row ${ written.id } of the person's `
+        + 'decision record\n',
+    }
+    : fail(`recorded decision row ${ String(n) } in the run's record alone, not in the person's `
+      + `decision record: ${ written.cause }; the report lists the decision, go on`);
 }
 
 // An item is held only on a row the finish check counts (getHoldRefusal).

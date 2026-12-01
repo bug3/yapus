@@ -36,7 +36,12 @@ test('appends a decision row through the bash entry point and names it', (t) => 
 
   assert.deepEqual(
     [recordRun.status, recordRun.stdout, recordRun.stderr],
-    [0, 'recorded decision row 1\n', ''],
+    [
+      0,
+      `recorded decision row 1 and row ${ String(getTime(row)).slice(0, 7) }:1 of the person's `
+        + 'decision record\n',
+      '',
+    ],
   );
   assert.deepEqual(row, {
     n: 1,
@@ -49,6 +54,18 @@ test('appends a decision row through the bash entry point and names it', (t) => 
     wayBack: 'revert the commit',
     publicInterface: false,
   });
+});
+
+test('exits 2 naming the decision row kept when the run names no record directory', (t) => {
+  const run = makeAfkRun(t, { state: { recordDirectory: undefined } });
+  const recordRun = runRecord([run.dataDir, run.sessionId, ...DECIDE]);
+
+  assert.equal(recordRun.status, 2);
+  assert.match(
+    recordRun.stderr,
+    /^yapus delegator afk record: recorded decision row 1 in the run's record alone, not in /u,
+  );
+  assert.equal(readRows(run).length, 1);
 });
 
 test('prints a search through the bash entry point', (t) => {
