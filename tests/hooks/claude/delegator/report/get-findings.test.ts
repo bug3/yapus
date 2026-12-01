@@ -120,6 +120,7 @@ test('names every agent type of the roster never launched, acting only after 30 
     .filter((finding) => finding.rule === 'unused agent type');
 
   assert.deepEqual(unused.map((finding) => finding.agent), [
+    'delegator:bug-hunter',
     'delegator:diff-reviewer',
     'delegator:finisher',
     'delegator:mcp-operator',

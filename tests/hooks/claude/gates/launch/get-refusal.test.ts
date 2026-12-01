@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getRefusal, STAND_INS } from '../../../../../hooks/claude/gates/launch/get-refusal.ts';
 
-const ROSTER_LIST = 'delegator:builder, delegator:diff-reviewer, delegator:finisher, '
-  + 'delegator:mcp-operator, delegator:plan-reviewer, delegator:plan-writer, delegator:reader, '
-  + 'delegator:runner, delegator:web-researcher';
+const ROSTER_LIST = 'delegator:bug-hunter, delegator:builder, delegator:diff-reviewer, '
+  + 'delegator:finisher, delegator:mcp-operator, delegator:plan-reviewer, delegator:plan-writer, '
+  + 'delegator:reader, delegator:runner, delegator:web-researcher';
 const OFF_ROSTER = ['claude-code-guide', 'other-plugin:agent', 'db-migrator', 'fork'];
 const LAUNCH = {
   sessionId: 's',
@@ -23,6 +23,7 @@ const REVIEW = {
   subagentType: 'delegator:diff-reviewer',
   description: '[deep] s1 Review the diff',
 };
+const HUNT = { ...LAUNCH, subagentType: 'delegator:bug-hunter', description: '[deep] bug hunt 1' };
 const FINISH = {
   ...LAUNCH, subagentType: 'delegator:finisher', description: '[deep] s1 Finish x',
 };
@@ -34,6 +35,19 @@ test('passes a roster launch tagged standard or deep', () => {
   ];
 
   assert.deepEqual(refusals, [undefined, undefined]);
+});
+
+test('passes a bug-hunter the main agent launches with a depth tag', () => {
+  assert.equal(getRefusal(HUNT), undefined);
+});
+
+test('refuses a bug-hunter a subagent launches', () => {
+  const refusals = [
+    getRefusal({ ...HUNT, caller: { agentId: 'a1', agentType: 'delegator:finisher' } }),
+    getRefusal({ ...HUNT, caller: { agentId: 'a1', agentType: 'delegator:bug-hunter' } }),
+  ];
+
+  assert.deepEqual(refusals, [NESTED, NESTED]);
 });
 
 test('passes an off-roster type that stands in for no agent type of the roster', () => {
