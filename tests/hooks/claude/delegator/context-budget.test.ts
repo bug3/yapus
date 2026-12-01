@@ -4,6 +4,9 @@ import {
   MAX_CHARACTERS as POINTER_MAX_CHARACTERS,
 } from '../../../../hooks/claude/delegator/afk/recall/get-pointer.ts';
 import {
+  MAX_CHARACTERS as DECISIONS_MAX_CHARACTERS,
+} from '../../../../hooks/claude/delegator/decisions/start/get-context.ts';
+import {
   MAX_CHARACTERS as HANDOVER_MAX_CHARACTERS,
 } from '../../../../hooks/claude/delegator/memory/handover/get-handover.ts';
 import { CAP_CHARACTERS } from '../../../../hooks/claude/delegator/memory/start/get-context.ts';
@@ -37,4 +40,11 @@ test('keeps the bound of a rule hand-over under the cap on one hook\'s context',
   const bound: number = HANDOVER_MAX_CHARACTERS;
 
   assert.ok(bound < MAX_CHARACTERS);
+});
+
+// The decisions start is a hook of its own at every start.
+test('keeps the cap of the decisions start under the cap on one hook\'s context', () => {
+  const cap: number = DECISIONS_MAX_CHARACTERS;
+
+  assert.ok(cap < MAX_CHARACTERS);
 });
