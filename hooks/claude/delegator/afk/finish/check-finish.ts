@@ -12,9 +12,11 @@ import { getItemResult } from './get-item-result.ts';
 import { readPlanCriteria } from './read-plan-criteria.ts';
 import { withFinishLock } from './with-finish-lock.ts';
 
-// The finish check's answer: why finish.json cannot be checked, or the
-// results it wrote, and whether every item passes or is held.
+// The finish check's answer: another check of the run ran past the wait,
+// why finish.json cannot be checked, or the results it wrote, and whether
+// every item passes or is held.
 export type FinishCheck =
+  | { readonly kind: 'busy' }
   | { readonly kind: 'refused'; readonly cause: string }
   | {
     readonly kind: 'checked';
@@ -24,10 +26,12 @@ export type FinishCheck =
   };
 
 // Where and when a finish check runs: the plugin's data directory, for the
-// Bash guard, and the ISO time.
+// Bash guard, the ISO time, and for a check that may give up, the time until
+// which it waits for another check of the run, in epoch milliseconds.
 export interface FinishContext {
   readonly dataDir: string;
   readonly time: string;
+  readonly waitUntil?: number;
 }
 
 // Checks the run's finish.json in the context: refuses one whose form does not hold, writing
@@ -35,9 +39,16 @@ export interface FinishContext {
 // and run in one environment, git's as the run sees it, and writes
 // finish-results.json with the tree stamp taken before the first item. One
 // check of a run runs at a time, whether the finish program or the Stop hook
-// starts it; a later one waits for the running one to end, then checks.
+// starts it; a later one waits for the running one to end, then checks, or
+// is busy once the context's waitUntil passes.
 export async function checkFinish(state: RunState, context: FinishContext): Promise<FinishCheck> {
-  return withFinishLock(state.runDirectory, async () => checkList(state, context));
+  const check = await withFinishLock(
+    state.runDirectory,
+    async () => checkList(state, context),
+    context.waitUntil,
+  );
+
+  return check ?? { kind: 'busy' };
 }
 
 async function checkList(state: RunState, context: FinishContext): Promise<FinishCheck> {

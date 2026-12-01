@@ -214,5 +214,12 @@ function readResults(run: AfkRun): unknown {
 }
 
 function getOutcome(check: FinishCheck): string | undefined {
-  return check.kind === 'checked' ? check.results.items[0]?.outcome : check.cause;
+  switch (check.kind) {
+    case 'busy':
+      return check.kind;
+    case 'refused':
+      return check.cause;
+    case 'checked':
+      return check.results.items[0]?.outcome;
+  }
 }

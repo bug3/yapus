@@ -19,7 +19,7 @@ const EMPTY_OLD_SECONDS = 10;
 // A test whose lock is never taken over fails instead of waiting for good.
 const BOUNDED = { timeout: 10000 };
 
-test('runs two checks started at once one after the other', async (t) => {
+test('runs two checks started at once one after the other', BOUNDED, async (t) => {
   const runDirectory = makeTempDir(t);
   const events: string[] = [];
 
@@ -37,7 +37,7 @@ test('runs two checks started at once one after the other', async (t) => {
   assert.deepEqual(events, ['first start', 'first end', 'second start', 'second end']);
 });
 
-test('waits while a live process holds the lock and checks once it is gone', async (t) => {
+test('waits while a live process holds the lock, then checks', BOUNDED, async (t) => {
   const runDirectory = makeTempDir(t);
   const lock = join(runDirectory, LOCK);
   let hasChecked = false;
@@ -56,6 +56,35 @@ test('waits while a live process holds the lock and checks once it is gone', asy
   await checked;
 
   assert.deepEqual([hasCheckedWhileHeld, hasChecked], [false, true]);
+});
+
+test('gives up past its wait while a live process holds the lock', BOUNDED, async (t) => {
+  const runDirectory = makeTempDir(t);
+  const lock = join(runDirectory, LOCK);
+  let hasChecked = false;
+
+  writeFileSync(lock, String(process.pid));
+  const result = await withFinishLock(runDirectory, () => {
+    hasChecked = true;
+
+    return Promise.resolve('checked');
+  }, Date.now() + CHECK_MS);
+
+  assert.deepEqual(
+    [result, hasChecked, readFileSync(lock, 'utf8')],
+    [undefined, false, String(process.pid)],
+  );
+});
+
+test('takes a free lock past its wait', async (t) => {
+  const runDirectory = makeTempDir(t);
+  const result = await withFinishLock(
+    runDirectory,
+    () => Promise.resolve('checked'),
+    Date.now() - CHECK_MS,
+  );
+
+  assert.equal(result, 'checked');
 });
 
 test('takes over a lock whose process has ended', BOUNDED, async (t) => {

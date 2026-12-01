@@ -1,8 +1,7 @@
 // The seconds a finish command may run: the default, the most for one item
-// and the most for all items together, so one finish check ends well before
-// the Stop hook's timeout of 3600. A Stop hook whose check first waits for a
-// running one can pass it when both lists take close to their limits; the
-// stop is then let through.
+// and the most for all items together, so a finish check ends well before
+// the Stop hook's timeout of 3600, and the hook waits for another check of
+// the run only as long as leaves room for its own.
 export const finishLimits = {
   defaultSeconds: 600,
   maxSeconds: 1800,

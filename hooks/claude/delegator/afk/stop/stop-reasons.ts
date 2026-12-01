@@ -1,5 +1,6 @@
 // The reasons the stop hook gives the run's model when it blocks a stop:
-// the run goes on with the finish check's lines, or the run has ended, or
+// the run goes on with the finish check's lines or while another finish
+// check runs, or the run has ended, or
 // its time limit has passed while a background subagent works, and the turn
 // ends with the report's head.
 export const stopReasons = {
@@ -11,6 +12,8 @@ export const stopReasons = {
     + 'with `record revise` a command check that tests the same thing.',
   approach: (stops: number): string => `${ String(stops) } stops in a row changed neither the `
     + 'tree nor the finish results; record with `record decide` the other approach you take now.',
+  busy: 'the afk run goes on, and a finish check of the run is still running. End your turn '
+    + 'again once that check has ended; the Stop hook then runs the finish check.',
   work: 'Nobody will answer a question: take your own recommendation, record it with '
     + '`record decide` and go on. A failed check is work to repair. Run the finish check of the '
     + 'run text as your next step, then repair what it shows.',

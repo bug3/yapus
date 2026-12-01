@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   getRunStatePath,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
@@ -32,6 +33,16 @@ const WORK = 'Nobody will answer a question: take your own recommendation, recor
   + 'run text as your next step, then repair what it shows.';
 const APPROACH = '3 stops in a row changed neither the tree nor the finish results; record with '
   + '`record decide` the other approach you take now.';
+const BUSY = 'the afk run goes on, and a finish check of the run is still running. End your turn '
+  + 'again once that check has ended; the Stop hook then runs the finish check.';
+// The 1200 s a stop waits for another check: 3600 s of timeout less 2100 s
+// for its own check and 300 s of margin.
+const STOP_WAIT_MS = 1200 * 1000;
+const SECOND_MS = 1000;
+const HOLD_MS = 300;
+const LOCK = 'finish-results.json.lock';
+// A stop that never gives up fails instead of waiting for good.
+const BOUNDED = { timeout: 10000 };
 const REVIEW_LIMIT = 'F1 has had three reviews past the launch limit: repair what the last '
   + 'REWORK names and judge it again within the launch limit, or record with `record revise` a '
   + 'command check that tests the same thing.';
@@ -68,6 +79,41 @@ test('blocks a finish.json the check refuses with its cause', async (t) => {
       + `revision row; record it with record revise --reason <why>.\n${ WORK }`,
     detail: undefined,
   });
+});
+
+test('blocks with the busy line while another check runs past the wait', BOUNDED, async (t) => {
+  const run = makeStopRun(t);
+  const lock = join(run.state.runDirectory, LOCK);
+  const time = new Date(Date.now() - STOP_WAIT_MS - SECOND_MS).toISOString();
+
+  writeFinish(run, FAILING);
+  writeFileSync(lock, String(process.pid));
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.deepEqual(answer, { kind: 'block', reason: BUSY, detail: undefined });
+  assert.deepEqual(
+    [
+      existsSync(join(run.state.runDirectory, 'finish-results.json')),
+      existsSync(join(run.state.runDirectory, 'return.md')),
+      readFileSync(lock, 'utf8'),
+      getUnchangedStops(run.dataDir, run.sessionId),
+    ],
+    [false, true, String(process.pid), 0],
+  );
+});
+
+test('waits for another check that ends within the wait, then checks', BOUNDED, async (t) => {
+  const run = makeStopRun(t);
+  const lock = join(run.state.runDirectory, LOCK);
+
+  writeFinish(run, FAILING);
+  writeFileSync(lock, String(process.pid));
+  const answered = getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  await delay(HOLD_MS);
+  rmSync(lock);
+
+  assert.equal(getReason(await answered).startsWith('the afk run goes on: not every item'), true);
 });
 
 test('writes the report as it stands at a blocked stop', async (t) => {

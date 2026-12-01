@@ -9,6 +9,8 @@ import { killRunningCommands } from './run-finish-command.ts';
 
 const PROGRAM = 'delegator afk finish';
 const USAGE = 'usage: delegator afk finish <dataDir> <sessionId>';
+const BUSY = 'another finish check of this run is still running; run this one again once it '
+  + 'has ended';
 // The signals that end the program before its commands: a Bash call cut at
 // its timeout, an interrupt, a closed terminal.
 const ENDING_SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
@@ -60,9 +62,15 @@ async function getOutcome(args: readonly string[]): Promise<Outcome> {
     time: new Date().toISOString(),
   });
 
-  return check.kind === 'refused'
-    ? { kind: 'failure', detail: check.cause }
-    : { kind: 'checked', text: formatFinishCheck(check), isDone: check.isDone };
+  switch (check.kind) {
+    // Not met: with no waitUntil, the check waits until it runs.
+    case 'busy':
+      return { kind: 'failure', detail: BUSY };
+    case 'refused':
+      return { kind: 'failure', detail: check.cause };
+    case 'checked':
+      return { kind: 'checked', text: formatFinishCheck(check), isDone: check.isDone };
+  }
 }
 
 // Kills the commands still running, each in a group of its own that the

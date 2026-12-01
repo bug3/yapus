@@ -2,6 +2,7 @@ import { readLaunchLog } from '../../../gates/launch/admit-launch.ts';
 import type { Target } from '../../settings/get-target.ts';
 import { checkFinish, type FinishCheck } from '../finish/check-finish.ts';
 import { formatFinishCheck } from '../finish/format-finish-check.ts';
+import { LONGEST_CHECK_MS } from '../finish/with-finish-lock.ts';
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
 import type { EndReason, RunState } from '../state/read-run-state.ts';
 import { countUnchangedStops } from './count-unchanged-stops.ts';
@@ -26,6 +27,14 @@ const UNCHANGED_STOPS = 3;
 // launch gate logs for each, as hooks/claude/gates/launch/admit-launch.ts
 // counts them.
 const REVIEWS_PAST_LIMIT = 3;
+const MS_PER_SECOND = 1000;
+// The Stop hook's timeout, as plugins/delegator/hooks/hooks.json registers it.
+const STOP_TIMEOUT_MS = 3600 * MS_PER_SECOND;
+// Room inside the timeout for the hook's start, the report and its answer.
+const MARGIN_MS = 300 * MS_PER_SECOND;
+// How long from its time a stop waits for another finish check of the run:
+// what leaves room for its own check inside the timeout.
+const STOP_WAIT_MS = STOP_TIMEOUT_MS - LONGEST_CHECK_MS - MARGIN_MS;
 
 // Runs the finish check of the session's active run at the ISO time:
 // every item passing ends the run as finished, every failing item held as
@@ -34,13 +43,20 @@ const REVIEWS_PAST_LIMIT = 3;
 // that has had its reviews past the launch limit, after three unchanged
 // stops the line asking for another approach, and the reminder that a
 // failure is work. A refused finish.json is blocked with its cause, as work to repair.
-// A run another writer ended while the check ran is left as it ended.
+// Another check of the run that still runs STOP_WAIT_MS after the stop's time
+// blocks the stop with no check of its own and the busy line, so the hook
+// never passes its timeout waiting. A run another writer ended while the
+// check ran is left as it ended.
 export async function getCheckAnswer(
   state: RunState,
   target: Target,
   time: string,
 ): Promise<CheckAnswer> {
-  const check = await checkFinish(state, { dataDir: target.dataDir, time });
+  const check = await checkFinish(state, {
+    dataDir: target.dataDir,
+    time,
+    waitUntil: Date.parse(time) + STOP_WAIT_MS,
+  });
 
   if (check.kind === 'checked' && check.isDone) {
     const isFinished = check.results.items.every(({ outcome }) => outcome === 'pass');
@@ -54,6 +70,12 @@ export async function getCheckAnswer(
     return { kind: 'ended' };
   }
 
+  const unreported = report.kind === 'unreported' ? report.cause : undefined;
+
+  if (check.kind === 'busy') {
+    return { kind: 'block', reason: stopReasons.busy, unreported };
+  }
+
   const seen = check.kind === 'checked'
     ? describeChecked(check)
     : `${ getTreeStamp(state.projectRoot) } ${ check.cause }`;
@@ -65,8 +87,6 @@ export async function getCheckAnswer(
     ...(stops >= UNCHANGED_STOPS ? [stopReasons.approach(stops)] : []),
     stopReasons.work,
   ];
-
-  const unreported = report.kind === 'unreported' ? report.cause : undefined;
 
   return { kind: 'block', reason: lines.join('\n'), unreported };
 }
