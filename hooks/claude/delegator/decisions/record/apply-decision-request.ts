@@ -11,6 +11,8 @@ import { findQuotedLine } from './find-quoted-line.ts';
 import { findRunDecision } from './find-run-decision.ts';
 import type { DecisionRequest } from './parse-decision-args.ts';
 
+const NO_ROW_NUMBER = 'record the answer with correct and no row number';
+
 // Where the command writes and reads, every path filled in by the hook that
 // named the command: the person's record directory, the plugin's data dir
 // with the afk run index, the session and the directory it opened in.
@@ -179,6 +181,9 @@ function getRunAnswer(
   switch (found.kind) {
     case 'failure':
       return found;
+    case 'unrecorded':
+    case 'untimed':
+      return { kind: 'failure', detail: `${ found.cause }; ${ NO_ROW_NUMBER }` };
     case 'proposal':
       return {
         kind: 'failure',

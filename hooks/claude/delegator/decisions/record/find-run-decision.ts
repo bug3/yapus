@@ -10,7 +10,9 @@ import type { DecisionRecordRow, ModelRow } from '../store/decision-row-kinds.ts
 // The model row the person's record holds for a decision row of a run, the
 // decision row's time and the name of the run's directory; a rule proposal,
 // named and with the scope it proposes, for the caller to name its rules
-// directory; or why the row cannot be bound.
+// directory; why the number binds to no decision the person's record holds,
+// or to a decision row that has no time that can be read, for the caller to
+// say what the answer becomes; or why the row cannot be bound.
 export type RunDecision =
   | {
     readonly kind: 'decision';
@@ -19,6 +21,8 @@ export type RunDecision =
     readonly run: string;
   }
   | { readonly kind: 'proposal'; readonly label: string; readonly scope: RuleScope }
+  | { readonly kind: 'unrecorded'; readonly cause: string }
+  | { readonly kind: 'untimed'; readonly cause: string }
   | { readonly kind: 'failure'; readonly detail: string };
 
 export type RuleScope = 'project' | 'all';
@@ -62,14 +66,15 @@ const SESSION_SEPARATOR = '_';
 // own run comes first since the report the person answers in a session is
 // that session's run's, while a newer run of another session may exist. A
 // run of the project is one whose directory lies in the project's directory
-// of runs. Refuses a run the index does not hold for the project, a row the
-// run does not hold, a row of another kind, a decision row with no time that
-// can be read and a decision row the person's record holds no model row of;
-// a proposal of a scope other than all is taken as the project's. A run
-// index or a record.jsonl that exists and cannot be read is a failure that
-// names the file and its cause. Reads the run index, the run's record.jsonl
-// and nothing else; the rows are the person's record as read once by the
-// caller.
+// of runs. Refuses a run named that the index does not hold for the project,
+// a row the run does not hold and a row of another kind. With a decision row
+// whose time cannot be read, the number is untimed; with no run named and
+// none of the project, and with a decision row the person's record holds no
+// model row of, it is unrecorded. A proposal of a scope other than all is
+// taken as the project's. A run index or a record.jsonl that
+// exists and cannot be read is a failure that names the file and its cause.
+// Reads the run index, the run's record.jsonl and nothing else; the rows are
+// the person's record as read once by the caller.
 export function findRunDecision(
   place: RunPlace,
   request: { readonly row: number; readonly run?: string },
@@ -88,11 +93,10 @@ export function findRunDecision(
     : runs.findLast((candidate) => candidate.name === request.run);
 
   if (run === undefined) {
-    return fail(request.run === undefined
-      ? 'the run index holds no afk run of this project; record the answer with correct and '
-        + 'no row number'
-      : `the run index holds no afk run ${ request.run } of this project; name the run by its `
-        + `directory under ${ getAfkDirectory(projectRoot) }`);
+    return request.run === undefined
+      ? { kind: 'unrecorded', cause: 'the run index holds no afk run of this project' }
+      : fail(`the run index holds no afk run ${ request.run } of this project; name the run by `
+        + `its directory under ${ getAfkDirectory(projectRoot) }`);
   }
 
   const label = `row ${ String(request.row) } of run ${ run.name }`;
@@ -121,8 +125,7 @@ export function findRunDecision(
   // The caller asks for a quoted line later than this time, which no line is
   // of a time that cannot be read.
   if (typeof time !== 'string' || Number.isNaN(Date.parse(time))) {
-    return fail(`${ label } has no time that can be read; record the answer with correct and no `
-      + 'row number');
+    return { kind: 'untimed', cause: `${ label } has no time that can be read` };
   }
 
   const model = rows.find((row) => row.kind === 'model' && row.run === run.entry.runId
@@ -130,8 +133,7 @@ export function findRunDecision(
 
   return model?.kind === 'model'
     ? { kind: 'decision', model, time, run: run.name }
-    : fail(`the decision record holds no model row of ${ label }; record the answer with `
-      + 'correct and no row number');
+    : { kind: 'unrecorded', cause: `the decision record holds no model row of ${ label }` };
 }
 
 // The project's runs in the order they started. A project with no directory
