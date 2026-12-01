@@ -42,9 +42,8 @@ const PAUSE = new Int32Array(new SharedArrayBuffer(4));
 // check and then a removal, so when a writer dies holding the lock, two
 // writers that find it stale in the same moment can both go ahead, and a
 // writer that outlived LOCK_STALE_MS removes its successor's lock. The lock's
-// code is a copy of the afk record's in afk/record/append-run-row.ts: the run
-// record writes into this record, so an import the other way would make the
-// two depend on each other.
+// code is a copy of the afk record's in afk/record/append-run-row.ts, since
+// afk/record imports this store, so the store imports nothing from afk/.
 export function appendDecisionRow(
   directory: string,
   row: NewDecisionRecordRow,
