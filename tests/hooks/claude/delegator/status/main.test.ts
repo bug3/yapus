@@ -46,34 +46,40 @@ test('prints the defaults and no launches for an empty data dir', (t) => {
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.equal(
     run.stdout,
-    'mode: on (default)\nlaunch limit: 60 (default)\nlaunches this session: 0\n',
+    'mode: on (default)\nbug hunt: off (default)\nlaunch limit: 60 (default)\n'
+      + 'launches this session: 0\n',
   );
 });
 
-test('prints the global mode and limit with the source global', (t) => {
+test('prints the global mode, bug hunt and limit with the source global', (t) => {
   const dataDir = makeTempDir(t);
 
   writeFileSync(join(dataDir, 'mode'), 'off');
+  writeFileSync(join(dataDir, 'bug-hunt'), 'on');
   writeFileSync(join(dataDir, 'launch-limit'), '7');
 
   assert.equal(
     runStatus([dataDir, 's1'], makeTempDir(t)).stdout,
-    'mode: off (global)\nlaunch limit: 7 (global)\nlaunches this session: 0\n',
+    'mode: off (global)\nbug hunt: on (global)\nlaunch limit: 7 (global)\n'
+      + 'launches this session: 0\n',
   );
 });
 
-test('prints the session mode and limit over the global ones', (t) => {
+test('prints the session mode, bug hunt and limit over the global ones', (t) => {
   const dataDir = makeTempDir(t);
 
   mkdirSync(join(dataDir, 'sessions'));
   writeFileSync(join(dataDir, 'mode'), 'off');
+  writeFileSync(join(dataDir, 'bug-hunt'), 'off');
   writeFileSync(join(dataDir, 'launch-limit'), '7');
   writeFileSync(join(dataDir, 'sessions', 's1.mode'), 'on');
+  writeFileSync(join(dataDir, 'sessions', 's1.bug-hunt'), 'on');
   writeFileSync(join(dataDir, 'sessions', 's1.launch-limit'), '9');
 
   assert.equal(
     runStatus([dataDir, 's1'], makeTempDir(t)).stdout,
-    'mode: on (session)\nlaunch limit: 9 (session)\nlaunches this session: 0\n',
+    'mode: on (session)\nbug hunt: on (session)\nlaunch limit: 9 (session)\n'
+      + 'launches this session: 0\n',
   );
 });
 
@@ -87,8 +93,23 @@ test('names the file of an invalid mode and keeps going', (t) => {
   assert.equal(run.status, 0);
   assert.equal(
     run.stdout,
-    `mode: ${ join(dataDir, 'mode') } holds no mode\nlaunch limit: 60 (default)\n`
-      + 'launches this session: 0\n',
+    `mode: ${ join(dataDir, 'mode') } holds no mode\nbug hunt: off (default)\n`
+      + 'launch limit: 60 (default)\nlaunches this session: 0\n',
+  );
+});
+
+test('names the file of an invalid bug hunt and keeps going', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeFileSync(join(dataDir, 'bug-hunt'), 'yes');
+
+  const run = runStatus([dataDir, 's1'], makeTempDir(t));
+
+  assert.equal(run.status, 0);
+  assert.equal(
+    run.stdout,
+    `mode: on (default)\nbug hunt: ${ join(dataDir, 'bug-hunt') } holds no bug hunt state\n`
+      + 'launch limit: 60 (default)\nlaunches this session: 0\n',
   );
 });
 
@@ -103,7 +124,8 @@ test('names the file of an invalid limit and keeps going', (t) => {
   assert.equal(run.status, 0);
   assert.equal(
     run.stdout,
-    `mode: on (default)\nlaunch limit: ${ join(dataDir, 'sessions', 's1.launch-limit') } `
+    'mode: on (default)\nbug hunt: off (default)\n'
+      + `launch limit: ${ join(dataDir, 'sessions', 's1.launch-limit') } `
       + 'holds no whole number\nlaunches this session: 0\n',
   );
 });
@@ -119,7 +141,7 @@ test('counts the launches of this session only', (t) => {
   assert.match(runStatus([dataDir, 's2'], makeTempDir(t)).stdout, /\nlaunches this session: 1\n$/u);
 });
 
-test('prints the call a background subagent waits on after the three lines', (t) => {
+test('prints the call a background subagent waits on after the four lines', (t) => {
   const dataDir = makeTempDir(t);
   const outputFile = join(makeTempDir(t), 'a1.output');
 
@@ -135,7 +157,7 @@ test('prints the call a background subagent waits on after the three lines', (t)
   );
 });
 
-test('names a background launch with no transcript after the three lines', (t) => {
+test('names a background launch with no transcript after the four lines', (t) => {
   const dataDir = makeTempDir(t);
 
   writeFileSync(join(dataDir, AGENTS_FILE), `${ JSON.stringify(BACKGROUND_END) }\n`);
