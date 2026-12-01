@@ -97,7 +97,7 @@ Each subagent is launched as `delegator:<name>`, or as a `fork` when the work ne
 | `diff-reviewer` | an APPROVE or REWORK verdict on a finished diff |
 | `bug-hunter` | Claude Code's `/code-review` on the whole change of a plan, its findings in a file |
 
-Every subagent receives a return contract at its start: a return written as text opens with DONE, PARTIAL, QUESTIONS or BLOCKED and stays within 12,000 characters, about 3,000 tokens, so one return cannot flood the session. A longer return is sent back once to be shortened and passes on the second try. A workflow agent answers a script through a structured answer, which the limit does not bind and the gate does not judge.
+Each subagent launched as `delegator:<name>` receives a return contract at its start: a return written as text opens with DONE, PARTIAL, QUESTIONS or BLOCKED and stays within 12,000 characters, about 3,000 tokens, so one return cannot flood the session. A longer return is sent back once to be shortened and passes on the second try. A workflow agent answers a script through a structured answer, which the limit does not bind and the gate does not judge.
 
 ### Deep Work
 
@@ -112,7 +112,7 @@ Deep work is a task rated `deep`: it is planned in writing before the first edit
 7. Landing: the main agent cherry-picks the slices' commits onto one branch in the plan's order when a later slice needs them and at the end, the version commit after the whole review of step 8 when it applies, and a subagent runs the oracle on the landed tip and, while the next slices run, on each landed commit in a separate worktree; a slice whose finisher returns that it changed only files in the plan's directory has landed when it returns.
 8. Whole review: when every slice of the plan has returned and a review of the whole change applies, the main agent lands every commit but the version commit and starts in one message each review that applies: `delegator:diff-reviewer` on the whole diff in a plan of five or more slices, or of slices that share state or a code path; the bug hunt when it is on and its count names it; each other review the person or the project names. It lands the version commit after the repairs of their findings and runs the plan's measurements of the whole on the repaired tip.
 
-The bug hunt is off by default; `/delegator:bug-hunt on` turns it on. While it is on, the main agent counts the changed non-test code lines from the merge base with the default branch to the landing branch's tip with a program, and when the count passes the program's limit it launches `delegator:bug-hunter` subagents, pinned to Opus whatever the session's model. Each runs Claude Code's `/code-review high` on that range and writes the findings to `review_bug-hunter-<n>.json` beside the plan. Each important finding becomes a repair slice, the nits one slice, and a `pre_existing` finding stays open in the plan's Status.
+The bug hunt is off by default; `/delegator:bug-hunt on` turns it on. While it is on, the main agent counts with a program the changed non-test code lines from the base to the landing branch's tip, the base being the merge base nearest the tip among the default branches and the remotes' `HEAD` refs that do not already hold it, and when the count passes the program's limit it launches `delegator:bug-hunter` subagents, pinned to Opus whatever the session's model. Each runs Claude Code's `/code-review high` on that range and writes the findings to `review_bug-hunter-<n>.json` beside the plan. Each important finding becomes a repair slice, the nits one slice, and a `pre_existing` finding stays open in the plan's Status. When the count fails or its Bash call is refused, the main agent launches no bug-hunter and tells the person the failure line or the refusal.
 
 Outside deep work, a change of more than 150 lines goes once to `delegator:diff-reviewer` before the main agent reports it done.
 
@@ -191,7 +191,7 @@ The run directory is `.yapus/afk/<YYYY-MM>/<DD>T<HH-MM-SS>Z_<session id>/` under
 
 | File | Holds |
 | --- | --- |
-| `run.md` | the run text: deadline, plan, branch, the record and finish commands, the handover text |
+| `run.md` | the run text: deadline, plan, branch, the record and finish commands, the bug hunt switch, the handover text |
 | `finish.json` | the finish list and the fences |
 | `finish-results.json` | the last finish check's outcome of each item |
 | `record.jsonl` | revisions, questions, decisions, proposed rules, skipped and refused steps, holds, backups, reviews |
@@ -270,7 +270,7 @@ Limits of the decision record:
 
 ### Commands
 
-Off means no rules at the session's start, no check on its launches, no prompt written or given back, no memory refusal, list or hand-over, and no decision record command named at the start; the question box is still written to the decision record.
+Off means no rules at the session's start, no check on its launches, no prompt written or given back, no memory refusal, list or hand-over, no decision record command named at the start, and no bug hunt text, at the start or from `/delegator:bug-hunt on`, which still writes its setting; the question box is still written to the decision record. After `/delegator:switch on`, the bug hunt text comes at the next session start, compaction, `/clear` or resume.
 
 | Command | Effect |
 | --- | --- |
