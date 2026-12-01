@@ -5,4 +5,4 @@ Record the rest at once: {command} plus one of these, each value quoted, each qu
 - `confirm <n> --quote <line>`: "<n> ok" to an /afk report;
 - `correct <n> --choice <c> --quote <line>`: "<n> -> <c>" to it.
 <n> is a row of the project's last run; `--run <run directory name>` names another. "<n> ok" to a proposed rule: write the rule file.
-After a typed decision or a correction, propose a rule in one line with its place: {rules} A rule file holds `description:` in its front matter.
+After a typed decision or a correction, propose a rule in one line with its place: {rules} A rule file holds `description: "<the rule and its situation>"` in its front matter.

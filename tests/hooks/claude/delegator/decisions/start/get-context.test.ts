@@ -31,7 +31,8 @@ const TEXT_TAIL = [
   + ' "<n> ok" to a proposed rule: write the rule file.',
 ];
 const NOT_ABSOLUTE = 'CLAUDE_PROJECT_DIR is not an absolute path';
-const RULE_FORM = 'A rule file holds `description:` in its front matter.';
+const RULE_FORM = 'A rule file holds `description: "<the rule and its situation>"` in its'
+  + ' front matter.';
 const BOTH_RULES = `\`.yapus/memory/rules/\` for this project or ${ PERSON_RULES } for all; the`
   + ' person may change it.';
 const PERSON_RULES_ONLY = `${ PERSON_RULES } for all projects, since this project has no`
