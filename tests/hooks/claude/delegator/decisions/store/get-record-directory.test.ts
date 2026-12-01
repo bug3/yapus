@@ -21,3 +21,14 @@ test('names .yapus/decisions under .claude in HOME when CLAUDE_CONFIG_DIR is not
 test('gives none when neither variable is set', () => {
   assert.equal(getRecordDirectory({}), undefined);
 });
+
+test('gives none for a relative CLAUDE_CONFIG_DIR', () => {
+  assert.equal(
+    getRecordDirectory({ CLAUDE_CONFIG_DIR: '.claude', HOME: '/home/person' }),
+    undefined,
+  );
+});
+
+test('gives none for a relative HOME with no CLAUDE_CONFIG_DIR', () => {
+  assert.equal(getRecordDirectory({ HOME: 'home/person' }), undefined);
+});

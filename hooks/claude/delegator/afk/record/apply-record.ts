@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { classifyDecisions } from '../../decisions/search/classify-decisions.ts';
 import { formatSearch } from '../../decisions/search/format-search.ts';
 import { searchDecisions } from '../../decisions/search/search-decisions.ts';
+import { NO_CONFIG_DIRECTORY } from '../../decisions/store/get-record-directory.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
 import { readFinishFiles } from '../report/read-finish-files.ts';
 import type { Outcome } from '../state/finish-limits.ts';
@@ -22,10 +23,10 @@ export type Recorded =
   | { readonly kind: 'failure'; readonly detail: string };
 
 // A run whose state names no decision record directory: one started before
-// the run state held it, or whose prompt hook found neither CLAUDE_CONFIG_DIR
-// nor HOME.
+// the run state held it, or whose prompt hook found no absolute configuration
+// directory.
 const NO_RECORD_DIRECTORY = 'the run state names no decision record directory, since the run '
-  + 'started before delegator kept one or with neither CLAUDE_CONFIG_DIR nor HOME set';
+  + `started before delegator kept one or while ${ NO_CONFIG_DIRECTORY }`;
 
 // Writes the request's row to the run's record.jsonl at the ISO time and
 // returns the line the main agent reads, or why nothing was written; a search

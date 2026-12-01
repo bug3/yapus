@@ -57,6 +57,21 @@ test('writes nothing and creates nothing in the directories it names', (t) => {
   );
 });
 
+// A relative directory would resolve against each program's working
+// directory, and the person's command refuses one.
+test('exits 2 with one line on stderr for a relative CLAUDE_CONFIG_DIR', (t) => {
+  const hookEnv = makeHookEnv(t);
+  const hookRun = runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' }, STARTUP);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
+    2,
+    '',
+    'yapus delegator decisions start: the configuration directory, CLAUDE_CONFIG_DIR or else '
+    + '.claude under HOME, is not set or not an absolute path; the decision record\'s start text '
+    + 'is not given\n',
+  ]);
+});
+
 test('exits 0 with no output in a session switched off', (t) => {
   const hookEnv = makeHookEnv(t);
 

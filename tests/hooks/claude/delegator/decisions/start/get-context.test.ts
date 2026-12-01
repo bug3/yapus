@@ -151,7 +151,8 @@ const failures: readonly (readonly [string, Partial<Input>, string])[] = [
   [
     'no configuration directory',
     { configDirectory: undefined, recordDirectory: undefined },
-    'neither CLAUDE_CONFIG_DIR nor HOME is set',
+    'the configuration directory, CLAUDE_CONFIG_DIR or else .claude under HOME, is not set or '
+      + 'not an absolute path',
   ],
 ];
 

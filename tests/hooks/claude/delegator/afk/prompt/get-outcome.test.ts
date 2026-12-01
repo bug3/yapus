@@ -50,12 +50,12 @@ test('writes the prompt with no record directory when the environment names none
   assert.deepEqual(Object.keys(readPromptFile(input)), ['time', 'prompt', 'projectRoot']);
 });
 
-test('writes the record directory a relative CLAUDE_CONFIG_DIR gives as it gives it', (t) => {
+test('writes the prompt with no record directory for a relative CLAUDE_CONFIG_DIR', (t) => {
   const input = makeInput(t, '/afk finish it');
+  const env = { ...input.env, CLAUDE_CONFIG_DIR: '.claude' };
 
-  getOutcome({ ...input, env: { ...input.env, CLAUDE_CONFIG_DIR: '.claude' } });
-
-  assert.equal(readPromptFile(input).recordDirectory, join('.claude', '.yapus', 'decisions'));
+  assert.deepEqual(getOutcome({ ...input, env }), { kind: 'silence' });
+  assert.deepEqual(Object.keys(readPromptFile(input)), ['time', 'prompt', 'projectRoot']);
 });
 
 test('writes a /delegator:afk prompt as typed', (t) => {

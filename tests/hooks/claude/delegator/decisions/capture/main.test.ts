@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type {
@@ -110,9 +110,25 @@ test('exits 2 with one line on stderr without HOME or CLAUDE_CONFIG_DIR', (t) =>
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
     2,
     '',
-    'yapus delegator decisions capture: neither CLAUDE_CONFIG_DIR nor HOME is set; the box '
-      + 'answer is not written to the decision record\n',
+    'yapus delegator decisions capture: the configuration directory, CLAUDE_CONFIG_DIR or else '
+      + '.claude under HOME, is not set or not an absolute path; the box answer is not written '
+      + 'to the decision record\n',
   ]);
+});
+
+test('exits 2 with one line and writes nothing for a relative CLAUDE_CONFIG_DIR', (t) => {
+  const hookEnv = makeHookEnv(t);
+  const env = { ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' };
+  const hookRun = runHook(env, makeBoxInput(RECOMMENDED));
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
+    2,
+    '',
+    'yapus delegator decisions capture: the configuration directory, CLAUDE_CONFIG_DIR or else '
+      + '.claude under HOME, is not set or not an absolute path; the box answer is not written '
+      + 'to the decision record\n',
+  ]);
+  assert.deepEqual(readdirSync(hookEnv.home), []);
 });
 
 test('exits 0 through the bash entry point and writes the rows', (t) => {
