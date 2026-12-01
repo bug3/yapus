@@ -13,7 +13,12 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
-const FILE = { time: new Date().toISOString(), prompt: '/afk x', projectRoot: '/work/app' };
+const FILE = {
+  time: new Date().toISOString(),
+  prompt: '/afk x',
+  projectRoot: '/work/app',
+  recordDirectory: '/home/p/.claude/.yapus/decisions',
+};
 const LIMIT_MS = 2000;
 const SHORT_LIMIT_MS = 200;
 const LATE_MS = 300;
@@ -75,6 +80,29 @@ test('waits past a prompt file over 60 seconds old for a new one within the limi
   });
 
   assert.deepEqual(await readPromptFile(dataDir, 's1', LIMIT_MS), { kind: 'prompt', file: fresh });
+});
+
+test('reads a prompt file with no record directory as one whose hook resolved none', async (t) => {
+  const dataDir = makeTempDir(t);
+  const file = { ...FILE, recordDirectory: undefined };
+
+  writePromptFile(dataDir, 's1', file);
+
+  assert.deepEqual(await readPromptFile(dataDir, 's1', LIMIT_MS), { kind: 'prompt', file });
+});
+
+test('fails on a prompt file whose record directory is not a string and removes it', async (t) => {
+  const dataDir = makeTempDir(t);
+  const path = getPromptPath(dataDir, 's1');
+
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify({ ...FILE, recordDirectory: 3 }));
+
+  assert.deepEqual(await readPromptFile(dataDir, 's1', LIMIT_MS), {
+    kind: 'failure',
+    detail: `${ path } is not a prompt file; type /afk again`,
+  });
+  assert.equal(existsSync(path), false);
 });
 
 test('reads a prompt file written 59 seconds before', async (t) => {

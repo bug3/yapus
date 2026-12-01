@@ -19,6 +19,7 @@ const TYPED = '/afk it\'s "done" when $HOME; echo `x` passes';
 interface Hook {
   readonly dataDir: string;
   readonly projectRoot: string;
+  readonly configDir: string;
 }
 
 test('exits 0 with no output and writes the /afk prompt as typed', (t) => {
@@ -31,7 +32,11 @@ test('exits 0 with no output and writes the /afk prompt as typed', (t) => {
   const { time, ...rest } = file;
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
-  assert.deepEqual(rest, { prompt: TYPED, projectRoot: hook.projectRoot });
+  assert.deepEqual(rest, {
+    prompt: TYPED,
+    projectRoot: hook.projectRoot,
+    recordDirectory: join(hook.configDir, '.yapus', 'decisions'),
+  });
   assert.match(String(time), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u);
 });
 
@@ -70,7 +75,7 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
 });
 
 function makeHook(t: TestContext): Hook {
-  return { dataDir: makeTempDir(t), projectRoot: makeTempRepo(t) };
+  return { dataDir: makeTempDir(t), projectRoot: makeTempRepo(t), configDir: makeTempDir(t) };
 }
 
 function runHook(hook: Hook, payload: Readonly<Record<string, string>>): SpawnSyncReturns<string> {
@@ -85,6 +90,7 @@ function runHookText(hook: Hook, input: string): SpawnSyncReturns<string> {
       ...process.env,
       CLAUDE_PLUGIN_DATA: hook.dataDir,
       CLAUDE_PROJECT_DIR: hook.projectRoot,
+      CLAUDE_CONFIG_DIR: hook.configDir,
     },
     timeout: SUBPROCESS_TIMEOUT_MS,
   });

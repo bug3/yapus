@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -68,10 +69,27 @@ test('replaces the state values the caller gives', (t) => {
     kind: 'run',
     state: {
       ...getRunState(run.projectRoot, SESSION_ID, run.state.startedAt),
+      recordDirectory: run.state.recordDirectory,
       plan: '2026-11/topic',
       planSource: 'prompt-log',
     },
   });
+});
+
+test('names a record directory in a temporary directory, apart from the others', (t) => {
+  const { projectRoot, dataDir, state } = makeAfkRun(t);
+  const recordDirectory = String(state.recordDirectory);
+
+  assert.deepEqual(
+    [
+      recordDirectory.startsWith(join(tmpdir(), '')),
+      recordDirectory.endsWith(join('', 'decisions')),
+      recordDirectory.startsWith(projectRoot),
+      recordDirectory.startsWith(dataDir),
+      existsSync(recordDirectory),
+    ],
+    [true, true, false, false, false],
+  );
 });
 
 test('keeps the data dir apart from the repository', (t) => {

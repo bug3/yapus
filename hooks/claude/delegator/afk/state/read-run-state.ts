@@ -23,11 +23,15 @@ export interface Billing {
 }
 
 // The state of a session's run, kept in the plugin's data dir. Times are ISO
-// in UTC. An absent value, which the file leaves out, is undefined: no plan,
-// no handover text, or a run not yet ended.
+// in UTC. An absent value, which the file leaves out, is undefined: no record
+// directory, no plan, no handover text, or a run not yet ended.
 export interface RunState {
   readonly runDirectory: string;
   readonly projectRoot: string;
+  // The person's decision record directory the prompt hook resolved, where
+  // the run's decisions are written; absent when the hook resolved none or
+  // for a run started before the run state held it.
+  readonly recordDirectory: string | undefined;
   // <YYYY-MM-DD>T<HH-MM-SS>Z, the start in UTC.
   readonly runId: string;
   readonly startedAt: string;
@@ -102,6 +106,7 @@ function parseRunState(text: string): RunState | undefined {
   const planSource = findIn(PLAN_SOURCES, fields.planSource);
   const billing = parseBilling(fields.billing);
   const plan = getOptional(fields, 'plan', isString);
+  const recordDirectory = getOptional(fields, 'recordDirectory', isString);
   const handoverText = getOptional(fields, 'text', isString);
   const endedAt = getOptional(fields, 'endedAt', isIsoTime);
   const endReason = getOptional(fields, 'endReason', isEndReason);
@@ -113,6 +118,7 @@ function parseRunState(text: string): RunState | undefined {
 
   if (
     !hasFields || planSource === undefined || billing === undefined || plan === undefined
+    || recordDirectory === undefined
     || handoverText === undefined || endedAt === undefined || endReason === undefined
   ) {
     return undefined;
@@ -121,6 +127,7 @@ function parseRunState(text: string): RunState | undefined {
   return {
     runDirectory,
     projectRoot,
+    recordDirectory: recordDirectory.value,
     runId,
     startedAt,
     deadline,

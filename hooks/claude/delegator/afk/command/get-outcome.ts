@@ -50,7 +50,7 @@ export async function getOutcome(input: Input): Promise<Outcome> {
     return read;
   }
 
-  const { prompt, projectRoot } = read.file;
+  const { prompt, projectRoot, recordDirectory } = read.file;
   const handover = parseHandover(prompt);
 
   if (handover === undefined) {
@@ -69,12 +69,18 @@ export async function getOutcome(input: Input): Promise<Outcome> {
         time: input.time,
       });
     case 'start':
-      return start(target, projectRoot, { handover, env: input.env, time: input.time });
+      return start(target, projectRoot, {
+        handover,
+        recordDirectory,
+        env: input.env,
+        time: input.time,
+      });
   }
 }
 
 interface StartRequest {
   readonly handover: Extract<Handover, { kind: 'start' }>;
+  readonly recordDirectory: string | undefined;
   readonly env: NodeJS.ProcessEnv;
   readonly time: string;
 }
@@ -102,6 +108,7 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
     dataDir,
     sessionId,
     projectRoot,
+    recordDirectory: request.recordDirectory,
     startedAt: request.time,
     hours: handover.hours,
     nestedSessions: handover.nestedSessions,

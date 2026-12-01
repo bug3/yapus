@@ -93,11 +93,15 @@ function parsePromptFile(text: string): PromptFile | undefined {
     return undefined;
   }
 
-  const { time, prompt, projectRoot } = fields;
+  const { time, prompt, projectRoot, recordDirectory } = fields;
 
-  // A time Date.parse cannot read gives no age, so the file counts as none.
+  // A time Date.parse cannot read gives no age, so the file counts as none. A
+  // file with no record directory is one whose hook resolved none; the
+  // directory is kept as the hook resolved it, so the run names the one the
+  // decisions start text names.
   return typeof time === 'string' && !Number.isNaN(Date.parse(time))
     && typeof prompt === 'string' && typeof projectRoot === 'string' && isAbsolute(projectRoot)
-    ? { time, prompt, projectRoot }
+    && (recordDirectory === undefined || typeof recordDirectory === 'string')
+    ? { time, prompt, projectRoot, recordDirectory }
     : undefined;
 }

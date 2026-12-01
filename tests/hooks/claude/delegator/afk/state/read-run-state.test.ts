@@ -41,6 +41,7 @@ for (const [name, value] of [
   ['unchangedStops', 1.5],
   ['nestedSessions', 'yes'],
   ['plan', 3],
+  ['recordDirectory', 3],
   ['billing', { authMethod: 'claude.ai' }],
   ['startedAt', ''],
   ['deadline', 'tomorrow'],
@@ -60,6 +61,13 @@ test('reads a null plan, text and end as absent', (t) => {
   const { dataDir } = writeStateText(t, text);
 
   assert.deepEqual(readRunState(dataDir, 's1'), { kind: 'run', state: STATE });
+});
+
+test('reads the record directory the state names', (t) => {
+  const state = { ...STATE, recordDirectory: '/home/p/.claude/.yapus/decisions' };
+  const { dataDir } = writeStateText(t, JSON.stringify(state));
+
+  assert.deepEqual(readRunState(dataDir, 's1'), { kind: 'run', state });
 });
 
 function writeStateText(t: TestContext, text: string): { dataDir: string; path: string } {
