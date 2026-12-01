@@ -1,8 +1,7 @@
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { findMemoryDirectory } from './find-memory-directory.ts';
-
-const RULES = 'rules';
+import { RULES } from './get-memory-directory.ts';
 
 // The code of a path that does not exist.
 const MISSING = 'ENOENT';

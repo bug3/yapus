@@ -1,8 +1,7 @@
 import { dirname, join } from 'node:path';
 import { findRulesDirectory } from '../../memory/find-rules-directory.ts';
-import { getMemoryDirectory } from '../../memory/get-memory-directory.ts';
+import { getMemoryDirectory, RULES } from '../../memory/get-memory-directory.ts';
 
-const RULES = 'rules';
 // The memory directory beside the record directory: both lie in
 // <config>/.yapus, as a project's memory lies in <project>/.yapus.
 const MEMORY = 'memory';

@@ -3,7 +3,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { findMemoryDirectory } from '../find-memory-directory.ts';
-import { DIRECTORIES, getMemoryDirectory } from '../get-memory-directory.ts';
+import { DIRECTORIES, getMemoryDirectory, RULES } from '../get-memory-directory.ts';
 import { type Entries, type Entry, readEntries, readRuleEntries } from '../read-entries.ts';
 import { getFindings } from './get-findings.ts';
 import {
@@ -39,8 +39,6 @@ export const CAP_CHARACTERS = 3000;
 export const NOT_GIVEN = 'the memory list is not given';
 
 const BLOCK_SEPARATOR = '\n\n';
-
-const RULES = 'rules';
 
 type ReadMemory =
   | { readonly kind: 'memory'; readonly memory: Entries }

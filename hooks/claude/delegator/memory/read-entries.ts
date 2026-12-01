@@ -2,15 +2,13 @@ import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { findMemoryDirectory } from './find-memory-directory.ts';
 import { findRulesDirectory } from './find-rules-directory.ts';
-import { DIRECTORIES, type Directory } from './get-memory-directory.ts';
+import { DIRECTORIES, type Directory, RULES } from './get-memory-directory.ts';
 import { isFile } from './is-file.ts';
 import { type MemoryEvent, parseEvent } from './parse-event.ts';
 import { readFrontmatter } from './read-frontmatter.ts';
 
 // The ending of a memory file; a file of another ending is not read.
 const ENDING = '.md';
-
-const RULES = 'rules';
 
 const DIRECTORY_NAMES = DIRECTORIES.map((name) => `${ name }/`);
 
@@ -114,7 +112,7 @@ function readListed(
     .sort((a, b) => compareFiles(a, b));
   const placed = new Set(files.map(({ path }) => path));
   const ruleNames = new Set(
-    files.filter(({ directory }) => directory === 'rules').map(({ name }) => name),
+    files.filter(({ directory }) => directory === RULES).map(({ name }) => name),
   );
   const reads = files.map((file) => readFile(projectRoot, file, ruleNames));
   const problems = [
@@ -158,9 +156,9 @@ function readFile(
   const absolutePath = join(projectRoot, file.path);
   const { fields, body } = readFrontmatter(readFileSync(absolutePath, 'utf8'));
   const description = fields.get('description') ?? '';
-  const eventText = file.directory === 'rules' ? fields.get('event') : undefined;
+  const eventText = file.directory === RULES ? fields.get('event') : undefined;
   const event = eventText === undefined ? undefined : parseEvent(eventText);
-  const supersededBy = file.directory === 'rules' ? fields.get('superseded-by') : undefined;
+  const supersededBy = file.directory === RULES ? fields.get('superseded-by') : undefined;
   const plan = file.directory === 'work' ? fields.get('plan') : undefined;
   const reasons = [
     description === '' ? 'no description' : undefined,
