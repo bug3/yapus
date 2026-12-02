@@ -3,15 +3,15 @@ import { test } from 'node:test';
 import { parseChange } from '../../../../../hooks/claude/delegator/settings/parse-change.ts';
 
 test('returns the one value for the session', () => {
-  assert.deepEqual(parseChange(['b'], parseLetter), { value: 'b', isGlobal: false });
+  assert.deepEqual(parseChange(['b'], parseLetter), { choice: 'b', isGlobal: false });
 });
 
 test('returns a global change with --global after the value', () => {
-  assert.deepEqual(parseChange(['b', '--global'], parseLetter), { value: 'b', isGlobal: true });
+  assert.deepEqual(parseChange(['b', '--global'], parseLetter), { choice: 'b', isGlobal: true });
 });
 
 test('returns a global change with --global before the value', () => {
-  assert.deepEqual(parseChange(['--global', 'b'], parseLetter), { value: 'b', isGlobal: true });
+  assert.deepEqual(parseChange(['--global', 'b'], parseLetter), { choice: 'b', isGlobal: true });
 });
 
 test('refuses no arguments', () => {

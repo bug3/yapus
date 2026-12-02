@@ -7,7 +7,7 @@ import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 test('writes the session file and makes its directory', (t) => {
   const dataDir = makeTempDir(t);
-  const change = { value: 'on', isGlobal: false };
+  const change = { choice: 'on', isGlobal: false };
   const path = writeSetting({ dataDir, sessionId: 's1' }, 'word', change);
 
   assert.equal(path, join(dataDir, 'sessions', 's1.word'));
@@ -17,7 +17,7 @@ test('writes the session file and makes its directory', (t) => {
 
 test('writes the global file for a global change', (t) => {
   const dataDir = makeTempDir(t);
-  const change = { value: 42, isGlobal: true };
+  const change = { choice: 42, isGlobal: true };
   const path = writeSetting({ dataDir, sessionId: 's1' }, 'word', change);
 
   assert.equal(path, join(dataDir, 'word'));
