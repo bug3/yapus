@@ -53,5 +53,7 @@ export function applyBugHunt(target: HuntTarget, change: SettingChange<BugHunt>)
 
   const hunt = formatHuntText(target);
 
-  return hunt.kind === 'text' ? { kind: 'text', text: `${ first }\n${ hunt.text }` } : hunt;
+  return hunt.kind === 'text'
+    ? { kind: 'text', text: `${ first }\n${ hunt.text }` }
+    : { kind: 'failure', detail: `${ first }; ${ hunt.detail }` };
 }

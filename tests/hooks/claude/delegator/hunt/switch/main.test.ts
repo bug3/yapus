@@ -152,19 +152,20 @@ test('writes the global file and exits 2 naming a session file it cannot read', 
   assert.ok(run.stderr.endsWith('; the person replaces it with a file that holds on or off\n'));
 });
 
-test('writes the switch and exits 2 when the session text cannot be given', (t) => {
+test('writes the switch and exits 2 naming it when the session text cannot be given', (t) => {
   const dataDir = makeTempDir(t);
+  const path = join(dataDir, 'sessions', 's1.bug-hunt');
   const run = runSwitch([dataDir, 's1', '/work\n/other', 'on'], makeTempDir(t));
 
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
   assert.equal(
     run.stderr,
-    'yapus delegator hunt switch: the project directory holds a line break; '
-    + 'the bug hunt\'s session text is not given; the person fixes that and runs '
-    + '/delegator:bug-hunt on\n',
+    `yapus delegator hunt switch: wrote ${ path }; this session's bug hunt is on (session); `
+    + 'the project directory holds a line break; the bug hunt\'s session text is not given; '
+    + 'the person fixes that and runs /delegator:bug-hunt on\n',
   );
-  assert.equal(readFileSync(join(dataDir, 'sessions', 's1.bug-hunt'), 'utf8'), 'on\n');
+  assert.equal(readFileSync(path, 'utf8'), 'on\n');
 });
 
 test('does not touch another session', (t) => {
