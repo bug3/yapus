@@ -9,8 +9,8 @@ import { type Applied, applyBugHunt } from './apply-bug-hunt.ts';
 
 const PROGRAM = 'delegator hunt switch';
 const USAGE = 'usage: delegator hunt switch <dataDir> <sessionId> <projectRoot> on|off '
-  + '[--global]; give a data dir, an id of letters, digits and hyphens, an absolute project '
-  + 'path, one of on or off, and --global at most once';
+  + '[--global]; give a data dir, an id of letters, digits and hyphens, a project path, '
+  + 'absolute for on, one of on or off, and --global at most once';
 
 function main(): void {
   try {
@@ -21,13 +21,16 @@ function main(): void {
 }
 
 // The data dir and the session id come from the arguments, never from the
-// environment, so the switch is written where the count reads it.
+// environment, so the switch is written where the count reads it. Off takes
+// any project path, since it needs one only after off --global under a
+// session file that reads on.
 function getOutcome(args: readonly string[]): Applied {
   const [dataDir, sessionId, projectRoot = '', ...rest] = args;
   const change = parseChange(rest, BUG_HUNT.parse);
   const target = getTarget(dataDir, sessionId);
 
-  if (target === undefined || !isAbsolute(projectRoot) || change === undefined) {
+  if (target === undefined || change === undefined
+    || (change.choice === 'on' && !isAbsolute(projectRoot))) {
     return { kind: 'failure', detail: USAGE };
   }
 

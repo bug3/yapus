@@ -168,6 +168,38 @@ test('writes the switch and exits 2 naming it when the session text cannot be gi
   assert.equal(readFileSync(path, 'utf8'), 'on\n');
 });
 
+for (const [name, projectRoot] of [['an empty', ''], ['a relative', 'work/app']] as const) {
+  test(`writes off for the session with ${ name } project path`, (t) => {
+    const dataDir = makeTempDir(t);
+    const path = join(dataDir, 'sessions', 's1.bug-hunt');
+    const run = runSwitch([dataDir, 's1', projectRoot, 'off'], makeTempDir(t));
+
+    assert.deepEqual([run.status, run.stderr], [0, '']);
+    assert.equal(readFileSync(path, 'utf8'), 'off\n');
+    assert.equal(run.stdout, `wrote ${ path }; this session's bug hunt is off (session)\n`);
+  });
+}
+
+test('writes off --global and exits 2 naming it under a session file that reads on', (t) => {
+  const dataDir = makeTempDir(t);
+  const path = join(dataDir, 'bug-hunt');
+
+  mkdirSync(join(dataDir, 'sessions'));
+  writeFileSync(join(dataDir, 'sessions', 's1.bug-hunt'), 'on\n');
+
+  const run = runSwitch([dataDir, 's1', 'work/app', 'off', '--global'], makeTempDir(t));
+
+  assert.equal(run.status, 2);
+  assert.equal(run.stdout, '');
+  assert.equal(
+    run.stderr,
+    `yapus delegator hunt switch: wrote ${ path }; this session's bug hunt is on (session); `
+    + 'CLAUDE_PROJECT_DIR is not an absolute path; the bug hunt\'s session text is not given; '
+    + 'the person fixes that and runs /delegator:bug-hunt on\n',
+  );
+  assert.equal(readFileSync(path, 'utf8'), 'off\n');
+});
+
 test('does not touch another session', (t) => {
   const dataDir = makeTempDir(t);
 
@@ -194,7 +226,8 @@ for (const [name, args] of [
   ['an unsafe id', ['DIR', '../s1', PROJECT, 'on']],
   ['an empty id', ['DIR', '', PROJECT, 'on']],
   ['no project directory', ['DIR', 's1']],
-  ['a relative project directory', ['DIR', 's1', 'work/app', 'on']],
+  ['a relative project directory with on', ['DIR', 's1', 'work/app', 'on']],
+  ['an empty project directory with on --global', ['DIR', 's1', '', 'on', '--global']],
   ['no value', ['DIR', 's1', PROJECT]],
   ['only --global', ['DIR', 's1', PROJECT, '--global']],
   ['two values', ['DIR', 's1', PROJECT, 'on', 'off']],

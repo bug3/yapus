@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import type { SettingChange } from '../../settings/parse-change.ts';
 import {
   BUG_HUNT,
@@ -7,9 +8,10 @@ import {
 } from '../../settings/read-bug-hunt.ts';
 import { readMode } from '../../settings/read-mode.ts';
 import { writeSetting } from '../../settings/write-setting.ts';
-import { formatHuntText, type HuntTarget } from '../format-hunt-text.ts';
+import { formatHuntText, type HuntTarget, NOT_GIVEN } from '../format-hunt-text.ts';
 
 const MODE_OFF = 'delegator is off in this session, so the bug hunt text is not given';
+const NOT_ABSOLUTE = `CLAUDE_PROJECT_DIR is not an absolute path; ${ NOT_GIVEN }`;
 
 export type Applied =
   | { readonly kind: 'text'; readonly text: string }
@@ -22,7 +24,7 @@ export type Applied =
 // no session text; one that cannot be read is a failure. In a session
 // switched off the first line says the text is not given, as the
 // session-start hook gives none there. The switch is written even when the
-// text cannot be made.
+// text cannot be made, and the failure then starts with the first line.
 export function applyBugHunt(target: HuntTarget, change: SettingChange<BugHunt>): Applied {
   const { dataDir, sessionId } = target;
   const path = writeSetting({ dataDir, sessionId }, BUG_HUNT.name, change);
@@ -49,6 +51,13 @@ export function applyBugHunt(target: HuntTarget, change: SettingChange<BugHunt>)
 
   if (mode.kind === 'value' && mode.value === 'off') {
     return { kind: 'text', text: `${ first }; ${ MODE_OFF }\n` };
+  }
+
+  // A relative project root would resolve against the count's working
+  // directory. Main refuses one for on before the write; off --global under a
+  // session file that reads on reaches here with one.
+  if (!isAbsolute(target.projectRoot)) {
+    return { kind: 'failure', detail: `${ first }; ${ NOT_ABSOLUTE }` };
   }
 
   const hunt = formatHuntText(target);
