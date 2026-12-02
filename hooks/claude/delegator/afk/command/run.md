@@ -11,6 +11,7 @@ The person handed this session over and is away until the run ends. Work on your
 - Plan: {plan}
 - Branch: {branch}
 - Nested Claude sessions: {nested}
+- Bug hunt: {bug-hunt}
 
 ## First steps
 

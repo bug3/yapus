@@ -2,6 +2,8 @@ import { join } from 'node:path';
 import { formatRunCommand } from '../../../../shared/shell/format-run-command.ts';
 import { MAX_JUDGE_LAUNCHES } from '../../../gates/launch/admit-launch.ts';
 import { getPlansDirectory } from '../../plans/get-plans-directory.ts';
+import { type BugHunt, describeInvalidBugHunt } from '../../settings/read-bug-hunt.ts';
+import type { ResolvedSetting } from '../../settings/resolve-setting.ts';
 import { formatCode, formatCodeBlock } from '../report/format-code.ts';
 import { getNumberWord } from '../report/get-number-word.ts';
 import { finishLimits } from '../state/finish-limits.ts';
@@ -21,6 +23,7 @@ export interface RunFacts {
   readonly dataDir: string;
   readonly sessionId: string;
   readonly branch: Branch;
+  readonly bugHunt: ResolvedSetting<BugHunt>;
 }
 
 // The run text with its placeholders, beside this module.
@@ -46,9 +49,9 @@ const PLACEHOLDER = /\{[a-z-]+\}/gu;
 
 // The run text with this run's facts in place of its placeholders: the
 // deadline, the run directory, the record and finish command lines with
-// absolute paths, the plan, the branch, whether nested sessions run, and the
-// handover text; and the limits the run is held to, from the constants that
-// hold them.
+// absolute paths, the plan, the branch, whether nested sessions run, the bug
+// hunt switch at the handover and the handover text; and the limits the run is
+// held to, from the constants that hold them.
 export function formatRunText(template: string, facts: RunFacts): string {
   const { state } = facts;
   const values: ReadonlyMap<string, string> = new Map([
@@ -60,6 +63,7 @@ export function formatRunText(template: string, facts: RunFacts): string {
     ['{plan}', describePlan(state)],
     ['{branch}', describeBranch(facts.branch)],
     ['{nested}', describeNested(state)],
+    ['{bug-hunt}', describeBugHunt(facts.bugHunt)],
     ['{text}', state.text === undefined ? 'None.' : formatCodeBlock(state.text, '').join('\n')],
     ['{max-seconds}', String(finishLimits.maxSeconds)],
     ['{default-seconds}', String(finishLimits.defaultSeconds)],
@@ -138,4 +142,10 @@ function describeNested(state: RunState): string {
 
   return `skipped as money: this session's login reads ${ formatCode(authMethod) } with `
     + `${ formatCode(apiProvider) }, which is billed otherwise than a claude.ai subscription.`;
+}
+
+function describeBugHunt(bugHunt: ResolvedSetting<BugHunt>): string {
+  return bugHunt.kind === 'invalid'
+    ? describeInvalidBugHunt(formatCode(bugHunt.path))
+    : `${ bugHunt.value } (${ bugHunt.source })`;
 }

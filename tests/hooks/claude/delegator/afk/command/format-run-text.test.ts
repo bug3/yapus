@@ -20,6 +20,7 @@ const FACTS: RunFacts = {
   dataDir: '/data',
   sessionId: 's1',
   branch: { kind: 'other', name: 'feat/x' },
+  bugHunt: { kind: 'value', value: 'off', source: 'default', path: '/data/bug-hunt' },
 };
 
 test('fills every placeholder of the run text', () => {
@@ -161,6 +162,29 @@ test('skips nested sessions as money when the login could not be read', () => {
     formatRunText('{nested}', { ...FACTS, state }),
     'skipped as money: `claude auth status` could not tell this session\'s login, so it counts '
       + 'as billed.',
+  );
+});
+
+test('names the bug hunt switch and its source', () => {
+  const bugHunt = {
+    kind: 'value',
+    value: 'on',
+    source: 'global',
+    path: '/data/bug-hunt',
+  } as const;
+
+  assert.deepEqual(
+    [formatRunText('{bug-hunt}', { ...FACTS, bugHunt }), formatRunText('{bug-hunt}', FACTS)],
+    ['on (global)', 'off (default)'],
+  );
+});
+
+test('names the bug hunt file that holds no state', () => {
+  const bugHunt = { kind: 'invalid', path: '/data/sessions/s1.bug-hunt' } as const;
+
+  assert.equal(
+    formatRunText('{bug-hunt}', { ...FACTS, bugHunt }),
+    '`/data/sessions/s1.bug-hunt` holds no bug hunt state',
   );
 });
 

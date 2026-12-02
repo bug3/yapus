@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getTarget, type Target } from '../../settings/get-target.ts';
+import { tryReadBugHunt } from '../../settings/read-bug-hunt.ts';
 import { getDefaultBranches, isDefaultBranch } from '../state/get-default-branches.ts';
 import {
   type Branch,
@@ -99,10 +100,17 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
     return plan;
   }
 
-  // Read before the start, so a missing run text or an unreadable remote HEAD
-  // stops the start instead of leaving a run whose text was never printed.
+  // Read before the start, so a missing run text, an unreadable remote HEAD or
+  // an unreadable bug hunt switch stops the start instead of leaving a run
+  // whose text was never printed.
   const template = readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8');
   const defaultBranches = getDefaultBranches(projectRoot);
+  const bugHunt = tryReadBugHunt(dataDir, sessionId);
+
+  if (bugHunt.kind === 'unreadable') {
+    return { kind: 'failure', detail: bugHunt.detail };
+  }
+
   const { handover } = request;
   const started = startRun({
     dataDir,
@@ -122,7 +130,7 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
   }
 
   const branch = getBranch(defaultBranches, started.point.branch);
-  const facts = { state: started.state, dataDir, sessionId, branch };
+  const facts = { state: started.state, dataDir, sessionId, branch, bugHunt };
   const runText = formatRunText(template, facts);
 
   // Saved, since the pointer after a compaction names this file and the

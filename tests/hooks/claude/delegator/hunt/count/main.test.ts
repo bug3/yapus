@@ -1,0 +1,193 @@
+import assert from 'node:assert/strict';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
+import { runGit } from '../../../../../helpers/run-git.ts';
+
+const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
+const RUN_SH = join(HOOKS, 'run.sh');
+const PROGRAM = 'claude/delegator/hunt/count';
+const SUBPROCESS_TIMEOUT_MS = 10000;
+const SESSION_ID = 's1';
+const BRANCH = 'feature';
+const USAGE = 'yapus delegator hunt count: usage: delegator hunt count <dataDir> <sessionId> '
+  + '<projectRoot> <tip>; give a data dir, an id of letters, digits and hyphens, an absolute '
+  + 'project path and the tip of the change, and nothing else\n';
+
+interface Change {
+  readonly dataDir: string;
+  readonly projectRoot: string;
+  // The range from main to the branch, as the launch line names it.
+  readonly range: string;
+}
+
+// A data dir and a repository whose branch feature adds a file of the given
+// lines on top of main.
+function makeChange(t: TestContext, lines: number): Change {
+  const projectRoot = makeTempRepo(t);
+
+  runGit(['symbolic-ref', 'HEAD', 'refs/heads/main'], projectRoot);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'first'], projectRoot);
+  runGit(['checkout', '--quiet', '-b', BRANCH], projectRoot);
+  writeFileSync(join(projectRoot, 'a.ts'), 'line\n'.repeat(lines));
+  runGit(['add', 'a.ts'], projectRoot);
+  runGit(['commit', '--quiet', '--message', 'change'], projectRoot);
+
+  const range = runGit(['rev-parse', 'main', BRANCH], projectRoot).trim().replace('\n', '..');
+
+  return { dataDir: makeTempDir(t), projectRoot, range };
+}
+
+function writeSessionSwitch(dataDir: string, text: string): void {
+  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`), text);
+}
+
+function runCount(args: readonly string[]): SpawnSyncReturns<string> {
+  return spawnSync(
+    'bash',
+    [RUN_SH, PROGRAM, ...args],
+    { encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
+  );
+}
+
+function runOnChange(change: Change): SpawnSyncReturns<string> {
+  return runCount([change.dataDir, SESSION_ID, change.projectRoot, BRANCH]);
+}
+
+test('prints the launch line at 334 counted lines with the switch on', (t) => {
+  const change = makeChange(t, 334);
+
+  writeSessionSwitch(change.dataDir, 'on');
+
+  const run = runOnChange(change);
+
+  assert.deepEqual([run.status, run.stderr], [0, '']);
+  assert.equal(
+    run.stdout,
+    `bug hunt: launch two delegator:bug-hunter on ${ change.range } `
+      + '(334 changed non-test code lines, over 333)\n',
+  );
+});
+
+test('prints the at-most line at 333 counted lines with the switch on', (t) => {
+  const change = makeChange(t, 333);
+
+  writeSessionSwitch(change.dataDir, 'on');
+
+  const run = runOnChange(change);
+
+  assert.deepEqual(
+    [run.status, run.stdout, run.stderr],
+    [0, 'bug hunt: none, 333 changed non-test code lines, at most 333\n', ''],
+  );
+});
+
+test('prints the off line with its source when the switch is off by default', (t) => {
+  const run = runOnChange(makeChange(t, 334));
+
+  assert.deepEqual(
+    [run.status, run.stdout, run.stderr],
+    [0, 'bug hunt: none, the switch is off (default)\n', ''],
+  );
+});
+
+test('prints the off line without reading git when the session switch is off', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeSessionSwitch(dataDir, 'off');
+
+  const run = runCount([dataDir, SESSION_ID, makeTempDir(t), BRANCH]);
+
+  assert.deepEqual(
+    [run.status, run.stdout, run.stderr],
+    [0, 'bug hunt: none, the switch is off (session)\n', ''],
+  );
+});
+
+test('exits 2 naming the switch file that holds neither on nor off', (t) => {
+  const change = makeChange(t, 334);
+  const path = join(change.dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`);
+
+  writeSessionSwitch(change.dataDir, 'yes');
+
+  const run = runOnChange(change);
+
+  assert.deepEqual([run.status, run.stdout], [2, '']);
+  assert.equal(
+    run.stderr,
+    `yapus delegator hunt count: ${ path } holds no bug hunt state; `
+      + 'the person writes on or off there\n',
+  );
+});
+
+test('exits 2 naming the switch file it cannot read', (t) => {
+  const change = makeChange(t, 334);
+  const path = join(change.dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`);
+
+  mkdirSync(path, { recursive: true });
+
+  const run = runOnChange(change);
+
+  assert.deepEqual([run.status, run.stdout], [2, '']);
+  assert.ok(run.stderr.startsWith(`yapus delegator hunt count: cannot read ${ path }: EISDIR`));
+  assert.ok(run.stderr.endsWith('; the person replaces it with a file that holds on or off\n'));
+});
+
+test('exits 2 when git cannot resolve the tip', (t) => {
+  const change = makeChange(t, 334);
+
+  writeSessionSwitch(change.dataDir, 'on');
+
+  const run = runCount([change.dataDir, SESSION_ID, change.projectRoot, 'nothing']);
+
+  assert.deepEqual([run.status, run.stdout], [2, '']);
+  assert.equal(
+    run.stderr,
+    `yapus delegator hunt count: nothing names no commit in ${ change.projectRoot }; run the `
+      + 'count with the landing branch\'s tip\n',
+  );
+});
+
+test('exits 2 naming the default branch that already holds the tip', (t) => {
+  const change = makeChange(t, 334);
+
+  writeSessionSwitch(change.dataDir, 'on');
+  runGit(['update-ref', 'refs/heads/main', BRANCH], change.projectRoot);
+
+  const run = runOnChange(change);
+
+  assert.deepEqual([run.status, run.stdout], [2, '']);
+  assert.equal(
+    run.stderr,
+    `yapus delegator hunt count: ${ BRANCH } is already on refs/heads/main in `
+      + `${ change.projectRoot }; run the count with the landing branch's tip before it lands\n`,
+  );
+});
+
+test('exits 2 with the usage on a relative project path', (t) => {
+  const run = runCount([makeTempDir(t), SESSION_ID, 'project', BRANCH]);
+
+  assert.deepEqual([run.status, run.stdout, run.stderr], [2, '', USAGE]);
+});
+
+test('exits 2 with the usage on a missing tip', (t) => {
+  const run = runCount([makeTempDir(t), SESSION_ID, makeTempDir(t)]);
+
+  assert.deepEqual([run.status, run.stdout, run.stderr], [2, '', USAGE]);
+});
+
+test('exits 2 with the usage on an extra argument', (t) => {
+  const run = runCount([makeTempDir(t), SESSION_ID, makeTempDir(t), BRANCH, 'more']);
+
+  assert.deepEqual([run.status, run.stdout, run.stderr], [2, '', USAGE]);
+});
+
+test('exits 2 with the usage on a session id that is no safe file name', (t) => {
+  const run = runCount([makeTempDir(t), '../s1', makeTempDir(t), BRANCH]);
+
+  assert.deepEqual([run.status, run.stdout, run.stderr], [2, '', USAGE]);
+});

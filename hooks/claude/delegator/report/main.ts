@@ -5,6 +5,9 @@ import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { RETURN_WORDS_PATH, readReturnWords } from '../contract/read-return-words.ts';
 import { AGENTS_FILE, getAgentsPath } from '../record-agent-row.ts';
+import { BUG_HUNT, type BugHunt } from '../settings/read-bug-hunt.ts';
+import { readSettingFile } from '../settings/read-setting-file.ts';
+import { getSettingPath } from '../settings/resolve-setting.ts';
 import { getReport } from './get-report.ts';
 
 const PROGRAM = 'delegator report';
@@ -46,7 +49,24 @@ function getOutcome(dataDir: string): Outcome {
     return { kind: 'failure', detail: `cannot read ${ path }: ${ getFirstLine(error) }` };
   }
 
-  return { kind: 'report', markdown: getReport(path, text, words) };
+  const markdown = getReport(path, text, { words, bugHunt: readGlobalBugHunt(dataDir) });
+
+  return { kind: 'report', markdown };
+}
+
+// The person's global bug hunt switch, <dataDir>/bug-hunt, since the report
+// has no session; a missing or invalid file, or one that cannot be read,
+// reads as the fallback, off.
+function readGlobalBugHunt(dataDir: string): BugHunt {
+  const path = getSettingPath(dataDir, BUG_HUNT.name);
+
+  try {
+    const file = readSettingFile(path, BUG_HUNT.parse);
+
+    return file.kind === 'value' ? file.value : BUG_HUNT.fallback;
+  } catch {
+    return BUG_HUNT.fallback;
+  }
 }
 
 function stop(outcome: Outcome): never {

@@ -186,6 +186,42 @@ test('records the newest plan as a candidate in a session delegator is off in', 
   assert.match(commandRun.stdout, /^- Plan: none in the prompt log, since delegator is off/mu);
 });
 
+test('names the bug hunt off by default and on as the session file says', (t) => {
+  const byDefault = makeStart(t);
+  const onInSession = makeStart(t);
+
+  mkdirSync(join(onInSession.dataDir, 'sessions'), { recursive: true });
+  writeFileSync(join(onInSession.dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`), 'on\n');
+
+  const defaultRun = runCommand(byDefault, '/afk');
+  const sessionRun = runCommand(onInSession, '/afk');
+
+  assert.match(defaultRun.stdout, /^- Bug hunt: off \(default\)$/mu);
+  assert.match(sessionRun.stdout, /^- Bug hunt: on \(session\)$/mu);
+});
+
+test('starts no run and names the bug hunt switch file that cannot be read', (t) => {
+  const start = makeStart(t);
+
+  // A directory at the file's path exists but cannot be read as a file.
+  const path = join(start.dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`);
+
+  mkdirSync(path, { recursive: true });
+
+  const commandRun = runCommand(start, '/afk');
+
+  assert.deepEqual([commandRun.status, commandRun.stdout], [2, '']);
+  assert.ok(
+    commandRun.stderr.startsWith(`yapus delegator afk command: cannot read ${ path }: EISDIR`),
+    commandRun.stderr,
+  );
+  assert.equal(commandRun.stderr.includes('crashed'), false);
+  assert.deepEqual(
+    [readRunState(start.dataDir, SESSION_ID), existsSync(getActiveMarkerPath(start.dataDir))],
+    [{ kind: 'absent' }, false],
+  );
+});
+
 test('asks for a branch of its own on the default branch and not on another', (t) => {
   const onDefault = makeStart(t);
   const onFeature = makeStart(t);

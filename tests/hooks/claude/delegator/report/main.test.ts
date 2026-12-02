@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -14,6 +21,7 @@ const MAIN = join(HOOKS, 'claude', 'delegator', 'report', 'main.ts');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const ROW = '{"time":"t","hook":"launch","sessionId":"s","subject":"delegator:reader",'
   + '"allowed":true,"reason":"","description":"[deep] x"}\n';
+const BUG_HUNTER_ROW = '\n| unused agent type | delegator:bug-hunter | ';
 
 test('exits 0 and prints the report of the record in the directory argument', (t) => {
   const dataDir = makeTempDir(t);
@@ -50,6 +58,49 @@ test('renames a record under its old name and reports its rows', (t) => {
     ],
     [ROW, false],
   );
+});
+
+test('names no unused bug-hunter without a global bug hunt file', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeFileSync(join(dataDir, 'agents.jsonl'), ROW);
+
+  const run = runReport([dataDir], {});
+
+  assert.deepEqual([run.status, run.stdout.includes(BUG_HUNTER_ROW)], [0, false]);
+});
+
+test('names no unused bug-hunter while the global bug hunt file holds off', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeFileSync(join(dataDir, 'agents.jsonl'), ROW);
+  writeFileSync(join(dataDir, 'bug-hunt'), 'off\n');
+
+  const run = runReport([dataDir], {});
+
+  assert.deepEqual([run.status, run.stdout.includes(BUG_HUNTER_ROW)], [0, false]);
+});
+
+test('names the bug-hunter unused while the global bug hunt file holds on', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeFileSync(join(dataDir, 'agents.jsonl'), ROW);
+  writeFileSync(join(dataDir, 'bug-hunt'), 'on\n');
+
+  const run = runReport([dataDir], {});
+
+  assert.deepEqual([run.status, run.stdout.includes(BUG_HUNTER_ROW)], [0, true]);
+});
+
+test('names no unused bug-hunter while the global bug hunt file cannot be read', (t) => {
+  const dataDir = makeTempDir(t);
+
+  writeFileSync(join(dataDir, 'agents.jsonl'), ROW);
+  mkdirSync(join(dataDir, 'bug-hunt'));
+
+  const run = runReport([dataDir], {});
+
+  assert.deepEqual([run.status, run.stdout.includes(BUG_HUNTER_ROW)], [0, false]);
 });
 
 test('exits 2 and names the file it cannot read', (t) => {
