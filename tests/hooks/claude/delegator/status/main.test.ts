@@ -113,6 +113,24 @@ test('names the file of an invalid bug hunt and keeps going', (t) => {
   );
 });
 
+test('names a bug hunt switch file it cannot read and keeps going', (t) => {
+  const dataDir = makeTempDir(t);
+  const path = join(dataDir, 'sessions', 's1.bug-hunt');
+
+  mkdirSync(path, { recursive: true });
+
+  const run = runStatus([dataDir, 's1'], makeTempDir(t));
+  const [mode, bugHunt = '', ...rest] = run.stdout.split('\n');
+
+  assert.deepEqual([run.status, run.stderr], [0, '']);
+  assert.deepEqual(
+    [mode, ...rest],
+    ['mode: on (default)', 'launch limit: 60 (default)', 'launches this session: 0', ''],
+  );
+  assert.ok(bugHunt.startsWith(`bug hunt: cannot read ${ path }: EISDIR`), bugHunt);
+  assert.ok(bugHunt.endsWith('; the person replaces it with a file that holds on or off'));
+});
+
 test('names the file of an invalid limit and keeps going', (t) => {
   const dataDir = makeTempDir(t);
 

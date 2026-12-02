@@ -1,11 +1,6 @@
 import { isAbsolute } from 'node:path';
-import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { parseStart } from '../../recall/parse-start.ts';
-import {
-  type BugHunt,
-  describeInvalidBugHunt,
-  readBugHunt,
-} from '../../settings/read-bug-hunt.ts';
+import { describeInvalidBugHunt, tryReadBugHunt } from '../../settings/read-bug-hunt.ts';
 import { formatHuntText, NOT_GIVEN } from '../format-hunt-text.ts';
 
 export interface Input {
@@ -46,13 +41,19 @@ export function getContext(input: Input): Context {
     return makeFailure('CLAUDE_PLUGIN_DATA is not set');
   }
 
-  const inForce = readSwitch(dataDir, sessionId);
+  const inForce = tryReadBugHunt(dataDir, sessionId);
 
-  if (inForce.kind === 'failure') {
-    return makeFailure(inForce.detail);
+  // The reader's line already ends with the person's next step, so it takes
+  // no second one from makeFailure.
+  if (inForce.kind === 'unreadable') {
+    return { kind: 'failure', detail: inForce.detail };
   }
 
-  if (inForce.kind === 'off') {
+  if (inForce.kind === 'invalid') {
+    return makeFailure(describeInvalidBugHunt(inForce.path));
+  }
+
+  if (inForce.value === 'off') {
     return { kind: 'silence' };
   }
 
@@ -74,26 +75,6 @@ export function getContext(input: Input): Context {
   };
 
   return { kind: 'output', json: JSON.stringify({ hookSpecificOutput }) };
-}
-
-type Switch =
-  | { readonly kind: BugHunt }
-  | { readonly kind: 'failure'; readonly detail: string };
-
-// The bug hunt switch in force for the session, or why it cannot be known:
-// an existing file that cannot be read throws.
-function readSwitch(dataDir: string, sessionId: string): Switch {
-  try {
-    const inForce = readBugHunt(dataDir, sessionId);
-
-    return inForce.kind === 'value'
-      ? { kind: inForce.value }
-      : { kind: 'failure', detail: describeInvalidBugHunt(inForce.path) };
-  } catch (error) {
-    const detail = `cannot read the bug hunt switch: ${ getFirstLine(error) }`;
-
-    return { kind: 'failure', detail };
-  }
 }
 
 function makeFailure(detail: string): Context {

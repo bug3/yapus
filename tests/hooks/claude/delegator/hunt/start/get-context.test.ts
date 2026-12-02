@@ -16,6 +16,7 @@ const SESSION_ID = '0f3c2a9e-6b1d-4c7a-9e2f-5d8b1a7c3e40';
 const PROJECT = '/home/person/work/app';
 const NOT_GIVEN = 'the bug hunt\'s session text is not given; the person fixes that and runs '
   + '/delegator:bug-hunt on';
+const REPLACES = 'the person replaces it with a file that holds on or off';
 
 test('gives the session text with this session\'s count command while its switch is on', (t) => {
   const dataDir = makeTempDir(t);
@@ -87,10 +88,8 @@ test('fails when the switch file cannot be read', (t) => {
   const context = getContext(makeInput(dataDir));
 
   assert.equal(context.kind, 'failure');
-  assert.match(
-    context.detail,
-    new RegExp(`^cannot read the bug hunt switch: EISDIR.*; ${ NOT_GIVEN }$`, 'u'),
-  );
+  assert.ok(context.detail.startsWith(`cannot read ${ path }: EISDIR`), context.detail);
+  assert.ok(context.detail.endsWith(`; ${ REPLACES }`), context.detail);
 });
 
 test('fails for stdin that is not JSON', (t) => {

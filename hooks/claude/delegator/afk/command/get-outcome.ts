@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getTarget, type Target } from '../../settings/get-target.ts';
-import { readBugHunt } from '../../settings/read-bug-hunt.ts';
+import { tryReadBugHunt } from '../../settings/read-bug-hunt.ts';
 import { getDefaultBranches, isDefaultBranch } from '../state/get-default-branches.ts';
 import {
   type Branch,
@@ -105,7 +105,12 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
   // whose text was never printed.
   const template = readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8');
   const defaultBranches = getDefaultBranches(projectRoot);
-  const bugHunt = readBugHunt(dataDir, sessionId);
+  const bugHunt = tryReadBugHunt(dataDir, sessionId);
+
+  if (bugHunt.kind === 'unreadable') {
+    return { kind: 'failure', detail: bugHunt.detail };
+  }
+
   const { handover } = request;
   const started = startRun({
     dataDir,

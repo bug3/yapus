@@ -200,15 +200,22 @@ test('names the bug hunt off by default and on as the session file says', (t) =>
   assert.match(sessionRun.stdout, /^- Bug hunt: on \(session\)$/mu);
 });
 
-test('starts no run when the bug hunt switch file cannot be read', (t) => {
+test('starts no run and names the bug hunt switch file that cannot be read', (t) => {
   const start = makeStart(t);
 
   // A directory at the file's path exists but cannot be read as a file.
-  mkdirSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`), { recursive: true });
+  const path = join(start.dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`);
+
+  mkdirSync(path, { recursive: true });
 
   const commandRun = runCommand(start, '/afk');
 
   assert.deepEqual([commandRun.status, commandRun.stdout], [2, '']);
+  assert.ok(
+    commandRun.stderr.startsWith(`yapus delegator afk command: cannot read ${ path }: EISDIR`),
+    commandRun.stderr,
+  );
+  assert.equal(commandRun.stderr.includes('crashed'), false);
   assert.deepEqual(
     [readRunState(start.dataDir, SESSION_ID), existsSync(getActiveMarkerPath(start.dataDir))],
     [{ kind: 'absent' }, false],

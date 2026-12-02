@@ -101,6 +101,19 @@ test('exits 2 with one line on stderr for a relative CLAUDE_PROJECT_DIR with the
   ]);
 });
 
+test('exits 2 with one line on stderr that names a switch file it cannot read', (t) => {
+  const hookEnv = makeHookEnv(t);
+  const path = join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`);
+
+  mkdirSync(path, { recursive: true });
+
+  const hookRun = runHook(hookEnv.env, STARTUP);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(hookRun.stderr, /^yapus delegator hunt start: cannot read [^\n]*\n$/u);
+  assert.ok(hookRun.stderr.includes(` ${ path }: EISDIR`), hookRun.stderr);
+});
+
 test('exits 0 through the bash entry point', (t) => {
   const hookEnv = makeHookEnv(t);
 
