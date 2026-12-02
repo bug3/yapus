@@ -270,7 +270,7 @@ Limits of the decision record:
 
 ### Commands
 
-Off means no rules at the session's start, no check on its launches, no prompt written or given back, no memory refusal, list or hand-over, no decision record command named at the start, and no bug hunt text, at the start or from `/delegator:bug-hunt on`, which still writes its setting; the question box is still written to the decision record. After `/delegator:switch on`, the bug hunt text comes at the next session start, compaction, `/clear` or resume.
+Off means no rules at the session's start, no check on its launches, no prompt written or given back, no memory refusal, list or hand-over, no decision record command named at the start, and no bug hunt text, at the start or from `/delegator:bug-hunt on`, which still writes its setting; the question box is still written to the decision record. After `/delegator:switch on`, the bug hunt text comes at the next compaction or resume without a fork, which keep the session's id; a new session or `/clear` takes a new id, so only what `/delegator:switch` and `/delegator:bug-hunt` set with `--global` carries over to it.
 
 | Command | Effect |
 | --- | --- |
