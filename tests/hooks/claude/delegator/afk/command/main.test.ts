@@ -178,6 +178,40 @@ test('names the agreement beside the plan the prompt log names', (t) => {
     join(planDirectory, 'agreement.md') }\`, agreed with the person before the plan.\n`));
 });
 
+test('names a logged topic with only its agreement as a plan not written yet', (t) => {
+  const start = makeStart(t);
+  const planDirectory = join(start.projectRoot, '.yapus', 'plans', '2026-11', 'the-plan');
+
+  writePlanLine(start);
+  mkdirSync(planDirectory, { recursive: true });
+  writeFileSync(join(planDirectory, 'agreement.md'), '## Work\n');
+
+  const { stdout } = runCommand(start, '/afk');
+
+  assert.ok(stdout.includes(`\n- Plan: \`${ planDirectory }\`, the topic this session wrote `
+    + 'last; its plan.md is not written yet, so the finish list comes from the agreement, the '
+    + 'conversation and the handover text.\n'));
+  assert.ok(stdout.includes(`\n- Agreement: \`${
+    join(planDirectory, 'agreement.md') }\`, agreed with the person before the plan.\n`));
+});
+
+test('names the logged plan and its agreement when its plan.md is written', (t) => {
+  const start = makeStart(t);
+  const planDirectory = join(start.projectRoot, '.yapus', 'plans', '2026-11', 'the-plan');
+
+  writePlanLine(start);
+  mkdirSync(planDirectory, { recursive: true });
+  writeFileSync(join(planDirectory, 'plan.md'), '# plan\n');
+  writeFileSync(join(planDirectory, 'agreement.md'), '## Work\n');
+
+  const { stdout } = runCommand(start, '/afk');
+
+  assert.ok(stdout.includes(`\n- Plan: \`${
+    join(planDirectory, 'plan.md') }\`, the plan this session wrote last.\n`));
+  assert.ok(stdout.includes(`\n- Agreement: \`${
+    join(planDirectory, 'agreement.md') }\`, agreed with the person before the plan.\n`));
+});
+
 test('names no agreement when the plan\'s directory holds none', (t) => {
   const start = makeStart(t);
 

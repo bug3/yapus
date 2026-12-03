@@ -25,6 +25,10 @@ export interface RunFacts {
   readonly sessionId: string;
   readonly branch: Branch;
   readonly bugHunt: ResolvedSetting<BugHunt>;
+  // Whether the run's plan, or a candidate plan, holds its plan.md: the
+  // prompt log names a topic once any file of it is written, such as its
+  // agreement before the plan.
+  readonly hasPlanFile: boolean;
   // The absolute path of the agreement beside the run's plan, or beside a
   // candidate plan, when it exists.
   readonly agreement: string | undefined;
@@ -37,9 +41,11 @@ export const RUN_TEXT_TEMPLATE_PATH = join(import.meta.dirname, 'run.md');
 // for the main agent to read again after a compaction.
 export const RUN_TEXT_FILE = 'run.md';
 
+// The file of a plan's directory the run text names as the plan.
+export const PLAN_FILE = 'plan.md';
+
 const RECORD = 'claude/delegator/afk/record';
 const FINISH = 'claude/delegator/afk/finish';
-const PLAN_FILE = 'plan.md';
 // The login the guard counts as a subscription; any other is billed.
 const SUBSCRIPTION = { authMethod: 'claude.ai', apiProvider: 'firstParty' } as const;
 const MS_PER_SECOND = 1000;
@@ -63,7 +69,7 @@ export function formatRunText(template: string, facts: RunFacts): string {
     ['{run-directory}', state.runDirectory],
     ['{record}', getCommandLine(RECORD, facts)],
     ['{finish}', getCommandLine(FINISH, facts)],
-    ['{plan}', describePlan(state)],
+    ['{plan}', describePlan(facts)],
     ['{agreement}', describeAgreement(facts.agreement, state)],
     ['{branch}', describeBranch(facts.branch)],
     ['{nested}', describeNested(state)],
@@ -93,14 +99,20 @@ function getCommandLine(program: string, facts: RunFacts): string {
   return formatRunCommand(program, [facts.dataDir, facts.sessionId]);
 }
 
-function describePlan(state: RunState): string {
-  const path = state.plan === undefined
+function describePlan(facts: RunFacts): string {
+  const { state } = facts;
+  const directory = state.plan === undefined
     ? ''
-    : formatCode(join(getPlansDirectory(state.projectRoot), state.plan, PLAN_FILE));
+    : join(getPlansDirectory(state.projectRoot), state.plan);
+  const path = formatCode(join(directory, PLAN_FILE));
 
   switch (state.planSource) {
     case 'prompt-log':
-      return `${ path }, the plan this session wrote last.`;
+      return facts.hasPlanFile
+        ? `${ path }, the plan this session wrote last.`
+        : `${ formatCode(directory) }, the topic this session wrote last; `
+          + 'its plan.md is not written yet, so the finish list comes from the agreement, the '
+          + 'conversation and the handover text.';
     case 'candidate':
       return 'none in the prompt log, since delegator is off in this session; the newest plan '
         + `is ${ path }. Take it as the run's plan when the conversation is about it; `

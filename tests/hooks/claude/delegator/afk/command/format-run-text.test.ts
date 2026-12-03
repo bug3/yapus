@@ -21,6 +21,7 @@ const FACTS: RunFacts = {
   sessionId: 's1',
   branch: { kind: 'other', name: 'feat/x' },
   bugHunt: { kind: 'value', value: 'off', source: 'default', path: '/data/bug-hunt' },
+  hasPlanFile: false,
   agreement: undefined,
 };
 
@@ -107,8 +108,19 @@ test('names the plan the prompt log gives', () => {
   const state: RunState = { ...STATE, plan: '2026-11/the-plan', planSource: 'prompt-log' };
 
   assert.equal(
-    formatRunText('{plan}', { ...FACTS, state }),
+    formatRunText('{plan}', { ...FACTS, state, hasPlanFile: true }),
     '`/work/app/.yapus/plans/2026-11/the-plan/plan.md`, the plan this session wrote last.',
+  );
+});
+
+test('names the topic the prompt log gives as a plan not written yet', () => {
+  const state: RunState = { ...STATE, plan: '2026-11/the-plan', planSource: 'prompt-log' };
+
+  assert.equal(
+    formatRunText('{plan}', { ...FACTS, state }),
+    '`/work/app/.yapus/plans/2026-11/the-plan`, the topic this session wrote last; its plan.md '
+      + 'is not written yet, so the finish list comes from the agreement, the conversation and '
+      + 'the handover text.',
   );
 });
 
@@ -116,7 +128,7 @@ test('names the candidate plan for the main agent to confirm', () => {
   const state: RunState = { ...STATE, plan: '2026-11/the-plan', planSource: 'candidate' };
 
   assert.equal(
-    formatRunText('{plan}', { ...FACTS, state }),
+    formatRunText('{plan}', { ...FACTS, state, hasPlanFile: true }),
     'none in the prompt log, since delegator is off in this session; the newest plan is '
       + '`/work/app/.yapus/plans/2026-11/the-plan/plan.md`. Take it as the run\'s plan when the '
       + 'conversation is about it; otherwise record with `decide` that the run has no plan.',
