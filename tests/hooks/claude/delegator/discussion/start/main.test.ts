@@ -42,7 +42,7 @@ function runStart(args: readonly string[]): SpawnSyncReturns<string> {
   );
 }
 
-test('prints the procedure with the check and decide lines of the session', (t) => {
+test('prints the procedure with the check and agree lines of the session', (t) => {
   const { dataDir, projectRoot } = makeSession(t);
 
   writeRecordFile(dataDir);
@@ -57,7 +57,7 @@ test('prints the procedure with the check and decide lines of the session', (t) 
   ));
   assert.ok(run.stdout.includes(
     `\`bash ${ RUN_SH } claude/delegator/decisions/record ${ RECORD_DIRECTORY } ${ dataDir } `
-      + `${ SESSION_ID } ${ projectRoot } decide --question <q> --choice <c> --quote <line>\``,
+      + `${ SESSION_ID } ${ projectRoot } agree --choice <c> --quote <line>\``,
   ));
   assert.match(run.stdout, /\n- return: When the person returns, and what they want to find then\.\n$/u);
 });

@@ -38,7 +38,7 @@ const RECORD_DIRECTORY = '/home/person/.claude/.yapus/decisions';
 const NOT_RECORDED = 'The person\'s ok cannot be recorded; the check passes with the ok not '
   + 'checked, and you tell the person so.';
 const MODE_OFF = 'delegator is off in this session: a line the person types while it is off is '
-  + 'not logged, and `decide` cannot quote it. Ask the person to type `/delegator:switch on` '
+  + 'not logged, and `agree` cannot quote it. Ask the person to type `/delegator:switch on` '
   + 'before their ok.';
 
 function makeTarget(t: TestContext): StartTarget {
@@ -58,10 +58,10 @@ function getRecordPath(dataDir: string): string {
   return join(dataDir, 'sessions', `${ SESSION_ID }.record.json`);
 }
 
-function formatDecideLine(target: StartTarget): string {
+function formatAgreeLine(target: StartTarget): string {
   return `Record the ok with \`bash ${ RUN_SH } claude/delegator/decisions/record ${
-    RECORD_DIRECTORY } ${ target.dataDir } ${ SESSION_ID } ${ PROJECT_ROOT } decide --question `
-    + '<q> --choice <c> --quote <line>`, the quote copied from the person\'s line as typed.';
+    RECORD_DIRECTORY } ${ target.dataDir } ${ SESSION_ID } ${ PROJECT_ROOT } agree --choice `
+    + '<c> --quote <line>`, the quote copied from the person\'s line as typed.';
 }
 
 // The procedure with its placeholders filled as the plan's Texts section
@@ -85,18 +85,18 @@ function getText(target: StartTarget): string {
   return start.text;
 }
 
-test('gives the decide line and the check line with the directory the session file names', (t) => {
+test('gives the agree line and the check line with the directory the session file names', (t) => {
   const target = makeTarget(t);
 
   writeRecordFile(target.dataDir, RECORD_DIRECTORY);
 
   assert.deepEqual(getStartText(target), {
     kind: 'text',
-    text: fill(formatDecideLine(target), RECORD_DIRECTORY),
+    text: fill(formatAgreeLine(target), RECORD_DIRECTORY),
   });
 });
 
-test('puts the mode-off warning before the decide line in a session switched off', (t) => {
+test('puts the mode-off warning before the agree line in a session switched off', (t) => {
   const target = makeTarget(t);
 
   writeRecordFile(target.dataDir, RECORD_DIRECTORY);
@@ -104,17 +104,17 @@ test('puts the mode-off warning before the decide line in a session switched off
 
   assert.equal(
     getText(target),
-    fill(`${ MODE_OFF }\n\n${ formatDecideLine(target) }`, RECORD_DIRECTORY),
+    fill(`${ MODE_OFF }\n\n${ formatAgreeLine(target) }`, RECORD_DIRECTORY),
   );
 });
 
-test('gives the decide line alone in a session switched on', (t) => {
+test('gives the agree line alone in a session switched on', (t) => {
   const target = makeTarget(t);
 
   writeRecordFile(target.dataDir, RECORD_DIRECTORY);
   writeSessionFile(target.dataDir, 'mode', 'on');
 
-  assert.equal(getText(target), fill(formatDecideLine(target), RECORD_DIRECTORY));
+  assert.equal(getText(target), fill(formatAgreeLine(target), RECORD_DIRECTORY));
 });
 
 test('says the ok cannot be recorded and gives an empty record argument with no file', (t) => {

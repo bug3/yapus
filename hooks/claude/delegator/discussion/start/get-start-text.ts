@@ -26,11 +26,11 @@ const RECORD = 'claude/delegator/decisions/record';
 const NOT_RECORDED = 'The person\'s ok cannot be recorded; the check passes with the ok not '
   + 'checked, and you tell the person so.';
 const MODE_OFF = 'delegator is off in this session: a line the person types while it is off is '
-  + 'not logged, and `decide` cannot quote it. Ask the person to type `/delegator:switch on` '
+  + 'not logged, and `agree` cannot quote it. Ask the person to type `/delegator:switch on` '
   + 'before their ok.';
 
 // The procedure of discussing a work for this session: the record's directory
-// that the decision record's session start wrote for it, in the decide line
+// that the decision record's session start wrote for it, in the agree line
 // and the check line, or why the ok cannot be recorded; the check line ends
 // in <topic> for the main agent to replace; one line per point kind. A path
 // with a line break, which a code span would print as another path, damaged
@@ -99,7 +99,7 @@ function getOkRecording(target: StartTarget): OkRecording {
           directory: undefined,
           text: formatUnreadable(path, 'the file names a directory with a line break'),
         }
-        : { directory: found.directory, text: formatDecide(target, found.directory) };
+        : { directory: found.directory, text: formatAgree(target, found.directory) };
   }
 }
 
@@ -117,13 +117,13 @@ function formatUnreadable(path: string, detail: string): string {
     detail }. ${ NOT_RECORDED }`;
 }
 
-// The decide line, after the mode-off warning in a session switched off,
-// whose typed lines decide cannot quote.
-function formatDecide(target: StartTarget, recordDirectory: string): string {
+// The agree line, after the mode-off warning in a session switched off,
+// whose typed lines agree cannot quote.
+function formatAgree(target: StartTarget, recordDirectory: string): string {
   const { dataDir, sessionId, projectRoot } = target;
-  const decide = formatRunCommand(RECORD, [recordDirectory, dataDir, sessionId, projectRoot]);
+  const record = formatRunCommand(RECORD, [recordDirectory, dataDir, sessionId, projectRoot]);
   const line = `Record the ok with ${
-    formatCode(`${ decide } decide --question <q> --choice <c> --quote <line>`) }, the quote `
+    formatCode(`${ record } agree --choice <c> --quote <line>`) }, the quote `
     + 'copied from the person\'s line as typed.';
   const mode = readMode(dataDir, sessionId);
 

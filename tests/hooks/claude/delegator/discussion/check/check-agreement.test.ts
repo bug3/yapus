@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type {
+  AgreementRow,
   DecisionRecordRow,
-  TypedRow,
 } from '../../../../../../hooks/claude/delegator/decisions/store/decision-row-kinds.ts';
 import {
   checkAgreement,
@@ -43,12 +43,11 @@ function agreement(points: readonly string[], ok: readonly string[] = OK): Parse
   );
 }
 
-function typedRow(choice: string, id = OK_ROW): TypedRow {
+function agreementRow(choice: string, id = OK_ROW): AgreementRow {
   return {
     ...BASE,
     id,
-    kind: 'typed',
-    question: 'Is the agreement right?',
+    kind: 'agreement',
     choice,
     quote: 'ok',
     quoteTime: '2026-12-03T04:59:00.000Z',
@@ -60,10 +59,10 @@ function rows(...recorded: readonly DecisionRecordRow[]): OkRecord {
 }
 
 function okRecord(parsed: ParsedAgreement): OkRecord {
-  return rows(typedRow(parsed.okChoice));
+  return rows(agreementRow(parsed.okChoice));
 }
 
-test('agrees an agreement of every kind with a typed ok of its choice', () => {
+test('agrees an agreement of every kind with an agreement ok of its choice', () => {
   const parsed = agreement([FINISH, OUT]);
 
   assert.deepEqual(checkAgreement(parsed, KINDS, okRecord(parsed)), {
@@ -151,8 +150,9 @@ test('fails on no ok with the record reached and names the choice to record', ()
 
 test('fails on an ok row the record lacks', () => {
   const parsed = agreement([FINISH, OUT]);
+  const other = agreementRow(parsed.okChoice, '2026-12:22');
 
-  assert.deepEqual(checkAgreement(parsed, KINDS, rows(typedRow(parsed.okChoice, '2026-12:22'))), {
+  assert.deepEqual(checkAgreement(parsed, KINDS, rows(other)), {
     kind: 'problems',
     problems: [{ line: 12, detail: 'row 2026-12:21 is not in the decision record' }],
   });
@@ -175,7 +175,27 @@ test('fails on a box row cited as the ok', () => {
 
   assert.deepEqual(checkAgreement(parsed, KINDS, rows(box)), {
     kind: 'problems',
-    problems: [{ line: 12, detail: "row 2026-12:21 is a box row: the person's ok must be typed" }],
+    problems: [{
+      line: 12,
+      detail: "row 2026-12:21 is a box row: the person's ok must be an agreement row",
+    }],
+  });
+});
+
+test('fails on a typed row cited as the ok', () => {
+  const parsed = agreement([FINISH, OUT]);
+  const typed: DecisionRecordRow = {
+    ...agreementRow(parsed.okChoice),
+    kind: 'typed',
+    question: 'Is the agreement right?',
+  };
+
+  assert.deepEqual(checkAgreement(parsed, KINDS, rows(typed)), {
+    kind: 'problems',
+    problems: [{
+      line: 12,
+      detail: "row 2026-12:21 is a typed row: the person's ok must be an agreement row",
+    }],
   });
 });
 
@@ -206,8 +226,9 @@ test('fails on a correction row naming the ok row', () => {
     quoteTime: '2026-12-03T05:01:00.000Z',
     corrects: OK_ROW,
   };
+  const record = rows(agreementRow(parsed.okChoice), correction);
 
-  assert.deepEqual(checkAgreement(parsed, KINDS, rows(typedRow(parsed.okChoice), correction)), {
+  assert.deepEqual(checkAgreement(parsed, KINDS, record), {
     kind: 'problems',
     problems: [{
       line: 12,
@@ -230,7 +251,7 @@ test('accepts a correction row naming another row', () => {
   };
 
   assert.equal(
-    checkAgreement(parsed, KINDS, rows(typedRow(parsed.okChoice), correction)).kind,
+    checkAgreement(parsed, KINDS, rows(agreementRow(parsed.okChoice), correction)).kind,
     'agreed',
   );
 });

@@ -70,8 +70,7 @@ function writeOkRow(recordDirectory: string, choice: string): void {
     time: '2026-12-03T05:00:00.000Z',
     project: '/project',
     session: 'session',
-    kind: 'typed',
-    question: 'Is the agreement right?',
+    kind: 'agreement',
     choice,
     quote: 'ok',
     quoteTime: '2026-12-03T04:59:00.000Z',
@@ -104,7 +103,7 @@ function missingLine(projectRoot: string, month: string): string {
     + 'check again\n';
 }
 
-test('passes an agreement of every kind with a typed ok of its choice', (t) => {
+test('passes an agreement of every kind with an agreement ok of its choice', (t) => {
   const text = agreementText(POINTS);
   const project = makeProject(t, text);
 

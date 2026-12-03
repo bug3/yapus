@@ -9,7 +9,7 @@ export type OkRecord =
   | { readonly kind: 'rows'; readonly rows: readonly DecisionRecordRow[] }
   | { readonly kind: 'unreached'; readonly cause: string };
 
-// The ok of an agreed agreement: the typed row checked, or why it was not.
+// The ok of an agreed agreement: the agreement row checked, or why it was not.
 type AgreedOk =
   | { readonly kind: 'checked'; readonly row: string }
   | { readonly kind: 'not-checked'; readonly cause: string };
@@ -27,8 +27,8 @@ const EVIDENCE_FORM = '; evidence: <the command, or what the person will see>';
 // Judges a parsed agreement: its form problems, a point of a kind not in
 // kinds, a kind no point covers, an agreed point of an evidence kind that
 // names none, and the ok. With the record's rows, an ok that is missing, or
-// cites a row that is missing, not typed, of another choice than the text's
-// okChoice or named by a correction, is a problem; with the record
+// cites a row that is missing, not an agreement row, of another choice than
+// the text's okChoice or named by a correction, is a problem; with the record
 // unreached, the ok is not checked and the agreement is agreed without it.
 // Reads nothing and writes nothing.
 export function checkAgreement(
@@ -109,10 +109,10 @@ function judgeOkRow(parsed: ParsedAgreement, rows: readonly DecisionRecordRow[])
     return problemsOf({ line: ok.line, detail: `row ${ ok.row } is not in the decision record` });
   }
 
-  if (row.kind !== 'typed') {
+  if (row.kind !== 'agreement') {
     return problemsOf({
       line: ok.line,
-      detail: `row ${ ok.row } is a ${ row.kind } row: the person's ok must be typed`,
+      detail: `row ${ ok.row } is a ${ row.kind } row: the person's ok must be an agreement row`,
     });
   }
 
