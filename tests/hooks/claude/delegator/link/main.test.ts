@@ -80,7 +80,7 @@ test('exits 0 with no output and appends nothing when the session is switched of
   const logPath = writeLog(env);
 
   mkdirSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions'));
-  writeFileSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions', 's1.mode'), 'off');
+  writeFileSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions', 's1_mode'), 'off');
 
   const hookRun = runHook(env, makeWrite(join(String(env.CLAUDE_PROJECT_DIR), PLAN_FILE)));
 
@@ -126,7 +126,7 @@ test('exits 2 with one line on stderr when the program crashes', (t) => {
   const env = makeHookEnv(t);
   const stdinText = makeWrite(join(String(env.CLAUDE_PROJECT_DIR), PLAN_FILE));
 
-  mkdirSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions', 's1.mode'), { recursive: true });
+  mkdirSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions', 's1_mode'), { recursive: true });
 
   const hookRun = runHook(env, stdinText);
 

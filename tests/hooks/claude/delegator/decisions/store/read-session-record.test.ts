@@ -28,7 +28,7 @@ test('reads missing with the path when the session has no file', (t) => {
 
   assert.deepEqual(readSessionRecord(dataDir, 's1'), {
     kind: 'missing',
-    path: join(dataDir, 'sessions', 's1.record.json'),
+    path: join(dataDir, 'sessions', 's1_record.json'),
   });
 });
 
@@ -68,7 +68,7 @@ for (const [name, text] of [
 
 test('reads a failure with the system\'s cause when the file cannot be read', (t) => {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1.record.json');
+  const path = join(dataDir, 'sessions', 's1_record.json');
 
   mkdirSync(path, { recursive: true });
 
@@ -82,7 +82,7 @@ function writeRecordText(t: TestContext, text: string): string {
   const dataDir = makeTempDir(t);
 
   mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(join(dataDir, 'sessions', 's1.record.json'), text);
+  writeFileSync(join(dataDir, 'sessions', 's1_record.json'), text);
 
   return dataDir;
 }

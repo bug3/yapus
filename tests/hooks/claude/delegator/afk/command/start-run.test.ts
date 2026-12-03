@@ -83,7 +83,7 @@ test('writes the ignore file, refs.json, the launch limit and the active marker'
     [
       readFileSync(join(start.projectRoot, '.yapus', 'afk', '.gitignore'), 'utf8'),
       existsSync(join(start.projectRoot, RUN_DIRECTORY, 'refs.json')),
-      readFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), 'utf8'),
+      readFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), 'utf8'),
       existsSync(getActiveMarkerPath(start.dataDir)),
     ],
     ['*\n', true, '200\n', true],
@@ -94,7 +94,7 @@ test('sets the launch limit 200 above the launches the session made before the r
   const start = makeStart(t);
 
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
-  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '150\n');
+  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), '150\n');
 
   const started = startRun(start);
 
@@ -109,7 +109,7 @@ test('leaves a session limit higher than the run\'s as it is', (t) => {
   const start = makeStart(t);
 
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
-  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '500\n');
+  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), '500\n');
 
   startRun(start);
 
@@ -124,16 +124,16 @@ test('writes no session limit under a higher limit of every session', (t) => {
 
   startRun(start);
 
-  assert.equal(existsSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`)), false);
+  assert.equal(existsSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`)), false);
 });
 
 test('lets the end of the run keep a session limit the person set during it', (t) => {
   const start = makeStart(t);
 
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
-  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '150\n');
+  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), '150\n');
   startRun(start);
-  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '500\n');
+  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), '500\n');
   restoreLaunchLimit(start.dataDir, SESSION_ID, 40);
 
   assert.equal(readLimitFile(start.dataDir), '500\n');
@@ -143,7 +143,7 @@ test('lets the end of the run raise the limit it set when no one changed it', (t
   const start = makeStart(t);
 
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
-  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '150\n');
+  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), '150\n');
   startRun(start);
   restoreLaunchLimit(start.dataDir, SESSION_ID, 40);
 
@@ -156,7 +156,7 @@ test('lets the end of the run keep a session limit the person wrote under a high
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
   writeLimit(join(start.dataDir, 'launch-limit'), '500\n');
   startRun(start);
-  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), '600\n');
+  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), '600\n');
   restoreLaunchLimit(start.dataDir, SESSION_ID, 40);
 
   assert.equal(readLimitFile(start.dataDir), '600\n');
@@ -236,7 +236,7 @@ test('starts nothing and keeps only the ignore file when the point cannot be rec
       existsSync(join(start.projectRoot, RUN_DIRECTORY)),
       readRunState(start.dataDir, SESSION_ID),
       existsSync(getActiveMarkerPath(start.dataDir)),
-      existsSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`)),
+      existsSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`)),
       readFileSync(join(start.projectRoot, '.yapus', 'afk', '.gitignore'), 'utf8'),
     ],
     [false, { kind: 'absent' }, false, false, '*\n'],
@@ -300,7 +300,7 @@ function writeLimit(path: string, text: string): void {
 }
 
 function readLimitFile(dataDir: string): string {
-  return readFileSync(join(dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), 'utf8');
+  return readFileSync(join(dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), 'utf8');
 }
 
 function makeLaunch(): Launch {

@@ -15,7 +15,7 @@ const SUBPROCESS_TIMEOUT_MS = 10000;
 
 test('writes on for the session and prints the policy', (t) => {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1.mode');
+  const path = join(dataDir, 'sessions', 's1_mode');
   const run = runMode([dataDir, 's1', 'on'], makeTempDir(t));
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
@@ -25,7 +25,7 @@ test('writes on for the session and prints the policy', (t) => {
 
 test('writes off for the session and prints the off line', (t) => {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1.mode');
+  const path = join(dataDir, 'sessions', 's1_mode');
   const run = runMode([dataDir, 's1', 'off'], makeTempDir(t));
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
@@ -59,7 +59,7 @@ test('says a session file overrides a global write', (t) => {
   const path = join(dataDir, 'mode');
 
   mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(join(dataDir, 'sessions', 's1.mode'), 'off\n');
+  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off\n');
 
   const run = runMode([dataDir, 's1', 'on', '--global'], makeTempDir(t));
 
@@ -70,7 +70,7 @@ test('says a session file overrides a global write', (t) => {
 
 test('prints the policy when the mode in force is invalid', (t) => {
   const dataDir = makeTempDir(t);
-  const bad = join(dataDir, 'sessions', 's1.mode');
+  const bad = join(dataDir, 'sessions', 's1_mode');
   const path = join(dataDir, 'mode');
 
   mkdirSync(join(dataDir, 'sessions'));
@@ -91,7 +91,7 @@ test('does not touch another session', (t) => {
 
   runMode([dataDir, 's1', 'off'], makeTempDir(t));
 
-  assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1.mode']);
+  assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1_mode']);
 });
 
 test('runs through run.sh', (t) => {
@@ -103,7 +103,7 @@ test('runs through run.sh', (t) => {
   );
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
-  assert.equal(readFileSync(join(dataDir, 'sessions', 's1.mode'), 'utf8'), 'off\n');
+  assert.equal(readFileSync(join(dataDir, 'sessions', 's1_mode'), 'utf8'), 'off\n');
   assert.match(run.stdout, /^wrote [^\n]*; this session is off \(session\)\n/u);
 });
 

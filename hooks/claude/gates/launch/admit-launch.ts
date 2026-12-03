@@ -19,8 +19,8 @@ export const MAX_JUDGE_LAUNCHES = 3;
 
 // Counts the launch against the session's budget and returns undefined, or
 // returns why it does not fit. The person sets the budget for every session
-// in <dataDir>/launch-limit and for one session in
-// <dataDir>/sessions/<sessionId>.launch-limit, which wins; a file that holds
+// in <dataDir>/launch-limit and for one session in the session's file
+// launch-limit, at the path getSettingPath gives, which wins; a file that holds
 // no whole number refuses. In an active /afk run the refusal names no person,
 // and the review of an item the run's finish list checks by a review passes
 // the limit MAX_JUDGE_LAUNCHES times for the item of that run, each logged as

@@ -5,7 +5,8 @@ import type { Target } from '../../settings/get-target.ts';
 import { getSettingPath } from '../../settings/resolve-setting.ts';
 
 // The report heads the stops past the run's deadline were blocked with,
-// beside the run state: <dataDir>/sessions/<sessionId>.afk-stop-heads.json.
+// beside the run state: the session's afk-stop-heads.json, at the path
+// getSettingPath gives.
 const HEADS_NAME = 'afk-stop-heads.json';
 
 interface HeadsGiven {

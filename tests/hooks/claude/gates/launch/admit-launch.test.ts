@@ -113,7 +113,7 @@ test('refuses on a session limit file that holds no whole number', (t) => {
 
   assert.equal(
     admitLaunch(dataDir, makeLaunch('s1')),
-    `${ join(dataDir, 'sessions', 's1.launch-limit') } holds no whole number; `
+    `${ join(dataDir, 'sessions', 's1_launch-limit') } holds no whole number; `
       + 'the person writes one there, such as 60',
   );
 });
@@ -283,7 +283,7 @@ test('refuses as outside a run when the run state is invalid or of another sessi
       + 'with /delegator:agent-limit <n>',
   );
 
-  writeFileSync(join(run.dataDir, 'sessions', `${ run.sessionId }.afk.json`), '{');
+  writeFileSync(join(run.dataDir, 'sessions', `${ run.sessionId }_afk.json`), '{');
 
   assert.equal(
     admitLaunch(run.dataDir, makeLaunch(run.sessionId)),
@@ -391,7 +391,7 @@ function makeLaunch(
 
 function writeSessionLimit(dataDir: string, sessionId: string, text: string): void {
   mkdirSync(join(dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(dataDir, 'sessions', `${ sessionId }.launch-limit`), text);
+  writeFileSync(join(dataDir, 'sessions', `${ sessionId }_launch-limit`), text);
 }
 
 function makeSessionLog(t: TestContext, launches: number): string {

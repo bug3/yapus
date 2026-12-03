@@ -112,7 +112,7 @@ function writeLog(project: Project, lines: readonly string[]): void {
 }
 
 function writeOff(project: Project): void {
-  writeAt(join(project.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+  writeAt(join(project.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
 }
 
 function writePlan(project: Project, plan: string, modifiedSeconds: number): void {

@@ -6,10 +6,10 @@ import { getSettingPath } from '../../settings/resolve-setting.ts';
 import { readRunState } from '../state/read-run-state.ts';
 import { writeRunState } from '../state/write-run-state.ts';
 
-// What the last blocked stop of the session saw, beside the run state:
-// <dataDir>/sessions/<sessionId>.afk-stop.json. The finish command the
-// model runs between stops rewrites finish-results.json, so the stop keeps
-// its own.
+// What the last blocked stop of the session saw, beside the run state: the
+// session's afk-stop.json, at the path getSettingPath gives. The finish
+// command the model runs between stops rewrites finish-results.json, so the
+// stop keeps its own.
 const LAST_STOP_NAME = 'afk-stop.json';
 
 interface LastStop {

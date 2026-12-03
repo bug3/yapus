@@ -13,7 +13,7 @@ const SUBPROCESS_TIMEOUT_MS = 10000;
 
 test('writes the limit for the session', (t) => {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1.launch-limit');
+  const path = join(dataDir, 'sessions', 's1_launch-limit');
   const run = runLimit([dataDir, 's1', '60'], makeTempDir(t));
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
@@ -47,7 +47,7 @@ test('says a session file overrides a global write', (t) => {
   const path = join(dataDir, 'launch-limit');
 
   mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(join(dataDir, 'sessions', 's1.launch-limit'), '5\n');
+  writeFileSync(join(dataDir, 'sessions', 's1_launch-limit'), '5\n');
 
   const run = runLimit([dataDir, 's1', '90', '--global'], makeTempDir(t));
 
@@ -58,7 +58,7 @@ test('says a session file overrides a global write', (t) => {
 
 test('names the file when the limit in force is invalid', (t) => {
   const dataDir = makeTempDir(t);
-  const bad = join(dataDir, 'sessions', 's1.launch-limit');
+  const bad = join(dataDir, 'sessions', 's1_launch-limit');
   const path = join(dataDir, 'launch-limit');
 
   mkdirSync(join(dataDir, 'sessions'));
@@ -76,7 +76,7 @@ test('names the file when the limit in force is invalid', (t) => {
 
 test('writes the largest safe integer and the gate reads it back', (t) => {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1.launch-limit');
+  const path = join(dataDir, 'sessions', 's1_launch-limit');
   const run = runLimit([dataDir, 's1', '9007199254740991'], makeTempDir(t));
 
   assert.equal(run.status, 0);
@@ -94,7 +94,7 @@ test('does not touch another session', (t) => {
 
   runLimit([dataDir, 's1', '3'], makeTempDir(t));
 
-  assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1.launch-limit']);
+  assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1_launch-limit']);
 });
 
 test('runs through run.sh', (t) => {
@@ -106,7 +106,7 @@ test('runs through run.sh', (t) => {
   );
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
-  assert.equal(readFileSync(join(dataDir, 'sessions', 's1.launch-limit'), 'utf8'), '12\n');
+  assert.equal(readFileSync(join(dataDir, 'sessions', 's1_launch-limit'), 'utf8'), '12\n');
   assert.match(run.stdout, /^wrote [^\n]*; this session's launch limit is 12 \(session\)\n$/u);
 });
 

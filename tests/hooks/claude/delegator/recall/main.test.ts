@@ -50,7 +50,7 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
 test('exits 2 with one line on stderr when the program crashes', (t) => {
   const env = makeHookEnv(t);
 
-  mkdirSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions', 's1.mode'), { recursive: true });
+  mkdirSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions', 's1_mode'), { recursive: true });
 
   const hookRun = runHook(env, COMPACT);
 

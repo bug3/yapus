@@ -149,7 +149,7 @@ test('says nothing when the session is switched off', (t) => {
   const { projectRoot, dataDir } = makeDirs(t, LOG);
 
   mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(join(dataDir, 'sessions', 's1.mode'), 'off');
+  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off');
 
   assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir, projectRoot }), { kind: 'silence' });
 });

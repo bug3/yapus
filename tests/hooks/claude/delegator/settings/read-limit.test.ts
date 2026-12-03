@@ -34,7 +34,7 @@ test('returns the session limit over the global limit', (t) => {
     kind: 'value',
     value: 0,
     source: 'session',
-    path: join(dataDir, 'sessions', 's1.launch-limit'),
+    path: join(dataDir, 'sessions', 's1_launch-limit'),
   });
 });
 
@@ -43,7 +43,7 @@ test('returns invalid with the session path for text that is not a whole number'
 
   assert.deepEqual(
     readLimit(dataDir, 's1'),
-    { kind: 'invalid', path: join(dataDir, 'sessions', 's1.launch-limit') },
+    { kind: 'invalid', path: join(dataDir, 'sessions', 's1_launch-limit') },
   );
 });
 
@@ -54,7 +54,7 @@ function makeDataDir(t: TestContext, globalText: string, sessionText: string | u
 
   if (sessionText !== undefined) {
     mkdirSync(join(dataDir, 'sessions'));
-    writeFileSync(join(dataDir, 'sessions', 's1.launch-limit'), sessionText);
+    writeFileSync(join(dataDir, 'sessions', 's1_launch-limit'), sessionText);
   }
 
   return dataDir;

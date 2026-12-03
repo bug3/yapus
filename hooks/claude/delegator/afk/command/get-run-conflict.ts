@@ -74,8 +74,8 @@ function getRepository(projectRoot: string, env: NodeJS.ProcessEnv): string | un
 }
 
 // The ids of the sessions with a run state file in the directory that holds
-// the session's own. An id holds no dot, so the part of a file name before
-// the first dot is its session.
+// the session's own. An id holds no underscore, so the part of a file name
+// before the first underscore is its session.
 export function listSessionIds(dataDir: string, sessionId: string): string[] {
   const directory = dirname(getRunStatePath(dataDir, sessionId));
 
@@ -84,7 +84,7 @@ export function listSessionIds(dataDir: string, sessionId: string): string[] {
   }
 
   return readdirSync(directory)
-    .map((name) => ({ name, id: name.split('.')[0] ?? '' }))
+    .map((name) => ({ name, id: name.split('_')[0] ?? '' }))
     .filter(({ name, id }) => isSafeId(id) && basename(getRunStatePath(dataDir, id)) === name)
     .map(({ id }) => id);
 }

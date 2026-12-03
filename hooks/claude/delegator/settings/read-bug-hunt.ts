@@ -19,9 +19,9 @@ export const BUG_HUNT: Setting<BugHunt> = {
   fallback: 'off',
 };
 
-// The bug hunt switch in force for the session: the person's <dataDir>/
-// sessions/<sessionId>.bug-hunt, else <dataDir>/bug-hunt, else off. A file
-// that holds neither on nor off is returned invalid.
+// The bug hunt switch in force for the session: the person's session file
+// bug-hunt, at the path getSettingPath gives, else <dataDir>/bug-hunt, else
+// off. A file that holds neither on nor off is returned invalid.
 export function readBugHunt(dataDir: string, sessionId: string): ResolvedSetting<BugHunt> {
   return resolveSetting(dataDir, sessionId, BUG_HUNT);
 }

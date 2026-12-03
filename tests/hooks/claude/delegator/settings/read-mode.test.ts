@@ -34,7 +34,7 @@ test('returns the session mode over the global mode', (t) => {
     kind: 'value',
     value: 'on',
     source: 'session',
-    path: join(dataDir, 'sessions', 's1.mode'),
+    path: join(dataDir, 'sessions', 's1_mode'),
   });
 });
 
@@ -43,7 +43,7 @@ test('returns invalid with the session path for a word that is not a mode', (t) 
 
   assert.deepEqual(
     readMode(dataDir, 's1'),
-    { kind: 'invalid', path: join(dataDir, 'sessions', 's1.mode') },
+    { kind: 'invalid', path: join(dataDir, 'sessions', 's1_mode') },
   );
 });
 
@@ -60,7 +60,7 @@ function makeDataDir(t: TestContext, globalText: string, sessionText: string | u
 
   if (sessionText !== undefined) {
     mkdirSync(join(dataDir, 'sessions'));
-    writeFileSync(join(dataDir, 'sessions', 's1.mode'), sessionText);
+    writeFileSync(join(dataDir, 'sessions', 's1_mode'), sessionText);
   }
 
   return dataDir;

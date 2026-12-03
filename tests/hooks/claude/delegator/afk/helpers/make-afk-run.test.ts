@@ -94,7 +94,7 @@ test('names a record directory in a temporary directory, apart from the others',
 
 test('keeps the data dir apart from the repository', (t) => {
   const { projectRoot, dataDir } = makeAfkRun(t);
-  const statePath = join(dataDir, 'sessions', 'afk-session.afk.json');
+  const statePath = join(dataDir, 'sessions', 'afk-session_afk.json');
 
   assert.deepEqual([dataDir.startsWith(projectRoot), existsSync(statePath)], [false, true]);
 });

@@ -251,11 +251,11 @@ test('names the bug hunt switch and its source', () => {
 });
 
 test('names the bug hunt file that holds no state', () => {
-  const bugHunt = { kind: 'invalid', path: '/data/sessions/s1.bug-hunt' } as const;
+  const bugHunt = { kind: 'invalid', path: '/data/sessions/s1_bug-hunt' } as const;
 
   assert.equal(
     formatRunText('{bug-hunt}', { ...FACTS, bugHunt }),
-    '`/data/sessions/s1.bug-hunt` holds no bug hunt state',
+    '`/data/sessions/s1_bug-hunt` holds no bug hunt state',
   );
 });
 

@@ -65,7 +65,7 @@ test('adds the pointer within 400 characters under a project root of 300', (t) =
 test('adds the pointer while delegator is off in the session', (t) => {
   const dataDir = writeState(t, STATE);
 
-  writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+  writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
 
   assert.equal(getOutcome({ stdinText: COMPACT, dataDir }).kind, 'output');
 });

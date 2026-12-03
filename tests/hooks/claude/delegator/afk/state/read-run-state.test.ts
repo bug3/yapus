@@ -72,7 +72,7 @@ test('reads the record directory the state names', (t) => {
 
 function writeStateText(t: TestContext, text: string): { dataDir: string; path: string } {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1.afk.json');
+  const path = join(dataDir, 'sessions', 's1_afk.json');
 
   mkdirSync(join(dataDir, 'sessions'));
   writeFileSync(path, text);

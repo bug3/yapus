@@ -108,7 +108,7 @@ function formatMissing(path: string): string {
   return `This session has no decision record directory: ${ formatCode(path) } does not `
     + 'exist. The decision record\'s session start writes it; it is missing when, for '
     + 'example, the configuration directory is not set or not absolute, the session started '
-    + 'before delegator 0.34.0, or the session start failed before or during its write, and '
+    + 'before delegator 0.34.1, or the session start failed before or during its write, and '
     + `nothing here tells which. ${ NOT_RECORDED }`;
 }
 

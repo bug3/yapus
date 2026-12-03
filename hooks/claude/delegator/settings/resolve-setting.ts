@@ -19,15 +19,15 @@ export interface Setting<T> {
 }
 
 // The file a setting is written in: the session's <dataDir>/sessions/
-// <sessionId>.<name>, or with no session id the global <dataDir>/<name>.
+// <sessionId>_<name>, or with no session id the global <dataDir>/<name>.
 export function getSettingPath(dataDir: string, name: string, sessionId?: string): string {
   return sessionId === undefined
     ? join(dataDir, name)
-    : join(dataDir, 'sessions', `${ sessionId }.${ name }`);
+    : join(dataDir, 'sessions', `${ sessionId }_${ name }`);
 }
 
 // Resolves a setting the person wrote: the session's file <dataDir>/sessions/
-// <sessionId>.<name>, else the global file <dataDir>/<name>, else the fallback.
+// <sessionId>_<name>, else the global file <dataDir>/<name>, else the fallback.
 // The first file that exists decides; an invalid one is returned, never skipped.
 // A value carries the path that decided, or for the fallback the global path.
 export function resolveSetting<T>(

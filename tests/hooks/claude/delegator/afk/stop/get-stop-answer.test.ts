@@ -309,7 +309,7 @@ test('starts the count of crashes again after a stop with no crash', async (t) =
 
 test('sets the count of crashes to 0 at a stop of a session with no active run', async (t) => {
   const dataDir = makeTempDir(t);
-  const crashes = join(dataDir, 'sessions', 's1.afk-stop-crashes');
+  const crashes = join(dataDir, 'sessions', 's1_afk-stop-crashes');
   const stop = { session_id: 's1', hook_event_name: 'Stop' };
 
   mkdirSync(join(dataDir, 'sessions'));
@@ -326,7 +326,7 @@ test('sets the count of crashes to 0 at a stop of a session with no active run',
 
 test('keeps the judged answer when the count of crashes cannot be removed', async (t) => {
   const run = makeStopRun(t);
-  const crashes = join(run.dataDir, 'sessions', `${ run.sessionId }.afk-stop-crashes`);
+  const crashes = join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop-crashes`);
 
   // A directory holding a file in place of the count makes its removal throw.
   mkdirSync(crashes);
@@ -343,7 +343,7 @@ test('passes a crash whose count cannot be kept', async (t) => {
   writeFinish(run, PASSING);
   renameSync(join(run.projectRoot, '.git'), join(run.projectRoot, 'git-moved'));
   // A directory in place of the count makes its read throw EISDIR.
-  mkdirSync(join(run.dataDir, 'sessions', `${ run.sessionId }.afk-stop-crashes`));
+  mkdirSync(join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop-crashes`));
   const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
 
   assert.equal(answer.kind, 'pass');

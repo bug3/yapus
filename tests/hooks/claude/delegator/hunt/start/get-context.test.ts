@@ -129,7 +129,7 @@ test('fails with a project root that holds a line break while the switch is on',
 });
 
 function writeSessionSwitch(dataDir: string, text: string): string {
-  const path = join(dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`);
+  const path = join(dataDir, 'sessions', `${ SESSION_ID }_bug-hunt`);
 
   mkdirSync(join(dataDir, 'sessions'), { recursive: true });
   writeFileSync(path, `${ text }\n`);

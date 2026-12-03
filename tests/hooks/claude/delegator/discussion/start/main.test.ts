@@ -29,7 +29,7 @@ function makeSession(t: TestContext): Session {
 function writeRecordFile(dataDir: string): void {
   mkdirSync(join(dataDir, 'sessions'), { recursive: true });
   writeFileSync(
-    join(dataDir, 'sessions', `${ SESSION_ID }.record.json`),
+    join(dataDir, 'sessions', `${ SESSION_ID }_record.json`),
     `${ JSON.stringify({ recordDirectory: RECORD_DIRECTORY }) }\n`,
   );
 }

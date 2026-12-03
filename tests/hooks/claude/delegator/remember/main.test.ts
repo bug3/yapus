@@ -74,7 +74,7 @@ test('exits 0 with one line on stderr when the plugin data directory is unset', 
 test('exits 0 with one line on stderr when the program crashes', (t) => {
   const env = makeHookEnv(t);
 
-  mkdirSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions', 's1.mode'), { recursive: true });
+  mkdirSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions', 's1_mode'), { recursive: true });
 
   const hookRun = runHook(env, makePrompt(String(env.TMPDIR)));
 
