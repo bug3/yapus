@@ -225,7 +225,7 @@ test('appends nothing and says nothing when the session is switched off', (t) =>
   const stdinText = makeWrite(getPlansPath(projectRoot, '2026-11/topic/S1.md'));
 
   mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(join(dataDir, 'sessions', 's1.mode'), 'off');
+  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off');
 
   assert.deepEqual(
     [getOutcome({ stdinText, dataDir, projectRoot, time: TIME }), readFileSync(logPath, 'utf8')],

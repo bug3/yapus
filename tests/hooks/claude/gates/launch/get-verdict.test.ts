@@ -198,12 +198,12 @@ test('obeys the session mode over the global mode', (t) => {
 
   mkdirSync(join(dataDir, 'sessions'));
   writeFileSync(join(dataDir, 'mode'), 'off');
-  writeFileSync(join(dataDir, 'sessions', 's1.mode'), 'on');
+  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'on');
 
   assert.equal(getVerdict({ stdinText: nested, dataDir, time: 't' }).kind, 'deny');
 
   writeFileSync(join(dataDir, 'mode'), 'on');
-  writeFileSync(join(dataDir, 'sessions', 's1.mode'), 'off');
+  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off');
 
   assert.equal(getVerdict({ stdinText: nested, dataDir, time: 't' }).kind, 'allow');
 });
@@ -211,11 +211,11 @@ test('obeys the session mode over the global mode', (t) => {
 test('denies every launch naming an invalid mode file', (t) => {
   const sessionDir = makeTempDir(t);
   const globalDir = makeTempDir(t);
-  const sessionFile = join(sessionDir, 'sessions', 's1.mode');
+  const sessionFile = join(sessionDir, 'sessions', 's1_mode');
   const globalFile = join(globalDir, 'mode');
 
   mkdirSync(join(sessionDir, 'sessions'));
-  writeFileSync(join(sessionDir, 'sessions', 's1.mode'), 'maybe');
+  writeFileSync(join(sessionDir, 'sessions', 's1_mode'), 'maybe');
   writeFileSync(join(globalDir, 'mode'), '');
 
   assert.deepEqual(getVerdict({ stdinText: CALL, dataDir: sessionDir, time: 't' }), {

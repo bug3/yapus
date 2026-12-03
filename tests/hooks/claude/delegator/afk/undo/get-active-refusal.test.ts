@@ -156,7 +156,7 @@ test('refuses an active run of the project named through a link', (t) => {
 
 test('refuses when the state of the session that started the run cannot be read', (t) => {
   const run = makeIndexedRun(t);
-  const path = join(run.dataDir, 'sessions', `${ SESSION_ID }.afk.json`);
+  const path = join(run.dataDir, 'sessions', `${ SESSION_ID }_afk.json`);
 
   writeFileSync(path, 'not json');
 

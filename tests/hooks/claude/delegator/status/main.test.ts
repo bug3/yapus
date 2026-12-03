@@ -72,9 +72,9 @@ test('prints the session mode, bug hunt and limit over the global ones', (t) => 
   writeFileSync(join(dataDir, 'mode'), 'off');
   writeFileSync(join(dataDir, 'bug-hunt'), 'off');
   writeFileSync(join(dataDir, 'launch-limit'), '7');
-  writeFileSync(join(dataDir, 'sessions', 's1.mode'), 'on');
-  writeFileSync(join(dataDir, 'sessions', 's1.bug-hunt'), 'on');
-  writeFileSync(join(dataDir, 'sessions', 's1.launch-limit'), '9');
+  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'on');
+  writeFileSync(join(dataDir, 'sessions', 's1_bug-hunt'), 'on');
+  writeFileSync(join(dataDir, 'sessions', 's1_launch-limit'), '9');
 
   assert.equal(
     runStatus([dataDir, 's1'], makeTempDir(t)).stdout,
@@ -115,7 +115,7 @@ test('names the file of an invalid bug hunt and keeps going', (t) => {
 
 test('names a bug hunt switch file it cannot read and keeps going', (t) => {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1.bug-hunt');
+  const path = join(dataDir, 'sessions', 's1_bug-hunt');
 
   mkdirSync(path, { recursive: true });
 
@@ -135,7 +135,7 @@ test('names the file of an invalid limit and keeps going', (t) => {
   const dataDir = makeTempDir(t);
 
   mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(join(dataDir, 'sessions', 's1.launch-limit'), 'many');
+  writeFileSync(join(dataDir, 'sessions', 's1_launch-limit'), 'many');
 
   const run = runStatus([dataDir, 's1'], makeTempDir(t));
 
@@ -143,7 +143,7 @@ test('names the file of an invalid limit and keeps going', (t) => {
   assert.equal(
     run.stdout,
     'mode: on (default)\nbug hunt: off (default)\n'
-      + `launch limit: ${ join(dataDir, 'sessions', 's1.launch-limit') } `
+      + `launch limit: ${ join(dataDir, 'sessions', 's1_launch-limit') } `
       + 'holds no whole number\nlaunches this session: 0\n',
   );
 });

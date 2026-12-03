@@ -4,7 +4,7 @@ import { getSettingPath } from '../../settings/resolve-setting.ts';
 
 // The count of the session's stops in a row the hook crashed on while its
 // run was active, beside the run state:
-// <dataDir>/sessions/<sessionId>.afk-stop-crashes. Its absence is 0.
+// <dataDir>/sessions/<sessionId>_afk-stop-crashes. Its absence is 0.
 const CRASHES_NAME = 'afk-stop-crashes';
 const COUNT = /^\d+\n?$/u;
 

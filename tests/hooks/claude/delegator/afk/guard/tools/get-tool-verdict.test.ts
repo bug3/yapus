@@ -561,7 +561,7 @@ test('passes a Write of a new file beside ~/.ssh where case is ignored', (t) => 
 
 test('refuses an Edit of the run state in the data directory', (t) => {
   const { context, dataDir } = makeFixture(t);
-  const path = join(dataDir, 'sessions', 'afk-session.afk.json');
+  const path = join(dataDir, 'sessions', 'afk-session_afk.json');
   const input = { file_path: path, old_string: 'a', new_string: 'b' };
 
   assert.deepEqual(getToolVerdict('Edit', input, context), {

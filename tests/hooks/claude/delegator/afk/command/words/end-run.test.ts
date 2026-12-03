@@ -55,7 +55,7 @@ test('ends the run as off, writes the report and gives its head', (t) => {
 
 test('ends the run for the reason given and puts back the launch limit', (t) => {
   const run = makeRunWithPoint(t);
-  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }.launch-limit`);
+  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }_launch-limit`);
 
   writeFileSync(limit, '150\n');
   recordLaunchLimit(run.dataDir, run.sessionId, '200\n');
@@ -76,7 +76,7 @@ test('ends the run for the reason given and puts back the launch limit', (t) => 
 
 test('raises the launch limit by the run\'s launches, leaving those left at the handover', (t) => {
   const run = makeRunWithPoint(t);
-  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }.launch-limit`);
+  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }_launch-limit`);
 
   writeRunState(run.dataDir, run.sessionId, { ...run.state, launchesBefore: 141 });
   writeFileSync(limit, '500\n');
@@ -91,7 +91,7 @@ test('raises the launch limit by the run\'s launches, leaving those left at the 
 
 test('leaves the launch limit the person set during the run', (t) => {
   const run = makeRunWithPoint(t);
-  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }.launch-limit`);
+  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }_launch-limit`);
 
   writeFileSync(limit, '150\n');
   recordLaunchLimit(run.dataDir, run.sessionId, '200\n');

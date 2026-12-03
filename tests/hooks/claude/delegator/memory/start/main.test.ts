@@ -220,7 +220,7 @@ test('writes nothing in a session switched off', (t) => {
   const sessionsDir = join(String(session.env.CLAUDE_PLUGIN_DATA), 'sessions');
 
   mkdirSync(sessionsDir);
-  writeFileSync(join(sessionsDir, 's1.mode'), 'off');
+  writeFileSync(join(sessionsDir, 's1_mode'), 'off');
 
   const hookRun = runHook(session);
 
@@ -267,7 +267,7 @@ test('writes the project\'s list for a file of the person\'s memory it cannot re
 test('exits 2 with one line on stderr when the program crashes', (t) => {
   const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM]), []);
 
-  mkdirSync(join(String(session.env.CLAUDE_PLUGIN_DATA), 'sessions', 's1.mode'), {
+  mkdirSync(join(String(session.env.CLAUDE_PLUGIN_DATA), 'sessions', 's1_mode'), {
     recursive: true,
   });
 

@@ -56,7 +56,7 @@ test('creates the sessions directory and returns the path, leaving no other file
 
   assert.deepEqual(
     [path, readdirSync(join(dataDir, 'sessions'))],
-    [join(dataDir, 'sessions', 's1.afk.json'), ['s1.afk.json']],
+    [join(dataDir, 'sessions', 's1_afk.json'), ['s1_afk.json']],
   );
 });
 

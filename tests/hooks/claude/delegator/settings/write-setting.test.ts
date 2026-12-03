@@ -10,7 +10,7 @@ test('writes the session file and makes its directory', (t) => {
   const change = { choice: 'on', isGlobal: false };
   const path = writeSetting({ dataDir, sessionId: 's1' }, 'word', change);
 
-  assert.equal(path, join(dataDir, 'sessions', 's1.word'));
+  assert.equal(path, join(dataDir, 'sessions', 's1_word'));
   assert.equal(readFileSync(path, 'utf8'), 'on\n');
   assert.equal(existsSync(join(dataDir, 'word')), false);
 });

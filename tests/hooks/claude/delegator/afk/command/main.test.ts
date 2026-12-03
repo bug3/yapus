@@ -89,7 +89,7 @@ test('writes the run directory, its ignore file, refs.json, the limit and the ma
       existsSync(runDirectory),
       readFileSync(join(start.projectRoot, '.yapus', 'afk', '.gitignore'), 'utf8'),
       existsSync(join(runDirectory, 'refs.json')),
-      readFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`), 'utf8'),
+      readFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), 'utf8'),
       existsSync(getActiveMarkerPath(start.dataDir)),
     ],
     [true, '*\n', true, '200\n', true],
@@ -248,7 +248,7 @@ test('names the agreement beside a candidate plan for the main agent to take wit
   writeFileSync(join(planDirectory, 'plan.md'), '# plan\n');
   writeFileSync(join(planDirectory, 'agreement.md'), '## Work\n');
   mkdirSync(join(start.dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+  writeFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
 
   const commandRun = runCommand(start, '/afk');
 
@@ -266,7 +266,7 @@ test('records the newest plan as a candidate in a session delegator is off in', 
   mkdirSync(planDirectory, { recursive: true });
   writeFileSync(join(planDirectory, 'plan.md'), '# plan\n');
   mkdirSync(join(start.dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+  writeFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
 
   const commandRun = runCommand(start, '/afk');
 
@@ -282,7 +282,7 @@ test('names the bug hunt off by default and on as the session file says', (t) =>
   const onInSession = makeStart(t);
 
   mkdirSync(join(onInSession.dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(onInSession.dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`), 'on\n');
+  writeFileSync(join(onInSession.dataDir, 'sessions', `${ SESSION_ID }_bug-hunt`), 'on\n');
 
   const defaultRun = runCommand(byDefault, '/afk');
   const sessionRun = runCommand(onInSession, '/afk');
@@ -295,7 +295,7 @@ test('starts no run and names the bug hunt switch file that cannot be read', (t)
   const start = makeStart(t);
 
   // A directory at the file's path exists but cannot be read as a file.
-  const path = join(start.dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`);
+  const path = join(start.dataDir, 'sessions', `${ SESSION_ID }_bug-hunt`);
 
   mkdirSync(path, { recursive: true });
 
@@ -416,7 +416,7 @@ test('ends the run as off on /afk off, writes the report and prints its head', (
 
 test('puts back on /afk off the launch limit of 150 the session had before the run', (t) => {
   const start = makeStart(t);
-  const limit = join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`);
+  const limit = join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`);
 
   mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '150\n');
@@ -431,7 +431,7 @@ test('puts back on /afk off the launch limit of 150 the session had before the r
 
 test('removes on /afk off the launch limit a session had no file for before the run', (t) => {
   const start = makeStart(t);
-  const limit = join(start.dataDir, 'sessions', `${ SESSION_ID }.launch-limit`);
+  const limit = join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`);
 
   runCommand(start, '/afk');
 

@@ -5,7 +5,7 @@ import { getReply } from '../../../../../../hooks/claude/delegator/decisions/sta
 const OUTPUT = JSON.stringify({
   hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'the start text' },
 });
-const WRITE_FAILURE = 'cannot write /data/sessions/s1.record.json: EACCES';
+const WRITE_FAILURE = 'cannot write /data/sessions/s1_record.json: EACCES';
 const SYSTEM_MESSAGE = `yapus delegator decisions start: ${ WRITE_FAILURE }`;
 
 test('gives silence for silence with no failed write', () => {

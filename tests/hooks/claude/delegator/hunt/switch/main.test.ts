@@ -15,7 +15,7 @@ const SUBPROCESS_TIMEOUT_MS = 10000;
 
 test('writes on for the session and prints the session text with its count command', (t) => {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1.bug-hunt');
+  const path = join(dataDir, 'sessions', 's1_bug-hunt');
   const run = runSwitch([dataDir, 's1', PROJECT, 'on'], makeTempDir(t));
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
@@ -28,7 +28,7 @@ test('writes on for the session and prints the session text with its count comma
 
 test('writes off for the session and prints no session text', (t) => {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1.bug-hunt');
+  const path = join(dataDir, 'sessions', 's1_bug-hunt');
   const run = runSwitch([dataDir, 's1', PROJECT, 'off'], makeTempDir(t));
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
@@ -65,7 +65,7 @@ test('says a session file overrides a global write', (t) => {
   const path = join(dataDir, 'bug-hunt');
 
   mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(join(dataDir, 'sessions', 's1.bug-hunt'), 'off\n');
+  writeFileSync(join(dataDir, 'sessions', 's1_bug-hunt'), 'off\n');
 
   const run = runSwitch([dataDir, 's1', PROJECT, 'on', '--global'], makeTempDir(t));
 
@@ -76,10 +76,10 @@ test('says a session file overrides a global write', (t) => {
 
 test('writes on in a session switched off and says the session text is not given', (t) => {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1.bug-hunt');
+  const path = join(dataDir, 'sessions', 's1_bug-hunt');
 
   mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(join(dataDir, 'sessions', 's1.mode'), 'off\n');
+  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off\n');
 
   const run = runSwitch([dataDir, 's1', PROJECT, 'on'], makeTempDir(t));
 
@@ -111,10 +111,10 @@ test('writes on --global with delegator off for every session and gives no sessi
 
 test('writes off in a session switched off with the reply of off', (t) => {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1.bug-hunt');
+  const path = join(dataDir, 'sessions', 's1_bug-hunt');
 
   mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(join(dataDir, 'sessions', 's1.mode'), 'off\n');
+  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off\n');
 
   const run = runSwitch([dataDir, 's1', PROJECT, 'off'], makeTempDir(t));
 
@@ -125,7 +125,7 @@ test('writes off in a session switched off with the reply of off', (t) => {
 
 test('names an invalid switch file in force and prints no session text', (t) => {
   const dataDir = makeTempDir(t);
-  const bad = join(dataDir, 'sessions', 's1.bug-hunt');
+  const bad = join(dataDir, 'sessions', 's1_bug-hunt');
   const path = join(dataDir, 'bug-hunt');
 
   mkdirSync(join(dataDir, 'sessions'));
@@ -140,7 +140,7 @@ test('names an invalid switch file in force and prints no session text', (t) => 
 
 test('writes the global file and exits 2 naming a session file it cannot read', (t) => {
   const dataDir = makeTempDir(t);
-  const bad = join(dataDir, 'sessions', 's1.bug-hunt');
+  const bad = join(dataDir, 'sessions', 's1_bug-hunt');
 
   mkdirSync(bad, { recursive: true });
 
@@ -154,7 +154,7 @@ test('writes the global file and exits 2 naming a session file it cannot read', 
 
 test('writes the switch and exits 2 naming it when the session text cannot be given', (t) => {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1.bug-hunt');
+  const path = join(dataDir, 'sessions', 's1_bug-hunt');
   const run = runSwitch([dataDir, 's1', '/work\n/other', 'on'], makeTempDir(t));
 
   assert.equal(run.status, 2);
@@ -171,7 +171,7 @@ test('writes the switch and exits 2 naming it when the session text cannot be gi
 for (const [name, projectRoot] of [['an empty', ''], ['a relative', 'work/app']] as const) {
   test(`writes off for the session with ${ name } project path`, (t) => {
     const dataDir = makeTempDir(t);
-    const path = join(dataDir, 'sessions', 's1.bug-hunt');
+    const path = join(dataDir, 'sessions', 's1_bug-hunt');
     const run = runSwitch([dataDir, 's1', projectRoot, 'off'], makeTempDir(t));
 
     assert.deepEqual([run.status, run.stderr], [0, '']);
@@ -185,7 +185,7 @@ test('writes off --global and exits 2 naming it under a session file that reads 
   const path = join(dataDir, 'bug-hunt');
 
   mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(join(dataDir, 'sessions', 's1.bug-hunt'), 'on\n');
+  writeFileSync(join(dataDir, 'sessions', 's1_bug-hunt'), 'on\n');
 
   const run = runSwitch([dataDir, 's1', 'work/app', 'off', '--global'], makeTempDir(t));
 
@@ -205,7 +205,7 @@ test('does not touch another session', (t) => {
 
   runSwitch([dataDir, 's1', PROJECT, 'off'], makeTempDir(t));
 
-  assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1.bug-hunt']);
+  assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1_bug-hunt']);
 });
 
 test('runs through run.sh', (t) => {
@@ -217,7 +217,7 @@ test('runs through run.sh', (t) => {
   );
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
-  assert.equal(readFileSync(join(dataDir, 'sessions', 's1.bug-hunt'), 'utf8'), 'off\n');
+  assert.equal(readFileSync(join(dataDir, 'sessions', 's1_bug-hunt'), 'utf8'), 'off\n');
   assert.match(run.stdout, /^wrote [^\n]*; this session's bug hunt is off \(session\)\n$/u);
 });
 

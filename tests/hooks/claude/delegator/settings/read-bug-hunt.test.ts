@@ -34,7 +34,7 @@ test('returns the session bug hunt over the global bug hunt', (t) => {
     kind: 'value',
     value: 'off',
     source: 'session',
-    path: join(dataDir, 'sessions', 's1.bug-hunt'),
+    path: join(dataDir, 'sessions', 's1_bug-hunt'),
   });
 });
 
@@ -43,7 +43,7 @@ test('returns invalid with the session path for a word that is neither on nor of
 
   assert.deepEqual(
     readBugHunt(dataDir, 's1'),
-    { kind: 'invalid', path: join(dataDir, 'sessions', 's1.bug-hunt') },
+    { kind: 'invalid', path: join(dataDir, 'sessions', 's1_bug-hunt') },
   );
 });
 
@@ -63,7 +63,7 @@ function makeDataDir(t: TestContext, globalText: string, sessionText: string | u
 
   if (sessionText !== undefined) {
     mkdirSync(join(dataDir, 'sessions'));
-    writeFileSync(join(dataDir, 'sessions', 's1.bug-hunt'), sessionText);
+    writeFileSync(join(dataDir, 'sessions', 's1_bug-hunt'), sessionText);
   }
 
   return dataDir;

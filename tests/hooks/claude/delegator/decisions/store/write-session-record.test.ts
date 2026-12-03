@@ -15,7 +15,7 @@ test('writes the record directory as canonical JSON to the session\'s file', (t)
   writeSessionRecord(dataDir, 's1', RECORD_DIRECTORY);
 
   assert.equal(
-    readFileSync(join(dataDir, 'sessions', 's1.record.json'), 'utf8'),
+    readFileSync(join(dataDir, 'sessions', 's1_record.json'), 'utf8'),
     `{\n  "recordDirectory": "${ RECORD_DIRECTORY }"\n}\n`,
   );
 });
@@ -25,7 +25,7 @@ test('creates the sessions directory and leaves no other file', (t) => {
 
   writeSessionRecord(dataDir, 's1', RECORD_DIRECTORY);
 
-  assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1.record.json']);
+  assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1_record.json']);
 });
 
 test('replaces the directory written before', (t) => {
@@ -35,7 +35,7 @@ test('replaces the directory written before', (t) => {
   writeSessionRecord(dataDir, 's1', RECORD_DIRECTORY);
 
   assert.equal(
-    readFileSync(join(dataDir, 'sessions', 's1.record.json'), 'utf8'),
+    readFileSync(join(dataDir, 'sessions', 's1_record.json'), 'utf8'),
     `{\n  "recordDirectory": "${ RECORD_DIRECTORY }"\n}\n`,
   );
 });
@@ -44,12 +44,12 @@ test('throws and leaves no staging file when the rename fails', (t) => {
   const dataDir = makeTempDir(t);
 
   // A directory in the file's place, which the staging file cannot replace.
-  mkdirSync(join(dataDir, 'sessions', 's1.record.json', 'held'), { recursive: true });
+  mkdirSync(join(dataDir, 'sessions', 's1_record.json', 'held'), { recursive: true });
 
   assert.throws(() => {
     writeSessionRecord(dataDir, 's1', RECORD_DIRECTORY);
   });
-  assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1.record.json']);
+  assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1_record.json']);
 });
 
 test('throws when the sessions directory cannot be made', (t) => {

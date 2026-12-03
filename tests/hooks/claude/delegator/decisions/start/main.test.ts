@@ -13,7 +13,7 @@ const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
 const STARTUP = JSON.stringify({ session_id: SESSION_ID, source: 'startup' });
-const RECORD_FILE = `${ SESSION_ID }.record.json`;
+const RECORD_FILE = `${ SESSION_ID }_record.json`;
 const CRASH = 'the context crashed';
 
 interface HookEnv {
@@ -107,7 +107,7 @@ test('gives the failed write alone as a system message in a session switched off
 
   // A directory in the file's place, which the written file cannot replace.
   mkdirSync(join(hookEnv.dataDir, 'sessions', RECORD_FILE, 'held'), { recursive: true });
-  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
 
   const hookRun = runHook(hookEnv.env, STARTUP);
   const output: unknown = JSON.parse(hookRun.stdout);
@@ -174,12 +174,12 @@ test('removes the earlier file in a session switched off with no record director
   const hookEnv = makeHookEnv(t);
 
   writeEarlierRecordFile(hookEnv);
-  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
 
   const hookRun = runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' }, STARTUP);
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
-  assert.deepEqual(readdirSync(join(hookEnv.dataDir, 'sessions')), [`${ SESSION_ID }.mode`]);
+  assert.deepEqual(readdirSync(join(hookEnv.dataDir, 'sessions')), [`${ SESSION_ID }_mode`]);
 });
 
 test('gives the failed removal alone as a system message in a session switched off', (t) => {
@@ -187,7 +187,7 @@ test('gives the failed removal alone as a system message in a session switched o
 
   // A directory in the file's place, which a removal of a file cannot remove.
   mkdirSync(join(hookEnv.dataDir, 'sessions', RECORD_FILE, 'held'), { recursive: true });
-  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
 
   const hookRun = runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' }, STARTUP);
   const output: unknown = JSON.parse(hookRun.stdout);
@@ -256,7 +256,7 @@ test('exits 0 with no output in a session switched off', (t) => {
   const hookEnv = makeHookEnv(t);
 
   mkdirSync(join(hookEnv.dataDir, 'sessions'));
-  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
 
   const hookRun = runHook(hookEnv.env, STARTUP);
 
@@ -267,7 +267,7 @@ test('writes the record directory to the session\'s file in a session switched o
   const hookEnv = makeHookEnv(t);
 
   mkdirSync(join(hookEnv.dataDir, 'sessions'));
-  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
   runHook(hookEnv.env, STARTUP);
 
   assert.deepEqual(

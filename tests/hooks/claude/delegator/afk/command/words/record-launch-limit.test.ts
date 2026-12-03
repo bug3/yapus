@@ -187,5 +187,5 @@ test('leaves no limit file where the person removed the one the start left', (t)
 });
 
 function getLimitPath(dataDir: string): string {
-  return join(dataDir, 'sessions', `${ SESSION_ID }.launch-limit`);
+  return join(dataDir, 'sessions', `${ SESSION_ID }_launch-limit`);
 }

@@ -7,7 +7,7 @@ import { readRunState } from '../state/read-run-state.ts';
 import { writeRunState } from '../state/write-run-state.ts';
 
 // What the last blocked stop of the session saw, beside the run state:
-// <dataDir>/sessions/<sessionId>.afk-stop.json. The finish command the
+// <dataDir>/sessions/<sessionId>_afk-stop.json. The finish command the
 // model runs between stops rewrites finish-results.json, so the stop keeps
 // its own.
 const LAST_STOP_NAME = 'afk-stop.json';

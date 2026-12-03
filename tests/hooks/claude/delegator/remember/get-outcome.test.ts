@@ -74,7 +74,7 @@ test('writes nothing and says nothing when the session is switched off', (t) => 
   const { projectRoot, dataDir } = makeDirs(t);
 
   mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(join(dataDir, 'sessions', 's1.mode'), 'off');
+  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off');
 
   assert.deepEqual(getOutcome({ stdinText: PROMPT, dataDir, projectRoot, time: TIME }), {
     kind: 'silence',

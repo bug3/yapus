@@ -47,7 +47,7 @@ function makeTarget(t: TestContext): StartTarget {
 
 function writeSessionFile(dataDir: string, name: string, text: string): void {
   mkdirSync(join(dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }.${ name }`), text);
+  writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }_${ name }`), text);
 }
 
 function writeRecordFile(dataDir: string, recordDirectory: string): void {
@@ -55,7 +55,7 @@ function writeRecordFile(dataDir: string, recordDirectory: string): void {
 }
 
 function getRecordPath(dataDir: string): string {
-  return join(dataDir, 'sessions', `${ SESSION_ID }.record.json`);
+  return join(dataDir, 'sessions', `${ SESSION_ID }_record.json`);
 }
 
 function formatAgreeLine(target: StartTarget): string {

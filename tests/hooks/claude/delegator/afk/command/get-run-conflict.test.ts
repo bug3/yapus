@@ -106,7 +106,7 @@ test('passes beside the session settings and another session\'s unreadable state
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, '{');
-  writeFileSync(`${ dirname(path) }/s2.launch-limit`, '200\n');
+  writeFileSync(`${ dirname(path) }/s2_launch-limit`, '200\n');
 
   assert.equal(getConflict(dataDir, ROOT), undefined);
 });

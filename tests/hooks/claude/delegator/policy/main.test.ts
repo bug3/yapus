@@ -131,7 +131,7 @@ function makeDataDir(
   }
 
   if (modes.session !== undefined) {
-    writeFileSync(join(dataDir, 'sessions', 's1.mode'), modes.session);
+    writeFileSync(join(dataDir, 'sessions', 's1_mode'), modes.session);
   }
 
   return dataDir;

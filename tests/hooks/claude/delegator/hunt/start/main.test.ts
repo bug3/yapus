@@ -103,7 +103,7 @@ test('exits 2 with one line on stderr for a relative CLAUDE_PROJECT_DIR with the
 
 test('exits 2 with one line on stderr that names a switch file it cannot read', (t) => {
   const hookEnv = makeHookEnv(t);
-  const path = join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }.bug-hunt`);
+  const path = join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }_bug-hunt`);
 
   mkdirSync(path, { recursive: true });
 
@@ -163,7 +163,7 @@ function makeHookEnv(t: TestContext): HookEnv {
 // The session's own setting file, which wins over the global one.
 function writeSessionFile(dataDir: string, name: string, text: string): void {
   mkdirSync(join(dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }.${ name }`), `${ text }\n`);
+  writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }_${ name }`), `${ text }\n`);
 }
 
 function getAdditionalContext(stdout: string): string {
