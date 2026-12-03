@@ -84,7 +84,7 @@ function getLandedOn(
   const launch = getLaunch(rows, judge.agentId);
   const callerId = launch?.callerId;
 
-  if (isPlanLaunch(launch)) {
+  if (launch !== undefined && isPlanLaunch(launch)) {
     return getDeepLandedOn(readDeepReview(rows, completions, launch), judge);
   }
 
@@ -114,9 +114,8 @@ function getLaunch(rows: readonly Row[], agentId: string | undefined): LaunchRow
 // A deep launch by the main agent: the judge of a whole plan, which the
 // write-plan skill launches after the last slice or in the plan stage, or of
 // a sub-plan, which carries the sub-plan's id.
-function isPlanLaunch(launch: LaunchRow | undefined): launch is LaunchRow {
-  return launch !== undefined && launch.callerId === undefined
-    && launch.description.startsWith(DEEP);
+function isPlanLaunch(launch: LaunchRow): boolean {
+  return launch.callerId === undefined && launch.description.startsWith(DEEP);
 }
 
 function isPlanReview(
@@ -124,7 +123,8 @@ function isPlanReview(
   completions: readonly Completion[],
   launch: LaunchRow | undefined,
 ): boolean {
-  return isPlanLaunch(launch) && readDeepReview(rows, completions, launch).kind === 'plan';
+  return launch !== undefined && isPlanLaunch(launch)
+    && readDeepReview(rows, completions, launch).kind === 'plan';
 }
 
 function getDeepLandedOn(review: DeepReview, judge: ReturnRow): Completion | undefined {
