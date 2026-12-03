@@ -34,6 +34,7 @@ async function readInput(): Promise<Input> {
   return {
     stdinText: await text(process.stdin),
     dataDir: process.env.CLAUDE_PLUGIN_DATA,
+    env: process.env,
     time: new Date().toISOString(),
   };
 }

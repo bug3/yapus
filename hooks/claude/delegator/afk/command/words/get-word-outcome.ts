@@ -22,6 +22,9 @@ export interface WordRequest {
   readonly word: Word;
   // The text after the word, trimmed.
   readonly rest: string;
+  // The environment the report of the run that ends reads the default
+  // branches with.
+  readonly env: NodeJS.ProcessEnv;
   // The ISO time the command runs at.
   readonly time: string;
 }
@@ -42,7 +45,8 @@ export function getWordOutcome(request: WordRequest): Outcome {
 }
 
 function getOffOutcome(request: WordRequest): Outcome {
-  const ended = endRun(request.target, request.time, 'off');
+  const { target, time, env } = request;
+  const ended = endRun(target, { time, endReason: 'off', env });
 
   switch (ended.kind) {
     case 'none':
@@ -57,7 +61,7 @@ function getOffOutcome(request: WordRequest): Outcome {
 }
 
 function getUndoOutcome(request: WordRequest): Outcome {
-  const { target, projectRoot, time } = request;
+  const { target, projectRoot, env, time } = request;
   const name = request.rest === '' ? undefined : request.rest;
   const found = findRunDirectory(target.dataDir, projectRoot, name);
 
@@ -65,7 +69,7 @@ function getUndoOutcome(request: WordRequest): Outcome {
     return found;
   }
 
-  const ended = endRun(target, time, 'off');
+  const ended = endRun(target, { time, endReason: 'off', env });
 
   switch (ended.kind) {
     case 'invalid':

@@ -103,7 +103,7 @@ interface Scene {
 test('writes every fact of the run equal to the git output and the rows it comes from', (t) => {
   const { run, state, restorePoint } = makeScene(t);
   const root = run.projectRoot;
-  const report = writeReport(state, restorePoint);
+  const report = writeReport(state, restorePoint, process.env);
   const text = readFileSync(report.path, 'utf8');
   const commits = runGit(['log', '--format=- `%h` %s', `${ restorePoint.commit }..HEAD`], root)
     .trimEnd();
@@ -154,7 +154,7 @@ test('writes every fact of the run equal to the git output and the rows it comes
 
 test('shows the revisions first, then the decisions by row, public interface first', (t) => {
   const { state, restorePoint } = makeScene(t);
-  const text = readFileSync(writeReport(state, restorePoint).path, 'utf8');
+  const text = readFileSync(writeReport(state, restorePoint, process.env).path, 'utf8');
   const headings = text.split('\n').filter((line) => line.startsWith('## '));
 
   assert.deepEqual(
@@ -201,8 +201,10 @@ test('orders the decisions public interface first, then those without precedent'
   ]);
 
   assert.deepEqual(
-    getSection(readFileSync(writeReport(run.state, getRestorePoint(run)).path, 'utf8'),
-      'Decisions taken in your place').split('\n').filter((line) => line.startsWith('- ')),
+    getSection(
+      readFileSync(writeReport(run.state, getRestorePoint(run), process.env).path, 'utf8'),
+      'Decisions taken in your place',
+    ).split('\n').filter((line) => line.startsWith('- ')),
     [
       '- Decision 4, s: c',
       '- Decision 3, s: c',
@@ -225,8 +227,10 @@ test('names the past decisions a decision followed by their ids', (t) => {
   writeRecordRows(run.state, [decision]);
 
   assert.equal(
-    getSection(readFileSync(writeReport(run.state, getRestorePoint(run)).path, 'utf8'),
-      'Decisions taken in your place').split('\n')[1],
+    getSection(
+      readFileSync(writeReport(run.state, getRestorePoint(run), process.env).path, 'utf8'),
+      'Decisions taken in your place',
+    ).split('\n')[1],
     '  - Source: precedent, 2026-11:3, 2026-12:1.',
   );
 });
@@ -244,8 +248,10 @@ test('says so when the question row a decision names is not one of the record', 
   ]);
 
   assert.equal(
-    getSection(readFileSync(writeReport(run.state, getRestorePoint(run)).path, 'utf8'),
-      'Decisions taken in your place').split('\n')[1],
+    getSection(
+      readFileSync(writeReport(run.state, getRestorePoint(run), process.env).path, 'utf8'),
+      'Decisions taken in your place',
+    ).split('\n')[1],
     '  - Question, row 1: not a question row of the record.',
   );
 });
@@ -259,7 +265,7 @@ test('takes the record ids of the run\'s own decisions alone', (t) => {
   };
   const restorePoint = getRestorePoint(run);
   const getRecordLine = (): string | undefined => getSection(
-    readFileSync(writeReport(state, restorePoint).path, 'utf8'),
+    readFileSync(writeReport(state, restorePoint, process.env).path, 'utf8'),
     'Decisions taken in your place',
   ).split('\n')[2];
 
@@ -287,7 +293,7 @@ test('says once why the person\'s decision record was not read', (t) => {
   writeRecordRows(state, [decision, { ...decision, n: 2 }]);
 
   assert.deepEqual(
-    getSection(readFileSync(writeReport(state, getRestorePoint(run)).path, 'utf8'),
+    getSection(readFileSync(writeReport(state, getRestorePoint(run), process.env).path, 'utf8'),
       'Decisions taken in your place'),
     [
       'Your decision record was not read: the run names no decision record directory.',
@@ -306,7 +312,7 @@ test('says once why the person\'s decision record was not read', (t) => {
 
 test('lists each proposed rule by its row after the decisions, with scope and reason', (t) => {
   const { state, restorePoint } = makeScene(t);
-  const text = readFileSync(writeReport(state, restorePoint).path, 'utf8');
+  const text = readFileSync(writeReport(state, restorePoint, process.env).path, 'utf8');
   const headings = text.split('\n').filter((line) => line.startsWith('## '));
 
   assert.deepEqual(
@@ -328,7 +334,7 @@ test('lists each proposed rule by its row after the decisions, with scope and re
 
 test('lists each skipped step and size refusal with its command, not a retry', (t) => {
   const { state, restorePoint } = makeScene(t);
-  const text = readFileSync(writeReport(state, restorePoint).path, 'utf8');
+  const text = readFileSync(writeReport(state, restorePoint, process.env).path, 'utf8');
 
   assert.equal(
     getSection(text, 'Skipped steps'),
@@ -349,7 +355,7 @@ test('lists each skipped step and size refusal with its command, not a retry', (
 
 test('gives a head of at most 12 lines that opens the report, outcome and counts first', (t) => {
   const { run, state, restorePoint } = makeScene(t);
-  const report = writeReport(state, restorePoint);
+  const report = writeReport(state, restorePoint, process.env);
   const text = readFileSync(report.path, 'utf8');
   const head = report.head.trimEnd().split('\n');
 
@@ -384,8 +390,8 @@ test('gives a head of at most 12 lines that opens the report, outcome and counts
 test('gives the answer line when the run proposed a rule and took no decision', (t) => {
   const run = makeAfkRun(t);
   const restorePoint = getRestorePoint(run);
-  const getAnswerLine = (): string | undefined => writeReport(run.state, restorePoint).head
-    .split('\n').find((line) => line.startsWith('- Answer'));
+  const getAnswerLine = (): string | undefined => writeReport(run.state, restorePoint, process.env)
+    .head.split('\n').find((line) => line.startsWith('- Answer'));
   const before = getAnswerLine();
 
   writeRecordRows(run.state, [
@@ -413,7 +419,7 @@ test('counts and lists the held items of the last finish check, not the hold row
     { n: 5, time: 't', kind: 'hold', item: 'F3', row: 2 },
   ];
   const getHeld = (): (string | undefined)[] => {
-    const report = writeReport(run.state, restorePoint);
+    const report = writeReport(run.state, restorePoint, process.env);
 
     return [
       report.head.split('\n').find((line) => line.startsWith('- Held items')),
@@ -461,7 +467,7 @@ test('holds no value of the session transcript where Claude Code keeps it', (t) 
     `${ JSON.stringify(transcript) }\n`,
   );
 
-  const report = writeReport(state, restorePoint);
+  const report = writeReport(state, restorePoint, process.env);
 
   assert.equal(
     [readFileSync(report.path, 'utf8'), report.head].some((text) => text.includes(EMAIL)),
@@ -472,7 +478,7 @@ test('holds no value of the session transcript where Claude Code keeps it', (t) 
 test('reads a run with no finish list, no check and no rows as running with none', (t) => {
   const run = makeAfkRun(t);
   const restorePoint = getRestorePoint(run);
-  const report = writeReport(run.state, restorePoint);
+  const report = writeReport(run.state, restorePoint, process.env);
   const text = readFileSync(report.path, 'utf8');
 
   assert.deepEqual(
@@ -499,7 +505,7 @@ test('names no ready command and no merge when HEAD is detached', (t) => {
 
   runGit(['checkout', '--quiet', '--detach'], run.projectRoot);
 
-  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint).head), [
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
     '- Push and pull request: none, no branch is checked out.',
   ]);
 });
@@ -514,7 +520,7 @@ test('names no ready command and no merge on main with a remote and no origin/HE
   assert.deepEqual(
     [
       runGit(['for-each-ref', 'refs/remotes'], run.projectRoot),
-      getReadyLines(writeReport(run.state, restorePoint).head),
+      getReadyLines(writeReport(run.state, restorePoint, process.env).head),
     ],
     ['', ['- Push and pull request: none, the run ended on the default branch.']],
   );
@@ -527,7 +533,7 @@ test('names no ready command and no merge on the branch the remote HEAD names', 
   runGit(['switch', '--quiet', '--create', 'trunk'], run.projectRoot);
   setOriginHead(run, 'trunk');
 
-  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint).head), [
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
     '- Push and pull request: none, the run ended on the default branch.',
   ]);
 });
@@ -539,7 +545,7 @@ test('names both ready commands on a branch other than the default branch', (t) 
   setOriginHead(run, getBranch(run));
   runGit(['switch', '--quiet', '--create', 'afk/work'], run.projectRoot);
 
-  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint).head), [
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
     '- Push and pull request: `git push -u origin afk/work && gh pr create --fill`',
     '- Merge, once the checks pass: `gh pr merge afk/work`',
   ]);
@@ -553,7 +559,7 @@ test('names no ready command and no merge on a branch whose name starts with a d
   runGit(['symbolic-ref', 'HEAD', 'refs/heads/-x'], run.projectRoot);
 
   assert.deepEqual(
-    [getBranch(run), getReadyLines(writeReport(run.state, restorePoint).head)],
+    [getBranch(run), getReadyLines(writeReport(run.state, restorePoint, process.env).head)],
     ['-x', ['- Push and pull request: none, the branch name starts with "-".']],
   );
 });
@@ -583,7 +589,7 @@ test('keeps a field with a carriage return, U+2028 or U+2029 on one line', (t) =
   );
   writeFileSync(join(run.state.runDirectory, 'finish-results.json'), JSON.stringify(results));
 
-  const text = readFileSync(writeReport(run.state, restorePoint).path, 'utf8');
+  const text = readFileSync(writeReport(run.state, restorePoint, process.env).path, 'utf8');
   const hash = runGit(['log', '-1', '--format=%h'], run.projectRoot).trim();
 
   assert.deepEqual(
@@ -610,7 +616,7 @@ test('names no branch copy in the restore point when HEAD was detached at the ha
   runGit(['checkout', '--quiet', '--detach'], run.projectRoot);
 
   const restorePoint = getRestorePoint(run);
-  const text = readFileSync(writeReport(run.state, restorePoint).path, 'utf8');
+  const text = readFileSync(writeReport(run.state, restorePoint, process.env).path, 'utf8');
   const prefix = `refs/yapus/afk/${ run.state.runId }`;
 
   assert.deepEqual(
@@ -632,7 +638,7 @@ test('says in the fences and the head that a finish.json not of its form was not
 
   writeFileSync(join(run.state.runDirectory, 'finish.json'), '{');
 
-  const report = writeReport(run.state, restorePoint);
+  const report = writeReport(run.state, restorePoint, process.env);
 
   assert.deepEqual(
     [
