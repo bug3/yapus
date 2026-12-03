@@ -261,17 +261,14 @@ function getWaitOrder(git: Git, unmerged: readonly string[]): string[] {
   ]));
   const isBuiltOn = (name: string, other: string): boolean =>
     held.get(name)?.has(other) === true && held.get(other)?.has(name) !== true;
-  const order: string[] = [];
-  const rest = [...unmerged];
 
   // Holding a tip that differs is a strict order, so a row is always ready.
-  while (rest.length > 0) {
-    const next = rest.findIndex((name) => !rest.some((other) => isBuiltOn(name, other)));
+  return unmerged.reduce<string[]>((order) => {
+    const rest = unmerged.filter((name) => !order.includes(name));
+    const next = rest.find((name) => !rest.some((other) => isBuiltOn(name, other))) ?? rest[0];
 
-    order.push(...rest.splice(next, 1));
-  }
-
-  return order;
+    return next === undefined ? order : [...order, next];
+  }, []);
 }
 
 // Every row before the branch in the wait order that it shares a commit with,
@@ -292,16 +289,15 @@ function findWaitsFor(git: Git, name: string, rows: Rows): string[] {
 // no cycle forms and the first ready branch always exists.
 function sortByWaiting(branches: readonly SubPlanBranch[]): SubPlanBranch[] {
   const listed = new Set(branches.map((branch) => branch.name));
-  const sorted: SubPlanBranch[] = [];
-  const rest = [...branches];
-  const isReady = (branch: SubPlanBranch): boolean => branch.waitsFor.every((waited) =>
-    !listed.has(waited) || sorted.some((done) => done.name === waited));
 
-  while (rest.length > 0) {
-    sorted.push(...rest.splice(Math.max(0, rest.findIndex(isReady)), 1));
-  }
+  return branches.reduce<SubPlanBranch[]>((sorted) => {
+    const rest = branches.filter((branch) => !sorted.includes(branch));
+    const isReady = (branch: SubPlanBranch): boolean => branch.waitsFor.every((waited) =>
+      !listed.has(waited) || sorted.some((done) => done.name === waited));
+    const next = rest.find(isReady) ?? rest[0];
 
-  return sorted;
+    return next === undefined ? sorted : [...sorted, next];
+  }, []);
 }
 
 // git in the project root with env less its GIT_* variables, as runGit runs
