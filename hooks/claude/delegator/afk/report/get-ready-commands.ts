@@ -37,15 +37,16 @@ export function getReadyCommands(branch: string): ReadyCommands | undefined {
 // earlier line leaves the shell in a worktree or the root on another branch.
 // A branch that waits for another first merges the default branch from
 // origin, a short name, when it could be read. None for a name that starts
-// with "-".
+// with "-", or for a branch whose locked worktree's folder is gone.
 export function getSubPlanCommands(
   branch: SubPlanBranch,
   defaultBranch: string | undefined,
   projectRoot: string,
 ): ReadyCommands | undefined {
   const commands = getReadyCommands(branch.name);
+  const steps = getPlaceSteps(branch, projectRoot);
 
-  if (commands === undefined) {
+  if (commands === undefined || steps === undefined) {
     return undefined;
   }
 
@@ -54,17 +55,24 @@ export function getSubPlanCommands(
     : ['git fetch origin', `git merge ${ toShellWord(`origin/${ defaultBranch }`) }`];
 
   return {
-    push: [...getPlaceSteps(branch, projectRoot), ...merge, commands.push].join(' && '),
+    push: [...steps, ...merge, commands.push].join(' && '),
     merge: commands.merge,
   };
+}
+
+// The command that unlocks the worktree at the path, the path quoted for the
+// shell where it needs it.
+export function getUnlockCommand(path: string): string {
+  return `git worktree unlock ${ toShellWord(path) }`;
 }
 
 // The steps that reach the place where the branch is checked out, or the
 // project root with the branch checked out there; a switch to the branch the
 // root already holds changes nothing. A branch checked out nowhere may still
 // be held by the record of a worktree whose folder is gone, which git switch
-// refuses until git worktree prune drops that record.
-function getPlaceSteps(branch: SubPlanBranch, projectRoot: string): string[] {
+// refuses until git worktree prune drops that record. None for a locked
+// worktree whose folder is gone, which no step reaches.
+function getPlaceSteps(branch: SubPlanBranch, projectRoot: string): string[] | undefined {
   const root = `cd ${ toShellWord(projectRoot) }`;
   const toBranch = `git switch ${ toShellWord(branch.name) }`;
 
@@ -75,6 +83,8 @@ function getPlaceSteps(branch: SubPlanBranch, projectRoot: string): string[] {
       return [root, toBranch];
     case 'none':
       return [root, PRUNE, toBranch];
+    case 'locked':
+      return undefined;
   }
 }
 

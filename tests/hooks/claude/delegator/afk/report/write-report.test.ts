@@ -709,6 +709,25 @@ test('names no ready command for a sub-plan branch whose name starts with a dash
   ]);
 });
 
+test('names a locked worktree whose folder is gone in place of its command', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const worktree = join(makeTempDir(t), 'x-a');
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], worktree);
+  const path = realpathSync(worktree);
+
+  runGit(['worktree', 'lock', worktree], root);
+  rmSync(worktree, { recursive: true, force: true });
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, feat/x-a: none, its worktree ${ path } is locked and its folder `
+      + `is gone; run git worktree unlock ${ path } first.`,
+  ]);
+});
+
 test(
   'writes the report with the single-plan lines when the sub-plan branches cannot be read',
   (t) => {

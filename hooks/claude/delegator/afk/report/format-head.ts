@@ -3,7 +3,12 @@ import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
 import type { EndReason } from '../state/read-run-state.ts';
 import type { DecisionRow, RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
 import { formatCode, toOneLine } from './format-code.ts';
-import { getReadyCommands, getSubPlanCommands, type ReadyCommands } from './get-ready-commands.ts';
+import {
+  getReadyCommands,
+  getSubPlanCommands,
+  getUnlockCommand,
+  type ReadyCommands,
+} from './get-ready-commands.ts';
 import type { ReportFacts } from './get-report-facts.ts';
 import { OUTCOMES } from './read-finish-files.ts';
 import type { ReportRow } from './read-report-rows.ts';
@@ -154,16 +159,21 @@ function getSubPlanLines(
 }
 
 // The push and pull request line of a sub-plan branch, naming every branch it
-// waits for.
+// waits for, or why it has no command.
 function getSubPlanLine(branch: SubPlanBranch, commands: ReadyCommands | undefined): string {
   const after = branch.waitsFor.length === 0 ? '' : `, after ${ formatWaits(branch.waitsFor) }`;
   const label = `- Push and pull request, ${ branch.name }${ after }`;
 
-  if (commands === undefined) {
-    return `${ label }: none, the branch name starts with "-".`;
+  if (commands !== undefined) {
+    return `${ label }: ${ formatCode(commands.push) }`;
   }
 
-  return `${ label }: ${ formatCode(commands.push) }`;
+  const { place } = branch;
+
+  return place.kind === 'locked'
+    ? `${ label }: none, its worktree ${ place.path } is locked and its folder is gone; `
+      + `run ${ getUnlockCommand(place.path) } first.`
+    : `${ label }: none, the branch name starts with "-".`;
 }
 
 // The branches a branch waits for as a clause: "a merges", "a and b merge",

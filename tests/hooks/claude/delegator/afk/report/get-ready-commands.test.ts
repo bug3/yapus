@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   getReadyCommands,
   getSubPlanCommands,
+  getUnlockCommand,
 } from '../../../../../../hooks/claude/delegator/afk/report/get-ready-commands.ts';
 
 test('pushes the branch and opens its pull request in one line, merges it in another', () => {
@@ -90,4 +91,11 @@ test('gives no commands for a sub-plan branch whose name starts with a dash', ()
   const branch = { name: '-x', place: { kind: 'none' }, waitsFor: [] } as const;
 
   assert.equal(getSubPlanCommands(branch, 'main', '/work/root'), undefined);
+});
+
+test('quotes the path of a locked worktree to unlock where the shell needs it', () => {
+  assert.deepEqual(
+    [getUnlockCommand('/work/x-a'), getUnlockCommand('/my work/x-a')],
+    ['git worktree unlock /work/x-a', "git worktree unlock '/my work/x-a'"],
+  );
 });

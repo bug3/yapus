@@ -10,6 +10,9 @@ import {
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
+  getSubPlanCommands,
+} from '../../../../../../hooks/claude/delegator/afk/report/get-ready-commands.ts';
+import {
   getReportFacts,
   type RestorePoint,
 } from '../../../../../../hooks/claude/delegator/afk/report/get-report-facts.ts';
@@ -335,6 +338,28 @@ test('reads a prunable worktree as checked out nowhere', (t) => {
     branches: [{ name: 'feat/x-a', place: { kind: 'none' }, waitsFor: [] }],
     defaultBranch: 'master',
   });
+});
+
+test('gives no command for a branch of a locked worktree whose folder is gone', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const worktree = join(makeTempDir(t), 'x-a');
+
+  const handover = recordRestorePoint(run);
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], root);
+  commit(worktree, 'a');
+  const path = realpathSync(worktree);
+
+  runGit(['worktree', 'lock', worktree], root);
+  rmSync(worktree, { recursive: true, force: true });
+
+  const branch = { name: 'feat/x-a', place: { kind: 'locked', path }, waitsFor: [] } as const;
+
+  assert.deepEqual([getSubPlans(run, handover), getSubPlanCommands(branch, 'master', root)], [
+    { kind: 'master', branches: [branch], defaultBranch: 'master' },
+    undefined,
+  ]);
 });
 
 test('reads a run without a master plan as a single plan', (t) => {
