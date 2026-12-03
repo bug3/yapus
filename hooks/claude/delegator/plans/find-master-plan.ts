@@ -15,12 +15,20 @@ const PLAN_FILE = 'plan.md';
 const MISSING = 'ENOENT';
 const FIELD = '_';
 const SECTION = '## ';
+// The run of three or more backticks or tildes that opens or closes a code
+// fence, after at most three spaces.
+const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
 // The characters of a topic name; a topic is named where it stands between
 // two characters outside them, so `x_y` is not named by `x_y-z`.
 const NOT_TOPIC = /[^a-z0-9_-]+/u;
 
+interface PlanLine {
+  readonly text: string;
+  readonly isFenced: boolean;
+}
+
 export function isMasterPlan(planText: string): boolean {
-  return planText.split('\n').some((line) => line.trimEnd() === MASTER_PLAN_HEADING);
+  return findHeading(readPlanLines(planText)) !== -1;
 }
 
 // The master plan of the plan <YYYY-MM>/<topic>: the topic with its last
@@ -56,11 +64,36 @@ export function findMasterPlan(plansDirectory: string, plan: string): MasterPlan
 }
 
 // The lines of a master plan's Sub-plans section, after its heading and
-// before the next section.
+// before the next section, neither inside a code fence.
 export function readSubPlansSection(planText: string): readonly string[] {
-  const lines = planText.split('\n');
-  const rest = lines.slice(lines.findIndex((line) => line.trimEnd() === MASTER_PLAN_HEADING) + 1);
-  const end = rest.findIndex((line) => line.startsWith(SECTION));
+  const lines = readPlanLines(planText);
+  const rest = lines.slice(findHeading(lines) + 1);
+  const end = rest.findIndex(({ text, isFenced }) => !isFenced && text.startsWith(SECTION));
 
-  return end === -1 ? rest : rest.slice(0, end);
+  return (end === -1 ? rest : rest.slice(0, end)).map(({ text }) => text);
+}
+
+function findHeading(lines: readonly PlanLine[]): number {
+  return lines.findIndex(({ text, isFenced }) =>
+    !isFenced && text.trimEnd() === MASTER_PLAN_HEADING);
+}
+
+// The plan's lines, each marked when a code fence holds it, the fence's own
+// lines included. A fence closes on a line of nothing but a run of its own
+// character at least as long as the one that opened it.
+function readPlanLines(planText: string): readonly PlanLine[] {
+  let fence: string | undefined;
+
+  return planText.split('\n').map((text) => {
+    const marker = FENCE.exec(text)?.[1];
+    const isFenced = fence !== undefined || marker !== undefined;
+
+    if (fence === undefined) {
+      fence = marker;
+    } else if (marker?.startsWith(fence) === true && text.trim() === marker) {
+      fence = undefined;
+    }
+
+    return { text, isFenced };
+  });
 }
