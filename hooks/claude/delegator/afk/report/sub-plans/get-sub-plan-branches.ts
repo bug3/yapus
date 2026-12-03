@@ -253,12 +253,14 @@ function readPlaces(git: Git, rootBranch: string): Map<string, BranchPlace> {
 // back in one order form no cycle, which row order alone can make once a
 // branch is built on a later row's branch.
 function getWaitOrder(git: Git, unmerged: readonly string[]): string[] {
-  const isBuiltOn = (name: string, other: string): boolean => {
-    const tip = `${ BRANCHES }${ name }`;
-    const otherTip = `${ BRANCHES }${ other }`;
-
-    return isHeldBy(git, otherTip, tip) && !isHeldBy(git, tip, otherTip);
-  };
+  // The rows whose tip each row's tip holds, each pair read once.
+  const held = new Map(unmerged.map((name) => [
+    name,
+    new Set(unmerged.filter((other) =>
+      other !== name && isHeldBy(git, `${ BRANCHES }${ other }`, `${ BRANCHES }${ name }`))),
+  ]));
+  const isBuiltOn = (name: string, other: string): boolean =>
+    held.get(name)?.has(other) === true && held.get(other)?.has(name) !== true;
   const order: string[] = [];
   const rest = [...unmerged];
 

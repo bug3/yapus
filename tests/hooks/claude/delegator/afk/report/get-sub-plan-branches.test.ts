@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -19,6 +26,17 @@ import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 
 const MASTER = '2026-12/work';
 const SUB_PLAN = '2026-12/work_parser';
+const EXECUTABLE = 0o755;
+// A git that logs its arguments to SHIM_LOG, then runs the git on SHIM_PATH;
+// neither name starts with GIT_, which the code's git leaves out.
+const LOGGING_GIT = [
+  '#!/bin/sh',
+  'printf \'%s\\n\' "$*" >> "$SHIM_LOG"',
+  'PATH="$SHIM_PATH" exec git "$@"',
+  '',
+].join('\n');
+// A check of whether one sub-plan branch's tip holds another's.
+const PAIR_ANCESTRY = /merge-base --is-ancestor (refs\/heads\/feat\/\S+ refs\/heads\/feat\/\S+)$/u;
 
 test('lists the master plan branches the run made, a waiting one after the one it holds', (t) => {
   const run = makeMasterRun(t, ['feat/x-c', 'feat/x-a', 'feat/x-b']);
@@ -280,6 +298,28 @@ test('waits for every unmerged branch it holds', (t) => {
   });
 });
 
+test('reads the ancestry of each pair of branches once', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b', 'feat/x-c']);
+  const root = run.projectRoot;
+  const handover = recordRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  commit(root, 'a');
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  commit(root, 'b');
+  runGit(['switch', '--quiet', '--create', 'feat/x-c'], root);
+  commit(root, 'c');
+
+  assert.deepEqual(readPairChecks(t, run, handover).toSorted(), [
+    'refs/heads/feat/x-a refs/heads/feat/x-b',
+    'refs/heads/feat/x-a refs/heads/feat/x-c',
+    'refs/heads/feat/x-b refs/heads/feat/x-a',
+    'refs/heads/feat/x-b refs/heads/feat/x-c',
+    'refs/heads/feat/x-c refs/heads/feat/x-a',
+    'refs/heads/feat/x-c refs/heads/feat/x-b',
+  ]);
+});
+
 test('reads a prunable worktree as checked out nowhere', (t) => {
   const run = makeMasterRun(t, ['feat/x-a']);
   const worktree = join(makeTempDir(t), 'x-a');
@@ -505,4 +545,29 @@ function getSubPlans(
   const env = getGitEnv(process.env);
 
   return getReportFacts({ ...run.state, ...state }, handover, env).subPlans;
+}
+
+// The checks of one sub-plan branch's tip against another's that reading the
+// sub-plans runs, each as its two refs, read through LOGGING_GIT first on PATH.
+function readPairChecks(t: TestContext, run: AfkRun, handover: RestorePoint): string[] {
+  const bin = makeTempDir(t);
+  const log = join(bin, 'git.log');
+  const git = join(bin, 'git');
+  const env = getGitEnv(process.env);
+
+  writeFileSync(log, '');
+  writeFileSync(git, LOGGING_GIT);
+  chmodSync(git, EXECUTABLE);
+  getReportFacts(run.state, handover, {
+    ...env,
+    PATH: `${ bin }:${ env.PATH ?? '' }`,
+    SHIM_LOG: log,
+    SHIM_PATH: env.PATH,
+  });
+
+  return readFileSync(log, 'utf8').split('\n').flatMap((line) => {
+    const pair = PAIR_ANCESTRY.exec(line)?.[1];
+
+    return pair === undefined ? [] : [pair];
+  });
 }
