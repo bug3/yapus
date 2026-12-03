@@ -105,7 +105,14 @@ export function getReportFacts(
     handoverBranch: restorePoint.branch,
     subPlans: getSubPlanBranches(
       { state, list },
-      { restorePrefix, rootBranch: branch, defaults, defaultBranches },
+      {
+        restorePrefix,
+        handoverCommit: restorePoint.commit,
+        handoverBranch: restorePoint.branch,
+        rootBranch: branch,
+        defaults,
+        defaultBranches,
+      },
       env,
     ),
   };

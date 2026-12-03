@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   getReportFacts,
+  type RestorePoint,
 } from '../../../../../../hooks/claude/delegator/afk/report/get-report-facts.ts';
 import type {
   SubPlanBranches,
@@ -24,7 +25,8 @@ test('lists the master plan branches the run made, a waiting one after the one i
   const root = run.projectRoot;
   const worktree = join(makeTempDir(t), 'x-a');
 
-  recordRestorePoint(run);
+  const handover = recordRestorePoint(run);
+
   runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], root);
   commit(worktree, 'a');
   runGit(['switch', '--quiet', '--create', 'feat/x-b', 'feat/x-a'], root);
@@ -32,7 +34,7 @@ test('lists the master plan branches the run made, a waiting one after the one i
   runGit(['switch', '--quiet', '--create', 'feat/x-c'], root);
   commit(root, 'c');
 
-  assert.deepEqual(getSubPlans(run), {
+  assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [
       {
@@ -54,7 +56,8 @@ test('lists no branch the master plan does not name', (t) => {
   runGit(['switch', '--quiet', '--create', 'feat/x-old'], root);
   commit(root, 'old');
   runGit(['switch', '--quiet', 'master'], root);
-  recordRestorePoint(run);
+  const handover = recordRestorePoint(run);
+
   runGit(['branch', 'feat/x-a'], root);
   runGit(['branch', 'feat/x-a-s1'], root);
   commit(root, 'on master');
@@ -64,7 +67,7 @@ test('lists no branch the master plan does not name', (t) => {
   commit(root, 'a s1');
   runGit(['branch', '--force', 'feat/x-risk'], root);
 
-  assert.deepEqual(getSubPlans(run), {
+  assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [{ name: 'feat/x-a', place: { kind: 'none' }, waitsFor: undefined }],
     defaultBranch: 'master',
@@ -77,11 +80,12 @@ test('waits for an unmerged sub-plan branch made before the handover', (t) => {
 
   runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
   commit(root, 'a');
-  recordRestorePoint(run);
+  const handover = recordRestorePoint(run);
+
   runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
   commit(root, 'b');
 
-  assert.deepEqual(getSubPlans(run), {
+  assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [{ name: 'feat/x-b', place: { kind: 'root' }, waitsFor: 'feat/x-a' }],
     defaultBranch: 'master',
@@ -92,7 +96,8 @@ test('waits for a branch it shares an unmerged commit with', (t) => {
   const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
   const root = run.projectRoot;
 
-  recordRestorePoint(run);
+  const handover = recordRestorePoint(run);
+
   runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
   commit(root, 'a');
   runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
@@ -100,7 +105,7 @@ test('waits for a branch it shares an unmerged commit with', (t) => {
   runGit(['switch', '--quiet', 'feat/x-a'], root);
   commit(root, 'a again');
 
-  assert.deepEqual(getSubPlans(run), {
+  assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [
       { name: 'feat/x-a', place: { kind: 'root' }, waitsFor: undefined },
@@ -110,16 +115,41 @@ test('waits for a branch it shares an unmerged commit with', (t) => {
   });
 });
 
+test('reads no wait between siblings cut from the starting branch', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
+  const root = run.projectRoot;
+
+  runGit(['switch', '--quiet', '--create', 'feat/x'], root);
+  commit(root, 'master plan');
+
+  const handover = recordRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  commit(root, 'a');
+  runGit(['switch', '--quiet', '--create', 'feat/x-b', 'feat/x'], root);
+  commit(root, 'b');
+
+  assert.deepEqual(getSubPlans(run, handover), {
+    kind: 'master',
+    branches: [
+      { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: undefined },
+      { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: undefined },
+    ],
+    defaultBranch: 'master',
+  });
+});
+
 test('waits for the earlier row when two branches stand at one tip', (t) => {
   const run = makeMasterRun(t, ['feat/x-b', 'feat/x-a']);
   const root = run.projectRoot;
 
-  recordRestorePoint(run);
+  const handover = recordRestorePoint(run);
+
   runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
   commit(root, 'a');
   runGit(['branch', 'feat/x-b'], root);
 
-  assert.deepEqual(getSubPlans(run), {
+  assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [
       { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: undefined },
@@ -133,7 +163,8 @@ test('puts a branch after the one it was built on where row order would wait in 
   const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b', 'feat/x-c']);
   const root = run.projectRoot;
 
-  recordRestorePoint(run);
+  const handover = recordRestorePoint(run);
+
   runGit(['switch', '--quiet', '--create', 'feat/x-c'], root);
   commit(root, 'c shared');
   runGit(['branch', 'feat/x-b'], root);
@@ -143,7 +174,7 @@ test('puts a branch after the one it was built on where row order would wait in 
   runGit(['switch', '--quiet', '--create', 'feat/x-a', 'feat/x-c'], root);
   commit(root, 'a');
 
-  assert.deepEqual(getSubPlans(run), {
+  assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [
       { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: undefined },
@@ -158,7 +189,8 @@ test('lists a merge of two branches after both in the wait sequence', (t) => {
   const run = makeMasterRun(t, ['feat/x-x', 'feat/x-y', 'feat/x-v']);
   const root = run.projectRoot;
 
-  recordRestorePoint(run);
+  const handover = recordRestorePoint(run);
+
   runGit(['switch', '--quiet', '--create', 'feat/x-v'], root);
   commit(root, 'v');
   runGit(['switch', '--quiet', '--create', 'feat/x-y', 'master'], root);
@@ -166,7 +198,7 @@ test('lists a merge of two branches after both in the wait sequence', (t) => {
   runGit(['switch', '--quiet', '--create', 'feat/x-x'], root);
   runGit(['merge', '--quiet', '--no-ff', '--no-edit', 'feat/x-v'], root);
 
-  assert.deepEqual(getSubPlans(run), {
+  assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [
       { name: 'feat/x-y', place: { kind: 'none' }, waitsFor: undefined },
@@ -181,12 +213,13 @@ test('reads a prunable worktree as checked out nowhere', (t) => {
   const run = makeMasterRun(t, ['feat/x-a']);
   const worktree = join(makeTempDir(t), 'x-a');
 
-  recordRestorePoint(run);
+  const handover = recordRestorePoint(run);
+
   runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], run.projectRoot);
   commit(worktree, 'a');
   rmSync(worktree, { recursive: true, force: true });
 
-  assert.deepEqual(getSubPlans(run), {
+  assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [{ name: 'feat/x-a', place: { kind: 'none' }, waitsFor: undefined }],
     defaultBranch: 'master',
@@ -200,15 +233,16 @@ test('reads a run without a master plan as a single plan', (t) => {
 
   mkdirSync(single, { recursive: true });
   writeFileSync(join(single, 'plan.md'), '# parser\n\n## Slices\n\n| Id | Branch |\n');
-  recordRestorePoint(run);
+  const handover = recordRestorePoint(run);
+
   runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
   commit(root, 'a');
 
   assert.deepEqual(
     [
-      getSubPlans(run, { plan: undefined }),
-      getSubPlans(run, { plan: SUB_PLAN }),
-      getSubPlans(run, { plan: '2026-12/absent' }),
+      getSubPlans(run, handover, { plan: undefined }),
+      getSubPlans(run, handover, { plan: SUB_PLAN }),
+      getSubPlans(run, handover, { plan: '2026-12/absent' }),
     ],
     [{ kind: 'single' }, { kind: 'single' }, { kind: 'single' }],
   );
@@ -224,19 +258,20 @@ test('reads the default branch from the origin HEAD', (t) => {
   commit(root, 'a');
   runGit(['update-ref', 'refs/remotes/origin/trunk', 'HEAD'], root);
   runGit(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk'], root);
-  recordRestorePoint(run);
+  const handover = recordRestorePoint(run);
+
   runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
   commit(root, 'b');
 
-  const fromOrigin = getSubPlans(run);
+  const fromOrigin = getSubPlans(run, handover);
 
   runGit(['symbolic-ref', '--delete', 'refs/remotes/origin/HEAD'], root);
 
-  const fromConfig = getSubPlans(run);
+  const fromConfig = getSubPlans(run, handover);
 
   runGit(['config', 'init.defaultBranch', ''], root);
 
-  assert.deepEqual([fromOrigin, fromConfig, getSubPlans(run)], [
+  assert.deepEqual([fromOrigin, fromConfig, getSubPlans(run, handover)], [
     {
       kind: 'master',
       branches: [{ name: 'feat/x-b', place: { kind: 'root' }, waitsFor: undefined }],
@@ -264,11 +299,12 @@ test('merges no default branch the repository lacks', (t) => {
   commit(root, 'a');
   runGit(['switch', '--quiet', 'master'], root);
   runGit(['merge', '--quiet', '--ff-only', 'feat/x-a'], root);
-  recordRestorePoint(run);
+  const handover = recordRestorePoint(run);
+
   runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
   commit(root, 'b');
 
-  assert.deepEqual(getSubPlans(run), {
+  assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [{ name: 'feat/x-b', place: { kind: 'root' }, waitsFor: undefined }],
     defaultBranch: 'master',
@@ -283,11 +319,12 @@ test('reads a branch column of any letter case', (t) => {
   const text = readFileSync(plan, 'utf8');
 
   writeFileSync(plan, text.replace('| Depth | Branch |', '| depth | branch |'));
-  recordRestorePoint(run);
+  const handover = recordRestorePoint(run);
+
   runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
   commit(root, 'a');
 
-  assert.deepEqual(getSubPlans(run), {
+  assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [{ name: 'feat/x-a', place: { kind: 'root' }, waitsFor: undefined }],
     defaultBranch: 'master',
@@ -301,17 +338,18 @@ test('reads a candidate master plan the run did not take as a single plan', (t) 
   const candidate = { planSource: 'candidate' } as const;
 
   writeFileSync(plan, `${ readFileSync(plan, 'utf8') }\n## Acceptance\n\n- A1. Done.\n`);
-  recordRestorePoint(run);
+  const handover = recordRestorePoint(run);
+
   runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
   commit(root, 'a');
 
-  const untaken = getSubPlans(run, candidate);
+  const untaken = getSubPlans(run, handover, candidate);
 
   const check = { kind: 'command', command: 'true' };
 
   writeFinish(run, { items: [{ id: 'F1', text: 'Done.', criterion: 'A1', check }], fences: [] });
 
-  assert.deepEqual([untaken, getSubPlans(run, candidate)], [
+  assert.deepEqual([untaken, getSubPlans(run, handover, candidate)], [
     { kind: 'single' },
     {
       kind: 'master',
@@ -360,9 +398,11 @@ function makeMasterRun(t: TestContext, branches: readonly string[]): AfkRun {
 }
 
 // The copy of every branch under the run's restore point, as the run's start
-// records it.
-function recordRestorePoint(run: AfkRun): void {
+// records it, and the handover: HEAD and the branch checked out.
+function recordRestorePoint(run: AfkRun): RestorePoint {
   const root = run.projectRoot;
+  const head = runGit(['rev-parse', 'HEAD'], root).trim();
+  const branch = runGit(['branch', '--show-current'], root).trim();
   const lines = runGit(['for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads'], root)
     .split('\n')
     .filter((line) => line !== '');
@@ -374,16 +414,24 @@ function recordRestorePoint(run: AfkRun): void {
 
     runGit(['update-ref', copy, value], root);
   }
+
+  return {
+    commit: head,
+    workTree: head,
+    branch: branch === '' ? undefined : `refs/heads/${ branch }`,
+  };
 }
 
 function commit(cwd: string, message: string): void {
   runGit(['commit', '--quiet', '--allow-empty', '--message', message], cwd);
 }
 
-function getSubPlans(run: AfkRun, state: Partial<RunState> = {}): SubPlanBranches {
-  const head = runGit(['rev-parse', 'HEAD'], run.projectRoot).trim();
-  const restorePoint = { commit: head, workTree: head, branch: undefined };
+function getSubPlans(
+  run: AfkRun,
+  handover: RestorePoint,
+  state: Partial<RunState> = {},
+): SubPlanBranches {
   const env = getGitEnv(process.env);
 
-  return getReportFacts({ ...run.state, ...state }, restorePoint, env).subPlans;
+  return getReportFacts({ ...run.state, ...state }, handover, env).subPlans;
 }
