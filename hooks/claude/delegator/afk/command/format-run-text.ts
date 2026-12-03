@@ -150,7 +150,8 @@ function describeBranch(branch: Branch): string {
     case 'default':
       return describeDefaultBranch(formatCode(branch.name));
     case 'other':
-      return `${ formatCode(branch.name) }; commit on it.`;
+      return `${ formatCode(branch.name) }; commit on it. ${
+        describeMasterPlanBranch(formatCode(branch.name)) }`;
     case 'detached':
       return 'none, HEAD is detached.';
   }
@@ -159,7 +160,15 @@ function describeBranch(branch: Branch): string {
 function describeDefaultBranch(name: string): string {
   return `${ name }, the default branch. Before your first commit, open a branch named by `
     + "the project's convention and name it in your next message; no commit of this run "
-    + `lands on ${ name }.`;
+    + `lands on ${ name }. ${ describeMasterPlanBranch(name) }`;
+}
+
+// The run text holds no fact of whether the plan is a master plan, so every
+// branch line says what a run with one does, and the run reads its plan before
+// its first commit.
+function describeMasterPlanBranch(name: string): string {
+  return `With a master plan, instead keep the checkout on ${ name }, commit nothing on it and `
+    + 'build each sub-plan in a worktree on the branch its Sub-plans row names.';
 }
 
 function describeNested(state: RunState): string {

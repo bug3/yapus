@@ -160,6 +160,15 @@ test('names the master plan of the sub-plan this session wrote last', () => {
   );
 });
 
+test('tells a run with a master plan to build each sub-plan in a worktree', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+
+  assert.match(text, /^ {3}- with a master plan, which holds `## Sub-plans` in place of slices, read each sub-plan where this text reads a slice: one item for each Sub-plans row, its check command run in that sub-plan's worktree, and one item that every sub-plan reads done in the master plan's Status in place of the slices' item;$/mu);
+  assert.ok(text.includes('- Branch: `feat/x`; commit on it. With a master plan, instead keep '
+    + 'the checkout on `feat/x`, commit nothing on it and build each sub-plan in a worktree on '
+    + 'the branch its Sub-plans row names.\n'));
+});
+
 test('says the run has no plan', () => {
   assert.equal(
     formatRunText('{plan}', FACTS),
@@ -199,7 +208,8 @@ test('asks for a branch of the project\'s convention on the default branch', () 
     formatRunText('{branch}', { ...FACTS, branch: { kind: 'default', name: 'main' } }),
     '`main`, the default branch. Before your first commit, open a branch named by the '
       + 'project\'s convention and name it in your next message; no commit of this run lands '
-      + 'on `main`.',
+      + 'on `main`. With a master plan, instead keep the checkout on `main`, commit nothing on '
+      + 'it and build each sub-plan in a worktree on the branch its Sub-plans row names.',
   );
 });
 
@@ -209,7 +219,12 @@ test('names another branch and a detached HEAD', () => {
       formatRunText('{branch}', FACTS),
       formatRunText('{branch}', { ...FACTS, branch: { kind: 'detached' } }),
     ],
-    ['`feat/x`; commit on it.', 'none, HEAD is detached.'],
+    [
+      '`feat/x`; commit on it. With a master plan, instead keep the checkout on `feat/x`, commit '
+        + 'nothing on it and build each sub-plan in a worktree on the branch its Sub-plans row '
+        + 'names.',
+      'none, HEAD is detached.',
+    ],
   );
 });
 

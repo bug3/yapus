@@ -18,6 +18,7 @@ The person handed this session over and is away until the run ends. Work on your
 
 1. Write `finish.json` in the run directory, in the form below:
    - with a plan, one item for each acceptance criterion, its id in `criterion` and its oracle as the command, and one item that every slice reads done in the plan's Status;
+   - with a master plan, which holds `## Sub-plans` in place of slices, read each sub-plan where this text reads a slice: one item for each Sub-plans row, its check command run in that sub-plan's worktree, and one item that every sub-plan reads done in the master plan's Status in place of the slices' item;
    - with an agreement beside the plan, one item for each finish point it decides that no acceptance criterion covers, its id, such as `P1`, in `criterion` and its evidence as the check;
    - with no plan, one item for each piece of work the conversation left open;
    - with handover text, items for what the text asks.
