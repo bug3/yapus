@@ -14,6 +14,7 @@ const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
 const STARTUP = JSON.stringify({ session_id: SESSION_ID, source: 'startup' });
 const RECORD_FILE = `${ SESSION_ID }.record.json`;
+const CRASH = 'the context crashed';
 
 interface HookEnv {
   readonly env: NodeJS.ProcessEnv;
@@ -215,6 +216,42 @@ test('joins the failed removal to the hook\'s own failure line at exit 2', (t) =
   ));
 });
 
+test('writes the session\'s file when the context crashes', (t) => {
+  const hookEnv = makeHookEnv(t);
+  const hookRun = runCrashingHook(t, hookEnv.env);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
+    2,
+    '',
+    `yapus delegator decisions start: crashed: ${ CRASH }; fix the hook\n`,
+  ]);
+  assert.deepEqual(
+    readRecordFile(hookEnv),
+    formatRecordFile(join(hookEnv.home, '.claude', '.yapus', 'decisions')),
+  );
+});
+
+test('removes the earlier file when the context crashes with no record directory', (t) => {
+  const hookEnv = makeHookEnv(t);
+
+  writeEarlierRecordFile(hookEnv);
+  runCrashingHook(t, { ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' });
+
+  assert.deepEqual(readdirSync(join(hookEnv.dataDir, 'sessions')), []);
+});
+
+test('joins the failed write to the crash line', (t) => {
+  const hookEnv = makeHookEnv(t);
+
+  writeFileSync(join(hookEnv.dataDir, 'sessions'), '');
+
+  const [line = '', ...rest] = runCrashingHook(t, hookEnv.env).stderr.split('\n');
+
+  assert.deepEqual(rest, ['']);
+  assertFileFailure(line.slice(0, line.indexOf('; crashed: ')), 'write', hookEnv);
+  assert.ok(line.endsWith(`; crashed: ${ CRASH }; fix the hook`));
+});
+
 test('exits 0 with no output in a session switched off', (t) => {
   const hookEnv = makeHookEnv(t);
 
@@ -283,14 +320,28 @@ test('exits 0 through the bash entry point', (t) => {
   assert.deepEqual([entryRun.status, entryRun.stderr], [0, '']);
 });
 
-function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
-  return spawnSync(process.execPath, [MAIN], {
+function runHook(env: NodeJS.ProcessEnv, stdinText: string, main = MAIN) {
+  return spawnSync(process.execPath, [main], {
     cwd: env.TMPDIR,
     encoding: 'utf8',
     env,
     input: stdinText,
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
+}
+
+// The hook from a copy of the hook tree whose context throws, a defect no
+// input reaches.
+function runCrashingHook(t: TestContext, env: NodeJS.ProcessEnv) {
+  const hooks = join(makeTempDir(t), 'hooks');
+
+  cpSync(HOOKS, hooks, { recursive: true });
+  writeFileSync(
+    join(hooks, 'claude', 'delegator', 'decisions', 'start', 'get-context.ts'),
+    `export const NOT_GIVEN = 'not given';\n\nexport function getContext(): never {\n  throw new Error('${ CRASH }');\n}\n`,
+  );
+
+  return runHook(env, STARTUP, join(hooks, MAIN_PATH));
 }
 
 // The caller's environment with CLAUDE_CONFIG_DIR empty, HOME and TMPDIR in the

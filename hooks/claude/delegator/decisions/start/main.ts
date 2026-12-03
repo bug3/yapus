@@ -16,18 +16,27 @@ const LIMIT_SECONDS = 5;
 const NOT_WRITTEN = 'clear what blocks that path or make its directory writable, then resume '
   + 'the session';
 
+// The session's file is written before the context is built, so a context
+// that crashes leaves no file an earlier start wrote, and the crash line
+// carries the failed write.
 async function main(): Promise<void> {
+  let writeFailure: string | undefined;
+
   try {
     const input = await getWithinLimit(readInput(), LIMIT_SECONDS);
-    const late = `no input within ${ String(LIMIT_SECONDS) } seconds; ${ NOT_GIVEN }`;
 
-    stop(input === undefined
-      ? getReply({ kind: 'failure', detail: late }, undefined)
-      : getReply(getContext(input), updateRecordFile(input)));
+    if (input === undefined) {
+      const late = `no input within ${ String(LIMIT_SECONDS) } seconds; ${ NOT_GIVEN }`;
+
+      stop(getReply({ kind: 'failure', detail: late }, undefined));
+    }
+
+    writeFailure = updateRecordFile(input);
+    stop(getReply(getContext(input), writeFailure));
   } catch (error) {
     stop(getReply(
       { kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the hook` },
-      undefined,
+      writeFailure,
     ));
   }
 }
