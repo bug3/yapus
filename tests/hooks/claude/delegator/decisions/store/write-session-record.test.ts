@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -38,6 +38,18 @@ test('replaces the directory written before', (t) => {
     readFileSync(join(dataDir, 'sessions', 's1.record.json'), 'utf8'),
     `{\n  "recordDirectory": "${ RECORD_DIRECTORY }"\n}\n`,
   );
+});
+
+test('throws and leaves no staging file when the rename fails', (t) => {
+  const dataDir = makeTempDir(t);
+
+  // A directory in the file's place, which the staging file cannot replace.
+  mkdirSync(join(dataDir, 'sessions', 's1.record.json', 'held'), { recursive: true });
+
+  assert.throws(() => {
+    writeSessionRecord(dataDir, 's1', RECORD_DIRECTORY);
+  });
+  assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1.record.json']);
 });
 
 test('throws when the sessions directory cannot be made', (t) => {
