@@ -288,6 +288,42 @@ test('fails on a base that shares no history with the tip', (t) => {
   });
 });
 
+// later is built on feature, then merges a commit of main that feature lacks.
+test('fails a based count on a tip that merged the default branch', (t) => {
+  const root = makeRepository(t, []);
+
+  commitFiles(root, [['a.ts', makeLines(20)]]);
+  runGit(['checkout', '--quiet', '-b', 'later'], root);
+  commitFiles(root, [['b.ts', makeLines(7)]]);
+  runGit(['checkout', '--quiet', 'main'], root);
+  commitFiles(root, [['c.ts', makeLines(50)]]);
+  runGit(['checkout', '--quiet', 'later'], root);
+  runGit(['merge', '--quiet', '--no-edit', 'main'], root);
+
+  assert.deepEqual(countCodeLinesFromBase(root, { tip: 'later', base: BRANCH }, process.env), {
+    kind: 'failure',
+    detail: `later holds commits of refs/heads/main that ${ BRANCH } lacks in ${ root }; run `
+      + 'the count with no base once the branch it was built on has merged',
+  });
+});
+
+// later landed straight on main, which then holds the tip and no commit
+// feature lacks.
+test('counts from the base when a default branch already holds the tip', (t) => {
+  const root = makeRepository(t, []);
+
+  commitFiles(root, [['a.ts', makeLines(20)]]);
+  runGit(['checkout', '--quiet', '-b', 'later'], root);
+  commitFiles(root, [['b.ts', makeLines(7)]]);
+  runGit(['update-ref', 'refs/heads/main', 'later'], root);
+
+  assert.deepEqual(countCodeLinesFromBase(root, { tip: 'later', base: BRANCH }, process.env), {
+    kind: 'count',
+    range: `${ getHead(root, BRANCH) }..${ getHead(root, 'later') }`,
+    lines: 7,
+  });
+});
+
 // git takes a branch whose name starts with a hyphen through update-ref,
 // and would read it as an option without --end-of-options.
 test('reads a tip that starts with a hyphen as a name, never an option', (t) => {
