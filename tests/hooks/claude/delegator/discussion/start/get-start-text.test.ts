@@ -122,7 +122,7 @@ test('says the ok cannot be recorded and gives an empty record argument with no 
   const record = 'This session has no decision record directory: '
     + `\`${ getRecordPath(target.dataDir) }\` does not exist. The decision record's session `
     + 'start writes it; it is missing when, for example, the configuration directory is not '
-    + 'set or not absolute, the session started before delegator 0.34.0, or the session start '
+    + 'set or not absolute, the session started before delegator 0.34.1, or the session start '
     + `failed before or during its write, and nothing here tells which. ${ NOT_RECORDED }`;
 
   assert.equal(getText(target), fill(record, '\'\''));
