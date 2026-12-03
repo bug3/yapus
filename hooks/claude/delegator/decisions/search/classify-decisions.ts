@@ -1,4 +1,5 @@
 import type {
+  AgreementRow,
   BoxForm,
   ConfirmationRow,
   DecisionRecordRow,
@@ -13,8 +14,9 @@ export const SEARCH_CLASSES = ['correction', 'dissent', 'pick', 'weak'] as const
 export type SearchClass = (typeof SEARCH_CLASSES)[number];
 
 // A row a search may show: a confirmation is shown through the model row it
-// confirms.
-export type ShownRow = Exclude<DecisionRecordRow, ConfirmationRow>;
+// confirms, and the person's ok to an agreement, which approves one text, is
+// no precedent.
+export type ShownRow = Exclude<DecisionRecordRow, ConfirmationRow | AgreementRow>;
 
 // A row a search may show, its class, and, for a correction, the rows it
 // stands in place of: the row it names first and the rows on from it, a
@@ -45,7 +47,7 @@ export function classifyDecisions(rows: readonly DecisionRecordRow[]): ShownDeci
     (row.kind === 'confirmation' ? [row.confirms] : [])));
 
   return rows.flatMap((row) => {
-    if (row.kind === 'confirmation' || correctedIds.has(row.id)) {
+    if (row.kind === 'confirmation' || row.kind === 'agreement' || correctedIds.has(row.id)) {
       return [];
     }
 

@@ -16,6 +16,13 @@ test('reads decide with its question, choice and quote in any order', () => {
   );
 });
 
+test('reads agree with its choice and quote in any order', () => {
+  assert.deepEqual(parseDecisionArgs(['agree', ...QUOTE, '--choice', 'agreement 0123456789ab']), {
+    kind: 'request',
+    request: { kind: 'agree', choice: 'agreement 0123456789ab', quote: 'use JSON' },
+  });
+});
+
 test('reads correct with and without its question and the id it corrects', () => {
   assert.deepEqual(parseDecisionArgs(['correct', '--choice', 'YAML', ...QUOTE]), {
     kind: 'request',
@@ -57,6 +64,7 @@ test('names a missing quote apart from the usage', () => {
   assert.deepEqual(parseDecisionArgs(['correct', '--choice', 'YAML']), { kind: 'no-quote' });
   assert.deepEqual(parseDecisionArgs(['correct', '2', '--choice', 'YAML']), { kind: 'no-quote' });
   assert.deepEqual(parseDecisionArgs(['confirm', '2']), { kind: 'no-quote' });
+  assert.deepEqual(parseDecisionArgs(['agree', '--choice', 'a']), { kind: 'no-quote' });
 });
 
 test('is the usage for anything else', () => {
@@ -67,6 +75,9 @@ test('is the usage for anything else', () => {
     ['decide', '--question', 'Which?', '--choice', ' ', ...QUOTE],
     ['decide', '--question', 'Which?', '--choice', 'JSON', ...QUOTE, ...QUOTE],
     ['decide', '--question', 'Which?', '--choice', 'JSON', '--quote'],
+    ['agree', ...QUOTE],
+    ['agree', '--question', 'Which?', '--choice', 'a', ...QUOTE],
+    ['agree', '2', '--choice', 'a', ...QUOTE],
     ['correct', '--choice', 'YAML', ...QUOTE, '--run', 'r'],
     ['correct', '2', '--choice', 'YAML', ...QUOTE, '--corrects', '2026-12:1'],
     ['confirm', ...QUOTE],

@@ -61,8 +61,9 @@ type ReadRecord =
 // a confirmation of a run's decision row, and a correction that names a row
 // by its id or a run's decision row by its number, quote a line typed after
 // that row. A typed decision and a correction add the line asking for a
-// rule. Reads the prompt log, the person's record and, for a run's row, the
-// run index and the run's record.jsonl; writes one row.
+// rule; the person's ok to an agreement asks for none. Reads the prompt log,
+// the person's record and, for a run's row, the run index and the run's
+// record.jsonl; writes one row.
 export function applyDecisionRequest(
   target: DecisionTarget,
   request: DecisionRequest,
@@ -116,6 +117,9 @@ function getRow(context: Context, request: DecisionRequest): NewRow {
 
       return { kind: 'row', row: { ...context.base, kind: 'typed', question, choice } };
     }
+
+    case 'agree':
+      return { kind: 'row', row: { ...context.base, kind: 'agreement', choice: request.choice } };
 
     case 'correct':
       return getCorrection(context, request);

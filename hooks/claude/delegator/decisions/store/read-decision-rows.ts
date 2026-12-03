@@ -94,6 +94,10 @@ function parseKind(
     case 'model': {
       return parseModel(base, fields);
     }
+
+    case 'agreement': {
+      return parseAgreement(base, fields);
+    }
   }
 }
 
@@ -195,6 +199,14 @@ function parseModel(base: Base, fields: Fields): DecisionRecordRow | undefined {
     source,
     ...(question === undefined ? {} : { question }),
   };
+}
+
+function parseAgreement(base: Base, fields: Fields): DecisionRecordRow | undefined {
+  const { choice, quote, quoteTime } = fields;
+
+  return isString(choice) && isString(quote) && isTime(quoteTime)
+    ? { ...base, kind: 'agreement', choice, quote, quoteTime }
+    : undefined;
 }
 
 function isOptions(value: unknown): value is readonly BoxOption[] {

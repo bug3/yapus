@@ -43,6 +43,12 @@ test('shows a model row only once confirmed, as weak, and never a confirmation',
   ]);
 });
 
+test('never shows an agreement row, the person\'s ok to one text', () => {
+  const rows = [typed(1), agreement(2)];
+
+  assert.deepEqual(classifyDecisions(rows).map(({ row }) => row.id), ['2026-12:1']);
+});
+
 test('shows a corrected row as its correction, with the rows it stands for', () => {
   const rows = [
     model(1),
@@ -260,6 +266,18 @@ function confirmation(
     quote: '1 ok',
     quoteTime: BASE.time,
     time,
+  };
+}
+
+function agreement(n: number): DecisionRecordRow {
+  return {
+    ...BASE,
+    id: `2026-12:${ String(n) }`,
+    n,
+    kind: 'agreement',
+    choice: 'agreement 0123456789ab',
+    quote: 'ok',
+    quoteTime: BASE.time,
   };
 }
 
