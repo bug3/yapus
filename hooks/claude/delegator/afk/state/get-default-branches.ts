@@ -15,7 +15,7 @@ const NOT_FOUND = 1;
 // What git says of the default branches: init.defaultBranch, empty when
 // unset, and every ref under refs/heads and refs/remotes, each with the ref
 // a symbolic one names, else empty.
-interface DefaultReads {
+export interface DefaultReads {
   readonly configured: string;
   readonly refs: readonly Ref[];
 }
@@ -32,7 +32,13 @@ interface Ref {
 // holds them to the same answers. Git runs with env. A git command that
 // fails, or a remote HEAD that points outside its remote, throws.
 export function getDefaultBranches(projectRoot: string, env: NodeJS.ProcessEnv): string[] {
-  const { configured, refs } = readDefaults(projectRoot, env);
+  return listDefaultBranches(readDefaults(projectRoot, env));
+}
+
+// getDefaultBranches's answer from reads already made; runs no git, and
+// throws on a remote HEAD that points outside its remote.
+export function listDefaultBranches(reads: DefaultReads): string[] {
+  const { configured, refs } = reads;
   const remotes = refs.filter(({ name }) => name.startsWith(REMOTES));
 
   return [
@@ -45,13 +51,10 @@ export function getDefaultBranches(projectRoot: string, env: NodeJS.ProcessEnv):
 // The one default branch a waiting sub-plan branch merges, a short name: the
 // branch the origin HEAD names, since every ready command pushes to origin,
 // else init.defaultBranch, each only when it exists locally or on origin;
-// else main, else master, when it exists locally; else undefined. Reads as
-// getDefaultBranches reads, with env, and throws as it throws.
-export function getDefaultBranch(
-  projectRoot: string,
-  env: NodeJS.ProcessEnv,
-): string | undefined {
-  const { configured, refs } = readDefaults(projectRoot, env);
+// else main, else master, when it exists locally; else undefined. Takes the
+// reads getDefaultBranches makes, runs no git, and throws as it throws.
+export function getDefaultBranch(reads: DefaultReads): string | undefined {
+  const { configured, refs } = reads;
   const names = new Set(refs.map(({ name }) => name));
   const fromOrigin = getRemoteHeads(refs.filter(({ name }) => name === ORIGIN_HEAD))
     .map((ref) => ref.slice(BRANCHES.length));
@@ -71,7 +74,9 @@ export function isDefaultBranch(defaultBranches: readonly string[], branch: stri
   return defaultBranches.some((known) => known.toLowerCase() === ref);
 }
 
-function readDefaults(projectRoot: string, env: NodeJS.ProcessEnv): DefaultReads {
+// What git says of the default branches in the project, run with env; a git
+// command that fails throws.
+export function readDefaults(projectRoot: string, env: NodeJS.ProcessEnv): DefaultReads {
   const config = runGit(['config', '--get', 'init.defaultBranch'], projectRoot, env);
 
   if (config.status !== SUCCESS && config.status !== NOT_FOUND) {

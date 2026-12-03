@@ -6,7 +6,11 @@ import { isMasterPlan, readSubPlansSection } from '../../../plans/find-master-pl
 import { getPlansDirectory } from '../../../plans/get-plans-directory.ts';
 import { getBoundPlan } from '../../finish/read-plan-criteria.ts';
 import type { FinishList } from '../../state/finish-limits.ts';
-import { getDefaultBranch, isDefaultBranch } from '../../state/get-default-branches.ts';
+import {
+  type DefaultReads,
+  getDefaultBranch,
+  isDefaultBranch,
+} from '../../state/get-default-branches.ts';
 import type { RunState } from '../../state/read-run-state.ts';
 
 export type BranchPlace =
@@ -67,11 +71,13 @@ interface Rows {
 }
 
 // What the report already read: the prefix of the restore point's refs, the
-// branch the project root has checked out, empty when HEAD is detached, and
-// the branches that count as the default, as full refs.
+// branch the project root has checked out, empty when HEAD is detached, what
+// git says of the default branches, and the branches that count as the
+// default, as full refs.
 interface ReportReads {
   readonly restorePrefix: string;
   readonly rootBranch: string;
+  readonly defaults: DefaultReads;
   readonly defaultBranches: readonly string[];
 }
 
@@ -110,7 +116,7 @@ export function getSubPlanBranches(
   const tips = readRefs(git, BRANCHES);
   const existing = readBranchCells(planText).filter((name) => tips.has(name));
   const copies = readRefs(git, `${ report.restorePrefix }${ HEADS }`);
-  const defaultBranch = getDefaultBranch(state.projectRoot, env);
+  const defaultBranch = getDefaultBranch(report.defaults);
   const holders = getHolders(git, defaultBranch);
   const isMerged = (commit: string): boolean =>
     holders.some((holder) => isHeldBy(git, commit, holder));

@@ -7,6 +7,7 @@ import {
   getDefaultBranch,
   getDefaultBranches,
   isDefaultBranch,
+  readDefaults,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-default-branches.ts';
 import {
   getDefaultBranches as getHookDefaultBranches,
@@ -109,18 +110,40 @@ test('takes init.defaultBranch only when the branch exists', (t) => {
   runGit(['branch', '--move', 'master'], root);
   runGit(['config', 'init.defaultBranch', 'dev'], root);
 
-  const missing = getDefaultBranch(root, process.env);
+  const missing = getDefaultBranch(readDefaults(root, process.env));
 
   runGit(['update-ref', 'refs/remotes/origin/dev', 'HEAD'], root);
 
-  const onOrigin = getDefaultBranch(root, process.env);
+  const onOrigin = getDefaultBranch(readDefaults(root, process.env));
 
   runGit(['update-ref', '-d', 'refs/remotes/origin/dev'], root);
   runGit(['branch', 'dev'], root);
 
   assert.deepEqual(
-    [missing, onOrigin, getDefaultBranch(root, process.env)],
+    [missing, onOrigin, getDefaultBranch(readDefaults(root, process.env))],
     ['master', 'dev', 'dev'],
+  );
+});
+
+test('names the default branch from the reads it is given', () => {
+  const reads = {
+    configured: 'dev',
+    refs: [
+      { name: 'refs/heads/main', target: '' },
+      { name: 'refs/heads/dev', target: '' },
+      { name: 'refs/remotes/origin/HEAD', target: 'refs/remotes/origin/trunk' },
+      { name: 'refs/remotes/origin/trunk', target: '' },
+    ],
+  };
+
+  assert.deepEqual(
+    [
+      getDefaultBranch(reads),
+      getDefaultBranch({ ...reads, refs: reads.refs.slice(0, 2) }),
+      getDefaultBranch({ ...reads, configured: '', refs: reads.refs.slice(0, 1) }),
+      getDefaultBranch({ configured: '', refs: [] }),
+    ],
+    ['trunk', 'dev', 'main', undefined],
   );
 });
 

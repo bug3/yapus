@@ -4,7 +4,7 @@ import { runGit } from '../../../../shared/git/run-git.ts';
 import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
 import { readFinishList } from '../record/read-finish-list.ts';
-import { getDefaultBranches } from '../state/get-default-branches.ts';
+import { listDefaultBranches, readDefaults } from '../state/get-default-branches.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { EndReason, RunState } from '../state/read-run-state.ts';
 import { type FenceChange, getFenceChanges } from './get-fence-changes.ts';
@@ -80,7 +80,8 @@ export function getReportFacts(
   const read = readFinishList(state.runDirectory);
   const list = read.kind === 'list' ? read.list : undefined;
   const branch = getLines(root, ['branch', '--show-current']).join('');
-  const defaultBranches = getDefaultBranches(root, env);
+  const defaults = readDefaults(root, env);
+  const defaultBranches = listDefaultBranches(defaults);
 
   return {
     runId: state.runId,
@@ -104,7 +105,7 @@ export function getReportFacts(
     handoverBranch: restorePoint.branch,
     subPlans: getSubPlanBranches(
       { state, list },
-      { restorePrefix, rootBranch: branch, defaultBranches },
+      { restorePrefix, rootBranch: branch, defaults, defaultBranches },
       env,
     ),
   };
