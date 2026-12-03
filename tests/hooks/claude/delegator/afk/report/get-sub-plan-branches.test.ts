@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -146,6 +146,25 @@ test('reads the default branch from the origin HEAD', (t) => {
       defaultBranch: 'master',
     },
   ]);
+});
+
+test('reads a branch column of any letter case', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const plan = join(root, '.yapus', 'plans', MASTER, 'plan.md');
+
+  const text = readFileSync(plan, 'utf8');
+
+  writeFileSync(plan, text.replace('| Depth | Branch |', '| depth | branch |'));
+  recordRestorePoint(run);
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  commit(root, 'a');
+
+  assert.deepEqual(getSubPlans(run), {
+    kind: 'master',
+    branches: [{ name: 'feat/x-a', place: { kind: 'root' }, waitsFor: undefined }],
+    defaultBranch: 'master',
+  });
 });
 
 // A run on the master plan MASTER, whose Sub-plans rows name the branches in

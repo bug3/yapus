@@ -37,7 +37,9 @@ export type SubPlanBranches =
 const PLAN_FILE = 'plan.md';
 const MISSING = 'ENOENT';
 const TABLE_ROW = '|';
-const BRANCH_COLUMN = 'Branch';
+// The Branch column's header in lower case: plan-writer's text names the
+// columns in lower case, and a table may capitalize them.
+const BRANCH_COLUMN = 'branch';
 // A cell's border: a pipe that no backslash escapes.
 const CELL_BORDER = /(?<!\\)\|/u;
 const CODE_SPAN = /`([^`]+)`/u;
@@ -126,7 +128,7 @@ function readBranchCells(planText: string): string[] {
     .filter((line) => line.trimStart().startsWith(TABLE_ROW))
     .map(readCells);
   const [header = [], , ...body] = rows;
-  const column = header.indexOf(BRANCH_COLUMN);
+  const column = header.findIndex((cell) => cell.toLowerCase() === BRANCH_COLUMN);
 
   if (column === -1) {
     return [];
