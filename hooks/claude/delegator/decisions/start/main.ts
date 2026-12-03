@@ -1,6 +1,5 @@
 import { writeSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
-import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
 import { getConfigDirectory } from '../../memory/auto/get-config-directory.ts';
@@ -9,10 +8,12 @@ import { parseStart } from '../../recall/parse-start.ts';
 import { getRecordDirectory } from '../store/get-record-directory.ts';
 import { getSessionRecordPath } from '../store/get-session-record-path.ts';
 import { writeSessionRecord } from '../store/write-session-record.ts';
-import { type Context, getContext, type Input, NOT_GIVEN } from './get-context.ts';
+import { getContext, type Input, NOT_GIVEN } from './get-context.ts';
+import { getReply, type Reply } from './get-reply.ts';
 
-const PROGRAM = 'delegator decisions start';
 const LIMIT_SECONDS = 5;
+const NOT_WRITTEN = 'clear what blocks that path or make its directory writable, then resume '
+  + 'the session';
 
 async function main(): Promise<void> {
   try {
@@ -20,10 +21,13 @@ async function main(): Promise<void> {
     const late = `no input within ${ String(LIMIT_SECONDS) } seconds; ${ NOT_GIVEN }`;
 
     stop(input === undefined
-      ? { kind: 'failure', detail: late }
-      : joinWriteFailure(getContext(input), writeRecordFile(input)));
+      ? getReply({ kind: 'failure', detail: late }, undefined)
+      : getReply(getContext(input), writeRecordFile(input)));
   } catch (error) {
-    stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
+    stop(getReply(
+      { kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the hook` },
+      undefined,
+    ));
   }
 }
 
@@ -43,8 +47,9 @@ async function readInput(): Promise<Input> {
 
 // Names the record directory for the session in its file, in a session
 // switched on or off, so a program the main agent runs reads it there; with
-// no directory or no session id it writes nothing. Returns why the write
-// failed, or undefined.
+// no data directory, no record directory or a stdin it cannot read it writes
+// nothing. Returns why the write failed, or undefined when it wrote or had
+// nothing to write.
 function writeRecordFile(input: Input): string | undefined {
   const { stdinText, dataDir, recordDirectory } = input;
   const parsed = parseStart(stdinText);
@@ -61,44 +66,26 @@ function writeRecordFile(input: Input): string | undefined {
   } catch (error) {
     const path = getSessionRecordPath(dataDir, parsed.start.sessionId);
 
-    return `cannot write ${ path }: ${ getFirstLine(error) }`;
+    return `cannot write ${ path }: ${ getFirstLine(error) }; ${ NOT_WRITTEN }`;
   }
 }
 
-// The context, or with a failed write one failure line that names the write
-// first. Exit 2 at SessionStart shows the person stderr alone, so a start
-// text is then not given.
-function joinWriteFailure(context: Context, writeFailure: string | undefined): Context {
-  if (writeFailure === undefined) {
-    return context;
-  }
-
-  switch (context.kind) {
-    case 'silence':
-      return { kind: 'failure', detail: writeFailure };
-    case 'output':
-      return { kind: 'failure', detail: `${ writeFailure }; ${ NOT_GIVEN }` };
-    case 'failure':
-      return { kind: 'failure', detail: `${ writeFailure }; ${ context.detail }` };
-  }
-}
-
-function stop(context: Context): never {
-  process.exit(write(context));
+function stop(reply: Reply): never {
+  process.exit(write(reply));
 }
 
 // writeSync, because process.exit can drop a pending write to a pipe. Exit
 // 2 at SessionStart cannot stop the session; it shows the person the error.
-function write(context: Context): 0 | 2 {
-  switch (context.kind) {
+function write(reply: Reply): 0 | 2 {
+  switch (reply.kind) {
     case 'silence':
       return 0;
-    case 'output':
-      writeSync(process.stdout.fd, `${ context.json }\n`);
+    case 'stdout':
+      writeSync(process.stdout.fd, `${ reply.line }\n`);
 
       return 0;
-    case 'failure':
-      writeSync(process.stderr.fd, `${ formatMessage(PROGRAM, context.detail) }\n`);
+    case 'stderr':
+      writeSync(process.stderr.fd, `${ reply.line }\n`);
 
       return 2;
   }

@@ -86,19 +86,52 @@ test('writes the record directory under CLAUDE_CONFIG_DIR to the session\'s file
   );
 });
 
-// A failed write is one failure line, which shows the person stderr alone.
-test('exits 2 with one line on stderr when the session\'s file cannot be written', (t) => {
+test('gives the start text and the failed write as a system message at exit 0', (t) => {
   const hookEnv = makeHookEnv(t);
 
   writeFileSync(join(hookEnv.dataDir, 'sessions'), '');
 
   const hookRun = runHook(hookEnv.env, STARTUP);
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.ok(getAdditionalContext(hookRun.stdout).includes(
+    ` claude/delegator/decisions/record ${
+      join(hookEnv.home, '.claude', '.yapus', 'decisions') } ${ hookEnv.dataDir } `,
+  ));
+  assertWriteFailure(getSystemMessage(hookRun.stdout), hookEnv);
+});
+
+test('gives the failed write alone as a system message in a session switched off', (t) => {
+  const hookEnv = makeHookEnv(t);
+
+  // A directory in the file's place, which the written file cannot replace.
+  mkdirSync(join(hookEnv.dataDir, 'sessions', RECORD_FILE, 'held'), { recursive: true });
+  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+
+  const hookRun = runHook(hookEnv.env, STARTUP);
+  const output: unknown = JSON.parse(hookRun.stdout);
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.ok(isRecord(output));
+  assert.deepEqual(Object.keys(output), ['systemMessage']);
+  assertWriteFailure(getSystemMessage(hookRun.stdout), hookEnv);
+});
+
+// Exit 2 at SessionStart shows the person stderr alone, so a failed write
+// joins the hook's own failure line there.
+test('joins the failed write to the hook\'s own failure line at exit 2', (t) => {
+  const hookEnv = makeHookEnv(t);
+
+  writeFileSync(join(hookEnv.dataDir, 'sessions'), '');
+
+  const hookRun = runHook({ ...hookEnv.env, CLAUDE_PROJECT_DIR: 'project' }, STARTUP);
   const [line = '', ...rest] = hookRun.stderr.split('\n');
 
   assert.deepEqual([hookRun.status, hookRun.stdout, rest], [2, '', ['']]);
-  assert.ok(line.startsWith(`yapus delegator decisions start: cannot write ${
-    join(hookEnv.dataDir, 'sessions', RECORD_FILE) }: `));
-  assert.ok(line.endsWith('; the decision record\'s start text is not given'));
+  assertWriteFailure(line.slice(0, line.indexOf('; CLAUDE_PROJECT_DIR ')), hookEnv);
+  assert.ok(line.endsWith(
+    '; CLAUDE_PROJECT_DIR is not an absolute path; the decision record\'s start text is not given',
+  ));
 });
 
 // A relative directory would resolve against each program's working
@@ -225,6 +258,24 @@ function getAdditionalContext(stdout: string): string {
   assert.ok(isRecord(output) && isRecord(output.hookSpecificOutput));
 
   return String(output.hookSpecificOutput.additionalContext);
+}
+
+function getSystemMessage(stdout: string): string {
+  const output: unknown = JSON.parse(stdout);
+
+  assert.ok(isRecord(output));
+
+  return String(output.systemMessage);
+}
+
+// The failed write's message: the file, the cause the system gave, and what
+// to do next.
+function assertWriteFailure(message: string, hookEnv: HookEnv): void {
+  assert.ok(message.startsWith(`yapus delegator decisions start: cannot write ${
+    join(hookEnv.dataDir, 'sessions', RECORD_FILE) }: `));
+  assert.ok(message.endsWith(
+    '; clear what blocks that path or make its directory writable, then resume the session',
+  ));
 }
 
 function readRecordFile(hookEnv: HookEnv): string {
