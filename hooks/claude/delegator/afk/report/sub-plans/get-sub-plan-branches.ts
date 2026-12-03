@@ -22,10 +22,10 @@ export interface SubPlanBranch {
   // The short name, as the Branch cell gives it.
   readonly name: string;
   readonly place: BranchPlace;
-  // The nearest existing Sub-plans branch, listed or not, that shares a
-  // commit the default branch does not hold with this branch and is the one
-  // it was built on, or, when neither tip holds the other, the earlier row,
-  // each row taken after the rows it was built on; undefined when none.
+  // The nearest existing Sub-plans branch, listed or not, before this branch
+  // in the wait sequence, the row order with each branch moved behind the
+  // branches whose tips its tip holds, that shares with it a commit the
+  // default branch does not hold; undefined when none.
   readonly waitsFor: string | undefined;
 }
 
