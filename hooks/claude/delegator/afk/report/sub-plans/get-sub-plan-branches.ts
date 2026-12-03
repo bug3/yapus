@@ -22,9 +22,12 @@ export interface SubPlanBranch {
   readonly place: BranchPlace;
   // Every existing Sub-plans branch, listed or not, before this branch in the
   // wait sequence, the row order with each branch moved behind the branches
-  // whose tips its tip holds, that shares with it a commit neither a default
-  // ref nor the handover commit holds, in that sequence; empty when none,
-  // and always empty with no default branch.
+  // whose tips its tip holds, that shares with it a commit no default ref
+  // holds and, unless one of the two is the handover's own (when the branch
+  // checked out then is a Sub-plans branch: that branch, or one whose tip
+  // then the handover commit holds and differs from), that the handover
+  // commit does not hold; in that sequence; empty when none, and
+  // always empty with no default branch.
   readonly waitsFor: readonly string[];
 }
 
@@ -64,11 +67,11 @@ const SUCCESS = 0;
 const NOT_FOUND = 1;
 
 // The Sub-plans branches a branch may wait for: those that exist and no
-// default branch holds, in the order waits follow, and whether two branches
-// that hold a commit share it for a wait.
+// default branch holds, in the order waits follow, and whether a commit the
+// two branches of the pair hold is one they share for a wait.
 interface Rows {
   readonly order: readonly string[];
-  readonly isShared: (commit: string) => boolean;
+  readonly isShared: (commit: string, pair: readonly string[]) => boolean;
 }
 
 // What the report already read: the prefix of the restore point's refs, the
@@ -121,10 +124,15 @@ export function getSubPlanBranches(
   const holders = getHolders(git, report.defaultBranches);
   const isMerged = (commit: string): boolean =>
     holders.some((holder) => isHeldBy(git, commit, holder));
-  const starts = getStarts(report, existing);
-  const isShared = (commit: string): boolean =>
-    !isMerged(commit) && !starts.some((start) => isHeldBy(git, commit, start));
   const unmerged = existing.filter((name) => !isMerged(`${ BRANCHES }${ name }`));
+  const atHandover = unmerged.flatMap((name) => {
+    const tip = copies.get(name);
+
+    return tip === undefined ? [] : [[name, tip] as const];
+  });
+  const owners = getHandoverOwners(git, report, atHandover);
+  const isShared = (commit: string, pair: readonly string[]): boolean => !isMerged(commit)
+    && (pair.some((name) => owners.has(name)) || !isHeldBy(git, commit, report.handoverCommit));
   const rows = { order: getWaitOrder(git, unmerged), isShared };
   const places = readPlaces(git, report.rootBranch);
   // A merged branch is in no sequence, so it comes first; toSorted is stable.
@@ -192,14 +200,32 @@ function getHolders(git: Git, defaultBranches: readonly string[]): string[] {
     .filter((ref) => git.read(['rev-parse', '--quiet', '--verify', ref]) !== undefined);
 }
 
-// The commits whose history sub-plan branches share with no wait: the
-// handover commit, since sub-plans cut from the branch the run started on all
-// hold it; none when that branch is a Sub-plans branch, whose commits are its
-// sub-plan's own.
-function getStarts(report: ReportReads, existing: readonly string[]): string[] {
-  return existing.some((name) => `${ BRANCHES }${ name }` === report.handoverBranch)
-    ? []
-    : [report.handoverCommit];
+// The unmerged branches, given with their tips at the handover, whose commits
+// the handover commit holds as their sub-plan's own: none when the branch
+// checked out at the handover is no Sub-plans branch, so the handover commit
+// counts for every pair; else that branch and each whose tip then the handover
+// commit holds and differs from. A pair of other branches shares no commit the
+// handover commit holds for a wait, since sub-plans cut from the branch the
+// run started on all hold it. Limits accepted: a sibling cut before the
+// handover at an earlier commit of the handover branch reads as beneath it,
+// so the siblings cut later wait for it; and a Sub-plans branch beneath a
+// starting branch that is no Sub-plans branch reads as part of the start, so
+// a branch cut from that starting branch does not wait for it.
+function getHandoverOwners(
+  git: Git,
+  report: ReportReads,
+  atHandover: readonly (readonly [string, string])[],
+): Set<string> {
+  const isHandover = (name: string): boolean => `${ BRANCHES }${ name }` === report.handoverBranch;
+
+  if (!atHandover.some(([name]) => isHandover(name))) {
+    return new Set();
+  }
+
+  const owners = atHandover.filter(([name, tip]) => isHandover(name)
+    || (tip !== report.handoverCommit && isHeldBy(git, tip, report.handoverCommit)));
+
+  return new Set(owners.map(([name]) => name));
 }
 
 // Whether the commit is the ref's tip or before it.
@@ -270,7 +296,7 @@ function findWaitsFor(git: Git, name: string, rows: Rows): string[] {
   return rows.order.slice(0, Math.max(0, rows.order.indexOf(name))).filter((other) => {
     const base = git.read(['merge-base', tip, `${ BRANCHES }${ other }`]);
 
-    return base !== undefined && rows.isShared(base);
+    return base !== undefined && rows.isShared(base, [name, other]);
   });
 }
 

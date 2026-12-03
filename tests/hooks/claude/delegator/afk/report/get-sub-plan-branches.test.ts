@@ -160,6 +160,152 @@ test('reads no wait between siblings cut from the starting branch', (t) => {
   });
 });
 
+test('reads no wait between siblings cut from the tip of the handover branch', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b', 'feat/x-c']);
+  const root = run.projectRoot;
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  commit(root, 'a');
+
+  const handover = recordRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  commit(root, 'b');
+  runGit(['switch', '--quiet', '--create', 'feat/x-c', 'feat/x-a'], root);
+  commit(root, 'c');
+
+  assert.deepEqual(getSubPlans(run, handover), {
+    kind: 'master',
+    branches: [
+      { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: ['feat/x-a'] },
+      { name: 'feat/x-c', place: { kind: 'root' }, waitsFor: ['feat/x-a'] },
+    ],
+    defaultBranch: 'master',
+  });
+});
+
+test('waits for a branch beneath the handover branch', (t) => {
+  const run = makeMasterRun(t, ['feat/x-z', 'feat/x-a', 'feat/x-b']);
+  const root = run.projectRoot;
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-z'], root);
+  commit(root, 'z');
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  commit(root, 'a');
+
+  const handover = recordRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  commit(root, 'b');
+
+  assert.deepEqual(getSubPlans(run, handover), {
+    kind: 'master',
+    branches: [
+      { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: ['feat/x-z', 'feat/x-a'] },
+    ],
+    defaultBranch: 'master',
+  });
+});
+
+test('reads no wait on a sibling still at the handover commit', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b', 'feat/x-c']);
+  const root = run.projectRoot;
+
+  runGit(['switch', '--quiet', '--create', 'feat/x'], root);
+  commit(root, 'master plan');
+
+  const handover = recordRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  commit(root, 'a');
+  runGit(['switch', '--quiet', '--create', 'feat/x-b', 'feat/x'], root);
+  commit(root, 'b');
+  runGit(['branch', 'feat/x-c', 'feat/x'], root);
+
+  assert.deepEqual(getSubPlans(run, handover), {
+    kind: 'master',
+    branches: [
+      { name: 'feat/x-c', place: { kind: 'none' }, waitsFor: [] },
+      { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: [] },
+      { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: [] },
+    ],
+    defaultBranch: 'master',
+  });
+});
+
+test('reads no wait between siblings made on the starting branch before the handover', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
+  const root = run.projectRoot;
+
+  runGit(['switch', '--quiet', '--create', 'feat/x'], root);
+  commit(root, 'master plan');
+  runGit(['branch', 'feat/x-a'], root);
+  runGit(['branch', 'feat/x-b'], root);
+
+  const handover = recordRestorePoint(run);
+
+  runGit(['switch', '--quiet', 'feat/x-a'], root);
+  commit(root, 'a');
+  runGit(['switch', '--quiet', 'feat/x-b'], root);
+  commit(root, 'b');
+
+  assert.deepEqual(getSubPlans(run, handover), {
+    kind: 'master',
+    branches: [
+      { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: [] },
+      { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: [] },
+    ],
+    defaultBranch: 'master',
+  });
+});
+
+test('reads no wait between siblings made at the handover branch tip before the handover', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b', 'feat/x-c']);
+  const root = run.projectRoot;
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  commit(root, 'a');
+  runGit(['branch', 'feat/x-b'], root);
+  runGit(['branch', 'feat/x-c'], root);
+
+  const handover = recordRestorePoint(run);
+
+  runGit(['switch', '--quiet', 'feat/x-b'], root);
+  commit(root, 'b');
+  runGit(['switch', '--quiet', 'feat/x-c'], root);
+  commit(root, 'c');
+
+  assert.deepEqual(getSubPlans(run, handover), {
+    kind: 'master',
+    branches: [
+      { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: ['feat/x-a'] },
+      { name: 'feat/x-c', place: { kind: 'root' }, waitsFor: ['feat/x-a'] },
+    ],
+    defaultBranch: 'master',
+  });
+});
+
+test('reads no wait on a branch beneath a starting branch that is no sub-plan branch', (t) => {
+  const run = makeMasterRun(t, ['feat/x-z', 'feat/x-b']);
+  const root = run.projectRoot;
+
+  runGit(['switch', '--quiet', '--create', 'feat/x'], root);
+  commit(root, 'z');
+  runGit(['branch', 'feat/x-z'], root);
+  commit(root, 'master plan');
+
+  const handover = recordRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  commit(root, 'b');
+
+  assert.deepEqual(getSubPlans(run, handover), {
+    kind: 'master',
+    branches: [{ name: 'feat/x-b', place: { kind: 'root' }, waitsFor: [] }],
+    defaultBranch: 'master',
+  });
+});
+
 test('reads a commit as merged when any default ref holds it', (t) => {
   const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
   const root = run.projectRoot;
