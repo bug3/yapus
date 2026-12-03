@@ -21,10 +21,13 @@ import { getCompletions, type Completion } from './get-completions.ts';
 // agent launched before it, and is then no plan review; with no such builder
 // it is a plan review when a finisher launch of the session carries a slice
 // of that sub-plan, and otherwise a quick sub-plan's review, which lands on
-// nothing and is no plan review. Only launches after the latest plan-reviewer
-// launch by the main agent before the review that carries no sub-plan id, the
-// review of a master plan or of a single plan, count, since each master
-// plan's sub-plan ids start again at SP1.
+// nothing and is no plan review. Only launches after the range's start count:
+// the latest plan-reviewer launch by the main agent with no sub-plan id, the
+// review of a master plan or of a single plan, that comes first after a diff
+// review of the same sub-plan id before this one that was not sent back,
+// since each master plan's sub-plan ids start again at SP1 and a review that
+// was not sent back ends its sub-plan; a master plan reviewed again while its
+// sub-plan runs follows no such review and starts no range.
 export interface Rework {
   readonly builders: number;
   readonly reworked: number;
@@ -49,10 +52,12 @@ interface SubPlanRange {
   readonly since: string | undefined;
 }
 
-// The rows of the agent record and the completions read from them.
+// The rows of the agent record, the completions read from them and the
+// agent ids of the returns sent back.
 interface AgentRecord {
   readonly rows: readonly Row[];
   readonly completions: readonly Completion[];
+  readonly sentBack: ReadonlySet<string | undefined>;
 }
 
 // How a diff review of a deep launch by the main agent counts.
@@ -67,11 +72,11 @@ export function getRework(rows: readonly Row[], words: ReturnWords): Rework {
   const finishers = completions.filter((completion) => completion.subject === FINISHER
     && hasLaunchedReviewer(rows, completion.agentId));
   const judges = rows.filter((row) => isReworkReturn(row, words));
-  const record = { rows, completions };
+  const sentBack = new Set(judges.map((judge) => judge.agentId));
+  const record = { rows, completions, sentBack };
   const landedOn = new Set(judges.flatMap((judge) => getLandedOn(record, judge) ?? []));
   const planReviews = completions.filter((completion) => completion.subject === DIFF_REVIEWER
     && isPlanReview(record, getLaunch(rows, completion.agentId)));
-  const sentBack = new Set(judges.map((judge) => judge.agentId));
 
   return {
     builders: builders.length,
@@ -148,7 +153,7 @@ function readDeepReview(record: AgentRecord, review: LaunchRow): DeepReview {
     return { kind: 'plan' };
   }
 
-  const range = { review, subPlanId, since: getMasterReviewTime(rows, review) };
+  const range = { review, subPlanId, since: getRangeStart(record, review, subPlanId) };
   const builders = completions.filter((completion) => completion.subject === BUILDER
     && isSubPlanBuild(getLaunch(rows, completion.agentId), range));
 
@@ -161,17 +166,40 @@ function readDeepReview(record: AgentRecord, review: LaunchRow): DeepReview {
     : { kind: 'quick-sub-plan' };
 }
 
-// The time of the latest plan-reviewer launch by the main agent in the
-// review's session before it whose description carries no sub-plan id;
-// undefined when there is none.
-function getMasterReviewTime(rows: readonly Row[], review: LaunchRow): string | undefined {
-  return rows
-    .filter((row): row is LaunchRow => row.hook === 'launch' && row.allowed
-      && row.subject === PLAN_REVIEWER && row.callerId === undefined
-      && row.sessionId === review.sessionId && row.time < review.time
-      && readSubPlanId(row.description) === undefined)
-    .reduce<string | undefined>((latest, row) =>
-      latest === undefined || row.time > latest ? row.time : latest, undefined);
+// The time the range of a sub-plan's review starts; undefined when the range
+// takes in the whole session.
+function getRangeStart(
+  record: AgentRecord,
+  review: LaunchRow,
+  subPlanId: string,
+): string | undefined {
+  const earlier = record.rows.filter((row): row is LaunchRow => row.hook === 'launch'
+    && row.allowed && row.callerId === undefined && row.sessionId === review.sessionId
+    && row.time < review.time);
+  const masterReviews = earlier.filter((launch) => launch.subject === PLAN_REVIEWER
+    && readSubPlanId(launch.description) === undefined);
+
+  return earlier
+    .filter((launch) => launch.subject === DIFF_REVIEWER
+      && readSubPlanId(launch.description) === subPlanId && !isSentBack(record, launch))
+    .map((subPlanReview) => getEarliestAfter(masterReviews, subPlanReview.time))
+    .reduce<string | undefined>((latest, time) =>
+      time !== undefined && (latest === undefined || time > latest) ? time : latest, undefined);
+}
+
+// A launch reaches its agent through its end row, which shares its call id.
+function isSentBack(record: AgentRecord, launch: LaunchRow): boolean {
+  const end = record.rows.find((row): row is EndRow => row.hook === 'end'
+    && row.toolUseId !== undefined && row.toolUseId === launch.toolUseId);
+
+  return end !== undefined && record.sentBack.has(end.agentId);
+}
+
+function getEarliestAfter(launches: readonly LaunchRow[], time: string): string | undefined {
+  return launches
+    .filter((launch) => launch.time > time)
+    .reduce<string | undefined>((earliest, launch) =>
+      earliest === undefined || launch.time < earliest ? launch.time : earliest, undefined);
 }
 
 function readSubPlanId(description: string): string | undefined {
