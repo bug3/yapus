@@ -41,7 +41,9 @@ export type SubPlanBranches =
     // The default branch a waiting branch merges, a short name; undefined
     // when it cannot be read, and then no branch waits.
     readonly defaultBranch: string | undefined;
-  };
+  }
+  // Reading them failed, for the cause: the report keeps the single-plan lines.
+  | { readonly kind: 'unread'; readonly cause: string };
 
 const PLAN_FILE = 'plan.md';
 const MISSING = 'ENOENT';

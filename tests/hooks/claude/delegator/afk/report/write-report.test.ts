@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -29,7 +29,7 @@ const MASTER_PLAN = '2026-12/work';
 const MODEL_ROW_TIME = '2026-12-01T10:00:00.000Z';
 const EMAIL = 'person@example.invalid';
 // The starts of the head's lines on the sub-plan branches.
-const SUB_PLAN_LINES = ['- Push', '- Merge', '- Waits'];
+const SUB_PLAN_LINES = ['- Push', '- Merge', '- Waits', '- Sub-plan branches'];
 // Claude Code names a project's transcript directory after its path, each
 // character but a letter or a digit read as '-'.
 const NOT_ALPHANUMERIC = /[^a-zA-Z0-9]/gu;
@@ -709,6 +709,41 @@ test('names no ready command for a sub-plan branch whose name starts with a dash
   ]);
 });
 
+test(
+  'writes the report with the single-plan lines when the sub-plan branches cannot be read',
+  (t) => {
+    const run = makeMasterRun(t, ['feat/x-a']);
+    const root = run.projectRoot;
+    const plan = join(root, '.yapus', 'plans', MASTER_PLAN, 'plan.md');
+    const restorePoint = getRestorePoint(run);
+
+    rmSync(plan);
+    mkdirSync(plan);
+    runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+
+    assert.deepEqual(getSubPlanLines(writeReport(run.state, restorePoint, process.env).head), [
+      '- Push and pull request: `git push -u origin feat/x-a && gh pr create --fill`',
+      '- Merge, once the checks pass: `gh pr merge feat/x-a`',
+      `- Sub-plan branches: not read, cannot read ${ plan }: `
+        + 'EISDIR: illegal operation on a directory, read.',
+    ]);
+  },
+);
+
+test('keeps the cause of an unread sub-plan read on one line', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const state = { ...run.state, plan: '2026-12/work x' };
+  const restorePoint = getRestorePoint(run);
+
+  mkdirSync(join(root, '.yapus', 'plans', '2026-12', 'work x', 'plan.md'), { recursive: true });
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+
+  assert.equal(getSubPlanLines(writeReport(state, restorePoint, process.env).head).at(-1),
+    `- Sub-plan branches: not read, cannot read ${ root }/.yapus/plans/2026-12/work x/plan.md: `
+      + 'EISDIR: illegal operation on a directory, read.');
+});
+
 test('keeps a field with a carriage return, U+2028 or U+2029 on one line', (t) => {
   const run = makeAfkRun(t);
   const restorePoint = getRestorePoint(run);
@@ -907,8 +942,8 @@ function getReadyLines(head: string): string[] {
     .filter((line) => line.startsWith('- Push') || line.startsWith('- Merge'));
 }
 
-// The head's lines for push, pull request and merge, with the one that says
-// why the waits were not computed.
+// The head's lines for push, pull request and merge, with those that say why
+// the waits or the sub-plan branches were not read.
 function getSubPlanLines(head: string): string[] {
   return head.split('\n').filter((line) => SUB_PLAN_LINES.some((start) => line.startsWith(start)));
 }

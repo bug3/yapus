@@ -56,7 +56,8 @@ export interface ReportFacts {
   readonly restorePrefix: string;
   readonly restoreRefs: readonly string[];
   readonly handoverBranch: string | undefined;
-  // The branches of a master plan's sub-plans the run made, or a single plan.
+  // The branches of a master plan's sub-plans the run made, a single plan, or
+  // why they could not be read.
   readonly subPlans: SubPlanBranches;
 }
 
@@ -103,7 +104,7 @@ export function getReportFacts(
     restorePrefix,
     restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix]),
     handoverBranch: restorePoint.branch,
-    subPlans: getSubPlanBranches(
+    subPlans: readSubPlans(
       { state, list },
       {
         restorePrefix,
@@ -116,6 +117,16 @@ export function getReportFacts(
       env,
     ),
   };
+}
+
+// The sub-plan branches of the run, or the first line of the error that
+// stopped their read, so the rest of the report is still written.
+function readSubPlans(...args: Parameters<typeof getSubPlanBranches>): SubPlanBranches {
+  try {
+    return getSubPlanBranches(...args);
+  } catch (error) {
+    return { kind: 'unread', cause: getFirstLine(error) };
+  }
 }
 
 // The model rows the run's decide wrote into the person's decision record,

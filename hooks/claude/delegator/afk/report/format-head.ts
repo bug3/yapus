@@ -2,7 +2,7 @@ import { isDefaultBranch } from '../state/get-default-branches.ts';
 import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
 import type { EndReason } from '../state/read-run-state.ts';
 import type { DecisionRow, RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
-import { formatCode } from './format-code.ts';
+import { formatCode, toOneLine } from './format-code.ts';
 import { getReadyCommands, getSubPlanCommands, type ReadyCommands } from './get-ready-commands.ts';
 import type { ReportFacts } from './get-report-facts.ts';
 import { OUTCOMES } from './read-finish-files.ts';
@@ -22,6 +22,10 @@ export const WITHOUT_PRECEDENT = 'without precedent';
 // rule's file itself, since confirm refuses a proposal row.
 const ANSWER_LINE = '- Answer by number: `<n> ok` confirms a decision or accepts a rule, '
   + '`<n> -> <choice>` corrects a decision.';
+
+// The line after the single-plan ready lines when the master plan's sub-plan
+// branches could not be read, before its cause.
+const UNREAD_LINE = '- Sub-plan branches: not read, ';
 
 // The line of a master plan's head when the default branch could not be read,
 // so a waiting branch would have none to merge and no wait is computed.
@@ -60,6 +64,7 @@ export function formatHead(facts: ReportFacts): string[] {
       ? []
       : [`- Unread lines of record.jsonl: ${ String(facts.rows.unread) }.`]),
     ...getReadyLines(facts),
+    ...getUnreadLines(facts),
     `- Undo: ${ formatCode(`/afk undo ${ facts.runName }`) }`,
     `- Report: ${ formatCode(facts.reportPath) }`,
   ];
@@ -110,6 +115,15 @@ function getReadyLines(facts: ReportFacts): string[] {
     `- Push and pull request: ${ formatCode(commands.push) }`,
     `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
   ];
+}
+
+// The line that says why the sub-plan branches were not read, after the
+// single-plan ready lines, the cause on one line, since it holds a path; none
+// when they were read.
+function getUnreadLines(facts: ReportFacts): string[] {
+  return facts.subPlans.kind === 'unread'
+    ? [`${ UNREAD_LINE }${ toOneLine(facts.subPlans.cause) }.`]
+    : [];
 }
 
 // One push and pull request line per sub-plan branch, in waiting order, the
