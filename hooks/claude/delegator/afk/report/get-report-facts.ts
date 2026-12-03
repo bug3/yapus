@@ -79,6 +79,8 @@ export function getReportFacts(
   // the report's own reading leaves out.
   const read = readFinishList(state.runDirectory);
   const list = read.kind === 'list' ? read.list : undefined;
+  const branch = getLines(root, ['branch', '--show-current']).join('');
+  const defaultBranches = getDefaultBranches(root, env);
 
   return {
     runId: state.runId,
@@ -95,12 +97,16 @@ export function getReportFacts(
     ),
     commits: getLines(root, ['log', '--format=%h%x09%s', `${ restorePoint.commit }..HEAD`])
       .map(readCommit),
-    branch: getLines(root, ['branch', '--show-current']).join(''),
-    defaultBranches: getDefaultBranches(root, env),
+    branch,
+    defaultBranches,
     restorePrefix,
     restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix]),
     handoverBranch: restorePoint.branch,
-    subPlans: getSubPlanBranches({ state, list }, restorePrefix, env),
+    subPlans: getSubPlanBranches(
+      { state, list },
+      { restorePrefix, rootBranch: branch, defaultBranches },
+      env,
+    ),
   };
 }
 

@@ -6,11 +6,7 @@ import { isMasterPlan, readSubPlansSection } from '../../../plans/find-master-pl
 import { getPlansDirectory } from '../../../plans/get-plans-directory.ts';
 import { getBoundPlan } from '../../finish/read-plan-criteria.ts';
 import type { FinishList } from '../../state/finish-limits.ts';
-import {
-  getDefaultBranch,
-  getDefaultBranches,
-  isDefaultBranch,
-} from '../../state/get-default-branches.ts';
+import { getDefaultBranch, isDefaultBranch } from '../../state/get-default-branches.ts';
 import type { RunState } from '../../state/read-run-state.ts';
 
 export type BranchPlace =
@@ -70,6 +66,15 @@ interface Rows {
   readonly isMerged: (commit: string) => boolean;
 }
 
+// What the report already read: the prefix of the restore point's refs, the
+// branch the project root has checked out, empty when HEAD is detached, and
+// the branches that count as the default, as full refs.
+interface ReportReads {
+  readonly restorePrefix: string;
+  readonly rootBranch: string;
+  readonly defaultBranches: readonly string[];
+}
+
 interface Git {
   // The trimmed stdout of git run with args; any exit but 0 throws.
   readonly run: (args: readonly string[]) => string;
@@ -83,12 +88,12 @@ interface Git {
 // directory, is missing or no master plan; else the branches the master plan's
 // Sub-plans rows name, each the first code span of its Branch cell, that exist
 // and that the run created or moved since its restore point, the refs under
-// restorePrefix. A plan.md that cannot be read otherwise, a git command that
-// fails or an origin HEAD that points outside origin throws. Git runs with env
-// in the project root; reads only.
+// the report's restorePrefix. A plan.md that cannot be read otherwise, a git
+// command that fails or an origin HEAD that points outside origin throws. Git
+// runs with env in the project root; reads only.
 export function getSubPlanBranches(
   run: { readonly state: RunState; readonly list: FinishList | undefined },
-  restorePrefix: string,
+  report: ReportReads,
   env: NodeJS.ProcessEnv,
 ): SubPlanBranches {
   const { state } = run;
@@ -104,18 +109,17 @@ export function getSubPlanBranches(
   const git = getGit(state.projectRoot, env);
   const tips = readRefs(git, BRANCHES);
   const existing = readBranchCells(planText).filter((name) => tips.has(name));
-  const copies = readRefs(git, `${ restorePrefix }${ HEADS }`);
-  const defaultBranches = getDefaultBranches(state.projectRoot, env);
+  const copies = readRefs(git, `${ report.restorePrefix }${ HEADS }`);
   const defaultBranch = getDefaultBranch(state.projectRoot, env);
   const holders = getHolders(git, defaultBranch);
   const isMerged = (commit: string): boolean =>
     holders.some((holder) => isHeldBy(git, commit, holder));
   const unmerged = existing.filter((name) => !isMerged(`${ BRANCHES }${ name }`));
   const rows = { existing, order: getWaitOrder(git, unmerged), isMerged };
-  const places = readPlaces(git);
+  const places = readPlaces(git, report.rootBranch);
   const branches = existing
     .filter((name) => copies.get(name) !== tips.get(name))
-    .filter((name) => !isDefaultBranch(defaultBranches, name))
+    .filter((name) => !isDefaultBranch(report.defaultBranches, name))
     .map((name) => ({
       name,
       place: places.get(name) ?? { kind: 'none' },
@@ -195,8 +199,7 @@ function isHeldBy(git: Git, commit: string, ref: string): boolean {
 // Where each branch checked out in a worktree is: the project root for the
 // root's own branch, else the absolute path of its linked worktree, unless
 // that worktree's directory is gone.
-function readPlaces(git: Git): Map<string, BranchPlace> {
-  const rootBranch = git.run(['branch', '--show-current']);
+function readPlaces(git: Git, rootBranch: string): Map<string, BranchPlace> {
   const worktrees = git.run(['worktree', 'list', '--porcelain']).split('\n\n').flatMap((block) => {
     const lines = block.split('\n');
     const path = lines.find((line) => line.startsWith(WORKTREE_LINE))?.slice(WORKTREE_LINE.length);
