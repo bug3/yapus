@@ -1,9 +1,31 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  findMasterPlan,
   isMasterPlan,
   readSubPlansSection,
 } from '../../../../../hooks/claude/delegator/plans/find-master-plan.ts';
+import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
+
+test('reads a master plan it cannot read as none', (t) => {
+  const folderPlans = makeTempDir(t);
+  const filePlans = makeTempDir(t);
+
+  // plan.md is a folder in one, and the master topic a file in the other.
+  mkdirSync(join(folderPlans, '2026-11', 'big-work', 'plan.md'), { recursive: true });
+  mkdirSync(join(filePlans, '2026-11'));
+  writeFileSync(join(filePlans, '2026-11', 'big-work'), '## Sub-plans\n\nbig-work_afk\n');
+
+  assert.deepEqual(
+    [
+      findMasterPlan(folderPlans, '2026-11/big-work_afk'),
+      findMasterPlan(filePlans, '2026-11/big-work_afk'),
+    ],
+    [{ kind: 'none' }, { kind: 'none' }],
+  );
+});
 
 test('reads a plan with a Sub-plans heading as a master plan', () => {
   assert.equal(isMasterPlan('# work\n\n## Goal\n\nAll.\n\n## Sub-plans  \n\n| Id |\n'), true);

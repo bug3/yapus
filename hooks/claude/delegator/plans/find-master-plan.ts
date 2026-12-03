@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { isTopicName } from './is-topic-name.ts';
 
 // The heading a master plan holds in place of `## Slices`.
@@ -8,11 +7,9 @@ export const MASTER_PLAN_HEADING = '## Sub-plans';
 
 export type MasterPlan =
   | { readonly kind: 'master'; readonly plan: string }
-  | { readonly kind: 'none' }
-  | { readonly kind: 'failure'; readonly detail: string };
+  | { readonly kind: 'none' };
 
 const PLAN_FILE = 'plan.md';
-const MISSING = 'ENOENT';
 const FIELD = '_';
 const SECTION = '## ';
 // The run of three or more backticks or tildes that opens or closes a code
@@ -34,9 +31,9 @@ export function isMasterPlan(planText: string): boolean {
 // The master plan of the plan <YYYY-MM>/<topic>: the topic with its last
 // _<part> field removed, in the same month, when its plan.md is a master plan
 // whose Sub-plans section names the topic. None when the topic has no shorter
-// topic, its plan.md is missing, is no master plan or does not name the
-// topic; a failure with the path when plan.md cannot be read otherwise.
-// Reads one file and writes none.
+// topic, or its plan.md cannot be read, is no master plan or does not name
+// the topic: a guessed path that cannot be read is no master plan, so the
+// logged plan stays. Reads one file and writes none.
 export function findMasterPlan(plansDirectory: string, plan: string): MasterPlan {
   const [month = '', topic = ''] = plan.split('/');
   const fieldStart = topic.lastIndexOf(FIELD);
@@ -46,15 +43,12 @@ export function findMasterPlan(plansDirectory: string, plan: string): MasterPlan
     return { kind: 'none' };
   }
 
-  const path = join(plansDirectory, month, masterTopic, PLAN_FILE);
   let text: string;
 
   try {
-    text = readFileSync(path, 'utf8');
-  } catch (error) {
-    return error instanceof Error && 'code' in error && error.code === MISSING
-      ? { kind: 'none' }
-      : { kind: 'failure', detail: `cannot read ${ path }: ${ getFirstLine(error) }` };
+    text = readFileSync(join(plansDirectory, month, masterTopic, PLAN_FILE), 'utf8');
+  } catch {
+    return { kind: 'none' };
   }
 
   const isNamed = isMasterPlan(text)

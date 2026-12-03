@@ -32,7 +32,7 @@ const OFF = 'off';
 // subagent's write lands in the log of the session that launched it; else,
 // in a session delegator is off in, whose log names no plan, the newest
 // plan.md under .yapus/plans as a candidate for the main agent to confirm;
-// else none. A master plan that cannot be read is a failure.
+// else none.
 export function readPlanSource(
   projectRoot: string,
   dataDir: string,
@@ -57,14 +57,9 @@ export function readPlanSource(
   if (logged.plan !== undefined) {
     const master = findMasterPlan(plansDirectory, logged.plan);
 
-    switch (master.kind) {
-      case 'failure':
-        return master;
-      case 'master':
-        return choose(master.plan, 'master');
-      case 'none':
-        return choose(logged.plan, 'prompt-log');
-    }
+    return master.kind === 'master'
+      ? choose(master.plan, 'master')
+      : choose(logged.plan, 'prompt-log');
   }
 
   const mode = readMode(dataDir, sessionId);

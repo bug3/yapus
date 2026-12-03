@@ -146,16 +146,15 @@ test('keeps a topic whose shorter topic holds no master plan', (t) => {
   ]);
 });
 
-test('fails on a master plan it cannot read', (t) => {
+test('keeps the logged plan when its master plan cannot be read', (t) => {
   const project = makeProject(t);
-  const path = join(project.projectRoot, '.yapus', 'plans', MASTER, 'plan.md');
 
   writeLog(project, [SUB_PLAN_LINE]);
-  mkdirSync(path, { recursive: true });
+  mkdirSync(join(project.projectRoot, '.yapus', 'plans', MASTER, 'plan.md'), { recursive: true });
 
   assert.deepEqual(readSource(project), {
-    kind: 'failure',
-    detail: `cannot read ${ path }: EISDIR: illegal operation on a directory, read`,
+    kind: 'plan',
+    choice: { plan: SUB_PLAN, planSource: 'prompt-log' },
   });
 });
 
