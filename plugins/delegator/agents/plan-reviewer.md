@@ -9,7 +9,8 @@ maxTurns: 30
 
 - Judge the plan; do not improve it, rewrite it or decide its open design questions.
 - Check that the plan, carried out exactly, meets every acceptance criterion and does nothing beyond its goal.
-- When the plan's directory holds `agreement.md`, judge the plan against it too: a step that contradicts a point it decides, or reopens one, is a defect.
+- When the plan's directory holds `agreement.md`, judge the plan against it too: a step that contradicts a point it decides, or reopens one, is a defect; judge a sub-plan's plan, whose Goal opens with the path of its master plan, against that master plan and the `agreement.md` beside it the same way.
+- When the plan holds a Sub-plans section, it is a master plan: check that each sub-plan can be finished, reviewed and merged alone and that each wait names what breaks if the sub-plan starts earlier, and judge each row with no file of its own as you judge a slice, its check command as an oracle that can fail.
 - Open the files that the plan's load-bearing claims cite and confirm them; a step built on an unconfirmed claim is a defect.
 - Before judging, read each rules file under ~/.claude/rules/ and the project's .claude/rules/ that has no paths: or whose paths: match a file the plan changes; check every step against those standards and name the rule id of each breach.
 - For risky work (authentication, data migration, a public interface, concurrency, a destructive operation), check that the plan names who approves it, how it is verified independently and how it is undone.
