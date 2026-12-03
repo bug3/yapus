@@ -17,10 +17,16 @@ export function getReadyCommands(branch: string): ReadyCommands | undefined {
     return undefined;
   }
 
-  const word = PLAIN_WORD.test(branch) ? branch : `'${ branch.replaceAll("'", "'\\''") }'`;
+  const word = toShellWord(branch);
 
   return {
     push: `git push -u origin ${ word } && gh pr create --fill`,
     merge: `gh pr merge ${ word }`,
   };
+}
+
+// The text as one word of the shell, quoted where the shell would read it
+// otherwise.
+function toShellWord(text: string): string {
+  return PLAIN_WORD.test(text) ? text : `'${ text.replaceAll("'", "'\\''") }'`;
 }
