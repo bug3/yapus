@@ -4,8 +4,26 @@ const ALWAYS = ['refs/heads/main', 'refs/heads/master'];
 const REMOTES = 'refs/remotes/';
 const HEAD_SUFFIX = '/HEAD';
 const BRANCHES = 'refs/heads/';
+const ORIGIN_HEAD = `${ REMOTES }origin${ HEAD_SUFFIX }`;
+const ORIGIN = `${ REMOTES }origin/`;
+// The default branch when neither the origin HEAD nor init.defaultBranch
+// names one that exists, in this order, when it exists.
+const FALLBACKS = ['main', 'master'] as const;
 const SUCCESS = 0;
 const NOT_FOUND = 1;
+
+// What git says of the default branches: init.defaultBranch, empty when
+// unset, and every ref under refs/heads and refs/remotes, each with the ref
+// a symbolic one names, else empty.
+interface DefaultReads {
+  readonly configured: string;
+  readonly refs: readonly Ref[];
+}
+
+interface Ref {
+  readonly name: string;
+  readonly target: string;
+}
 
 // The branches that count as the default, as full refs: main and master
 // always, plus init.defaultBranch and the branch every remote's HEAD names.
@@ -14,24 +32,33 @@ const NOT_FOUND = 1;
 // holds them to the same answers. Git runs with env. A git command that
 // fails, or a remote HEAD that points outside its remote, throws.
 export function getDefaultBranches(projectRoot: string, env: NodeJS.ProcessEnv): string[] {
-  const config = runGit(['config', '--get', 'init.defaultBranch'], projectRoot, env);
+  const { configured, refs } = readDefaults(projectRoot, env);
+  const remotes = refs.filter(({ name }) => name.startsWith(REMOTES));
 
-  if (config.status !== SUCCESS && config.status !== NOT_FOUND) {
-    throw new Error(`git config --get init.defaultBranch in ${ projectRoot }: `
-      + `exit ${ String(config.status) }`);
-  }
+  return [
+    ...ALWAYS,
+    ...(configured === '' ? [] : [`${ BRANCHES }${ configured }`]),
+    ...getRemoteHeads(remotes),
+  ];
+}
 
-  const name = config.status === SUCCESS ? config.stdout.trim() : '';
-  const configured = name === '' ? [] : [`${ BRANCHES }${ name }`];
-  const refsArgs = ['for-each-ref', '--format=%(refname) %(symref)', 'refs/remotes'];
-  const refs = runGit(refsArgs, projectRoot, env);
+// The one default branch a waiting sub-plan branch merges, a short name: the
+// branch the origin HEAD names, since every ready command pushes to origin,
+// else init.defaultBranch, each only when it exists locally or on origin;
+// else main, else master, when it exists locally; else undefined. Reads as
+// getDefaultBranches reads, with env, and throws as it throws.
+export function getDefaultBranch(
+  projectRoot: string,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  const { configured, refs } = readDefaults(projectRoot, env);
+  const names = new Set(refs.map(({ name }) => name));
+  const fromOrigin = getRemoteHeads(refs.filter(({ name }) => name === ORIGIN_HEAD))
+    .map((ref) => ref.slice(BRANCHES.length));
+  const named = [...fromOrigin, configured].find((branch) => branch !== ''
+    && (names.has(`${ BRANCHES }${ branch }`) || names.has(`${ ORIGIN }${ branch }`)));
 
-  if (refs.status !== SUCCESS) {
-    throw new Error(`git ${ refsArgs.join(' ') } in ${ projectRoot }: `
-      + `exit ${ String(refs.status) }`);
-  }
-
-  return [...ALWAYS, ...configured, ...getRemoteHeads(refs.stdout)];
+  return named ?? FALLBACKS.find((branch) => names.has(`${ BRANCHES }${ branch }`));
 }
 
 // Whether the branch, a short name, is one of the default branches, ignoring
@@ -44,13 +71,37 @@ export function isDefaultBranch(defaultBranches: readonly string[], branch: stri
   return defaultBranches.some((known) => known.toLowerCase() === ref);
 }
 
-// The branch each remote HEAD in the for-each-ref lines names, as refs/heads/.
-function getRemoteHeads(lines: string): string[] {
+function readDefaults(projectRoot: string, env: NodeJS.ProcessEnv): DefaultReads {
+  const config = runGit(['config', '--get', 'init.defaultBranch'], projectRoot, env);
+
+  if (config.status !== SUCCESS && config.status !== NOT_FOUND) {
+    throw new Error(`git config --get init.defaultBranch in ${ projectRoot }: `
+      + `exit ${ String(config.status) }`);
+  }
+
+  const refsArgs = ['for-each-ref', '--format=%(refname) %(symref)', 'refs/heads', 'refs/remotes'];
+  const refs = runGit(refsArgs, projectRoot, env);
+
+  if (refs.status !== SUCCESS) {
+    throw new Error(`git ${ refsArgs.join(' ') } in ${ projectRoot }: `
+      + `exit ${ String(refs.status) }`);
+  }
+
+  return {
+    configured: config.status === SUCCESS ? config.stdout.trim() : '',
+    refs: refs.stdout.split('\n').filter((line) => line !== '').map((line) => {
+      const [name = '', target = ''] = line.split(' ');
+
+      return { name, target };
+    }),
+  };
+}
+
+// The branch each remote HEAD among the remote refs names, as refs/heads/.
+function getRemoteHeads(refs: readonly Ref[]): string[] {
   const heads: string[] = [];
 
-  for (const line of lines.split('\n')) {
-    const [refname = '', symref = ''] = line.split(' ');
-
+  for (const { name: refname, target: symref } of refs) {
     if (!refname.endsWith(HEAD_SUFFIX) || symref === '') {
       continue;
     }

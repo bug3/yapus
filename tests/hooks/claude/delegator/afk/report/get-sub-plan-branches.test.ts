@@ -113,6 +113,7 @@ test('reads the default branch from the origin HEAD', (t) => {
   const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
   const root = run.projectRoot;
 
+  runGit(['branch', 'develop'], root);
   runGit(['config', 'init.defaultBranch', 'develop'], root);
   runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
   commit(root, 'a');
@@ -147,6 +148,26 @@ test('reads the default branch from the origin HEAD', (t) => {
       defaultBranch: 'master',
     },
   ]);
+});
+
+test('merges no default branch the repository lacks', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
+  const root = run.projectRoot;
+
+  runGit(['config', 'init.defaultBranch', 'main'], root);
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  commit(root, 'a');
+  runGit(['switch', '--quiet', 'master'], root);
+  runGit(['merge', '--quiet', '--ff-only', 'feat/x-a'], root);
+  recordRestorePoint(run);
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  commit(root, 'b');
+
+  assert.deepEqual(getSubPlans(run), {
+    kind: 'master',
+    branches: [{ name: 'feat/x-b', place: { kind: 'root' }, waitsFor: undefined }],
+    defaultBranch: 'master',
+  });
 });
 
 test('reads a branch column of any letter case', (t) => {

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, type TestContext, test } from 'node:test';
 import {
+  getDefaultBranch,
   getDefaultBranches,
   isDefaultBranch,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-default-branches.ts';
@@ -100,6 +101,27 @@ test('throws on a remote HEAD that points outside its remote', (t) => {
   runGit(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/heads/elsewhere'], root);
 
   assert.throws(() => getDefaultBranches(root, process.env), /refs\/remotes\/origin\/HEAD points to/u);
+});
+
+test('takes init.defaultBranch only when the branch exists', (t) => {
+  const root = makeRepository(t);
+
+  runGit(['branch', '--move', 'master'], root);
+  runGit(['config', 'init.defaultBranch', 'dev'], root);
+
+  const missing = getDefaultBranch(root, process.env);
+
+  runGit(['update-ref', 'refs/remotes/origin/dev', 'HEAD'], root);
+
+  const onOrigin = getDefaultBranch(root, process.env);
+
+  runGit(['update-ref', '-d', 'refs/remotes/origin/dev'], root);
+  runGit(['branch', 'dev'], root);
+
+  assert.deepEqual(
+    [missing, onOrigin, getDefaultBranch(root, process.env)],
+    ['master', 'dev', 'dev'],
+  );
 });
 
 test('tells a default branch by its short name, ignoring case', () => {

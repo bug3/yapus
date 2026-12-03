@@ -6,7 +6,11 @@ import { isMasterPlan, readSubPlansSection } from '../../../plans/find-master-pl
 import { getPlansDirectory } from '../../../plans/get-plans-directory.ts';
 import { getBoundPlan } from '../../finish/read-plan-criteria.ts';
 import type { FinishList } from '../../state/finish-limits.ts';
-import { getDefaultBranches, isDefaultBranch } from '../../state/get-default-branches.ts';
+import {
+  getDefaultBranch,
+  getDefaultBranches,
+  isDefaultBranch,
+} from '../../state/get-default-branches.ts';
 import type { RunState } from '../../state/read-run-state.ts';
 
 export type BranchPlace =
@@ -48,12 +52,8 @@ const CODE_SPAN = /`([^`]+)`/u;
 const BRANCHES = 'refs/heads/';
 const HEADS = 'heads/';
 const ORIGIN = 'refs/remotes/origin/';
-const ORIGIN_HEAD = `${ ORIGIN }HEAD`;
 const WORKTREE_LINE = 'worktree ';
 const BRANCH_LINE = `branch ${ BRANCHES }`;
-// The default branch when neither the origin HEAD nor init.defaultBranch
-// names one, in this order, when it exists.
-const FALLBACK_DEFAULTS = ['main', 'master'] as const;
 const SUCCESS = 0;
 const NOT_FOUND = 1;
 
@@ -93,7 +93,7 @@ export function getSubPlanBranches(
   const existing = readBranchCells(planText).filter((name) => tips.has(name));
   const copies = readRefs(git, `${ restorePrefix }${ HEADS }`);
   const defaultBranches = getDefaultBranches(state.projectRoot, env);
-  const defaultBranch = getDefaultBranch(git, tips);
+  const defaultBranch = getDefaultBranch(state.projectRoot, env);
   const holders = getHolders(git, defaultBranch);
   const unmerged = existing.filter((name) =>
     !holders.some((holder) => isHeldBy(git, name, holder)));
@@ -163,24 +163,6 @@ function readRefs(git: Git, prefix: string): Map<string, string> {
 
     return [line.slice(prefix.length, space), line.slice(space + 1)];
   }));
-}
-
-// The branch the origin HEAD names, since every ready command pushes to
-// origin; else init.defaultBranch; else the first fallback that exists.
-function getDefaultBranch(git: Git, tips: ReadonlyMap<string, string>): string | undefined {
-  const target = git.read(['symbolic-ref', '--quiet', ORIGIN_HEAD]);
-
-  if (target !== undefined) {
-    if (!target.startsWith(ORIGIN) || target === ORIGIN) {
-      throw new Error(`cannot read the default branch: ${ ORIGIN_HEAD } points to ${ target }`);
-    }
-
-    return target.slice(ORIGIN.length);
-  }
-
-  const configured = git.read(['config', '--get', 'init.defaultBranch']) ?? '';
-
-  return configured === '' ? FALLBACK_DEFAULTS.find((name) => tips.has(name)) : configured;
 }
 
 // The refs whose tip makes a sub-plan branch merged: the default branch and
