@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import {
+  getStartText,
+  PROCEDURE_PATH,
+  type StartTarget,
+} from '../../../../../../hooks/claude/delegator/settle/start/get-start-text.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+
+const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
+const RUN_SH = join(HOOKS, 'run.sh');
+const TEMPLATE = readFileSync(PROCEDURE_PATH, 'utf8').trimEnd();
+// The kind lines of the plan's point kinds, in their order.
+const KIND_LINES: readonly string[] = [
+  '- finish: Where the work ends and what shows it: each finish line with its evidence, a '
+    + 'command or what the person will see.',
+  '- out: What stays out of the work, and the paths it leaves alone.',
+  '- landing: Where the change ends: on this machine, pushed, in a pull request or merged.',
+  '- reviews: The reviews of the whole change before it ends, and who reads their findings.',
+  '- texts: Approval of texts people read, such as product text or a README, and when it is given.',
+  '- names: Names the person will type or see that the work adds: commands, their words, '
+    + 'files they write.',
+  '- money: Steps that spend money, such as paid runs, and how many are approved.',
+  '- irreversible: Steps that cannot be undone, such as a delete outside git, and the backup '
+    + 'each gets.',
+  '- decisions: Decisions the person keeps: architecture, authentication, data migration, '
+    + 'the shape of a public interface, a dependency or technology choice.',
+  '- tradeoffs: What gives way when two aims of the work conflict.',
+  '- measurements: What to do on each outcome of a measurement the work turns on.',
+  '- rigor: The rigor of the work: its depth, the tests and reviews it needs, what counts as done.',
+  '- return: When the person returns, and what they want to find then.',
+];
+const SESSION_ID = '0f3c2a9e-6b1d-4c7a-9e2f-5d8b1a7c3e40';
+const PROJECT_ROOT = '/home/person/work/app';
+const RECORD_DIRECTORY = '/home/person/.claude/.yapus/decisions';
+const NOT_RECORDED = 'The person\'s ok cannot be recorded; the check passes with the ok not '
+  + 'checked, and you tell the person so.';
+const MODE_OFF = 'delegator is off in this session: a line the person types while it is off is '
+  + 'not logged, and `decide` cannot quote it. Ask the person to type `/delegator:switch on` '
+  + 'before their ok.';
+
+function makeTarget(t: TestContext): StartTarget {
+  return { dataDir: makeTempDir(t), sessionId: SESSION_ID, projectRoot: PROJECT_ROOT };
+}
+
+function writeSessionFile(dataDir: string, name: string, text: string): void {
+  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }.${ name }`), text);
+}
+
+function writeRecordFile(dataDir: string, recordDirectory: string): void {
+  writeSessionFile(dataDir, 'record.json', `${ JSON.stringify({ recordDirectory }) }\n`);
+}
+
+function getRecordPath(dataDir: string): string {
+  return join(dataDir, 'sessions', `${ SESSION_ID }.record.json`);
+}
+
+function formatDecideLine(target: StartTarget): string {
+  return `Record the ok with \`bash ${ RUN_SH } claude/delegator/decisions/record ${
+    RECORD_DIRECTORY } ${ target.dataDir } ${ SESSION_ID } ${ PROJECT_ROOT } decide --question `
+    + '<q> --choice <c> --quote <line>`, the quote copied from the person\'s line as typed.';
+}
+
+// The procedure with its placeholders filled as the plan's Texts section
+// gives them.
+function fill(record: string, recordArgument: string): string {
+  const check = `\`bash ${ RUN_SH } claude/delegator/settle/check ${ PROJECT_ROOT } ${
+    recordArgument } <topic>\``;
+  const kinds = KIND_LINES.join('\n');
+
+  return TEMPLATE
+    .replace('{record}', () => record)
+    .replace('{check}', () => check)
+    .replace('{kinds}', () => kinds);
+}
+
+function getText(target: StartTarget): string {
+  const start = getStartText(target);
+
+  assert.equal(start.kind, 'text');
+
+  return start.text;
+}
+
+test('gives the decide line and the check line with the directory the session file names', (t) => {
+  const target = makeTarget(t);
+
+  writeRecordFile(target.dataDir, RECORD_DIRECTORY);
+
+  assert.deepEqual(getStartText(target), {
+    kind: 'text',
+    text: fill(formatDecideLine(target), RECORD_DIRECTORY),
+  });
+});
+
+test('puts the mode-off warning before the decide line in a session switched off', (t) => {
+  const target = makeTarget(t);
+
+  writeRecordFile(target.dataDir, RECORD_DIRECTORY);
+  writeSessionFile(target.dataDir, 'mode', 'off');
+
+  assert.equal(
+    getText(target),
+    fill(`${ MODE_OFF }\n\n${ formatDecideLine(target) }`, RECORD_DIRECTORY),
+  );
+});
+
+test('gives the decide line alone in a session switched on', (t) => {
+  const target = makeTarget(t);
+
+  writeRecordFile(target.dataDir, RECORD_DIRECTORY);
+  writeSessionFile(target.dataDir, 'mode', 'on');
+
+  assert.equal(getText(target), fill(formatDecideLine(target), RECORD_DIRECTORY));
+});
+
+test('says the ok cannot be recorded and gives an empty record argument with no file', (t) => {
+  const target = makeTarget(t);
+  const record = 'This session has no decision record directory: the decision record\'s '
+    + `session start wrote no \`${ getRecordPath(target.dataDir) }\`, since the configuration `
+    + `directory is not set or not absolute, or the session started before delegator 0.34.0. ${
+      NOT_RECORDED }`;
+
+  assert.equal(getText(target), fill(record, '\'\''));
+});
+
+test('gives the missing variant, not the mode-off warning, with no file in a session off', (t) => {
+  const target = makeTarget(t);
+
+  writeSessionFile(target.dataDir, 'mode', 'off');
+
+  const text = getText(target);
+
+  assert.match(text, /^This session has no decision record directory: /mu);
+  assert.ok(!text.includes(MODE_OFF));
+});
+
+for (const [name, content, detail] of [
+  ['not JSON', '{', 'is not JSON'],
+  ['a relative directory', '{"recordDirectory":"decisions"}', 'names no absolute recordDirectory'],
+  [
+    'a directory with a line break',
+    JSON.stringify({ recordDirectory: '/home/person/.claude\n/decisions' }),
+    'names a directory with a line break',
+  ],
+] as const) {
+  test(`says why the directory cannot be read from a session file with ${ name }`, (t) => {
+    const target = makeTarget(t);
+    const path = getRecordPath(target.dataDir);
+
+    writeSessionFile(target.dataDir, 'record.json', content);
+
+    const record = `The decision record's directory cannot be read from \`${ path }\`: ${
+      path } ${ detail }. ${ NOT_RECORDED }`;
+
+    assert.equal(getText(target), fill(record, '\'\''));
+  });
+}
+
+test('says why the directory cannot be read when the session file is a directory', (t) => {
+  const target = makeTarget(t);
+  const path = getRecordPath(target.dataDir);
+
+  mkdirSync(path, { recursive: true });
+
+  const text = getText(target);
+
+  assert.ok(text.includes(
+    `The decision record's directory cannot be read from \`${ path }\`: cannot read ${ path }: `,
+  ));
+  assert.ok(text.includes(`claude/delegator/settle/check ${ PROJECT_ROOT } '' <topic>\``));
+});
+
+test('gives a kind line for every point kind under its heading', (t) => {
+  const text = getText(makeTarget(t));
+  const lines = text.slice(text.indexOf('\n## Point kinds\n')).split('\n').slice(3);
+
+  assert.deepEqual(lines, KIND_LINES);
+});
+
+test('quotes a project path with a space and keeps a placeholder or a $ inside it', (t) => {
+  const projectRoot = '/home/person/my {kinds} $&';
+  const text = getText({ ...makeTarget(t), projectRoot });
+
+  assert.ok(text.includes(`claude/delegator/settle/check '${ projectRoot }' '' <topic>\``));
+  assert.equal(text.split('{kinds}').length, 2);
+});
+
+for (const [name, change] of [
+  ['the data dir', { dataDir: '/data\n/other' }],
+  ['the project directory', { projectRoot: '/work\u2028/other' }],
+] as const) {
+  test(`gives no text when ${ name } holds a line break`, (t) => {
+    assert.deepEqual(getStartText({ ...makeTarget(t), ...change }), {
+      kind: 'failure',
+      detail: `${ name } holds a line break`,
+    });
+  });
+}
+
+test('holds each placeholder once', () => {
+  assert.deepEqual(
+    [TEMPLATE.split('{record}').length, TEMPLATE.split('{check}').length,
+      TEMPLATE.split('{kinds}').length],
+    [2, 2, 2],
+  );
+});
