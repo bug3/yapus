@@ -2,7 +2,8 @@ import type { SubPlanBranch } from './sub-plans/get-sub-plan-branches.ts';
 
 // A word the shell reads as itself, with no quoting.
 const PLAIN_WORD = /^[\w./-]+$/u;
-// Removes only the records of worktrees whose folders are gone.
+// Drops every stale worktree record, that of each unlocked worktree whose
+// folder is gone, not only the one that holds the branch.
 const PRUNE = 'git worktree prune';
 
 // The command lines for the person to run on return, since a run sends
