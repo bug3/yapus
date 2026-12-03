@@ -56,6 +56,8 @@ const HEADS = 'heads/';
 const ORIGIN = 'refs/remotes/origin/';
 const WORKTREE_LINE = 'worktree ';
 const BRANCH_LINE = `branch ${ BRANCHES }`;
+// The line of a worktree whose directory is gone, alone or with a reason.
+const PRUNABLE_LINE = 'prunable';
 const SUCCESS = 0;
 const NOT_FOUND = 1;
 
@@ -191,19 +193,22 @@ function isHeldBy(git: Git, commit: string, ref: string): boolean {
 }
 
 // Where each branch checked out in a worktree is: the project root for the
-// root's own branch, else the absolute path of its linked worktree.
+// root's own branch, else the absolute path of its linked worktree, unless
+// that worktree's directory is gone.
 function readPlaces(git: Git): Map<string, BranchPlace> {
   const rootBranch = git.run(['branch', '--show-current']);
-  const places = new Map<string, BranchPlace>();
-  let path = '';
+  const worktrees = git.run(['worktree', 'list', '--porcelain']).split('\n\n').flatMap((block) => {
+    const lines = block.split('\n');
+    const path = lines.find((line) => line.startsWith(WORKTREE_LINE))?.slice(WORKTREE_LINE.length);
+    const branch = lines.find((line) => line.startsWith(BRANCH_LINE))?.slice(BRANCH_LINE.length);
+    const isPrunable = lines.some((line) =>
+      line === PRUNABLE_LINE || line.startsWith(`${ PRUNABLE_LINE } `));
 
-  for (const line of git.run(['worktree', 'list', '--porcelain']).split('\n')) {
-    if (line.startsWith(WORKTREE_LINE)) {
-      path = line.slice(WORKTREE_LINE.length);
-    } else if (line.startsWith(BRANCH_LINE)) {
-      places.set(line.slice(BRANCH_LINE.length), { kind: 'worktree', path });
-    }
-  }
+    return path === undefined || branch === undefined || isPrunable
+      ? []
+      : [[branch, { kind: 'worktree', path }] as const];
+  });
+  const places = new Map<string, BranchPlace>(worktrees);
 
   if (rootBranch !== '') {
     places.set(rootBranch, { kind: 'root' });

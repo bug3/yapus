@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -150,6 +150,22 @@ test('puts a branch after the one it was built on where row order would wait in 
       { name: 'feat/x-c', place: { kind: 'none' }, waitsFor: 'feat/x-b' },
       { name: 'feat/x-a', place: { kind: 'root' }, waitsFor: 'feat/x-c' },
     ],
+    defaultBranch: 'master',
+  });
+});
+
+test('reads a prunable worktree as checked out nowhere', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const worktree = join(makeTempDir(t), 'x-a');
+
+  recordRestorePoint(run);
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], run.projectRoot);
+  commit(worktree, 'a');
+  rmSync(worktree, { recursive: true, force: true });
+
+  assert.deepEqual(getSubPlans(run), {
+    kind: 'master',
+    branches: [{ name: 'feat/x-a', place: { kind: 'none' }, waitsFor: undefined }],
     defaultBranch: 'master',
   });
 });
