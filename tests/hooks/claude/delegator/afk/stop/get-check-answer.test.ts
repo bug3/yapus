@@ -29,8 +29,9 @@ const REVIEWED = {
   fences: [],
 };
 const WORK = 'Nobody will answer a question: take the first step of the run text\'s decision '
-  + 'order that answers it (a step the guard skips or refuses, the plan or the project, a '
-  + 'precedent `record search` finds, your own recommendation), record it with `record decide` '
+  + 'order that answers it (a step the guard skips or refuses, the agreement, the plan or the '
+  + 'project, a precedent `record search` finds, your own recommendation), record it with '
+  + '`record decide` '
   + 'and go on. A failed check is work to repair. Run the finish check of the run text as your '
   + 'next step, then repair what it shows.';
 const APPROACH = '3 stops in a row changed neither the tree nor the finish results; record with '

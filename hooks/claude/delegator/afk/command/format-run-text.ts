@@ -24,6 +24,9 @@ export interface RunFacts {
   readonly sessionId: string;
   readonly branch: Branch;
   readonly bugHunt: ResolvedSetting<BugHunt>;
+  // The absolute path of the agreement beside the run's plan, or beside a
+  // candidate plan, when it exists.
+  readonly agreement: string | undefined;
 }
 
 // The run text with its placeholders, beside this module.
@@ -49,9 +52,9 @@ const PLACEHOLDER = /\{[a-z-]+\}/gu;
 
 // The run text with this run's facts in place of its placeholders: the
 // deadline, the run directory, the record and finish command lines with
-// absolute paths, the plan, the branch, whether nested sessions run, the bug
-// hunt switch at the handover and the handover text; and the limits the run is
-// held to, from the constants that hold them.
+// absolute paths, the plan, its agreement, the branch, whether nested
+// sessions run, the bug hunt switch at the handover and the handover text;
+// and the limits the run is held to, from the constants that hold them.
 export function formatRunText(template: string, facts: RunFacts): string {
   const { state } = facts;
   const values: ReadonlyMap<string, string> = new Map([
@@ -61,6 +64,7 @@ export function formatRunText(template: string, facts: RunFacts): string {
     ['{record}', getCommandLine(RECORD, facts)],
     ['{finish}', getCommandLine(FINISH, facts)],
     ['{plan}', describePlan(state)],
+    ['{agreement}', describeAgreement(facts.agreement, state)],
     ['{branch}', describeBranch(facts.branch)],
     ['{nested}', describeNested(state)],
     ['{bug-hunt}', describeBugHunt(facts.bugHunt)],
@@ -103,6 +107,23 @@ function describePlan(state: RunState): string {
         + 'otherwise record with `decide` that the run has no plan.';
     case 'none':
       return 'none; the finish list comes from the conversation and the handover text.';
+  }
+}
+
+function describeAgreement(agreement: string | undefined, state: RunState): string {
+  if (agreement === undefined) {
+    return 'none.';
+  }
+
+  switch (state.planSource) {
+    case 'prompt-log':
+      return `${ formatCode(agreement) }, settled with the person before the plan.`;
+    case 'candidate':
+      return `${ formatCode(agreement) }, beside the newest plan and settled with the person `
+        + 'before it. Read it only when you take that plan as the run\'s plan; otherwise the '
+        + 'run has no agreement.';
+    case 'none':
+      return 'none.';
   }
 }
 

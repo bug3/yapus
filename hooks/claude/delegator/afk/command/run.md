@@ -9,6 +9,7 @@ The person handed this session over and is away until the run ends. Work on your
 - Record: `{record}`
 - Finish check: `{finish}`
 - Plan: {plan}
+- Agreement: {agreement}
 - Branch: {branch}
 - Nested Claude sessions: {nested}
 - Bug hunt: {bug-hunt}
@@ -17,10 +18,11 @@ The person handed this session over and is away until the run ends. Work on your
 
 1. Write `finish.json` in the run directory, in the form below:
    - with a plan, one item for each acceptance criterion, its id in `criterion` and its oracle as the command, and one item that every slice reads done in the plan's Status;
+   - with an agreement beside the plan, one item for each finish point it settles that no acceptance criterion covers, its id, such as `P1`, in `criterion` and its evidence as the check;
    - with no plan, one item for each piece of work the conversation left open;
    - with handover text, items for what the text asks.
 2. Check each item with a command where one can check it; otherwise with a review of the paths its work changes.
-3. Write into `fences` what the handover text and the conversation said to leave alone, each with the globs it covers, or none when it names no path.
+3. Write into `fences` what the agreement's settled `out` points, the handover text and the conversation said to leave alone, each with the globs it covers, or none when it names no path.
 4. Record the list as revision 0: `{record} revise --reason "the finish list at the handover"`.
 5. Open your next message with the finish list, the fences and the branch, then start the work without waiting for an answer.
 
@@ -41,7 +43,7 @@ Item ids run `F1` to `Fn`; `limitSeconds` runs from 1 to {max-seconds}, is {defa
 The question box is refused, and nobody answers a question you would put to the person. Take the first step of this decision order that answers it:
 
 1. A step the guard skips or refuses, as below: leave the step to the guard, which records it, and go on with the work that does not need it.
-2. The plan or the project: when the plan, or the project's standards or memory rules, decide it, take that, with `--source plan` or `--source project`.
+2. The agreement, the plan or the project: when a point of the agreement settles it, or defers it to a rule that now decides it, take that, with `--source agreement` and the point's id in `--reason`; when the plan, or the project's standards or memory rules, decide it, take that, with `--source plan` or `--source project`.
 3. A precedent: run `{record} search "<words>" "<words>"`, one quoted group of the question's key words in English and, when the person writes another language, one in that language; a row matches when every word of a group starts one of its words. The search prints the person's corrections first and answers that took a shown recommendation last. When a row answers the same question, take its answer, with `--source precedent --precedents <id>,<id>`, the ids as the search printed them.
 4. Your own recommendation: when no step above answers it, or the search finds no row or fails, take your recommendation, with no `--source`; the report marks it as without precedent. Go on with the work.
 
