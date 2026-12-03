@@ -230,6 +230,55 @@ test('decide writes a typed row with the quoted line\'s time and asks for a rule
   });
 });
 
+test('agree writes an agreement row with the quoted line\'s time and asks for no rule', (t) => {
+  const project = makeProject(t, [EARLIER, ANSWER]);
+  const applied = apply(project, {
+    kind: 'agree',
+    choice: 'agreement 0123456789ab',
+    quote: 'config in JSON',
+  });
+
+  assert.deepEqual(applied, { kind: 'text', text: 'recorded agreement row 2026-12:2\n' });
+  assert.deepEqual(readRows(project)[1], {
+    id: '2026-12:2',
+    ...getQuoted(project, 'config in JSON', EARLIER.time),
+    kind: 'agreement',
+    choice: 'agreement 0123456789ab',
+  });
+});
+
+test('agree refuses a quote no line of the session holds and writes nothing', (t) => {
+  const project = makeProject(t, [EARLIER]);
+  const applied = apply(project, {
+    kind: 'agree',
+    choice: 'agreement 0123456789ab',
+    quote: 'ok, go ahead',
+  });
+
+  assert.equal(applied.kind, 'failure');
+  assert.equal(readRows(project).length, 1);
+});
+
+test('decide keeps a quote holding a no-break space as given', (t) => {
+  const typed = { time: ANSWER.time, prompt: 'use YAML here' };
+  const project = makeProject(t, [EARLIER, typed]);
+  const applied = apply(project, {
+    kind: 'decide',
+    question: 'Which format?',
+    choice: 'YAML',
+    quote: 'use\u00A0YAML',
+  });
+
+  assert.equal(applied.kind, 'text');
+  assert.deepEqual(readRows(project)[1], {
+    id: '2026-12:2',
+    ...getQuoted(project, 'use\u00A0YAML', ANSWER.time),
+    kind: 'typed',
+    question: 'Which format?',
+    choice: 'YAML',
+  });
+});
+
 test('decide refuses a quote no line of the session holds and writes nothing', (t) => {
   const project = makeProject(t, [EARLIER]);
   const applied = apply(project, {

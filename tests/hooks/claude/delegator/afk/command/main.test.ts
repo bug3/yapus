@@ -153,19 +153,110 @@ test('turns nested sessions off with --no-nested alone and before --hours', (t) 
 
 test('records the plan the prompt log names', (t) => {
   const start = makeStart(t);
-  const log = join(start.projectRoot, '.yapus', 'sessions', '2026-11');
 
-  mkdirSync(log, { recursive: true });
-  writeFileSync(
-    join(log, `30T11-23-04Z_${ SESSION_ID }.jsonl`),
-    '{"time":"2026-11-30T11:30:00.000Z","plan":"2026-11/the-plan","file":"plan.md"}\n',
-  );
+  writePlanLine(start);
   runCommand(start, '/afk');
 
   assert.deepEqual(
     [readState(start).plan, readState(start).planSource],
     ['2026-11/the-plan', 'prompt-log'],
   );
+});
+
+test('names the agreement beside the plan the prompt log names', (t) => {
+  const start = makeStart(t);
+  const planDirectory = join(start.projectRoot, '.yapus', 'plans', '2026-11', 'the-plan');
+
+  writePlanLine(start);
+  mkdirSync(planDirectory, { recursive: true });
+  writeFileSync(join(planDirectory, 'agreement.md'), '## Work\n');
+
+  const commandRun = runCommand(start, '/afk');
+
+  assert.equal(commandRun.status, 0);
+  assert.ok(commandRun.stdout.includes(`\n- Agreement: \`${
+    join(planDirectory, 'agreement.md') }\`, agreed with the person before the plan.\n`));
+});
+
+test('names a logged topic with only its agreement as a plan not written yet', (t) => {
+  const start = makeStart(t);
+  const planDirectory = join(start.projectRoot, '.yapus', 'plans', '2026-11', 'the-plan');
+
+  writePlanLine(start);
+  mkdirSync(planDirectory, { recursive: true });
+  writeFileSync(join(planDirectory, 'agreement.md'), '## Work\n');
+
+  const { stdout } = runCommand(start, '/afk');
+
+  assert.ok(stdout.includes(`\n- Plan: \`${ planDirectory }\`, the topic this session wrote `
+    + 'last; its plan.md is not written yet, so the finish list comes from the agreement, the '
+    + 'conversation and the handover text.\n'));
+  assert.ok(stdout.includes(`\n- Agreement: \`${
+    join(planDirectory, 'agreement.md') }\`, agreed with the person before the plan.\n`));
+});
+
+test('names no agreement in the plan line of a logged topic with neither file', (t) => {
+  const start = makeStart(t);
+  const planDirectory = join(start.projectRoot, '.yapus', 'plans', '2026-11', 'the-plan');
+
+  writePlanLine(start);
+  mkdirSync(planDirectory, { recursive: true });
+  writeFileSync(join(planDirectory, 'research.md'), '# research\n');
+
+  const { stdout } = runCommand(start, '/afk');
+
+  assert.ok(stdout.includes(`\n- Plan: \`${ planDirectory }\`, the topic this session wrote `
+    + 'last; its plan.md is not written yet, so the finish list comes from the conversation and '
+    + 'the handover text.\n'));
+  assert.match(stdout, /^- Agreement: none\.$/mu);
+});
+
+test('names the logged plan and its agreement when its plan.md is written', (t) => {
+  const start = makeStart(t);
+  const planDirectory = join(start.projectRoot, '.yapus', 'plans', '2026-11', 'the-plan');
+
+  writePlanLine(start);
+  mkdirSync(planDirectory, { recursive: true });
+  writeFileSync(join(planDirectory, 'plan.md'), '# plan\n');
+  writeFileSync(join(planDirectory, 'agreement.md'), '## Work\n');
+
+  const { stdout } = runCommand(start, '/afk');
+
+  assert.ok(stdout.includes(`\n- Plan: \`${
+    join(planDirectory, 'plan.md') }\`, the plan this session wrote last.\n`));
+  assert.ok(stdout.includes(`\n- Agreement: \`${
+    join(planDirectory, 'agreement.md') }\`, agreed with the person before the plan.\n`));
+});
+
+test('names no agreement when the plan\'s directory holds none', (t) => {
+  const start = makeStart(t);
+
+  writePlanLine(start);
+
+  assert.match(runCommand(start, '/afk').stdout, /^- Agreement: none\.$/mu);
+});
+
+test('names no agreement when the run has no plan', (t) => {
+  assert.match(runCommand(makeStart(t), '/afk').stdout, /^- Agreement: none\.$/mu);
+});
+
+test('names the agreement beside a candidate plan for the main agent to take with it', (t) => {
+  const start = makeStart(t);
+  const planDirectory = join(start.projectRoot, '.yapus', 'plans', '2026-11', 'the-plan');
+
+  mkdirSync(planDirectory, { recursive: true });
+  writeFileSync(join(planDirectory, 'plan.md'), '# plan\n');
+  writeFileSync(join(planDirectory, 'agreement.md'), '## Work\n');
+  mkdirSync(join(start.dataDir, 'sessions'), { recursive: true });
+  writeFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+
+  const commandRun = runCommand(start, '/afk');
+
+  assert.equal(readState(start).planSource, 'candidate');
+  assert.ok(commandRun.stdout.includes(`\n- Agreement: \`${
+    join(planDirectory, 'agreement.md') }\`, beside the newest plan and agreed with the person `
+    + 'before it. Read it only when you take that plan as the run\'s plan; otherwise the run has '
+    + 'no agreement.\n'));
 });
 
 test('records the newest plan as a candidate in a session delegator is off in', (t) => {
@@ -512,6 +603,17 @@ function runCommandArgs(start: Start, args: readonly string[]): SpawnSyncReturns
     env: start.env,
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
+}
+
+// A prompt log line of this session naming `2026-11/the-plan` as its plan.
+function writePlanLine(start: Start): void {
+  const log = join(start.projectRoot, '.yapus', 'sessions', '2026-11');
+
+  mkdirSync(log, { recursive: true });
+  writeFileSync(
+    join(log, `30T11-23-04Z_${ SESSION_ID }.jsonl`),
+    '{"time":"2026-11-30T11:30:00.000Z","plan":"2026-11/the-plan","file":"plan.md"}\n',
+  );
 }
 
 function readState(start: Start): RunState {

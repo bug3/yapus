@@ -69,19 +69,28 @@ const MODEL: DecisionRecordRow = {
   source: 'recommendation',
   question: 'Which name?',
 };
+const AGREEMENT: DecisionRecordRow = {
+  ...BASE,
+  id: '2026-12:6',
+  n: 6,
+  kind: 'agreement',
+  choice: 'agreement 0123456789ab',
+  quote: 'ok, go ahead',
+  quoteTime: TIME,
+};
 
 test('reads a row of each kind back as written', (t) => {
   const directory = makeTempDir(t);
 
   writeFileSync(
     join(directory, '2026-12.jsonl'),
-    [BOX, TYPED, CORRECTION, CONFIRMATION, MODEL]
+    [BOX, TYPED, CORRECTION, CONFIRMATION, MODEL, AGREEMENT]
       .map((row) => `${ JSON.stringify(row) }\n`)
       .join(''),
   );
 
   assert.deepEqual(readDecisionRows(directory), {
-    rows: [BOX, TYPED, CORRECTION, CONFIRMATION, MODEL],
+    rows: [BOX, TYPED, CORRECTION, CONFIRMATION, MODEL, AGREEMENT],
     unreadable: 0,
   });
 });
@@ -98,15 +107,16 @@ test('reads every month file, the oldest month first', (t) => {
 test('skips and counts a line that is not JSON, of no known kind or missing a field', (t) => {
   const directory = makeTempDir(t);
   const typedWithoutQuestion = { ...TYPED, question: undefined };
+  const agreementWithoutQuote = { ...AGREEMENT, quote: undefined };
 
   writeFileSync(
     join(directory, '2026-12.jsonl'),
     `{"id":"2026-12:1","n":1,"ti\n${ JSON.stringify({ ...TYPED, kind: 'later' }) }\n`
       + `${ JSON.stringify(typedWithoutQuestion) }\n${ JSON.stringify({ ...BOX, n: '1' }) }\n`
-      + `\n${ JSON.stringify(MODEL) }\n`,
+      + `${ JSON.stringify(agreementWithoutQuote) }\n\n${ JSON.stringify(MODEL) }\n`,
   );
 
-  assert.deepEqual(readDecisionRows(directory), { rows: [MODEL], unreadable: 4 });
+  assert.deepEqual(readDecisionRows(directory), { rows: [MODEL], unreadable: 5 });
 });
 
 test('skips a box row of an unknown form', (t) => {

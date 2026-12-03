@@ -6,7 +6,9 @@ export function formatMessage(program: string, detail: string): string {
   return `yapus ${ program }: ${ getPrintableText(detail) }`;
 }
 
-function getPrintableText(text: string): string {
+// The text with each control character or line or paragraph separator
+// written as its code point, for a line that carries no program prefix.
+export function getPrintableText(text: string): string {
   return Array.from(text, (character) => {
     const codePoint = character.codePointAt(0) ?? 0;
 

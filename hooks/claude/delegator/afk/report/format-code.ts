@@ -1,3 +1,6 @@
+// The line terminators formatCode turns into a space.
+export const LINE_BREAK = /[\n\v\f\r\u0085\u2028\u2029]/u;
+
 const BACKTICK_RUNS = /`+/gu;
 // Every run of white space, line terminators of every kind included: \s
 // covers \r, U+2028 and U+2029, and U+0085 is added.

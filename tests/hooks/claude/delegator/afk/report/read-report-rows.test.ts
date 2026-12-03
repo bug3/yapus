@@ -81,10 +81,10 @@ test('keeps the question number of a decision that answers one', (t) => {
 });
 
 test('reads every source of the record, a precedent with its ids', (t) => {
-  const sources = ['recommendation', 'plan', 'project'].map((source, index) => ({
+  const sources = ['recommendation', 'agreement', 'plan', 'project'].map((source, index) => ({
     ...DECISION, n: index + 1, source,
   }));
-  const precedent = { ...DECISION, n: 4, source: 'precedent', precedents: ['2026-11:3'] };
+  const precedent = { ...DECISION, n: 5, source: 'precedent', precedents: ['2026-11:3'] };
   const path = writeRecord(t, [...sources, precedent]);
 
   assert.deepEqual(readReportRows(path), { rows: [...sources, precedent], unread: 0 });

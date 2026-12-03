@@ -1,6 +1,13 @@
 // The kinds of row the person's decision record holds, each tagged in its
 // kind field.
-export const decisionRowKinds = ['box', 'typed', 'correction', 'confirmation', 'model'] as const;
+export const decisionRowKinds = [
+  'box',
+  'typed',
+  'correction',
+  'confirmation',
+  'model',
+  'agreement',
+] as const;
 
 export type DecisionRowKind = (typeof decisionRowKinds)[number];
 
@@ -93,7 +100,23 @@ export interface ModelRow extends Base {
   readonly question?: string;
 }
 
-export type DecisionRecordRow = BoxRow | TypedRow | CorrectionRow | ConfirmationRow | ModelRow;
+// The person's ok to one text of an agreement, its choice naming that text,
+// with the part of the typed line quoted and that line's time. It approves
+// that text alone, so it asks for no rule and is no precedent.
+export interface AgreementRow extends Base {
+  readonly kind: 'agreement';
+  readonly choice: string;
+  readonly quote: string;
+  readonly quoteTime: string;
+}
+
+export type DecisionRecordRow =
+  | BoxRow
+  | TypedRow
+  | CorrectionRow
+  | ConfirmationRow
+  | ModelRow
+  | AgreementRow;
 
 // A row of each kind before it is numbered and timed.
 type Unnumbered<Row> = Row extends DecisionRecordRow ? Omit<Row, 'id' | 'n' | 'time'> : never;

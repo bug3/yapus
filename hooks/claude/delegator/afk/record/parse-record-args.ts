@@ -34,7 +34,7 @@ const REVISE_VALUES = new Set(['--reason']);
 
 // The arguments after the session id: a word and its own arguments.
 //   decide --subject <text> --choice <text> --reason <text> --way-back <text>
-//     [--source recommendation|plan|project | --source precedent --precedents <id>,<id>]
+//     [--source recommendation|agreement|plan|project | --source precedent --precedents <id>,<id>]
 //     [--question <row>] [--public-interface]
 //   propose --rule <text> --scope project|all --reason <text> [--decisions <row>,<row>]
 //   hold F<n> <row>

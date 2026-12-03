@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { formatRunCommand, RUN_SH } from '../../../shared/shell/format-run-command.ts';
-import { formatCode } from '../afk/report/format-code.ts';
+import { formatCode, LINE_BREAK } from '../afk/report/format-code.ts';
+import { readTemplate } from '../read-template.ts';
 
 export interface HuntTarget {
   readonly dataDir: string;
@@ -23,8 +22,6 @@ export const NOT_GIVEN = 'the bug hunt\'s session text is not given; the person 
 
 const COUNT = 'claude/delegator/hunt/count';
 const PLACEHOLDER = '{command}';
-// The line terminators formatCode turns into a space.
-const LINE_BREAK = /[\n\v\f\r\u0085\u2028\u2029]/u;
 
 // The bug hunt's session text with the count command of this session in
 // place of its placeholder: the runner, the program, the data dir, the
@@ -46,22 +43,11 @@ export function formatHuntText(target: HuntTarget): HuntText {
   const template = readTemplate(HUNT_TEXT_PATH);
 
   if (template.kind === 'failure') {
-    return template;
+    return { kind: 'failure', detail: `${ template.detail }; ${ NOT_GIVEN }` };
   }
 
   const command = formatCode(formatRunCommand(COUNT, [dataDir, sessionId, projectRoot]));
 
   // A function, so a $ in a path is not read as a replacement pattern.
   return { kind: 'text', text: template.text.replaceAll(PLACEHOLDER, () => command) };
-}
-
-function readTemplate(path: string): HuntText {
-  try {
-    return { kind: 'text', text: readFileSync(path, 'utf8') };
-  } catch (error) {
-    return {
-      kind: 'failure',
-      detail: `cannot read ${ path }: ${ getFirstLine(error) }; ${ NOT_GIVEN }`,
-    };
-  }
 }

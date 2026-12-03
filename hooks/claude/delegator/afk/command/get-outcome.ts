@@ -1,11 +1,15 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { getPlansDirectory } from '../../plans/get-plans-directory.ts';
 import { getTarget, type Target } from '../../settings/get-target.ts';
 import { tryReadBugHunt } from '../../settings/read-bug-hunt.ts';
+import { getAgreementPath } from '../../discussion/get-agreement-path.ts';
 import { getDefaultBranches, isDefaultBranch } from '../state/get-default-branches.ts';
+import type { RunState } from '../state/read-run-state.ts';
 import {
   type Branch,
   formatRunText,
+  PLAN_FILE,
   RUN_TEXT_FILE,
   RUN_TEXT_TEMPLATE_PATH,
 } from './format-run-text.ts';
@@ -131,7 +135,16 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
   }
 
   const branch = getBranch(defaultBranches, started.point.branch);
-  const facts = { state: started.state, dataDir, sessionId, branch, bugHunt };
+  const agreement = findAgreement(projectRoot, started.state);
+  const facts = {
+    state: started.state,
+    dataDir,
+    sessionId,
+    branch,
+    bugHunt,
+    hasPlanFile: isPlanWritten(projectRoot, started.state),
+    agreement,
+  };
   const runText = formatRunText(template, facts);
 
   // Saved, since the pointer after a compaction names this file and the
@@ -139,6 +152,24 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
   writeFileSync(join(started.state.runDirectory, RUN_TEXT_FILE), runText);
 
   return { kind: 'text', text: runText };
+}
+
+// Whether the run's plan, or a candidate plan, holds its plan.md.
+function isPlanWritten(projectRoot: string, state: RunState): boolean {
+  return state.plan !== undefined
+    && existsSync(join(getPlansDirectory(projectRoot), state.plan, PLAN_FILE));
+}
+
+// The agreement beside the run's plan, or beside a candidate plan, when the
+// file exists.
+function findAgreement(projectRoot: string, state: RunState): string | undefined {
+  if (state.plan === undefined) {
+    return undefined;
+  }
+
+  const path = getAgreementPath(projectRoot, state.plan);
+
+  return existsSync(path) ? path : undefined;
 }
 
 // The branch the restore point recorded, a full ref, and whether it is a

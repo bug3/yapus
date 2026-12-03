@@ -73,6 +73,8 @@ function getTexts(row: DecisionRecordRow): string[] {
       return [row.question, row.choice, row.quote];
     case 'correction':
       return [row.question ?? '', row.choice, row.quote];
+    case 'agreement':
+      return [row.choice, row.quote];
     case 'confirmation':
       return [];
     case 'model':

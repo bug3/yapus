@@ -11,8 +11,9 @@ const NO_LOG = 'this session has no prompt log, which a session switched off doe
   + 'record nothing the person did not type here';
 
 // The newest line the person typed in the session, as the project's prompt
-// log holds it, that holds the quote as a contiguous part and has a time that
-// can be read, and that line's time; with no prompt log or no such line, why.
+// log holds it, that holds the quote as a contiguous part, every Unicode space
+// separator on both sides read as a plain space, and has a time that can be
+// read, and that line's time; with no prompt log or no such line, why.
 // A line is one logged prompt, its line breaks included. Reads the prompt
 // log; writes nothing.
 export function findQuotedLine(
@@ -46,8 +47,9 @@ function getLine(prompts: readonly LoggedPrompt[], quote: string): QuotedLine {
   // A row keeps the line's time, and the record drops a row whose time it
   // cannot read, so a line of such a time is not one the person can be quoted
   // from.
+  const wanted = toPlainSpaces(quote);
   const line = prompts.findLast((logged) => !Number.isNaN(Date.parse(logged.time))
-    && logged.prompt.includes(quote));
+    && toPlainSpaces(logged.prompt).includes(wanted));
 
   return line === undefined
     ? {
@@ -56,4 +58,11 @@ function getLine(prompts: readonly LoggedPrompt[], quote: string): QuotedLine {
         JSON.stringify(quote) }; quote the person's words as typed`,
     }
     : { kind: 'line', time: line.time };
+}
+
+// The text with every Unicode space separator, such as the no-break space a
+// keyboard may type, read as a plain space, so a quote copied with plain
+// spaces matches the line as typed.
+function toPlainSpaces(text: string): string {
+  return text.replaceAll(/\p{Zs}/gu, ' ');
 }

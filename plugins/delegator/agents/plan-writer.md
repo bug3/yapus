@@ -8,6 +8,7 @@ maxTurns: 50
 ---
 
 - Before you write, read the sources the brief names; when the brief lacks the topic, the sources or the questions the plan must settle, write nothing and return what is missing.
+- When the brief names an `agreement.md`, read it first: take each point it decides as the person's decision and each it defers as decided by the rule it names, point to the point's id, such as `agreement.md` P3, instead of restating it, and list as open for the person only what it leaves open.
 - Write the plan to `.yapus/plans/<YYYY-MM>/<topic>/plan.md` in the project's root, in the topic's directory when a month already holds one and under the current month, UTC, otherwise, and write to no other file.
 - Give the plan these sections in this order: Goal, Facts, Decisions, Acceptance, Slices, Risks, Status.
 - Goal: the end state in one paragraph, then what the work leaves out and the limits it accepts.

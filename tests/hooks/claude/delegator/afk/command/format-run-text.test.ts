@@ -21,6 +21,8 @@ const FACTS: RunFacts = {
   sessionId: 's1',
   branch: { kind: 'other', name: 'feat/x' },
   bugHunt: { kind: 'value', value: 'off', source: 'default', path: '/data/bug-hunt' },
+  hasPlanFile: false,
+  agreement: undefined,
 };
 
 test('fills every placeholder of the run text', () => {
@@ -46,7 +48,7 @@ test('gives the decision order as four steps with the record lines they write', 
   const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
   const record = `bash ${ RUN_SH } claude/delegator/afk/record /data s1`;
 
-  assert.match(text, /^## Decisions\n\n.+\n\n1\. A step the guard skips or refuses, as below: .+\n2\. The plan or the project: .+\n3\. A precedent: .+\n4\. Your own recommendation: .+\n\n/mu);
+  assert.match(text, /^## Decisions\n\n.+\n\n1\. A step the guard skips or refuses, as below: .+\n2\. The agreement, the plan or the project: .+\n3\. A precedent: .+\n4\. Your own recommendation: .+\n\n/mu);
   assert.ok(text.includes(`run \`${ record } search "<words>" "<words>"\`, one quoted group of `
     + 'the question\'s key words in English and, when the person writes another language, one '
     + 'in that language;'));
@@ -60,6 +62,25 @@ test('gives the decision order as four steps with the record lines they write', 
     + 'project|all --reason <text> [--decisions <row>,<row>]`, with the decision rows `decide` '
     + 'printed that the rule comes from.'));
   assert.doesNotMatch(text, /take your own recommendation/iu);
+});
+
+test('decides from the agreement with its source and the point\'s id', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+
+  assert.ok(text.includes('when a point of the agreement decides it, or defers it to a rule that '
+    + 'now decides it, take that, with `--source agreement` and the point\'s id in `--reason`;'));
+});
+
+test('asks for a finish item for each finish point no criterion covers', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+
+  assert.match(text, /^ {3}- with an agreement beside the plan, one item for each finish point it decides that no acceptance criterion covers, its id, such as `P1`, in `criterion` and its evidence as the check;$/mu);
+});
+
+test('asks for fences from the agreement\'s agreed out points', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+
+  assert.match(text, /^3\. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone,/mu);
 });
 
 test('gives the record and finish command lines with absolute paths', () => {
@@ -87,8 +108,31 @@ test('names the plan the prompt log gives', () => {
   const state: RunState = { ...STATE, plan: '2026-11/the-plan', planSource: 'prompt-log' };
 
   assert.equal(
-    formatRunText('{plan}', { ...FACTS, state }),
+    formatRunText('{plan}', { ...FACTS, state, hasPlanFile: true }),
     '`/work/app/.yapus/plans/2026-11/the-plan/plan.md`, the plan this session wrote last.',
+  );
+});
+
+test('names the topic the prompt log gives as a plan not written yet, with its agreement', () => {
+  const agreement = '/work/app/.yapus/plans/2026-11/the-plan/agreement.md';
+  const state: RunState = { ...STATE, plan: '2026-11/the-plan', planSource: 'prompt-log' };
+
+  assert.equal(
+    formatRunText('{plan}', { ...FACTS, state, agreement }),
+    '`/work/app/.yapus/plans/2026-11/the-plan`, the topic this session wrote last; its plan.md '
+      + 'is not written yet, so the finish list comes from the agreement, the conversation and '
+      + 'the handover text.',
+  );
+});
+
+test('names no agreement in the plan line of a topic that holds none', () => {
+  const state: RunState = { ...STATE, plan: '2026-11/the-plan', planSource: 'prompt-log' };
+
+  assert.equal(
+    formatRunText('{plan}', { ...FACTS, state }),
+    '`/work/app/.yapus/plans/2026-11/the-plan`, the topic this session wrote last; its plan.md '
+      + 'is not written yet, so the finish list comes from the conversation and the handover '
+      + 'text.',
   );
 });
 
@@ -96,7 +140,7 @@ test('names the candidate plan for the main agent to confirm', () => {
   const state: RunState = { ...STATE, plan: '2026-11/the-plan', planSource: 'candidate' };
 
   assert.equal(
-    formatRunText('{plan}', { ...FACTS, state }),
+    formatRunText('{plan}', { ...FACTS, state, hasPlanFile: true }),
     'none in the prompt log, since delegator is off in this session; the newest plan is '
       + '`/work/app/.yapus/plans/2026-11/the-plan/plan.md`. Take it as the run\'s plan when the '
       + 'conversation is about it; otherwise record with `decide` that the run has no plan.',
@@ -108,6 +152,33 @@ test('says the run has no plan', () => {
     formatRunText('{plan}', FACTS),
     'none; the finish list comes from the conversation and the handover text.',
   );
+});
+
+test('names the agreement beside the plan', () => {
+  const agreement = '/work/app/.yapus/plans/2026-11/the-plan/agreement.md';
+  const state: RunState = { ...STATE, plan: '2026-11/the-plan', planSource: 'prompt-log' };
+
+  assert.equal(
+    formatRunText('{agreement}', { ...FACTS, state, agreement }),
+    '`/work/app/.yapus/plans/2026-11/the-plan/agreement.md`, agreed with the person before the '
+      + 'plan.',
+  );
+});
+
+test('names the agreement beside a candidate plan for the main agent to take with it', () => {
+  const agreement = '/work/app/.yapus/plans/2026-11/the-plan/agreement.md';
+  const state: RunState = { ...STATE, plan: '2026-11/the-plan', planSource: 'candidate' };
+
+  assert.equal(
+    formatRunText('{agreement}', { ...FACTS, state, agreement }),
+    '`/work/app/.yapus/plans/2026-11/the-plan/agreement.md`, beside the newest plan and agreed '
+      + 'with the person before it. Read it only when you take that plan as the run\'s plan; '
+      + 'otherwise the run has no agreement.',
+  );
+});
+
+test('says the run has no agreement', () => {
+  assert.equal(formatRunText('{agreement}', FACTS), 'none.');
 });
 
 test('asks for a branch of the project\'s convention on the default branch', () => {
