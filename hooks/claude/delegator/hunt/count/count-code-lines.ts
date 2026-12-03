@@ -38,6 +38,15 @@ const NO_MERGE_BASE = 1;
 const REMOTE_HEADS = 'refs/remotes/*/HEAD';
 // How a failure line that names a git call starts.
 const GIT_CALL = 'git ';
+// The next step of a failure of the base a caller gives.
+const RERUN_WITH_BASE = 'run the count with the branch the change was built on after the tip';
+
+// A change's tip and the branch it was built on, which the default branches
+// do not hold yet.
+export interface ChangeOnBase {
+  readonly tip: string;
+  readonly base: string;
+}
 
 // The lines added and deleted between the tip's nearest merge base with a
 // default branch and the tip, in files that are not binary and whose path is
@@ -52,15 +61,45 @@ export function countCodeLines(
   tip: string,
   env: NodeJS.ProcessEnv,
 ): CodeLineCount {
+  return countSafely({ projectRoot, env }, tip, undefined);
+}
+
+// The lines countCodeLines counts, from the merge base of the change's base
+// and its tip to the tip instead; the default branches are not read. A tip
+// or a base that names no commit, a base that shares no history with the tip
+// or already holds it, a git exit or a git call that times out or cannot
+// start is a failure, each with what to do next. Git runs with env. Reads the
+// repository; writes nothing.
+export function countCodeLinesFromBase(
+  projectRoot: string,
+  change: ChangeOnBase,
+  env: NodeJS.ProcessEnv,
+): CodeLineCount {
+  return countSafely({ projectRoot, env }, change.tip, change.base);
+}
+
+// The count from the base given, or from the nearest default branch when
+// none is given.
+function countSafely(
+  repository: Repository,
+  tip: string,
+  builtOn: string | undefined,
+): CodeLineCount {
+  const { projectRoot } = repository;
+
   try {
-    return countRange({ projectRoot, env }, tip);
+    return countRange(repository, tip, builtOn);
   } catch (error) {
     // runGit throws on a timeout, a spawn error or a kill, naming the git call.
     return { kind: 'failure', detail: `${ getFirstLine(error) }; ${ getRerun(projectRoot) }` };
   }
 }
 
-function countRange(repository: Repository, tip: string): CodeLineCount {
+function countRange(
+  repository: Repository,
+  tip: string,
+  builtOn: string | undefined,
+): CodeLineCount {
   const { projectRoot, env } = repository;
   const tipId = readCommit(repository, tip);
 
@@ -72,7 +111,9 @@ function countRange(repository: Repository, tip: string): CodeLineCount {
     };
   }
 
-  const base = findBase(repository, tip, tipId);
+  const base = builtOn === undefined
+    ? findBase(repository, tip, tipId)
+    : findBuiltOnBase(repository, { name: tip, id: tipId }, builtOn);
 
   if (base.kind === 'failure') {
     return base;
@@ -156,6 +197,40 @@ function findBase(repository: Repository, tip: string, tipId: string): Base {
       + 'landing branch\'s tip before it lands';
 
   return { kind: 'failure', detail };
+}
+
+// The tip as the caller names it and its commit id.
+interface Tip {
+  readonly name: string;
+  readonly id: string;
+}
+
+// The merge base of the tip and the branch the change was built on, for a
+// change whose branch holds the commits of another branch the default
+// branches do not hold yet.
+function findBuiltOnBase(repository: Repository, tip: Tip, builtOn: string): Base {
+  const next = ` in ${ repository.projectRoot }; ${ RERUN_WITH_BASE }`;
+  const builtOnId = readCommit(repository, builtOn);
+
+  if (builtOnId === undefined) {
+    return { kind: 'failure', detail: `${ builtOn } names no commit${ next }` };
+  }
+
+  const measured = measureBase(repository, tip.id, { name: builtOn, id: builtOnId });
+
+  switch (measured.kind) {
+    case 'failure':
+      return measured;
+    case 'unrelated':
+      return {
+        kind: 'failure',
+        detail: `${ tip.name } shares no history with ${ builtOn }${ next }`,
+      };
+    case 'base':
+      return measured.id === tip.id
+        ? { kind: 'failure', detail: `${ tip.name } is already on ${ builtOn }${ next }` }
+        : { kind: 'base', id: measured.id };
+  }
 }
 
 type DefaultRefs =

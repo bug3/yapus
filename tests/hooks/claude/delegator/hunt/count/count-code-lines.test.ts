@@ -4,6 +4,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   countCodeLines,
+  countCodeLinesFromBase,
 } from '../../../../../../hooks/claude/delegator/hunt/count/count-code-lines.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
@@ -232,6 +233,58 @@ test('fails on a tip that names no commit', (t) => {
   assert.deepEqual(countCodeLines(root, 'nothing', process.env), {
     kind: 'failure',
     detail: `nothing names no commit in ${ root }; run the count with the landing branch's tip`,
+  });
+});
+
+// The sub-plan's branch later is built on feature, which main does not hold.
+test('counts from the branch a sub-plan was built on', (t) => {
+  const root = makeRepository(t, []);
+
+  commitFiles(root, [['a.ts', makeLines(20)]]);
+  runGit(['checkout', '--quiet', '-b', 'later'], root);
+  commitFiles(root, [['b.ts', makeLines(7)]]);
+
+  assert.deepEqual(countCodeLinesFromBase(root, { tip: 'later', base: BRANCH }, process.env), {
+    kind: 'count',
+    range: `${ getHead(root, BRANCH) }..${ getHead(root, 'later') }`,
+    lines: 7,
+  });
+});
+
+test('fails on a base that names no commit', (t) => {
+  const root = makeRepository(t, []);
+
+  commitFiles(root, [['a.ts', makeLines(3)]]);
+
+  assert.deepEqual(countCodeLinesFromBase(root, { tip: BRANCH, base: 'nothing' }, process.env), {
+    kind: 'failure',
+    detail: `nothing names no commit in ${ root }; run the count with the branch the change `
+      + 'was built on after the tip',
+  });
+});
+
+test('fails on a tip the base already holds', (t) => {
+  const root = makeRepository(t, []);
+
+  commitFiles(root, [['a.ts', makeLines(3)]]);
+
+  assert.deepEqual(countCodeLinesFromBase(root, { tip: 'main', base: BRANCH }, process.env), {
+    kind: 'failure',
+    detail: `main is already on ${ BRANCH } in ${ root }; run the count with the branch the `
+      + 'change was built on after the tip',
+  });
+});
+
+test('fails on a base that shares no history with the tip', (t) => {
+  const root = makeRepository(t, []);
+
+  runGit(['checkout', '--quiet', '--orphan', 'alone'], root);
+  commitFiles(root, [['a.ts', makeLines(1)]]);
+
+  assert.deepEqual(countCodeLinesFromBase(root, { tip: BRANCH, base: 'alone' }, process.env), {
+    kind: 'failure',
+    detail: `${ BRANCH } shares no history with alone in ${ root }; run the count with the `
+      + 'branch the change was built on after the tip',
   });
 });
 

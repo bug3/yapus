@@ -6,9 +6,9 @@ import { getTarget } from '../../settings/get-target.ts';
 import { type BugHuntLine, getBugHuntLine } from './get-bug-hunt-line.ts';
 
 const PROGRAM = 'delegator hunt count';
-const USAGE = 'usage: delegator hunt count <dataDir> <sessionId> <projectRoot> <tip>; give '
-  + 'a data dir, an id of letters, digits and hyphens, an absolute project path and the tip '
-  + 'of the change, and nothing else';
+const USAGE = 'usage: delegator hunt count <dataDir> <sessionId> <projectRoot> <tip> [<base>]; '
+  + 'give a data dir, an id of letters, digits and hyphens, an absolute project path, the tip '
+  + 'of the change and, when one is needed, the branch it was built on, and nothing else';
 
 function main(): void {
   try {
@@ -22,14 +22,20 @@ function main(): void {
 // environment, so the switch is read where the status reads it; git runs
 // with the environment.
 function getOutcome(args: readonly string[], env: NodeJS.ProcessEnv): BugHuntLine {
-  const [dataDir, sessionId, projectRoot = '', tip = '', ...extra] = args;
+  const [dataDir, sessionId, projectRoot = '', tip = '', base, ...extra] = args;
   const target = getTarget(dataDir, sessionId);
 
-  if (target === undefined || !isAbsolute(projectRoot) || tip === '' || extra.length > 0) {
+  if (
+    target === undefined
+    || !isAbsolute(projectRoot)
+    || tip === ''
+    || base === ''
+    || extra.length > 0
+  ) {
     return { kind: 'failure', detail: USAGE };
   }
 
-  return getBugHuntLine({ ...target, projectRoot, tip, env });
+  return getBugHuntLine({ ...target, projectRoot, tip, base, env });
 }
 
 function stop(outcome: BugHuntLine): never {
