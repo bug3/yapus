@@ -1,3 +1,5 @@
+import type { SubPlanBranch } from './sub-plans/get-sub-plan-branches.ts';
+
 // A word the shell reads as itself, with no quoting.
 const PLAIN_WORD = /^[\w./-]+$/u;
 
@@ -23,6 +25,49 @@ export function getReadyCommands(branch: string): ReadyCommands | undefined {
     push: `git push -u origin ${ word } && gh pr create --fill`,
     merge: `gh pr merge ${ word }`,
   };
+}
+
+// The ready commands of a sub-plan branch, its push run where the branch is
+// checked out, since gh pr create opens the pull request of the current
+// branch and git switch refuses a branch another worktree holds: in its
+// linked worktree, else in the project root, an absolute path, after a switch
+// to it. Each push reaches its place wherever the shell stands, since an
+// earlier line leaves the shell in a worktree or the root on another branch.
+// A branch that waits for another first merges the default branch from
+// origin, a short name, when it could be read. None for a name that starts
+// with "-".
+export function getSubPlanCommands(
+  branch: SubPlanBranch,
+  defaultBranch: string | undefined,
+  projectRoot: string,
+): ReadyCommands | undefined {
+  const commands = getReadyCommands(branch.name);
+
+  if (commands === undefined) {
+    return undefined;
+  }
+
+  const merge = branch.waitsFor === undefined || defaultBranch === undefined
+    ? []
+    : ['git fetch origin', `git merge ${ toShellWord(`origin/${ defaultBranch }`) }`];
+
+  return {
+    push: [...getPlaceSteps(branch, projectRoot), ...merge, commands.push].join(' && '),
+    merge: commands.merge,
+  };
+}
+
+// The steps that reach the place where the branch is checked out, or the
+// project root with the branch checked out there; a switch to the branch the
+// root already holds changes nothing.
+function getPlaceSteps(branch: SubPlanBranch, projectRoot: string): string[] {
+  switch (branch.place.kind) {
+    case 'worktree':
+      return [`cd ${ toShellWord(branch.place.path) }`];
+    case 'root':
+    case 'none':
+      return [`cd ${ toShellWord(projectRoot) }`, `git switch ${ toShellWord(branch.name) }`];
+  }
 }
 
 // The text as one word of the shell, quoted where the shell would read it

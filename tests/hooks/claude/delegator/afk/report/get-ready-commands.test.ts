@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   getReadyCommands,
+  getSubPlanCommands,
 } from '../../../../../../hooks/claude/delegator/afk/report/get-ready-commands.ts';
 
 test('pushes the branch and opens its pull request in one line, merges it in another', () => {
@@ -20,4 +21,62 @@ test('quotes a branch the shell would read otherwise', () => {
 
 test('gives no commands for a branch whose name starts with a dash', () => {
   assert.equal(getReadyCommands('-x'), undefined);
+});
+
+test('runs the commands of a branch in the worktree that holds it', () => {
+  const branch = {
+    name: 'feat/x-a', place: { kind: 'worktree', path: "/work/it's here" }, waitsFor: undefined,
+  } as const;
+
+  assert.deepEqual(getSubPlanCommands(branch, 'main', '/work/root'), {
+    push: "cd '/work/it'\\''s here' && git push -u origin feat/x-a && gh pr create --fill",
+    merge: 'gh pr merge feat/x-a',
+  });
+});
+
+test('switches the project root to a sub-plan branch checked out nowhere before its push', () => {
+  const branch = { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: undefined } as const;
+
+  assert.deepEqual(getSubPlanCommands(branch, 'main', "/work/it's root"), {
+    push: "cd '/work/it'\\''s root' && git switch feat/x-a "
+      + '&& git push -u origin feat/x-a && gh pr create --fill',
+    merge: 'gh pr merge feat/x-a',
+  });
+});
+
+test('switches the project root back to its own sub-plan branch before its push', () => {
+  const branch = { name: 'feat/x-a', place: { kind: 'root' }, waitsFor: undefined } as const;
+
+  assert.deepEqual(getSubPlanCommands(branch, 'main', '/work/root'), {
+    push: 'cd /work/root && git switch feat/x-a '
+      + '&& git push -u origin feat/x-a && gh pr create --fill',
+    merge: 'gh pr merge feat/x-a',
+  });
+});
+
+test('merges the default branch from origin into a waiting branch before its push', () => {
+  const branch = { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: 'feat/x-a' } as const;
+
+  assert.deepEqual(getSubPlanCommands(branch, "it's", '/work/root'), {
+    push: 'cd /work/root && git switch feat/x-b '
+      + "&& git fetch origin && git merge 'origin/it'\\''s' "
+      + '&& git push -u origin feat/x-b && gh pr create --fill',
+    merge: 'gh pr merge feat/x-b',
+  });
+});
+
+test('merges no default branch into a waiting branch when it could not be read', () => {
+  const branch = { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: 'feat/x-a' } as const;
+
+  assert.deepEqual(getSubPlanCommands(branch, undefined, '/work/root'), {
+    push: 'cd /work/root && git switch feat/x-b '
+      + '&& git push -u origin feat/x-b && gh pr create --fill',
+    merge: 'gh pr merge feat/x-b',
+  });
+});
+
+test('gives no commands for a sub-plan branch whose name starts with a dash', () => {
+  const branch = { name: '-x', place: { kind: 'none' }, waitsFor: undefined } as const;
+
+  assert.equal(getSubPlanCommands(branch, 'main', '/work/root'), undefined);
 });

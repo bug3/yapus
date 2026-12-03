@@ -35,6 +35,7 @@ export interface Commit {
 // comes from a transcript, which holds the account's email.
 export interface ReportFacts {
   readonly runId: string;
+  readonly projectRoot: string;
   // The run directory's name, which /afk undo takes.
   readonly runName: string;
   readonly reportPath: string;
@@ -76,6 +77,7 @@ export function getReportFacts(
 
   return {
     runId: state.runId,
+    projectRoot: root,
     runName: basename(state.runDirectory),
     reportPath: join(state.runDirectory, RUN_FILES.report),
     endReason: state.endReason,

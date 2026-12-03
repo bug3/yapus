@@ -3,10 +3,11 @@ import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
 import type { EndReason } from '../state/read-run-state.ts';
 import type { DecisionRow, RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
 import { formatCode } from './format-code.ts';
-import { getReadyCommands } from './get-ready-commands.ts';
+import { getReadyCommands, getSubPlanCommands, type ReadyCommands } from './get-ready-commands.ts';
 import type { ReportFacts } from './get-report-facts.ts';
 import { OUTCOMES } from './read-finish-files.ts';
 import type { ReportRow } from './read-report-rows.ts';
+import type { SubPlanBranch } from './sub-plans/get-sub-plan-branches.ts';
 
 // A run not yet ended, as the person reads it.
 const RUNNING = 'running';
@@ -22,11 +23,12 @@ export const WITHOUT_PRECEDENT = 'without precedent';
 const ANSWER_LINE = '- Answer by number: `<n> ok` confirms a decision or accepts a rule, '
   + '`<n> -> <choice>` corrects a decision.';
 
-// The head of the report, at most 12 lines: the outcome with the finish
-// check's counts first, then the counts of the sections, with how to answer
-// the decisions and the proposed rules when there is one, the held items of
-// that check among them, the ready commands, the undo and the report's path.
-// The session's last message holds it.
+// The head of the report, at most 12 lines in a run on a single plan and at
+// most 10 and one per sub-plan branch in a run on a master plan: the outcome
+// with the finish check's counts first, then the counts of the sections, with
+// how to answer the decisions and the proposed rules when there is one, the
+// held items of that check among them, the ready commands, the undo and the
+// report's path. The session's last message holds it.
 export function formatHead(facts: ReportFacts): string[] {
   const { rows } = facts.rows;
   const decisions = rows.filter((row) => row.kind === 'decision');
@@ -76,8 +78,15 @@ export function getSkippedSteps(rows: readonly ReportRow[]): (SkipRow | RefuseRo
 // Push and pull request on one line and merge on another, for after the
 // checks pass; none when no branch is checked out, when the run ended on the
 // default branch, which a run is not to commit to, or when the branch name
-// starts with "-".
+// starts with "-". A run on a master plan gets the lines of its sub-plan
+// branches instead.
 function getReadyLines(facts: ReportFacts): string[] {
+  if (facts.subPlans.kind === 'master') {
+    const { branches, defaultBranch } = facts.subPlans;
+
+    return getSubPlanLines(branches, defaultBranch, facts.projectRoot);
+  }
+
   if (facts.branch === '') {
     return ['- Push and pull request: none, no branch is checked out.'];
   }
@@ -96,6 +105,55 @@ function getReadyLines(facts: ReportFacts): string[] {
     `- Push and pull request: ${ formatCode(commands.push) }`,
     `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
   ];
+}
+
+// One push and pull request line per sub-plan branch, in waiting order, then
+// the merges in that order, since a waiting branch's pull request holds only
+// its own commits once the branch it waits for has merged.
+function getSubPlanLines(
+  branches: readonly SubPlanBranch[],
+  defaultBranch: string | undefined,
+  projectRoot: string,
+): string[] {
+  if (branches.length === 0) {
+    return ['- Push and pull request: none, the run made no branch the master plan names.'];
+  }
+
+  const commands = branches.map((branch) =>
+    getSubPlanCommands(branch, defaultBranch, projectRoot));
+  const merges = commands.flatMap((command) =>
+    (command === undefined ? [] : [formatCode(command.merge)]));
+
+  return [
+    ...branches.map((branch, index) =>
+      getSubPlanLine(branch, commands[index], defaultBranch)),
+    ...(merges.length === 0
+      ? []
+      : [`- Merge in this order, each once its checks pass: ${ merges.join(', then ') }`]),
+  ];
+}
+
+// The push and pull request line of a sub-plan branch, naming the branch it
+// waits for; when the default branch could not be read, a waiting branch's
+// command merges none and the line says so.
+function getSubPlanLine(
+  branch: SubPlanBranch,
+  commands: ReadyCommands | undefined,
+  defaultBranch: string | undefined,
+): string {
+  const after = branch.waitsFor === undefined ? '' : `, after ${ branch.waitsFor } merges`;
+  const label = `- Push and pull request, ${ branch.name }${ after }`;
+
+  if (commands === undefined) {
+    return `${ label }: none, the branch name starts with "-".`;
+  }
+
+  const unread = branch.waitsFor !== undefined && defaultBranch === undefined
+    ? `; the default branch could not be read, so merge it into ${ branch.name } `
+      + 'before the push.'
+    : '';
+
+  return `${ label }: ${ formatCode(commands.push) }${ unread }`;
 }
 
 // The fences git shows a change under, of those checked, and those not

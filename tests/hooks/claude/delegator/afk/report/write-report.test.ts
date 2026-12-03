@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -25,6 +25,7 @@ import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 
 const MAX_HEAD_LINES = 12;
+const MASTER_PLAN = '2026-12/work';
 const MODEL_ROW_TIME = '2026-12-01T10:00:00.000Z';
 const EMAIL = 'person@example.invalid';
 // Claude Code names a project's transcript directory after its path, each
@@ -584,6 +585,100 @@ test('names no ready command and no merge on a branch whose name starts with a d
   );
 });
 
+test('names one ready command per sub-plan branch in waiting order', (t) => {
+  const run = makeMasterRun(t, ['feat/x-b', 'feat/x-a']);
+  const root = run.projectRoot;
+  const worktree = join(makeTempDir(t), 'x-a');
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], worktree);
+  runGit(['switch', '--quiet', '--create', 'feat/x-b', 'feat/x-a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
+  runGit(['switch', '--quiet', 'master'], root);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, feat/x-a: \`cd ${ realpathSync(worktree) } `
+      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    `- Push and pull request, feat/x-b, after feat/x-a merges: \`cd ${ root } `
+      + '&& git switch feat/x-b && git fetch origin && git merge origin/master '
+      + '&& git push -u origin feat/x-b && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: '
+      + '`gh pr merge feat/x-a`, then `gh pr merge feat/x-b`',
+  ]);
+});
+
+test('merges the default branch into a waiting branch before its push', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
+  const root = run.projectRoot;
+
+  setOriginHead(run, 'trunk');
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], root);
+
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, feat/x-b, after feat/x-a merges: \`cd ${ root } `
+      + '&& git switch feat/x-b && git fetch origin && git merge origin/trunk '
+      + '&& git push -u origin feat/x-b && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: `gh pr merge feat/x-b`',
+  ]);
+});
+
+test('says a waiting branch merges no default branch when none could be read', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
+  const root = run.projectRoot;
+
+  runGit(['branch', '--move', 'trunk'], root);
+
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], root);
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, feat/x-a: \`cd ${ root } && git switch feat/x-a `
+      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    `- Push and pull request, feat/x-b, after feat/x-a merges: \`cd ${ root } `
+      + '&& git switch feat/x-b && git push -u origin feat/x-b && gh pr create --fill`; '
+      + 'the default branch could not be read, so merge it into feat/x-b before the push.',
+    '- Merge in this order, each once its checks pass: '
+      + '`gh pr merge feat/x-a`, then `gh pr merge feat/x-b`',
+  ]);
+});
+
+test('names no ready command when the run made no branch the master plan names', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'afk/work'], run.projectRoot);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    '- Push and pull request: none, the run made no branch the master plan names.',
+  ]);
+});
+
+test('names no ready command for a sub-plan branch whose name starts with a dash', (t) => {
+  const run = makeMasterRun(t, ['-x', 'feat/x-a']);
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['update-ref', 'refs/heads/-x', 'HEAD'], run.projectRoot);
+  runGit(['branch', 'feat/x-a'], run.projectRoot);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    '- Push and pull request, -x: none, the branch name starts with "-".',
+    `- Push and pull request, feat/x-a: \`cd ${ run.projectRoot } && git switch feat/x-a `
+      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
+  ]);
+});
+
 test('keeps a field with a carriage return, U+2028 or U+2029 on one line', (t) => {
   const run = makeAfkRun(t);
   const restorePoint = getRestorePoint(run);
@@ -707,6 +802,27 @@ function makeScene(t: TestContext): Scene {
   writeModelRow(state, 4);
 
   return { run, state, restorePoint };
+}
+
+// A run on a master plan whose Sub-plans rows name the branches in order, in
+// a repository whose branch is master.
+function makeMasterRun(t: TestContext, branches: readonly string[]): AfkRun {
+  const rows = branches.map((branch, index) =>
+    `| SP${ String(index + 1) } | part | \`${ branch }\` |`);
+  const text = [
+    '# work', '', '## Sub-plans', '', '| Id | Name | Branch |', '|---|---|---|', ...rows, '',
+  ].join('\n');
+  const run = makeAfkRun(t, {
+    files: [{ path: `.yapus/plans/${ MASTER_PLAN }/plan.md`, text }],
+    state: { plan: MASTER_PLAN, planSource: 'master' },
+  });
+
+  runGit(['branch', '--move', 'master'], run.projectRoot);
+  // The report's git reads the machine's global and system config; an empty
+  // local value overrides both and reads as unset.
+  runGit(['config', 'init.defaultBranch', ''], run.projectRoot);
+
+  return run;
 }
 
 function writeRecordRows(state: RunState, rows: readonly object[]): void {
