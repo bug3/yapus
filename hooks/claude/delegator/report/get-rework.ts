@@ -49,6 +49,12 @@ interface SubPlanRange {
   readonly since: string | undefined;
 }
 
+// The rows of the agent record and the completions read from them.
+interface AgentRecord {
+  readonly rows: readonly Row[];
+  readonly completions: readonly Completion[];
+}
+
 // How a diff review of a deep launch by the main agent counts.
 type DeepReview =
   | { readonly kind: 'plan' }
@@ -61,9 +67,10 @@ export function getRework(rows: readonly Row[], words: ReturnWords): Rework {
   const finishers = completions.filter((completion) => completion.subject === FINISHER
     && hasLaunchedReviewer(rows, completion.agentId));
   const judges = rows.filter((row) => isReworkReturn(row, words));
-  const landedOn = new Set(judges.flatMap((judge) => getLandedOn(rows, completions, judge) ?? []));
+  const record = { rows, completions };
+  const landedOn = new Set(judges.flatMap((judge) => getLandedOn(record, judge) ?? []));
   const planReviews = completions.filter((completion) => completion.subject === DIFF_REVIEWER
-    && isPlanReview(rows, completions, getLaunch(rows, completion.agentId)));
+    && isPlanReview(record, getLaunch(rows, completion.agentId)));
   const sentBack = new Set(judges.map((judge) => judge.agentId));
 
   return {
@@ -76,16 +83,13 @@ export function getRework(rows: readonly Row[], words: ReturnWords): Rework {
   };
 }
 
-function getLandedOn(
-  rows: readonly Row[],
-  completions: readonly Completion[],
-  judge: ReturnRow,
-): Completion | undefined {
+function getLandedOn(record: AgentRecord, judge: ReturnRow): Completion | undefined {
+  const { rows, completions } = record;
   const launch = getLaunch(rows, judge.agentId);
   const callerId = launch?.callerId;
 
   if (launch !== undefined && isPlanLaunch(launch)) {
-    return getDeepLandedOn(readDeepReview(rows, completions, launch), judge);
+    return getDeepLandedOn(readDeepReview(record, launch), judge);
   }
 
   return callerId === undefined
@@ -118,13 +122,9 @@ function isPlanLaunch(launch: LaunchRow): boolean {
   return launch.callerId === undefined && launch.description.startsWith(DEEP);
 }
 
-function isPlanReview(
-  rows: readonly Row[],
-  completions: readonly Completion[],
-  launch: LaunchRow | undefined,
-): boolean {
+function isPlanReview(record: AgentRecord, launch: LaunchRow | undefined): boolean {
   return launch !== undefined && isPlanLaunch(launch)
-    && readDeepReview(rows, completions, launch).kind === 'plan';
+    && readDeepReview(record, launch).kind === 'plan';
 }
 
 function getDeepLandedOn(review: DeepReview, judge: ReturnRow): Completion | undefined {
@@ -140,11 +140,8 @@ function getDeepLandedOn(review: DeepReview, judge: ReturnRow): Completion | und
 // Only a diff review reads the sub-plan's id: write-plan launches a
 // plan-reviewer or a bug-hunter of a sub-plan with it too, and those judge
 // no builder's work.
-function readDeepReview(
-  rows: readonly Row[],
-  completions: readonly Completion[],
-  review: LaunchRow,
-): DeepReview {
+function readDeepReview(record: AgentRecord, review: LaunchRow): DeepReview {
+  const { rows, completions } = record;
   const subPlanId = readSubPlanId(review.description);
 
   if (review.subject !== DIFF_REVIEWER || subPlanId === undefined) {
