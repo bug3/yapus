@@ -105,14 +105,17 @@ function describePlan(facts: RunFacts): string {
     ? ''
     : join(getPlansDirectory(state.projectRoot), state.plan);
   const path = formatCode(join(directory, PLAN_FILE));
+  // A topic of other files alone, such as research, has no agreement to name.
+  const sources = facts.agreement === undefined
+    ? 'the conversation and the handover text'
+    : 'the agreement, the conversation and the handover text';
 
   switch (state.planSource) {
     case 'prompt-log':
       return facts.hasPlanFile
         ? `${ path }, the plan this session wrote last.`
         : `${ formatCode(directory) }, the topic this session wrote last; `
-          + 'its plan.md is not written yet, so the finish list comes from the agreement, the '
-          + 'conversation and the handover text.';
+          + `its plan.md is not written yet, so the finish list comes from ${ sources }.`;
     case 'candidate':
       return 'none in the prompt log, since delegator is off in this session; the newest plan '
         + `is ${ path }. Take it as the run's plan when the conversation is about it; `

@@ -195,6 +195,22 @@ test('names a logged topic with only its agreement as a plan not written yet', (
     join(planDirectory, 'agreement.md') }\`, agreed with the person before the plan.\n`));
 });
 
+test('names no agreement in the plan line of a logged topic with neither file', (t) => {
+  const start = makeStart(t);
+  const planDirectory = join(start.projectRoot, '.yapus', 'plans', '2026-11', 'the-plan');
+
+  writePlanLine(start);
+  mkdirSync(planDirectory, { recursive: true });
+  writeFileSync(join(planDirectory, 'research.md'), '# research\n');
+
+  const { stdout } = runCommand(start, '/afk');
+
+  assert.ok(stdout.includes(`\n- Plan: \`${ planDirectory }\`, the topic this session wrote `
+    + 'last; its plan.md is not written yet, so the finish list comes from the conversation and '
+    + 'the handover text.\n'));
+  assert.match(stdout, /^- Agreement: none\.$/mu);
+});
+
 test('names the logged plan and its agreement when its plan.md is written', (t) => {
   const start = makeStart(t);
   const planDirectory = join(start.projectRoot, '.yapus', 'plans', '2026-11', 'the-plan');

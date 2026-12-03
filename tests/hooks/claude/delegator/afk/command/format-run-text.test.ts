@@ -113,14 +113,26 @@ test('names the plan the prompt log gives', () => {
   );
 });
 
-test('names the topic the prompt log gives as a plan not written yet', () => {
+test('names the topic the prompt log gives as a plan not written yet, with its agreement', () => {
+  const agreement = '/work/app/.yapus/plans/2026-11/the-plan/agreement.md';
+  const state: RunState = { ...STATE, plan: '2026-11/the-plan', planSource: 'prompt-log' };
+
+  assert.equal(
+    formatRunText('{plan}', { ...FACTS, state, agreement }),
+    '`/work/app/.yapus/plans/2026-11/the-plan`, the topic this session wrote last; its plan.md '
+      + 'is not written yet, so the finish list comes from the agreement, the conversation and '
+      + 'the handover text.',
+  );
+});
+
+test('names no agreement in the plan line of a topic that holds none', () => {
   const state: RunState = { ...STATE, plan: '2026-11/the-plan', planSource: 'prompt-log' };
 
   assert.equal(
     formatRunText('{plan}', { ...FACTS, state }),
     '`/work/app/.yapus/plans/2026-11/the-plan`, the topic this session wrote last; its plan.md '
-      + 'is not written yet, so the finish list comes from the agreement, the conversation and '
-      + 'the handover text.',
+      + 'is not written yet, so the finish list comes from the conversation and the handover '
+      + 'text.',
   );
 });
 
