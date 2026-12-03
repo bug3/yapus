@@ -7,15 +7,15 @@ import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
-const PROGRAM = 'claude/delegator/settle/start';
+const PROGRAM = 'claude/delegator/discussion/start';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
 const RECORD_DIRECTORY = '/home/person/.claude/.yapus/decisions';
-const USAGE = 'yapus delegator settle start: usage: delegator settle start <dataDir> <sessionId> '
-  + '<projectRoot>; give a data dir, an id of letters, digits and hyphens and an absolute '
-  + 'project path, and nothing else\n';
+const USAGE = 'yapus delegator discussion start: usage: delegator discussion start <dataDir> '
+  + '<sessionId> <projectRoot>; give a data dir, an id of letters, digits and hyphens and an '
+  + 'absolute project path, and nothing else\n';
 const NOT_GIVEN = 'the procedure of settling a work is not given; fix that and run '
-  + '/delegator:settle again';
+  + '/delegator:discussion again';
 
 interface Session {
   readonly dataDir: string;
@@ -52,7 +52,7 @@ test('prints the procedure with the check and decide lines of the session', (t) 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.match(run.stdout, /^# Settling a work\n/u);
   assert.ok(run.stdout.includes(
-    `\`bash ${ RUN_SH } claude/delegator/settle/check ${ projectRoot } ${ RECORD_DIRECTORY } `
+    `\`bash ${ RUN_SH } claude/delegator/discussion/check ${ projectRoot } ${ RECORD_DIRECTORY } `
       + '<topic>`',
   ));
   assert.ok(run.stdout.includes(
@@ -67,7 +67,9 @@ test('prints the procedure with an empty record argument with no session file', 
   const run = runStart([dataDir, SESSION_ID, projectRoot]);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
-  assert.ok(run.stdout.includes(`claude/delegator/settle/check ${ projectRoot } '' <topic>\``));
+  assert.ok(
+    run.stdout.includes(`claude/delegator/discussion/check ${ projectRoot } '' <topic>\``),
+  );
 });
 
 test('writes nothing in the data dir', (t) => {
@@ -98,7 +100,7 @@ test('exits 2 with one line when the project path holds a line break', (t) => {
 
   assert.deepEqual(
     [run.status, run.stdout, run.stderr],
-    [2, '', `yapus delegator settle start: the project directory holds a line break; ${
+    [2, '', `yapus delegator discussion start: the project directory holds a line break; ${
       NOT_GIVEN }\n`],
   );
 });

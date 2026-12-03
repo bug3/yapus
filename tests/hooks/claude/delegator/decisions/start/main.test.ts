@@ -151,7 +151,7 @@ test('exits 2 with one line on stderr for a relative CLAUDE_CONFIG_DIR', (t) => 
 });
 
 // A file an earlier start of the session wrote would name a directory this
-// start does not have, and /delegator:settle would read it as current.
+// start does not have, and /delegator:discussion would read it as current.
 test('removes the session\'s file an earlier start wrote when it has no record directory', (t) => {
   const hookEnv = makeHookEnv(t);
 

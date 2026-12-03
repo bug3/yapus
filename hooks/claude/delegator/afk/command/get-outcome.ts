@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getTarget, type Target } from '../../settings/get-target.ts';
 import { tryReadBugHunt } from '../../settings/read-bug-hunt.ts';
-import { getAgreementPath } from '../../settle/get-agreement-path.ts';
+import { getAgreementPath } from '../../discussion/get-agreement-path.ts';
 import { getDefaultBranches, isDefaultBranch } from '../state/get-default-branches.ts';
 import type { RunState } from '../state/read-run-state.ts';
 import {

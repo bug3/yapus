@@ -22,7 +22,7 @@ export type StartText =
 // The procedure with its placeholders, beside this module.
 export const PROCEDURE_PATH = join(import.meta.dirname, 'procedure.md');
 
-const CHECK = 'claude/delegator/settle/check';
+const CHECK = 'claude/delegator/discussion/check';
 const RECORD = 'claude/delegator/decisions/record';
 const PLACEHOLDER = /\{[a-z-]+\}/gu;
 // The line terminators formatCode turns into a space.

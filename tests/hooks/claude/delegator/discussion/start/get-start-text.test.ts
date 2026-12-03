@@ -6,7 +6,7 @@ import {
   getStartText,
   PROCEDURE_PATH,
   type StartTarget,
-} from '../../../../../../hooks/claude/delegator/settle/start/get-start-text.ts';
+} from '../../../../../../hooks/claude/delegator/discussion/start/get-start-text.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
@@ -67,7 +67,7 @@ function formatDecideLine(target: StartTarget): string {
 // The procedure with its placeholders filled as the plan's Texts section
 // gives them.
 function fill(record: string, recordArgument: string): string {
-  const check = `\`bash ${ RUN_SH } claude/delegator/settle/check ${ PROJECT_ROOT } ${
+  const check = `\`bash ${ RUN_SH } claude/delegator/discussion/check ${ PROJECT_ROOT } ${
     recordArgument } <topic>\``;
   const kinds = KIND_LINES.join('\n');
 
@@ -172,7 +172,7 @@ test('says why the directory cannot be read when the session file is a directory
   assert.ok(text.includes(
     `The decision record's directory cannot be read from \`${ path }\`: cannot read ${ path }: `,
   ));
-  assert.ok(text.includes(`claude/delegator/settle/check ${ PROJECT_ROOT } '' <topic>\``));
+  assert.ok(text.includes(`claude/delegator/discussion/check ${ PROJECT_ROOT } '' <topic>\``));
 });
 
 test('gives a kind line for every point kind under its heading', (t) => {
@@ -186,7 +186,7 @@ test('quotes a project path with a space and keeps a placeholder or a $ inside i
   const projectRoot = '/home/person/my {kinds} $&';
   const text = getText({ ...makeTarget(t), projectRoot });
 
-  assert.ok(text.includes(`claude/delegator/settle/check '${ projectRoot }' '' <topic>\``));
+  assert.ok(text.includes(`claude/delegator/discussion/check '${ projectRoot }' '' <topic>\``));
   assert.equal(text.split('{kinds}').length, 2);
 });
 

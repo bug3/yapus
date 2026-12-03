@@ -5,17 +5,17 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   parseAgreement,
-} from '../../../../../../hooks/claude/delegator/settle/check/parse-agreement.ts';
+} from '../../../../../../hooks/claude/delegator/discussion/check/parse-agreement.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
-const PROGRAM = 'claude/delegator/settle/check';
+const PROGRAM = 'claude/delegator/discussion/check';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const MONTH = '2026-12';
-const TOPIC = 'autonomous-work_discussion-mode';
+const TOPIC = 'autonomous-work_discussion';
 const OK_ROW = '2026-12:1';
-const USAGE = 'yapus delegator settle check: usage: delegator settle check <projectRoot> '
+const USAGE = 'yapus delegator discussion check: usage: delegator discussion check <projectRoot> '
   + '<recordDirectory> <topic>; give an absolute project path, an absolute record directory or '
   + 'an empty word when the session has none, and a topic of lowercase words, a hyphen between '
   + 'the words of a field and an underscore between fields, and nothing else\n';
@@ -205,7 +205,7 @@ test('fails naming the path under the current UTC month for a topic no month hol
 });
 
 test('fails with the usage for a topic outside the name form', (t) => {
-  assert.deepEqual(outputOf(runCheck([makeTempDir(t), '', 'Discussion Mode'])), [2, '', USAGE]);
+  assert.deepEqual(outputOf(runCheck([makeTempDir(t), '', 'Discussion Topic'])), [2, '', USAGE]);
 });
 
 test('fails with the usage for a relative project path', () => {

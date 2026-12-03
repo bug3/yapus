@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   findAgreement,
-} from '../../../../../../hooks/claude/delegator/settle/check/find-agreement.ts';
+} from '../../../../../../hooks/claude/delegator/discussion/check/find-agreement.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
-const TOPIC = 'autonomous-work_discussion-mode';
+const TOPIC = 'autonomous-work_discussion';
 const TIME = '2027-01-15T10:00:00.000Z';
 
 function plansOf(projectRoot: string): string {

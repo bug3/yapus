@@ -7,14 +7,14 @@ import type {
 import {
   checkAgreement,
   type OkRecord,
-} from '../../../../../../hooks/claude/delegator/settle/check/check-agreement.ts';
+} from '../../../../../../hooks/claude/delegator/discussion/check/check-agreement.ts';
 import {
   type ParsedAgreement,
   parseAgreement,
-} from '../../../../../../hooks/claude/delegator/settle/check/parse-agreement.ts';
+} from '../../../../../../hooks/claude/delegator/discussion/check/parse-agreement.ts';
 import type {
   PointKind,
-} from '../../../../../../hooks/claude/delegator/settle/read-point-kinds.ts';
+} from '../../../../../../hooks/claude/delegator/discussion/read-point-kinds.ts';
 
 const KINDS: readonly PointKind[] = [
   { id: 'finish', text: 'Where the work ends.', evidence: true },

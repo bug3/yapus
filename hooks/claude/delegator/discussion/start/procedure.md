@@ -2,7 +2,7 @@
 
 Settle this work with the person before its research and its plan, so that no point of it waits for the person once its build runs. The work is settled when `agreement.md` in the topic's plan directory holds every point kind below and the check passes on it.
 
-1. Restate the work in a few sentences: what it changes, for whom, and where it ends. Name its topic as a plan directory is named: lowercase letters and digits, a hyphen between the words of a field and an underscore between fields, such as `autonomous-work_discussion-mode`. Run the check with it; its answer names the path of `agreement.md`.
+1. Restate the work in a few sentences: what it changes, for whom, and where it ends. Name its topic as a plan directory is named: lowercase letters and digits, a hyphen between the words of a field and an underscore between fields, such as `autonomous-work_discussion`. Run the check with it; its answer names the path of `agreement.md`.
 2. Go through the point kinds. Take, with its source, each answer that the person's words in this session, a rule of the project or a row of the decision record already give, and do not ask it. Then walk through the work from its first step to its end as a run with nobody present would take it, and add a point for each step that would wait for the person.
 3. Put the rest in your message as numbered points, the most consequential first and at most five at a time, each in plain words with what changes for the person and your recommendation. Explain a point the person did not understand before the next one. Defer a point that cannot be settled yet, with the rule or the moment that will settle it.
 4. Write `agreement.md` in the form below, one point per line, as many lines of a kind as it needs and at least one of each.

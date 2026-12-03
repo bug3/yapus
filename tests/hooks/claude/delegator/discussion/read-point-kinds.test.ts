@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   readPointKinds,
-} from '../../../../../hooks/claude/delegator/settle/read-point-kinds.ts';
+} from '../../../../../hooks/claude/delegator/discussion/read-point-kinds.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const SHAPE_FAILURE = 'does not hold an array of kinds with an id, a text and an evidence flag';

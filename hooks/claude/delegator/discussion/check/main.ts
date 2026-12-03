@@ -5,8 +5,8 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isTopicName } from '../../plans/is-topic-name.ts';
 import { type CheckOutcome, getCheckOutcome } from './get-check-outcome.ts';
 
-const PROGRAM = 'delegator settle check';
-const USAGE = 'usage: delegator settle check <projectRoot> <recordDirectory> <topic>; give an '
+const PROGRAM = 'delegator discussion check';
+const USAGE = 'usage: delegator discussion check <projectRoot> <recordDirectory> <topic>; give an '
   + 'absolute project path, an absolute record directory or an empty word when the session has '
   + 'none, and a topic of lowercase words, a hyphen between the words of a field and an '
   + 'underscore between fields, and nothing else';
