@@ -115,7 +115,7 @@ function getReadyLines(facts: ReportFacts): string[] {
 // One push and pull request line per sub-plan branch, in waiting order, the
 // line that says the waits were not computed when the default branch could
 // not be read, then the merges in that order, since a waiting branch's pull
-// request holds only its own commits once the branch it waits for has merged.
+// request holds only its own commits once the branches it waits for have merged.
 function getSubPlanLines(
   branches: readonly SubPlanBranch[],
   defaultBranch: string | undefined,
@@ -139,10 +139,10 @@ function getSubPlanLines(
   ];
 }
 
-// The push and pull request line of a sub-plan branch, naming the branch it
+// The push and pull request line of a sub-plan branch, naming every branch it
 // waits for.
 function getSubPlanLine(branch: SubPlanBranch, commands: ReadyCommands | undefined): string {
-  const after = branch.waitsFor === undefined ? '' : `, after ${ branch.waitsFor } merges`;
+  const after = branch.waitsFor.length === 0 ? '' : `, after ${ formatWaits(branch.waitsFor) }`;
   const label = `- Push and pull request, ${ branch.name }${ after }`;
 
   if (commands === undefined) {
@@ -150,6 +150,16 @@ function getSubPlanLine(branch: SubPlanBranch, commands: ReadyCommands | undefin
   }
 
   return `${ label }: ${ formatCode(commands.push) }`;
+}
+
+// The branches a branch waits for as a clause: "a merges", "a and b merge",
+// "a, b and c merge".
+function formatWaits(waitsFor: readonly string[]): string {
+  const [last = ''] = waitsFor.slice(-1);
+
+  return waitsFor.length === 1
+    ? `${ last } merges`
+    : `${ waitsFor.slice(0, -1).join(', ') } and ${ last } merge`;
 }
 
 // The fences git shows a change under, of those checked, and those not

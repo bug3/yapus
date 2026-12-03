@@ -25,7 +25,7 @@ test('gives no commands for a branch whose name starts with a dash', () => {
 
 test('runs the commands of a branch in the worktree that holds it', () => {
   const branch = {
-    name: 'feat/x-a', place: { kind: 'worktree', path: "/work/it's here" }, waitsFor: undefined,
+    name: 'feat/x-a', place: { kind: 'worktree', path: "/work/it's here" }, waitsFor: [],
   } as const;
 
   assert.deepEqual(getSubPlanCommands(branch, 'main', '/work/root'), {
@@ -35,7 +35,7 @@ test('runs the commands of a branch in the worktree that holds it', () => {
 });
 
 test('switches the project root to a sub-plan branch checked out nowhere before its push', () => {
-  const branch = { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: undefined } as const;
+  const branch = { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: [] } as const;
 
   assert.deepEqual(getSubPlanCommands(branch, 'main', "/work/it's root"), {
     push: "cd '/work/it'\\''s root' && git worktree prune && git switch feat/x-a "
@@ -45,7 +45,7 @@ test('switches the project root to a sub-plan branch checked out nowhere before 
 });
 
 test('prunes the worktree records before it switches to a branch checked out nowhere', () => {
-  const branch = { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: 'feat/x-a' } as const;
+  const branch = { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: ['feat/x-a'] } as const;
 
   assert.deepEqual(getSubPlanCommands(branch, 'main', '/work/root'), {
     push: 'cd /work/root && git worktree prune && git switch feat/x-b '
@@ -56,7 +56,7 @@ test('prunes the worktree records before it switches to a branch checked out now
 });
 
 test('switches the project root back to its own sub-plan branch before its push', () => {
-  const branch = { name: 'feat/x-a', place: { kind: 'root' }, waitsFor: undefined } as const;
+  const branch = { name: 'feat/x-a', place: { kind: 'root' }, waitsFor: [] } as const;
 
   assert.deepEqual(getSubPlanCommands(branch, 'main', '/work/root'), {
     push: 'cd /work/root && git switch feat/x-a '
@@ -66,7 +66,7 @@ test('switches the project root back to its own sub-plan branch before its push'
 });
 
 test('merges the default branch from origin into a waiting branch before its push', () => {
-  const branch = { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: 'feat/x-a' } as const;
+  const branch = { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: ['feat/x-a'] } as const;
 
   assert.deepEqual(getSubPlanCommands(branch, "it's", '/work/root'), {
     push: 'cd /work/root && git switch feat/x-b '
@@ -77,7 +77,7 @@ test('merges the default branch from origin into a waiting branch before its pus
 });
 
 test('merges no default branch into a waiting branch when it could not be read', () => {
-  const branch = { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: 'feat/x-a' } as const;
+  const branch = { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: ['feat/x-a'] } as const;
 
   assert.deepEqual(getSubPlanCommands(branch, undefined, '/work/root'), {
     push: 'cd /work/root && git switch feat/x-b '
@@ -87,7 +87,7 @@ test('merges no default branch into a waiting branch when it could not be read',
 });
 
 test('gives no commands for a sub-plan branch whose name starts with a dash', () => {
-  const branch = { name: '-x', place: { kind: 'none' }, waitsFor: undefined } as const;
+  const branch = { name: '-x', place: { kind: 'none' }, waitsFor: [] } as const;
 
   assert.equal(getSubPlanCommands(branch, 'main', '/work/root'), undefined);
 });

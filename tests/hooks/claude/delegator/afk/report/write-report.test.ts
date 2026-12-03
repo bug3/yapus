@@ -632,6 +632,33 @@ test('merges the default branch into a waiting branch before its push', (t) => {
   ]);
 });
 
+test('names every branch a branch waits for', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b', 'feat/x-c', 'feat/x-d']);
+  const root = run.projectRoot;
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], root);
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
+  runGit(['switch', '--quiet', '--create', 'feat/x-c'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'c'], root);
+  runGit(['switch', '--quiet', '--create', 'feat/x-d'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'd'], root);
+
+  assert.deepEqual(
+    getSubPlanLines(writeReport(run.state, restorePoint, process.env).head)
+      .map((line) => line.slice(0, line.indexOf(':'))),
+    [
+      '- Push and pull request, feat/x-a',
+      '- Push and pull request, feat/x-b, after feat/x-a merges',
+      '- Push and pull request, feat/x-c, after feat/x-a and feat/x-b merge',
+      '- Push and pull request, feat/x-d, after feat/x-a, feat/x-b and feat/x-c merge',
+      '- Merge in this order, each once its checks pass',
+    ],
+  );
+});
+
 test('says the waits are not computed without a default branch', (t) => {
   const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
   const root = run.projectRoot;

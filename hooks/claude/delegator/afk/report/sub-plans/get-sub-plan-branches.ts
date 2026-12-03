@@ -22,12 +22,12 @@ export interface SubPlanBranch {
   // The short name, as the Branch cell gives it.
   readonly name: string;
   readonly place: BranchPlace;
-  // The nearest existing Sub-plans branch, listed or not, before this branch
-  // in the wait sequence, the row order with each branch moved behind the
-  // branches whose tips its tip holds, that shares with it a commit neither a
-  // default ref nor the handover commit holds; undefined when none, and
-  // always undefined with no default branch.
-  readonly waitsFor: string | undefined;
+  // Every existing Sub-plans branch, listed or not, before this branch in the
+  // wait sequence, the row order with each branch moved behind the branches
+  // whose tips its tip holds, that shares with it a commit neither a default
+  // ref nor the handover commit holds, in that sequence; empty when none,
+  // and always empty with no default branch.
+  readonly waitsFor: readonly string[];
 }
 
 export type SubPlanBranches =
@@ -62,11 +62,10 @@ const PRUNABLE_LINE = 'prunable';
 const SUCCESS = 0;
 const NOT_FOUND = 1;
 
-// The Sub-plans branches a branch may wait for: those that exist, in row
-// order, those of them no default branch holds, in the order waits
-// follow, and whether two branches that hold a commit share it for a wait.
+// The Sub-plans branches a branch may wait for: those that exist and no
+// default branch holds, in the order waits follow, and whether two branches
+// that hold a commit share it for a wait.
 interface Rows {
-  readonly existing: readonly string[];
   readonly order: readonly string[];
   readonly isShared: (commit: string) => boolean;
 }
@@ -128,7 +127,7 @@ export function getSubPlanBranches(
   const isShared = (commit: string): boolean =>
     !isMerged(commit) && !starts.some((start) => isHeldBy(git, commit, start));
   const unmerged = existing.filter((name) => !isMerged(`${ BRANCHES }${ name }`));
-  const rows = { existing, order: getWaitOrder(git, unmerged), isShared };
+  const rows = { order: getWaitOrder(git, unmerged), isShared };
   const places = readPlaces(git, report.rootBranch);
   // A merged branch is in no sequence, so it comes first; toSorted is stable.
   const branches = existing
@@ -140,7 +139,7 @@ export function getSubPlanBranches(
       place: places.get(name) ?? { kind: 'none' },
       // With no default branch a waiting command has none to merge, and the
       // default refs that tell a merged commit may all be missing.
-      waitsFor: defaultBranch === undefined ? undefined : findWaitsFor(git, name, rows),
+      waitsFor: defaultBranch === undefined ? [] : findWaitsFor(git, name, rows),
     }));
 
   return { kind: 'master', branches: sortByWaiting(branches), defaultBranch };
@@ -271,35 +270,28 @@ function getWaitOrder(git: Git, unmerged: readonly string[]): string[] {
   return order;
 }
 
-// The nearest of the rows before the branch in the wait order that it shares
-// a commit with, neither merged nor the handover's, which covers the row it
-// was built on; nearest by the commits from the merge base to the branch's tip,
-// the first in row order on a tie. None for a branch a default branch holds.
-function findWaitsFor(git: Git, name: string, rows: Rows): string | undefined {
+// Every row before the branch in the wait order that it shares a commit with,
+// neither merged nor the handover's, which covers each row it was built on, in
+// that order. None for a branch a default branch holds.
+function findWaitsFor(git: Git, name: string, rows: Rows): string[] {
   const tip = `${ BRANCHES }${ name }`;
-  const before = new Set(rows.order.slice(0, Math.max(0, rows.order.indexOf(name))));
-  const waited = rows.existing.filter((other) => before.has(other)).flatMap((other) => {
+
+  return rows.order.slice(0, Math.max(0, rows.order.indexOf(name))).filter((other) => {
     const base = git.read(['merge-base', tip, `${ BRANCHES }${ other }`]);
 
-    return base === undefined || !rows.isShared(base)
-      ? []
-      : [{ other, distance: Number(git.run(['rev-list', '--count', `${ base }..${ tip }`])) }];
+    return base !== undefined && rows.isShared(base);
   });
-
-  // toSorted is stable, so a tie keeps row order.
-  return waited.toSorted((first, second) => first.distance - second.distance)[0]?.other;
 }
 
-// The branches with each after the listed branch it waits for, else in the
-// order given. A branch waits only for one before it in the wait order, so no
-// cycle forms and the first ready branch always exists.
+// The branches with each after the listed branches it waits for, else in the
+// order given. A branch waits only for those before it in the wait order, so
+// no cycle forms and the first ready branch always exists.
 function sortByWaiting(branches: readonly SubPlanBranch[]): SubPlanBranch[] {
   const listed = new Set(branches.map((branch) => branch.name));
   const sorted: SubPlanBranch[] = [];
   const rest = [...branches];
-  const isReady = (branch: SubPlanBranch): boolean => branch.waitsFor === undefined
-    || !listed.has(branch.waitsFor)
-    || sorted.some((done) => done.name === branch.waitsFor);
+  const isReady = (branch: SubPlanBranch): boolean => branch.waitsFor.every((waited) =>
+    !listed.has(waited) || sorted.some((done) => done.name === waited));
 
   while (rest.length > 0) {
     sorted.push(...rest.splice(Math.max(0, rest.findIndex(isReady)), 1));

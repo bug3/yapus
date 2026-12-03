@@ -49,7 +49,7 @@ export function getSubPlanCommands(
     return undefined;
   }
 
-  const merge = branch.waitsFor === undefined || defaultBranch === undefined
+  const merge = branch.waitsFor.length === 0 || defaultBranch === undefined
     ? []
     : ['git fetch origin', `git merge ${ toShellWord(`origin/${ defaultBranch }`) }`];
 
