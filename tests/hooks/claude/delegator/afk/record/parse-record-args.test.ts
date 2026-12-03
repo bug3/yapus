@@ -39,6 +39,18 @@ test('reads the source, the question row and the public-interface flag in any or
   });
 });
 
+test('reads a decision taken from the agreement', () => {
+  assert.deepEqual(parseRecordArgs([...DECIDE, '--source', 'agreement']), {
+    kind: 'decide',
+    source: 'agreement',
+    subject: 'the config format',
+    choice: 'JSON',
+    reason: 'the project reads JSON already',
+    wayBack: 'revert the commit',
+    publicInterface: false,
+  });
+});
+
 test('reads a decision by precedents with their ids, each trimmed', () => {
   const args = [...DECIDE, '--precedents', '2026-11:3, 2026-12:14', '--source', 'precedent'];
 

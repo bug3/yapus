@@ -36,9 +36,16 @@ export interface QuestionRow extends Base {
   readonly options: readonly string[];
 }
 
-// What a decision followed: the model's own recommendation, the plan, the
-// project, or past decisions of the person's decision record.
-export const decisionSources = ['recommendation', 'plan', 'project', 'precedent'] as const;
+// What a decision followed: the model's own recommendation, the agreement
+// settled with the person, the plan, the project, or past decisions of the
+// person's decision record.
+export const decisionSources = [
+  'recommendation',
+  'agreement',
+  'plan',
+  'project',
+  'precedent',
+] as const;
 
 type DecisionSourceName = (typeof decisionSources)[number];
 

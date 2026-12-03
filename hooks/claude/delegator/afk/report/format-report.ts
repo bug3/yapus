@@ -150,6 +150,7 @@ function formatSource(row: DecisionRow): string {
       return `precedent, ${ row.precedents.map((id) => toOneLine(id)).join(', ') }`;
     case 'recommendation':
       return `recommendation, ${ WITHOUT_PRECEDENT }`;
+    case 'agreement':
     case 'plan':
     case 'project':
       return row.source;

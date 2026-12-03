@@ -198,6 +198,7 @@ test('orders the decisions public interface first, then those without precedent'
     { ...decision, n: 4, source: 'project', publicInterface: true },
     { ...decision, n: 5, source: 'recommendation' },
     { ...decision, n: 6, source: 'project' },
+    { ...decision, n: 7, source: 'agreement' },
   ]);
 
   assert.deepEqual(
@@ -212,7 +213,26 @@ test('orders the decisions public interface first, then those without precedent'
       '- Decision 1, s: c',
       '- Decision 2, s: c',
       '- Decision 6, s: c',
+      '- Decision 7, s: c',
     ],
+  );
+});
+
+test('names the agreement as the source of a decision taken from it', (t) => {
+  const run = makeAfkRun(t);
+  const decision = {
+    n: 1, time: 't', kind: 'decision', source: 'agreement', subject: 'cache',
+    choice: 'memory', reason: 'agreement.md P3', wayBack: 'revert', publicInterface: false,
+  };
+
+  writeRecordRows(run.state, [decision]);
+
+  assert.equal(
+    getSection(
+      readFileSync(writeReport(run.state, getRestorePoint(run), process.env).path, 'utf8'),
+      'Decisions taken in your place',
+    ).split('\n')[1],
+    '  - Source: agreement.',
   );
 });
 

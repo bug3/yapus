@@ -130,6 +130,15 @@ test('exits 2 with the usage for arguments that are not a request', (t) => {
   assert.match(recordRun.stderr, /^yapus delegator afk record: usage: /u);
 });
 
+test('names every decision source in the usage', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = runRecord([run.dataDir, run.sessionId, 'decide', '--subject', 'x']);
+
+  assert.ok(recordRun.stderr.includes(
+    '[--source recommendation|agreement|plan|project | --source precedent --precedents <id>,<id>]',
+  ));
+});
+
 test('exits 2 with the usage for an unsafe session id', (t) => {
   const recordRun = runRecord([makeTempDir(t), '../s1', 'judge', 'F1']);
 
