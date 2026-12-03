@@ -24,8 +24,8 @@ export interface SubPlanBranch {
   readonly place: BranchPlace;
   // The nearest existing Sub-plans branch, listed or not, before this branch
   // in the wait sequence, the row order with each branch moved behind the
-  // branches whose tips its tip holds, that shares with it a commit neither
-  // the default branch nor the handover commit holds; undefined when none.
+  // branches whose tips its tip holds, that shares with it a commit neither a
+  // default ref nor the handover commit holds; undefined when none.
   readonly waitsFor: string | undefined;
 }
 
@@ -62,7 +62,7 @@ const SUCCESS = 0;
 const NOT_FOUND = 1;
 
 // The Sub-plans branches a branch may wait for: those that exist, in row
-// order, those of them the default branch does not hold, in the order waits
+// order, those of them no default branch holds, in the order waits
 // follow, and whether two branches that hold a commit share it for a wait.
 interface Rows {
   readonly existing: readonly string[];
@@ -120,7 +120,7 @@ export function getSubPlanBranches(
   const existing = readBranchCells(planText).filter((name) => tips.has(name));
   const copies = readRefs(git, `${ report.restorePrefix }${ HEADS }`);
   const defaultBranch = getDefaultBranch(report.defaults);
-  const holders = getHolders(git, defaultBranch);
+  const holders = getHolders(git, report.defaultBranches);
   const isMerged = (commit: string): boolean =>
     holders.some((holder) => isHeldBy(git, commit, holder));
   const starts = getStarts(report, existing);
@@ -194,14 +194,14 @@ function readRefs(git: Git, prefix: string): Map<string, string> {
   }));
 }
 
-// The refs whose tip makes a sub-plan branch merged: the default branch and
-// its copy on origin, each when it exists.
-function getHolders(git: Git, defaultBranch: string | undefined): string[] {
-  if (defaultBranch === undefined) {
-    return [];
-  }
+// The refs whose tip makes a commit merged: each default branch and its copy
+// on origin, each once and when it exists, since sub-plans may be cut from a
+// default branch other than the one a waiting branch merges.
+function getHolders(git: Git, defaultBranches: readonly string[]): string[] {
+  const refs = defaultBranches.flatMap((ref) =>
+    [ref, `${ ORIGIN }${ ref.slice(BRANCHES.length) }`]);
 
-  return [`${ BRANCHES }${ defaultBranch }`, `${ ORIGIN }${ defaultBranch }`]
+  return [...new Set(refs)]
     .filter((ref) => git.read(['rev-parse', '--quiet', '--verify', ref]) !== undefined);
 }
 
@@ -271,7 +271,7 @@ function getWaitOrder(git: Git, unmerged: readonly string[]): string[] {
 // The nearest of the rows before the branch in the wait order that it shares
 // a commit with, neither merged nor the handover's, which covers the row it
 // was built on; nearest by the commits from the merge base to the branch's tip,
-// the first in row order on a tie. None for a branch the default branch holds.
+// the first in row order on a tie. None for a branch a default branch holds.
 function findWaitsFor(git: Git, name: string, rows: Rows): string | undefined {
   const tip = `${ BRANCHES }${ name }`;
   const before = new Set(rows.order.slice(0, Math.max(0, rows.order.indexOf(name))));
