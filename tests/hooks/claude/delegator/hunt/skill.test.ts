@@ -37,10 +37,9 @@ test('names in the bug-hunt description the bug-hunters the launch line launches
     tip: BRANCH,
     env: process.env,
   });
+  const hunters = /\b(\w+) Opus agents?\b/u.exec(description)?.[1];
 
   assert.ok(line.kind === 'line');
-  assert.equal(
-    /\b(\w+) Opus agents?\b/u.exec(description)?.[1],
-    /^bug hunt: launch (\w+) delegator:bug-hunter /u.exec(line.text)?.[1],
-  );
+  assert.notEqual(hunters, undefined);
+  assert.equal(hunters, /^bug hunt: launch (\w+) delegator:bug-hunter /u.exec(line.text)?.[1]);
 });
