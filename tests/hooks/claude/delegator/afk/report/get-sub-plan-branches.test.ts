@@ -88,6 +88,72 @@ test('waits for an unmerged sub-plan branch made before the handover', (t) => {
   });
 });
 
+test('waits for a branch it shares an unmerged commit with', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
+  const root = run.projectRoot;
+
+  recordRestorePoint(run);
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  commit(root, 'a');
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  commit(root, 'b');
+  runGit(['switch', '--quiet', 'feat/x-a'], root);
+  commit(root, 'a again');
+
+  assert.deepEqual(getSubPlans(run), {
+    kind: 'master',
+    branches: [
+      { name: 'feat/x-a', place: { kind: 'root' }, waitsFor: undefined },
+      { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: 'feat/x-a' },
+    ],
+    defaultBranch: 'master',
+  });
+});
+
+test('waits for the earlier row when two branches stand at one tip', (t) => {
+  const run = makeMasterRun(t, ['feat/x-b', 'feat/x-a']);
+  const root = run.projectRoot;
+
+  recordRestorePoint(run);
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  commit(root, 'a');
+  runGit(['branch', 'feat/x-b'], root);
+
+  assert.deepEqual(getSubPlans(run), {
+    kind: 'master',
+    branches: [
+      { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: undefined },
+      { name: 'feat/x-a', place: { kind: 'root' }, waitsFor: 'feat/x-b' },
+    ],
+    defaultBranch: 'master',
+  });
+});
+
+test('puts a branch after the one it was built on where row order would wait in a cycle', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b', 'feat/x-c']);
+  const root = run.projectRoot;
+
+  recordRestorePoint(run);
+  runGit(['switch', '--quiet', '--create', 'feat/x-c'], root);
+  commit(root, 'c shared');
+  runGit(['branch', 'feat/x-b'], root);
+  commit(root, 'c');
+  runGit(['switch', '--quiet', 'feat/x-b'], root);
+  commit(root, 'b');
+  runGit(['switch', '--quiet', '--create', 'feat/x-a', 'feat/x-c'], root);
+  commit(root, 'a');
+
+  assert.deepEqual(getSubPlans(run), {
+    kind: 'master',
+    branches: [
+      { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: undefined },
+      { name: 'feat/x-c', place: { kind: 'none' }, waitsFor: 'feat/x-b' },
+      { name: 'feat/x-a', place: { kind: 'root' }, waitsFor: 'feat/x-c' },
+    ],
+    defaultBranch: 'master',
+  });
+});
+
 test('reads a run without a master plan as a single plan', (t) => {
   const run = makeMasterRun(t, ['feat/x-a']);
   const root = run.projectRoot;

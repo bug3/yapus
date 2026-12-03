@@ -22,8 +22,10 @@ export interface SubPlanBranch {
   // The short name, as the Branch cell gives it.
   readonly name: string;
   readonly place: BranchPlace;
-  // The nearest existing Sub-plans branch, listed or not, whose tip the
-  // default branch does not hold and this tip holds; undefined when none.
+  // The nearest existing Sub-plans branch, listed or not, that shares a
+  // commit the default branch does not hold with this branch and is the one
+  // it was built on, or, when neither tip holds the other, the earlier row,
+  // each row taken after the rows it was built on; undefined when none.
   readonly waitsFor: string | undefined;
 }
 
@@ -56,6 +58,15 @@ const WORKTREE_LINE = 'worktree ';
 const BRANCH_LINE = `branch ${ BRANCHES }`;
 const SUCCESS = 0;
 const NOT_FOUND = 1;
+
+// The Sub-plans branches a branch may wait for: those that exist, in row
+// order, those of them the default branch does not hold, in the order waits
+// follow, and whether the default branch holds a commit.
+interface Rows {
+  readonly existing: readonly string[];
+  readonly order: readonly string[];
+  readonly isMerged: (commit: string) => boolean;
+}
 
 interface Git {
   // The trimmed stdout of git run with args; any exit but 0 throws.
@@ -95,20 +106,18 @@ export function getSubPlanBranches(
   const defaultBranches = getDefaultBranches(state.projectRoot, env);
   const defaultBranch = getDefaultBranch(state.projectRoot, env);
   const holders = getHolders(git, defaultBranch);
-  const unmerged = existing.filter((name) =>
-    !holders.some((holder) => isHeldBy(git, name, holder)));
+  const isMerged = (commit: string): boolean =>
+    holders.some((holder) => isHeldBy(git, commit, holder));
+  const unmerged = existing.filter((name) => !isMerged(`${ BRANCHES }${ name }`));
+  const rows = { existing, order: getWaitOrder(git, unmerged), isMerged };
   const places = readPlaces(git);
-  // A tip equal to the branch's own is no earlier work, and waiting on it
-  // would make the two wait for each other.
-  const getCandidates = (name: string): string[] =>
-    unmerged.filter((other) => tips.get(other) !== tips.get(name));
   const branches = existing
     .filter((name) => copies.get(name) !== tips.get(name))
     .filter((name) => !isDefaultBranch(defaultBranches, name))
     .map((name) => ({
       name,
       place: places.get(name) ?? { kind: 'none' },
-      waitsFor: findWaitsFor(git, name, getCandidates(name)),
+      waitsFor: findWaitsFor(git, name, rows),
     }));
 
   return { kind: 'master', branches: sortByWaiting(branches), defaultBranch };
@@ -176,9 +185,9 @@ function getHolders(git: Git, defaultBranch: string | undefined): string[] {
     .filter((ref) => git.read(['rev-parse', '--quiet', '--verify', ref]) !== undefined);
 }
 
-// Whether the tip of the branch, a short name, is the ref's tip or before it.
-function isHeldBy(git: Git, name: string, ref: string): boolean {
-  return git.read(['merge-base', '--is-ancestor', `${ BRANCHES }${ name }`, ref]) !== undefined;
+// Whether the commit is the ref's tip or before it.
+function isHeldBy(git: Git, commit: string, ref: string): boolean {
+  return git.read(['merge-base', '--is-ancestor', commit, ref]) !== undefined;
 }
 
 // Where each branch checked out in a worktree is: the project root for the
@@ -203,24 +212,52 @@ function readPlaces(git: Git): Map<string, BranchPlace> {
   return places;
 }
 
-// The nearest of the candidates whose tip the branch's tip holds, by the
-// commits between the two, the first in row order on a tie.
-function findWaitsFor(git: Git, name: string, candidates: readonly string[]): string | undefined {
-  const held = candidates
-    .filter((candidate) => isHeldBy(git, candidate, `${ BRANCHES }${ name }`))
-    .map((candidate) => {
-      const range = `${ BRANCHES }${ candidate }..${ BRANCHES }${ name }`;
+// The unmerged rows in the order waits follow: row order, each after every
+// row whose tip its own tip holds and differs from. Waits that only point
+// back in one order form no cycle, which row order alone can make once a
+// branch is built on a later row's branch.
+function getWaitOrder(git: Git, unmerged: readonly string[]): string[] {
+  const isBuiltOn = (name: string, other: string): boolean => {
+    const tip = `${ BRANCHES }${ name }`;
+    const otherTip = `${ BRANCHES }${ other }`;
 
-      return { candidate, distance: Number(git.run(['rev-list', '--count', range])) };
-    });
+    return isHeldBy(git, otherTip, tip) && !isHeldBy(git, tip, otherTip);
+  };
+  const order: string[] = [];
+  const rest = [...unmerged];
+
+  // Holding a tip that differs is a strict order, so a row is always ready.
+  while (rest.length > 0) {
+    const next = rest.findIndex((name) => !rest.some((other) => isBuiltOn(name, other)));
+
+    order.push(...rest.splice(next, 1));
+  }
+
+  return order;
+}
+
+// The nearest of the rows before the branch in the wait order that it shares
+// a commit the default branch does not hold with, which covers the row it was
+// built on; nearest by the commits from the merge base to the branch's tip,
+// the first in row order on a tie. None for a branch the default branch holds.
+function findWaitsFor(git: Git, name: string, rows: Rows): string | undefined {
+  const tip = `${ BRANCHES }${ name }`;
+  const before = new Set(rows.order.slice(0, Math.max(0, rows.order.indexOf(name))));
+  const waited = rows.existing.filter((other) => before.has(other)).flatMap((other) => {
+    const base = git.read(['merge-base', tip, `${ BRANCHES }${ other }`]);
+
+    return base === undefined || rows.isMerged(base)
+      ? []
+      : [{ other, distance: Number(git.run(['rev-list', '--count', `${ base }..${ tip }`])) }];
+  });
 
   // toSorted is stable, so a tie keeps row order.
-  return held.toSorted((first, second) => first.distance - second.distance)[0]?.candidate;
+  return waited.toSorted((first, second) => first.distance - second.distance)[0]?.other;
 }
 
 // The branches with each after the listed branch it waits for, else in row
-// order. A branch waits only for a tip its own tip holds and that differs from
-// it, so no cycle forms and the first ready branch always exists.
+// order. A branch waits only for one before it in the wait order, so no
+// cycle forms and the first ready branch always exists.
 function sortByWaiting(branches: readonly SubPlanBranch[]): SubPlanBranch[] {
   const listed = new Set(branches.map((branch) => branch.name));
   const sorted: SubPlanBranch[] = [];
