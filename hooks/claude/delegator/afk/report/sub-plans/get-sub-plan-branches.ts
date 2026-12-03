@@ -1,9 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { getFirstLine } from '../../../../../shared/get-first-line.ts';
 import { type GitRun, runGit } from '../../../../../shared/git/run-git.ts';
 import { isMasterPlan, readSubPlansSection } from '../../../plans/find-master-plan.ts';
-import { getPlansDirectory } from '../../../plans/get-plans-directory.ts';
 import { getBoundPlan } from '../../finish/read-plan-criteria.ts';
 import type { FinishList } from '../../state/finish-limits.ts';
 import {
@@ -45,8 +41,6 @@ export type SubPlanBranches =
   // Reading them failed, for the cause: the report keeps the single-plan lines.
   | { readonly kind: 'unread'; readonly cause: string };
 
-const PLAN_FILE = 'plan.md';
-const MISSING = 'ENOENT';
 const TABLE_ROW = '|';
 // The Branch column's header in lower case: plan-writer's text names the
 // columns in lower case, and a table may capitalize them.
@@ -108,10 +102,7 @@ export function getSubPlanBranches(
   env: NodeJS.ProcessEnv,
 ): SubPlanBranches {
   const { state } = run;
-  const plan = getBoundPlan(state, run.list);
-  const planText = plan === undefined
-    ? undefined
-    : readPlan(join(getPlansDirectory(state.projectRoot), plan, PLAN_FILE));
+  const planText = getBoundPlan(state, run.list)?.text;
 
   if (planText === undefined || !isMasterPlan(planText)) {
     return { kind: 'single' };
@@ -145,19 +136,6 @@ export function getSubPlanBranches(
     }));
 
   return { kind: 'master', branches: sortByWaiting(branches), defaultBranch };
-}
-
-// The plan's text, or undefined when plan.md is missing.
-function readPlan(path: string): string | undefined {
-  try {
-    return readFileSync(path, 'utf8');
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === MISSING) {
-      return undefined;
-    }
-
-    throw new Error(`cannot read ${ path }: ${ getFirstLine(error) }`, { cause: error });
-  }
 }
 
 // The first code span of the Branch cell of each row of the Sub-plans table,
