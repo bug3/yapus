@@ -21,7 +21,10 @@ import { getCompletions, type Completion } from './get-completions.ts';
 // agent launched before it, and is then no plan review; with no such builder
 // it is a plan review when a finisher launch of the session carries a slice
 // of that sub-plan, and otherwise a quick sub-plan's review, which lands on
-// nothing and is no plan review.
+// nothing and is no plan review. Only launches after the latest plan-reviewer
+// launch by the main agent before the review that carries no sub-plan id, the
+// review of a master plan or of a single plan, count, since each master
+// plan's sub-plan ids start again at SP1.
 export interface Rework {
   readonly builders: number;
   readonly reworked: number;
@@ -34,8 +37,17 @@ export interface Rework {
 const BUILDER = 'delegator:builder';
 const FINISHER = 'delegator:finisher';
 const DIFF_REVIEWER = 'delegator:diff-reviewer';
+const PLAN_REVIEWER = 'delegator:plan-reviewer';
 const DEEP = '[deep]';
 const SUB_PLAN_ID = /^\[deep\] (SP\d+)(?=\s|$)/u;
+
+// The launches a sub-plan's diff review is matched with: those of its
+// session with its sub-plan id, after the time since names when it is set.
+interface SubPlanRange {
+  readonly review: LaunchRow;
+  readonly subPlanId: string;
+  readonly since: string | undefined;
+}
 
 // How a diff review of a deep launch by the main agent counts.
 type DeepReview =
@@ -139,36 +151,51 @@ function readDeepReview(
     return { kind: 'plan' };
   }
 
+  const range = { review, subPlanId, since: getMasterReviewTime(rows, review) };
   const builders = completions.filter((completion) => completion.subject === BUILDER
-    && isSubPlanBuild(getLaunch(rows, completion.agentId), review, subPlanId));
+    && isSubPlanBuild(getLaunch(rows, completion.agentId), range));
 
   if (builders.length > 0) {
     return { kind: 'sub-plan-build', builders };
   }
 
-  return rows.some((row) => isSubPlanFinish(row, review, subPlanId))
+  return rows.some((row) => isSubPlanFinish(row, range))
     ? { kind: 'plan' }
     : { kind: 'quick-sub-plan' };
+}
+
+// The time of the latest plan-reviewer launch by the main agent in the
+// review's session before it whose description carries no sub-plan id;
+// undefined when there is none.
+function getMasterReviewTime(rows: readonly Row[], review: LaunchRow): string | undefined {
+  return rows
+    .filter((row): row is LaunchRow => row.hook === 'launch' && row.allowed
+      && row.subject === PLAN_REVIEWER && row.callerId === undefined
+      && row.sessionId === review.sessionId && row.time < review.time
+      && readSubPlanId(row.description) === undefined)
+    .reduce<string | undefined>((latest, row) =>
+      latest === undefined || row.time > latest ? row.time : latest, undefined);
 }
 
 function readSubPlanId(description: string): string | undefined {
   return SUB_PLAN_ID.exec(description)?.[1];
 }
 
-function isSubPlanBuild(
-  launch: LaunchRow | undefined,
-  review: LaunchRow,
-  subPlanId: string,
-): boolean {
+function isSubPlanBuild(launch: LaunchRow | undefined, range: SubPlanRange): boolean {
   return launch !== undefined && launch.callerId === undefined
-    && launch.sessionId === review.sessionId && launch.time < review.time
-    && readSubPlanId(launch.description) === subPlanId;
+    && isInRange(launch, range) && launch.time < range.review.time
+    && readSubPlanId(launch.description) === range.subPlanId;
 }
 
-function isSubPlanFinish(row: Row, review: LaunchRow, subPlanId: string): boolean {
+function isSubPlanFinish(row: Row, range: SubPlanRange): boolean {
   return row.hook === 'launch' && row.allowed && row.subject === FINISHER
-    && row.sessionId === review.sessionId
-    && row.description.startsWith(`${ DEEP } ${ subPlanId } S`);
+    && isInRange(row, range)
+    && row.description.startsWith(`${ DEEP } ${ range.subPlanId } S`);
+}
+
+function isInRange(launch: LaunchRow, range: SubPlanRange): boolean {
+  return launch.sessionId === range.review.sessionId
+    && (range.since === undefined || launch.time > range.since);
 }
 
 function getLatestBefore(

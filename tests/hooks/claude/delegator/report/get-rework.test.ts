@@ -356,3 +356,62 @@ test('counts the review of a quick sub-plan as no plan review', () => {
   assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
     planReviews: 0, reworkedPlanReviews: 0 });
 });
+
+test('matches a sub-plan review only with launches after the latest master plan review', () => {
+  const masterReview: LaunchRow = {
+    ...PLAN_LAUNCH,
+    time: 't1',
+    subject: 'delegator:plan-reviewer',
+    description: '[deep] review the second master plan',
+    toolUseId: 'toolu_m',
+  };
+  const review = [SUB_PLAN_REVIEW, JUDGE_END, { ...JUDGE, time: 't3' }];
+  const afterBuild = getRework([
+    SUB_PLAN_BUILD,
+    { ...END, agentId: 'c', toolUseId: 'toolu_a', time: 't1' },
+    masterReview,
+    ...review,
+  ], WORDS);
+  const afterFinish = getRework([
+    { ...SUB_PLAN_BUILD, subject: 'delegator:finisher', description: '[deep] SP2 S1 finish' },
+    masterReview,
+    ...review,
+  ], WORDS);
+
+  assert.deepEqual([afterBuild, afterFinish], [
+    { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+      planReviews: 0, reworkedPlanReviews: 0 },
+    { builders: 0, reworked: 0, finishers: 0, reworkedFinishers: 0,
+      planReviews: 0, reworkedPlanReviews: 0 },
+  ]);
+});
+
+test('matches a sub-plan review with launches after the latest master plan review', () => {
+  const masterReview: LaunchRow = {
+    ...PLAN_LAUNCH,
+    time: 't0',
+    subject: 'delegator:plan-reviewer',
+    description: '[deep] review the master plan',
+    toolUseId: 'toolu_m',
+  };
+  const review = [SUB_PLAN_REVIEW, JUDGE_END, { ...JUDGE, time: 't3' }];
+  const afterBuild = getRework([
+    masterReview,
+    { ...SUB_PLAN_BUILD, time: 't1' },
+    { ...END, agentId: 'c', toolUseId: 'toolu_a', time: 't1' },
+    ...review,
+  ], WORDS);
+  const afterFinish = getRework([
+    masterReview,
+    { ...SUB_PLAN_BUILD, time: 't1', subject: 'delegator:finisher',
+      description: '[deep] SP2 S1 finish' },
+    ...review,
+  ], WORDS);
+
+  assert.deepEqual([afterBuild, afterFinish], [
+    { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
+      planReviews: 0, reworkedPlanReviews: 0 },
+    { builders: 0, reworked: 0, finishers: 0, reworkedFinishers: 0,
+      planReviews: 1, reworkedPlanReviews: 1 },
+  ]);
+});
