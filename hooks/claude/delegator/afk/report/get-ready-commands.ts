@@ -2,6 +2,8 @@ import type { SubPlanBranch } from './sub-plans/get-sub-plan-branches.ts';
 
 // A word the shell reads as itself, with no quoting.
 const PLAIN_WORD = /^[\w./-]+$/u;
+// Removes only the records of worktrees whose folders are gone.
+const PRUNE = 'git worktree prune';
 
 // The command lines for the person to run on return, since a run sends
 // nothing off the machine: one that pushes the branch and opens its pull
@@ -59,14 +61,20 @@ export function getSubPlanCommands(
 
 // The steps that reach the place where the branch is checked out, or the
 // project root with the branch checked out there; a switch to the branch the
-// root already holds changes nothing.
+// root already holds changes nothing. A branch checked out nowhere may still
+// be held by the record of a worktree whose folder is gone, which git switch
+// refuses until git worktree prune drops that record.
 function getPlaceSteps(branch: SubPlanBranch, projectRoot: string): string[] {
+  const root = `cd ${ toShellWord(projectRoot) }`;
+  const toBranch = `git switch ${ toShellWord(branch.name) }`;
+
   switch (branch.place.kind) {
     case 'worktree':
       return [`cd ${ toShellWord(branch.place.path) }`];
     case 'root':
+      return [root, toBranch];
     case 'none':
-      return [`cd ${ toShellWord(projectRoot) }`, `git switch ${ toShellWord(branch.name) }`];
+      return [root, PRUNE, toBranch];
   }
 }
 

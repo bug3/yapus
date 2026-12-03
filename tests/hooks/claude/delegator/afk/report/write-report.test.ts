@@ -601,7 +601,8 @@ test('names one ready command per sub-plan branch in waiting order', (t) => {
     `- Push and pull request, feat/x-a: \`cd ${ realpathSync(worktree) } `
       + '&& git push -u origin feat/x-a && gh pr create --fill`',
     `- Push and pull request, feat/x-b, after feat/x-a merges: \`cd ${ root } `
-      + '&& git switch feat/x-b && git fetch origin && git merge origin/master '
+      + '&& git worktree prune && git switch feat/x-b '
+      + '&& git fetch origin && git merge origin/master '
       + '&& git push -u origin feat/x-b && gh pr create --fill`',
     '- Merge in this order, each once its checks pass: '
       + '`gh pr merge feat/x-a`, then `gh pr merge feat/x-b`',
@@ -643,8 +644,8 @@ test('says a waiting branch merges no default branch when none could be read', (
   runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
 
   assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
-    `- Push and pull request, feat/x-a: \`cd ${ root } && git switch feat/x-a `
-      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    `- Push and pull request, feat/x-a: \`cd ${ root } && git worktree prune `
+      + '&& git switch feat/x-a && git push -u origin feat/x-a && gh pr create --fill`',
     `- Push and pull request, feat/x-b, after feat/x-a merges: \`cd ${ root } `
       + '&& git switch feat/x-b && git push -u origin feat/x-b && gh pr create --fill`; '
       + 'the default branch could not be read, so merge it into feat/x-b before the push.',
@@ -673,8 +674,8 @@ test('names no ready command for a sub-plan branch whose name starts with a dash
 
   assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
     '- Push and pull request, -x: none, the branch name starts with "-".',
-    `- Push and pull request, feat/x-a: \`cd ${ run.projectRoot } && git switch feat/x-a `
-      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    `- Push and pull request, feat/x-a: \`cd ${ run.projectRoot } && git worktree prune `
+      + '&& git switch feat/x-a && git push -u origin feat/x-a && gh pr create --fill`',
     '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
   ]);
 });

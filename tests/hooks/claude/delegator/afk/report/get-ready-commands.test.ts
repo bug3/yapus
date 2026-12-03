@@ -38,9 +38,20 @@ test('switches the project root to a sub-plan branch checked out nowhere before 
   const branch = { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: undefined } as const;
 
   assert.deepEqual(getSubPlanCommands(branch, 'main', "/work/it's root"), {
-    push: "cd '/work/it'\\''s root' && git switch feat/x-a "
+    push: "cd '/work/it'\\''s root' && git worktree prune && git switch feat/x-a "
       + '&& git push -u origin feat/x-a && gh pr create --fill',
     merge: 'gh pr merge feat/x-a',
+  });
+});
+
+test('prunes the worktree records before it switches to a branch checked out nowhere', () => {
+  const branch = { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: 'feat/x-a' } as const;
+
+  assert.deepEqual(getSubPlanCommands(branch, 'main', '/work/root'), {
+    push: 'cd /work/root && git worktree prune && git switch feat/x-b '
+      + '&& git fetch origin && git merge origin/main '
+      + '&& git push -u origin feat/x-b && gh pr create --fill',
+    merge: 'gh pr merge feat/x-b',
   });
 });
 
