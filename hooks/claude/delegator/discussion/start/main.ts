@@ -8,7 +8,7 @@ import { getStartText, type StartText } from './get-start-text.ts';
 const PROGRAM = 'delegator discussion start';
 const USAGE = 'usage: delegator discussion start <dataDir> <sessionId> <projectRoot>; give a data '
   + 'dir, an id of letters, digits and hyphens and an absolute project path, and nothing else';
-const NOT_GIVEN = 'the procedure of settling a work is not given; fix that and run '
+const NOT_GIVEN = 'the procedure of discussing a work is not given; fix that and run '
   + '/delegator:discussion again';
 
 function main(): void {

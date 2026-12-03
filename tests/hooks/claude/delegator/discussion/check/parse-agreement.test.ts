@@ -146,7 +146,7 @@ test('gives a problem for a deferred point without a rule', () => {
   assert.deepEqual(parsed.problems, [{
     line: 7,
     detail: 'deferred point P3 names no rule: end it in '
-      + '; rule: <the rule or the moment that settles it>',
+      + '; rule: <the rule or the moment that decides it>',
   }]);
 });
 

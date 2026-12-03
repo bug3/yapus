@@ -175,7 +175,7 @@ test('names the agreement beside the plan the prompt log names', (t) => {
 
   assert.equal(commandRun.status, 0);
   assert.ok(commandRun.stdout.includes(`\n- Agreement: \`${
-    join(planDirectory, 'agreement.md') }\`, settled with the person before the plan.\n`));
+    join(planDirectory, 'agreement.md') }\`, agreed with the person before the plan.\n`));
 });
 
 test('names no agreement when the plan\'s directory holds none', (t) => {
@@ -204,7 +204,7 @@ test('names the agreement beside a candidate plan for the main agent to take wit
 
   assert.equal(readState(start).planSource, 'candidate');
   assert.ok(commandRun.stdout.includes(`\n- Agreement: \`${
-    join(planDirectory, 'agreement.md') }\`, beside the newest plan and settled with the person `
+    join(planDirectory, 'agreement.md') }\`, beside the newest plan and agreed with the person `
     + 'before it. Read it only when you take that plan as the run\'s plan; otherwise the run has '
     + 'no agreement.\n'));
 });

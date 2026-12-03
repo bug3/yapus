@@ -58,7 +58,7 @@ const CHOICE_HASH_LENGTH = 12;
 const POINT_FORM = '- P<n>. <kind>, agreed|deferred|not arising: <text>';
 const OK_FORM = '- Row <YYYY-MM>:<n>';
 const SOURCE_FORM = `${ SOURCE }<where the answer comes from>`;
-const RULE_FORM = `${ RULE }<the rule or the moment that settles it>`;
+const RULE_FORM = `${ RULE }<the rule or the moment that decides it>`;
 
 // Reads the form of agreement.md: a Work section with a line, a Points
 // section of point lines with distinct ids and the fields their states need,

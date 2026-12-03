@@ -33,7 +33,7 @@ const MODE_OFF = 'delegator is off in this session: a line the person types whil
   + 'not logged, and `decide` cannot quote it. Ask the person to type `/delegator:switch on` '
   + 'before their ok.';
 
-// The procedure of settling a work for this session: the record's directory
+// The procedure of discussing a work for this session: the record's directory
 // that the decision record's session start wrote for it, in the decide line
 // and the check line, or why the ok cannot be recorded; the check line ends
 // in <topic> for the main agent to replace; one line per point kind. A path

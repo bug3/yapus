@@ -14,7 +14,7 @@ const RECORD_DIRECTORY = '/home/person/.claude/.yapus/decisions';
 const USAGE = 'yapus delegator discussion start: usage: delegator discussion start <dataDir> '
   + '<sessionId> <projectRoot>; give a data dir, an id of letters, digits and hyphens and an '
   + 'absolute project path, and nothing else\n';
-const NOT_GIVEN = 'the procedure of settling a work is not given; fix that and run '
+const NOT_GIVEN = 'the procedure of discussing a work is not given; fix that and run '
   + '/delegator:discussion again';
 
 interface Session {
@@ -50,7 +50,7 @@ test('prints the procedure with the check and decide lines of the session', (t) 
   const run = runStart([dataDir, SESSION_ID, projectRoot]);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
-  assert.match(run.stdout, /^# Settling a work\n/u);
+  assert.match(run.stdout, /^# Discussing a work\n/u);
   assert.ok(run.stdout.includes(
     `\`bash ${ RUN_SH } claude/delegator/discussion/check ${ projectRoot } ${ RECORD_DIRECTORY } `
       + '<topic>`',

@@ -66,20 +66,20 @@ test('gives the decision order as four steps with the record lines they write', 
 test('decides from the agreement with its source and the point\'s id', () => {
   const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
 
-  assert.ok(text.includes('when a point of the agreement settles it, or defers it to a rule that '
+  assert.ok(text.includes('when a point of the agreement decides it, or defers it to a rule that '
     + 'now decides it, take that, with `--source agreement` and the point\'s id in `--reason`;'));
 });
 
 test('asks for a finish item for each finish point no criterion covers', () => {
   const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
 
-  assert.match(text, /^ {3}- with an agreement beside the plan, one item for each finish point it settles that no acceptance criterion covers, its id, such as `P1`, in `criterion` and its evidence as the check;$/mu);
+  assert.match(text, /^ {3}- with an agreement beside the plan, one item for each finish point it decides that no acceptance criterion covers, its id, such as `P1`, in `criterion` and its evidence as the check;$/mu);
 });
 
-test('asks for fences from the agreement\'s settled out points', () => {
+test('asks for fences from the agreement\'s agreed out points', () => {
   const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
 
-  assert.match(text, /^3\. Write into `fences` what the agreement's settled `out` points, the handover text and the conversation said to leave alone,/mu);
+  assert.match(text, /^3\. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone,/mu);
 });
 
 test('gives the record and finish command lines with absolute paths', () => {
@@ -136,7 +136,7 @@ test('names the agreement beside the plan', () => {
 
   assert.equal(
     formatRunText('{agreement}', { ...FACTS, state, agreement }),
-    '`/work/app/.yapus/plans/2026-11/the-plan/agreement.md`, settled with the person before the '
+    '`/work/app/.yapus/plans/2026-11/the-plan/agreement.md`, agreed with the person before the '
       + 'plan.',
   );
 });
@@ -147,7 +147,7 @@ test('names the agreement beside a candidate plan for the main agent to take wit
 
   assert.equal(
     formatRunText('{agreement}', { ...FACTS, state, agreement }),
-    '`/work/app/.yapus/plans/2026-11/the-plan/agreement.md`, beside the newest plan and settled '
+    '`/work/app/.yapus/plans/2026-11/the-plan/agreement.md`, beside the newest plan and agreed '
       + 'with the person before it. Read it only when you take that plan as the run\'s plan; '
       + 'otherwise the run has no agreement.',
   );

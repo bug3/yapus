@@ -37,7 +37,7 @@ export interface QuestionRow extends Base {
 }
 
 // What a decision followed: the model's own recommendation, the agreement
-// settled with the person, the plan, the project, or past decisions of the
+// agreed with the person, the plan, the project, or past decisions of the
 // person's decision record.
 export const decisionSources = [
   'recommendation',
