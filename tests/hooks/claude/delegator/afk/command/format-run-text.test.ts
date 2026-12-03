@@ -213,18 +213,21 @@ test('asks for a branch of the project\'s convention on the default branch', () 
   );
 });
 
-test('names another branch and a detached HEAD', () => {
-  assert.deepEqual(
-    [
-      formatRunText('{branch}', FACTS),
-      formatRunText('{branch}', { ...FACTS, branch: { kind: 'detached' } }),
-    ],
-    [
-      '`feat/x`; commit on it. With a master plan, instead keep the checkout on `feat/x`, commit '
-        + 'nothing on it and build each sub-plan in a worktree on the branch its Sub-plans row '
-        + 'names.',
-      'none, HEAD is detached.',
-    ],
+test('names another branch', () => {
+  assert.equal(
+    formatRunText('{branch}', FACTS),
+    '`feat/x`; commit on it. With a master plan, instead keep the checkout on `feat/x`, commit '
+      + 'nothing on it and build each sub-plan in a worktree on the branch its Sub-plans row '
+      + 'names.',
+  );
+});
+
+test('gives a detached HEAD the master plan clause', () => {
+  assert.equal(
+    formatRunText('{branch}', { ...FACTS, branch: { kind: 'detached' } }),
+    'none, HEAD is detached. With a master plan, instead keep the checkout on the detached '
+      + 'HEAD, commit nothing on it and build each sub-plan in a worktree on the branch its '
+      + 'Sub-plans row names.',
   );
 });
 

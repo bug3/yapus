@@ -153,7 +153,7 @@ function describeBranch(branch: Branch): string {
       return `${ formatCode(branch.name) }; commit on it. ${
         describeMasterPlanBranch(formatCode(branch.name)) }`;
     case 'detached':
-      return 'none, HEAD is detached.';
+      return `none, HEAD is detached. ${ describeMasterPlanBranch('the detached HEAD') }`;
   }
 }
 
