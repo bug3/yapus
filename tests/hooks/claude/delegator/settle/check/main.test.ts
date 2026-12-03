@@ -92,6 +92,18 @@ function outputOf(run: SpawnSyncReturns<string>): readonly unknown[] {
   return [run.status, run.stdout, run.stderr];
 }
 
+function getUtcMonth(): string {
+  return new Date().toISOString().slice(0, 'YYYY-MM'.length);
+}
+
+// The line naming where the agreement of TOPIC goes in month.
+function missingLine(projectRoot: string, month: string): string {
+  const path = join(projectRoot, '.yapus', 'plans', month, TOPIC, 'agreement.md');
+
+  return `${ path }: no agreement here yet; write it in the form the procedure gives and run the `
+    + 'check again\n';
+}
+
 test('passes an agreement of every kind with a typed ok of its choice', (t) => {
   const text = agreementText(POINTS);
   const project = makeProject(t, text);
@@ -175,17 +187,21 @@ test('fails with each problem by its path and line on stderr', (t) => {
   ]);
 });
 
+// The program reads the clock between the test's two readings, so its month is
+// the one before the run or the one after it, which differ only when the run
+// crosses a month boundary.
 test('fails naming the path under the current UTC month for a topic no month holds', (t) => {
   const projectRoot = makeTempDir(t);
-  const month = new Date().toISOString().slice(0, 'YYYY-MM'.length);
-  const path = join(projectRoot, '.yapus', 'plans', month, TOPIC, 'agreement.md');
+  const monthBefore = getUtcMonth();
+  const run = runCheck([projectRoot, '', TOPIC]);
+  const monthAfter = getUtcMonth();
 
-  assert.deepEqual(outputOf(runCheck([projectRoot, '', TOPIC])), [
-    2,
-    '',
-    `${ path }: no agreement here yet; write it in the form the procedure gives and run the `
-      + 'check again\n',
-  ]);
+  assert.deepEqual([run.status, run.stdout], [2, '']);
+  assert.ok(
+    [missingLine(projectRoot, monthBefore), missingLine(projectRoot, monthAfter)]
+      .includes(run.stderr),
+    `unexpected stderr ${ JSON.stringify(run.stderr) }`,
+  );
 });
 
 test('fails with the usage for a topic outside the name form', (t) => {
