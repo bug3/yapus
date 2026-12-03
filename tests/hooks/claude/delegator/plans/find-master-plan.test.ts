@@ -64,6 +64,27 @@ test('reads the Sub-plans section under the heading outside a code fence', () =>
 
   assert.deepEqual(
     readSubPlansSection(text),
-    ['| SP1 |', '```', '## Example', '```', '| SP2 |'],
+    ['| SP1 |', '| SP2 |'],
+  );
+});
+
+test('leaves out fenced lines inside the Sub-plans section', () => {
+  const text = [
+    '## Sub-plans',
+    '',
+    '```markdown',
+    '| Id | Branch |',
+    '|---|---|',
+    '| SP0 | `feat/example` |',
+    '```',
+    '',
+    '| Id | Branch |',
+    '|---|---|',
+    '| SP1 | `feat/x-a` |',
+  ].join('\n');
+
+  assert.deepEqual(
+    readSubPlansSection(text),
+    ['', '', '| Id | Branch |', '|---|---|', '| SP1 | `feat/x-a` |'],
   );
 });

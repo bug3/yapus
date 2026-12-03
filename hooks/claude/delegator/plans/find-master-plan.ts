@@ -64,7 +64,9 @@ export function readSubPlansSection(planText: string): readonly string[] {
   const rest = lines.slice(findHeading(lines) + 1);
   const end = rest.findIndex(({ text, isFenced }) => !isFenced && text.startsWith(SECTION));
 
-  return (end === -1 ? rest : rest.slice(0, end)).map(({ text }) => text);
+  return (end === -1 ? rest : rest.slice(0, end))
+    .filter(({ isFenced }) => !isFenced)
+    .map(({ text }) => text);
 }
 
 function findHeading(lines: readonly PlanLine[]): number {
