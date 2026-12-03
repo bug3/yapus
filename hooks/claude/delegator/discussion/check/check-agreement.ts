@@ -28,8 +28,10 @@ const EVIDENCE_FORM = '; evidence: <the command, or what the person will see>';
 // kinds, a kind no point covers, an agreed point of an evidence kind that
 // names none, and the ok. With the record's rows, an ok that is missing, or
 // cites a row that is missing, not an agreement row, of another choice than
-// the text's okChoice or named by a correction, is a problem; with the record
-// unreached, the ok is not checked and the agreement is agreed without it.
+// the text's okChoice, named by a correction, or followed in its session by a
+// correction typed after its quoted line that names no row, is a problem; with
+// the record unreached, the ok is not checked and the agreement is agreed
+// without it.
 // Reads nothing and writes nothing.
 export function checkAgreement(
   parsed: ParsedAgreement,
@@ -128,6 +130,13 @@ function judgeOkRow(parsed: ParsedAgreement, rows: readonly DecisionRecordRow[])
       .map(({ id }) => ({
         line: ok.line,
         detail: `row ${ ok.row } is corrected by row ${ id }: ask for the ok again`,
+      })),
+    ...rows.filter((other) => other.kind === 'correction' && other.corrects === undefined
+      && other.session === row.session && Date.parse(other.quoteTime) > Date.parse(row.quoteTime))
+      .map(({ id }) => ({
+        line: ok.line,
+        detail: `row ${ ok.row } may be corrected by row ${ id }, `
+          + 'typed after it in its session with no row named: ask for the ok again',
       })),
   ];
 

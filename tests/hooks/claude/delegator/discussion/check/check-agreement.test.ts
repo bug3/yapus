@@ -255,3 +255,50 @@ test('accepts a correction row naming another row', () => {
     'agreed',
   );
 });
+
+function unnamedCorrection(
+  session: string,
+  quoteTime = '2026-12-03T05:01:00.000Z',
+): DecisionRecordRow {
+  return {
+    ...BASE,
+    id: '2026-12:22',
+    n: 22,
+    session,
+    kind: 'correction',
+    choice: 'not yet',
+    quote: 'wait',
+    quoteTime,
+  };
+}
+
+test('fails on a correction naming no row typed after the ok in its session', () => {
+  const parsed = agreement([FINISH, OUT]);
+  const record = rows(agreementRow(parsed.okChoice), unnamedCorrection(BASE.session));
+
+  assert.deepEqual(checkAgreement(parsed, KINDS, record), {
+    kind: 'problems',
+    problems: [{
+      line: 12,
+      detail: 'row 2026-12:21 may be corrected by row 2026-12:22, '
+        + 'typed after it in its session with no row named: ask for the ok again',
+    }],
+  });
+});
+
+test('accepts a correction naming no row of another session', () => {
+  const parsed = agreement([FINISH, OUT]);
+  const record = rows(agreementRow(parsed.okChoice), unnamedCorrection('other session'));
+
+  assert.equal(checkAgreement(parsed, KINDS, record).kind, 'agreed');
+});
+
+test('accepts a correction naming no row typed before the ok in its session', () => {
+  const parsed = agreement([FINISH, OUT]);
+  const record = rows(
+    agreementRow(parsed.okChoice),
+    unnamedCorrection(BASE.session, '2026-12-03T04:58:00.000Z'),
+  );
+
+  assert.equal(checkAgreement(parsed, KINDS, record).kind, 'agreed');
+});
