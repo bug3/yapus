@@ -31,7 +31,7 @@ export type SubPlanBranches =
   | {
     readonly kind: 'master';
     // The branches of the Sub-plans rows the run created or moved, none a
-    // default branch, in waiting order, ties in row order.
+    // default branch, in the wait sequence, a merged branch first.
     readonly branches: readonly SubPlanBranch[];
     // The default branch a waiting branch merges, a short name; undefined
     // when it cannot be read.
@@ -117,9 +117,11 @@ export function getSubPlanBranches(
   const unmerged = existing.filter((name) => !isMerged(`${ BRANCHES }${ name }`));
   const rows = { existing, order: getWaitOrder(git, unmerged), isMerged };
   const places = readPlaces(git, report.rootBranch);
+  // A merged branch is in no sequence, so it comes first; toSorted is stable.
   const branches = existing
     .filter((name) => copies.get(name) !== tips.get(name))
     .filter((name) => !isDefaultBranch(report.defaultBranches, name))
+    .toSorted((first, second) => rows.order.indexOf(first) - rows.order.indexOf(second))
     .map((name) => ({
       name,
       place: places.get(name) ?? { kind: 'none' },
@@ -263,8 +265,8 @@ function findWaitsFor(git: Git, name: string, rows: Rows): string | undefined {
   return waited.toSorted((first, second) => first.distance - second.distance)[0]?.other;
 }
 
-// The branches with each after the listed branch it waits for, else in row
-// order. A branch waits only for one before it in the wait order, so no
+// The branches with each after the listed branch it waits for, else in the
+// order given. A branch waits only for one before it in the wait order, so no
 // cycle forms and the first ready branch always exists.
 function sortByWaiting(branches: readonly SubPlanBranch[]): SubPlanBranch[] {
   const listed = new Set(branches.map((branch) => branch.name));

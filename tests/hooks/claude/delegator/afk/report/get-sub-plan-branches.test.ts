@@ -154,6 +154,29 @@ test('puts a branch after the one it was built on where row order would wait in 
   });
 });
 
+test('lists a merge of two branches after both in the wait sequence', (t) => {
+  const run = makeMasterRun(t, ['feat/x-x', 'feat/x-y', 'feat/x-v']);
+  const root = run.projectRoot;
+
+  recordRestorePoint(run);
+  runGit(['switch', '--quiet', '--create', 'feat/x-v'], root);
+  commit(root, 'v');
+  runGit(['switch', '--quiet', '--create', 'feat/x-y', 'master'], root);
+  commit(root, 'y');
+  runGit(['switch', '--quiet', '--create', 'feat/x-x'], root);
+  runGit(['merge', '--quiet', '--no-ff', '--no-edit', 'feat/x-v'], root);
+
+  assert.deepEqual(getSubPlans(run), {
+    kind: 'master',
+    branches: [
+      { name: 'feat/x-y', place: { kind: 'none' }, waitsFor: undefined },
+      { name: 'feat/x-v', place: { kind: 'none' }, waitsFor: undefined },
+      { name: 'feat/x-x', place: { kind: 'root' }, waitsFor: 'feat/x-y' },
+    ],
+    defaultBranch: 'master',
+  });
+});
+
 test('reads a prunable worktree as checked out nowhere', (t) => {
   const run = makeMasterRun(t, ['feat/x-a']);
   const worktree = join(makeTempDir(t), 'x-a');
