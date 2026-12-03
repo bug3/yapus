@@ -4,6 +4,8 @@ import { getFirstLine } from '../../../../../shared/get-first-line.ts';
 import { type GitRun, runGit } from '../../../../../shared/git/run-git.ts';
 import { isMasterPlan, readSubPlansSection } from '../../../plans/find-master-plan.ts';
 import { getPlansDirectory } from '../../../plans/get-plans-directory.ts';
+import { getBoundPlan } from '../../finish/read-plan-criteria.ts';
+import type { FinishList } from '../../state/finish-limits.ts';
 import { getDefaultBranches, isDefaultBranch } from '../../state/get-default-branches.ts';
 import type { RunState } from '../../state/read-run-state.ts';
 
@@ -62,21 +64,25 @@ interface Git {
   readonly read: (args: readonly string[]) => string | undefined;
 }
 
-// The sub-plan branches of the run: single when the run has no plan or its
-// plan.md, under the project's plans directory, is missing or no master plan;
-// else the branches the master plan's Sub-plans rows name, each the first code
-// span of its Branch cell, that exist and that the run created or moved since
-// its restore point, the refs under restorePrefix. A plan.md that cannot be
-// read otherwise, a git command that fails or an origin HEAD that points
-// outside origin throws. Git runs with env in the project root; reads only.
+// The sub-plan branches of the run, given its state and its finish list,
+// undefined when that cannot be read: single when the run is bound to no plan,
+// by the finish check's rule, or its plan.md, under the project's plans
+// directory, is missing or no master plan; else the branches the master plan's
+// Sub-plans rows name, each the first code span of its Branch cell, that exist
+// and that the run created or moved since its restore point, the refs under
+// restorePrefix. A plan.md that cannot be read otherwise, a git command that
+// fails or an origin HEAD that points outside origin throws. Git runs with env
+// in the project root; reads only.
 export function getSubPlanBranches(
-  state: RunState,
+  run: { readonly state: RunState; readonly list: FinishList | undefined },
   restorePrefix: string,
   env: NodeJS.ProcessEnv,
 ): SubPlanBranches {
-  const planText = state.plan === undefined
+  const { state } = run;
+  const plan = getBoundPlan(state, run.list);
+  const planText = plan === undefined
     ? undefined
-    : readPlan(join(getPlansDirectory(state.projectRoot), state.plan, PLAN_FILE));
+    : readPlan(join(getPlansDirectory(state.projectRoot), plan, PLAN_FILE));
 
   if (planText === undefined || !isMasterPlan(planText)) {
     return { kind: 'single' };

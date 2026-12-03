@@ -3,6 +3,7 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
+import { readFinishList } from '../record/read-finish-list.ts';
 import { getDefaultBranches } from '../state/get-default-branches.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { EndReason, RunState } from '../state/read-run-state.ts';
@@ -74,6 +75,10 @@ export function getReportFacts(
   const rows = readReportRows(join(state.runDirectory, RUN_FILES.record));
   const backups = rows.rows.flatMap((row) => (row.kind === 'backup' ? [row.original] : []));
   const restorePrefix = `${ RESTORE_REF_PREFIX }/${ state.runId }/`;
+  // The finish list as the finish check reads it, criteria included, which
+  // the report's own reading leaves out.
+  const read = readFinishList(state.runDirectory);
+  const list = read.kind === 'list' ? read.list : undefined;
 
   return {
     runId: state.runId,
@@ -95,7 +100,7 @@ export function getReportFacts(
     restorePrefix,
     restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix]),
     handoverBranch: restorePoint.branch,
-    subPlans: getSubPlanBranches(state, restorePrefix, env),
+    subPlans: getSubPlanBranches({ state, list }, restorePrefix, env),
   };
 }
 

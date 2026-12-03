@@ -13,6 +13,7 @@ import type {
 } from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { getGitEnv, runGit } from '../../../../../helpers/run-git.ts';
+import { writeFinish } from '../finish/write-finish.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 
 const MASTER = '2026-12/work';
@@ -165,6 +166,33 @@ test('reads a branch column of any letter case', (t) => {
     branches: [{ name: 'feat/x-a', place: { kind: 'root' }, waitsFor: undefined }],
     defaultBranch: 'master',
   });
+});
+
+test('reads a candidate master plan the run did not take as a single plan', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const plan = join(root, '.yapus', 'plans', MASTER, 'plan.md');
+  const candidate = { planSource: 'candidate' } as const;
+
+  writeFileSync(plan, `${ readFileSync(plan, 'utf8') }\n## Acceptance\n\n- A1. Done.\n`);
+  recordRestorePoint(run);
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  commit(root, 'a');
+
+  const untaken = getSubPlans(run, candidate);
+
+  const check = { kind: 'command', command: 'true' };
+
+  writeFinish(run, { items: [{ id: 'F1', text: 'Done.', criterion: 'A1', check }], fences: [] });
+
+  assert.deepEqual([untaken, getSubPlans(run, candidate)], [
+    { kind: 'single' },
+    {
+      kind: 'master',
+      branches: [{ name: 'feat/x-a', place: { kind: 'root' }, waitsFor: undefined }],
+      defaultBranch: 'master',
+    },
+  ]);
 });
 
 // A run on the master plan MASTER, whose Sub-plans rows name the branches in
