@@ -243,6 +243,7 @@ A decision the person types and a correction of the main agent are written by th
 | Words | Row written |
 | --- | --- |
 | `decide --question <q> --choice <c> --quote <line>` | a decision the person typed |
+| `agree --choice <c> --quote <line>` | the person's ok to an agreement of `/delegator:discussion`, which asks for no rule and which `record search` does not show |
 | `correct --choice <c> --quote <line> [--question <q>] [--corrects <id>]` | a correction of the main agent or of an earlier row |
 | `confirm <n> --quote <line> [--run <run directory name>]` | the person's `<n> ok` to a run's report |
 | `correct <n> --choice <c> --quote <line> [--run <run directory name>]` | the person's `<n> -> <choice>` to a run's report |
