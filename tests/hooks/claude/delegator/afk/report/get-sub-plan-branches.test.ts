@@ -164,6 +164,29 @@ test('reads a commit as merged when any default ref holds it', (t) => {
   });
 });
 
+test('computes no waits without a readable default branch', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
+  const root = run.projectRoot;
+
+  runGit(['branch', '--move', 'trunk'], root);
+
+  const handover = recordRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  commit(root, 'a');
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  commit(root, 'b');
+
+  assert.deepEqual(getSubPlans(run, handover), {
+    kind: 'master',
+    branches: [
+      { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: undefined },
+      { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: undefined },
+    ],
+    defaultBranch: undefined,
+  });
+});
+
 test('waits for the earlier row when two branches stand at one tip', (t) => {
   const run = makeMasterRun(t, ['feat/x-b', 'feat/x-a']);
   const root = run.projectRoot;

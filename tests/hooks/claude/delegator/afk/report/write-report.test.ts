@@ -28,6 +28,8 @@ const MAX_HEAD_LINES = 12;
 const MASTER_PLAN = '2026-12/work';
 const MODEL_ROW_TIME = '2026-12-01T10:00:00.000Z';
 const EMAIL = 'person@example.invalid';
+// The starts of the head's lines on the sub-plan branches.
+const SUB_PLAN_LINES = ['- Push', '- Merge', '- Waits'];
 // Claude Code names a project's transcript directory after its path, each
 // character but a letter or a digit read as '-'.
 const NOT_ALPHANUMERIC = /[^a-zA-Z0-9]/gu;
@@ -630,7 +632,7 @@ test('merges the default branch into a waiting branch before its push', (t) => {
   ]);
 });
 
-test('says a waiting branch merges no default branch when none could be read', (t) => {
+test('says the waits are not computed without a default branch', (t) => {
   const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
   const root = run.projectRoot;
 
@@ -643,12 +645,12 @@ test('says a waiting branch merges no default branch when none could be read', (
   runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
   runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
 
-  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+  assert.deepEqual(getSubPlanLines(writeReport(run.state, restorePoint, process.env).head), [
     `- Push and pull request, feat/x-a: \`cd ${ root } && git worktree prune `
       + '&& git switch feat/x-a && git push -u origin feat/x-a && gh pr create --fill`',
-    `- Push and pull request, feat/x-b, after feat/x-a merges: \`cd ${ root } `
-      + '&& git switch feat/x-b && git push -u origin feat/x-b && gh pr create --fill`; '
-      + 'the default branch could not be read, so merge it into feat/x-b before the push.',
+    `- Push and pull request, feat/x-b: \`cd ${ root } `
+      + '&& git switch feat/x-b && git push -u origin feat/x-b && gh pr create --fill`',
+    '- Waits between sub-plan branches: not computed, the default branch could not be read.',
     '- Merge in this order, each once its checks pass: '
       + '`gh pr merge feat/x-a`, then `gh pr merge feat/x-b`',
   ]);
@@ -876,6 +878,12 @@ function setOriginHead(run: AfkRun, branch: string): void {
 function getReadyLines(head: string): string[] {
   return head.split('\n')
     .filter((line) => line.startsWith('- Push') || line.startsWith('- Merge'));
+}
+
+// The head's lines for push, pull request and merge, with the one that says
+// why the waits were not computed.
+function getSubPlanLines(head: string): string[] {
+  return head.split('\n').filter((line) => SUB_PLAN_LINES.some((start) => line.startsWith(start)));
 }
 
 // The handover of the run as now: HEAD, a commit of the working tree's stamp

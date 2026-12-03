@@ -25,7 +25,8 @@ export interface SubPlanBranch {
   // The nearest existing Sub-plans branch, listed or not, before this branch
   // in the wait sequence, the row order with each branch moved behind the
   // branches whose tips its tip holds, that shares with it a commit neither a
-  // default ref nor the handover commit holds; undefined when none.
+  // default ref nor the handover commit holds; undefined when none, and
+  // always undefined with no default branch.
   readonly waitsFor: string | undefined;
 }
 
@@ -38,7 +39,7 @@ export type SubPlanBranches =
     // default branch, in the wait sequence, a merged branch first.
     readonly branches: readonly SubPlanBranch[];
     // The default branch a waiting branch merges, a short name; undefined
-    // when it cannot be read.
+    // when it cannot be read, and then no branch waits.
     readonly defaultBranch: string | undefined;
   };
 
@@ -137,7 +138,9 @@ export function getSubPlanBranches(
     .map((name) => ({
       name,
       place: places.get(name) ?? { kind: 'none' },
-      waitsFor: findWaitsFor(git, name, rows),
+      // With no default branch a waiting command has none to merge, and the
+      // default refs that tell a merged commit may all be missing.
+      waitsFor: defaultBranch === undefined ? undefined : findWaitsFor(git, name, rows),
     }));
 
   return { kind: 'master', branches: sortByWaiting(branches), defaultBranch };

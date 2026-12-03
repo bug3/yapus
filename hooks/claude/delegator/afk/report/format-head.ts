@@ -23,8 +23,13 @@ export const WITHOUT_PRECEDENT = 'without precedent';
 const ANSWER_LINE = '- Answer by number: `<n> ok` confirms a decision or accepts a rule, '
   + '`<n> -> <choice>` corrects a decision.';
 
+// The line of a master plan's head when the default branch could not be read,
+// so a waiting branch would have none to merge and no wait is computed.
+const NO_WAITS_LINE = '- Waits between sub-plan branches: not computed, '
+  + 'the default branch could not be read.';
+
 // The head of the report, at most 12 lines in a run on a single plan and at
-// most 10 and one per sub-plan branch in a run on a master plan: the outcome
+// most 11 and one per sub-plan branch in a run on a master plan: the outcome
 // with the finish check's counts first, then the counts of the sections, with
 // how to answer the decisions and the proposed rules when there is one, the
 // held items of that check among them, the ready commands, the undo and the
@@ -107,9 +112,10 @@ function getReadyLines(facts: ReportFacts): string[] {
   ];
 }
 
-// One push and pull request line per sub-plan branch, in waiting order, then
-// the merges in that order, since a waiting branch's pull request holds only
-// its own commits once the branch it waits for has merged.
+// One push and pull request line per sub-plan branch, in waiting order, the
+// line that says the waits were not computed when the default branch could
+// not be read, then the merges in that order, since a waiting branch's pull
+// request holds only its own commits once the branch it waits for has merged.
 function getSubPlanLines(
   branches: readonly SubPlanBranch[],
   defaultBranch: string | undefined,
@@ -125,8 +131,8 @@ function getSubPlanLines(
     (command === undefined ? [] : [formatCode(command.merge)]));
 
   return [
-    ...branches.map((branch, index) =>
-      getSubPlanLine(branch, commands[index], defaultBranch)),
+    ...branches.map((branch, index) => getSubPlanLine(branch, commands[index])),
+    ...(defaultBranch === undefined ? [NO_WAITS_LINE] : []),
     ...(merges.length === 0
       ? []
       : [`- Merge in this order, each once its checks pass: ${ merges.join(', then ') }`]),
@@ -134,13 +140,8 @@ function getSubPlanLines(
 }
 
 // The push and pull request line of a sub-plan branch, naming the branch it
-// waits for; when the default branch could not be read, a waiting branch's
-// command merges none and the line says so.
-function getSubPlanLine(
-  branch: SubPlanBranch,
-  commands: ReadyCommands | undefined,
-  defaultBranch: string | undefined,
-): string {
+// waits for.
+function getSubPlanLine(branch: SubPlanBranch, commands: ReadyCommands | undefined): string {
   const after = branch.waitsFor === undefined ? '' : `, after ${ branch.waitsFor } merges`;
   const label = `- Push and pull request, ${ branch.name }${ after }`;
 
@@ -148,12 +149,7 @@ function getSubPlanLine(
     return `${ label }: none, the branch name starts with "-".`;
   }
 
-  const unread = branch.waitsFor !== undefined && defaultBranch === undefined
-    ? `; the default branch could not be read, so merge it into ${ branch.name } `
-      + 'before the push.'
-    : '';
-
-  return `${ label }: ${ formatCode(commands.push) }${ unread }`;
+  return `${ label }: ${ formatCode(commands.push) }`;
 }
 
 // The fences git shows a change under, of those checked, and those not
