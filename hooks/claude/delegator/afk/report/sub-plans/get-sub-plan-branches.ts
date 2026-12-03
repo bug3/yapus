@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getFirstLine } from '../../../../../shared/get-first-line.ts';
 import { type GitRun, runGit } from '../../../../../shared/git/run-git.ts';
-import { isMasterPlan, MASTER_PLAN_HEADING } from '../../../plans/find-master-plan.ts';
+import { isMasterPlan, readSubPlansSection } from '../../../plans/find-master-plan.ts';
 import { getPlansDirectory } from '../../../plans/get-plans-directory.ts';
 import { getDefaultBranches, isDefaultBranch } from '../../state/get-default-branches.ts';
 import type { RunState } from '../../state/read-run-state.ts';
@@ -36,7 +36,6 @@ export type SubPlanBranches =
 
 const PLAN_FILE = 'plan.md';
 const MISSING = 'ENOENT';
-const SECTION = '## ';
 const TABLE_ROW = '|';
 const BRANCH_COLUMN = 'Branch';
 // A cell's border: a pipe that no backslash escapes.
@@ -123,10 +122,7 @@ function readPlan(path: string): string | undefined {
 // The first code span of the Branch cell of each row of the Sub-plans table,
 // in row order, each once; none when the table has no Branch column.
 function readBranchCells(planText: string): string[] {
-  const lines = planText.split('\n');
-  const rest = lines.slice(lines.findIndex((line) => line.trimEnd() === MASTER_PLAN_HEADING) + 1);
-  const end = rest.findIndex((line) => line.startsWith(SECTION));
-  const rows = (end === -1 ? rest : rest.slice(0, end))
+  const rows = readSubPlansSection(planText)
     .filter((line) => line.trimStart().startsWith(TABLE_ROW))
     .map(readCells);
   const [header = [], , ...body] = rows;

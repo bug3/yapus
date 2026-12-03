@@ -49,15 +49,18 @@ export function findMasterPlan(plansDirectory: string, plan: string): MasterPlan
       : { kind: 'failure', detail: `cannot read ${ path }: ${ getFirstLine(error) }` };
   }
 
-  return isMasterPlan(text) && readSubPlansSection(text).split(NOT_TOPIC).includes(topic)
-    ? { kind: 'master', plan: `${ month }/${ masterTopic }` }
-    : { kind: 'none' };
+  const isNamed = isMasterPlan(text)
+    && readSubPlansSection(text).join('\n').split(NOT_TOPIC).includes(topic);
+
+  return isNamed ? { kind: 'master', plan: `${ month }/${ masterTopic }` } : { kind: 'none' };
 }
 
-function readSubPlansSection(planText: string): string {
+// The lines of a master plan's Sub-plans section, after its heading and
+// before the next section.
+export function readSubPlansSection(planText: string): readonly string[] {
   const lines = planText.split('\n');
   const rest = lines.slice(lines.findIndex((line) => line.trimEnd() === MASTER_PLAN_HEADING) + 1);
   const end = rest.findIndex((line) => line.startsWith(SECTION));
 
-  return (end === -1 ? rest : rest.slice(0, end)).join('\n');
+  return end === -1 ? rest : rest.slice(0, end);
 }
