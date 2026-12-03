@@ -9,6 +9,7 @@ import type { EndReason, RunState } from '../state/read-run-state.ts';
 import { type FenceChange, getFenceChanges } from './get-fence-changes.ts';
 import { type FinishFiles, readFinishFiles } from './read-finish-files.ts';
 import { readReportRows, type ReportRows } from './read-report-rows.ts';
+import { getSubPlanBranches, type SubPlanBranches } from './sub-plans/get-sub-plan-branches.ts';
 
 // The handover the run started from: the commit HEAD named, the commit of
 // the working tree, untracked files git does not ignore included, and the
@@ -53,12 +54,14 @@ export interface ReportFacts {
   readonly restorePrefix: string;
   readonly restoreRefs: readonly string[];
   readonly handoverBranch: string | undefined;
+  // The branches of a master plan's sub-plans the run made, or a single plan.
+  readonly subPlans: SubPlanBranches;
 }
 
 const RESTORE_REF_PREFIX = 'refs/yapus/afk';
 
 // The facts of the run's report, read from the run directory and from git in
-// the project; the default branches are read with env.
+// the project; the default branches and the sub-plan branches are read with env.
 export function getReportFacts(
   state: RunState,
   restorePoint: RestorePoint,
@@ -90,6 +93,7 @@ export function getReportFacts(
     restorePrefix,
     restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix]),
     handoverBranch: restorePoint.branch,
+    subPlans: getSubPlanBranches(state, restorePrefix, env),
   };
 }
 
