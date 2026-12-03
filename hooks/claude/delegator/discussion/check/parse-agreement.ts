@@ -1,11 +1,11 @@
 import { hashText } from '../../afk/record/hash-text.ts';
 
-const pointStates = ['settled', 'deferred', 'not arising'] as const;
+const pointStates = ['agreed', 'deferred', 'not arising'] as const;
 
 export type PointState = (typeof pointStates)[number];
 
 // A line of the Points section: its id, such as P3, its line from 1, its
-// kind as written, its state and whether a settled point names evidence.
+// kind as written, its state and whether an agreed point names evidence.
 export interface Point {
   readonly id: string;
   readonly line: number;
@@ -47,7 +47,7 @@ const HEADING = '## ';
 const WORK = '## Work';
 const POINTS = '## Points';
 const OK = '## Ok';
-const POINT_LINE = /^- (P[1-9]\d*)\. ([a-z]+(?:-[a-z]+)*), (settled|deferred|not arising): (.+)$/u;
+const POINT_LINE = /^- (P[1-9]\d*)\. ([a-z]+(?:-[a-z]+)*), (agreed|deferred|not arising): (.+)$/u;
 const OK_LINE = /^- Row (\d{4}-\d{2}:[1-9]\d*)$/u;
 const SOURCE = '; source: ';
 const EVIDENCE = '; evidence: ';
@@ -55,7 +55,7 @@ const RULE = '; rule: ';
 const CHOICE_PREFIX = 'agreement ';
 // The ok's choice names the text by the first 12 hex digits of its hash.
 const CHOICE_HASH_LENGTH = 12;
-const POINT_FORM = '- P<n>. <kind>, settled|deferred|not arising: <text>';
+const POINT_FORM = '- P<n>. <kind>, agreed|deferred|not arising: <text>';
 const OK_FORM = '- Row <YYYY-MM>:<n>';
 const SOURCE_FORM = `${ SOURCE }<where the answer comes from>`;
 const RULE_FORM = `${ RULE }<the rule or the moment that settles it>`;
@@ -161,8 +161,8 @@ function readPointLine({ line, text }: SectionLine): PointReading {
 
 function readBody(id: string, state: PointState, body: string): BodyReading {
   switch (state) {
-    case 'settled':
-      return readSettled(id, body);
+    case 'agreed':
+      return readAgreed(id, body);
     case 'deferred':
       return readDeferred(id, body);
     case 'not arising':
@@ -170,24 +170,24 @@ function readBody(id: string, state: PointState, body: string): BodyReading {
   }
 }
 
-function readSettled(id: string, body: string): BodyReading {
+function readAgreed(id: string, body: string): BodyReading {
   const [rest, source] = splitLast(body, SOURCE);
 
   if (source === undefined || source.trim() === '') {
     return {
       kind: 'problem',
-      detail: `settled point ${ id } names no source: end it in ${ SOURCE_FORM }`,
+      detail: `agreed point ${ id } names no source: end it in ${ SOURCE_FORM }`,
     };
   }
 
   const [answer, evidence] = splitLast(rest, EVIDENCE);
 
   if (evidence?.trim() === '') {
-    return { kind: 'problem', detail: `settled point ${ id } has an empty evidence` };
+    return { kind: 'problem', detail: `agreed point ${ id } has an empty evidence` };
   }
 
   return answer.trim() === ''
-    ? { kind: 'problem', detail: `settled point ${ id } gives no answer before its fields` }
+    ? { kind: 'problem', detail: `agreed point ${ id } gives no answer before its fields` }
     : { kind: 'fields', evidence: evidence !== undefined };
 }
 

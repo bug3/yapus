@@ -28,7 +28,7 @@ export interface CheckRequest {
 // character or a line or paragraph separator, such as one in a recorded
 // choice or in the project's path, is written as its code point.
 export type CheckOutcome =
-  | { readonly kind: 'settled'; readonly line: string }
+  | { readonly kind: 'agreed'; readonly line: string }
   | { readonly kind: 'problems'; readonly lines: readonly string[] }
   | { readonly kind: 'failure'; readonly detail: string };
 
@@ -119,7 +119,7 @@ function formatCheck(path: string, check: AgreementCheck): CheckOutcome {
 
   const points = `${ String(check.points) } points`;
 
-  return { kind: 'settled', line: toPrintableLine(`settled: ${ path }: ${ points }, ${ ok }`) };
+  return { kind: 'agreed', line: toPrintableLine(`agreed: ${ path }: ${ points }, ${ ok }`) };
 }
 
 function formatProblem(path: string, problem: AgreementProblem): string {

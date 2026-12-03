@@ -9,28 +9,28 @@ export type OkRecord =
   | { readonly kind: 'rows'; readonly rows: readonly DecisionRecordRow[] }
   | { readonly kind: 'unreached'; readonly cause: string };
 
-// The ok of a settled agreement: the typed row checked, or why it was not.
-type SettledOk =
+// The ok of an agreed agreement: the typed row checked, or why it was not.
+type AgreedOk =
   | { readonly kind: 'checked'; readonly row: string }
   | { readonly kind: 'not-checked'; readonly cause: string };
 
 export type AgreementCheck =
-  | { readonly kind: 'settled'; readonly points: number; readonly ok: SettledOk }
+  | { readonly kind: 'agreed'; readonly points: number; readonly ok: AgreedOk }
   | { readonly kind: 'problems'; readonly problems: readonly AgreementProblem[] };
 
 type OkJudgement =
-  | { readonly kind: 'ok'; readonly ok: SettledOk }
+  | { readonly kind: 'ok'; readonly ok: AgreedOk }
   | { readonly kind: 'problems'; readonly problems: readonly AgreementProblem[] };
 
 const OK = '## Ok';
 const EVIDENCE_FORM = '; evidence: <the command, or what the person will see>';
 
 // Judges a parsed agreement: its form problems, a point of a kind not in
-// kinds, a kind no point covers, a settled point of an evidence kind that
+// kinds, a kind no point covers, an agreed point of an evidence kind that
 // names none, and the ok. With the record's rows, an ok that is missing, or
 // cites a row that is missing, not typed, of another choice than the text's
 // okChoice or named by a correction, is a problem; with the record
-// unreached, the ok is not checked and the agreement settles without it.
+// unreached, the ok is not checked and the agreement is agreed without it.
 // Reads nothing and writes nothing.
 export function checkAgreement(
   parsed: ParsedAgreement,
@@ -48,7 +48,7 @@ export function checkAgreement(
     return { kind: 'problems', problems };
   }
 
-  return { kind: 'settled', points: parsed.points.length, ok: ok.ok };
+  return { kind: 'agreed', points: parsed.points.length, ok: ok.ok };
 }
 
 function getKindProblems(
@@ -59,7 +59,7 @@ function getKindProblems(
     ...points.flatMap((point) => getPointProblems(point, kinds)),
     ...kinds.filter((kind) => !points.some((point) => point.kind === kind.id))
       .map((kind) => ({
-        detail: `no point of the kind ${ kind.id }: settle it, defer it or mark it not arising`,
+        detail: `no point of the kind ${ kind.id }: agree it, defer it or mark it not arising`,
       })),
   ];
 }
@@ -76,10 +76,10 @@ function getPointProblems(point: Point, kinds: readonly PointKind[]): readonly A
     }];
   }
 
-  return kind.evidence && point.state === 'settled' && !point.evidence
+  return kind.evidence && point.state === 'agreed' && !point.evidence
     ? [{
       line: point.line,
-      detail: `settled point ${ point.id } of the kind ${ kind.id } names no evidence: `
+      detail: `agreed point ${ point.id } of the kind ${ kind.id } names no evidence: `
         + `put ${ EVIDENCE_FORM } before its source`,
     }]
     : [];

@@ -20,20 +20,20 @@ const USAGE = 'yapus delegator discussion check: usage: delegator discussion che
   + 'an empty word when the session has none, and a topic of lowercase words, a hyphen between '
   + 'the words of a field and an underscore between fields, and nothing else\n';
 const NO_RECORD = 'ok not checked: this session has no decision record directory';
-const FINISH = '- P1. finish, settled: the check passes; evidence: npm test; source: the person';
+const FINISH = '- P1. finish, agreed: the check passes; evidence: npm test; source: the person';
 const OTHER_POINTS: readonly string[] = [
-  '- P2. out, settled: the README stays; source: the person',
-  '- P3. landing, settled: on this machine; source: the person',
+  '- P2. out, agreed: the README stays; source: the person',
+  '- P3. landing, agreed: on this machine; source: the person',
   '- P4. reviews, deferred: a review of the whole change; rule: the person on return',
   '- P5. texts, not arising: the work adds no text people read',
-  '- P6. names, settled: the command settle; source: record row 2026-12:3',
+  '- P6. names, agreed: the command discussion; source: record row 2026-12:3',
   '- P7. money, not arising: no paid step',
   '- P8. irreversible, not arising: nothing is deleted',
   '- P9. decisions, not arising: no architecture changes',
   '- P10. tradeoffs, not arising: one aim',
   '- P11. measurements, not arising: nothing is measured',
-  '- P12. rigor, settled: deep work with a review; source: the person',
-  '- P13. return, settled: tomorrow, the change on its branch; source: the person',
+  '- P12. rigor, agreed: deep work with a review; source: the person',
+  '- P13. return, agreed: tomorrow, the change on its branch; source: the person',
 ];
 const POINTS: readonly string[] = [FINISH, ...OTHER_POINTS];
 const OK: readonly string[] = ['## Ok', '', `- Row ${ OK_ROW }`];
@@ -112,7 +112,7 @@ test('passes an agreement of every kind with a typed ok of its choice', (t) => {
 
   assert.deepEqual(
     outputOf(runCheck([project.projectRoot, project.recordDirectory, TOPIC])),
-    [0, `settled: ${ project.agreementPath }: 13 points, ok row ${ OK_ROW }\n`, ''],
+    [0, `agreed: ${ project.agreementPath }: 13 points, ok row ${ OK_ROW }\n`, ''],
   );
 });
 
@@ -151,7 +151,7 @@ test('passes with the ok not checked for an empty record argument', (t) => {
 
   assert.deepEqual(
     outputOf(runCheck([project.projectRoot, '', TOPIC])),
-    [0, `settled: ${ project.agreementPath }: 13 points, ${ NO_RECORD }\n`, ''],
+    [0, `agreed: ${ project.agreementPath }: 13 points, ${ NO_RECORD }\n`, ''],
   );
 });
 
@@ -163,7 +163,7 @@ test('passes with the ok not checked for a record directory it cannot read', (t)
 
   assert.deepEqual(outputOf(runCheck([project.projectRoot, recordFile, TOPIC])), [
     0,
-    `settled: ${ project.agreementPath }: 13 points, ok not checked: cannot read the decision `
+    `agreed: ${ project.agreementPath }: 13 points, ok not checked: cannot read the decision `
       + `record ${ recordFile }: ENOTDIR: not a directory, scandir '${ recordFile }'\n`,
     '',
   ]);
@@ -172,7 +172,7 @@ test('passes with the ok not checked for a record directory it cannot read', (t)
 // The points of every kind but money, P1 without its evidence.
 test('fails with each problem by its path and line on stderr', (t) => {
   const project = makeProject(t, agreementText([
-    '- P1. finish, settled: the check passes; source: the person',
+    '- P1. finish, agreed: the check passes; source: the person',
     ...OTHER_POINTS.slice(0, 5),
     ...OTHER_POINTS.slice(6),
   ]));
@@ -180,9 +180,9 @@ test('fails with each problem by its path and line on stderr', (t) => {
   assert.deepEqual(outputOf(runCheck([project.projectRoot, '', TOPIC])), [
     2,
     '',
-    `${ project.agreementPath }:7: settled point P1 of the kind finish names no evidence: put `
+    `${ project.agreementPath }:7: agreed point P1 of the kind finish names no evidence: put `
       + '; evidence: <the command, or what the person will see> before its source\n'
-      + `${ project.agreementPath }: no point of the kind money: settle it, defer it or mark `
+      + `${ project.agreementPath }: no point of the kind money: agree it, defer it or mark `
       + 'it not arising\n',
   ]);
 });

@@ -46,7 +46,7 @@ function stop(outcome: CheckOutcome): never {
 // writeSync, because process.exit can drop a pending write to a pipe.
 function write(outcome: CheckOutcome): 0 | 2 {
   switch (outcome.kind) {
-    case 'settled':
+    case 'agreed':
       writeSync(process.stdout.fd, `${ outcome.line }\n`);
 
       return 0;

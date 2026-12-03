@@ -22,7 +22,7 @@ const KINDS: readonly PointKind[] = [
 ];
 const OK_ROW = '2026-12:21';
 const OK = ['## Ok', '', `- Row ${ OK_ROW }`];
-const FINISH = '- P1. finish, settled: the check passes; evidence: npm test; source: the person';
+const FINISH = '- P1. finish, agreed: the check passes; evidence: npm test; source: the person';
 const OUT = '- P2. out, deferred: the README; rule: the person names it on return';
 const BASE = {
   n: 21,
@@ -32,7 +32,7 @@ const BASE = {
 };
 const UNREACHED: OkRecord = { kind: 'unreached', cause: 'no record directory' };
 const NOT_CHECKED = {
-  kind: 'settled',
+  kind: 'agreed',
   points: 2,
   ok: { kind: 'not-checked', cause: 'no record directory' },
 };
@@ -63,32 +63,32 @@ function okRecord(parsed: ParsedAgreement): OkRecord {
   return rows(typedRow(parsed.okChoice));
 }
 
-test('settles an agreement of every kind with a typed ok of its choice', () => {
+test('agrees an agreement of every kind with a typed ok of its choice', () => {
   const parsed = agreement([FINISH, OUT]);
 
   assert.deepEqual(checkAgreement(parsed, KINDS, okRecord(parsed)), {
-    kind: 'settled',
+    kind: 'agreed',
     points: 2,
     ok: { kind: 'checked', row: OK_ROW },
   });
 });
 
-test('settles with the ok not checked and its cause for an unreached record', () => {
+test('agrees with the ok not checked and its cause for an unreached record', () => {
   assert.deepEqual(checkAgreement(agreement([FINISH, OUT]), KINDS, UNREACHED), NOT_CHECKED);
 });
 
-test('settles without an ok line for an unreached record', () => {
+test('agrees without an ok line for an unreached record', () => {
   assert.deepEqual(checkAgreement(agreement([FINISH, OUT], []), KINDS, UNREACHED), NOT_CHECKED);
 });
 
 test('keeps the form problems of the parsed agreement', () => {
-  const parsed = agreement([FINISH, OUT, '- P3. out settled: the README']);
+  const parsed = agreement([FINISH, OUT, '- P3. out agreed: the README']);
 
   assert.deepEqual(checkAgreement(parsed, KINDS, okRecord(parsed)), {
     kind: 'problems',
     problems: [{
       line: 9,
-      detail: 'not a point line: - P<n>. <kind>, settled|deferred|not arising: <text>',
+      detail: 'not a point line: - P<n>. <kind>, agreed|deferred|not arising: <text>',
     }],
   });
 });
@@ -110,18 +110,18 @@ test('fails on a kind no point covers', () => {
 
   assert.deepEqual(checkAgreement(parsed, KINDS, okRecord(parsed)), {
     kind: 'problems',
-    problems: [{ detail: 'no point of the kind out: settle it, defer it or mark it not arising' }],
+    problems: [{ detail: 'no point of the kind out: agree it, defer it or mark it not arising' }],
   });
 });
 
-test('fails on a settled finish point without evidence', () => {
-  const parsed = agreement(['- P1. finish, settled: the check passes; source: the person', OUT]);
+test('fails on an agreed finish point without evidence', () => {
+  const parsed = agreement(['- P1. finish, agreed: the check passes; source: the person', OUT]);
 
   assert.deepEqual(checkAgreement(parsed, KINDS, okRecord(parsed)), {
     kind: 'problems',
     problems: [{
       line: 7,
-      detail: 'settled point P1 of the kind finish names no evidence: '
+      detail: 'agreed point P1 of the kind finish names no evidence: '
         + 'put ; evidence: <the command, or what the person will see> before its source',
     }],
   });
@@ -134,7 +134,7 @@ test('needs no evidence of a finish point that is deferred or not arising', () =
     OUT,
   ]);
 
-  assert.equal(checkAgreement(parsed, KINDS, okRecord(parsed)).kind, 'settled');
+  assert.equal(checkAgreement(parsed, KINDS, okRecord(parsed)).kind, 'agreed');
 });
 
 test('fails on no ok with the record reached and names the choice to record', () => {
@@ -181,7 +181,7 @@ test('fails on a box row cited as the ok', () => {
 
 test('fails on an ok given to another text of the agreement', () => {
   const earlier = agreement([FINISH, OUT]);
-  const parsed = agreement([FINISH, '- P2. out, settled: the README; source: the person']);
+  const parsed = agreement([FINISH, '- P2. out, agreed: the README; source: the person']);
 
   assert.notEqual(earlier.okChoice, parsed.okChoice);
   assert.deepEqual(checkAgreement(parsed, KINDS, okRecord(earlier)), {
@@ -231,6 +231,6 @@ test('accepts a correction row naming another row', () => {
 
   assert.equal(
     checkAgreement(parsed, KINDS, rows(typedRow(parsed.okChoice), correction)).kind,
-    'settled',
+    'agreed',
   );
 });

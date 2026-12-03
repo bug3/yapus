@@ -9,7 +9,7 @@ const POINT_KINDS_PATH = join(import.meta.dirname, 'point-kinds.json');
 const KIND_ID = /^[a-z]+(-[a-z]+)*$/u;
 
 // A kind of point a build may need the person for, the text that tells the
-// main agent what it covers, and whether a settled point of it names its
+// main agent what it covers, and whether an agreed point of it names its
 // evidence.
 export interface PointKind {
   readonly id: string;

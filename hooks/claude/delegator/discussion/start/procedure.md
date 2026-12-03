@@ -23,8 +23,8 @@ The form:
 
 ## Points
 
-- P1. finish, settled: <a finish line>; evidence: <the command, or what the person will see>; source: <where the answer comes from>
-- P2. <kind>, settled: <the answer>; source: <where the answer comes from>
+- P1. finish, agreed: <a finish line>; evidence: <the command, or what the person will see>; source: <where the answer comes from>
+- P2. <kind>, agreed: <the answer>; source: <where the answer comes from>
 - P3. <kind>, deferred: <what stays open>; rule: <the rule or the moment that settles it>
 - P4. <kind>, not arising: <why this work has none>
 
