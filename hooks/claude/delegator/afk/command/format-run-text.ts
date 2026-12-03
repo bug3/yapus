@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { formatRunCommand } from '../../../../shared/shell/format-run-command.ts';
 import { MAX_JUDGE_LAUNCHES } from '../../../gates/launch/admit-launch.ts';
 import { getPlansDirectory } from '../../plans/get-plans-directory.ts';
+import { PLACEHOLDER } from '../../read-template.ts';
 import { type BugHunt, describeInvalidBugHunt } from '../../settings/read-bug-hunt.ts';
 import type { ResolvedSetting } from '../../settings/resolve-setting.ts';
 import { formatCode, formatCodeBlock } from '../report/format-code.ts';
@@ -48,7 +49,6 @@ const HOUR_MS = 60 * 60 * MS_PER_SECOND;
 // the background.
 const BASH_TIMEOUT_SECONDS = 600;
 const HUNDREDTHS = 100;
-const PLACEHOLDER = /\{[a-z-]+\}/gu;
 
 // The run text with this run's facts in place of its placeholders: the
 // deadline, the run directory, the record and finish command lines with

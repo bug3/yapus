@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { formatRunCommand, RUN_SH } from '../../../../shared/shell/format-run-command.ts';
-import { formatCode } from '../../afk/report/format-code.ts';
+import { formatCode, LINE_BREAK } from '../../afk/report/format-code.ts';
 import { parseStart } from '../../recall/parse-start.ts';
+import { PLACEHOLDER, readTemplate } from '../../read-template.ts';
 import { NO_CONFIG_DIRECTORY } from '../store/get-record-directory.ts';
 import { formatRulesOffer, getRulesDirectories } from '../store/get-rules-directories.ts';
 
@@ -36,9 +35,6 @@ export const MAX_CHARACTERS = 1500;
 export const NOT_GIVEN = 'the decision record\'s start text is not given';
 
 const RECORD = 'claude/delegator/decisions/record';
-const PLACEHOLDER = /\{[a-z-]+\}/gu;
-// The line terminators formatCode turns into a space.
-const LINE_BREAK = /[\n\v\f\r\u0085\u2028\u2029]/u;
 
 // The SessionStart output that names the person's command of the decision
 // record with this session's directories and id, the marker of a recommended
@@ -78,7 +74,7 @@ export function getContext(input: Input): Context {
     ['{rules}', formatRulesOffer(getRulesDirectories(recordDirectory, projectRoot))],
   ]);
   // One pass, so a path that holds a placeholder's name is left as it is.
-  const additionalContext = template.text
+  const additionalContext = template.text.trimEnd()
     .replace(PLACEHOLDER, (placeholder) => values.get(placeholder) ?? placeholder);
   const hookSpecificOutput = { hookEventName: 'SessionStart', additionalContext };
 
@@ -129,18 +125,6 @@ function findDirectories(input: Input): FoundDirectories {
     kind: 'directories',
     directories: { dataDir, projectRoot, recordDirectory },
   };
-}
-
-type Template =
-  | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'failure'; readonly detail: string };
-
-function readTemplate(path: string): Template {
-  try {
-    return { kind: 'text', text: readFileSync(path, 'utf8').trimEnd() };
-  } catch (error) {
-    return { kind: 'failure', detail: `cannot read ${ path }: ${ getFirstLine(error) }` };
-  }
 }
 
 function makeFailure(detail: string): Context {

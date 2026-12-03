@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { formatRunCommand, RUN_SH } from '../../../../shared/shell/format-run-command.ts';
-import { formatCode } from '../../afk/report/format-code.ts';
+import { formatCode, LINE_BREAK } from '../../afk/report/format-code.ts';
 import { getSessionRecordPath } from '../../decisions/store/get-session-record-path.ts';
 import { readSessionRecord } from '../../decisions/store/read-session-record.ts';
+import { PLACEHOLDER, readTemplate } from '../../read-template.ts';
 import { readMode } from '../../settings/read-mode.ts';
 import { readPointKinds } from '../read-point-kinds.ts';
 
@@ -24,9 +23,6 @@ export const PROCEDURE_PATH = join(import.meta.dirname, 'procedure.md');
 
 const CHECK = 'claude/delegator/discussion/check';
 const RECORD = 'claude/delegator/decisions/record';
-const PLACEHOLDER = /\{[a-z-]+\}/gu;
-// The line terminators formatCode turns into a space.
-const LINE_BREAK = /[\n\v\f\r\u0085\u2028\u2029]/u;
 const NOT_RECORDED = 'The person\'s ok cannot be recorded; the check passes with the ok not '
   + 'checked, and you tell the person so.';
 const MODE_OFF = 'delegator is off in this session: a line the person types while it is off is '
@@ -73,7 +69,7 @@ export function getStartText(target: StartTarget): StartText {
   ]);
 
   // One pass, so a path that holds a placeholder's name is left as it is.
-  const text = template.text
+  const text = template.text.trimEnd()
     .replace(PLACEHOLDER, (placeholder) => values.get(placeholder) ?? placeholder);
 
   return { kind: 'text', text };
@@ -132,16 +128,4 @@ function formatDecide(target: StartTarget, recordDirectory: string): string {
   const mode = readMode(dataDir, sessionId);
 
   return mode.kind === 'value' && mode.value === 'off' ? `${ MODE_OFF }\n\n${ line }` : line;
-}
-
-type Template =
-  | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'failure'; readonly detail: string };
-
-function readTemplate(path: string): Template {
-  try {
-    return { kind: 'text', text: readFileSync(path, 'utf8').trimEnd() };
-  } catch (error) {
-    return { kind: 'failure', detail: `cannot read ${ path }: ${ getFirstLine(error) }` };
-  }
 }
