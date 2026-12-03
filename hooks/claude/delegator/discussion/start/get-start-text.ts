@@ -101,7 +101,7 @@ function getOkRecording(target: StartTarget): OkRecording {
       return LINE_BREAK.test(found.directory)
         ? {
           directory: undefined,
-          text: formatUnreadable(path, `${ path } names a directory with a line break`),
+          text: formatUnreadable(path, 'the file names a directory with a line break'),
         }
         : { directory: found.directory, text: formatDecide(target, found.directory) };
   }

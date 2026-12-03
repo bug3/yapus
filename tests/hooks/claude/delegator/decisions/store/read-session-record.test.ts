@@ -12,11 +12,6 @@ import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const RECORD_DIRECTORY = '/home/a/.claude/.yapus/decisions';
 
-interface RecordFile {
-  readonly dataDir: string;
-  readonly path: string;
-}
-
 test('reads the directory the session\'s file names', (t) => {
   const dataDir = makeTempDir(t);
 
@@ -45,12 +40,12 @@ test('reads missing for another session\'s file', (t) => {
   assert.equal(readSessionRecord(dataDir, 's1').kind, 'missing');
 });
 
-test('reads a failure naming the file when it is not JSON', (t) => {
-  const { dataDir, path } = writeRecordText(t, '{"recordDirectory":');
+test('reads a failure when the file is not JSON', (t) => {
+  const dataDir = writeRecordText(t, '{"recordDirectory":');
 
   assert.deepEqual(
     readSessionRecord(dataDir, 's1'),
-    { kind: 'failure', detail: `${ path } is not JSON` },
+    { kind: 'failure', detail: 'the file is not JSON' },
   );
 });
 
@@ -61,17 +56,17 @@ for (const [name, text] of [
   ['names a relative recordDirectory', '{"recordDirectory":".claude/.yapus/decisions"}'],
   ['names an empty recordDirectory', '{"recordDirectory":""}'],
 ] as const) {
-  test(`reads a failure naming the file when it ${ name }`, (t) => {
-    const { dataDir, path } = writeRecordText(t, text);
+  test(`reads a failure when the file ${ name }`, (t) => {
+    const dataDir = writeRecordText(t, text);
 
     assert.deepEqual(
       readSessionRecord(dataDir, 's1'),
-      { kind: 'failure', detail: `${ path } names no absolute recordDirectory` },
+      { kind: 'failure', detail: 'the file names no absolute recordDirectory' },
     );
   });
 }
 
-test('reads a failure naming the file when it cannot be read', (t) => {
+test('reads a failure with the system\'s cause when the file cannot be read', (t) => {
   const dataDir = makeTempDir(t);
   const path = join(dataDir, 'sessions', 's1.record.json');
 
@@ -79,15 +74,15 @@ test('reads a failure naming the file when it cannot be read', (t) => {
 
   const read = readSessionRecord(dataDir, 's1');
 
-  assert.ok(read.kind === 'failure' && read.detail.startsWith(`cannot read ${ path }: `));
+  assert.ok(read.kind === 'failure' && read.detail.startsWith('EISDIR: '));
 });
 
-function writeRecordText(t: TestContext, text: string): RecordFile {
+// The data dir whose session file s1 holds the text.
+function writeRecordText(t: TestContext, text: string): string {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1.record.json');
 
   mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(path, text);
+  writeFileSync(join(dataDir, 'sessions', 's1.record.json'), text);
 
-  return { dataDir, path };
+  return dataDir;
 }

@@ -140,12 +140,16 @@ test('gives the missing variant, not the mode-off warning, with no file in a ses
 });
 
 for (const [name, content, detail] of [
-  ['not JSON', '{', 'is not JSON'],
-  ['a relative directory', '{"recordDirectory":"decisions"}', 'names no absolute recordDirectory'],
+  ['not JSON', '{', 'the file is not JSON'],
+  [
+    'a relative directory',
+    '{"recordDirectory":"decisions"}',
+    'the file names no absolute recordDirectory',
+  ],
   [
     'a directory with a line break',
     JSON.stringify({ recordDirectory: '/home/person/.claude\n/decisions' }),
-    'names a directory with a line break',
+    'the file names a directory with a line break',
   ],
 ] as const) {
   test(`says why the directory cannot be read from a session file with ${ name }`, (t) => {
@@ -155,7 +159,7 @@ for (const [name, content, detail] of [
     writeSessionFile(target.dataDir, 'record.json', content);
 
     const record = `The decision record's directory cannot be read from \`${ path }\`: ${
-      path } ${ detail }. ${ NOT_RECORDED }`;
+      detail }. ${ NOT_RECORDED }`;
 
     assert.equal(getText(target), fill(record, '\'\''));
   });
@@ -170,7 +174,7 @@ test('says why the directory cannot be read when the session file is a directory
   const text = getText(target);
 
   assert.ok(text.includes(
-    `The decision record's directory cannot be read from \`${ path }\`: cannot read ${ path }: `,
+    `The decision record's directory cannot be read from \`${ path }\`: EISDIR: `,
   ));
   assert.ok(text.includes(`claude/delegator/discussion/check ${ PROJECT_ROOT } '' <topic>\``));
 });

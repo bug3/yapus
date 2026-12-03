@@ -14,7 +14,9 @@ const MISSING = 'ENOENT';
 // The record directory the decision record's session start wrote for the
 // session: missing with the path when there is no file, a failure with its
 // detail when the file cannot be read, is not JSON or names no absolute
-// recordDirectory.
+// recordDirectory. The caller names the path: the details this reader writes
+// leave it out, and a read failure's detail is the system's message, which
+// may hold it.
 export function readSessionRecord(dataDir: string, sessionId: string): SessionRecord {
   const path = getSessionRecordPath(dataDir, sessionId);
   let text: string;
@@ -24,7 +26,7 @@ export function readSessionRecord(dataDir: string, sessionId: string): SessionRe
   } catch (error) {
     return isMissing(error)
       ? { kind: 'missing', path }
-      : { kind: 'failure', detail: `cannot read ${ path }: ${ getFirstLine(error) }` };
+      : { kind: 'failure', detail: getFirstLine(error) };
   }
 
   let value: unknown;
@@ -32,14 +34,14 @@ export function readSessionRecord(dataDir: string, sessionId: string): SessionRe
   try {
     value = JSON.parse(text);
   } catch {
-    return { kind: 'failure', detail: `${ path } is not JSON` };
+    return { kind: 'failure', detail: 'the file is not JSON' };
   }
 
   const directory = isRecord(value) ? value.recordDirectory : undefined;
 
   return typeof directory === 'string' && isAbsolute(directory)
     ? { kind: 'directory', directory }
-    : { kind: 'failure', detail: `${ path } names no absolute recordDirectory` };
+    : { kind: 'failure', detail: 'the file names no absolute recordDirectory' };
 }
 
 function isMissing(error: unknown): boolean {
