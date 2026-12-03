@@ -76,7 +76,7 @@ for (const { name, setUp } of SETUPS) {
     setUp(root);
 
     assert.deepEqual(
-      getDefaultBranches(root),
+      getDefaultBranches(root, process.env),
       getHookDefaultBranches({
         repository: root,
         env: getRunnerEnv(),
@@ -88,7 +88,7 @@ for (const { name, setUp } of SETUPS) {
 
 test('names main and master with nothing set', (t) => {
   assert.deepEqual(
-    getDefaultBranches(makeRepository(t)),
+    getDefaultBranches(makeRepository(t), process.env),
     ['refs/heads/main', 'refs/heads/master'],
   );
 });
@@ -99,7 +99,7 @@ test('throws on a remote HEAD that points outside its remote', (t) => {
   runGit(['branch', 'elsewhere'], root);
   runGit(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/heads/elsewhere'], root);
 
-  assert.throws(() => getDefaultBranches(root), /refs\/remotes\/origin\/HEAD points to/u);
+  assert.throws(() => getDefaultBranches(root, process.env), /refs\/remotes\/origin\/HEAD points to/u);
 });
 
 test('tells a default branch by its short name, ignoring case', () => {

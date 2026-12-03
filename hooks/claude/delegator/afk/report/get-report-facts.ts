@@ -58,8 +58,12 @@ export interface ReportFacts {
 const RESTORE_REF_PREFIX = 'refs/yapus/afk';
 
 // The facts of the run's report, read from the run directory and from git in
-// the project.
-export function getReportFacts(state: RunState, restorePoint: RestorePoint): ReportFacts {
+// the project; the default branches are read with env.
+export function getReportFacts(
+  state: RunState,
+  restorePoint: RestorePoint,
+  env: NodeJS.ProcessEnv,
+): ReportFacts {
   const root = state.projectRoot;
   const finish = readFinishFiles(state.runDirectory);
   const fences = finish.list.kind === 'read' ? finish.list.value.fences : [];
@@ -82,7 +86,7 @@ export function getReportFacts(state: RunState, restorePoint: RestorePoint): Rep
     commits: getLines(root, ['log', '--format=%h%x09%s', `${ restorePoint.commit }..HEAD`])
       .map(readCommit),
     branch: getLines(root, ['branch', '--show-current']).join(''),
-    defaultBranches: getDefaultBranches(root),
+    defaultBranches: getDefaultBranches(root, env),
     restorePrefix,
     restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix]),
     handoverBranch: restorePoint.branch,

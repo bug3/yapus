@@ -45,9 +45,8 @@ const GIT_CALL = 'git ';
 // it changes, under its new path. A tip that names no commit, no default
 // branch, no shared history, a tip every related default branch already holds,
 // a git exit or a git call that times out or cannot start is a failure, each
-// with what to do next. The count's own git calls run with env; those that
-// read the default branches run with process.env. Reads the repository;
-// writes nothing.
+// with what to do next. Git runs with env. Reads the repository; writes
+// nothing.
 export function countCodeLines(
   projectRoot: string,
   tip: string,
@@ -171,7 +170,7 @@ function listDefaultRefs(repository: Repository): DefaultRefs {
   let branches: string[];
 
   try {
-    branches = getDefaultBranches(projectRoot);
+    branches = getDefaultBranches(projectRoot, env);
   } catch (error) {
     const reason = getFirstLine(error);
     // A git call that failed is run again; a remote HEAD that points outside

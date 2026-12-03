@@ -12,10 +12,14 @@ export interface WrittenReport {
   readonly head: string;
 }
 
-// Writes the run's report, return.md, from the run's files and git, and
-// returns its path and its head.
-export function writeReport(state: RunState, restorePoint: RestorePoint): WrittenReport {
-  const facts = getReportFacts(state, restorePoint);
+// Writes the run's report, return.md, from the run's files and git, which
+// runs with env, and returns its path and its head.
+export function writeReport(
+  state: RunState,
+  restorePoint: RestorePoint,
+  env: NodeJS.ProcessEnv,
+): WrittenReport {
+  const facts = getReportFacts(state, restorePoint, env);
 
   mkdirSync(dirname(facts.reportPath), { recursive: true });
   writeFileSync(facts.reportPath, formatReport(facts));

@@ -67,6 +67,7 @@ export async function getOutcome(input: Input): Promise<Outcome> {
         projectRoot,
         word: handover.word,
         rest: handover.rest,
+        env: input.env,
         time: input.time,
       });
     case 'start':
@@ -104,7 +105,7 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
   // an unreadable bug hunt switch stops the start instead of leaving a run
   // whose text was never printed.
   const template = readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8');
-  const defaultBranches = getDefaultBranches(projectRoot);
+  const defaultBranches = getDefaultBranches(projectRoot, request.env);
   const bugHunt = tryReadBugHunt(dataDir, sessionId);
 
   if (bugHunt.kind === 'unreadable') {

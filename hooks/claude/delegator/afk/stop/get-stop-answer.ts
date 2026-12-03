@@ -20,6 +20,8 @@ export interface Input {
   readonly stdinText: string;
   // CLAUDE_PLUGIN_DATA, where the session's run state lives.
   readonly dataDir: string | undefined;
+  // The environment the report's git runs with.
+  readonly env: NodeJS.ProcessEnv;
   readonly time: string;
 }
 
@@ -30,10 +32,11 @@ export type StopAnswer =
   | { readonly kind: 'block'; readonly reason: string; readonly detail: string | undefined };
 
 // A stop of the session's run: what the input says, where the run's state
-// lives, and the ISO time.
+// lives, the environment the report's git runs with, and the ISO time.
 interface RunStop {
   readonly stop: StopInput;
   readonly target: Target;
+  readonly env: NodeJS.ProcessEnv;
   readonly time: string;
 }
 
@@ -68,7 +71,7 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // otherwise, so no crash loops past the deadline or for hours before it; a
 // stop answered with no crash sets the count of crashes to 0 when it can.
 export async function getStopAnswer(input: Input): Promise<StopAnswer> {
-  const { dataDir, time } = input;
+  const { dataDir, env, time } = input;
 
   if (dataDir === undefined || dataDir === '') {
     return PASS;
@@ -87,7 +90,7 @@ export async function getStopAnswer(input: Input): Promise<StopAnswer> {
     return getIdleAnswer(read);
   }
 
-  const runStop: RunStop = { stop, target: { dataDir, sessionId: stop.sessionId }, time };
+  const runStop: RunStop = { stop, target: { dataDir, sessionId: stop.sessionId }, env, time };
 
   // The fallback reset is judged with the stop, so a reset that throws in an
   // active run before its deadline blocks as any crash does.
@@ -142,27 +145,27 @@ function resetFallbacks(dataDir: string): void {
 }
 
 async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer> {
-  const { stop, target, time } = runStop;
+  const { stop, target, env, time } = runStop;
 
   if (stop.event === 'StopFailure' || stop.permissionMode === PLAN_MODE) {
-    return passWithReport(target, state);
+    return passWithReport(target, state, env);
   }
 
   if (isPastDeadline(state, time)) {
     return stop.isSubagentRunning
-      ? waitForSubagent(target, state)
-      : end(target, time, 'time-limit');
+      ? waitForSubagent(target, state, env)
+      : end(runStop, 'time-limit');
   }
 
   if (stop.isSubagentRunning) {
-    return passWithReport(target, state);
+    return passWithReport(target, state, env);
   }
 
-  const answer = await getCheckAnswer(state, target, time);
+  const answer = await getCheckAnswer(state, runStop);
 
   switch (answer.kind) {
     case 'end':
-      return end(target, time, answer.endReason);
+      return end(runStop, answer.endReason);
     case 'ended':
       return PASS;
 
@@ -174,8 +177,8 @@ async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer>
   }
 }
 
-function passWithReport(target: Target, state: RunState): StopAnswer {
-  const report = writeCurrentReport(target, state.runId);
+function passWithReport(target: Target, state: RunState, env: NodeJS.ProcessEnv): StopAnswer {
+  const report = writeCurrentReport(target, { runId: state.runId, env });
 
   return {
     kind: 'pass',
@@ -190,8 +193,8 @@ function passWithReport(target: Target, state: RunState): StopAnswer {
 // is blocked with its head once for each head, so a subagent that never
 // ends leaves the head as the session's last message and the stop after it
 // passes. A report that cannot be written gives no head and passes.
-function waitForSubagent(target: Target, state: RunState): StopAnswer {
-  const report = writeCurrentReport(target, state.runId, 'time-limit');
+function waitForSubagent(target: Target, state: RunState, env: NodeJS.ProcessEnv): StopAnswer {
+  const report = writeCurrentReport(target, { runId: state.runId, env, endReason: 'time-limit' });
 
   switch (report.kind) {
     case 'written':
@@ -208,8 +211,8 @@ function waitForSubagent(target: Target, state: RunState): StopAnswer {
 // Ends the run for the reason and blocks once with the report's head, or
 // with the cause when the report cannot be written; a run another hook
 // ended meanwhile passes.
-function end(target: Target, time: string, endReason: EndReason): StopAnswer {
-  const ended = endRun(target, time, endReason);
+function end({ target, env, time }: RunStop, endReason: EndReason): StopAnswer {
+  const ended = endRun(target, { time, endReason, env });
 
   switch (ended.kind) {
     case 'ended':

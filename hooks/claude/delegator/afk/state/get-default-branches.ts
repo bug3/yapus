@@ -11,10 +11,10 @@ const NOT_FOUND = 1;
 // always, plus init.defaultBranch and the branch every remote's HEAD names.
 // The rule is the branch hook's, in hooks/git/branch/get-default-branches.ts,
 // which a claude hook may not import; the two change together, and a test
-// holds them to the same answers. A git command that fails, or a remote HEAD
-// that points outside its remote, throws.
-export function getDefaultBranches(projectRoot: string): string[] {
-  const config = runGit(['config', '--get', 'init.defaultBranch'], projectRoot, process.env);
+// holds them to the same answers. Git runs with env. A git command that
+// fails, or a remote HEAD that points outside its remote, throws.
+export function getDefaultBranches(projectRoot: string, env: NodeJS.ProcessEnv): string[] {
+  const config = runGit(['config', '--get', 'init.defaultBranch'], projectRoot, env);
 
   if (config.status !== SUCCESS && config.status !== NOT_FOUND) {
     throw new Error(`git config --get init.defaultBranch in ${ projectRoot }: `
@@ -24,7 +24,7 @@ export function getDefaultBranches(projectRoot: string): string[] {
   const name = config.status === SUCCESS ? config.stdout.trim() : '';
   const configured = name === '' ? [] : [`${ BRANCHES }${ name }`];
   const refsArgs = ['for-each-ref', '--format=%(refname) %(symref)', 'refs/remotes'];
-  const refs = runGit(refsArgs, projectRoot, process.env);
+  const refs = runGit(refsArgs, projectRoot, env);
 
   if (refs.status !== SUCCESS) {
     throw new Error(`git ${ refsArgs.join(' ') } in ${ projectRoot }: `

@@ -21,17 +21,26 @@ export type EndedRun =
   // The run has ended, and its report could not be written.
   | { readonly kind: 'unreported'; readonly runName: string; readonly cause: string };
 
+// The ISO time a run ends at, the reason, and the environment its report's
+// git runs with.
+export interface RunEnding {
+  readonly time: string;
+  readonly endReason: EndReason;
+  readonly env: NodeJS.ProcessEnv;
+}
+
 // Ends the session's active run at the ISO time for the reason: /afk off and
 // /afk undo give off, the Stop hook its own. The run state takes the end,
 // the session's launch limit is put back as it was before the run, raised by
 // the launches the run made so the session keeps the launches it had left,
 // unless the person set a limit during the run, which stays as it is; the
 // marker that a run is active on the machine goes when no run of any session
-// is left active, and the report is written from the run's files and git.
-// The run ends before the report is written, so a report that fails leaves
-// no run active.
-export function endRun(target: Target, time: string, endReason: EndReason): EndedRun {
+// is left active, and the report is written from the run's files and git,
+// which runs with the ending's env. The run ends before the report is
+// written, so a report that fails leaves no run active.
+export function endRun(target: Target, ending: RunEnding): EndedRun {
   const { dataDir, sessionId } = target;
+  const { time, endReason, env } = ending;
   const read = readRunState(dataDir, sessionId);
 
   if (read.kind === 'invalid') {
@@ -51,7 +60,7 @@ export function endRun(target: Target, time: string, endReason: EndReason): Ende
   removeActiveMarker(target);
 
   try {
-    return { kind: 'ended', runName, head: writeReport(state, getReportPoint(state)).head };
+    return { kind: 'ended', runName, head: writeReport(state, getReportPoint(state), env).head };
   } catch (error) {
     return { kind: 'unreported', runName, cause: getFirstLine(error) };
   }
