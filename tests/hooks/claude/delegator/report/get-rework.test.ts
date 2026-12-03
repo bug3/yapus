@@ -299,3 +299,60 @@ test('lands a REVISE from a [deep] plan-reviewer the main agent launched on no b
   assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
     planReviews: 0, reworkedPlanReviews: 0 });
 });
+
+const SUB_PLAN_BUILD: LaunchRow = {
+  ...PLAN_LAUNCH,
+  time: 't0',
+  subject: 'delegator:builder',
+  description: '[deep] SP2 build the sub-plan',
+  toolUseId: 'toolu_a',
+};
+const SUB_PLAN_REVIEW: LaunchRow = {
+  ...PLAN_LAUNCH,
+  description: '[deep] SP2 review the diff',
+};
+
+test('lands a sub-plan review on the builder of the same sub-plan', () => {
+  const rework = getRework([
+    SUB_PLAN_BUILD,
+    { ...END, toolUseId: 'toolu_a', time: 't1' },
+    SUB_PLAN_REVIEW,
+    JUDGE_END,
+    { ...JUDGE, time: 't3' },
+    { ...SUB_PLAN_BUILD, description: '[deep] SP3 build the sub-plan', toolUseId: 'toolu_c' },
+    { ...END, agentId: 'c', toolUseId: 'toolu_c', time: 't4' },
+    { ...SUB_PLAN_REVIEW, time: 't5', toolUseId: 'toolu_d' },
+    { ...JUDGE_END, agentId: 'd', toolUseId: 'toolu_d', time: 't6' },
+    { ...JUDGE, agentId: 'd', time: 't6' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 2, reworked: 1, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});
+
+test('counts the whole review of a deep sub-plan as a plan review', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    { ...PLAN_LAUNCH, subject: 'delegator:finisher', description: '[deep] SP2 S1 finish',
+      toolUseId: 'toolu_f' },
+    { ...FINISHER, toolUseId: 'toolu_f' },
+    SUB_PLAN_REVIEW,
+    JUDGE_END,
+    { ...JUDGE, time: 't3' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+    planReviews: 1, reworkedPlanReviews: 1 });
+});
+
+test('counts the review of a quick sub-plan as no plan review', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    SUB_PLAN_REVIEW,
+    JUDGE_END,
+    { ...JUDGE, time: 't3' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});

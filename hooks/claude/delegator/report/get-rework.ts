@@ -16,6 +16,12 @@ import { getCompletions, type Completion } from './get-completions.ts';
 // kept the others from launching one, such as a slice that changed only files
 // in the plan's directory. A plan
 // review is a diff-reviewer completion of a deep launch by the main agent.
+// A diff review of a sub-plan, whose deep description goes on with the
+// sub-plan's id, lands on the latest builder of the same sub-plan the main
+// agent launched before it, and is then no plan review; with no such builder
+// it is a plan review when a finisher launch of the session carries a slice
+// of that sub-plan, and otherwise a quick sub-plan's review, which lands on
+// nothing and is no plan review.
 export interface Rework {
   readonly builders: number;
   readonly reworked: number;
@@ -29,6 +35,13 @@ const BUILDER = 'delegator:builder';
 const FINISHER = 'delegator:finisher';
 const DIFF_REVIEWER = 'delegator:diff-reviewer';
 const DEEP = '[deep]';
+const SUB_PLAN_ID = /^\[deep\] (SP\d+)(?=\s|$)/u;
+
+// How a diff review of a deep launch by the main agent counts.
+type DeepReview =
+  | { readonly kind: 'plan' }
+  | { readonly kind: 'sub-plan-build'; readonly builders: readonly Completion[] }
+  | { readonly kind: 'quick-sub-plan' };
 
 export function getRework(rows: readonly Row[], words: ReturnWords): Rework {
   const completions = getCompletions(rows);
@@ -38,7 +51,7 @@ export function getRework(rows: readonly Row[], words: ReturnWords): Rework {
   const judges = rows.filter((row) => isReworkReturn(row, words));
   const landedOn = new Set(judges.flatMap((judge) => getLandedOn(rows, completions, judge) ?? []));
   const planReviews = completions.filter((completion) => completion.subject === DIFF_REVIEWER
-    && isPlanLaunch(getLaunch(rows, completion.agentId)));
+    && isPlanReview(rows, completions, getLaunch(rows, completion.agentId)));
   const sentBack = new Set(judges.map((judge) => judge.agentId));
 
   return {
@@ -60,7 +73,7 @@ function getLandedOn(
   const callerId = launch?.callerId;
 
   if (isPlanLaunch(launch)) {
-    return undefined;
+    return getDeepLandedOn(readDeepReview(rows, completions, launch), judge);
   }
 
   return callerId === undefined
@@ -87,10 +100,75 @@ function getLaunch(rows: readonly Row[], agentId: string | undefined): LaunchRow
 }
 
 // A deep launch by the main agent: the judge of a whole plan, which the
-// write-plan skill launches after the last slice or in the plan stage.
-function isPlanLaunch(launch: LaunchRow | undefined): boolean {
+// write-plan skill launches after the last slice or in the plan stage, or of
+// a sub-plan, which carries the sub-plan's id.
+function isPlanLaunch(launch: LaunchRow | undefined): launch is LaunchRow {
   return launch !== undefined && launch.callerId === undefined
     && launch.description.startsWith(DEEP);
+}
+
+function isPlanReview(
+  rows: readonly Row[],
+  completions: readonly Completion[],
+  launch: LaunchRow | undefined,
+): boolean {
+  return isPlanLaunch(launch) && readDeepReview(rows, completions, launch).kind === 'plan';
+}
+
+function getDeepLandedOn(review: DeepReview, judge: ReturnRow): Completion | undefined {
+  switch (review.kind) {
+    case 'sub-plan-build':
+      return getLatestBefore(review.builders, judge);
+    case 'plan':
+    case 'quick-sub-plan':
+      return undefined;
+  }
+}
+
+// Only a diff review reads the sub-plan's id: write-plan launches a
+// plan-reviewer or a bug-hunter of a sub-plan with it too, and those judge
+// no builder's work.
+function readDeepReview(
+  rows: readonly Row[],
+  completions: readonly Completion[],
+  review: LaunchRow,
+): DeepReview {
+  const subPlanId = readSubPlanId(review.description);
+
+  if (review.subject !== DIFF_REVIEWER || subPlanId === undefined) {
+    return { kind: 'plan' };
+  }
+
+  const builders = completions.filter((completion) => completion.subject === BUILDER
+    && isSubPlanBuild(getLaunch(rows, completion.agentId), review, subPlanId));
+
+  if (builders.length > 0) {
+    return { kind: 'sub-plan-build', builders };
+  }
+
+  return rows.some((row) => isSubPlanFinish(row, review, subPlanId))
+    ? { kind: 'plan' }
+    : { kind: 'quick-sub-plan' };
+}
+
+function readSubPlanId(description: string): string | undefined {
+  return SUB_PLAN_ID.exec(description)?.[1];
+}
+
+function isSubPlanBuild(
+  launch: LaunchRow | undefined,
+  review: LaunchRow,
+  subPlanId: string,
+): boolean {
+  return launch !== undefined && launch.callerId === undefined
+    && launch.sessionId === review.sessionId && launch.time < review.time
+    && readSubPlanId(launch.description) === subPlanId;
+}
+
+function isSubPlanFinish(row: Row, review: LaunchRow, subPlanId: string): boolean {
+  return row.hook === 'launch' && row.allowed && row.subject === FINISHER
+    && row.sessionId === review.sessionId
+    && row.description.startsWith(`${ DEEP } ${ subPlanId } S`);
 }
 
 function getLatestBefore(
