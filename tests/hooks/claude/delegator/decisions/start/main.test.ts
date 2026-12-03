@@ -98,7 +98,7 @@ test('gives the start text and the failed write as a system message at exit 0', 
     ` claude/delegator/decisions/record ${
       join(hookEnv.home, '.claude', '.yapus', 'decisions') } ${ hookEnv.dataDir } `,
   ));
-  assertWriteFailure(getSystemMessage(hookRun.stdout), hookEnv);
+  assertFileFailure(getSystemMessage(hookRun.stdout), 'write', hookEnv);
 });
 
 test('gives the failed write alone as a system message in a session switched off', (t) => {
@@ -114,7 +114,7 @@ test('gives the failed write alone as a system message in a session switched off
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
   assert.ok(isRecord(output));
   assert.deepEqual(Object.keys(output), ['systemMessage']);
-  assertWriteFailure(getSystemMessage(hookRun.stdout), hookEnv);
+  assertFileFailure(getSystemMessage(hookRun.stdout), 'write', hookEnv);
 });
 
 // Exit 2 at SessionStart shows the person stderr alone, so a failed write
@@ -128,7 +128,7 @@ test('joins the failed write to the hook\'s own failure line at exit 2', (t) => 
   const [line = '', ...rest] = hookRun.stderr.split('\n');
 
   assert.deepEqual([hookRun.status, hookRun.stdout, rest], [2, '', ['']]);
-  assertWriteFailure(line.slice(0, line.indexOf('; CLAUDE_PROJECT_DIR ')), hookEnv);
+  assertFileFailure(line.slice(0, line.indexOf('; CLAUDE_PROJECT_DIR ')), 'write', hookEnv);
   assert.ok(line.endsWith(
     '; CLAUDE_PROJECT_DIR is not an absolute path; the decision record\'s start text is not given',
   ));
@@ -148,6 +148,71 @@ test('exits 2 with one line on stderr for a relative CLAUDE_CONFIG_DIR', (t) => 
     + 'is not given\n',
   ]);
   assert.deepEqual(readdirSync(hookEnv.dataDir), []);
+});
+
+// A file an earlier start of the session wrote would name a directory this
+// start does not have, and /delegator:settle would read it as current.
+test('removes the session\'s file an earlier start wrote when it has no record directory', (t) => {
+  const hookEnv = makeHookEnv(t);
+
+  writeEarlierRecordFile(hookEnv);
+
+  const hookRun = runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' }, STARTUP);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
+    2,
+    '',
+    'yapus delegator decisions start: the configuration directory, CLAUDE_CONFIG_DIR or else '
+    + '.claude under HOME, is not set or not an absolute path; the decision record\'s start text '
+    + 'is not given\n',
+  ]);
+  assert.deepEqual(readdirSync(join(hookEnv.dataDir, 'sessions')), []);
+});
+
+test('removes the earlier file in a session switched off with no record directory', (t) => {
+  const hookEnv = makeHookEnv(t);
+
+  writeEarlierRecordFile(hookEnv);
+  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+
+  const hookRun = runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' }, STARTUP);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
+  assert.deepEqual(readdirSync(join(hookEnv.dataDir, 'sessions')), [`${ SESSION_ID }.mode`]);
+});
+
+test('gives the failed removal alone as a system message in a session switched off', (t) => {
+  const hookEnv = makeHookEnv(t);
+
+  // A directory in the file's place, which a removal of a file cannot remove.
+  mkdirSync(join(hookEnv.dataDir, 'sessions', RECORD_FILE, 'held'), { recursive: true });
+  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+
+  const hookRun = runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' }, STARTUP);
+  const output: unknown = JSON.parse(hookRun.stdout);
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.ok(isRecord(output));
+  assert.deepEqual(Object.keys(output), ['systemMessage']);
+  assertFileFailure(getSystemMessage(hookRun.stdout), 'remove', hookEnv);
+});
+
+test('joins the failed removal to the hook\'s own failure line at exit 2', (t) => {
+  const hookEnv = makeHookEnv(t);
+
+  mkdirSync(join(hookEnv.dataDir, 'sessions', RECORD_FILE, 'held'), { recursive: true });
+
+  const hookRun = runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' }, STARTUP);
+  const [line = '', ...rest] = hookRun.stderr.split('\n');
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, rest], [2, '', ['']]);
+  assertFileFailure(
+    line.slice(0, line.indexOf('; the configuration directory')), 'remove', hookEnv,
+  );
+  assert.ok(line.endsWith(
+    '; the configuration directory, CLAUDE_CONFIG_DIR or else .claude under HOME, is not set or '
+    + 'not an absolute path; the decision record\'s start text is not given',
+  ));
 });
 
 test('exits 0 with no output in a session switched off', (t) => {
@@ -268,14 +333,23 @@ function getSystemMessage(stdout: string): string {
   return String(output.systemMessage);
 }
 
-// The failed write's message: the file, the cause the system gave, and what
+// The failed write's or removal's message: the file, the cause the system gave, and what
 // to do next.
-function assertWriteFailure(message: string, hookEnv: HookEnv): void {
-  assert.ok(message.startsWith(`yapus delegator decisions start: cannot write ${
+function assertFileFailure(message: string, action: string, hookEnv: HookEnv): void {
+  assert.ok(message.startsWith(`yapus delegator decisions start: cannot ${ action } ${
     join(hookEnv.dataDir, 'sessions', RECORD_FILE) }: `));
   assert.ok(message.endsWith(
     '; clear what blocks that path or make its directory writable, then resume the session',
   ));
+}
+
+// The file a start with a record directory wrote earlier in the session.
+function writeEarlierRecordFile(hookEnv: HookEnv): void {
+  mkdirSync(join(hookEnv.dataDir, 'sessions'));
+  writeFileSync(
+    join(hookEnv.dataDir, 'sessions', RECORD_FILE),
+    formatRecordFile(join(hookEnv.home, '.claude', '.yapus', 'decisions')),
+  );
 }
 
 function readRecordFile(hookEnv: HookEnv): string {

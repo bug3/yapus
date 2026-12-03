@@ -7,6 +7,7 @@ import { isSessionOff } from '../../policy/is-session-off.ts';
 import { parseStart } from '../../recall/parse-start.ts';
 import { getRecordDirectory } from '../store/get-record-directory.ts';
 import { getSessionRecordPath } from '../store/get-session-record-path.ts';
+import { removeSessionRecord } from '../store/remove-session-record.ts';
 import { writeSessionRecord } from '../store/write-session-record.ts';
 import { getContext, type Input, NOT_GIVEN } from './get-context.ts';
 import { getReply, type Reply } from './get-reply.ts';
@@ -22,7 +23,7 @@ async function main(): Promise<void> {
 
     stop(input === undefined
       ? getReply({ kind: 'failure', detail: late }, undefined)
-      : getReply(getContext(input), writeRecordFile(input)));
+      : getReply(getContext(input), updateRecordFile(input)));
   } catch (error) {
     stop(getReply(
       { kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the hook` },
@@ -47,26 +48,33 @@ async function readInput(): Promise<Input> {
 
 // Names the record directory for the session in its file, in a session
 // switched on or off, so a program the main agent runs reads it there; with
-// no data directory, no record directory or a stdin it cannot read it writes
-// nothing. Returns why the write failed, or undefined when it wrote or had
-// nothing to write.
-function writeRecordFile(input: Input): string | undefined {
+// no record directory it removes the file, since one an earlier start of the
+// session wrote would name a directory this start does not have. With no
+// data directory or a stdin it cannot read it touches nothing. Returns why
+// the write or the removal failed, or undefined.
+function updateRecordFile(input: Input): string | undefined {
   const { stdinText, dataDir, recordDirectory } = input;
   const parsed = parseStart(stdinText);
 
-  if (dataDir === undefined || dataDir === '' || recordDirectory === undefined
-    || parsed.kind === 'failure') {
+  if (dataDir === undefined || dataDir === '' || parsed.kind === 'failure') {
     return undefined;
   }
 
+  const { sessionId } = parsed.start;
+  const action = recordDirectory === undefined ? 'remove' : 'write';
+
   try {
-    writeSessionRecord(dataDir, parsed.start.sessionId, recordDirectory);
+    if (recordDirectory === undefined) {
+      removeSessionRecord(dataDir, sessionId);
+    } else {
+      writeSessionRecord(dataDir, sessionId, recordDirectory);
+    }
 
     return undefined;
   } catch (error) {
-    const path = getSessionRecordPath(dataDir, parsed.start.sessionId);
+    const path = getSessionRecordPath(dataDir, sessionId);
 
-    return `cannot write ${ path }: ${ getFirstLine(error) }; ${ NOT_WRITTEN }`;
+    return `cannot ${ action } ${ path }: ${ getFirstLine(error) }; ${ NOT_WRITTEN }`;
   }
 }
 
