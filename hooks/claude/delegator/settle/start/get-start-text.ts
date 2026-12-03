@@ -107,10 +107,13 @@ function getOkRecording(target: StartTarget): OkRecording {
   }
 }
 
+// The causes are examples: a missing file does not tell which one left it out.
 function formatMissing(path: string): string {
-  return 'This session has no decision record directory: the decision record\'s session start '
-    + `wrote no ${ formatCode(path) }, since the configuration directory is not set or not `
-    + `absolute, or the session started before delegator 0.34.0. ${ NOT_RECORDED }`;
+  return `This session has no decision record directory: ${ formatCode(path) } does not `
+    + 'exist. The decision record\'s session start writes it; it is missing when, for '
+    + 'example, the configuration directory is not set or not absolute, the session started '
+    + 'before delegator 0.34.0, or the session start failed before or during its write, and '
+    + `nothing here tells which. ${ NOT_RECORDED }`;
 }
 
 function formatUnreadable(path: string, detail: string): string {
