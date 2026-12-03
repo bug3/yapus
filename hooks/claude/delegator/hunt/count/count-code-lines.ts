@@ -39,8 +39,6 @@ const NOT_ANCESTOR = 1;
 const REMOTE_HEADS = 'refs/remotes/*/HEAD';
 // How a failure line that names a git call starts.
 const GIT_CALL = 'git ';
-// The next step of a failure of the base a caller gives.
-const RERUN_WITH_BASE = 'run the count with the branch the change was built on after the tip';
 // The next step of a based count on a tip that merged a default branch.
 const RERUN_AFTER_MERGE = 'run the count with no base once the branch it was built on has merged';
 
@@ -215,11 +213,15 @@ interface Tip {
 // change whose branch holds the commits of another branch the default
 // branches do not hold yet.
 function findBuiltOnBase(repository: Repository, tip: Tip, builtOn: string): Base {
-  const next = ` in ${ repository.projectRoot }; ${ RERUN_WITH_BASE }`;
+  const place = ` in ${ repository.projectRoot }`;
   const builtOnId = readCommit(repository, builtOn);
 
   if (builtOnId === undefined) {
-    return { kind: 'failure', detail: `${ builtOn } names no commit${ next }` };
+    return {
+      kind: 'failure',
+      detail: `${ builtOn } names no commit${ place }; run the count with a base that git branch `
+        + 'lists',
+    };
   }
 
   const measured = measureBase(repository, tip.id, { name: builtOn, id: builtOnId });
@@ -230,11 +232,16 @@ function findBuiltOnBase(repository: Repository, tip: Tip, builtOn: string): Bas
     case 'unrelated':
       return {
         kind: 'failure',
-        detail: `${ tip.name } shares no history with ${ builtOn }${ next }`,
+        detail: `${ tip.name } shares no history with ${ builtOn }${ place }; run the count with `
+          + `no base, since the change was not built on ${ builtOn }`,
       };
     case 'base':
       return measured.id === tip.id
-        ? { kind: 'failure', detail: `${ tip.name } is already on ${ builtOn }${ next }` }
+        ? {
+          kind: 'failure',
+          detail: `${ tip.name } is already on ${ builtOn }${ place }; run the count with a tip `
+            + `that ${ builtOn } does not hold, the change's own branch`,
+        }
         : findMergedDefault(repository, { tip, builtOn: { name: builtOn, id: builtOnId } })
           ?? { kind: 'base', id: measured.id };
   }
