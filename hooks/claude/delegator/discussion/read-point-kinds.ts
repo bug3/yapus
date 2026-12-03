@@ -6,7 +6,9 @@ import { isRecord } from '../../../shared/is-record.ts';
 const POINT_KINDS_PATH = join(import.meta.dirname, 'point-kinds.json');
 
 // The form of a kind id, which an agreement's point line names after its id.
-const KIND_ID = /^[a-z]+(-[a-z]+)*$/u;
+export const KIND_ID_FORM = '[a-z]+(?:-[a-z]+)*';
+
+const KIND_ID = new RegExp(`^${ KIND_ID_FORM }$`, 'u');
 
 // A kind of point a build may need the person for, the text that tells the
 // main agent what it covers, and whether an agreed point of it names its

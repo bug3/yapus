@@ -1,4 +1,5 @@
 import { hashText } from '../../afk/record/hash-text.ts';
+import { KIND_ID_FORM } from '../read-point-kinds.ts';
 
 const pointStates = ['agreed', 'deferred', 'not arising'] as const;
 
@@ -43,11 +44,17 @@ type BodyReading =
   | { readonly kind: 'fields'; readonly evidence: boolean }
   | { readonly kind: 'problem'; readonly detail: string };
 
+// The heading of the section that cites the ok row.
+export const OK = '## Ok';
+
 const HEADING = '## ';
 const WORK = '## Work';
 const POINTS = '## Points';
-const OK = '## Ok';
-const POINT_LINE = /^- (P[1-9]\d*)\. ([a-z]+(?:-[a-z]+)*), (agreed|deferred|not arising): (.+)$/u;
+const POINT_LINE = new RegExp(
+  String.raw`^- (P[1-9]\d*)\. (${ KIND_ID_FORM }), (agreed|deferred|not arising): (.+)$`,
+  'u',
+);
+
 const OK_LINE = /^- Row (\d{4}-\d{2}:[1-9]\d*)$/u;
 const SOURCE = '; source: ';
 const EVIDENCE = '; evidence: ';

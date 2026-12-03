@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { getCodePointName } from '../../../../shared/get-code-point-name.ts';
+import { getPrintableText } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
 import { readPointKinds } from '../read-point-kinds.ts';
@@ -62,7 +62,7 @@ export function getCheckOutcome(request: CheckRequest): CheckOutcome {
     case 'failure':
       return read;
     case 'missing':
-      return { kind: 'problems', lines: [toPrintableLine(`${ found.path }: ${ NOT_WRITTEN }`)] };
+      return { kind: 'problems', lines: [getPrintableText(`${ found.path }: ${ NOT_WRITTEN }`)] };
     case 'text':
       break;
   }
@@ -108,7 +108,7 @@ function readOkRecord(recordDirectory: string | undefined): OkRecord {
 
 function formatCheck(path: string, check: AgreementCheck): CheckOutcome {
   if (check.kind === 'problems') {
-    const lines = check.problems.map((problem) => toPrintableLine(formatProblem(path, problem)));
+    const lines = check.problems.map((problem) => getPrintableText(formatProblem(path, problem)));
 
     return { kind: 'problems', lines };
   }
@@ -119,27 +119,11 @@ function formatCheck(path: string, check: AgreementCheck): CheckOutcome {
 
   const points = `${ String(check.points) } points`;
 
-  return { kind: 'agreed', line: toPrintableLine(`agreed: ${ path }: ${ points }, ${ ok }`) };
+  return { kind: 'agreed', line: getPrintableText(`agreed: ${ path }: ${ points }, ${ ok }`) };
 }
 
 function formatProblem(path: string, problem: AgreementProblem): string {
   return problem.line === undefined
     ? `${ path }: ${ problem.detail }`
     : `${ path }:${ String(problem.line) }: ${ problem.detail }`;
-}
-
-// The rule of shared/format-message.ts, which keeps it to itself: the check's
-// lines carry no program prefix.
-function toPrintableLine(line: string): string {
-  return Array.from(line, (character) => {
-    const codePoint = character.codePointAt(0) ?? 0;
-
-    return isControlOrSeparator(codePoint) ? `<${ getCodePointName(codePoint) }>` : character;
-  }).join('');
-}
-
-function isControlOrSeparator(codePoint: number): boolean {
-  const isControl = codePoint < 0x20 || (codePoint >= 0x7f && codePoint <= 0x9f);
-
-  return isControl || codePoint === 0x2028 || codePoint === 0x2029;
 }
