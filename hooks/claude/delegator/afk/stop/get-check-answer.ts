@@ -23,7 +23,7 @@ export type CheckAnswer =
   | { readonly kind: 'block'; readonly reason: string; readonly unreported: string | undefined };
 
 // Where the run's state lives, the ISO time of the stop, and the environment
-// the report's git runs with.
+// the report reads the default branches with.
 export interface CheckStop {
   readonly target: Target;
   readonly time: string;
@@ -55,7 +55,8 @@ const STOP_WAIT_MS = STOP_TIMEOUT_MS - LONGEST_CHECK_MS - MARGIN_MS;
 // Another check of the run that still runs STOP_WAIT_MS after the stop's time
 // blocks the stop with no check of its own and the busy line, so the hook
 // never passes its timeout waiting. A run another writer ended while the
-// check ran is left as it ended. The report's git runs with the stop's env.
+// check ran is left as it ended. The report reads the default branches with
+// the stop's env.
 export async function getCheckAnswer(state: RunState, stop: CheckStop): Promise<CheckAnswer> {
   const { target, time, env } = stop;
   const check = await checkFinish(state, {

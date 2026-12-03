@@ -20,7 +20,7 @@ export interface Input {
   readonly stdinText: string;
   // CLAUDE_PLUGIN_DATA, where the session's run state lives.
   readonly dataDir: string | undefined;
-  // The environment the report's git runs with.
+  // The environment the report reads the default branches with.
   readonly env: NodeJS.ProcessEnv;
   readonly time: string;
 }
@@ -32,7 +32,8 @@ export type StopAnswer =
   | { readonly kind: 'block'; readonly reason: string; readonly detail: string | undefined };
 
 // A stop of the session's run: what the input says, where the run's state
-// lives, the environment the report's git runs with, and the ISO time.
+// lives, the environment the report reads the default branches with, and the
+// ISO time.
 interface RunStop {
   readonly stop: StopInput;
   readonly target: Target;

@@ -21,8 +21,8 @@ export type EndedRun =
   // The run has ended, and its report could not be written.
   | { readonly kind: 'unreported'; readonly runName: string; readonly cause: string };
 
-// The ISO time a run ends at, the reason, and the environment its report's
-// git runs with.
+// The ISO time a run ends at, the reason, and the environment its report
+// reads the default branches with.
 export interface RunEnding {
   readonly time: string;
   readonly endReason: EndReason;
@@ -36,8 +36,8 @@ export interface RunEnding {
 // unless the person set a limit during the run, which stays as it is; the
 // marker that a run is active on the machine goes when no run of any session
 // is left active, and the report is written from the run's files and git,
-// which runs with the ending's env. The run ends before the report is
-// written, so a report that fails leaves no run active.
+// the default branches read with the ending's env. The run ends before the
+// report is written, so a report that fails leaves no run active.
 export function endRun(target: Target, ending: RunEnding): EndedRun {
   const { dataDir, sessionId } = target;
   const { time, endReason, env } = ending;

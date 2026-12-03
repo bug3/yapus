@@ -22,7 +22,8 @@ export interface WordRequest {
   readonly word: Word;
   // The text after the word, trimmed.
   readonly rest: string;
-  // The environment git runs with.
+  // The environment the report of the run that ends reads the default
+  // branches with.
   readonly env: NodeJS.ProcessEnv;
   // The ISO time the command runs at.
   readonly time: string;

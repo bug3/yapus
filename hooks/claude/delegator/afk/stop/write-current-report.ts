@@ -14,8 +14,9 @@ export type CurrentReport =
   | { readonly kind: 'unreported'; readonly cause: string }
   | { readonly kind: 'ended' };
 
-// The run whose report is written, the environment its git runs with, and
-// the end the report gives a run that goes on, if any.
+// The run whose report is written, the environment the report reads the
+// default branches with, and the end the report gives a run that goes on, if
+// any.
 export interface CurrentRun {
   readonly runId: string;
   readonly env: NodeJS.ProcessEnv;
@@ -28,9 +29,9 @@ export interface CurrentRun {
 // can run for many minutes: a run ended meanwhile keeps the report its end
 // wrote. A run past its deadline that a background subagent keeps active
 // gives its end, time-limit, so the report says the time limit has
-// passed; the state keeps the run active. A report reads git, run with the
-// run's env, and throws on its failure, which a stop must not fail on, so
-// the cause is returned.
+// passed; the state keeps the run active. A report reads git, the default
+// branches with the run's env, and throws on its failure, which a stop must
+// not fail on, so the cause is returned.
 export function writeCurrentReport(target: Target, run: CurrentRun): CurrentReport {
   const { runId, env, endReason } = run;
   const read = readRunState(target.dataDir, target.sessionId);

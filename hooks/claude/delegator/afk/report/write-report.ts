@@ -12,8 +12,8 @@ export interface WrittenReport {
   readonly head: string;
 }
 
-// Writes the run's report, return.md, from the run's files and git, which
-// runs with env, and returns its path and its head.
+// Writes the run's report, return.md, from the run's files and git, the
+// default branches read with env, and returns its path and its head.
 export function writeReport(
   state: RunState,
   restorePoint: RestorePoint,
