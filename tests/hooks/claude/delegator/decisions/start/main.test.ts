@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
@@ -13,6 +13,7 @@ const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
 const STARTUP = JSON.stringify({ session_id: SESSION_ID, source: 'startup' });
+const RECORD_FILE = `${ SESSION_ID }.record.json`;
 
 interface HookEnv {
   readonly env: NodeJS.ProcessEnv;
@@ -46,15 +47,58 @@ test('names the record directory and the person\'s rules under HOME/.claude', (t
   ));
 });
 
-test('writes nothing and creates nothing in the directories it names', (t) => {
+test('writes only the session\'s record file in the directories it names', (t) => {
   const hookEnv = makeHookEnv(t);
 
   runHook(hookEnv.env, STARTUP);
 
   assert.deepEqual(
-    [readdirSync(hookEnv.home), readdirSync(hookEnv.dataDir), readdirSync(hookEnv.projectRoot)],
-    [[], [], []],
+    [
+      readdirSync(hookEnv.home),
+      readdirSync(hookEnv.dataDir),
+      readdirSync(join(hookEnv.dataDir, 'sessions')),
+      readdirSync(hookEnv.projectRoot),
+    ],
+    [[], ['sessions'], [RECORD_FILE], []],
   );
+});
+
+test('writes the record directory under HOME/.claude to the session\'s file', (t) => {
+  const hookEnv = makeHookEnv(t);
+
+  runHook(hookEnv.env, STARTUP);
+
+  assert.deepEqual(
+    readRecordFile(hookEnv),
+    formatRecordFile(join(hookEnv.home, '.claude', '.yapus', 'decisions')),
+  );
+});
+
+test('writes the record directory under CLAUDE_CONFIG_DIR to the session\'s file', (t) => {
+  const hookEnv = makeHookEnv(t);
+  const configDirectory = makeTempDir(t);
+
+  runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: configDirectory }, STARTUP);
+
+  assert.deepEqual(
+    readRecordFile(hookEnv),
+    formatRecordFile(join(configDirectory, '.yapus', 'decisions')),
+  );
+});
+
+// A failed write is one failure line, which shows the person stderr alone.
+test('exits 2 with one line on stderr when the session\'s file cannot be written', (t) => {
+  const hookEnv = makeHookEnv(t);
+
+  writeFileSync(join(hookEnv.dataDir, 'sessions'), '');
+
+  const hookRun = runHook(hookEnv.env, STARTUP);
+  const [line = '', ...rest] = hookRun.stderr.split('\n');
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, rest], [2, '', ['']]);
+  assert.ok(line.startsWith(`yapus delegator decisions start: cannot write ${
+    join(hookEnv.dataDir, 'sessions', RECORD_FILE) }: `));
+  assert.ok(line.endsWith('; the decision record\'s start text is not given'));
 });
 
 // A relative directory would resolve against each program's working
@@ -70,6 +114,7 @@ test('exits 2 with one line on stderr for a relative CLAUDE_CONFIG_DIR', (t) => 
     + '.claude under HOME, is not set or not an absolute path; the decision record\'s start text '
     + 'is not given\n',
   ]);
+  assert.deepEqual(readdirSync(hookEnv.dataDir), []);
 });
 
 test('exits 0 with no output in a session switched off', (t) => {
@@ -81,6 +126,19 @@ test('exits 0 with no output in a session switched off', (t) => {
   const hookRun = runHook(hookEnv.env, STARTUP);
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
+});
+
+test('writes the record directory to the session\'s file in a session switched off', (t) => {
+  const hookEnv = makeHookEnv(t);
+
+  mkdirSync(join(hookEnv.dataDir, 'sessions'));
+  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }.mode`), 'off\n');
+  runHook(hookEnv.env, STARTUP);
+
+  assert.deepEqual(
+    readRecordFile(hookEnv),
+    formatRecordFile(join(hookEnv.home, '.claude', '.yapus', 'decisions')),
+  );
 });
 
 test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
@@ -167,4 +225,13 @@ function getAdditionalContext(stdout: string): string {
   assert.ok(isRecord(output) && isRecord(output.hookSpecificOutput));
 
   return String(output.hookSpecificOutput.additionalContext);
+}
+
+function readRecordFile(hookEnv: HookEnv): string {
+  return readFileSync(join(hookEnv.dataDir, 'sessions', RECORD_FILE), 'utf8');
+}
+
+// The file's text in the D2 form of the repository's JSON.
+function formatRecordFile(recordDirectory: string): string {
+  return `{\n  "recordDirectory": ${ JSON.stringify(recordDirectory) }\n}\n`;
 }
