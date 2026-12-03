@@ -12,6 +12,10 @@ const LOG = `.yapus/sessions/2026-11/30T11-23-04Z_${ SESSION_ID }.jsonl`;
 const PROMPT_LINE = '{"time":"2026-11-30T11:23:04.539Z","prompt":"plan it"}';
 const OLD_SECONDS = 1000;
 const NEW_SECONDS = 2000;
+const MASTER = '2026-11/big-work';
+const SUB_PLAN = '2026-11/big-work_afk';
+const SUB_PLAN_LINE = `{"time":"2026-11-30T11:30:00.000Z","plan":"${ SUB_PLAN }",`
+  + '"file":"plan.md"}';
 
 interface Project {
   readonly projectRoot: string;
@@ -99,6 +103,62 @@ test('reads no plan with delegator off and no plan file', (t) => {
   });
 });
 
+test('binds a sub-plan to its master plan', (t) => {
+  const project = makeProject(t);
+
+  writeLog(project, [SUB_PLAN_LINE]);
+  writePlanText(project, MASTER, masterPlanText('`.yapus/plans/2026-11/big-work_afk/`'));
+
+  assert.deepEqual(readSource(project), {
+    kind: 'plan',
+    choice: { plan: MASTER, planSource: 'master' },
+  });
+});
+
+test('keeps a topic its master plan does not name', (t) => {
+  const project = makeProject(t);
+
+  writeLog(project, [SUB_PLAN_LINE]);
+  writePlanText(project, MASTER, masterPlanText('`.yapus/plans/2026-11/big-work_afk-two/`'));
+
+  assert.deepEqual(readSource(project), {
+    kind: 'plan',
+    choice: { plan: SUB_PLAN, planSource: 'prompt-log' },
+  });
+});
+
+test('keeps a topic whose shorter topic holds no master plan', (t) => {
+  const project = makeProject(t);
+
+  writeLog(project, [SUB_PLAN_LINE]);
+  const missing = readSource(project);
+
+  writePlanText(project, MASTER, '## Goal\n\nbig-work_afk\n\n## Slices\n\n| big-work_afk |\n');
+  const sliced = readSource(project);
+
+  writeLog(project, ['{"time":"2026-11-30T11:30:00.000Z","plan":"2026-11/big","file":"plan.md"}']);
+  writePlanText(project, '2026-11/big', masterPlanText('big'));
+
+  assert.deepEqual([missing, sliced, readSource(project)], [
+    { kind: 'plan', choice: { plan: SUB_PLAN, planSource: 'prompt-log' } },
+    { kind: 'plan', choice: { plan: SUB_PLAN, planSource: 'prompt-log' } },
+    { kind: 'plan', choice: { plan: '2026-11/big', planSource: 'prompt-log' } },
+  ]);
+});
+
+test('fails on a master plan it cannot read', (t) => {
+  const project = makeProject(t);
+  const path = join(project.projectRoot, '.yapus', 'plans', MASTER, 'plan.md');
+
+  writeLog(project, [SUB_PLAN_LINE]);
+  mkdirSync(path, { recursive: true });
+
+  assert.deepEqual(readSource(project), {
+    kind: 'failure',
+    detail: `cannot read ${ path }: EISDIR: illegal operation on a directory, read`,
+  });
+});
+
 function makeProject(t: TestContext): Project {
   return { projectRoot: makeTempDir(t), dataDir: makeTempDir(t) };
 }
@@ -120,6 +180,15 @@ function writePlan(project: Project, plan: string, modifiedSeconds: number): voi
 
   writeAt(path, '# plan\n');
   utimesSync(path, modifiedSeconds, modifiedSeconds);
+}
+
+function writePlanText(project: Project, plan: string, text: string): void {
+  writeAt(join(project.projectRoot, '.yapus', 'plans', plan, 'plan.md'), text);
+}
+
+function masterPlanText(directory: string): string {
+  return '## Goal\n\nAll.\n\n## Sub-plans\n\n| Id | Directory |\n|---|---|\n'
+    + `| SP1 | ${ directory } |\n\n## Risks\n\nbig-work_afk\n`;
 }
 
 function writeAt(path: string, text: string): void {

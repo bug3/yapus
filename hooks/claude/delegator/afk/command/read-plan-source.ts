@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, relative, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
+import { findMasterPlan } from '../../plans/find-master-plan.ts';
 import { getPlansDirectory } from '../../plans/get-plans-directory.ts';
 import { isMonthName } from '../../plans/is-month-name.ts';
 import { isTopicName } from '../../plans/is-topic-name.ts';
@@ -27,9 +28,11 @@ type LastPlan =
 const OFF = 'off';
 
 // The run's plan: the plan of the session's last plan line in its prompt
-// log; else, in a session delegator is off in, whose log names no plan, the
-// newest plan.md under .yapus/plans as a candidate for the main agent to
-// confirm; else none.
+// log, or the master plan of that plan when it is a sub-plan, since a
+// subagent's write lands in the log of the session that launched it; else,
+// in a session delegator is off in, whose log names no plan, the newest
+// plan.md under .yapus/plans as a candidate for the main agent to confirm;
+// else none. A master plan that cannot be read is a failure.
 export function readPlanSource(
   projectRoot: string,
   dataDir: string,
@@ -49,8 +52,19 @@ export function readPlanSource(
     return logged;
   }
 
+  const plansDirectory = getPlansDirectory(projectRoot);
+
   if (logged.plan !== undefined) {
-    return choose(logged.plan, 'prompt-log');
+    const master = findMasterPlan(plansDirectory, logged.plan);
+
+    switch (master.kind) {
+      case 'failure':
+        return master;
+      case 'master':
+        return choose(master.plan, 'master');
+      case 'none':
+        return choose(logged.plan, 'prompt-log');
+    }
   }
 
   const mode = readMode(dataDir, sessionId);
@@ -59,7 +73,6 @@ export function readPlanSource(
     return choose(undefined, 'none');
   }
 
-  const plansDirectory = getPlansDirectory(projectRoot);
   const plans = readPlans(plansDirectory);
 
   if (plans.kind === 'failure') {

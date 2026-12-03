@@ -3,9 +3,9 @@ import { isRecord } from '../../../../shared/is-record.ts';
 import { getRunStatePath } from './get-run-state-path.ts';
 
 // Where the run's plan came from: the session's last plan line in the prompt
-// log, the newest plan.md when the log names none (delegator's mode off), or
-// no plan.
-export const PLAN_SOURCES = ['prompt-log', 'candidate', 'none'] as const;
+// log, the master plan of a sub-plan that line names, the newest plan.md when
+// the log names none (delegator's mode off), or no plan.
+export const PLAN_SOURCES = ['prompt-log', 'master', 'candidate', 'none'] as const;
 
 export type PlanSource = (typeof PLAN_SOURCES)[number];
 

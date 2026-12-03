@@ -147,6 +147,19 @@ test('names the candidate plan for the main agent to confirm', () => {
   );
 });
 
+test('names the master plan of the sub-plan this session wrote last', () => {
+  const agreement = '/work/app/.yapus/plans/2026-11/the-work/agreement.md';
+  const state: RunState = { ...STATE, plan: '2026-11/the-work', planSource: 'master' };
+
+  assert.equal(
+    formatRunText('{plan}\n{agreement}', { ...FACTS, state, hasPlanFile: true, agreement }),
+    '`/work/app/.yapus/plans/2026-11/the-work/plan.md`, the master plan of the sub-plan this '
+      + 'session wrote last.\n'
+      + '`/work/app/.yapus/plans/2026-11/the-work/agreement.md`, agreed with the person before '
+      + 'the plan.',
+  );
+});
+
 test('says the run has no plan', () => {
   assert.equal(
     formatRunText('{plan}', FACTS),

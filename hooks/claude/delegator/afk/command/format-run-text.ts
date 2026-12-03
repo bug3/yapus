@@ -116,6 +116,8 @@ function describePlan(facts: RunFacts): string {
         ? `${ path }, the plan this session wrote last.`
         : `${ formatCode(directory) }, the topic this session wrote last; `
           + `its plan.md is not written yet, so the finish list comes from ${ sources }.`;
+    case 'master':
+      return `${ path }, the master plan of the sub-plan this session wrote last.`;
     case 'candidate':
       return 'none in the prompt log, since delegator is off in this session; the newest plan '
         + `is ${ path }. Take it as the run's plan when the conversation is about it; `
@@ -132,6 +134,7 @@ function describeAgreement(agreement: string | undefined, state: RunState): stri
 
   switch (state.planSource) {
     case 'prompt-log':
+    case 'master':
       return `${ formatCode(agreement) }, agreed with the person before the plan.`;
     case 'candidate':
       return `${ formatCode(agreement) }, beside the newest plan and agreed with the person `

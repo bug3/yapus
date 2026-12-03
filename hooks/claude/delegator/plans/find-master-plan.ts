@@ -1,0 +1,63 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { isTopicName } from './is-topic-name.ts';
+
+// The heading a master plan holds in place of `## Slices`.
+export const MASTER_PLAN_HEADING = '## Sub-plans';
+
+export type MasterPlan =
+  | { readonly kind: 'master'; readonly plan: string }
+  | { readonly kind: 'none' }
+  | { readonly kind: 'failure'; readonly detail: string };
+
+const PLAN_FILE = 'plan.md';
+const MISSING = 'ENOENT';
+const FIELD = '_';
+const SECTION = '## ';
+// The characters of a topic name; a topic is named where it stands between
+// two characters outside them, so `x_y` is not named by `x_y-z`.
+const NOT_TOPIC = /[^a-z0-9_-]+/u;
+
+export function isMasterPlan(planText: string): boolean {
+  return planText.split('\n').some((line) => line.trimEnd() === MASTER_PLAN_HEADING);
+}
+
+// The master plan of the plan <YYYY-MM>/<topic>: the topic with its last
+// _<part> field removed, in the same month, when its plan.md is a master plan
+// whose Sub-plans section names the topic. None when the topic has no shorter
+// topic, its plan.md is missing, is no master plan or does not name the
+// topic; a failure with the path when plan.md cannot be read otherwise.
+// Reads one file and writes none.
+export function findMasterPlan(plansDirectory: string, plan: string): MasterPlan {
+  const [month = '', topic = ''] = plan.split('/');
+  const fieldStart = topic.lastIndexOf(FIELD);
+  const masterTopic = topic.slice(0, fieldStart);
+
+  if (fieldStart === -1 || !isTopicName(masterTopic)) {
+    return { kind: 'none' };
+  }
+
+  const path = join(plansDirectory, month, masterTopic, PLAN_FILE);
+  let text: string;
+
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === MISSING
+      ? { kind: 'none' }
+      : { kind: 'failure', detail: `cannot read ${ path }: ${ getFirstLine(error) }` };
+  }
+
+  return isMasterPlan(text) && readSubPlansSection(text).split(NOT_TOPIC).includes(topic)
+    ? { kind: 'master', plan: `${ month }/${ masterTopic }` }
+    : { kind: 'none' };
+}
+
+function readSubPlansSection(planText: string): string {
+  const lines = planText.split('\n');
+  const rest = lines.slice(lines.findIndex((line) => line.trimEnd() === MASTER_PLAN_HEADING) + 1);
+  const end = rest.findIndex((line) => line.startsWith(SECTION));
+
+  return (end === -1 ? rest : rest.slice(0, end)).join('\n');
+}
