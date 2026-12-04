@@ -58,10 +58,17 @@ export function findMasterPlan(plansDirectory: string, plan: string): MasterPlan
 }
 
 // The lines of a master plan's Sub-plans section, after its heading and
-// before the next section, neither inside a code fence.
+// before the next section, neither inside a code fence; none when the plan
+// has no Sub-plans heading.
 export function readSubPlansSection(planText: string): readonly string[] {
   const lines = readPlanLines(planText);
-  const rest = lines.slice(findHeading(lines) + 1);
+  const heading = findHeading(lines);
+
+  if (heading === -1) {
+    return [];
+  }
+
+  const rest = lines.slice(heading + 1);
   const end = rest.findIndex(({ text, isFenced }) => !isFenced && text.startsWith(SECTION));
 
   return (end === -1 ? rest : rest.slice(0, end))

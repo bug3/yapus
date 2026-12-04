@@ -88,3 +88,9 @@ test('leaves out fenced lines inside the Sub-plans section', () => {
     ['', '', '| Id | Branch |', '|---|---|', '| SP1 | `feat/x-a` |'],
   );
 });
+
+test('reads no Sub-plans section from a plan without its heading', () => {
+  const text = ['# work', '', '## Slices', '', '| Id | Branch |', '| S1 | `x-a` |'].join('\n');
+
+  assert.deepEqual(readSubPlansSection(text), []);
+});
