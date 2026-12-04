@@ -1,4 +1,4 @@
-import { isDefaultBranch } from '../state/get-default-branches.ts';
+import { type DefaultBranch, isDefaultBranch } from '../state/get-default-branches.ts';
 import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
 import type { EndReason } from '../state/read-run-state.ts';
 import type { DecisionRow, RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
@@ -171,7 +171,7 @@ function getUnreadLines(facts: ReportFacts): string[] {
 // request holds only its own commits once the branches it waits for have merged.
 function getSubPlanLines(
   branches: readonly SubPlanBranch[],
-  defaultBranch: string | undefined,
+  defaultBranch: DefaultBranch | undefined,
   projectRoot: string,
 ): string[] {
   if (branches.length === 0) {
@@ -184,7 +184,7 @@ function getSubPlanLines(
     (command === undefined ? [] : [formatCode(command.merge)]));
 
   return [
-    ...branches.map((branch, index) => getSubPlanLine(branch, commands[index])),
+    ...branches.map((branch, index) => getSubPlanLine(branch, commands[index], defaultBranch)),
     ...(defaultBranch === undefined ? [NO_WAITS_LINE] : []),
     ...(merges.length === 0
       ? []
@@ -194,12 +194,16 @@ function getSubPlanLines(
 
 // The push and pull request line of a sub-plan branch, naming every branch it
 // waits for, or why it has no command.
-function getSubPlanLine(branch: SubPlanBranch, commands: ReadyCommands | undefined): string {
+function getSubPlanLine(
+  branch: SubPlanBranch,
+  commands: ReadyCommands | undefined,
+  defaultBranch: DefaultBranch | undefined,
+): string {
   const after = branch.waitsFor.length === 0 ? '' : `, after ${ formatWaits(branch.waitsFor) }`;
   const label = `- Push and pull request, ${ branch.name }${ after }`;
 
   if (commands !== undefined) {
-    return `${ label }: ${ formatCode(commands.push) }`;
+    return `${ label }: ${ getMergeFirst(branch, defaultBranch) }${ formatCode(commands.push) }`;
   }
 
   const { place } = branch;
@@ -208,6 +212,15 @@ function getSubPlanLine(branch: SubPlanBranch, commands: ReadyCommands | undefin
     ? `${ label }: none, its worktree ${ place.path } is locked and its folder is gone; `
       + `run ${ getUnlockCommand(place.path) } first.`
     : `${ label }: none, the branch name starts with "-".`;
+}
+
+// The step that tells the person to merge the default branch into a waiting
+// branch before its push, when origin lacks that branch, so its command cannot
+// fetch and merge it; empty otherwise.
+function getMergeFirst(branch: SubPlanBranch, defaultBranch: DefaultBranch | undefined): string {
+  return branch.waitsFor.length === 0 || defaultBranch === undefined || defaultBranch.isOnOrigin
+    ? ''
+    : `merge ${ formatCode(defaultBranch.name) } into it first, then `;
 }
 
 // The branches a branch waits for as a clause: "a merges", "a and b merge",

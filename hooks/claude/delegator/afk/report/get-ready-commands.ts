@@ -1,3 +1,4 @@
+import type { DefaultBranch } from '../state/get-default-branches.ts';
 import type { SubPlanBranch } from './sub-plans/get-sub-plan-branches.ts';
 
 // A word the shell reads as itself, with no quoting.
@@ -37,11 +38,11 @@ export function getReadyCommands(branch: string): ReadyCommands | undefined {
 // to it. Each push reaches its place wherever the shell stands, since an
 // earlier line leaves the shell in a worktree or the root on another branch.
 // A branch that waits for another first merges the default branch from
-// origin, a short name, when it could be read. None for a name that starts
-// with "-", or for a branch whose locked worktree's folder is gone.
+// origin, when it could be read and origin has it. None for a name that
+// starts with "-", or for a branch whose locked worktree's folder is gone.
 export function getSubPlanCommands(
   branch: SubPlanBranch,
-  defaultBranch: string | undefined,
+  defaultBranch: DefaultBranch | undefined,
   projectRoot: string,
 ): ReadyCommands | undefined {
   const commands = getReadyCommands(branch.name);
@@ -51,9 +52,12 @@ export function getSubPlanCommands(
     return undefined;
   }
 
-  const merge = branch.waitsFor.length === 0 || defaultBranch === undefined
+  const merge = branch.waitsFor.length === 0 || defaultBranch?.isOnOrigin !== true
     ? []
-    : ['git fetch origin', `git merge --no-edit ${ toShellWord(`origin/${ defaultBranch }`) }`];
+    : [
+      'git fetch origin',
+      `git merge --no-edit ${ toShellWord(`origin/${ defaultBranch.name }`) }`,
+    ];
 
   return {
     push: [...steps, ...merge, commands.push].join(' && '),

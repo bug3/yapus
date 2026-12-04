@@ -48,20 +48,28 @@ export function listDefaultBranches(reads: DefaultReads): string[] {
   ];
 }
 
-// The one default branch a waiting sub-plan branch merges, a short name: the
-// branch the origin HEAD names, since every ready command pushes to origin,
-// else init.defaultBranch, each only when it exists locally or on origin;
-// else main, else master, when it exists locally; else undefined. Takes the
-// reads getDefaultBranches makes, runs no git, and throws as it throws.
-export function getDefaultBranch(reads: DefaultReads): string | undefined {
+// The default branch a waiting sub-plan branch merges, a short name, and
+// whether origin has it, since only then can its command merge it from there.
+export interface DefaultBranch {
+  readonly name: string;
+  readonly isOnOrigin: boolean;
+}
+
+// The one default branch a waiting sub-plan branch merges: the branch the
+// origin HEAD names, since every ready command pushes to origin, else
+// init.defaultBranch, each only when it exists locally or on origin; else
+// main, else master, when it exists locally; else undefined. Takes the reads
+// getDefaultBranches makes, runs no git, and throws as it throws.
+export function getDefaultBranch(reads: DefaultReads): DefaultBranch | undefined {
   const { configured, refs } = reads;
   const names = new Set(refs.map(({ name }) => name));
   const fromOrigin = getRemoteHeads(refs.filter(({ name }) => name === ORIGIN_HEAD))
     .map((ref) => ref.slice(BRANCHES.length));
   const named = [...fromOrigin, configured].find((branch) => branch !== ''
     && (names.has(`${ BRANCHES }${ branch }`) || names.has(`${ ORIGIN }${ branch }`)));
+  const name = named ?? FALLBACKS.find((branch) => names.has(`${ BRANCHES }${ branch }`));
 
-  return named ?? FALLBACKS.find((branch) => names.has(`${ BRANCHES }${ branch }`));
+  return name === undefined ? undefined : { name, isOnOrigin: names.has(`${ ORIGIN }${ name }`) };
 }
 
 // Whether the branch, a short name, is one of the default branches, ignoring

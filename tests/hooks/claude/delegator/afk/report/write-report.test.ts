@@ -602,9 +602,9 @@ test('names one ready command per sub-plan branch in waiting order', (t) => {
   assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
     `- Push and pull request, feat/x-a: \`cd ${ realpathSync(worktree) } `
       + '&& git push -u origin feat/x-a && gh pr create --fill`',
-    `- Push and pull request, feat/x-b, after feat/x-a merges: \`cd ${ root } `
+    '- Push and pull request, feat/x-b, after feat/x-a merges: '
+      + `merge \`master\` into it first, then \`cd ${ root } `
       + '&& git worktree prune && git switch feat/x-b '
-      + '&& git fetch origin && git merge --no-edit origin/master '
       + '&& git push -u origin feat/x-b && gh pr create --fill`',
     '- Merge in this order, each once its checks pass: '
       + '`gh pr merge feat/x-a`, then `gh pr merge feat/x-b`',

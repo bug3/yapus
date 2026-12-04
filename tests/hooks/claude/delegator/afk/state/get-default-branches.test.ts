@@ -121,7 +121,11 @@ test('takes init.defaultBranch only when the branch exists', (t) => {
 
   assert.deepEqual(
     [missing, onOrigin, getDefaultBranch(readDefaults(root, process.env))],
-    ['master', 'dev', 'dev'],
+    [
+      { name: 'master', isOnOrigin: false },
+      { name: 'dev', isOnOrigin: true },
+      { name: 'dev', isOnOrigin: false },
+    ],
   );
 });
 
@@ -143,7 +147,12 @@ test('names the default branch from the reads it is given', () => {
       getDefaultBranch({ ...reads, configured: '', refs: reads.refs.slice(0, 1) }),
       getDefaultBranch({ configured: '', refs: [] }),
     ],
-    ['trunk', 'dev', 'main', undefined],
+    [
+      { name: 'trunk', isOnOrigin: true },
+      { name: 'dev', isOnOrigin: false },
+      { name: 'main', isOnOrigin: false },
+      undefined,
+    ],
   );
 });
 

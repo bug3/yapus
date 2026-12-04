@@ -4,6 +4,7 @@ import { isMasterPlan, readSubPlansSection } from '../../../plans/find-master-pl
 import { getBoundPlan } from '../../finish/read-plan-criteria.ts';
 import type { FinishList } from '../../state/finish-limits.ts';
 import {
+  type DefaultBranch,
   type DefaultReads,
   getDefaultBranch,
   isDefaultBranch,
@@ -39,9 +40,9 @@ export type SubPlanBranches =
     // The branches of the Sub-plans rows the run created or moved, none a
     // default branch, in the wait sequence, a merged branch first.
     readonly branches: readonly SubPlanBranch[];
-    // The default branch a waiting branch merges, a short name; undefined
-    // when it cannot be read, and then no branch waits.
-    readonly defaultBranch: string | undefined;
+    // The default branch a waiting branch merges; undefined when it cannot be
+    // read, and then no branch waits.
+    readonly defaultBranch: DefaultBranch | undefined;
   }
   // Reading them failed, for the cause: the report keeps the single-plan lines.
   | { readonly kind: 'unread'; readonly cause: string };

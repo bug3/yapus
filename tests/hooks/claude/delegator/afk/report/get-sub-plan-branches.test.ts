@@ -30,6 +30,8 @@ import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 const MASTER = '2026-12/work';
 const SUB_PLAN = '2026-12/work_parser';
 const EXECUTABLE = 0o755;
+// The default branch of the tests' repositories, a local master origin lacks.
+const LOCAL_MASTER = { name: 'master', isOnOrigin: false } as const;
 // A git that logs its arguments to SHIM_LOG, then runs the git on SHIM_PATH;
 // neither name starts with GIT_, which the code's git leaves out.
 const LOGGING_GIT = [
@@ -66,7 +68,7 @@ test('lists the master plan branches the run made, a waiting one after the one i
       { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: ['feat/x-a'] },
       { name: 'feat/x-c', place: { kind: 'root' }, waitsFor: ['feat/x-a', 'feat/x-b'] },
     ],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -91,7 +93,7 @@ test('lists no branch the master plan does not name', (t) => {
   assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [{ name: 'feat/x-a', place: { kind: 'none' }, waitsFor: [] }],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -109,7 +111,7 @@ test('waits for an unmerged sub-plan branch made before the handover', (t) => {
   assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [{ name: 'feat/x-b', place: { kind: 'root' }, waitsFor: ['feat/x-a'] }],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -132,7 +134,7 @@ test('waits for a branch it shares an unmerged commit with', (t) => {
       { name: 'feat/x-a', place: { kind: 'root' }, waitsFor: [] },
       { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: ['feat/x-a'] },
     ],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -156,7 +158,7 @@ test('reads no wait between siblings cut from the starting branch', (t) => {
       { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: [] },
       { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: [] },
     ],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -180,7 +182,7 @@ test('reads no wait between siblings cut from the tip of the handover branch', (
       { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: ['feat/x-a'] },
       { name: 'feat/x-c', place: { kind: 'root' }, waitsFor: ['feat/x-a'] },
     ],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -203,7 +205,7 @@ test('waits for a branch beneath the handover branch', (t) => {
     branches: [
       { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: ['feat/x-z', 'feat/x-a'] },
     ],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -229,7 +231,7 @@ test('reads no wait on a sibling still at the handover commit', (t) => {
       { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: [] },
       { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: [] },
     ],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -255,7 +257,7 @@ test('reads no wait between siblings made on the starting branch before the hand
       { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: [] },
       { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: [] },
     ],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -281,7 +283,7 @@ test('reads no wait between siblings made at the handover branch tip before the 
       { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: ['feat/x-a'] },
       { name: 'feat/x-c', place: { kind: 'root' }, waitsFor: ['feat/x-a'] },
     ],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -302,7 +304,7 @@ test('reads no wait on a branch beneath a starting branch that is no sub-plan br
   assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [{ name: 'feat/x-b', place: { kind: 'root' }, waitsFor: [] }],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -327,7 +329,7 @@ test('reads a commit as merged when any default ref holds it', (t) => {
       { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: [] },
       { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: [] },
     ],
-    defaultBranch: 'main',
+    defaultBranch: { name: 'main', isOnOrigin: true },
   });
 });
 
@@ -370,7 +372,7 @@ test('waits for the earlier row when two branches stand at one tip', (t) => {
       { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: [] },
       { name: 'feat/x-a', place: { kind: 'root' }, waitsFor: ['feat/x-b'] },
     ],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -396,7 +398,7 @@ test('puts a branch after the one it was built on where row order would wait in 
       { name: 'feat/x-c', place: { kind: 'none' }, waitsFor: ['feat/x-b'] },
       { name: 'feat/x-a', place: { kind: 'root' }, waitsFor: ['feat/x-b', 'feat/x-c'] },
     ],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -420,7 +422,7 @@ test('lists a merge of two branches after both in the wait sequence', (t) => {
       { name: 'feat/x-v', place: { kind: 'none' }, waitsFor: [] },
       { name: 'feat/x-x', place: { kind: 'root' }, waitsFor: ['feat/x-y', 'feat/x-v'] },
     ],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -443,7 +445,7 @@ test('waits for every unmerged branch it holds', (t) => {
       { name: 'feat/x-b', place: { kind: 'none' }, waitsFor: [] },
       { name: 'feat/x-c', place: { kind: 'root' }, waitsFor: ['feat/x-a', 'feat/x-b'] },
     ],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -482,7 +484,7 @@ test('reads a prunable worktree as checked out nowhere', (t) => {
   assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [{ name: 'feat/x-a', place: { kind: 'none' }, waitsFor: [] }],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -502,8 +504,8 @@ test('gives no command for a branch of a locked worktree whose folder is gone', 
 
   const branch = { name: 'feat/x-a', place: { kind: 'locked', path }, waitsFor: [] } as const;
 
-  assert.deepEqual([getSubPlans(run, handover), getSubPlanCommands(branch, 'master', root)], [
-    { kind: 'master', branches: [branch], defaultBranch: 'master' },
+  assert.deepEqual([getSubPlans(run, handover), getSubPlanCommands(branch, LOCAL_MASTER, root)], [
+    { kind: 'master', branches: [branch], defaultBranch: LOCAL_MASTER },
     undefined,
   ]);
 });
@@ -557,17 +559,17 @@ test('reads the default branch from the origin HEAD', (t) => {
     {
       kind: 'master',
       branches: [{ name: 'feat/x-b', place: { kind: 'root' }, waitsFor: [] }],
-      defaultBranch: 'trunk',
+      defaultBranch: { name: 'trunk', isOnOrigin: true },
     },
     {
       kind: 'master',
       branches: [{ name: 'feat/x-b', place: { kind: 'root' }, waitsFor: ['feat/x-a'] }],
-      defaultBranch: 'develop',
+      defaultBranch: { name: 'develop', isOnOrigin: false },
     },
     {
       kind: 'master',
       branches: [{ name: 'feat/x-b', place: { kind: 'root' }, waitsFor: ['feat/x-a'] }],
-      defaultBranch: 'master',
+      defaultBranch: LOCAL_MASTER,
     },
   ]);
 });
@@ -589,7 +591,7 @@ test('merges no default branch the repository lacks', (t) => {
   assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [{ name: 'feat/x-b', place: { kind: 'root' }, waitsFor: [] }],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -609,7 +611,7 @@ test('reads a branch column of any letter case', (t) => {
   assert.deepEqual(getSubPlans(run, handover), {
     kind: 'master',
     branches: [{ name: 'feat/x-a', place: { kind: 'root' }, waitsFor: [] }],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -634,7 +636,7 @@ test('reads a Branch cell with no code span', (t) => {
       { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: [] },
       { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: ['feat/x-a'] },
     ],
-    defaultBranch: 'master',
+    defaultBranch: LOCAL_MASTER,
   });
 });
 
@@ -661,7 +663,7 @@ test('reads a candidate master plan the run did not take as a single plan', (t) 
     {
       kind: 'master',
       branches: [{ name: 'feat/x-a', place: { kind: 'root' }, waitsFor: [] }],
-      defaultBranch: 'master',
+      defaultBranch: LOCAL_MASTER,
     },
   ]);
 });
