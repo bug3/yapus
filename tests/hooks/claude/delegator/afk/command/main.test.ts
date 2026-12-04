@@ -323,7 +323,7 @@ test('asks for a branch of its own on the default branch and not on another', (t
   const featureRun = runCommand(onFeature, '/afk');
 
   assert.match(defaultRun.stdout, /^- Branch: `(main|master)`, the default branch\. Before your/mu);
-  assert.match(featureRun.stdout, /^- Branch: `feat\/parser`; commit on it\.$/mu);
+  assert.match(featureRun.stdout, /^- Branch: `feat\/parser`; commit on it\. With a master plan, instead keep the checkout on `feat\/parser`, commit nothing on it and build each sub-plan in a worktree on the branch its Sub-plans row names\.$/mu);
 });
 
 test('refuses a start in a session whose run is active', (t) => {

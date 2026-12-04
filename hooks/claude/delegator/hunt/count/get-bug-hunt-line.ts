@@ -1,5 +1,5 @@
 import { describeInvalidBugHunt, tryReadBugHunt } from '../../settings/read-bug-hunt.ts';
-import { countCodeLines } from './count-code-lines.ts';
+import { countCodeLines, countCodeLinesFromBase } from './count-code-lines.ts';
 
 // The most changed non-test code lines a change holds with no bug hunt, and
 // the bug-hunters a larger one gets; the one place of both numbers.
@@ -11,6 +11,9 @@ export interface Change {
   readonly sessionId: string;
   readonly projectRoot: string;
   readonly tip: string;
+  // The branch the change was built on, when the default branches do not hold
+  // it yet; undefined counts from the nearest default branch.
+  readonly base: string | undefined;
   // The environment git runs with.
   readonly env: NodeJS.ProcessEnv;
 }
@@ -26,7 +29,7 @@ export type BugHuntLine =
 // nor off or cannot be read, or a count that fails, is a failure. Reads the switch and the
 // repository; writes nothing.
 export function getBugHuntLine(change: Change): BugHuntLine {
-  const { dataDir, sessionId, projectRoot, tip, env } = change;
+  const { dataDir, sessionId, projectRoot, tip, base, env } = change;
   const bugHunt = tryReadBugHunt(dataDir, sessionId);
 
   if (bugHunt.kind === 'unreadable') {
@@ -44,7 +47,9 @@ export function getBugHuntLine(change: Change): BugHuntLine {
     return { kind: 'line', text: `bug hunt: none, the switch is off (${ bugHunt.source })` };
   }
 
-  const count = countCodeLines(projectRoot, tip, env);
+  const count = base === undefined
+    ? countCodeLines(projectRoot, tip, env)
+    : countCodeLinesFromBase(projectRoot, { tip, base }, env);
 
   if (count.kind === 'failure') {
     return count;

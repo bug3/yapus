@@ -1,12 +1,18 @@
-import { isDefaultBranch } from '../state/get-default-branches.ts';
+import { type DefaultBranch, isDefaultBranch } from '../state/get-default-branches.ts';
 import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
 import type { EndReason } from '../state/read-run-state.ts';
 import type { DecisionRow, RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
-import { formatCode } from './format-code.ts';
-import { getReadyCommands } from './get-ready-commands.ts';
+import { formatCode, toOneLine } from './format-code.ts';
+import {
+  getReadyCommands,
+  getSubPlanCommands,
+  getUnlockCommand,
+  type ReadyCommands,
+} from './get-ready-commands.ts';
 import type { ReportFacts } from './get-report-facts.ts';
 import { OUTCOMES } from './read-finish-files.ts';
 import type { ReportRow } from './read-report-rows.ts';
+import type { SubPlanBranch } from './sub-plans/get-sub-plan-branches.ts';
 
 // A run not yet ended, as the person reads it.
 const RUNNING = 'running';
@@ -22,11 +28,22 @@ export const WITHOUT_PRECEDENT = 'without precedent';
 const ANSWER_LINE = '- Answer by number: `<n> ok` confirms a decision or accepts a rule, '
   + '`<n> -> <choice>` corrects a decision.';
 
-// The head of the report, at most 12 lines: the outcome with the finish
-// check's counts first, then the counts of the sections, with how to answer
-// the decisions and the proposed rules when there is one, the held items of
-// that check among them, the ready commands, the undo and the report's path.
-// The session's last message holds it.
+// The line after the single-plan ready lines when the master plan's sub-plan
+// branches could not be read, before its cause.
+const UNREAD_LINE = '- Sub-plan branches: not read, ';
+
+// The line of a master plan's head when the default branch could not be read,
+// so a waiting branch would have none to merge and no wait is computed.
+const NO_WAITS_LINE = '- Waits between sub-plan branches: not computed, '
+  + 'the default branch could not be read.';
+
+// The head of the report, at most 12 lines in a run on a single plan and at
+// most 11 and one per sub-plan branch in a run on a master plan, two more when
+// the run left commits on a checked-out branch it does not list: the outcome
+// with the finish check's counts first, then the counts of the sections, with
+// how to answer the decisions and the proposed rules when there is one, the
+// held items of that check among them, the ready commands, the undo and the
+// report's path. The session's last message holds it.
 export function formatHead(facts: ReportFacts): string[] {
   const { rows } = facts.rows;
   const decisions = rows.filter((row) => row.kind === 'decision');
@@ -53,6 +70,7 @@ export function formatHead(facts: ReportFacts): string[] {
       ? []
       : [`- Unread lines of record.jsonl: ${ String(facts.rows.unread) }.`]),
     ...getReadyLines(facts),
+    ...getUnreadLines(facts),
     `- Undo: ${ formatCode(`/afk undo ${ facts.runName }`) }`,
     `- Report: ${ formatCode(facts.reportPath) }`,
   ];
@@ -76,8 +94,19 @@ export function getSkippedSteps(rows: readonly ReportRow[]): (SkipRow | RefuseRo
 // Push and pull request on one line and merge on another, for after the
 // checks pass; none when no branch is checked out, when the run ended on the
 // default branch, which a run is not to commit to, or when the branch name
-// starts with "-".
+// starts with "-". A run on a master plan gets the lines of its sub-plan
+// branches instead, then those of the checked-out branch when the run left
+// commits on it.
 function getReadyLines(facts: ReportFacts): string[] {
+  if (facts.subPlans.kind === 'master') {
+    const { branches, defaultBranch } = facts.subPlans;
+
+    return [
+      ...getSubPlanLines(branches, defaultBranch, facts.projectRoot),
+      ...getCheckedOutLines(facts, branches),
+    ];
+  }
+
   if (facts.branch === '') {
     return ['- Push and pull request: none, no branch is checked out.'];
   }
@@ -96,6 +125,113 @@ function getReadyLines(facts: ReportFacts): string[] {
     `- Push and pull request: ${ formatCode(commands.push) }`,
     `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
   ];
+}
+
+// The push and merge lines of the branch checked out in the project root, in
+// a master plan's run that left commits on it, its push run from the root
+// after a switch to it, since a sub-plan line before it leaves the shell in a
+// worktree or the root on another branch; none when no branch is checked out,
+// for a default branch, for a listed sub-plan branch, which has its own line,
+// and for a name that starts with "-".
+function getCheckedOutLines(facts: ReportFacts, branches: readonly SubPlanBranch[]): string[] {
+  const { branch } = facts;
+
+  if (
+    facts.commits.length === 0
+    || branch === ''
+    || isDefaultBranch(facts.defaultBranches, branch)
+    || branches.some((listed) => listed.name === branch)
+  ) {
+    return [];
+  }
+
+  const checkedOut = { name: branch, place: { kind: 'root' }, waitsFor: [] } as const;
+  const commands = getSubPlanCommands(checkedOut, undefined, facts.projectRoot);
+
+  return commands === undefined
+    ? []
+    : [
+      `- Push and pull request: ${ formatCode(commands.push) }`,
+      `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
+    ];
+}
+
+// The line that says why the sub-plan branches were not read, after the
+// single-plan ready lines, the cause on one line, since it holds a path; none
+// when they were read.
+function getUnreadLines(facts: ReportFacts): string[] {
+  return facts.subPlans.kind === 'unread'
+    ? [`${ UNREAD_LINE }${ toOneLine(facts.subPlans.cause) }.`]
+    : [];
+}
+
+// One push and pull request line per sub-plan branch, in waiting order, the
+// line that says the waits were not computed when the default branch could
+// not be read, then the merges in that order, since a waiting branch's pull
+// request holds only its own commits once the branches it waits for have merged.
+function getSubPlanLines(
+  branches: readonly SubPlanBranch[],
+  defaultBranch: DefaultBranch | undefined,
+  projectRoot: string,
+): string[] {
+  if (branches.length === 0) {
+    return ['- Push and pull request: none, the run made no branch the master plan names.'];
+  }
+
+  const commands = branches.map((branch) =>
+    getSubPlanCommands(branch, defaultBranch, projectRoot));
+  const merges = commands.flatMap((command) =>
+    (command === undefined ? [] : [formatCode(command.merge)]));
+
+  return [
+    ...branches.map((branch, index) => getSubPlanLine(branch, commands[index], defaultBranch)),
+    ...(defaultBranch === undefined ? [NO_WAITS_LINE] : []),
+    ...(merges.length === 0
+      ? []
+      : [`- Merge in this order, each once its checks pass: ${ merges.join(', then ') }`]),
+  ];
+}
+
+// The push and pull request line of a sub-plan branch, naming every branch it
+// waits for, or why it has no command.
+function getSubPlanLine(
+  branch: SubPlanBranch,
+  commands: ReadyCommands | undefined,
+  defaultBranch: DefaultBranch | undefined,
+): string {
+  const after = branch.waitsFor.length === 0 ? '' : `, after ${ formatWaits(branch.waitsFor) }`;
+  const label = `- Push and pull request, ${ formatCode(branch.name) }${ after }`;
+
+  if (commands !== undefined) {
+    return `${ label }: ${ getMergeFirst(branch, defaultBranch) }${ formatCode(commands.push) }`;
+  }
+
+  const { place } = branch;
+
+  return place.kind === 'locked'
+    ? `${ label }: none, its worktree ${ formatCode(place.path) } is locked and its folder is `
+      + `gone; run ${ formatCode(getUnlockCommand(place.path)) } first.`
+    : `${ label }: none, the branch name starts with "-".`;
+}
+
+// The step that tells the person to merge the default branch into a waiting
+// branch before its push, when origin lacks that branch, so its command cannot
+// fetch and merge it; empty otherwise.
+function getMergeFirst(branch: SubPlanBranch, defaultBranch: DefaultBranch | undefined): string {
+  return branch.waitsFor.length === 0 || defaultBranch === undefined || defaultBranch.isOnOrigin
+    ? ''
+    : `merge ${ formatCode(defaultBranch.name) } into it first, then `;
+}
+
+// The branches a branch waits for as a clause, each as code: "a merges",
+// "a and b merge", "a, b and c merge".
+function formatWaits(waitsFor: readonly string[]): string {
+  const names = waitsFor.map((name) => formatCode(name));
+  const [last = ''] = names.slice(-1);
+
+  return names.length === 1
+    ? `${ last } merges`
+    : `${ names.slice(0, -1).join(', ') } and ${ last } merge`;
 }
 
 // The fences git shows a change under, of those checked, and those not

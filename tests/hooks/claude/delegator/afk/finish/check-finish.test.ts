@@ -165,6 +165,19 @@ test('refuses a list that leaves out a criterion of the run\'s plan', async (t) 
   });
 });
 
+test('refuses a list that leaves out a criterion of the master plan', async (t) => {
+  const run = makeAfkRun(t, { state: { plan: PLAN, planSource: 'master' } });
+
+  writePlan(run, '## Acceptance\n\n- A1. One.\n- A2. Two.\n\n## Sub-plans\n\n| SP1 |\n');
+  writeFinish(run, LIST);
+
+  assert.deepEqual(await checkFinish(run.state, { dataDir: run.dataDir, time: TIME }), {
+    kind: 'refused',
+    cause: `finish.json leaves out criterion A2 of the plan ${ PLAN }; add an item for it, or `
+      + 'remove it with record revise --reason <why> naming A2',
+  });
+});
+
 test('does not hold a list to a candidate plan none of its items takes', async (t) => {
   const run = makeAfkRun(t, { state: { plan: PLAN, planSource: 'candidate' } });
 

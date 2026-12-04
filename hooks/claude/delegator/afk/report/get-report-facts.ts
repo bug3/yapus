@@ -3,12 +3,14 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
-import { getDefaultBranches } from '../state/get-default-branches.ts';
+import { readFinishList } from '../record/read-finish-list.ts';
+import { listDefaultBranches, readDefaults } from '../state/get-default-branches.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { EndReason, RunState } from '../state/read-run-state.ts';
 import { type FenceChange, getFenceChanges } from './get-fence-changes.ts';
 import { type FinishFiles, readFinishFiles } from './read-finish-files.ts';
 import { readReportRows, type ReportRows } from './read-report-rows.ts';
+import { getSubPlanBranches, type SubPlanBranches } from './sub-plans/get-sub-plan-branches.ts';
 
 // The handover the run started from: the commit HEAD named, the commit of
 // the working tree, untracked files git does not ignore included, and the
@@ -34,6 +36,7 @@ export interface Commit {
 // comes from a transcript, which holds the account's email.
 export interface ReportFacts {
   readonly runId: string;
+  readonly projectRoot: string;
   // The run directory's name, which /afk undo takes.
   readonly runName: string;
   readonly reportPath: string;
@@ -53,12 +56,15 @@ export interface ReportFacts {
   readonly restorePrefix: string;
   readonly restoreRefs: readonly string[];
   readonly handoverBranch: string | undefined;
+  // The branches of a master plan's sub-plans the run made, a single plan, or
+  // why they could not be read.
+  readonly subPlans: SubPlanBranches;
 }
 
 const RESTORE_REF_PREFIX = 'refs/yapus/afk';
 
 // The facts of the run's report, read from the run directory and from git in
-// the project; the default branches are read with env.
+// the project; the default branches and the sub-plan branches are read with env.
 export function getReportFacts(
   state: RunState,
   restorePoint: RestorePoint,
@@ -70,9 +76,17 @@ export function getReportFacts(
   const rows = readReportRows(join(state.runDirectory, RUN_FILES.record));
   const backups = rows.rows.flatMap((row) => (row.kind === 'backup' ? [row.original] : []));
   const restorePrefix = `${ RESTORE_REF_PREFIX }/${ state.runId }/`;
+  // The finish list as the finish check reads it, criteria included, which
+  // the report's own reading leaves out.
+  const read = readFinishList(state.runDirectory);
+  const list = read.kind === 'list' ? read.list : undefined;
+  const branch = getLines(root, ['branch', '--show-current']).join('');
+  const defaults = readDefaults(root, env);
+  const defaultBranches = listDefaultBranches(defaults);
 
   return {
     runId: state.runId,
+    projectRoot: root,
     runName: basename(state.runDirectory),
     reportPath: join(state.runDirectory, RUN_FILES.report),
     endReason: state.endReason,
@@ -85,12 +99,34 @@ export function getReportFacts(
     ),
     commits: getLines(root, ['log', '--format=%h%x09%s', `${ restorePoint.commit }..HEAD`])
       .map(readCommit),
-    branch: getLines(root, ['branch', '--show-current']).join(''),
-    defaultBranches: getDefaultBranches(root, env),
+    branch,
+    defaultBranches,
     restorePrefix,
     restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix]),
     handoverBranch: restorePoint.branch,
+    subPlans: readSubPlans(
+      { state, list },
+      {
+        restorePrefix,
+        handoverCommit: restorePoint.commit,
+        handoverBranch: restorePoint.branch,
+        rootBranch: branch,
+        defaults,
+        defaultBranches,
+      },
+      env,
+    ),
   };
+}
+
+// The sub-plan branches of the run, or the first line of the error that
+// stopped their read, so the rest of the report is still written.
+function readSubPlans(...args: Parameters<typeof getSubPlanBranches>): SubPlanBranches {
+  try {
+    return getSubPlanBranches(...args);
+  } catch (error) {
+    return { kind: 'unread', cause: getFirstLine(error) };
+  }
 }
 
 // The model rows the run's decide wrote into the person's decision record,

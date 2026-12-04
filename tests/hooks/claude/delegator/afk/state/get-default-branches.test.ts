@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, type TestContext, test } from 'node:test';
 import {
+  getDefaultBranch,
   getDefaultBranches,
   isDefaultBranch,
+  readDefaults,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-default-branches.ts';
 import {
   getDefaultBranches as getHookDefaultBranches,
@@ -100,6 +102,58 @@ test('throws on a remote HEAD that points outside its remote', (t) => {
   runGit(['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/heads/elsewhere'], root);
 
   assert.throws(() => getDefaultBranches(root, process.env), /refs\/remotes\/origin\/HEAD points to/u);
+});
+
+test('takes init.defaultBranch only when the branch exists', (t) => {
+  const root = makeRepository(t);
+
+  runGit(['branch', '--move', 'master'], root);
+  runGit(['config', 'init.defaultBranch', 'dev'], root);
+
+  const missing = getDefaultBranch(readDefaults(root, process.env));
+
+  runGit(['update-ref', 'refs/remotes/origin/dev', 'HEAD'], root);
+
+  const onOrigin = getDefaultBranch(readDefaults(root, process.env));
+
+  runGit(['update-ref', '-d', 'refs/remotes/origin/dev'], root);
+  runGit(['branch', 'dev'], root);
+
+  assert.deepEqual(
+    [missing, onOrigin, getDefaultBranch(readDefaults(root, process.env))],
+    [
+      { name: 'master', isOnOrigin: false },
+      { name: 'dev', isOnOrigin: true },
+      { name: 'dev', isOnOrigin: false },
+    ],
+  );
+});
+
+test('names the default branch from the reads it is given', () => {
+  const reads = {
+    configured: 'dev',
+    refs: [
+      { name: 'refs/heads/main', target: '' },
+      { name: 'refs/heads/dev', target: '' },
+      { name: 'refs/remotes/origin/HEAD', target: 'refs/remotes/origin/trunk' },
+      { name: 'refs/remotes/origin/trunk', target: '' },
+    ],
+  };
+
+  assert.deepEqual(
+    [
+      getDefaultBranch(reads),
+      getDefaultBranch({ ...reads, refs: reads.refs.slice(0, 2) }),
+      getDefaultBranch({ ...reads, configured: '', refs: reads.refs.slice(0, 1) }),
+      getDefaultBranch({ configured: '', refs: [] }),
+    ],
+    [
+      { name: 'trunk', isOnOrigin: true },
+      { name: 'dev', isOnOrigin: false },
+      { name: 'main', isOnOrigin: false },
+      undefined,
+    ],
+  );
 });
 
 test('tells a default branch by its short name, ignoring case', () => {

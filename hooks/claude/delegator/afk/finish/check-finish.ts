@@ -7,9 +7,9 @@ import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
 import type { RunState } from '../state/read-run-state.ts';
-import { getFormRefusal, type PlanCriteria } from './get-form-refusal.ts';
+import { getFormRefusal } from './get-form-refusal.ts';
 import { getItemResult } from './get-item-result.ts';
-import { readPlanCriteria } from './read-plan-criteria.ts';
+import { getBoundPlan } from './read-plan-criteria.ts';
 import { withFinishLock } from './with-finish-lock.ts';
 
 // The finish check's answer: another check of the run ran past the wait,
@@ -61,7 +61,7 @@ async function checkList(state: RunState, context: FinishContext): Promise<Finis
   }
 
   const rows = readRunRows(runDirectory);
-  const cause = getFormRefusal(read, rows, getRequiredCriteria(state, read.list));
+  const cause = getFormRefusal(read, rows, getBoundPlan(state, read.list));
 
   if (cause !== undefined) {
     return { kind: 'refused', cause };
@@ -86,22 +86,4 @@ async function checkList(state: RunState, context: FinishContext): Promise<Finis
     results,
     isDone: items.every(({ outcome }) => outcome === 'pass' || outcome === 'held'),
   };
-}
-
-// The plan whose criteria the list must cover. A candidate plan, the newest
-// one when the prompt log names none, binds the list only once the run takes
-// it, that is once an item names one of its criteria; until then the run may
-// have no plan, as the run text lets it record.
-function getRequiredCriteria(state: RunState, list: FinishList): PlanCriteria | undefined {
-  const { plan, planSource, projectRoot } = state;
-
-  if (plan === undefined) {
-    return undefined;
-  }
-
-  const criteria = readPlanCriteria(projectRoot, plan);
-  const isTaken = planSource !== 'candidate'
-    || list.items.some(({ criterion }) => criterion !== undefined && criteria.includes(criterion));
-
-  return isTaken ? { plan, criteria } : undefined;
 }

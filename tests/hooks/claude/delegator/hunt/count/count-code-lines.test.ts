@@ -3,7 +3,9 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
+  type ChangeOnBase,
   countCodeLines,
+  countCodeLinesFromBase,
 } from '../../../../../../hooks/claude/delegator/hunt/count/count-code-lines.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
@@ -232,6 +234,126 @@ test('fails on a tip that names no commit', (t) => {
   assert.deepEqual(countCodeLines(root, 'nothing', process.env), {
     kind: 'failure',
     detail: `nothing names no commit in ${ root }; run the count with the landing branch's tip`,
+  });
+});
+
+// The sub-plan's branch later is built on feature, which main does not hold.
+test('counts from the branch a sub-plan was built on', (t) => {
+  const root = makeRepository(t, []);
+
+  commitFiles(root, [['a.ts', makeLines(20)]]);
+  runGit(['checkout', '--quiet', '-b', 'later'], root);
+  commitFiles(root, [['b.ts', makeLines(7)]]);
+
+  assert.deepEqual(countCodeLinesFromBase(root, { tip: 'later', base: BRANCH }, process.env), {
+    kind: 'count',
+    range: `${ getHead(root, BRANCH) }..${ getHead(root, 'later') }`,
+    lines: 7,
+  });
+});
+
+test('fails on a base that names no commit', (t) => {
+  const root = makeRepository(t, []);
+
+  commitFiles(root, [['a.ts', makeLines(3)]]);
+
+  assert.deepEqual(countCodeLinesFromBase(root, { tip: BRANCH, base: 'nothing' }, process.env), {
+    kind: 'failure',
+    detail: `nothing names no commit in ${ root }; run the count with a base that git branch `
+      + 'lists',
+  });
+});
+
+// The next step of a based count's failure, which must not be the call just
+// made, a base given after the tip.
+function getNextStep(root: string, change: ChangeOnBase): string {
+  const count = countCodeLinesFromBase(root, change, process.env);
+
+  assert.ok(count.kind === 'failure');
+
+  return count.detail.slice(count.detail.indexOf('; ') + 2);
+}
+
+// later is built on feature and merges a commit of main that feature lacks;
+// alone shares no history with either.
+test('gives a next step other than the failed call', (t) => {
+  const root = makeRepository(t, []);
+  const failedCall = /with the branch the change was built on after the tip/u;
+
+  commitFiles(root, [['a.ts', makeLines(3)]]);
+  runGit(['checkout', '--quiet', '-b', 'later'], root);
+  commitFiles(root, [['b.ts', makeLines(7)]]);
+  runGit(['checkout', '--quiet', 'main'], root);
+  commitFiles(root, [['c.ts', makeLines(5)]]);
+  runGit(['checkout', '--quiet', 'later'], root);
+  runGit(['merge', '--quiet', '--no-edit', 'main'], root);
+  runGit(['checkout', '--quiet', '--orphan', 'alone'], root);
+  commitFiles(root, [['d.ts', makeLines(1)]]);
+
+  assert.doesNotMatch(getNextStep(root, { tip: BRANCH, base: 'nothing' }), failedCall);
+  assert.doesNotMatch(getNextStep(root, { tip: BRANCH, base: 'alone' }), failedCall);
+  assert.doesNotMatch(getNextStep(root, { tip: BRANCH, base: 'later' }), failedCall);
+  assert.doesNotMatch(getNextStep(root, { tip: 'later', base: BRANCH }), failedCall);
+});
+
+test('fails on a tip the base already holds', (t) => {
+  const root = makeRepository(t, []);
+
+  commitFiles(root, [['a.ts', makeLines(3)]]);
+
+  assert.deepEqual(countCodeLinesFromBase(root, { tip: 'main', base: BRANCH }, process.env), {
+    kind: 'failure',
+    detail: `main is already on ${ BRANCH } in ${ root }; run the count with a tip that `
+      + `${ BRANCH } does not hold, the change's own branch`,
+  });
+});
+
+test('fails on a base that shares no history with the tip', (t) => {
+  const root = makeRepository(t, []);
+
+  runGit(['checkout', '--quiet', '--orphan', 'alone'], root);
+  commitFiles(root, [['a.ts', makeLines(1)]]);
+
+  assert.deepEqual(countCodeLinesFromBase(root, { tip: BRANCH, base: 'alone' }, process.env), {
+    kind: 'failure',
+    detail: `${ BRANCH } shares no history with alone in ${ root }; run the count with no `
+      + 'base, since the change was not built on alone',
+  });
+});
+
+// later is built on feature, then merges a commit of main that feature lacks.
+test('fails a based count on a tip that merged the default branch', (t) => {
+  const root = makeRepository(t, []);
+
+  commitFiles(root, [['a.ts', makeLines(20)]]);
+  runGit(['checkout', '--quiet', '-b', 'later'], root);
+  commitFiles(root, [['b.ts', makeLines(7)]]);
+  runGit(['checkout', '--quiet', 'main'], root);
+  commitFiles(root, [['c.ts', makeLines(50)]]);
+  runGit(['checkout', '--quiet', 'later'], root);
+  runGit(['merge', '--quiet', '--no-edit', 'main'], root);
+
+  assert.deepEqual(countCodeLinesFromBase(root, { tip: 'later', base: BRANCH }, process.env), {
+    kind: 'failure',
+    detail: `later holds commits of refs/heads/main that ${ BRANCH } lacks in ${ root }; run `
+      + 'the count with no base once the branch it was built on has merged',
+  });
+});
+
+// later landed straight on main, which then holds the tip and no commit
+// feature lacks.
+test('counts from the base when a default branch already holds the tip', (t) => {
+  const root = makeRepository(t, []);
+
+  commitFiles(root, [['a.ts', makeLines(20)]]);
+  runGit(['checkout', '--quiet', '-b', 'later'], root);
+  commitFiles(root, [['b.ts', makeLines(7)]]);
+  runGit(['update-ref', 'refs/heads/main', 'later'], root);
+
+  assert.deepEqual(countCodeLinesFromBase(root, { tip: 'later', base: BRANCH }, process.env), {
+    kind: 'count',
+    range: `${ getHead(root, BRANCH) }..${ getHead(root, 'later') }`,
+    lines: 7,
   });
 });
 

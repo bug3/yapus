@@ -14,8 +14,9 @@ const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
 const BRANCH = 'feature';
 const USAGE = 'yapus delegator hunt count: usage: delegator hunt count <dataDir> <sessionId> '
-  + '<projectRoot> <tip>; give a data dir, an id of letters, digits and hyphens, an absolute '
-  + 'project path and the tip of the change, and nothing else\n';
+  + '<projectRoot> <tip> [<base>]; give a data dir, an id of letters, digits and hyphens, an '
+  + 'absolute project path, the tip of the change and, when one is needed, the branch it was '
+  + 'built on, and nothing else\n';
 
 interface Change {
   readonly dataDir: string;
@@ -168,6 +169,30 @@ test('exits 2 naming the default branch that already holds the tip', (t) => {
   );
 });
 
+// later adds 5 lines on top of feature's 334, which main does not hold.
+test('takes a base after the tip', (t) => {
+  const change = makeChange(t, 334);
+
+  writeSessionSwitch(change.dataDir, 'on');
+  runGit(['checkout', '--quiet', '-b', 'later'], change.projectRoot);
+  writeFileSync(join(change.projectRoot, 'b.ts'), 'line\n'.repeat(5));
+  runGit(['add', 'b.ts'], change.projectRoot);
+  runGit(['commit', '--quiet', '--message', 'later'], change.projectRoot);
+
+  const run = runCount([change.dataDir, SESSION_ID, change.projectRoot, 'later', BRANCH]);
+
+  assert.deepEqual(
+    [run.status, run.stdout, run.stderr],
+    [0, 'bug hunt: none, 5 changed non-test code lines, at most 333\n', ''],
+  );
+});
+
+test('exits 2 with the usage on an empty base', (t) => {
+  const run = runCount([makeTempDir(t), SESSION_ID, makeTempDir(t), BRANCH, '']);
+
+  assert.deepEqual([run.status, run.stdout, run.stderr], [2, '', USAGE]);
+});
+
 test('exits 2 with the usage on a relative project path', (t) => {
   const run = runCount([makeTempDir(t), SESSION_ID, 'project', BRANCH]);
 
@@ -181,7 +206,7 @@ test('exits 2 with the usage on a missing tip', (t) => {
 });
 
 test('exits 2 with the usage on an extra argument', (t) => {
-  const run = runCount([makeTempDir(t), SESSION_ID, makeTempDir(t), BRANCH, 'more']);
+  const run = runCount([makeTempDir(t), SESSION_ID, makeTempDir(t), BRANCH, 'main', 'more']);
 
   assert.deepEqual([run.status, run.stdout, run.stderr], [2, '', USAGE]);
 });

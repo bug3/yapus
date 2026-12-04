@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -25,8 +25,11 @@ import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 
 const MAX_HEAD_LINES = 12;
+const MASTER_PLAN = '2026-12/work';
 const MODEL_ROW_TIME = '2026-12-01T10:00:00.000Z';
 const EMAIL = 'person@example.invalid';
+// The starts of the head's lines on the sub-plan branches.
+const SUB_PLAN_LINES = ['- Push', '- Merge', '- Waits', '- Sub-plan branches'];
 // Claude Code names a project's transcript directory after its path, each
 // character but a letter or a digit read as '-'.
 const NOT_ALPHANUMERIC = /[^a-zA-Z0-9]/gu;
@@ -584,6 +587,243 @@ test('names no ready command and no merge on a branch whose name starts with a d
   );
 });
 
+test('names one ready command per sub-plan branch in waiting order', (t) => {
+  const run = makeMasterRun(t, ['feat/x-b', 'feat/x-a']);
+  const root = run.projectRoot;
+  const worktree = join(makeTempDir(t), 'x-a');
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], worktree);
+  runGit(['switch', '--quiet', '--create', 'feat/x-b', 'feat/x-a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
+  runGit(['switch', '--quiet', 'master'], root);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ realpathSync(worktree) } `
+      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    '- Push and pull request, `feat/x-b`, after `feat/x-a` merges: '
+      + `merge \`master\` into it first, then \`cd ${ root } `
+      + '&& git worktree prune && git switch feat/x-b '
+      + '&& git push -u origin feat/x-b && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: '
+      + '`gh pr merge feat/x-a`, then `gh pr merge feat/x-b`',
+  ]);
+});
+
+test('merges the default branch into a waiting branch before its push', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
+  const root = run.projectRoot;
+
+  setOriginHead(run, 'trunk');
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], root);
+
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, \`feat/x-b\`, after \`feat/x-a\` merges: \`cd ${ root } `
+      + '&& git switch feat/x-b && git fetch origin && git merge --no-edit origin/trunk '
+      + '&& git push -u origin feat/x-b && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: `gh pr merge feat/x-b`',
+  ]);
+});
+
+test('names every branch a branch waits for', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b', 'feat/x-c', 'feat/x-d']);
+  const root = run.projectRoot;
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], root);
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
+  runGit(['switch', '--quiet', '--create', 'feat/x-c'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'c'], root);
+  runGit(['switch', '--quiet', '--create', 'feat/x-d'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'd'], root);
+
+  assert.deepEqual(
+    getSubPlanLines(writeReport(run.state, restorePoint, process.env).head)
+      .map((line) => line.slice(0, line.indexOf(':'))),
+    [
+      '- Push and pull request, `feat/x-a`',
+      '- Push and pull request, `feat/x-b`, after `feat/x-a` merges',
+      '- Push and pull request, `feat/x-c`, after `feat/x-a` and `feat/x-b` merge',
+      '- Push and pull request, `feat/x-d`, after `feat/x-a`, `feat/x-b` and `feat/x-c` merge',
+      '- Merge in this order, each once its checks pass',
+    ],
+  );
+});
+
+test('shows the sub-plan names, paths and commands as code', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
+  const root = run.projectRoot;
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], root);
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ root } && git worktree prune `
+      + '&& git switch feat/x-a && git push -u origin feat/x-a && gh pr create --fill`',
+    '- Push and pull request, `feat/x-b`, after `feat/x-a` merges: '
+      + `merge \`master\` into it first, then \`cd ${ root } `
+      + '&& git switch feat/x-b && git push -u origin feat/x-b && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: '
+      + '`gh pr merge feat/x-a`, then `gh pr merge feat/x-b`',
+  ]);
+});
+
+test('says the waits are not computed without a default branch', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
+  const root = run.projectRoot;
+
+  runGit(['branch', '--move', 'trunk'], root);
+
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], root);
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
+
+  assert.deepEqual(getSubPlanLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ root } && git worktree prune `
+      + '&& git switch feat/x-a && git push -u origin feat/x-a && gh pr create --fill`',
+    `- Push and pull request, \`feat/x-b\`: \`cd ${ root } `
+      + '&& git switch feat/x-b && git push -u origin feat/x-b && gh pr create --fill`',
+    '- Waits between sub-plan branches: not computed, the default branch could not be read.',
+    '- Merge in this order, each once its checks pass: '
+      + '`gh pr merge feat/x-a`, then `gh pr merge feat/x-b`',
+  ]);
+});
+
+test('names no ready command when the run made no branch the master plan names', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'afk/work'], run.projectRoot);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    '- Push and pull request: none, the run made no branch the master plan names.',
+  ]);
+});
+
+test('names no ready command for a sub-plan branch whose name starts with a dash', (t) => {
+  const run = makeMasterRun(t, ['-x', 'feat/x-a']);
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['update-ref', 'refs/heads/-x', 'HEAD'], run.projectRoot);
+  runGit(['branch', 'feat/x-a'], run.projectRoot);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    '- Push and pull request, `-x`: none, the branch name starts with "-".',
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ run.projectRoot } && git worktree prune `
+      + '&& git switch feat/x-a && git push -u origin feat/x-a && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
+  ]);
+});
+
+test('gives the checked-out branch its lines when a master plan run left commits on it', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const worktree = join(makeTempDir(t), 'x-a');
+
+  runGit(['switch', '--quiet', '--create', 'feat/x'], root);
+
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], worktree);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'status'], root);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ realpathSync(worktree) } `
+      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
+    `- Push and pull request: \`cd ${ root } && git switch feat/x `
+      + '&& git push -u origin feat/x && gh pr create --fill`',
+    '- Merge, once the checks pass: `gh pr merge feat/x`',
+  ]);
+});
+
+test('gives the default branch no lines when a master plan run left commits on it', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const worktree = join(makeTempDir(t), 'x-a');
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], worktree);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'status'], root);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ realpathSync(worktree) } `
+      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
+  ]);
+});
+
+test('names a locked worktree whose folder is gone in place of its command', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const worktree = join(makeTempDir(t), 'x-a');
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], worktree);
+  const path = realpathSync(worktree);
+
+  runGit(['worktree', 'lock', worktree], root);
+  rmSync(worktree, { recursive: true, force: true });
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, \`feat/x-a\`: none, its worktree \`${ path }\` is locked and its `
+      + `folder is gone; run \`git worktree unlock ${ path }\` first.`,
+  ]);
+});
+
+test(
+  'writes the report with the single-plan lines when the sub-plan branches cannot be read',
+  (t) => {
+    const run = makeMasterRun(t, ['feat/x-a']);
+    const root = run.projectRoot;
+    const plan = join(root, '.yapus', 'plans', MASTER_PLAN, 'plan.md');
+    const restorePoint = getRestorePoint(run);
+
+    rmSync(plan);
+    mkdirSync(plan);
+    runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+
+    assert.deepEqual(getSubPlanLines(writeReport(run.state, restorePoint, process.env).head), [
+      '- Push and pull request: `git push -u origin feat/x-a && gh pr create --fill`',
+      '- Merge, once the checks pass: `gh pr merge feat/x-a`',
+      `- Sub-plan branches: not read, cannot read ${ plan }: `
+        + 'EISDIR: illegal operation on a directory, read.',
+    ]);
+  },
+);
+
+test('keeps the cause of an unread sub-plan read on one line', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const state = { ...run.state, plan: '2026-12/work x' };
+  const restorePoint = getRestorePoint(run);
+
+  mkdirSync(join(root, '.yapus', 'plans', '2026-12', 'work x', 'plan.md'), { recursive: true });
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+
+  assert.equal(getSubPlanLines(writeReport(state, restorePoint, process.env).head).at(-1),
+    `- Sub-plan branches: not read, cannot read ${ root }/.yapus/plans/2026-12/work x/plan.md: `
+      + 'EISDIR: illegal operation on a directory, read.');
+});
+
 test('keeps a field with a carriage return, U+2028 or U+2029 on one line', (t) => {
   const run = makeAfkRun(t);
   const restorePoint = getRestorePoint(run);
@@ -709,6 +949,27 @@ function makeScene(t: TestContext): Scene {
   return { run, state, restorePoint };
 }
 
+// A run on a master plan whose Sub-plans rows name the branches in order, in
+// a repository whose branch is master.
+function makeMasterRun(t: TestContext, branches: readonly string[]): AfkRun {
+  const rows = branches.map((branch, index) =>
+    `| SP${ String(index + 1) } | part | \`${ branch }\` |`);
+  const text = [
+    '# work', '', '## Sub-plans', '', '| Id | Name | Branch |', '|---|---|---|', ...rows, '',
+  ].join('\n');
+  const run = makeAfkRun(t, {
+    files: [{ path: `.yapus/plans/${ MASTER_PLAN }/plan.md`, text }],
+    state: { plan: MASTER_PLAN, planSource: 'master' },
+  });
+
+  runGit(['branch', '--move', 'master'], run.projectRoot);
+  // The report's git reads the machine's global and system config; an empty
+  // local value overrides both and reads as unset.
+  runGit(['config', 'init.defaultBranch', ''], run.projectRoot);
+
+  return run;
+}
+
 function writeRecordRows(state: RunState, rows: readonly object[]): void {
   writeFileSync(
     join(state.runDirectory, 'record.jsonl'),
@@ -759,6 +1020,12 @@ function setOriginHead(run: AfkRun, branch: string): void {
 function getReadyLines(head: string): string[] {
   return head.split('\n')
     .filter((line) => line.startsWith('- Push') || line.startsWith('- Merge'));
+}
+
+// The head's lines for push, pull request and merge, with those that say why
+// the waits or the sub-plan branches were not read.
+function getSubPlanLines(head: string): string[] {
+  return head.split('\n').filter((line) => SUB_PLAN_LINES.some((start) => line.startsWith(start)));
 }
 
 // The handover of the run as now: HEAD, a commit of the working tree's stamp

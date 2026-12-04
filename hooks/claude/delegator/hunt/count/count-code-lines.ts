@@ -35,9 +35,19 @@ const NUMSTAT_RECORD = /([\d-]+)\t([\d-]+)\t(?:\0[^\0]*\0)?([^\0]*)\0/gu;
 const BINARY = '-';
 const SUCCESS = 0;
 const NO_MERGE_BASE = 1;
+const NOT_ANCESTOR = 1;
 const REMOTE_HEADS = 'refs/remotes/*/HEAD';
 // How a failure line that names a git call starts.
 const GIT_CALL = 'git ';
+// The next step of a based count on a tip that merged a default branch.
+const RERUN_AFTER_MERGE = 'run the count with no base once the branch it was built on has merged';
+
+// A change's tip and the branch it was built on, which the default branches
+// do not hold yet.
+export interface ChangeOnBase {
+  readonly tip: string;
+  readonly base: string;
+}
 
 // The lines added and deleted between the tip's nearest merge base with a
 // default branch and the tip, in files that are not binary and whose path is
@@ -52,15 +62,48 @@ export function countCodeLines(
   tip: string,
   env: NodeJS.ProcessEnv,
 ): CodeLineCount {
+  return countSafely({ projectRoot, env }, tip, undefined);
+}
+
+// The lines countCodeLines counts, from the merge base of the change's base
+// and its tip to the tip instead. A tip or a base that names no commit, a base
+// that shares no history with the tip or already holds it, a tip that holds a
+// commit of a default branch the base lacks while that branch does not hold the
+// tip, a default branch that cannot be read, a git exit or a git call that
+// times out or cannot start is a failure, each with what to do next. A tip that
+// merged a default branch and then landed on every default ref that holds the
+// merged commits is not told from one that only landed, and counts them. Git
+// runs with env. Reads the repository; writes nothing.
+export function countCodeLinesFromBase(
+  projectRoot: string,
+  change: ChangeOnBase,
+  env: NodeJS.ProcessEnv,
+): CodeLineCount {
+  return countSafely({ projectRoot, env }, change.tip, change.base);
+}
+
+// The count from the base given, or from the nearest default branch when
+// none is given.
+function countSafely(
+  repository: Repository,
+  tip: string,
+  builtOn: string | undefined,
+): CodeLineCount {
+  const { projectRoot } = repository;
+
   try {
-    return countRange({ projectRoot, env }, tip);
+    return countRange(repository, tip, builtOn);
   } catch (error) {
     // runGit throws on a timeout, a spawn error or a kill, naming the git call.
     return { kind: 'failure', detail: `${ getFirstLine(error) }; ${ getRerun(projectRoot) }` };
   }
 }
 
-function countRange(repository: Repository, tip: string): CodeLineCount {
+function countRange(
+  repository: Repository,
+  tip: string,
+  builtOn: string | undefined,
+): CodeLineCount {
   const { projectRoot, env } = repository;
   const tipId = readCommit(repository, tip);
 
@@ -72,7 +115,9 @@ function countRange(repository: Repository, tip: string): CodeLineCount {
     };
   }
 
-  const base = findBase(repository, tip, tipId);
+  const base = builtOn === undefined
+    ? findBase(repository, tip, tipId)
+    : findBuiltOnBase(repository, { name: tip, id: tipId }, builtOn);
 
   if (base.kind === 'failure') {
     return base;
@@ -156,6 +201,137 @@ function findBase(repository: Repository, tip: string, tipId: string): Base {
       + 'landing branch\'s tip before it lands';
 
   return { kind: 'failure', detail };
+}
+
+// The tip as the caller names it and its commit id.
+interface Tip {
+  readonly name: string;
+  readonly id: string;
+}
+
+// The merge base of the tip and the branch the change was built on, for a
+// change whose branch holds the commits of another branch the default
+// branches do not hold yet.
+function findBuiltOnBase(repository: Repository, tip: Tip, builtOn: string): Base {
+  const place = ` in ${ repository.projectRoot }`;
+  const builtOnId = readCommit(repository, builtOn);
+
+  if (builtOnId === undefined) {
+    return {
+      kind: 'failure',
+      detail: `${ builtOn } names no commit${ place }; run the count with a base that git branch `
+        + 'lists',
+    };
+  }
+
+  const measured = measureBase(repository, tip.id, { name: builtOn, id: builtOnId });
+
+  switch (measured.kind) {
+    case 'failure':
+      return measured;
+    case 'unrelated':
+      return {
+        kind: 'failure',
+        detail: `${ tip.name } shares no history with ${ builtOn }${ place }; run the count with `
+          + `no base, since the change was not built on ${ builtOn }`,
+      };
+    case 'base':
+      return measured.id === tip.id
+        ? {
+          kind: 'failure',
+          detail: `${ tip.name } is already on ${ builtOn }${ place }; run the count with a tip `
+            + `that ${ builtOn } does not hold, the change's own branch`,
+        }
+        : findMergedDefault(repository, { tip, builtOn: { name: builtOn, id: builtOnId } })
+          ?? { kind: 'base', id: measured.id };
+  }
+}
+
+// A change's tip and the branch it was built on, each as named and by id.
+interface TipOnBase {
+  readonly tip: Tip;
+  readonly builtOn: Tip;
+}
+
+interface Failure {
+  readonly kind: 'failure';
+  readonly detail: string;
+}
+
+// A failure when the tip holds a commit of a default ref that the branch it
+// was built on lacks: the range from their merge base would then hold that
+// ref's commits too, and no one range holds the change alone.
+function findMergedDefault(repository: Repository, change: TipOnBase): Failure | undefined {
+  const refs = listDefaultRefs(repository);
+
+  if (refs.kind === 'failure') {
+    return refs;
+  }
+
+  return refs.names
+    .map((name) => checkDefaultRef(repository, change, name))
+    .find((failure) => failure !== undefined);
+}
+
+// The failure findMergedDefault gives for one default ref, if any; a ref that
+// does not exist, shares no history with the tip or already holds it gives
+// none. A ref that holds the tip is left out as findBase leaves it out, since
+// the change landing on it is the usual reason; a tip that merged that ref
+// before it landed is then not caught.
+function checkDefaultRef(
+  repository: Repository,
+  change: TipOnBase,
+  name: string,
+): Failure | undefined {
+  const id = readCommit(repository, name);
+
+  if (id === undefined) {
+    return undefined;
+  }
+
+  const measured = measureBase(repository, change.tip.id, { name, id });
+
+  switch (measured.kind) {
+    case 'failure':
+      return measured;
+    case 'unrelated':
+      return undefined;
+    case 'base':
+      return measured.id === change.tip.id ? undefined : checkHeld(repository, change, measured);
+  }
+}
+
+// The merge base of the tip and a default ref, with that ref.
+interface MergeBase {
+  readonly ref: string;
+  readonly id: string;
+}
+
+// A failure when the branch the change was built on lacks the merge base of
+// the tip and a default ref, which git merge-base --is-ancestor answers with
+// exit 1.
+function checkHeld(
+  repository: Repository,
+  change: TipOnBase,
+  mergeBase: MergeBase,
+): Failure | undefined {
+  const { projectRoot, env } = repository;
+  const args = ['merge-base', '--is-ancestor', mergeBase.id, change.builtOn.id];
+  const run = runGit(args, projectRoot, env);
+
+  if (run.status === SUCCESS) {
+    return undefined;
+  }
+
+  if (run.status !== NOT_ANCESTOR) {
+    return { kind: 'failure', detail: describeExit(args, projectRoot, run.status) };
+  }
+
+  return {
+    kind: 'failure',
+    detail: `${ change.tip.name } holds commits of ${ mergeBase.ref } that `
+      + `${ change.builtOn.name } lacks in ${ projectRoot }; ${ RERUN_AFTER_MERGE }`,
+  };
 }
 
 type DefaultRefs =

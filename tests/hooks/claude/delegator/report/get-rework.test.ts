@@ -299,3 +299,213 @@ test('lands a REVISE from a [deep] plan-reviewer the main agent launched on no b
   assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
     planReviews: 0, reworkedPlanReviews: 0 });
 });
+
+const SUB_PLAN_BUILD: LaunchRow = {
+  ...PLAN_LAUNCH,
+  time: 't0',
+  subject: 'delegator:builder',
+  description: '[deep] SP2 build the sub-plan',
+  toolUseId: 'toolu_a',
+};
+const SUB_PLAN_REVIEW: LaunchRow = {
+  ...PLAN_LAUNCH,
+  description: '[deep] SP2 review the diff',
+};
+
+test('lands a sub-plan review on the builder of the same sub-plan', () => {
+  const rework = getRework([
+    SUB_PLAN_BUILD,
+    { ...END, toolUseId: 'toolu_a', time: 't1' },
+    SUB_PLAN_REVIEW,
+    JUDGE_END,
+    { ...JUDGE, time: 't3' },
+    { ...SUB_PLAN_BUILD, description: '[deep] SP3 build the sub-plan', toolUseId: 'toolu_c' },
+    { ...END, agentId: 'c', toolUseId: 'toolu_c', time: 't4' },
+    { ...SUB_PLAN_REVIEW, time: 't5', toolUseId: 'toolu_d' },
+    { ...JUDGE_END, agentId: 'd', toolUseId: 'toolu_d', time: 't6' },
+    { ...JUDGE, agentId: 'd', time: 't6' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 2, reworked: 1, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});
+
+test('counts the whole review of a deep sub-plan as a plan review', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    { ...PLAN_LAUNCH, subject: 'delegator:finisher', description: '[deep] SP2 S1 finish',
+      toolUseId: 'toolu_f' },
+    { ...FINISHER, toolUseId: 'toolu_f' },
+    SUB_PLAN_REVIEW,
+    JUDGE_END,
+    { ...JUDGE, time: 't3' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+    planReviews: 1, reworkedPlanReviews: 1 });
+});
+
+test('counts the review of a quick sub-plan as no plan review', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    SUB_PLAN_REVIEW,
+    JUDGE_END,
+    { ...JUDGE, time: 't3' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});
+
+test('counts no finisher launched after a sub-plan review', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    SUB_PLAN_REVIEW,
+    JUDGE_END,
+    { ...JUDGE, time: 't3' },
+    { ...PLAN_LAUNCH, time: 't4', subject: 'delegator:finisher',
+      description: '[deep] SP2 S1 finish', toolUseId: 'toolu_f' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});
+
+test('matches a sub-plan review only with launches after the latest master plan review', () => {
+  const earlierReview: LaunchRow = { ...SUB_PLAN_REVIEW, time: 't1', toolUseId: 'toolu_o' };
+  const masterReview: LaunchRow = {
+    ...PLAN_LAUNCH,
+    time: 't2',
+    subject: 'delegator:plan-reviewer',
+    description: '[deep] review the second master plan',
+    toolUseId: 'toolu_m',
+  };
+  const review = [
+    { ...SUB_PLAN_REVIEW, time: 't4' },
+    { ...JUDGE_END, time: 't5' },
+    { ...JUDGE, time: 't5' },
+  ];
+  const afterBuild = getRework([
+    SUB_PLAN_BUILD,
+    { ...END, agentId: 'c', toolUseId: 'toolu_a', time: 't1' },
+    earlierReview,
+    masterReview,
+    ...review,
+  ], WORDS);
+  const afterFinish = getRework([
+    { ...SUB_PLAN_BUILD, subject: 'delegator:finisher', description: '[deep] SP2 S1 finish' },
+    earlierReview,
+    masterReview,
+    ...review,
+  ], WORDS);
+
+  assert.deepEqual([afterBuild, afterFinish], [
+    { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+      planReviews: 0, reworkedPlanReviews: 0 },
+    { builders: 0, reworked: 0, finishers: 0, reworkedFinishers: 0,
+      planReviews: 0, reworkedPlanReviews: 0 },
+  ]);
+});
+
+test('matches a sub-plan review with launches after the latest master plan review', () => {
+  const masterReview: LaunchRow = {
+    ...PLAN_LAUNCH,
+    time: 't0',
+    subject: 'delegator:plan-reviewer',
+    description: '[deep] review the master plan',
+    toolUseId: 'toolu_m',
+  };
+  const review = [SUB_PLAN_REVIEW, JUDGE_END, { ...JUDGE, time: 't3' }];
+  const afterBuild = getRework([
+    masterReview,
+    { ...SUB_PLAN_BUILD, time: 't1' },
+    { ...END, agentId: 'c', toolUseId: 'toolu_a', time: 't1' },
+    ...review,
+  ], WORDS);
+  const afterFinish = getRework([
+    masterReview,
+    { ...SUB_PLAN_BUILD, time: 't1', subject: 'delegator:finisher',
+      description: '[deep] SP2 S1 finish' },
+    ...review,
+  ], WORDS);
+
+  assert.deepEqual([afterBuild, afterFinish], [
+    { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
+      planReviews: 0, reworkedPlanReviews: 0 },
+    { builders: 0, reworked: 0, finishers: 0, reworkedFinishers: 0,
+      planReviews: 1, reworkedPlanReviews: 1 },
+  ]);
+});
+
+const MASTER_REVIEW: LaunchRow = {
+  ...PLAN_LAUNCH,
+  subject: 'delegator:plan-reviewer',
+  description: '[deep] review the master plan',
+  toolUseId: 'toolu_m',
+};
+
+test('keeps a running sub-plan builder in range after a second master plan review', () => {
+  const rework = getRework([
+    { ...MASTER_REVIEW, time: 't0' },
+    { ...SUB_PLAN_BUILD, time: 't1' },
+    { ...END, toolUseId: 'toolu_a', time: 't2' },
+    { ...MASTER_REVIEW, time: 't3', toolUseId: 'toolu_n' },
+    { ...SUB_PLAN_REVIEW, time: 't4' },
+    { ...JUDGE_END, time: 't5' },
+    { ...JUDGE, time: 't5' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});
+
+test('starts a new range at a master plan review after the sub-plan review', () => {
+  const earlier = [
+    SUB_PLAN_BUILD,
+    { ...END, toolUseId: 'toolu_a', time: 't1' },
+    { ...SUB_PLAN_REVIEW, time: 't2', toolUseId: 'toolu_o' },
+    { ...JUDGE_END, agentId: 'o', toolUseId: 'toolu_o', time: 't2' },
+    { ...JUDGE, agentId: 'o', time: 't2', verdict: 'APPROVE' },
+    { ...MASTER_REVIEW, time: 't3' },
+  ];
+  const review = [
+    { ...MASTER_REVIEW, time: 't6', toolUseId: 'toolu_n' },
+    { ...SUB_PLAN_REVIEW, time: 't7', toolUseId: 'toolu_d' },
+    { ...JUDGE_END, agentId: 'd', toolUseId: 'toolu_d', time: 't8' },
+    { ...JUDGE, agentId: 'd', time: 't8' },
+  ];
+  const withBuilder = getRework([
+    ...earlier,
+    { ...SUB_PLAN_BUILD, time: 't4', toolUseId: 'toolu_c' },
+    { ...END, agentId: 'c', toolUseId: 'toolu_c', time: 't5' },
+    ...review,
+  ], WORDS);
+  const withoutBuilder = getRework([...earlier, ...review], WORDS);
+
+  assert.deepEqual([withBuilder, withoutBuilder], [
+    { builders: 2, reworked: 1, finishers: 0, reworkedFinishers: 0,
+      planReviews: 0, reworkedPlanReviews: 0 },
+    { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+      planReviews: 0, reworkedPlanReviews: 0 },
+  ]);
+});
+
+test('keeps a sub-plan in range after its sent back review and a master plan review', () => {
+  const rework = getRework([
+    { ...MASTER_REVIEW, time: 't0' },
+    { ...SUB_PLAN_BUILD, time: 't1' },
+    { ...END, toolUseId: 'toolu_a', time: 't2' },
+    { ...SUB_PLAN_REVIEW, time: 't3' },
+    { ...JUDGE_END, time: 't4' },
+    { ...JUDGE, time: 't4' },
+    { ...SUB_PLAN_BUILD, time: 't5', toolUseId: 'toolu_c' },
+    { ...END, agentId: 'c', toolUseId: 'toolu_c', time: 't6' },
+    { ...MASTER_REVIEW, time: 't7', toolUseId: 'toolu_n' },
+    { ...SUB_PLAN_REVIEW, time: 't8', toolUseId: 'toolu_d' },
+    { ...JUDGE_END, agentId: 'd', toolUseId: 'toolu_d', time: 't9' },
+    { ...JUDGE, agentId: 'd', time: 't9' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 2, reworked: 2, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});

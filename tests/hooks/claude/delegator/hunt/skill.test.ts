@@ -35,6 +35,7 @@ test('names in the bug-hunt description the bug-hunters the launch line launches
     sessionId: SESSION_ID,
     projectRoot,
     tip: BRANCH,
+    base: undefined,
     env: process.env,
   });
   const hunters = /\b(\w+) Opus agents?\b/u.exec(description)?.[1];

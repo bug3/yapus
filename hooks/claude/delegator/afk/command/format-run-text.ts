@@ -116,6 +116,8 @@ function describePlan(facts: RunFacts): string {
         ? `${ path }, the plan this session wrote last.`
         : `${ formatCode(directory) }, the topic this session wrote last; `
           + `its plan.md is not written yet, so the finish list comes from ${ sources }.`;
+    case 'master':
+      return `${ path }, the master plan of the sub-plan this session wrote last.`;
     case 'candidate':
       return 'none in the prompt log, since delegator is off in this session; the newest plan '
         + `is ${ path }. Take it as the run's plan when the conversation is about it; `
@@ -132,6 +134,7 @@ function describeAgreement(agreement: string | undefined, state: RunState): stri
 
   switch (state.planSource) {
     case 'prompt-log':
+    case 'master':
       return `${ formatCode(agreement) }, agreed with the person before the plan.`;
     case 'candidate':
       return `${ formatCode(agreement) }, beside the newest plan and agreed with the person `
@@ -147,16 +150,25 @@ function describeBranch(branch: Branch): string {
     case 'default':
       return describeDefaultBranch(formatCode(branch.name));
     case 'other':
-      return `${ formatCode(branch.name) }; commit on it.`;
+      return `${ formatCode(branch.name) }; commit on it. ${
+        describeMasterPlanBranch(formatCode(branch.name)) }`;
     case 'detached':
-      return 'none, HEAD is detached.';
+      return `none, HEAD is detached. ${ describeMasterPlanBranch('the detached HEAD') }`;
   }
 }
 
 function describeDefaultBranch(name: string): string {
   return `${ name }, the default branch. Before your first commit, open a branch named by `
     + "the project's convention and name it in your next message; no commit of this run "
-    + `lands on ${ name }.`;
+    + `lands on ${ name }. ${ describeMasterPlanBranch(name) }`;
+}
+
+// The run text holds no fact of whether the plan is a master plan, so every
+// branch line says what a run with one does, and the run reads its plan before
+// its first commit.
+function describeMasterPlanBranch(name: string): string {
+  return `With a master plan, instead keep the checkout on ${ name }, commit nothing on it and `
+    + 'build each sub-plan in a worktree on the branch its Sub-plans row names.';
 }
 
 function describeNested(state: RunState): string {
