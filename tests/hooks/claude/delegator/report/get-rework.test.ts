@@ -357,6 +357,20 @@ test('counts the review of a quick sub-plan as no plan review', () => {
     planReviews: 0, reworkedPlanReviews: 0 });
 });
 
+test('counts no finisher launched after a sub-plan review', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    SUB_PLAN_REVIEW,
+    JUDGE_END,
+    { ...JUDGE, time: 't3' },
+    { ...PLAN_LAUNCH, time: 't4', subject: 'delegator:finisher',
+      description: '[deep] SP2 S1 finish', toolUseId: 'toolu_f' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});
+
 test('matches a sub-plan review only with launches after the latest master plan review', () => {
   const earlierReview: LaunchRow = { ...SUB_PLAN_REVIEW, time: 't1', toolUseId: 'toolu_o' };
   const masterReview: LaunchRow = {

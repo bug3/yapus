@@ -19,9 +19,9 @@ import { getCompletions, type Completion } from './get-completions.ts';
 // A diff review of a sub-plan, whose deep description goes on with the
 // sub-plan's id, lands on the latest builder of the same sub-plan the main
 // agent launched before it, and is then no plan review; with no such builder
-// it is a plan review when a finisher launch of the session carries a slice
-// of that sub-plan, and otherwise a quick sub-plan's review, which lands on
-// nothing and is no plan review. Only launches after the range's start count:
+// it is a plan review when a finisher launch of the session not after it
+// carries a slice of that sub-plan, and otherwise a quick sub-plan's review,
+// which lands on nothing and is no plan review. Only launches after the range's start count:
 // the latest plan-reviewer launch by the main agent with no sub-plan id, the
 // review of a master plan or of a single plan, that comes first after a diff
 // review of the same sub-plan id before this one that was not sent back,
@@ -214,7 +214,7 @@ function isSubPlanBuild(launch: LaunchRow | undefined, range: SubPlanRange): boo
 
 function isSubPlanFinish(row: Row, range: SubPlanRange): boolean {
   return row.hook === 'launch' && row.allowed && row.subject === FINISHER
-    && isInRange(row, range)
+    && isInRange(row, range) && row.time <= range.review.time
     && row.description.startsWith(`${ DEEP } ${ range.subPlanId } S`);
 }
 
