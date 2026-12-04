@@ -38,7 +38,8 @@ const NO_WAITS_LINE = '- Waits between sub-plan branches: not computed, '
   + 'the default branch could not be read.';
 
 // The head of the report, at most 12 lines in a run on a single plan and at
-// most 11 and one per sub-plan branch in a run on a master plan: the outcome
+// most 11 and one per sub-plan branch in a run on a master plan, two more when
+// the run left commits on a checked-out branch it does not list: the outcome
 // with the finish check's counts first, then the counts of the sections, with
 // how to answer the decisions and the proposed rules when there is one, the
 // held items of that check among them, the ready commands, the undo and the
@@ -94,12 +95,16 @@ export function getSkippedSteps(rows: readonly ReportRow[]): (SkipRow | RefuseRo
 // checks pass; none when no branch is checked out, when the run ended on the
 // default branch, which a run is not to commit to, or when the branch name
 // starts with "-". A run on a master plan gets the lines of its sub-plan
-// branches instead.
+// branches instead, then those of the checked-out branch when the run left
+// commits on it.
 function getReadyLines(facts: ReportFacts): string[] {
   if (facts.subPlans.kind === 'master') {
     const { branches, defaultBranch } = facts.subPlans;
 
-    return getSubPlanLines(branches, defaultBranch, facts.projectRoot);
+    return [
+      ...getSubPlanLines(branches, defaultBranch, facts.projectRoot),
+      ...getCheckedOutLines(facts, branches),
+    ];
   }
 
   if (facts.branch === '') {
@@ -120,6 +125,35 @@ function getReadyLines(facts: ReportFacts): string[] {
     `- Push and pull request: ${ formatCode(commands.push) }`,
     `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
   ];
+}
+
+// The push and merge lines of the branch checked out in the project root, in
+// a master plan's run that left commits on it, its push run from the root
+// after a switch to it, since a sub-plan line before it leaves the shell in a
+// worktree or the root on another branch; none when no branch is checked out,
+// for a default branch, for a listed sub-plan branch, which has its own line,
+// and for a name that starts with "-".
+function getCheckedOutLines(facts: ReportFacts, branches: readonly SubPlanBranch[]): string[] {
+  const { branch } = facts;
+
+  if (
+    facts.commits.length === 0
+    || branch === ''
+    || isDefaultBranch(facts.defaultBranches, branch)
+    || branches.some((listed) => listed.name === branch)
+  ) {
+    return [];
+  }
+
+  const checkedOut = { name: branch, place: { kind: 'root' }, waitsFor: [] } as const;
+  const commands = getSubPlanCommands(checkedOut, undefined, facts.projectRoot);
+
+  return commands === undefined
+    ? []
+    : [
+      `- Push and pull request: ${ formatCode(commands.push) }`,
+      `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
+    ];
 }
 
 // The line that says why the sub-plan branches were not read, after the

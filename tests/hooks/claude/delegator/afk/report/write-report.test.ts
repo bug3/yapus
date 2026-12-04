@@ -709,6 +709,46 @@ test('names no ready command for a sub-plan branch whose name starts with a dash
   ]);
 });
 
+test('gives the checked-out branch its lines when a master plan run left commits on it', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const worktree = join(makeTempDir(t), 'x-a');
+
+  runGit(['switch', '--quiet', '--create', 'feat/x'], root);
+
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], worktree);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'status'], root);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, feat/x-a: \`cd ${ realpathSync(worktree) } `
+      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
+    `- Push and pull request: \`cd ${ root } && git switch feat/x `
+      + '&& git push -u origin feat/x && gh pr create --fill`',
+    '- Merge, once the checks pass: `gh pr merge feat/x`',
+  ]);
+});
+
+test('gives the default branch no lines when a master plan run left commits on it', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const worktree = join(makeTempDir(t), 'x-a');
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], worktree);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'status'], root);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, feat/x-a: \`cd ${ realpathSync(worktree) } `
+      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
+  ]);
+});
+
 test('names a locked worktree whose folder is gone in place of its command', (t) => {
   const run = makeMasterRun(t, ['feat/x-a']);
   const root = run.projectRoot;
