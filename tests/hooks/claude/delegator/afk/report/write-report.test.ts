@@ -600,9 +600,9 @@ test('names one ready command per sub-plan branch in waiting order', (t) => {
   runGit(['switch', '--quiet', 'master'], root);
 
   assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
-    `- Push and pull request, feat/x-a: \`cd ${ realpathSync(worktree) } `
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ realpathSync(worktree) } `
       + '&& git push -u origin feat/x-a && gh pr create --fill`',
-    '- Push and pull request, feat/x-b, after feat/x-a merges: '
+    '- Push and pull request, `feat/x-b`, after `feat/x-a` merges: '
       + `merge \`master\` into it first, then \`cd ${ root } `
       + '&& git worktree prune && git switch feat/x-b '
       + '&& git push -u origin feat/x-b && gh pr create --fill`',
@@ -625,7 +625,7 @@ test('merges the default branch into a waiting branch before its push', (t) => {
   runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
 
   assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
-    `- Push and pull request, feat/x-b, after feat/x-a merges: \`cd ${ root } `
+    `- Push and pull request, \`feat/x-b\`, after \`feat/x-a\` merges: \`cd ${ root } `
       + '&& git switch feat/x-b && git fetch origin && git merge --no-edit origin/trunk '
       + '&& git push -u origin feat/x-b && gh pr create --fill`',
     '- Merge in this order, each once its checks pass: `gh pr merge feat/x-b`',
@@ -650,13 +650,34 @@ test('names every branch a branch waits for', (t) => {
     getSubPlanLines(writeReport(run.state, restorePoint, process.env).head)
       .map((line) => line.slice(0, line.indexOf(':'))),
     [
-      '- Push and pull request, feat/x-a',
-      '- Push and pull request, feat/x-b, after feat/x-a merges',
-      '- Push and pull request, feat/x-c, after feat/x-a and feat/x-b merge',
-      '- Push and pull request, feat/x-d, after feat/x-a, feat/x-b and feat/x-c merge',
+      '- Push and pull request, `feat/x-a`',
+      '- Push and pull request, `feat/x-b`, after `feat/x-a` merges',
+      '- Push and pull request, `feat/x-c`, after `feat/x-a` and `feat/x-b` merge',
+      '- Push and pull request, `feat/x-d`, after `feat/x-a`, `feat/x-b` and `feat/x-c` merge',
       '- Merge in this order, each once its checks pass',
     ],
   );
+});
+
+test('shows the sub-plan names, paths and commands as code', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
+  const root = run.projectRoot;
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], root);
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ root } && git worktree prune `
+      + '&& git switch feat/x-a && git push -u origin feat/x-a && gh pr create --fill`',
+    '- Push and pull request, `feat/x-b`, after `feat/x-a` merges: '
+      + `merge \`master\` into it first, then \`cd ${ root } `
+      + '&& git switch feat/x-b && git push -u origin feat/x-b && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: '
+      + '`gh pr merge feat/x-a`, then `gh pr merge feat/x-b`',
+  ]);
 });
 
 test('says the waits are not computed without a default branch', (t) => {
@@ -673,9 +694,9 @@ test('says the waits are not computed without a default branch', (t) => {
   runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
 
   assert.deepEqual(getSubPlanLines(writeReport(run.state, restorePoint, process.env).head), [
-    `- Push and pull request, feat/x-a: \`cd ${ root } && git worktree prune `
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ root } && git worktree prune `
       + '&& git switch feat/x-a && git push -u origin feat/x-a && gh pr create --fill`',
-    `- Push and pull request, feat/x-b: \`cd ${ root } `
+    `- Push and pull request, \`feat/x-b\`: \`cd ${ root } `
       + '&& git switch feat/x-b && git push -u origin feat/x-b && gh pr create --fill`',
     '- Waits between sub-plan branches: not computed, the default branch could not be read.',
     '- Merge in this order, each once its checks pass: '
@@ -702,8 +723,8 @@ test('names no ready command for a sub-plan branch whose name starts with a dash
   runGit(['branch', 'feat/x-a'], run.projectRoot);
 
   assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
-    '- Push and pull request, -x: none, the branch name starts with "-".',
-    `- Push and pull request, feat/x-a: \`cd ${ run.projectRoot } && git worktree prune `
+    '- Push and pull request, `-x`: none, the branch name starts with "-".',
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ run.projectRoot } && git worktree prune `
       + '&& git switch feat/x-a && git push -u origin feat/x-a && gh pr create --fill`',
     '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
   ]);
@@ -723,7 +744,7 @@ test('gives the checked-out branch its lines when a master plan run left commits
   runGit(['commit', '--quiet', '--allow-empty', '--message', 'status'], root);
 
   assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
-    `- Push and pull request, feat/x-a: \`cd ${ realpathSync(worktree) } `
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ realpathSync(worktree) } `
       + '&& git push -u origin feat/x-a && gh pr create --fill`',
     '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
     `- Push and pull request: \`cd ${ root } && git switch feat/x `
@@ -743,7 +764,7 @@ test('gives the default branch no lines when a master plan run left commits on i
   runGit(['commit', '--quiet', '--allow-empty', '--message', 'status'], root);
 
   assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
-    `- Push and pull request, feat/x-a: \`cd ${ realpathSync(worktree) } `
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ realpathSync(worktree) } `
       + '&& git push -u origin feat/x-a && gh pr create --fill`',
     '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
   ]);
@@ -763,8 +784,8 @@ test('names a locked worktree whose folder is gone in place of its command', (t)
   rmSync(worktree, { recursive: true, force: true });
 
   assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
-    `- Push and pull request, feat/x-a: none, its worktree ${ path } is locked and its folder `
-      + `is gone; run git worktree unlock ${ path } first.`,
+    `- Push and pull request, \`feat/x-a\`: none, its worktree \`${ path }\` is locked and its `
+      + `folder is gone; run \`git worktree unlock ${ path }\` first.`,
   ]);
 });
 

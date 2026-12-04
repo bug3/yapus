@@ -200,7 +200,7 @@ function getSubPlanLine(
   defaultBranch: DefaultBranch | undefined,
 ): string {
   const after = branch.waitsFor.length === 0 ? '' : `, after ${ formatWaits(branch.waitsFor) }`;
-  const label = `- Push and pull request, ${ branch.name }${ after }`;
+  const label = `- Push and pull request, ${ formatCode(branch.name) }${ after }`;
 
   if (commands !== undefined) {
     return `${ label }: ${ getMergeFirst(branch, defaultBranch) }${ formatCode(commands.push) }`;
@@ -209,8 +209,8 @@ function getSubPlanLine(
   const { place } = branch;
 
   return place.kind === 'locked'
-    ? `${ label }: none, its worktree ${ place.path } is locked and its folder is gone; `
-      + `run ${ getUnlockCommand(place.path) } first.`
+    ? `${ label }: none, its worktree ${ formatCode(place.path) } is locked and its folder is `
+      + `gone; run ${ formatCode(getUnlockCommand(place.path)) } first.`
     : `${ label }: none, the branch name starts with "-".`;
 }
 
@@ -223,14 +223,15 @@ function getMergeFirst(branch: SubPlanBranch, defaultBranch: DefaultBranch | und
     : `merge ${ formatCode(defaultBranch.name) } into it first, then `;
 }
 
-// The branches a branch waits for as a clause: "a merges", "a and b merge",
-// "a, b and c merge".
+// The branches a branch waits for as a clause, each as code: "a merges",
+// "a and b merge", "a, b and c merge".
 function formatWaits(waitsFor: readonly string[]): string {
-  const [last = ''] = waitsFor.slice(-1);
+  const names = waitsFor.map((name) => formatCode(name));
+  const [last = ''] = names.slice(-1);
 
-  return waitsFor.length === 1
+  return names.length === 1
     ? `${ last } merges`
-    : `${ waitsFor.slice(0, -1).join(', ') } and ${ last } merge`;
+    : `${ names.slice(0, -1).join(', ') } and ${ last } merge`;
 }
 
 // The fences git shows a change under, of those checked, and those not
