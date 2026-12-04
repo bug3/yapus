@@ -53,6 +53,8 @@ const BRANCH_COLUMN = 'branch';
 // A cell's border: a pipe that no backslash escapes.
 const CELL_BORDER = /(?<!\\)\|/u;
 const CODE_SPAN = /`([^`]+)`/u;
+// A Branch cell's first word, read when the cell holds no code span.
+const FIRST_WORD = /^[^\s,]+/u;
 const BRANCHES = 'refs/heads/';
 const HEADS = 'heads/';
 const ORIGIN = 'refs/remotes/origin/';
@@ -99,7 +101,8 @@ interface Git {
 // undefined when that cannot be read: single when the run is bound to no plan,
 // by the finish check's rule, or its plan.md, under the project's plans
 // directory, is missing or no master plan; else the branches the master plan's
-// Sub-plans rows name, each the first code span of its Branch cell, that exist
+// Sub-plans rows name, each the first code span of its Branch cell, else the
+// cell's first word up to a space or a comma, that exist
 // and that the run created or moved since its restore point, the refs under
 // the report's restorePrefix. A plan.md that cannot be read otherwise, a git
 // command that fails or an origin HEAD that points outside origin throws. Git
@@ -152,7 +155,9 @@ export function getSubPlanBranches(
 }
 
 // The first code span of the Branch cell of each row of the Sub-plans table,
-// in row order, each once; none when the table has no Branch column.
+// else the cell's first word, in row order, each once; none when the table
+// has no Branch column. A word that names no branch, such as none, lists
+// nothing once the caller keeps the branches that exist.
 function readBranchCells(planText: string): string[] {
   const rows = readSubPlansSection(planText)
     .filter((line) => line.trimStart().startsWith(TABLE_ROW))
@@ -165,7 +170,8 @@ function readBranchCells(planText: string): string[] {
   }
 
   const names = body.flatMap((cells) => {
-    const name = CODE_SPAN.exec(cells[column] ?? '')?.[1];
+    const cell = cells[column] ?? '';
+    const name = CODE_SPAN.exec(cell)?.[1] ?? FIRST_WORD.exec(cell)?.[0];
 
     return name === undefined ? [] : [name];
   });

@@ -613,6 +613,31 @@ test('reads a branch column of any letter case', (t) => {
   });
 });
 
+test('reads a Branch cell with no code span', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a', 'feat/x-b']);
+  const root = run.projectRoot;
+  const plan = join(root, '.yapus', 'plans', MASTER, 'plan.md');
+
+  const text = readFileSync(plan, 'utf8');
+
+  writeFileSync(plan, text.replaceAll(/`(feat\/x-[ab])`/gu, '$1'));
+  const handover = recordRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  commit(root, 'a');
+  runGit(['switch', '--quiet', '--create', 'feat/x-b'], root);
+  commit(root, 'b');
+
+  assert.deepEqual(getSubPlans(run, handover), {
+    kind: 'master',
+    branches: [
+      { name: 'feat/x-a', place: { kind: 'none' }, waitsFor: [] },
+      { name: 'feat/x-b', place: { kind: 'root' }, waitsFor: ['feat/x-a'] },
+    ],
+    defaultBranch: 'master',
+  });
+});
+
 test('reads a candidate master plan the run did not take as a single plan', (t) => {
   const run = makeMasterRun(t, ['feat/x-a']);
   const root = run.projectRoot;
