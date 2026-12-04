@@ -50,7 +50,7 @@ test('prunes the worktree records before it switches to a branch checked out now
 
   assert.deepEqual(getSubPlanCommands(branch, 'main', '/work/root'), {
     push: 'cd /work/root && git worktree prune && git switch feat/x-b '
-      + '&& git fetch origin && git merge origin/main '
+      + '&& git fetch origin && git merge --no-edit origin/main '
       + '&& git push -u origin feat/x-b && gh pr create --fill',
     merge: 'gh pr merge feat/x-b',
   });
@@ -71,7 +71,19 @@ test('merges the default branch from origin into a waiting branch before its pus
 
   assert.deepEqual(getSubPlanCommands(branch, "it's", '/work/root'), {
     push: 'cd /work/root && git switch feat/x-b '
-      + "&& git fetch origin && git merge 'origin/it'\\''s' "
+      + "&& git fetch origin && git merge --no-edit 'origin/it'\\''s' "
+      + '&& git push -u origin feat/x-b && gh pr create --fill',
+    merge: 'gh pr merge feat/x-b',
+  });
+});
+
+test('merges the default branch with no editor', () => {
+  const branch = {
+    name: 'feat/x-b', place: { kind: 'worktree', path: '/work/x-b' }, waitsFor: ['feat/x-a'],
+  } as const;
+
+  assert.deepEqual(getSubPlanCommands(branch, 'main', '/work/root'), {
+    push: 'cd /work/x-b && git fetch origin && git merge --no-edit origin/main '
       + '&& git push -u origin feat/x-b && gh pr create --fill',
     merge: 'gh pr merge feat/x-b',
   });

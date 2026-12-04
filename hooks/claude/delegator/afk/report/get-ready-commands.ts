@@ -53,7 +53,7 @@ export function getSubPlanCommands(
 
   const merge = branch.waitsFor.length === 0 || defaultBranch === undefined
     ? []
-    : ['git fetch origin', `git merge ${ toShellWord(`origin/${ defaultBranch }`) }`];
+    : ['git fetch origin', `git merge --no-edit ${ toShellWord(`origin/${ defaultBranch }`) }`];
 
   return {
     push: [...steps, ...merge, commands.push].join(' && '),
