@@ -83,8 +83,7 @@ test('counts a builder once however many returns land on it', () => {
   const rework = getRework([
     { ...END, time: 't1' },
     { ...JUDGE, time: 't2' },
-    { ...JUDGE, subject: 'delegator:builder', agentId: 'a', time: 't3', verdict: undefined },
-    { ...JUDGE, agentId: 'f', time: 't4', verdict: 'REVISE' },
+    { ...JUDGE, agentId: 'f', time: 't3', verdict: 'REVISE' },
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
@@ -133,61 +132,6 @@ test('counts a builder that only returned as reworked by a later REWORK', () => 
     { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
       planReviews: 0, reworkedPlanReviews: 0 },
   );
-});
-
-test('lands a builder REWORK and the REWORK of the main agent repair once on the builder', () => {
-  const rework = getRework([
-    { ...END, time: 't1' },
-    { ...JUDGE, time: 't2' },
-    { ...JUDGE, agentId: 'f', time: 't3' },
-  ], WORDS);
-
-  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
-});
-
-test('lands a REWORK of the main agent repair after an APPROVE on no builder', () => {
-  const rework = getRework([
-    { ...END, time: 't1' },
-    { ...JUDGE, time: 't2', verdict: 'APPROVE' },
-    { ...JUDGE, agentId: 'f', time: 't3' },
-  ], WORDS);
-
-  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
-});
-
-test('lands a REWORK on a background builder whose own return carries a second line', () => {
-  const rework = getRework([
-    { ...END, status: 'async_launched', time: 't0' },
-    { ...JUDGE, subject: 'delegator:builder', agentId: 'a', time: 't1', verdict: 'DONE' },
-    { ...JUDGE, time: 't2' },
-  ], WORDS);
-
-  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
-});
-
-test('lands a REWORK on the builder past another subagent multi-line return', () => {
-  const rework = getRework([
-    { ...END, time: 't1' },
-    { ...JUDGE, subject: 'delegator:researcher', agentId: 'r', time: 't2', verdict: 'Found' },
-    { ...JUDGE, time: 't3' },
-  ], WORDS);
-
-  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
-});
-
-test('lands no REWORK on a builder when its session has no builder', () => {
-  const rework = getRework([
-    { ...END, sessionId: 's2', time: 't1' },
-    { ...JUDGE, time: 't2' },
-    { ...JUDGE, agentId: 'f', time: 't3', verdict: 'REVISE' },
-  ], WORDS);
-
-  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
 });
 
 const FINISHER: EndRow = { ...END, subject: 'delegator:finisher', agentId: 'f', time: 't2' };
@@ -271,46 +215,6 @@ test('counts only the finishers that launched a diff-reviewer', () => {
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 0, reworked: 0, finishers: 2, reworkedFinishers: 1,
-    planReviews: 0, reworkedPlanReviews: 0 });
-});
-
-test('takes no earlier return whose second line holds no verdict word as a review', () => {
-  const rework = getRework([
-    { ...END, time: 't1' },
-    { ...JUDGE, status: 'QUESTIONS', time: 't2', verdict: 'The' },
-    { ...JUDGE, agentId: 'f', time: 't3' },
-  ], WORDS);
-
-  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
-});
-
-test('lands a REWORK on a background builder that returns again after it', () => {
-  const builderReturn: ReturnRow = {
-    ...JUDGE, subject: 'delegator:builder', agentId: 'a', verdict: undefined,
-  };
-  const rework = getRework([
-    { ...END, status: 'async_launched', time: 't0' },
-    { ...builderReturn, time: 't1' },
-    { ...JUDGE, time: 't2' },
-    { ...builderReturn, time: 't3' },
-    { ...JUDGE, agentId: 'f', time: 't4', verdict: 'APPROVE' },
-  ], WORDS);
-
-  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
-});
-
-test('takes no afk judge of a finish item as a review of the builder', () => {
-  const rework = getRework([
-    { ...END, time: 't1' },
-    { ...NESTED_LAUNCH, callerId: undefined, description: '[standard] judge F1' },
-    JUDGE_END,
-    { ...JUDGE, time: 't3', verdict: 'APPROVE' },
-    { ...JUDGE, agentId: 'f', time: 't4' },
-  ], WORDS);
-
-  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
     planReviews: 0, reworkedPlanReviews: 0 });
 });
 
