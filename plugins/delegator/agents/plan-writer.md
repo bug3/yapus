@@ -4,7 +4,7 @@ description: "Writes the plan of deep work to `.yapus/plans/<YYYY-MM>/<topic>/pl
 tools: Read, Grep, Glob, Write, Edit
 model: opus
 effort: high
-maxTurns: 50
+maxTurns: 100
 ---
 
 - Before you write, read the sources the brief names; when the brief lacks the topic, the sources or the questions the plan must settle, write nothing and return what is missing.

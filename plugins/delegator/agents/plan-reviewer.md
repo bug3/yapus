@@ -4,7 +4,7 @@ description: "Judges a written plan before any edit, against the research it res
 tools: Read, Grep, Glob
 model: opus
 effort: high
-maxTurns: 30
+maxTurns: 60
 ---
 
 - Judge the plan; do not improve it, rewrite it or decide its open design questions.
