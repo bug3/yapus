@@ -134,20 +134,48 @@ test('counts a builder that only returned as reworked by a later REWORK', () => 
   );
 });
 
-test('lands a REWORK of the main agent repair after a builder REWORK on no builder', () => {
-  const builder = { ...END, time: 't1' };
-  const review = { ...JUDGE, time: 't2' };
-  const repairReview = { ...JUDGE, agentId: 'f', time: 't3' };
+test('lands a builder REWORK and the REWORK of the main agent repair once on the builder', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    { ...JUDGE, time: 't2' },
+    { ...JUDGE, agentId: 'f', time: 't3' },
+  ], WORDS);
 
-  assert.deepEqual(getRework([builder, review], WORDS), { builders: 1, reworked: 1,
-    finishers: 0, reworkedFinishers: 0, planReviews: 0, reworkedPlanReviews: 0 });
-  assert.deepEqual(getRework([builder, review, repairReview], WORDS), { builders: 1, reworked: 1,
-    finishers: 0, reworkedFinishers: 0, planReviews: 0, reworkedPlanReviews: 0 });
-  assert.deepEqual(
-    getRework([builder, { ...review, verdict: 'APPROVE' }, repairReview], WORDS),
-    { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-      planReviews: 0, reworkedPlanReviews: 0 },
-  );
+  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});
+
+test('lands a REWORK of the main agent repair after an APPROVE on no builder', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    { ...JUDGE, time: 't2', verdict: 'APPROVE' },
+    { ...JUDGE, agentId: 'f', time: 't3' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});
+
+test('lands a REWORK on a background builder whose own return carries a second line', () => {
+  const rework = getRework([
+    { ...END, status: 'async_launched', time: 't0' },
+    { ...JUDGE, subject: 'delegator:builder', agentId: 'a', time: 't1', verdict: 'DONE' },
+    { ...JUDGE, time: 't2' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});
+
+test('lands a REWORK on the builder past another subagent multi-line return', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    { ...JUDGE, subject: 'delegator:researcher', agentId: 'r', time: 't2', verdict: 'Found' },
+    { ...JUDGE, time: 't3' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
 });
 
 test('lands no REWORK on a builder when its session has no builder', () => {
