@@ -11,7 +11,9 @@ import { getCompletions, type Completion } from './get-completions.ts';
 // nothing. A return of a launch by the main agent at deep depth judges a whole
 // plan and lands on nothing; one at another depth, or one whose launch row
 // cannot be reached, lands on the most recent builder completion before it in
-// the same session, and on none when there is no such completion. Only a
+// the same session when that completion comes after the session's previous
+// verdict of such a launch or of a deep one, and on none otherwise: with no
+// builder return since that verdict it judges the main agent's own edit. Only a
 // finisher with an allowed diff-reviewer launch of its own counts, whatever
 // kept the others from launching one, such as a slice that changed only files
 // in the plan's directory. A plan
@@ -98,9 +100,22 @@ function getLandedOn(record: AgentRecord, judge: ReturnRow): Completion | undefi
   }
 
   return callerId === undefined
-    ? getLatestBefore(completions.filter((completion) => completion.subject === BUILDER), judge)
+    ? getMainLandedOn(record, judge)
     : completions.find((completion) =>
       completion.subject === FINISHER && completion.agentId === callerId);
+}
+
+function getMainLandedOn(record: AgentRecord, judge: ReturnRow): Completion | undefined {
+  const { rows, completions } = record;
+  const builder = getLatestBefore(
+    completions.filter((completion) => completion.subject === BUILDER), judge);
+  const previous = rows.filter((row): row is ReturnRow => row.hook === 'return'
+    && row.verdict !== undefined && row.sessionId === judge.sessionId && row.time < judge.time
+    && getLaunch(rows, row.agentId)?.callerId === undefined);
+
+  return builder !== undefined && previous.every((review) => builder.time > review.time)
+    ? builder
+    : undefined;
 }
 
 function hasLaunchedReviewer(rows: readonly Row[], agentId: string): boolean {
