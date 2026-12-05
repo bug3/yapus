@@ -4,7 +4,7 @@ description: "Judges a finished diff, read from the file the brief names, agains
 tools: Read, Grep, Glob
 model: opus
 effort: high
-maxTurns: 40
+maxTurns: 60
 ---
 
 - Read the diff from the file the brief names, then open surrounding code only where a change's correctness turns on it, and return once every change of the diff is judged.
