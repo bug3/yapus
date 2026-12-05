@@ -20,6 +20,7 @@ test('reads a Stop with its mode and a running background subagent', () => {
     sessionId: 's1',
     permissionMode: 'auto',
     isSubagentRunning: true,
+    isShellRunning: true,
   });
 });
 
@@ -38,7 +39,20 @@ test('counts no running subagent for a shell task or a finished subagent', () =>
     sessionId: 's1',
     permissionMode: undefined,
     isSubagentRunning: false,
+    isShellRunning: true,
   });
+});
+
+test('counts a running shell task and no completed one', () => {
+  const stops = ['running', 'completed'].map((status) => parseStopInput(JSON.stringify({
+    session_id: 's1',
+    hook_event_name: 'Stop',
+    background_tasks: [
+      { id: 'b1', type: 'shell', status, description: 'sleep', command: 'sleep 1' },
+    ],
+  }))?.isShellRunning);
+
+  assert.deepEqual(stops, [true, false]);
 });
 
 test('reads no stop from another event, an unsafe session id or text that is not JSON', () => {

@@ -62,12 +62,17 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // plan mode the report is written as it stands and the stop passes;
 // past the deadline, compared strictly as the door compares it, the run
 // ends as time-limit, unless a background subagent runs, which keeps it
-// active; while a background subagent runs the report is written as
-// it stands and the stop passes, since the subagent's completion starts a
-// new turn; else the finish check decides. Every end goes
-// through endRun, which puts the launch limit back and takes the marker
-// away, and blocks once with the report's head; the next stop finds the run
-// ended and passes. A crash blocks with its cause while the run is active
+// active; while a background subagent or shell task runs the report is
+// written as it stands and the stop passes, since the task's completion
+// starts a new turn; else the finish check decides. A shell task counts
+// before the deadline only: one that outlives the deadline lets the run end
+// as time-limit at the first stop after it, and one that never ends starts
+// no turn, so the run stays active, its report written, until the stop of a
+// later turn past the deadline, such as the person's next message, ends it
+// as time-limit, or the person types /afk off. Every end goes through
+// endRun, which puts the launch limit back and takes the marker away, and
+// blocks once with the report's head; the next stop finds the run ended and
+// passes. A crash blocks with its cause while the run is active
 // and before its deadline, at most CRASH_BLOCKS stops in a row, and passes
 // otherwise, so no crash loops past the deadline or for hours before it; a
 // stop answered with no crash sets the count of crashes to 0 when it can.
@@ -158,7 +163,7 @@ async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer>
       : end(runStop, 'time-limit');
   }
 
-  if (stop.isSubagentRunning) {
+  if (stop.isSubagentRunning || stop.isShellRunning) {
     return passWithReport(target, state, env);
   }
 
