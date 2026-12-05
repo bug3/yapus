@@ -8,7 +8,7 @@
 
 ## ORCH-4. Give concurrent subagents disjoint files, named in each brief, and each one that commits its own worktree; touch none of its files until it returns, and check a worktree only after all its writers finish, naming the state checked.
 
-## ORCH-5. Write each brief self-contained: the goal, the constraints, the acceptance criteria and the oracle command, or for a finisher the plan file, the slice and the prompt log's path when you have it; never forward the conversation's history unless a fork needs content no brief can carry and judges nothing, and leave the return's shape to the agent definition and the return cap.
+## ORCH-5. Write each brief self-contained: the goal, the constraints, the acceptance criteria and the oracle command, for a builder the file:line ranges you read, or for a finisher the plan file, the slice and the prompt log's path when you have it; never forward the conversation's history unless a fork needs content no brief can carry and judges nothing, and leave the return's shape to the agent definition and the return cap.
 
 ## ORCH-6. When a launch is refused, do the work here only if it fits quick, and never split it to get past the refusal; tell the person what was refused and why, and leave a budget raise or a plan change to them.
 
