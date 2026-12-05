@@ -10,11 +10,14 @@ import { getCompletions, type Completion } from './get-completions.ts';
 // still running, or cut off in the background and never resumed) lands on
 // nothing. A return of a launch by the main agent at deep depth judges a whole
 // plan and lands on nothing; one at another depth, or one whose launch row
-// cannot be reached, lands on the most recent builder completion before it in
-// the same session when that completion comes after every earlier return in
-// the session of a diff-reviewer or a plan-reviewer the main agent launched,
-// at any depth, that carries a verdict, and on none otherwise: with no
-// builder return since that review it judges the main agent's own edit. Only a
+// cannot be reached, lands on the builder that most recently returned before
+// it in the same session, where each return row of a builder and its
+// completion count as a return, when that return comes after every earlier
+// review in the session, and on none otherwise: with no builder return since
+// that review it judges the main agent's own edit. A review there is a return
+// of a diff-reviewer or a plan-reviewer the main agent launched, at any depth,
+// whose second line opens with a verdict word of return-words.json, except a
+// /afk judge of a finish item, launched as `[standard] judge F<n>`. Only a
 // finisher with an allowed diff-reviewer launch of its own counts, whatever
 // kept the others from launching one, such as a slice that changed only files
 // in the plan's directory. A plan
@@ -46,6 +49,7 @@ const DIFF_REVIEWER = 'delegator:diff-reviewer';
 const PLAN_REVIEWER = 'delegator:plan-reviewer';
 const REVIEWERS: readonly string[] = [DIFF_REVIEWER, PLAN_REVIEWER];
 const DEEP = '[deep]';
+const FINISH_JUDGE = /^\[standard\] judge F\d+$/u;
 const SUB_PLAN_ID = /^\[deep\] (SP\d+)(?=\s|$)/u;
 
 // The launches a sub-plan's diff review is matched with: those of its
@@ -78,7 +82,7 @@ export function getRework(rows: readonly Row[], words: ReturnWords): Rework {
   const judges = rows.filter((row) => isReworkReturn(row, words));
   const sentBack = new Set(judges.map((judge) => judge.agentId));
   const record = { rows, completions, sentBack };
-  const landedOn = new Set(judges.flatMap((judge) => getLandedOn(record, judge) ?? []));
+  const landedOn = new Set(judges.flatMap((judge) => getLandedOn(record, judge, words) ?? []));
   const planReviews = completions.filter((completion) => completion.subject === DIFF_REVIEWER
     && isPlanReview(record, getLaunch(rows, completion.agentId)));
 
@@ -92,7 +96,11 @@ export function getRework(rows: readonly Row[], words: ReturnWords): Rework {
   };
 }
 
-function getLandedOn(record: AgentRecord, judge: ReturnRow): Completion | undefined {
+function getLandedOn(
+  record: AgentRecord,
+  judge: ReturnRow,
+  words: ReturnWords,
+): Completion | undefined {
   const { rows, completions } = record;
   const launch = getLaunch(rows, judge.agentId);
   const callerId = launch?.callerId;
@@ -102,23 +110,41 @@ function getLandedOn(record: AgentRecord, judge: ReturnRow): Completion | undefi
   }
 
   return callerId === undefined
-    ? getMainLandedOn(record, judge)
+    ? getMainLandedOn(record, judge, words)
     : completions.find((completion) =>
       completion.subject === FINISHER && completion.agentId === callerId);
 }
 
-function getMainLandedOn(record: AgentRecord, judge: ReturnRow): Completion | undefined {
+// A background builder's completion is its last return, so each of its
+// return rows counts as a return too.
+function getMainLandedOn(
+  record: AgentRecord,
+  judge: ReturnRow,
+  words: ReturnWords,
+): Completion | undefined {
   const { rows, completions } = record;
-  const builder = getLatestBefore(
-    completions.filter((completion) => completion.subject === BUILDER), judge);
-  const previous = rows.filter((row): row is ReturnRow => row.hook === 'return'
-    && REVIEWERS.includes(row.subject) && row.verdict !== undefined
-    && row.sessionId === judge.sessionId && row.time < judge.time
-    && getLaunch(rows, row.agentId)?.callerId === undefined);
+  const builders = completions.filter((completion) => completion.subject === BUILDER);
+  const returns = builders.flatMap((builder) => [builder, ...rows
+    .filter((row) => row.hook === 'return' && row.agentId === builder.agentId)
+    .map((row) => ({ ...builder, time: row.time }))]);
+  const latest = getLatestBefore(returns, judge);
+  const previous = rows.filter((row) => isMainReview(rows, row, words)
+    && row.sessionId === judge.sessionId && row.time < judge.time);
 
-  return builder !== undefined && previous.every((review) => builder.time > review.time)
-    ? builder
+  return latest !== undefined && previous.every((review) => latest.time > review.time)
+    ? builders.find((builder) => builder.agentId === latest.agentId)
     : undefined;
+}
+
+function isMainReview(rows: readonly Row[], row: Row, words: ReturnWords): boolean {
+  if (row.hook !== 'return' || !REVIEWERS.includes(row.subject)
+    || row.verdict === undefined || !words.verdicts.includes(row.verdict)) {
+    return false;
+  }
+
+  const launch = getLaunch(rows, row.agentId);
+
+  return launch?.callerId === undefined && !FINISH_JUDGE.test(launch?.description ?? '');
 }
 
 function hasLaunchedReviewer(rows: readonly Row[], agentId: string): boolean {

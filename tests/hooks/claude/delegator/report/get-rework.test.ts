@@ -83,7 +83,8 @@ test('counts a builder once however many returns land on it', () => {
   const rework = getRework([
     { ...END, time: 't1' },
     { ...JUDGE, time: 't2' },
-    { ...JUDGE, agentId: 'f', time: 't3', verdict: 'REVISE' },
+    { ...JUDGE, subject: 'delegator:builder', agentId: 'a', time: 't3', verdict: undefined },
+    { ...JUDGE, agentId: 'f', time: 't4', verdict: 'REVISE' },
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
@@ -270,6 +271,46 @@ test('counts only the finishers that launched a diff-reviewer', () => {
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 0, reworked: 0, finishers: 2, reworkedFinishers: 1,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});
+
+test('takes no earlier return whose second line holds no verdict word as a review', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    { ...JUDGE, status: 'QUESTIONS', time: 't2', verdict: 'The' },
+    { ...JUDGE, agentId: 'f', time: 't3' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});
+
+test('lands a REWORK on a background builder that returns again after it', () => {
+  const builderReturn: ReturnRow = {
+    ...JUDGE, subject: 'delegator:builder', agentId: 'a', verdict: undefined,
+  };
+  const rework = getRework([
+    { ...END, status: 'async_launched', time: 't0' },
+    { ...builderReturn, time: 't1' },
+    { ...JUDGE, time: 't2' },
+    { ...builderReturn, time: 't3' },
+    { ...JUDGE, agentId: 'f', time: 't4', verdict: 'APPROVE' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0 });
+});
+
+test('takes no afk judge of a finish item as a review of the builder', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    { ...NESTED_LAUNCH, callerId: undefined, description: '[standard] judge F1' },
+    JUDGE_END,
+    { ...JUDGE, time: 't3', verdict: 'APPROVE' },
+    { ...JUDGE, agentId: 'f', time: 't4' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
     planReviews: 0, reworkedPlanReviews: 0 });
 });
 
