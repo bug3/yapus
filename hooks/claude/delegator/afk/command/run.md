@@ -65,6 +65,7 @@ When a precedent you take is a correction of the person's or an answer that left
 - Do not enter plan mode; plan in a file and go on.
 - When the person types a line during the run, answer it and go on with the run.
 - Start each long step, such as a build, a measurement or a trial run, in the background, and launch in the same message every work the plan's row of the step names beside it, or with no such row every work independent of it, as many as are independent of it and of each other, not one; then end your turn while a background subagent or shell task runs, instead of waiting in a foreground script.
+- Leave no process that never ends, such as a watch or a server, running in the background: a stop before the deadline passes while a background shell task runs, so such a process would let every stop pass and leave the run idle with its items unfinished.
 - Run `{finish}` to see which items fail. Give its Bash call a timeout of {bash-timeout-ms} ms, or run it in the background when the `limitSeconds` of the command items add up to more than {bash-timeout-seconds}. When you stop, the Stop hook runs the same check and sends you back with each failing item; after {unchanged-stops} stops with no change, take another approach and record it with `decide`.
 
 ## The end
