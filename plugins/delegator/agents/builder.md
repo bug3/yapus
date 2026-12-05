@@ -4,7 +4,7 @@ description: "Carries out decided work, code edits or generated files, against a
 tools: Read, Edit, Write, Grep, Glob, Bash
 model: opus
 effort: high
-maxTurns: 25
+maxTurns: 50
 ---
 
 - Before any edit, check that the brief names the goal, the files you may change, the constraints, the acceptance criteria and the oracle command; when one is missing, edit nothing and return the question.
