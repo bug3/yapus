@@ -13,12 +13,15 @@ export interface StopInput {
   readonly sessionId: string;
   readonly permissionMode: string | undefined;
   // Whether a background task of type subagent is running, whose completion
-  // starts a new turn by itself; a shell task does not count, since whether
-  // its completion starts a turn is not known.
+  // starts a new turn by itself.
   readonly isSubagentRunning: boolean;
+  // Whether a background task of type shell is running, whose completion
+  // starts a new turn too; a completed one counts for nothing.
+  readonly isShellRunning: boolean;
 }
 
 const SUBAGENT = 'subagent';
+const SHELL = 'shell';
 const RUNNING = 'running';
 
 // The stop in the hook's stdin, or undefined when stdin is not a Stop or
@@ -50,9 +53,14 @@ export function parseStopInput(stdinText: string): StopInput | undefined {
     sessionId,
     permissionMode: typeof permissionMode === 'string' ? permissionMode : undefined,
     isSubagentRunning: Array.isArray(tasks) && tasks.some((task) => isRunningSubagent(task)),
+    isShellRunning: Array.isArray(tasks) && tasks.some((task) => isRunningShell(task)),
   };
 }
 
 function isRunningSubagent(task: unknown): boolean {
   return isRecord(task) && task.type === SUBAGENT && task.status === RUNNING;
+}
+
+function isRunningShell(task: unknown): boolean {
+  return isRecord(task) && task.type === SHELL && task.status === RUNNING;
 }

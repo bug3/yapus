@@ -184,12 +184,26 @@ test('writes the report and passes while a background subagent runs', async (t) 
   assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
 });
 
-test('judges a stop by the finish list while only a shell task runs', async (t) => {
+test('passes a stop before the deadline while only a shell task runs', async (t) => {
   const run = makeStopRun(t);
   const answer = await getStopAnswer(getStopInput(run, run.state.startedAt, SHELL));
 
+  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
+  assert.equal(existsSync(join(run.state.runDirectory, 'return.md')), true);
+  assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
+});
+
+test('ends the run as time-limit past the deadline while only a shell task runs', async (t) => {
+  const run = makeStopRun(t);
+  const time = getPastDeadline(run);
+  const answer = await getStopAnswer(getStopInput(run, time, SHELL));
+
   assert.ok(answer.kind === 'block');
-  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+  assert.match(answer.reason, /^the afk run has ended and its report is written\. /u);
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } }, false],
+  );
 });
 
 test('ends the run as finished when every item passes and blocks with the head', async (t) => {
