@@ -1,5 +1,5 @@
-import { lstatSync } from 'node:fs';
-import { isAbsolute, normalize } from 'node:path';
+import { lstatSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, join, normalize, relative } from 'node:path';
 import { getPlanFile } from '../../delegator/link/get-plan-file.ts';
 import { parseCall } from './parse-call.ts';
 
@@ -56,22 +56,56 @@ export function getVerdict(input: Input): Verdict {
 
 // Why the research writer may not write filePath, or undefined when it may:
 // the path is a research file directly in a plan's directory under
-// projectRoot, and nothing stands there yet, a link included. Throws on an
-// error of the file system other than a missing entry.
+// projectRoot, no directory between the root and the file is a link, and
+// nothing stands at the path yet, a link included. A path the file system
+// cannot judge, such as one through a link that leads nowhere, a looping link
+// or a file, is refused.
 export function getRefusal(projectRoot: string | undefined, filePath: string): string | undefined {
-  if (!isResearchPath(projectRoot, filePath)) {
+  if (projectRoot === undefined || !isResearchPath(projectRoot, filePath)) {
     return OUTSIDE_FORM;
   }
 
-  return lstatSync(filePath, { throwIfNoEntry: false }) === undefined ? undefined : ALREADY_STANDS;
+  try {
+    if (!isReachedAsNamed(projectRoot, filePath)) {
+      return OUTSIDE_FORM;
+    }
+
+    return lstatSync(filePath, { throwIfNoEntry: false }) === undefined
+      ? undefined
+      : ALREADY_STANDS;
+  } catch {
+    return OUTSIDE_FORM;
+  }
 }
 
 // A path with a `.` or `..` segment or a doubled separator is refused, so
 // the file checked on disk is the one the plan's form names as text.
-function isResearchPath(projectRoot: string | undefined, filePath: string): boolean {
-  if (projectRoot === undefined || !isAbsolute(projectRoot) || normalize(filePath) !== filePath) {
+function isResearchPath(projectRoot: string, filePath: string): boolean {
+  if (!isAbsolute(projectRoot) || normalize(filePath) !== filePath) {
     return false;
   }
 
   return RESEARCH_FILE.test(getPlanFile(projectRoot, filePath)?.file ?? '');
+}
+
+// Whether the file's directory lies where its path names it below the
+// project's root, which may itself be reached through a link: a link at
+// .yapus, plans, the month or the topic would send the write elsewhere. The
+// deepest entry on disk is compared, since the month or the topic may not be
+// made yet. Throws where the file system cannot resolve the root or the
+// path.
+function isReachedAsNamed(projectRoot: string, filePath: string): boolean {
+  const entry = findDeepestEntry(dirname(filePath));
+
+  return realpathSync(entry) === join(realpathSync(projectRoot), relative(projectRoot, entry));
+}
+
+// The path itself when an entry stands there, a link included, or else its
+// deepest parent that stands; the file system's root always stands.
+function findDeepestEntry(path: string): string {
+  const parent = dirname(path);
+
+  return lstatSync(path, { throwIfNoEntry: false }) !== undefined || parent === path
+    ? path
+    : findDeepestEntry(parent);
 }

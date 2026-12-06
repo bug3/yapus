@@ -120,6 +120,94 @@ test('refuses the writer a research file where a link to no file stands', (t) =>
   assert.deepEqual(judge(root, join(root, PLAN, RESEARCH_FILE)), ALREADY_STANDS);
 });
 
+test('allows the writer a new research file in a topic directory that exists', (t) => {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, PLAN), { recursive: true });
+
+  const gateRun = runGate(root, makeWrite(join(root, PLAN, RESEARCH_FILE), WRITER));
+
+  assert.deepEqual([gateRun.status, gateRun.stdout, gateRun.stderr], SILENT_PASS);
+});
+
+test('allows the writer a new research file in a month whose topic is not made yet', (t) => {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, '.yapus', 'plans', '2026-12'), { recursive: true });
+
+  const gateRun = runGate(root, makeWrite(join(root, PLAN, RESEARCH_FILE), WRITER));
+
+  assert.deepEqual([gateRun.status, gateRun.stdout, gateRun.stderr], SILENT_PASS);
+});
+
+test('allows the writer a new research file under a project root reached through a link', (t) => {
+  const realRoot = makeTempDir(t);
+  const root = join(makeTempDir(t), 'root');
+
+  symlinkSync(realRoot, root);
+  mkdirSync(join(realRoot, PLAN), { recursive: true });
+
+  const gateRun = runGate(root, makeWrite(join(root, PLAN, RESEARCH_FILE), WRITER));
+
+  assert.deepEqual([gateRun.status, gateRun.stdout, gateRun.stderr], SILENT_PASS);
+});
+
+test('refuses the writer a research file in a topic directory that links elsewhere', (t) => {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, '.yapus', 'plans', '2026-12'), { recursive: true });
+  symlinkSync(makeTempDir(t), join(root, PLAN));
+
+  assert.deepEqual(judge(root, join(root, PLAN, RESEARCH_FILE)), OUTSIDE_FORM);
+});
+
+test('refuses the writer a research file in a topic directory that links to nothing', (t) => {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, '.yapus', 'plans', '2026-12'), { recursive: true });
+  symlinkSync(join(root, 'absent'), join(root, PLAN));
+
+  assert.deepEqual(judge(root, join(root, PLAN, RESEARCH_FILE)), OUTSIDE_FORM);
+});
+
+test('refuses the writer a research file below a month directory that is a looping link', (t) => {
+  const root = makeTempDir(t);
+  const month = join(root, '.yapus', 'plans', '2026-12');
+
+  mkdirSync(join(root, '.yapus', 'plans'), { recursive: true });
+  symlinkSync(month, month);
+
+  assert.deepEqual(judge(root, join(root, PLAN, RESEARCH_FILE)), OUTSIDE_FORM);
+});
+
+test('refuses the writer a research file where a file stands in place of the topic', (t) => {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, '.yapus', 'plans', '2026-12'), { recursive: true });
+  writeFileSync(join(root, PLAN), 'text\n');
+
+  assert.deepEqual(judge(root, join(root, PLAN, RESEARCH_FILE)), OUTSIDE_FORM);
+});
+
+test('refuses the writer a research file below a .yapus that links elsewhere', (t) => {
+  const root = makeTempDir(t);
+  const elsewhere = makeTempDir(t);
+
+  mkdirSync(join(elsewhere, 'plans', '2026-12', 't'), { recursive: true });
+  symlinkSync(elsewhere, join(root, '.yapus'));
+
+  assert.deepEqual(judge(root, join(root, PLAN, RESEARCH_FILE)), OUTSIDE_FORM);
+});
+
+test('refuses the writer a research file below a plans directory that links elsewhere', (t) => {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, '.yapus'));
+  symlinkSync(makeTempDir(t), join(root, '.yapus', 'plans'));
+
+  assert.deepEqual(judge(root, join(root, PLAN, RESEARCH_FILE)), OUTSIDE_FORM);
+});
+
 test('passes a Write of another agent type to the project\'s settings', (t) => {
   const root = makeTempDir(t);
   const gateRun = runGate(root, makeWrite(join(root, '.claude', 'settings.json'), BUILDER));
