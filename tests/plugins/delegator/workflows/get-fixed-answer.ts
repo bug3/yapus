@@ -42,7 +42,7 @@ export const SOURCE_LINES = [
   'openai-docs (docs): the OpenAI developer documentation: the index of its products and each page as markdown',
   'npm (packages): npm package metadata, with its repository and homepage',
   'pypi (packages): Python package metadata; the version form lists its known vulnerabilities',
-  'crates (packages): Rust crate metadata and versions',
+  'crates (packages): Rust crate metadata and versions: the crate form gives its default version, the versions form the newest ones',
   'go (packages): Go packages, their versions and vulnerabilities',
   'deps-dev (packages): licenses and advisories of a package version, across ecosystems',
   'osv (packages): one vulnerability record by its id, such as a GHSA id',

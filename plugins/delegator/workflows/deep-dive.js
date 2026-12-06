@@ -151,7 +151,7 @@ const SOURCES = [
     "hosts": ["api.openalex.org"],
     "use": "scholarly works of every field, with citation counts",
     "templates": [
-      "https://api.openalex.org/works?search={terms}&per-page={n}"
+      "https://api.openalex.org/works?search={terms}&per-page={n}&select=id,doi,title,publication_year,cited_by_count"
     ]
   },
   {
@@ -306,7 +306,7 @@ const SOURCES = [
     "hosts": ["pypi.org"],
     "use": "Python package metadata; the version form lists its known vulnerabilities",
     "templates": [
-      "https://pypi.org/pypi/{project}/json",
+      "https://pypi.org/rss/project/{project}/releases.xml",
       "https://pypi.org/pypi/{project}/{version}/json"
     ]
   },
@@ -314,9 +314,10 @@ const SOURCES = [
     "id": "crates",
     "kind": "packages",
     "hosts": ["crates.io"],
-    "use": "Rust crate metadata and versions",
+    "use": "Rust crate metadata and versions: the crate form gives its default version, the versions form the newest ones",
     "templates": [
-      "https://crates.io/api/v1/crates/{name}"
+      "https://crates.io/api/v1/crates/{name}?include=default_version",
+      "https://crates.io/api/v1/crates/{name}/versions?per_page={n}"
     ]
   },
   {
