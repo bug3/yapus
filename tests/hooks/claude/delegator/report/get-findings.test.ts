@@ -144,6 +144,14 @@ test('names a bug-hunter never launched unused only while the bug hunt is on', (
   );
 });
 
+test('names no research-writer unused, even while the bug hunt is on', () => {
+  const unusedAgents = getFindings({ ...MEASURED, bugHunt: 'on' })
+    .filter((finding) => finding.rule === 'unused agent type')
+    .map((finding) => finding.agent);
+
+  assert.equal(unusedAgents.includes('delegator:research-writer'), false);
+});
+
 test('applies the rate rules to agent types of the roster only, not to a refused launch', () => {
   const explore = { ...BUILDER, agent: 'Explore', launches: 0, refused: 1, completed: 0,
     capped: 0, returns: 0, sentBack: 0, contractWords: 0 };
