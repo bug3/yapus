@@ -4,7 +4,7 @@ import { getRefusal, STAND_INS } from '../../../../../hooks/claude/gates/launch/
 
 const ROSTER_LIST = 'delegator:bug-hunter, delegator:builder, delegator:diff-reviewer, '
   + 'delegator:finisher, delegator:mcp-operator, delegator:plan-reviewer, delegator:plan-writer, '
-  + 'delegator:reader, delegator:research-writer, delegator:runner, delegator:web-researcher';
+  + 'delegator:reader, delegator:runner, delegator:web-researcher';
 const OFF_ROSTER = ['claude-code-guide', 'other-plugin:agent', 'db-migrator', 'fork'];
 const LAUNCH = {
   sessionId: 's',
@@ -39,6 +39,13 @@ test('passes a roster launch tagged standard or deep', () => {
 
 test('passes a bug-hunter the main agent launches with a depth tag', () => {
   assert.equal(getRefusal(HUNT), undefined);
+});
+
+test('passes a research-writer the main agent launches with a depth tag', () => {
+  assert.equal(
+    getRefusal({ ...LAUNCH, subagentType: 'delegator:research-writer' }),
+    undefined,
+  );
 });
 
 test('refuses a bug-hunter a subagent launches', () => {

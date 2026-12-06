@@ -11,7 +11,11 @@ export const STAND_INS: readonly string[] = [
   'claude', 'Explore', 'general-purpose', 'Plan',
 ];
 
-const ROSTER_TYPES: readonly string[] = ROSTER.map((name) => `delegator:${ name }`);
+// The roster types a stand-in refusal offers: the research-writer is left
+// out, since only the deep-dive workflow launches it.
+const OFFERED_TYPES: readonly string[] = ROSTER
+  .filter((name) => name !== 'research-writer')
+  .map((name) => `delegator:${ name }`);
 const DEPTH_TAG = /^\[(quick|standard|deep)\] /;
 const FINISHER = 'delegator:finisher';
 const REVIEWER = 'delegator:diff-reviewer';
@@ -27,9 +31,9 @@ export function getRefusal(launch: Launch): string | undefined {
   }
 
   if (STAND_INS.includes(launch.subagentType)) {
-    const roster = ROSTER_TYPES.join(', ');
+    const offered = OFFERED_TYPES.join(', ');
 
-    return `${ launch.subagentType } stands in for the roster; launch one of ${ roster }`;
+    return `${ launch.subagentType } stands in for the roster; launch one of ${ offered }`;
   }
 
   const depth = DEPTH_TAG.exec(launch.description)?.[1];
