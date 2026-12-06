@@ -224,16 +224,6 @@ const SOURCES = [
     ]
   },
   {
-    "id": "devdocs",
-    "kind": "docs",
-    "hosts": ["devdocs.io"],
-    "use": "language and framework reference pages by DevDocs slug, such as python~3.13",
-    "templates": [
-      "https://devdocs.io/docs.json",
-      "https://documents.devdocs.io/{slug}/{path}.html"
-    ]
-  },
-  {
     "id": "readthedocs",
     "kind": "docs",
     "hosts": ["readthedocs.org"],
@@ -379,15 +369,6 @@ const SOURCES = [
     ]
   },
   {
-    "id": "cisa-kev",
-    "kind": "advisories",
-    "hosts": ["cisa.gov"],
-    "use": "vulnerabilities known to be exploited; one large file, so ask it about one CVE",
-    "templates": [
-      "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
-    ]
-  },
-  {
     "id": "endoflife",
     "kind": "advisories",
     "hosts": ["endoflife.date"],
@@ -405,16 +386,6 @@ const SOURCES = [
       "https://hn.algolia.com/api/v1/search?query={terms}&tags=story&hitsPerPage={n}",
       "https://hn.algolia.com/api/v1/search_by_date?tags=comment,story_{id}&hitsPerPage={n}",
       "https://hacker-news.firebaseio.com/v0/item/{id}.json"
-    ]
-  },
-  {
-    "id": "lobsters",
-    "kind": "discussions",
-    "hosts": ["lobste.rs"],
-    "use": "Lobsters stories by tag, with no search",
-    "templates": [
-      "https://lobste.rs/t/{tag}.json",
-      "https://lobste.rs/s/{id}.json"
     ]
   },
   {
