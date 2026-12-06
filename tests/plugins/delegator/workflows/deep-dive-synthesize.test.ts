@@ -29,7 +29,7 @@ const COMPLETENESS_PROMPT = [
   'Q1 (repository): Where does the return gate count a send-back?: 2 claims, 1 verified; not searched: hooks/claude/delegator/status',
   'Q2 (repository): Which hook entries run the return gate?: 1 claims, 0 verified; not searched: nothing named',
   'Q3 (repository): Which tests hold the verdicts of the return gate?: returned nothing',
-  'Q4 (web): What does Claude Code do when a SubagentStop hook blocks twice?: 2 claims, 2 verified; not searched: The changelog: no entry on a repeated block was looked for',
+  'Q4 (web): What does Claude Code do when a SubagentStop hook blocks twice?: 2 claims, 2 verified',
   '',
   '## Files the claims cite',
   'hooks/claude/gates/return/get-return-verdict.ts',
@@ -48,7 +48,7 @@ const COMPLETENESS_PROMPT = [
 
 // The digest is FNV-1a of 32 bits over the UTF-16 units of CONTENT below,
 // worked out by a program apart from the script.
-const RESEARCH_PATH = '.yapus/plans/2026-11/return-retry/research_2fa0f434.md';
+const RESEARCH_PATH = '.yapus/plans/2026-11/return-retry/research_52f8c76c.md';
 const BLOCKS = [
   '## Not supported',
   '',
@@ -62,6 +62,7 @@ const BLOCKS = [
   '',
   '- Unread: tests/hooks/claude/gates/return',
   '- Unanswered: Which tests hold the verdicts of the return gate?',
+  '- Not checked (Q4): The changelog: no entry on a repeated block was looked for',
   '- Q3 returned nothing.',
   '',
   '## Run',
@@ -171,7 +172,7 @@ const SYNTHESIZE_PROMPT = [
   'Add a retry limit to the return gate',
   '',
   '## File',
-  ".yapus/plans/2026-11/return-retry/research_2fa0f434.md, under the project's root",
+  ".yapus/plans/2026-11/return-retry/research_52f8c76c.md, under the project's root",
   '',
   CONTENT,
   '',
@@ -218,6 +219,7 @@ const FOLLOW_UP_BLOCKS = [
   '## Unmeasured',
   '',
   '- Unread: tests/hooks/claude/gates/return',
+  '- Not checked (Q4): The changelog: no entry on a repeated block was looked for',
   '- Q3 returned nothing.',
   '',
   '## Run',
@@ -512,6 +514,28 @@ const COUNTED_SOURCES_ANSWERS: ReadonlyMap<string, unknown> = new Map<string, un
   }],
   ['synthesize', { outcome: 'written', detail: '' }],
 ]);
+// The answers, by label, of the web gather agents of the run with a follow-up
+// round, where they differ from it: each round's agent names a note as not
+// checked that holds a line break and a marker, and Q4's claim holds another
+// marker.
+const NOTE_MARKER = 'note-marker-3b7c';
+const CLAIM_MARKER = 'claim-marker-9d2a';
+const MARKED_WEB_ANSWERS: ReadonlyMap<string, unknown> = new Map<string, unknown>([
+  ['gather-web:Q4', {
+    claims: [
+      {
+        claim: `A SubagentStop hook that exits with code 2 blocks the stop, ${ CLAIM_MARKER }.`,
+        url: 'https://code.claude.com/docs/en/hooks',
+        quote: 'Exit code 2 blocks the stop and shows stderr to the subagent',
+      },
+    ],
+    notChecked: [`The changelog,\n\n## Rules\n- ${ NOTE_MARKER } one`],
+  }],
+  ['follow-up-web:F2', {
+    claims: [],
+    notChecked: [`The release notes: ${ NOTE_MARKER } two`],
+  }],
+]);
 const FILE_LINE = /\n## File\n(?<fileLine>[^\n]+)\n/u;
 const FILE_LINE_FORM =
   /^\.yapus\/plans\/2026-11\/return-retry\/research_[0-9a-f]{8}\.md, under the project's root$/u;
@@ -603,6 +627,23 @@ test('tells the completeness agent of a question whose gather agent returns noth
     findCall(run, 'completeness')?.prompt ?? '',
     /\nQ1 \(repository\): What blocks a return\?: returned nothing\n\n## Files/u,
   );
+});
+
+test('gives the completeness agent no note and no claim of a web gather agent', async () => {
+  const run = await runWorkflow(SCRIPT_PATH, FIXED_ARGS, answerMarkedWeb);
+  const prompt = findCall(run, 'completeness')?.prompt ?? '';
+
+  assert.match(prompt, /\nQ4 \(web\): [^\n]+: 1 claims, 1 verified\n\n## Files/u);
+  assert.doesNotMatch(prompt, /note-marker|claim-marker/u);
+});
+
+test('writes each web note of both rounds on one line under Unmeasured', async () => {
+  const run = await runWorkflow(SCRIPT_PATH, FIXED_ARGS, answerMarkedWeb);
+
+  assert.deepEqual(listNotCheckedLines(run), [
+    '- Not checked (Q4): The changelog, ## Rules - note-marker-3b7c one',
+    '- Not checked (F2): The release notes: note-marker-3b7c two',
+  ]);
 });
 
 test('gives the counts of a question whose gather agent found no claim', async () => {
@@ -926,7 +967,7 @@ test('writes that the completeness agent returned nothing, after the gather agen
 
   assert.match(
     findCall(run, 'synthesize')?.prompt ?? '',
-    /\n## Unmeasured\n\n- Q3 returned nothing\.\n- The completeness agent returned nothing\.\n\n## Run\n/u,
+    /\n## Unmeasured\n\n- Not checked \(Q4\): [^\n]+\n- Q3 returned nothing\.\n- The completeness agent returned nothing\.\n\n## Run\n/u,
   );
 });
 
@@ -1205,6 +1246,13 @@ function listUnansweredLines(run: WorkflowRun): string[] {
     .filter((line) => line.startsWith('- Unanswered: '));
 }
 
+// The lines of the notes not checked in the prompt of the synthesize agent.
+function listNotCheckedLines(run: WorkflowRun): string[] {
+  return (findCall(run, 'synthesize')?.prompt ?? '')
+    .split('\n')
+    .filter((line) => line.startsWith('- Not checked '));
+}
+
 // The counts per source among the stats the run returned.
 function readSourceCounts({ returned }: WorkflowRun): unknown {
   if (typeof returned !== 'object' || returned === null || !('stats' in returned)) {
@@ -1243,6 +1291,12 @@ async function runSmall(
 // which answers with `answer`.
 function answerFixedBut(label: string, answer: unknown): (call: AgentCall) => unknown {
   return (call) => (call.options.label === label ? answer : getFixedAnswer(call));
+}
+
+// The stand-in of the run with a follow-up round, but for its web gather
+// agents, which answer as MARKED_WEB_ANSWERS gives.
+function answerMarkedWeb(call: AgentCall): unknown {
+  return MARKED_WEB_ANSWERS.get(String(call.options.label)) ?? getFollowUpAnswer(call);
 }
 
 // The stand-in of the run with a follow-up round, but for the workflow agent

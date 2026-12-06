@@ -1527,7 +1527,10 @@ function formatCompletenessPrompt({ task, lanes }, researched) {
 }
 
 // A gather agent that returned nothing left no length. Its question has no
-// count to give: counts of 0 would read as a search that found nothing.
+// count to give: counts of 0 would read as a search that found nothing. The
+// completeness agent reads the repository and writes the questions of the
+// next web gather agents, so it is given no note a web gather agent wrote
+// from its pages; those notes stand in the Unmeasured block.
 function formatQuestionReturn({ id, lane, text, gatherLength, claims, unsearched }) {
   const title = formatQuestionTitle({ id, lane, text });
 
@@ -1535,9 +1538,15 @@ function formatQuestionReturn({ id, lane, text, gatherLength, claims, unsearched
     return `${ title }: returned nothing`;
   }
 
+  const countLine = `${ title }: ${ claims.length } claims, ${ countOutcome(claims, VERIFIED) } verified`;
+
+  if (lane === WEB_LANE) {
+    return countLine;
+  }
+
   const unsearchedList = unsearched.length === 0 ? NOTHING_NAMED : unsearched.join('; ');
 
-  return `${ title }: ${ claims.length } claims, ${ countOutcome(claims, VERIFIED) } verified; not searched: ${ unsearchedList }`;
+  return `${ countLine }; not searched: ${ unsearchedList }`;
 }
 
 function formatQuestionTitle({ id, lane, text }) {
@@ -1602,22 +1611,32 @@ function formatClaimBlock(title, claimLines) {
 }
 
 // What the research left out: what the completeness agent named, or that it
-// returned nothing, each question whose gather agent returned nothing, and
-// each question that was dropped. What a gather agent named as not searched
-// goes to the completeness agent alone, in its summary of the questions.
+// returned nothing, each note a web gather agent named as not checked, each
+// question whose gather agent returned nothing, and each question that was
+// dropped. What a repository gather agent named as not searched goes to the
+// completeness agent alone, in its summary of the questions.
 function listUnmeasuredLines(researched, droppedQuestions, gaps, followUpQuestions) {
+  const notCheckedLines = researched
+    .filter(({ lane }) => lane === WEB_LANE)
+    .flatMap(({ id, unsearched }) => unsearched.map((note) => `- Not checked (${ id }): ${ note }`));
   const silentLines = researched
     .filter(({ gatherLength }) => gatherLength === undefined)
     .map(({ id }) => `- ${ id } returned nothing.`);
   const droppedLines = droppedQuestions.map(formatDroppedLine);
 
   if (gaps === undefined) {
-    return [...silentLines, ...droppedLines, '- The completeness agent returned nothing.'];
+    return [
+      ...notCheckedLines,
+      ...silentLines,
+      ...droppedLines,
+      '- The completeness agent returned nothing.',
+    ];
   }
 
   return [
     ...gaps.unreadAreas.map((area) => `- Unread: ${ toOneLine(area) }`),
     ...listUnansweredLines(gaps.unansweredQuestions, researched, followUpQuestions),
+    ...notCheckedLines,
     ...silentLines,
     ...droppedLines,
   ];
