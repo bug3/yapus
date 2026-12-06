@@ -128,10 +128,12 @@ const KINDS = [
 // kind of KINDS, the hosts its URLs live on, the phrase the scope agent picks
 // it by, and the URL templates a web gather agent fills, a placeholder in
 // braces. Each row entered with a live open of its templates in WebFetch,
-// recorded in a deep-dive research file; a changed row needs a new one. KINDS and
-// SOURCES are JSON, each from its first line through the first `];` alone:
-// the tests take them from the text without running it. A workflow script
-// reads no file, so this data stands here and not in a JSON file of its own.
+// recorded in a deep-dive research file; a changed template needs a new live
+// open, recorded in the plan directory of its change, and a changed use phrase
+// needs none. KINDS and SOURCES are JSON, each from its first line through the
+// first `];` alone: the tests take them from the text without running it. A
+// workflow script reads no file, so this data stands here and not in a JSON
+// file of its own.
 const SOURCES = [
   {
     "id": "arxiv",
@@ -149,7 +151,7 @@ const SOURCES = [
     "hosts": ["api.openalex.org"],
     "use": "scholarly works of every field, with citation counts",
     "templates": [
-      "https://api.openalex.org/works?search={terms}&per-page={n}"
+      "https://api.openalex.org/works?search={terms}&per-page={n}&select=id,doi,title,publication_year,cited_by_count"
     ]
   },
   {
@@ -304,7 +306,7 @@ const SOURCES = [
     "hosts": ["pypi.org"],
     "use": "Python package metadata; the version form lists its known vulnerabilities",
     "templates": [
-      "https://pypi.org/pypi/{project}/json",
+      "https://pypi.org/rss/project/{project}/releases.xml",
       "https://pypi.org/pypi/{project}/{version}/json"
     ]
   },
@@ -312,9 +314,10 @@ const SOURCES = [
     "id": "crates",
     "kind": "packages",
     "hosts": ["crates.io"],
-    "use": "Rust crate metadata and versions",
+    "use": "Rust crate metadata and versions: the crate form gives its default version, the versions form the newest ones",
     "templates": [
-      "https://crates.io/api/v1/crates/{name}"
+      "https://crates.io/api/v1/crates/{name}?include=default_version",
+      "https://crates.io/api/v1/crates/{name}/versions?per_page={n}"
     ]
   },
   {
