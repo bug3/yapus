@@ -886,13 +886,16 @@ const synthesized = await launchAgent(
   formatSynthesizePrompt(input, researchPath, content),
 );
 
-// No file was written, so each return below gives the path and the content
-// the run handed the synthesize agent beside the failure line, and the
-// main agent can write the file. A resume reads the answer of a
-// workflow agent that answered from its cache, where `failed` would come
-// back, so the line for that answer names the write, not a resume. The
-// synthesize agent reads text written from pages, so no text of its answer
-// reaches the main agent or the log: its reason stays in its transcript.
+// No file was written in this run, so each return below gives the path and
+// the content the run handed the synthesize agent beside the failure line,
+// and the main agent writes the content when no file stands at the path: the
+// research gate refuses the synthesize agent's write over a file an earlier
+// run of the same content wrote, and that file already holds this content. A
+// resume reads the answer of a workflow agent that answered from its cache,
+// where `failed` would come back, so the line for that answer names the
+// write, not a resume. The synthesize agent reads text written from pages, so
+// no text of its answer reaches the main agent or the log: its reason stays
+// in its transcript.
 if (synthesized?.outcome === FAILED) {
   log('synthesize failed');
 
