@@ -279,6 +279,27 @@ const SOURCES = [
     ]
   },
   {
+    "id": "claude-code-docs",
+    "kind": "docs",
+    "hosts": ["code.claude.com"],
+    "use": "the Claude Code documentation: the index of its pages and each page as markdown",
+    "templates": [
+      "https://code.claude.com/docs/llms.txt",
+      "https://code.claude.com/docs/en/{page}.md"
+    ]
+  },
+  {
+    "id": "openai-docs",
+    "kind": "docs",
+    "hosts": ["developers.openai.com"],
+    "use": "the OpenAI developer documentation: the index of its products and each page as markdown",
+    "templates": [
+      "https://developers.openai.com/llms.txt",
+      "https://developers.openai.com/api/docs/llms.txt",
+      "https://developers.openai.com/api/docs/{slug}.md"
+    ]
+  },
+  {
     "id": "npm",
     "kind": "packages",
     "hosts": ["registry.npmjs.org"],

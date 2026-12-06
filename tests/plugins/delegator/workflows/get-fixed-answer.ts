@@ -39,6 +39,8 @@ export const SOURCE_LINES = [
   'microsoft-learn (docs): Microsoft and Azure documentation',
   'docs-rs (docs): Rust crate documentation',
   'claude-docs (docs): the Claude API and SDK documentation index',
+  'claude-code-docs (docs): the Claude Code documentation: the index of its pages and each page as markdown',
+  'openai-docs (docs): the OpenAI developer documentation: the index of its products and each page as markdown',
   'npm (packages): npm package metadata, with its repository and homepage',
   'pypi (packages): Python package metadata; the version form lists its known vulnerabilities',
   'crates (packages): Rust crate metadata and versions',
