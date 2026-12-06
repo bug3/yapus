@@ -3,7 +3,7 @@ import type { Launch } from './parse-launch.ts';
 // The agent definitions of plugins/delegator/agents, by file name.
 export const ROSTER = [
   'bug-hunter', 'builder', 'diff-reviewer', 'finisher', 'mcp-operator', 'plan-reviewer',
-  'plan-writer', 'reader', 'runner', 'web-researcher',
+  'plan-writer', 'reader', 'research-writer', 'runner', 'web-researcher',
 ] as const;
 
 // The Claude Code agent types that stand in for an agent type of the roster.
