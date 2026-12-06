@@ -128,10 +128,12 @@ const KINDS = [
 // kind of KINDS, the hosts its URLs live on, the phrase the scope agent picks
 // it by, and the URL templates a web gather agent fills, a placeholder in
 // braces. Each row entered with a live open of its templates in WebFetch,
-// recorded in a deep-dive research file; a changed row needs a new one. KINDS and
-// SOURCES are JSON, each from its first line through the first `];` alone:
-// the tests take them from the text without running it. A workflow script
-// reads no file, so this data stands here and not in a JSON file of its own.
+// recorded in a deep-dive research file; a changed template needs a new live
+// open, recorded in the plan directory of its change, and a changed use phrase
+// needs none. KINDS and SOURCES are JSON, each from its first line through the
+// first `];` alone: the tests take them from the text without running it. A
+// workflow script reads no file, so this data stands here and not in a JSON
+// file of its own.
 const SOURCES = [
   {
     "id": "arxiv",
