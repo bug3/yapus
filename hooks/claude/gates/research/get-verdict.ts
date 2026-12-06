@@ -43,15 +43,26 @@ export function getVerdict(input: Input): Verdict {
     };
   }
 
-  const { agentType, filePath } = parsed.call;
+  const { agentType, filePath, cwd } = parsed.call;
 
   if (agentType !== WRITER_TYPE) {
     return ALLOW;
   }
 
-  const reason = getRefusal(input.projectRoot, filePath);
+  // A session that moved into a worktree below the project's root writes the
+  // research file under its working directory, so either may be the root.
+  const reasons = [input.projectRoot, cwd].map((root) => getRefusal(root, filePath));
 
-  return reason === undefined ? ALLOW : { kind: 'deny', reason };
+  if (reasons.includes(undefined)) {
+    return ALLOW;
+  }
+
+  // A file that stands at the path under one root says more than the form
+  // the path misses under the other.
+  return {
+    kind: 'deny',
+    reason: reasons.includes(ALREADY_STANDS) ? ALREADY_STANDS : OUTSIDE_FORM,
+  };
 }
 
 // Why the research writer may not write filePath, or undefined when it may:

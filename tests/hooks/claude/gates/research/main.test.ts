@@ -15,6 +15,7 @@ const MAIN_AGENT = {};
 const SILENT_PASS = [0, '', ''];
 const PLAN = join('.yapus', 'plans', '2026-12', 't');
 const RESEARCH_FILE = 'research_0123abcd.md';
+const WORKTREE = join('.claude', 'worktrees', 'w');
 const OUTSIDE_FORM = makeDenial(
   'yapus delegator research: the research-writer writes only `.yapus/plans/<YYYY-MM>/<topic>/research_<digest>.md` under the project\'s root: this write is refused; return that the file was not written',
 );
@@ -208,6 +209,76 @@ test('refuses the writer a research file below a plans directory that links else
   assert.deepEqual(judge(root, join(root, PLAN, RESEARCH_FILE)), OUTSIDE_FORM);
 });
 
+test('allows the writer a new research file under a worktree it works in', (t) => {
+  const root = makeTempDir(t);
+  const worktree = join(root, WORKTREE);
+
+  mkdirSync(worktree, { recursive: true });
+
+  const caller = { ...WRITER, cwd: worktree };
+  const gateRun = runGate(root, makeWrite(join(worktree, PLAN, RESEARCH_FILE), caller));
+
+  assert.deepEqual([gateRun.status, gateRun.stdout, gateRun.stderr], SILENT_PASS);
+});
+
+test('refuses the writer a research file under neither the root nor the worktree', (t) => {
+  const root = makeTempDir(t);
+  const worktree = join(root, WORKTREE);
+
+  mkdirSync(worktree, { recursive: true });
+
+  assert.deepEqual(
+    judgeFrom(root, worktree, join(makeTempDir(t), PLAN, RESEARCH_FILE)),
+    OUTSIDE_FORM,
+  );
+});
+
+test('refuses the writer a research file under a working directory that is not absolute', (t) => {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, WORKTREE), { recursive: true });
+
+  assert.deepEqual(
+    judgeFrom(root, WORKTREE, join(root, WORKTREE, PLAN, RESEARCH_FILE)),
+    OUTSIDE_FORM,
+  );
+});
+
+test('refuses the writer a research file that already stands under the worktree', (t) => {
+  const root = makeTempDir(t);
+  const worktree = join(root, WORKTREE);
+
+  mkdirSync(join(worktree, PLAN), { recursive: true });
+  writeFileSync(join(worktree, PLAN, RESEARCH_FILE), 'text\n');
+
+  assert.deepEqual(
+    judgeFrom(root, worktree, join(worktree, PLAN, RESEARCH_FILE)),
+    ALREADY_STANDS,
+  );
+});
+
+test('refuses the writer a research file below a worktree month that links elsewhere', (t) => {
+  const root = makeTempDir(t);
+  const worktree = join(root, WORKTREE);
+
+  mkdirSync(join(worktree, '.yapus', 'plans'), { recursive: true });
+  symlinkSync(makeTempDir(t), join(worktree, '.yapus', 'plans', '2026-12'));
+
+  assert.deepEqual(
+    judgeFrom(root, worktree, join(worktree, PLAN, RESEARCH_FILE)),
+    OUTSIDE_FORM,
+  );
+});
+
+test('refuses the writer a research file below a month directory that links elsewhere', (t) => {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, '.yapus', 'plans'), { recursive: true });
+  symlinkSync(makeTempDir(t), join(root, '.yapus', 'plans', '2026-12'));
+
+  assert.deepEqual(judge(root, join(root, PLAN, RESEARCH_FILE)), OUTSIDE_FORM);
+});
+
 test('passes a Write of another agent type to the project\'s settings', (t) => {
   const root = makeTempDir(t);
   const gateRun = runGate(root, makeWrite(join(root, '.claude', 'settings.json'), BUILDER));
@@ -274,6 +345,16 @@ function makeDenial(reason: string): unknown {
 // session opened in root.
 function judge(root: string, filePath: string): unknown {
   const gateRun = runGate(root, makeWrite(filePath, WRITER));
+
+  assert.deepEqual([gateRun.status, gateRun.stderr], [0, '']);
+
+  return JSON.parse(gateRun.stdout);
+}
+
+// The parsed denial the gate prints for the writer's Write to filePath from
+// the working directory cwd in a session opened in root.
+function judgeFrom(root: string, cwd: string, filePath: string): unknown {
+  const gateRun = runGate(root, makeWrite(filePath, { ...WRITER, cwd }));
 
   assert.deepEqual([gateRun.status, gateRun.stderr], [0, '']);
 
