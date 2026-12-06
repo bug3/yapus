@@ -288,7 +288,7 @@ const LINKED_FOLLOW_UP_GAPS = {
 const FAILED = { outcome: 'failed', detail: 'The tool refused the path:\n  no permission.' };
 const SYNTHESIZE_ERROR = 'deep-dive: no research file was written; resume the run with its run id';
 const WRITE_ERROR =
-  'deep-dive: the research file was not written; write the returned content to the returned researchPath';
+  'deep-dive: the research file was not written in this run; write the returned content to the returned researchPath unless a file already stands there';
 
 // What the run on FIXED_ARGS counts before its last workflow agent is
 // launched.
