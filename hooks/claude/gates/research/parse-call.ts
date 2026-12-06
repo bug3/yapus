@@ -7,17 +7,14 @@ export interface Call {
   readonly agentType: string | undefined;
   // As the call carries it.
   readonly filePath: string;
-  // The session's working directory as the call carries it; undefined when
-  // the payload holds no string there.
-  readonly cwd: string | undefined;
 }
 
 export type Parsed =
   | { readonly kind: 'call'; readonly call: Call }
   | { readonly kind: 'failure'; readonly reason: string };
 
-// The agent, the file and the working directory of a PreToolUse payload, or
-// why the text names no agent or file.
+// The agent and the file of a PreToolUse payload, or why the text names
+// none.
 export function parseCall(stdinText: string): Parsed {
   let payload: unknown;
 
@@ -31,7 +28,7 @@ export function parseCall(stdinText: string): Parsed {
     return makeFailure('stdin is not a JSON object');
   }
 
-  const { agent_type: agentType, tool_input: toolInput, cwd } = payload;
+  const { agent_type: agentType, tool_input: toolInput } = payload;
 
   if (agentType !== undefined && typeof agentType !== 'string') {
     return makeFailure('agent_type is not a string');
@@ -47,10 +44,7 @@ export function parseCall(stdinText: string): Parsed {
     return makeFailure('tool_input.file_path is not a string');
   }
 
-  return {
-    kind: 'call',
-    call: { agentType, filePath, cwd: typeof cwd === 'string' ? cwd : undefined },
-  };
+  return { kind: 'call', call: { agentType, filePath } };
 }
 
 function makeFailure(reason: string): Parsed {

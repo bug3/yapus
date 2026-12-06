@@ -209,60 +209,13 @@ test('refuses the writer a research file below a plans directory that links else
   assert.deepEqual(judge(root, join(root, PLAN, RESEARCH_FILE)), OUTSIDE_FORM);
 });
 
-test('allows the writer a new research file under a worktree it works in', (t) => {
+// No plan lives below a working directory under the project's root, such as
+// a worktree, so the call's cwd is no root.
+test('refuses the writer a new research file under a worktree it works in', (t) => {
   const root = makeTempDir(t);
   const worktree = join(root, WORKTREE);
 
   mkdirSync(worktree, { recursive: true });
-
-  const caller = { ...WRITER, cwd: worktree };
-  const gateRun = runGate(root, makeWrite(join(worktree, PLAN, RESEARCH_FILE), caller));
-
-  assert.deepEqual([gateRun.status, gateRun.stdout, gateRun.stderr], SILENT_PASS);
-});
-
-test('refuses the writer a research file under neither the root nor the worktree', (t) => {
-  const root = makeTempDir(t);
-  const worktree = join(root, WORKTREE);
-
-  mkdirSync(worktree, { recursive: true });
-
-  assert.deepEqual(
-    judgeFrom(root, worktree, join(makeTempDir(t), PLAN, RESEARCH_FILE)),
-    OUTSIDE_FORM,
-  );
-});
-
-test('refuses the writer a research file under a working directory that is not absolute', (t) => {
-  const root = makeTempDir(t);
-
-  mkdirSync(join(root, WORKTREE), { recursive: true });
-
-  assert.deepEqual(
-    judgeFrom(root, WORKTREE, join(root, WORKTREE, PLAN, RESEARCH_FILE)),
-    OUTSIDE_FORM,
-  );
-});
-
-test('refuses the writer a research file that already stands under the worktree', (t) => {
-  const root = makeTempDir(t);
-  const worktree = join(root, WORKTREE);
-
-  mkdirSync(join(worktree, PLAN), { recursive: true });
-  writeFileSync(join(worktree, PLAN, RESEARCH_FILE), 'text\n');
-
-  assert.deepEqual(
-    judgeFrom(root, worktree, join(worktree, PLAN, RESEARCH_FILE)),
-    ALREADY_STANDS,
-  );
-});
-
-test('refuses the writer a research file below a worktree month that links elsewhere', (t) => {
-  const root = makeTempDir(t);
-  const worktree = join(root, WORKTREE);
-
-  mkdirSync(join(worktree, '.yapus', 'plans'), { recursive: true });
-  symlinkSync(makeTempDir(t), join(worktree, '.yapus', 'plans', '2026-12'));
 
   assert.deepEqual(
     judgeFrom(root, worktree, join(worktree, PLAN, RESEARCH_FILE)),
