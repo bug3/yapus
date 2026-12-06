@@ -364,7 +364,7 @@ const WIDE_RUN_ANSWERS: ReadonlyMap<string, unknown> = new Map<string, unknown>(
   ['gather-web', { claims: Array.from({ length: 45 }, () => WEB_CLAIM), notChecked: [] }],
   ['verify-web', UNSUPPORTED],
   ['completeness', { unreadAreas: [], unansweredQuestions: [], followUps: [] }],
-  ['synthesize', { outcome: 'written', detail: '' }],
+  ['synthesize', { outcome: 'written' }],
 ]);
 // The wide run, where the completeness agent writes one web follow-up
 // question, which comes past the 998 and is held back.
@@ -1072,7 +1072,7 @@ async function runPaths(paths: readonly string[]): Promise<WorkflowRun> {
     ['gather-repo', { claims, notSearched: [] }],
     ['verify-repo', SUPPORTED],
     ['completeness', { unreadAreas: [], unansweredQuestions: [], followUps: [] }],
-    ['synthesize', { outcome: 'written', detail: '' }],
+    ['synthesize', { outcome: 'written' }],
   ]);
 
   return await runWorkflow(SCRIPT_PATH, FIXED_ARGS, answerByStage(answers));
@@ -1088,7 +1088,7 @@ async function runLines(line: number, endLine: number): Promise<WorkflowRun> {
     ['gather-repo', { claims: [claim], notSearched: [] }],
     ['verify-repo', UNSUPPORTED],
     ['completeness', { unreadAreas: [], unansweredQuestions: [], followUps: [] }],
-    ['synthesize', { outcome: 'written', detail: '' }],
+    ['synthesize', { outcome: 'written' }],
   ]);
 
   return await runWorkflow(SCRIPT_PATH, FIXED_ARGS, answerByStage(answers));
