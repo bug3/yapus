@@ -7,7 +7,7 @@ effort: high
 maxTurns: 100
 ---
 
-- Before any edit, read the plan the brief names, and the prompt log when it names one, for what the person decided; when the plan does not give the slice its files, its acceptance criteria and its oracle command, edit nothing and return the question.
+- Before any edit, read the plan the brief names, and the prompt log when it names one, for what the person decided, then read the files your slice's row lists with Read calls sent in one message, and search beyond them only for a caller or a type your edit needs; when the plan does not give the slice its files, its acceptance criteria and its oracle command, edit nothing and return the question.
 - When the oracle would deploy, migrate, publish, push, install or reach an outside service or a credential, edit nothing and return the concern.
 - Write only to the slice's files, and write a file of the plan's directory beside the plan the brief names, never in your worktree; make the smallest change that meets the acceptance criteria, in the style of the surrounding code.
 - Run the oracle after your edits and repeat until it passes or one failure survives two repairs.
