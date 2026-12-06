@@ -55,10 +55,10 @@ const WRITER_DENIED_TOOLS = [
 ];
 
 // What the workflow agent of each stage runs as, by stage id; a row is given
-// to its workflow agent as it stands. An agent type gives the workflow agent
-// the tools of that definition and no other, so a stage that opens outside
-// pages reads no local file and a stage that reads the repository has no path
-// out of it. A model and an effort are named here and nowhere below, and a
+// to its workflow agent as it stands. In the runs seen, an agent type gave the
+// workflow agent the tools of that definition and no other, so a stage that
+// opens outside pages reads no local file and a stage that reads the
+// repository has no path out of it. A model and an effort are named here and nowhere below, and a
 // row that names none leaves it to the definition: a key that holds undefined
 // is still a key.
 const STAGES = {
