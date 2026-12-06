@@ -48,7 +48,7 @@ const COMPLETENESS_PROMPT = [
 
 // The digest is FNV-1a of 32 bits over the UTF-16 units of CONTENT below,
 // worked out by a program apart from the script.
-const RESEARCH_PATH = '.yapus/plans/2026-11/return-retry/research_3cdbb1da.md';
+const RESEARCH_PATH = '.yapus/plans/2026-11/return-retry/research_2fa0f434.md';
 const BLOCKS = [
   '## Not supported',
   '',
@@ -93,8 +93,9 @@ const BLOCKS = [
   '| Source | Assigned | Claims | Verified | Not supported |',
   '| --- | --- | --- | --- | --- |',
   '| github | 1 | 0 | 0 | 0 |',
+  '| claude-code-docs | 0 | 2 | 2 | 0 |',
   '| hn | 1 | 0 | 0 | 0 |',
-  '| other | - | 2 | 2 | 0 |',
+  '| other | - | 0 | 0 | 0 |',
 ].join('\n');
 
 // The fixed run with the repository lane alone: the web question of its scope
@@ -170,7 +171,7 @@ const SYNTHESIZE_PROMPT = [
   'Add a retry limit to the return gate',
   '',
   '## File',
-  ".yapus/plans/2026-11/return-retry/research_3cdbb1da.md, under the project's root",
+  ".yapus/plans/2026-11/return-retry/research_2fa0f434.md, under the project's root",
   '',
   CONTENT,
   '',
@@ -248,8 +249,9 @@ const FOLLOW_UP_BLOCKS = [
   '| Source | Assigned | Claims | Verified | Not supported |',
   '| --- | --- | --- | --- | --- |',
   '| github | 2 | 0 | 0 | 0 |',
+  '| claude-code-docs | 0 | 3 | 3 | 0 |',
   '| hn | 2 | 0 | 0 | 0 |',
-  '| other | - | 3 | 3 | 0 |',
+  '| other | - | 0 | 0 | 0 |',
 ].join('\n');
 // The completeness answer of the follow-up run, with F1 linked to the one
 // unanswered question, which it closes.
@@ -295,9 +297,10 @@ const LANE_COUNTS = {
   sources: {
     catalog: [
       { id: 'github', assigned: 1, claims: 0, verified: 0, notSupported: 0 },
+      { id: 'claude-code-docs', assigned: 0, claims: 2, verified: 2, notSupported: 0 },
       { id: 'hn', assigned: 1, claims: 0, verified: 0, notSupported: 0 },
     ],
-    other: { claims: 2, verified: 2, notSupported: 0 },
+    other: { claims: 0, verified: 0, notSupported: 0 },
   },
 } as const;
 // The scope question item, which a follow-up question takes with the number
@@ -846,9 +849,10 @@ test('returns the counts of both rounds and those of the follow-up round alone',
       sources: {
         catalog: [
           { id: 'github', assigned: 2, claims: 0, verified: 0, notSupported: 0 },
+          { id: 'claude-code-docs', assigned: 0, claims: 3, verified: 3, notSupported: 0 },
           { id: 'hn', assigned: 2, claims: 0, verified: 0, notSupported: 0 },
         ],
-        other: { claims: 3, verified: 3, notSupported: 0 },
+        other: { claims: 0, verified: 0, notSupported: 0 },
       },
       stages: Object.fromEntries([
         ['scope', { launched: 1, returned: 1 }],

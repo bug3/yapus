@@ -414,7 +414,8 @@ const WIDE_RUN_RUN_BLOCK = [
   '',
   '| Source | Assigned | Claims | Verified | Not supported |',
   '| --- | --- | --- | --- | --- |',
-  '| other | - | 540 | 0 | 445 |',
+  '| claude-code-docs | 0 | 540 | 0 | 445 |',
+  '| other | - | 0 | 0 | 0 |',
 ].join('\n');
 
 const REFUSED_PATHS_UNVERIFIED_BLOCK = [

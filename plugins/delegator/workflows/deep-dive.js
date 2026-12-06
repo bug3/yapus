@@ -224,16 +224,6 @@ const SOURCES = [
     ]
   },
   {
-    "id": "devdocs",
-    "kind": "docs",
-    "hosts": ["devdocs.io"],
-    "use": "language and framework reference pages by DevDocs slug, such as python~3.13",
-    "templates": [
-      "https://devdocs.io/docs.json",
-      "https://documents.devdocs.io/{slug}/{path}.html"
-    ]
-  },
-  {
     "id": "readthedocs",
     "kind": "docs",
     "hosts": ["readthedocs.org"],
@@ -276,6 +266,27 @@ const SOURCES = [
     "use": "the Claude API and SDK documentation index",
     "templates": [
       "https://platform.claude.com/llms.txt"
+    ]
+  },
+  {
+    "id": "claude-code-docs",
+    "kind": "docs",
+    "hosts": ["code.claude.com"],
+    "use": "the Claude Code documentation: the index of its pages and each page as markdown",
+    "templates": [
+      "https://code.claude.com/docs/llms.txt",
+      "https://code.claude.com/docs/en/{page}.md"
+    ]
+  },
+  {
+    "id": "openai-docs",
+    "kind": "docs",
+    "hosts": ["developers.openai.com"],
+    "use": "the OpenAI developer documentation: the index of its products and each page as markdown",
+    "templates": [
+      "https://developers.openai.com/llms.txt",
+      "https://developers.openai.com/api/docs/llms.txt",
+      "https://developers.openai.com/api/docs/{slug}.md"
     ]
   },
   {
@@ -358,15 +369,6 @@ const SOURCES = [
     ]
   },
   {
-    "id": "cisa-kev",
-    "kind": "advisories",
-    "hosts": ["cisa.gov"],
-    "use": "vulnerabilities known to be exploited; one large file, so ask it about one CVE",
-    "templates": [
-      "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
-    ]
-  },
-  {
     "id": "endoflife",
     "kind": "advisories",
     "hosts": ["endoflife.date"],
@@ -384,16 +386,6 @@ const SOURCES = [
       "https://hn.algolia.com/api/v1/search?query={terms}&tags=story&hitsPerPage={n}",
       "https://hn.algolia.com/api/v1/search_by_date?tags=comment,story_{id}&hitsPerPage={n}",
       "https://hacker-news.firebaseio.com/v0/item/{id}.json"
-    ]
-  },
-  {
-    "id": "lobsters",
-    "kind": "discussions",
-    "hosts": ["lobste.rs"],
-    "use": "Lobsters stories by tag, with no search",
-    "templates": [
-      "https://lobste.rs/t/{tag}.json",
-      "https://lobste.rs/s/{id}.json"
     ]
   },
   {
