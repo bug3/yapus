@@ -189,7 +189,7 @@ const FIXED_ANSWERS: ReadonlyMap<string, unknown> = new Map<string, unknown>([
     unansweredQuestions: ['Which tests hold the verdicts of the return gate?'],
     followUps: [],
   }],
-  ['synthesize', { outcome: 'written', detail: '' }],
+  ['synthesize', { outcome: 'written' }],
 ]);
 
 // What the workflow agents of the run on FIXED_ARGS return when the

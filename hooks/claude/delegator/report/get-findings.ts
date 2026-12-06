@@ -40,6 +40,7 @@ export const MIN_SESSIONS = 30;
 
 const PLAN_REVIEWER = 'delegator:plan-reviewer';
 const BUG_HUNTER = 'delegator:bug-hunter';
+const RESEARCH_WRITER = 'delegator:research-writer';
 
 // The two plan-reviewer verdicts the GO rate weighs; return-words.json holds
 // every verdict word.
@@ -161,13 +162,14 @@ function makeRateFinding(
 
 // An agent type of the roster never launched is a drop candidate once enough
 // sessions ran. The bug-hunter is left out while the bug hunt is off, since
-// nothing launches it then.
+// nothing launches it then. The research-writer is always left out: only the
+// deep-dive workflow launches it, and the record holds the launches of the
+// Agent tool alone, so it would read as never launched.
 function getUnusedFindings(measured: Measured): Finding[] {
   const launched = new Set(measured.stats.filter((stats) => stats.launches > 0)
     .map((stats) => stats.agent));
-  const watched = measured.bugHunt === 'on'
-    ? ROSTER_AGENTS
-    : ROSTER_AGENTS.filter((agent) => agent !== BUG_HUNTER);
+  const unwatched = measured.bugHunt === 'on' ? [RESEARCH_WRITER] : [RESEARCH_WRITER, BUG_HUNTER];
+  const watched = ROSTER_AGENTS.filter((agent) => !unwatched.includes(agent));
 
   return watched
     .filter((agent) => !launched.has(agent))

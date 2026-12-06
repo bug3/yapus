@@ -113,7 +113,7 @@ const AGENTS_OF_FIXED_RUN = [
   'gather-repo:Q3 delegator:reader - -',
   'gather-web:Q4 delegator:web-researcher - -',
   'scope delegator:reader opus high',
-  'synthesize - opus high',
+  'synthesize delegator:research-writer - -',
   'verify-repo:Q1.C1 delegator:reader - -',
   'verify-repo:Q1.C2 delegator:reader - -',
   'verify-repo:Q2.C1 delegator:reader - -',
@@ -136,6 +136,7 @@ const DEFINITION_AGENT_LABELS = [
   'verify-web:Q4.C1.v1',
   'verify-web-third:Q4.C2.v3',
   'completeness',
+  'synthesize',
 ] as const;
 
 // Those of them whose prompt holds the return rule before its last rule; the
@@ -224,13 +225,6 @@ test('puts the return rule on the line before the last rule of a prompt', async 
     RULE_BEFORE_LAST_LABELS.map((label) => findCall(run, label)?.prompt.split('\n').at(-2)),
     RULE_BEFORE_LAST_LABELS.map(() => RETURN_RULE),
   );
-});
-
-test('gives the synthesize agent no return rule', async () => {
-  const run = await runWorkflow(SCRIPT_PATH, FIXED_ARGS, getFixedAnswer);
-
-  assert.deepEqual(listReturnRules(run, 'synthesize'), []);
-  assert.equal(findCall(run, 'synthesize')?.prompt.includes('\n## Rules\n'), true);
 });
 
 test('holds a source catalog the catalog check passes', () => {

@@ -41,6 +41,13 @@ test('passes a bug-hunter the main agent launches with a depth tag', () => {
   assert.equal(getRefusal(HUNT), undefined);
 });
 
+test('passes a research-writer the main agent launches with a depth tag', () => {
+  assert.equal(
+    getRefusal({ ...LAUNCH, subagentType: 'delegator:research-writer' }),
+    undefined,
+  );
+});
+
 test('refuses a bug-hunter a subagent launches', () => {
   const refusals = [
     getRefusal({ ...HUNT, caller: { agentId: 'a1', agentType: 'delegator:finisher' } }),
