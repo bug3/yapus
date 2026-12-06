@@ -11,6 +11,8 @@ const REMEMBER_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/remember || exit 0';
 const MEMORY_GATE_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/memory || exit 0';
+const RESEARCH_GATE_COMMAND =
+  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/research || exit 0';
 const AFK_RECALL_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/afk/recall';
 const AFK_PROMPT_COMMAND =
@@ -146,6 +148,18 @@ test('registers every delegator hook', () => {
               type: 'command',
               if: 'Edit(**/projects/*/memory/**)',
               command: MEMORY_GATE_COMMAND,
+              timeout: 10,
+            },
+          ],
+        },
+        // Every Write, since the gate judges the agent type and not the
+        // path; with no onFailure a handler that times out lets it through.
+        {
+          matcher: 'Write',
+          hooks: [
+            {
+              type: 'command',
+              command: RESEARCH_GATE_COMMAND,
               timeout: 10,
             },
           ],
@@ -323,6 +337,13 @@ test('exits 0 with no output from the memory gate command when run.sh exits 2', 
     input: '',
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
+
+  assert.equal(commandRun.status, 0);
+  assert.equal(commandRun.stdout, '');
+});
+
+test('exits 0 with no output from the research gate command when run.sh exits 2', (t) => {
+  const commandRun = runRegistered(RESEARCH_GATE_COMMAND, makeFailingPlugin(t, makeTempDir(t)));
 
   assert.equal(commandRun.status, 0);
   assert.equal(commandRun.stdout, '');
