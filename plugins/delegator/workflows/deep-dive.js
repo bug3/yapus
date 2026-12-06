@@ -86,7 +86,9 @@ const STAGES = {
 // How a question of each lane is researched: the stage that gathers its
 // claims in the scope's round and the one in the follow-up round, the prompt
 // of those stages, what its gather agent names as left out, and how one of its
-// claims is cited and verified.
+// claims is cited and verified. A web gather agent opens any page a page
+// names, and a URL or a query can carry text out, so its prompt is given no
+// task.
 const LANE_RESEARCH = {
   repository: {
     gatherStageId: 'gather-repo',
@@ -99,7 +101,7 @@ const LANE_RESEARCH = {
   web: {
     gatherStageId: 'gather-web',
     followUpStageId: 'follow-up-web',
-    formatGatherPrompt: formatWebGatherPrompt,
+    formatGatherPrompt: (task, question) => formatWebGatherPrompt(question),
     listUnsearched: (gathered) => gathered.notChecked,
     citeClaim: citeWebClaim,
     verifyClaim: verifyWebClaim,
@@ -1196,12 +1198,9 @@ function formatRepositoryGatherPrompt(task, question) {
   ].join('\n');
 }
 
-function formatWebGatherPrompt(task, question) {
+function formatWebGatherPrompt(question) {
   return [
     'Answer one question from pages outside this repository for the plan of a task.',
-    '',
-    '## Task',
-    task,
     '',
     '## Question',
     toOneLine(question.question),
