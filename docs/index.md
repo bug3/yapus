@@ -14,6 +14,9 @@ hero:
       link: /standards/PRINCIPLES
 ---
 
+- **delegator** is the orchestrator: a fixed roster of subagents, a limit on launches and a cap on what returns to the session
+- **ordo** installs the standards and the git hooks once per machine, and adds lint, CI and commit checks to a repository with one command
+
 ## Features
 
 - **Quality held by checks.** Standards are written files; a rule a program can check is held by a hook or a test, and a pass-or-fail command, not a sentence, decides that a change is done.
