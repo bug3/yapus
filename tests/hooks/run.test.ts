@@ -18,7 +18,7 @@ const RUN_SH = join(import.meta.dirname, '..', '..', 'hooks', 'run.sh');
 const STUB = 'stub';
 const NAME_RULE =
   'is not segments of lowercase letters and digits joined by /; fix the hook command';
-const SHELLCHECK_VERSION = '0.11.0';
+const SHELLCHECK_VERSION = '0.12.0';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const BASH = getCommandPath('bash');
 const DIRNAME = getCommandPath('dirname');
