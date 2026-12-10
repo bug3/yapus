@@ -18,7 +18,7 @@ import { writeCurrentReport } from './write-current-report.ts';
 // blocked with the reason the model reads, and the first line of why the
 // report could not be written, if it could not.
 export type CheckAnswer =
-  | { readonly kind: 'end'; readonly endReason: Extract<EndReason, 'finished' | 'held'> }
+  | { readonly kind: 'end'; readonly endReason: DoneReason }
   | { readonly kind: 'ended' }
   | { readonly kind: 'block'; readonly reason: string; readonly unreported: string | undefined };
 
@@ -31,6 +31,9 @@ export interface CheckStop {
 }
 
 type Checked = Extract<FinishCheck, { kind: 'checked' }>;
+
+// Why a run whose finish check is done ends.
+type DoneReason = Extract<EndReason, 'finished' | 'held'>;
 
 // The stops in a row with no change after which the reason asks for
 // another approach.
@@ -64,11 +67,10 @@ export async function getCheckAnswer(state: RunState, stop: CheckStop): Promise<
     time,
     waitUntil: Date.parse(time) + STOP_WAIT_MS,
   });
+  const endReason = getEndReason(check);
 
-  if (check.kind === 'checked' && check.isDone) {
-    const isFinished = check.results.items.every(({ outcome }) => outcome === 'pass');
-
-    return { kind: 'end', endReason: isFinished ? 'finished' : 'held' };
+  if (endReason !== undefined) {
+    return { kind: 'end', endReason };
   }
 
   const report = writeCurrentReport(target, { runId: state.runId, env });
@@ -96,6 +98,16 @@ export async function getCheckAnswer(state: RunState, stop: CheckStop): Promise<
   ];
 
   return { kind: 'block', reason: lines.join('\n'), unreported };
+}
+
+// Finished when every item passes, held when every failing item is held,
+// else undefined.
+function getEndReason(check: FinishCheck): DoneReason | undefined {
+  if (check.kind !== 'checked' || !check.isDone) {
+    return undefined;
+  }
+
+  return check.results.items.every(({ outcome }) => outcome === 'pass') ? 'finished' : 'held';
 }
 
 // The tree stamp and each item's outcome and exit code, the facts of a check
