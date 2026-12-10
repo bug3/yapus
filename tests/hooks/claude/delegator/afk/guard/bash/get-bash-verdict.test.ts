@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { runGit } from '../../../../../../../hooks/shared/git/run-git.ts';
 import {
   getBashVerdict,
   type GuardContext,
@@ -1082,4 +1083,69 @@ test('refuses a checkout rewrite whose directory it cannot tell, in a two-root r
     PASS,
     PASS,
   ]);
+});
+
+test('refuses git worktree remove or move of the work root or a work tree holding it', (t) => {
+  const { context, stateRoot, workRoot } = makeTwoRoots(t);
+  const other = join(realpathSync(makeTempDir(t)), 'other');
+  const packageRoot = join(workRoot, 'packages', 'app');
+  const inPackage: GuardContext = {
+    ...context,
+    cwd: packageRoot,
+    run: { ...context.run, workRoot: packageRoot },
+  };
+
+  mkdirSync(packageRoot, { recursive: true });
+
+  const add = ['worktree', 'add', '--quiet', '-b', 'other', other];
+  const added = runGit(add, stateRoot, context.env);
+
+  assert.equal(added.status, 0);
+
+  assert.deepEqual([
+    getBashVerdict(`git worktree remove ${ workRoot }`, context),
+    getBashVerdict(`git worktree remove --force ${ workRoot }`, context),
+    getBashVerdict('git worktree remove --force .', context),
+    getBashVerdict(`git -C ${ stateRoot } worktree move ${ workRoot } ${ other }-moved`, context),
+    getBashVerdict(`git worktree remove --force ${ workRoot }`, inPackage),
+    getBashVerdict(`git -C ${ stateRoot } worktree remove ${ basename(workRoot) }`, context),
+    getBashVerdict('git worktree remove "$X"', context),
+    getBashVerdict(`git worktree remove ${ other }`, context),
+    getBashVerdict('git worktree list', context),
+  ], [
+    refuseCritical(workRoot),
+    refuseCritical(workRoot),
+    refuseCritical(workRoot),
+    refuseCritical(workRoot),
+    refuseCritical(workRoot),
+    refuseCritical(workRoot),
+    refuseNotLiteral(guardReasons.notLiteral('$X')),
+    PASS,
+    PASS,
+  ]);
+});
+
+test('refuses a delete of the .git of the tree top of a work root in a subdirectory', (t) => {
+  const { context, workRoot } = makeTwoRoots(t);
+  const packageRoot = join(workRoot, 'packages', 'app');
+
+  mkdirSync(packageRoot, { recursive: true });
+
+  assert.deepEqual(getBashVerdict(`rm -f ${ join(workRoot, '.git') }`, {
+    ...context,
+    cwd: packageRoot,
+    run: { ...context.run, workRoot: packageRoot },
+  }), refuseCritical(join(workRoot, '.git')));
+});
+
+test('refuses a delete of the .git of the tree top of a state root in a subdirectory', (t) => {
+  const { context, stateRoot } = makeTwoRoots(t);
+  const packageRoot = join(stateRoot, 'packages', 'app');
+
+  mkdirSync(packageRoot, { recursive: true });
+
+  assert.deepEqual(getBashVerdict(`rm -rf ${ join(stateRoot, '.git') }`, {
+    ...context,
+    run: { ...context.run, projectRoot: packageRoot },
+  }), refuseCritical(join(stateRoot, '.git')));
 });

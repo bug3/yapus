@@ -1,5 +1,5 @@
 import { lstatSync, realpathSync, statSync, type Stats } from 'node:fs';
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { runGit } from '../../../../../shared/git/run-git.ts';
 import { readCd, UNKNOWN_CD, type Cd } from '../../../../gates/gh/calls/read-cd.ts';
 import {
@@ -94,6 +94,10 @@ interface Place {
   // run's directory, and the work root, whose files git tracks.
   readonly stateRoot: string;
   readonly workRoot: string;
+  // The tops of the work trees that hold the state root and the work root,
+  // each root itself unless it is a subdirectory of its work tree.
+  readonly stateTop: string;
+  readonly workTop: string;
   // git in the work root.
   readonly git: GitPlace;
 }
@@ -170,6 +174,13 @@ const TREE_CHANGES: readonly string[] = [
 const STASH = 'stash';
 const STASH_READS: readonly string[] = ['list', 'show'];
 const TOP_LEVEL: readonly string[] = ['rev-parse', '--show-toplevel'];
+// The actions of git worktree that take a work tree's folder away, and the
+// listing that names each work tree on a line of its own.
+const WORKTREE = 'worktree';
+const WORKTREE_REMOVALS: readonly string[] = ['remove', 'move'];
+const WORKTREE_LIST: readonly string[] = ['worktree', 'list', '--porcelain'];
+const WORKTREE_LINE = 'worktree ';
+const TRAILING_SLASHES = /\/+$/u;
 
 // The guard's verdict on a Bash command of a run, read from its literal
 // words: a step that sends a change off the machine, spends money or
@@ -187,11 +198,14 @@ const TOP_LEVEL: readonly string[] = ['rev-parse', '--show-toplevel'];
 // fails throws.
 export function getBashVerdict(command: string, context: GuardContext): GuardVerdict {
   const workRoot = toFullRealPath(context.run.workRoot);
+  const stateRoot = toFullRealPath(context.run.projectRoot);
   const place: Place = {
     line: command,
     home: toFullRealPath(context.home),
-    stateRoot: toFullRealPath(context.run.projectRoot),
+    stateRoot,
     workRoot,
+    stateTop: findTreeTop(stateRoot),
+    workTop: findTreeTop(workRoot),
     git: { projectRoot: workRoot, env: context.env },
     dataDir: context.dataDir,
     run: context.run,
@@ -269,8 +283,8 @@ function judgeCommand(words: readonly Word[], scope: Scope, place: Place): Guard
 }
 
 // A command no skip names: the command a wrapper runs, a git clean, a git
-// command that rewrites a checkout, an extraction, and the paths it writes;
-// `lead` holds the words before the program.
+// command that rewrites a checkout or takes a work tree away, an extraction,
+// and the paths it writes; `lead` holds the words before the program.
 function judgeWrapped(
   { program, lead }: { readonly program: Command; readonly lead: readonly Word[] },
   scope: Scope,
@@ -303,7 +317,9 @@ function judgeWrapped(
     return judgeGitCleanLead(clean, lead) ?? judgeGitClean(clean, scope.cwd, place);
   }
 
-  const gitChange = clean === undefined ? undefined : judgeTreeChange(clean, scope.cwd, place);
+  const gitChange = clean === undefined
+    ? undefined
+    : judgeTreeChange(clean, scope.cwd, place) ?? judgeWorktreeRemoval(clean, scope.cwd, place);
 
   if (gitChange !== undefined) {
     return gitChange;
@@ -530,6 +546,58 @@ function isTreeChange(subcommand: Subcommand): boolean {
     && !(subcommand.name === STASH && STASH_READS.includes(action?.text ?? ''));
 }
 
+// A git worktree remove or move of a critical path, the work root or a work
+// tree that holds it among them, refused as a delete of it is: the path the
+// target names, or a work tree whose path ends in the target's components,
+// which git also reads as its name; one whose path the guard cannot tell is
+// refused; undefined for any other.
+function judgeWorktreeRemoval(
+  subcommand: Subcommand,
+  cwd: string | undefined,
+  place: Place,
+): GuardVerdict | undefined {
+  const [action, target] = readOperands(subcommand.args, []);
+
+  if (subcommand.name !== WORKTREE || action === undefined || target === undefined
+    || !WORKTREE_REMOVALS.includes(action.text)) {
+    return undefined;
+  }
+
+  const directory = readGitDirectory(subcommand.lead, cwd, place.home);
+  const at = typeof directory === 'string' ? directory : undefined;
+  const path = resolvePathWord(target, at, place.home);
+
+  if (path === undefined) {
+    return refuse('not-literal', guardReasons.notLiteral(target.text));
+  }
+
+  const critical = [path, ...listWorktreesBySuffix(target.text, at, place)]
+    .map((each) => toFullRealPath(each))
+    .find((each) => isCriticalPath(each, place));
+
+  return critical === undefined
+    ? undefined
+    : refuse('critical-path', guardReasons.criticalPath(critical));
+}
+
+// The work trees of the repository git runs in whose path ends in the
+// components of a name; none where git lists none.
+function listWorktreesBySuffix(
+  name: string,
+  directory: string | undefined,
+  place: Place,
+): readonly string[] {
+  const suffix = foldCase(name.replace(TRAILING_SLASHES, ''));
+  const run = directory !== undefined && isDirectory(directory)
+    ? runGit(WORKTREE_LIST, directory, place.git.env)
+    : undefined;
+
+  return run?.status === 0 && suffix !== '' ? run.stdout.split('\n')
+    .filter((line) => line.startsWith(WORKTREE_LINE))
+    .map((line) => line.slice(WORKTREE_LINE.length))
+    .filter((path) => foldCase(path).endsWith(`/${ suffix }`)) : [];
+}
+
 // The directory git runs in: cwd moved by each -C of git's options; the word
 // the guard cannot resolve where it cannot tell it, `.` for an unknown cwd.
 function readGitDirectory(
@@ -714,14 +782,29 @@ function resolveWrite(write: PathWrite, cwd: string | undefined, home: string): 
 }
 
 // `/`, the home directory, the state root, the work root, an ancestor of
-// any, and each root's .git, whose removal would take the restore point
-// with it; in any case where the file system ignores case.
+// any, and the .git of each root's tree top, whose removal would take the
+// restore point with it; in any case where the file system ignores case.
 function isCriticalPath(path: string, place: Place): boolean {
   const folded = foldCase(path);
 
   return isSelfOrAncestor(folded, foldCase(place.home))
-    || [place.stateRoot, place.workRoot].some((root) => isSelfOrAncestor(folded, foldCase(root))
-      || folded === foldCase(join(root, GIT_DIRECTORY)));
+    || [place.stateRoot, place.workRoot].some((root) => isSelfOrAncestor(folded, foldCase(root)))
+    || [place.stateTop, place.workTop]
+      .some((top) => folded === foldCase(join(top, GIT_DIRECTORY)));
+}
+
+// The nearest directory at or above a directory that holds a .git, the top
+// of its work tree; the directory itself where none does.
+function findTreeTop(directory: string): string {
+  for (let at = directory; ; at = dirname(at)) {
+    if (isPresent(join(at, GIT_DIRECTORY))) {
+      return at;
+    }
+
+    if (dirname(at) === at) {
+      return directory;
+    }
+  }
 }
 
 // A path a run keeps from the model: one in the directory of runs of the

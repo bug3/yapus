@@ -48,12 +48,18 @@ const GREP_ROOT = 'path';
 const CASELESS_PLATFORMS: readonly NodeJS.Platform[] = ['darwin', 'win32'];
 const HOME_MARK = '~';
 const HOME_PREFIX = '~/';
+// Claude Code's tool that leaves a worktree, and its action that deletes it.
+const EXIT_WORKTREE = 'ExitWorktree';
+const EXIT_ACTION = 'action';
+const REMOVE = 'remove';
 
 // The guard's verdict on a tool call of a run:
 // a Bash command by the Bash guard; an MCP tool that may spend money or send
 // a change off the machine is skipped, with the tool's name and input as the
 // ready command; a reading tool is skipped on a directory or a file of
-// credentials, and a Grep also on a root that holds one; any other tool
+// credentials, and a Grep also on a root that holds one; an ExitWorktree that
+// removes the worktree is refused, as it may delete the run's work tree with
+// its ignored files; any other tool
 // that names a file in its input writes it, and is refused through a
 // dangling link or inside the directory of runs of the state root or of the
 // work root or the plugin's data directory,
@@ -77,6 +83,12 @@ export function getToolVerdict(
 
   if (tool === GREP) {
     return judgeGrep(input, context);
+  }
+
+  if (tool === EXIT_WORKTREE && input[EXIT_ACTION] === REMOVE) {
+    const workRoot = toFullRealPath(context.run.workRoot);
+
+    return refuse('critical-path', guardReasons.criticalPath(workRoot));
   }
 
   const readFields = READING_TOOLS.get(tool);
