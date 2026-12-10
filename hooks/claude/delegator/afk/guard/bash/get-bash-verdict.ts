@@ -533,8 +533,10 @@ function judgeTreeChange(
     return refuse('not-literal', guardReasons.notLiteral(directory.text));
   }
 
+  const { name } = subcommand;
+
   return isStateCheckout(directory, place)
-    ? refuse('critical-path', getOutsideCheckoutReason(subcommand.name, directory, place))
+    ? refuse('critical-path', guardReasons.outsideCheckout(name, directory, place.workRoot))
     : undefined;
 }
 
@@ -639,12 +641,6 @@ function readTopLevel(directory: string, place: Place): string | undefined {
   const run = runGit(TOP_LEVEL, directory, place.git.env);
 
   return run.status === 0 ? foldCase(toFullRealPath(run.stdout.trim())) : undefined;
-}
-
-function getOutsideCheckoutReason(subcommand: string, directory: string, place: Place): string {
-  return `git ${ subcommand } in ${ directory } rewrites the checkout the session was opened `
-    + `in, which the run's restore point does not hold; run it in the run's work tree ${
-      place.workRoot }`;
 }
 
 // An extraction into an existing directory outside the work root or one that
