@@ -219,7 +219,8 @@ function revise(
 }
 
 // Writes judge/<item>.diff and a judge row with its hash, and prints the
-// launch that judges it.
+// launch that judges it. An empty diff gives the judge nothing to see, so it
+// records nothing.
 function judge(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'judge' }>,
@@ -244,6 +245,13 @@ function judge(
   }
 
   const diff = getJudgeDiff(projectRoot, runId, listed.check.paths);
+
+  if (diff === '') {
+    return fail(`the diff of ${ item } is empty: its paths did not change in ${ projectRoot } `
+      + 'since the restore point; the work is likely outside the main checkout, such as on '
+      + 'a branch in another worktree');
+  }
+
   const directory = join(runDirectory, RUN_FILES.judge);
   const path = join(directory, `${ item }.diff`);
   const hash = hashText(diff);

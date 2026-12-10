@@ -452,6 +452,22 @@ test('writes the diff of a review item and a judge row with its hash', (t) => {
   });
 });
 
+test('refuses to judge a review item whose diff is empty', (t) => {
+  const run = makeRun(t);
+  const { projectRoot, runDirectory, runId } = run.state;
+
+  runGit(['update-ref', getRestoreTreeRef(runId), 'HEAD'], projectRoot);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'judge', item: 'F2' }, TIME), {
+    kind: 'failure',
+    detail: `the diff of F2 is empty: its paths did not change in ${ projectRoot } since the `
+      + 'restore point; the work is likely outside the main checkout, such as on a branch '
+      + 'in another worktree',
+  });
+  assert.equal(existsSync(join(runDirectory, 'judge', 'F2.diff')), false);
+  assert.equal(readRows(run).length, 6);
+});
+
 for (const [item, detail] of [
   ['F1', 'F1 is not a review item of finish.json'],
   ['F9', 'F9 is not a review item of finish.json'],
