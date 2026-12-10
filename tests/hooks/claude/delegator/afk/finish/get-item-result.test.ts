@@ -154,6 +154,35 @@ test('leaves a review unjudged with no verdict, or a verdict of another item', (
   return assertReview(run, [other], { id: 'F2', outcome: 'unjudged' });
 });
 
+test('passes a review of a two-root run whose verdict approves the judged work root diff', (t) => {
+  const run = makeAfkRun(t, {
+    files: [{ path: 'docs/guide.md', text: 'old\n' }],
+    worktreeBranch: 'work',
+  });
+
+  runGit(['update-ref', getRestoreTreeRef(run.state.runId), 'HEAD'], run.workRoot);
+  writeFileSync(join(run.workRoot, 'docs', 'guide.md'), 'new text\n');
+  writeFinish(run, { items: [REVIEW], fences: [] });
+  assert.equal(applyRecord(run.state, { kind: 'judge', item: 'F2' }, TIME).kind, 'text');
+  const judged = readRunRows(run.state.runDirectory).findLast(({ kind }) => kind === 'judge');
+  const hash = String(judged?.fields.hash);
+
+  return assertReview(run, [verdict(3, 'APPROVE', hash)], { id: 'F2', outcome: 'pass' });
+});
+
+test('runs a command of a two-root run in its work root', async (t) => {
+  const run = makeAfkRun(t, { worktreeBranch: 'work' });
+
+  writeFileSync(join(run.workRoot, 'only-here.txt'), 'x\n');
+
+  assert.deepEqual(await getItemResult(command('test -f only-here.txt && pwd -P'), at(run)), {
+    id: 'F1',
+    outcome: 'pass',
+    exitCode: 0,
+    tail: realpathSync(run.workRoot),
+  });
+});
+
 test('holds an item on a skip row of its own check command', async (t) => {
   const run = makeRun(t);
   const rows = [...GUARD_ROWS, row(7, 'hold', { item: 'F1', row: 1 })];

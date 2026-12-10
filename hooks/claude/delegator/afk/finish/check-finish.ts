@@ -37,10 +37,10 @@ export interface FinishContext {
 // Checks the run's finish.json in the context: refuses one whose form does not hold, writing
 // nothing; else checks each item in order, each command judged by the guard
 // and run in one environment, git's as the run sees it, and writes
-// finish-results.json with the tree stamp taken before the first item. One
-// check of a run runs at a time, whether the finish program or the Stop hook
-// starts it; a later one waits for the running one to end, then checks, or
-// is busy once the context's waitUntil passes.
+// finish-results.json with the work root's tree stamp taken before the first
+// item. One check of a run runs at a time, whether the finish program or the
+// Stop hook starts it; a later one waits for the running one to end, then
+// checks, or is busy once the context's waitUntil passes.
 export async function checkFinish(state: RunState, context: FinishContext): Promise<FinishCheck> {
   const check = await withFinishLock(
     state.runDirectory,
@@ -52,7 +52,7 @@ export async function checkFinish(state: RunState, context: FinishContext): Prom
 }
 
 async function checkList(state: RunState, context: FinishContext): Promise<FinishCheck> {
-  const { runDirectory, projectRoot } = state;
+  const { runDirectory, workRoot } = state;
   const { dataDir, time } = context;
   const read = readFinishList(runDirectory);
 
@@ -67,7 +67,7 @@ async function checkList(state: RunState, context: FinishContext): Promise<Finis
     return { kind: 'refused', cause };
   }
 
-  const stamp = getTreeStamp(projectRoot);
+  const stamp = getTreeStamp(workRoot);
   const env = getCallerGitEnv(process.env);
   const items: ItemResult[] = [];
 

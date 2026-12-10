@@ -205,6 +205,34 @@ test('holds a list to a candidate plan once an item names one of its criteria', 
   });
 });
 
+test('checks a two-root run\'s commands and tree stamp in its work root', async (t) => {
+  const run = makeAfkRun(t, { worktreeBranch: 'work' });
+  const list = {
+    items: [{
+      id: 'F1',
+      text: 'the file is there',
+      check: { kind: 'command', command: 'test -f only-here.txt', limitSeconds: 60 },
+    }],
+    fences: [],
+  };
+
+  writeFileSync(join(run.workRoot, 'only-here.txt'), 'x\n');
+  writeFinish(run, list);
+  const check = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
+
+  assert.deepEqual(check, {
+    kind: 'checked',
+    list,
+    results: {
+      checkedAt: TIME,
+      stamp: getTreeStamp(run.workRoot),
+      items: [{ id: 'F1', outcome: 'pass', exitCode: 0 }],
+    },
+    isDone: true,
+  });
+  assert.notEqual(getTreeStamp(run.workRoot), getTreeStamp(run.projectRoot));
+});
+
 test('refuses a run directory with no finish.json', async (t) => {
   const run = makeAfkRun(t);
   const path = join(run.state.runDirectory, 'finish.json');

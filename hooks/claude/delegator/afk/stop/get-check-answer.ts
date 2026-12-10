@@ -85,7 +85,7 @@ export async function getCheckAnswer(state: RunState, stop: CheckStop): Promise<
 
   const seen = check.kind === 'checked'
     ? describeChecked(check)
-    : `${ getTreeStamp(state.projectRoot) } ${ check.cause }`;
+    : `${ getTreeStamp(state.workRoot) } ${ check.cause }`;
   const stops = countUnchangedStops(target, state.runId, seen);
   const lines = [
     ...(check.kind === 'checked'

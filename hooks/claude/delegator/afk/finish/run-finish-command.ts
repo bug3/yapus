@@ -22,14 +22,14 @@ const NOTHING_TO_KILL: readonly unknown[] = ['ESRCH', 'EPERM'];
 // The process group ids of the commands running now.
 const running = new Set<number>();
 
-// Where a finish command runs: the project root and the environment the guard
-// judged it under.
+// Where a finish command runs: the run's work root and the environment the
+// guard judged it under.
 export interface CommandPlace {
   readonly projectRoot: string;
   readonly env: NodeJS.ProcessEnv;
 }
 
-// Runs the command with bash from the project root in the place's
+// Runs the command with bash from the place's root in the place's
 // environment, with an empty stdin, in a process group of its own. At the
 // limit the group is killed; once the shell exits, what it left running in
 // the group is killed too, so no process of the check outlives it and a child
