@@ -63,7 +63,8 @@ const RESTRICTED_SYNTAX = [
 
 export default defineConfig(
   js.configs.recommended,
-  globalIgnores(['**/*.{js,mjs,cjs}']),
+  // .yapus/ holds yapus's data, backups of stale source files among it.
+  globalIgnores(['**/*.{js,mjs,cjs}', '.yapus/']),
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,
   {
