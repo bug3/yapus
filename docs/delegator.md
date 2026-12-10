@@ -126,7 +126,7 @@ During a run a hook answers every tool call of the session and its subagents, so
 - The run text tells the main agent to start each long step, such as a build, a measurement or a trial run, in the background, with every work independent of it launched in the same message, and to end its turn while it runs instead of waiting in a foreground script; and to leave no process that never ends, such as a watch or a server, running in the background.
 - A line the person types during a run is answered, and the run goes on.
 - The run may launch 200 subagents, more when the session's own limit is higher; at its end the session has the launches left that it had at the handover, or the limit the person set during the run. Past the run's limit the run goes on without new subagents, but for three judge launches of each review item.
-- After a compaction the session gets back a pointer to the run text and the run's files; in a run whose work tree is not the directory the session was opened in, only while that directory's path holds at most 61 characters.
+- After a compaction the session gets back a pointer to the run text and the run's files.
 - At a subscription usage limit the run relies on Claude Code's own wait.
 - `/delegator:switch off` does not end a run.
 
