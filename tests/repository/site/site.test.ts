@@ -32,6 +32,15 @@ const LOGO_TAGS: readonly RegExp[] = [
   /<img class="[^"]*\blogo\b[^"]*" src="\/logo\.svg"/u,
   /<link rel="icon"[^>]*href="\/logo\.svg"/u,
 ];
+// An address of the site in the README: the page's path, absent for the home
+// page, and the fragment when the address has one.
+const README_SITE_ADDRESS = /https:\/\/yapus\.dev(?:\/([^\s#)"<>`]+))?\/?(?:#([^\s)"<>`]+))?/gu;
+
+interface ReadmeLink {
+  readonly address: string;
+  readonly file: string;
+  readonly fragment: string | undefined;
+}
 
 // One build serves every test in the file; its output stays out of the
 // repository.
@@ -81,6 +90,22 @@ test('links every internal address to a built file', () => {
   assert.deepEqual([...new Set(dead)], []);
 });
 
+test('links every site address of the README to a built page', () => {
+  const dead = getReadmeLinks()
+    .filter(({ file }) => !existsSync(join(OUT_DIR, file)))
+    .map(({ address }) => address);
+
+  assert.deepEqual([...new Set(dead)], []);
+});
+
+test('links every fragment of a site address of the README to an id on its page', () => {
+  const dead = getReadmeLinks()
+    .filter(({ file, fragment }) => fragment !== undefined && !hasId(file, fragment))
+    .map(({ address }) => address);
+
+  assert.deepEqual([...new Set(dead)], []);
+});
+
 test('takes the hero lines and the description from the README', () => {
   const home = readPage(HOME_PAGE);
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
@@ -115,6 +140,21 @@ function getStandardPages(): string[] {
 function getLinkedFiles(html: string): string[] {
   return [...html.matchAll(INTERNAL_ADDRESS)]
     .map((match) => match[0].replace(DIRECTORY_END, `/${ HOME_PAGE }`));
+}
+
+// The addresses of the site the README names, each with the built file of
+// its page.
+function getReadmeLinks(): ReadmeLink[] {
+  return [...readFileSync(join(ROOT, 'README.md'), 'utf8').matchAll(README_SITE_ADDRESS)]
+    .map(([address, path, fragment]) => ({
+      address,
+      file: path === undefined ? HOME_PAGE : `${ path }.html`,
+      fragment,
+    }));
+}
+
+function hasId(page: string, id: string): boolean {
+  return readPage(page).includes(` id="${ id }"`);
 }
 
 function readPage(path: string): string {
