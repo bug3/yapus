@@ -11,8 +11,8 @@ const REMEMBER_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/remember || exit 0';
 const MEMORY_GATE_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/memory || exit 0';
-const RESEARCH_GATE_COMMAND =
-  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/research || exit 0';
+const RESEARCH_GATE_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/research'
+  + ' 2>>"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log" || exit 0';
 const AFK_RECALL_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/afk/recall';
 const AFK_PROMPT_COMMAND =
