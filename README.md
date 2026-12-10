@@ -92,7 +92,7 @@ yapus keeps AI-written software sound and maintainable by written rules: an agen
 ## How a Large Task Moves
 
 ```mermaid
-flowchart LR
+flowchart TD
     T["Large task"] --> P["Written plan"]
     T -. "when you or the<br/>main agent start it" .-> D["Discussion<br/>open points agreed"]
     T -. "when you ask" .-> R["Deep dive<br/>claims checked"]
