@@ -92,7 +92,9 @@ export function getSkippedSteps(rows: readonly ReportRow[]): (SkipRow | RefuseRo
 }
 
 // Push and pull request on one line and merge on another, for after the
-// checks pass; none when no branch is checked out, when the run ended on the
+// checks pass, the push run from the work root when it is not the state root,
+// since gh pr create opens the pull request of the branch checked out where it
+// runs; none when no branch is checked out, when the run ended on the
 // default branch, which a run is not to commit to, or when the branch name
 // starts with "-". A run on a master plan gets the lines of its sub-plan
 // branches instead, then those of the checked-out branch when the run left
@@ -115,7 +117,13 @@ function getReadyLines(facts: ReportFacts): string[] {
     return ['- Push and pull request: none, the run ended on the default branch.'];
   }
 
-  const commands = getReadyCommands(facts.branch);
+  const commands = facts.workRoot === facts.projectRoot
+    ? getReadyCommands(facts.branch)
+    : getSubPlanCommands(
+      { name: facts.branch, place: { kind: 'worktree', path: facts.workRoot }, waitsFor: [] },
+      undefined,
+      facts.workRoot,
+    );
 
   if (commands === undefined) {
     return ['- Push and pull request: none, the branch name starts with "-".'];

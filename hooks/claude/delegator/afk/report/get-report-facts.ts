@@ -39,6 +39,9 @@ export interface ReportFacts {
   // The run's work root, where git reads the facts below and the ready
   // commands start.
   readonly workRoot: string;
+  // The run's state root, the directory the session was opened in, equal to
+  // the work root unless the run works in another work tree.
+  readonly projectRoot: string;
   // The run directory's name, which /afk undo takes.
   readonly runName: string;
   readonly reportPath: string;
@@ -90,6 +93,7 @@ export function getReportFacts(
   return {
     runId: state.runId,
     workRoot: root,
+    projectRoot: state.projectRoot,
     runName: basename(state.runDirectory),
     reportPath: join(state.runDirectory, RUN_FILES.report),
     endReason: state.endReason,

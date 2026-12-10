@@ -912,7 +912,7 @@ test('says in the fences and the head that a finish.json not of its form was not
   );
 });
 
-test('reads the commits, branch and fences of a run in a linked worktree there', (t) => {
+test('reads the facts of a run in a linked worktree there and starts its push there', (t) => {
   const run = makeAfkRun(t, { worktreeBranch: 'afk/work' });
   const restorePoint = getWorkRestorePoint(run.state);
 
@@ -945,7 +945,8 @@ test('reads the commits, branch and fences of a run in a linked worktree there',
       '- Commits since the handover: 2. '
         + 'Fences where git shows a change: 1 of 2 checked, 1 not checked.',
       [
-        '- Push and pull request: `git push -u origin afk/work && gh pr create --fill`',
+        `- Push and pull request: \`cd ${ run.workRoot } `
+          + '&& git push -u origin afk/work && gh pr create --fill`',
         '- Merge, once the checks pass: `gh pr merge afk/work`',
       ],
     ],
