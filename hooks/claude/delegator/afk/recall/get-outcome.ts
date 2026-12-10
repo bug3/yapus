@@ -19,8 +19,10 @@ const COMPACT = 'compact';
 const NOT_GIVEN_BACK = 'the afk run is not given back';
 
 // The SessionStart output that gives an active run's pointer back after a
-// compaction, or why it cannot. Another source, no data dir, no run and an
-// ended run are silence, whatever delegator's mode.
+// compaction, or why it cannot: its run directory relative to the project
+// root, or absolute when the run's work root is another directory. Another
+// source, no data dir, no run and an ended run are silence, whatever
+// delegator's mode.
 export function getOutcome({ stdinText, dataDir }: Input): Outcome {
   const parsed = parseStart(stdinText);
 
@@ -50,8 +52,9 @@ export function getOutcome({ stdinText, dataDir }: Input): Outcome {
     return { kind: 'silence' };
   }
 
-  const { projectRoot, runDirectory } = read.state;
-  const pointer = getPointer(POINTER_PATH, relative(projectRoot, runDirectory));
+  const { projectRoot, workRoot, runDirectory } = read.state;
+  const shown = workRoot === projectRoot ? relative(projectRoot, runDirectory) : runDirectory;
+  const pointer = getPointer(POINTER_PATH, shown);
 
   if (pointer.kind === 'failure') {
     return makeFailure(`${ pointer.detail }; ${ NOT_GIVEN_BACK }`);

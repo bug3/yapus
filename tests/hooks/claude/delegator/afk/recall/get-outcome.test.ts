@@ -61,6 +61,20 @@ test('adds the pointer within 400 characters under a project root of 300', (t) =
   assert.ok(pointer.length <= MAX_CHARACTERS);
 });
 
+test('adds the pointer by absolute paths in a run whose work root is another directory', (t) => {
+  const dataDir = writeState(t, { ...STATE, workRoot: '/work/app-worktree' });
+  const pointer = 'An /afk run is active in this session. Read its run text again before your'
+    + ' next step: `/work/app/.yapus/afk/2026-11/30T11-23-04Z_s1/run.md`. Its files are in'
+    + ' `/work/app/.yapus/afk/2026-11/30T11-23-04Z_s1` under the project root.';
+
+  assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir }), {
+    kind: 'output',
+    json: JSON.stringify({
+      hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: pointer },
+    }),
+  });
+});
+
 // The afk hooks act on the run state alone, whatever delegator's mode.
 test('adds the pointer while delegator is off in the session', (t) => {
   const dataDir = writeState(t, STATE);

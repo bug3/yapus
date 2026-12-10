@@ -18,12 +18,13 @@ export type Pointer =
   | { readonly kind: 'failure'; readonly detail: string };
 
 // The one line of the pointer file at path with the run text the start of
-// the run saved in the run directory and the run directory, both relative to
-// the project root, in place of their placeholders, or why it cannot be used:
-// an unreadable file, a file that is not one line holding each placeholder
-// once, or a pointer over MAX_CHARACTERS. A relative run directory has the
-// same length in every project, so only a session id far longer than a UUID
-// or a longer pointer line can push the pointer over.
+// the run saved in the run directory and the run directory, both as the
+// caller gives the run directory, in place of their placeholders, or why it
+// cannot be used: an unreadable file, a file that is not one line holding each
+// placeholder once, or a pointer over MAX_CHARACTERS. A relative run directory
+// has the same length in every project, so only a session id far longer than
+// a UUID or a longer pointer line can push the pointer over; an absolute one
+// grows with the project root's path.
 export function getPointer(path: string, runDirectory: string): Pointer {
   let text: string;
 
