@@ -81,7 +81,7 @@ On request, `/delegator:deep-dive` gathers and checks the context of a large tas
 
 ### Standards and Git
 
-yapus keeps AI-written software sound and maintainable by written rules: an agent gets the rules for a file when it touches one, and a rule a program can check is held by a check, not a sentence.
+The rules are there to keep AI-written software sound and maintainable, and yapus adds one only when it protects a change more than it slows it down.
 
 - **Standards** - files of numbered rules, each with an id such as `CODE-4`, on subjects that include code, tests, names, Markdown, git and instructions for agents; each but `PRINCIPLES.md`, the rules for every change, loads only for the paths it names. [More](https://yapus.dev/ordo#standards)
 - **Held by checks** - a rule a program can check is held by a hook or a test, and a pass-or-fail command, not a sentence, decides that a change is done.
