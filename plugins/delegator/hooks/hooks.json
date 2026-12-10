@@ -104,7 +104,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/gates/research || exit 0",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/gates/research 2>>\"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log\" || exit 0",
             "timeout": 10
           }
         ]
