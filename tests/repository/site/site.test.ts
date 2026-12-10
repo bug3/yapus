@@ -9,7 +9,7 @@ const ROOT = join(import.meta.dirname, '..', '..', '..');
 const VITEPRESS = join(ROOT, 'node_modules', 'vitepress', 'bin', 'vitepress.js');
 const BUILD_TIMEOUT_MS = 120000;
 const HOME_PAGE = 'index.html';
-const README_PAGES: readonly string[] = [
+const SECTION_PAGES: readonly string[] = [
   HOME_PAGE,
   'quick-start.html',
   'delegator.html',
@@ -50,7 +50,7 @@ test('builds the site with exit code 0', () => {
   assert.equal(build.status, 0, build.stderr);
 });
 
-test('builds one page per README section and per standard', () => {
+test('builds the section pages and one page per standard', () => {
   const pages = readdirSync(OUT_DIR, { encoding: 'utf8', recursive: true })
     .filter((path) => path.endsWith('.html') && path !== '404.html')
     .sort();
@@ -58,8 +58,8 @@ test('builds one page per README section and per standard', () => {
   assert.deepEqual(pages, getPages().sort());
 });
 
-test('gives each README page its own section alone', () => {
-  const sections = README_PAGES
+test('gives each section page its own section alone', () => {
+  const sections = SECTION_PAGES
     .map((page) => readPage(page).matchAll(HEADING_2_ID))
     .map((matches) => [...matches].map((match) => match[1]));
 
@@ -100,7 +100,7 @@ test('shows the logo in the nav, as the favicon and in the README', () => {
 });
 
 function getPages(): string[] {
-  return [...README_PAGES, ...getStandardPages()];
+  return [...SECTION_PAGES, ...getStandardPages()];
 }
 
 function getStandardPages(): string[] {

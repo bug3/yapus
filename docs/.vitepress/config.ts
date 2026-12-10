@@ -7,7 +7,7 @@ interface LinkEntry {
 
 const STANDARDS_DIR = new URL('../../standards/', import.meta.url);
 
-// The README sections with a page each, in nav and sidebar order.
+// The sections with a page each, in nav and sidebar order.
 const SECTIONS: readonly LinkEntry[] = [
   { text: 'Quick Start', link: '/quick-start' },
   { text: 'delegator', link: '/delegator' },
@@ -31,7 +31,7 @@ export const config = {
     logo: '/logo.svg',
     nav: [...SECTIONS, { text: 'Standards', link: '/standards/PRINCIPLES' }],
     sidebar: [...SECTIONS, { text: 'Standards', items: STANDARDS }],
-    // A README section is one `##` heading over `###` subsections.
+    // A section is one `##` heading over `###` subsections.
     outline: [2, 3],
     socialLinks: [{ icon: 'github', link: 'https://github.com/bug3/yapus' }],
     search: { provider: 'local' },
