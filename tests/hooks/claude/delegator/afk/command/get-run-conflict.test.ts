@@ -162,6 +162,42 @@ test('passes another session\'s active run in another repository', (t) => {
   assert.equal(getConflict(dataDir, makeTempRepo(t)), undefined);
 });
 
+test('refuses a start in the main checkout while a run works in its linked worktree', (t) => {
+  const dataDir = makeTempDir(t);
+  const root = makeTempRepo(t);
+  const linked = join(makeTempDir(t), 'linked');
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'start'], root);
+  runGit(['worktree', 'add', '--quiet', linked], root);
+  writeRunState(dataDir, 's2', {
+    ...getRunState(makeTempDir(t), 's2', STARTED_AT),
+    workRoot: linked,
+  });
+
+  assert.match(
+    getConflict(dataDir, root) ?? '',
+    /^the \/afk run of session s2 is active in this repository; /u,
+  );
+});
+
+test('refuses a start in a linked worktree while a run works in the main checkout', (t) => {
+  const dataDir = makeTempDir(t);
+  const root = makeTempRepo(t);
+  const linked = join(makeTempDir(t), 'linked');
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'start'], root);
+  runGit(['worktree', 'add', '--quiet', linked], root);
+  writeRunState(dataDir, 's2', {
+    ...getRunState(makeTempDir(t), 's2', STARTED_AT),
+    workRoot: root,
+  });
+
+  assert.match(
+    getConflict(dataDir, linked) ?? '',
+    /^the \/afk run of session s2 is active in this repository; /u,
+  );
+});
+
 function getConflict(dataDir: string, projectRoot: string): string | undefined {
   return getRunConflict(
     { dataDir, sessionId: 's1' },

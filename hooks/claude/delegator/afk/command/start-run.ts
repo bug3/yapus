@@ -54,15 +54,15 @@ export type StartedRun =
   | { readonly kind: 'started'; readonly state: RunState; readonly point: RestorePoint }
   | { readonly kind: 'failure'; readonly detail: string };
 
-// Starts the run: the run directory, kept out of git by the ignore file of
-// the directory of runs, the restore point under refs/yapus/afk/<run id> and
-// its refs.json, the run's entry in the machine's run index, which an undo
-// asks for and which names the work root only when it differs from the
-// project root, the session's launch limit with a record of the one it
-// replaces, the run state and the marker that a run is active on the
-// machine. Nothing is written when a link leads the run directory out of the
-// project. When the restore point cannot be recorded the run directory is
-// removed and only the ignore file stays.
+// Starts the run: the run directory under the project root, kept out of git
+// by the ignore file of the directory of runs, the restore point of the work
+// root under refs/yapus/afk/<run id> and its refs.json, the run's entry in
+// the machine's run index, which an undo asks for and which names the work
+// root only when it differs from the project root, the session's launch
+// limit with a record of the one it replaces, the run state and the marker
+// that a run is active on the machine. Nothing is written when a link leads
+// the run directory out of the project. When the restore point cannot be
+// recorded the run directory is removed and only the ignore file stays.
 export function startRun(start: RunStart): StartedRun {
   const { dataDir, sessionId, projectRoot, workRoot, startedAt } = start;
   const runId = getRunId(startedAt);
@@ -76,7 +76,7 @@ export function startRun(start: RunStart): StartedRun {
   writeIgnoreFile(projectRoot);
   mkdirSync(runDirectory, { recursive: true });
 
-  const point = recordPoint(projectRoot, runId, runDirectory);
+  const point = recordPoint(workRoot, runId, runDirectory);
 
   if (point.kind === 'failure') {
     return point;
@@ -154,9 +154,9 @@ function writeIgnoreFile(projectRoot: string): void {
   }
 }
 
-function recordPoint(projectRoot: string, runId: string, runDirectory: string): RecordedPoint {
+function recordPoint(workRoot: string, runId: string, runDirectory: string): RecordedPoint {
   try {
-    return { kind: 'point', point: recordRestorePoint(projectRoot, getRestorePointRef(runId)) };
+    return { kind: 'point', point: recordRestorePoint(workRoot, getRestorePointRef(runId)) };
   } catch (error) {
     rmSync(runDirectory, { recursive: true, force: true });
 

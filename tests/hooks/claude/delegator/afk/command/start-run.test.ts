@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { admitLaunch } from '../../../../../../hooks/claude/gates/launch/admit-launch.ts';
 import type { Launch } from '../../../../../../hooks/claude/gates/launch/parse-launch.ts';
 import {
@@ -192,8 +193,9 @@ test('adds the run to the machine\'s run index under its real path', (t) => {
 });
 
 test('names the work root in the run index when it differs from the project root', (t) => {
-  const workRoot = makeTempDir(t);
-  const start = makeStart(t, { workRoot });
+  const projectStart = makeStart(t);
+  const workRoot = addWorktree(t, projectStart.projectRoot);
+  const start = { ...projectStart, workRoot };
 
   startRun(start);
 
@@ -214,6 +216,29 @@ test('records the restore point under the run id and leaves the run out of it', 
 
   assert.equal(started.kind, 'started');
   assert.equal(workingTree, 'tracked.txt\nuntracked.txt\n');
+});
+
+test('records the restore point of a linked worktree, the run under the project', (t) => {
+  const projectStart = makeStart(t);
+  const workRoot = addWorktree(t, projectStart.projectRoot);
+  const start = { ...projectStart, workRoot };
+
+  writeFileSync(join(workRoot, 'worktree-only.txt'), 'new\n');
+
+  const started = startRun(start);
+  const refsPath = join(start.projectRoot, RUN_DIRECTORY, 'refs.json');
+  const refs: unknown = JSON.parse(readFileSync(refsPath, 'utf8'));
+  const workingTree = runGit(
+    ['ls-tree', '-r', '--name-only', 'refs/yapus/afk/2026-11-30T11-23-04Z/working-tree'],
+    start.projectRoot,
+  );
+
+  assert.ok(started.kind === 'started');
+  assert.deepEqual(
+    [isRecord(refs) ? refs.branch : undefined, started.state.workRoot, workingTree],
+    ['refs/heads/side', workRoot, 'tracked.txt\nworktree-only.txt\n'],
+  );
+  assert.equal(existsSync(join(workRoot, '.yapus')), false);
 });
 
 test('keeps an ignore file the person changed', (t) => {
@@ -302,6 +327,16 @@ test('leaves a link standing at the ignore file unfollowed', (t) => {
   assert.equal(startRun(start).kind, 'started');
   assert.equal(existsSync(target), false);
 });
+
+// A linked worktree of the project on a new branch side, in a temporary
+// directory apart from it.
+function addWorktree(t: TestContext, projectRoot: string): string {
+  const worktree = join(makeTempDir(t), 'worktree');
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'side', worktree], projectRoot);
+
+  return worktree;
+}
 
 function writeLaunches(dataDir: string, count: number): void {
   mkdirSync(join(dataDir, 'launches'), { recursive: true });

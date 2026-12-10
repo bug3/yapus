@@ -55,7 +55,7 @@ export async function getOutcome(input: Input): Promise<Outcome> {
     return read;
   }
 
-  const { prompt, projectRoot, recordDirectory } = read.file;
+  const { prompt, projectRoot, workRoot = projectRoot, recordDirectory } = read.file;
   const handover = parseHandover(prompt);
 
   if (handover === undefined) {
@@ -77,6 +77,7 @@ export async function getOutcome(input: Input): Promise<Outcome> {
     case 'start':
       return start(target, projectRoot, {
         handover,
+        workRoot,
         recordDirectory,
         env: input.env,
         time: input.time,
@@ -84,8 +85,11 @@ export async function getOutcome(input: Input): Promise<Outcome> {
   }
 }
 
+// workRoot is where the run's git work happens; the plan, the agreement and
+// the run directory stay under the project root.
 interface StartRequest {
   readonly handover: Extract<Handover, { kind: 'start' }>;
+  readonly workRoot: string;
   readonly recordDirectory: string | undefined;
   readonly env: NodeJS.ProcessEnv;
   readonly time: string;
@@ -93,7 +97,8 @@ interface StartRequest {
 
 function start(target: Target, projectRoot: string, request: StartRequest): Outcome {
   const { dataDir, sessionId } = target;
-  const conflict = getRunConflict(target, projectRoot, request);
+  const { handover, workRoot } = request;
+  const conflict = getRunConflict(target, workRoot, request);
 
   if (conflict !== undefined) {
     return { kind: 'failure', detail: conflict };
@@ -109,19 +114,18 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
   // an unreadable bug hunt switch stops the start instead of leaving a run
   // whose text was never printed.
   const template = readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8');
-  const defaultBranches = getDefaultBranches(projectRoot, request.env);
+  const defaultBranches = getDefaultBranches(workRoot, request.env);
   const bugHunt = tryReadBugHunt(dataDir, sessionId);
 
   if (bugHunt.kind === 'unreadable') {
     return { kind: 'failure', detail: bugHunt.detail };
   }
 
-  const { handover } = request;
   const started = startRun({
     dataDir,
     sessionId,
     projectRoot,
-    workRoot: projectRoot,
+    workRoot,
     recordDirectory: request.recordDirectory,
     startedAt: request.time,
     hours: handover.hours,
