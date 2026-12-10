@@ -12,6 +12,9 @@ import {
   writeReport,
 } from '../../../../../../hooks/claude/delegator/afk/report/write-report.ts';
 import {
+  STATE_TREE,
+} from '../../../../../../hooks/claude/delegator/afk/command/start-run.ts';
+import {
   getTreeStamp,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
 import type {
@@ -949,6 +952,55 @@ test('reads the facts of a run in a linked worktree there and starts its push th
           + '&& git push -u origin afk/work && gh pr create --fill`',
         '- Merge, once the checks pass: `gh pr merge afk/work`',
       ],
+    ],
+  );
+});
+
+test('lists under a fence the changed and backed-up files of the state root\'s checkout', (t) => {
+  const run = makeAfkRun(t, {
+    files: [
+      { path: 'config/prod.json', text: '{}\n' },
+      { path: 'config/old.json', text: '{}\n' },
+      { path: 'config/draft.json', text: '{}\n' },
+    ],
+    worktreeBranch: 'afk/work',
+  });
+  const restorePoint = getWorkRestorePoint(run.state);
+
+  // The person's own edit before the run, which the start's stamp holds.
+  writeFileSync(join(run.projectRoot, 'config', 'draft.json'), '{"draft":true}\n');
+  const stamp = `refs/yapus/afk/${ run.state.runId }/${ STATE_TREE }`;
+
+  runGit(['update-ref', stamp, getTreeStamp(run.projectRoot)], run.projectRoot);
+  const changed = join(run.projectRoot, 'config', 'prod.json');
+  const deleted = join(run.projectRoot, 'config', 'old.json');
+  const fences = [{ text: 'leave the config alone', paths: ['config/**'] }];
+
+  writeFileSync(changed, '{"changed":true}\n');
+  writeFileSync(
+    join(run.state.runDirectory, 'finish.json'),
+    JSON.stringify({ ...FINISH, fences }),
+  );
+  writeRecordRows(run.state, [{
+    n: 1, time: 't', kind: 'backup', original: deleted,
+    copy: join(run.state.runDirectory, 'backups', deleted), bytes: 3,
+  }]);
+
+  const report = writeReport(run.state, restorePoint, process.env);
+  const text = readFileSync(report.path, 'utf8');
+
+  assert.deepEqual(
+    [
+      getSection(text, 'Fences'),
+      getSection(text, 'Restore point'),
+      report.head.split('\n').find((line) => line.startsWith('- Commits')),
+    ],
+    [
+      `- leave the config alone (\`config/**\`): git shows a change in \`${ changed }\`. `
+        + `Backed up before a delete or an overwrite: \`${ deleted }\`.`,
+      // The stamp is no copy of a branch or a tag.
+      'None.',
+      '- Commits since the handover: 0. Fences where git shows a change: 1 of 1 checked.',
     ],
   );
 });

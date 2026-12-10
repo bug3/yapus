@@ -3,6 +3,7 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
+import { STATE_TREE } from '../command/start-run.ts';
 import { readFinishList } from '../record/read-finish-list.ts';
 import { listDefaultBranches, readDefaults } from '../state/get-default-branches.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
@@ -100,16 +101,22 @@ export function getReportFacts(
     finish,
     rows,
     recordIds: getRecordIds(state),
-    fences: getFenceChanges(
-      fences,
-      { projectRoot: root, workTree: restorePoint.workTree, backups },
-    ),
+    fences: getFenceChanges(fences, {
+      projectRoot: root,
+      workTree: restorePoint.workTree,
+      backups,
+      ...state.projectRoot === root
+        ? {}
+        : { stateRoot: { root: state.projectRoot, restorePrefix } },
+    }),
     commits: getLines(root, ['log', '--format=%h%x09%s', `${ restorePoint.commit }..HEAD`])
       .map(readCommit),
     branch,
     defaultBranches,
     restorePrefix,
-    restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix]),
+    // The state root's tree stamp is no copy the report counts.
+    restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix])
+      .filter((ref) => ref !== `${ restorePrefix }${ STATE_TREE }`),
     handoverBranch: restorePoint.branch,
     subPlans: readSubPlans(
       { state, list },
