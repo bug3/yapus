@@ -12,16 +12,17 @@ export interface ConflictRequest {
   readonly time: string;
 }
 
-// Why a run cannot start in the session and project, or undefined when it
+// Why a run cannot start in the session and work root, or undefined when it
 // can: the session has an active run or an unreadable run state, or another
-// session's active run lies in the same repository, whose refs the two runs'
-// restore points and undos would share. A run is active until its state
+// session's active run has its work root in the same repository, whose refs
+// the two runs' restore points and undos would share, so a run in a worktree
+// and one in the main checkout exclude each other. A run is active until its state
 // holds endedAt; another session's run past its deadline at the request's
 // time is not, so a run whose session died blocks the repository only until
 // its deadline.
 export function getRunConflict(
   target: Target,
-  projectRoot: string,
+  workRoot: string,
   request: ConflictRequest,
 ): string | undefined {
   const { dataDir, sessionId } = target;
@@ -36,7 +37,7 @@ export function getRunConflict(
     return 'this session has an active /afk run; type /afk off to end it before a new one';
   }
 
-  const repository = getRepository(projectRoot, env);
+  const repository = getRepository(workRoot, env);
   const other = listSessionIds(dataDir, sessionId)
     .filter((id) => id !== sessionId)
     .find((id) => {
@@ -47,9 +48,9 @@ export function getRunConflict(
         return false;
       }
 
-      const otherRoot = read.state.projectRoot;
+      const otherRoot = read.state.workRoot;
 
-      return otherRoot === projectRoot
+      return otherRoot === workRoot
         || (repository !== undefined && getRepository(otherRoot, env) === repository);
     });
 
@@ -63,14 +64,14 @@ export function getRunConflict(
 // shares, so a subdirectory, a path through a link and a linked work tree
 // all name one repository; undefined for a directory that is gone or holds
 // no repository.
-function getRepository(projectRoot: string, env: NodeJS.ProcessEnv): string | undefined {
-  if (!existsSync(projectRoot)) {
+function getRepository(workRoot: string, env: NodeJS.ProcessEnv): string | undefined {
+  if (!existsSync(workRoot)) {
     return undefined;
   }
 
-  const run = runGit(['rev-parse', '--git-common-dir'], projectRoot, env);
+  const run = runGit(['rev-parse', '--git-common-dir'], workRoot, env);
 
-  return run.status === 0 ? realpathSync(resolve(projectRoot, run.stdout.trim())) : undefined;
+  return run.status === 0 ? realpathSync(resolve(workRoot, run.stdout.trim())) : undefined;
 }
 
 // The ids of the sessions with a run state file in the directory that holds

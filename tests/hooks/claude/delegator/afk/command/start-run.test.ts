@@ -10,10 +10,12 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { admitLaunch } from '../../../../../../hooks/claude/gates/launch/admit-launch.ts';
 import type { Launch } from '../../../../../../hooks/claude/gates/launch/parse-launch.ts';
 import {
   type RunStart,
+  STATE_TREE,
   startRun,
 } from '../../../../../../hooks/claude/delegator/afk/command/start-run.ts';
 import {
@@ -26,8 +28,15 @@ import {
   readRunIndex,
 } from '../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
 import {
+  getTreeStamp,
+} from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
+import {
   readRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+import {
+  writeRunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
+import { undoRun } from '../../../../../../hooks/claude/delegator/afk/undo/undo-run.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempFiles } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
@@ -37,6 +46,7 @@ const STARTED_AT = '2026-11-30T11:23:04.539Z';
 const RUN_DIRECTORY = '.yapus/afk/2026-11/30T11-23-04Z_s1';
 const BILLING = { authMethod: 'claude.ai', apiProvider: 'firstParty' };
 const LAUNCHES_BEFORE = 141;
+const STAMP_REF = `refs/yapus/afk/2026-11-30T11-23-04Z/${ STATE_TREE }`;
 const RUN_REFUSAL = "the run's launch limit is used up; "
   + 'go on in this session without new subagents';
 
@@ -50,6 +60,7 @@ test('writes the run state with the deadline the hours give', (t) => {
     state: {
       runDirectory: join(start.projectRoot, RUN_DIRECTORY),
       projectRoot: start.projectRoot,
+      workRoot: start.projectRoot,
       recordDirectory: start.recordDirectory,
       runId: '2026-11-30T11-23-04Z',
       startedAt: STARTED_AT,
@@ -190,6 +201,20 @@ test('adds the run to the machine\'s run index under its real path', (t) => {
   }]);
 });
 
+test('names the work root in the run index when it differs from the project root', (t) => {
+  const projectStart = makeStart(t);
+  const workRoot = addWorktree(t, projectStart.projectRoot);
+  const start = { ...projectStart, workRoot };
+
+  startRun(start);
+
+  assert.deepEqual(readRunIndex(start.dataDir), [{
+    runDirectory: realpathSync(join(start.projectRoot, RUN_DIRECTORY)),
+    runId: '2026-11-30T11-23-04Z',
+    workRoot,
+  }]);
+});
+
 test('records the restore point under the run id and leaves the run out of it', (t) => {
   const start = makeStart(t);
   const started = startRun(start);
@@ -200,6 +225,77 @@ test('records the restore point under the run id and leaves the run out of it', 
 
   assert.equal(started.kind, 'started');
   assert.equal(workingTree, 'tracked.txt\nuntracked.txt\n');
+});
+
+test('records the restore point of a linked worktree, the run under the project', (t) => {
+  const projectStart = makeStart(t);
+  const workRoot = addWorktree(t, projectStart.projectRoot);
+  const start = { ...projectStart, workRoot };
+
+  writeFileSync(join(workRoot, 'worktree-only.txt'), 'new\n');
+
+  const started = startRun(start);
+  const refsPath = join(start.projectRoot, RUN_DIRECTORY, 'refs.json');
+  const refs: unknown = JSON.parse(readFileSync(refsPath, 'utf8'));
+  const workingTree = runGit(
+    ['ls-tree', '-r', '--name-only', 'refs/yapus/afk/2026-11-30T11-23-04Z/working-tree'],
+    start.projectRoot,
+  );
+
+  assert.ok(started.kind === 'started');
+  assert.deepEqual(
+    [isRecord(refs) ? refs.branch : undefined, started.state.workRoot, workingTree],
+    ['refs/heads/side', workRoot, 'tracked.txt\nworktree-only.txt\n'],
+  );
+  assert.equal(existsSync(join(workRoot, '.yapus')), false);
+});
+
+test('records the project root\'s tree stamp under the point when the roots differ', (t) => {
+  const projectStart = makeStart(t);
+  const workRoot = addWorktree(t, projectStart.projectRoot);
+
+  writeFileSync(join(projectStart.projectRoot, 'tracked.txt'), 'before the run\n');
+
+  const stamp = getTreeStamp(projectStart.projectRoot);
+  const started = startRun({ ...projectStart, workRoot });
+
+  assert.equal(started.kind, 'started');
+  assert.equal(runGit(['rev-parse', STAMP_REF], projectStart.projectRoot).trim(), stamp);
+});
+
+test('records no tree stamp of the project root when the roots are equal', (t) => {
+  const start = makeStart(t);
+
+  startRun(start);
+
+  assert.equal(runGit(['for-each-ref', STAMP_REF], start.projectRoot), '');
+});
+
+test('undoes a run whose point holds the project root\'s tree stamp', (t) => {
+  const projectStart = makeStart(t);
+  const workRoot = addWorktree(t, projectStart.projectRoot);
+  const started = startRun({ ...projectStart, workRoot });
+
+  assert.ok(started.kind === 'started');
+  writeRunState(projectStart.dataDir, SESSION_ID, {
+    ...started.state,
+    endedAt: STARTED_AT,
+    endReason: 'off',
+  });
+  writeFileSync(join(workRoot, 'tracked.txt'), 'run\n');
+
+  const outcome = undoRun({
+    dataDir: projectStart.dataDir,
+    sessionId: SESSION_ID,
+    projectRoot: workRoot,
+    runDirectory: started.state.runDirectory,
+    time: '2026-11-30T12:00:00.000Z',
+  });
+
+  assert.deepEqual(
+    [outcome.kind, readFileSync(join(workRoot, 'tracked.txt'), 'utf8')],
+    ['undone', 'start\n'],
+  );
 });
 
 test('keeps an ignore file the person changed', (t) => {
@@ -289,6 +385,16 @@ test('leaves a link standing at the ignore file unfollowed', (t) => {
   assert.equal(existsSync(target), false);
 });
 
+// A linked worktree of the project on a new branch side, in a temporary
+// directory apart from it.
+function addWorktree(t: TestContext, projectRoot: string): string {
+  const worktree = join(makeTempDir(t), 'worktree');
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'side', worktree], projectRoot);
+
+  return worktree;
+}
+
 function writeLaunches(dataDir: string, count: number): void {
   mkdirSync(join(dataDir, 'launches'), { recursive: true });
   writeFileSync(join(dataDir, 'launches', `${ SESSION_ID }.log`), '+\n'.repeat(count));
@@ -327,6 +433,7 @@ function makeStart(t: TestContext, values: Partial<RunStart> = {}): RunStart {
     dataDir: makeTempDir(t),
     sessionId: SESSION_ID,
     projectRoot,
+    workRoot: projectRoot,
     recordDirectory: join(makeTempDir(t), 'decisions'),
     startedAt: STARTED_AT,
     hours: 12,

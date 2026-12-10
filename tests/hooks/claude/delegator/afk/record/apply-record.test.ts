@@ -468,6 +468,45 @@ test('refuses to judge a review item whose diff is empty', (t) => {
   assert.equal(readRows(run).length, 6);
 });
 
+test('writes the diff of a review item changed in the work root of a two-root run', (t) => {
+  const run = makeWorktreeRun(t);
+  const { runDirectory, runId } = run.state;
+  const path = join(runDirectory, 'judge', 'F2.diff');
+
+  runGit(['update-ref', getRestoreTreeRef(runId), 'HEAD'], run.workRoot);
+  writeFileSync(join(run.workRoot, 'docs', 'guide.md'), 'new\n');
+  const recorded = applyRecord(run.state, { kind: 'judge', item: 'F2' }, TIME);
+  const diff = readFileSync(path, 'utf8');
+
+  assert.match(diff, /^\+new$/mu);
+  assert.equal(recorded.kind, 'text');
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 7,
+    time: TIME,
+    kind: 'judge',
+    item: 'F2',
+    diff: path,
+    hash: hashText(diff),
+  });
+  assert.equal(readFileSync(join(run.projectRoot, 'docs', 'guide.md'), 'utf8'), 'old\n');
+});
+
+test('refuses to judge an empty diff naming the work root of a two-root run', (t) => {
+  const run = makeWorktreeRun(t);
+  const { workRoot } = run;
+
+  runGit(['update-ref', getRestoreTreeRef(run.state.runId), 'HEAD'], workRoot);
+  writeFileSync(join(run.projectRoot, 'docs', 'guide.md'), 'new\n');
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'judge', item: 'F2' }, TIME), {
+    kind: 'failure',
+    detail: `the diff of F2 is empty: its paths did not change in ${ workRoot } since the `
+      + 'restore point; the work is likely outside that work tree, such as on a branch '
+      + `in another worktree; bring the work into ${ workRoot } or revise finish.json`,
+  });
+  assert.equal(readRows(run).length, 6);
+});
+
 for (const [item, detail] of [
   ['F1', 'F1 is not a review item of finish.json'],
   ['F9', 'F9 is not a review item of finish.json'],
@@ -579,6 +618,23 @@ for (const [item, row, detail] of REFUSED_HOLDS) {
 // first commit holds docs/guide.md.
 function makeRun(t: TestContext): AfkRun {
   const run = makeAfkRun(t, { files: [{ path: 'docs/guide.md', text: 'old\n' }] });
+  const { runDirectory } = run.state;
+  const rows = GUARD_ROWS.map((row, n) => JSON.stringify({ n: n + 1, time: TIME, ...row }));
+
+  writeFileSync(join(runDirectory, 'finish.json'), `${ JSON.stringify(FINISH, undefined, 2) }\n`);
+  writeFileSync(join(runDirectory, 'record.jsonl'), `${ rows.join('\n') }\n`);
+  writeFileSync(join(runDirectory, 'finish-results.json'), `${ JSON.stringify(RESULTS) }\n`);
+
+  return run;
+}
+
+// The run of makeRun with its work root a linked worktree on a branch of its
+// own, its run directory in the repository.
+function makeWorktreeRun(t: TestContext): AfkRun {
+  const run = makeAfkRun(t, {
+    files: [{ path: 'docs/guide.md', text: 'old\n' }],
+    worktreeBranch: 'work',
+  });
   const { runDirectory } = run.state;
   const rows = GUARD_ROWS.map((row, n) => JSON.stringify({ n: n + 1, time: TIME, ...row }));
 

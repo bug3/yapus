@@ -226,7 +226,7 @@ function judge(
   request: Extract<RecordRequest, { kind: 'judge' }>,
   time: string,
 ): Recorded {
-  const { runDirectory, projectRoot, runId } = state;
+  const { runDirectory, projectRoot, workRoot, runId } = state;
   const { item } = request;
   const finish = readFinishList(runDirectory);
 
@@ -244,13 +244,15 @@ function judge(
     return fail(`${ item } names no paths to judge; revise finish.json`);
   }
 
-  const diff = getJudgeDiff(projectRoot, runId, listed.check.paths);
+  const diff = getJudgeDiff(workRoot, runId, listed.check.paths);
 
   if (diff === '') {
-    return fail(`the diff of ${ item } is empty: its paths did not change in ${ projectRoot } `
-      + 'since the restore point; the work is likely outside the main checkout, such as on '
+    const outside = workRoot === projectRoot ? 'the main checkout' : 'that work tree';
+
+    return fail(`the diff of ${ item } is empty: its paths did not change in ${ workRoot } `
+      + `since the restore point; the work is likely outside ${ outside }, such as on `
       + 'a branch in another worktree; bring the work into '
-      + `${ projectRoot } or revise finish.json`);
+      + `${ workRoot } or revise finish.json`);
   }
 
   const directory = join(runDirectory, RUN_FILES.judge);

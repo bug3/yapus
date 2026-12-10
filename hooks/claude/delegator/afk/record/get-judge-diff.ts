@@ -13,7 +13,7 @@ export function getRestoreTreeRef(runId: string): string {
 }
 
 // The diff a review of a finish item judges: the item's paths, globs from
-// the project root, from the restore point to the tree stamp of now, so an
+// the run's work root, from the restore point to the tree stamp of now, so an
 // untracked file counts as it would once added. The same tree gives the same
 // text, so its hash tells whether the paths changed since a review. A git
 // command that fails throws with git's first line.

@@ -580,3 +580,76 @@ test('passes a Write of a new file beside the data directory', (t) => {
     PASS,
   );
 });
+
+interface TwoRoots {
+  readonly stateRoot: string;
+  readonly workRoot: string;
+  // The run's directory, under the state root.
+  readonly runDirectory: string;
+  readonly context: ToolContext;
+}
+
+// A two-root run: a repository with a tracked file, the state root, and a
+// linked worktree of it on its own branch in a directory apart, the work
+// root, where the call runs.
+function makeTwoRoots(t: TestContext): TwoRoots {
+  const afkRun = makeAfkRun(t, {
+    files: [{ path: 'tracked.txt', text: 't\n' }],
+    worktreeBranch: 'work',
+  });
+  const stateRoot = realpathSync(afkRun.projectRoot);
+  const workRoot = realpathSync(afkRun.workRoot);
+
+  return {
+    stateRoot,
+    workRoot,
+    runDirectory: realpathSync(afkRun.state.runDirectory),
+    context: {
+      cwd: workRoot,
+      home: realpathSync(makeTempDir(t)),
+      env: getGitEnv(process.env),
+      dataDir: realpathSync(afkRun.dataDir),
+      platform: 'linux',
+      run: afkRun.state,
+    },
+  };
+}
+
+test('refuses a Write to a run file under either root of a two-root run', (t) => {
+  const { context, runDirectory, stateRoot, workRoot } = makeTwoRoots(t);
+  const workRecord = join(workRoot, runDirectory.slice(stateRoot.length + 1), 'record.jsonl');
+  const stateRecord = join(runDirectory, 'record.jsonl');
+
+  assert.deepEqual([
+    getToolVerdict('Write', { file_path: workRecord, content: '{}' }, context),
+    getToolVerdict('Write', { file_path: stateRecord, content: '{}' }, context),
+  ], [workRecord, stateRecord].map((path) => ({
+    kind: 'refuse',
+    guard: 'no-backup',
+    cause: 'critical-path',
+    reason: guardReasons.runFile(path),
+  })));
+});
+
+test('backs up by the work root of a two-root run, a tracked file of the state root too', (t) => {
+  const { context, stateRoot, workRoot } = makeTwoRoots(t);
+
+  assert.deepEqual([
+    getToolVerdict('Write', { file_path: join(stateRoot, 'tracked.txt'), content: 'x' }, context),
+    getToolVerdict('Write', { file_path: join(workRoot, 'tracked.txt'), content: 'x' }, context),
+  ], [{ kind: 'backup', paths: [join(stateRoot, 'tracked.txt')] }, PASS]);
+});
+
+test('refuses an ExitWorktree that removes the worktree, and passes one that keeps it', (t) => {
+  const { context } = makeTwoRoots(t);
+
+  assert.deepEqual([
+    getToolVerdict('ExitWorktree', { action: 'remove', discard_changes: true }, context),
+    getToolVerdict('ExitWorktree', { action: 'keep' }, context),
+  ], [{
+    kind: 'refuse',
+    guard: 'no-backup',
+    cause: 'critical-path',
+    reason: toolReasons.exitWorktreeRemove,
+  }, PASS]);
+});

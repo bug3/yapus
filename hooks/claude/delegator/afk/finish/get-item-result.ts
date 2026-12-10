@@ -28,7 +28,7 @@ export interface ItemRun {
 // text of a skip row of the run, such as the tool and JSON input of a
 // skipped MCP call, is guarded by that row and never handed to bash; a
 // command the Bash guard would skip, refuse or back up does not run and is
-// guarded, with why; any other runs from the project root within its limit.
+// guarded, with why; any other runs from the run's work root within its limit.
 // A review passes or fails by the item's last verdict row while the diff of
 // its paths since the restore point hashes as that verdict's does, and is
 // unjudged otherwise. An item whose check the guard kept from running is held
@@ -49,7 +49,7 @@ export async function getItemResult(item: FinishItem, run: ItemRun): Promise<Ite
 
 async function checkCommand(id: string, check: CommandCheck, run: ItemRun): Promise<ItemResult> {
   const { state, env, rows, dataDir } = run;
-  const { projectRoot } = state;
+  const { workRoot } = state;
   const skipped = rows.findLast(({ kind, fields }) => kind === 'skip'
     && fields.command === check.command);
 
@@ -58,7 +58,7 @@ async function checkCommand(id: string, check: CommandCheck, run: ItemRun): Prom
   }
 
   const verdict = getBashVerdict(check.command, {
-    cwd: projectRoot,
+    cwd: workRoot,
     home: homedir(),
     env,
     run: state,
@@ -69,7 +69,11 @@ async function checkCommand(id: string, check: CommandCheck, run: ItemRun): Prom
     return { id, outcome: 'guarded', tail: getGuardReason(id, verdict) };
   }
 
-  const ran = await runFinishCommand(check.command, { projectRoot, env }, check.limitSeconds);
+  const ran = await runFinishCommand(
+    check.command,
+    { projectRoot: workRoot, env },
+    check.limitSeconds,
+  );
   const tail = ran.tail === '' ? {} : { tail: ran.tail };
 
   if (ran.kind === 'timeout') {
@@ -100,14 +104,14 @@ function getGuardReason(id: string, verdict: Exclude<GuardVerdict, { kind: 'pass
 }
 
 function checkReview(id: string, check: ReviewCheck, run: ItemRun): ItemResult {
-  const { projectRoot, runId } = run.state;
+  const { workRoot, runId } = run.state;
   const verdict = run.rows.findLast((row) => row.kind === 'verdict' && row.fields.item === id);
 
   if (verdict === undefined) {
     return { id, outcome: 'unjudged' };
   }
 
-  if (verdict.fields.hash !== hashText(getJudgeDiff(projectRoot, runId, check.paths))) {
+  if (verdict.fields.hash !== hashText(getJudgeDiff(workRoot, runId, check.paths))) {
     return { id, outcome: 'unjudged' };
   }
 

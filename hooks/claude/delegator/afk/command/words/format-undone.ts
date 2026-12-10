@@ -4,11 +4,12 @@ import type { UndoOutcome } from '../../undo/undo-run.ts';
 type Undone = Extract<UndoOutcome, { kind: 'undone' }>;
 
 // What /afk undo prints once the run in the named run directory is undone:
-// the state the repository is back in, the ref the replaced state is kept
-// under and the undo that brings it back, the files put back or removed
-// again, those not put back with the reason for each, and the state found
-// when a stopped undo was finished.
-export function formatUndone(name: string, undone: Undone): string {
+// the state the repository is back in, the work tree it restored when that is
+// not the directory the run directory lies under, the ref the replaced state
+// is kept under and the undo that brings it back, the files put back or
+// removed again, those not put back with the reason for each, and the state
+// found when a stopped undo was finished.
+export function formatUndone(name: string, undone: Undone, workTree?: string): string {
   const back = undone.to === 'handover'
     ? 'back at the handover'
     : 'back at the state the last undo replaced';
@@ -16,6 +17,7 @@ export function formatUndone(name: string, undone: Undone): string {
 
   return [
     `afk undo of ${ formatCode(name) }: ${ back }.`,
+    ...(workTree === undefined ? [] : [`- Work tree: ${ formatCode(workTree) }.`]),
     `- The state it replaced: ${ formatCode(undone.end) }; `
       + `${ formatCode(`/afk undo ${ name }`) } brings it back.`,
     `- Files put back or removed again: ${ String(files.length) }.`,

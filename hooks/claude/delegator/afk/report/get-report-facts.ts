@@ -3,6 +3,7 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
+import { STATE_TREE } from '../command/start-run.ts';
 import { readFinishList } from '../record/read-finish-list.ts';
 import { listDefaultBranches, readDefaults } from '../state/get-default-branches.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
@@ -36,6 +37,11 @@ export interface Commit {
 // comes from a transcript, which holds the account's email.
 export interface ReportFacts {
   readonly runId: string;
+  // The run's work root, where git reads the facts below and the ready
+  // commands start.
+  readonly workRoot: string;
+  // The run's state root, the directory the session was opened in, equal to
+  // the work root unless the run works in another work tree.
   readonly projectRoot: string;
   // The run directory's name, which /afk undo takes.
   readonly runName: string;
@@ -64,13 +70,14 @@ export interface ReportFacts {
 const RESTORE_REF_PREFIX = 'refs/yapus/afk';
 
 // The facts of the run's report, read from the run directory and from git in
-// the project; the default branches and the sub-plan branches are read with env.
+// the run's work root; the default branches and the sub-plan branches are read
+// with env.
 export function getReportFacts(
   state: RunState,
   restorePoint: RestorePoint,
   env: NodeJS.ProcessEnv,
 ): ReportFacts {
-  const root = state.projectRoot;
+  const root = state.workRoot;
   const finish = readFinishFiles(state.runDirectory);
   const fences = finish.list.kind === 'read' ? finish.list.value.fences : [];
   const rows = readReportRows(join(state.runDirectory, RUN_FILES.record));
@@ -86,23 +93,30 @@ export function getReportFacts(
 
   return {
     runId: state.runId,
-    projectRoot: root,
+    workRoot: root,
+    projectRoot: state.projectRoot,
     runName: basename(state.runDirectory),
     reportPath: join(state.runDirectory, RUN_FILES.report),
     endReason: state.endReason,
     finish,
     rows,
     recordIds: getRecordIds(state),
-    fences: getFenceChanges(
-      fences,
-      { projectRoot: root, workTree: restorePoint.workTree, backups },
-    ),
+    fences: getFenceChanges(fences, {
+      projectRoot: root,
+      workTree: restorePoint.workTree,
+      backups,
+      ...state.projectRoot === root
+        ? {}
+        : { stateRoot: { root: state.projectRoot, restorePrefix } },
+    }),
     commits: getLines(root, ['log', '--format=%h%x09%s', `${ restorePoint.commit }..HEAD`])
       .map(readCommit),
     branch,
     defaultBranches,
     restorePrefix,
-    restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix]),
+    // The state root's tree stamp is no copy the report counts.
+    restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix])
+      .filter((ref) => ref !== `${ restorePrefix }${ STATE_TREE }`),
     handoverBranch: restorePoint.branch,
     subPlans: readSubPlans(
       { state, list },
@@ -130,7 +144,8 @@ function readSubPlans(...args: Parameters<typeof getSubPlanBranches>): SubPlanBr
 }
 
 // The model rows the run's decide wrote into the person's decision record,
-// found by the run's id and project: a run's id is its start to the second.
+// found by the run's id and project, its state root: a run's id is its start
+// to the second.
 function getRecordIds(state: RunState): RecordIds {
   const { recordDirectory: directory, runId, projectRoot } = state;
 
@@ -163,11 +178,11 @@ function readCommit(line: string): Commit {
 }
 
 // The non-empty lines git prints; a git command that fails throws.
-function getLines(projectRoot: string, args: readonly string[]): string[] {
-  const run = runGit(args, projectRoot, process.env);
+function getLines(root: string, args: readonly string[]): string[] {
+  const run = runGit(args, root, process.env);
 
   if (run.status !== 0) {
-    throw new Error(`git ${ args.join(' ') } in ${ projectRoot }: exit ${ String(run.status) }`);
+    throw new Error(`git ${ args.join(' ') } in ${ root }: exit ${ String(run.status) }`);
   }
 
   return run.stdout.split('\n').filter((line) => line !== '');

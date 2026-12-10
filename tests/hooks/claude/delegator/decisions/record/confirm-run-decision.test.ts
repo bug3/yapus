@@ -93,6 +93,7 @@ function startAfkRun(t: TestContext): Run {
     dataDir,
     sessionId: SESSION_ID,
     projectRoot,
+    workRoot: projectRoot,
     recordDirectory,
     startedAt: STARTED,
     hours: 1,

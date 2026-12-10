@@ -13,6 +13,7 @@ import {
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
+import { makeAfkRun } from '../helpers/make-afk-run.ts';
 
 const SESSION_ID = 's1';
 const TIME = '2026-11-30T11:23:04.539Z';
@@ -180,6 +181,101 @@ test('fails naming stdin that is not a submitted prompt', (t) => {
     detail: 'stdin is not JSON; an /afk prompt would not be read',
   });
 });
+
+test('writes the linked worktree a start\'s cwd lies in as its work root', (t) => {
+  const { main, worktree } = makeWorktree(t);
+  const cwd = join(worktree, 'src');
+  const input = makeInputAt(t, '/afk finish it', { projectRoot: main, cwd });
+
+  assert.deepEqual(getOutcome(input), { kind: 'silence' });
+  assert.deepEqual(
+    [readPromptFile(input).projectRoot, readPromptFile(input).workRoot],
+    [main, worktree],
+  );
+});
+
+test('writes no work root for no cwd, its own work tree, another repository or none', (t) => {
+  const { main } = makeWorktree(t);
+  const inputs = [
+    makeInputAt(t, '/afk a', { projectRoot: main, cwd: undefined }),
+    makeInputAt(t, '/afk b', { projectRoot: main, cwd: main }),
+    makeInputAt(t, '/afk c', { projectRoot: main, cwd: makeTempRepo(t) }),
+    makeInputAt(t, '/afk d', { projectRoot: main, cwd: makeTempDir(t) }),
+  ];
+
+  assert.deepEqual(
+    inputs.map((input) => getOutcome(input)),
+    [{ kind: 'silence' }, { kind: 'silence' }, { kind: 'silence' }, { kind: 'silence' }],
+  );
+  assert.deepEqual(
+    inputs.map((input) => Object.keys(readPromptFile(input))),
+    Array.from({ length: 4 }, () => ['time', 'prompt', 'projectRoot', 'recordDirectory']),
+  );
+  assert.deepEqual(
+    inputs.map((input) => readPromptFile(input).projectRoot),
+    [main, main, main, main],
+  );
+});
+
+test('writes no work root for /afk off and /afk undo from a linked worktree', (t) => {
+  const { main, worktree } = makeWorktree(t);
+  const inputs = [
+    makeInputAt(t, '/afk off', { projectRoot: main, cwd: worktree }),
+    makeInputAt(t, '/afk undo', { projectRoot: main, cwd: worktree }),
+  ];
+
+  inputs.forEach((input) => getOutcome(input));
+
+  assert.deepEqual(
+    inputs.map((input) => Object.keys(readPromptFile(input))),
+    [
+      ['time', 'prompt', 'projectRoot', 'recordDirectory'],
+      ['time', 'prompt', 'projectRoot', 'recordDirectory'],
+    ],
+  );
+});
+
+test('blocks a start whose cwd lies in a linked worktree with a rebase in progress', (t) => {
+  const { main, worktree } = makeWorktree(t);
+  const input = makeInputAt(t, '/afk finish it', { projectRoot: main, cwd: worktree });
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'side'], worktree);
+  assert.throws(() => runGit(['rebase', '--quiet', '--exec', 'false', 'HEAD~1'], worktree));
+
+  assert.deepEqual(getOutcome(input), {
+    kind: 'block',
+    detail: '/afk does not start while a rebase is in progress; finish or abort it, then type '
+      + '/afk again',
+  });
+  assert.equal(existsSync(getPath(input)), false);
+});
+
+// A main checkout whose first commit holds src/notes.txt and a linked
+// worktree of it on the branch side, in a temporary directory apart from it.
+function makeWorktree(t: TestContext): { readonly main: string; readonly worktree: string } {
+  const run = makeAfkRun(t, {
+    files: [{ path: 'src/notes.txt', text: 'notes\n' }],
+    worktreeBranch: 'side',
+  });
+
+  return { main: run.projectRoot, worktree: run.workRoot };
+}
+
+// An input whose payload names cwd, left out when undefined, in a session
+// opened in projectRoot.
+function makeInputAt(
+  t: TestContext,
+  prompt: string,
+  roots: { readonly projectRoot: string; readonly cwd: string | undefined },
+): Input {
+  const payload = { session_id: SESSION_ID, prompt, cwd: roots.cwd };
+
+  return {
+    ...makeInput(t, prompt),
+    stdinText: JSON.stringify(payload),
+    projectRoot: roots.projectRoot,
+  };
+}
 
 function makeInput(t: TestContext, prompt: string, permissionMode = 'default'): Input {
   const payload = { session_id: SESSION_ID, prompt, permission_mode: permissionMode };

@@ -12,6 +12,9 @@ import {
   writeReport,
 } from '../../../../../../hooks/claude/delegator/afk/report/write-report.ts';
 import {
+  STATE_TREE,
+} from '../../../../../../hooks/claude/delegator/afk/command/start-run.ts';
+import {
   getTreeStamp,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
 import type {
@@ -912,6 +915,120 @@ test('says in the fences and the head that a finish.json not of its form was not
   );
 });
 
+test('reads the facts of a run in a linked worktree there and starts its push there', (t) => {
+  const run = makeAfkRun(t, { worktreeBranch: 'afk/work' });
+  const restorePoint = getWorkRestorePoint(run.state);
+
+  setOriginHead(run, getBranch(run));
+
+  for (const name of ['a', 'b']) {
+    runGit(['commit', '--quiet', '--allow-empty', '--message', `add ${ name }`], run.workRoot);
+  }
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'main'], run.projectRoot);
+  mkdirSync(join(run.workRoot, 'docs'));
+  writeFileSync(join(run.workRoot, 'docs', 'new.md'), 'new\n');
+  writeFileSync(join(run.state.runDirectory, 'finish.json'), JSON.stringify(FINISH));
+
+  const report = writeReport(run.state, restorePoint, process.env);
+  const text = readFileSync(report.path, 'utf8');
+  const log = ['log', '--format=- `%h` %s', `${ restorePoint.commit }..HEAD`];
+  const commits = runGit(log, run.workRoot).trimEnd();
+
+  assert.deepEqual(
+    [
+      getSection(text, 'Commits since the handover'),
+      getSection(text, 'Fences').split('\n')[0],
+      report.head.split('\n').find((line) => line.startsWith('- Commits')),
+      getReadyLines(report.head),
+    ],
+    [
+      commits,
+      '- leave the docs alone (`docs/**`): git shows a change in `docs/new.md`.',
+      '- Commits since the handover: 2. '
+        + 'Fences where git shows a change: 1 of 2 checked, 1 not checked.',
+      [
+        `- Push and pull request: \`cd ${ run.workRoot } `
+          + '&& git push -u origin afk/work && gh pr create --fill`',
+        '- Merge, once the checks pass: `gh pr merge afk/work`',
+      ],
+    ],
+  );
+});
+
+test('lists under a fence the changed and backed-up files of the state root\'s checkout', (t) => {
+  const run = makeAfkRun(t, {
+    files: [
+      { path: 'config/prod.json', text: '{}\n' },
+      { path: 'config/old.json', text: '{}\n' },
+      { path: 'config/draft.json', text: '{}\n' },
+    ],
+    worktreeBranch: 'afk/work',
+  });
+  const restorePoint = getWorkRestorePoint(run.state);
+
+  // The person's own edit before the run, which the start's stamp holds.
+  writeFileSync(join(run.projectRoot, 'config', 'draft.json'), '{"draft":true}\n');
+  const stamp = `refs/yapus/afk/${ run.state.runId }/${ STATE_TREE }`;
+
+  runGit(['update-ref', stamp, getTreeStamp(run.projectRoot)], run.projectRoot);
+  const changed = join(run.projectRoot, 'config', 'prod.json');
+  const deleted = join(run.projectRoot, 'config', 'old.json');
+  const fences = [{ text: 'leave the config alone', paths: ['config/**'] }];
+
+  writeFileSync(changed, '{"changed":true}\n');
+  writeFileSync(
+    join(run.state.runDirectory, 'finish.json'),
+    JSON.stringify({ ...FINISH, fences }),
+  );
+  writeRecordRows(run.state, [{
+    n: 1, time: 't', kind: 'backup', original: deleted,
+    copy: join(run.state.runDirectory, 'backups', deleted), bytes: 3,
+  }]);
+
+  const report = writeReport(run.state, restorePoint, process.env);
+  const text = readFileSync(report.path, 'utf8');
+
+  assert.deepEqual(
+    [
+      getSection(text, 'Fences'),
+      getSection(text, 'Restore point'),
+      report.head.split('\n').find((line) => line.startsWith('- Commits')),
+    ],
+    [
+      `- leave the config alone (\`config/**\`): git shows a change in \`${ changed }\`. `
+        + `Backed up before a delete or an overwrite: \`${ deleted }\`.`,
+      // The stamp is no copy of a branch or a tag.
+      'None.',
+      '- Commits since the handover: 0. Fences where git shows a change: 1 of 1 checked.',
+    ],
+  );
+});
+
+test('starts the ready commands of a master plan run in a linked worktree there', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const workRoot = join(makeTempDir(t), 'work');
+  const state = { ...run.state, workRoot };
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x', workRoot], root);
+
+  const restorePoint = getWorkRestorePoint(state);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'status'], workRoot);
+
+  assert.deepEqual(getReadyLines(writeReport(state, restorePoint, process.env).head), [
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ realpathSync(root) } `
+      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
+    `- Push and pull request: \`cd ${ workRoot } && git switch feat/x `
+      + '&& git push -u origin feat/x && gh pr create --fill`',
+    '- Merge, once the checks pass: `gh pr merge feat/x`',
+  ]);
+});
+
 // A run that started from a repository with a src/legacy file, then made two
 // commits on a branch of its own and a new docs file, with its finish files
 // and rows, ended at its time limit.
@@ -1051,6 +1168,20 @@ function getRestorePoint(run: AfkRun): RestorePoint {
   }
 
   return { commit, workTree, branch: branch === '' ? undefined : `refs/heads/${ branch }` };
+}
+
+// The handover of a run in its work root as now: HEAD, a commit of the
+// working tree's stamp and the checked-out branch, with no restore refs.
+function getWorkRestorePoint(state: RunState): RestorePoint {
+  const commit = runGit(['rev-parse', 'HEAD'], state.workRoot).trim();
+  const args = ['commit-tree', getTreeStamp(state.workRoot), '-p', commit, '-m', 'work tree'];
+  const branch = runGit(['branch', '--show-current'], state.workRoot).trim();
+
+  return {
+    commit,
+    workTree: runGit(args, state.workRoot).trim(),
+    branch: branch === '' ? undefined : `refs/heads/${ branch }`,
+  };
 }
 
 function getBranch(run: AfkRun): string {

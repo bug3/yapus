@@ -5,6 +5,9 @@ import { test } from 'node:test';
 import {
   recordRestorePoint,
 } from '../../../../../../hooks/claude/delegator/afk/restore-point/record-restore-point.ts';
+import {
+  getAfkDirectory,
+} from '../../../../../../hooks/claude/delegator/afk/state/get-run-directory.ts';
 import { getGit } from '../../../../../../hooks/claude/delegator/afk/undo/get-git.ts';
 import {
   restoreRepository,
@@ -91,6 +94,49 @@ test('keeps the files the handover\'s rules ignore when the run dropped the rule
       runGit(['status', '--porcelain'], root),
     ],
     ['unstaged\n', 'staged\n', '*.env\n', ''],
+  );
+});
+
+test('restores a worktree whose run lies outside it and keeps the worktree\'s runs', (t) => {
+  const run = makeAfkRun(t, { files: FILES, worktreeBranch: 'feat/afk-work' });
+  const work = run.workRoot;
+  const target = recordRestorePoint(work, 'refs/yapus/afk/run');
+  const record = join(getAfkDirectory(work), '2026-12', '10T09-00-00Z_s1', 'record.jsonl');
+
+  mkdirSync(join(record, '..'), { recursive: true });
+  writeFileSync(record, '{}\n');
+  writeFileSync(join(work, 'a.md'), 'run\n');
+  writeFileSync(join(work, 'new.md'), 'run\n');
+  restoreRepository(getGit(work), target, getAfkDirectory(run.projectRoot));
+
+  assert.deepEqual(
+    [
+      readFileSync(join(work, 'a.md'), 'utf8'),
+      existsSync(join(work, 'new.md')),
+      existsSync(record),
+      existsSync(run.state.runDirectory),
+    ],
+    ['a\n', false, true, true],
+  );
+});
+
+test('restores a checkout whose run lies in a worktree nested in it', (t) => {
+  const root = makeAfkRun(t, { files: FILES }).projectRoot;
+  const nested = join(root, 'nested');
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/nested', nested], root);
+
+  const target = recordRestorePoint(root, 'refs/yapus/afk/run');
+  const record = join(getAfkDirectory(nested), '2026-12', '10T09-00-00Z_s1', 'record.jsonl');
+
+  mkdirSync(join(record, '..'), { recursive: true });
+  writeFileSync(record, '{}\n');
+  writeFileSync(join(root, 'a.md'), 'run\n');
+  restoreRepository(getGit(root), target, getAfkDirectory(nested));
+
+  assert.deepEqual(
+    [readFileSync(join(root, 'a.md'), 'utf8'), existsSync(record)],
+    ['a\n', true],
   );
 });
 

@@ -120,7 +120,7 @@ function writeRun(
 
   mkdirSync(runDirectory, { recursive: true });
   writeFileSync(join(runDirectory, RUN_FILES.record), toLines(rows));
-  addRunToIndex(dataDir, runDirectory, getRunId(startedAt));
+  addRunToIndex(dataDir, { runDirectory, runId: getRunId(startedAt) });
 
   return runDirectory;
 }
@@ -630,7 +630,7 @@ test('confirm with no run named binds to the last run of the session it is given
   const later = getRunDirectory(projectRoot, OTHER_RUN_SESSION, LATER_STARTED);
 
   mkdirSync(later, { recursive: true });
-  addRunToIndex(dataDir, later, getRunId(LATER_STARTED));
+  addRunToIndex(dataDir, { runDirectory: later, runId: getRunId(LATER_STARTED) });
   writePromptLog(projectRoot, RUN_SESSION, [ANSWER]);
   const target = { ...project.target, sessionId: RUN_SESSION };
   const request = { kind: 'confirm-run', row: 2, quote: '2 ok' } as const;

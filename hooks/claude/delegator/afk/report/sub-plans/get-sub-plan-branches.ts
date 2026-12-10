@@ -12,7 +12,7 @@ import {
 import type { RunState } from '../../state/read-run-state.ts';
 
 export type BranchPlace =
-  | { readonly kind: 'root' } // checked out in the project root
+  | { readonly kind: 'root' } // checked out in the run's work root
   | { readonly kind: 'worktree'; readonly path: string } // in a linked worktree, absolute
   | { readonly kind: 'none' } // checked out nowhere
   | { readonly kind: 'locked'; readonly path: string }; // a locked worktree whose folder is gone
@@ -79,7 +79,7 @@ interface Rows {
 
 // What the report already read: the prefix of the restore point's refs, the
 // commit HEAD named at the handover and the branch checked out then, a full
-// ref, undefined when HEAD was detached, the branch the project root has
+// ref, undefined when HEAD was detached, the branch the run's work root has
 // checked out, empty when HEAD is detached, what git says of the default
 // branches, and the branches that count as the default, as full refs.
 interface ReportReads {
@@ -107,7 +107,7 @@ interface Git {
 // and that the run created or moved since its restore point, the refs under
 // the report's restorePrefix. A plan.md that cannot be read otherwise, a git
 // command that fails or an origin HEAD that points outside origin throws. Git
-// runs with env in the project root; reads only.
+// runs with env in the run's work root; reads only.
 export function getSubPlanBranches(
   run: { readonly state: RunState; readonly list: FinishList | undefined },
   report: ReportReads,
@@ -120,7 +120,7 @@ export function getSubPlanBranches(
     return { kind: 'single' };
   }
 
-  const git = getGit(state.projectRoot, env);
+  const git = getGit(state.workRoot, env);
   const tips = readRefs(git, BRANCHES);
   const existing = readBranchCells(planText).filter((name) => tips.has(name));
   const copies = readRefs(git, `${ report.restorePrefix }${ HEADS }`);
@@ -240,7 +240,7 @@ function isHeldBy(git: Git, commit: string, ref: string): boolean {
   return git.read(['merge-base', '--is-ancestor', commit, ref]) !== undefined;
 }
 
-// Where each branch checked out in a worktree is: the project root for the
+// Where each branch checked out in a worktree is: the run's work root for the
 // root's own branch, else the absolute path of its linked worktree, unless
 // that worktree's directory is gone: nowhere then, or the locked worktree's
 // path when a lock keeps its record. Reads whether each such directory exists.
@@ -323,14 +323,14 @@ function sortByWaiting(branches: readonly SubPlanBranch[]): SubPlanBranch[] {
   }, []);
 }
 
-// git in the project root with env less its GIT_* variables, as runGit runs
-// it, so the machine's global and system config apply.
-function getGit(projectRoot: string, env: NodeJS.ProcessEnv): Git {
+// git in the root with env less its GIT_* variables, as runGit runs it, so
+// the machine's global and system config apply.
+function getGit(root: string, env: NodeJS.ProcessEnv): Git {
   const spawn = (args: readonly string[]): GitRun => {
-    const run = runGit(args, projectRoot, env);
+    const run = runGit(args, root, env);
 
     if (run.status !== SUCCESS && run.status !== NOT_FOUND) {
-      throw getGitError(projectRoot, args, run.status);
+      throw getGitError(root, args, run.status);
     }
 
     return run;
@@ -341,7 +341,7 @@ function getGit(projectRoot: string, env: NodeJS.ProcessEnv): Git {
       const run = spawn(args);
 
       if (run.status !== SUCCESS) {
-        throw getGitError(projectRoot, args, run.status);
+        throw getGitError(root, args, run.status);
       }
 
       return run.stdout.trim();
@@ -354,6 +354,6 @@ function getGit(projectRoot: string, env: NodeJS.ProcessEnv): Git {
   };
 }
 
-function getGitError(projectRoot: string, args: readonly string[], status: number): Error {
-  return new Error(`git ${ args.join(' ') } in ${ projectRoot }: exit ${ String(status) }`);
+function getGitError(root: string, args: readonly string[], status: number): Error {
+  return new Error(`git ${ args.join(' ') } in ${ root }: exit ${ String(status) }`);
 }

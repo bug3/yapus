@@ -49,3 +49,20 @@ test('names the state the last undo replaced, each file, each skip and a stopped
       + `- An undo that had stopped is finished; the state it found: \`${ resumed }\`.\n`,
   );
 });
+
+test('names the work tree it restored', () => {
+  assert.equal(
+    formatUndone(NAME, {
+      kind: 'undone',
+      to: 'handover',
+      end: END,
+      restored: [],
+      skipped: [],
+      resumed: undefined,
+    }, '/work/app-worktree'),
+    `afk undo of \`${ NAME }\`: back at the handover.\n`
+      + '- Work tree: `/work/app-worktree`.\n'
+      + `- The state it replaced: \`${ END }\`; \`/afk undo ${ NAME }\` brings it back.\n`
+      + '- Files put back or removed again: 0.\n',
+  );
+});

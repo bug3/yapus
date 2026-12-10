@@ -141,6 +141,32 @@ test('fails on a prompt file with a relative project directory and removes it', 
   assert.equal(existsSync(path), false);
 });
 
+test('reads a prompt file with a work root', async (t) => {
+  const dataDir = makeTempDir(t);
+  const file = { ...FILE, workRoot: '/work/app-wt' };
+
+  writePromptFile(dataDir, 's1', file);
+
+  assert.deepEqual(await readPromptFile(dataDir, 's1', LIMIT_MS), { kind: 'prompt', file });
+});
+
+test('fails on a prompt file whose work root is relative or not a string', async (t) => {
+  const dataDir = makeTempDir(t);
+  const path = getPromptPath(dataDir, 's1');
+  const failure = { kind: 'failure', detail: `${ path } is not a prompt file; type /afk again` };
+  const reads = [];
+
+  mkdirSync(dirname(path), { recursive: true });
+
+  for (const workRoot of ['work/app-wt', 3]) {
+    writeFileSync(path, JSON.stringify({ ...FILE, workRoot }));
+    reads.push(await readPromptFile(dataDir, 's1', LIMIT_MS));
+  }
+
+  assert.deepEqual(reads, [failure, failure]);
+  assert.equal(existsSync(path), false);
+});
+
 function getTimeBefore(seconds: number): string {
   return new Date(Date.now() - seconds * SECOND_MS).toISOString();
 }

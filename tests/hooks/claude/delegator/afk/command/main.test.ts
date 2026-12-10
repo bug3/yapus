@@ -552,6 +552,46 @@ test('refuses /afk undo in a project with no run', (t) => {
   );
 });
 
+test('starts a run in the linked worktree of its cwd, its plan in the main checkout', (t) => {
+  const start = makeStart(t);
+  const worktree = join(makeTempDir(t), 'worktree');
+  const afkDirectory = join(start.projectRoot, '.yapus', 'afk');
+  const planDirectory = join(start.projectRoot, '.yapus', 'plans', '2026-11', 'the-plan');
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'side', worktree], start.projectRoot);
+  writePlanLine(start);
+  mkdirSync(planDirectory, { recursive: true });
+  writeFileSync(join(planDirectory, 'plan.md'), '# plan\n');
+  writeFileSync(join(planDirectory, 'agreement.md'), '## Work\n');
+
+  const hookRun = runPromptHook(start, '/afk', { projectRoot: start.projectRoot, cwd: worktree });
+  const { status, stdout, stderr } = runCommandOnly(start);
+  const state = readState(start);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, status, stderr], [0, '', 0, '']);
+  assert.deepEqual(
+    [state.projectRoot, state.workRoot, state.runDirectory.startsWith(`${ afkDirectory }/`)],
+    [start.projectRoot, worktree, true],
+  );
+  assert.ok(stdout.includes(`\n- Run directory: \`${ state.runDirectory }\`\n`));
+  assert.ok(stdout.includes(`\n- Plan: \`${
+    join(planDirectory, 'plan.md') }\`, the plan this session wrote last.\n`));
+  assert.ok(stdout.includes(`\n- Agreement: \`${
+    join(planDirectory, 'agreement.md') }\`, agreed with the person before the plan.\n`));
+  assert.match(stdout, /^- Branch: `side`; commit on it\./mu);
+});
+
+test('starts a run whose work root is the subdirectory the session was opened in', (t) => {
+  const start = makeStart(t);
+  const app = join(start.projectRoot, 'app');
+
+  mkdirSync(app);
+  runPromptHook(start, '/afk', { projectRoot: app, cwd: app });
+  runCommandOnly(start);
+
+  assert.deepEqual([readState(start).projectRoot, readState(start).workRoot], [app, app]);
+});
+
 test('fails with the usage for an unsafe session id', (t) => {
   const start = makeStart(t);
   const commandRun = runCommandArgs(start, [start.dataDir, '../x']);
@@ -591,6 +631,26 @@ function runCommand(start: Start, prompt: string): SpawnSyncReturns<string> {
   });
 
   return runCommandOnly(start);
+}
+
+// The prompt hook run on a typed prompt whose payload names cwd, in a session
+// opened in projectRoot.
+function runPromptHook(
+  start: Start,
+  prompt: string,
+  roots: { readonly projectRoot: string; readonly cwd: string },
+): SpawnSyncReturns<string> {
+  return spawnSync('bash', [RUN_SH, 'claude/delegator/afk/prompt'], {
+    encoding: 'utf8',
+    input: JSON.stringify({ session_id: SESSION_ID, prompt, cwd: roots.cwd }),
+    env: {
+      ...start.env,
+      CLAUDE_PLUGIN_DATA: start.dataDir,
+      CLAUDE_PROJECT_DIR: roots.projectRoot,
+      CLAUDE_CONFIG_DIR: dirname(start.recordDirectory),
+    },
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
 }
 
 function runCommandOnly(start: Start): SpawnSyncReturns<string> {
@@ -646,6 +706,7 @@ function startLaterRun(start: Start): string {
     dataDir: start.dataDir,
     sessionId: SESSION_ID,
     projectRoot: start.projectRoot,
+    workRoot: start.projectRoot,
     recordDirectory: start.recordDirectory,
     startedAt: new Date(Date.now() + MINUTE_MS).toISOString(),
     hours: 1,

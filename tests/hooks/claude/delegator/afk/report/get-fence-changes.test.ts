@@ -3,12 +3,17 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import {
+  STATE_TREE,
+} from '../../../../../../hooks/claude/delegator/afk/command/start-run.ts';
+import {
   getFenceChanges,
 } from '../../../../../../hooks/claude/delegator/afk/report/get-fence-changes.ts';
 import {
   getTreeStamp,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempFiles } from '../../../../../helpers/make-temp-repo.ts';
+import { runGit } from '../../../../../helpers/run-git.ts';
 
 type FenceChange = ReturnType<typeof getFenceChanges>[number];
 
@@ -84,6 +89,65 @@ test('names the backups under a fence inside the project, a file git ignores inc
   assert.deepEqual(
     getFenceChanges(fences, { projectRoot: root, workTree, backups }).map(getPaths),
     [[[], ['build.log']], [[], []], [[], ['..env']], [[], []]],
+  );
+});
+
+test('names the state root\'s paths under a fence by absolute path, against its stamp', (t) => {
+  const state = makeTempFiles(t, FILES);
+  const prefix = 'refs/yapus/afk/run/';
+
+  runGit(['add', '--all'], state);
+  runGit(['commit', '--quiet', '--message', 'start'], state);
+
+  const root = join(makeTempDir(t), 'work');
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'work', root], state);
+  // Left by the person before the run, so in the stamp.
+  writeFileSync(join(state, 'docs/deep/b.md'), 'b before the run\n');
+  runGit(['update-ref', `${ prefix }${ STATE_TREE }`, getTreeStamp(state)], state);
+
+  const workTree = getTreeStamp(root);
+  const fences = [{ text: 'docs', paths: ['docs'] }, { text: 'src', paths: ['src'] }];
+  const backups = [
+    join(state, 'src/c.ts'), join(root, 'src/c.ts'), join(makeTempDir(t), 'src/x.ts'),
+  ];
+
+  writeFileSync(join(state, 'docs/a.md'), 'a committed\n');
+  runGit(['commit', '--quiet', '--message', 'docs', 'docs/a.md'], state);
+  writeFileSync(join(state, 'docs/new.md'), 'new\n');
+  writeFileSync(join(root, 'src/c.ts'), 'c changed\n');
+
+  const sources = {
+    projectRoot: root, workTree, backups, stateRoot: { root: state, restorePrefix: prefix },
+  };
+
+  assert.deepEqual(getFenceChanges(fences, sources).map(getPaths), [
+    [[join(state, 'docs/a.md'), join(state, 'docs/new.md')], []],
+    [['src/c.ts'], ['src/c.ts', join(state, 'src/c.ts')]],
+  ]);
+});
+
+test('names the state root\'s changes against its HEAD for a run with no stamp', (t) => {
+  const state = makeTempFiles(t, FILES);
+
+  runGit(['add', '--all'], state);
+  runGit(['commit', '--quiet', '--message', 'start'], state);
+
+  const root = join(makeTempDir(t), 'work');
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'work', root], state);
+  writeFileSync(join(state, 'docs/a.md'), 'a changed\n');
+
+  const sources = {
+    projectRoot: root,
+    workTree: getTreeStamp(root),
+    backups: [],
+    stateRoot: { root: state, restorePrefix: 'refs/yapus/afk/run/' },
+  };
+
+  assert.deepEqual(
+    getFenceChanges([{ text: 'docs', paths: ['docs'] }], sources).map(getPaths),
+    [[[join(state, 'docs/a.md')], []]],
   );
 });
 

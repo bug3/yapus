@@ -92,7 +92,9 @@ export function getSkippedSteps(rows: readonly ReportRow[]): (SkipRow | RefuseRo
 }
 
 // Push and pull request on one line and merge on another, for after the
-// checks pass; none when no branch is checked out, when the run ended on the
+// checks pass, the push run from the work root when it is not the state root,
+// since gh pr create opens the pull request of the branch checked out where it
+// runs; none when no branch is checked out, when the run ended on the
 // default branch, which a run is not to commit to, or when the branch name
 // starts with "-". A run on a master plan gets the lines of its sub-plan
 // branches instead, then those of the checked-out branch when the run left
@@ -102,7 +104,7 @@ function getReadyLines(facts: ReportFacts): string[] {
     const { branches, defaultBranch } = facts.subPlans;
 
     return [
-      ...getSubPlanLines(branches, defaultBranch, facts.projectRoot),
+      ...getSubPlanLines(branches, defaultBranch, facts.workRoot),
       ...getCheckedOutLines(facts, branches),
     ];
   }
@@ -115,7 +117,13 @@ function getReadyLines(facts: ReportFacts): string[] {
     return ['- Push and pull request: none, the run ended on the default branch.'];
   }
 
-  const commands = getReadyCommands(facts.branch);
+  const commands = facts.workRoot === facts.projectRoot
+    ? getReadyCommands(facts.branch)
+    : getSubPlanCommands(
+      { name: facts.branch, place: { kind: 'worktree', path: facts.workRoot }, waitsFor: [] },
+      undefined,
+      facts.workRoot,
+    );
 
   if (commands === undefined) {
     return ['- Push and pull request: none, the branch name starts with "-".'];
@@ -127,8 +135,8 @@ function getReadyLines(facts: ReportFacts): string[] {
   ];
 }
 
-// The push and merge lines of the branch checked out in the project root, in
-// a master plan's run that left commits on it, its push run from the root
+// The push and merge lines of the branch checked out in the run's work root,
+// in a master plan's run that left commits on it, its push run from the root
 // after a switch to it, since a sub-plan line before it leaves the shell in a
 // worktree or the root on another branch; none when no branch is checked out,
 // for a default branch, for a listed sub-plan branch, which has its own line,
@@ -146,7 +154,7 @@ function getCheckedOutLines(facts: ReportFacts, branches: readonly SubPlanBranch
   }
 
   const checkedOut = { name: branch, place: { kind: 'root' }, waitsFor: [] } as const;
-  const commands = getSubPlanCommands(checkedOut, undefined, facts.projectRoot);
+  const commands = getSubPlanCommands(checkedOut, undefined, facts.workRoot);
 
   return commands === undefined
     ? []
@@ -172,14 +180,14 @@ function getUnreadLines(facts: ReportFacts): string[] {
 function getSubPlanLines(
   branches: readonly SubPlanBranch[],
   defaultBranch: DefaultBranch | undefined,
-  projectRoot: string,
+  workRoot: string,
 ): string[] {
   if (branches.length === 0) {
     return ['- Push and pull request: none, the run made no branch the master plan names.'];
   }
 
   const commands = branches.map((branch) =>
-    getSubPlanCommands(branch, defaultBranch, projectRoot));
+    getSubPlanCommands(branch, defaultBranch, workRoot));
   const merges = commands.flatMap((command) =>
     (command === undefined ? [] : [formatCode(command.merge)]));
 

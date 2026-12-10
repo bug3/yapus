@@ -25,6 +25,9 @@ export const guardReasons = {
     + 'own programs write; use the record command',
   extractTarget: (directory: string): string => `extracting into ${ directory } could overwrite `
     + 'files no restore point holds; extract into the repository or a new directory',
+  outsideCheckout: (subcommand: string, directory: string, workRoot: string): string => `git ${
+    subcommand } in ${ directory } rewrites the checkout the session was opened in, which the `
+    + `run's restore point does not hold; run it in the run's work tree ${ workRoot }`,
   others: {
     gitPush: 'git push sends commits off the machine',
     gitSendEmail: 'git send-email sends patches off the machine',

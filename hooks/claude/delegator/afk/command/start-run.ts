@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
@@ -18,8 +19,10 @@ import {
   IGNORE_ALL,
   IGNORE_FILE,
 } from '../state/get-run-directory.ts';
+import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
 import { getActiveMarkerPath } from '../state/get-run-state-path.ts';
 import type { Billing, RunState } from '../state/read-run-state.ts';
+import { getTreeStamp } from '../state/get-tree-stamp.ts';
 import { writeRunState } from '../state/write-run-state.ts';
 import type { PlanChoice } from './read-plan-source.ts';
 import { recordLaunchLimit } from './words/record-launch-limit.ts';
@@ -28,9 +31,16 @@ import { recordLaunchLimit } from './words/record-launch-limit.ts';
 // run of many slices does not hand back for want of subagents.
 export const RUN_LAUNCH_LIMIT = 200;
 
+// The name, below the run's restore point ref, of the tree stamp of the
+// state root's checkout at the start, recorded only when the run works in
+// another work tree, so the report tells a change the run made there from one
+// the person left before the run.
+export const STATE_TREE = 'state-tree';
+
 const HOUR_MS = 60 * 60 * 1000;
 const PARENT = '..';
 const EXISTING = 'EEXIST';
+const GIT_TIMEOUT_MS = 60000;
 
 type RecordedPoint =
   | { readonly kind: 'point'; readonly point: RestorePoint }
@@ -40,6 +50,7 @@ export interface RunStart {
   readonly dataDir: string;
   readonly sessionId: string;
   readonly projectRoot: string;
+  readonly workRoot: string;
   readonly recordDirectory: string | undefined;
   readonly startedAt: string;
   readonly hours: number;
@@ -53,16 +64,19 @@ export type StartedRun =
   | { readonly kind: 'started'; readonly state: RunState; readonly point: RestorePoint }
   | { readonly kind: 'failure'; readonly detail: string };
 
-// Starts the run: the run directory, kept out of git by the ignore file of
-// the directory of runs, the restore point under refs/yapus/afk/<run id> and
-// its refs.json, the run's entry in the machine's run index, which an undo
-// asks for, the session's launch limit with a record of the one it
-// replaces, the run state and the marker that a run is active on the
-// machine. Nothing is written when a link leads the run directory out of the
-// project. When the restore point cannot be recorded the run directory is
-// removed and only the ignore file stays.
+// Starts the run: the run directory under the project root, kept out of git by
+// the ignore file of the directory of runs, the restore point of the work root
+// under refs/yapus/afk/<run id> and its refs.json, with the tree stamp of the
+// project root's checkout under STATE_TREE there when the roots differ, the
+// run's entry in the machine's run index, which an undo asks for and which
+// names the work root only when it differs from the project root, the
+// session's launch limit with a record of the one it replaces, the run state
+// and the marker that a run is active on the machine. Nothing is written when
+// a link leads the run directory out of the project. When the restore point
+// cannot be recorded the run directory is removed and only the ignore file
+// stays.
 export function startRun(start: RunStart): StartedRun {
-  const { dataDir, sessionId, projectRoot, startedAt } = start;
+  const { dataDir, sessionId, projectRoot, workRoot, startedAt } = start;
   const runId = getRunId(startedAt);
   const runDirectory = getRunDirectory(projectRoot, sessionId, startedAt);
   const outside = getOutsideRefusal(projectRoot, runDirectory);
@@ -74,14 +88,18 @@ export function startRun(start: RunStart): StartedRun {
   writeIgnoreFile(projectRoot);
   mkdirSync(runDirectory, { recursive: true });
 
-  const point = recordPoint(projectRoot, runId, runDirectory);
+  const point = recordPoint(start, runId, runDirectory);
 
   if (point.kind === 'failure') {
     return point;
   }
 
   writeRestorePoint(runDirectory, point.point);
-  addRunToIndex(dataDir, runDirectory, runId);
+  addRunToIndex(dataDir, {
+    runDirectory,
+    runId,
+    ...workRoot === projectRoot ? {} : { workRoot },
+  });
   const launchesBefore = countLaunches(dataDir, sessionId);
 
   writeLaunchLimit(dataDir, sessionId, launchesBefore);
@@ -89,6 +107,7 @@ export function startRun(start: RunStart): StartedRun {
   const state: RunState = {
     runDirectory,
     projectRoot,
+    workRoot,
     recordDirectory: start.recordDirectory,
     runId,
     startedAt,
@@ -147,16 +166,56 @@ function writeIgnoreFile(projectRoot: string): void {
   }
 }
 
-function recordPoint(projectRoot: string, runId: string, runDirectory: string): RecordedPoint {
+// The restore point of the work root and, when the roots differ, the ref of
+// the project root's tree stamp recorded before it; on a failure the run
+// directory and the ref this start created are removed, the ref as far as git
+// can.
+function recordPoint(start: RunStart, runId: string, runDirectory: string): RecordedPoint {
+  const ref = getRestorePointRef(runId);
+  const stateTree = start.workRoot === start.projectRoot ? undefined : `${ ref }/${ STATE_TREE }`;
+  let created: string | undefined;
+
   try {
-    return { kind: 'point', point: recordRestorePoint(projectRoot, getRestorePointRef(runId)) };
+    if (stateTree !== undefined) {
+      runGit(start.projectRoot, ['update-ref', stateTree, getTreeStamp(start.projectRoot), '']);
+      created = stateTree;
+    }
+
+    return { kind: 'point', point: recordRestorePoint(start.workRoot, ref) };
   } catch (error) {
     rmSync(runDirectory, { recursive: true, force: true });
+
+    if (created !== undefined) {
+      spawnSync('git', ['update-ref', '-d', created], {
+        cwd: start.projectRoot,
+        env: getCallerGitEnv(process.env),
+        timeout: GIT_TIMEOUT_MS,
+      });
+    }
 
     return {
       kind: 'failure',
       detail: `cannot record the restore point: ${ getFirstLine(error) }; the run did not start`,
     };
+  }
+}
+
+// Runs git with args in cwd in the caller's git environment; a failure throws
+// with git's first line.
+function runGit(cwd: string, args: readonly string[]): void {
+  const run = spawnSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    env: getCallerGitEnv(process.env),
+    timeout: GIT_TIMEOUT_MS,
+  });
+
+  if (run.error !== undefined) {
+    throw run.error;
+  }
+
+  if (run.status !== 0) {
+    throw new Error(`git ${ args.join(' ') } in ${ cwd }: ${ run.stderr.split('\n')[0] ?? '' }`);
   }
 }
 

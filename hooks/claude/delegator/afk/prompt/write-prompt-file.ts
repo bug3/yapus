@@ -4,13 +4,15 @@ import { getPromptPath } from '../state/get-run-state-path.ts';
 
 // The handover as the prompt hook took it: the ISO time, the prompt as typed,
 // the directory the session was opened in, which the skill's shell line
-// cannot see, and the person's decision record directory the hook resolved,
+// cannot see, the start's work root, present only when it is another
+// directory, and the person's decision record directory the hook resolved,
 // undefined when the environment names none. An absent value is left out of
 // the file.
 export interface PromptFile {
   readonly time: string;
   readonly prompt: string;
   readonly projectRoot: string;
+  readonly workRoot?: string;
   readonly recordDirectory: string | undefined;
 }
 

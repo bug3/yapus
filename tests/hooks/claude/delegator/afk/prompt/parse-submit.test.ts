@@ -21,6 +21,24 @@ test('reads a payload with no permission mode as one that names none', () => {
   });
 });
 
+test('reads the cwd the payload names', () => {
+  const stdinText = JSON.stringify({ session_id: 's1', prompt: '/afk', cwd: '/work/app/wt' });
+
+  assert.deepEqual(parseSubmit(stdinText), {
+    kind: 'submit',
+    submit: { sessionId: 's1', prompt: '/afk', permissionMode: undefined, cwd: '/work/app/wt' },
+  });
+});
+
+test('leaves out a cwd that is not a string', () => {
+  const stdinText = JSON.stringify({ session_id: 's1', prompt: '/afk', cwd: 3 });
+
+  assert.deepEqual(parseSubmit(stdinText), {
+    kind: 'submit',
+    submit: { sessionId: 's1', prompt: '/afk', permissionMode: undefined },
+  });
+});
+
 test('fails on a session id that is not safe as a file name', () => {
   assert.deepEqual(parseSubmit(JSON.stringify({ session_id: '../x', prompt: '/afk' })), {
     kind: 'failure',
