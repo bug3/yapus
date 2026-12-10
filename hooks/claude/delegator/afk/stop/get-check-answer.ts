@@ -47,6 +47,9 @@ const MARGIN_MS = 300 * MS_PER_SECOND;
 // How long from its time a stop waits for another finish check of the run:
 // what leaves room for its own check inside the timeout.
 const STOP_WAIT_MS = STOP_TIMEOUT_MS - LONGEST_CHECK_MS - MARGIN_MS;
+// An epoch time always past: a check given it is busy at once when another
+// check of the run runs.
+const NO_WAIT = 0;
 
 // Runs the finish check of the session's active run at the ISO time:
 // every item passing ends the run as finished, every failing item held as
@@ -98,6 +101,20 @@ export async function getCheckAnswer(state: RunState, stop: CheckStop): Promise<
   ];
 
   return { kind: 'block', reason: lines.join('\n'), unreported };
+}
+
+// Runs the finish check of the session's active run at the ISO time, for a
+// stop the hook lets through unless the check is done, and gives why the
+// run ends: finished, held, or undefined when an item fails, finish.json is
+// refused or another check of the run runs, which it does not wait for. It
+// writes no report and counts no unchanged stop.
+export async function getEndReasonWithoutWait(
+  state: RunState,
+  { target, time }: CheckStop,
+): Promise<DoneReason | undefined> {
+  const check = await checkFinish(state, { dataDir: target.dataDir, time, waitUntil: NO_WAIT });
+
+  return getEndReason(check);
 }
 
 // Finished when every item passes, held when every failing item is held,

@@ -56,10 +56,20 @@ const SHELL = {
     { id: 'b1', type: 'shell', status: 'running', description: 'sleep', command: 'sleep 100' },
   ],
 };
+const SUBAGENT_AND_SHELL = {
+  background_tasks: [...SUBAGENT.background_tasks, ...SHELL.background_tasks],
+};
 const PASSING = {
   items: [{ id: 'F1', text: 'passes', check: { kind: 'command', command: 'true' } }],
   fences: [],
 };
+const FAILING = {
+  items: [{ id: 'F1', text: 'fails', check: { kind: 'command', command: 'exit 3' } }],
+  fences: [],
+};
+const LOCK = 'finish-results.json.lock';
+// A stop that waits for another check fails instead of waiting for good.
+const BOUNDED = { timeout: 10000 };
 const PUSHING = {
   items: [{ id: 'F1', text: 'pushes', check: { kind: 'command', command: 'git push' } }],
   fences: [],
@@ -236,6 +246,58 @@ test('passes a stop before the deadline while only a shell task runs', async (t)
 
   assert.deepEqual(answer, { kind: 'pass', detail: undefined });
   assert.equal(existsSync(join(run.state.runDirectory, 'return.md')), true);
+  assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
+});
+
+test('ends the run as finished while only a shell task runs and every item passes', async (t) => {
+  const run = makeStopRun(t);
+  const time = run.state.startedAt;
+
+  writeFinish(run, PASSING);
+  const answer = await getStopAnswer(getStopInput(run, time, SHELL));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false],
+  );
+});
+
+test('checks and passes a stop while only a shell task runs and an item fails', async (t) => {
+  const run = makeStopRun(t);
+
+  writeFinish(run, FAILING);
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt, SHELL));
+
+  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
+  assert.deepEqual(
+    [
+      existsSync(join(run.state.runDirectory, 'finish-results.json')),
+      readRunState(run.dataDir, run.sessionId),
+    ],
+    [true, { kind: 'run', state: run.state }],
+  );
+});
+
+test('passes at once a stop while only a shell task and another check run', BOUNDED, async (t) => {
+  const run = makeStopRun(t);
+
+  writeFinish(run, PASSING);
+  writeFileSync(join(run.state.runDirectory, LOCK), String(process.pid));
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt, SHELL));
+
+  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
+  assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
+});
+
+test('passes a stop while a subagent and a shell task run and every item passes', async (t) => {
+  const run = makeStopRun(t);
+
+  writeFinish(run, PASSING);
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt, SUBAGENT_AND_SHELL));
+
+  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
   assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
 });
 
