@@ -58,22 +58,22 @@ test('registers every delegator hook', () => {
             {
               type: 'command',
               command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/policy',
-              timeout: 10,
+              timeout: 30,
             },
             {
               type: 'command',
               command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/memory/start',
-              timeout: 10,
+              timeout: 30,
             },
             {
               type: 'command',
               command: DECISIONS_START_COMMAND,
-              timeout: 10,
+              timeout: 30,
             },
             {
               type: 'command',
               command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/hunt/start',
-              timeout: 10,
+              timeout: 30,
             },
           ],
         },
@@ -83,12 +83,12 @@ test('registers every delegator hook', () => {
             {
               type: 'command',
               command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/recall',
-              timeout: 10,
+              timeout: 30,
             },
             {
               type: 'command',
               command: AFK_RECALL_COMMAND,
-              timeout: 10,
+              timeout: 30,
             },
           ],
         },
