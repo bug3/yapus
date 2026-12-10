@@ -4,6 +4,7 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getRecordDirectory } from '../../decisions/store/get-record-directory.ts';
 import { parseHandover } from '../command/parse-handover.ts';
 import { getGitRefusal } from './get-git-refusal.ts';
+import { getWorkRoot } from './get-work-root.ts';
 import { parseSubmit } from './parse-submit.ts';
 import { type PromptFile, writePromptFile } from './write-prompt-file.ts';
 
@@ -30,11 +31,12 @@ const PLAN_MODE = 'plan';
 const NOT_RUN = '/afk cannot run';
 
 // For a typed /afk prompt, writes the prompt as typed to the session's prompt
-// file with the person's decision record directory, for the skill's shell
+// file with the person's decision record directory and, for a start whose
+// work root is not the project root, that work root, for the skill's shell
 // line to read, or blocks it with the reason. A start is refused in plan
 // mode, outside a git work tree and while a merge, rebase, cherry-pick,
-// revert or bisect is in progress; off and undo are not starts. Every other
-// prompt is silence.
+// revert or bisect is in progress in its work root; off and undo are not
+// starts and run no git. Every other prompt is silence.
 export function getOutcome(input: Input): Outcome {
   const parsed = parseSubmit(input.stdinText);
 
@@ -42,7 +44,7 @@ export function getOutcome(input: Input): Outcome {
     return { kind: 'failure', detail: `${ parsed.reason }; an /afk prompt would not be read` };
   }
 
-  const { sessionId, prompt, permissionMode } = parsed.submit;
+  const { sessionId, prompt, permissionMode, cwd } = parsed.submit;
   const handover = parseHandover(prompt);
 
   if (handover === undefined) {
@@ -60,7 +62,9 @@ export function getOutcome(input: Input): Outcome {
     return block(`CLAUDE_PROJECT_DIR is not an absolute directory; ${ NOT_RUN }`);
   }
 
-  const refusal = handover.kind === 'word' ? undefined : getGitRefusal(projectRoot, input.env);
+  const isStart = handover.kind !== 'word';
+  const workRoot = isStart ? getWorkRoot(cwd, projectRoot, input.env) : projectRoot;
+  const refusal = isStart ? getGitRefusal(workRoot, input.env) : undefined;
 
   if (refusal !== undefined) {
     return block(refusal);
@@ -74,6 +78,7 @@ export function getOutcome(input: Input): Outcome {
     time: input.time,
     prompt,
     projectRoot,
+    ...workRoot === projectRoot ? {} : { workRoot },
     recordDirectory: getRecordDirectory(input.env),
   });
 }

@@ -1,12 +1,15 @@
 import { isRecord } from '../../../../shared/is-record.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
 
-// What UserPromptSubmit reports: the session, the text as typed and the
-// permission mode, absent when the payload names none.
+// What UserPromptSubmit reports: the session, the text as typed, the
+// permission mode, absent when the payload names none, and the directory the
+// session works in, which follows a worktree it entered or a cd, left out
+// unless a string.
 export interface Submit {
   readonly sessionId: string;
   readonly prompt: string;
   readonly permissionMode: string | undefined;
+  readonly cwd?: string;
 }
 
 export type ParsedSubmit =
@@ -26,7 +29,7 @@ export function parseSubmit(stdinText: string): ParsedSubmit {
     return makeFailure('stdin is not a JSON object');
   }
 
-  const { session_id: sessionId, prompt, permission_mode: permissionMode } = payload;
+  const { session_id: sessionId, prompt, permission_mode: permissionMode, cwd } = payload;
 
   if (!isSafeId(sessionId)) {
     return makeFailure('session_id is not letters, digits and hyphens');
@@ -40,7 +43,10 @@ export function parseSubmit(stdinText: string): ParsedSubmit {
     return makeFailure('permission_mode is not a string');
   }
 
-  return { kind: 'submit', submit: { sessionId, prompt, permissionMode } };
+  return {
+    kind: 'submit',
+    submit: { sessionId, prompt, permissionMode, ...typeof cwd === 'string' ? { cwd } : {} },
+  };
 }
 
 function makeFailure(reason: string): ParsedSubmit {

@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import {
   getPromptPath,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+import {
+  readRunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
+import { makeAfkRun } from '../helpers/make-afk-run.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
@@ -74,6 +79,29 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
   );
 });
 
+test('ends the run on /afk off with no git on PATH and a cwd outside a work tree', (t) => {
+  const run = makeAfkRun(t);
+  const hook = { dataDir: run.dataDir, projectRoot: run.projectRoot, configDir: makeTempDir(t) };
+  const path = makeNoGitPath(t);
+  const payload = { session_id: run.sessionId, prompt: '/afk off', cwd: makeTempDir(t) };
+  const hookRun = runWithPath(hook, path, {
+    args: ['claude/delegator/afk/prompt'],
+    input: JSON.stringify(payload),
+  });
+
+  // The run ends before its report, which needs git and a restore point.
+  runWithPath(hook, path, {
+    args: ['claude/delegator/afk/command', run.dataDir, run.sessionId],
+    input: '',
+  });
+
+  const read = readRunState(run.dataDir, run.sessionId);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
+  assert.ok(read.kind === 'run');
+  assert.equal(read.state.endReason, 'off');
+});
+
 function makeHook(t: TestContext): Hook {
   return { dataDir: makeTempDir(t), projectRoot: makeTempRepo(t), configDir: makeTempDir(t) };
 }
@@ -94,4 +122,39 @@ function runHookText(hook: Hook, input: string): SpawnSyncReturns<string> {
     },
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
+}
+
+// The runner with the program and arguments args, given input on stdin, in
+// the hook's environment with PATH path.
+function runWithPath(
+  hook: Hook,
+  path: string,
+  program: { readonly args: readonly string[]; readonly input: string },
+): SpawnSyncReturns<string> {
+  return spawnSync('bash', [RUN_SH, ...program.args], {
+    encoding: 'utf8',
+    input: program.input,
+    env: {
+      ...process.env,
+      PATH: path,
+      CLAUDE_PLUGIN_DATA: hook.dataDir,
+      CLAUDE_PROJECT_DIR: hook.projectRoot,
+      CLAUDE_CONFIG_DIR: hook.configDir,
+    },
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+}
+
+// A PATH of one directory holding node and the bash and dirname the runner
+// needs, and no git.
+function makeNoGitPath(t: TestContext): string {
+  const bin = makeTempDir(t);
+  const lookup = spawnSync('sh', ['-c', 'command -v bash dirname'], { encoding: 'utf8' });
+  const [bash = '', dirname = ''] = lookup.stdout.trim().split('\n');
+
+  symlinkSync(process.execPath, join(bin, 'node'));
+  symlinkSync(bash, join(bin, 'bash'));
+  symlinkSync(dirname, join(bin, 'dirname'));
+
+  return bin;
 }
