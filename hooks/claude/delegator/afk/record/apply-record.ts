@@ -249,7 +249,8 @@ function judge(
   if (diff === '') {
     return fail(`the diff of ${ item } is empty: its paths did not change in ${ projectRoot } `
       + 'since the restore point; the work is likely outside the main checkout, such as on '
-      + 'a branch in another worktree');
+      + 'a branch in another worktree; bring the work into '
+      + `${ projectRoot } or revise finish.json`);
   }
 
   const directory = join(runDirectory, RUN_FILES.judge);

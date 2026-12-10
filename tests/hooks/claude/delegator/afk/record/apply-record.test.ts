@@ -462,7 +462,7 @@ test('refuses to judge a review item whose diff is empty', (t) => {
     kind: 'failure',
     detail: `the diff of F2 is empty: its paths did not change in ${ projectRoot } since the `
       + 'restore point; the work is likely outside the main checkout, such as on a branch '
-      + 'in another worktree',
+      + `in another worktree; bring the work into ${ projectRoot } or revise finish.json`,
   });
   assert.equal(existsSync(join(runDirectory, 'judge', 'F2.diff')), false);
   assert.equal(readRows(run).length, 6);
