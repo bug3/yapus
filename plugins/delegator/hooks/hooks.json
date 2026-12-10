@@ -88,13 +88,13 @@
           {
             "type": "command",
             "if": "Write(**/projects/*/memory/**)",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/gates/memory 2>>\"${CLAUDE_PLUGIN_DATA}/memory-gate-errors.log\" || exit 0",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/gates/memory 2>>\"${CLAUDE_PLUGIN_DATA}/memory-gate-errors.log\" || bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/gates/memory 2>/dev/null || exit 0",
             "timeout": 10
           },
           {
             "type": "command",
             "if": "Edit(**/projects/*/memory/**)",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/gates/memory 2>>\"${CLAUDE_PLUGIN_DATA}/memory-gate-errors.log\" || exit 0",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/gates/memory 2>>\"${CLAUDE_PLUGIN_DATA}/memory-gate-errors.log\" || bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/gates/memory 2>/dev/null || exit 0",
             "timeout": 10
           }
         ]
@@ -104,7 +104,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/gates/research 2>>\"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log\" || exit 0",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/gates/research 2>>\"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log\" || bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/gates/research 2>/dev/null || exit 0",
             "timeout": 10
           }
         ]
