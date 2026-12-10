@@ -40,6 +40,7 @@ export interface RunStart {
   readonly dataDir: string;
   readonly sessionId: string;
   readonly projectRoot: string;
+  readonly workRoot: string;
   readonly recordDirectory: string | undefined;
   readonly startedAt: string;
   readonly hours: number;
@@ -56,13 +57,14 @@ export type StartedRun =
 // Starts the run: the run directory, kept out of git by the ignore file of
 // the directory of runs, the restore point under refs/yapus/afk/<run id> and
 // its refs.json, the run's entry in the machine's run index, which an undo
-// asks for, the session's launch limit with a record of the one it
+// asks for and which names the work root only when it differs from the
+// project root, the session's launch limit with a record of the one it
 // replaces, the run state and the marker that a run is active on the
 // machine. Nothing is written when a link leads the run directory out of the
 // project. When the restore point cannot be recorded the run directory is
 // removed and only the ignore file stays.
 export function startRun(start: RunStart): StartedRun {
-  const { dataDir, sessionId, projectRoot, startedAt } = start;
+  const { dataDir, sessionId, projectRoot, workRoot, startedAt } = start;
   const runId = getRunId(startedAt);
   const runDirectory = getRunDirectory(projectRoot, sessionId, startedAt);
   const outside = getOutsideRefusal(projectRoot, runDirectory);
@@ -81,7 +83,11 @@ export function startRun(start: RunStart): StartedRun {
   }
 
   writeRestorePoint(runDirectory, point.point);
-  addRunToIndex(dataDir, runDirectory, runId);
+  addRunToIndex(dataDir, {
+    runDirectory,
+    runId,
+    ...workRoot === projectRoot ? {} : { workRoot },
+  });
   const launchesBefore = countLaunches(dataDir, sessionId);
 
   writeLaunchLimit(dataDir, sessionId, launchesBefore);
@@ -89,6 +95,7 @@ export function startRun(start: RunStart): StartedRun {
   const state: RunState = {
     runDirectory,
     projectRoot,
+    workRoot,
     recordDirectory: start.recordDirectory,
     runId,
     startedAt,

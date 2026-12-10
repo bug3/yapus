@@ -646,6 +646,7 @@ function startLaterRun(start: Start): string {
     dataDir: start.dataDir,
     sessionId: SESSION_ID,
     projectRoot: start.projectRoot,
+    workRoot: start.projectRoot,
     recordDirectory: start.recordDirectory,
     startedAt: new Date(Date.now() + MINUTE_MS).toISOString(),
     hours: 1,

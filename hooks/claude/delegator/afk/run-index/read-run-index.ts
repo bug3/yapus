@@ -5,12 +5,14 @@ import { getRunIndexPath } from '../state/get-run-state-path.ts';
 
 const MISSING = 'ENOENT';
 
-// A run started on the machine: the real path of its run directory and its
-// run id. A session keeps only its last run's state, so an older run of a
-// session is known by its entry alone.
+// A run started on the machine: the real path of its run directory, its run
+// id and its work root when that differs from the state root the run
+// directory lies under. A session keeps only its last run's state, so an
+// older run of a session is known by its entry alone.
 export interface RunIndexEntry {
   readonly runDirectory: string;
   readonly runId: string;
+  readonly workRoot?: string;
 }
 
 // The runs started on the machine, in the order they started; none when the
@@ -36,10 +38,16 @@ export function readRunIndex(dataDir: string): RunIndexEntry[] {
 }
 
 // Adds the run to the index, its run directory as its real path, which must
-// exist. One line is appended, so two starts at once each keep theirs.
-export function addRunToIndex(dataDir: string, runDirectory: string, runId: string): void {
+// exist, and its work root when it names one. One line is appended, so two
+// starts at once each keep theirs.
+export function addRunToIndex(dataDir: string, run: RunIndexEntry): void {
   const path = getRunIndexPath(dataDir);
-  const entry: RunIndexEntry = { runDirectory: realpathSync(runDirectory), runId };
+  const { runId, workRoot } = run;
+  const entry: RunIndexEntry = {
+    runDirectory: realpathSync(run.runDirectory),
+    runId,
+    ...workRoot === undefined ? {} : { workRoot },
+  };
 
   mkdirSync(dirname(path), { recursive: true });
   appendFileSync(path, `${ JSON.stringify(entry) }\n`);
@@ -76,9 +84,15 @@ function parseEntry(line: string): RunIndexEntry | undefined {
     return undefined;
   }
 
-  const { runDirectory, runId } = value;
+  const { runDirectory, runId, workRoot } = value;
 
-  return typeof runDirectory === 'string' && typeof runId === 'string'
-    ? { runDirectory, runId }
-    : undefined;
+  if (typeof runDirectory !== 'string' || typeof runId !== 'string') {
+    return undefined;
+  }
+
+  if (workRoot === undefined) {
+    return { runDirectory, runId };
+  }
+
+  return typeof workRoot === 'string' ? { runDirectory, runId, workRoot } : undefined;
 }

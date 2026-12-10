@@ -42,6 +42,7 @@ for (const [name, value] of [
   ['nestedSessions', 'yes'],
   ['plan', 3],
   ['recordDirectory', 3],
+  ['workRoot', 3],
   ['billing', { authMethod: 'claude.ai' }],
   ['startedAt', ''],
   ['deadline', 'tomorrow'],
@@ -65,6 +66,20 @@ test('reads a null plan, text and end as absent', (t) => {
 
 test('reads the record directory the state names', (t) => {
   const state = { ...STATE, recordDirectory: '/home/p/.claude/.yapus/decisions' };
+  const { dataDir } = writeStateText(t, JSON.stringify(state));
+
+  assert.deepEqual(readRunState(dataDir, 's1'), { kind: 'run', state });
+});
+
+test('reads a state without a work root with the project root as its work root', (t) => {
+  const rest = Object.entries(STATE).filter(([name]) => name !== 'workRoot');
+  const { dataDir } = writeStateText(t, JSON.stringify(Object.fromEntries(rest)));
+
+  assert.deepEqual(readRunState(dataDir, 's1'), { kind: 'run', state: STATE });
+});
+
+test('reads the work root the state names', (t) => {
+  const state = { ...STATE, workRoot: '/work/app-worktree' };
   const { dataDir } = writeStateText(t, JSON.stringify(state));
 
   assert.deepEqual(readRunState(dataDir, 's1'), { kind: 'run', state });

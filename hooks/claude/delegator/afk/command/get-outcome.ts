@@ -121,6 +121,7 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
     dataDir,
     sessionId,
     projectRoot,
+    workRoot: projectRoot,
     recordDirectory: request.recordDirectory,
     startedAt: request.time,
     hours: handover.hours,

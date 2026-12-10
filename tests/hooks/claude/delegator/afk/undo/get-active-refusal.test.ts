@@ -184,7 +184,7 @@ function getAsker(run: AfkRun, sessionId: string): Parameters<typeof getActiveRe
 function makeIndexedRun(t: TestContext, options: AfkRunOptions = {}): AfkRun {
   const run = makeAfkRun(t, options);
 
-  addRunToIndex(run.dataDir, run.state.runDirectory, run.state.runId);
+  addRunToIndex(run.dataDir, { runDirectory: run.state.runDirectory, runId: run.state.runId });
 
   return run;
 }

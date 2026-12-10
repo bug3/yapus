@@ -812,7 +812,7 @@ function makeHandover(
   });
   const root = run.projectRoot;
 
-  addRunToIndex(run.dataDir, run.state.runDirectory, run.state.runId);
+  addRunToIndex(run.dataDir, { runDirectory: run.state.runDirectory, runId: run.state.runId });
 
   // A backup row records the real path of its original.
   const ignored = join(realpathSync(root), 'cache.log');

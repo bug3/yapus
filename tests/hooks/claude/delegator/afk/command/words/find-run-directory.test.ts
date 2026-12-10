@@ -116,7 +116,7 @@ test('counts no file, no link and no directory of another form as a run', (t) =>
   mkdirSync(join(month, 'notes'));
   mkdirSync(join(projectRoot, '.yapus', 'afk', 'drafts', '03T00-00-00Z_s4'), { recursive: true });
   symlinkSync(elsewhere, join(month, '04T00-00-00Z_link'));
-  addRunToIndex(dataDir, elsewhere, '2026-12-04T00-00-00Z');
+  addRunToIndex(dataDir, { runDirectory: elsewhere, runId: '2026-12-04T00-00-00Z' });
 
   assert.deepEqual(
     [
@@ -156,7 +156,7 @@ function makeRuns(t: TestContext): Runs {
 
   for (const { month, name, runId } of runs) {
     mkdirSync(join(afk, month, name), { recursive: true });
-    addRunToIndex(dataDir, join(afk, month, name), runId);
+    addRunToIndex(dataDir, { runDirectory: join(afk, month, name), runId });
   }
 
   writeFileSync(join(afk, '.gitignore'), '*\n');

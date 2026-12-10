@@ -50,6 +50,7 @@ test('writes the run state with the deadline the hours give', (t) => {
     state: {
       runDirectory: join(start.projectRoot, RUN_DIRECTORY),
       projectRoot: start.projectRoot,
+      workRoot: start.projectRoot,
       recordDirectory: start.recordDirectory,
       runId: '2026-11-30T11-23-04Z',
       startedAt: STARTED_AT,
@@ -190,6 +191,19 @@ test('adds the run to the machine\'s run index under its real path', (t) => {
   }]);
 });
 
+test('names the work root in the run index when it differs from the project root', (t) => {
+  const workRoot = makeTempDir(t);
+  const start = makeStart(t, { workRoot });
+
+  startRun(start);
+
+  assert.deepEqual(readRunIndex(start.dataDir), [{
+    runDirectory: realpathSync(join(start.projectRoot, RUN_DIRECTORY)),
+    runId: '2026-11-30T11-23-04Z',
+    workRoot,
+  }]);
+});
+
 test('records the restore point under the run id and leaves the run out of it', (t) => {
   const start = makeStart(t);
   const started = startRun(start);
@@ -327,6 +341,7 @@ function makeStart(t: TestContext, values: Partial<RunStart> = {}): RunStart {
     dataDir: makeTempDir(t),
     sessionId: SESSION_ID,
     projectRoot,
+    workRoot: projectRoot,
     recordDirectory: join(makeTempDir(t), 'decisions'),
     startedAt: STARTED_AT,
     hours: 12,

@@ -27,7 +27,11 @@ export interface Billing {
 // directory, no plan, no handover text, or a run not yet ended.
 export interface RunState {
   readonly runDirectory: string;
+  // The state root, where the plan, the agreement and the run directory lie.
   readonly projectRoot: string;
+  // The work root, the work tree whose git the run reads and restores; the
+  // state root for a run started before the run state held it.
+  readonly workRoot: string;
   // The person's decision record directory the prompt hook resolved, where
   // the run's decisions are written; absent when the hook resolved none or
   // for a run started before the run state held it.
@@ -107,6 +111,7 @@ function parseRunState(text: string): RunState | undefined {
   const billing = parseBilling(fields.billing);
   const plan = getOptional(fields, 'plan', isString);
   const recordDirectory = getOptional(fields, 'recordDirectory', isString);
+  const workRoot = getOptional(fields, 'workRoot', isString);
   const handoverText = getOptional(fields, 'text', isString);
   const endedAt = getOptional(fields, 'endedAt', isIsoTime);
   const endReason = getOptional(fields, 'endReason', isEndReason);
@@ -118,7 +123,7 @@ function parseRunState(text: string): RunState | undefined {
 
   if (
     !hasFields || planSource === undefined || billing === undefined || plan === undefined
-    || recordDirectory === undefined
+    || recordDirectory === undefined || workRoot === undefined
     || handoverText === undefined || endedAt === undefined || endReason === undefined
   ) {
     return undefined;
@@ -127,6 +132,7 @@ function parseRunState(text: string): RunState | undefined {
   return {
     runDirectory,
     projectRoot,
+    workRoot: workRoot.value ?? projectRoot,
     recordDirectory: recordDirectory.value,
     runId,
     startedAt,

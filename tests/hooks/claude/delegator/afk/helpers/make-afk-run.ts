@@ -22,9 +22,12 @@ export const SESSION_ID = 'afk-session';
 
 const HOUR_MS = 60 * 60 * 1000;
 const RUN_HOURS = 12;
+const WORKTREE = 'worktree';
 
 export interface AfkRun {
   readonly projectRoot: string;
+  // The linked worktree the run works in, or the project root.
+  readonly workRoot: string;
   readonly dataDir: string;
   readonly sessionId: string;
   readonly state: RunState;
@@ -33,6 +36,9 @@ export interface AfkRun {
 export interface AfkRunOptions {
   // Files committed in the repository's first commit.
   readonly files?: readonly TempFile[];
+  // The branch of a linked worktree, made at the first commit in a temporary
+  // directory apart from the repository, that the run takes as its work root.
+  readonly worktreeBranch?: string;
   // Values that replace the state's.
   readonly state?: Partial<RunState>;
 }
@@ -44,6 +50,7 @@ export function getRunState(projectRoot: string, sessionId: string, startedAt: s
   return {
     runDirectory: getRunDirectory(projectRoot, sessionId, startedAt),
     projectRoot,
+    workRoot: projectRoot,
     recordDirectory: undefined,
     runId: getRunId(startedAt),
     startedAt,
@@ -64,22 +71,33 @@ export function getRunState(projectRoot: string, sessionId: string, startedAt: s
 // active run of SESSION_ID started now: the run's state in a temporary data
 // dir, naming a decision record directory in a temporary directory that does
 // not exist until the first row, and its empty run directory, which the
-// ignore file of the directory of runs keeps out of git. Every directory is
-// removed when the test ends.
+// ignore file of the directory of runs keeps out of git. With a worktree
+// branch the run's work root is a linked worktree on that branch, and its
+// state and run directory stay in the repository. Every directory is removed
+// when the test ends.
 export function makeAfkRun(t: TestContext, options: AfkRunOptions = {}): AfkRun {
   const projectRoot = makeTempFiles(t, options.files ?? []);
   const dataDir = makeTempDir(t);
+  const workRoot = options.worktreeBranch === undefined
+    ? projectRoot
+    : join(makeTempDir(t), WORKTREE);
   const state = {
     ...getRunState(projectRoot, SESSION_ID, new Date().toISOString()),
+    workRoot,
     recordDirectory: join(makeTempDir(t), 'decisions'),
     ...options.state,
   };
 
   runGit(['add', '--all'], projectRoot);
   runGit(['commit', '--quiet', '--allow-empty', '--message', 'start'], projectRoot);
+
+  if (options.worktreeBranch !== undefined) {
+    runGit(['worktree', 'add', '--quiet', '-b', options.worktreeBranch, workRoot], projectRoot);
+  }
+
   mkdirSync(state.runDirectory, { recursive: true });
   writeFileSync(join(getAfkDirectory(projectRoot), IGNORE_FILE), IGNORE_ALL);
   writeRunState(dataDir, SESSION_ID, state);
 
-  return { projectRoot, dataDir, sessionId: SESSION_ID, state };
+  return { projectRoot, workRoot, dataDir, sessionId: SESSION_ID, state };
 }

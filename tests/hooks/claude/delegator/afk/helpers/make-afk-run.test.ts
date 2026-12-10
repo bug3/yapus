@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -97,4 +97,42 @@ test('keeps the data dir apart from the repository', (t) => {
   const statePath = join(dataDir, 'sessions', 'afk-session_afk.json');
 
   assert.deepEqual([dataDir.startsWith(projectRoot), existsSync(statePath)], [false, true]);
+});
+
+test('takes the project root as the work root without a worktree branch', (t) => {
+  const { projectRoot, workRoot, state } = makeAfkRun(t);
+
+  assert.deepEqual([workRoot, state.workRoot], [projectRoot, projectRoot]);
+});
+
+test('makes a clean linked worktree on the branch as the work root', (t) => {
+  const { projectRoot, workRoot } = makeAfkRun(t, {
+    files: [{ path: 'src/a.ts', text: 'a\n' }],
+    worktreeBranch: 'afk/work',
+  });
+
+  assert.deepEqual(
+    [
+      workRoot.startsWith(join(projectRoot, '')),
+      realpathSync(runGit(['rev-parse', '--git-common-dir'], workRoot).trim()),
+      runGit(['branch', '--show-current'], workRoot),
+      runGit(['ls-files'], workRoot),
+      runGit(['status', '--porcelain', '--untracked-files=all'], workRoot),
+    ],
+    [false, realpathSync(join(projectRoot, '.git')), 'afk/work\n', 'src/a.ts\n', ''],
+  );
+});
+
+test('keeps the state and run directory of a worktree run in the repository', (t) => {
+  const run = makeAfkRun(t, { worktreeBranch: 'afk/work' });
+
+  assert.deepEqual(
+    [
+      run.state.workRoot,
+      run.state.projectRoot,
+      run.state.runDirectory.startsWith(join(run.projectRoot, '.yapus', 'afk', '')),
+      readRunState(run.dataDir, run.sessionId),
+    ],
+    [run.workRoot, run.projectRoot, true, { kind: 'run', state: run.state }],
+  );
 });

@@ -27,8 +27,8 @@ test('reads back each run added, in order, under its real path', (t) => {
   mkdirSync(join(runs, 'first'));
   mkdirSync(join(runs, 'second'));
   symlinkSync(runs, link);
-  addRunToIndex(dataDir, join(link, 'first'), FIRST_ID);
-  addRunToIndex(dataDir, join(runs, 'second'), SECOND_ID);
+  addRunToIndex(dataDir, { runDirectory: join(link, 'first'), runId: FIRST_ID });
+  addRunToIndex(dataDir, { runDirectory: join(runs, 'second'), runId: SECOND_ID });
 
   assert.deepEqual(readRunIndex(dataDir), [
     { runDirectory: realpathSync(join(runs, 'first')), runId: FIRST_ID },
@@ -40,7 +40,7 @@ test('leaves out a line that is no entry', (t) => {
   const dataDir = makeTempDir(t);
   const runDirectory = makeTempDir(t);
 
-  addRunToIndex(dataDir, runDirectory, FIRST_ID);
+  addRunToIndex(dataDir, { runDirectory, runId: FIRST_ID });
   appendFileSync(getRunIndexPath(dataDir), '{\n[]\n{"runDirectory":1,"runId":"x"}\n\n');
 
   assert.deepEqual(readRunIndex(dataDir), [
@@ -54,7 +54,7 @@ test('names a run directory through a link with its run id, and no other', (t) =
   const link = join(makeTempDir(t), 'link');
 
   symlinkSync(runDirectory, link);
-  addRunToIndex(dataDir, runDirectory, FIRST_ID);
+  addRunToIndex(dataDir, { runDirectory, runId: FIRST_ID });
 
   const index = readRunIndex(dataDir);
 
