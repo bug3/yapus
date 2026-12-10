@@ -30,6 +30,7 @@
 
 </details>
 
+<!-- #region features -->
 ## Features
 
 ### Work While You Are Away
@@ -88,6 +89,8 @@ The rules are there to keep AI-written software sound and maintainable, and yapu
 - **Principles** - for every change, such as keeping every fact in one place (P-1) and giving one change one intent (P-9). [More](https://yapus.dev/standards/PRINCIPLES)
 - **Git hooks** - git refuses a commit whose subject is not `type(scope): verb ...`, in every repository on the machine. [More](https://yapus.dev/ordo#git-hooks)
 - **Repository setup** - `/ordo:repo` writes the CI workflow, the list of commit scopes, a check of file names and the TypeScript or Go lint setup. [More](https://yapus.dev/ordo#repository-setup)
+
+<!-- #endregion features -->
 
 ## How a Large Task Moves
 
