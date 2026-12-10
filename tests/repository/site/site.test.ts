@@ -82,6 +82,10 @@ test('gives every standard page its title', () => {
   assert.deepEqual(untitled, []);
 });
 
+test('gives a rule heading its rule id as its anchor', () => {
+  assert.ok(hasId('standards/ENGINEERING.html', 'eng-1'));
+});
+
 test('links every internal address to a built file', () => {
   const dead = getPages()
     .flatMap((page) => getLinkedFiles(readPage(page)))
