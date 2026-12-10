@@ -149,12 +149,18 @@ function runWithPath(
 // needs, and no git.
 function makeNoGitPath(t: TestContext): string {
   const bin = makeTempDir(t);
-  const lookup = spawnSync('sh', ['-c', 'command -v bash dirname'], { encoding: 'utf8' });
-  const [bash = '', dirname = ''] = lookup.stdout.trim().split('\n');
 
   symlinkSync(process.execPath, join(bin, 'node'));
-  symlinkSync(bash, join(bin, 'bash'));
-  symlinkSync(dirname, join(bin, 'dirname'));
+  symlinkSync(findTool('bash'), join(bin, 'bash'));
+  symlinkSync(findTool('dirname'), join(bin, 'dirname'));
 
   return bin;
+}
+
+// The path of the named tool on PATH. dash, the sh of Ubuntu, answers
+// `command -v` for its first name only, so each tool is looked up alone.
+function findTool(name: string): string {
+  const lookup = spawnSync('sh', ['-c', 'command -v "$1"', 'sh', name], { encoding: 'utf8' });
+
+  return lookup.stdout.trim();
 }
