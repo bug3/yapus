@@ -1,6 +1,6 @@
 ---
 name: afk
-description: Hand this session over to work alone until its finish list passes, with no question or permission prompt; /afk off ends the run, /afk undo brings the repository back to the handover
+description: "Hand this session over to work alone toward its finish list within a time limit: it decides its own questions, and a few dialogs still wait for you; /afk off ends the run, /afk undo brings the repository back to the handover"
 argument-hint: "[--hours <n>] [--no-nested] [<text>] | off | undo [<run directory name>]"
 allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/afk/command:*)
 disable-model-invocation: true
