@@ -1,5 +1,6 @@
 import { lstatSync, realpathSync, statSync, type Stats } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { runGit } from '../../../../../shared/git/run-git.ts';
 import { readCd, UNKNOWN_CD, type Cd } from '../../../../gates/gh/calls/read-cd.ts';
 import {
   splitCommands,
@@ -159,13 +160,25 @@ const GIT_ASSIGNMENT = /^GIT_[A-Za-z0-9_]*=/u;
 const GIT_RUN_OPTION = /^(?:-c$|--config-env(?:=|$)|--exec-path(?:=|$))/u;
 const READ_OPERATOR = '<';
 const APPEND_OPERATORS: readonly string[] = ['>>', '&>>'];
+// The option of git that moves it to another directory, and the subcommands
+// that rewrite a checkout's tracked files, its index or its stash, but the
+// actions of git stash that only read.
+const CHANGE_DIRECTORY = '-C';
+const TREE_CHANGES: readonly string[] = [
+  'checkout', 'restore', 'reset', 'stash', 'switch', 'rm', 'mv', 'checkout-index', 'read-tree',
+];
+const STASH = 'stash';
+const STASH_READS: readonly string[] = ['list', 'show'];
+const TOP_LEVEL: readonly string[] = ['rev-parse', '--show-toplevel'];
 
 // The guard's verdict on a Bash command of a run, read from its literal
 // words: a step that sends a change off the machine, spends money or
 // touches credentials is skipped; a path that is no literal word, a critical
 // path, or an extraction over files no restore point holds is refused; a
 // file outside the run's work root or one git does not track is copied before
-// a command removes or replaces it. The first skip or refusal answers for the
+// a command removes or replaces it; a git command that rewrites the state
+// root's checkout, when that is not the work root's, is refused, as the
+// restore point holds the work root's alone. The first skip or refusal answers for the
 // whole line, command by command in the order written, each command's
 // redirections before it. The guard reads through the wrappers a model
 // writes in ordinary work: a prefix such as `timeout 60`, `bash -c` with a
@@ -255,9 +268,9 @@ function judgeCommand(words: readonly Word[], scope: Scope, place: Place): Guard
   return skipped ?? judgeWrapped({ program, lead }, scope, place);
 }
 
-// A command no skip names: the command a wrapper runs, a git clean, an
-// extraction, and the paths it writes; `lead` holds the words before the
-// program.
+// A command no skip names: the command a wrapper runs, a git clean, a git
+// command that rewrites a checkout, an extraction, and the paths it writes;
+// `lead` holds the words before the program.
 function judgeWrapped(
   { program, lead }: { readonly program: Command; readonly lead: readonly Word[] },
   scope: Scope,
@@ -288,6 +301,12 @@ function judgeWrapped(
 
   if (clean?.name === CLEAN) {
     return judgeGitCleanLead(clean, lead) ?? judgeGitClean(clean, scope.cwd, place);
+  }
+
+  const gitChange = clean === undefined ? undefined : judgeTreeChange(clean, scope.cwd, place);
+
+  if (gitChange !== undefined) {
+    return gitChange;
   }
 
   const execs = readFindExecs(program);
@@ -477,6 +496,87 @@ function judgeGitClean(clean: Subcommand, cwd: string | undefined, place: Place)
   }
 
   return paths.length === 0 ? PASS : { kind: 'backup', paths };
+}
+
+// A git command that rewrites a checkout, in a run whose roots differ: refused
+// in the state root's checkout, which the restore point does not hold, and
+// where the guard cannot tell the directory git runs in; undefined for any
+// other git command, in any other checkout, and in a run of one root.
+function judgeTreeChange(
+  subcommand: Subcommand,
+  cwd: string | undefined,
+  place: Place,
+): GuardVerdict | undefined {
+  if (!isTreeChange(subcommand) || foldCase(place.stateRoot) === foldCase(place.workRoot)) {
+    return undefined;
+  }
+
+  const directory = readGitDirectory(subcommand.lead, cwd, place.home);
+
+  if (typeof directory !== 'string') {
+    return refuse('not-literal', guardReasons.notLiteral(directory.text));
+  }
+
+  return isStateCheckout(directory, place)
+    ? refuse('critical-path', getOutsideCheckoutReason(subcommand.name, directory, place))
+    : undefined;
+}
+
+// git reads a stash action only in the first word after `stash`.
+function isTreeChange(subcommand: Subcommand): boolean {
+  const [action] = subcommand.args;
+
+  return TREE_CHANGES.includes(subcommand.name)
+    && !(subcommand.name === STASH && STASH_READS.includes(action?.text ?? ''));
+}
+
+// The directory git runs in: cwd moved by each -C of git's options; the word
+// the guard cannot resolve where it cannot tell it, `.` for an unknown cwd.
+function readGitDirectory(
+  lead: readonly Word[],
+  cwd: string | undefined,
+  home: string,
+): string | Word {
+  let directory = cwd;
+  let hidden = CURRENT_DIRECTORY;
+
+  lead.forEach((word, index) => {
+    const value = lead[index + 1];
+
+    if (word.text === CHANGE_DIRECTORY && value !== undefined) {
+      directory = resolvePathWord(value, directory, home);
+      hidden = value;
+    }
+  });
+
+  return directory ?? hidden;
+}
+
+// Whether a directory lies in the state root's checkout and not in the work
+// root's, by the top-level git gives each; false where git finds none.
+function isStateCheckout(directory: string, place: Place): boolean {
+  const top = readTopLevel(directory, place);
+
+  return top !== undefined && top === readTopLevel(place.stateRoot, place)
+    && top !== readTopLevel(place.workRoot, place);
+}
+
+// The top-level of the work tree that holds a directory, its links resolved
+// and its case folded; undefined for no directory or no work tree.
+function readTopLevel(directory: string, place: Place): string | undefined {
+  if (!isDirectory(directory)) {
+    return undefined;
+  }
+
+  const run = runGit(TOP_LEVEL, directory, place.git.env);
+
+  return run.status === 0 ? foldCase(toFullRealPath(run.stdout.trim())) : undefined;
+}
+
+function getOutsideCheckoutReason(subcommand: string, directory: string, place: Place): string {
+  return `git ${ subcommand } in ${ directory } rewrites the checkout the session was opened `
+    + `in, which the run's restore point does not hold; run it in the run's work tree ${
+      place.workRoot }`;
 }
 
 // An extraction into an existing directory outside the work root or one that

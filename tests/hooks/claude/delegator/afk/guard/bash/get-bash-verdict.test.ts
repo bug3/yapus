@@ -1014,3 +1014,72 @@ test('refuses an extraction into the state root of a two-root run, not the work 
     PASS,
   ]);
 });
+
+// A verdict's kind and cause, and whether its reason names each path.
+function readRefusal(verdict: GuardVerdict, paths: readonly string[]): readonly unknown[] {
+  return verdict.kind === 'refuse'
+    ? [verdict.kind, verdict.cause, paths.every((path) => verdict.reason.includes(path))]
+    : [verdict.kind];
+}
+
+test('refuses a git command that rewrites the state root\'s checkout in a two-root run', (t) => {
+  const { context, stateRoot, workRoot } = makeTwoRoots(t);
+  const refused = ['refuse', 'critical-path', true];
+
+  mkdirSync(join(stateRoot, 'src'));
+
+  assert.deepEqual([
+    `git -C ${ stateRoot } checkout -- .`,
+    `cd ${ stateRoot } && git reset --hard`,
+    `git -C ${ stateRoot } stash`,
+    `git -C ${ stateRoot } -C src restore .`,
+    `cd ${ stateRoot } && git switch -f main`,
+    `git -C ${ stateRoot } rm -f tracked.txt`,
+    `git -C ${ stateRoot } mv -f tracked.txt moved.txt`,
+    `git -C ${ stateRoot } stash -m list`,
+    `git -C ${ stateRoot } stash -- list`,
+  ].map((line) => readRefusal(getBashVerdict(line, context), [stateRoot, workRoot])), [
+    refused,
+    refused,
+    refused,
+    refused,
+    refused,
+    refused,
+    refused,
+    refused,
+    refused,
+  ]);
+});
+
+test('passes a git command that rewrites the work root\'s checkout or reads another', (t) => {
+  const { context, stateRoot, workRoot } = makeTwoRoots(t);
+  const outside = realpathSync(makeTempDir(t));
+
+  assert.deepEqual([
+    getBashVerdict('git checkout -- .', context),
+    getBashVerdict('git reset --hard', context),
+    getBashVerdict('git stash', context),
+    getBashVerdict(`git -C ${ workRoot } checkout -- .`, context),
+    getBashVerdict(`cd ${ stateRoot } && git log -1`, context),
+    getBashVerdict(`git -C ${ outside } reset --hard`, context),
+    getBashVerdict(`git -C ${ stateRoot } stash list`, context),
+    getBashVerdict(`git -C ${ stateRoot } stash show -p`, context),
+  ], [PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS]);
+});
+
+test('refuses a checkout rewrite whose directory it cannot tell, in a two-root run only', (t) => {
+  const { context } = makeTwoRoots(t);
+  const { context: oneRoot, root } = makeFixture(t);
+
+  assert.deepEqual([
+    getBashVerdict('cd "$X" && git reset --hard', context),
+    getBashVerdict('git -C "$X" stash', context),
+    getBashVerdict('cd "$X" && git reset --hard', oneRoot),
+    getBashVerdict(`git -C ${ root } reset --hard`, oneRoot),
+  ], [
+    refuseNotLiteral(guardReasons.notLiteral('.')),
+    refuseNotLiteral(guardReasons.notLiteral('$X')),
+    PASS,
+    PASS,
+  ]);
+});
