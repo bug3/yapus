@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   getWordOutcome,
@@ -18,6 +18,9 @@ import {
   addRunToIndex,
 } from '../../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
 import {
+  getRunDirectory,
+} from '../../../../../../../hooks/claude/delegator/afk/state/get-run-directory.ts';
+import {
   readRunState,
 } from '../../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
 import { runGit } from '../../../../../../helpers/run-git.ts';
@@ -32,6 +35,14 @@ const ASKING = 'asking-session';
 const UNDO_AT = '2026-11-30T22:00:00.000Z';
 const FILES = [{ path: 'tracked.md', text: 'handover\n' }];
 const WORKTREE_BRANCH = 'feat/afk-work';
+const APP = 'app';
+
+// A two-root run opened in a subdirectory of the main checkout, as the undo
+// sees it, and the same subdirectory of its worktree, its work root.
+interface SubdirectoryRun {
+  readonly run: AfkRun;
+  readonly workRoot: string;
+}
 
 test('undoes a two-root run in its worktree and names it, the main checkout as it is', (t) => {
   const run = makeRun(t, {
@@ -125,6 +136,89 @@ test('refuses a work root left as an empty folder in the main checkout', (t) => 
   );
 });
 
+test('undoes a two-root run from a subdirectory in that subdirectory of its worktree', (t) => {
+  const { run, workRoot } = makeSubdirectoryRun(t);
+  const { projectRoot } = run;
+  const handover = read(workRoot, ['rev-parse', 'HEAD']);
+
+  writeFileSync(join(workRoot, 'tracked.md'), 'run\n');
+  runGit(['commit', '--quiet', '--all', '--message', 'work'], workRoot);
+
+  const main = read(projectRoot, ['rev-parse', 'HEAD']);
+
+  writeFileSync(join(projectRoot, 'tracked.md'), 'main checkout\n');
+
+  const outcome = undo(run, ASKING);
+
+  assert.deepEqual(
+    [
+      outcome.kind === 'text' ? outcome.text.split('\n')[1] : outcome,
+      read(workRoot, ['rev-parse', 'HEAD']),
+      readFileSync(join(workRoot, 'tracked.md'), 'utf8'),
+      read(projectRoot, ['rev-parse', 'HEAD']),
+      readFileSync(join(projectRoot, 'tracked.md'), 'utf8'),
+    ],
+    [`- Work tree: \`${ workRoot }\`.`, handover, 'handover\n', main, 'main checkout\n'],
+  );
+});
+
+test('names the worktree\'s top to add back for a gone run from a subdirectory', (t) => {
+  const { run, workRoot } = makeSubdirectoryRun(t);
+  const top = dirname(workRoot);
+
+  rmSync(top, { recursive: true, force: true });
+
+  assert.deepEqual(undo(run, ASKING), {
+    kind: 'failure',
+    detail: `the work tree ${ workRoot } of the run ${ basename(run.state.runDirectory) } `
+      + 'is gone; bring it back with git worktree prune, then git worktree add '
+      + `${ top } <branch>, then type /afk undo again`,
+  });
+});
+
+test('undoes a subdirectory run whose subdirectory the run removed from its worktree', (t) => {
+  const { run, workRoot } = makeSubdirectoryRun(t);
+  const top = dirname(workRoot);
+  const handover = read(top, ['rev-parse', 'HEAD']);
+
+  runGit(['rm', '-r', '--quiet', APP], top);
+  runGit(['commit', '--quiet', '--message', 'remove'], top);
+
+  const outcome = undo(run, ASKING);
+
+  assert.deepEqual(
+    [
+      outcome.kind === 'text' ? outcome.text.split('\n')[1] : outcome,
+      read(top, ['rev-parse', 'HEAD']),
+      readFileSync(join(workRoot, 'tracked.md'), 'utf8'),
+    ],
+    [`- Work tree: \`${ workRoot }\`.`, handover, 'handover\n'],
+  );
+});
+
+test('refuses a work root left as a folder in the main checkout from a linked worktree', (t) => {
+  const run = makeAfkRun(t, { files: FILES, worktreeBranch: WORKTREE_BRANCH });
+  const main = run.projectRoot;
+  const projectRoot = run.workRoot;
+  const { runId, startedAt } = run.state;
+  const runDirectory = getRunDirectory(projectRoot, SESSION_ID, startedAt);
+  const workRoot = join(main, '.claude', 'worktrees', 'afk');
+
+  mkdirSync(runDirectory, { recursive: true });
+  mkdirSync(workRoot, { recursive: true });
+  addRunToIndex(run.dataDir, { runDirectory, runId, workRoot });
+  writeRestorePoint(runDirectory, recordRestorePoint(projectRoot, getRestorePointRef(runId)));
+
+  const readState = () => [read(main, ['symbolic-ref', 'HEAD']), read(main, ['for-each-ref'])];
+  const before = readState();
+  const outcome = undo({ ...run, projectRoot }, ASKING);
+
+  assert.deepEqual(
+    [outcome.kind === 'failure' ? outcome.detail.split(';')[0] : outcome, readState()],
+    [`the work tree ${ workRoot } of the run ${ basename(runDirectory) } is gone`, before],
+  );
+});
+
 // A run of makeAfkRun with its entry in the machine's run index, naming its
 // work root when that is a worktree, and its restore point recorded in its
 // work root.
@@ -140,6 +234,30 @@ function makeRun(t: TestContext, options: AfkRunOptions): AfkRun {
   writeRestorePoint(runDirectory, recordRestorePoint(run.workRoot, getRestorePointRef(runId)));
 
   return run;
+}
+
+// A two-root run of makeAfkRun, ended, taken as opened in the subdirectory
+// app of the main checkout: its run directory under that subdirectory, its
+// entry in the machine's run index naming the same subdirectory of the
+// worktree as its work root, and its restore point recorded there.
+function makeSubdirectoryRun(t: TestContext): SubdirectoryRun {
+  const made = makeAfkRun(t, {
+    files: [{ path: join(APP, 'tracked.md'), text: 'handover\n' }],
+    worktreeBranch: WORKTREE_BRANCH,
+    state: { endedAt: new Date().toISOString(), endReason: 'off' },
+  });
+  const { runId, startedAt } = made.state;
+  const projectRoot = join(made.projectRoot, APP);
+  const workRoot = join(made.workRoot, APP);
+  const runDirectory = getRunDirectory(projectRoot, SESSION_ID, startedAt);
+
+  mkdirSync(runDirectory, { recursive: true });
+  addRunToIndex(made.dataDir, { runDirectory, runId, workRoot });
+  writeRestorePoint(runDirectory, recordRestorePoint(workRoot, getRestorePointRef(runId)));
+
+  const state = { ...made.state, projectRoot, workRoot, runDirectory };
+
+  return { run: { ...made, projectRoot, workRoot, state }, workRoot };
 }
 
 function undo(run: AfkRun, sessionId: string): ReturnType<typeof getWordOutcome> {

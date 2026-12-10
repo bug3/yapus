@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { relative, resolve, sep } from 'node:path';
 import { getFirstLine } from '../../../../../shared/get-first-line.ts';
 import type { Target } from '../../../settings/get-target.ts';
 import { getRunWorkRoot, readRunIndex } from '../../run-index/read-run-index.ts';
@@ -11,10 +11,12 @@ import { endRun } from './end-run.ts';
 import { findRunDirectory, type FoundRunDirectory } from './find-run-directory.ts';
 import { formatUndone } from './format-undone.ts';
 
-// The run directory found, with the work root its run index entry gives and
-// whether that is another work tree than the project root's.
+// The run directory found, with the work root its run index entry gives,
+// the folder the undo runs git in and whether the work root is another work
+// tree than the project root's.
 type FoundRun = Extract<FoundRunDirectory, { kind: 'found' }> & {
   readonly workRoot: string;
+  readonly gitRoot: string;
   readonly isOtherTree: boolean;
 };
 
@@ -42,8 +44,8 @@ export interface WordRequest {
 // prints the head of its report; undo [<run directory name>] finds the named
 // run, or the newest with no name, ends the session's active run as off does
 // and then undoes the run it found in the run's work root. A name no run has,
-// or a work root of another work tree whose folder is gone or no longer the
-// top of a work tree, ends nothing.
+// or a work root of another work tree where neither its folder nor its work
+// tree's top-level lies in that work tree any more, ends nothing.
 export function getWordOutcome(request: WordRequest): Outcome {
   switch (request.word) {
     case 'off':
@@ -82,14 +84,16 @@ function getUndoOutcome(request: WordRequest): Outcome {
 
   const workRoot = getRunWorkRoot(readRunIndex(target.dataDir), directory.runDirectory);
   const isOtherTree = workRoot !== resolve(projectRoot);
+  const top = isOtherTree ? getTreeTop(workRoot, projectRoot) : workRoot;
+  const gitRoot = isOtherTree ? findGitRoot(workRoot, top) : workRoot;
 
-  if (isOtherTree && !isWorkTreeTop(workRoot)) {
+  if (gitRoot === undefined) {
     return fail(`the work tree ${ workRoot } of the run ${ directory.name } is gone; `
-      + `bring it back with git worktree prune, then git worktree add ${ workRoot } <branch>, `
+      + `bring it back with git worktree prune, then git worktree add ${ top } <branch>, `
       + 'then type /afk undo again');
   }
 
-  const found = { ...directory, workRoot, isOtherTree };
+  const found = { ...directory, workRoot, gitRoot, isOtherTree };
   const ended = endRun(target, { time, endReason: 'off', env });
 
   switch (ended.kind) {
@@ -112,11 +116,11 @@ function getUndoOutcome(request: WordRequest): Outcome {
 // ended that run. The undo text names the work tree when it is another.
 function undo(request: WordRequest, found: FoundRun, ending: Ending): Outcome {
   const { target, time } = request;
-  const { runDirectory, workRoot } = found;
+  const { runDirectory, workRoot, gitRoot } = found;
   const workTree = found.isOtherTree ? workRoot : undefined;
 
   try {
-    const outcome = undoRun({ ...target, projectRoot: workRoot, runDirectory, time });
+    const outcome = undoRun({ ...target, projectRoot: gitRoot, runDirectory, time });
 
     return outcome.kind === 'refused'
       ? fail(`${ ending.note }${ outcome.reason }`)
@@ -126,16 +130,49 @@ function undo(request: WordRequest, found: FoundRun, ending: Ending): Outcome {
   }
 }
 
-// Whether the folder is the top of a work tree; git in a folder that is not,
-// such as one left empty under the main checkout, would work in the
-// repository above it.
-function isWorkTreeTop(folder: string): boolean {
+// The folder the undo of a work root of another work tree runs git in: the
+// work root, or the top-level of its work tree when the work root is gone
+// from it, such as after a switch to a commit without that directory; or
+// undefined when neither lies in that work tree, such as a folder left after
+// its worktree was removed, where git would work in the work tree around it.
+function findGitRoot(workRoot: string, top: string): string | undefined {
+  const tops = [workRoot, top].map(readRealPath);
+
+  return [workRoot, top].find((folder) => {
+    const folderTop = readTop(folder);
+
+    return folderTop !== undefined && tops.includes(folderTop);
+  });
+}
+
+// The real top-level of the work tree a folder lies in, or undefined when
+// the folder is gone or lies in none.
+function readTop(folder: string): string | undefined {
   try {
-    return realpathSync(getGit(folder).run(['rev-parse', '--show-toplevel']))
-      === realpathSync(folder);
+    return realpathSync(getGit(folder).run(['rev-parse', '--show-toplevel']));
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+function readRealPath(path: string): string | undefined {
+  try {
+    return realpathSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
+// The top-level of the work tree a work root was taken in: the work root less
+// the project root's path below its own top-level, which the work root ends
+// with when the run kept it, else the work root itself.
+function getTreeTop(workRoot: string, projectRoot: string): string {
+  const projectTop = readTop(projectRoot);
+  const offset = projectTop === undefined ? '' : relative(projectTop, realpathSync(projectRoot));
+
+  return offset !== '' && workRoot.endsWith(`${ sep }${ offset }`)
+    ? workRoot.slice(0, -(offset.length + sep.length))
+    : workRoot;
 }
 
 function getUnreported(runName: string, cause: string): string {

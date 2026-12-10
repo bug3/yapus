@@ -53,6 +53,30 @@ test('gives the other work tree for a cwd in it from a linked worktree', (t) => 
   );
 });
 
+test('keeps the project root\'s subdirectory in the other work tree when it exists there', (t) => {
+  const { main, one, two } = makeRepository(t);
+  const app = makeDirectory(main, 'packages', 'app');
+
+  makeDirectory(one, 'packages', 'app');
+
+  assert.deepEqual(
+    [
+      getWorkRoot(makeDirectory(one, 'src'), app, process.env),
+      getWorkRoot(two, app, process.env),
+    ],
+    [join(one, 'packages', 'app'), two],
+  );
+});
+
+test('gives the other work tree\'s top when its matching directory is another repository', (t) => {
+  const { main, one } = makeRepository(t);
+  const app = makeDirectory(main, 'packages', 'app');
+
+  runGit(['init', '--quiet', makeDirectory(one, 'packages', 'app')], one);
+
+  assert.equal(getWorkRoot(one, app, process.env), one);
+});
+
 test('gives the project root for no cwd and for a cwd in its own work tree', (t) => {
   const { main } = makeRepository(t);
   const app = makeDirectory(main, 'app');
