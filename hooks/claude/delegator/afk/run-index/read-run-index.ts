@@ -1,9 +1,11 @@
 import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { getRunIndexPath } from '../state/get-run-state-path.ts';
 
 const MISSING = 'ENOENT';
+// From a run directory to the state root it lies under.
+const STATE_ROOT_FROM_RUN = join('..', '..', '..', '..');
 
 // A run started on the machine: the real path of its run directory, its run
 // id and its work root when that differs from the state root the run
@@ -69,6 +71,25 @@ export function isRunIndexed(
   }
 
   return entries.some((entry) => entry.runId === runId && entry.runDirectory === real);
+}
+
+// The work root of the run in the run directory: the one the last entry that
+// names the run directory, links resolved, holds; else the state root the run
+// directory <state root>/.yapus/afk/<YYYY-MM>/<name> lies under, as for a run
+// whose roots are equal or that started before the index held work roots.
+export function getRunWorkRoot(entries: readonly RunIndexEntry[], runDirectory: string): string {
+  const stateRoot = resolve(runDirectory, STATE_ROOT_FROM_RUN);
+  let real: string;
+
+  try {
+    real = realpathSync(runDirectory);
+  } catch {
+    return stateRoot;
+  }
+
+  const entry = entries.findLast((each) => each.runDirectory === real);
+
+  return entry?.workRoot ?? stateRoot;
 }
 
 function parseEntry(line: string): RunIndexEntry | undefined {

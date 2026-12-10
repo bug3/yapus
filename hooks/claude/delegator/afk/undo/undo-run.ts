@@ -5,7 +5,7 @@ import {
   renameSync,
   rmSync,
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { readRunRows } from '../record/read-run-rows.ts';
 import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
 import {
@@ -72,6 +72,8 @@ export interface UndoRequest {
   readonly dataDir: string;
   // The session that asks for the undo.
   readonly sessionId: string;
+  // The run's work root, the work tree the undo restores, which may differ
+  // from the state root the run directory lies under.
   readonly projectRoot: string;
   readonly runDirectory: string;
   // The ISO time of the undo, which names its directory under backups/.
@@ -273,7 +275,7 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
 
 // Brings back the target and the backups, then moves next to end.
 function finishUndo(undo: Undo, target: RestorePoint, move: RefMove): Restored {
-  restoreRepository(undo.git, target);
+  restoreRepository(undo.git, target, dirname(dirname(undo.request.runDirectory)));
 
   const restored = restoreBackups(undo.backups);
 

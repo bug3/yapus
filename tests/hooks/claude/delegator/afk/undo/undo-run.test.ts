@@ -784,6 +784,47 @@ test('finishes an undo that stopped after it moved its refs, before the rename',
   );
 });
 
+test('undoes a run in its linked worktree and leaves the main checkout as it is', (t) => {
+  const run = makeAfkRun(t, {
+    files: FILES,
+    worktreeBranch: 'feat/afk-work',
+    state: { endedAt: new Date().toISOString(), endReason: 'off' },
+  });
+  const { projectRoot, workRoot, state } = run;
+
+  addRunToIndex(run.dataDir, { runDirectory: state.runDirectory, runId: state.runId, workRoot });
+  writeRestorePoint(
+    state.runDirectory,
+    recordRestorePoint(workRoot, getRestorePointRef(state.runId)),
+  );
+
+  const handover = read(workRoot, ['rev-parse', 'HEAD']);
+
+  writeFileSync(join(workRoot, 'tracked.md'), 'run\n');
+  runGit(['commit', '--quiet', '--all', '--message', 'work'], workRoot);
+  writeFileSync(join(projectRoot, 'tracked.md'), 'main checkout\n');
+
+  const main = [read(projectRoot, ['rev-parse', 'HEAD']), getTreeStamp(projectRoot)];
+  const outcome = undoRun({
+    dataDir: run.dataDir,
+    sessionId: ASKING_SESSION,
+    projectRoot: workRoot,
+    runDirectory: state.runDirectory,
+    time: FIRST_UNDO,
+  });
+
+  assert.deepEqual(
+    [
+      outcome.kind,
+      read(workRoot, ['rev-parse', 'HEAD']),
+      readFileSync(join(workRoot, 'tracked.md'), 'utf8'),
+      [read(projectRoot, ['rev-parse', 'HEAD']), getTreeStamp(projectRoot)],
+      readFileSync(join(projectRoot, 'tracked.md'), 'utf8'),
+    ],
+    ['undone', handover, 'handover\n', main, 'main checkout\n'],
+  );
+});
+
 // A tag release at the handover.
 function tagRelease(root: string): void {
   runGit(['tag', 'release'], root);

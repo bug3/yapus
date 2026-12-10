@@ -7,6 +7,7 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
 import {
   addRunToIndex,
+  getRunWorkRoot,
   isRunIndexed,
   readRunIndex,
 } from '../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
@@ -68,3 +69,32 @@ test('names a run directory through a link with its run id, and no other', (t) =
     [true, false, false, false],
   );
 });
+
+test('gives the state root a run directory lies under for an entry with no work root', (t) => {
+  const dataDir = makeTempDir(t);
+  const stateRoot = makeTempDir(t);
+  const runDirectory = makeRunDirectory(stateRoot);
+
+  addRunToIndex(dataDir, { runDirectory, runId: FIRST_ID });
+
+  assert.equal(getRunWorkRoot(readRunIndex(dataDir), runDirectory), stateRoot);
+});
+
+test('gives the work root the entry of a run directory names', (t) => {
+  const dataDir = makeTempDir(t);
+  const runDirectory = makeRunDirectory(makeTempDir(t));
+  const workRoot = makeTempDir(t);
+
+  addRunToIndex(dataDir, { runDirectory, runId: FIRST_ID, workRoot });
+
+  assert.equal(getRunWorkRoot(readRunIndex(dataDir), runDirectory), workRoot);
+});
+
+// A run directory <state root>/.yapus/afk/<YYYY-MM>/<name>, made.
+function makeRunDirectory(stateRoot: string): string {
+  const runDirectory = join(stateRoot, '.yapus', 'afk', '2026-11', '30T11-23-04Z_s1');
+
+  mkdirSync(runDirectory, { recursive: true });
+
+  return runDirectory;
+}

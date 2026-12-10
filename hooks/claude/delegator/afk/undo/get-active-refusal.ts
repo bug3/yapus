@@ -10,6 +10,7 @@ const MISSING = 'ENOENT';
 export interface UndoAsker {
   // The session that asks for the undo.
   readonly sessionId: string;
+  // The run's work root, whose repository the undo resets.
   readonly projectRoot: string;
   // The run directory to undo, and the session that started its run and the
   // run id, as its name gives them.
@@ -26,12 +27,12 @@ export interface UndoAsker {
 // machine's run index names its run directory and run id, since a repository
 // someone else prepared could have planted the files the undo reads; or a
 // session's state names a run that has not ended, this session's or
-// another's, in the project's repository, since an undo resets the whole
-// repository under it. Another session's run past its deadline does not
-// refuse, so a run whose session died blocks the undo only until its
-// deadline. A repository is matched by the real path of its git common dir,
-// so a project root below the top, a linked worktree and a path through a
-// link all match. Undefined when the undo may go ahead.
+// another's, whose work root lies in the repository of the run's work root,
+// since an undo resets the whole repository under it. Another session's run
+// past its deadline does not refuse, so a run whose session died blocks the
+// undo only until its deadline. A repository is matched by the real path of
+// its git common dir, so a root below the top, a linked worktree and a path
+// through a link all match. Undefined when the undo may go ahead.
 export function getActiveRefusal(dataDir: string, asker: UndoAsker): string | undefined {
   const own = readRunState(dataDir, asker.runSessionId);
 
@@ -57,7 +58,7 @@ export function getActiveRefusal(dataDir: string, asker: UndoAsker): string | un
   const repository = active.length === 0 ? undefined : getRepository(asker.projectRoot);
 
   for (const { sessionId, state } of active) {
-    if (findRepository(state.projectRoot) === repository) {
+    if (findRepository(state.workRoot) === repository) {
       const name = basename(state.runDirectory);
 
       return sessionId === asker.sessionId
@@ -100,8 +101,8 @@ function listStateSessions(dataDir: string): readonly string[] {
     .sort();
 }
 
-// The real path of the git common dir of the project root; throws when git
-// cannot tell it.
+// The real path of the git common dir of the root; throws when git cannot
+// tell it.
 function getRepository(projectRoot: string): string {
   const commonDir = getGit(projectRoot)
     .run(['rev-parse', '--path-format=absolute', '--git-common-dir']);
@@ -109,8 +110,8 @@ function getRepository(projectRoot: string): string {
   return realpathSync(resolve(projectRoot, commonDir));
 }
 
-// The same, or undefined for a project root that is gone or no longer in a
-// repository, whose run cannot be in this one.
+// The same, or undefined for a root that is gone or no longer in a repository,
+// whose run cannot be in this one.
 function findRepository(projectRoot: string): string | undefined {
   try {
     return getRepository(projectRoot);

@@ -4,12 +4,13 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   rmSync,
   statSync,
   utimesSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { RestorePoint } from '../restore-point/record-restore-point.ts';
 import { getAfkDirectory } from '../state/get-run-directory.ts';
 import { getGit, type Git } from './get-git.ts';
@@ -25,22 +26,46 @@ const TEMP_PREFIX = 'yapus-undo-';
 // The name of a path's stage 0 entry in the index, for git cat-file.
 const INDEX_ENTRY = ':0:';
 const GIT_DIRECTORY = '.git';
+const PARENT = '..';
 
 // Makes the repository equal to target: every value under refs/heads/ and
 // refs/tags/ (a ref target does not hold is deleted), HEAD, the working tree
 // and the index. Each step sets values, so taking it again changes nothing. The
 // working tree gets target's working tree commit: of the files it lacks,
 // those getRemovedByRestore names are removed and the rest stay, and so does
-// every file under the directory of runs of git's cwd, the project root, even
-// when an ignore rule no longer covers it. The index gets target's index
-// commit. target's names and values must have passed getPointRefusal.
-export function restoreRepository(git: Git, target: RestorePoint): void {
+// every file under the directory of runs of git's cwd, the work root, and
+// under runs, the directory of runs the run directory lies in, when it lies
+// inside the work tree, even when an ignore rule no longer covers it. The
+// index gets target's index commit. target's names and values must have
+// passed getPointRefusal.
+export function restoreRepository(git: Git, target: RestorePoint, runs?: string): void {
+  const kept = getKeptPaths(git, runs);
+
   restoreRefs(git, target.refs);
   restoreHead(git, target);
-  restoreWorkingTree(git, target.workingTree);
+  restoreWorkingTree(git, target.workingTree, kept);
   git.run(['read-tree', '--reset', target.index]);
   // Exit 1 names a file that differs from the index: an unstaged change.
   git.read(['update-index', '-q', '--refresh']);
+}
+
+// The directories of runs the restore keeps, relative to git's cwd: its own,
+// and runs when its real path lies inside the work tree, since git refuses a
+// pathspec outside it once refs and HEAD are already restored.
+function getKeptPaths(git: Git, runs: string | undefined): readonly string[] {
+  const own = getAfkDirectory(git.cwd);
+  const ownPath = relative(git.cwd, own);
+
+  if (runs === undefined || resolve(runs) === resolve(own)) {
+    return [ownPath];
+  }
+
+  const real = realpathSync(runs);
+  const inTree = relative(realpathSync(getTopGit(git).cwd), real);
+  const isInside = inTree !== PARENT && !inTree.startsWith(`${ PARENT }${ sep }`)
+    && !isAbsolute(inTree);
+
+  return isInside ? [ownPath, relative(realpathSync(git.cwd), real)] : [ownPath];
 }
 
 // Of the paths, relative to the repository's top, that the commit lacks,
@@ -178,8 +203,7 @@ function restoreHead(git: Git, target: RestorePoint): void {
 // time, git takes a file changed in the second the index was written as
 // unchanged, and leaves the run's content in place (20 of 20 such files, git
 // 2.56).
-function restoreWorkingTree(git: Git, commit: string): void {
-  const kept = relative(git.cwd, getAfkDirectory(git.cwd));
+function restoreWorkingTree(git: Git, commit: string, kept: readonly string[]): void {
   const indexPath = resolve(git.cwd, git.run(['rev-parse', '--git-path', 'index']));
   const tempDirectory = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
   const indexFile = join(tempDirectory, 'index');
@@ -193,7 +217,7 @@ function restoreWorkingTree(git: Git, commit: string): void {
     }
 
     git.run(['add', '-A'], { indexFile });
-    git.run(['rm', '--cached', '-r', '-q', '--ignore-unmatch', '--', kept], { indexFile });
+    git.run(['rm', '--cached', '-r', '-q', '--ignore-unmatch', '--', ...kept], { indexFile });
 
     const lacked = git.read([
       'diff',

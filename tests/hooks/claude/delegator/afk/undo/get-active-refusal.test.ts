@@ -29,6 +29,7 @@ const ASKED_AT = '2026-11-30T12:00:00.000Z';
 const STARTED_AT = '2026-11-30T11:23:04.539Z';
 // A deadline, or the start of a run whose deadline is, a month before the undo.
 const LONG_AGO = '2026-11-01T09:00:00.000Z';
+const WORKTREE_BRANCH = 'feat/afk-work';
 
 test('passes when every run of the project has ended', (t) => {
   const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'finished' } });
@@ -165,6 +166,38 @@ test('refuses when the state of the session that started the run cannot be read'
     `the run state ${ path } of the session that started `
       + `${ basename(run.state.runDirectory) } cannot be read; `
       + 'fix or remove it before undoing the run',
+  );
+});
+
+test('refuses an undo from the main checkout while a run in a linked worktree is active', (t) => {
+  const run = makeIndexedRun(t, {
+    worktreeBranch: WORKTREE_BRANCH,
+    state: { endedAt: LATER, endReason: 'off' },
+  });
+  const active = { ...getRunState(run.projectRoot, OTHER, STARTED_AT), workRoot: run.workRoot };
+
+  writeRunState(run.dataDir, OTHER, active);
+
+  assert.equal(
+    getActiveRefusal(run.dataDir, getAsker(run, ASKING)),
+    `the run ${ basename(active.runDirectory) } of this repository is active in session `
+      + `${ OTHER }; end it there with /afk off before undoing a run`,
+  );
+});
+
+test('refuses an undo in a linked worktree while a run in the main checkout is active', (t) => {
+  const run = makeIndexedRun(t, {
+    worktreeBranch: WORKTREE_BRANCH,
+    state: { endedAt: LATER, endReason: 'off' },
+  });
+  const active = getRunState(run.projectRoot, OTHER, STARTED_AT);
+
+  writeRunState(run.dataDir, OTHER, active);
+
+  assert.equal(
+    getActiveRefusal(run.dataDir, { ...getAsker(run, ASKING), projectRoot: run.workRoot }),
+    `the run ${ basename(active.runDirectory) } of this repository is active in session `
+      + `${ OTHER }; end it there with /afk off before undoing a run`,
   );
 });
 
