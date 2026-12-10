@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import {
   recordRestorePoint,
 } from '../../../../../../hooks/claude/delegator/afk/restore-point/record-restore-point.ts';
@@ -12,6 +19,7 @@ import { getGit } from '../../../../../../hooks/claude/delegator/afk/undo/get-gi
 import {
   restoreRepository,
 } from '../../../../../../hooks/claude/delegator/afk/undo/restore-repository.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { makeAfkRun } from '../helpers/make-afk-run.ts';
 
@@ -139,6 +147,156 @@ test('restores a checkout whose run lies in a worktree nested in it', (t) => {
     ['a\n', true],
   );
 });
+
+test('detaches another work tree at its commit when it moves its branch back', (t) => {
+  const root = makeAfkRun(t, { files: FILES }).projectRoot;
+  const other = addWorkTree(t, root, 'feat/landing');
+  const target = recordRestorePoint(root, 'refs/yapus/afk/run');
+  const handover = read(root, ['rev-parse', 'feat/landing']);
+  const tip = commitWork(other);
+  const detached = restoreRepository(getGit(root), target);
+
+  assert.deepEqual(
+    [
+      detached,
+      read(root, ['rev-parse', 'feat/landing']),
+      read(other, ['rev-parse', 'HEAD']),
+      read(other, ['rev-parse', '--abbrev-ref', 'HEAD']),
+      runGit(['status', '--porcelain'], other),
+    ],
+    [[{ path: other, branch: 'feat/landing' }], handover, tip, 'HEAD', ''],
+  );
+});
+
+test('detaches another work tree at its commit when it deletes its branch', (t) => {
+  const root = makeAfkRun(t, { files: FILES }).projectRoot;
+  const target = recordRestorePoint(root, 'refs/yapus/afk/run');
+  const other = addWorkTree(t, root, 'feat/fresh');
+  const tip = commitWork(other);
+  const detached = restoreRepository(getGit(root), target);
+
+  assert.deepEqual(
+    [
+      detached,
+      read(root, ['for-each-ref', 'refs/heads/feat/fresh']),
+      read(other, ['rev-parse', 'HEAD']),
+      read(other, ['rev-parse', '--abbrev-ref', 'HEAD']),
+      runGit(['status', '--porcelain'], other),
+    ],
+    [[{ path: other, branch: 'feat/fresh' }], '', tip, 'HEAD', ''],
+  );
+});
+
+test('leaves another work tree on a branch it does not move', (t) => {
+  const root = makeAfkRun(t, { files: FILES }).projectRoot;
+  const other = addWorkTree(t, root, 'feat/landing');
+  const target = recordRestorePoint(root, 'refs/yapus/afk/run');
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'later'], root);
+
+  const detached = restoreRepository(getGit(root), target);
+
+  assert.deepEqual(
+    [detached, read(other, ['rev-parse', '--abbrev-ref', 'HEAD'])],
+    [[], 'feat/landing'],
+  );
+});
+
+test('moves a branch back when the directory of its work tree is gone', (t) => {
+  const root = makeAfkRun(t, { files: FILES }).projectRoot;
+  const other = addWorkTree(t, root, 'feat/landing');
+  const target = recordRestorePoint(root, 'refs/yapus/afk/run');
+  const handover = read(root, ['rev-parse', 'feat/landing']);
+
+  commitWork(other);
+  rmSync(other, { recursive: true });
+
+  const detached = restoreRepository(getGit(root), target);
+
+  assert.deepEqual([detached, read(root, ['rev-parse', 'feat/landing'])], [[], handover]);
+});
+
+test('leaves the checkout above a directory that is a work tree no more', (t) => {
+  const run = makeAfkRun(t, { files: FILES, worktreeBranch: 'feat/afk-work' });
+  const main = read(run.projectRoot, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const nested = join(run.projectRoot, 'nested');
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/landing', nested], run.projectRoot);
+
+  const target = recordRestorePoint(run.workRoot, 'refs/yapus/afk/run');
+
+  commitWork(nested);
+  rmSync(join(nested, '.git'));
+
+  const detached = restoreRepository(getGit(run.workRoot), target);
+
+  assert.deepEqual(
+    [detached, read(run.projectRoot, ['rev-parse', '--abbrev-ref', 'HEAD'])],
+    [[], main],
+  );
+});
+
+test('leaves a directory that holds another repository and moves the branch back', (t) => {
+  const root = makeAfkRun(t, { files: FILES }).projectRoot;
+  const other = addWorkTree(t, root, 'feat/landing');
+  const target = recordRestorePoint(root, 'refs/yapus/afk/run');
+  const handover = read(root, ['rev-parse', 'feat/landing']);
+
+  commitWork(other);
+  rmSync(other, { recursive: true });
+  runGit(['init', '--quiet', other], root);
+
+  const detached = restoreRepository(getGit(root), target);
+
+  assert.deepEqual([detached, read(root, ['rev-parse', 'feat/landing'])], [[], handover]);
+});
+
+test('leaves another work tree on its branch when the branch is unborn there', (t) => {
+  const root = makeAfkRun(t, { files: FILES }).projectRoot;
+  const other = addWorkTree(t, root, 'feat/landing');
+  const target = recordRestorePoint(root, 'refs/yapus/afk/run');
+
+  runGit(['update-ref', '-d', 'refs/heads/feat/landing'], root);
+
+  const detached = restoreRepository(getGit(root), target);
+
+  assert.deepEqual(
+    [detached, read(other, ['symbolic-ref', 'HEAD'])],
+    [[], 'refs/heads/feat/landing'],
+  );
+});
+
+test('keeps its own linked work tree out of the detached ones', (t) => {
+  const work = makeAfkRun(t, { files: FILES, worktreeBranch: 'feat/afk-work' }).workRoot;
+  const target = recordRestorePoint(work, 'refs/yapus/afk/run');
+
+  commitWork(work);
+
+  const detached = restoreRepository(getGit(work), target);
+
+  assert.deepEqual(
+    [detached, read(work, ['rev-parse', '--abbrev-ref', 'HEAD'])],
+    [[], 'feat/afk-work'],
+  );
+});
+
+// A linked work tree of root on a new branch, outside root, by its real path,
+// as git lists it.
+function addWorkTree(t: TestContext, root: string, branch: string): string {
+  const path = join(realpathSync(makeTempDir(t)), 'other');
+
+  runGit(['worktree', 'add', '--quiet', '-b', branch, path], root);
+
+  return path;
+}
+
+// A commit on the work tree's branch, as the run makes it, by its id.
+function commitWork(workTree: string): string {
+  writeFileSync(join(workTree, 'a.md'), 'run\n');
+  runGit(['commit', '--quiet', '--all', '--message', 'work'], workTree);
+
+  return read(workTree, ['rev-parse', 'HEAD']);
+}
 
 function read(root: string, args: readonly string[]): string {
   return runGit(args, root).trim();

@@ -16,6 +16,7 @@ test('names the handover, the kept state and its undo with no file put back', ()
       restored: [],
       skipped: [],
       resumed: undefined,
+      detached: [],
     }),
     `afk undo of \`${ NAME }\`: back at the handover.\n`
       + `- The state it replaced: \`${ END }\`; \`/afk undo ${ NAME }\` brings it back.\n`
@@ -37,6 +38,7 @@ test('names the state the last undo replaced, each file, each skip and a stopped
         { original: 'relative.txt', reason: 'its recorded path is not absolute' },
       ],
       resumed,
+      detached: [],
     }),
     `afk undo of \`${ NAME }\`: back at the state the last undo replaced.\n`
       + `- The state it replaced: \`${ END }\`; \`/afk undo ${ NAME }\` brings it back.\n`
@@ -59,10 +61,35 @@ test('names the work tree it restored', () => {
       restored: [],
       skipped: [],
       resumed: undefined,
+      detached: [],
     }, '/work/app-worktree'),
     `afk undo of \`${ NAME }\`: back at the handover.\n`
       + '- Work tree: `/work/app-worktree`.\n'
       + `- The state it replaced: \`${ END }\`; \`/afk undo ${ NAME }\` brings it back.\n`
       + '- Files put back or removed again: 0.\n',
+  );
+});
+
+test('names each other work tree it detached with the branch it was on', () => {
+  assert.equal(
+    formatUndone(NAME, {
+      kind: 'undone',
+      to: 'handover',
+      end: END,
+      restored: [],
+      skipped: [],
+      resumed: undefined,
+      detached: [
+        { path: '/work/app-landing', branch: 'feat/landing' },
+        { path: '/work/app-slice', branch: 'feat/landing-s1' },
+      ],
+    }),
+    `afk undo of \`${ NAME }\`: back at the handover.\n`
+      + `- The state it replaced: \`${ END }\`; \`/afk undo ${ NAME }\` brings it back.\n`
+      + '- Files put back or removed again: 0.\n'
+      + '- Other work trees detached at their commit, since the undo moved or deleted their '
+      + 'branch: 2.\n'
+      + '  - `/work/app-landing`: off `feat/landing`.\n'
+      + '  - `/work/app-slice`: off `feat/landing-s1`.\n',
   );
 });

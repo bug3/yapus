@@ -38,7 +38,7 @@ import {
   restoreBackups,
   saveOriginals,
 } from './restore-backups.ts';
-import { restoreRepository } from './restore-repository.ts';
+import { type Detached, restoreRepository } from './restore-repository.ts';
 
 // The state an undo under way replaces, kept under this ref name until it
 // replaces the end point.
@@ -95,6 +95,9 @@ export type UndoOutcome =
     readonly skipped: readonly Skipped[];
     // The ref the state found when finishing a stopped undo is kept under.
     readonly resumed: string | undefined;
+    // The other work trees detached at their commit, each from a branch this
+    // undo moved or deleted.
+    readonly detached: readonly Detached[];
   };
 
 // A point a file of the run directory holds, with the ref git keeps it under.
@@ -109,6 +112,13 @@ interface Undo {
   readonly request: UndoRequest;
   readonly nextPath: string;
   readonly backups: readonly Backup[];
+}
+
+// What an undo brought back beside the repository: the backups, and the
+// other work trees it detached.
+interface Finished {
+  readonly files: Restored;
+  readonly detached: readonly Detached[];
 }
 
 // Undoes the run in the run directory. The first undo brings the repository
@@ -128,7 +138,10 @@ interface Undo {
 // file of the run directory holds differs from the refs git keeps for it. A
 // file whose copy, recorded path or parent directory fails a check is not put
 // back and is named in skipped with why; the rest goes on. Every check that
-// needs no change runs before the first change.
+// needs no change runs before the first change. Another work tree on a branch
+// the undo moves or deletes is detached at its commit and named in detached;
+// the undo that brings the branch back leaves it detached, at the branch's
+// tip.
 export function undoRun(request: UndoRequest): UndoOutcome {
   const { projectRoot, runDirectory } = request;
   const name = parseRunDirectory(runDirectory);
@@ -220,6 +233,7 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
       restored: [],
       skipped: [],
       resumed: undefined,
+      detached: [],
     };
   }
 
@@ -254,7 +268,11 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
     recordReplaced(undo, resumed, join(runDirectory, `${ REFS_FILE_PREFIX }${ resumeName }.json`));
   }
 
-  const restored = finishUndo(undo, target, { from: next, to: endRef, aside: previousEnd });
+  const { files, detached } = finishUndo(undo, target, {
+    from: next,
+    to: endRef,
+    aside: previousEnd,
+  });
 
   renameSync(nextPath, endPath);
 
@@ -262,26 +280,30 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
     kind: 'undone',
     to: end === undefined ? 'handover' : 'end',
     end: endRef,
-    restored: restored.restored,
+    restored: files.restored,
     skipped: [
       ...selected.skipped,
       ...checked.flatMap(({ backup, reason }) =>
         reason === undefined ? [] : [{ original: backup.original, reason }]),
-      ...restored.skipped,
+      ...files.skipped,
     ],
     resumed,
+    detached,
   };
 }
 
 // Brings back the target and the backups, then moves next to end.
-function finishUndo(undo: Undo, target: RestorePoint, move: RefMove): Restored {
-  restoreRepository(undo.git, target, dirname(dirname(undo.request.runDirectory)));
-
-  const restored = restoreBackups(undo.backups);
+function finishUndo(undo: Undo, target: RestorePoint, move: RefMove): Finished {
+  const detached = restoreRepository(
+    undo.git,
+    target,
+    dirname(dirname(undo.request.runDirectory)),
+  );
+  const files = restoreBackups(undo.backups);
 
   moveRefs(undo.git, move);
 
-  return restored;
+  return { files, detached };
 }
 
 // Why the undo cannot bring the repository back while git waits for the

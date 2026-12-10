@@ -27,6 +27,29 @@ const TEMP_PREFIX = 'yapus-undo-';
 const INDEX_ENTRY = ':0:';
 const GIT_DIRECTORY = '.git';
 const PARENT = '..';
+const BRANCH_PREFIX = 'refs/heads/';
+// The lines of a work tree's block in git worktree list --porcelain.
+const WORKTREE_LINE = 'worktree ';
+const HEAD_LINE = 'HEAD ';
+const BRANCH_LINE = 'branch ';
+// The HEAD value git worktree list gives a work tree on a branch with no
+// commit.
+const UNBORN = /^0+$/u;
+
+// A work tree taken off its branch: its path as git lists it and the branch's
+// short name.
+export interface Detached {
+  readonly path: string;
+  readonly branch: string;
+}
+
+// A work tree with a branch checked out: its path, the commit HEAD is on and
+// the branch's ref.
+interface Checkout {
+  readonly path: string;
+  readonly head: string;
+  readonly ref: string;
+}
 
 // Makes the repository equal to target: every value under refs/heads/ and
 // refs/tags/ (a ref target does not hold is deleted), HEAD, the working tree
@@ -37,16 +60,25 @@ const PARENT = '..';
 // under runs, the directory of runs the run directory lies in, when it lies
 // inside the work tree, even when an ignore rule no longer covers it. The
 // index gets target's index commit. target's names and values must have
-// passed getPointRefusal.
-export function restoreRepository(git: Git, target: RestorePoint, runs?: string): void {
+// passed getPointRefusal. Another work tree that has a branch checked out
+// whose ref is moved or deleted is first detached at its commit, as
+// detachWorkTrees does it, and nothing else of it changes; the work trees
+// detached are returned.
+export function restoreRepository(
+  git: Git,
+  target: RestorePoint,
+  runs?: string,
+): readonly Detached[] {
   const kept = getKeptPaths(git, runs);
+  const detached = restoreRefs(git, target.refs);
 
-  restoreRefs(git, target.refs);
   restoreHead(git, target);
   restoreWorkingTree(git, target.workingTree, kept);
   git.run(['read-tree', '--reset', target.index]);
   // Exit 1 names a file that differs from the index: an unstaged change.
   git.read(['update-index', '-q', '--refresh']);
+
+  return detached;
 }
 
 // The directories of runs the restore keeps, relative to git's cwd: its own,
@@ -175,15 +207,89 @@ function getIgnoredByCommit(
 // refuses one transaction that deletes a ref and creates one whose name holds
 // the deleted name as a directory, or the reverse (feat/login and
 // feat/login/v2). A retry after the first reads the refs again and finishes.
-function restoreRefs(git: Git, target: Readonly<Record<string, string>>): void {
+// Before either, the other work trees on a ref of the two are detached, and
+// they are returned.
+function restoreRefs(git: Git, target: Readonly<Record<string, string>>): readonly Detached[] {
   const present = new Map(RECORDED_REFS.flatMap((prefix) => [...readRefsUnder(git, prefix)]));
-
-  runRefTransaction(git, [...present]
+  const deletes = [...present]
     .filter(([name]) => !Object.hasOwn(target, name))
-    .map(([name, value]): RefCommand => ({ verb: 'delete', name, value })));
-  runRefTransaction(git, Object.entries(target)
+    .map(([name, value]): RefCommand => ({ verb: 'delete', name, value }));
+  const updates = Object.entries(target)
     .filter(([name, value]) => present.get(name) !== value)
-    .map(([name, value]): RefCommand => ({ verb: 'update', name, value })));
+    .map(([name, value]): RefCommand => ({ verb: 'update', name, value }));
+  const detached = detachWorkTrees(git, new Set([...deletes, ...updates].map(({ name }) => name)));
+
+  runRefTransaction(git, deletes);
+  runRefTransaction(git, updates);
+
+  return detached;
+}
+
+// Detaches HEAD, at the commit it is on, in every work tree of git's
+// repository other than git's own that has one of the refs checked out, and
+// returns those work trees. A ref moved or deleted after it leaves such a
+// work tree's commit, index and files as they were; moved under a checkout,
+// the ref would show the work tree's files as changes against a commit they
+// never came from. git's own work tree is left to restoreHead. Left as it is
+// are a work tree on a branch with no commit, which has no commit to stay
+// on, and a directory isWorkTreeOf does not take for a work tree of the
+// repository. Taken again, it finds none to detach.
+function detachWorkTrees(git: Git, refs: ReadonlySet<string>): readonly Detached[] {
+  const own = realpathSync(git.run(['rev-parse', '--show-toplevel']));
+  const commonDirectory = getCommonDirectory(git);
+  const checkouts = readCheckouts(git).filter(({ path, head, ref }) =>
+    refs.has(ref)
+    && !UNBORN.test(head)
+    && isWorkTreeOf(path, commonDirectory)
+    && realpathSync(path) !== own);
+
+  for (const { path, head } of checkouts) {
+    getGit(path).run(['update-ref', '--no-deref', 'HEAD', head]);
+  }
+
+  return checkouts.map(({ path, ref }) => ({ path, branch: ref.slice(BRANCH_PREFIX.length) }));
+}
+
+// The real path of the common git directory of git's repository.
+function getCommonDirectory(git: Git): string {
+  return realpathSync(resolve(git.cwd, git.run(['rev-parse', '--git-common-dir'])));
+}
+
+// Whether the directory is a work tree of the repository with the common git
+// directory: it exists, git finds a work tree's top at it and that work
+// tree's repository is this one. git worktree list goes on naming a
+// directory whose .git is gone, where git answers for a repository above it
+// or for none, and one made anew, which can hold another repository; a ref
+// written from either lands in the wrong repository. A git that fails there
+// counts as no work tree.
+function isWorkTreeOf(path: string, commonDirectory: string): boolean {
+  if (!existsSync(path)) {
+    return false;
+  }
+
+  const there = getGit(path);
+
+  try {
+    return realpathSync(there.run(['rev-parse', '--show-toplevel'])) === realpathSync(path)
+      && getCommonDirectory(there) === commonDirectory;
+  } catch {
+    return false;
+  }
+}
+
+function readCheckouts(git: Git): readonly Checkout[] {
+  return git.run(['worktree', 'list', '--porcelain']).split('\n\n').flatMap((block) => {
+    const lines = block.split('\n');
+    const readLine = (prefix: string): string | undefined =>
+      lines.find((line) => line.startsWith(prefix))?.slice(prefix.length);
+    const path = readLine(WORKTREE_LINE);
+    const head = readLine(HEAD_LINE);
+    const ref = readLine(BRANCH_LINE);
+
+    return path === undefined || head === undefined || ref === undefined
+      ? []
+      : [{ path, head, ref }];
+  });
 }
 
 function restoreHead(git: Git, target: RestorePoint): void {
