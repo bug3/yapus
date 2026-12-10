@@ -1,4 +1,5 @@
 import { readdirSync } from 'node:fs';
+import { setRuleHeadingIds } from './set-rule-heading-ids.ts';
 
 interface LinkEntry {
   readonly text: string;
@@ -27,6 +28,7 @@ export const config = {
   title: 'yapus',
   description: 'Standards and orchestration for coding with an AI agent.',
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }]],
+  markdown: { config: setRuleHeadingIds },
   themeConfig: {
     logo: '/logo.svg',
     nav: [...SECTIONS, { text: 'Standards', link: '/standards/PRINCIPLES' }],
