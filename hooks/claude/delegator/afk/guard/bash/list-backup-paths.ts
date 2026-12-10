@@ -2,7 +2,8 @@ import { lstatSync, readdirSync, type Stats } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { runGit } from '../../../../../shared/git/run-git.ts';
 
-// Where a git run happens and which environment it takes.
+// Where a git run happens and which environment it takes: the root of the
+// work tree whose files git tracks, in a run the run's work root.
 export interface GitPlace {
   readonly projectRoot: string;
   readonly env: NodeJS.ProcessEnv;

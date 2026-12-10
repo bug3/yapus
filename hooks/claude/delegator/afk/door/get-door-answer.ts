@@ -148,7 +148,7 @@ function decide(
   // for the tool guard and the Bash guard behind it. Built apart from the
   // call, so it fits a guard that does not take every field yet.
   const context = {
-    cwd: call.cwd ?? state.projectRoot,
+    cwd: call.cwd ?? state.workRoot,
     home: input.home,
     env: input.env,
     platform: input.platform,

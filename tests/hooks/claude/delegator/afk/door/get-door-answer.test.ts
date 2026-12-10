@@ -489,3 +489,33 @@ test('fails on stdin that is no tool call of the door\'s events', (t) => {
     [failure, failure],
   );
 });
+
+test('backs up a file of the work root for a Bash call with no cwd in a two-root run', (t) => {
+  const afkRun = makeAfkRun(t, {
+    files: [{ path: 'tracked.txt', text: 't\n' }],
+    worktreeBranch: 'work',
+  });
+  const path = join(realpathSync(afkRun.workRoot), 'notes.txt');
+  const copy = join(afkRun.state.runDirectory, 'backups', path);
+
+  writeFileSync(path, 'n\n');
+
+  const answer = getDoorAnswer({
+    stdinText: JSON.stringify({
+      hook_event_name: 'PreToolUse',
+      session_id: afkRun.sessionId,
+      permission_mode: 'default',
+      tool_name: 'Bash',
+      tool_input: { command: 'rm notes.txt' },
+    }),
+    dataDir: afkRun.dataDir,
+    home: makeTempDir(t),
+    env: getGitEnv(process.env),
+    platform: process.platform,
+    time: afkRun.state.startedAt,
+  });
+
+  assert.deepEqual(answer, ALLOW);
+  assert.deepEqual(readRows(afkRun), [{ kind: 'backup', original: path, copy, bytes: 2 }]);
+  assert.equal(readFileSync(copy, 'utf8'), 'n\n');
+});

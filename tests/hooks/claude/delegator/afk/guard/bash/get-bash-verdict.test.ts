@@ -903,3 +903,114 @@ test('skips a glob that can match a credentials place, tested against those plac
     PASS,
   ]);
 });
+
+interface TwoRoots {
+  readonly stateRoot: string;
+  readonly workRoot: string;
+  // The run's directory, under the state root.
+  readonly runDirectory: string;
+  readonly context: GuardContext;
+}
+
+// A two-root run: a repository with a tracked file, the state root, and a
+// linked worktree of it on its own branch in a directory apart, the work
+// root, where the command runs.
+function makeTwoRoots(t: TestContext): TwoRoots {
+  const afkRun = makeAfkRun(t, {
+    files: [{ path: 'tracked.txt', text: 't\n' }],
+    worktreeBranch: 'work',
+  });
+  const stateRoot = realpathSync(afkRun.projectRoot);
+  const workRoot = realpathSync(afkRun.workRoot);
+
+  return {
+    stateRoot,
+    workRoot,
+    runDirectory: join(stateRoot, relative(afkRun.projectRoot, afkRun.state.runDirectory)),
+    context: {
+      cwd: workRoot,
+      home: realpathSync(makeTempDir(t)),
+      env: getGitEnv(process.env),
+      run: afkRun.state,
+      dataDir: realpathSync(afkRun.dataDir),
+    },
+  };
+}
+
+function refuseCritical(path: string): GuardVerdict {
+  return {
+    kind: 'refuse',
+    guard: 'no-backup',
+    cause: 'critical-path',
+    reason: guardReasons.criticalPath(path),
+  };
+}
+
+test('backs up by the work root of a two-root run, a tracked file of the state root too', (t) => {
+  const { context, stateRoot, workRoot } = makeTwoRoots(t);
+
+  writeFileSync(join(workRoot, 'notes.txt'), 'n\n');
+
+  assert.deepEqual([
+    getBashVerdict(`echo x > ${ join(stateRoot, 'tracked.txt') }`, context),
+    getBashVerdict('echo x > tracked.txt', context),
+    getBashVerdict(`echo x > ${ join(workRoot, 'tracked.txt') }`, context),
+    getBashVerdict('rm notes.txt', context),
+  ], [
+    { kind: 'backup', paths: [join(stateRoot, 'tracked.txt')] },
+    PASS,
+    PASS,
+    { kind: 'backup', paths: [join(workRoot, 'notes.txt')] },
+  ]);
+});
+
+test('refuses the work root\'s parent and .git as critical paths in a two-root run', (t) => {
+  const { context, stateRoot, workRoot } = makeTwoRoots(t);
+
+  assert.deepEqual([
+    getBashVerdict(`rm -rf ${ dirname(workRoot) }`, context),
+    getBashVerdict(`rm -f ${ join(workRoot, '.git') }`, context),
+    getBashVerdict(`rm -rf ${ join(stateRoot, '.git') }`, context),
+  ], [
+    refuseCritical(dirname(workRoot)),
+    refuseCritical(join(workRoot, '.git')),
+    refuseCritical(join(stateRoot, '.git')),
+  ]);
+});
+
+test('refuses a write or a delete of run files under either root of a two-root run', (t) => {
+  const { context, runDirectory, stateRoot, workRoot } = makeTwoRoots(t);
+  const workRecord = join(workRoot, relative(stateRoot, runDirectory), 'record.jsonl');
+  const stateRecord = join(runDirectory, 'record.jsonl');
+
+  mkdirSync(dirname(workRecord), { recursive: true });
+  writeFileSync(workRecord, '');
+  writeFileSync(stateRecord, '');
+
+  assert.deepEqual([
+    getBashVerdict(`echo x >> ${ workRecord }`, context),
+    getBashVerdict('rm -rf .yapus', context),
+    getBashVerdict(`echo x >> ${ stateRecord }`, context),
+  ], [
+    refuseRunFile(workRecord),
+    refuseRunFile(join(workRoot, '.yapus')),
+    refuseRunFile(stateRecord),
+  ]);
+});
+
+test('refuses an extraction into the state root of a two-root run, not the work root', (t) => {
+  const { context, stateRoot, workRoot } = makeTwoRoots(t);
+
+  assert.deepEqual([
+    getBashVerdict(`tar -xf a.tar -C ${ stateRoot }`, context),
+    getBashVerdict(`tar -xf a.tar -C ${ workRoot }`, context),
+  ], [
+    {
+      kind: 'refuse',
+      guard: 'no-backup',
+      cause: 'extract-target',
+      reason: guardReasons.extractTarget(stateRoot),
+    },
+    PASS,
+  ]);
+});

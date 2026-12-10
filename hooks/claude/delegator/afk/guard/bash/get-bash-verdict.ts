@@ -78,17 +78,23 @@ export interface GuardContext {
   readonly cwd: string;
   readonly home: string;
   readonly env: NodeJS.ProcessEnv;
-  readonly run: Pick<RunState, 'projectRoot' | 'billing' | 'nestedSessions'>;
+  readonly run: Pick<RunState, 'projectRoot' | 'workRoot' | 'billing' | 'nestedSessions'>;
   // The plugin's data directory, absolute, which holds the run's state, its
   // launch limit and its launch log.
   readonly dataDir: string;
 }
 
-interface Place extends GitPlace {
+interface Place {
   readonly line: string;
   readonly home: string;
   readonly dataDir: string;
   readonly run: GuardContext['run'];
+  // The run's roots, their links resolved: the state root, which holds the
+  // run's directory, and the work root, whose files git tracks.
+  readonly stateRoot: string;
+  readonly workRoot: string;
+  // git in the work root.
+  readonly git: GitPlace;
 }
 
 // Where a command's operands come from: its own line; a find, whose -exec
@@ -158,8 +164,8 @@ const APPEND_OPERATORS: readonly string[] = ['>>', '&>>'];
 // words: a step that sends a change off the machine, spends money or
 // touches credentials is skipped; a path that is no literal word, a critical
 // path, or an extraction over files no restore point holds is refused; a
-// file outside the project root or one git does not track is copied before a
-// command removes or replaces it. The first skip or refusal answers for the
+// file outside the run's work root or one git does not track is copied before
+// a command removes or replaces it. The first skip or refusal answers for the
 // whole line, command by command in the order written, each command's
 // redirections before it. The guard reads through the wrappers a model
 // writes in ordinary work: a prefix such as `timeout 60`, `bash -c` with a
@@ -167,12 +173,14 @@ const APPEND_OPERATORS: readonly string[] = ['>>', '&>>'];
 // eval and a program word that is a command substitution. A git run that
 // fails throws.
 export function getBashVerdict(command: string, context: GuardContext): GuardVerdict {
+  const workRoot = toFullRealPath(context.run.workRoot);
   const place: Place = {
     line: command,
     home: toFullRealPath(context.home),
-    projectRoot: toFullRealPath(context.run.projectRoot),
+    stateRoot: toFullRealPath(context.run.projectRoot),
+    workRoot,
+    git: { projectRoot: workRoot, env: context.env },
     dataDir: context.dataDir,
-    env: context.env,
     run: context.run,
   };
 
@@ -460,7 +468,7 @@ function judgeGitClean(clean: Subcommand, cwd: string | undefined, place: Place)
   const paths = listGitCleanPaths({
     lead: clean.lead.map(({ text }) => text),
     args: clean.args.map(({ text }) => text),
-  }, cwd, place);
+  }, cwd, place.git);
 
   const runFile = paths.find((path) => isRunFile(path, place, true));
 
@@ -471,8 +479,8 @@ function judgeGitClean(clean: Subcommand, cwd: string | undefined, place: Place)
   return paths.length === 0 ? PASS : { kind: 'backup', paths };
 }
 
-// An extraction into an existing directory outside the project root or one
-// that holds files git does not track.
+// An extraction into an existing directory outside the work root or one that
+// holds files git does not track.
 function judgeExtract(word: Word, cwd: string | undefined, place: Place): GuardVerdict {
   const path = resolvePathWord(word, cwd, place.home);
 
@@ -484,9 +492,9 @@ function judgeExtract(word: Word, cwd: string | undefined, place: Place): GuardV
     return PASS;
   }
 
-  const isOutside = getInsidePath(path, place.projectRoot) === undefined;
+  const isOutside = getInsidePath(path, place.workRoot) === undefined;
 
-  return isOutside || listBackupPaths(path, place).length > 0
+  return isOutside || listBackupPaths(path, place.git).length > 0
     ? refuse('extract-target', guardReasons.extractTarget(path))
     : PASS;
 }
@@ -559,7 +567,7 @@ function judgeWrites(
         continue;
       }
 
-      paths.push(...listBackupPaths(path, place));
+      paths.push(...listBackupPaths(path, place.git));
     }
   }
 
@@ -605,28 +613,31 @@ function resolveWrite(write: PathWrite, cwd: string | undefined, home: string): 
   return { kind: 'paths', paths };
 }
 
-// `/`, the home directory, the project root, an ancestor of either, and the
-// project's .git, whose removal would take the restore point with it; in
-// any case where the file system ignores case.
+// `/`, the home directory, the state root, the work root, an ancestor of
+// any, and each root's .git, whose removal would take the restore point
+// with it; in any case where the file system ignores case.
 function isCriticalPath(path: string, place: Place): boolean {
   const folded = foldCase(path);
 
   return isSelfOrAncestor(folded, foldCase(place.home))
-    || isSelfOrAncestor(folded, foldCase(place.projectRoot))
-    || folded === foldCase(join(place.projectRoot, GIT_DIRECTORY));
+    || [place.stateRoot, place.workRoot].some((root) => isSelfOrAncestor(folded, foldCase(root))
+      || folded === foldCase(join(root, GIT_DIRECTORY)));
 }
 
-// A path a run keeps from the model: one in the project's directory of runs,
-// which the run's own programs write, a run's finish list aside, which the
-// main agent writes, or one in the plugin's data directory, which delegator's
-// programs and hooks write and where an edit would end the run or move its
-// deadline; for a delete, also a directory that holds either. Each directory
-// counts as written and with its links resolved, as the path was.
+// A path a run keeps from the model: one in the directory of runs of the
+// state root or of the work root, which the run's own programs write, a
+// run's finish list aside, which the main agent writes, or one in the
+// plugin's data directory, which delegator's programs and hooks write and
+// where an edit would end the run or move its deadline; for a delete, also
+// a directory that holds either. Each directory counts as written and with
+// its links resolved, as the path was.
 function isRunFile(path: string, place: Place, isDelete: boolean): boolean {
   const folded = foldCase(path);
   const isUnder = (directory: string): boolean => isSelfOrInside(folded, directory)
     || (isDelete && isSelfOrAncestor(folded, directory));
-  const isRunsFile = withLinks(getAfkDirectory(place.projectRoot)).some((runs) => {
+  const runDirectories = [place.stateRoot, place.workRoot]
+    .flatMap((root) => withLinks(getAfkDirectory(root)));
+  const isRunsFile = runDirectories.some((runs) => {
     const names = relative(runs, folded).split(sep);
     const isFinish = names.length === FINISH_DEPTH && names.at(-1) === RUN_FILES.finish;
 

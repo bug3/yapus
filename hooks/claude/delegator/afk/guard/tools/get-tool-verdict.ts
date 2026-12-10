@@ -55,10 +55,10 @@ const HOME_PREFIX = '~/';
 // ready command; a reading tool is skipped on a directory or a file of
 // credentials, and a Grep also on a root that holds one; any other tool
 // that names a file in its input writes it, and is refused through a
-// dangling link or inside the project's directory of runs or the plugin's
-// data directory,
+// dangling link or inside the directory of runs of the state root or of the
+// work root or the plugin's data directory,
 // skipped on a directory or a file of credentials, and backed up first over
-// an existing file outside the project root or one git does not track.
+// an existing file outside the work root or one git does not track.
 // Every other call passes. A git run that fails throws.
 export function getToolVerdict(
   tool: string,
@@ -132,9 +132,10 @@ function judgeGrep(input: Readonly<Record<string, unknown>>, context: ToolContex
 }
 
 // A file tool's write: refused through a dangling link, with the real
-// path as the retry, and inside the project's directory of runs but for the
-// run's finish.json, or inside the plugin's data directory, which hold the
-// runs' records and state, with the record command as the retry;
+// path as the retry, and inside the directory of runs of the state root or
+// of the work root but for the run's finish.json, or inside the plugin's
+// data directory, which hold the runs' records and state, with the record
+// command as the retry;
 // skipped on a directory or a file of credentials; else the files to copy before it. Paths compare
 // without regard to case where the platform's file systems ignore it.
 function judgeFileWrite(tool: string, written: string, context: ToolContext): GuardVerdict {
@@ -147,8 +148,10 @@ function judgeFileWrite(tool: string, written: string, context: ToolContext): Gu
     return refuse('not-literal', guardReasons.danglingLink(path));
   }
 
-  const runs = getAfkDirectory(context.run.projectRoot);
-  const runDirectories = [runs, toFullRealPath(runs)].map(fold);
+  const runDirectories = [context.run.projectRoot, context.run.workRoot]
+    .flatMap((root) => [root, toFullRealPath(root)])
+    .map((root) => getAfkDirectory(root))
+    .flatMap((runs) => [runs, toFullRealPath(runs)].map(fold));
   const finish = join(fold(toFullRealPath(context.run.runDirectory)), RUN_FILES.finish);
   const dataDir = fold(toFullRealPath(context.dataDir));
 
@@ -162,7 +165,7 @@ function judgeFileWrite(tool: string, written: string, context: ToolContext): Gu
     return credentials;
   }
 
-  const place = { projectRoot: toFullRealPath(context.run.projectRoot), env: context.env };
+  const place = { projectRoot: toFullRealPath(context.run.workRoot), env: context.env };
   const paths = listBackupPaths(path, place);
 
   return paths.length === 0 ? PASS : { kind: 'backup', paths };
@@ -198,9 +201,9 @@ function isCredential(path: string, context: ToolContext): boolean {
   return isCredentialPath(fold(path), fold(home), (real) => fold(toFullRealPath(real)));
 }
 
-// A path inside the project's directory of runs, as written or with its
-// links resolved, which the run's own programs write and a later undo of any
-// run there trusts; the run's finish list aside, which the main agent writes.
+// A path inside a directory of runs, as written or with its links resolved,
+// which the run's own programs write and a later undo of any run there
+// trusts; the run's finish list aside, which the main agent writes.
 function isRunFile(path: string, runDirectories: readonly string[], finish: string): boolean {
   return runDirectories.some((runs) => isSelfOrInside(path, runs)) && path !== finish;
 }
