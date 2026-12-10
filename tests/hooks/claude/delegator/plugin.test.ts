@@ -9,8 +9,8 @@ const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const PLUGIN = join(ROOT, 'plugins', 'delegator');
 const REMEMBER_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/remember || exit 0';
-const MEMORY_GATE_COMMAND =
-  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/memory || exit 0';
+const MEMORY_GATE_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/memory'
+  + ' 2>>"${CLAUDE_PLUGIN_DATA}/memory-gate-errors.log" || exit 0';
 const RESEARCH_GATE_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/research'
   + ' 2>>"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log" || exit 0';
 const AFK_RECALL_COMMAND =
@@ -326,17 +326,7 @@ test('exits 0 from the remember command when run.sh exits 2', (t) => {
 // Exit 2 at PreToolUse blocks the write, so the registered command (pinned
 // above) lets the write through when the gate or run.sh itself fails.
 test('exits 0 with no output from the memory gate command when run.sh exits 2', (t) => {
-  const pluginRoot = makeTempDir(t);
-
-  mkdirSync(join(pluginRoot, 'runtime'));
-  writeFileSync(join(pluginRoot, 'runtime', 'run.sh'), 'exit 2\n');
-
-  const commandRun = spawnSync('/bin/sh', ['-c', MEMORY_GATE_COMMAND], {
-    encoding: 'utf8',
-    env: { ...process.env, CLAUDE_PLUGIN_ROOT: pluginRoot },
-    input: '',
-    timeout: SUBPROCESS_TIMEOUT_MS,
-  });
+  const commandRun = runRegistered(MEMORY_GATE_COMMAND, makeFailingPlugin(t, makeTempDir(t)));
 
   assert.equal(commandRun.status, 0);
   assert.equal(commandRun.stdout, '');
