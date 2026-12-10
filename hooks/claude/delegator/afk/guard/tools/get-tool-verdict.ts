@@ -13,6 +13,7 @@ import { guardReasons } from '../bash/guard-reasons.ts';
 import { listBackupPaths } from '../bash/list-backup-paths.ts';
 import { toFullRealPath, toRealPath } from '../bash/resolve-path-word.ts';
 import { getMcpSkip, MCP_PREFIX } from './get-mcp-skip.ts';
+import { toolReasons } from './tool-reasons.ts';
 
 // Where a tool call runs: the Bash guard's context, the run's directory,
 // the plugin's data directory, which holds the run's state, and the
@@ -86,9 +87,7 @@ export function getToolVerdict(
   }
 
   if (tool === EXIT_WORKTREE && input[EXIT_ACTION] === REMOVE) {
-    const workRoot = toFullRealPath(context.run.workRoot);
-
-    return refuse('critical-path', guardReasons.criticalPath(workRoot));
+    return refuse('critical-path', toolReasons.exitWorktreeRemove);
   }
 
   const readFields = READING_TOOLS.get(tool);

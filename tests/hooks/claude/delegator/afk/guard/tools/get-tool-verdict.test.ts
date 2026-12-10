@@ -641,7 +641,7 @@ test('backs up by the work root of a two-root run, a tracked file of the state r
 });
 
 test('refuses an ExitWorktree that removes the worktree, and passes one that keeps it', (t) => {
-  const { context, workRoot } = makeTwoRoots(t);
+  const { context } = makeTwoRoots(t);
 
   assert.deepEqual([
     getToolVerdict('ExitWorktree', { action: 'remove', discard_changes: true }, context),
@@ -650,6 +650,6 @@ test('refuses an ExitWorktree that removes the worktree, and passes one that kee
     kind: 'refuse',
     guard: 'no-backup',
     cause: 'critical-path',
-    reason: guardReasons.criticalPath(workRoot),
+    reason: toolReasons.exitWorktreeRemove,
   }, PASS]);
 });
