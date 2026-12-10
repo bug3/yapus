@@ -21,6 +21,7 @@ test('reads a Stop with its mode and a running background subagent', () => {
     permissionMode: 'auto',
     isSubagentRunning: true,
     isShellRunning: true,
+    isWorkflowRunning: false,
   });
 });
 
@@ -40,6 +41,7 @@ test('counts no running subagent for a shell task or a finished subagent', () =>
     permissionMode: undefined,
     isSubagentRunning: false,
     isShellRunning: true,
+    isWorkflowRunning: false,
   });
 });
 
@@ -51,6 +53,25 @@ test('counts a running shell task and no completed one', () => {
       { id: 'b1', type: 'shell', status, description: 'sleep', command: 'sleep 1' },
     ],
   }))?.isShellRunning);
+
+  assert.deepEqual(stops, [true, false]);
+});
+
+test('counts a running workflow and no completed one', () => {
+  const stops = ['running', 'completed'].map((status) => parseStopInput(JSON.stringify({
+    session_id: 's1',
+    hook_event_name: 'Stop',
+    stop_hook_active: false,
+    background_tasks: [
+      {
+        id: 'wxjd0ubmq',
+        type: 'workflow',
+        status,
+        description: 'Probe a running workflow',
+        name: 'stop-probe',
+      },
+    ],
+  }))?.isWorkflowRunning);
 
   assert.deepEqual(stops, [true, false]);
 });

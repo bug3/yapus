@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { test } from 'node:test';
+import { basename, join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import {
   appendRunRow,
 } from '../../../../../../hooks/claude/delegator/afk/record/append-run-row.ts';
@@ -33,6 +34,21 @@ const FINISHED_SUBAGENT = {
   background_tasks: [
     { id: 'a1', type: 'subagent', status: 'completed', description: 'work' },
   ],
+};
+// The running workflow a Stop input held in a measured session.
+const WORKFLOW = {
+  background_tasks: [
+    {
+      id: 'wxjd0ubmq',
+      type: 'workflow',
+      status: 'running',
+      description: 'Probe a running workflow',
+      name: 'stop-probe',
+    },
+  ],
+};
+const FINISHED_WORKFLOW = {
+  background_tasks: [{ ...WORKFLOW.background_tasks[0], status: 'completed' }],
 };
 const SKIP_ROW = { kind: 'skip', guard: 'others', command: 'git push', reason: 'r' } as const;
 const SHELL = {
@@ -182,6 +198,36 @@ test('writes the report and passes while a background subagent runs', async (t) 
   assert.deepEqual(answer, { kind: 'pass', detail: undefined });
   assert.equal(existsSync(join(run.state.runDirectory, 'return.md')), true);
   assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
+});
+
+test('answers a running workflow as a running subagent before the deadline', async (t) => {
+  const subagent = await getBackgroundAnswer(t, SUBAGENT, (run) => run.state.startedAt);
+  const workflow = await getBackgroundAnswer(t, WORKFLOW, (run) => run.state.startedAt);
+
+  assert.deepEqual(workflow, subagent);
+});
+
+test('answers a running workflow as a running shell task past the deadline', async (t) => {
+  const shell = await getBackgroundAnswer(t, SHELL, getPastDeadline);
+  const workflow = await getBackgroundAnswer(t, WORKFLOW, getPastDeadline);
+
+  assert.deepEqual(workflow, shell);
+});
+
+test('counts no workflow whose status is not running', async (t) => {
+  const run = makeStopRun(t);
+  const time = getPastDeadline(run);
+  const before = await getStopAnswer(getStopInput(run, run.state.startedAt, FINISHED_WORKFLOW));
+  const past = await getStopAnswer(getStopInput(run, time, FINISHED_WORKFLOW));
+
+  assert.ok(before.kind === 'block');
+  assert.match(before.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+  assert.ok(past.kind === 'block');
+  assert.match(past.reason, /^the afk run has ended and its report is written\. /u);
+  assert.deepEqual(
+    readRunState(run.dataDir, run.sessionId),
+    { kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } },
+  );
 });
 
 test('passes a stop before the deadline while only a shell task runs', async (t) => {
@@ -462,3 +508,28 @@ test('passes an input that is not a stop, naming the cause', async (t) => {
     detail: 'stdin is not a Stop or StopFailure input with session_id; the stop is let through',
   });
 });
+
+// The answer a new run gives a stop with the fields at the time getTime
+// gives, its run directory taken out, whether its state stays as it started
+// and whether the marker of an active run stays.
+async function getBackgroundAnswer(
+  t: TestContext,
+  fields: object,
+  getTime: typeof getPastDeadline,
+): Promise<unknown[]> {
+  const run = makeStopRun(t);
+  const answer = await getStopAnswer(getStopInput(run, getTime(run), fields));
+  const isUnchanged = isDeepStrictEqual(
+    readRunState(run.dataDir, run.sessionId),
+    { kind: 'run', state: run.state },
+  );
+
+  return [
+    JSON.stringify(answer)
+      .replaceAll(run.state.runDirectory, '<run>')
+      .replaceAll(run.state.runId, '<run id>')
+      .replaceAll(basename(run.state.runDirectory), '<run name>'),
+    isUnchanged,
+    existsSync(getActiveMarkerPath(run.dataDir)),
+  ];
+}

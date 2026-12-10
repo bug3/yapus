@@ -62,14 +62,15 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // plan mode the report is written as it stands and the stop passes;
 // past the deadline, compared strictly as the door compares it, the run
 // ends as time-limit, unless a background subagent runs, which keeps it
-// active; while a background subagent or shell task runs the report is
-// written as it stands and the stop passes, since the task's completion
-// starts a new turn; else the finish check decides. A shell task counts
-// before the deadline only: one that outlives the deadline lets the run end
-// as time-limit at the first stop after it, and one that never ends starts
-// no turn, so the run stays active, its report written, until the stop of a
-// later turn past the deadline, such as the person's next message, ends it
-// as time-limit, or the person types /afk off. Every end goes through
+// active; while a background subagent, workflow or shell task runs the
+// report is written as it stands and the stop passes, since the task's
+// completion starts a new turn; else the finish check decides. A workflow
+// or shell task counts before the deadline only: one that outlives the
+// deadline lets the run end as time-limit at the first stop after it, and
+// one that never ends starts no turn, so the run stays active, its report
+// written, until the stop of a later turn past the deadline, such as the
+// person's next message, ends it as time-limit, or the person types /afk
+// off. Every end goes through
 // endRun, which puts the launch limit back and takes the marker away, and
 // blocks once with the report's head; the next stop finds the run ended and
 // passes. A crash blocks with its cause while the run is active
@@ -163,7 +164,7 @@ async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer>
       : end(runStop, 'time-limit');
   }
 
-  if (stop.isSubagentRunning || stop.isShellRunning) {
+  if (stop.isSubagentRunning || stop.isWorkflowRunning || stop.isShellRunning) {
     return passWithReport(target, state, env);
   }
 
