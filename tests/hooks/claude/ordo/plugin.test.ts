@@ -35,8 +35,8 @@ test('registers the session check, the scope catalog and the dashes hook', () =>
         {
           matcher: 'startup|resume|clear|compact|fork',
           hooks: [
-            { type: 'command', command: CHECK_COMMAND, timeout: 10 },
-            { type: 'command', command: SCOPES_COMMAND, timeout: 10 },
+            { type: 'command', command: CHECK_COMMAND, timeout: 30 },
+            { type: 'command', command: SCOPES_COMMAND, timeout: 30 },
           ],
         },
       ],
