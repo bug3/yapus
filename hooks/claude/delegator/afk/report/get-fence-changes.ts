@@ -16,7 +16,7 @@ export type FenceChange =
     readonly backedUp: readonly string[];
   };
 
-// Where to look for changes since the restore point: the project, the
+// Where to look for changes since the restore point: the run's work root, the
 // restore point's working tree, and the absolute paths of the files the guard
 // backed up.
 export interface ChangeSources {

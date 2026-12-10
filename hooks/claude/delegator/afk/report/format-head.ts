@@ -102,7 +102,7 @@ function getReadyLines(facts: ReportFacts): string[] {
     const { branches, defaultBranch } = facts.subPlans;
 
     return [
-      ...getSubPlanLines(branches, defaultBranch, facts.projectRoot),
+      ...getSubPlanLines(branches, defaultBranch, facts.workRoot),
       ...getCheckedOutLines(facts, branches),
     ];
   }
@@ -127,8 +127,8 @@ function getReadyLines(facts: ReportFacts): string[] {
   ];
 }
 
-// The push and merge lines of the branch checked out in the project root, in
-// a master plan's run that left commits on it, its push run from the root
+// The push and merge lines of the branch checked out in the run's work root,
+// in a master plan's run that left commits on it, its push run from the root
 // after a switch to it, since a sub-plan line before it leaves the shell in a
 // worktree or the root on another branch; none when no branch is checked out,
 // for a default branch, for a listed sub-plan branch, which has its own line,
@@ -146,7 +146,7 @@ function getCheckedOutLines(facts: ReportFacts, branches: readonly SubPlanBranch
   }
 
   const checkedOut = { name: branch, place: { kind: 'root' }, waitsFor: [] } as const;
-  const commands = getSubPlanCommands(checkedOut, undefined, facts.projectRoot);
+  const commands = getSubPlanCommands(checkedOut, undefined, facts.workRoot);
 
   return commands === undefined
     ? []
@@ -172,14 +172,14 @@ function getUnreadLines(facts: ReportFacts): string[] {
 function getSubPlanLines(
   branches: readonly SubPlanBranch[],
   defaultBranch: DefaultBranch | undefined,
-  projectRoot: string,
+  workRoot: string,
 ): string[] {
   if (branches.length === 0) {
     return ['- Push and pull request: none, the run made no branch the master plan names.'];
   }
 
   const commands = branches.map((branch) =>
-    getSubPlanCommands(branch, defaultBranch, projectRoot));
+    getSubPlanCommands(branch, defaultBranch, workRoot));
   const merges = commands.flatMap((command) =>
     (command === undefined ? [] : [formatCode(command.merge)]));
 

@@ -912,6 +912,70 @@ test('says in the fences and the head that a finish.json not of its form was not
   );
 });
 
+test('reads the commits, branch and fences of a run in a linked worktree there', (t) => {
+  const run = makeAfkRun(t, { worktreeBranch: 'afk/work' });
+  const restorePoint = getWorkRestorePoint(run.state);
+
+  setOriginHead(run, getBranch(run));
+
+  for (const name of ['a', 'b']) {
+    runGit(['commit', '--quiet', '--allow-empty', '--message', `add ${ name }`], run.workRoot);
+  }
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'main'], run.projectRoot);
+  mkdirSync(join(run.workRoot, 'docs'));
+  writeFileSync(join(run.workRoot, 'docs', 'new.md'), 'new\n');
+  writeFileSync(join(run.state.runDirectory, 'finish.json'), JSON.stringify(FINISH));
+
+  const report = writeReport(run.state, restorePoint, process.env);
+  const text = readFileSync(report.path, 'utf8');
+  const log = ['log', '--format=- `%h` %s', `${ restorePoint.commit }..HEAD`];
+  const commits = runGit(log, run.workRoot).trimEnd();
+
+  assert.deepEqual(
+    [
+      getSection(text, 'Commits since the handover'),
+      getSection(text, 'Fences').split('\n')[0],
+      report.head.split('\n').find((line) => line.startsWith('- Commits')),
+      getReadyLines(report.head),
+    ],
+    [
+      commits,
+      '- leave the docs alone (`docs/**`): git shows a change in `docs/new.md`.',
+      '- Commits since the handover: 2. '
+        + 'Fences where git shows a change: 1 of 2 checked, 1 not checked.',
+      [
+        '- Push and pull request: `git push -u origin afk/work && gh pr create --fill`',
+        '- Merge, once the checks pass: `gh pr merge afk/work`',
+      ],
+    ],
+  );
+});
+
+test('starts the ready commands of a master plan run in a linked worktree there', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const workRoot = join(makeTempDir(t), 'work');
+  const state = { ...run.state, workRoot };
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x', workRoot], root);
+
+  const restorePoint = getWorkRestorePoint(state);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x-a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'status'], workRoot);
+
+  assert.deepEqual(getReadyLines(writeReport(state, restorePoint, process.env).head), [
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ realpathSync(root) } `
+      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
+    `- Push and pull request: \`cd ${ workRoot } && git switch feat/x `
+      + '&& git push -u origin feat/x && gh pr create --fill`',
+    '- Merge, once the checks pass: `gh pr merge feat/x`',
+  ]);
+});
+
 // A run that started from a repository with a src/legacy file, then made two
 // commits on a branch of its own and a new docs file, with its finish files
 // and rows, ended at its time limit.
@@ -1051,6 +1115,20 @@ function getRestorePoint(run: AfkRun): RestorePoint {
   }
 
   return { commit, workTree, branch: branch === '' ? undefined : `refs/heads/${ branch }` };
+}
+
+// The handover of a run in its work root as now: HEAD, a commit of the
+// working tree's stamp and the checked-out branch, with no restore refs.
+function getWorkRestorePoint(state: RunState): RestorePoint {
+  const commit = runGit(['rev-parse', 'HEAD'], state.workRoot).trim();
+  const args = ['commit-tree', getTreeStamp(state.workRoot), '-p', commit, '-m', 'work tree'];
+  const branch = runGit(['branch', '--show-current'], state.workRoot).trim();
+
+  return {
+    commit,
+    workTree: runGit(args, state.workRoot).trim(),
+    branch: branch === '' ? undefined : `refs/heads/${ branch }`,
+  };
 }
 
 function getBranch(run: AfkRun): string {

@@ -34,7 +34,7 @@ export function getReadyCommands(branch: string): ReadyCommands | undefined {
 // The ready commands of a sub-plan branch, its push run where the branch is
 // checked out, since gh pr create opens the pull request of the current
 // branch and git switch refuses a branch another worktree holds: in its
-// linked worktree, else in the project root, an absolute path, after a switch
+// linked worktree, else in the run's work root, an absolute path, after a switch
 // to it. Each push reaches its place wherever the shell stands, since an
 // earlier line leaves the shell in a worktree or the root on another branch.
 // A branch that waits for another first merges the default branch from
@@ -43,10 +43,10 @@ export function getReadyCommands(branch: string): ReadyCommands | undefined {
 export function getSubPlanCommands(
   branch: SubPlanBranch,
   defaultBranch: DefaultBranch | undefined,
-  projectRoot: string,
+  workRoot: string,
 ): ReadyCommands | undefined {
   const commands = getReadyCommands(branch.name);
-  const steps = getPlaceSteps(branch, projectRoot);
+  const steps = getPlaceSteps(branch, workRoot);
 
   if (commands === undefined || steps === undefined) {
     return undefined;
@@ -72,13 +72,13 @@ export function getUnlockCommand(path: string): string {
 }
 
 // The steps that reach the place where the branch is checked out, or the
-// project root with the branch checked out there; a switch to the branch the
+// run's work root with the branch checked out there; a switch to the branch the
 // root already holds changes nothing. A branch checked out nowhere may still
 // be held by the record of a worktree whose folder is gone, which git switch
 // refuses until git worktree prune drops that record. None for a locked
 // worktree whose folder is gone, which no step reaches.
-function getPlaceSteps(branch: SubPlanBranch, projectRoot: string): string[] | undefined {
-  const root = `cd ${ toShellWord(projectRoot) }`;
+function getPlaceSteps(branch: SubPlanBranch, workRoot: string): string[] | undefined {
+  const root = `cd ${ toShellWord(workRoot) }`;
   const toBranch = `git switch ${ toShellWord(branch.name) }`;
 
   switch (branch.place.kind) {

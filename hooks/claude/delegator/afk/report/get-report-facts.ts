@@ -36,7 +36,9 @@ export interface Commit {
 // comes from a transcript, which holds the account's email.
 export interface ReportFacts {
   readonly runId: string;
-  readonly projectRoot: string;
+  // The run's work root, where git reads the facts below and the ready
+  // commands start.
+  readonly workRoot: string;
   // The run directory's name, which /afk undo takes.
   readonly runName: string;
   readonly reportPath: string;
@@ -64,13 +66,14 @@ export interface ReportFacts {
 const RESTORE_REF_PREFIX = 'refs/yapus/afk';
 
 // The facts of the run's report, read from the run directory and from git in
-// the project; the default branches and the sub-plan branches are read with env.
+// the run's work root; the default branches and the sub-plan branches are read
+// with env.
 export function getReportFacts(
   state: RunState,
   restorePoint: RestorePoint,
   env: NodeJS.ProcessEnv,
 ): ReportFacts {
-  const root = state.projectRoot;
+  const root = state.workRoot;
   const finish = readFinishFiles(state.runDirectory);
   const fences = finish.list.kind === 'read' ? finish.list.value.fences : [];
   const rows = readReportRows(join(state.runDirectory, RUN_FILES.record));
@@ -86,7 +89,7 @@ export function getReportFacts(
 
   return {
     runId: state.runId,
-    projectRoot: root,
+    workRoot: root,
     runName: basename(state.runDirectory),
     reportPath: join(state.runDirectory, RUN_FILES.report),
     endReason: state.endReason,
@@ -130,7 +133,8 @@ function readSubPlans(...args: Parameters<typeof getSubPlanBranches>): SubPlanBr
 }
 
 // The model rows the run's decide wrote into the person's decision record,
-// found by the run's id and project: a run's id is its start to the second.
+// found by the run's id and project, its state root: a run's id is its start
+// to the second.
 function getRecordIds(state: RunState): RecordIds {
   const { recordDirectory: directory, runId, projectRoot } = state;
 
@@ -163,11 +167,11 @@ function readCommit(line: string): Commit {
 }
 
 // The non-empty lines git prints; a git command that fails throws.
-function getLines(projectRoot: string, args: readonly string[]): string[] {
-  const run = runGit(args, projectRoot, process.env);
+function getLines(root: string, args: readonly string[]): string[] {
+  const run = runGit(args, root, process.env);
 
   if (run.status !== 0) {
-    throw new Error(`git ${ args.join(' ') } in ${ projectRoot }: exit ${ String(run.status) }`);
+    throw new Error(`git ${ args.join(' ') } in ${ root }: exit ${ String(run.status) }`);
   }
 
   return run.stdout.split('\n').filter((line) => line !== '');
