@@ -37,6 +37,10 @@ const UNREAD_LINE = '- Sub-plan branches: not read, ';
 const NO_WAITS_LINE = '- Waits between sub-plan branches: not computed, '
   + 'the default branch could not be read.';
 
+// The ready line of a branch whose name starts with "-", which git would read
+// as an option however it is quoted.
+const DASH_LINE = '- Push and pull request: none, the branch name starts with "-".';
+
 // The head of the report, at most 12 lines in a run on a single plan and at
 // most 11 and one per sub-plan branch in a run on a master plan, two more when
 // the run left commits on a checked-out branch it does not list: the outcome
@@ -126,13 +130,10 @@ function getReadyLines(facts: ReportFacts): string[] {
     );
 
   if (commands === undefined) {
-    return ['- Push and pull request: none, the branch name starts with "-".'];
+    return [DASH_LINE];
   }
 
-  return [
-    `- Push and pull request: ${ formatCode(commands.push) }`,
-    `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
-  ];
+  return getPushLines(commands);
 }
 
 // The push and merge lines of the branch checked out in the run's work root,
@@ -156,12 +157,15 @@ function getCheckedOutLines(facts: ReportFacts, branches: readonly SubPlanBranch
   const checkedOut = { name: branch, place: { kind: 'root' }, waitsFor: [] } as const;
   const commands = getSubPlanCommands(checkedOut, undefined, facts.workRoot);
 
-  return commands === undefined
-    ? []
-    : [
-      `- Push and pull request: ${ formatCode(commands.push) }`,
-      `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
-    ];
+  return commands === undefined ? [] : getPushLines(commands);
+}
+
+// The push and pull request line and the merge line of a branch's commands.
+function getPushLines(commands: ReadyCommands): string[] {
+  return [
+    `- Push and pull request: ${ formatCode(commands.push) }`,
+    `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
+  ];
 }
 
 // The line that says why the sub-plan branches were not read, after the
