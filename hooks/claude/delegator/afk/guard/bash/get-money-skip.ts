@@ -19,9 +19,12 @@ const PRINT_OPTIONS: readonly string[] = ['-p', '--print'];
 // A variable that holds an API key: `API_KEY` alone or after a prefix that
 // ends in `_` (`ANTHROPIC_API_KEY`), in any case.
 const KEY_NAME = /^(?:[A-Za-z0-9_]*_)?API_KEY$/iu;
-// An option that passes an API key, alone or with its value (`--api-key`,
-// `--with-api-key`, `--openai-api-key=x`).
-const KEY_OPTION = /^--(?:[A-Za-z0-9]+-)*api-key(?:=.*)?$/isu;
+// The name of an option that passes an API key, read with its hyphens,
+// underscores and letter case set aside, so that `--api-key`, `--api_key`,
+// `--apiKey`, `--with-api-key` and `--withApiKey` all read as one.
+const OPTION_MARK = '--';
+const OPTION_SEPARATORS = /[-_]/gu;
+const KEY_OPTION_NAME = /^[a-z0-9]*apikey$/u;
 const ASSIGNMENT_MARK = '=';
 const EXPORT = 'export';
 const GIT = 'git';
@@ -97,7 +100,20 @@ function isKeyExport(program: Command): boolean {
 
 function hasKeyOption(program: Command): boolean {
   return !isSearch(program) && !COMMAND_RUNNERS.includes(program.name)
-    && program.args.some(({ text }) => KEY_OPTION.test(text));
+    && program.args.some(isKeyOption);
+}
+
+// An option word, alone or with its value after `=`, whose name is an API
+// key's.
+function isKeyOption({ text }: Word): boolean {
+  if (!text.startsWith(OPTION_MARK)) {
+    return false;
+  }
+
+  const mark = text.indexOf(ASSIGNMENT_MARK);
+  const name = mark === -1 ? text : text.slice(0, mark);
+
+  return KEY_OPTION_NAME.test(name.replaceAll(OPTION_SEPARATORS, '').toLowerCase());
 }
 
 function isSearch(program: Command): boolean {

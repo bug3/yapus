@@ -102,6 +102,20 @@ test('names an API key option among a program\'s words', () => {
   assert.equal(getApiKeySkip(readWords('tool --OPENAI-API-KEY x')), money.apiKey);
 });
 
+test('names an API key option written with underscores', () => {
+  assert.equal(getApiKeySkip(readWords('tool --api_key x')), money.apiKey);
+  assert.equal(getApiKeySkip(readWords('tool --api_key=x run')), money.apiKey);
+  assert.equal(getApiKeySkip(readWords('node bench.js --with_api_key')), money.apiKey);
+  assert.equal(getApiKeySkip(readWords('node bench.js --with_api_key=x')), money.apiKey);
+});
+
+test('names an API key option written in camel case', () => {
+  assert.equal(getApiKeySkip(readWords('tool --apiKey x')), money.apiKey);
+  assert.equal(getApiKeySkip(readWords('tool --apiKey=x run')), money.apiKey);
+  assert.equal(getApiKeySkip(readWords('node bench.js --withApiKey')), money.apiKey);
+  assert.equal(getApiKeySkip(readWords('node bench.js --withApiKey=x')), money.apiKey);
+});
+
 test('passes an API key name read as an operand', () => {
   assert.equal(getApiKeySkip(readWords('grep -rn ANTHROPIC_API_KEY hooks')), undefined);
   assert.equal(getApiKeySkip(readWords('echo ANTHROPIC_API_KEY')), undefined);
@@ -112,6 +126,9 @@ test('passes an API key option a search program reads as a pattern', () => {
   assert.equal(getApiKeySkip(readWords('grep -e --api-key docs')), undefined);
   assert.equal(getApiKeySkip(readWords('git grep -n -- --api-key')), undefined);
   assert.equal(getApiKeySkip(readWords('git -C docs log -S --api-key')), undefined);
+  assert.equal(getApiKeySkip(readWords('rg -- --with_api_key docs')), undefined);
+  assert.equal(getApiKeySkip(readWords('grep -e --apiKey=x docs')), undefined);
+  assert.equal(getApiKeySkip(readWords('git grep -n -- --withApiKey')), undefined);
 });
 
 test('leaves an API key option under xargs or find to the command they run', () => {
