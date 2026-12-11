@@ -3,10 +3,19 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  STATE_TREE,
+} from '../../../../../../hooks/claude/delegator/afk/command/start-run.ts';
+import {
   getJudgeDiff,
   getRestoreTreeRef,
   getRunDiff,
 } from '../../../../../../hooks/claude/delegator/afk/record/get-judge-diff.ts';
+import {
+  getRestorePointRef,
+} from '../../../../../../hooks/claude/delegator/afk/restore-point/get-restore-point-ref.ts';
+import {
+  getTreeStamp,
+} from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { makeAfkRun } from '../helpers/make-afk-run.ts';
 import { makeLandingRun } from '../helpers/make-landing-run.ts';
@@ -96,6 +105,43 @@ test('gives the diff of a branch checked out nowhere at its tip', (t) => {
 
   assert.match(diff, /^\+committed$/mu);
   assert.doesNotMatch(diff, /uncommitted/u);
+});
+
+test('leaves out the state root\'s edits before the handover on the branch it holds', (t) => {
+  const { projectRoot, state } = makeAfkRun(t, {
+    files: [{ path: 'docs/guide.md', text: 'old\n' }],
+    worktreeBranch: 'work',
+  });
+  const name = runGit(['branch', '--show-current'], projectRoot).trim();
+  // As git worktree list gives it.
+  const path = runGit(['rev-parse', '--show-toplevel'], projectRoot).trim();
+  const base = runGit(['rev-parse', 'HEAD'], projectRoot).trim();
+  const branch = { kind: 'elsewhere', name, place: { kind: 'worktree', path }, base } as const;
+  const stamp = `${ getRestorePointRef(state.runId) }/${ STATE_TREE }`;
+
+  writeFileSync(join(projectRoot, 'docs', 'guide.md'), 'before the handover\n');
+  runGit(['update-ref', stamp, getTreeStamp(projectRoot)], projectRoot);
+  writeFileSync(join(projectRoot, 'docs', 'run.md'), 'by the run\n');
+  const diff = getRunDiff(state, branch, ['docs/**']);
+
+  assert.match(diff, /^diff --git a\/docs\/run\.md b\/docs\/run\.md$/mu);
+  assert.doesNotMatch(diff, /guide\.md/u);
+});
+
+test('reads the state root\'s branch from its base for a run started with no stamp', (t) => {
+  const { projectRoot, state } = makeAfkRun(t, {
+    files: [{ path: 'docs/guide.md', text: 'old\n' }],
+    worktreeBranch: 'work',
+  });
+  const name = runGit(['branch', '--show-current'], projectRoot).trim();
+  // As git worktree list gives it.
+  const path = runGit(['rev-parse', '--show-toplevel'], projectRoot).trim();
+  const base = runGit(['rev-parse', 'HEAD'], projectRoot).trim();
+  const branch = { kind: 'elsewhere', name, place: { kind: 'worktree', path }, base } as const;
+
+  writeFileSync(join(projectRoot, 'docs', 'guide.md'), 'by the run\n');
+
+  assert.match(getRunDiff(state, branch, ['docs/**']), /^\+by the run$/mu);
 });
 
 test('throws with git\'s line when the run has no restore point', (t) => {

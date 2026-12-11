@@ -178,6 +178,35 @@ test('names the paths changed on a named branch in a worktree under that worktre
   ]);
 });
 
+test('leaves out the state root\'s edits before the handover on the branch it holds', (t) => {
+  // Real, as git worktree list gives the branch's place, so its paths show once.
+  const state = runGit(['rev-parse', '--show-toplevel'], makeCommittedFiles(t, FILES)).trim();
+  const prefix = 'refs/yapus/afk/run/';
+  const base = runGit(['rev-parse', 'HEAD'], state).trim();
+  const name = runGit(['branch', '--show-current'], state).trim();
+  const root = join(makeTempDir(t), 'work');
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'work', root], state);
+  // Left by the person before the run, so in the stamp.
+  writeFileSync(join(state, 'docs/deep/b.md'), 'b before the run\n');
+  runGit(['update-ref', `${ prefix }${ STATE_TREE }`, getTreeStamp(state)], state);
+  writeFileSync(join(state, 'docs/a.md'), 'a by the run\n');
+
+  const place = { kind: 'worktree', path: state } as const;
+  const sources = {
+    projectRoot: root,
+    workTree: getTreeStamp(root),
+    backups: [],
+    stateRoot: { root: state, restorePrefix: prefix },
+    landing: { kind: 'elsewhere', name, place, base },
+  } as const;
+
+  assert.deepEqual(
+    getFenceChanges([{ text: 'docs', paths: ['docs'] }], sources).map(getPaths),
+    [[[join(state, 'docs/a.md')], []]],
+  );
+});
+
 test('names the paths of a named branch in a worktree under the project\'s subdirectory', (t) => {
   const repository = makeCommittedFiles(
     t,

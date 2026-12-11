@@ -2,6 +2,7 @@ import { isAbsolute, join, matchesGlob, relative, sep } from 'node:path';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import { STATE_TREE } from '../command/start-run.ts';
 import type { RunBranch } from '../landing/get-run-branch.ts';
+import { getLandingFrom } from '../record/get-judge-diff.ts';
 import type { Fence } from '../state/finish-limits.ts';
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
 
@@ -74,10 +75,11 @@ const BRANCHES = 'refs/heads/';
 // absolute path: its backups outside the work root and its changes against
 // the tree stamp the start recorded of it, else, for a run started without
 // one, against its HEAD. In a run whose finish.json names a branch outside
-// the work root, the paths changed on it follow: between its base and the
-// tree stamp of the worktree that has it checked out, by absolute path under
-// that worktree, or its tip when no worktree folder has it, relative to the
-// work root.
+// the work root, the paths changed on it follow: between the tree
+// getLandingFrom gives, its base unless the state root's checkout has it, and
+// the tree stamp of the worktree that has it checked out, by absolute path
+// under that worktree, or its tip when no worktree folder has it, relative to
+// the work root.
 export function getFenceChanges(
   fences: readonly Fence[],
   sources: ChangeSources,
@@ -96,7 +98,7 @@ export function getFenceChanges(
   const stateRoot = sources.stateRoot?.root ?? '';
   const landing = sources.landing === undefined
     ? NO_LANDING
-    : getLandingPaths(sources.projectRoot, sources.landing);
+    : getLandingPaths(sources, sources.landing);
 
   return fences.map((fence): FenceChange => {
     if (fence.paths.length === 0) {
@@ -143,15 +145,18 @@ function getStateRootPaths(state: StateRoot, sources: ChangeSources): CheckoutPa
 }
 
 // The paths changed on the named branch between the two trees its review
-// diff reads: its base, and the tree stamp of the worktree that has it
-// checked out, under the project's directory in that worktree, or its tip.
-function getLandingPaths(projectRoot: string, landing: LandingBranch): LandingPaths {
-  const { place, base } = landing;
+// diff reads: the tree getLandingFrom gives, and the tree stamp of the
+// worktree that has it checked out, under the project's directory in that
+// worktree, or its tip.
+function getLandingPaths(sources: ChangeSources, landing: LandingBranch): LandingPaths {
+  const { projectRoot } = sources;
+  const { place } = landing;
+  const from = getLandingFrom(landing, sources.stateRoot);
 
   if (place.kind !== 'worktree') {
     return {
       root: '',
-      changed: getTreePaths(projectRoot, { from: base, to: `${ BRANCHES }${ landing.name }` }),
+      changed: getTreePaths(projectRoot, { from, to: `${ BRANCHES }${ landing.name }` }),
     };
   }
 
@@ -159,7 +164,7 @@ function getLandingPaths(projectRoot: string, landing: LandingBranch): LandingPa
 
   return {
     root: join(place.path, prefix),
-    changed: getTreePaths(projectRoot, { from: base, to: getTreeStamp(place.path) }),
+    changed: getTreePaths(projectRoot, { from, to: getTreeStamp(place.path) }),
   };
 }
 
