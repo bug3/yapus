@@ -1460,6 +1460,66 @@ test('lists no moved branch in a master plan run on the default branch', (t) => 
   ]);
 });
 
+test('writes the report when the named branch\'s worktree holds an unreadable index', (t) => {
+  const run = makeAfkRun(t, { files: [{ path: 'docs/a.md', text: 'a\n' }] });
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'landing a'], landing);
+  writeFileSync(runGit(['rev-parse', '--path-format=absolute', '--git-path', 'index'], landing)
+    .trim(), 'not an index');
+  writeFileSync(
+    join(run.state.runDirectory, 'finish.json'),
+    JSON.stringify({
+      branch: LANDING,
+      items: [],
+      fences: [{ text: 'leave the docs alone', paths: ['docs/**'] }],
+    }),
+  );
+
+  const head = writeReport(run.state, restorePoint, process.env).head.split('\n');
+  const lines = head.filter((line) =>
+    ['- Commits', '- Push', '- Merge', '- Branch'].some((start) => line.startsWith(start)));
+
+  assert.deepEqual(lines.slice(0, 1), [
+    '- Commits since the handover: 0. Fences where git shows a change: 0 of 1 checked.',
+  ]);
+  assert.equal(lines.length, 2);
+  assert.match(String(lines[1]), /^- Branch finish\.json names: not read, git add -A in .+\.$/u);
+});
+
+test('writes the report when the branches moved since the handover cannot be read', (t) => {
+  const run = makeAfkRun(t);
+  const root = run.projectRoot;
+
+  runGit(['branch', '--move', 'main'], root);
+  runGit(['branch', OLD], root);
+
+  const restorePoint = getRestorePoint(run);
+  const tree = runGit(['rev-parse', 'HEAD^{tree}'], root).trim();
+  const parent = runGit(['commit-tree', tree, '-m', 'lost'], root).trim();
+  const tip = runGit(['commit-tree', tree, '-p', parent, '-m', 'old'], root).trim();
+
+  // A tip whose parent git no longer holds, so counting its commits fails.
+  runGit(['update-ref', `refs/heads/${ OLD }`, tip], root);
+  rmSync(runGit(
+    ['rev-parse', '--path-format=absolute', '--git-path', `objects/${ parent.slice(0, 2) }/${
+      parent.slice(2) }`],
+    root,
+  ).trim());
+
+  const moved = getMovedLines(writeReport(run.state, restorePoint, process.env).head);
+
+  assert.deepEqual(moved.slice(0, 1), [
+    '- Push and pull request: none, the run ended on the default branch.',
+  ]);
+  assert.equal(moved.length, 2);
+  assert.match(
+    String(moved[1]),
+    /^- Branches moved since the handover: not read, git rev-list --count .+\.$/u,
+  );
+});
+
 // A run that started from a repository with a src/legacy file, then made two
 // commits on a branch of its own and a new docs file, with its finish files
 // and rows, ended at its time limit.

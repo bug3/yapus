@@ -11,7 +11,7 @@ import {
   getUnlockCommand,
   type ReadyCommands,
 } from './get-ready-commands.ts';
-import type { ReportFacts } from './get-report-facts.ts';
+import type { MovedBranches, ReportFacts } from './get-report-facts.ts';
 import { OUTCOMES } from './read-finish-files.ts';
 import type { ReportRow } from './read-report-rows.ts';
 import type { SubPlanBranch } from './sub-plans/get-sub-plan-branches.ts';
@@ -49,14 +49,23 @@ const DETACHED = 'HEAD';
 // The line of the branches that moved since the handover, before its entries.
 const MOVED_LINE = '- Branches moved since the handover, none named in finish.json: ';
 
+// The line in place of the ready lines when the branch finish.json names
+// could not be read, before its cause.
+const UNREAD_LANDING_LINE = '- Branch finish.json names: not read, ';
+
+// The line in place of the moved branches' when they could not be read,
+// before its cause.
+const UNREAD_MOVED_LINE = '- Branches moved since the handover: not read, ';
+
 // The head of the report, at most 12 lines in a run on a single plan and at
 // most 11 and one per sub-plan branch in a run on a master plan, two more when
 // the run left commits on a checked-out branch it does not list or name: the
 // outcome with the finish check's counts first, then the counts of the
 // sections, with how to answer the decisions and the proposed rules when there
 // is one, the held items of that check among them, the ready commands, the
-// branches that moved when the report cannot tell the run's own, the undo and
-// the report's path. The session's last message holds it.
+// branches that moved when the report cannot tell the run's own, or for
+// either a line that says why it was not read, the undo and the report's
+// path. The session's last message holds it.
 export function formatHead(facts: ReportFacts): string[] {
   const { rows } = facts.rows;
   const decisions = rows.filter((row) => row.kind === 'decision');
@@ -115,7 +124,8 @@ export function getSkippedSteps(rows: readonly ReportRow[]): (SkipRow | RefuseRo
 // commits on it. A run whose finish.json names a branch outside its work
 // root gets the lines of that branch, or one that says git does not hold it,
 // then those of the checked-out branch when the run left commits of its own on
-// it, which the named branch does not hold.
+// it, which the named branch does not hold. When the named branch could not
+// be read, one line says why, with no command.
 function getReadyLines(facts: ReportFacts): string[] {
   if (facts.subPlans.kind === 'master') {
     const { branches, defaultBranch } = facts.subPlans;
@@ -139,6 +149,8 @@ function getReadyLines(facts: ReportFacts): string[] {
         ...getLandingLines(facts, landing),
         ...(facts.rootCommits.length === 0 ? [] : getRootBranchLines(facts)),
       ];
+    case 'unread':
+      return [`${ UNREAD_LANDING_LINE }${ toOneLine(landing.cause) }.`];
     case 'work-root':
       break;
   }
@@ -255,11 +267,18 @@ function getPushLines(commands: ReadyCommands): string[] {
 
 // The line of the branches that moved since the handover, each with its
 // commits and its place, with no command, since the report cannot tell which
-// is the run's; none when none is listed.
-function getMovedLines(moved: readonly MovedBranch[]): string[] {
-  return moved.length === 0
+// is the run's; none when none is listed; the line that says why, the cause
+// on one line, when they could not be read.
+function getMovedLines(moved: MovedBranches): string[] {
+  if (moved.kind === 'unread') {
+    return [`${ UNREAD_MOVED_LINE }${ toOneLine(moved.cause) }.`];
+  }
+
+  const { branches } = moved;
+
+  return branches.length === 0
     ? []
-    : [`${ MOVED_LINE }${ moved.map((branch) => formatMoved(branch)).join('; ') }.`];
+    : [`${ MOVED_LINE }${ branches.map((branch) => formatMoved(branch)).join('; ') }.`];
 }
 
 function formatMoved(branch: MovedBranch): string {
