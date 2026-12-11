@@ -6,6 +6,12 @@ import {
   STATE_TREE,
 } from '../../../../../../hooks/claude/delegator/afk/command/start-run.ts';
 import {
+  readHandoverCommit,
+} from '../../../../../../hooks/claude/delegator/afk/landing/get-handover-commit.ts';
+import {
+  getRunBranch,
+} from '../../../../../../hooks/claude/delegator/afk/landing/get-run-branch.ts';
+import {
   getJudgeDiff,
   getRestoreTreeRef,
   getRunDiff,
@@ -16,9 +22,11 @@ import {
 import {
   getTreeStamp,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
+import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { makeAfkRun } from '../helpers/make-afk-run.ts';
 import { makeLandingRun } from '../helpers/make-landing-run.ts';
+import { recordHandover } from '../helpers/make-landing-run.ts';
 
 const LANDING = 'feat/landing';
 
@@ -105,6 +113,32 @@ test('gives the diff of a branch checked out nowhere at its tip', (t) => {
 
   assert.match(diff, /^\+committed$/mu);
   assert.doesNotMatch(diff, /uncommitted/u);
+});
+
+test('leaves out the handover line\'s own changes on a branch opened off that line', (t) => {
+  const run = makeAfkRun(t, { files: [{ path: 'docs/guide.md', text: 'old\n' }] });
+  const main = runGit(['branch', '--show-current'], run.projectRoot).trim();
+
+  runGit(['switch', '--quiet', '--create', 'feat/work'], run.projectRoot);
+  writeFileSync(join(run.projectRoot, 'docs', 'guide.md'), 'feature\n');
+  runGit(['commit', '--quiet', '--all', '--message', 'feature'], run.projectRoot);
+  recordHandover(run);
+  const path = join(makeTempDir(t), 'landing');
+
+  runGit(['worktree', 'add', '--quiet', '-b', LANDING, path, main], run.projectRoot);
+  writeFileSync(join(path, 'docs', 'run.md'), 'by the run\n');
+  runGit(['add', '--all'], path);
+  runGit(['commit', '--quiet', '--message', 'work'], path);
+  const branch = getRunBranch(
+    { state: run.state, list: { branch: LANDING, items: [], fences: [] }, plan: undefined },
+    () => readHandoverCommit(run.state.runDirectory),
+  );
+
+  assert.equal(branch.kind, 'elsewhere');
+  const diff = getRunDiff(run.state, branch, ['docs/**']);
+
+  assert.match(diff, /^diff --git a\/docs\/run\.md b\/docs\/run\.md$/mu);
+  assert.doesNotMatch(diff, /guide\.md/u);
 });
 
 test('leaves out the state root\'s edits before the handover on the branch it holds', (t) => {

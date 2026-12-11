@@ -37,6 +37,8 @@ interface Git {
   readonly run: (args: readonly string[]) => string;
   // Whether the full ref exists.
   readonly has: (ref: string) => boolean;
+  // The last commit the two commits share, or undefined when they share none.
+  readonly share: (one: string, other: string) => string | undefined;
 }
 
 // The branch the run's commits land on, given its state, its finish list and
@@ -45,8 +47,9 @@ interface Git {
 // in the run's work root, missing when no ref is refs/heads/<name> letter for
 // letter, work root when the work root has it checked out, and elsewhere
 // with its place by git worktree list otherwise. Its base is its copy under the
-// restore point's ref when that copy exists, else the commit
-// getHandoverCommit gives, called only then. A git command that fails
+// restore point's ref when that copy exists, else the last commit that the
+// commit getHandoverCommit gives, called only then, and the branch's tip
+// share, or the given commit when they share none. A git command that fails
 // throws; reads only.
 export function getRunBranch(
   run: {
@@ -84,7 +87,15 @@ export function getRunBranch(
 
   const copy = `${ getRestorePointRef(run.state.runId) }${ COPIES }${ name }`;
 
-  return { kind: 'elsewhere', name, place, base: git.has(copy) ? copy : getHandoverCommit() };
+  if (git.has(copy)) {
+    return { kind: 'elsewhere', name, place, base: copy };
+  }
+
+  const handover = getHandoverCommit();
+
+  // From the commit both share, so that a branch opened off the handover's
+  // line reads none of that line's own changes as undone.
+  return { kind: 'elsewhere', name, place, base: git.share(handover, ref) ?? handover };
 }
 
 // git in root with the process's environment, which runGit rids of the
@@ -109,6 +120,16 @@ function getGit(root: string): Git {
       }
 
       return run.status === SUCCESS;
+    },
+    share: (one, other) => {
+      const args = ['merge-base', one, other];
+      const run = runGit(args, root, process.env);
+
+      if (run.status !== SUCCESS && run.status !== NOT_FOUND) {
+        throw getGitError(root, args, run.status);
+      }
+
+      return run.status === SUCCESS ? run.stdout.trim() : undefined;
     },
   };
 }

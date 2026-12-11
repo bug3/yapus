@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -89,6 +90,34 @@ test('reads a branch opened after the handover from the handover commit', (t) =>
       () => readHandoverCommit(run.state.runDirectory),
     ),
     { kind: 'elsewhere', name: LANDING, place: { kind: 'worktree', path }, base: handover },
+  );
+});
+
+test('reads a branch opened after the handover off its line from the commit both share', (t) => {
+  const run = makeAfkRun(t, { files: [{ path: 'docs/guide.md', text: 'old\n' }] });
+  const main = runGit(['branch', '--show-current'], run.projectRoot).trim();
+  const fork = runGit(['rev-parse', 'HEAD'], run.projectRoot).trim();
+
+  runGit(['switch', '--quiet', '--create', 'feat/work'], run.projectRoot);
+  writeFileSync(join(run.projectRoot, 'docs', 'guide.md'), 'feature\n');
+  runGit(['commit', '--quiet', '--all', '--message', 'feature'], run.projectRoot);
+  recordHandover(run);
+  const path = join(makeTempDir(t), 'landing');
+
+  runGit(['worktree', 'add', '--quiet', '-b', LANDING, path, main], run.projectRoot);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'work'], path);
+
+  assert.deepEqual(
+    getRunBranch(
+      { state: run.state, list: listNaming(LANDING), plan: undefined },
+      () => readHandoverCommit(run.state.runDirectory),
+    ),
+    {
+      kind: 'elsewhere',
+      name: LANDING,
+      place: { kind: 'worktree', path: realpathSync(path) },
+      base: fork,
+    },
   );
 });
 
