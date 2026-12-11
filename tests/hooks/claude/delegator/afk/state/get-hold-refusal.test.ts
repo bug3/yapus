@@ -32,6 +32,23 @@ test('lets a skip or a size refusal of the item\'s own check command hold it', (
   assert.equal(getHoldRefusal(HELD, 2, ROWS), undefined);
 });
 
+test('holds a key item on the row that masks its key value and on a row of it as called', () => {
+  const check = 'ANTHROPIC_API_KEY=sk-1 node a.js';
+  const held: HeldItem = {
+    item: { ...ITEM, check: { kind: 'command', command: check, limitSeconds: 60 } },
+    isGuarded: true,
+  };
+  const rows = [
+    row(1, 'skip', { guard: 'money', command: 'ANTHROPIC_API_KEY=*** node a.js' }),
+    row(2, 'skip', { guard: 'money', command: check }),
+  ];
+
+  assert.deepEqual(
+    [getHoldRefusal(held, 1, rows), getHoldRefusal(held, 2, rows)],
+    [undefined, undefined],
+  );
+});
+
 test('refuses a refusal whose cause names a retry', () => {
   const reason = ' is a refusal whose reason names a retry; retry the step as it says';
 

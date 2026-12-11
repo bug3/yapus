@@ -296,6 +296,24 @@ test('holds an item on a skip row of its own check command', async (t) => {
   });
 });
 
+test('guards an item on the skip row that masks the key value of its check', async (t) => {
+  const run = makeRun(t);
+  const rows = [row(1, 'skip', {
+    guard: 'money',
+    command: 'ANTHROPIC_API_KEY=*** node a.js',
+    reason: 'r',
+  })];
+
+  const item = command('ANTHROPIC_API_KEY=sk-1 node a.js');
+
+  assert.deepEqual(await getItemResult(item, at(run, rows)), {
+    id: 'F1',
+    outcome: 'guarded',
+    tail: 'row 1 records this command as a step the guard skipped, so the finish check does not '
+      + 'run it; hold F1 with record hold F1 1',
+  });
+});
+
 test('guards a check that is a skipped MCP call\'s text, running nothing', async (t) => {
   const run = makeRun(t);
   const call = 'mcp__shop__create_order {"note":"`touch ran`"}';

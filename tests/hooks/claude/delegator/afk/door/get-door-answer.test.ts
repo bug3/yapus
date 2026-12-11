@@ -46,6 +46,8 @@ const REVIEWER = 'delegator:diff-reviewer';
 const SECOND_MS = 1000;
 const PAST_DEADLINE = 'the run\'s time limit has passed; end your turn, and the run ends with its '
   + 'report';
+// ANTHROPIC_API_KEY=sk-test node bench.js as the door's rows hold it.
+const MASKED = 'ANTHROPIC_API_KEY=*** node bench.js';
 // The fields of a row that hold its number and time.
 const NUMBERING = ['n', 'time'];
 
@@ -336,8 +338,8 @@ test('runs the first API step after its api-step row and skips the next as money
     [ALLOW, deny(`${ reason }; recorded as row 2`)],
   );
   assert.deepEqual(readRows(afkRun), [
-    { kind: 'api-step', command: first },
-    { kind: 'skip', guard: 'money', command: second, reason },
+    { kind: 'api-step', command: 'ANTHROPIC_API_KEY=***  node bench.js # first' },
+    { kind: 'skip', guard: 'money', command: 'ANTHROPIC_API_KEY=*** node bench.js', reason },
   ]);
 });
 
@@ -351,7 +353,7 @@ test('allows the permission request of a claimed API step without a second claim
     [ask(call), ask({ ...call, hook_event_name: event })],
     [ALLOW, { kind: 'decision', event, decision: { kind: 'allow' } }],
   );
-  assert.deepEqual(readRows(afkRun), [{ kind: 'api-step', command }]);
+  assert.deepEqual(readRows(afkRun), [{ kind: 'api-step', command: MASKED }]);
 });
 
 test('skips as money the permission request of a key command no API step holds', (t) => {
@@ -364,7 +366,7 @@ test('skips as money the permission request of a key command no API step holds',
     ask({ hook_event_name: event, tool_name: 'Bash', tool_input: { command } }),
     deny(`${ reason }; recorded as row 1`, event),
   );
-  assert.deepEqual(readRows(afkRun), [{ kind: 'skip', guard: 'money', command, reason }]);
+  assert.deepEqual(readRows(afkRun), [{ kind: 'skip', guard: 'money', command: MASKED, reason }]);
 });
 
 test('skips as money a command that names an API key in a run with no API steps', (t) => {
@@ -376,7 +378,7 @@ test('skips as money a command that names an API key in a run with no API steps'
     ask({ tool_name: 'Bash', tool_input: { command } }),
     deny(`${ reason }; recorded as row 1`),
   );
-  assert.deepEqual(readRows(afkRun), [{ kind: 'skip', guard: 'money', command, reason }]);
+  assert.deepEqual(readRows(afkRun), [{ kind: 'skip', guard: 'money', command: MASKED, reason }]);
 });
 
 test('backs up an untracked file before the API step that overwrites it', (t) => {
@@ -388,20 +390,21 @@ test('backs up an untracked file before the API step that overwrites it', (t) =>
   assert.deepEqual(ask({ tool_name: 'Bash', tool_input: { command } }), ALLOW);
   assert.deepEqual(readRows(afkRun), [
     { kind: 'backup', original: path, copy, bytes: 2 },
-    { kind: 'api-step', command },
+    { kind: 'api-step', command: 'ANTHROPIC_API_KEY=*** node bench.js > untracked.txt' },
   ]);
 });
 
 test('skips as money, taking no API step, a nested claude session with a key', (t) => {
   const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 3 });
   const command = 'ANTHROPIC_API_KEY=sk-test claude -p "review it"';
+  const masked = 'ANTHROPIC_API_KEY=*** claude -p "review it"';
   const reason = guardReasons.skip(guardReasons.money.apiKey);
 
   assert.deepEqual(
     ask({ tool_name: 'Bash', tool_input: { command } }),
     deny(`${ reason }; recorded as row 1`),
   );
-  assert.deepEqual(readRows(afkRun), [{ kind: 'skip', guard: 'money', command, reason }]);
+  assert.deepEqual(readRows(afkRun), [{ kind: 'skip', guard: 'money', command: masked, reason }]);
 });
 
 test('skips as money, taking no API step, a finish item\'s check that names a key', (t) => {
@@ -415,7 +418,9 @@ test('skips as money, taking no API step, a finish item\'s check that names a ke
     ask({ tool_name: 'Bash', tool_input: { command } }),
     deny(`${ reason }; recorded as row 1`),
   );
-  assert.deepEqual(readRows(afkRun), [{ kind: 'skip', guard: 'money', command, reason }]);
+  assert.deepEqual(readRows(afkRun), [
+    { kind: 'skip', guard: 'money', command: 'ANTHROPIC_API_KEY=*** node eval.js', reason },
+  ]);
 });
 
 test('takes an API step for a key command that is no finish item\'s check', (t) => {
@@ -425,7 +430,34 @@ test('takes an API step for a key command that is no finish item\'s check', (t) 
   writeFinishCheck(afkRun, 'ANTHROPIC_API_KEY=sk-test node eval.js');
 
   assert.deepEqual(ask({ tool_name: 'Bash', tool_input: { command } }), ALLOW);
-  assert.deepEqual(readRows(afkRun), [{ kind: 'api-step', command }]);
+  assert.deepEqual(readRows(afkRun), [{ kind: 'api-step', command: MASKED }]);
+});
+
+test('masks the key value in the api-step row and the money skip row of a key command', (t) => {
+  const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 1 });
+  const call = { tool_name: 'Bash', tool_input: { command: 'ANTHROPIC_API_KEY=sk-1 node a.js' } };
+  const masked = 'ANTHROPIC_API_KEY=*** node a.js';
+  const reason = guardReasons.skip(guardReasons.money.apiKey);
+
+  ask(call);
+  ask(call);
+
+  assert.deepEqual(readRows(afkRun), [
+    { kind: 'api-step', command: masked },
+    { kind: 'skip', guard: 'money', command: masked, reason },
+  ]);
+});
+
+test('masks the api-step row a call claimed and allows that call\'s permission request', (t) => {
+  const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 1 });
+  const call = { tool_name: 'Bash', tool_input: { command: 'node a.js --api-key sk-1' } };
+  const event = 'PermissionRequest';
+
+  assert.deepEqual(
+    [ask(call), ask({ ...call, hook_event_name: event })],
+    [ALLOW, { kind: 'decision', event, decision: { kind: 'allow' } }],
+  );
+  assert.deepEqual(readRows(afkRun), [{ kind: 'api-step', command: 'node a.js --api-key ***' }]);
 });
 
 test('refuses a path it cannot tell with the retry and a refuse row, naming no row', (t) => {

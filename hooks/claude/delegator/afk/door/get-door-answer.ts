@@ -1,5 +1,6 @@
 import { formatRunCommand } from '../../../../shared/shell/format-run-command.ts';
 import type { ApiKeyCommands, GuardVerdict } from '../guard/bash/get-bash-verdict.ts';
+import { maskApiKeys } from '../guard/bash/get-money-skip.ts';
 import { backUpPaths } from '../guard/tools/back-up-paths.ts';
 import { getToolVerdict } from '../guard/tools/get-tool-verdict.ts';
 import { appendRunRow, appendRunRowWithin } from '../record/append-run-row.ts';
@@ -218,8 +219,8 @@ function isFinishCheck(call: DoorCall, runDirectory: string): boolean {
 // program refuses; a backup is allowed once its copies and rows are
 // written, or refused when the copies pass the limit; a pass or a backup
 // that names an API key is allowed only once it claims an API step. A row
-// holds a Bash command exactly as it was called, since a hold is matched
-// against it.
+// holds a Bash command as it was called with an API key's value masked, and
+// a hold is matched against it as a check command or its masked form.
 function answerVerdict(verdict: GuardVerdict, call: DoorCall, step: GuardedStep): Decision {
   const { runDirectory, time } = step;
 
@@ -229,7 +230,7 @@ function answerVerdict(verdict: GuardVerdict, call: DoorCall, step: GuardedStep)
 
     case 'skip': {
       const { guard, reason } = verdict;
-      const command = getBashCommand(call) ?? verdict.command;
+      const command = getRowCommand(call) ?? verdict.command;
       const n = appendRunRow(runDirectory, { kind: 'skip', guard, command, reason }, time);
 
       return deny(doorReasons.row(reason, n));
@@ -310,14 +311,22 @@ function getBashCommand({ tool, input }: DoorCall): string | undefined {
   return tool === BASH && typeof command === 'string' ? command : undefined;
 }
 
-// The call as a refuse row's command: a Bash command as it was called, a
-// file tool and the path it names, without the content, which may be a
-// secret, or else the tool and its input.
-function describeCall(call: DoorCall): string {
+// The command of a Bash call as a row holds it, as it was called with an API
+// key's value masked, or undefined for another tool.
+function getRowCommand(call: DoorCall): string | undefined {
   const bashCommand = getBashCommand(call);
 
-  if (bashCommand !== undefined) {
-    return bashCommand;
+  return bashCommand === undefined ? undefined : maskApiKeys(bashCommand);
+}
+
+// The call as a refuse or api-step row's command: a Bash command as a row
+// holds it, a file tool and the path it names, without the content, which
+// may be a secret, or else the tool and its input.
+function describeCall(call: DoorCall): string {
+  const rowCommand = getRowCommand(call);
+
+  if (rowCommand !== undefined) {
+    return rowCommand;
   }
 
   const { tool, input } = call;

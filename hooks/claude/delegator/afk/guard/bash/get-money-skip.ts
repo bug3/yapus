@@ -26,6 +26,26 @@ const OPTION_MARK = '--';
 const OPTION_SEPARATORS = /[-_]/gu;
 const KEY_OPTION_NAME = /^[a-z0-9]*apikey$/u;
 const ASSIGNMENT_MARK = '=';
+// A value as the shell text writes it after `=` or as the next word: quoted
+// parts, a command substitution and unquoted characters, up to a space or a
+// character that ends a word.
+const VALUE = /(?:"[^"]*"|'[^']*'|\$\([^()]*\)|[^\s;&|()<>"'`])*/u;
+// An assignment whose name starts the text or follows a character that
+// cannot stand in a name, a quote, an operator and `=` among them, with its
+// value read ahead and not taken, so that a key assignment inside the value
+// of another (`--env=OPENAI_API_KEY=...`) is matched in its turn.
+const ASSIGNMENT = new RegExp(`(?<![A-Za-z0-9_])([A-Za-z0-9_]+)=(?=(${ VALUE.source }))`, 'gu');
+// An option word that starts the text or follows a space, an operator or a
+// quote, then the `=` or the spaces before its value, with the value read
+// ahead and not taken, so that a key option after another option is matched
+// in its turn.
+const OPTION = new RegExp(
+  `(?<![^\\s;&|()"'\`])(--[A-Za-z0-9_-]+)(?:=|\\s+)(?=(${ VALUE.source }))`,
+  'gu',
+);
+// A value that clears a key and so holds none to mask.
+const EMPTY_VALUES: readonly string[] = ['', '""', '\'\''];
+const MASK = '***';
 const EXPORT = 'export';
 const GIT = 'git';
 // The programs that read an option word as a pattern to search for, not as
@@ -77,6 +97,40 @@ export function getApiKeySkip(words: readonly Word[]): string | undefined {
   return isNamed ? money.apiKey : undefined;
 }
 
+// The command text with `***` for the value of every assignment to a key
+// name and of every API key option, after its `=` or as the next word. It
+// reads the text, not the shell's parse, so it masks inside `bash -c` and in
+// a search program's words too; an empty value stays, and a masked text
+// masks to itself.
+export function maskApiKeys(command: string): string {
+  const assignmentsMasked = maskValues(command, ASSIGNMENT, (name) => KEY_NAME.test(name));
+
+  return maskValues(assignmentsMasked, OPTION, (name) => isKeyOption({ text: name }));
+}
+
+// The text with `***` for each non-empty value that a match of the pattern
+// reads ahead after a name that is a key's; a value that starts inside a
+// value already masked is masked with it, and the next value after that one
+// is masked on its own.
+function maskValues(text: string, pattern: RegExp, isKey: (name: string) => boolean): string {
+  const spans = [...text.matchAll(pattern)]
+    .filter(({ 1: name = '', 2: value = '' }) => isKey(name) && !EMPTY_VALUES.includes(value))
+    .map(({ index, 0: lead, 2: value = '' }) => {
+      const start = index + lead.length;
+
+      return { start, end: start + value.length };
+    });
+  const disjoint = spans.reduce<readonly { start: number; end: number }[]>(
+    (kept, span) => (span.start < (kept.at(-1)?.end ?? 0) ? kept : [...kept, span]),
+    [],
+  );
+
+  return disjoint.reduceRight(
+    (masked, { start, end }) => `${ masked.slice(0, start) }${ MASK }${ masked.slice(end) }`,
+    text,
+  );
+}
+
 function startsSession(command: Command): boolean {
   const subcommand = readSubcommand(command, [])?.name ?? '';
 
@@ -105,7 +159,7 @@ function hasKeyOption(program: Command): boolean {
 
 // An option word, alone or with its value after `=`, whose name is an API
 // key's.
-function isKeyOption({ text }: Word): boolean {
+function isKeyOption({ text }: Pick<Word, 'text'>): boolean {
   if (!text.startsWith(OPTION_MARK)) {
     return false;
   }

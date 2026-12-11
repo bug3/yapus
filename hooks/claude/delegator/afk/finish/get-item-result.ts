@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { getBashVerdict, type GuardVerdict } from '../guard/bash/get-bash-verdict.ts';
+import { maskApiKeys } from '../guard/bash/get-money-skip.ts';
 import type { RunBranch } from '../landing/get-run-branch.ts';
 import { getRunDiff } from '../record/get-judge-diff.ts';
 import { hashText } from '../record/hash-text.ts';
@@ -56,8 +57,11 @@ export async function getItemResult(item: FinishItem, run: ItemRun): Promise<Ite
 async function checkCommand(id: string, check: CommandCheck, run: ItemRun): Promise<ItemResult> {
   const { state, env, rows, dataDir } = run;
   const { workRoot } = state;
+  // The door writes a row's command with an API key's value masked, and a
+  // row written before the mask holds it as called.
+  const masked = maskApiKeys(check.command);
   const skipped = rows.findLast(({ kind, fields }) => kind === 'skip'
-    && fields.command === check.command);
+    && (fields.command === check.command || fields.command === masked));
 
   if (skipped !== undefined) {
     return { id, outcome: 'guarded', tail: finishReasons.skippedRow(id, skipped.n) };

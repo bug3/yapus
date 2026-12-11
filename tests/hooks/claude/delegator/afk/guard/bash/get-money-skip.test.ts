@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   getApiKeySkip,
   getMoneySkip,
+  maskApiKeys,
 } from '../../../../../../../hooks/claude/delegator/afk/guard/bash/get-money-skip.ts';
 import {
   guardReasons,
@@ -147,6 +148,59 @@ test('passes an empty API key assignment, which clears the key', () => {
 
 test('passes an env that unsets an API key', () => {
   assert.equal(getApiKeySkip(readWords('env -u ANTHROPIC_API_KEY npm test')), undefined);
+});
+
+test('masks the value of an API key assignment, by env, in an export and in bash -c', () => {
+  assert.equal(
+    maskApiKeys('ANTHROPIC_API_KEY=sk-ant-1 node a.js'),
+    'ANTHROPIC_API_KEY=*** node a.js',
+  );
+  assert.equal(
+    maskApiKeys('env OPENAI_API_KEY="sk 1" npm run e2e'),
+    'env OPENAI_API_KEY=*** npm run e2e',
+  );
+  assert.equal(maskApiKeys('export API_KEY=abc; node a.js'), 'export API_KEY=***; node a.js');
+  assert.equal(
+    maskApiKeys('bash -c \'ANTHROPIC_API_KEY=sk-1 node a.js\''),
+    'bash -c \'ANTHROPIC_API_KEY=*** node a.js\'',
+  );
+});
+
+test('masks the value of an API key option, after = or as the next word', () => {
+  assert.equal(maskApiKeys('node bench.js --api-key sk-1'), 'node bench.js --api-key ***');
+  assert.equal(maskApiKeys('tool --apiKey=sk-1'), 'tool --apiKey=***');
+});
+
+test('masks a key option or a key assignment that follows another option or assignment', () => {
+  assert.equal(
+    maskApiKeys('node bench.js --verbose --api-key sk-1'),
+    'node bench.js --verbose --api-key ***',
+  );
+  assert.equal(maskApiKeys('tool --dry-run --apiKey=sk-1'), 'tool --dry-run --apiKey=***');
+  assert.equal(
+    maskApiKeys('docker run --env=OPENAI_API_KEY=sk-1 img'),
+    'docker run --env=OPENAI_API_KEY=*** img',
+  );
+});
+
+test('masks a key value whole that holds another, and the key value after it', () => {
+  assert.equal(
+    maskApiKeys('API_KEY="x API_KEY=y" OPENAI_API_KEY="sk-1"'),
+    'API_KEY=*** OPENAI_API_KEY=***',
+  );
+  assert.equal(
+    maskApiKeys('tool --api-key "a --api-key b" --api-key "sk-1"'),
+    'tool --api-key *** --api-key ***',
+  );
+});
+
+test('masks no empty key, no key name read as an operand and no other command', () => {
+  assert.equal(maskApiKeys('ANTHROPIC_API_KEY= claude -p hi'), 'ANTHROPIC_API_KEY= claude -p hi');
+  assert.equal(
+    maskApiKeys('grep -rn ANTHROPIC_API_KEY hooks'),
+    'grep -rn ANTHROPIC_API_KEY hooks',
+  );
+  assert.equal(maskApiKeys('git push'), 'git push');
 });
 
 test('passes a token under a name outside the API key forms', () => {
