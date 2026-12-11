@@ -18,6 +18,8 @@ const ROWS = [
   { kind: 'judge-agent', item: 'F2', agentId: 'a1' },
   { kind: 'judge', item: 'F2', diff: '/d/F2.diff', hash: 'later' },
 ];
+// The verdict row of agent a1 on F2 as the sixth row, its verdict aside.
+const F2_VERDICT = { n: 6, time: TIME, kind: 'verdict', item: 'F2', hash: 'read', agentId: 'a1' };
 
 test('writes a verdict row for the item the reviewer\'s judge-agent row names', (t) => {
   const run = makeRun(t);
@@ -49,6 +51,46 @@ test('reads APPROVE on the line after the status word past blank lines', (t) => 
     hash: 'read',
     agentId: 'a1',
   });
+});
+
+test('reads APPROVE past the marks of **APPROVE.**', (t) => {
+  const run = makeRun(t);
+  const recorded = recordVerdict(getInput(run, 'DONE\n**APPROVE.** No defects.'));
+
+  assert.deepEqual(recorded, { kind: 'recorded', n: 6 });
+  assert.deepEqual(readRows(run).at(-1), { ...F2_VERDICT, verdict: 'APPROVE' });
+});
+
+test('reads REWORK past the marks of **REWORK:**', (t) => {
+  const run = makeRun(t);
+  const recorded = recordVerdict(getInput(run, 'DONE\n**REWORK:** 2 defects'));
+
+  assert.deepEqual(recorded, { kind: 'recorded', n: 6 });
+  assert.deepEqual(readRows(run).at(-1), { ...F2_VERDICT, verdict: 'REWORK' });
+});
+
+test('reads REWORK past the marks of a trailing period', (t) => {
+  const run = makeRun(t);
+  const recorded = recordVerdict(getInput(run, 'DONE\nREWORK. 2 defects'));
+
+  assert.deepEqual(recorded, { kind: 'recorded', n: 6 });
+  assert.deepEqual(readRows(run).at(-1), { ...F2_VERDICT, verdict: 'REWORK' });
+});
+
+test('records nothing for APPROVED, a longer word once its marks are stripped', (t) => {
+  const run = makeRun(t);
+  const recorded = recordVerdict(getInput(run, 'DONE\n**APPROVED.**'));
+
+  assert.equal(recorded.kind, 'none');
+  assert.equal(readRows(run).length, ROWS.length);
+});
+
+test('records nothing for Verdict: APPROVE, whose first word past its marks is Verdict', (t) => {
+  const run = makeRun(t);
+  const recorded = recordVerdict(getInput(run, 'DONE\nVerdict: APPROVE'));
+
+  assert.equal(recorded.kind, 'none');
+  assert.equal(readRows(run).length, ROWS.length);
 });
 
 const IGNORED = [

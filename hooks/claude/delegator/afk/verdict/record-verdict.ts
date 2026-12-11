@@ -17,10 +17,6 @@ export type RecordedVerdict =
   | { readonly kind: 'recorded'; readonly n: number }
   | { readonly kind: 'none'; readonly why: string };
 
-// The verdict delegator:diff-reviewer puts first on the line after its
-// status word.
-const VERDICT = /^(APPROVE|REWORK)\b/u;
-
 // Writes a verdict row when a reviewer's return judges a finish item of the
 // session's active run: the item its judge-agent row names, the hash of the
 // last judge row of that item before the reviewer read the diff, and the
@@ -103,12 +99,19 @@ function parseStop(stdinText: string): Stop | undefined {
     : undefined;
 }
 
-// The verdict at the start of the second non-empty line.
+// The verdict delegator:diff-reviewer puts first on the second non-empty
+// line, the line after its status word: its first word, read past markdown
+// marks and a trailing period, such as "**APPROVE.**" or "REWORK:".
 function getVerdict(message: string): VerdictRow['verdict'] | undefined {
   const lines = message.split('\n').map((line) => line.trim()).filter((line) => line !== '');
-  const match = VERDICT.exec(lines[1] ?? '');
+  const word = stripMarks(lines[1]?.split(/\s+/u)[0] ?? '');
 
-  return match?.[1] === 'APPROVE' || match?.[1] === 'REWORK' ? match[1] : undefined;
+  return word === 'APPROVE' || word === 'REWORK' ? word : undefined;
+}
+
+// A copy of stripMarks in report/read-rows.ts, kept apart until a third use.
+function stripMarks(word: string): string {
+  return word.replace(/^\P{L}+|\P{L}+$/gu, '');
 }
 
 function none(why: string): RecordedVerdict {
