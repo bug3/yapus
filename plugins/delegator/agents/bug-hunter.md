@@ -5,6 +5,7 @@ tools: Skill, Bash, Read, Write
 model: opus
 effort: high
 maxTurns: 10
+isolation: worktree
 ---
 
 - Call the Skill tool with the skill `code-review` and the arguments the brief gives.

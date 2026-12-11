@@ -45,7 +45,7 @@ export interface AfkRunOptions {
 
 // The state of an active run of the session in the project, started at the
 // ISO time with a deadline 12 hours later: no record directory, no plan, no
-// text, billed on the subscription, nested sessions on.
+// text, billed on the subscription, nested sessions on, no API steps.
 export function getRunState(projectRoot: string, sessionId: string, startedAt: string): RunState {
   return {
     runDirectory: getRunDirectory(projectRoot, sessionId, startedAt),
@@ -60,6 +60,7 @@ export function getRunState(projectRoot: string, sessionId: string, startedAt: s
     text: undefined,
     billing: { authMethod: 'claude.ai', apiProvider: 'firstParty' },
     nestedSessions: true,
+    apiSteps: 0,
     launchesBefore: 0,
     unchangedStops: 0,
     endedAt: undefined,

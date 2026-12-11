@@ -46,6 +46,9 @@ export interface RunState {
   readonly text: string | undefined;
   readonly billing: Billing;
   readonly nestedSessions: boolean;
+  // The commands naming an API key the run may let through; 0 for a run
+  // started before the run state held it.
+  readonly apiSteps: number;
   // Launches the session made before the run, so the end knows the run's own.
   readonly launchesBefore: number;
   // Blocked stops in a row with an unchanged tree stamp and finish results.
@@ -115,6 +118,7 @@ function parseRunState(text: string): RunState | undefined {
   const handoverText = getOptional(fields, 'text', isString);
   const endedAt = getOptional(fields, 'endedAt', isIsoTime);
   const endReason = getOptional(fields, 'endReason', isEndReason);
+  const apiSteps = getOptional(fields, 'apiSteps', isCount);
   const hasFields = typeof runDirectory === 'string' && typeof projectRoot === 'string'
     && typeof runId === 'string' && RUN_ID.test(runId)
     && isIsoTime(startedAt) && isIsoTime(deadline)
@@ -125,6 +129,7 @@ function parseRunState(text: string): RunState | undefined {
     !hasFields || planSource === undefined || billing === undefined || plan === undefined
     || recordDirectory === undefined || workRoot === undefined
     || handoverText === undefined || endedAt === undefined || endReason === undefined
+    || apiSteps === undefined
   ) {
     return undefined;
   }
@@ -142,6 +147,7 @@ function parseRunState(text: string): RunState | undefined {
     text: handoverText.value,
     billing,
     nestedSessions,
+    apiSteps: apiSteps.value ?? 0,
     launchesBefore,
     unchangedStops,
     endedAt: endedAt.value,

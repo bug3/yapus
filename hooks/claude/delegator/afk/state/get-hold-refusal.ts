@@ -1,3 +1,4 @@
+import { maskApiKeys } from '../guard/bash/get-money-skip.ts';
 import type { FinishItem } from './finish-limits.ts';
 
 // A row of the run's record as its number, its kind and every field.
@@ -23,7 +24,8 @@ export interface HeldItem {
 // Why row n of the rows cannot hold the item, or undefined when it can: only
 // a command item whose check the guard keeps from running is held, and only
 // on a row the guard wrote for that item's own check command, a skip or a
-// refusal for the size of its copies. An item that
+// refusal for the size of its copies. A row holds the command as called or,
+// as the door writes it, with an API key's value masked. An item that
 // cannot pass without another skipped step is revised first so that step is
 // its check. The finish check counts a hold row and the record program writes
 // one by this one rule.
@@ -53,7 +55,9 @@ export function getHoldRefusal(
     return `${ named } is a ${ row.kind } row; hold an item only on a skip or refuse row`;
   }
 
-  if (row.fields.command !== check.command) {
+  const { command } = row.fields;
+
+  if (command !== check.command && command !== maskApiKeys(check.command)) {
     return `${ named } records another command than the check of ${ id }; revise finish.json so `
       + `that step is the check of ${ id }, run the finish check, then hold it on a row of its `
       + 'check';

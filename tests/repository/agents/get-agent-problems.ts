@@ -37,20 +37,26 @@ const MODEL_PROMPTING: ReadonlyMap<string, readonly string[]> = new Map([
 // The start of every full model id of the haiku tier, such as claude-haiku-4-5.
 const HAIKU_ID_PREFIX = 'claude-haiku-';
 const FENCE = '```';
+const ISOLATION_FIELD = 'isolation';
+const WORKTREE = 'worktree';
+// The agent definitions of the roster that must run in a worktree of their
+// own, so that a review they call cannot move the main checkout.
+const ISOLATED_AGENTS: readonly string[] = ['bug-hunter'];
 
 // Every way an agent definition of a plugin under root leaves the roster's
 // limits: a missing field (one of tools or disallowedTools is enough), a name
 // that is not its file's, a tool that launches subagents outside
 // LAUNCHING_AGENTS, a tool that runs commands in an agent definition of
 // COMMANDLESS_AGENTS, a tool that changes something in a read-only agent
-// definition, or a tool that reads local data in an agent definition that
-// holds a tool reading outside content. An agent definition with a tools
-// line holds what it lists and must not list those tools, and a scoped entry
-// such as Bash(git *) lists its tool; one without it inherits every tool,
-// MCP tools included, so its disallowedTools line must name them, and a
-// scoped entry there names none. Either line is read so: one
-// pair of surrounding brackets is removed, else one pair of surrounding
-// quotes; the value is split at commas; each entry is trimmed and loses one
+// definition, a tool that reads local data in an agent definition that
+// holds a tool reading outside content, or an agent definition of
+// ISOLATED_AGENTS whose isolation, read like the model, is not worktree. An
+// agent definition with a tools line holds what it lists and must not list
+// those tools, and a scoped entry such as Bash(git *) lists its tool; one
+// without it inherits every tool, MCP tools included, so its disallowedTools
+// line must name them, and a scoped entry there names none. Either line is
+// read so: one pair of surrounding brackets is removed, else one pair of
+// surrounding quotes; the value is split at commas; each entry is trimmed and loses one
 // pair of surrounding quotes; a value with no character is a missing field.
 // A YAML block list reads as no tools. An agent definition whose model's
 // tier MODEL_PROMPTING keys also leaves them by each heading of its model
@@ -90,12 +96,15 @@ function getFileProblems(path: string, fields: ReadonlyMap<string, string>): str
   const unlistedDenied = hasOnlyDisallowedLine
     ? deniedTools.filter((tool) => !disallowed.includes(tool))
     : [];
+  const isUnisolated = ISOLATED_AGENTS.includes(name)
+    && unquote((fields.get(ISOLATION_FIELD) ?? '').trim()) !== WORKTREE;
 
   return [
     ...missingFields.map((field) => `${ path }: no ${ field }`),
     ...isNamedOtherwise ? [`${ path }: name is not ${ name }`] : [],
     ...listedDenied.map((entry) => `${ path }: lists ${ entry }`),
     ...unlistedDenied.map((tool) => `${ path }: does not disallow ${ tool }`),
+    ...isUnisolated ? [`${ path }: ${ ISOLATION_FIELD } is not ${ WORKTREE }`] : [],
   ];
 }
 

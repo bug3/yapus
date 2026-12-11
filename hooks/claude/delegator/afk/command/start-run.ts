@@ -55,6 +55,7 @@ export interface RunStart {
   readonly startedAt: string;
   readonly hours: number;
   readonly nestedSessions: boolean;
+  readonly apiSteps: number;
   readonly text: string | undefined;
   readonly billing: Billing;
   readonly plan: PlanChoice;
@@ -117,6 +118,7 @@ export function startRun(start: RunStart): StartedRun {
     text: start.text,
     billing: start.billing,
     nestedSessions: start.nestedSessions,
+    apiSteps: start.apiSteps,
     launchesBefore,
     unchangedStops: 0,
     endedAt: undefined,

@@ -387,6 +387,42 @@ test('lists each skipped step and size refusal with its command, not a retry', (
   );
 });
 
+test('lists each API step let through with its command right before the skipped steps', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  writeRecordRows(run.state, [
+    { n: 1, time: 't', kind: 'api-step', command: 'ANTHROPIC_API_KEY=x node a.js' },
+    { n: 2, time: 't', kind: 'skip', guard: 'others', command: 'git push', reason: 'r' },
+    { n: 3, time: 't', kind: 'api-step', command: 'node b.js --with-api-key' },
+  ]);
+
+  const text = readFileSync(writeReport(run.state, restorePoint, process.env).path, 'utf8');
+  const headings = text.split('\n').filter((line) => line.startsWith('## '));
+
+  assert.deepEqual(
+    [
+      headings.slice(headings.indexOf('## Held items') + 1, headings.indexOf('## Fences')),
+      getSection(text, 'API steps let through'),
+    ],
+    [
+      ['## API steps let through', '## Skipped steps'],
+      [
+        '- Row 1:',
+        '',
+        '  ```',
+        '  ANTHROPIC_API_KEY=x node a.js',
+        '  ```',
+        '- Row 3:',
+        '',
+        '  ```',
+        '  node b.js --with-api-key',
+        '  ```',
+      ].join('\n'),
+    ],
+  );
+});
+
 test('gives a head of at most 12 lines that opens the report, outcome and counts first', (t) => {
   const { run, state, restorePoint } = makeScene(t);
   const report = writeReport(state, restorePoint, process.env);

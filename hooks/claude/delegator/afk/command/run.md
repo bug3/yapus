@@ -12,6 +12,7 @@ The person handed this session over and is away until the run ends. Work on your
 - Agreement: {agreement}
 - Branch: {branch}
 - Nested Claude sessions: {nested}
+- API steps: {api-steps}
 - Bug hunt: {bug-hunt}
 
 ## First steps

@@ -98,6 +98,7 @@ function startAfkRun(t: TestContext): Run {
     startedAt: STARTED,
     hours: 1,
     nestedSessions: true,
+    apiSteps: 0,
     text: undefined,
     billing: { authMethod: 'claude.ai', apiProvider: 'firstParty' },
     plan: { plan: undefined, planSource: 'none' },

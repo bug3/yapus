@@ -59,8 +59,9 @@ const HUNDREDTHS = 100;
 // The run text with this run's facts in place of its placeholders: the
 // deadline, the run directory, the record and finish command lines with
 // absolute paths, the plan, its agreement, the branch, whether nested
-// sessions run, the bug hunt switch at the handover and the handover text;
-// and the limits the run is held to, from the constants that hold them.
+// sessions run, the API steps, the bug hunt switch at the handover and the
+// handover text; and the limits the run is held to, from the constants that
+// hold them.
 export function formatRunText(template: string, facts: RunFacts): string {
   const { state } = facts;
   const values: ReadonlyMap<string, string> = new Map([
@@ -73,6 +74,7 @@ export function formatRunText(template: string, facts: RunFacts): string {
     ['{agreement}', describeAgreement(facts.agreement, state)],
     ['{branch}', describeBranch(facts.branch)],
     ['{nested}', describeNested(state)],
+    ['{api-steps}', describeApiSteps(state)],
     ['{bug-hunt}', describeBugHunt(facts.bugHunt)],
     ['{text}', state.text === undefined ? 'None.' : formatCodeBlock(state.text, '').join('\n')],
     ['{max-seconds}', String(finishLimits.maxSeconds)],
@@ -190,6 +192,18 @@ function describeNested(state: RunState): string {
 
   return `skipped as money: this session's login reads ${ formatCode(authMethod) } with `
     + `${ formatCode(apiProvider) }, which is billed otherwise than a claude.ai subscription.`;
+}
+
+function describeApiSteps(state: RunState): string {
+  const steps = String(state.apiSteps);
+
+  if (state.apiSteps === 0) {
+    return `${ steps }: a command whose line names an API key is skipped as money.`;
+  }
+
+  return `${ steps }: commands whose line names an API key are let through, each recorded for `
+    + 'the report, until that many have been let through; later ones are skipped as money. A '
+    + 'nested `claude` session that carries a key is always skipped as money.';
 }
 
 function describeBugHunt(bugHunt: ResolvedSetting<BugHunt>): string {

@@ -1,4 +1,5 @@
 import type {
+  ApiStepRow,
   BackupRow,
   DecisionRow,
   HoldRow,
@@ -37,8 +38,9 @@ const REFS_PREFIX = 'refs/';
 // each by the number of its row in record.jsonl, which the person answers
 // with, those that change a public interface first, then those without
 // precedent, the rules proposed to the person, by row too, the finish
-// items, the held items, the skipped steps with their ready commands, the
-// fences, the commits, the backups and the restore point's refs.
+// items, the held items, the API steps let through with their commands, the
+// skipped steps with their ready commands, the fences, the commits, the
+// backups and the restore point's refs.
 export function formatReport(facts: ReportFacts): string {
   const [outcome = '', ...head] = formatHead(facts);
   const { rows } = facts.rows;
@@ -53,6 +55,10 @@ export function formatReport(facts: ReportFacts): string {
     ...formatSection('Proposed rules', filterKind(rows, 'proposal').flatMap(formatProposal)),
     ...formatSection('Finish items', formatItems(facts)),
     ...formatSection('Held items', formatHolds(facts)),
+    ...formatSection(
+      'API steps let through',
+      filterKind(rows, 'api-step').flatMap(formatApiStep),
+    ),
     ...formatSection('Skipped steps', formatSkips(rows)),
     ...formatSection('Fences', [
       ...getUnreadList(facts),
@@ -245,6 +251,16 @@ function formatSkips(rows: readonly ReportRow[]): string[] {
       '',
       ...formatCodeBlock(row.command, BLOCK_INDENT),
     ]);
+}
+
+// A command naming an API key that the guard let through as one of the run's
+// --api-steps.
+function formatApiStep(row: ApiStepRow): string[] {
+  return [
+    `- Row ${ String(row.n) }:`,
+    '',
+    ...formatCodeBlock(row.command, BLOCK_INDENT),
+  ];
 }
 
 function formatGuard(row: SkipRow | RefuseRow): string {

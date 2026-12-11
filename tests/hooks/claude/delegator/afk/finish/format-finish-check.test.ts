@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import {
   formatFinishCheck,
 } from '../../../../../../hooks/claude/delegator/afk/finish/format-finish-check.ts';
+import {
+  finishReasons,
+} from '../../../../../../hooks/claude/delegator/afk/finish/finish-reasons.ts';
 import type {
   FinishItem,
   ItemResult,
@@ -75,6 +78,29 @@ test('prints the reason of an unjudged item beneath its line', () => {
   assert.equal(text, [
     'F1 unjudged: no review of its diff as it is now; judge it with record judge F1',
     `    ${ reason }`,
+    '0 of 1 items pass or are held',
+    '',
+  ].join('\n'));
+});
+
+test('prints the tail of a reviewer that left no verdict beneath the unjudged line', () => {
+  const text = formatFinishCheck({
+    kind: 'checked',
+    list: { items: [review('F1')], fences: [] },
+    results: {
+      checkedAt: '2026-11-30T12:00:00.000Z',
+      stamp: 'abc',
+      items: [{ id: 'F1', outcome: 'unjudged', tail: finishReasons.noVerdict('F1', 2, 'a7') }],
+    },
+    isDone: false,
+  });
+
+  assert.equal(text, [
+    'F1 unjudged: no review of its diff as it is now; judge it with record judge F1',
+    '    row 2 records that reviewer a7 read this diff, and no verdict of it follows; a reviewer '
+      + 'still running and one whose return held no readable verdict line look alike here; once '
+      + 'it has returned, ask it for its verdict line plain, APPROVE or REWORK first on the line '
+      + 'after its status word, or judge F1 again with record judge F1',
     '0 of 1 items pass or are held',
     '',
   ].join('\n'));

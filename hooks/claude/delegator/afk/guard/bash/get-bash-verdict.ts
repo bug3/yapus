@@ -22,7 +22,7 @@ import {
   isCredentialPath,
   matchCredentialPlace,
 } from './get-credentials-skip.ts';
-import { getMoneySkip } from './get-money-skip.ts';
+import { getApiKeySkip, getMoneySkip } from './get-money-skip.ts';
 import { getOthersSkip } from './get-others-skip.ts';
 import { guardReasons } from './guard-reasons.ts';
 import {
@@ -57,15 +57,17 @@ import {
 // The guard's answer to a step: let it run; skip it, with the command the
 // person may run later; copy these files first and let it run; or refuse it
 // for want of a backup, with a reason that names the retry when one exists.
+// A pass or a backup marked namesApiKey lets through a step that names an
+// API key, which runs only as one of the run's API steps.
 export type GuardVerdict =
-  | { readonly kind: 'pass' }
+  | { readonly kind: 'pass'; readonly namesApiKey?: true }
   | {
     readonly kind: 'skip';
     readonly guard: SkipRow['guard'];
     readonly reason: string;
     readonly command: string;
   }
-  | { readonly kind: 'backup'; readonly paths: readonly string[] }
+  | { readonly kind: 'backup'; readonly paths: readonly string[]; readonly namesApiKey?: true }
   | {
     readonly kind: 'refuse';
     readonly guard: RefuseRow['guard'];
@@ -83,13 +85,21 @@ export interface GuardContext {
   // The plugin's data directory, absolute, which holds the run's state, its
   // launch limit and its launch log.
   readonly dataDir: string;
+  // What a command that names an API key gets: skipped as money, as when
+  // absent, or let through to the rest of the guard, when the run has an API
+  // step left; a nested claude session that carries a key is skipped either
+  // way.
+  readonly apiKeyCommands?: ApiKeyCommands;
 }
+
+export type ApiKeyCommands = 'pass' | 'skip';
 
 interface Place {
   readonly line: string;
   readonly home: string;
   readonly dataDir: string;
   readonly run: GuardContext['run'];
+  readonly apiKeyCommands: ApiKeyCommands;
   // The run's roots, their links resolved: the state root, which holds the
   // run's directory, and the work root, whose files git tracks.
   readonly stateRoot: string;
@@ -116,11 +126,14 @@ type Source =
   | { readonly kind: 'find'; readonly starts: readonly Word[] }
   | { readonly kind: 'pipe' };
 
-// The directory a command runs in, undefined when the guard cannot tell, and
-// where its operands come from.
+// The directory a command runs in, undefined when the guard cannot tell,
+// where its operands come from, and whether the line gave its environment an
+// API key: an export or an assignment alone before it, or a key the command
+// that runs it names.
 interface Scope {
   readonly cwd: string | undefined;
   readonly source: Source;
+  readonly hasApiKey: boolean;
 }
 
 // The paths a write lands on, a word the guard cannot read, or a link that
@@ -134,6 +147,7 @@ const PASS: GuardVerdict = { kind: 'pass' };
 const LINE: Source = { kind: 'line' };
 const PIPE: Source = { kind: 'pipe' };
 const EVAL = 'eval';
+const EXPORT = 'export';
 // A program word that is a command substitution: the split leaves `$` alone
 // before the parenthesis of `$(which git)`, keeps `"$(which git)"` whole, and
 // a backtick in `` `which git` ``.
@@ -217,9 +231,11 @@ export function getBashVerdict(command: string, context: GuardContext): GuardVer
     git: { projectRoot: workRoot, env: context.env },
     dataDir: context.dataDir,
     run: context.run,
+    apiKeyCommands: context.apiKeyCommands ?? 'skip',
   };
+  const scope: Scope = { cwd: toFullRealPath(context.cwd), source: LINE, hasApiKey: false };
 
-  return judgeLine(command, { cwd: toFullRealPath(context.cwd), source: LINE }, place);
+  return judgeLine(command, scope, place);
 }
 
 // Every command of a line and its redirections, from the scope's directory,
@@ -232,19 +248,40 @@ function judgeLine(line: string, scope: Scope, place: Place): GuardVerdict {
   }
 
   const cwds = getCwds(split, scope.cwd);
+  const keyed = getKeyedCommands(split, scope.hasApiKey);
 
-  return combine(cwds.flatMap((at, index) => [
-    ...split.redirections.filter(({ command }) => command === index)
-      .map((target) => () => judgeRedirection(target, { cwd: at, source: scope.source }, place)),
-    ...split.commands.slice(index, index + 1)
-      .map((words) => () => judgeCommand(words, { cwd: at, source: scope.source }, place)),
-  ]));
+  return combine(cwds.flatMap((at, index) => {
+    const hasApiKey = keyed[index] ?? scope.hasApiKey;
+    const each: Scope = { cwd: at, source: scope.source, hasApiKey };
+
+    return [
+      ...split.redirections.filter(({ command }) => command === index)
+        .map((target) => () => judgeRedirection(target, each, place)),
+      ...split.commands.slice(index, index + 1)
+        .map((words) => () => judgeCommand(words, each, place)),
+    ];
+  }));
+}
+
+// Whether each command of a line runs with an API key the line gave the
+// shell: one the scope carries, or one an export or an assignment alone set
+// before it; an assignment alone counts, as `set -a` exports it.
+function getKeyedCommands(split: Split, hasApiKey: boolean): readonly boolean[] {
+  return Array.from(split.commands.keys(), (index) => hasApiKey
+    || split.commands.slice(0, index).some(setsApiKey));
+}
+
+function setsApiKey(words: readonly Word[]): boolean {
+  const program = readCommand(words);
+
+  return (program === undefined || program.name === EXPORT) && getApiKeySkip(words) !== undefined;
 }
 
 // The first skip or refusal of the judgments in order, or the backups of
-// them all.
+// them all, marked when any of them names an API key.
 function combine(judgments: readonly (() => GuardVerdict)[]): GuardVerdict {
   const paths: string[] = [];
+  let isApiKeyNamed = false;
 
   for (const judge of judgments) {
     const verdict = judge();
@@ -253,19 +290,34 @@ function combine(judgments: readonly (() => GuardVerdict)[]): GuardVerdict {
       return verdict;
     }
 
+    isApiKeyNamed ||= verdict.namesApiKey === true;
+
     if (verdict.kind === 'backup') {
       paths.push(...verdict.paths);
     }
   }
 
-  return paths.length === 0 ? PASS : { kind: 'backup', paths: [...new Set(paths)] };
+  const combined: GuardVerdict = paths.length === 0
+    ? PASS
+    : { kind: 'backup', paths: [...new Set(paths)] };
+
+  return isApiKeyNamed ? markApiKey(combined) : combined;
 }
 
+// A command that names an API key is skipped as money, unless the run lets
+// it pass, when the rest of the guard judges it and its verdict is marked, so
+// that a later step of the line (`KEY=x node a.js && git push`) still answers
+// for the line.
 function judgeCommand(words: readonly Word[], scope: Scope, place: Place): GuardVerdict {
   const program = readCommand(words);
+  const apiKey = getApiKeySkip(words);
 
   if (program === undefined) {
-    return PASS;
+    if (apiKey === undefined) {
+      return PASS;
+    }
+
+    return place.apiKeyCommands === 'pass' ? markApiKey(PASS) : skip('money', apiKey, place);
   }
 
   const lead = words.slice(0, words.length - program.args.length - 1);
@@ -285,9 +337,23 @@ function judgeCommand(words: readonly Word[], scope: Scope, place: Place): Guard
     return skip('credentials', guardReasons.credentials.path(credentials), place);
   }
 
-  const skipped = findSkip(program, place);
+  const hasApiKey = scope.hasApiKey || apiKey !== undefined;
+  const skipped = findSkip({ words, program, hasApiKey }, place);
 
-  return skipped ?? judgeWrapped({ program, lead }, scope, place);
+  if (skipped !== undefined) {
+    return skipped;
+  }
+
+  const verdict = judgeWrapped({ program, lead }, { ...scope, hasApiKey }, place);
+
+  return apiKey === undefined ? verdict : markApiKey(verdict);
+}
+
+// A pass or a backup marked as naming an API key; a skip or a refusal as it is.
+function markApiKey(verdict: GuardVerdict): GuardVerdict {
+  return verdict.kind === 'pass' || verdict.kind === 'backup'
+    ? { ...verdict, namesApiKey: true }
+    : verdict;
 }
 
 // A command no skip names: the command a wrapper runs, a git clean, a git
@@ -318,7 +384,7 @@ function judgeWrapped(
   }
 
   if (xargsWords !== undefined) {
-    return judgeCommand([...xargsWords, PIPED_OPERANDS], { cwd: scope.cwd, source: PIPE }, place);
+    return judgeCommand([...xargsWords, PIPED_OPERANDS], { ...scope, source: PIPE }, place);
   }
 
   if (clean?.name === CLEAN) {
@@ -384,6 +450,7 @@ function judgeFindExecs(program: Command, scope: Scope, place: Place): GuardVerd
     ...readFindExecs(program).map(({ words, isInFileDirectory }) => () => judgeCommand(words, {
       cwd: isInFileDirectory ? undefined : scope.cwd,
       source: { kind: 'find', starts },
+      hasApiKey: scope.hasApiKey,
     }, place)),
   ]);
 }
@@ -463,9 +530,19 @@ function findWordCredentials(
     : matchCredentialPlace(pattern, place.home, toFullRealPath);
 }
 
-function findSkip(program: Command, place: Place): GuardVerdict | undefined {
+// The login and --no-nested skips of a nested session answer before an API
+// key's, as they skip the session whatever key it carries.
+function findSkip(
+  command: {
+    readonly words: readonly Word[];
+    readonly program: Command;
+    readonly hasApiKey: boolean;
+  },
+  place: Place,
+): GuardVerdict | undefined {
+  const { program } = command;
   const credentials = getCredentialsSkip(program);
-  const money = getMoneySkip(program, place.run);
+  const money = getMoneySkip(program, place.run) ?? findApiKeySkip(command, place);
   const others = getOthersSkip(program);
 
   if (credentials !== undefined) {
@@ -477,6 +554,27 @@ function findSkip(program: Command, place: Place): GuardVerdict | undefined {
   }
 
   return others === undefined ? undefined : skip('others', others, place);
+}
+
+// Why a command that names or carries an API key is skipped as money: any
+// such command, unless the run lets API key commands pass; then only a
+// nested claude session that carries one, as a session billed through a key
+// is never an API step.
+function findApiKeySkip(
+  { words, program, hasApiKey }: Parameters<typeof findSkip>[0],
+  place: Place,
+): string | undefined {
+  if (place.apiKeyCommands === 'skip') {
+    return getApiKeySkip(words);
+  }
+
+  return hasApiKey && startsNestedSession(program, place) ? guardReasons.money.apiKey : undefined;
+}
+
+// Whether a command starts a nested claude session: the money skip of a run
+// with nested sessions off names each one and nothing else.
+function startsNestedSession(program: Command, place: Place): boolean {
+  return getMoneySkip(program, { ...place.run, nestedSessions: false }) !== undefined;
 }
 
 // A git clean the dry run would not match: behind a GIT_ variable, or with an

@@ -11,6 +11,7 @@ export const runRowKinds = [
   'judge',
   'judge-agent',
   'verdict',
+  'api-step',
 ] as const;
 
 export type RunRowKind = (typeof runRowKinds)[number];
@@ -141,6 +142,13 @@ export interface VerdictRow extends Base {
   readonly agentId: string;
 }
 
+// A command naming an API key that the door let through as one of the run's
+// --api-steps, as it was called.
+export interface ApiStepRow extends Base {
+  readonly kind: 'api-step';
+  readonly command: string;
+}
+
 export type RunRow =
   | RevisionRow
   | QuestionRow
@@ -152,4 +160,5 @@ export type RunRow =
   | BackupRow
   | JudgeRow
   | JudgeAgentRow
-  | VerdictRow;
+  | VerdictRow
+  | ApiStepRow;

@@ -151,6 +151,23 @@ test('turns nested sessions off with --no-nested alone and before --hours', (t) 
   assert.equal(getRunHours(readState(beforeHours)), 2);
 });
 
+test('keeps the API steps of --api-steps in the run state, 0 without it', (t) => {
+  const given = makeStart(t);
+  const absent = makeStart(t);
+
+  runCommand(given, '/afk --api-steps 2 x');
+  runCommand(absent, '/afk x');
+
+  assert.deepEqual([readState(given).apiSteps, readState(absent).apiSteps], [2, 0]);
+});
+
+test('prints the API steps of --api-steps as let through in the run text', (t) => {
+  const start = makeStart(t);
+  const { stdout } = runCommand(start, '/afk --api-steps 2 x');
+
+  assert.match(stdout, /\n- API steps: 2: commands whose line names an API key are let through,/u);
+});
+
 test('records the plan the prompt log names', (t) => {
   const start = makeStart(t);
 
@@ -711,6 +728,7 @@ function startLaterRun(start: Start): string {
     startedAt: new Date(Date.now() + MINUTE_MS).toISOString(),
     hours: 1,
     nestedSessions: true,
+    apiSteps: 0,
     text: undefined,
     billing: SUBSCRIPTION,
     plan: { plan: undefined, planSource: 'none' },

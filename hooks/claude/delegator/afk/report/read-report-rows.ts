@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isRecord } from '../../../../shared/is-record.ts';
 import {
+  type ApiStepRow,
   type BackupRow,
   type DecisionRow,
   type DecisionSource,
@@ -26,7 +27,8 @@ export type ReportRow =
   | SkipRow
   | RefuseRow
   | HoldRow
-  | BackupRow;
+  | BackupRow
+  | ApiStepRow;
 
 export interface ReportRows {
   readonly rows: readonly ReportRow[];
@@ -44,16 +46,18 @@ interface Base {
 
 type Reader = (fields: Fields, base: Base) => ReportRow | undefined;
 
-const READERS: Readonly<Partial<Record<RunRowKind, Reader>>> = {
-  revision: readRevision,
-  question: readQuestion,
-  decision: readDecision,
-  proposal: readProposal,
-  skip: readSkip,
-  refuse: readRefuse,
-  hold: readHold,
-  backup: readBackup,
-};
+// A map, since an object literal's key may not hold the hyphen of api-step.
+const READERS: ReadonlyMap<RunRowKind, Reader> = new Map<RunRowKind, Reader>([
+  ['revision', readRevision],
+  ['question', readQuestion],
+  ['decision', readDecision],
+  ['proposal', readProposal],
+  ['skip', readSkip],
+  ['refuse', readRefuse],
+  ['hold', readHold],
+  ['backup', readBackup],
+  ['api-step', readApiStep],
+]);
 
 const SKIP_GUARDS = ['others', 'money', 'credentials'] as const;
 const REFUSE_CAUSES = ['size', 'critical-path', 'not-literal', 'extract-target'] as const;
@@ -112,7 +116,7 @@ function readRow(line: string): ReportRow | 'unread' | undefined {
     return 'unread';
   }
 
-  const reader = READERS[kind];
+  const reader = READERS.get(kind);
 
   if (reader === undefined) {
     return undefined;
@@ -215,6 +219,12 @@ function readBackup(fields: Fields, base: Base): BackupRow | undefined {
   return typeof original === 'string' && typeof copy === 'string' && isCount(bytes)
     ? { ...base, kind: 'backup', original, copy, bytes }
     : undefined;
+}
+
+function readApiStep(fields: Fields, base: Base): ApiStepRow | undefined {
+  const { command } = fields;
+
+  return typeof command === 'string' ? { ...base, kind: 'api-step', command } : undefined;
 }
 
 function findIn<T extends string>(values: readonly T[], value: unknown): T | undefined {
