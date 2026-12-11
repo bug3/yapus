@@ -20,6 +20,7 @@ const ENDED = {
   text: 'finish S1 to S3; leave docs/ alone',
   billing: { authMethod: 'api-key', apiProvider: 'bedrock' },
   nestedSessions: false,
+  apiSteps: 3,
   unchangedStops: 3,
   endedAt: '2026-11-30T20:00:00.000Z',
   endReason: 'finished',

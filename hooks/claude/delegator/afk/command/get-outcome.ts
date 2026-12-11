@@ -130,6 +130,7 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
     startedAt: request.time,
     hours: handover.hours,
     nestedSessions: handover.nestedSessions,
+    apiSteps: handover.apiSteps,
     text: handover.text,
     billing: readBilling(request.env),
     plan: plan.choice,

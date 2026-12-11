@@ -85,6 +85,32 @@ test('reads the work root the state names', (t) => {
   assert.deepEqual(readRunState(dataDir, 's1'), { kind: 'run', state });
 });
 
+test('reads a state without API steps as 0 API steps', (t) => {
+  const rest = Object.entries(STATE).filter(([name]) => name !== 'apiSteps');
+  const { dataDir } = writeStateText(t, JSON.stringify(Object.fromEntries(rest)));
+
+  assert.deepEqual(readRunState(dataDir, 's1'), { kind: 'run', state: { ...STATE, apiSteps: 0 } });
+});
+
+test('reads the 3 API steps the state names', (t) => {
+  const state = { ...STATE, apiSteps: 3 };
+  const { dataDir } = writeStateText(t, JSON.stringify(state));
+
+  assert.deepEqual(readRunState(dataDir, 's1'), { kind: 'run', state });
+});
+
+test('reads invalid when the API steps are -1', (t) => {
+  const { dataDir, path } = writeStateText(t, JSON.stringify({ ...STATE, apiSteps: -1 }));
+
+  assert.deepEqual(readRunState(dataDir, 's1'), { kind: 'invalid', path });
+});
+
+test('reads invalid when the API steps are the text 2', (t) => {
+  const { dataDir, path } = writeStateText(t, JSON.stringify({ ...STATE, apiSteps: '2' }));
+
+  assert.deepEqual(readRunState(dataDir, 's1'), { kind: 'invalid', path });
+});
+
 function writeStateText(t: TestContext, text: string): { dataDir: string; path: string } {
   const dataDir = makeTempDir(t);
   const path = join(dataDir, 'sessions', 's1_afk.json');

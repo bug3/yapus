@@ -70,12 +70,24 @@ test('writes the run state with the deadline the hours give', (t) => {
       text: 'finish it',
       billing: BILLING,
       nestedSessions: false,
+      apiSteps: 0,
       launchesBefore: 0,
       unchangedStops: 0,
       endedAt: undefined,
       endReason: undefined,
     },
   });
+});
+
+test('writes the 2 API steps of the start into the run state', (t) => {
+  const start = makeStart(t, { apiSteps: 2 });
+
+  startRun(start);
+
+  const read = readRunState(start.dataDir, SESSION_ID);
+
+  assert.ok(read.kind === 'run');
+  assert.equal(read.state.apiSteps, 2);
 });
 
 test('sets the deadline 15 minutes after the start for a quarter hour', (t) => {
@@ -438,6 +450,7 @@ function makeStart(t: TestContext, values: Partial<RunStart> = {}): RunStart {
     startedAt: STARTED_AT,
     hours: 12,
     nestedSessions: true,
+    apiSteps: 0,
     text: undefined,
     billing: BILLING,
     plan: { plan: '2026-11/the-plan', planSource: 'prompt-log' },
