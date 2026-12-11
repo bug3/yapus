@@ -2,7 +2,7 @@ import { appendFileSync, closeSync, openSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { RunRow } from '../state/run-row-kinds.ts';
-import { readRunRows } from './read-run-rows.ts';
+import { readRunRows, type StoredRow } from './read-run-rows.ts';
 
 // A row of each kind before it is numbered and timed.
 type Unnumbered<Row> = Row extends RunRow ? Omit<Row, 'n' | 'time'> : never;
@@ -27,17 +27,36 @@ const PAUSE = new Int32Array(new SharedArrayBuffer(4));
 // writers that find it stale in the same moment can both go ahead, and a
 // writer that outlived LOCK_STALE_MS removes its successor's lock.
 export function appendRunRow(runDirectory: string, row: NewRow, time: string): number {
+  return withRecordLock(runDirectory, (rows) => appendNext(runDirectory, rows, { row, time }));
+}
+
+// Appends the row numbered one past the highest of the rows and timed at the
+// ISO time, and returns its number.
+function appendNext(
+  runDirectory: string,
+  rows: readonly StoredRow[],
+  { row, time }: { readonly row: NewRow; readonly time: string },
+): number {
   const path = join(runDirectory, RUN_FILES.record);
-  const lock = `${ path }${ LOCK_SUFFIX }`;
+  const n = Math.max(0, ...rows.map((stored) => stored.n)) + 1;
+
+  appendFileSync(path, `${ JSON.stringify({ n, time, ...row }) }\n`);
+
+  return n;
+}
+
+// Runs the write on the record's rows as they stand, holding the record's
+// lock around the read and the write.
+function withRecordLock<Written>(
+  runDirectory: string,
+  write: (rows: readonly StoredRow[]) => Written,
+): Written {
+  const lock = `${ join(runDirectory, RUN_FILES.record) }${ LOCK_SUFFIX }`;
 
   takeLock(lock);
 
   try {
-    const n = Math.max(0, ...readRunRows(runDirectory).map((stored) => stored.n)) + 1;
-
-    appendFileSync(path, `${ JSON.stringify({ n, time, ...row }) }\n`);
-
-    return n;
+    return write(readRunRows(runDirectory));
   } finally {
     rmSync(lock, { force: true });
   }
