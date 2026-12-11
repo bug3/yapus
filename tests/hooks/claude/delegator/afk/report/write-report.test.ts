@@ -1485,7 +1485,10 @@ test('writes the report when the named branch\'s worktree holds an unreadable in
     '- Commits since the handover: 0. Fences where git shows a change: 0 of 1 checked.',
   ]);
   assert.equal(lines.length, 2);
-  assert.match(String(lines[1]), /^- Branch finish\.json names: not read, git add -A in .+\.$/u);
+  assert.match(
+    String(lines[1]),
+    /^- Branch finish\.json names: not read, git add -A in .+; the fences were checked in the run's work tree alone\.$/u,
+  );
 });
 
 test('writes the report when the branches moved since the handover cannot be read', (t) => {

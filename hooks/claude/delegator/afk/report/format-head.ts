@@ -50,8 +50,9 @@ const DETACHED = 'HEAD';
 const MOVED_LINE = '- Branches moved since the handover, none named in finish.json: ';
 
 // The line in place of the ready lines when the branch finish.json names
-// could not be read, before its cause.
+// could not be read, before and after its cause.
 const UNREAD_LANDING_LINE = '- Branch finish.json names: not read, ';
+const UNREAD_LANDING_TAIL = '; the fences were checked in the run\'s work tree alone.';
 
 // The line in place of the moved branches' when they could not be read,
 // before its cause.
@@ -150,7 +151,7 @@ function getReadyLines(facts: ReportFacts): string[] {
         ...(facts.rootCommits.length === 0 ? [] : getRootBranchLines(facts)),
       ];
     case 'unread':
-      return [`${ UNREAD_LANDING_LINE }${ toOneLine(landing.cause) }.`];
+      return [`${ UNREAD_LANDING_LINE }${ toOneLine(landing.cause) }${ UNREAD_LANDING_TAIL }`];
     case 'work-root':
       break;
   }
