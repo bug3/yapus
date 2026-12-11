@@ -10,7 +10,7 @@ import {
   type RunState,
 } from '../state/read-run-state.ts';
 import { countCrashedStops, resetCrashedStops } from './count-crashed-stops.ts';
-import { getCheckAnswer } from './get-check-answer.ts';
+import { getCheckAnswer, getEndReasonWithoutWait } from './get-check-answer.ts';
 import { markHeadGiven } from './mark-head-given.ts';
 import { parseStopInput, type StopInput } from './parse-stop-input.ts';
 import { stopReasons } from './stop-reasons.ts';
@@ -62,15 +62,18 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // plan mode the report is written as it stands and the stop passes;
 // past the deadline, compared strictly as the door compares it, the run
 // ends as time-limit, unless a background subagent runs, which keeps it
-// active; while a background subagent, workflow or shell task runs the
-// report is written as it stands and the stop passes, since the task's
-// completion starts a new turn; else the finish check decides. A workflow
-// or shell task counts before the deadline only: one that outlives the
-// deadline lets the run end as time-limit at the first stop after it, and
-// one that never ends starts no turn, so the run stays active, its report
-// written, until the stop of a later turn past the deadline, such as the
-// person's next message, ends it as time-limit, or the person types /afk
-// off. Every end goes through
+// active; while a background subagent or workflow runs the report is
+// written as it stands and the stop passes, since the task's completion
+// starts a new turn; while only a background shell task runs the finish
+// check runs, with no wait for another check of the run, and ends the run
+// when it is done, since a shell task that never ends starts no turn, and
+// otherwise the stop passes as with a subagent; else the finish check
+// decides. A workflow or shell task counts before the deadline only: one
+// that outlives the deadline lets the run end as time-limit at the first
+// stop after it, and a workflow that never ends starts no turn, so the run
+// stays active, its report written, until the stop of a later turn past the
+// deadline, such as the person's next message, ends it as time-limit, or
+// the person types /afk off. Every end goes through
 // endRun, which puts the launch limit back and takes the marker away, and
 // blocks once with the report's head; the next stop finds the run ended and
 // passes. A crash blocks with its cause while the run is active
@@ -164,8 +167,14 @@ async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer>
       : end(runStop, 'time-limit');
   }
 
-  if (stop.isSubagentRunning || stop.isWorkflowRunning || stop.isShellRunning) {
+  if (stop.isSubagentRunning || stop.isWorkflowRunning) {
     return passWithReport(target, state, env);
+  }
+
+  if (stop.isShellRunning) {
+    const endReason = await getEndReasonWithoutWait(state, runStop);
+
+    return endReason === undefined ? passWithReport(target, state, env) : end(runStop, endReason);
   }
 
   const answer = await getCheckAnswer(state, runStop);
