@@ -1,8 +1,7 @@
 import { type GitRun, runGit } from '../../../../../shared/git/run-git.ts';
 import { isMasterPlan, readSubPlansSection } from '../../../plans/find-master-plan.ts';
-import { getBoundPlan } from '../../finish/read-plan-criteria.ts';
+import type { BoundPlan } from '../../finish/read-plan-criteria.ts';
 import { type BranchPlace, readPlaces } from '../../landing/read-places.ts';
-import type { FinishList } from '../../state/finish-limits.ts';
 import {
   type DefaultBranch,
   type DefaultReads,
@@ -85,23 +84,22 @@ interface Git {
   readonly read: (args: readonly string[]) => string | undefined;
 }
 
-// The sub-plan branches of the run, given its state and its finish list,
-// undefined when that cannot be read: single when the run is bound to no plan,
-// by the finish check's rule, or its plan.md, under the project's plans
-// directory, is missing or no master plan; else the branches the master plan's
-// Sub-plans rows name, each the first code span of its Branch cell, else the
-// cell's first word up to a space or a comma, that exist
-// and that the run created or moved since its restore point, the refs under
-// the report's restorePrefix. A plan.md that cannot be read otherwise, a git
-// command that fails or an origin HEAD that points outside origin throws. Git
-// runs with env in the run's work root; reads only.
+// The sub-plan branches of the run, given its state and the plan it is bound
+// to, by the finish check's rule, undefined when it has none: single when the
+// run has no plan or its plan.md is missing or no master plan; else the
+// branches the master plan's Sub-plans rows name, each the first code span of
+// its Branch cell, else the cell's first word up to a space or a comma, that
+// exist and that the run created or moved since its restore point, the refs
+// under the report's restorePrefix. A git command that fails or an origin HEAD
+// that points outside origin throws. Git runs with env in the run's work root;
+// reads only.
 export function getSubPlanBranches(
-  run: { readonly state: RunState; readonly list: FinishList | undefined },
+  run: { readonly state: RunState; readonly plan: BoundPlan | undefined },
   report: ReportReads,
   env: NodeJS.ProcessEnv,
 ): SubPlanBranches {
   const { state } = run;
-  const planText = getBoundPlan(state, run.list)?.text;
+  const planText = run.plan?.text;
 
   if (planText === undefined || !isMasterPlan(planText)) {
     return { kind: 'single' };

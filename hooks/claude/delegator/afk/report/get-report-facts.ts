@@ -4,7 +4,9 @@ import { runGit } from '../../../../shared/git/run-git.ts';
 import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
 import { STATE_TREE } from '../command/start-run.ts';
+import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { readFinishList } from '../record/read-finish-list.ts';
+import type { FinishList } from '../state/finish-limits.ts';
 import { listDefaultBranches, readDefaults } from '../state/get-default-branches.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { EndReason, RunState } from '../state/read-run-state.ts';
@@ -69,6 +71,12 @@ export interface ReportFacts {
 
 const RESTORE_REF_PREFIX = 'refs/yapus/afk';
 
+// The plan the run is bound to, undefined when it has none, or the first line
+// of the error that stopped its read.
+type BoundPlanRead =
+  | { readonly kind: 'read'; readonly plan: BoundPlan | undefined }
+  | { readonly kind: 'unread'; readonly cause: string };
+
 // The facts of the run's report, read from the run directory and from git in
 // the run's work root; the default branches and the sub-plan branches are read
 // with env.
@@ -87,6 +95,7 @@ export function getReportFacts(
   // the report's own reading leaves out.
   const read = readFinishList(state.runDirectory);
   const list = read.kind === 'list' ? read.list : undefined;
+  const bound = readBoundPlan(state, list);
   const branch = getLines(root, ['branch', '--show-current']).join('');
   const defaults = readDefaults(root, env);
   const defaultBranches = listDefaultBranches(defaults);
@@ -118,8 +127,8 @@ export function getReportFacts(
     restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix])
       .filter((ref) => ref !== `${ restorePrefix }${ STATE_TREE }`),
     handoverBranch: restorePoint.branch,
-    subPlans: readSubPlans(
-      { state, list },
+    subPlans: bound.kind === 'unread' ? bound : readSubPlans(
+      { state, plan: bound.plan },
       {
         restorePrefix,
         handoverCommit: restorePoint.commit,
@@ -131,6 +140,16 @@ export function getReportFacts(
       env,
     ),
   };
+}
+
+// The plan the run is bound to, by the finish check's rule, or the first line
+// of the error that stopped its read.
+function readBoundPlan(state: RunState, list: FinishList | undefined): BoundPlanRead {
+  try {
+    return { kind: 'read', plan: getBoundPlan(state, list) };
+  } catch (error) {
+    return { kind: 'unread', cause: getFirstLine(error) };
+  }
 }
 
 // The sub-plan branches of the run, or the first line of the error that
