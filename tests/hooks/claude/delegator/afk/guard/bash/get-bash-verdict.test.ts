@@ -21,7 +21,7 @@ import {
   getRunStatePath,
 } from '../../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
-import { getGitEnv } from '../../../../../../helpers/run-git.ts';
+import { getGitEnv, runGit as runTestGit } from '../../../../../../helpers/run-git.ts';
 import { makeAfkRun, SESSION_ID } from '../../helpers/make-afk-run.ts';
 
 interface Fixture {
@@ -1148,4 +1148,96 @@ test('refuses a delete of the .git of the tree top of a state root in a subdirec
     ...context,
     run: { ...context.run, projectRoot: packageRoot },
   }), refuseCritical(join(stateRoot, '.git')));
+});
+
+interface LinkedTree {
+  // The directory that holds the main checkout: an ancestor of the shared git
+  // directory and of no root of a run.
+  readonly box: string;
+  readonly sharedGitDir: string;
+  // The top of a linked worktree of the main checkout, whose .git is a file.
+  readonly top: string;
+}
+
+// A main checkout with a commit in a directory of its own, and a linked
+// worktree of it in another directory.
+function makeLinkedTree(t: TestContext): LinkedTree {
+  const box = realpathSync(makeTempDir(t));
+  const main = join(box, 'main');
+  const top = join(realpathSync(makeTempDir(t)), 'linked');
+  const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid'];
+
+  runTestGit(['init', '--quiet', main], box);
+  runTestGit([...identity, 'commit', '--quiet', '--allow-empty', '-m', 'start'], main);
+  runTestGit(['worktree', 'add', '--quiet', '-b', 'linked', top], main);
+
+  return { box, sharedGitDir: join(main, '.git'), top };
+}
+
+// The guard's verdicts on a delete and an overwrite of the shared git
+// directory of a linked tree, and of the directory that holds its main
+// checkout.
+function judgeSharedGitDir(tree: LinkedTree, context: GuardContext): readonly GuardVerdict[] {
+  return [
+    getBashVerdict(`rm -rf ${ tree.sharedGitDir }`, context),
+    getBashVerdict(`echo x > ${ tree.sharedGitDir }`, context),
+    getBashVerdict(`rm -rf ${ tree.box }`, context),
+    getBashVerdict(`echo x > ${ tree.box }`, context),
+  ];
+}
+
+// Each of those refused as a critical path.
+function refuseSharedGitDir(tree: LinkedTree): readonly GuardVerdict[] {
+  return [
+    refuseCritical(tree.sharedGitDir),
+    refuseCritical(tree.sharedGitDir),
+    refuseCritical(tree.box),
+    refuseCritical(tree.box),
+  ];
+}
+
+test('refuses changing the shared git dir or an ancestor: state root at a linked top', (t) => {
+  const { context } = makeFixture(t);
+  const tree = makeLinkedTree(t);
+  const linked: GuardContext = { ...context, run: { ...context.run, projectRoot: tree.top } };
+
+  assert.deepEqual(judgeSharedGitDir(tree, linked), refuseSharedGitDir(tree));
+});
+
+test('refuses changing the shared git dir or an ancestor: work root at a linked top', (t) => {
+  const { context } = makeFixture(t);
+  const tree = makeLinkedTree(t);
+  const linked: GuardContext = {
+    ...context,
+    cwd: tree.top,
+    run: { ...context.run, workRoot: tree.top },
+  };
+
+  assert.deepEqual(judgeSharedGitDir(tree, linked), refuseSharedGitDir(tree));
+});
+
+test('refuses changing the shared git dir or an ancestor: state root in a linked subdir', (t) => {
+  const { context } = makeFixture(t);
+  const tree = makeLinkedTree(t);
+  const packageRoot = join(tree.top, 'packages', 'app');
+  const linked: GuardContext = { ...context, run: { ...context.run, projectRoot: packageRoot } };
+
+  mkdirSync(packageRoot, { recursive: true });
+
+  assert.deepEqual(judgeSharedGitDir(tree, linked), refuseSharedGitDir(tree));
+});
+
+test('refuses changing the shared git dir or an ancestor: work root in a linked subdir', (t) => {
+  const { context } = makeFixture(t);
+  const tree = makeLinkedTree(t);
+  const packageRoot = join(tree.top, 'packages', 'app');
+  const linked: GuardContext = {
+    ...context,
+    cwd: packageRoot,
+    run: { ...context.run, workRoot: packageRoot },
+  };
+
+  mkdirSync(packageRoot, { recursive: true });
+
+  assert.deepEqual(judgeSharedGitDir(tree, linked), refuseSharedGitDir(tree));
 });
