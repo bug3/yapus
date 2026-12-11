@@ -3,6 +3,7 @@ import { basename, join } from 'node:path';
 import { getFirstLine } from '../../../../../shared/get-first-line.ts';
 import { countLaunches } from '../../../../gates/launch/admit-launch.ts';
 import type { Target } from '../../../settings/get-target.ts';
+import { getHandoverCommit } from '../../landing/get-handover-commit.ts';
 import type { RestorePoint } from '../../report/get-report-facts.ts';
 import { writeReport } from '../../report/write-report.ts';
 import { RUN_FILES } from '../../state/get-run-directory.ts';
@@ -66,13 +67,11 @@ export function endRun(target: Target, ending: RunEnding): EndedRun {
   }
 }
 
-// The restore point as the report takes it: the commit HEAD named at the
-// handover, or with no commit then the index commit, a root commit, so the
-// report counts every commit since either way.
+// The restore point as the report takes it, with the handover commit.
 function getReportPoint(state: RunState): RestorePoint {
   const point = readRestorePoint(join(state.runDirectory, RUN_FILES.refs));
 
-  return { commit: point.head ?? point.index, workTree: point.workingTree, branch: point.branch };
+  return { commit: getHandoverCommit(point), workTree: point.workingTree, branch: point.branch };
 }
 
 // Removes the marker when no session's state names an active run. A start

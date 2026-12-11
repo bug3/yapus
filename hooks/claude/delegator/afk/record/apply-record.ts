@@ -8,13 +8,16 @@ import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds
 import { NO_CONFIG_DIRECTORY } from '../../decisions/store/get-record-directory.ts';
 import { getProjectRules } from '../../decisions/store/get-rules-directories.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
+import { getBoundPlan } from '../finish/read-plan-criteria.ts';
+import { readHandoverCommit } from '../landing/get-handover-commit.ts';
+import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
 import { readFinishFiles } from '../report/read-finish-files.ts';
 import type { Outcome } from '../state/finish-limits.ts';
 import { getHoldRefusal } from '../state/get-hold-refusal.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { RunState } from '../state/read-run-state.ts';
 import { appendRunRow } from './append-run-row.ts';
-import { getJudgeDiff } from './get-judge-diff.ts';
+import { getRunDiff } from './get-judge-diff.ts';
 import { hashText } from './hash-text.ts';
 import type { RecordRequest } from './parse-record-args.ts';
 import { readFinishList } from './read-finish-list.ts';
@@ -218,15 +221,17 @@ function revise(
   return { kind: 'text', text: `recorded revision row ${ String(n) } of finish.json ${ hash }\n` };
 }
 
-// Writes judge/<item>.diff and a judge row with its hash, and prints the
-// launch that judges it. An empty diff gives the judge nothing to see, so it
-// records nothing.
+// Writes judge/<item>.diff, the diff of the item on the run's branch
+// (getRunBranch, with the bound plan), and a judge row with its hash, and
+// prints the launch that judges it. An empty diff gives the judge nothing to
+// see, and a named branch the repository does not hold gives none, so
+// either records nothing. A bound plan.md that cannot be read throws.
 function judge(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'judge' }>,
   time: string,
 ): Recorded {
-  const { runDirectory, projectRoot, workRoot, runId } = state;
+  const { runDirectory } = state;
   const { item } = request;
   const finish = readFinishList(runDirectory);
 
@@ -244,15 +249,21 @@ function judge(
     return fail(`${ item } names no paths to judge; revise finish.json`);
   }
 
-  const diff = getJudgeDiff(workRoot, runId, listed.check.paths);
+  const branch = getRunBranch(
+    { state, list: finish.list, plan: getBoundPlan(state, finish.list) },
+    () => readHandoverCommit(runDirectory),
+  );
+
+  if (branch.kind === 'missing') {
+    return fail(`finish.json names the branch ${ branch.name }, which the repository does not `
+      + 'hold; open it, or name the branch the work lands on as "branch", and revise '
+      + 'finish.json');
+  }
+
+  const diff = getRunDiff(state, branch, listed.check.paths);
 
   if (diff === '') {
-    const outside = workRoot === projectRoot ? 'the main checkout' : 'that work tree';
-
-    return fail(`the diff of ${ item } is empty: its paths did not change in ${ workRoot } `
-      + `since the restore point; the work is likely outside ${ outside }, such as on `
-      + 'a branch in another worktree; bring the work into '
-      + `${ workRoot } or revise finish.json`);
+    return fail(getEmptyDiffReason(state, item, branch));
   }
 
   const directory = join(runDirectory, RUN_FILES.judge);
@@ -269,6 +280,31 @@ function judge(
       + `description "[standard] judge ${ item }", the diff file ${ path } and the `
       + `acceptance criterion: ${ listed.text }\n`,
   };
+}
+
+// Why the diff of the item on the run's branch, empty, gives the judge
+// nothing: the work root's paths did not change, or the named branch's.
+function getEmptyDiffReason(
+  state: RunState,
+  item: string,
+  branch: Exclude<RunBranch, { readonly kind: 'missing' }>,
+): string {
+  if (branch.kind === 'elsewhere') {
+    const { name, place } = branch;
+    const where = place.kind === 'worktree' ? `in ${ place.path }` : 'at its tip';
+
+    return `the diff of ${ item } is empty: its paths did not change on ${ name } ${ where } `
+      + 'since the handover; name the branch the work lands on as "branch" in finish.json or '
+      + 'revise finish.json';
+  }
+
+  const { projectRoot, workRoot } = state;
+  const outside = workRoot === projectRoot ? 'the main checkout' : 'that work tree';
+
+  return `the diff of ${ item } is empty: its paths did not change in ${ workRoot } since the `
+    + `restore point; the work is likely outside ${ outside }, such as on a branch in another `
+    + 'worktree; name that branch as "branch" in finish.json, bring the work into '
+    + `${ workRoot }, or revise finish.json`;
 }
 
 // The rows of the person's decision record that match a group of words, in

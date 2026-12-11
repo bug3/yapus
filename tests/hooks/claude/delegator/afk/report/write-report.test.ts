@@ -26,9 +26,17 @@ import type {
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
+import { addLandingWorktree } from '../helpers/make-landing-run.ts';
 
 const MAX_HEAD_LINES = 12;
 const MASTER_PLAN = '2026-12/work';
+const LANDING = 'feat/landing';
+// A branch that exists at the handover, checked out nowhere.
+const OLD = 'feat/old';
+// A branch the work root switches to after the handover, beside a named one.
+const WORK = 'feat/a';
+// The fence counts of a finish list with no fence.
+const NO_FENCES = 'Fences where git shows a change: 0 of 0 checked.';
 const MODEL_ROW_TIME = '2026-12-01T10:00:00.000Z';
 const EMAIL = 'person@example.invalid';
 // The starts of the head's lines on the sub-plan branches.
@@ -1029,6 +1037,492 @@ test('starts the ready commands of a master plan run in a linked worktree there'
   ]);
 });
 
+test('counts the commits of a named branch in another worktree and pushes it there', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], landing);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], landing);
+  writeBranchList(run, LANDING);
+
+  assert.deepEqual(getLandingLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Commits since the handover on \`feat/landing\`: 2. ${ NO_FENCES }`,
+    `- Push and pull request: \`cd ${ landing } `
+      + '&& git push -u origin feat/landing && gh pr create --fill`',
+    '- Merge, once the checks pass: `gh pr merge feat/landing`',
+  ]);
+});
+
+test('pushes a named branch checked out nowhere from the work root after a switch', (t) => {
+  const run = makeAfkRun(t);
+  const root = run.projectRoot;
+
+  runGit(['branch', LANDING], root);
+
+  const restorePoint = getRestorePoint(run);
+
+  commitOn(run, LANDING);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'root a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'root b'], root);
+  writeBranchList(run, LANDING);
+
+  assert.deepEqual(getLandingLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Commits since the handover on \`feat/landing\`: 1; on \`${ getBranch(run) }\`: 2. ${
+      NO_FENCES }`,
+    `- Push and pull request: \`cd ${ root } && git worktree prune && git switch feat/landing `
+      + '&& git push -u origin feat/landing && gh pr create --fill`',
+    '- Merge, once the checks pass: `gh pr merge feat/landing`',
+  ]);
+});
+
+test('names the locked worktree whose folder is gone of a named branch', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], landing);
+  runGit(['worktree', 'lock', landing], run.projectRoot);
+  rmSync(landing, { recursive: true, force: true });
+  writeBranchList(run, LANDING);
+
+  assert.deepEqual(getLandingLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Commits since the handover on \`feat/landing\`: 1. ${ NO_FENCES }`,
+    `- Push and pull request: none, its worktree \`${ landing }\` is locked and its `
+      + `folder is gone; run \`git worktree unlock ${ landing }\` first.`,
+  ]);
+});
+
+test('says the repository does not hold the branch finish.json names', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], run.projectRoot);
+  writeBranchList(run, LANDING);
+
+  assert.deepEqual(getLandingLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Commits since the handover: 1. ${ NO_FENCES }`,
+    '- Push and pull request: none, finish.json names `feat/landing`, '
+      + 'a branch the repository does not hold.',
+  ]);
+});
+
+test('names no ready command for a named default branch outside the work root', (t) => {
+  const run = makeAfkRun(t);
+  const trunk = getBranch(run);
+  const restorePoint = getRestorePoint(run);
+
+  setOriginHead(run, trunk);
+  runGit(['switch', '--quiet', '--create', 'afk/work'], run.projectRoot);
+  commitOn(run, trunk);
+  writeBranchList(run, trunk);
+
+  assert.deepEqual(getLandingLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Commits since the handover on \`${ trunk }\`: 1. ${ NO_FENCES }`,
+    `- Push and pull request: none, finish.json names \`${ trunk }\`, the default branch.`,
+  ]);
+});
+
+test('names no ready command for a named branch whose name starts with a dash', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['update-ref', 'refs/heads/-x', 'HEAD'], run.projectRoot);
+  commitOn(run, '-x');
+  writeBranchList(run, '-x');
+
+  assert.deepEqual(getLandingLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Commits since the handover on \`-x\`: 1. ${ NO_FENCES }`,
+    '- Push and pull request: none, the branch name starts with "-".',
+  ]);
+});
+
+test('gives a named default branch whose name starts with a dash the dash line', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['update-ref', 'refs/heads/-x', 'HEAD'], run.projectRoot);
+  setOriginHead(run, '-x');
+  writeBranchList(run, '-x');
+
+  assert.deepEqual(getReadyLines(writeReport(run.state, restorePoint, process.env).head), [
+    '- Push and pull request: none, the branch name starts with "-".',
+  ]);
+});
+
+test('keeps the sub-plan lines of a master plan run that names a branch', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const worktree = join(makeTempDir(t), 'x-a');
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], run.projectRoot);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], worktree);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'landing'], landing);
+  writeBranchList(run, LANDING);
+
+  assert.deepEqual(getLandingLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Commits since the handover: 0. ${ NO_FENCES }`,
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ realpathSync(worktree) } `
+      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
+  ]);
+});
+
+test('names under a fence a file changed only on a named branch in another worktree', (t) => {
+  const run = makeAfkRun(t, { files: [{ path: 'docs/a.md', text: 'a\n' }] });
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+  const fences = [
+    { text: 'leave the docs alone', paths: ['docs/**'] },
+    { text: 'leave the src alone', paths: ['src'] },
+  ];
+
+  writeFileSync(join(landing, 'docs', 'a.md'), 'a changed\n');
+  runGit(['commit', '--quiet', '--all', '--message', 'docs'], landing);
+  writeFileSync(
+    join(run.state.runDirectory, 'finish.json'),
+    JSON.stringify({ branch: LANDING, items: [], fences }),
+  );
+
+  const report = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(
+    [
+      getSection(readFileSync(report.path, 'utf8'), 'Fences'),
+      report.head.split('\n').find((line) => line.startsWith('- Commits')),
+    ],
+    [
+      [
+        `- leave the docs alone (\`docs/**\`): git shows a change in \`${ landing }/docs/a.md\`.`,
+        '- leave the src alone (`src`): git shows no change.',
+      ].join('\n'),
+      '- Commits since the handover on `feat/landing`: 1. '
+        + 'Fences where git shows a change: 1 of 2 checked.',
+    ],
+  );
+});
+
+test('lists the work root\'s own commits after those of a named branch, each once', (t) => {
+  const run = makeAfkRun(t);
+  const root = run.projectRoot;
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'root a'], root);
+
+  // Opened after root a, so it holds it.
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'landing a'], landing);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'root b'], root);
+  writeBranchList(run, LANDING);
+
+  const report = writeReport(run.state, restorePoint, process.env);
+  const log = (cwd: string, range: string): string =>
+    runGit(['log', '--format=- `%h` %s', range], cwd).trimEnd();
+
+  assert.deepEqual(
+    [
+      getSection(readFileSync(report.path, 'utf8'), 'Commits since the handover'),
+      report.head.split('\n').find((line) => line.startsWith('- Commits')),
+    ],
+    [
+      `${ log(landing, `${ restorePoint.commit }..HEAD`) }\n${ log(root, 'HEAD^..HEAD') }`,
+      `- Commits since the handover on \`feat/landing\`: 2; on \`${ getBranch(run) }\`: 1. ${
+        NO_FENCES }`,
+    ],
+  );
+});
+
+test('names the work root HEAD beside a named branch when it is detached', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'landing a'], landing);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'root a'], run.projectRoot);
+  runGit(['checkout', '--quiet', '--detach'], run.projectRoot);
+  writeBranchList(run, LANDING);
+
+  assert.equal(
+    writeReport(run.state, restorePoint, process.env).head.split('\n')
+      .find((line) => line.startsWith('- Commits')),
+    `- Commits since the handover on \`feat/landing\`: 1; on \`HEAD\`: 1. ${ NO_FENCES }`,
+  );
+});
+
+test('gives the work root\'s own branch its lines after those of a named branch', (t) => {
+  const run = makeAfkRun(t);
+  const root = run.projectRoot;
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'landing a'], landing);
+  runGit(['switch', '--quiet', '--create', WORK], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'root a'], root);
+  writeBranchList(run, LANDING);
+
+  assert.deepEqual(getLandingLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Commits since the handover on \`feat/landing\`: 1; on \`feat/a\`: 1. ${ NO_FENCES }`,
+    `- Push and pull request: \`cd ${ landing } `
+      + '&& git push -u origin feat/landing && gh pr create --fill`',
+    '- Merge, once the checks pass: `gh pr merge feat/landing`',
+    `- Push and pull request: \`cd ${ root } && git switch feat/a `
+      + '&& git push -u origin feat/a && gh pr create --fill`',
+    '- Merge, once the checks pass: `gh pr merge feat/a`',
+  ]);
+});
+
+test('gives a detached work root no lines beside a named branch', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'landing a'], landing);
+  runGit(['checkout', '--quiet', '--detach'], run.projectRoot);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'root a'], run.projectRoot);
+  writeBranchList(run, LANDING);
+
+  assert.deepEqual(getLandingLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Commits since the handover on \`feat/landing\`: 1; on \`HEAD\`: 1. ${ NO_FENCES }`,
+    `- Push and pull request: \`cd ${ landing } `
+      + '&& git push -u origin feat/landing && gh pr create --fill`',
+    '- Merge, once the checks pass: `gh pr merge feat/landing`',
+  ]);
+});
+
+test('gives the work root\'s branch no lines beside a named branch with no own commit', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'landing a'], landing);
+  runGit(['switch', '--quiet', '--create', WORK], run.projectRoot);
+  writeBranchList(run, LANDING);
+
+  assert.deepEqual(getLandingLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Commits since the handover on \`feat/landing\`: 1. ${ NO_FENCES }`,
+    `- Push and pull request: \`cd ${ landing } `
+      + '&& git push -u origin feat/landing && gh pr create --fill`',
+    '- Merge, once the checks pass: `gh pr merge feat/landing`',
+  ]);
+});
+
+test('keeps the head to 12 lines with every optional line and the work root\'s commits', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const plan = join(root, '.yapus', 'plans', MASTER_PLAN, 'plan.md');
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  // An unread plan cannot tell a master plan, so the named branch is read.
+  rmSync(plan);
+  mkdirSync(plan);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'landing a'], landing);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'root a'], root);
+  writeBranchList(run, LANDING);
+  writeFileSync(
+    join(run.state.runDirectory, 'record.jsonl'),
+    `${ ROWS.map((row) => JSON.stringify(row)).join('\n') }\n{damaged\n`,
+  );
+
+  const head = writeReport(run.state, restorePoint, process.env).head.trimEnd().split('\n');
+
+  assert.deepEqual(
+    [head.length, head.find((line) => line.startsWith('- Commits'))],
+    [
+      MAX_HEAD_LINES,
+      `- Commits since the handover on \`feat/landing\`: 1; on \`master\`: 1. ${ NO_FENCES }`,
+    ],
+  );
+});
+
+test('lists the branches moved since the handover after the default branch\'s line', (t) => {
+  const run = makeAfkRun(t);
+  const root = run.projectRoot;
+
+  runGit(['branch', '--move', 'main'], root);
+  runGit(['branch', OLD], root);
+
+  const restorePoint = getRestorePoint(run);
+  const landing = moveTwoBranches(t, run);
+
+  assert.deepEqual(getMovedLines(writeReport(run.state, restorePoint, process.env).head), [
+    '- Push and pull request: none, the run ended on the default branch.',
+    '- Branches moved since the handover, none named in finish.json: `feat/landing`, 2 commits, '
+      + `in \`${ landing }\`; \`feat/old\`, 1 commit, checked out nowhere.`,
+  ]);
+});
+
+test('lists the branches moved since the handover when HEAD is detached', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], landing);
+  runGit(['checkout', '--quiet', '--detach'], run.projectRoot);
+
+  assert.deepEqual(getMovedLines(writeReport(run.state, restorePoint, process.env).head), [
+    '- Push and pull request: none, no branch is checked out.',
+    '- Branches moved since the handover, none named in finish.json: `feat/landing`, 1 commit, '
+      + `in \`${ landing }\`.`,
+  ]);
+});
+
+test('lists the branches moved since the handover when finish.json cannot be read', (t) => {
+  const run = makeAfkRun(t);
+
+  runGit(['branch', '--move', 'main'], run.projectRoot);
+
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], landing);
+  writeFileSync(join(run.state.runDirectory, 'finish.json'), '{damaged');
+
+  assert.deepEqual(getMovedLines(writeReport(run.state, restorePoint, process.env).head), [
+    '- Push and pull request: none, the run ended on the default branch.',
+    '- Branches moved since the handover, none named in finish.json: `feat/landing`, 1 commit, '
+      + `in \`${ landing }\`.`,
+  ]);
+});
+
+test('names a moved branch in the locked worktree whose folder is gone', (t) => {
+  const run = makeAfkRun(t);
+
+  runGit(['branch', '--move', 'main'], run.projectRoot);
+
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], landing);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], landing);
+  runGit(['worktree', 'lock', landing], run.projectRoot);
+  rmSync(landing, { recursive: true, force: true });
+
+  assert.deepEqual(getMovedLines(writeReport(run.state, restorePoint, process.env).head), [
+    '- Push and pull request: none, the run ended on the default branch.',
+    '- Branches moved since the handover, none named in finish.json: `feat/landing`, 2 commits, '
+      + `in the locked worktree \`${ landing }\`, whose folder is gone.`,
+  ]);
+});
+
+test('lists no moved branch when the run ends on a branch other than the default', (t) => {
+  const run = makeAfkRun(t);
+  const root = run.projectRoot;
+
+  runGit(['branch', '--move', 'main'], root);
+  runGit(['branch', OLD], root);
+  runGit(['switch', '--quiet', '--create', 'afk/work'], root);
+
+  const restorePoint = getRestorePoint(run);
+
+  moveTwoBranches(t, run);
+
+  assert.deepEqual(getMovedLines(writeReport(run.state, restorePoint, process.env).head), [
+    '- Push and pull request: `git push -u origin afk/work && gh pr create --fill`',
+    '- Merge, once the checks pass: `gh pr merge afk/work`',
+  ]);
+});
+
+test('lists no moved branch when finish.json names a branch', (t) => {
+  const run = makeAfkRun(t);
+  const root = run.projectRoot;
+
+  runGit(['branch', '--move', 'main'], root);
+  runGit(['branch', OLD], root);
+
+  const restorePoint = getRestorePoint(run);
+  const landing = moveTwoBranches(t, run);
+
+  writeBranchList(run, LANDING);
+
+  assert.deepEqual(getMovedLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request: \`cd ${ landing } `
+      + '&& git push -u origin feat/landing && gh pr create --fill`',
+    '- Merge, once the checks pass: `gh pr merge feat/landing`',
+  ]);
+});
+
+test('lists no moved branch in a master plan run on the default branch', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const worktree = join(makeTempDir(t), 'x-a');
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/x-a', worktree], run.projectRoot);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], worktree);
+  addLandingWorktree(t, run, LANDING);
+
+  assert.deepEqual(getMovedLines(writeReport(run.state, restorePoint, process.env).head), [
+    `- Push and pull request, \`feat/x-a\`: \`cd ${ realpathSync(worktree) } `
+      + '&& git push -u origin feat/x-a && gh pr create --fill`',
+    '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
+  ]);
+});
+
+test('writes the report when the named branch\'s worktree holds an unreadable index', (t) => {
+  const run = makeAfkRun(t, { files: [{ path: 'docs/a.md', text: 'a\n' }] });
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'landing a'], landing);
+  writeFileSync(runGit(['rev-parse', '--path-format=absolute', '--git-path', 'index'], landing)
+    .trim(), 'not an index');
+  writeFileSync(
+    join(run.state.runDirectory, 'finish.json'),
+    JSON.stringify({
+      branch: LANDING,
+      items: [],
+      fences: [{ text: 'leave the docs alone', paths: ['docs/**'] }],
+    }),
+  );
+
+  const head = writeReport(run.state, restorePoint, process.env).head.split('\n');
+  const lines = head.filter((line) =>
+    ['- Commits', '- Push', '- Merge', '- Branch'].some((start) => line.startsWith(start)));
+
+  assert.deepEqual(lines.slice(0, 1), [
+    '- Commits since the handover: 0. Fences where git shows a change: 0 of 1 checked.',
+  ]);
+  assert.equal(lines.length, 2);
+  assert.match(
+    String(lines[1]),
+    /^- Branch finish\.json names: not read, git add -A in .+; the fences were checked in the run's work tree alone\.$/u,
+  );
+});
+
+test('writes the report when the branches moved since the handover cannot be read', (t) => {
+  const run = makeAfkRun(t);
+  const root = run.projectRoot;
+
+  runGit(['branch', '--move', 'main'], root);
+  runGit(['branch', OLD], root);
+
+  const restorePoint = getRestorePoint(run);
+  const tree = runGit(['rev-parse', 'HEAD^{tree}'], root).trim();
+  const parent = runGit(['commit-tree', tree, '-m', 'lost'], root).trim();
+  const tip = runGit(['commit-tree', tree, '-p', parent, '-m', 'old'], root).trim();
+
+  // A tip whose parent git no longer holds, so counting its commits fails.
+  runGit(['update-ref', `refs/heads/${ OLD }`, tip], root);
+  rmSync(runGit(
+    ['rev-parse', '--path-format=absolute', '--git-path', `objects/${ parent.slice(0, 2) }/${
+      parent.slice(2) }`],
+    root,
+  ).trim());
+
+  const moved = getMovedLines(writeReport(run.state, restorePoint, process.env).head);
+
+  assert.deepEqual(moved.slice(0, 1), [
+    '- Push and pull request: none, the run ended on the default branch.',
+  ]);
+  assert.equal(moved.length, 2);
+  assert.match(
+    String(moved[1]),
+    /^- Branches moved since the handover: not read, git rev-list --count .+\.$/u,
+  );
+});
+
 // A run that started from a repository with a src/legacy file, then made two
 // commits on a branch of its own and a new docs file, with its finish files
 // and rows, ended at its time limit.
@@ -1131,6 +1625,50 @@ function setOriginHead(run: AfkRun, branch: string): void {
     ['symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${ branch }`],
     run.projectRoot,
   );
+}
+
+// Writes the run's finish.json with no item and no fence, naming the branch.
+function writeBranchList(run: AfkRun, branch: string): void {
+  writeFileSync(
+    join(run.state.runDirectory, 'finish.json'),
+    JSON.stringify({ branch, items: [], fences: [] }),
+  );
+}
+
+// Moves the branch by one empty commit, with no checkout.
+function commitOn(run: AfkRun, branch: string): void {
+  const root = run.projectRoot;
+  const ref = `refs/heads/${ branch }`;
+  const commit = runGit(['commit-tree', `${ ref }^{tree}`, '-p', ref, '-m', 'landing'], root);
+
+  runGit(['update-ref', ref, commit.trim()], root);
+}
+
+// The head's commits line, then its lines for push, pull request and merge.
+function getLandingLines(head: string): string[] {
+  return [
+    ...head.split('\n').filter((line) => line.startsWith('- Commits')),
+    ...getReadyLines(head),
+  ];
+}
+
+// Opens LANDING in a worktree with 2 commits, returning its real path, and
+// moves OLD, checked out nowhere, by one.
+function moveTwoBranches(t: TestContext, run: AfkRun): string {
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], landing);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], landing);
+  commitOn(run, OLD);
+
+  return landing;
+}
+
+// The head's lines for push, pull request and merge, then the line of the
+// branches that moved.
+function getMovedLines(head: string): string[] {
+  return head.split('\n').filter((line) =>
+    ['- Push', '- Merge', '- Branches moved'].some((start) => line.startsWith(start)));
 }
 
 // The head's lines for push, pull request and merge.

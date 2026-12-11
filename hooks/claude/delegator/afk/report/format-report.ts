@@ -58,7 +58,7 @@ export function formatReport(facts: ReportFacts): string {
       ...getUnreadList(facts),
       ...facts.fences.map((change) => formatFence(change)),
     ]),
-    ...formatSection('Commits since the handover', facts.commits.map(
+    ...formatSection('Commits since the handover', [...facts.commits, ...facts.rootCommits].map(
       ({ id, subject }) => `- ${ formatCode(id) } ${ toOneLine(subject) }`,
     )),
     ...formatSection('Backups', filterKind(rows, 'backup').map(formatBackup)),

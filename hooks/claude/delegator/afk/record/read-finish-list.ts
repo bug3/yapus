@@ -16,11 +16,16 @@ export type ReadFinishList =
   | { readonly kind: 'failure'; readonly reason: string };
 
 const MISSING = 'ENOENT';
+// What follows the path in the reason a list cannot be used for.
+const NOT_FORM = 'is not {"items":[{"id","text","check"}],"fences":[{"text","paths"}]}';
+const BAD_BRANCH = 'holds a "branch" that is not a non-empty string; write there the short name'
+  + ' of the branch the run\'s commits land on, or leave it out';
 
 // The run's finish.json with its text, or why it cannot be used: it does
-// not exist, or it is not of the form of FinishList. A command check
-// without a limit gets the default; the limits' range and sum are the finish
-// check's to judge.
+// not exist, it is not of the form of FinishList, or, of that form, it holds
+// a branch that is not a non-empty string. A command check without a limit
+// gets the default; the limits' range and sum are the finish check's to
+// judge.
 export function readFinishList(runDirectory: string): ReadFinishList {
   const path = join(runDirectory, RUN_FILES.finish);
   let text: string;
@@ -37,31 +42,38 @@ export function readFinishList(runDirectory: string): ReadFinishList {
 
   const list = parseFinishList(text);
 
-  return list === undefined
-    ? {
-      kind: 'failure',
-      reason: `${ path } is not {"items":[{"id","text","check"}],"fences":[{"text","paths"}]}`,
-    }
+  return typeof list === 'string'
+    ? { kind: 'failure', reason: `${ path } ${ list }` }
     : { kind: 'list', list, text };
 }
 
-function parseFinishList(text: string): FinishList | undefined {
+// The list, or what follows the path in the reason it cannot be used for.
+function parseFinishList(text: string): FinishList | string {
   let value: unknown;
 
   try {
     value = JSON.parse(text);
   } catch {
-    return undefined;
+    return NOT_FORM;
   }
 
   if (!isRecord(value) || !Array.isArray(value.items) || !Array.isArray(value.fences)) {
-    return undefined;
+    return NOT_FORM;
   }
 
+  const { branch } = value;
   const items = value.items.map(parseItem);
   const fences = value.fences.map(parseFence);
 
-  return items.every(isDefined) && fences.every(isDefined) ? { items, fences } : undefined;
+  if (!items.every(isDefined) || !fences.every(isDefined)) {
+    return NOT_FORM;
+  }
+
+  if (branch === undefined) {
+    return { items, fences };
+  }
+
+  return typeof branch === 'string' && branch !== '' ? { branch, items, fences } : BAD_BRANCH;
 }
 
 function parseItem(value: unknown): FinishItem | undefined {

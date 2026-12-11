@@ -58,6 +58,28 @@ test('prints a line for each item, the tail of a failing command and the count',
   ].join('\n'));
 });
 
+test('prints the reason of an unjudged item beneath its line', () => {
+  const reason = 'finish.json names the branch feat/absent, which the repository does not hold; '
+    + 'open it, or name the branch the work lands on as "branch", and revise finish.json';
+  const text = formatFinishCheck({
+    kind: 'checked',
+    list: { items: [review('F1')], fences: [] },
+    results: {
+      checkedAt: '2026-11-30T12:00:00.000Z',
+      stamp: 'abc',
+      items: [{ id: 'F1', outcome: 'unjudged', tail: reason }],
+    },
+    isDone: false,
+  });
+
+  assert.equal(text, [
+    'F1 unjudged: no review of its diff as it is now; judge it with record judge F1',
+    `    ${ reason }`,
+    '0 of 1 items pass or are held',
+    '',
+  ].join('\n'));
+});
+
 function command(id: string, limitSeconds: number): FinishItem {
   return { id, text: id, check: { kind: 'command', command: 'true', limitSeconds } };
 }

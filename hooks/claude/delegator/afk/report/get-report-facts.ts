@@ -3,12 +3,21 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
+import { isMasterPlan } from '../../plans/find-master-plan.ts';
 import { STATE_TREE } from '../command/start-run.ts';
+import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
+import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
+import { listMovedBranches, type MovedBranch } from '../landing/list-moved-branches.ts';
 import { readFinishList } from '../record/read-finish-list.ts';
-import { listDefaultBranches, readDefaults } from '../state/get-default-branches.ts';
+import type { Fence, FinishList } from '../state/finish-limits.ts';
+import {
+  isDefaultBranch,
+  listDefaultBranches,
+  readDefaults,
+} from '../state/get-default-branches.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { EndReason, RunState } from '../state/read-run-state.ts';
-import { type FenceChange, getFenceChanges } from './get-fence-changes.ts';
+import { type ChangeSources, type FenceChange, getFenceChanges } from './get-fence-changes.ts';
 import { type FinishFiles, readFinishFiles } from './read-finish-files.ts';
 import { readReportRows, type ReportRows } from './read-report-rows.ts';
 import { getSubPlanBranches, type SubPlanBranches } from './sub-plans/get-sub-plan-branches.ts';
@@ -33,6 +42,19 @@ export interface Commit {
   readonly subject: string;
 }
 
+// The branch the run's commits land on, as getRunBranch gives it, or the
+// first line of the error that stopped a read of the branch finish.json names.
+export type LandingRead =
+  | RunBranch
+  | { readonly kind: 'unread'; readonly cause: string };
+
+// The branches that moved or appeared since the handover, when the report
+// cannot tell the run's own, none otherwise; or the first line of the error
+// that stopped their read.
+export type MovedBranches =
+  | { readonly kind: 'read'; readonly branches: readonly MovedBranch[] }
+  | { readonly kind: 'unread'; readonly cause: string };
+
 // Every fact of the report, each read from a command or a run file; none
 // comes from a transcript, which holds the account's email.
 export interface ReportFacts {
@@ -51,10 +73,19 @@ export interface ReportFacts {
   readonly rows: ReportRows;
   readonly recordIds: RecordIds;
   readonly fences: readonly FenceChange[];
-  // The commits HEAD holds since the restore point, newest first.
+  // The commits since the restore point, newest first: those the landing
+  // branch holds since its base when it is elsewhere, else those HEAD holds.
   readonly commits: readonly Commit[];
+  // The commits since the restore point that HEAD holds and the landing
+  // branch does not, newest first, when that branch is elsewhere; empty
+  // otherwise, when commits holds HEAD's.
+  readonly rootCommits: readonly Commit[];
   // The checked-out branch, empty when HEAD is detached.
   readonly branch: string;
+  // The branch the run's commits land on, as finish.json names it, or why it
+  // was not read, when the fences and the commits are the work root's.
+  readonly landing: LandingRead;
+  readonly moved: MovedBranches;
   // The branches that count as the default, as full refs.
   readonly defaultBranches: readonly string[];
   // The refs of the restore point, all under restorePrefix, and the branch
@@ -69,9 +100,32 @@ export interface ReportFacts {
 
 const RESTORE_REF_PREFIX = 'refs/yapus/afk';
 
+// The plan the run is bound to, undefined when it has none, or the first line
+// of the error that stopped its read.
+type BoundPlanRead =
+  | { readonly kind: 'read'; readonly plan: BoundPlan | undefined }
+  | { readonly kind: 'unread'; readonly cause: string };
+
+// What the report reads on the branch the run's commits land on.
+interface LandingFacts {
+  readonly landing: LandingRead;
+  readonly fences: readonly FenceChange[];
+  readonly commits: readonly Commit[];
+  readonly rootCommits: readonly Commit[];
+}
+
+// The fences of the finish list and where the report looks for their changes
+// outside the named branch.
+interface FenceReads {
+  readonly fences: readonly Fence[];
+  readonly sources: ChangeSources;
+}
+
 // The facts of the run's report, read from the run directory and from git in
 // the run's work root; the default branches and the sub-plan branches are read
-// with env.
+// with env. A failed read of the branch finish.json names, or of the branches
+// that moved, gives its cause in place of their facts, so the rest of the
+// report is still written.
 export function getReportFacts(
   state: RunState,
   restorePoint: RestorePoint,
@@ -87,6 +141,24 @@ export function getReportFacts(
   // the report's own reading leaves out.
   const read = readFinishList(state.runDirectory);
   const list = read.kind === 'list' ? read.list : undefined;
+  const bound = readBoundPlan(state, list);
+  // An unread plan cannot tell a master plan: the named branch is read as a
+  // single plan's.
+  const onLanding = readLanding(
+    { state, list, plan: bound.kind === 'read' ? bound.plan : undefined },
+    restorePoint,
+    {
+      fences,
+      sources: {
+        projectRoot: root,
+        workTree: restorePoint.workTree,
+        backups,
+        ...state.projectRoot === root
+          ? {}
+          : { stateRoot: { root: state.projectRoot, restorePrefix } },
+      },
+    },
+  );
   const branch = getLines(root, ['branch', '--show-current']).join('');
   const defaults = readDefaults(root, env);
   const defaultBranches = listDefaultBranches(defaults);
@@ -101,25 +173,24 @@ export function getReportFacts(
     finish,
     rows,
     recordIds: getRecordIds(state),
-    fences: getFenceChanges(fences, {
-      projectRoot: root,
-      workTree: restorePoint.workTree,
-      backups,
-      ...state.projectRoot === root
-        ? {}
-        : { stateRoot: { root: state.projectRoot, restorePrefix } },
-    }),
-    commits: getLines(root, ['log', '--format=%h%x09%s', `${ restorePoint.commit }..HEAD`])
-      .map(readCommit),
+    fences: onLanding.fences,
+    commits: onLanding.commits,
+    rootCommits: onLanding.rootCommits,
     branch,
+    landing: onLanding.landing,
+    moved: readMovedBranches(
+      state,
+      { list, bound, rootBranch: branch, defaultBranches, handoverCommit: restorePoint.commit },
+      env,
+    ),
     defaultBranches,
     restorePrefix,
     // The state root's tree stamp is no copy the report counts.
     restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix])
       .filter((ref) => ref !== `${ restorePrefix }${ STATE_TREE }`),
     handoverBranch: restorePoint.branch,
-    subPlans: readSubPlans(
-      { state, list },
+    subPlans: bound.kind === 'unread' ? bound : readSubPlans(
+      { state, plan: bound.plan },
       {
         restorePrefix,
         handoverCommit: restorePoint.commit,
@@ -131,6 +202,120 @@ export function getReportFacts(
       env,
     ),
   };
+}
+
+// The plan the run is bound to, by the finish check's rule, or the first line
+// of the error that stopped its read.
+function readBoundPlan(state: RunState, list: FinishList | undefined): BoundPlanRead {
+  try {
+    return { kind: 'read', plan: getBoundPlan(state, list) };
+  } catch (error) {
+    return { kind: 'unread', cause: getFirstLine(error) };
+  }
+}
+
+// The branches that moved since the handover, when the report cannot tell
+// which is the run's: finish.json names no branch or cannot be read, no master
+// plan is bound, an unread plan read as none, and the work root is on a
+// default branch or detached, so its own branch holds no work of the run;
+// none otherwise. A git command that fails gives its first line.
+function readMovedBranches(
+  state: RunState,
+  reads: {
+    readonly list: FinishList | undefined;
+    readonly bound: BoundPlanRead;
+    readonly rootBranch: string;
+    readonly defaultBranches: readonly string[];
+    readonly handoverCommit: string;
+  },
+  env: NodeJS.ProcessEnv,
+): MovedBranches {
+  const { list, bound, rootBranch } = reads;
+  const planText = bound.kind === 'read' ? bound.plan?.text : undefined;
+  const isMaster = planText !== undefined && isMasterPlan(planText);
+  const isOnDefault = rootBranch === '' || isDefaultBranch(reads.defaultBranches, rootBranch);
+
+  if (list?.branch !== undefined || isMaster || !isOnDefault) {
+    return { kind: 'read', branches: [] };
+  }
+
+  try {
+    return {
+      kind: 'read',
+      branches: listMovedBranches(state, { commit: reads.handoverCommit, rootBranch }, env),
+    };
+  } catch (error) {
+    return { kind: 'unread', cause: getFirstLine(error) };
+  }
+}
+
+// The branch the run's commits land on, with the fences and the commits read
+// on it. A failed read of the branch finish.json names, or of its fences or
+// its commits, gives its cause with the work root's fences and commits; a
+// failed read of the work root's own throws.
+function readLanding(
+  run: Parameters<typeof getRunBranch>[0],
+  restorePoint: RestorePoint,
+  reads: FenceReads,
+): LandingFacts {
+  const landing = readRunBranch(run, restorePoint);
+
+  try {
+    return readOnLanding(landing, restorePoint, reads);
+  } catch (error) {
+    if (landing.kind !== 'elsewhere') {
+      throw error;
+    }
+
+    return readOnLanding({ kind: 'unread', cause: getFirstLine(error) }, restorePoint, reads);
+  }
+}
+
+// The branch finish.json names, as getRunBranch gives it, or the first line
+// of the error that stopped its read.
+function readRunBranch(
+  run: Parameters<typeof getRunBranch>[0],
+  restorePoint: RestorePoint,
+): LandingRead {
+  try {
+    return getRunBranch(run, () => restorePoint.commit);
+  } catch (error) {
+    return { kind: 'unread', cause: getFirstLine(error) };
+  }
+}
+
+// The fences and the commits read on the landing branch when it is elsewhere,
+// those of the work root, the state root's beside it, otherwise; a git
+// command that fails throws.
+function readOnLanding(
+  landing: LandingRead,
+  restorePoint: RestorePoint,
+  reads: FenceReads,
+): LandingFacts {
+  const root = reads.sources.projectRoot;
+
+  return {
+    landing,
+    fences: getFenceChanges(
+      reads.fences,
+      landing.kind === 'elsewhere' ? { ...reads.sources, landing } : reads.sources,
+    ),
+    commits: readCommits(root, [getCommitRange(landing, restorePoint)]),
+    rootCommits: landing.kind === 'elsewhere'
+      ? readCommits(
+        root,
+        [`${ restorePoint.commit }..HEAD`, '--not', `refs/heads/${ landing.name }`],
+      )
+      : [],
+  };
+}
+
+// The revision range of the run's commits: the landing branch's since its
+// base when it is elsewhere, else HEAD's since the handover.
+function getCommitRange(landing: LandingRead, restorePoint: RestorePoint): string {
+  return landing.kind === 'elsewhere'
+    ? `${ landing.base }..refs/heads/${ landing.name }`
+    : `${ restorePoint.commit }..HEAD`;
 }
 
 // The sub-plan branches of the run, or the first line of the error that
@@ -169,6 +354,11 @@ function getRecordIds(state: RunState): RecordIds {
         : []
     ))),
   };
+}
+
+// The commits git log gives for the revisions in root, newest first.
+function readCommits(root: string, revisions: readonly string[]): Commit[] {
+  return getLines(root, ['log', '--format=%h%x09%s', ...revisions]).map(readCommit);
 }
 
 function readCommit(line: string): Commit {

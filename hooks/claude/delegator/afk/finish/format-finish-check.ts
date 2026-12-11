@@ -5,8 +5,8 @@ import { finishReasons } from './finish-reasons.ts';
 const TAIL_INDENT = '    ';
 
 // What the finish command prints: a line for each item, the last output
-// lines of a command that did not pass beneath it, and the count of items
-// that pass or are held.
+// lines of a command that did not pass or the reason an item is unjudged
+// beneath it, and the count of items that pass or are held.
 export function formatFinishCheck(check: Extract<FinishCheck, { kind: 'checked' }>): string {
   const { items } = check.results;
   const lines = items.flatMap((result) => {
@@ -32,7 +32,7 @@ function formatItem(item: FinishItem, result: ItemResult): readonly string[] {
     case 'guarded':
       return [words.guarded(id, result.tail ?? '')];
     case 'unjudged':
-      return [words.unjudged(id)];
+      return [words.unjudged(id), ...tail];
     case 'timeout':
       return [words.timeout(id, check.kind === 'command' ? check.limitSeconds : 0), ...tail];
     case 'fail':

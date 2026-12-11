@@ -8,14 +8,25 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/finish/check-finish.ts';
 import { applyRecord } from '../../../../../../hooks/claude/delegator/afk/record/apply-record.ts';
 import {
+  readRunRows,
+} from '../../../../../../hooks/claude/delegator/afk/record/read-run-rows.ts';
+import {
   getTreeStamp,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
+import type {
+  RunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
+import { makeLandingRun } from '../helpers/make-landing-run.ts';
 import { writeFinish } from './write-finish.ts';
 
 const TIME = '2026-11-30T12:00:00.000Z';
 const TIME_AFTER = '2026-11-30T12:00:01.000Z';
 const PLAN = '2026-11/some-topic';
+const LANDING = 'feat/landing';
+const REVIEW = { id: 'F1', text: 'reads well', check: { kind: 'review', paths: ['docs/**'] } };
+const PASSING = { id: 'F1', text: 'passes', check: { kind: 'command', command: 'true' } };
 const LIST = {
   items: [
     {
@@ -233,6 +244,75 @@ test('checks a two-root run\'s commands and tree stamp in its work root', async 
   assert.notEqual(getTreeStamp(run.workRoot), getTreeStamp(run.projectRoot));
 });
 
+test('passes a review of a named branch elsewhere on its approved diff', async (t) => {
+  const run = makeLandingRun(t, LANDING);
+
+  writeLandingWork(run.landingRoot);
+  writeFinish(run, { branch: LANDING, items: [REVIEW], fences: [] });
+  approveJudged(run.state);
+  const check = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
+
+  assert.deepEqual(check.kind === 'checked' ? check.results.items : check, [
+    { id: 'F1', outcome: 'pass' },
+  ]);
+});
+
+test('passes a master plan\'s review on the work root\'s approved diff', async (t) => {
+  const run = makeLandingRun(t, LANDING);
+  const state = { ...run.state, plan: PLAN, planSource: 'master' } as const;
+
+  writePlan(run, '## Acceptance\n\n- A1. One.\n\n## Sub-plans\n\n| SP1 |\n');
+  writeLandingWork(run.landingRoot);
+  mkdirSync(join(run.projectRoot, 'docs'));
+  writeFileSync(join(run.projectRoot, 'docs', 'guide.md'), 'in the work root\n');
+  writeFinish(run, { branch: LANDING, items: [{ ...REVIEW, criterion: 'A1' }], fences: [] });
+  approveJudged(state);
+  const check = await checkFinish(state, { dataDir: run.dataDir, time: TIME });
+
+  assert.deepEqual(check.kind === 'checked' ? check.results.items : check, [
+    { id: 'F1', outcome: 'pass' },
+  ]);
+});
+
+test('writes another stamp after a change only in the named branch\'s worktree', async (t) => {
+  const run = makeLandingRun(t, LANDING);
+
+  writeFinish(run, { branch: LANDING, items: [PASSING], fences: [] });
+  const before = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
+
+  writeFileSync(join(run.landingRoot, 'work.md'), 'changed\n');
+  const after = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME_AFTER });
+
+  assert.notEqual(getStamp(after), getStamp(before));
+});
+
+test('writes another stamp after a named branch checked out nowhere moves', async (t) => {
+  const run = makeLandingRun(t, LANDING);
+
+  runGit(['worktree', 'remove', run.landingRoot], run.workRoot);
+  writeFinish(run, { branch: LANDING, items: [PASSING], fences: [] });
+  const before = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
+  const tip = runGit(
+    ['commit-tree', `${ LANDING }^{tree}`, '-p', LANDING, '-m', 'work'],
+    run.workRoot,
+  );
+
+  runGit(['update-ref', `refs/heads/${ LANDING }`, tip.trim()], run.workRoot);
+  const after = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME_AFTER });
+
+  assert.notEqual(getStamp(after), getStamp(before));
+});
+
+test('writes the work root\'s tree stamp alone when no branch is named', async (t) => {
+  const run = makeLandingRun(t, LANDING);
+
+  writeFileSync(join(run.landingRoot, 'work.md'), 'changed\n');
+  writeFinish(run, { items: [PASSING], fences: [] });
+  const check = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
+
+  assert.equal(getStamp(check), getTreeStamp(run.workRoot));
+});
+
 test('refuses a run directory with no finish.json', async (t) => {
   const run = makeAfkRun(t);
   const path = join(run.state.runDirectory, 'finish.json');
@@ -250,8 +330,41 @@ function writePlan(run: AfkRun, text: string): void {
   writeFileSync(join(directory, 'plan.md'), text);
 }
 
+// The work of a run on a branch in another worktree: a commit of the guide
+// there, then a note left uncommitted.
+function writeLandingWork(root: string): void {
+  mkdirSync(join(root, 'docs'));
+  writeFileSync(join(root, 'docs', 'guide.md'), 'committed\n');
+  runGit(['add', '--all'], root);
+  runGit(['commit', '--quiet', '--message', 'work'], root);
+  writeFileSync(join(root, 'docs', 'notes.md'), 'uncommitted\n');
+}
+
+// Judges F1 with record judge, then appends the APPROVE verdict row of the
+// hash the judge row holds, as the reviewer's return records it.
+function approveJudged(state: RunState): void {
+  assert.equal(applyRecord(state, { kind: 'judge', item: 'F1' }, TIME).kind, 'text');
+  const judged = readRunRows(state.runDirectory).findLast(({ kind }) => kind === 'judge');
+  const verdict = {
+    n: Number(judged?.n) + 1,
+    time: TIME,
+    kind: 'verdict',
+    item: 'F1',
+    verdict: 'APPROVE',
+    hash: judged?.fields.hash,
+    agentId: 'a1',
+  };
+  const path = join(state.runDirectory, 'record.jsonl');
+
+  writeFileSync(path, `${ readFileSync(path, 'utf8') }${ JSON.stringify(verdict) }\n`);
+}
+
 function readResults(run: AfkRun): unknown {
   return JSON.parse(readFileSync(join(run.state.runDirectory, 'finish-results.json'), 'utf8'));
+}
+
+function getStamp(check: FinishCheck): string {
+  return check.kind === 'checked' ? check.results.stamp : check.kind;
 }
 
 function getOutcome(check: FinishCheck): string | undefined {

@@ -1,8 +1,7 @@
-import { existsSync } from 'node:fs';
 import { type GitRun, runGit } from '../../../../../shared/git/run-git.ts';
 import { isMasterPlan, readSubPlansSection } from '../../../plans/find-master-plan.ts';
-import { getBoundPlan } from '../../finish/read-plan-criteria.ts';
-import type { FinishList } from '../../state/finish-limits.ts';
+import type { BoundPlan } from '../../finish/read-plan-criteria.ts';
+import { type BranchPlace, readPlaces } from '../../landing/read-places.ts';
 import {
   type DefaultBranch,
   type DefaultReads,
@@ -10,12 +9,6 @@ import {
   isDefaultBranch,
 } from '../../state/get-default-branches.ts';
 import type { RunState } from '../../state/read-run-state.ts';
-
-export type BranchPlace =
-  | { readonly kind: 'root' } // checked out in the run's work root
-  | { readonly kind: 'worktree'; readonly path: string } // in a linked worktree, absolute
-  | { readonly kind: 'none' } // checked out nowhere
-  | { readonly kind: 'locked'; readonly path: string }; // a locked worktree whose folder is gone
 
 export interface SubPlanBranch {
   // The short name, as the Branch cell gives it.
@@ -59,13 +52,6 @@ const FIRST_WORD = /^[^\s,]+/u;
 const BRANCHES = 'refs/heads/';
 const HEADS = 'heads/';
 const ORIGIN = 'refs/remotes/origin/';
-const WORKTREE_LINE = 'worktree ';
-const BRANCH_LINE = `branch ${ BRANCHES }`;
-// The line of a worktree whose directory is gone, alone or with a reason.
-const PRUNABLE_LINE = 'prunable';
-// The line of a locked worktree, alone or with a reason; git lists a locked
-// worktree whose directory is gone as locked, never as prunable.
-const LOCKED_LINE = 'locked';
 const SUCCESS = 0;
 const NOT_FOUND = 1;
 
@@ -98,23 +84,22 @@ interface Git {
   readonly read: (args: readonly string[]) => string | undefined;
 }
 
-// The sub-plan branches of the run, given its state and its finish list,
-// undefined when that cannot be read: single when the run is bound to no plan,
-// by the finish check's rule, or its plan.md, under the project's plans
-// directory, is missing or no master plan; else the branches the master plan's
-// Sub-plans rows name, each the first code span of its Branch cell, else the
-// cell's first word up to a space or a comma, that exist
-// and that the run created or moved since its restore point, the refs under
-// the report's restorePrefix. A plan.md that cannot be read otherwise, a git
-// command that fails or an origin HEAD that points outside origin throws. Git
-// runs with env in the run's work root; reads only.
+// The sub-plan branches of the run, given its state and the plan it is bound
+// to, by the finish check's rule, undefined when it has none: single when the
+// run has no plan or its plan.md is missing or no master plan; else the
+// branches the master plan's Sub-plans rows name, each the first code span of
+// its Branch cell, else the cell's first word up to a space or a comma, that
+// exist and that the run created or moved since its restore point, the refs
+// under the report's restorePrefix. A git command that fails or an origin HEAD
+// that points outside origin throws. Git runs with env in the run's work root;
+// reads only.
 export function getSubPlanBranches(
-  run: { readonly state: RunState; readonly list: FinishList | undefined },
+  run: { readonly state: RunState; readonly plan: BoundPlan | undefined },
   report: ReportReads,
   env: NodeJS.ProcessEnv,
 ): SubPlanBranches {
   const { state } = run;
-  const planText = getBoundPlan(state, run.list)?.text;
+  const planText = run.plan?.text;
 
   if (planText === undefined || !isMasterPlan(planText)) {
     return { kind: 'single' };
@@ -138,7 +123,7 @@ export function getSubPlanBranches(
   const isShared = (commit: string, pair: readonly string[]): boolean => !isMerged(commit)
     && (pair.some((name) => owners.has(name)) || !isHeldBy(git, commit, report.handoverCommit));
   const rows = { order: getWaitOrder(git, unmerged), isShared };
-  const places = readPlaces(git, report.rootBranch);
+  const places = readPlaces(git.run(['worktree', 'list', '--porcelain']), report.rootBranch);
   // A merged branch is in no sequence, so it comes first; toSorted is stable.
   const branches = existing
     .filter((name) => copies.get(name) !== tips.get(name))
@@ -238,37 +223,6 @@ function getHandoverOwners(
 // Whether the commit is the ref's tip or before it.
 function isHeldBy(git: Git, commit: string, ref: string): boolean {
   return git.read(['merge-base', '--is-ancestor', commit, ref]) !== undefined;
-}
-
-// Where each branch checked out in a worktree is: the run's work root for the
-// root's own branch, else the absolute path of its linked worktree, unless
-// that worktree's directory is gone: nowhere then, or the locked worktree's
-// path when a lock keeps its record. Reads whether each such directory exists.
-function readPlaces(git: Git, rootBranch: string): Map<string, BranchPlace> {
-  const worktrees = git.run(['worktree', 'list', '--porcelain']).split('\n\n').flatMap((block) => {
-    const lines = block.split('\n');
-    const path = lines.find((line) => line.startsWith(WORKTREE_LINE))?.slice(WORKTREE_LINE.length);
-    const branch = lines.find((line) => line.startsWith(BRANCH_LINE))?.slice(BRANCH_LINE.length);
-    const hasLine = (name: string): boolean =>
-      lines.some((line) => line === name || line.startsWith(`${ name } `));
-
-    if (path === undefined || branch === undefined || hasLine(PRUNABLE_LINE)) {
-      return [];
-    }
-
-    const place: BranchPlace = hasLine(LOCKED_LINE) && !existsSync(path)
-      ? { kind: 'locked', path }
-      : { kind: 'worktree', path };
-
-    return [[branch, place] as const];
-  });
-  const places = new Map<string, BranchPlace>(worktrees);
-
-  if (rootBranch !== '') {
-    places.set(rootBranch, { kind: 'root' });
-  }
-
-  return places;
 }
 
 // The unmerged rows in the order waits follow: row order, each after every

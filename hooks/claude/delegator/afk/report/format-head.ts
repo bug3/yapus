@@ -1,3 +1,5 @@
+import type { RunBranch } from '../landing/get-run-branch.ts';
+import type { MovedBranch, MovedPlace } from '../landing/list-moved-branches.ts';
 import { type DefaultBranch, isDefaultBranch } from '../state/get-default-branches.ts';
 import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
 import type { EndReason } from '../state/read-run-state.ts';
@@ -9,7 +11,7 @@ import {
   getUnlockCommand,
   type ReadyCommands,
 } from './get-ready-commands.ts';
-import type { ReportFacts } from './get-report-facts.ts';
+import type { MovedBranches, ReportFacts } from './get-report-facts.ts';
 import { OUTCOMES } from './read-finish-files.ts';
 import type { ReportRow } from './read-report-rows.ts';
 import type { SubPlanBranch } from './sub-plans/get-sub-plan-branches.ts';
@@ -37,13 +39,34 @@ const UNREAD_LINE = '- Sub-plan branches: not read, ';
 const NO_WAITS_LINE = '- Waits between sub-plan branches: not computed, '
   + 'the default branch could not be read.';
 
+// The ready line of a branch whose name starts with "-", which git would read
+// as an option however it is quoted.
+const DASH_LINE = '- Push and pull request: none, the branch name starts with "-".';
+
+// How the commits line names the work root's branch when HEAD is detached.
+const DETACHED = 'HEAD';
+
+// The line of the branches that moved since the handover, before its entries.
+const MOVED_LINE = '- Branches moved since the handover, none named in finish.json: ';
+
+// The line in place of the ready lines when the branch finish.json names
+// could not be read, before and after its cause.
+const UNREAD_LANDING_LINE = '- Branch finish.json names: not read, ';
+const UNREAD_LANDING_TAIL = '; the fences were checked in the run\'s work tree alone.';
+
+// The line in place of the moved branches' when they could not be read,
+// before its cause.
+const UNREAD_MOVED_LINE = '- Branches moved since the handover: not read, ';
+
 // The head of the report, at most 12 lines in a run on a single plan and at
 // most 11 and one per sub-plan branch in a run on a master plan, two more when
-// the run left commits on a checked-out branch it does not list: the outcome
-// with the finish check's counts first, then the counts of the sections, with
-// how to answer the decisions and the proposed rules when there is one, the
-// held items of that check among them, the ready commands, the undo and the
-// report's path. The session's last message holds it.
+// the run left commits on a checked-out branch it does not list or name: the
+// outcome with the finish check's counts first, then the counts of the
+// sections, with how to answer the decisions and the proposed rules when there
+// is one, the held items of that check among them, the ready commands, the
+// branches that moved when the report cannot tell the run's own, or for
+// either a line that says why it was not read, the undo and the report's
+// path. The session's last message holds it.
 export function formatHead(facts: ReportFacts): string[] {
   const { rows } = facts.rows;
   const decisions = rows.filter((row) => row.kind === 'decision');
@@ -65,11 +88,12 @@ export function formatHead(facts: ReportFacts): string[] {
     ...(decisions.length + proposals === 0 ? [] : [ANSWER_LINE]),
     `- Held items: ${ String(held) }. Skipped steps: ${ String(skipped) }. `
       + `Backups: ${ String(backups) }.`,
-    `- Commits since the handover: ${ String(facts.commits.length) }. ${ getFenceCounts(facts) }`,
+    `- Commits since the handover${ getCommitCounts(facts) }. ${ getFenceCounts(facts) }`,
     ...(facts.rows.unread === 0
       ? []
       : [`- Unread lines of record.jsonl: ${ String(facts.rows.unread) }.`]),
     ...getReadyLines(facts),
+    ...getMovedLines(facts.moved),
     ...getUnreadLines(facts),
     `- Undo: ${ formatCode(`/afk undo ${ facts.runName }`) }`,
     `- Report: ${ formatCode(facts.reportPath) }`,
@@ -98,7 +122,11 @@ export function getSkippedSteps(rows: readonly ReportRow[]): (SkipRow | RefuseRo
 // default branch, which a run is not to commit to, or when the branch name
 // starts with "-". A run on a master plan gets the lines of its sub-plan
 // branches instead, then those of the checked-out branch when the run left
-// commits on it.
+// commits on it. A run whose finish.json names a branch outside its work
+// root gets the lines of that branch, or one that says git does not hold it,
+// then those of the checked-out branch when the run left commits of its own on
+// it, which the named branch does not hold. When the named branch could not
+// be read, one line says why, with no command.
 function getReadyLines(facts: ReportFacts): string[] {
   if (facts.subPlans.kind === 'master') {
     const { branches, defaultBranch } = facts.subPlans;
@@ -107,6 +135,25 @@ function getReadyLines(facts: ReportFacts): string[] {
       ...getSubPlanLines(branches, defaultBranch, facts.workRoot),
       ...getCheckedOutLines(facts, branches),
     ];
+  }
+
+  const { landing } = facts;
+
+  switch (landing.kind) {
+    case 'missing':
+      return [
+        `- Push and pull request: none, finish.json names ${ formatCode(landing.name) }, `
+          + 'a branch the repository does not hold.',
+      ];
+    case 'elsewhere':
+      return [
+        ...getLandingLines(facts, landing),
+        ...(facts.rootCommits.length === 0 ? [] : getRootBranchLines(facts)),
+      ];
+    case 'unread':
+      return [`${ UNREAD_LANDING_LINE }${ toOneLine(landing.cause) }${ UNREAD_LANDING_TAIL }`];
+    case 'work-root':
+      break;
   }
 
   if (facts.branch === '') {
@@ -126,42 +173,130 @@ function getReadyLines(facts: ReportFacts): string[] {
     );
 
   if (commands === undefined) {
-    return ['- Push and pull request: none, the branch name starts with "-".'];
+    return [DASH_LINE];
   }
 
-  return [
-    `- Push and pull request: ${ formatCode(commands.push) }`,
-    `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
-  ];
+  return getPushLines(commands);
+}
+
+// The words after "Commits since the handover": the count, after the name of
+// the branch counted when it is not the work root's, then the count of the
+// work root's own commits when that branch does not hold them all, the work
+// root's branch named HEAD when it is detached.
+function getCommitCounts(facts: ReportFacts): string {
+  const { landing, commits, rootCommits } = facts;
+
+  if (landing.kind !== 'elsewhere') {
+    return `: ${ String(commits.length) }`;
+  }
+
+  const named = ` on ${ formatCode(landing.name) }: ${ String(commits.length) }`;
+  const rootBranch = facts.branch === '' ? DETACHED : facts.branch;
+
+  return rootCommits.length === 0
+    ? named
+    : `${ named }; on ${ formatCode(rootBranch) }: ${ String(rootCommits.length) }`;
+}
+
+// The push and merge lines of the named branch outside the work root, its
+// push run where the branch is checked out, as a sub-plan branch's; none for
+// a name that starts with "-", for a default branch, which a run is not to
+// commit to, or for a locked worktree whose folder is gone, which no step
+// reaches.
+function getLandingLines(
+  facts: ReportFacts,
+  landing: Extract<RunBranch, { readonly kind: 'elsewhere' }>,
+): string[] {
+  const { name, place } = landing;
+
+  if (name.startsWith('-')) {
+    return [DASH_LINE];
+  }
+
+  if (isDefaultBranch(facts.defaultBranches, name)) {
+    return [
+      `- Push and pull request: none, finish.json names ${ formatCode(name) }, the default branch.`,
+    ];
+  }
+
+  if (place.kind === 'locked') {
+    return [
+      `- Push and pull request: none, its worktree ${ formatCode(place.path) } is locked and its `
+        + `folder is gone; run ${ formatCode(getUnlockCommand(place.path)) } first.`,
+    ];
+  }
+
+  const commands = getSubPlanCommands({ name, place, waitsFor: [] }, undefined, facts.workRoot);
+
+  return commands === undefined ? [DASH_LINE] : getPushLines(commands);
 }
 
 // The push and merge lines of the branch checked out in the run's work root,
-// in a master plan's run that left commits on it, its push run from the root
-// after a switch to it, since a sub-plan line before it leaves the shell in a
-// worktree or the root on another branch; none when no branch is checked out,
-// for a default branch, for a listed sub-plan branch, which has its own line,
-// and for a name that starts with "-".
+// in a master plan's run that left commits on it; none for a listed sub-plan
+// branch, which has its own line.
 function getCheckedOutLines(facts: ReportFacts, branches: readonly SubPlanBranch[]): string[] {
+  return facts.commits.length === 0 || branches.some((listed) => listed.name === facts.branch)
+    ? []
+    : getRootBranchLines(facts);
+}
+
+// The push and merge lines of the branch checked out in the run's work root,
+// its push run from the root after a switch to it, since a line before it
+// leaves the shell in a worktree or the root on another branch; none when no
+// branch is checked out, for a default branch and for a name that starts
+// with "-".
+function getRootBranchLines(facts: ReportFacts): string[] {
   const { branch } = facts;
 
-  if (
-    facts.commits.length === 0
-    || branch === ''
-    || isDefaultBranch(facts.defaultBranches, branch)
-    || branches.some((listed) => listed.name === branch)
-  ) {
+  if (branch === '' || isDefaultBranch(facts.defaultBranches, branch)) {
     return [];
   }
 
   const checkedOut = { name: branch, place: { kind: 'root' }, waitsFor: [] } as const;
   const commands = getSubPlanCommands(checkedOut, undefined, facts.workRoot);
 
-  return commands === undefined
+  return commands === undefined ? [] : getPushLines(commands);
+}
+
+// The push and pull request line and the merge line of a branch's commands.
+function getPushLines(commands: ReadyCommands): string[] {
+  return [
+    `- Push and pull request: ${ formatCode(commands.push) }`,
+    `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
+  ];
+}
+
+// The line of the branches that moved since the handover, each with its
+// commits and its place, with no command, since the report cannot tell which
+// is the run's; none when none is listed; the line that says why, the cause
+// on one line, when they could not be read.
+function getMovedLines(moved: MovedBranches): string[] {
+  if (moved.kind === 'unread') {
+    return [`${ UNREAD_MOVED_LINE }${ toOneLine(moved.cause) }.`];
+  }
+
+  const { branches } = moved;
+
+  return branches.length === 0
     ? []
-    : [
-      `- Push and pull request: ${ formatCode(commands.push) }`,
-      `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
-    ];
+    : [`${ MOVED_LINE }${ branches.map((branch) => formatMoved(branch)).join('; ') }.`];
+}
+
+function formatMoved(branch: MovedBranch): string {
+  const commits = `${ String(branch.commits) } ${ branch.commits === 1 ? 'commit' : 'commits' }`;
+
+  return `${ formatCode(branch.name) }, ${ commits }, ${ getPlaceWords(branch.place) }`;
+}
+
+function getPlaceWords(place: MovedPlace): string {
+  switch (place.kind) {
+    case 'worktree':
+      return `in ${ formatCode(place.path) }`;
+    case 'none':
+      return 'checked out nowhere';
+    case 'locked':
+      return `in the locked worktree ${ formatCode(place.path) }, whose folder is gone`;
+  }
 }
 
 // The line that says why the sub-plan branches were not read, after the

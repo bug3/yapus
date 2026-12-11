@@ -9,6 +9,9 @@ import {
 import {
   guardReasons,
 } from '../../../../../../hooks/claude/delegator/afk/guard/bash/guard-reasons.ts';
+import type {
+  RunBranch,
+} from '../../../../../../hooks/claude/delegator/afk/landing/get-run-branch.ts';
 import { applyRecord } from '../../../../../../hooks/claude/delegator/afk/record/apply-record.ts';
 import {
   getJudgeDiff,
@@ -27,14 +30,19 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/state/get-caller-git-env.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
+import { makeLandingRun } from '../helpers/make-landing-run.ts';
 import { writeFinish } from './write-finish.ts';
 
 const TIME = '2026-11-30T12:00:00.000Z';
+const WORK_ROOT: RunBranch = { kind: 'work-root' };
+const LANDING = 'feat/landing';
 const REVIEW: FinishItem = {
   id: 'F2',
   text: 'the guide reads well',
   check: { kind: 'review', paths: ['docs/**'] },
 };
+// REVIEW on the files at the top of the tree.
+const LANDING_REVIEW: FinishItem = { ...REVIEW, check: { kind: 'review', paths: ['*.md'] } };
 const PUSH = 'git push origin main';
 const SKIPPED = 'the guard skips this command, so the finish check does not run it; run it once '
   + 'as a Bash call, which the guard records as a skip row, then hold F1 with record hold F1 '
@@ -168,6 +176,40 @@ test('passes a review of a two-root run whose verdict approves the judged work r
   const hash = String(judged?.fields.hash);
 
   return assertReview(run, [verdict(3, 'APPROVE', hash)], { id: 'F2', outcome: 'pass' });
+});
+
+test('passes a review whose verdict approves the judged diff of a branch elsewhere', async (t) => {
+  const run = makeLandingRun(t, LANDING);
+  const branch: RunBranch = {
+    kind: 'elsewhere',
+    name: LANDING,
+    place: { kind: 'worktree', path: run.landingRoot },
+    base: runGit(['rev-parse', 'HEAD'], run.projectRoot).trim(),
+  };
+
+  writeLandingWork(run.landingRoot);
+  writeFinish(run, { branch: LANDING, items: [LANDING_REVIEW], fences: [] });
+  assert.equal(applyRecord(run.state, { kind: 'judge', item: 'F2' }, TIME).kind, 'text');
+  const judged = readRunRows(run.state.runDirectory).findLast(({ kind }) => kind === 'judge');
+  const rows = [verdict(3, 'APPROVE', String(judged?.fields.hash))];
+
+  assert.deepEqual(await getItemResult(LANDING_REVIEW, { ...at(run, rows), branch }), {
+    id: 'F2',
+    outcome: 'pass',
+  });
+});
+
+test('leaves a review unjudged, naming the branch the repository does not hold', async (t) => {
+  const run = makeReviewRun(t);
+  const rows = [verdict(1, 'APPROVE', hashDiff(run))];
+  const branch: RunBranch = { kind: 'missing', name: 'feat/absent' };
+
+  assert.deepEqual(await getItemResult(REVIEW, { ...at(run, rows), branch }), {
+    id: 'F2',
+    outcome: 'unjudged',
+    tail: 'finish.json names the branch feat/absent, which the repository does not hold; open '
+      + 'it, or name the branch the work lands on as "branch", and revise finish.json',
+  });
 });
 
 test('runs a command of a two-root run in its work root', async (t) => {
@@ -343,7 +385,22 @@ async function assertReview(
 // The item run of the run, with the environment and the data directory the
 // finish check gives it.
 function at(run: AfkRun, rows: readonly StoredRow[] = []): ItemRun {
-  return { state: run.state, rows, env: getCallerGitEnv(process.env), dataDir: run.dataDir };
+  return {
+    state: run.state,
+    rows,
+    env: getCallerGitEnv(process.env),
+    dataDir: run.dataDir,
+    branch: WORK_ROOT,
+  };
+}
+
+// The work of a run on a branch in another worktree: a commit of the guide
+// there, then a note left uncommitted, both under LANDING_REVIEW's paths.
+function writeLandingWork(root: string): void {
+  writeFileSync(join(root, 'guide.md'), 'committed\n');
+  runGit(['add', '--all'], root);
+  runGit(['commit', '--quiet', '--message', 'work'], root);
+  writeFileSync(join(root, 'notes.md'), 'uncommitted\n');
 }
 
 function hashDiff(run: AfkRun): string {
