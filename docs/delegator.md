@@ -139,7 +139,7 @@ The guard reads each tool call before it runs and treats the steps the restore p
 | credentials: a command such as `gh auth`, `ssh-add` or `docker login`, a read or a write under `~/.ssh`, `~/.aws`, `~/.config/gh`, `~/.netrc` or `~/.npmrc` | skipped, its command listed in the report |
 | a delete or an overwrite of a file outside the run's work tree, or of one git does not track, ignored files included | a copy in the run's `backups/` first |
 | copies over 100 MB in one step | refused |
-| a delete of `/`, the home directory, the run's work tree or the directory the session was opened in, a path or a wrapped command the guard cannot tell | refused, with the retry named |
+| a delete of `/`, the home directory, the run's work tree, the directory the session was opened in or the git directory of their repository, a path or a wrapped command the guard cannot tell | refused, with the retry named |
 | a change to a tracked file of the run's work tree | runs, held by the restore point |
 | a git command that rewrites the checkout of the directory the session was opened in, when that is not the run's work tree: `git checkout`, `restore`, `reset`, `stash` but `stash list` and `stash show`, `switch`, `rm`, `mv`, `checkout-index` or `read-tree` | refused, with the retry named |
 | Claude Code's ExitWorktree with action `remove` | refused |

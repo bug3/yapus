@@ -98,6 +98,9 @@ interface Place {
   // each root itself unless it is a subdirectory of its work tree.
   readonly stateTop: string;
   readonly workTop: string;
+  // The shared git directory of each tree top that is a linked worktree,
+  // which holds the restore point under a checkout that may be no root.
+  readonly sharedGitDirs: readonly string[];
   // git in the work root.
   readonly git: GitPlace;
 }
@@ -174,6 +177,7 @@ const TREE_CHANGES: readonly string[] = [
 const STASH = 'stash';
 const STASH_READS: readonly string[] = ['list', 'show'];
 const TOP_LEVEL: readonly string[] = ['rev-parse', '--show-toplevel'];
+const COMMON_DIR: readonly string[] = ['rev-parse', '--path-format=absolute', '--git-common-dir'];
 // The actions of git worktree that take a work tree's folder away, and the
 // listing that names each work tree on a line of its own.
 const WORKTREE = 'worktree';
@@ -199,13 +203,17 @@ const TRAILING_SLASHES = /\/+$/u;
 export function getBashVerdict(command: string, context: GuardContext): GuardVerdict {
   const workRoot = toFullRealPath(context.run.workRoot);
   const stateRoot = toFullRealPath(context.run.projectRoot);
+  const stateTop = findTreeTop(stateRoot);
+  const workTop = findTreeTop(workRoot);
   const place: Place = {
     line: command,
     home: toFullRealPath(context.home),
     stateRoot,
     workRoot,
-    stateTop: findTreeTop(stateRoot),
-    workTop: findTreeTop(workRoot),
+    stateTop,
+    workTop,
+    sharedGitDirs: [...new Set([stateTop, workTop])]
+      .flatMap((top) => findSharedGitDir(top, context.env)),
     git: { projectRoot: workRoot, env: context.env },
     dataDir: context.dataDir,
     run: context.run,
@@ -777,16 +785,33 @@ function resolveWrite(write: PathWrite, cwd: string | undefined, home: string): 
   return { kind: 'paths', paths };
 }
 
-// `/`, the home directory, the state root, the work root, an ancestor of
-// any, and the .git of each root's tree top, whose removal would take the
-// restore point with it; in any case where the file system ignores case.
+// `/`, the home directory, the state root, the work root, the shared git
+// directory of a linked worktree's root, an ancestor of any, and the .git of
+// each root's tree top, whose removal would take the restore point with it;
+// in any case where the file system ignores case.
 function isCriticalPath(path: string, place: Place): boolean {
   const folded = foldCase(path);
 
-  return isSelfOrAncestor(folded, foldCase(place.home))
-    || [place.stateRoot, place.workRoot].some((root) => isSelfOrAncestor(folded, foldCase(root)))
+  return [place.home, place.stateRoot, place.workRoot, ...place.sharedGitDirs]
+    .some((kept) => isSelfOrAncestor(folded, foldCase(kept)))
     || [place.stateTop, place.workTop]
       .some((top) => folded === foldCase(join(top, GIT_DIRECTORY)));
+}
+
+// The shared git directory of a tree top whose .git is a file, a linked
+// worktree's, its links resolved; none where git cannot tell it, and none
+// for a .git directory, which is its own and already critical, so that git
+// runs before a Bash call only for a linked worktree.
+function findSharedGitDir(top: string, env: NodeJS.ProcessEnv): readonly string[] {
+  const dotGit = join(top, GIT_DIRECTORY);
+
+  if (!isPresent(dotGit) || isDirectory(dotGit)) {
+    return [];
+  }
+
+  const run = runGit(COMMON_DIR, top, env);
+
+  return run.status === 0 ? [toFullRealPath(run.stdout.trim())] : [];
 }
 
 // The nearest directory at or above a directory that holds a .git, the top
