@@ -104,6 +104,7 @@ test('brings back the refs, the branch, the index, the tree and the backed-up fi
         restored: [handover.ignored, handover.outside],
         skipped: [],
         resumed: undefined,
+        detached: [],
       },
       before,
     ],
@@ -822,6 +823,34 @@ test('undoes a run in its linked worktree and leaves the main checkout as it is'
       readFileSync(join(projectRoot, 'tracked.md'), 'utf8'),
     ],
     ['undone', handover, 'handover\n', main, 'main checkout\n'],
+  );
+});
+
+test('brings a moved branch back at the next undo, for its work tree to check out', (t) => {
+  const other = join(realpathSync(makeTempDir(t)), 'other');
+  const handover = makeHandover(t, true, (root) => {
+    runGit(['worktree', 'add', '--quiet', '-b', 'feat/landing', other], root);
+  });
+
+  writeFileSync(join(other, 'tracked.md'), 'run\n');
+  runGit(['commit', '--quiet', '--all', '--message', 'work'], other);
+
+  const tip = read(other, ['rev-parse', 'HEAD']);
+  const first = undo(handover, FIRST_UNDO);
+  const second = undo(handover, SECOND_UNDO);
+
+  runGit(['checkout', '--quiet', 'feat/landing'], other);
+
+  assert.ok(first.kind === 'undone' && second.kind === 'undone');
+  assert.deepEqual(
+    [
+      first.detached,
+      second.detached,
+      read(other, ['rev-parse', '--abbrev-ref', 'HEAD']),
+      read(other, ['rev-parse', 'HEAD']),
+      runGit(['status', '--porcelain'], other),
+    ],
+    [[{ path: other, branch: 'feat/landing' }], [], 'feat/landing', tip, ''],
   );
 });
 
