@@ -42,9 +42,9 @@ interface Git {
 // The branch the run's commits land on, given its state, its finish list and
 // the plan it is bound to. Work root, with no git run and no file read, when
 // the list names no branch or the bound plan is a master plan; else, by git
-// in the run's work root, missing when refs/heads/<name> does not exist,
-// work root when the work root has it checked out, and elsewhere with its
-// place by git worktree list otherwise. Its base is its copy under the
+// in the run's work root, missing when no ref is refs/heads/<name> letter for
+// letter, work root when the work root has it checked out, and elsewhere
+// with its place by git worktree list otherwise. Its base is its copy under the
 // restore point's ref when that copy exists, else the commit
 // getHandoverCommit gives, called only then. A git command that fails
 // throws; reads only.
@@ -64,8 +64,11 @@ export function getRunBranch(
   }
 
   const git = getGit(run.state.workRoot);
+  const ref = `${ BRANCHES }${ name }`;
 
-  if (!git.has(`${ BRANCHES }${ name }`)) {
+  // Not git.has: on a file system that ignores case, show-ref finds a loose
+  // ref by a name in another letter case, which then matches no place.
+  if (!git.run(['for-each-ref', '--format=%(refname)', ref]).split('\n').includes(ref)) {
     return { kind: 'missing', name };
   }
 

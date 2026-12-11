@@ -123,6 +123,21 @@ test('reads a named branch the repository does not hold as missing', (t) => {
   );
 });
 
+test('reads a named branch that differs from a branch only in letter case as missing', (t) => {
+  const run = makeAfkRun(t);
+
+  runGit(['branch', LANDING], run.projectRoot);
+  recordHandover(run);
+
+  assert.deepEqual(
+    getRunBranch(
+      { state: run.state, list: listNaming('Feat/Landing'), plan: undefined },
+      readNoHandover,
+    ),
+    { kind: 'missing', name: 'Feat/Landing' },
+  );
+});
+
 test('reads the work root of a master plan\'s run naming a branch of another worktree', (t) => {
   const run = makeLandingRun(t, LANDING);
 
