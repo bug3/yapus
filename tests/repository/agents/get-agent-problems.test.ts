@@ -272,6 +272,27 @@ test('finds nothing in an agent definition without tools that disallows every lo
   assert.deepEqual(getAgentProblems(root), []);
 });
 
+test('names a bug-hunter that does not run in a worktree of its own', (t) => {
+  const root = makeAgents(t, [
+    { name: 'bug-hunter', text: makeHead('bug-hunter', 'Skill, Bash, Read, Write') },
+  ]);
+
+  assert.deepEqual(getAgentProblems(root), [
+    'plugins/p/agents/bug-hunter.md: isolation is not worktree',
+  ]);
+});
+
+test('finds nothing in a bug-hunter whose isolation is worktree', (t) => {
+  const root = makeAgents(t, [
+    {
+      name: 'bug-hunter',
+      text: makeHeadWith('bug-hunter', ['tools: Skill, Bash, Read, Write', 'isolation: worktree']),
+    },
+  ]);
+
+  assert.deepEqual(getAgentProblems(root), []);
+});
+
 test('finds nothing in a haiku agent definition with every heading of model prompting', (t) => {
   const root = makeAgents(t, [{ name: 'runner', text: makeHaiku(PROMPTING_HEADINGS) }]);
 
