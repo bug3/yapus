@@ -1,3 +1,4 @@
+import type { RunBranch } from '../landing/get-run-branch.ts';
 import { type DefaultBranch, isDefaultBranch } from '../state/get-default-branches.ts';
 import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
 import type { EndReason } from '../state/read-run-state.ts';
@@ -69,7 +70,8 @@ export function formatHead(facts: ReportFacts): string[] {
     ...(decisions.length + proposals === 0 ? [] : [ANSWER_LINE]),
     `- Held items: ${ String(held) }. Skipped steps: ${ String(skipped) }. `
       + `Backups: ${ String(backups) }.`,
-    `- Commits since the handover: ${ String(facts.commits.length) }. ${ getFenceCounts(facts) }`,
+    `- Commits since the handover${ getLandingName(facts.landing) }: `
+      + `${ String(facts.commits.length) }. ${ getFenceCounts(facts) }`,
     ...(facts.rows.unread === 0
       ? []
       : [`- Unread lines of record.jsonl: ${ String(facts.rows.unread) }.`]),
@@ -102,7 +104,8 @@ export function getSkippedSteps(rows: readonly ReportRow[]): (SkipRow | RefuseRo
 // default branch, which a run is not to commit to, or when the branch name
 // starts with "-". A run on a master plan gets the lines of its sub-plan
 // branches instead, then those of the checked-out branch when the run left
-// commits on it.
+// commits on it. A run whose finish.json names a branch outside its work
+// root gets the lines of that branch, or one that says git does not hold it.
 function getReadyLines(facts: ReportFacts): string[] {
   if (facts.subPlans.kind === 'master') {
     const { branches, defaultBranch } = facts.subPlans;
@@ -111,6 +114,20 @@ function getReadyLines(facts: ReportFacts): string[] {
       ...getSubPlanLines(branches, defaultBranch, facts.workRoot),
       ...getCheckedOutLines(facts, branches),
     ];
+  }
+
+  const { landing } = facts;
+
+  switch (landing.kind) {
+    case 'missing':
+      return [
+        `- Push and pull request: none, finish.json names ${ formatCode(landing.name) }, `
+          + 'a branch the repository does not hold.',
+      ];
+    case 'elsewhere':
+      return getLandingLines(facts, landing);
+    case 'work-root':
+      break;
   }
 
   if (facts.branch === '') {
@@ -134,6 +151,45 @@ function getReadyLines(facts: ReportFacts): string[] {
   }
 
   return getPushLines(commands);
+}
+
+// The words after "Commits since the handover" that name the branch counted,
+// when it is not the work root's.
+function getLandingName(landing: RunBranch): string {
+  return landing.kind === 'elsewhere' ? ` on ${ formatCode(landing.name) }` : '';
+}
+
+// The push and merge lines of the named branch outside the work root, its
+// push run where the branch is checked out, as a sub-plan branch's; none for
+// a name that starts with "-", for a default branch, which a run is not to
+// commit to, or for a locked worktree whose folder is gone, which no step
+// reaches.
+function getLandingLines(
+  facts: ReportFacts,
+  landing: Extract<RunBranch, { readonly kind: 'elsewhere' }>,
+): string[] {
+  const { name, place } = landing;
+
+  if (name.startsWith('-')) {
+    return [DASH_LINE];
+  }
+
+  if (isDefaultBranch(facts.defaultBranches, name)) {
+    return [
+      `- Push and pull request: none, finish.json names ${ formatCode(name) }, the default branch.`,
+    ];
+  }
+
+  if (place.kind === 'locked') {
+    return [
+      `- Push and pull request: none, its worktree ${ formatCode(place.path) } is locked and its `
+        + `folder is gone; run ${ formatCode(getUnlockCommand(place.path)) } first.`,
+    ];
+  }
+
+  const commands = getSubPlanCommands({ name, place, waitsFor: [] }, undefined, facts.workRoot);
+
+  return commands === undefined ? [DASH_LINE] : getPushLines(commands);
 }
 
 // The push and merge lines of the branch checked out in the run's work root,

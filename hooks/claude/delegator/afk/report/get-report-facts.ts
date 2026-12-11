@@ -5,6 +5,7 @@ import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
 import { STATE_TREE } from '../command/start-run.ts';
 import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
+import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
 import { readFinishList } from '../record/read-finish-list.ts';
 import type { FinishList } from '../state/finish-limits.ts';
 import { listDefaultBranches, readDefaults } from '../state/get-default-branches.ts';
@@ -53,10 +54,13 @@ export interface ReportFacts {
   readonly rows: ReportRows;
   readonly recordIds: RecordIds;
   readonly fences: readonly FenceChange[];
-  // The commits HEAD holds since the restore point, newest first.
+  // The commits since the restore point, newest first: those the landing
+  // branch holds since its base when it is elsewhere, else those HEAD holds.
   readonly commits: readonly Commit[];
   // The checked-out branch, empty when HEAD is detached.
   readonly branch: string;
+  // The branch the run's commits land on, as finish.json names it.
+  readonly landing: RunBranch;
   // The branches that count as the default, as full refs.
   readonly defaultBranches: readonly string[];
   // The refs of the restore point, all under restorePrefix, and the branch
@@ -96,6 +100,12 @@ export function getReportFacts(
   const read = readFinishList(state.runDirectory);
   const list = read.kind === 'list' ? read.list : undefined;
   const bound = readBoundPlan(state, list);
+  // An unread plan cannot tell a master plan: the named branch is read as a
+  // single plan's.
+  const landing = getRunBranch(
+    { state, list, plan: bound.kind === 'read' ? bound.plan : undefined },
+    () => restorePoint.commit,
+  );
   const branch = getLines(root, ['branch', '--show-current']).join('');
   const defaults = readDefaults(root, env);
   const defaultBranches = listDefaultBranches(defaults);
@@ -118,9 +128,10 @@ export function getReportFacts(
         ? {}
         : { stateRoot: { root: state.projectRoot, restorePrefix } },
     }),
-    commits: getLines(root, ['log', '--format=%h%x09%s', `${ restorePoint.commit }..HEAD`])
+    commits: getLines(root, ['log', '--format=%h%x09%s', getCommitRange(landing, restorePoint)])
       .map(readCommit),
     branch,
+    landing,
     defaultBranches,
     restorePrefix,
     // The state root's tree stamp is no copy the report counts.
@@ -150,6 +161,14 @@ function readBoundPlan(state: RunState, list: FinishList | undefined): BoundPlan
   } catch (error) {
     return { kind: 'unread', cause: getFirstLine(error) };
   }
+}
+
+// The revision range of the run's commits: the landing branch's since its
+// base when it is elsewhere, else HEAD's since the handover.
+function getCommitRange(landing: RunBranch, restorePoint: RestorePoint): string {
+  return landing.kind === 'elsewhere'
+    ? `${ landing.base }..refs/heads/${ landing.name }`
+    : `${ restorePoint.commit }..HEAD`;
 }
 
 // The sub-plan branches of the run, or the first line of the error that
