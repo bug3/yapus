@@ -83,6 +83,13 @@ test('asks for fences from the agreement\'s agreed out points', () => {
   assert.match(text, /^3\. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone,/mu);
 });
 
+test('asks finish.json to name the branch the run\'s commits land on', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+
+  assert.ok(text.includes('{\n  "branch": "feat/help-option",\n  "items": [\n'));
+  assert.match(text, /^Name in `branch` the branch your commits land on, by its short name, once you know it, wherever it is checked out; leave `branch` out with a master plan\. The review diffs and the report read that branch in the worktree that has it checked out\.$/mu);
+});
+
 test('gives the record and finish command lines with absolute paths', () => {
   assert.equal(
     formatRunText('{record}\n{finish}', FACTS),

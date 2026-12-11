@@ -31,6 +31,7 @@ Item ids run `F1` to `Fn`; `limitSeconds` runs from 1 to {max-seconds}, is {defa
 
 ```json
 {
+  "branch": "feat/help-option",
   "items": [
     { "id": "F1", "text": "the tests pass", "criterion": "A1", "check": { "kind": "command", "command": "npm test", "limitSeconds": 600 } },
     { "id": "F2", "text": "the help text names the new option", "check": { "kind": "review", "paths": ["docs/**"] } }
@@ -38,6 +39,8 @@ Item ids run `F1` to `Fn`; `limitSeconds` runs from 1 to {max-seconds}, is {defa
   "fences": [{ "text": "leave the legacy importer alone", "paths": ["src/legacy/**"] }]
 }
 ```
+
+Name in `branch` the branch your commits land on, by its short name, once you know it, wherever it is checked out; leave `branch` out with a master plan. The review diffs and the report read that branch in the worktree that has it checked out.
 
 ## Decisions
 
