@@ -5,9 +5,23 @@ import { test } from 'node:test';
 import {
   getJudgeDiff,
   getRestoreTreeRef,
+  getRunDiff,
 } from '../../../../../../hooks/claude/delegator/afk/record/get-judge-diff.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { makeAfkRun } from '../helpers/make-afk-run.ts';
+import { makeLandingRun } from '../helpers/make-landing-run.ts';
+
+const LANDING = 'feat/landing';
+
+// The work of a run on a branch in another worktree: a commit of the guide
+// there, then a note left uncommitted.
+function writeLandingWork(root: string): void {
+  mkdirSync(join(root, 'docs'));
+  writeFileSync(join(root, 'docs', 'guide.md'), 'committed\n');
+  runGit(['add', '--all'], root);
+  runGit(['commit', '--quiet', '--message', 'work'], root);
+  writeFileSync(join(root, 'docs', 'notes.md'), 'uncommitted\n');
+}
 
 test('names the restore point ref of the run', () => {
   assert.equal(
@@ -55,6 +69,33 @@ test('globs from the project root in a subdirectory of the repository', (t) => {
 
   assert.match(diff, /^diff --git a\/app\/docs\/guide\.md b\/app\/docs\/guide\.md$/mu);
   assert.doesNotMatch(diff, /^diff --git a\/docs\//mu);
+});
+
+test('gives the diff of a branch in another worktree from its base, uncommitted work in', (t) => {
+  const run = makeLandingRun(t, LANDING);
+  const base = runGit(['rev-parse', 'HEAD'], run.projectRoot).trim();
+  const place = { kind: 'worktree', path: run.landingRoot } as const;
+  const branch = { kind: 'elsewhere', name: LANDING, place, base } as const;
+
+  writeLandingWork(run.landingRoot);
+  const diff = getRunDiff(run.state, branch, ['docs/**']);
+
+  assert.match(diff, /^diff --git a\/docs\/guide\.md b\/docs\/guide\.md$/mu);
+  assert.match(diff, /^\+committed$/mu);
+  assert.match(diff, /^\+uncommitted$/mu);
+});
+
+test('gives the diff of a branch checked out nowhere at its tip', (t) => {
+  const run = makeLandingRun(t, LANDING);
+  const base = runGit(['rev-parse', 'HEAD'], run.projectRoot).trim();
+
+  writeLandingWork(run.landingRoot);
+  runGit(['worktree', 'remove', '--force', run.landingRoot], run.projectRoot);
+  const branch = { kind: 'elsewhere', name: LANDING, place: { kind: 'none' }, base } as const;
+  const diff = getRunDiff(run.state, branch, ['docs/**']);
+
+  assert.match(diff, /^\+committed$/mu);
+  assert.doesNotMatch(diff, /uncommitted/u);
 });
 
 test('throws with git\'s line when the run has no restore point', (t) => {

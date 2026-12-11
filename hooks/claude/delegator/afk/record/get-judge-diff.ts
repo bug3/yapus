@@ -1,9 +1,12 @@
 import { spawnSync } from 'node:child_process';
+import type { RunBranch } from '../landing/get-run-branch.ts';
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
+import type { RunState } from '../state/read-run-state.ts';
 
 const GIT_TIMEOUT_MS = 60000;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const GIT_VARIABLE_PREFIX = 'GIT_';
+const BRANCHES = 'refs/heads/';
 
 // The ref of the restore point's commit of the working tree, with every
 // untracked file git does not ignore, that the handover records: the
@@ -27,6 +30,29 @@ export function getJudgeDiff(
     { from: getRestoreTreeRef(runId), to: getTreeStamp(projectRoot) },
     paths,
   );
+}
+
+// The diff a review of a finish item judges on the run's branch, a branch
+// the repository holds: getJudgeDiff of the work root for the work root's
+// own; for a branch elsewhere, the paths, globs from the work root, from the
+// branch's base to the tree stamp of the worktree that has it checked out,
+// uncommitted changes in, or to the branch's tip when no worktree folder has
+// it. A git command that fails throws with git's first line.
+export function getRunDiff(
+  state: RunState,
+  branch: Exclude<RunBranch, { readonly kind: 'missing' }>,
+  paths: readonly string[],
+): string {
+  const { workRoot, runId } = state;
+
+  if (branch.kind === 'work-root') {
+    return getJudgeDiff(workRoot, runId, paths);
+  }
+
+  const { name, place, base } = branch;
+  const to = place.kind === 'worktree' ? getTreeStamp(place.path) : `${ BRANCHES }${ name }`;
+
+  return getTreeDiff(workRoot, { from: base, to }, paths);
 }
 
 // The binary diff of the paths, globs from cwd, between two trees, commits or

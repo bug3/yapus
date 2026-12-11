@@ -17,8 +17,13 @@ import {
 import { hashText } from '../../../../../../hooks/claude/delegator/afk/record/hash-text.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
+import { type LandingRun, makeLandingRun } from '../helpers/make-landing-run.ts';
 
 const TIME = '2026-11-30T12:00:00.000Z';
+const LANDING = 'feat/landing';
+const PLAN = '2026-12/work';
+const MASTER_PLAN = '# Plan: work\n\n## Sub-plans\n\n| Id | Branch |\n|---|---|\n'
+  + '| SP1 | `feat/landing` |\n';
 const FINISH = {
   items: [
     { id: 'F1', text: 'the tests pass', check: { kind: 'command', command: 'npm test' } },
@@ -462,7 +467,8 @@ test('refuses to judge a review item whose diff is empty', (t) => {
     kind: 'failure',
     detail: `the diff of F2 is empty: its paths did not change in ${ projectRoot } since the `
       + 'restore point; the work is likely outside the main checkout, such as on a branch '
-      + `in another worktree; bring the work into ${ projectRoot } or revise finish.json`,
+      + 'in another worktree; name that branch as "branch" in finish.json, bring the work into '
+      + `${ projectRoot }, or revise finish.json`,
   });
   assert.equal(existsSync(join(runDirectory, 'judge', 'F2.diff')), false);
   assert.equal(readRows(run).length, 6);
@@ -502,7 +508,102 @@ test('refuses to judge an empty diff naming the work root of a two-root run', (t
     kind: 'failure',
     detail: `the diff of F2 is empty: its paths did not change in ${ workRoot } since the `
       + 'restore point; the work is likely outside that work tree, such as on a branch '
-      + `in another worktree; bring the work into ${ workRoot } or revise finish.json`,
+      + 'in another worktree; name that branch as "branch" in finish.json, bring the work into '
+      + `${ workRoot }, or revise finish.json`,
+  });
+  assert.equal(readRows(run).length, 6);
+});
+
+test('writes the diff of a named branch of another worktree, uncommitted work in', (t) => {
+  const run = makeNamingRun(t, LANDING);
+  const path = join(run.state.runDirectory, 'judge', 'F2.diff');
+
+  writeLandingWork(run.landingRoot);
+  const recorded = applyRecord(run.state, { kind: 'judge', item: 'F2' }, TIME);
+  const diff = readFileSync(path, 'utf8');
+
+  assert.match(diff, /^\+committed$/mu);
+  assert.match(diff, /^\+uncommitted$/mu);
+  assert.equal(recorded.kind, 'text');
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 7,
+    time: TIME,
+    kind: 'judge',
+    item: 'F2',
+    diff: path,
+    hash: hashText(diff),
+  });
+});
+
+test('writes the diff at the tip of a named branch whose locked worktree folder is gone', (t) => {
+  const run = makeNamingRun(t, LANDING);
+
+  writeLandingWork(run.landingRoot);
+  runGit(['worktree', 'lock', run.landingRoot], run.projectRoot);
+  rmSync(run.landingRoot, { recursive: true });
+  const recorded = applyRecord(run.state, { kind: 'judge', item: 'F2' }, TIME);
+  const diff = readFileSync(join(run.state.runDirectory, 'judge', 'F2.diff'), 'utf8');
+
+  assert.equal(recorded.kind, 'text');
+  assert.match(diff, /^\+committed$/mu);
+  assert.doesNotMatch(diff, /uncommitted/u);
+});
+
+test('refuses to judge on a named branch the repository does not hold', (t) => {
+  const run = makeNamingRun(t, 'feat/absent');
+
+  writeLandingWork(run.landingRoot);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'judge', item: 'F2' }, TIME), {
+    kind: 'failure',
+    detail: 'finish.json names the branch feat/absent, which the repository does not hold; open '
+      + 'it, or name the branch the work lands on as "branch", and revise finish.json',
+  });
+  assert.equal(existsSync(join(run.state.runDirectory, 'judge', 'F2.diff')), false);
+  assert.equal(readRows(run).length, 6);
+});
+
+test('refuses to judge an empty diff naming the branch and its worktree', (t) => {
+  const run = makeNamingRun(t, LANDING);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'judge', item: 'F2' }, TIME), {
+    kind: 'failure',
+    detail: `the diff of F2 is empty: its paths did not change on ${ LANDING } in `
+      + `${ run.landingRoot } since the handover; name the branch the work lands on as "branch" `
+      + 'in finish.json or revise finish.json',
+  });
+  assert.equal(readRows(run).length, 6);
+});
+
+test('refuses to judge an empty diff at the tip of a branch checked out nowhere', (t) => {
+  const run = makeNamingRun(t, LANDING);
+
+  runGit(['worktree', 'remove', '--force', run.landingRoot], run.projectRoot);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'judge', item: 'F2' }, TIME), {
+    kind: 'failure',
+    detail: `the diff of F2 is empty: its paths did not change on ${ LANDING } at its tip since `
+      + 'the handover; name the branch the work lands on as "branch" in finish.json or revise '
+      + 'finish.json',
+  });
+  assert.equal(readRows(run).length, 6);
+});
+
+test('judges the work root of a master plan\'s run that names a branch elsewhere', (t) => {
+  const run = makeNamingRun(t, LANDING);
+  const state = { ...run.state, plan: PLAN, planSource: 'master' } as const;
+  const directory = join(run.projectRoot, '.yapus', 'plans', PLAN);
+
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, 'plan.md'), MASTER_PLAN);
+  writeLandingWork(run.landingRoot);
+
+  assert.deepEqual(applyRecord(state, { kind: 'judge', item: 'F2' }, TIME), {
+    kind: 'failure',
+    detail: `the diff of F2 is empty: its paths did not change in ${ run.projectRoot } since the `
+      + 'restore point; the work is likely outside the main checkout, such as on a branch '
+      + 'in another worktree; name that branch as "branch" in finish.json, bring the work into '
+      + `${ run.projectRoot }, or revise finish.json`,
   });
   assert.equal(readRows(run).length, 6);
 });
@@ -643,6 +744,30 @@ function makeWorktreeRun(t: TestContext): AfkRun {
   writeFileSync(join(runDirectory, 'finish-results.json'), `${ JSON.stringify(RESULTS) }\n`);
 
   return run;
+}
+
+// A run of makeLandingRun, its worktree on LANDING, whose finish.json holds
+// FINISH naming the branch and whose record holds GUARD_ROWS as rows 1 to 6.
+function makeNamingRun(t: TestContext, branch: string): LandingRun {
+  const run = makeLandingRun(t, LANDING);
+  const { runDirectory } = run.state;
+  const finish = { ...FINISH, branch };
+  const rows = GUARD_ROWS.map((row, n) => JSON.stringify({ n: n + 1, time: TIME, ...row }));
+
+  writeFileSync(join(runDirectory, 'finish.json'), `${ JSON.stringify(finish, undefined, 2) }\n`);
+  writeFileSync(join(runDirectory, 'record.jsonl'), `${ rows.join('\n') }\n`);
+
+  return run;
+}
+
+// The work of a run on a branch in another worktree: a commit of the guide
+// there, then a note left uncommitted.
+function writeLandingWork(root: string): void {
+  mkdirSync(join(root, 'docs'));
+  writeFileSync(join(root, 'docs', 'guide.md'), 'committed\n');
+  runGit(['add', '--all'], root);
+  runGit(['commit', '--quiet', '--message', 'work'], root);
+  writeFileSync(join(root, 'docs', 'notes.md'), 'uncommitted\n');
 }
 
 // Rows 2026-11:1 to 2026-11:5 of the person's decision record: a box answer

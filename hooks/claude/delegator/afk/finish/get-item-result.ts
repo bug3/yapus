@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import { getBashVerdict, type GuardVerdict } from '../guard/bash/get-bash-verdict.ts';
-import { getJudgeDiff } from '../record/get-judge-diff.ts';
+import type { RunBranch } from '../landing/get-run-branch.ts';
+import { getRunDiff } from '../record/get-judge-diff.ts';
 import { hashText } from '../record/hash-text.ts';
 import type { StoredRow } from '../record/read-run-rows.ts';
 import type {
@@ -15,13 +16,15 @@ import { finishReasons } from './finish-reasons.ts';
 import { runFinishCommand } from './run-finish-command.ts';
 
 // The run an item is checked in, the rows of its record, the environment a
-// command is both judged by the guard under and run in, and the plugin's data
-// directory, which the guard keeps writes out of.
+// command is both judged by the guard under and run in, the plugin's data
+// directory, which the guard keeps writes out of, and the branch a review's
+// diff is read on.
 export interface ItemRun {
   readonly state: RunState;
   readonly rows: readonly StoredRow[];
   readonly env: NodeJS.ProcessEnv;
   readonly dataDir: string;
+  readonly branch: RunBranch;
 }
 
 // The outcome of one item of finish.json. A command that is the
@@ -30,8 +33,9 @@ export interface ItemRun {
 // command the Bash guard would skip, refuse or back up does not run and is
 // guarded, with why; any other runs from the run's work root within its limit.
 // A review passes or fails by the item's last verdict row while the diff of
-// its paths since the restore point hashes as that verdict's does, and is
-// unjudged otherwise. An item whose check the guard kept from running is held
+// its paths on the run's branch (getRunDiff) hashes as that verdict's does,
+// and is unjudged otherwise, or when the repository does not hold the branch
+// finish.json names. An item whose check the guard kept from running is held
 // when a hold row ties it to a guard row getHoldRefusal lets hold it;
 // an item whose check ran is never held.
 export async function getItemResult(item: FinishItem, run: ItemRun): Promise<ItemResult> {
@@ -104,14 +108,14 @@ function getGuardReason(id: string, verdict: Exclude<GuardVerdict, { kind: 'pass
 }
 
 function checkReview(id: string, check: ReviewCheck, run: ItemRun): ItemResult {
-  const { workRoot, runId } = run.state;
-  const verdict = run.rows.findLast((row) => row.kind === 'verdict' && row.fields.item === id);
+  const { state, rows, branch } = run;
+  const verdict = rows.findLast((row) => row.kind === 'verdict' && row.fields.item === id);
 
-  if (verdict === undefined) {
+  if (verdict === undefined || branch.kind === 'missing') {
     return { id, outcome: 'unjudged' };
   }
 
-  if (verdict.fields.hash !== hashText(getJudgeDiff(workRoot, runId, check.paths))) {
+  if (verdict.fields.hash !== hashText(getRunDiff(state, branch, check.paths))) {
     return { id, outcome: 'unjudged' };
   }
 

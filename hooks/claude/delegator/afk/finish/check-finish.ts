@@ -1,5 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readHandoverCommit } from '../landing/get-handover-commit.ts';
+import { getRunBranch } from '../landing/get-run-branch.ts';
 import { readFinishList } from '../record/read-finish-list.ts';
 import { readRunRows } from '../record/read-run-rows.ts';
 import type { FinishList, FinishResults, ItemResult } from '../state/finish-limits.ts';
@@ -36,7 +38,8 @@ export interface FinishContext {
 
 // Checks the run's finish.json in the context: refuses one whose form does not hold, writing
 // nothing; else checks each item in order, each command judged by the guard
-// and run in one environment, git's as the run sees it, and writes
+// and run in one environment, git's as the run sees it, each review on the
+// run's branch, found once with the bound plan (getRunBranch), and writes
 // finish-results.json with the work root's tree stamp taken before the first
 // item. One check of a run runs at a time, whether the finish program or the
 // Stop hook starts it; a later one waits for the running one to end, then
@@ -61,7 +64,8 @@ async function checkList(state: RunState, context: FinishContext): Promise<Finis
   }
 
   const rows = readRunRows(runDirectory);
-  const cause = getFormRefusal(read, rows, getBoundPlan(state, read.list));
+  const plan = getBoundPlan(state, read.list);
+  const cause = getFormRefusal(read, rows, plan);
 
   if (cause !== undefined) {
     return { kind: 'refused', cause };
@@ -69,10 +73,14 @@ async function checkList(state: RunState, context: FinishContext): Promise<Finis
 
   const stamp = getTreeStamp(workRoot);
   const env = getCallerGitEnv(process.env);
+  const branch = getRunBranch(
+    { state, list: read.list, plan },
+    () => readHandoverCommit(runDirectory),
+  );
   const items: ItemResult[] = [];
 
   for (const item of read.list.items) {
-    items.push(await getItemResult(item, { state, rows, env, dataDir }));
+    items.push(await getItemResult(item, { state, rows, env, dataDir, branch }));
   }
 
   const results: FinishResults = { checkedAt: time, stamp, items };
