@@ -214,20 +214,23 @@ function getLandingLines(
 }
 
 // The push and merge lines of the branch checked out in the run's work root,
-// in a master plan's run that left commits on it, its push run from the root
-// after a switch to it, since a sub-plan line before it leaves the shell in a
-// worktree or the root on another branch; none when no branch is checked out,
-// for a default branch, for a listed sub-plan branch, which has its own line,
-// and for a name that starts with "-".
+// in a master plan's run that left commits on it; none for a listed sub-plan
+// branch, which has its own line.
 function getCheckedOutLines(facts: ReportFacts, branches: readonly SubPlanBranch[]): string[] {
+  return facts.commits.length === 0 || branches.some((listed) => listed.name === facts.branch)
+    ? []
+    : getRootBranchLines(facts);
+}
+
+// The push and merge lines of the branch checked out in the run's work root,
+// its push run from the root after a switch to it, since a line before it
+// leaves the shell in a worktree or the root on another branch; none when no
+// branch is checked out, for a default branch and for a name that starts
+// with "-".
+function getRootBranchLines(facts: ReportFacts): string[] {
   const { branch } = facts;
 
-  if (
-    facts.commits.length === 0
-    || branch === ''
-    || isDefaultBranch(facts.defaultBranches, branch)
-    || branches.some((listed) => listed.name === branch)
-  ) {
+  if (branch === '' || isDefaultBranch(facts.defaultBranches, branch)) {
     return [];
   }
 
