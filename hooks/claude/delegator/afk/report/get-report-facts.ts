@@ -63,6 +63,10 @@ export interface ReportFacts {
   // The commits since the restore point, newest first: those the landing
   // branch holds since its base when it is elsewhere, else those HEAD holds.
   readonly commits: readonly Commit[];
+  // The commits since the restore point that HEAD holds and the landing
+  // branch does not, newest first, when that branch is elsewhere; empty
+  // otherwise, when commits holds HEAD's.
+  readonly rootCommits: readonly Commit[];
   // The checked-out branch, empty when HEAD is detached.
   readonly branch: string;
   // The branch the run's commits land on, as finish.json names it.
@@ -138,8 +142,13 @@ export function getReportFacts(
         : { stateRoot: { root: state.projectRoot, restorePrefix } },
       ...landing.kind === 'elsewhere' ? { landing } : {},
     }),
-    commits: getLines(root, ['log', '--format=%h%x09%s', getCommitRange(landing, restorePoint)])
-      .map(readCommit),
+    commits: readCommits(root, [getCommitRange(landing, restorePoint)]),
+    rootCommits: landing.kind === 'elsewhere'
+      ? readCommits(
+        root,
+        [`${ restorePoint.commit }..HEAD`, '--not', `refs/heads/${ landing.name }`],
+      )
+      : [],
     branch,
     landing,
     moved: readMovedBranches(
@@ -248,6 +257,11 @@ function getRecordIds(state: RunState): RecordIds {
         : []
     ))),
   };
+}
+
+// The commits git log gives for the revisions in root, newest first.
+function readCommits(root: string, revisions: readonly string[]): Commit[] {
+  return getLines(root, ['log', '--format=%h%x09%s', ...revisions]).map(readCommit);
 }
 
 function readCommit(line: string): Commit {

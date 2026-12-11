@@ -1066,7 +1066,8 @@ test('pushes a named branch checked out nowhere from the work root after a switc
   writeBranchList(run, LANDING);
 
   assert.deepEqual(getLandingLines(writeReport(run.state, restorePoint, process.env).head), [
-    `- Commits since the handover on \`feat/landing\`: 1. ${ NO_FENCES }`,
+    `- Commits since the handover on \`feat/landing\`: 1; on \`${ getBranch(run) }\`: 2. ${
+      NO_FENCES }`,
     `- Push and pull request: \`cd ${ root } && git worktree prune && git switch feat/landing `
       + '&& git push -u origin feat/landing && gh pr create --fill`',
     '- Merge, once the checks pass: `gh pr merge feat/landing`',
@@ -1196,6 +1197,83 @@ test('names under a fence a file changed only on a named branch in another workt
       ].join('\n'),
       '- Commits since the handover on `feat/landing`: 1. '
         + 'Fences where git shows a change: 1 of 2 checked.',
+    ],
+  );
+});
+
+test('lists the work root\'s own commits after those of a named branch, each once', (t) => {
+  const run = makeAfkRun(t);
+  const root = run.projectRoot;
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'root a'], root);
+
+  // Opened after root a, so it holds it.
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'landing a'], landing);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'root b'], root);
+  writeBranchList(run, LANDING);
+
+  const report = writeReport(run.state, restorePoint, process.env);
+  const log = (cwd: string, range: string): string =>
+    runGit(['log', '--format=- `%h` %s', range], cwd).trimEnd();
+
+  assert.deepEqual(
+    [
+      getSection(readFileSync(report.path, 'utf8'), 'Commits since the handover'),
+      report.head.split('\n').find((line) => line.startsWith('- Commits')),
+    ],
+    [
+      `${ log(landing, `${ restorePoint.commit }..HEAD`) }\n${ log(root, 'HEAD^..HEAD') }`,
+      `- Commits since the handover on \`feat/landing\`: 2; on \`${ getBranch(run) }\`: 1. ${
+        NO_FENCES }`,
+    ],
+  );
+});
+
+test('names the work root HEAD beside a named branch when it is detached', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'landing a'], landing);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'root a'], run.projectRoot);
+  runGit(['checkout', '--quiet', '--detach'], run.projectRoot);
+  writeBranchList(run, LANDING);
+
+  assert.equal(
+    writeReport(run.state, restorePoint, process.env).head.split('\n')
+      .find((line) => line.startsWith('- Commits')),
+    `- Commits since the handover on \`feat/landing\`: 1; on \`HEAD\`: 1. ${ NO_FENCES }`,
+  );
+});
+
+test('keeps the head to 12 lines with every optional line and the work root\'s commits', (t) => {
+  const run = makeMasterRun(t, ['feat/x-a']);
+  const root = run.projectRoot;
+  const plan = join(root, '.yapus', 'plans', MASTER_PLAN, 'plan.md');
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  // An unread plan cannot tell a master plan, so the named branch is read.
+  rmSync(plan);
+  mkdirSync(plan);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'landing a'], landing);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'root a'], root);
+  writeBranchList(run, LANDING);
+  writeFileSync(
+    join(run.state.runDirectory, 'record.jsonl'),
+    `${ ROWS.map((row) => JSON.stringify(row)).join('\n') }\n{damaged\n`,
+  );
+
+  const head = writeReport(run.state, restorePoint, process.env).head.trimEnd().split('\n');
+
+  assert.deepEqual(
+    [head.length, head.find((line) => line.startsWith('- Commits'))],
+    [
+      MAX_HEAD_LINES,
+      `- Commits since the handover on \`feat/landing\`: 1; on \`master\`: 1. ${ NO_FENCES }`,
     ],
   );
 });

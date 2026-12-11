@@ -43,6 +43,9 @@ const NO_WAITS_LINE = '- Waits between sub-plan branches: not computed, '
 // as an option however it is quoted.
 const DASH_LINE = '- Push and pull request: none, the branch name starts with "-".';
 
+// How the commits line names the work root's branch when HEAD is detached.
+const DETACHED = 'HEAD';
+
 // The line of the branches that moved since the handover, before its entries.
 const MOVED_LINE = '- Branches moved since the handover, none named in finish.json: ';
 
@@ -75,8 +78,7 @@ export function formatHead(facts: ReportFacts): string[] {
     ...(decisions.length + proposals === 0 ? [] : [ANSWER_LINE]),
     `- Held items: ${ String(held) }. Skipped steps: ${ String(skipped) }. `
       + `Backups: ${ String(backups) }.`,
-    `- Commits since the handover${ getLandingName(facts.landing) }: `
-      + `${ String(facts.commits.length) }. ${ getFenceCounts(facts) }`,
+    `- Commits since the handover${ getCommitCounts(facts) }. ${ getFenceCounts(facts) }`,
     ...(facts.rows.unread === 0
       ? []
       : [`- Unread lines of record.jsonl: ${ String(facts.rows.unread) }.`]),
@@ -159,10 +161,23 @@ function getReadyLines(facts: ReportFacts): string[] {
   return getPushLines(commands);
 }
 
-// The words after "Commits since the handover" that name the branch counted,
-// when it is not the work root's.
-function getLandingName(landing: RunBranch): string {
-  return landing.kind === 'elsewhere' ? ` on ${ formatCode(landing.name) }` : '';
+// The words after "Commits since the handover": the count, after the name of
+// the branch counted when it is not the work root's, then the count of the
+// work root's own commits when that branch does not hold them all, the work
+// root's branch named HEAD when it is detached.
+function getCommitCounts(facts: ReportFacts): string {
+  const { landing, commits, rootCommits } = facts;
+
+  if (landing.kind !== 'elsewhere') {
+    return `: ${ String(commits.length) }`;
+  }
+
+  const named = ` on ${ formatCode(landing.name) }: ${ String(commits.length) }`;
+  const rootBranch = facts.branch === '' ? DETACHED : facts.branch;
+
+  return rootCommits.length === 0
+    ? named
+    : `${ named }; on ${ formatCode(rootBranch) }: ${ String(rootCommits.length) }`;
 }
 
 // The push and merge lines of the named branch outside the work root, its
