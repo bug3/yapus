@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   appendRunRow,
+  appendRunRowWithin,
 } from '../../../../../../hooks/claude/delegator/afk/record/append-run-row.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
@@ -17,6 +18,8 @@ const TIME = '2026-11-30T12:00:00.000Z';
 const WRITERS = 8;
 const ROWS_PER_WRITER = 25;
 const STALE_SECONDS = 60;
+const API_STEP = { kind: 'api-step', command: 'KEY=x node a.js' } as const;
+const STEP_LIMIT = 3;
 
 test('numbers the first row 1 and each next row one past the highest', (t) => {
   const runDirectory = makeTempDir(t);
@@ -65,6 +68,49 @@ test('takes over a lock a writer that died left a minute ago', (t) => {
 
   assert.equal(appendRunRow(runDirectory, { kind: 'revision', hash: 'h', reason: 'r' }, TIME), 1);
   assert.equal(existsSync(lock), false);
+});
+
+test('appends an API step row numbered after every row while its kind is under the limit', (t) => {
+  const runDirectory = makeTempDir(t);
+
+  appendRunRow(runDirectory, { kind: 'revision', hash: 'h', reason: 'r' }, TIME);
+
+  assert.deepEqual([
+    appendRunRowWithin(runDirectory, API_STEP, { time: TIME, limit: 2 }),
+    appendRunRowWithin(runDirectory, API_STEP, { time: TIME, limit: 2 }),
+  ], [2, 3]);
+});
+
+test('returns undefined and appends no API step row at its limit', (t) => {
+  const runDirectory = makeTempDir(t);
+  const record = join(runDirectory, 'record.jsonl');
+
+  appendRunRowWithin(runDirectory, API_STEP, { time: TIME, limit: 1 });
+  const before = readFileSync(record, 'utf8');
+
+  assert.deepEqual([
+    appendRunRowWithin(runDirectory, API_STEP, { time: TIME, limit: 1 }),
+    appendRunRowWithin(makeTempDir(t), API_STEP, { time: TIME, limit: 0 }),
+    readFileSync(record, 'utf8'),
+  ], [undefined, undefined, before]);
+});
+
+test('gives writers in parallel processes no more API step rows than the limit', async (t) => {
+  const runDirectory = makeTempDir(t);
+  const script = `import { appendRunRowWithin } from ${ JSON.stringify(MODULE) };\n`
+    + `for (let i = 0; i < ${ String(ROWS_PER_WRITER) }; i += 1) {\n`
+    + `  appendRunRowWithin(${ JSON.stringify(runDirectory) }, ${ JSON.stringify(API_STEP) }, `
+    + `{ time: '${ TIME }', limit: ${ String(STEP_LIMIT) } });\n`
+    + '}\n';
+  const exits = await Promise.all(Array.from({ length: WRITERS }, async () => runScript(script)));
+
+  assert.deepEqual(exits, Array.from({ length: WRITERS }, () => 0));
+  assert.equal(
+    readFileSync(join(runDirectory, 'record.jsonl'), 'utf8'),
+    `{"n":1,"time":"${ TIME }","kind":"api-step","command":"KEY=x node a.js"}\n`
+      + `{"n":2,"time":"${ TIME }","kind":"api-step","command":"KEY=x node a.js"}\n`
+      + `{"n":3,"time":"${ TIME }","kind":"api-step","command":"KEY=x node a.js"}\n`,
+  );
 });
 
 async function runScript(script: string): Promise<number | null> {

@@ -248,6 +248,71 @@ test('passes a search for an API key option that a find\'s -exec runs', (t) => {
   );
 });
 
+test('marks as an API step the pass of a command that names an API key', (t) => {
+  const context: GuardContext = { ...makeFixture(t).context, apiKeyCommands: 'pass' };
+
+  assert.deepEqual([
+    getBashVerdict('ANTHROPIC_API_KEY=sk-test node bench.js', context),
+    getBashVerdict('node bench.js --with-api-key', context),
+    getBashVerdict('node bench.js', context),
+  ], [
+    { kind: 'pass', namesApiKey: true },
+    { kind: 'pass', namesApiKey: true },
+    PASS,
+  ]);
+});
+
+test('marks as an API step the backup of a command that names an API key', (t) => {
+  const { context, root } = makeFixture(t);
+
+  assert.deepEqual(
+    getBashVerdict('ANTHROPIC_API_KEY=x node bench.js > untracked.txt', {
+      ...context,
+      apiKeyCommands: 'pass',
+    }),
+    { kind: 'backup', paths: [join(root, 'untracked.txt')], namesApiKey: true },
+  );
+});
+
+test('still skips a git push later in the line of an API step', (t) => {
+  const line = 'ANTHROPIC_API_KEY=x node bench.js && git push';
+
+  assert.deepEqual(
+    getBashVerdict(line, { ...makeFixture(t).context, apiKeyCommands: 'pass' }),
+    skip('others', guardReasons.others.gitPush, line),
+  );
+});
+
+test('skips as money, not as an API step, a nested claude session that carries a key', (t) => {
+  const line = 'ANTHROPIC_API_KEY=x claude -p "review it"';
+
+  assert.deepEqual(
+    getBashVerdict(line, { ...makeFixture(t).context, apiKeyCommands: 'pass' }),
+    skip('money', guardReasons.money.apiKey, line),
+  );
+});
+
+test('skips as money, not as an API step, a claude session given a key by its line', (t) => {
+  const context: GuardContext = { ...makeFixture(t).context, apiKeyCommands: 'pass' };
+  const exported = 'export ANTHROPIC_API_KEY=x && claude -p hi';
+  const wrapped = 'ANTHROPIC_API_KEY=x bash -c \'claude -p hi\'';
+
+  assert.deepEqual([getBashVerdict(exported, context), getBashVerdict(wrapped, context)], [
+    skip('money', guardReasons.money.apiKey, exported),
+    skip('money', guardReasons.money.apiKey, wrapped),
+  ]);
+});
+
+test('passes as an API step a key command beside a claude session it gives no key', (t) => {
+  assert.deepEqual(
+    getBashVerdict('ANTHROPIC_API_KEY=x node bench.js && claude -p hi', {
+      ...makeFixture(t).context,
+      apiKeyCommands: 'pass',
+    }),
+    { kind: 'pass', namesApiKey: true },
+  );
+});
+
 test('passes the near misses', (t) => {
   const { context } = makeFixture(t);
   const lines: readonly string[] = [

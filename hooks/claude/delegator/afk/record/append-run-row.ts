@@ -30,6 +30,24 @@ export function appendRunRow(runDirectory: string, row: NewRow, time: string): n
   return withRecordLock(runDirectory, (rows) => appendNext(runDirectory, rows, { row, time }));
 }
 
+// Appends the row as appendRunRow does only while the record holds fewer
+// rows of its kind than the limit, read and appended under the one lock, so
+// that two writers never both take the last of the limit; returns its
+// number, or undefined when the limit is reached and nothing is appended.
+export function appendRunRowWithin(
+  runDirectory: string,
+  row: NewRow,
+  bound: { readonly time: string; readonly limit: number },
+): number | undefined {
+  const { time, limit } = bound;
+
+  return withRecordLock(runDirectory, (rows) => {
+    const count = rows.filter(({ kind }) => kind === row.kind).length;
+
+    return count < limit ? appendNext(runDirectory, rows, { row, time }) : undefined;
+  });
+}
+
 // Appends the row numbered one past the highest of the rows and timed at the
 // ISO time, and returns its number.
 function appendNext(
