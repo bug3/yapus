@@ -99,6 +99,17 @@ function readRows(afkRun: AfkRun): readonly Readonly<Record<string, unknown>>[] 
   ));
 }
 
+// Writes the run's finish.json with one command item, F1, whose check is the
+// command.
+function writeFinishCheck(afkRun: AfkRun, command: string): void {
+  const item = { id: 'F1', text: 'the eval passes', check: { kind: 'command', command } };
+
+  writeFileSync(
+    join(afkRun.state.runDirectory, 'finish.json'),
+    JSON.stringify({ items: [item], fences: [] }),
+  );
+}
+
 function getRecordLine(afkRun: AfkRun): string {
   return `bash ${ RUN_SH } claude/delegator/afk/record ${ afkRun.dataDir } ${ afkRun.sessionId }`;
 }
@@ -391,6 +402,30 @@ test('skips as money, taking no API step, a nested claude session with a key', (
     deny(`${ reason }; recorded as row 1`),
   );
   assert.deepEqual(readRows(afkRun), [{ kind: 'skip', guard: 'money', command, reason }]);
+});
+
+test('skips as money, taking no API step, a finish item\'s check that names a key', (t) => {
+  const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 1 });
+  const command = 'ANTHROPIC_API_KEY=sk-test node eval.js';
+  const reason = guardReasons.skip(guardReasons.money.apiKey);
+
+  writeFinishCheck(afkRun, command);
+
+  assert.deepEqual(
+    ask({ tool_name: 'Bash', tool_input: { command } }),
+    deny(`${ reason }; recorded as row 1`),
+  );
+  assert.deepEqual(readRows(afkRun), [{ kind: 'skip', guard: 'money', command, reason }]);
+});
+
+test('takes an API step for a key command that is no finish item\'s check', (t) => {
+  const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 1 });
+  const command = 'ANTHROPIC_API_KEY=sk-test node bench.js';
+
+  writeFinishCheck(afkRun, 'ANTHROPIC_API_KEY=sk-test node eval.js');
+
+  assert.deepEqual(ask({ tool_name: 'Bash', tool_input: { command } }), ALLOW);
+  assert.deepEqual(readRows(afkRun), [{ kind: 'api-step', command }]);
 });
 
 test('refuses a path it cannot tell with the retry and a refuse row, naming no row', (t) => {

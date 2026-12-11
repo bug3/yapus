@@ -3,6 +3,7 @@ import type { ApiKeyCommands, GuardVerdict } from '../guard/bash/get-bash-verdic
 import { backUpPaths } from '../guard/tools/back-up-paths.ts';
 import { getToolVerdict } from '../guard/tools/get-tool-verdict.ts';
 import { appendRunRow, appendRunRowWithin } from '../record/append-run-row.ts';
+import { readFinishList } from '../record/read-finish-list.ts';
 import { readRunRows } from '../record/read-run-rows.ts';
 import { readRunState, type RunState } from '../state/read-run-state.ts';
 import type { RefuseRow } from '../state/run-row-kinds.ts';
@@ -184,9 +185,11 @@ function decide(
 // fewer api-step rows than its API steps; at a permission request, which
 // follows the PreToolUse of its call, only when an api-step row holds the
 // command, the one that PreToolUse claimed. The rows are read only for a
-// Bash call in a run that has API steps.
+// Bash call in a run that has API steps. The check command of a finish item
+// is never an API step: the finish check guards it, and its hint has the
+// model run it once for the skip row the item is held on.
 function getApiKeyCommands(call: DoorCall, state: RunState): ApiKeyCommands {
-  if (state.apiSteps === 0 || call.tool !== BASH) {
+  if (state.apiSteps === 0 || call.tool !== BASH || isFinishCheck(call, state.runDirectory)) {
     return 'skip';
   }
 
@@ -196,6 +199,16 @@ function getApiKeyCommands(call: DoorCall, state: RunState): ApiKeyCommands {
     : steps.length < state.apiSteps;
 
   return isOpen ? 'pass' : 'skip';
+}
+
+// Whether the call's command, as called, is the check of a command item of
+// the run's finish.json; a finish.json absent or of another form names none.
+function isFinishCheck(call: DoorCall, runDirectory: string): boolean {
+  const finish = readFinishList(runDirectory);
+  const command = getBashCommand(call);
+
+  return finish.kind === 'list' && finish.list.items
+    .some(({ check }) => check.kind === 'command' && check.command === command);
 }
 
 // The guard's verdict as the door's decision: a pass is allowed; a skip and
