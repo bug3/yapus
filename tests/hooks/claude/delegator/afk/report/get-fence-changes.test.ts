@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import type { TestContext } from 'node:test';
 import { test } from 'node:test';
 import {
   STATE_TREE,
@@ -151,6 +152,101 @@ test('names the state root\'s changes against its HEAD for a run with no stamp',
   );
 });
 
+test('names the paths changed on a named branch in a worktree under that worktree', (t) => {
+  const root = makeCommittedFiles(t, FILES);
+  const workTree = getTreeStamp(root);
+  const base = runGit(['rev-parse', 'HEAD'], root).trim();
+  const landing = addWorktree(t, root);
+  const place = { kind: 'worktree', path: landing } as const;
+  const fences = [{ text: 'docs', paths: ['docs'] }, { text: 'src', paths: ['src'] }];
+
+  writeFileSync(join(landing, 'docs/a.md'), 'a committed\n');
+  runGit(['commit', '--quiet', '--message', 'docs', 'docs/a.md'], landing);
+  writeFileSync(join(landing, 'docs/new.md'), 'new\n');
+  writeFileSync(join(root, 'src/c.ts'), 'c changed\n');
+
+  const sources = {
+    projectRoot: root,
+    workTree,
+    backups: [],
+    landing: { kind: 'elsewhere', name: 'landing', place, base },
+  } as const;
+
+  assert.deepEqual(getFenceChanges(fences, sources).map(getPaths), [
+    [[join(landing, 'docs/a.md'), join(landing, 'docs/new.md')], []],
+    [['src/c.ts'], []],
+  ]);
+});
+
+test('names the paths of a named branch in a worktree under the project\'s subdirectory', (t) => {
+  const repository = makeCommittedFiles(
+    t,
+    FILES.map(({ path, text }) => ({ path: `app/${ path }`, text })),
+  );
+  const root = join(repository, 'app');
+  const workTree = getTreeStamp(root);
+  const base = runGit(['rev-parse', 'HEAD'], root).trim();
+  const landing = addWorktree(t, root);
+  const place = { kind: 'worktree', path: landing } as const;
+
+  writeFileSync(join(landing, 'app/docs/a.md'), 'a changed\n');
+
+  const sources = {
+    projectRoot: root,
+    workTree,
+    backups: [],
+    landing: { kind: 'elsewhere', name: 'landing', place, base },
+  } as const;
+
+  assert.deepEqual(
+    getFenceChanges([{ text: 'docs', paths: ['docs'] }], sources).map(getPaths),
+    [[[join(landing, 'app/docs/a.md')], []]],
+  );
+});
+
+test('names the paths changed on a named branch checked out nowhere at its tip', (t) => {
+  const root = makeCommittedFiles(t, FILES);
+  const workTree = getTreeStamp(root);
+  const base = runGit(['rev-parse', 'HEAD'], root).trim();
+
+  commitOnBranch(root, 'docs/a.md');
+
+  const sources = {
+    projectRoot: root,
+    workTree,
+    backups: [],
+    landing: { kind: 'elsewhere', name: 'landing', place: { kind: 'none' }, base },
+  } as const;
+
+  assert.deepEqual(
+    getFenceChanges([{ text: 'docs', paths: ['docs'] }], sources).map(getPaths),
+    [[['docs/a.md'], []]],
+  );
+});
+
+test('names once a path changed in the work root and on a named branch at its tip', (t) => {
+  const root = makeCommittedFiles(t, FILES);
+  const workTree = getTreeStamp(root);
+  const base = runGit(['rev-parse', 'HEAD'], root).trim();
+
+  commitOnBranch(root, 'docs/a.md');
+  writeFileSync(join(root, 'docs/a.md'), 'a in the work root\n');
+
+  const sources = {
+    projectRoot: root,
+    workTree,
+    backups: [],
+    landing: {
+      kind: 'elsewhere', name: 'landing', place: { kind: 'locked', path: '/gone' }, base,
+    },
+  } as const;
+
+  assert.deepEqual(
+    getFenceChanges([{ text: 'docs', paths: ['docs'] }], sources).map(getPaths),
+    [[['docs/a.md'], []]],
+  );
+});
+
 test('checks no fence that names no path', (t) => {
   const root = makeTempFiles(t, FILES);
   const sources = { projectRoot: root, workTree: getTreeStamp(root), backups: [] };
@@ -165,6 +261,38 @@ test('gives no changes for no fences', (t) => {
 
   assert.deepEqual(getFenceChanges([], sources), []);
 });
+
+// A temporary repository whose first commit holds the files.
+function makeCommittedFiles(t: TestContext, files: typeof FILES): string {
+  const root = makeTempFiles(t, files);
+
+  runGit(['add', '--all'], root);
+  runGit(['commit', '--quiet', '--message', 'start'], root);
+
+  return root;
+}
+
+// A linked worktree of the repository on the new branch landing at its HEAD.
+function addWorktree(t: TestContext, root: string): string {
+  const path = join(makeTempDir(t), 'landing');
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'landing', path], root);
+
+  return path;
+}
+
+// Opens the branch landing at HEAD and commits a change of the file on it,
+// with no checkout.
+function commitOnBranch(root: string, path: string): void {
+  writeFileSync(join(root, path), 'on the branch\n');
+  runGit(['add', path], root);
+
+  const tree = runGit(['write-tree'], root).trim();
+  const commit = runGit(['commit-tree', tree, '-p', 'HEAD', '-m', 'landing'], root).trim();
+
+  runGit(['branch', 'landing', commit], root);
+  runGit(['checkout', '--quiet', 'HEAD', '--', path], root);
+}
 
 // The changed and the backed-up paths of a checked fence.
 function getPaths(change: FenceChange): readonly (readonly string[])[] | undefined {

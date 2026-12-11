@@ -1166,6 +1166,40 @@ test('keeps the sub-plan lines of a master plan run that names a branch', (t) =>
   ]);
 });
 
+test('names under a fence a file changed only on a named branch in another worktree', (t) => {
+  const run = makeAfkRun(t, { files: [{ path: 'docs/a.md', text: 'a\n' }] });
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+  const fences = [
+    { text: 'leave the docs alone', paths: ['docs/**'] },
+    { text: 'leave the src alone', paths: ['src'] },
+  ];
+
+  writeFileSync(join(landing, 'docs', 'a.md'), 'a changed\n');
+  runGit(['commit', '--quiet', '--all', '--message', 'docs'], landing);
+  writeFileSync(
+    join(run.state.runDirectory, 'finish.json'),
+    JSON.stringify({ branch: LANDING, items: [], fences }),
+  );
+
+  const report = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(
+    [
+      getSection(readFileSync(report.path, 'utf8'), 'Fences'),
+      report.head.split('\n').find((line) => line.startsWith('- Commits')),
+    ],
+    [
+      [
+        `- leave the docs alone (\`docs/**\`): git shows a change in \`${ landing }/docs/a.md\`.`,
+        '- leave the src alone (`src`): git shows no change.',
+      ].join('\n'),
+      '- Commits since the handover on `feat/landing`: 1. '
+        + 'Fences where git shows a change: 1 of 2 checked.',
+    ],
+  );
+});
+
 test('lists the branches moved since the handover after the default branch\'s line', (t) => {
   const run = makeAfkRun(t);
   const root = run.projectRoot;

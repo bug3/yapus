@@ -136,6 +136,7 @@ export function getReportFacts(
       ...state.projectRoot === root
         ? {}
         : { stateRoot: { root: state.projectRoot, restorePrefix } },
+      ...landing.kind === 'elsewhere' ? { landing } : {},
     }),
     commits: getLines(root, ['log', '--format=%h%x09%s', getCommitRange(landing, restorePoint)])
       .map(readCommit),
