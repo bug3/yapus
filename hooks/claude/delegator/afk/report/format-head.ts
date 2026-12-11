@@ -51,12 +51,12 @@ const MOVED_LINE = '- Branches moved since the handover, none named in finish.js
 
 // The head of the report, at most 12 lines in a run on a single plan and at
 // most 11 and one per sub-plan branch in a run on a master plan, two more when
-// the run left commits on a checked-out branch it does not list: the outcome
-// with the finish check's counts first, then the counts of the sections, with
-// how to answer the decisions and the proposed rules when there is one, the
-// held items of that check among them, the ready commands, the branches that
-// moved when the report cannot tell the run's own, the undo and the report's
-// path. The session's last message holds it.
+// the run left commits on a checked-out branch it does not list or name: the
+// outcome with the finish check's counts first, then the counts of the
+// sections, with how to answer the decisions and the proposed rules when there
+// is one, the held items of that check among them, the ready commands, the
+// branches that moved when the report cannot tell the run's own, the undo and
+// the report's path. The session's last message holds it.
 export function formatHead(facts: ReportFacts): string[] {
   const { rows } = facts.rows;
   const decisions = rows.filter((row) => row.kind === 'decision');
@@ -113,7 +113,9 @@ export function getSkippedSteps(rows: readonly ReportRow[]): (SkipRow | RefuseRo
 // starts with "-". A run on a master plan gets the lines of its sub-plan
 // branches instead, then those of the checked-out branch when the run left
 // commits on it. A run whose finish.json names a branch outside its work
-// root gets the lines of that branch, or one that says git does not hold it.
+// root gets the lines of that branch, or one that says git does not hold it,
+// then those of the checked-out branch when the run left commits of its own on
+// it, which the named branch does not hold.
 function getReadyLines(facts: ReportFacts): string[] {
   if (facts.subPlans.kind === 'master') {
     const { branches, defaultBranch } = facts.subPlans;
@@ -133,7 +135,10 @@ function getReadyLines(facts: ReportFacts): string[] {
           + 'a branch the repository does not hold.',
       ];
     case 'elsewhere':
-      return getLandingLines(facts, landing);
+      return [
+        ...getLandingLines(facts, landing),
+        ...(facts.rootCommits.length === 0 ? [] : getRootBranchLines(facts)),
+      ];
     case 'work-root':
       break;
   }
