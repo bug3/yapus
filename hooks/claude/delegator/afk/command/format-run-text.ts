@@ -201,9 +201,9 @@ function describeApiSteps(state: RunState): string {
     return `${ steps }: a command whose line names an API key is skipped as money.`;
   }
 
-  return `${ steps }: commands whose line names an API key run, each recorded for the report, `
-    + 'until that many have run; later ones are skipped as money. A nested `claude` session '
-    + 'that carries a key is always skipped as money.';
+  return `${ steps }: commands whose line names an API key are let through, each recorded for `
+    + 'the report, until that many have been let through; later ones are skipped as money. A '
+    + 'nested `claude` session that carries a key is always skipped as money.';
 }
 
 function describeBugHunt(bugHunt: ResolvedSetting<BugHunt>): string {

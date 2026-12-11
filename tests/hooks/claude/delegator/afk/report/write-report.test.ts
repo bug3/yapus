@@ -387,7 +387,7 @@ test('lists each skipped step and size refusal with its command, not a retry', (
   );
 });
 
-test('lists each API step run with its command right before the skipped steps', (t) => {
+test('lists each API step let through with its command right before the skipped steps', (t) => {
   const run = makeAfkRun(t);
   const restorePoint = getRestorePoint(run);
 
@@ -403,10 +403,10 @@ test('lists each API step run with its command right before the skipped steps', 
   assert.deepEqual(
     [
       headings.slice(headings.indexOf('## Held items') + 1, headings.indexOf('## Fences')),
-      getSection(text, 'API steps run'),
+      getSection(text, 'API steps let through'),
     ],
     [
-      ['## API steps run', '## Skipped steps'],
+      ['## API steps let through', '## Skipped steps'],
       [
         '- Row 1:',
         '',

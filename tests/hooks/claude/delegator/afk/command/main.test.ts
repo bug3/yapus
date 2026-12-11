@@ -161,11 +161,11 @@ test('keeps the API steps of --api-steps in the run state, 0 without it', (t) =>
   assert.deepEqual([readState(given).apiSteps, readState(absent).apiSteps], [2, 0]);
 });
 
-test('prints the API steps of --api-steps in the run text', (t) => {
+test('prints the API steps of --api-steps as let through in the run text', (t) => {
   const start = makeStart(t);
   const { stdout } = runCommand(start, '/afk --api-steps 2 x');
 
-  assert.match(stdout, /\n- API steps: 2: commands whose line names an API key run,/u);
+  assert.match(stdout, /\n- API steps: 2: commands whose line names an API key are let through,/u);
 });
 
 test('records the plan the prompt log names', (t) => {

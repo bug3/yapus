@@ -281,14 +281,14 @@ test('says after the nested line that a run of 0 API steps skips a key\'s comman
     + 'names an API key is skipped as money.\n'));
 });
 
-test('lets the first 2 API steps run and keeps a nested session with a key skipped', () => {
+test('says the first 2 API steps are let through and a nested session with a key skipped', () => {
   const state = { ...STATE, apiSteps: 2 };
 
   assert.equal(
     formatRunText('{api-steps}', { ...FACTS, state }),
-    '2: commands whose line names an API key run, each recorded for the report, until that '
-      + 'many have run; later ones are skipped as money. A nested `claude` session that carries '
-      + 'a key is always skipped as money.',
+    '2: commands whose line names an API key are let through, each recorded for the report, '
+      + 'until that many have been let through; later ones are skipped as money. A nested '
+      + '`claude` session that carries a key is always skipped as money.',
   );
 });
 
