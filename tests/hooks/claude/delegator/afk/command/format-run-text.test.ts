@@ -274,6 +274,24 @@ test('skips nested sessions as money when the login could not be read', () => {
   );
 });
 
+test('says after the nested line that a run of 0 API steps skips a key\'s command', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+
+  assert.ok(text.includes('whose limits are not money.\n- API steps: 0: a command whose line '
+    + 'names an API key is skipped as money.\n'));
+});
+
+test('lets the first 2 API steps run and keeps a nested session with a key skipped', () => {
+  const state = { ...STATE, apiSteps: 2 };
+
+  assert.equal(
+    formatRunText('{api-steps}', { ...FACTS, state }),
+    '2: commands whose line names an API key run, each recorded for the report, until that '
+      + 'many have run; later ones are skipped as money. A nested `claude` session that carries '
+      + 'a key is always skipped as money.',
+  );
+});
+
 test('names the bug hunt switch and its source', () => {
   const bugHunt = {
     kind: 'value',

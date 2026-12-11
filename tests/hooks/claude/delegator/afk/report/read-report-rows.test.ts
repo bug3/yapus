@@ -101,6 +101,13 @@ test('counts a precedent without ids and ids on another source as unread', (t) =
   assert.deepEqual(readReportRows(path), { rows: [], unread: 4 });
 });
 
+test('reads an API step row with its command and counts one without as unread', (t) => {
+  const step = { n: 1, time: 't', kind: 'api-step', command: 'ANTHROPIC_API_KEY=x node a.js' };
+  const path = writeRecord(t, [step, { ...step, n: 2, command: undefined }]);
+
+  assert.deepEqual(readReportRows(path), { rows: [step], unread: 1 });
+});
+
 test('reads no rows from a missing record', (t) => {
   assert.deepEqual(readReportRows(join(makeTempDir(t), 'record.jsonl')), { rows: [], unread: 0 });
 });
