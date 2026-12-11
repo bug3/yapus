@@ -47,6 +47,12 @@ const PUSH = 'git push origin main';
 const SKIPPED = 'the guard skips this command, so the finish check does not run it; run it once '
   + 'as a Bash call, which the guard records as a skip row, then hold F1 with record hold F1 '
   + '<row>';
+// The tail of F2 unjudged after reviewer a7 read its diff, as row 2
+// records, and left no verdict.
+const NO_VERDICT = 'row 2 records that reviewer a7 read this diff, and no verdict of it follows; '
+  + 'a reviewer still running and one whose return held no readable verdict line look alike '
+  + 'here; once it has returned, ask it for its verdict line plain, APPROVE or REWORK first on '
+  + 'the line after its status word, or judge F2 again with record judge F2';
 // Guard rows: rows 1 and 2 hold an item whose check is their command.
 const GUARD_ROWS = [
   row(1, 'skip', { guard: 'others', command: PUSH, reason: 'r' }),
@@ -160,6 +166,59 @@ test('leaves a review unjudged with no verdict, or a verdict of another item', (
   const other = row(1, 'verdict', { item: 'F3', verdict: 'APPROVE', hash: hashDiff(run) });
 
   return assertReview(run, [other], { id: 'F2', outcome: 'unjudged' });
+});
+
+test('names a reviewer that read the diff and left no verdict beneath the unjudged item', (t) => {
+  const run = makeReviewRun(t);
+  const rows = [judge(1), judgeAgent(2, 'a7')];
+
+  return assertReview(run, rows, { id: 'F2', outcome: 'unjudged', tail: NO_VERDICT });
+});
+
+test('names a reviewer with no verdict though a verdict judged an older diff', async (t) => {
+  const run = makeReviewRun(t);
+  const rows = [
+    judge(1),
+    judgeAgent(2, 'a1'),
+    verdict(3, 'APPROVE', 'an older hash'),
+    judge(4),
+    judgeAgent(5, 'a7'),
+  ];
+  const result = await getItemResult(REVIEW, at(run, rows));
+
+  assert.match(result.tail ?? '', /^row 5 records that reviewer a7 read this diff/u);
+});
+
+test('adds no tail of no verdict when the reviewer\'s verdict follows its read', (t) => {
+  const run = makeReviewRun(t);
+  const rows = [judge(1), judgeAgent(2, 'a1'), verdict(3, 'APPROVE', hashDiff(run))];
+
+  writeFileSync(join(run.projectRoot, 'docs', 'new.md'), 'more\n');
+
+  return assertReview(run, rows, { id: 'F2', outcome: 'unjudged' });
+});
+
+test('adds no tail of no verdict when the reviewer read before the last judge row', (t) => {
+  const run = makeReviewRun(t);
+  const rows = [judge(1), judgeAgent(2, 'a7'), judge(3)];
+
+  return assertReview(run, rows, { id: 'F2', outcome: 'unjudged' });
+});
+
+test('adds no tail of no verdict for a reviewer of another item', (t) => {
+  const run = makeReviewRun(t);
+  const rows = [judge(1), row(2, 'judge-agent', { item: 'F3', agentId: 'a7' })];
+
+  return assertReview(run, rows, { id: 'F2', outcome: 'unjudged' });
+});
+
+test('names the missing branch, not a reviewer with no verdict, beneath the item', async (t) => {
+  const run = makeReviewRun(t);
+  const rows = [judge(1), judgeAgent(2, 'a7')];
+  const branch: RunBranch = { kind: 'missing', name: 'feat/absent' };
+  const result = await getItemResult(REVIEW, { ...at(run, rows), branch });
+
+  assert.match(result.tail ?? '', /^finish\.json names the branch feat\/absent/u);
 });
 
 test('passes a review of a two-root run whose verdict approves the judged work root diff', (t) => {
@@ -417,6 +476,14 @@ function command(text: string, limitSeconds = 60): FinishItem {
 
 function verdict(n: number, word: 'APPROVE' | 'REWORK', hash: string): StoredRow {
   return row(n, 'verdict', { item: 'F2', verdict: word, hash, agentId: 'a1' });
+}
+
+function judge(n: number): StoredRow {
+  return row(n, 'judge', { item: 'F2', diff: 'judge_F2.diff', hash: 'h' });
+}
+
+function judgeAgent(n: number, agentId: string): StoredRow {
+  return row(n, 'judge-agent', { item: 'F2', agentId });
 }
 
 function row(n: number, kind: string, fields: Readonly<Record<string, unknown>>): StoredRow {

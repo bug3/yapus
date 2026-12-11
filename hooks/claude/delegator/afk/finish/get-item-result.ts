@@ -34,8 +34,9 @@ export interface ItemRun {
 // guarded, with why; any other runs from the run's work root within its limit.
 // A review passes or fails by the item's last verdict row while the diff of
 // its paths on the run's branch (getRunDiff) hashes as that verdict's does,
-// and is unjudged otherwise, or, with why as its tail, when the repository
-// does not hold the branch finish.json names. An item whose check the guard
+// and is unjudged otherwise, with the reviewer that left no verdict as its
+// tail (getUnjudged), or, with why as its tail, when the repository does not
+// hold the branch finish.json names. An item whose check the guard
 // kept from running is held
 // when a hold row ties it to a guard row getHoldRefusal lets hold it;
 // an item whose check ran is never held.
@@ -117,14 +118,33 @@ function checkReview(id: string, check: ReviewCheck, run: ItemRun): ItemResult {
   }
 
   if (verdict === undefined) {
-    return { id, outcome: 'unjudged' };
+    return getUnjudged(id, rows);
   }
 
   if (verdict.fields.hash !== hashText(getRunDiff(state, branch, check.paths))) {
-    return { id, outcome: 'unjudged' };
+    return getUnjudged(id, rows);
   }
 
   return { id, outcome: verdict.fields.verdict === 'APPROVE' ? 'pass' : 'fail' };
+}
+
+// An unjudged review item, with a tail naming the reviewer that read the
+// diff of its last judge row when no verdict of that reviewer follows: the
+// rows cannot tell a reviewer still running from one whose return held no
+// verdict line the record could read, so the tail names both.
+function getUnjudged(id: string, rows: readonly StoredRow[]): ItemResult {
+  const judged = rows.findLast((row) => row.kind === 'judge' && row.fields.item === id);
+  const reader = judged === undefined
+    ? undefined
+    : rows.findLast(({ n, kind, fields }) => n > judged.n && kind === 'judge-agent'
+      && fields.item === id && typeof fields.agentId === 'string'
+      && !rows.some((row) => row.n > n && row.kind === 'verdict'
+        && row.fields.agentId === fields.agentId));
+  const agentId = reader?.fields.agentId;
+
+  return reader === undefined || typeof agentId !== 'string'
+    ? { id, outcome: 'unjudged' }
+    : { id, outcome: 'unjudged', tail: finishReasons.noVerdict(id, reader.n, agentId) };
 }
 
 // The judge word refuses with the same words (apply-record.ts), so a run that

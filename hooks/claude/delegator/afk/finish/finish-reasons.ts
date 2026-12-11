@@ -23,6 +23,11 @@ export const finishReasons = {
   backup: (path: string, more: number): string => `this command removes or overwrites ${ path }`
     + `${ more === 0 ? '' : ` and ${ String(more) } more` }, which the restore point does not `
     + 'hold; write a finish command that leaves them alone',
+  noVerdict: (id: string, row: number, agentId: string): string => `row ${ String(row) } `
+    + `records that reviewer ${ agentId } read this diff, and no verdict of it follows; a `
+    + 'reviewer still running and one whose return held no readable verdict line look alike '
+    + 'here; once it has returned, ask it for its verdict line plain, APPROVE or REWORK first '
+    + `on the line after its status word, or judge ${ id } again with record judge ${ id }`,
   item: {
     pass: (id: string): string => `${ id } pass`,
     held: (id: string): string => `${ id } held`,
