@@ -42,6 +42,7 @@ export const guardReasons = {
   money: {
     nestedOff: 'nested Claude sessions are off for this run (--no-nested)',
     billed: 'a nested Claude session is billed on this login, not on a subscription',
+    apiKey: 'this command names an API key, and a step run through an API key is billed',
   },
   credentials: {
     command: 'this command touches credentials',

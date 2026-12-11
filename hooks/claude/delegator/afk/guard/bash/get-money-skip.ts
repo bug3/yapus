@@ -1,6 +1,7 @@
+import type { Word } from '../../../../gates/gh/shell/split-commands.ts';
 import type { RunState } from '../../state/read-run-state.ts';
 import { guardReasons } from './guard-reasons.ts';
-import { readSubcommand, type Command } from './read-command.ts';
+import { GIT_VALUED_OPTIONS, readCommand, readSubcommand, type Command } from './read-command.ts';
 
 const { money } = guardReasons;
 
@@ -15,6 +16,23 @@ const SESSIONLESS_SUBCOMMANDS: readonly string[] = [
 ];
 const SESSIONLESS_OPTIONS: readonly string[] = ['--version', '-v', '--help', '-h'];
 const PRINT_OPTIONS: readonly string[] = ['-p', '--print'];
+// A variable that holds an API key: `API_KEY` alone or after a prefix that
+// ends in `_` (`ANTHROPIC_API_KEY`), in any case.
+const KEY_NAME = /^(?:[A-Za-z0-9_]*_)?API_KEY$/iu;
+// An option that passes an API key, alone or with its value (`--api-key`,
+// `--with-api-key`, `--openai-api-key=x`).
+const KEY_OPTION = /^--(?:[A-Za-z0-9]+-)*api-key(?:=.*)?$/isu;
+const ASSIGNMENT_MARK = '=';
+const EXPORT = 'export';
+const GIT = 'git';
+// The programs that read an option word as a pattern to search for, not as
+// an option of their own.
+const SEARCHES: readonly string[] = ['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack'];
+const GIT_SEARCHES: readonly string[] = ['grep', 'log'];
+// The programs whose words hold a command the guard judges on its own, the
+// command of xargs and the -exec of a find, so that a search they run keeps
+// its exception.
+const COMMAND_RUNNERS: readonly string[] = ['xargs', 'find'];
 
 // Why a nested Claude session spends money, or undefined: in a run with
 // nested sessions off, or on a login other than the subscription. A claude
@@ -38,6 +56,24 @@ export function getMoneySkip(
   return isSubscription ? undefined : money.billed;
 }
 
+// Why the words of one simple command spend money through an API key, or
+// undefined: an assignment of a non-empty value to a key variable before the
+// program or with no program, `env` assignments included; an export of one;
+// or an API key option among the program's words, a search program's aside,
+// and those of xargs and find, whose command is judged as a command of its own.
+// A key name read as an operand (`grep -rn ANTHROPIC_API_KEY`), an empty
+// value, which clears the key, and `env -u` name no key.
+export function getApiKeySkip(words: readonly Word[]): string | undefined {
+  const program = readCommand(words);
+  const lead = program === undefined
+    ? words
+    : words.slice(0, words.length - program.args.length - 1);
+  const isNamed = lead.some(isKeyAssignment)
+    || (program !== undefined && (isKeyExport(program) || hasKeyOption(program)));
+
+  return isNamed ? money.apiKey : undefined;
+}
+
 function startsSession(command: Command): boolean {
   const subcommand = readSubcommand(command, [])?.name ?? '';
 
@@ -47,4 +83,27 @@ function startsSession(command: Command): boolean {
 
   return !SESSIONLESS_SUBCOMMANDS.includes(subcommand)
     && !command.args.some(({ text }) => SESSIONLESS_OPTIONS.includes(text));
+}
+
+function isKeyAssignment({ text }: Word): boolean {
+  const mark = text.indexOf(ASSIGNMENT_MARK);
+
+  return mark > 0 && mark < text.length - 1 && KEY_NAME.test(text.slice(0, mark));
+}
+
+function isKeyExport(program: Command): boolean {
+  return program.name === EXPORT && program.args.some(isKeyAssignment);
+}
+
+function hasKeyOption(program: Command): boolean {
+  return !isSearch(program) && !COMMAND_RUNNERS.includes(program.name)
+    && program.args.some(({ text }) => KEY_OPTION.test(text));
+}
+
+function isSearch(program: Command): boolean {
+  const subcommand = program.name === GIT
+    ? readSubcommand(program, GIT_VALUED_OPTIONS)?.name
+    : undefined;
+
+  return SEARCHES.includes(program.name) || GIT_SEARCHES.includes(subcommand ?? '');
 }

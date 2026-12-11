@@ -22,7 +22,7 @@ import {
   isCredentialPath,
   matchCredentialPlace,
 } from './get-credentials-skip.ts';
-import { getMoneySkip } from './get-money-skip.ts';
+import { getApiKeySkip, getMoneySkip } from './get-money-skip.ts';
 import { getOthersSkip } from './get-others-skip.ts';
 import { guardReasons } from './guard-reasons.ts';
 import {
@@ -265,7 +265,9 @@ function judgeCommand(words: readonly Word[], scope: Scope, place: Place): Guard
   const program = readCommand(words);
 
   if (program === undefined) {
-    return PASS;
+    const apiKey = getApiKeySkip(words);
+
+    return apiKey === undefined ? PASS : skip('money', apiKey, place);
   }
 
   const lead = words.slice(0, words.length - program.args.length - 1);
@@ -285,7 +287,7 @@ function judgeCommand(words: readonly Word[], scope: Scope, place: Place): Guard
     return skip('credentials', guardReasons.credentials.path(credentials), place);
   }
 
-  const skipped = findSkip(program, place);
+  const skipped = findSkip(words, program, place);
 
   return skipped ?? judgeWrapped({ program, lead }, scope, place);
 }
@@ -463,9 +465,15 @@ function findWordCredentials(
     : matchCredentialPlace(pattern, place.home, toFullRealPath);
 }
 
-function findSkip(program: Command, place: Place): GuardVerdict | undefined {
+// The login and --no-nested skips of a nested session answer before an API
+// key's, as they skip the session whatever key it carries.
+function findSkip(
+  words: readonly Word[],
+  program: Command,
+  place: Place,
+): GuardVerdict | undefined {
   const credentials = getCredentialsSkip(program);
-  const money = getMoneySkip(program, place.run);
+  const money = getMoneySkip(program, place.run) ?? getApiKeySkip(words);
   const others = getOthersSkip(program);
 
   if (credentials !== undefined) {

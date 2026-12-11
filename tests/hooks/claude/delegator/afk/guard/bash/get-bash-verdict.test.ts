@@ -149,6 +149,105 @@ test('passes a nested claude -p only on the subscription with nested sessions on
   ]);
 });
 
+test('skips as money a command behind an API key assignment', (t) => {
+  const line = 'ANTHROPIC_API_KEY=sk-test node bench.js';
+
+  assert.deepEqual(
+    getBashVerdict(line, makeFixture(t).context),
+    skip('money', guardReasons.money.apiKey, line),
+  );
+});
+
+test('skips as money a command behind an API key assigned by env', (t) => {
+  const line = 'env OPENAI_API_KEY=x python run.py';
+
+  assert.deepEqual(
+    getBashVerdict(line, makeFixture(t).context),
+    skip('money', guardReasons.money.apiKey, line),
+  );
+});
+
+test('skips as money a line that starts with API key assignments alone', (t) => {
+  const line = 'ANTHROPIC_API_KEY=x; node bench.js';
+
+  assert.deepEqual(
+    getBashVerdict(line, makeFixture(t).context),
+    skip('money', guardReasons.money.apiKey, line),
+  );
+});
+
+test('skips as money an export of an API key', (t) => {
+  const line = 'export ANTHROPIC_API_KEY=x && node bench.js';
+
+  assert.deepEqual(
+    getBashVerdict(line, makeFixture(t).context),
+    skip('money', guardReasons.money.apiKey, line),
+  );
+});
+
+test('skips as money a nested claude session that carries an API key, nested off first', (t) => {
+  const line = 'ANTHROPIC_API_KEY=x claude -p "review it"';
+  const nestedOff = makeFixture(t, { nestedSessions: false });
+
+  assert.deepEqual([
+    getBashVerdict(line, makeFixture(t).context),
+    getBashVerdict(line, nestedOff.context),
+  ], [
+    skip('money', guardReasons.money.apiKey, line),
+    skip('money', guardReasons.money.nestedOff, line),
+  ]);
+});
+
+test('skips as money an API key option of a program', (t) => {
+  const line = 'node bench.js --with-api-key';
+
+  assert.deepEqual(
+    getBashVerdict(line, makeFixture(t).context),
+    skip('money', guardReasons.money.apiKey, line),
+  );
+});
+
+test('skips as money an API key inside a bash -c string', (t) => {
+  const line = 'bash -c \'ANTHROPIC_API_KEY=x node bench.js\'';
+
+  assert.deepEqual(
+    getBashVerdict(line, makeFixture(t).context),
+    skip('money', guardReasons.money.apiKey, line),
+  );
+});
+
+test('skips as money an API key in the command of a find\'s -exec', (t) => {
+  const line = 'find src -name "*.ts" -exec env ANTHROPIC_API_KEY=x node {} \\;';
+
+  assert.deepEqual(
+    getBashVerdict(line, makeFixture(t).context),
+    skip('money', guardReasons.money.apiKey, line),
+  );
+});
+
+test('skips as money an API key in the command of xargs', (t) => {
+  const line = 'ls | xargs env ANTHROPIC_API_KEY=x node';
+
+  assert.deepEqual(
+    getBashVerdict(line, makeFixture(t).context),
+    skip('money', guardReasons.money.apiKey, line),
+  );
+});
+
+test('passes a search for an API key option that xargs runs', (t) => {
+  assert.deepEqual(
+    getBashVerdict('ls | xargs rg -- --with-api-key docs', makeFixture(t).context),
+    PASS,
+  );
+});
+
+test('passes a search for an API key option that a find\'s -exec runs', (t) => {
+  assert.deepEqual(
+    getBashVerdict('find docs -exec grep -l -- --api-key {} +', makeFixture(t).context),
+    PASS,
+  );
+});
+
 test('passes the near misses', (t) => {
   const { context } = makeFixture(t);
   const lines: readonly string[] = [
