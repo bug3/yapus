@@ -22,6 +22,21 @@ export function getJudgeDiff(
   runId: string,
   paths: readonly string[],
 ): string {
+  return getTreeDiff(
+    projectRoot,
+    { from: getRestoreTreeRef(runId), to: getTreeStamp(projectRoot) },
+    paths,
+  );
+}
+
+// The binary diff of the paths, globs from cwd, between two trees, commits or
+// refs that git reads in cwd. A git command that fails throws with git's
+// first line.
+export function getTreeDiff(
+  cwd: string,
+  trees: { readonly from: string; readonly to: string },
+  paths: readonly string[],
+): string {
   const args = [
     '--glob-pathspecs',
     'diff',
@@ -29,15 +44,15 @@ export function getJudgeDiff(
     '--no-ext-diff',
     '--no-textconv',
     '--binary',
-    getRestoreTreeRef(runId),
-    getTreeStamp(projectRoot),
+    trees.from,
+    trees.to,
     '--',
     ...paths,
   ];
   const kept = Object.entries(process.env)
     .filter(([name]) => !name.startsWith(GIT_VARIABLE_PREFIX));
   const run = spawnSync('git', args, {
-    cwd: projectRoot,
+    cwd,
     encoding: 'utf8',
     env: Object.fromEntries(kept),
     timeout: GIT_TIMEOUT_MS,
@@ -51,7 +66,7 @@ export function getJudgeDiff(
   if (run.status !== 0) {
     const cause = run.stderr.split('\n')[0] ?? '';
 
-    throw new Error(`git diff in ${ projectRoot }: ${ cause === '' ? 'failed' : cause }`);
+    throw new Error(`git diff in ${ cwd }: ${ cause === '' ? 'failed' : cause }`);
   }
 
   return run.stdout;
