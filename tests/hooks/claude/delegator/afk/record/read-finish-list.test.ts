@@ -80,3 +80,43 @@ for (const value of MALFORMED) {
     assert.equal(readFinishList(runDirectory).kind, 'failure');
   });
 }
+
+test('reads the branch the finish list names', (t) => {
+  const runDirectory = makeTempDir(t);
+  const text = JSON.stringify({ branch: 'feat/x', ...LIST });
+
+  writeFileSync(join(runDirectory, 'finish.json'), text);
+
+  assert.deepEqual(readFinishList(runDirectory), {
+    kind: 'list',
+    list: { branch: 'feat/x', ...LIST },
+    text,
+  });
+});
+
+test('names a finish.json whose branch is a number', (t) => {
+  assertBranchRefused(makeTempDir(t), 3);
+});
+
+test('names a finish.json whose branch is empty', (t) => {
+  assertBranchRefused(makeTempDir(t), '');
+});
+
+test('names a finish.json whose branch is null', (t) => {
+  assertBranchRefused(makeTempDir(t), JSON.parse('null'));
+});
+
+// Asserts that a finish list of LIST's form holding the branch, written to
+// the run directory, fails with the reason a branch that is not a non-empty
+// string gives.
+function assertBranchRefused(runDirectory: string, branch: unknown): void {
+  const path = join(runDirectory, 'finish.json');
+
+  writeFileSync(path, JSON.stringify({ ...LIST, branch }));
+
+  assert.deepEqual(readFinishList(runDirectory), {
+    kind: 'failure',
+    reason: `${ path } holds a "branch" that is not a non-empty string; write there the short`
+      + ' name of the branch the run\'s commits land on, or leave it out',
+  });
+}

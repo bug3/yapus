@@ -37,8 +37,10 @@ export interface Fence {
   readonly paths: readonly string[];
 }
 
-// finish.json.
+// finish.json, with the short name of the branch the run's commits land on
+// when the run names one.
 export interface FinishList {
+  readonly branch?: string;
   readonly items: readonly FinishItem[];
   readonly fences: readonly Fence[];
 }
