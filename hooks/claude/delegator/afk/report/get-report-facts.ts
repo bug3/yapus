@@ -3,12 +3,18 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
+import { isMasterPlan } from '../../plans/find-master-plan.ts';
 import { STATE_TREE } from '../command/start-run.ts';
 import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
+import { listMovedBranches, type MovedBranch } from '../landing/list-moved-branches.ts';
 import { readFinishList } from '../record/read-finish-list.ts';
 import type { FinishList } from '../state/finish-limits.ts';
-import { listDefaultBranches, readDefaults } from '../state/get-default-branches.ts';
+import {
+  isDefaultBranch,
+  listDefaultBranches,
+  readDefaults,
+} from '../state/get-default-branches.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { EndReason, RunState } from '../state/read-run-state.ts';
 import { type FenceChange, getFenceChanges } from './get-fence-changes.ts';
@@ -61,6 +67,9 @@ export interface ReportFacts {
   readonly branch: string;
   // The branch the run's commits land on, as finish.json names it.
   readonly landing: RunBranch;
+  // The branches that moved or appeared since the handover, when the report
+  // cannot tell the run's own; empty otherwise.
+  readonly moved: readonly MovedBranch[];
   // The branches that count as the default, as full refs.
   readonly defaultBranches: readonly string[];
   // The refs of the restore point, all under restorePrefix, and the branch
@@ -132,6 +141,11 @@ export function getReportFacts(
       .map(readCommit),
     branch,
     landing,
+    moved: readMovedBranches(
+      state,
+      { list, bound, rootBranch: branch, defaultBranches, handoverCommit: restorePoint.commit },
+      env,
+    ),
     defaultBranches,
     restorePrefix,
     // The state root's tree stamp is no copy the report counts.
@@ -161,6 +175,32 @@ function readBoundPlan(state: RunState, list: FinishList | undefined): BoundPlan
   } catch (error) {
     return { kind: 'unread', cause: getFirstLine(error) };
   }
+}
+
+// The branches that moved since the handover, when the report cannot tell
+// which is the run's: finish.json names no branch or cannot be read, no master
+// plan is bound, an unread plan read as none, and the work root is on a
+// default branch or detached, so its own branch holds no work of the run;
+// none otherwise.
+function readMovedBranches(
+  state: RunState,
+  reads: {
+    readonly list: FinishList | undefined;
+    readonly bound: BoundPlanRead;
+    readonly rootBranch: string;
+    readonly defaultBranches: readonly string[];
+    readonly handoverCommit: string;
+  },
+  env: NodeJS.ProcessEnv,
+): MovedBranch[] {
+  const { list, bound, rootBranch } = reads;
+  const planText = bound.kind === 'read' ? bound.plan?.text : undefined;
+  const isMaster = planText !== undefined && isMasterPlan(planText);
+  const isOnDefault = rootBranch === '' || isDefaultBranch(reads.defaultBranches, rootBranch);
+
+  return list?.branch === undefined && !isMaster && isOnDefault
+    ? listMovedBranches(state, { commit: reads.handoverCommit, rootBranch }, env)
+    : [];
 }
 
 // The revision range of the run's commits: the landing branch's since its

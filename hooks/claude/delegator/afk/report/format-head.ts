@@ -1,4 +1,5 @@
 import type { RunBranch } from '../landing/get-run-branch.ts';
+import type { MovedBranch, MovedPlace } from '../landing/list-moved-branches.ts';
 import { type DefaultBranch, isDefaultBranch } from '../state/get-default-branches.ts';
 import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
 import type { EndReason } from '../state/read-run-state.ts';
@@ -42,13 +43,17 @@ const NO_WAITS_LINE = '- Waits between sub-plan branches: not computed, '
 // as an option however it is quoted.
 const DASH_LINE = '- Push and pull request: none, the branch name starts with "-".';
 
+// The line of the branches that moved since the handover, before its entries.
+const MOVED_LINE = '- Branches moved since the handover, none named in finish.json: ';
+
 // The head of the report, at most 12 lines in a run on a single plan and at
 // most 11 and one per sub-plan branch in a run on a master plan, two more when
 // the run left commits on a checked-out branch it does not list: the outcome
 // with the finish check's counts first, then the counts of the sections, with
 // how to answer the decisions and the proposed rules when there is one, the
-// held items of that check among them, the ready commands, the undo and the
-// report's path. The session's last message holds it.
+// held items of that check among them, the ready commands, the branches that
+// moved when the report cannot tell the run's own, the undo and the report's
+// path. The session's last message holds it.
 export function formatHead(facts: ReportFacts): string[] {
   const { rows } = facts.rows;
   const decisions = rows.filter((row) => row.kind === 'decision');
@@ -76,6 +81,7 @@ export function formatHead(facts: ReportFacts): string[] {
       ? []
       : [`- Unread lines of record.jsonl: ${ String(facts.rows.unread) }.`]),
     ...getReadyLines(facts),
+    ...getMovedLines(facts.moved),
     ...getUnreadLines(facts),
     `- Undo: ${ formatCode(`/afk undo ${ facts.runName }`) }`,
     `- Report: ${ formatCode(facts.reportPath) }`,
@@ -222,6 +228,32 @@ function getPushLines(commands: ReadyCommands): string[] {
     `- Push and pull request: ${ formatCode(commands.push) }`,
     `- Merge, once the checks pass: ${ formatCode(commands.merge) }`,
   ];
+}
+
+// The line of the branches that moved since the handover, each with its
+// commits and its place, with no command, since the report cannot tell which
+// is the run's; none when none is listed.
+function getMovedLines(moved: readonly MovedBranch[]): string[] {
+  return moved.length === 0
+    ? []
+    : [`${ MOVED_LINE }${ moved.map((branch) => formatMoved(branch)).join('; ') }.`];
+}
+
+function formatMoved(branch: MovedBranch): string {
+  const commits = `${ String(branch.commits) } ${ branch.commits === 1 ? 'commit' : 'commits' }`;
+
+  return `${ formatCode(branch.name) }, ${ commits }, ${ getPlaceWords(branch.place) }`;
+}
+
+function getPlaceWords(place: MovedPlace): string {
+  switch (place.kind) {
+    case 'worktree':
+      return `in ${ formatCode(place.path) }`;
+    case 'none':
+      return 'checked out nowhere';
+    case 'locked':
+      return `in the locked worktree ${ formatCode(place.path) }, whose folder is gone`;
+  }
 }
 
 // The line that says why the sub-plan branches were not read, after the
