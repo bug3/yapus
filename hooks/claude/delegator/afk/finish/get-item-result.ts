@@ -34,8 +34,9 @@ export interface ItemRun {
 // guarded, with why; any other runs from the run's work root within its limit.
 // A review passes or fails by the item's last verdict row while the diff of
 // its paths on the run's branch (getRunDiff) hashes as that verdict's does,
-// and is unjudged otherwise, or when the repository does not hold the branch
-// finish.json names. An item whose check the guard kept from running is held
+// and is unjudged otherwise, or, with why as its tail, when the repository
+// does not hold the branch finish.json names. An item whose check the guard
+// kept from running is held
 // when a hold row ties it to a guard row getHoldRefusal lets hold it;
 // an item whose check ran is never held.
 export async function getItemResult(item: FinishItem, run: ItemRun): Promise<ItemResult> {
@@ -111,7 +112,11 @@ function checkReview(id: string, check: ReviewCheck, run: ItemRun): ItemResult {
   const { state, rows, branch } = run;
   const verdict = rows.findLast((row) => row.kind === 'verdict' && row.fields.item === id);
 
-  if (verdict === undefined || branch.kind === 'missing') {
+  if (branch.kind === 'missing') {
+    return { id, outcome: 'unjudged', tail: getMissingBranchReason(branch.name) };
+  }
+
+  if (verdict === undefined) {
     return { id, outcome: 'unjudged' };
   }
 
@@ -120,6 +125,13 @@ function checkReview(id: string, check: ReviewCheck, run: ItemRun): ItemResult {
   }
 
   return { id, outcome: verdict.fields.verdict === 'APPROVE' ? 'pass' : 'fail' };
+}
+
+// The judge word refuses with the same words (apply-record.ts), so a run that
+// loops on an unjudged item reads why without judging it first.
+function getMissingBranchReason(name: string): string {
+  return `finish.json names the branch ${ name }, which the repository does not hold; open it, `
+    + 'or name the branch the work lands on as "branch", and revise finish.json';
 }
 
 function isHeld(held: HeldItem, rows: readonly StoredRow[]): boolean {

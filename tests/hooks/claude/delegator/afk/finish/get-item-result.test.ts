@@ -199,7 +199,7 @@ test('passes a review whose verdict approves the judged diff of a branch elsewhe
   });
 });
 
-test('leaves a review unjudged on a named branch the repository does not hold', async (t) => {
+test('leaves a review unjudged, naming the branch the repository does not hold', async (t) => {
   const run = makeReviewRun(t);
   const rows = [verdict(1, 'APPROVE', hashDiff(run))];
   const branch: RunBranch = { kind: 'missing', name: 'feat/absent' };
@@ -207,6 +207,8 @@ test('leaves a review unjudged on a named branch the repository does not hold', 
   assert.deepEqual(await getItemResult(REVIEW, { ...at(run, rows), branch }), {
     id: 'F2',
     outcome: 'unjudged',
+    tail: 'finish.json names the branch feat/absent, which the repository does not hold; open '
+      + 'it, or name the branch the work lands on as "branch", and revise finish.json',
   });
 });
 
