@@ -12,7 +12,7 @@ import { getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { readHandoverCommit } from '../landing/get-handover-commit.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
 import { readFinishFiles } from '../report/read-finish-files.ts';
-import type { Outcome } from '../state/finish-limits.ts';
+import type { ItemResult, Outcome } from '../state/finish-limits.ts';
 import { getHoldRefusal } from '../state/get-hold-refusal.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { RunState } from '../state/read-run-state.ts';
@@ -183,12 +183,13 @@ function hold(
     return fail(`${ item } is not an item of finish.json`);
   }
 
-  // A held item was guarded when the finish check held it. An item with no
-  // outcome yet, or an asked one, whose outcome hides whether the guard kept
-  // its check from running, is judged on its row first, and the next finish
-  // check decides it.
+  // A held item was guarded when the finish check held it, and an asked one
+  // is judged by the outcome of its check the ask hides. An item with no
+  // outcome yet, or an asked one whose result kept no such outcome, is judged
+  // on its row first, and the next finish check decides it.
   const rows = readRunRows(runDirectory);
-  const outcome = readLastOutcomes(runDirectory, rows).get(item);
+  const result = readLastResults(runDirectory, rows).get(item);
+  const outcome = result?.askedFrom ?? result?.outcome;
   const isGuarded = outcome === undefined || outcome === 'guarded' || outcome === 'held'
     || outcome === 'asked';
   const refusal = getHoldRefusal({ item: listed, isGuarded }, row, rows);
@@ -305,8 +306,8 @@ function ask(
   }
 
   const listed = new Set(finish.list.items.map(({ id }) => id));
-  const outcomes = readLastOutcomes(runDirectory, readRunRows(runDirectory));
-  const refusal = getAskRefusal(request.items, listed, outcomes);
+  const results = readLastResults(runDirectory, readRunRows(runDirectory));
+  const refusal = getAskRefusal(request.items, listed, results);
 
   if (refusal !== undefined) {
     return fail(refusal);
@@ -327,10 +328,10 @@ function ask(
 function getAskRefusal(
   items: readonly string[],
   listed: ReadonlySet<string>,
-  outcomes: ReadonlyMap<string, Outcome>,
+  results: ReadonlyMap<string, ItemResult>,
 ): string | undefined {
   const isDone = (item: string): boolean => {
-    const outcome = outcomes.get(item);
+    const outcome = results.get(item)?.outcome;
 
     return outcome !== undefined && DONE_OUTCOMES.has(outcome);
   };
@@ -342,7 +343,7 @@ function getAskRefusal(
     },
     {
       cause: 'items with no outcome of their current check yet',
-      refused: items.filter((item) => listed.has(item) && !outcomes.has(item)),
+      refused: items.filter((item) => listed.has(item) && !results.has(item)),
       remedy: 'run the finish check first, then ask',
     },
     {
@@ -424,13 +425,13 @@ function fail(detail: string): Recorded {
   return { kind: 'failure', detail };
 }
 
-// Each item's outcome in the run's last finish check by its id; none when
-// there is no check, or when finish.json was revised after it, whose outcomes
+// Each item's result in the run's last finish check by its id; none when
+// there is no check, or when finish.json was revised after it, whose results
 // then belong to an earlier list.
-function readLastOutcomes(
+function readLastResults(
   runDirectory: string,
   rows: readonly StoredRow[],
-): ReadonlyMap<string, Outcome> {
+): ReadonlyMap<string, ItemResult> {
   const { results } = readFinishFiles(runDirectory);
 
   if (results.kind !== 'read') {
@@ -443,5 +444,5 @@ function readLastOutcomes(
 
   return Date.parse(revisedAt) > Date.parse(checkedAt)
     ? new Map()
-    : new Map(items.map(({ id, outcome }) => [id, outcome]));
+    : new Map(items.map((result) => [result.id, result]));
 }

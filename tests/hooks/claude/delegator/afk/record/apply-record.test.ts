@@ -718,6 +718,34 @@ test('holds an item whose last outcome is asked on a guard row of its check', (t
   });
 });
 
+test('holds an asked item whose check the guard kept from running', (t) => {
+  const run = makeRun(t);
+
+  writeResults(run, { id: 'F4', outcome: 'asked', askedFrom: 'guarded', tail: 'skipped' });
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'hold', item: 'F4', row: 1 }, TIME), {
+    kind: 'text',
+    text: 'recorded hold row 7: F4 on row 1\n',
+  });
+});
+
+test('refuses a hold on an asked item whose check ran and failed', (t) => {
+  const run = makeRun(t);
+  const skip = {
+    n: 7, time: TIME, kind: 'skip', guard: 'others', command: 'npm test', reason: 'r',
+  };
+
+  appendFileSync(join(run.state.runDirectory, 'record.jsonl'), `${ JSON.stringify(skip) }\n`);
+  writeResults(run, { id: 'F1', outcome: 'asked', askedFrom: 'fail', exitCode: 1 });
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'hold', item: 'F1', row: 7 }, TIME), {
+    kind: 'failure',
+    detail: 'the guard lets the check of F1 run, and an item is held only while the guard keeps '
+      + 'its check from running; repair what makes F1 fail',
+  });
+  assert.equal(readRows(run).length, 7);
+});
+
 for (const [item, row, detail] of REFUSED_HOLDS) {
   test(`refuses to hold ${ item } on row ${ String(row) }`, (t) => {
     const run = makeRun(t);

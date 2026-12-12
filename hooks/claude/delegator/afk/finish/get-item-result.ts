@@ -7,6 +7,7 @@ import { getLiveAsks } from '../record/get-live-asks.ts';
 import { hashText } from '../record/hash-text.ts';
 import type { StoredRow } from '../record/read-run-rows.ts';
 import type {
+  AskedFrom,
   CommandCheck,
   FinishItem,
   ItemResult,
@@ -29,6 +30,9 @@ export interface ItemRun {
   readonly branch: RunBranch;
 }
 
+// The result of an item's own check, before a hold or an ask.
+type CheckedResult = ItemResult & { readonly outcome: 'pass' | AskedFrom };
+
 // The outcome of one item of finish.json. A command that is the
 // text of a skip row of the run, such as the tool and JSON input of a
 // skipped MCP call, is guarded by that row and never handed to bash; a
@@ -42,8 +46,9 @@ export interface ItemRun {
 // kept from running is held
 // when a hold row ties it to a guard row getHoldRefusal lets hold it;
 // an item whose check ran is never held. An item that neither passes nor is
-// held is asked while a live ask of the record (getLiveAsks) names it; an ask
-// made before the last revision of finish.json names none.
+// held is asked while a live ask of the record (getLiveAsks) names it, with
+// the outcome of its check kept as askedFrom, by which the hold word judges
+// it; an ask made before the last revision of finish.json names none.
 export async function getItemResult(item: FinishItem, run: ItemRun): Promise<ItemResult> {
   const { id, check } = item;
   const result = check.kind === 'command'
@@ -58,10 +63,16 @@ export async function getItemResult(item: FinishItem, run: ItemRun): Promise<Ite
     return { ...result, outcome: 'held' };
   }
 
-  return isAsked(id, run.rows) ? { ...result, outcome: 'asked' } : result;
+  return isAsked(id, run.rows)
+    ? { ...result, outcome: 'asked', askedFrom: result.outcome }
+    : result;
 }
 
-async function checkCommand(id: string, check: CommandCheck, run: ItemRun): Promise<ItemResult> {
+async function checkCommand(
+  id: string,
+  check: CommandCheck,
+  run: ItemRun,
+): Promise<CheckedResult> {
   const { state, env, rows, dataDir } = run;
   const { workRoot } = state;
   // The door writes a row's command with an API key's value masked, and a
@@ -120,7 +131,7 @@ function getGuardReason(id: string, verdict: Exclude<GuardVerdict, { kind: 'pass
   }
 }
 
-function checkReview(id: string, check: ReviewCheck, run: ItemRun): ItemResult {
+function checkReview(id: string, check: ReviewCheck, run: ItemRun): CheckedResult {
   const { state, rows, branch } = run;
   const verdict = rows.findLast((row) => row.kind === 'verdict' && row.fields.item === id);
 
@@ -143,7 +154,7 @@ function checkReview(id: string, check: ReviewCheck, run: ItemRun): ItemResult {
 // diff of its last judge row when no verdict of that reviewer on the item
 // follows: the rows cannot tell a reviewer still running from one whose return
 // held no verdict line the record could read, so the tail names both.
-function getUnjudged(id: string, rows: readonly StoredRow[]): ItemResult {
+function getUnjudged(id: string, rows: readonly StoredRow[]): CheckedResult {
   const judged = rows.findLast((row) => row.kind === 'judge' && row.fields.item === id);
   const reader = judged === undefined
     ? undefined

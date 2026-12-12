@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
 import type {
+  AskedFrom,
   Fence,
   FinishResults,
   ItemResult,
@@ -14,6 +15,11 @@ import { RUN_FILES } from '../state/get-run-directory.ts';
 export const OUTCOMES = [
   'asked', 'pass', 'held', 'fail', 'timeout', 'guarded', 'unjudged',
 ] as const satisfies readonly Outcome[];
+
+// The outcomes of an item's own check an ask hides, kept on an asked item.
+const ASKED_FROM = [
+  'fail', 'timeout', 'guarded', 'unjudged',
+] as const satisfies readonly AskedFrom[];
 
 // What the report shows of an item of finish.json.
 export interface ListedItem {
@@ -125,7 +131,9 @@ function parseResult(value: unknown): ItemResult | undefined {
 
   const { id, exitCode, tail } = value;
   const outcome = OUTCOMES.find((known) => known === value.outcome);
+  const askedFrom = ASKED_FROM.find((known) => known === value.askedFrom);
   const hasFields = typeof id === 'string' && outcome !== undefined
+    && (value.askedFrom === undefined || (outcome === 'asked' && askedFrom !== undefined))
     && (exitCode === undefined || typeof exitCode === 'number')
     && (tail === undefined || typeof tail === 'string');
 
@@ -136,6 +144,7 @@ function parseResult(value: unknown): ItemResult | undefined {
   return {
     id,
     outcome,
+    ...(askedFrom === undefined ? {} : { askedFrom }),
     ...(exitCode === undefined ? {} : { exitCode }),
     ...(tail === undefined ? {} : { tail }),
   };

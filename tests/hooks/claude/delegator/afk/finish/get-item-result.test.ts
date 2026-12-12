@@ -431,6 +431,7 @@ test('gives a failing item a live ask holds the outcome asked', async (t) => {
   assert.deepEqual(await getItemResult(command('echo broken; exit 1'), at(run, [ask(1, 'F1')])), {
     id: 'F1',
     outcome: 'asked',
+    askedFrom: 'fail',
     exitCode: 1,
     tail: 'broken',
   });
@@ -439,8 +440,9 @@ test('gives a failing item a live ask holds the outcome asked', async (t) => {
 test('gives a guarded item a live ask holds the outcome asked', async (t) => {
   const run = makeRun(t);
   const rows = [...GUARD_ROWS, ask(7, 'F1')];
+  const { outcome, askedFrom } = await getItemResult(command(PUSH), at(run, rows));
 
-  assert.equal((await getItemResult(command(PUSH), at(run, rows))).outcome, 'asked');
+  assert.deepEqual([outcome, askedFrom], ['asked', 'guarded']);
 });
 
 test('passes an item whose command passes, though a live ask holds it', async (t) => {
