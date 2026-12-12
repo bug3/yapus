@@ -626,6 +626,80 @@ test(
   },
 );
 
+test('lists no ask whose items all pass or are held, at a finished end', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const state: RunState = {
+    ...run.state,
+    endedAt: new Date().toISOString(),
+    endReason: 'finished',
+  };
+
+  writeFileSync(join(state.runDirectory, 'finish.json'), JSON.stringify(FINISH));
+  writeFileSync(join(state.runDirectory, 'finish-results.json'), JSON.stringify({
+    ...RESULTS,
+    items: [RESULTS.items[0], { id: 'F2', outcome: 'pass', exitCode: 0 }, RESULTS.items[2]],
+  }));
+  // The run asked on F2 and F3, then passed F2 itself; no reply ended the ask.
+  writeRecordRows(state, [
+    {
+      n: 1, time: '2026-11-30T19:00:00.000Z', kind: 'ask', items: ['F2', 'F3'],
+      question: 'may I bump the major version?', reason: 'r',
+    },
+  ]);
+
+  const report = writeReport(state, restorePoint, process.env);
+
+  assert.deepEqual(
+    [
+      report.head.split('\n').slice(0, 2),
+      readFileSync(report.path, 'utf8').includes('## Asked items'),
+    ],
+    [
+      [
+        `afk run ${ state.runId }: finished, 2 pass, 1 held of 3 finish items.`,
+        '- Finish list revisions after the first: 0.',
+      ],
+      false,
+    ],
+  );
+});
+
+test('lists no ask whose items are all held, at a held end', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const state: RunState = { ...run.state, endedAt: new Date().toISOString(), endReason: 'held' };
+
+  writeFileSync(join(state.runDirectory, 'finish.json'), JSON.stringify(FINISH));
+  writeFileSync(join(state.runDirectory, 'finish-results.json'), JSON.stringify({
+    ...RESULTS,
+    items: [RESULTS.items[0], { id: 'F2', outcome: 'held' }, RESULTS.items[2]],
+  }));
+  // The run asked on F2, then held it; no reply ended the ask.
+  writeRecordRows(state, [
+    {
+      n: 1, time: '2026-11-30T19:00:00.000Z', kind: 'ask', items: ['F2'],
+      question: 'which README sentence?', reason: 'r', source: 'plan',
+    },
+  ]);
+
+  const report = writeReport(state, restorePoint, process.env);
+
+  assert.deepEqual(
+    [
+      report.head.split('\n').slice(0, 2),
+      readFileSync(report.path, 'utf8').includes('## Asked items'),
+    ],
+    [
+      [
+        `afk run ${ state.runId }: held, 1 pass, 2 held of 3 finish items.`,
+        '- Finish list revisions after the first: 0.',
+      ],
+      false,
+    ],
+  );
+});
+
 test('holds no value of the session transcript where Claude Code keeps it', (t) => {
   const { run, state, restorePoint } = makeScene(t);
   const home = makeTempDir(t);
