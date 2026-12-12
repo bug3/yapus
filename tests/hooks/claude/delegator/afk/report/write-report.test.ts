@@ -514,6 +514,68 @@ test('counts and lists the held items of the last finish check, not the hold row
   );
 });
 
+test(
+  'counts asked items apart from passed ones and lists each ask first with its items and question',
+  (t) => {
+    const run = makeAfkRun(t);
+    const restorePoint = getRestorePoint(run);
+
+    writeFileSync(join(run.state.runDirectory, 'finish.json'), JSON.stringify(FINISH));
+    // The check found F2 failing; the asks came after it, the first ended by a
+    // reply, and a held item stays held under an ask.
+    writeFileSync(join(run.state.runDirectory, 'finish-results.json'), JSON.stringify(RESULTS));
+    writeRecordRows(run.state, [
+      {
+        n: 1, time: 't', kind: 'ask', items: ['F2'], question: 'old?', reason: 'r', source: 'plan',
+      },
+      { n: 2, time: 't', kind: 'reply' },
+      {
+        n: 3, time: 't', kind: 'ask', items: ['F2'], question: 'which README sentence?',
+        reason: 'the plan leaves it to the person', source: 'plan',
+      },
+      {
+        n: 4, time: 't', kind: 'ask', items: ['F2', 'F3'], question: 'may I publish?',
+        reason: 'no token',
+      },
+    ]);
+
+    const report = writeReport(run.state, restorePoint, process.env);
+    const text = readFileSync(report.path, 'utf8');
+
+    assert.deepEqual(
+      [
+        report.head.split('\n').slice(0, 3),
+        text.split('\n').find((line) => line.startsWith('## ')),
+        getSection(text, 'Asked items'),
+        getSection(text, 'Finish items'),
+      ],
+      [
+        [
+          `afk run ${ run.state.runId }: running, 1 asked, 1 pass, 1 held of 3 finish items.`,
+          '- Asked, F2: which README sentence? (row 3, plan)',
+          '- Asked, F2, F3: may I publish? (row 4, the run\'s own finding)',
+        ],
+        '## Asked items',
+        [
+          '- Row 3, F2: which README sentence?',
+          '  - Source: plan.',
+          '  - Reason: the plan leaves it to the person',
+          '- Row 4, F2, F3: may I publish?',
+          '  - Source: the run\'s own finding.',
+          '  - Reason: no token',
+        ].join('\n'),
+        [
+          'Finish check of 2026-11-30T20:00:00.000Z:',
+          '',
+          '- F1, pass, exit 0: the tests pass',
+          '- F2, asked, exit 1: the parser reads `a`',
+          '- F3, held: the release is out',
+        ].join('\n'),
+      ],
+    );
+  },
+);
+
 test('holds no value of the session transcript where Claude Code keeps it', (t) => {
   const { run, state, restorePoint } = makeScene(t);
   const home = makeTempDir(t);

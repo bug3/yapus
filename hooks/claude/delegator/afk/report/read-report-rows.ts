@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { isRecord } from '../../../../shared/is-record.ts';
+import { getLiveAsks } from '../record/get-live-asks.ts';
+import type { StoredRow } from '../record/read-run-rows.ts';
 import {
   type ApiStepRow,
+  type AskRow,
   type BackupRow,
   type DecisionRow,
   type DecisionSource,
@@ -35,6 +38,9 @@ export interface ReportRows {
   // Lines that are not a row of a known kind with its fields: counted for the
   // report, never fatal, so a damaged line costs one row and not the report.
   readonly unread: number;
+  // The asks the run still waits on, as getLiveAsks gives them; an ask or a
+  // reply row is no row the report shows by itself.
+  readonly liveAsks: readonly AskRow[];
 }
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -64,8 +70,8 @@ const SKIP_GUARDS = ['others', 'money', 'credentials'] as const;
 const REFUSE_CAUSES = ['size', 'critical-path', 'not-literal', 'extract-target'] as const;
 const MISSING = 'ENOENT';
 
-// The rows of the run's record.jsonl the report shows, in the record's order;
-// a missing file holds none.
+// The rows of the run's record.jsonl the report shows, in the record's order,
+// and its live asks, from one read of the file; a missing file holds none.
 export function readReportRows(recordPath: string): ReportRows {
   let text: string;
 
@@ -73,17 +79,22 @@ export function readReportRows(recordPath: string): ReportRows {
     text = readFileSync(recordPath, 'utf8');
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === MISSING) {
-      return { rows: [], unread: 0 };
+      return { rows: [], unread: 0, liveAsks: [] };
     }
 
     throw error;
   }
 
   const rows: ReportRow[] = [];
+  const stored: StoredRow[] = [];
   let unread = 0;
 
   for (const line of text.split('\n').filter((part) => part !== '')) {
-    const row = readRow(line);
+    const { stored: storedRow, row } = readLine(line);
+
+    if (storedRow !== undefined) {
+      stored.push(storedRow);
+    }
 
     if (row === 'unread') {
       unread += 1;
@@ -92,24 +103,45 @@ export function readReportRows(recordPath: string): ReportRows {
     }
   }
 
-  return { rows, unread };
+  return { rows, unread, liveAsks: getLiveAsks(stored) };
 }
 
-// A row the report shows, undefined for a row of a kind it leaves out, or
-// unread.
-function readRow(line: string): ReportRow | 'unread' | undefined {
+// A line as the finish check's readRunRows keeps it, for getLiveAsks, and the
+// row the report shows of it, undefined for a row of a kind it leaves out, or
+// unread. The two rules differ, so a line the report counts unread, such as a
+// reply with no time, still ends a wait as it does for the finish check.
+function readLine(line: string): {
+  readonly stored: StoredRow | undefined;
+  readonly row: ReportRow | 'unread' | undefined;
+} {
   let fields: unknown;
 
   try {
     fields = JSON.parse(line);
   } catch {
-    return 'unread';
+    return { stored: undefined, row: 'unread' };
   }
 
   if (!isRecord(fields)) {
-    return 'unread';
+    return { stored: undefined, row: 'unread' };
   }
 
+  return { stored: getStoredRow(fields), row: readRow(fields) };
+}
+
+// The rule of parseRow in record/read-run-rows.ts, which exports none: a whole
+// number n from 1 and a string kind.
+function getStoredRow(fields: Fields): StoredRow | undefined {
+  const { n, kind } = fields;
+
+  return typeof n === 'number' && Number.isSafeInteger(n) && n >= 1 && typeof kind === 'string'
+    ? { n, kind, fields }
+    : undefined;
+}
+
+// A row the report shows, undefined for a row of a kind it leaves out, or
+// unread.
+function readRow(fields: Fields): ReportRow | 'unread' | undefined {
   const kind = runRowKinds.find((known) => known === fields.kind);
   const { n, time } = fields;
 

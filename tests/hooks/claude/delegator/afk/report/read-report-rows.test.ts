@@ -19,13 +19,13 @@ const VERDICT = {
 test('reads the rows the report shows in the record order', (t) => {
   const path = writeRecord(t, [SKIP, DECISION]);
 
-  assert.deepEqual(readReportRows(path), { rows: [SKIP, DECISION], unread: 0 });
+  assert.deepEqual(readReportRows(path), { rows: [SKIP, DECISION], unread: 0, liveAsks: [] });
 });
 
 test('leaves out a row of a kind the report does not show without counting it', (t) => {
   const path = writeRecord(t, [VERDICT, SKIP]);
 
-  assert.deepEqual(readReportRows(path), { rows: [SKIP], unread: 0 });
+  assert.deepEqual(readReportRows(path), { rows: [SKIP], unread: 0, liveAsks: [] });
 });
 
 test('counts a line that is not JSON, of no known kind or missing a field as unread', (t) => {
@@ -38,7 +38,7 @@ test('counts a line that is not JSON, of no known kind or missing a field as unr
     { ...DECISION, n: -1 },
   ]);
 
-  assert.deepEqual(readReportRows(path), { rows: [], unread: 6 });
+  assert.deepEqual(readReportRows(path), { rows: [], unread: 6, liveAsks: [] });
 });
 
 test('reads a question row with its text and options and counts one without as unread', (t) => {
@@ -49,7 +49,7 @@ test('reads a question row with its text and options and counts one without as u
     { ...question, n: 3, text: undefined },
   ]);
 
-  assert.deepEqual(readReportRows(path), { rows: [question], unread: 2 });
+  assert.deepEqual(readReportRows(path), { rows: [question], unread: 2, liveAsks: [] });
 });
 
 test('reads a proposal row with or without the decisions it comes from', (t) => {
@@ -59,6 +59,7 @@ test('reads a proposal row with or without the decisions it comes from', (t) => 
   assert.deepEqual(readReportRows(path), {
     rows: [proposal, { ...proposal, n: 2, scope: 'project', decisions: [1] }],
     unread: 0,
+    liveAsks: [],
   });
 });
 
@@ -71,7 +72,7 @@ test('counts a proposal of another scope or with decisions that are not rows as 
     { ...proposal, rule: undefined },
   ]);
 
-  assert.deepEqual(readReportRows(path), { rows: [], unread: 4 });
+  assert.deepEqual(readReportRows(path), { rows: [], unread: 4, liveAsks: [] });
 });
 
 test('keeps the question number of a decision that answers one', (t) => {
@@ -87,7 +88,10 @@ test('reads every source of the record, a precedent with its ids', (t) => {
   const precedent = { ...DECISION, n: 5, source: 'precedent', precedents: ['2026-11:3'] };
   const path = writeRecord(t, [...sources, precedent]);
 
-  assert.deepEqual(readReportRows(path), { rows: [...sources, precedent], unread: 0 });
+  assert.deepEqual(
+    readReportRows(path),
+    { rows: [...sources, precedent], unread: 0, liveAsks: [] },
+  );
 });
 
 test('counts a precedent without ids and ids on another source as unread', (t) => {
@@ -98,18 +102,37 @@ test('counts a precedent without ids and ids on another source as unread', (t) =
     { ...DECISION, precedents: ['2026-11:3'] },
   ]);
 
-  assert.deepEqual(readReportRows(path), { rows: [], unread: 4 });
+  assert.deepEqual(readReportRows(path), { rows: [], unread: 4, liveAsks: [] });
 });
 
 test('reads an API step row with its command and counts one without as unread', (t) => {
   const step = { n: 1, time: 't', kind: 'api-step', command: 'ANTHROPIC_API_KEY=x node a.js' };
   const path = writeRecord(t, [step, { ...step, n: 2, command: undefined }]);
 
-  assert.deepEqual(readReportRows(path), { rows: [step], unread: 1 });
+  assert.deepEqual(readReportRows(path), { rows: [step], unread: 1, liveAsks: [] });
+});
+
+test('gives the asks after the last reply as live and shows no ask or reply as a row', (t) => {
+  const ask = { n: 1, time: 't', kind: 'ask', items: ['F1'], question: 'q', reason: 'r' };
+  const live = { ...ask, n: 3, items: ['F1', 'F2'], source: 'plan' };
+  const skip = { ...SKIP, n: 4 };
+  const path = writeRecord(t, [ask, { n: 2, time: 't', kind: 'reply' }, live, skip]);
+
+  assert.deepEqual(readReportRows(path), { rows: [skip], unread: 0, liveAsks: [live] });
+});
+
+test('ends the asks before a reply with no time and counts the reply unread', (t) => {
+  const ask = { n: 1, time: 't', kind: 'ask', items: ['F1'], question: 'q', reason: 'r' };
+  const path = writeRecord(t, [ask, { n: 2, kind: 'reply' }]);
+
+  assert.deepEqual(readReportRows(path), { rows: [], unread: 1, liveAsks: [] });
 });
 
 test('reads no rows from a missing record', (t) => {
-  assert.deepEqual(readReportRows(join(makeTempDir(t), 'record.jsonl')), { rows: [], unread: 0 });
+  assert.deepEqual(
+    readReportRows(join(makeTempDir(t), 'record.jsonl')),
+    { rows: [], unread: 0, liveAsks: [] },
+  );
 });
 
 function writeRecord(t: TestContext, lines: readonly unknown[]): string {
