@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
@@ -9,15 +9,28 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/prompt/get-outcome.ts';
 import {
   getPromptPath,
+  getRunStatePath,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+import type {
+  RunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
-import { makeAfkRun } from '../helpers/make-afk-run.ts';
+import { makeAfkRun, SESSION_ID as AFK_SESSION_ID } from '../helpers/make-afk-run.ts';
 
 const SESSION_ID = 's1';
 const TIME = '2026-11-30T11:23:04.539Z';
 const TYPED = '/afk --hours 3 it\'s "done" when $HOME; echo `x` passes';
+const ASK_ROW = {
+  n: 1,
+  time: TIME,
+  kind: 'ask',
+  items: ['F2'],
+  question: 'Is the README sentence ok?',
+  reason: 'plan.md:12',
+  source: 'plan',
+} as const;
 
 test('writes an /afk prompt as typed, quotes, $, ; and backticks whole', (t) => {
   const input = makeInput(t, TYPED);
@@ -249,6 +262,88 @@ test('blocks a start whose cwd lies in a linked worktree with a rebase in progre
   });
   assert.equal(existsSync(getPath(input)), false);
 });
+
+test('ends the wait at a typed line with a reply row after the live ask', (t) => {
+  const { input, runDirectory } = makeWaitingRun(t, 'ok, the sentence is approved', {
+    rows: [ASK_ROW],
+  });
+
+  assert.deepEqual(getOutcome(input), { kind: 'silence' });
+  assert.deepEqual(readRecord(runDirectory), [ASK_ROW, { n: 2, time: TIME, kind: 'reply' }]);
+});
+
+test('ends no wait at a subagent\'s report', (t) => {
+  const prompt = '<task-notification>\n<task-id>a1</task-id>\n</task-notification>';
+  const { input, runDirectory } = makeWaitingRun(t, prompt, { rows: [ASK_ROW] });
+
+  assert.deepEqual(getOutcome(input), { kind: 'silence' });
+  assert.deepEqual(readRecord(runDirectory), [ASK_ROW]);
+});
+
+test('appends no reply row when a reply row already ended every ask', (t) => {
+  const rows = [ASK_ROW, { n: 2, time: TIME, kind: 'reply' }];
+  const { input, runDirectory } = makeWaitingRun(t, 'and one more thing', { rows });
+
+  assert.deepEqual(getOutcome(input), { kind: 'silence' });
+  assert.deepEqual(readRecord(runDirectory), rows);
+});
+
+test('appends no reply row to an ended run', (t) => {
+  const ended = { endedAt: TIME, endReason: 'off' } as const;
+  const { input, runDirectory } = makeWaitingRun(t, 'thanks', {
+    rows: [ASK_ROW],
+    state: ended,
+  });
+
+  assert.deepEqual(getOutcome(input), { kind: 'silence' });
+  assert.deepEqual(readRecord(runDirectory), [ASK_ROW]);
+});
+
+test('fails naming a run state it cannot read for a typed line', (t) => {
+  const { input, runDirectory } = makeWaitingRun(t, 'ok', { rows: [ASK_ROW] });
+  const path = getRunStatePath(String(input.dataDir), AFK_SESSION_ID);
+
+  writeFileSync(path, '{');
+
+  assert.deepEqual(getOutcome(input), {
+    kind: 'failure',
+    detail: `${ path } is not a run state; the afk run's wait does not end`,
+  });
+  assert.deepEqual(readRecord(runDirectory), [ASK_ROW]);
+});
+
+// An active run of the session, or one with the state's values replaced,
+// whose record holds the rows, and the input of the prompt in it.
+function makeWaitingRun(
+  t: TestContext,
+  prompt: string,
+  run: { readonly rows: readonly object[]; readonly state?: Partial<RunState> },
+): { readonly input: Input; readonly runDirectory: string } {
+  const { rows, state } = run;
+  const afkRun = makeAfkRun(t, state === undefined ? {} : { state });
+  const { runDirectory } = afkRun.state;
+
+  writeFileSync(
+    join(runDirectory, 'record.jsonl'),
+    rows.map((row) => `${ JSON.stringify(row) }\n`).join(''),
+  );
+
+  return {
+    input: {
+      ...makeInput(t, prompt),
+      stdinText: JSON.stringify({ session_id: afkRun.sessionId, prompt }),
+      dataDir: afkRun.dataDir,
+      projectRoot: afkRun.projectRoot,
+    },
+    runDirectory,
+  };
+}
+
+function readRecord(runDirectory: string): readonly unknown[] {
+  const text = readFileSync(join(runDirectory, 'record.jsonl'), 'utf8');
+
+  return text.split('\n').filter((line) => line !== '').map((line): unknown => JSON.parse(line));
+}
 
 // A main checkout whose first commit holds src/notes.txt and a linked
 // worktree of it on the branch side, in a temporary directory apart from it.
