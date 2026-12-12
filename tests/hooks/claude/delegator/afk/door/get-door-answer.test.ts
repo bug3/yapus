@@ -36,7 +36,7 @@ import {
   getRunStatePath,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
-import { getGitEnv } from '../../../../../helpers/run-git.ts';
+import { getGitEnv, runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 
 const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks', 'run.sh');
@@ -391,6 +391,40 @@ test('backs up an untracked file before the API step that overwrites it', (t) =>
   assert.deepEqual(readRows(afkRun), [
     { kind: 'backup', original: path, copy, bytes: 2 },
     { kind: 'api-step', command: 'ANTHROPIC_API_KEY=*** node bench.js > untracked.txt' },
+  ]);
+});
+
+test('skips as money a key command whose last API step another call took first', (t) => {
+  const { afkRun, ask, root } = makeFixture(t, undefined, { apiSteps: 1 });
+  const command = 'ANTHROPIC_API_KEY=sk-test node bench.js > untracked.txt';
+  const masked = 'ANTHROPIC_API_KEY=*** node bench.js > untracked.txt';
+  const other = { n: 1, time: afkRun.state.startedAt, kind: 'api-step', command: 'other' };
+  const record = join(afkRun.state.runDirectory, 'record.jsonl');
+  const claimed = join(makeTempDir(t), 'claimed');
+  const monitor = join(makeTempDir(t), 'monitor.sh');
+  const path = join(root, 'untracked.txt');
+  const copy = join(afkRun.state.runDirectory, 'backups', path);
+  const reason = guardReasons.skip(guardReasons.money.apiKey);
+
+  // The guard's git ls-files of the redirect's file runs the repository's
+  // fsmonitor once the door has counted the steps left and before it claims
+  // one, so the monitor stands in for another call that takes the last step
+  // between the two; mkdir lets only its first run write the row, and its
+  // failure has git read the files as with no monitor.
+  const append = `printf '%s\\n' '${ JSON.stringify(other) }' >> '${ record }'`;
+  const script = ['#!/bin/sh', `mkdir '${ claimed }' 2>/dev/null && ${ append }`, 'exit 1'];
+
+  writeFileSync(monitor, `${ script.join('\n') }\n`, { mode: 0o755 });
+  runGit(['config', 'core.fsmonitor', monitor], root);
+
+  assert.deepEqual(
+    ask({ tool_name: 'Bash', tool_input: { command } }),
+    deny(`${ reason }; recorded as row 3`),
+  );
+  assert.deepEqual(readRows(afkRun), [
+    { kind: 'api-step', command: 'other' },
+    { kind: 'backup', original: path, copy, bytes: 2 },
+    { kind: 'skip', guard: 'money', command: masked, reason },
   ]);
 });
 
