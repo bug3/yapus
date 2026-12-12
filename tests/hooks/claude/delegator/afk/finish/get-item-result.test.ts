@@ -198,6 +198,17 @@ test('adds no tail of no verdict when the reviewer\'s verdict follows its read',
   return assertReview(run, rows, { id: 'F2', outcome: 'unjudged' });
 });
 
+test('names a reviewer with no verdict though its verdict on another item follows', (t) => {
+  const run = makeReviewRun(t);
+  const rows = [
+    judge(1),
+    judgeAgent(2, 'a7'),
+    row(3, 'verdict', { item: 'F3', verdict: 'APPROVE', hash: 'h', agentId: 'a7' }),
+  ];
+
+  return assertReview(run, rows, { id: 'F2', outcome: 'unjudged', tail: NO_VERDICT });
+});
+
 test('adds no tail of no verdict when the reviewer read before the last judge row', (t) => {
   const run = makeReviewRun(t);
   const rows = [judge(1), judgeAgent(2, 'a7'), judge(3)];
