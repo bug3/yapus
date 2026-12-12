@@ -133,9 +133,9 @@ function checkReview(id: string, check: ReviewCheck, run: ItemRun): ItemResult {
 }
 
 // An unjudged review item, with a tail naming the reviewer that read the
-// diff of its last judge row when no verdict of that reviewer follows: the
-// rows cannot tell a reviewer still running from one whose return held no
-// verdict line the record could read, so the tail names both.
+// diff of its last judge row when no verdict of that reviewer on the item
+// follows: the rows cannot tell a reviewer still running from one whose return
+// held no verdict line the record could read, so the tail names both.
 function getUnjudged(id: string, rows: readonly StoredRow[]): ItemResult {
   const judged = rows.findLast((row) => row.kind === 'judge' && row.fields.item === id);
   const reader = judged === undefined
@@ -143,7 +143,7 @@ function getUnjudged(id: string, rows: readonly StoredRow[]): ItemResult {
     : rows.findLast(({ n, kind, fields }) => n > judged.n && kind === 'judge-agent'
       && fields.item === id && typeof fields.agentId === 'string'
       && !rows.some((row) => row.n > n && row.kind === 'verdict'
-        && row.fields.agentId === fields.agentId));
+        && row.fields.item === id && row.fields.agentId === fields.agentId));
   const agentId = reader?.fields.agentId;
 
   return reader === undefined || typeof agentId !== 'string'

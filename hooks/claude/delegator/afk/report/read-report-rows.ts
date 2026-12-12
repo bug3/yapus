@@ -46,7 +46,8 @@ interface Base {
 
 type Reader = (fields: Fields, base: Base) => ReportRow | undefined;
 
-// A map, since an object literal's key may not hold the hyphen of api-step.
+// A map, since the lint rule @typescript-eslint/naming-convention refuses the
+// hyphen of api-step in an object literal's key, quoted or not.
 const READERS: ReadonlyMap<RunRowKind, Reader> = new Map<RunRowKind, Reader>([
   ['revision', readRevision],
   ['question', readQuestion],
