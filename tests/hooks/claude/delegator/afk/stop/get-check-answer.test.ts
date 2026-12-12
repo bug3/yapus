@@ -31,12 +31,17 @@ const REVIEWED = {
   items: [{ id: 'F1', text: 'reads well', check: { kind: 'review', paths: ['docs/**'] } }],
   fences: [],
 };
-const WORK = 'Nobody will answer a question: take the first step of the run text\'s decision '
-  + 'order that answers it (a step the guard skips or refuses, the agreement, the plan or the '
-  + 'project, a precedent `record search` finds, your own recommendation), record it with '
-  + '`record decide` '
-  + 'and go on. A failed check is work to repair. Run the finish check of the run text as your '
-  + 'next step, then repair what it shows.';
+const WORK = 'Nobody will answer a question now: take the first step of the run text\'s '
+  + 'decision order that answers it (a step the guard skips or refuses, a step the agreement or '
+  + 'the plan leaves to the person, an item that needs the person\'s own act or a finish line '
+  + 'out of reach after repair, each of which you ask on its finish items with `record ask`, '
+  + 'the agreement, the plan or the project, a precedent `record search` finds, your own '
+  + 'recommendation), record it with `record decide` and go on. A failed check is work to '
+  + 'repair; in the three cases of the decision order that need the person, use `record ask` on '
+  + 'its items instead, and the stop passes once every item that does not pass is asked or '
+  + 'held. Run the finish check of the run text as your next step, then repair what it shows.';
+const GO_ON = 'the afk run goes on: an item of the finish list fails that is neither asked nor '
+  + 'held.';
 const APPROACH = '3 stops in a row changed neither the tree nor the finish results; record with '
   + '`record decide` the other approach you take now.';
 const BUSY = 'the afk run goes on, and a finish check of the run is still running. End your turn '
@@ -62,7 +67,7 @@ test('blocks a failing item with its lines and the reminder that a failure is wo
   assert.deepEqual(answer, {
     kind: 'block',
     reason: [
-      'the afk run goes on: not every item of the finish list passes or is held.',
+      GO_ON,
       'F1 pass',
       'F2 fail, exit 3',
       '    broken',
@@ -119,7 +124,7 @@ test('waits for another check that ends within the wait, then checks', BOUNDED, 
   await delay(HOLD_MS);
   rmSync(lock);
 
-  assert.equal(getReason(await answered).startsWith('the afk run goes on: not every item'), true);
+  assert.equal(getReason(await answered).startsWith(GO_ON), true);
 });
 
 test('writes the report as it stands at a blocked stop', async (t) => {
