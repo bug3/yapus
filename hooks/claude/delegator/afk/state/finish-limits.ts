@@ -45,13 +45,19 @@ export interface FinishList {
   readonly fences: readonly Fence[];
 }
 
-export type Outcome = 'pass' | 'fail' | 'timeout' | 'guarded' | 'held' | 'unjudged';
+export type Outcome = 'pass' | 'fail' | 'timeout' | 'guarded' | 'held' | 'asked' | 'unjudged';
+
+// The outcomes of an item's own check that an ask hides: those that neither
+// pass nor are held.
+export type AskedFrom = Exclude<Outcome, 'pass' | 'held' | 'asked'>;
 
 // An item's outcome, with the exit code and the last output lines of a
-// command that ran.
+// command that ran, and for an asked item the outcome of its own check, which
+// a result written before the check kept it lacks.
 export interface ItemResult {
   readonly id: string;
   readonly outcome: Outcome;
+  readonly askedFrom?: AskedFrom;
   readonly exitCode?: number;
   readonly tail?: string;
 }

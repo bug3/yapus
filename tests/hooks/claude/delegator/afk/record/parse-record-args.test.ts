@@ -117,6 +117,29 @@ test('reads a hold, a revision and a judge', () => {
   );
 });
 
+test('reads ask with two items', () => {
+  const args = ['ask', 'F2', 'F5', '--source', 'plan', '--reason', 'plan:42', '--question', 'Ok?'];
+
+  assert.deepEqual(parseRecordArgs(args), {
+    kind: 'ask',
+    items: ['F2', 'F5'],
+    question: 'Ok?',
+    reason: 'plan:42',
+    source: 'plan',
+  });
+});
+
+test('reads ask with one item and no source as the run\'s own finding', () => {
+  const args = ['ask', 'F1', '--question', 'Ok?', '--reason', 'unreachable'];
+
+  assert.deepEqual(parseRecordArgs(args), {
+    kind: 'ask',
+    items: ['F1'],
+    question: 'Ok?',
+    reason: 'unreachable',
+  });
+});
+
 test('reads a search of one group and of two, each group one argument', () => {
   assert.deepEqual(
     [
@@ -170,6 +193,17 @@ const REFUSED: readonly (readonly string[])[] = [
   ['judge'],
   ['judge', 'F1', 'F2'],
   ['judge', 'A1'],
+  ['ask'],
+  ['ask', '--question', 'q', '--reason', 'r'],
+  ['ask', 'F1', 'F1', '--question', 'q', '--reason', 'r'],
+  ['ask', 'F1', '--question', 'q'],
+  ['ask', 'F1', '--reason', 'r'],
+  ['ask', 'F1', '--question', '', '--reason', 'r'],
+  ['ask', 'F1', '--question', 'q', '--reason', 'r', '--source', 'recommendation'],
+  ['ask', 'F1', '--question', 'q', '--reason', 'r', '--source', 'plan', '--source', 'plan'],
+  ['ask', 'F1', '--question', 'q', '--reason', 'r', 'F2'],
+  ['ask', 'f1', '--question', 'q', '--reason', 'r'],
+  ['ask', 'F1', '--question', 'q', '--reason', 'r', '--public-interface'],
   ['search'],
   ['search', ''],
   ['search', 'config', ''],

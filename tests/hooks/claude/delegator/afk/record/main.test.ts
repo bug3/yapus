@@ -122,6 +122,71 @@ test('exits 2 naming the cause for a hold on no guard row', (t) => {
   assert.equal(existsSync(join(run.state.runDirectory, 'record.jsonl')), false);
 });
 
+test('appends an ask row through the bash entry point and names it', (t) => {
+  const run = makeAfkRun(t);
+
+  writeAskableRun(run);
+  const recordRun = spawnSync(
+    'bash',
+    [
+      RUN_SH, 'claude/delegator/afk/record', run.dataDir, run.sessionId,
+      'ask', 'F1', '--question', 'Is it ok?', '--reason', 'plan.md:9', '--source', 'plan',
+    ],
+    { cwd: run.projectRoot, encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
+  );
+  const [row] = readRows(run);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stdout, recordRun.stderr],
+    [
+      0,
+      'recorded ask row 1 on F1; while every item that does not pass is asked or held, your '
+        + 'stop passes and the run waits: end your turn with a message that names each '
+        + 'question\n',
+      '',
+    ],
+  );
+  assert.deepEqual(row, {
+    n: 1,
+    time: getTime(row),
+    kind: 'ask',
+    items: ['F1'],
+    question: 'Is it ok?',
+    reason: 'plan.md:9',
+    source: 'plan',
+  });
+});
+
+test('exits 2 and writes no ask row when the run has ended', (t) => {
+  const run = makeAfkRun(t);
+
+  writeAskableRun(run);
+  writeRunState(run.dataDir, run.sessionId, {
+    ...run.state,
+    endedAt: new Date().toISOString(),
+    endReason: 'off',
+  });
+  const recordRun = runRecord([
+    run.dataDir, run.sessionId, 'ask', 'F1', '--question', 'Is it ok?', '--reason', 'r',
+  ]);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stderr],
+    [2, 'yapus delegator afk record: the afk run of this session has ended\n'],
+  );
+  assert.equal(existsSync(join(run.state.runDirectory, 'record.jsonl')), false);
+});
+
+test('names the ask word in the usage', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = runRecord([run.dataDir, run.sessionId, 'ask', 'F1']);
+
+  assert.equal(recordRun.status, 2);
+  assert.ok(recordRun.stderr.includes(
+    'ask F<n> [F<n> ...] --question <text> --reason <text> [--source agreement|plan]',
+  ));
+});
+
 test('exits 2 with the usage for arguments that are not a request', (t) => {
   const run = makeAfkRun(t);
   const recordRun = runRecord([run.dataDir, run.sessionId, 'decide', '--subject', 'x']);
@@ -206,6 +271,21 @@ function runRecord(args: readonly string[]) {
     encoding: 'utf8',
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
+}
+
+// A finish.json of one command item, F1, whose last finish check failed.
+function writeAskableRun(run: AfkRun): void {
+  const { runDirectory } = run.state;
+
+  writeFileSync(join(runDirectory, 'finish.json'), JSON.stringify({
+    items: [{ id: 'F1', text: 'x', check: { kind: 'command', command: 'false' } }],
+    fences: [],
+  }));
+  writeFileSync(join(runDirectory, 'finish-results.json'), JSON.stringify({
+    checkedAt: new Date().toISOString(),
+    stamp: 'abc',
+    items: [{ id: 'F1', outcome: 'fail', exitCode: 1 }],
+  }));
 }
 
 function readRows(run: AfkRun): readonly unknown[] {

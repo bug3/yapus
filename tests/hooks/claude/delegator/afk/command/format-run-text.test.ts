@@ -44,11 +44,11 @@ test('fills the limits the run is held to', () => {
   assert.ok(text.includes('after three stops with no change, take another approach'));
 });
 
-test('gives the decision order as four steps with the record lines they write', () => {
+test('gives the decision order as five steps with the record lines they write', () => {
   const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
   const record = `bash ${ RUN_SH } claude/delegator/afk/record /data s1`;
 
-  assert.match(text, /^## Decisions\n\n.+\n\n1\. A step the guard skips or refuses, as below: .+\n2\. The agreement, the plan or the project: .+\n3\. A precedent: .+\n4\. Your own recommendation: .+\n\n/mu);
+  assert.match(text, /^## Decisions\n\n.+\n\n1\. A step the guard skips or refuses, as below: .+\n2\. A step only the person can take: .+\n3\. The agreement, the plan or the project: .+\n4\. A precedent: .+\n5\. Your own recommendation: .+\n\n/mu);
   assert.ok(text.includes(`run \`${ record } search "<words>" "<words>"\`, one quoted group of `
     + 'the question\'s key words in English and, when the person writes another language, one '
     + 'in that language;'));
@@ -62,6 +62,72 @@ test('gives the decision order as four steps with the record lines they write', 
     + 'project|all --reason <text> [--decisions <row>,<row>]`, with the decision rows `decide` '
     + 'printed that the rule comes from.'));
   assert.doesNotMatch(text, /take your own recommendation/iu);
+});
+
+test('gives the decision order\'s step 2 to a step only the person can take', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+
+  assert.ok(text.includes('\n2. A step only the person can take: a step the agreement or the '
+    + 'plan leaves to the person, an item that cannot pass without the person\'s own act, such '
+    + 'as their ok, or a finish line still out of reach after you repaired what you could. Do '
+    + 'not take it and do not decide it: ask on the finish items that wait for it, as under '
+    + '"While the run lasts", and go on with the work that does not need it.\n'));
+});
+
+test('leaves to the person only the questions asked on finish items', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+
+  assert.deepEqual(
+    [
+      text.includes('Work on your own until every item of the finish list passes; nobody will '
+        + 'answer a question or a permission prompt, but for the questions you ask on finish '
+        + 'items, which wait for the person\'s next line.\n'),
+      text.includes('\nThe question box is refused, and nobody answers a question you would put '
+        + 'to the person now. Take the first step of this decision order that answers it:\n'),
+      text.includes('Decide by the decision order above, record it and go on; ask the person '
+        + 'only on finish items, in the three cases of its step 2.\n'),
+    ],
+    [true, true, true],
+  );
+});
+
+test('tells the run to ask with record ask and that the run waits while it is asked', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+  const record = `bash ${ RUN_SH } claude/delegator/afk/record /data s1`;
+
+  assert.deepEqual(
+    [
+      text.includes('\n- A failed check is work to repair, or in the three cases of the '
+        + 'decision order\'s step 2 a question to ask. Hold an item only when the guard skips its '
+        + 'own check,'),
+      text.includes(`then hold it.\n- Ask with \`${ record } ask F<n> [F<n> ...] --question `
+        + '<text> --reason <text>`, one ask for every item the same question holds, with '
+        + '`--source agreement` or `--source plan` and the point\'s id or the plan\'s line in '
+        + '`--reason` when one of them leaves the step to the person, and with no `--source` for '
+        + 'your own finding, which the report marks as such. A revision of `finish.json` ends '
+        + 'every ask made before it: ask again on each item that still waits. Never revise an '
+        + 'item so that it passes without the person. While every item that does not pass is '
+        + 'asked or held, the Stop hook lets your stop pass and the run waits, open until its '
+        + 'deadline: end your turn with a message that names each question. A line the person '
+        + 'types ends the wait; answer it, run the finish check and go on.\n'),
+    ],
+    [true, true],
+  );
+});
+
+test('says a stop sends back only an item neither asked nor held and an asked run waits', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+
+  assert.deepEqual(
+    [
+      text.includes('When you stop, the Stop hook runs the same check and sends you back while '
+        + 'an item fails that is neither asked nor held; after three stops with no change,'),
+      text.includes('or when the person types `/afk off`. While every item that does not pass '
+        + 'is asked or held and one is asked, the run does not end: it waits for the person\'s '
+        + 'line until its deadline. Past the deadline every tool call'),
+    ],
+    [true, true],
+  );
 });
 
 test('decides from the agreement with its source and the point\'s id', () => {

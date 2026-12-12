@@ -9,7 +9,7 @@ import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
 import { listMovedBranches, type MovedBranch } from '../landing/list-moved-branches.ts';
 import { readFinishList } from '../record/read-finish-list.ts';
-import type { Fence, FinishList } from '../state/finish-limits.ts';
+import type { Fence, FinishList, FinishResults } from '../state/finish-limits.ts';
 import {
   isDefaultBranch,
   listDefaultBranches,
@@ -17,6 +17,7 @@ import {
 } from '../state/get-default-branches.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { EndReason, RunState } from '../state/read-run-state.ts';
+import type { AskRow } from '../state/run-row-kinds.ts';
 import { type ChangeSources, type FenceChange, getFenceChanges } from './get-fence-changes.ts';
 import { type FinishFiles, readFinishFiles } from './read-finish-files.ts';
 import { readReportRows, type ReportRows } from './read-report-rows.ts';
@@ -69,8 +70,14 @@ export interface ReportFacts {
   readonly runName: string;
   readonly reportPath: string;
   readonly endReason: EndReason | undefined;
+  // The last finish check's results with the live asks of the record over
+  // them (withLiveAsks), so an ask recorded after the check counts at once.
   readonly finish: FinishFiles;
   readonly rows: ReportRows;
+  // The asks the report lists, in the record's order: the live asks that name
+  // an item finish counts asked, and the ask behind each item finish counts
+  // asked that no live ask names.
+  readonly asks: readonly AskRow[];
   readonly recordIds: RecordIds;
   readonly fences: readonly FenceChange[];
   // The commits since the restore point, newest first: those the landing
@@ -132,9 +139,9 @@ export function getReportFacts(
   env: NodeJS.ProcessEnv,
 ): ReportFacts {
   const root = state.workRoot;
-  const finish = readFinishFiles(state.runDirectory);
-  const fences = finish.list.kind === 'read' ? finish.list.value.fences : [];
   const rows = readReportRows(join(state.runDirectory, RUN_FILES.record));
+  const finish = withLiveAsks(readFinishFiles(state.runDirectory), rows.liveAsks);
+  const fences = finish.list.kind === 'read' ? finish.list.value.fences : [];
   const backups = rows.rows.flatMap((row) => (row.kind === 'backup' ? [row.original] : []));
   const restorePrefix = `${ RESTORE_REF_PREFIX }/${ state.runId }/`;
   // The finish list as the finish check reads it, criteria included, which
@@ -172,6 +179,7 @@ export function getReportFacts(
     endReason: state.endReason,
     finish,
     rows,
+    asks: getListedAsks(finish, rows),
     recordIds: getRecordIds(state),
     fences: onLanding.fences,
     commits: onLanding.commits,
@@ -202,6 +210,54 @@ export function getReportFacts(
       env,
     ),
   };
+}
+
+// The finish files with each item of the last check that neither passes nor
+// is held made asked while a live ask names it, as the finish check would
+// give it; an item the check found asked stays asked after a reply ended its
+// ask, until the next check.
+function withLiveAsks(finish: FinishFiles, liveAsks: readonly AskRow[]): FinishFiles {
+  const { results } = finish;
+
+  if (results.kind !== 'read') {
+    return finish;
+  }
+
+  const asked = new Set(liveAsks.flatMap(({ items }) => items));
+  const items: FinishResults['items'] = results.value.items.map((item) =>
+    (item.outcome !== 'pass' && item.outcome !== 'held' && asked.has(item.id)
+      ? { ...item, outcome: 'asked' }
+      : item));
+
+  return { ...finish, results: { kind: 'read', value: { ...results.value, items } } };
+}
+
+// The live asks that name an item finish counts asked and, for each item
+// counted asked that no live ask names, the newest ask row older than the
+// check that holds the item, in the record's order: a reply ends that ask
+// before the next check counts the item again, and the count still needs its
+// question. An ask whose items all pass or are held waits on nothing.
+function getListedAsks(finish: FinishFiles, rows: ReportRows): readonly AskRow[] {
+  const { results } = finish;
+
+  if (results.kind !== 'read') {
+    return rows.liveAsks;
+  }
+
+  const asked = new Set(results.value.items
+    .filter(({ outcome }) => outcome === 'asked')
+    .map(({ id }) => id));
+  const live = rows.liveAsks.filter(({ items }) => items.some((id) => asked.has(id)));
+  const liveItems = new Set(live.flatMap(({ items }) => items));
+  const checkedAt = Date.parse(results.value.checkedAt);
+  const behind = [...asked]
+    .filter((id) => !liveItems.has(id))
+    .map((id) => rows.asks.findLast((ask) =>
+      ask.items.includes(id) && Date.parse(ask.time) < checkedAt))
+    .filter((ask) => ask !== undefined);
+  const byRow = new Map([...live, ...behind].map((ask) => [ask.n, ask]));
+
+  return [...byRow.values()].toSorted((first, second) => first.n - second.n);
 }
 
 // The plan the run is bound to, by the finish check's rule, or the first line

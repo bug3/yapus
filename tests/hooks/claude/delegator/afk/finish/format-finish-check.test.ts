@@ -106,6 +106,24 @@ test('prints the tail of a reviewer that left no verdict beneath the unjudged li
   ].join('\n'));
 });
 
+test('prints an asked item as asked and counts it neither passing nor held', () => {
+  const text = formatFinishCheck({
+    kind: 'checked',
+    list: { items: [command('F1', 600), command('F2', 600)], fences: [] },
+    results: {
+      checkedAt: '2026-11-30T12:00:00.000Z',
+      stamp: 'abc',
+      items: [
+        { id: 'F1', outcome: 'asked', exitCode: 1, tail: 'broken' },
+        { id: 'F2', outcome: 'pass', exitCode: 0 },
+      ],
+    },
+    isDone: false,
+  });
+
+  assert.equal(text, ['F1 asked', 'F2 pass', '1 of 2 items pass or are held', ''].join('\n'));
+});
+
 function command(id: string, limitSeconds: number): FinishItem {
   return { id, text: id, check: { kind: 'command', command: 'true', limitSeconds } };
 }

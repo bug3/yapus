@@ -3,7 +3,7 @@ import type { MovedBranch, MovedPlace } from '../landing/list-moved-branches.ts'
 import { type DefaultBranch, isDefaultBranch } from '../state/get-default-branches.ts';
 import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
 import type { EndReason } from '../state/read-run-state.ts';
-import type { DecisionRow, RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
+import type { AskRow, DecisionRow, RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
 import { formatCode, toOneLine } from './format-code.ts';
 import {
   getReadyCommands,
@@ -22,6 +22,10 @@ const RUNNING = 'running';
 // A decision that followed no plan, project or past decision of the person,
 // as the person reads it.
 export const WITHOUT_PRECEDENT = 'without precedent';
+
+// An ask that names no point of the agreement or line of the plan, as the
+// person reads its source.
+const OWN_FINDING = 'the run\'s own finding';
 
 // How the person answers a decision or a proposed rule by its number, in the
 // run's session or a later one: the main agent records a decision's answer
@@ -60,8 +64,9 @@ const UNREAD_MOVED_LINE = '- Branches moved since the handover: not read, ';
 
 // The head of the report, at most 12 lines in a run on a single plan and at
 // most 11 and one per sub-plan branch in a run on a master plan, two more when
-// the run left commits on a checked-out branch it does not list or name: the
-// outcome with the finish check's counts first, then the counts of the
+// the run left commits on a checked-out branch it does not list or name, and
+// one more per ask it lists: the outcome with the finish check's counts first,
+// then each listed ask with its items and question, then the counts of the
 // sections, with how to answer the decisions and the proposed rules when there
 // is one, the held items of that check among them, the ready commands, the
 // branches that moved when the report cannot tell the run's own, or for
@@ -80,6 +85,8 @@ export function formatHead(facts: ReportFacts): string[] {
 
   return [
     getOutcomeLine(facts),
+    ...facts.asks.map((ask) => `- Asked, ${ formatAskItems(ask) }: `
+      + `${ toOneLine(ask.question) } (row ${ String(ask.n) }, ${ getAskSource(ask) })`),
     `- Finish list revisions after the first: ${ String(Math.max(0, revisions - 1)) }.`,
     `- Decisions taken in your place: ${ String(decisions.length) }, `
       + `${ String(publicCount) } changing a public interface, `
@@ -104,6 +111,16 @@ export function formatHead(facts: ReportFacts): string[] {
 // or past decision of the person behind it.
 export function isWithoutPrecedent(row: DecisionRow): boolean {
   return row.source === 'recommendation';
+}
+
+// An ask's items, as the head and the report list them.
+export function formatAskItems(ask: AskRow): string {
+  return ask.items.map((item) => toOneLine(item)).join(', ');
+}
+
+// What leaves an asked step to the person, or that the run found it itself.
+export function getAskSource(ask: AskRow): string {
+  return ask.source ?? OWN_FINDING;
 }
 
 // The steps left for the person, as the head counts them and the report

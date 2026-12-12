@@ -3,6 +3,7 @@ import { isAbsolute } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getRecordDirectory } from '../../decisions/store/get-record-directory.ts';
 import { parseHandover } from '../command/parse-handover.ts';
+import { endWait } from './end-wait.ts';
 import { getGitRefusal } from './get-git-refusal.ts';
 import { getWorkRoot } from './get-work-root.ts';
 import { parseSubmit } from './parse-submit.ts';
@@ -36,7 +37,8 @@ const NOT_RUN = '/afk cannot run';
 // line to read, or blocks it with the reason. A start is refused in plan
 // mode, outside a git work tree and while a merge, rebase, cherry-pick,
 // revert or bisect is in progress in its work root; off and undo are not
-// starts and run no git. Every other prompt is silence.
+// starts and run no git. Every other prompt ends the wait of the session's
+// active run as endWait does and is silence, or a failure endWait names.
 export function getOutcome(input: Input): Outcome {
   const parsed = parseSubmit(input.stdinText);
 
@@ -47,11 +49,13 @@ export function getOutcome(input: Input): Outcome {
   const { sessionId, prompt, permissionMode, cwd } = parsed.submit;
   const handover = parseHandover(prompt);
 
-  if (handover === undefined) {
-    return { kind: 'silence' };
-  }
-
   const { dataDir, projectRoot } = input;
+
+  if (handover === undefined) {
+    const ended = endWait(dataDir, { sessionId, prompt, time: input.time });
+
+    return ended.kind === 'failure' ? ended : { kind: 'silence' };
+  }
 
   if (handover.kind !== 'word' && permissionMode === PLAN_MODE) {
     return block('/afk does not start in plan mode, where the run would wait on the plan '

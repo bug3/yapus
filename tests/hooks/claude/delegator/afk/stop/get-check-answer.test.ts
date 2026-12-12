@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
+  appendRunRow,
+} from '../../../../../../hooks/claude/delegator/afk/record/append-run-row.ts';
+import {
   getRunStatePath,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
 import {
@@ -28,12 +31,17 @@ const REVIEWED = {
   items: [{ id: 'F1', text: 'reads well', check: { kind: 'review', paths: ['docs/**'] } }],
   fences: [],
 };
-const WORK = 'Nobody will answer a question: take the first step of the run text\'s decision '
-  + 'order that answers it (a step the guard skips or refuses, the agreement, the plan or the '
-  + 'project, a precedent `record search` finds, your own recommendation), record it with '
-  + '`record decide` '
-  + 'and go on. A failed check is work to repair. Run the finish check of the run text as your '
-  + 'next step, then repair what it shows.';
+const WORK = 'Nobody will answer a question now: take the first step of the run text\'s '
+  + 'decision order that answers it (a step the guard skips or refuses, a step the agreement or '
+  + 'the plan leaves to the person, an item that needs the person\'s own act or a finish line '
+  + 'out of reach after repair, each of which you ask on its finish items with `record ask`, '
+  + 'the agreement, the plan or the project, a precedent `record search` finds, your own '
+  + 'recommendation), record it with `record decide` and go on. A failed check is work to '
+  + 'repair; in the three cases of the decision order that need the person, use `record ask` on '
+  + 'its items instead, and the stop passes once every item that does not pass is asked or '
+  + 'held. Run the finish check of the run text as your next step, then repair what it shows.';
+const GO_ON = 'the afk run goes on: an item of the finish list fails that is neither asked nor '
+  + 'held.';
 const APPROACH = '3 stops in a row changed neither the tree nor the finish results; record with '
   + '`record decide` the other approach you take now.';
 const BUSY = 'the afk run goes on, and a finish check of the run is still running. End your turn '
@@ -59,7 +67,7 @@ test('blocks a failing item with its lines and the reminder that a failure is wo
   assert.deepEqual(answer, {
     kind: 'block',
     reason: [
-      'the afk run goes on: not every item of the finish list passes or is held.',
+      GO_ON,
       'F1 pass',
       'F2 fail, exit 3',
       '    broken',
@@ -116,7 +124,7 @@ test('waits for another check that ends within the wait, then checks', BOUNDED, 
   await delay(HOLD_MS);
   rmSync(lock);
 
-  assert.equal(getReason(await answered).startsWith('the afk run goes on: not every item'), true);
+  assert.equal(getReason(await answered).startsWith(GO_ON), true);
 });
 
 test('writes the report as it stands at a blocked stop', async (t) => {
@@ -184,6 +192,50 @@ test('counts the stops again from 0 after the tree changes', async (t) => {
 
   assert.equal(getReason(changed).includes(APPROACH), false);
   assert.equal(getUnchangedStops(run.dataDir, run.sessionId), 0);
+});
+
+test('starts the count of unchanged stops again at a stop that waits', async (t) => {
+  const run = makeStopRun(t);
+  const input = getStopInput(run, run.state.startedAt);
+  const lastStop = join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop.json`);
+  const ask = { kind: 'ask', items: ['F2'], question: 'Is F2 approved?', reason: 'r' } as const;
+
+  writeFinish(run, FAILING);
+  await getStopAnswer(input);
+  await getStopAnswer(input);
+  await getStopAnswer(input);
+  appendRunRow(run.state.runDirectory, ask, run.state.startedAt);
+  const waiting = await getStopAnswer(input);
+  const counted = [getUnchangedStops(run.dataDir, run.sessionId), existsSync(lastStop)];
+
+  appendRunRow(run.state.runDirectory, { kind: 'reply' }, run.state.startedAt);
+  const after = await getStopAnswer(input);
+
+  assert.deepEqual(
+    [waiting.kind, counted, getReason(after).includes(APPROACH)],
+    ['pass', [0, false], false],
+  );
+  assert.equal(getUnchangedStops(run.dataDir, run.sessionId), 0);
+});
+
+test('starts the count of unchanged stops again at a check that finds a wait', async (t) => {
+  const run = makeStopRun(t);
+  const input = getStopInput(run, run.state.startedAt);
+  const lastStop = join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop.json`);
+  const ask = { kind: 'ask', items: ['F2'], question: 'Is F2 approved?', reason: 'r' } as const;
+
+  writeFinish(run, FAILING);
+  await getStopAnswer(input);
+  await getStopAnswer(input);
+  await getStopAnswer(input);
+  appendRunRow(run.state.runDirectory, ask, run.state.startedAt);
+  writeFileSync(join(run.projectRoot, 'new.txt'), 'new\n');
+  const waiting = await getStopAnswer(input);
+
+  assert.deepEqual(
+    [waiting.kind, getUnchangedStops(run.dataDir, run.sessionId), existsSync(lastStop)],
+    ['pass', 0, false],
+  );
 });
 
 test('gives a review item the launch limit line after its three reviews past it', async (t) => {

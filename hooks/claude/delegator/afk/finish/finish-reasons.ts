@@ -31,6 +31,7 @@ export const finishReasons = {
   item: {
     pass: (id: string): string => `${ id } pass`,
     held: (id: string): string => `${ id } held`,
+    asked: (id: string): string => `${ id } asked`,
     exit: (id: string, code: number): string => `${ id } fail, exit ${ String(code) }`,
     signal: (id: string): string => `${ id } fail, ended by a signal`,
     timeout: (id: string, seconds: number): string => `${ id } timeout, killed after `

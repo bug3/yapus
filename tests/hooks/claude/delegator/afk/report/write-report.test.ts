@@ -514,6 +514,192 @@ test('counts and lists the held items of the last finish check, not the hold row
   );
 });
 
+test(
+  'counts asked items apart from passed ones and lists each ask first with its items and question',
+  (t) => {
+    const run = makeAfkRun(t);
+    const restorePoint = getRestorePoint(run);
+
+    writeFileSync(join(run.state.runDirectory, 'finish.json'), JSON.stringify(FINISH));
+    // The check found F2 failing; the asks came after it, the first ended by a
+    // reply, and a held item stays held under an ask.
+    writeFileSync(join(run.state.runDirectory, 'finish-results.json'), JSON.stringify(RESULTS));
+    writeRecordRows(run.state, [
+      {
+        n: 1, time: 't', kind: 'ask', items: ['F2'], question: 'old?', reason: 'r', source: 'plan',
+      },
+      { n: 2, time: 't', kind: 'reply' },
+      {
+        n: 3, time: 't', kind: 'ask', items: ['F2'], question: 'which README sentence?',
+        reason: 'the plan leaves it to the person', source: 'plan',
+      },
+      {
+        n: 4, time: 't', kind: 'ask', items: ['F2', 'F3'], question: 'may I publish?',
+        reason: 'no token',
+      },
+    ]);
+
+    const report = writeReport(run.state, restorePoint, process.env);
+    const text = readFileSync(report.path, 'utf8');
+
+    assert.deepEqual(
+      [
+        report.head.split('\n').slice(0, 3),
+        text.split('\n').find((line) => line.startsWith('## ')),
+        getSection(text, 'Asked items'),
+        getSection(text, 'Finish items'),
+      ],
+      [
+        [
+          `afk run ${ run.state.runId }: running, 1 asked, 1 pass, 1 held of 3 finish items.`,
+          '- Asked, F2: which README sentence? (row 3, plan)',
+          '- Asked, F2, F3: may I publish? (row 4, the run\'s own finding)',
+        ],
+        '## Asked items',
+        [
+          '- Row 3, F2: which README sentence?',
+          '  - Source: plan.',
+          '  - Reason: the plan leaves it to the person',
+          '- Row 4, F2, F3: may I publish?',
+          '  - Source: the run\'s own finding.',
+          '  - Reason: no token',
+        ].join('\n'),
+        [
+          'Finish check of 2026-11-30T20:00:00.000Z:',
+          '',
+          '- F1, pass, exit 0: the tests pass',
+          '- F2, asked, exit 1: the parser reads `a`',
+          '- F3, held: the release is out',
+        ].join('\n'),
+      ],
+    );
+  },
+);
+
+test(
+  'lists the ask behind an item still counted asked after a reply, at a time-limit end',
+  (t) => {
+    const run = makeAfkRun(t);
+    const restorePoint = getRestorePoint(run);
+    const state: RunState = {
+      ...run.state,
+      endedAt: new Date().toISOString(),
+      endReason: 'time-limit',
+    };
+    const ask = { kind: 'ask', reason: 'the plan leaves it to the person', source: 'plan' };
+
+    writeFileSync(join(state.runDirectory, 'finish.json'), JSON.stringify(FINISH));
+    writeFileSync(join(state.runDirectory, 'finish-results.json'), JSON.stringify({
+      ...RESULTS,
+      items: [RESULTS.items[0], { id: 'F2', outcome: 'asked', exitCode: 1 }, RESULTS.items[2]],
+    }));
+    // The check of 20:00 found F2 asked under row 2, which replaced row 1; row
+    // 3 came after the check, and the person's line ended every ask.
+    writeRecordRows(state, [
+      { ...ask, n: 1, time: '2026-11-30T19:00:00.000Z', items: ['F2'], question: 'old?' },
+      {
+        ...ask, n: 2, time: '2026-11-30T19:30:00.000Z', items: ['F2', 'F3'],
+        question: 'which README sentence?',
+      },
+      { ...ask, n: 3, time: '2026-11-30T21:00:00.000Z', items: ['F2'], question: 'late?' },
+      { n: 4, time: '2026-11-30T22:00:00.000Z', kind: 'reply' },
+    ]);
+
+    const report = writeReport(state, restorePoint, process.env);
+    const text = readFileSync(report.path, 'utf8');
+
+    assert.deepEqual(
+      [report.head.split('\n').slice(0, 3), getSection(text, 'Asked items')],
+      [
+        [
+          `afk run ${ state.runId }: time limit, 1 asked, 1 pass, 1 held of 3 finish items.`,
+          '- Asked, F2, F3: which README sentence? (row 2, plan)',
+          '- Finish list revisions after the first: 0.',
+        ],
+        [
+          '- Row 2, F2, F3: which README sentence?',
+          '  - Source: plan.',
+          '  - Reason: the plan leaves it to the person',
+        ].join('\n'),
+      ],
+    );
+  },
+);
+
+test('lists no ask whose items all pass or are held, at a finished end', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const state: RunState = {
+    ...run.state,
+    endedAt: new Date().toISOString(),
+    endReason: 'finished',
+  };
+
+  writeFileSync(join(state.runDirectory, 'finish.json'), JSON.stringify(FINISH));
+  writeFileSync(join(state.runDirectory, 'finish-results.json'), JSON.stringify({
+    ...RESULTS,
+    items: [RESULTS.items[0], { id: 'F2', outcome: 'pass', exitCode: 0 }, RESULTS.items[2]],
+  }));
+  // The run asked on F2 and F3, then passed F2 itself; no reply ended the ask.
+  writeRecordRows(state, [
+    {
+      n: 1, time: '2026-11-30T19:00:00.000Z', kind: 'ask', items: ['F2', 'F3'],
+      question: 'may I bump the major version?', reason: 'r',
+    },
+  ]);
+
+  const report = writeReport(state, restorePoint, process.env);
+
+  assert.deepEqual(
+    [
+      report.head.split('\n').slice(0, 2),
+      readFileSync(report.path, 'utf8').includes('## Asked items'),
+    ],
+    [
+      [
+        `afk run ${ state.runId }: finished, 2 pass, 1 held of 3 finish items.`,
+        '- Finish list revisions after the first: 0.',
+      ],
+      false,
+    ],
+  );
+});
+
+test('lists no ask whose items are all held, at a held end', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const state: RunState = { ...run.state, endedAt: new Date().toISOString(), endReason: 'held' };
+
+  writeFileSync(join(state.runDirectory, 'finish.json'), JSON.stringify(FINISH));
+  writeFileSync(join(state.runDirectory, 'finish-results.json'), JSON.stringify({
+    ...RESULTS,
+    items: [RESULTS.items[0], { id: 'F2', outcome: 'held' }, RESULTS.items[2]],
+  }));
+  // The run asked on F2, then held it; no reply ended the ask.
+  writeRecordRows(state, [
+    {
+      n: 1, time: '2026-11-30T19:00:00.000Z', kind: 'ask', items: ['F2'],
+      question: 'which README sentence?', reason: 'r', source: 'plan',
+    },
+  ]);
+
+  const report = writeReport(state, restorePoint, process.env);
+
+  assert.deepEqual(
+    [
+      report.head.split('\n').slice(0, 2),
+      readFileSync(report.path, 'utf8').includes('## Asked items'),
+    ],
+    [
+      [
+        `afk run ${ state.runId }: held, 1 pass, 2 held of 3 finish items.`,
+        '- Finish list revisions after the first: 0.',
+      ],
+      false,
+    ],
+  );
+});
+
 test('holds no value of the session transcript where Claude Code keeps it', (t) => {
   const { run, state, restorePoint } = makeScene(t);
   const home = makeTempDir(t);

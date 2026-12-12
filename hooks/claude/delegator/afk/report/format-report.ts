@@ -1,5 +1,6 @@
 import type {
   ApiStepRow,
+  AskRow,
   BackupRow,
   DecisionRow,
   HoldRow,
@@ -10,7 +11,9 @@ import type {
 } from '../state/run-row-kinds.ts';
 import { formatCode, formatCodeBlock, toOneLine } from './format-code.ts';
 import {
+  formatAskItems,
   formatHead,
+  getAskSource,
   getSkippedSteps,
   isWithoutPrecedent,
   WITHOUT_PRECEDENT,
@@ -34,7 +37,8 @@ const SCOPE_WORDS: Readonly<Record<ProposalRow['scope'], string>> = {
 const REFS_PREFIX = 'refs/';
 
 // The report as markdown: the head, its first line the title, then the
-// revisions of the finish list, the decisions taken in the person's place,
+// asks the head lists, each by the number of its row, when there is one,
+// then the revisions of the finish list, the decisions taken in the person's place,
 // each by the number of its row in record.jsonl, which the person answers
 // with, those that change a public interface first, then those without
 // precedent, the rules proposed to the person, by row too, the finish
@@ -48,6 +52,9 @@ export function formatReport(facts: ReportFacts): string {
   return [
     `# ${ outcome }`,
     ...head,
+    ...(facts.asks.length === 0
+      ? []
+      : formatSection('Asked items', facts.asks.flatMap(formatAsk))),
     ...formatSection('Finish list revisions', filterKind(rows, 'revision').map(
       (row, index) => formatRevision(row, index),
     )),
@@ -116,6 +123,15 @@ function formatDecision(
     ...formatRecordId(row, recordIds),
     `${ ITEM_INDENT }- Reason: ${ toOneLine(row.reason) }`,
     `${ ITEM_INDENT }- Way back: ${ toOneLine(row.wayBack) }`,
+  ];
+}
+
+// An ask the report lists, with its items, its question, its source and why.
+function formatAsk(ask: AskRow): string[] {
+  return [
+    `- Row ${ String(ask.n) }, ${ formatAskItems(ask) }: ${ toOneLine(ask.question) }`,
+    `${ ITEM_INDENT }- Source: ${ getAskSource(ask) }.`,
+    `${ ITEM_INDENT }- Reason: ${ toOneLine(ask.reason) }`,
   ];
 }
 

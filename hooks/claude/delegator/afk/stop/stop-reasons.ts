@@ -7,7 +7,7 @@ import { getNumberWord } from '../report/get-number-word.ts';
 // its time limit has passed while a background subagent works, and the turn
 // ends with the report's head.
 export const stopReasons = {
-  goOn: 'the afk run goes on: not every item of the finish list passes or is held.',
+  goOn: 'the afk run goes on: an item of the finish list fails that is neither asked nor held.',
   refused: (cause: string): string => 'the afk run goes on, and the finish check refuses '
     + `finish.json: ${ cause }.`,
   reviewLimit: (id: string, reviews: number): string => `${ id } has had `
@@ -18,10 +18,12 @@ export const stopReasons = {
     + 'tree nor the finish results; record with `record decide` the other approach you take now.',
   busy: 'the afk run goes on, and a finish check of the run is still running. End your turn '
     + 'again once that check has ended; the Stop hook then runs the finish check.',
-  work: 'Nobody will answer a question: take the first step of the run text\'s decision order '
-    + `that answers it (${ DECISION_ORDER_STEPS }), record it with \`record decide\` and go `
-    + 'on. A failed check is work to repair. Run the finish check of the run text as your next '
-    + 'step, then repair what it shows.',
+  work: 'Nobody will answer a question now: take the first step of the run text\'s decision '
+    + `order that answers it (${ DECISION_ORDER_STEPS }), record it with \`record decide\` and `
+    + 'go on. A failed check is work to repair; in the three cases of the decision order that '
+    + 'need the person, use `record ask` on its items instead, and the stop passes once every '
+    + 'item that does not pass is asked or held. Run the finish check of the run text as your '
+    + 'next step, then repair what it shows.',
   crashed: (cause: string): string => `the afk stop hook crashed: ${ cause }. The run goes on: `
     + 'run the finish check of the run text as your next step and go on with the work.',
   ended: (head: string): string => 'the afk run has ended and its report is written. End your '

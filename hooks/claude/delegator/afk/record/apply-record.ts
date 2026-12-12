@@ -12,7 +12,7 @@ import { getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { readHandoverCommit } from '../landing/get-handover-commit.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
 import { readFinishFiles } from '../report/read-finish-files.ts';
-import type { Outcome } from '../state/finish-limits.ts';
+import type { ItemResult, Outcome } from '../state/finish-limits.ts';
 import { getHoldRefusal } from '../state/get-hold-refusal.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { RunState } from '../state/read-run-state.ts';
@@ -34,6 +34,8 @@ export type Recorded =
 const NO_RECORD_DIRECTORY = 'the run state names no decision record directory, since the run '
   + `started before delegator kept one or while ${ NO_CONFIG_DIRECTORY }`;
 const WITHOUT_PRECEDENTS = 'decide without precedents';
+// The outcomes of an item no ask holds, since it needs no answer to finish.
+const DONE_OUTCOMES: ReadonlySet<Outcome> = new Set(['pass', 'held']);
 
 type RecordRead =
   | { readonly kind: 'read'; readonly rows: readonly DecisionRecordRow[] }
@@ -54,6 +56,8 @@ export function applyRecord(state: RunState, request: RecordRequest, time: strin
       return revise(state, request, time);
     case 'judge':
       return judge(state, request, time);
+    case 'ask':
+      return ask(state, request, time);
     case 'search':
       return search(state, request);
   }
@@ -179,11 +183,15 @@ function hold(
     return fail(`${ item } is not an item of finish.json`);
   }
 
-  // A held item was guarded when the finish check held it. An item with no
-  // outcome yet is judged on its row first and then sent to the finish check.
+  // A held item was guarded when the finish check held it, and an asked one
+  // is judged by the outcome of its check the ask hides. An item with no
+  // outcome yet, or an asked one whose result kept no such outcome, is judged
+  // on its row first, and the next finish check decides it.
   const rows = readRunRows(runDirectory);
-  const outcome = readLastOutcome(runDirectory, item, rows);
-  const isGuarded = outcome === undefined || outcome === 'guarded' || outcome === 'held';
+  const result = readLastResults(runDirectory, rows).get(item);
+  const outcome = result?.askedFrom ?? result?.outcome;
+  const isGuarded = outcome === undefined || outcome === 'guarded' || outcome === 'held'
+    || outcome === 'asked';
   const refusal = getHoldRefusal({ item: listed, isGuarded }, row, rows);
 
   if (refusal !== undefined) {
@@ -282,6 +290,75 @@ function judge(
   };
 }
 
+// Writes one ask row for its items, when each is an item of finish.json with
+// an outcome of its current check that neither passes nor is held. A review
+// item and an item a live ask already holds are asked as any other.
+function ask(
+  state: RunState,
+  request: Extract<RecordRequest, { kind: 'ask' }>,
+  time: string,
+): Recorded {
+  const { runDirectory } = state;
+  const finish = readFinishList(runDirectory);
+
+  if (finish.kind === 'failure') {
+    return fail(finish.reason);
+  }
+
+  const listed = new Set(finish.list.items.map(({ id }) => id));
+  const results = readLastResults(runDirectory, readRunRows(runDirectory));
+  const refusal = getAskRefusal(request.items, listed, results);
+
+  if (refusal !== undefined) {
+    return fail(refusal);
+  }
+
+  const n = appendRunRow(runDirectory, request, time);
+
+  return {
+    kind: 'text',
+    text: `recorded ask row ${ String(n) } on ${ request.items.join(', ') }; while every item `
+      + 'that does not pass is asked or held, your stop passes and the run waits: end your turn '
+      + 'with a message that names each question\n',
+  };
+}
+
+// Each group of the items an ask cannot hold, with what to do, or undefined
+// when it can hold them all.
+function getAskRefusal(
+  items: readonly string[],
+  listed: ReadonlySet<string>,
+  results: ReadonlyMap<string, ItemResult>,
+): string | undefined {
+  const isDone = (item: string): boolean => {
+    const outcome = results.get(item)?.outcome;
+
+    return outcome !== undefined && DONE_OUTCOMES.has(outcome);
+  };
+  const groups = [
+    {
+      cause: 'items not in finish.json',
+      refused: items.filter((item) => !listed.has(item)),
+      remedy: 'ask on items of finish.json',
+    },
+    {
+      cause: 'items with no outcome of their current check yet',
+      refused: items.filter((item) => listed.has(item) && !results.has(item)),
+      remedy: 'run the finish check first, then ask',
+    },
+    {
+      cause: 'items that pass or are held',
+      refused: items.filter((item) => listed.has(item) && isDone(item)),
+      remedy: 'ask only on items that neither pass nor are held',
+    },
+  ];
+  const refusals = groups
+    .filter(({ refused }) => refused.length > 0)
+    .map(({ cause, refused, remedy }) => `${ cause }: ${ refused.join(', ') }; ${ remedy }`);
+
+  return refusals.length === 0 ? undefined : refusals.join('; ');
+}
+
 // Why the diff of the item on the run's branch, empty, gives the judge
 // nothing: the work root's paths did not change, or the named branch's.
 function getEmptyDiffReason(
@@ -348,18 +425,17 @@ function fail(detail: string): Recorded {
   return { kind: 'failure', detail };
 }
 
-// The item's outcome in the run's last finish check, or undefined when there
-// is none, or when finish.json was revised after that check, whose outcomes
+// Each item's result in the run's last finish check by its id; none when
+// there is no check, or when finish.json was revised after it, whose results
 // then belong to an earlier list.
-function readLastOutcome(
+function readLastResults(
   runDirectory: string,
-  item: string,
   rows: readonly StoredRow[],
-): Outcome | undefined {
+): ReadonlyMap<string, ItemResult> {
   const { results } = readFinishFiles(runDirectory);
 
   if (results.kind !== 'read') {
-    return undefined;
+    return new Map();
   }
 
   const { checkedAt, items } = results.value;
@@ -367,6 +443,6 @@ function readLastOutcome(
   const revisedAt = typeof revision?.fields.time === 'string' ? revision.fields.time : '';
 
   return Date.parse(revisedAt) > Date.parse(checkedAt)
-    ? undefined
-    : items.find(({ id }) => id === item)?.outcome;
+    ? new Map()
+    : new Map(items.map((result) => [result.id, result]));
 }

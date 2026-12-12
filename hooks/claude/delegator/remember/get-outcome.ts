@@ -24,7 +24,8 @@ export type Outcome =
 
 // A subagent reporting back reaches UserPromptSubmit as a prompt that opens
 // with this tag; a typed prompt carries none.
-const NOTIFICATION_TAG = '<task-notification>';
+export const NOTIFICATION_TAG = '<task-notification>';
+
 const NOT_WRITTEN = 'the prompt is not remembered';
 // A prompt can hold a pasted secret: the log stays the person's alone.
 const PRIVATE_FILE_MODE = 0o600;
