@@ -3,6 +3,7 @@ import { getBashVerdict, type GuardVerdict } from '../guard/bash/get-bash-verdic
 import { maskApiKeys } from '../guard/bash/get-money-skip.ts';
 import type { RunBranch } from '../landing/get-run-branch.ts';
 import { getRunDiff } from '../record/get-judge-diff.ts';
+import { getLiveAsks } from '../record/get-live-asks.ts';
 import { hashText } from '../record/hash-text.ts';
 import type { StoredRow } from '../record/read-run-rows.ts';
 import type {
@@ -40,18 +41,23 @@ export interface ItemRun {
 // hold the branch finish.json names. An item whose check the guard
 // kept from running is held
 // when a hold row ties it to a guard row getHoldRefusal lets hold it;
-// an item whose check ran is never held.
+// an item whose check ran is never held. An item that neither passes nor is
+// held is asked while a live ask of the record (getLiveAsks) names it.
 export async function getItemResult(item: FinishItem, run: ItemRun): Promise<ItemResult> {
   const { id, check } = item;
   const result = check.kind === 'command'
     ? await checkCommand(id, check, run)
     : checkReview(id, check, run);
 
-  const held = { item, isGuarded: result.outcome === 'guarded' };
+  if (result.outcome === 'pass') {
+    return result;
+  }
 
-  return result.outcome !== 'pass' && isHeld(held, run.rows)
-    ? { ...result, outcome: 'held' }
-    : result;
+  if (isHeld({ item, isGuarded: result.outcome === 'guarded' }, run.rows)) {
+    return { ...result, outcome: 'held' };
+  }
+
+  return isAsked(id, run.rows) ? { ...result, outcome: 'asked' } : result;
 }
 
 async function checkCommand(id: string, check: CommandCheck, run: ItemRun): Promise<ItemResult> {
@@ -161,4 +167,8 @@ function getMissingBranchReason(name: string): string {
 function isHeld(held: HeldItem, rows: readonly StoredRow[]): boolean {
   return rows.some(({ kind, fields }) => kind === 'hold' && fields.item === held.item.id
     && typeof fields.row === 'number' && getHoldRefusal(held, fields.row, rows) === undefined);
+}
+
+function isAsked(id: string, rows: readonly StoredRow[]): boolean {
+  return getLiveAsks(rows).some(({ items }) => items.includes(id));
 }

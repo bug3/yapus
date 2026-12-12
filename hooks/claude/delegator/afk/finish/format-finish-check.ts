@@ -29,6 +29,8 @@ function formatItem(item: FinishItem, result: ItemResult): readonly string[] {
       return [words.pass(id)];
     case 'held':
       return [words.held(id)];
+    case 'asked':
+      return [words.asked(id)];
     case 'guarded':
       return [words.guarded(id, result.tail ?? '')];
     case 'unjudged':

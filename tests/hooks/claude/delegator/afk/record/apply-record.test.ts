@@ -707,6 +707,17 @@ test('refuses a hold whose outcome came before the last revision of finish.json'
   });
 });
 
+test('holds an item whose last outcome is asked on a guard row of its check', (t) => {
+  const run = makeRun(t);
+
+  writeResults(run, { id: 'F4', outcome: 'asked', tail: 'skipped' });
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'hold', item: 'F4', row: 1 }, TIME), {
+    kind: 'text',
+    text: 'recorded hold row 7: F4 on row 1\n',
+  });
+});
+
 for (const [item, row, detail] of REFUSED_HOLDS) {
   test(`refuses to hold ${ item } on row ${ String(row) }`, (t) => {
     const run = makeRun(t);
@@ -753,6 +764,18 @@ test('writes an ask on an item a live ask already holds', (t) => {
   assert.equal(recorded.kind, 'text');
   assert.deepEqual(readRows(run).at(-1), {
     n: 8, time: TIME, kind: 'ask', ...ASK, items: ['F1'],
+  });
+});
+
+test('writes an ask on an item whose last outcome is asked', (t) => {
+  const run = makeRun(t);
+
+  writeResults(run, { id: 'F1', outcome: 'asked', exitCode: 1 });
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'ask', ...ASK, items: ['F1'] }, TIME), {
+    kind: 'text',
+    text: 'recorded ask row 7 on F1; while every item that does not pass is asked or held, your '
+      + 'stop passes and the run waits: end your turn with a message that names each question\n',
   });
 });
 
@@ -811,6 +834,14 @@ test('refuses an ask when finish.json is not of its form', (t) => {
   assert.equal(applyRecord(run.state, { kind: 'ask', ...ASK }, TIME).kind, 'failure');
   assert.equal(readRows(run).length, 6);
 });
+
+// Writes a last finish check that gave the one item its outcome.
+function writeResults(run: AfkRun, result: Readonly<Record<string, unknown>>): void {
+  writeFileSync(
+    join(run.state.runDirectory, 'finish-results.json'),
+    JSON.stringify({ ...RESULTS, items: [result] }),
+  );
+}
 
 // A run whose finish.json holds FINISH, whose record holds GUARD_ROWS as rows
 // 1 to 6 and whose last finish check gave RESULTS, in a repository whose

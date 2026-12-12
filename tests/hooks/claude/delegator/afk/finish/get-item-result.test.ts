@@ -425,6 +425,50 @@ test('passes an item whose command passes, though it has a hold row', async (t) 
   assert.equal((await getItemResult(command('true'), at(run, rows))).outcome, 'pass');
 });
 
+test('gives a failing item a live ask holds the outcome asked', async (t) => {
+  const run = makeRun(t);
+
+  assert.deepEqual(await getItemResult(command('echo broken; exit 1'), at(run, [ask(1, 'F1')])), {
+    id: 'F1',
+    outcome: 'asked',
+    exitCode: 1,
+    tail: 'broken',
+  });
+});
+
+test('gives a guarded item a live ask holds the outcome asked', async (t) => {
+  const run = makeRun(t);
+  const rows = [...GUARD_ROWS, ask(7, 'F1')];
+
+  assert.equal((await getItemResult(command(PUSH), at(run, rows))).outcome, 'asked');
+});
+
+test('passes an item whose command passes, though a live ask holds it', async (t) => {
+  const run = makeRun(t);
+
+  assert.equal((await getItemResult(command('true'), at(run, [ask(1, 'F1')]))).outcome, 'pass');
+});
+
+test('holds an item a hold row holds, though a live ask holds it', async (t) => {
+  const run = makeRun(t);
+  const rows = [...GUARD_ROWS, ask(7, 'F1'), row(8, 'hold', { item: 'F1', row: 1 })];
+
+  assert.equal((await getItemResult(command(PUSH), at(run, rows))).outcome, 'held');
+});
+
+test('fails an item whose ask a later reply row ended', async (t) => {
+  const run = makeRun(t);
+  const rows = [ask(1, 'F1'), row(2, 'reply', { time: TIME })];
+
+  assert.equal((await getItemResult(command('exit 1'), at(run, rows))).outcome, 'fail');
+});
+
+test('fails an item when a live ask holds only another item', async (t) => {
+  const run = makeRun(t);
+
+  assert.equal((await getItemResult(command('exit 1'), at(run, [ask(1, 'F2')]))).outcome, 'fail');
+});
+
 test('runs a command in the environment it is given', async (t) => {
   const run = makeRun(t);
   const item = command('echo "$AFK_PROBE"');
@@ -513,6 +557,15 @@ function judge(n: number): StoredRow {
 
 function judgeAgent(n: number, agentId: string): StoredRow {
   return row(n, 'judge-agent', { item: 'F2', agentId });
+}
+
+function ask(n: number, item: string): StoredRow {
+  return row(n, 'ask', {
+    time: TIME,
+    items: [item],
+    question: 'Is the README sentence approved?',
+    reason: 'plan.md:42 leaves the sentence to the person',
+  });
 }
 
 function row(n: number, kind: string, fields: Readonly<Record<string, unknown>>): StoredRow {

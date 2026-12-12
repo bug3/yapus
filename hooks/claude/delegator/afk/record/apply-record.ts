@@ -184,10 +184,13 @@ function hold(
   }
 
   // A held item was guarded when the finish check held it. An item with no
-  // outcome yet is judged on its row first and then sent to the finish check.
+  // outcome yet, or an asked one, whose outcome hides whether the guard kept
+  // its check from running, is judged on its row first, and the next finish
+  // check decides it.
   const rows = readRunRows(runDirectory);
   const outcome = readLastOutcomes(runDirectory, rows).get(item);
-  const isGuarded = outcome === undefined || outcome === 'guarded' || outcome === 'held';
+  const isGuarded = outcome === undefined || outcome === 'guarded' || outcome === 'held'
+    || outcome === 'asked';
   const refusal = getHoldRefusal({ item: listed, isGuarded }, row, rows);
 
   if (refusal !== undefined) {

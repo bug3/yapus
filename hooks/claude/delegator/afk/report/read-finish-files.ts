@@ -10,9 +10,9 @@ import type {
 import { RUN_FILES } from '../state/get-run-directory.ts';
 
 // The outcomes of an item of finish-results.json in the order the report
-// counts them.
+// counts them, asked first, since those wait for the person.
 export const OUTCOMES = [
-  'pass', 'held', 'fail', 'timeout', 'guarded', 'unjudged',
+  'asked', 'pass', 'held', 'fail', 'timeout', 'guarded', 'unjudged',
 ] as const satisfies readonly Outcome[];
 
 // What the report shows of an item of finish.json.

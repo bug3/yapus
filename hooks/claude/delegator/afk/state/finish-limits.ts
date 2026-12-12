@@ -45,7 +45,7 @@ export interface FinishList {
   readonly fences: readonly Fence[];
 }
 
-export type Outcome = 'pass' | 'fail' | 'timeout' | 'guarded' | 'held' | 'unjudged';
+export type Outcome = 'pass' | 'fail' | 'timeout' | 'guarded' | 'held' | 'asked' | 'unjudged';
 
 // An item's outcome, with the exit code and the last output lines of a
 // command that ran.

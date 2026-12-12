@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  OUTCOMES,
   readFinishFiles,
 } from '../../../../../../hooks/claude/delegator/afk/report/read-finish-files.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
@@ -53,6 +54,19 @@ test('reads a file that is not JSON or not of its form as invalid', (t) => {
     list: { kind: 'invalid' },
     results: { kind: 'invalid' },
   });
+});
+
+test('reads the asked outcome of an item', (t) => {
+  const directory = makeTempDir(t);
+  const results = { ...RESULTS, items: [{ id: 'F1', outcome: 'asked', exitCode: 1 }] };
+
+  writeFileSync(join(directory, 'finish-results.json'), JSON.stringify(results));
+
+  assert.deepEqual(readFinishFiles(directory).results, { kind: 'read', value: results });
+});
+
+test('orders the outcomes the report counts with asked first, then pass', () => {
+  assert.deepEqual(OUTCOMES, ['asked', 'pass', 'held', 'fail', 'timeout', 'guarded', 'unjudged']);
 });
 
 test('reads results with an unknown outcome as invalid', (t) => {
