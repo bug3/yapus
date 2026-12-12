@@ -88,6 +88,14 @@ const ASK_ROW: NewRow = {
   question: 'Is the sentence approved?',
   reason: 'r',
 };
+const HOLD_ROW: NewRow = { kind: 'hold', item: 'F1', row: 1 };
+const VERDICT_ROW: NewRow = {
+  kind: 'verdict',
+  item: 'F1',
+  verdict: 'APPROVE',
+  hash: 'h',
+  agentId: 'a1',
+};
 
 test('passes a stop of a session with no run', async (t) => {
   const dataDir = makeTempDir(t);
@@ -399,6 +407,46 @@ test('runs the finish check once and passes a run revised after its last check',
 
   assert.deepEqual([answer, countMarks(marker)], [{ kind: 'pass', detail: undefined }, 2]);
 });
+
+test(
+  'runs the finish check at a waiting stop after a newer hold row and ends the run as held',
+  async (t) => {
+    const run = makeStopRun(t);
+    const time = run.state.startedAt;
+    const later = new Date(Date.parse(time) + SECOND_MS).toISOString();
+
+    writeFinish(run, PUSHING, [SKIP_ROW]);
+    await getStopAnswer(getStopInput(run, time));
+    appendRunRow(run.state.runDirectory, ASK_ROW, time);
+    appendRunRow(run.state.runDirectory, HOLD_ROW, later);
+    const answer = await getStopAnswer(getStopInput(run, later));
+
+    assert.ok(answer.kind === 'block');
+    assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: held, `, 'u'));
+    assert.deepEqual(
+      readRunState(run.dataDir, run.sessionId),
+      { kind: 'run', state: { ...run.state, endedAt: later, endReason: 'held' } },
+    );
+  },
+);
+
+test(
+  'runs the finish check once and passes a waiting run after a newer verdict row',
+  async (t) => {
+    const run = makeStopRun(t);
+    const time = run.state.startedAt;
+    const later = new Date(Date.parse(time) + SECOND_MS).toISOString();
+    const marker = join(makeTempDir(t), 'marker.txt');
+
+    writeFinish(run, getMarking(marker, ['F1']));
+    await getStopAnswer(getStopInput(run, time));
+    appendRunRow(run.state.runDirectory, ASK_ROW, time);
+    appendRunRow(run.state.runDirectory, VERDICT_ROW, later);
+    const answer = await getStopAnswer(getStopInput(run, later));
+
+    assert.deepEqual([answer, countMarks(marker)], [{ kind: 'pass', detail: undefined }, 2]);
+  },
+);
 
 test('runs the finish check and blocks once a reply row ends the ask', async (t) => {
   const run = makeStopRun(t);

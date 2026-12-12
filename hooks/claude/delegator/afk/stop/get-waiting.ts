@@ -8,22 +8,25 @@ import type { RunRowKind } from '../state/run-row-kinds.ts';
 
 // The outcomes that need no answer of the person to finish.
 const DONE_OUTCOMES: ReadonlySet<Outcome> = new Set(['pass', 'held']);
+// The rows a newer one of makes the last check stale: a reply ends an ask,
+// a revision changes finish.json, a hold or a verdict changes what the next
+// check gives an item.
+const STALE_KINDS: readonly RunRowKind[] = ['reply', 'revision', 'hold', 'verdict'];
 
 // Whether the run waits for the person on its last finish check, so a stop
 // may pass with no check of its own: the check still stands and every item
 // of it that neither passes nor is held is held by a live ask (getLiveAsks),
 // at least one, an ask recorded after the check included. The check stands
 // when finish-results.json reads, no ask a reply row has ended gave an item
-// of it its outcome asked, no reply row is newer than its checkedAt, since an
-// item asked again after the reply needs the check the person's line ends
-// the wait for, no revision row is newer than its checkedAt, finish.json
-// passes the form check and the run's stamp equals its stamp, as
-// prepareCheck gives both; a hold row newer than the check counts only after
-// the next check, which judges it. The form check and the stamp, which reads
-// git, come last, so a run that does not wait pays for them only in its own
-// check. Writes nothing; a finish-results.json, finish.json, record.jsonl or
-// plan.md that exists but cannot be read throws, and so does a git command
-// that fails, as in prepareCheck.
+// of it its outcome asked, no row of STALE_KINDS is newer than its
+// checkedAt, since an item asked again after a reply needs the check the
+// person's line ends the wait for and a newer hold or verdict needs the
+// check that judges it, finish.json passes the form check and the run's
+// stamp equals its stamp, as prepareCheck gives both. The form check and the
+// stamp, which reads git, come last, so a run that does not wait pays for
+// them only in its own check. Writes nothing; a finish-results.json,
+// finish.json, record.jsonl or plan.md that exists but cannot be read
+// throws, and so does a git command that fails, as in prepareCheck.
 export function getWaiting(state: RunState): boolean {
   const { results } = readFinishFiles(state.runDirectory);
 
@@ -38,9 +41,9 @@ export function getWaiting(state: RunState): boolean {
   const outcomes = items.map(({ id, outcome }) => (
     DONE_OUTCOMES.has(outcome) || !asked.has(id) ? outcome : 'asked'
   ));
-  const isNewer = (kind: RunRowKind): boolean => isLastNewer(rows, kind, checkedAt);
+  const isStale = STALE_KINDS.some((kind) => isLastNewer(rows, kind, checkedAt));
 
-  if (isEnded || !isWaitingOn(outcomes) || isNewer('reply') || isNewer('revision')) {
+  if (isEnded || !isWaitingOn(outcomes) || isStale) {
     return false;
   }
 
