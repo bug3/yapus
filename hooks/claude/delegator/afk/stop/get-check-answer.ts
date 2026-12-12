@@ -10,16 +10,19 @@ import { LONGEST_CHECK_MS } from '../finish/with-finish-lock.ts';
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
 import type { EndReason, RunState } from '../state/read-run-state.ts';
 import { countUnchangedStops } from './count-unchanged-stops.ts';
+import { isWaitingOn } from './get-waiting.ts';
 import { stopReasons } from './stop-reasons.ts';
 import { writeCurrentReport } from './write-current-report.ts';
 
 // What a stop judged by the finish list comes to: the run ends, finished or
-// held; the run was ended by another while the check ran; or the stop is
-// blocked with the reason the model reads, and the first line of why the
-// report could not be written, if it could not.
+// held; the run was ended by another while the check ran; the run waits for
+// the person, and the stop passes; or the stop is blocked with the reason the
+// model reads. A wait and a block carry the first line of why the report
+// could not be written, if it could not.
 export type CheckAnswer =
   | { readonly kind: 'end'; readonly endReason: DoneReason }
   | { readonly kind: 'ended' }
+  | { readonly kind: 'wait'; readonly unreported: string | undefined }
   | { readonly kind: 'block'; readonly reason: string; readonly unreported: string | undefined };
 
 // Where the run's state lives, the ISO time of the stop, and the environment
@@ -53,7 +56,9 @@ const NO_WAIT = 0;
 
 // Runs the finish check of the session's active run at the ISO time:
 // every item passing ends the run as finished, every failing item held as
-// held. Otherwise the report is written as it stands and the stop is
+// held. Otherwise the report is written as it stands; every item passing,
+// held or asked with one asked is a wait (isWaitingOn), which counts no
+// unchanged stop; else the stop is
 // blocked with the check's lines, the reviewLimit line for a review item
 // that has had its reviews past the launch limit, after UNCHANGED_STOPS
 // unchanged stops the line asking for another approach, and the reminder that a
@@ -86,6 +91,10 @@ export async function getCheckAnswer(state: RunState, stop: CheckStop): Promise<
 
   if (check.kind === 'busy') {
     return { kind: 'block', reason: stopReasons.busy, unreported };
+  }
+
+  if (check.kind === 'checked' && isWaitingOn(check.results.items.map(({ outcome }) => outcome))) {
+    return { kind: 'wait', unreported };
   }
 
   const seen = check.kind === 'checked'

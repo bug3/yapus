@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
 import type { Target } from '../../settings/get-target.ts';
@@ -42,6 +42,23 @@ export function countUnchangedStops(target: Target, runId: string, seen: string)
   }
 
   return count;
+}
+
+// Starts the count again at a stop the run waits at: removes the session's
+// afk-stop.json and sets the run state's unchangedStops to 0, so the first
+// blocked stop after the wait counts as the first. The state is read again
+// just before it is written, so an end written since is kept; a run that is
+// not this one or has ended is left as it is.
+export function resetUnchangedStops(target: Target, runId: string): void {
+  const { dataDir, sessionId } = target;
+
+  rmSync(getSettingPath(dataDir, LAST_STOP_NAME, sessionId), { force: true });
+
+  const read = readRunState(dataDir, sessionId);
+
+  if (read.kind === 'run' && read.state.runId === runId && read.state.endedAt === undefined) {
+    writeRunState(dataDir, sessionId, { ...read.state, unchangedStops: 0 });
+  }
 }
 
 // The last stop the file holds, or undefined when there is none or it is

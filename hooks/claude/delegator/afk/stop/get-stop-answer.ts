@@ -10,7 +10,9 @@ import {
   type RunState,
 } from '../state/read-run-state.ts';
 import { countCrashedStops, resetCrashedStops } from './count-crashed-stops.ts';
+import { resetUnchangedStops } from './count-unchanged-stops.ts';
 import { getCheckAnswer, getEndReasonWithoutWait } from './get-check-answer.ts';
+import { getWaiting } from './get-waiting.ts';
 import { markHeadGiven } from './mark-head-given.ts';
 import { parseStopInput, type StopInput } from './parse-stop-input.ts';
 import { stopReasons } from './stop-reasons.ts';
@@ -64,11 +66,17 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // ends as time-limit, unless a background subagent runs, which keeps it
 // active; while a background subagent or workflow runs the report is
 // written as it stands and the stop passes, since the task's completion
-// starts a new turn; while only a background shell task runs the finish
-// check runs, with no wait for another check of the run, and ends the run
-// when it is done, since a shell task that never ends starts no turn, and
-// otherwise the stop passes as with a subagent; else the finish check
-// decides. A workflow or shell task counts before the deadline only: one
+// starts a new turn; while the run waits for the person on a last finish
+// check that still stands (getWaiting) the report is written as it stands
+// and the stop passes with no check, so the run stays open until the
+// person's next line or its deadline; while only a background shell task
+// runs the finish check runs, with no wait for another check of the run, and
+// ends the run when it is done, since a shell task that never ends starts no
+// turn, and otherwise the stop passes as with a subagent; else the finish
+// check decides, and a check whose every item passes, is held or is asked,
+// one asked, lets the stop pass as a wait too. A stop that passes as a wait
+// starts the count of unchanged stops again (resetUnchangedStops).
+// A workflow or shell task counts before the deadline only: one
 // that outlives the deadline lets the run end as time-limit at the first
 // stop after it, and a workflow that never ends starts no turn, so the run
 // stays active, its report written, until the stop of a later turn past the
@@ -171,6 +179,12 @@ async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer>
     return passWithReport(target, state, env);
   }
 
+  if (getWaiting(state)) {
+    resetUnchangedStops(target, state.runId);
+
+    return passWithReport(target, state, env);
+  }
+
   if (stop.isShellRunning) {
     const endReason = await getEndReasonWithoutWait(state, runStop);
 
@@ -184,6 +198,10 @@ async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer>
       return end(runStop, answer.endReason);
     case 'ended':
       return PASS;
+    case 'wait':
+      resetUnchangedStops(target, state.runId);
+
+      return { kind: 'pass', detail: describeUnreported(answer.unreported) };
 
     case 'block': {
       const { reason, unreported } = answer;

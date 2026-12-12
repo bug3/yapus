@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
+  appendRunRow,
+} from '../../../../../../hooks/claude/delegator/afk/record/append-run-row.ts';
+import {
   getRunStatePath,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
 import {
@@ -184,6 +187,50 @@ test('counts the stops again from 0 after the tree changes', async (t) => {
 
   assert.equal(getReason(changed).includes(APPROACH), false);
   assert.equal(getUnchangedStops(run.dataDir, run.sessionId), 0);
+});
+
+test('starts the count of unchanged stops again at a stop that waits', async (t) => {
+  const run = makeStopRun(t);
+  const input = getStopInput(run, run.state.startedAt);
+  const lastStop = join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop.json`);
+  const ask = { kind: 'ask', items: ['F2'], question: 'Is F2 approved?', reason: 'r' } as const;
+
+  writeFinish(run, FAILING);
+  await getStopAnswer(input);
+  await getStopAnswer(input);
+  await getStopAnswer(input);
+  appendRunRow(run.state.runDirectory, ask, run.state.startedAt);
+  const waiting = await getStopAnswer(input);
+  const counted = [getUnchangedStops(run.dataDir, run.sessionId), existsSync(lastStop)];
+
+  appendRunRow(run.state.runDirectory, { kind: 'reply' }, run.state.startedAt);
+  const after = await getStopAnswer(input);
+
+  assert.deepEqual(
+    [waiting.kind, counted, getReason(after).includes(APPROACH)],
+    ['pass', [0, false], false],
+  );
+  assert.equal(getUnchangedStops(run.dataDir, run.sessionId), 0);
+});
+
+test('starts the count of unchanged stops again at a check that finds a wait', async (t) => {
+  const run = makeStopRun(t);
+  const input = getStopInput(run, run.state.startedAt);
+  const lastStop = join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop.json`);
+  const ask = { kind: 'ask', items: ['F2'], question: 'Is F2 approved?', reason: 'r' } as const;
+
+  writeFinish(run, FAILING);
+  await getStopAnswer(input);
+  await getStopAnswer(input);
+  await getStopAnswer(input);
+  appendRunRow(run.state.runDirectory, ask, run.state.startedAt);
+  writeFileSync(join(run.projectRoot, 'new.txt'), 'new\n');
+  const waiting = await getStopAnswer(input);
+
+  assert.deepEqual(
+    [waiting.kind, getUnchangedStops(run.dataDir, run.sessionId), existsSync(lastStop)],
+    ['pass', 0, false],
+  );
 });
 
 test('gives a review item the launch limit line after its three reviews past it', async (t) => {

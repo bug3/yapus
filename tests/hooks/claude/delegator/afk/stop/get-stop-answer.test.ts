@@ -5,7 +5,9 @@ import { test, type TestContext } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import {
   appendRunRow,
+  type NewRow,
 } from '../../../../../../hooks/claude/delegator/afk/record/append-run-row.ts';
+import { hashText } from '../../../../../../hooks/claude/delegator/afk/record/hash-text.ts';
 import {
   getActiveMarkerPath,
   getRunStatePath,
@@ -21,6 +23,7 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/stop/get-stop-answer.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { writeFinish } from '../finish/write-finish.ts';
+import type { AfkRun } from '../helpers/make-afk-run.ts';
 import { getPastDeadline, getStopInput, makeStopRun } from './make-stop-run.ts';
 
 const ENDED_AT = '2026-11-30T23:00:00.000Z';
@@ -78,6 +81,13 @@ const HOLD_ROWS = [
   { kind: 'skip', guard: 'others', command: 'git push', reason: 'r' },
   { kind: 'hold', item: 'F1', row: 1 },
 ];
+const SECOND_MS = 1000;
+const ASK_ROW: NewRow = {
+  kind: 'ask',
+  items: ['F1'],
+  question: 'Is the sentence approved?',
+  reason: 'r',
+};
 
 test('passes a stop of a session with no run', async (t) => {
   const dataDir = makeTempDir(t);
@@ -344,6 +354,114 @@ test('ends the run as held when every failing item is held', async (t) => {
   );
 });
 
+test('lets a waiting run\'s stop pass with no finish check', async (t) => {
+  const run = makeStopRun(t);
+  const time = run.state.startedAt;
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1']));
+  await getStopAnswer(getStopInput(run, time));
+  appendRunRow(run.state.runDirectory, ASK_ROW, time);
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
+  assert.deepEqual(
+    [countMarks(marker), readRunState(run.dataDir, run.sessionId)],
+    [1, { kind: 'run', state: run.state }],
+  );
+});
+
+test('runs the finish check once and passes a waiting run after the tree changes', async (t) => {
+  const run = makeStopRun(t);
+  const time = run.state.startedAt;
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1']));
+  await getStopAnswer(getStopInput(run, time));
+  appendRunRow(run.state.runDirectory, ASK_ROW, time);
+  writeFileSync(join(run.projectRoot, 'new.txt'), 'new\n');
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.deepEqual([answer, countMarks(marker)], [{ kind: 'pass', detail: undefined }, 2]);
+});
+
+test('runs the finish check once and passes a run revised after its last check', async (t) => {
+  const run = makeStopRun(t);
+  const time = run.state.startedAt;
+  const later = new Date(Date.parse(time) + SECOND_MS).toISOString();
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1']));
+  await getStopAnswer(getStopInput(run, time));
+  appendRunRow(run.state.runDirectory, ASK_ROW, time);
+  appendRunRow(run.state.runDirectory, getSameRevision(run), later);
+  const answer = await getStopAnswer(getStopInput(run, later));
+
+  assert.deepEqual([answer, countMarks(marker)], [{ kind: 'pass', detail: undefined }, 2]);
+});
+
+test('runs the finish check and blocks once a reply row ends the ask', async (t) => {
+  const run = makeStopRun(t);
+  const time = run.state.startedAt;
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1']));
+  await getStopAnswer(getStopInput(run, time));
+  appendRunRow(run.state.runDirectory, ASK_ROW, time);
+  await getStopAnswer(getStopInput(run, time));
+  appendRunRow(run.state.runDirectory, { kind: 'reply' }, time);
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.deepEqual([answer.kind, countMarks(marker)], ['block', 2]);
+});
+
+test('runs the finish check once after a reply when the item is asked again', async (t) => {
+  const run = makeStopRun(t);
+  const time = run.state.startedAt;
+  const later = new Date(Date.parse(time) + SECOND_MS).toISOString();
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1']));
+  await getStopAnswer(getStopInput(run, time));
+  appendRunRow(run.state.runDirectory, ASK_ROW, time);
+  await getStopAnswer(getStopInput(run, time));
+  appendRunRow(run.state.runDirectory, { kind: 'reply' }, later);
+  appendRunRow(run.state.runDirectory, ASK_ROW, later);
+  const answer = await getStopAnswer(getStopInput(run, later));
+
+  assert.deepEqual([answer, countMarks(marker)], [{ kind: 'pass', detail: undefined }, 2]);
+});
+
+test('runs the finish check and blocks while a failing item no ask holds', async (t) => {
+  const run = makeStopRun(t);
+  const time = run.state.startedAt;
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1', 'F2']));
+  await getStopAnswer(getStopInput(run, time));
+  appendRunRow(run.state.runDirectory, ASK_ROW, time);
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.deepEqual([answer.kind, countMarks(marker)], ['block', 4]);
+});
+
+test('ends a waiting run as time-limit past the deadline', async (t) => {
+  const run = makeStopRun(t);
+  const time = getPastDeadline(run);
+
+  writeFinish(run, getMarking(join(makeTempDir(t), 'marker.txt'), ['F1']));
+  await getStopAnswer(getStopInput(run, run.state.startedAt));
+  appendRunRow(run.state.runDirectory, ASK_ROW, run.state.startedAt);
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run has ended and its report is written\. /u);
+  assert.deepEqual(
+    readRunState(run.dataDir, run.sessionId),
+    { kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } },
+  );
+});
+
 test('ends the run and blocks with the cause when its report cannot be written', async (t) => {
   const run = makeStopRun(t);
   const time = getPastDeadline(run);
@@ -570,6 +688,26 @@ test('passes an input that is not a stop, naming the cause', async (t) => {
     detail: 'stdin is not a Stop or StopFailure input with session_id; the stop is let through',
   });
 });
+
+// A finish list of failing items with the ids, each adding a line to the
+// marker, a file outside the project, when its command runs.
+function getMarking(marker: string, ids: readonly string[]): object {
+  const check = { kind: 'command', command: `echo ran >> ${ JSON.stringify(marker) }; exit 3` };
+
+  return { items: ids.map((id) => ({ id, text: 'fails', check })), fences: [] };
+}
+
+// The lines of the marker: how many times an item's command ran.
+function countMarks(marker: string): number {
+  return readFileSync(marker, 'utf8').split('\n').length - 1;
+}
+
+// A revision row of the run's finish.json as it stands.
+function getSameRevision(run: AfkRun): NewRow {
+  const text = readFileSync(join(run.state.runDirectory, 'finish.json'), 'utf8');
+
+  return { kind: 'revision', hash: hashText(text), reason: 'again' };
+}
 
 // The answer a new run gives a stop with the fields at the time getTime
 // gives, its run directory taken out, whether its state stays as it started
