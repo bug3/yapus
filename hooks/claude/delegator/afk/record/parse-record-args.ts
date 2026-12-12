@@ -1,4 +1,6 @@
 import {
+  type AskRow,
+  askSources,
   type DecisionSource,
   type DecisionTerms,
   decisionSources,
@@ -12,6 +14,7 @@ export type RecordRequest =
   | { readonly kind: 'hold'; readonly item: string; readonly row: number }
   | { readonly kind: 'revise'; readonly reason: string }
   | { readonly kind: 'judge'; readonly item: string }
+  | ({ readonly kind: 'ask' } & Omit<AskRow, 'n' | 'time' | 'kind'>)
   | { readonly kind: 'search'; readonly groups: readonly string[] };
 
 // The source of a decide that names none.
@@ -31,6 +34,7 @@ const DECIDE_VALUES = new Set([
 ]);
 const PROPOSE_VALUES = new Set(['--rule', '--scope', '--reason', '--decisions']);
 const REVISE_VALUES = new Set(['--reason']);
+const ASK_VALUES = new Set(['--question', '--reason', '--source']);
 
 // The arguments after the session id: a word and its own arguments.
 //   decide --subject <text> --choice <text> --reason <text> --way-back <text>
@@ -40,6 +44,7 @@ const REVISE_VALUES = new Set(['--reason']);
 //   hold F<n> <row>
 //   revise --reason <text>
 //   judge F<n>
+//   ask F<n> [F<n> ...] --question <text> --reason <text> [--source agreement|plan]
 //   search <group> [<group> ...], each group of words one argument
 // Each option at most once, in any order, and every text not empty; anything
 // else is not a request.
@@ -57,6 +62,8 @@ export function parseRecordArgs(args: readonly string[]): RecordRequest | undefi
       return parseRevise(rest);
     case 'judge':
       return parseJudge(rest);
+    case 'ask':
+      return parseAsk(rest);
     case 'search':
       return parseSearch(rest);
     case undefined:
@@ -156,6 +163,28 @@ function parseJudge(args: readonly string[]): RecordRequest | undefined {
   return item !== undefined && ITEM_ID.test(item) && rest.length === 0
     ? { kind: 'judge', item }
     : undefined;
+}
+
+// The items first, each once, then the options.
+function parseAsk(args: readonly string[]): RecordRequest | undefined {
+  const firstOption = args.findIndex((arg) => !ITEM_ID.test(arg));
+  const itemsEnd = firstOption === -1 ? args.length : firstOption;
+  const items = args.slice(0, itemsEnd);
+  const values = readOptions(args.slice(itemsEnd), ASK_VALUES);
+  const question = values?.get('--question');
+  const reason = values?.get('--reason');
+  const sourceText = values?.get('--source');
+  const source = askSources.find((known) => known === sourceText);
+
+  if (
+    items.length === 0 || new Set(items).size !== items.length
+    || question === undefined || reason === undefined
+    || (sourceText !== undefined && source === undefined)
+  ) {
+    return undefined;
+  }
+
+  return { kind: 'ask', items, question, reason, ...(source === undefined ? {} : { source }) };
 }
 
 function parseSearch(groups: readonly string[]): RecordRequest | undefined {

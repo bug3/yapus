@@ -12,6 +12,8 @@ export const runRowKinds = [
   'judge-agent',
   'verdict',
   'api-step',
+  'ask',
+  'reply',
 ] as const;
 
 export type RunRowKind = (typeof runRowKinds)[number];
@@ -149,6 +151,26 @@ export interface ApiStepRow extends Base {
   readonly command: string;
 }
 
+// What leaves an asked step to the person: a point of the agreement or a
+// line of the plan. An ask that names none is the run's own finding.
+export const askSources = ['agreement', 'plan'] as const;
+
+// A question the run waits on for the person, with the finish items that
+// cannot pass without the answer and why.
+export interface AskRow extends Base {
+  readonly kind: 'ask';
+  readonly items: readonly string[];
+  readonly question: string;
+  readonly reason: string;
+  readonly source?: (typeof askSources)[number];
+}
+
+// A line the person typed while an ask waited, which ends the wait of every
+// ask row before it.
+export interface ReplyRow extends Base {
+  readonly kind: 'reply';
+}
+
 export type RunRow =
   | RevisionRow
   | QuestionRow
@@ -161,4 +183,6 @@ export type RunRow =
   | JudgeRow
   | JudgeAgentRow
   | VerdictRow
-  | ApiStepRow;
+  | ApiStepRow
+  | AskRow
+  | ReplyRow;

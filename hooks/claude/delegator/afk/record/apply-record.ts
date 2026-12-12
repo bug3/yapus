@@ -34,6 +34,8 @@ export type Recorded =
 const NO_RECORD_DIRECTORY = 'the run state names no decision record directory, since the run '
   + `started before delegator kept one or while ${ NO_CONFIG_DIRECTORY }`;
 const WITHOUT_PRECEDENTS = 'decide without precedents';
+// The outcomes of an item no ask holds, since it needs no answer to finish.
+const DONE_OUTCOMES: ReadonlySet<Outcome> = new Set(['pass', 'held']);
 
 type RecordRead =
   | { readonly kind: 'read'; readonly rows: readonly DecisionRecordRow[] }
@@ -54,6 +56,8 @@ export function applyRecord(state: RunState, request: RecordRequest, time: strin
       return revise(state, request, time);
     case 'judge':
       return judge(state, request, time);
+    case 'ask':
+      return ask(state, request, time);
     case 'search':
       return search(state, request);
   }
@@ -280,6 +284,75 @@ function judge(
       + `description "[standard] judge ${ item }", the diff file ${ path } and the `
       + `acceptance criterion: ${ listed.text }\n`,
   };
+}
+
+// Writes one ask row for its items, when each is an item of finish.json with
+// an outcome of its current check that neither passes nor is held. A review
+// item and an item a live ask already holds are asked as any other.
+function ask(
+  state: RunState,
+  request: Extract<RecordRequest, { kind: 'ask' }>,
+  time: string,
+): Recorded {
+  const { runDirectory } = state;
+  const finish = readFinishList(runDirectory);
+
+  if (finish.kind === 'failure') {
+    return fail(finish.reason);
+  }
+
+  const listed = new Set(finish.list.items.map(({ id }) => id));
+  const outcomes = readLastOutcomes(runDirectory, readRunRows(runDirectory));
+  const refusal = getAskRefusal(request.items, listed, outcomes);
+
+  if (refusal !== undefined) {
+    return fail(refusal);
+  }
+
+  const n = appendRunRow(runDirectory, request, time);
+
+  return {
+    kind: 'text',
+    text: `recorded ask row ${ String(n) } on ${ request.items.join(', ') }; while every item `
+      + 'that does not pass is asked or held, your stop passes and the run waits: end your turn '
+      + 'with a message that names each question\n',
+  };
+}
+
+// Each group of the items an ask cannot hold, with what to do, or undefined
+// when it can hold them all.
+function getAskRefusal(
+  items: readonly string[],
+  listed: ReadonlySet<string>,
+  outcomes: ReadonlyMap<string, Outcome>,
+): string | undefined {
+  const isDone = (item: string): boolean => {
+    const outcome = outcomes.get(item);
+
+    return outcome !== undefined && DONE_OUTCOMES.has(outcome);
+  };
+  const groups = [
+    {
+      cause: 'items not in finish.json',
+      refused: items.filter((item) => !listed.has(item)),
+      remedy: 'ask on items of finish.json',
+    },
+    {
+      cause: 'items with no outcome of their current check yet',
+      refused: items.filter((item) => listed.has(item) && !outcomes.has(item)),
+      remedy: 'run the finish check first, then ask',
+    },
+    {
+      cause: 'items that pass or are held',
+      refused: items.filter((item) => listed.has(item) && isDone(item)),
+      remedy: 'ask only on items that neither pass nor are held',
+    },
+  ];
+  const refusals = groups
+    .filter(({ refused }) => refused.length > 0)
+    .map(({ cause, refused, remedy }) => `${ cause }: ${ refused.join(', ') }; ${ remedy }`);
+
+  return refusals.length === 0 ? undefined : refusals.join('; ');
 }
 
 // Why the diff of the item on the run's branch, empty, gives the judge

@@ -63,6 +63,11 @@ const DECISION = {
   wayBack: 'revert the commit',
   publicInterface: false,
 } as const;
+const ASK = {
+  items: ['F1', 'F2'],
+  question: 'Is the README sentence approved?',
+  reason: 'plan.md:42 leaves the sentence to the person',
+} as const;
 
 test('appends a decision row with every field and names its number', (t) => {
   const run = makeRun(t);
@@ -713,6 +718,99 @@ for (const [item, row, detail] of REFUSED_HOLDS) {
     assert.equal(readRows(run).length, 6);
   });
 }
+
+test('writes one ask row for two items', (t) => {
+  const run = makeRun(t);
+  const recorded = applyRecord(run.state, { kind: 'ask', ...ASK, source: 'plan' }, TIME);
+
+  assert.deepEqual(recorded, {
+    kind: 'text',
+    text: 'recorded ask row 7 on F1, F2; while every item that does not pass is asked or held, '
+      + 'your stop passes and the run waits: end your turn with a message that names each '
+      + 'question\n',
+  });
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 7, time: TIME, kind: 'ask', ...ASK, source: 'plan',
+  });
+});
+
+test('writes an ask row with no source for the run\'s own finding', (t) => {
+  const run = makeRun(t);
+
+  applyRecord(run.state, { kind: 'ask', ...ASK, items: ['F4'] }, TIME);
+
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 7, time: TIME, kind: 'ask', ...ASK, items: ['F4'],
+  });
+});
+
+test('writes an ask on an item a live ask already holds', (t) => {
+  const run = makeRun(t);
+
+  applyRecord(run.state, { kind: 'ask', ...ASK }, TIME);
+  const recorded = applyRecord(run.state, { kind: 'ask', ...ASK, items: ['F1'] }, TIME);
+
+  assert.equal(recorded.kind, 'text');
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 8, time: TIME, kind: 'ask', ...ASK, items: ['F1'],
+  });
+});
+
+test('refuses an ask naming each item finish.json lacks, that passes or is held', (t) => {
+  const run = makeRun(t);
+  const results = {
+    ...RESULTS,
+    items: [{ id: 'F1', outcome: 'pass', exitCode: 0 }, ...RESULTS.items.slice(1)],
+  };
+
+  writeFileSync(join(run.state.runDirectory, 'finish-results.json'), JSON.stringify(results));
+  const request = { kind: 'ask', ...ASK, items: ['F9', 'F1', 'F4', 'F5', 'F7'] } as const;
+
+  assert.deepEqual(applyRecord(run.state, request, TIME), {
+    kind: 'failure',
+    detail: 'items not in finish.json: F9, F7; ask on items of finish.json; items that pass or '
+      + 'are held: F1, F5; ask only on items that neither pass nor are held',
+  });
+  assert.equal(readRows(run).length, 6);
+});
+
+test('refuses an ask before the finish check gave its items an outcome', (t) => {
+  const run = makeRun(t);
+
+  rmSync(join(run.state.runDirectory, 'finish-results.json'));
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'ask', ...ASK }, TIME), {
+    kind: 'failure',
+    detail: 'items with no outcome of their current check yet: F1, F2; run the finish check '
+      + 'first, then ask',
+  });
+  assert.equal(readRows(run).length, 6);
+});
+
+test('refuses an ask whose outcomes came before the last revision of finish.json', (t) => {
+  const run = makeRun(t);
+  const revision = {
+    n: 7, time: '2026-11-30T12:00:01.000Z', kind: 'revision', hash: 'h', reason: 'r',
+  };
+
+  appendFileSync(join(run.state.runDirectory, 'record.jsonl'), `${ JSON.stringify(revision) }\n`);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'ask', ...ASK }, TIME), {
+    kind: 'failure',
+    detail: 'items with no outcome of their current check yet: F1, F2; run the finish check '
+      + 'first, then ask',
+  });
+  assert.equal(readRows(run).length, 7);
+});
+
+test('refuses an ask when finish.json is not of its form', (t) => {
+  const run = makeRun(t);
+
+  writeFileSync(join(run.state.runDirectory, 'finish.json'), '{"items":[]}');
+
+  assert.equal(applyRecord(run.state, { kind: 'ask', ...ASK }, TIME).kind, 'failure');
+  assert.equal(readRows(run).length, 6);
+});
 
 // A run whose finish.json holds FINISH, whose record holds GUARD_ROWS as rows
 // 1 to 6 and whose last finish check gave RESULTS, in a repository whose
