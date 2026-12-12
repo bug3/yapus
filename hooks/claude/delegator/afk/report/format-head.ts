@@ -65,8 +65,8 @@ const UNREAD_MOVED_LINE = '- Branches moved since the handover: not read, ';
 // The head of the report, at most 12 lines in a run on a single plan and at
 // most 11 and one per sub-plan branch in a run on a master plan, two more when
 // the run left commits on a checked-out branch it does not list or name, and
-// one more per live ask: the outcome with the finish check's counts first,
-// then each live ask with its items and question, then the counts of the
+// one more per ask it lists: the outcome with the finish check's counts first,
+// then each listed ask with its items and question, then the counts of the
 // sections, with how to answer the decisions and the proposed rules when there
 // is one, the held items of that check among them, the ready commands, the
 // branches that moved when the report cannot tell the run's own, or for
@@ -85,7 +85,7 @@ export function formatHead(facts: ReportFacts): string[] {
 
   return [
     getOutcomeLine(facts),
-    ...facts.rows.liveAsks.map((ask) => `- Asked, ${ formatAskItems(ask) }: `
+    ...facts.asks.map((ask) => `- Asked, ${ formatAskItems(ask) }: `
       + `${ toOneLine(ask.question) } (row ${ String(ask.n) }, ${ getAskSource(ask) })`),
     `- Finish list revisions after the first: ${ String(Math.max(0, revisions - 1)) }.`,
     `- Decisions taken in your place: ${ String(decisions.length) }, `

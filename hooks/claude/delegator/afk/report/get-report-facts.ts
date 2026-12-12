@@ -74,6 +74,9 @@ export interface ReportFacts {
   // them (withLiveAsks), so an ask recorded after the check counts at once.
   readonly finish: FinishFiles;
   readonly rows: ReportRows;
+  // The asks the report lists, in the record's order: the live asks, and the
+  // ask behind each item finish counts asked that no live ask names.
+  readonly asks: readonly AskRow[];
   readonly recordIds: RecordIds;
   readonly fences: readonly FenceChange[];
   // The commits since the restore point, newest first: those the landing
@@ -175,6 +178,7 @@ export function getReportFacts(
     endReason: state.endReason,
     finish,
     rows,
+    asks: getListedAsks(finish, rows),
     recordIds: getRecordIds(state),
     fences: onLanding.fences,
     commits: onLanding.commits,
@@ -225,6 +229,29 @@ function withLiveAsks(finish: FinishFiles, liveAsks: readonly AskRow[]): FinishF
       : item));
 
   return { ...finish, results: { kind: 'read', value: { ...results.value, items } } };
+}
+
+// The live asks and, for each item of the last check counted asked that no
+// live ask names, the newest ask row older than the check that holds the item,
+// in the record's order: a reply ends that ask before the next check counts
+// the item again, and the count still needs its question.
+function getListedAsks(finish: FinishFiles, rows: ReportRows): readonly AskRow[] {
+  const { results } = finish;
+
+  if (results.kind !== 'read') {
+    return rows.liveAsks;
+  }
+
+  const live = new Set(rows.liveAsks.flatMap(({ items }) => items));
+  const checkedAt = Date.parse(results.value.checkedAt);
+  const behind = results.value.items
+    .filter(({ id, outcome }) => outcome === 'asked' && !live.has(id))
+    .map(({ id }) => rows.asks.findLast((ask) =>
+      ask.items.includes(id) && Date.parse(ask.time) < checkedAt))
+    .filter((ask) => ask !== undefined);
+  const byRow = new Map([...rows.liveAsks, ...behind].map((ask) => [ask.n, ask]));
+
+  return [...byRow.values()].toSorted((first, second) => first.n - second.n);
 }
 
 // The plan the run is bound to, by the finish check's rule, or the first line

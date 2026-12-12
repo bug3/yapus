@@ -41,6 +41,8 @@ export interface ReportRows {
   // The asks the run still waits on, as getLiveAsks gives them; an ask or a
   // reply row is no row the report shows by itself.
   readonly liveAsks: readonly AskRow[];
+  // Every ask row of its form, live or ended, in the record's order.
+  readonly asks: readonly AskRow[];
 }
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -71,7 +73,8 @@ const REFUSE_CAUSES = ['size', 'critical-path', 'not-literal', 'extract-target']
 const MISSING = 'ENOENT';
 
 // The rows of the run's record.jsonl the report shows, in the record's order,
-// and its live asks, from one read of the file; a missing file holds none.
+// its live asks and all its asks, from one read of the file; a missing file
+// holds none.
 export function readReportRows(recordPath: string): ReportRows {
   let text: string;
 
@@ -79,7 +82,7 @@ export function readReportRows(recordPath: string): ReportRows {
     text = readFileSync(recordPath, 'utf8');
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === MISSING) {
-      return { rows: [], unread: 0, liveAsks: [] };
+      return { rows: [], unread: 0, liveAsks: [], asks: [] };
     }
 
     throw error;
@@ -103,7 +106,14 @@ export function readReportRows(recordPath: string): ReportRows {
     }
   }
 
-  return { rows, unread, liveAsks: getLiveAsks(stored) };
+  return {
+    rows,
+    unread,
+    liveAsks: getLiveAsks(stored),
+    // Among ask rows alone no row ends an ask, so getLiveAsks gives each of
+    // its form, by the one rule that reads an ask row.
+    asks: getLiveAsks(stored.filter(({ kind }) => kind === 'ask')),
+  };
 }
 
 // A line as the finish check's readRunRows keeps it, for getLiveAsks, and the

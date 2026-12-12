@@ -576,6 +576,56 @@ test(
   },
 );
 
+test(
+  'lists the ask behind an item still counted asked after a reply, at a time-limit end',
+  (t) => {
+    const run = makeAfkRun(t);
+    const restorePoint = getRestorePoint(run);
+    const state: RunState = {
+      ...run.state,
+      endedAt: new Date().toISOString(),
+      endReason: 'time-limit',
+    };
+    const ask = { kind: 'ask', reason: 'the plan leaves it to the person', source: 'plan' };
+
+    writeFileSync(join(state.runDirectory, 'finish.json'), JSON.stringify(FINISH));
+    writeFileSync(join(state.runDirectory, 'finish-results.json'), JSON.stringify({
+      ...RESULTS,
+      items: [RESULTS.items[0], { id: 'F2', outcome: 'asked', exitCode: 1 }, RESULTS.items[2]],
+    }));
+    // The check of 20:00 found F2 asked under row 2, which replaced row 1; row
+    // 3 came after the check, and the person's line ended every ask.
+    writeRecordRows(state, [
+      { ...ask, n: 1, time: '2026-11-30T19:00:00.000Z', items: ['F2'], question: 'old?' },
+      {
+        ...ask, n: 2, time: '2026-11-30T19:30:00.000Z', items: ['F2', 'F3'],
+        question: 'which README sentence?',
+      },
+      { ...ask, n: 3, time: '2026-11-30T21:00:00.000Z', items: ['F2'], question: 'late?' },
+      { n: 4, time: '2026-11-30T22:00:00.000Z', kind: 'reply' },
+    ]);
+
+    const report = writeReport(state, restorePoint, process.env);
+    const text = readFileSync(report.path, 'utf8');
+
+    assert.deepEqual(
+      [report.head.split('\n').slice(0, 3), getSection(text, 'Asked items')],
+      [
+        [
+          `afk run ${ state.runId }: time limit, 1 asked, 1 pass, 1 held of 3 finish items.`,
+          '- Asked, F2, F3: which README sentence? (row 2, plan)',
+          '- Finish list revisions after the first: 0.',
+        ],
+        [
+          '- Row 2, F2, F3: which README sentence?',
+          '  - Source: plan.',
+          '  - Reason: the plan leaves it to the person',
+        ].join('\n'),
+      ],
+    );
+  },
+);
+
 test('holds no value of the session transcript where Claude Code keeps it', (t) => {
   const { run, state, restorePoint } = makeScene(t);
   const home = makeTempDir(t);
