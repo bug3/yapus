@@ -182,7 +182,7 @@ function hold(
   // A held item was guarded when the finish check held it. An item with no
   // outcome yet is judged on its row first and then sent to the finish check.
   const rows = readRunRows(runDirectory);
-  const outcome = readLastOutcome(runDirectory, item, rows);
+  const outcome = readLastOutcomes(runDirectory, rows).get(item);
   const isGuarded = outcome === undefined || outcome === 'guarded' || outcome === 'held';
   const refusal = getHoldRefusal({ item: listed, isGuarded }, row, rows);
 
@@ -348,18 +348,17 @@ function fail(detail: string): Recorded {
   return { kind: 'failure', detail };
 }
 
-// The item's outcome in the run's last finish check, or undefined when there
-// is none, or when finish.json was revised after that check, whose outcomes
+// Each item's outcome in the run's last finish check by its id; none when
+// there is no check, or when finish.json was revised after it, whose outcomes
 // then belong to an earlier list.
-function readLastOutcome(
+function readLastOutcomes(
   runDirectory: string,
-  item: string,
   rows: readonly StoredRow[],
-): Outcome | undefined {
+): ReadonlyMap<string, Outcome> {
   const { results } = readFinishFiles(runDirectory);
 
   if (results.kind !== 'read') {
-    return undefined;
+    return new Map();
   }
 
   const { checkedAt, items } = results.value;
@@ -367,6 +366,6 @@ function readLastOutcome(
   const revisedAt = typeof revision?.fields.time === 'string' ? revision.fields.time : '';
 
   return Date.parse(revisedAt) > Date.parse(checkedAt)
-    ? undefined
-    : items.find(({ id }) => id === item)?.outcome;
+    ? new Map()
+    : new Map(items.map(({ id, outcome }) => [id, outcome]));
 }
