@@ -20,6 +20,7 @@ const DECISION = {
 } as const;
 const HOLD = { kind: 'hold', item: 'F1', row: 1 } as const;
 const REPLY = { kind: 'reply' } as const;
+const REVISION = { kind: 'revision', hash: 'h', reason: 'r' } as const;
 
 test('gives no live ask for a record with no ask row', () => {
   assert.deepEqual(getLiveAsks([stored(1, DECISION), stored(2, HOLD)]), []);
@@ -48,6 +49,20 @@ test('gives only the ask rows after the last reply row', () => {
   ];
 
   assert.deepEqual(getLiveAsks(rows), [{ n: 5, time: TIME, ...ASK, items: ['F3'] }]);
+});
+
+test('gives only the ask rows after the last revision row', () => {
+  const rows = [
+    stored(1, ASK),
+    stored(2, REVISION),
+    stored(3, { ...ASK, items: ['F3'] }),
+  ];
+
+  assert.deepEqual(getLiveAsks(rows), [{ n: 3, time: TIME, ...ASK, items: ['F3'] }]);
+});
+
+test('gives no live ask when a revision row follows every ask row', () => {
+  assert.deepEqual(getLiveAsks([stored(1, ASK), stored(2, REVISION)]), []);
 });
 
 test('gives no live ask when a reply row follows every ask row', () => {

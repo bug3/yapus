@@ -42,7 +42,8 @@ export interface ItemRun {
 // kept from running is held
 // when a hold row ties it to a guard row getHoldRefusal lets hold it;
 // an item whose check ran is never held. An item that neither passes nor is
-// held is asked while a live ask of the record (getLiveAsks) names it.
+// held is asked while a live ask of the record (getLiveAsks) names it; an ask
+// made before the last revision of finish.json names none.
 export async function getItemResult(item: FinishItem, run: ItemRun): Promise<ItemResult> {
   const { id, check } = item;
   const result = check.kind === 'command'

@@ -401,8 +401,8 @@ test('runs the finish check once and passes a run revised after its last check',
 
   writeFinish(run, getMarking(marker, ['F1']));
   await getStopAnswer(getStopInput(run, time));
-  appendRunRow(run.state.runDirectory, ASK_ROW, time);
   appendRunRow(run.state.runDirectory, getSameRevision(run), later);
+  appendRunRow(run.state.runDirectory, ASK_ROW, later);
   const answer = await getStopAnswer(getStopInput(run, later));
 
   assert.deepEqual([answer, countMarks(marker)], [{ kind: 'pass', detail: undefined }, 2]);

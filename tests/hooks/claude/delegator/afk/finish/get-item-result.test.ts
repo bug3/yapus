@@ -463,6 +463,18 @@ test('fails an item whose ask a later reply row ended', async (t) => {
   assert.equal((await getItemResult(command('exit 1'), at(run, rows))).outcome, 'fail');
 });
 
+test('gives an item asked before a revision of finish.json its own outcome', async (t) => {
+  const run = makeRun(t);
+  const rows = [ask(1, 'F1'), row(2, 'revision', { time: TIME, hash: 'h', reason: 'r' })];
+
+  assert.deepEqual(await getItemResult(command('echo broken; exit 1'), at(run, rows)), {
+    id: 'F1',
+    outcome: 'fail',
+    exitCode: 1,
+    tail: 'broken',
+  });
+});
+
 test('fails an item when a live ask holds only another item', async (t) => {
   const run = makeRun(t);
 

@@ -6,6 +6,9 @@ import {
   checkFinish,
   type FinishCheck,
 } from '../../../../../../hooks/claude/delegator/afk/finish/check-finish.ts';
+import {
+  appendRunRow,
+} from '../../../../../../hooks/claude/delegator/afk/record/append-run-row.ts';
 import { applyRecord } from '../../../../../../hooks/claude/delegator/afk/record/apply-record.ts';
 import {
   readRunRows,
@@ -93,9 +96,15 @@ test('says the list is done when every item passes or is held', async (t) => {
 test('says the list is not done while a live ask holds a failing item', async (t) => {
   const run = makeAfkRun(t);
   const list = { items: [LIST.items[0], LIST.items[1]], fences: [] };
-  const ask = { kind: 'ask', items: ['F2'], question: 'Which format?', reason: 'plan.md:7' };
+  const ask = {
+    kind: 'ask',
+    items: ['F2'],
+    question: 'Which format?',
+    reason: 'plan.md:7',
+  } as const;
 
-  writeFinish(run, list, [ask]);
+  writeFinish(run, list);
+  appendRunRow(run.state.runDirectory, ask, TIME);
   const check = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
   const outcomes = check.kind === 'checked'
     ? check.results.items.map(({ outcome }) => outcome)
