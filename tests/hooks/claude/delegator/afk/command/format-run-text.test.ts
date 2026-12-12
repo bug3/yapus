@@ -104,11 +104,12 @@ test('tells the run to ask with record ask and that the run waits while it is as
         + '<text> --reason <text>`, one ask for every item the same question holds, with '
         + '`--source agreement` or `--source plan` and the point\'s id or the plan\'s line in '
         + '`--reason` when one of them leaves the step to the person, and with no `--source` for '
-        + 'your own finding, which the report marks as such. Never revise an item so that it '
-        + 'passes without the person. While every item that does not pass is asked or held, the '
-        + 'Stop hook lets your stop pass and the run waits, open until its deadline: end your '
-        + 'turn with a message that names each question. A line the person types ends the wait; '
-        + 'answer it, run the finish check and go on.\n'),
+        + 'your own finding, which the report marks as such. A revision of `finish.json` ends '
+        + 'every ask made before it: ask again on each item that still waits. Never revise an '
+        + 'item so that it passes without the person. While every item that does not pass is '
+        + 'asked or held, the Stop hook lets your stop pass and the run waits, open until its '
+        + 'deadline: end your turn with a message that names each question. A line the person '
+        + 'types ends the wait; answer it, run the finish check and go on.\n'),
     ],
     [true, true],
   );
