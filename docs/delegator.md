@@ -160,7 +160,7 @@ The run directory is `.yapus/afk/<YYYY-MM>/<DD>T<HH-MM-SS>Z_<session id>/` under
 | --- | --- |
 | `run.md` | the run text: deadline, plan, branch, the record and finish commands, the bug hunt switch, the handover text |
 | `finish.json` | the finish list, the fences and the branch the run's commits land on |
-| `finish-results.json` | the last finish check's outcome of each item |
+| `finish-results.json` | the last finish check's start, the number of the last row of `record.jsonl` it read and the outcome of each item |
 | `record.jsonl` | revisions, questions, asks, the person's replies that end a wait, decisions, proposed rules, skipped and refused steps, holds, backups, reviews |
 | `backups/` | the guard's copies, each under its file's absolute path |
 | `judge/` | the diff file of each review item |
