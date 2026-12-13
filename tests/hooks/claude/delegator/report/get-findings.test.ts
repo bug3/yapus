@@ -68,7 +68,7 @@ const MEASURED: Measured = {
   stats: [BUILDER, PLAN_REVIEWER],
   rework: {
     builders: 40, reworked: 10, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0,
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0,
   },
   sessions: 31,
   bugHunt: 'off',
@@ -205,5 +205,19 @@ test('reads rework after plan right after rework after finisher', () => {
     n: 4,
     threshold: 'over 50 percent at n 20: check how the slices fit together in the plan',
     state: 'wait',
+  });
+});
+
+test('reads the REWORKs tied to no agent right after rework after plan', () => {
+  const findings = getFindings({ ...MEASURED, rework: { ...MEASURED.rework, reworkedUntied: 3 } });
+  const index = findings.findIndex((finding) => finding.rule === 'rework after plan');
+
+  assert.deepEqual(findings[index + 1], {
+    rule: 'rework tied to no agent',
+    agent: '-',
+    value: '3 sent back',
+    n: 3,
+    threshold: 'none: the record ties these reviews to no agent',
+    state: 'ok',
   });
 });

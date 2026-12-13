@@ -46,92 +46,24 @@ const JUDGE: ReturnRow = {
   model: undefined,
 };
 
-test('lands one REWORK on the latest builder before it, not on every builder', () => {
+test('counts a REVISE that reaches no launch row as tied to no agent', () => {
   const rework = getRework([
     { ...END, time: 't1' },
-    { ...END, agentId: 'c', time: 't3' },
-    { ...JUDGE, time: 't4' },
-  ], WORDS);
-
-  assert.deepEqual(rework, { builders: 2, reworked: 1, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
-});
-
-test('lands each REWORK on the latest builder before it when judges interleave', () => {
-  const rework = getRework([
-    { ...END, time: 't1' },
-    { ...JUDGE, time: 't2' },
-    { ...END, agentId: 'c', time: 't3' },
-    { ...JUDGE, agentId: 'f', time: 't4' },
-  ], WORDS);
-
-  assert.deepEqual(rework, { builders: 2, reworked: 2, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
-});
-
-test('lands no REWORK on a builder of another session', () => {
-  const rework = getRework([
-    { ...END, sessionId: 's2', time: 't1' },
-    { ...JUDGE, time: 't2' },
+    { ...JUDGE, time: 't2', verdict: 'REVISE' },
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 1 });
 });
 
-test('counts a builder once however many returns land on it', () => {
+test('does not count an APPROVE that reaches no launch row as tied to no agent', () => {
   const rework = getRework([
     { ...END, time: 't1' },
-    { ...JUDGE, time: 't2' },
-    { ...JUDGE, agentId: 'f', time: 't3', verdict: 'REVISE' },
+    { ...JUDGE, time: 't2', verdict: 'APPROVE' },
   ], WORDS);
 
-  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
-});
-
-test('keeps sessions apart and ignores other builders statuses and verdicts', () => {
-  const rework = getRework([
-    { ...END, time: 't1' },
-    { ...END, agentId: 'd', sessionId: 's2', time: 't1' },
-    { ...END, agentId: 'e', status: 'async_launched', time: 't2' },
-    { ...JUDGE, time: 't4' },
-    { ...JUDGE, sessionId: 's2', time: 't5', verdict: 'APPROVE' },
-  ], WORDS);
-
-  assert.deepEqual(rework, { builders: 2, reworked: 1, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
-});
-
-test('counts REVISE and counts nothing for a return before any builder in its session', () => {
-  const earlier = { ...JUDGE, time: 't0', verdict: 'REVISE' };
-
-  assert.deepEqual(
-    getRework([{ ...END, time: 't1' }, earlier], WORDS),
-    { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-      planReviews: 0, reworkedPlanReviews: 0 },
-  );
-  assert.deepEqual(
-    getRework([{ ...END, time: 't1' }, { ...JUDGE, time: 't2', verdict: 'REVISE' }], WORDS),
-    { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
-      planReviews: 0, reworkedPlanReviews: 0 },
-  );
-});
-
-test('counts a builder that only returned as reworked by a later REWORK', () => {
-  const builderReturn: ReturnRow = {
-    ...JUDGE,
-    time: '2026-10-24T10:00:00Z',
-    subject: 'delegator:builder',
-    agentId: 'a',
-    verdict: undefined,
-  };
-
-  assert.deepEqual(
-    getRework([builderReturn, JUDGE], WORDS),
-    { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
-      planReviews: 0, reworkedPlanReviews: 0 },
-  );
+  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
 });
 
 const FINISHER: EndRow = { ...END, subject: 'delegator:finisher', agentId: 'f', time: 't2' };
@@ -167,7 +99,7 @@ test('lands a REWORK from a reviewer a finisher launched on it and on no builder
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 1, reworkedFinishers: 1,
-    planReviews: 0, reworkedPlanReviews: 0 });
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
 });
 
 test('counts a finisher once however many of its reviewers send it back', () => {
@@ -182,10 +114,10 @@ test('counts a finisher once however many of its reviewers send it back', () => 
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 0, reworked: 0, finishers: 1, reworkedFinishers: 1,
-    planReviews: 0, reworkedPlanReviews: 0 });
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
 });
 
-test('lands a main-agent return without [deep] on the builder, not the finisher', () => {
+test('lands a [standard] REWORK by the main agent on no earlier builder or finisher', () => {
   const rework = getRework([
     { ...END, time: 't1' },
     { ...NESTED_LAUNCH, toolUseId: 'toolu_r' },
@@ -195,8 +127,44 @@ test('lands a main-agent return without [deep] on the builder, not the finisher'
     { ...JUDGE, time: 't3' },
   ], WORDS);
 
-  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 1, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
+  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 1, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 1 });
+});
+
+test('lands a REWORK of an afk judge on no earlier builder', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    { ...NESTED_LAUNCH, callerId: undefined, description: '[standard] judge F2' },
+    JUDGE_END,
+    { ...JUDGE, time: 't3' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 1 });
+});
+
+test('counts one untied review for a REWORK refused and returned again', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    { ...NESTED_LAUNCH, callerId: undefined, description: '[standard] review the diff' },
+    JUDGE_END,
+    { ...JUDGE, time: 't3', allowed: false, reason: 'over the cap' },
+    { ...JUDGE, time: 't4' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 1 });
+});
+
+test('counts each REWORK without an agent id as tied to no agent', () => {
+  const rework = getRework([
+    { ...END, time: 't1' },
+    { ...JUDGE, time: 't2', agentId: undefined },
+    { ...JUDGE, time: 't3', agentId: undefined },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 2 });
 });
 
 test('counts only the finishers that launched a diff-reviewer', () => {
@@ -215,10 +183,10 @@ test('counts only the finishers that launched a diff-reviewer', () => {
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 0, reworked: 0, finishers: 2, reworkedFinishers: 1,
-    planReviews: 0, reworkedPlanReviews: 0 });
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
 });
 
-test('lands a return that reaches no launch row on the builder as before', () => {
+test('lands a REWORK that reaches no launch row on no earlier builder', () => {
   const rework = getRework([
     { ...END, time: 't1' },
     FINISHER,
@@ -227,8 +195,8 @@ test('lands a return that reaches no launch row on the builder as before', () =>
     { ...JUDGE, time: 't3' },
   ], WORDS);
 
-  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 1, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
+  assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 1, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 1 });
 });
 
 test('lands a return whose launcher matches no completion on nothing', () => {
@@ -240,7 +208,7 @@ test('lands a return whose launcher matches no completion on nothing', () => {
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
 });
 
 test('lands a return whose launcher is a builder on nothing', () => {
@@ -252,7 +220,7 @@ test('lands a return whose launcher is a builder on nothing', () => {
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
 });
 
 const PLAN_LAUNCH: LaunchRow = {
@@ -270,7 +238,7 @@ test('lands a REWORK from a whole-plan review the main agent launched on no buil
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-    planReviews: 1, reworkedPlanReviews: 1 });
+    planReviews: 1, reworkedPlanReviews: 1, reworkedUntied: 0 });
 });
 
 test('counts every whole-plan review and only the sent back ones as reworked', () => {
@@ -284,7 +252,7 @@ test('counts every whole-plan review and only the sent back ones as reworked', (
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 0, reworked: 0, finishers: 0, reworkedFinishers: 0,
-    planReviews: 2, reworkedPlanReviews: 1 });
+    planReviews: 2, reworkedPlanReviews: 1, reworkedUntied: 0 });
 });
 
 test('lands a REVISE from a [deep] plan-reviewer the main agent launched on no builder', () => {
@@ -297,7 +265,7 @@ test('lands a REVISE from a [deep] plan-reviewer the main agent launched on no b
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
 });
 
 const SUB_PLAN_BUILD: LaunchRow = {
@@ -327,7 +295,67 @@ test('lands a sub-plan review on the builder of the same sub-plan', () => {
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 2, reworked: 1, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
+});
+
+test('lands a sub-plan review on the latest builder of its sub-plan, not on every one', () => {
+  const rework = getRework([
+    SUB_PLAN_BUILD,
+    { ...END, toolUseId: 'toolu_a', time: 't1' },
+    { ...SUB_PLAN_BUILD, time: 't1', toolUseId: 'toolu_c' },
+    { ...END, agentId: 'c', toolUseId: 'toolu_c', time: 't2' },
+    SUB_PLAN_REVIEW,
+    JUDGE_END,
+    { ...JUDGE, time: 't3' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 2, reworked: 1, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
+});
+
+test('counts a sub-plan builder once however many reviews send it back', () => {
+  const rework = getRework([
+    SUB_PLAN_BUILD,
+    { ...END, toolUseId: 'toolu_a', time: 't1' },
+    SUB_PLAN_REVIEW,
+    JUDGE_END,
+    { ...JUDGE, time: 't3' },
+    { ...SUB_PLAN_REVIEW, time: 't4', toolUseId: 'toolu_g' },
+    { ...JUDGE_END, agentId: 'g', toolUseId: 'toolu_g', time: 't5' },
+    { ...JUDGE, agentId: 'g', time: 't5', verdict: 'REVISE' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
+});
+
+test('counts only the REWORKs the records tie to no agent as tied to no agent', () => {
+  const rework = getRework([
+    SUB_PLAN_BUILD,
+    { ...END, toolUseId: 'toolu_a', time: 't1' },
+    { ...SUB_PLAN_REVIEW, toolUseId: 'toolu_d' },
+    { ...JUDGE_END, agentId: 'd', toolUseId: 'toolu_d' },
+    { ...JUDGE, agentId: 'd', time: 't3' },
+    NESTED_LAUNCH,
+    JUDGE_END,
+    { ...JUDGE, time: 't3' },
+    { ...FINISHER, time: 't4' },
+    { ...PLAN_LAUNCH, time: 't5', toolUseId: 'toolu_p' },
+    { ...JUDGE_END, agentId: 'p', toolUseId: 'toolu_p', time: 't6' },
+    { ...JUDGE, agentId: 'p', time: 't6' },
+    { ...NESTED_LAUNCH, callerId: undefined, description: '[standard] review the diff',
+      toolUseId: 'toolu_s' },
+    { ...JUDGE_END, agentId: 's', toolUseId: 'toolu_s', time: 't6' },
+    { ...JUDGE, agentId: 's', time: 't6' },
+    { ...NESTED_LAUNCH, callerId: undefined, description: '[standard] judge F1',
+      toolUseId: 'toolu_j' },
+    { ...JUDGE_END, agentId: 'j', toolUseId: 'toolu_j', time: 't6' },
+    { ...JUDGE, agentId: 'j', time: 't6' },
+    { ...JUDGE, agentId: 'u', time: 't6' },
+  ], WORDS);
+
+  assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 1, reworkedFinishers: 1,
+    planReviews: 1, reworkedPlanReviews: 1, reworkedUntied: 3 });
 });
 
 test('counts the whole review of a deep sub-plan as a plan review', () => {
@@ -342,7 +370,7 @@ test('counts the whole review of a deep sub-plan as a plan review', () => {
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-    planReviews: 1, reworkedPlanReviews: 1 });
+    planReviews: 1, reworkedPlanReviews: 1, reworkedUntied: 0 });
 });
 
 test('counts the review of a quick sub-plan as no plan review', () => {
@@ -354,7 +382,7 @@ test('counts the review of a quick sub-plan as no plan review', () => {
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
 });
 
 test('counts no finisher launched after a sub-plan review', () => {
@@ -368,7 +396,7 @@ test('counts no finisher launched after a sub-plan review', () => {
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
 });
 
 test('matches a sub-plan review only with launches after the latest master plan review', () => {
@@ -401,9 +429,9 @@ test('matches a sub-plan review only with launches after the latest master plan 
 
   assert.deepEqual([afterBuild, afterFinish], [
     { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-      planReviews: 0, reworkedPlanReviews: 0 },
+      planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 },
     { builders: 0, reworked: 0, finishers: 0, reworkedFinishers: 0,
-      planReviews: 0, reworkedPlanReviews: 0 },
+      planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 },
   ]);
 });
 
@@ -431,9 +459,9 @@ test('matches a sub-plan review with launches after the latest master plan revie
 
   assert.deepEqual([afterBuild, afterFinish], [
     { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
-      planReviews: 0, reworkedPlanReviews: 0 },
+      planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 },
     { builders: 0, reworked: 0, finishers: 0, reworkedFinishers: 0,
-      planReviews: 1, reworkedPlanReviews: 1 },
+      planReviews: 1, reworkedPlanReviews: 1, reworkedUntied: 0 },
   ]);
 });
 
@@ -456,7 +484,7 @@ test('keeps a running sub-plan builder in range after a second master plan revie
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 1, reworked: 1, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
 });
 
 test('starts a new range at a master plan review after the sub-plan review', () => {
@@ -484,9 +512,9 @@ test('starts a new range at a master plan review after the sub-plan review', () 
 
   assert.deepEqual([withBuilder, withoutBuilder], [
     { builders: 2, reworked: 1, finishers: 0, reworkedFinishers: 0,
-      planReviews: 0, reworkedPlanReviews: 0 },
+      planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 },
     { builders: 1, reworked: 0, finishers: 0, reworkedFinishers: 0,
-      planReviews: 0, reworkedPlanReviews: 0 },
+      planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 },
   ]);
 });
 
@@ -507,5 +535,5 @@ test('keeps a sub-plan in range after its sent back review and a master plan rev
   ], WORDS);
 
   assert.deepEqual(rework, { builders: 2, reworked: 2, finishers: 0, reworkedFinishers: 0,
-    planReviews: 0, reworkedPlanReviews: 0 });
+    planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
 });
