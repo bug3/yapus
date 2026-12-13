@@ -30,7 +30,7 @@ const OFF = 'off';
 // The run's plan: the plan of the session's last plan line in its prompt
 // log, or the master plan of that plan when it is a sub-plan, since a
 // subagent's write lands in the log of the session that launched it; else,
-// in a session delegator is off in, whose log names no plan, the newest
+// in a session orchestra is off in, whose log names no plan, the newest
 // plan.md under .yapus/plans as a candidate for the main agent to confirm;
 // else none.
 export function readPlanSource(

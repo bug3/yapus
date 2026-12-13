@@ -22,7 +22,7 @@ const NOT_GIVEN_BACK = 'the afk run is not given back';
 // compaction, or why it cannot: its run directory relative to the project
 // root, or absolute when the run's work root is another directory and the
 // pointer fits. Another source, no data dir, no run and an ended run are
-// silence, whatever delegator's mode.
+// silence, whatever orchestra's mode.
 export function getOutcome({ stdinText, dataDir }: Input): Outcome {
   const parsed = parseStart(stdinText);
 

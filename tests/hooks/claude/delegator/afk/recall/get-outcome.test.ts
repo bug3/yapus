@@ -99,8 +99,8 @@ test('adds the pointer under the project root in a two-root run of a long root',
   });
 });
 
-// The afk hooks act on the run state alone, whatever delegator's mode.
-test('adds the pointer while delegator is off in the session', (t) => {
+// The afk hooks act on the run state alone, whatever orchestra's mode.
+test('adds the pointer while orchestra is off in the session', (t) => {
   const dataDir = writeState(t, STATE);
 
   writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');

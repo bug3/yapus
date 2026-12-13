@@ -933,7 +933,7 @@ function findTreeTop(directory: string): string {
 // A path a run keeps from the model: one in the directory of runs of the
 // state root or of the work root, which the run's own programs write, a
 // run's finish list aside, which the main agent writes, or one in the state
-// directory or the plugin's data directory, which delegator's programs and
+// directory or the plugin's data directory, which the plugins' programs and
 // hooks write and where an edit would end the run or move its deadline; for
 // a delete, also a directory that holds any of them. Each directory counts as
 // written and with its links resolved, as the path was.

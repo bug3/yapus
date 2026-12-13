@@ -9,7 +9,7 @@ import {
 } from '../../../../shared/state/resolve-state-directory.ts';
 import { getOutcome, type Input, type Outcome } from './get-outcome.ts';
 
-const PROGRAM = 'delegator afk recall';
+const PROGRAM = 'autonomia afk recall';
 const LIMIT_SECONDS = 5;
 const NOT_GIVEN_BACK = 'the afk run is not given back';
 

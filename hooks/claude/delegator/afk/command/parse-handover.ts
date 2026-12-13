@@ -3,7 +3,7 @@ export const DEFAULT_HOURS = 12;
 
 // The command a typed /afk prompt opens with, bare or with the plugin's
 // prefix, followed by white space or the end.
-const COMMAND = /^\/(?:delegator:)?afk(?=\s|$)/u;
+const COMMAND = /^\/(?:autonomia:)?afk(?=\s|$)/u;
 const FIRST_WORD = /^\s*(\S+)/u;
 const OPTION_PREFIX = '--';
 const HOURS_OPTION = '--hours';

@@ -20,12 +20,12 @@ import { writeFinish } from './write-finish.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
-const ENTRY = join(HOOKS, 'claude', 'delegator', 'afk', 'finish', 'main.ts');
+const ENTRY = join(HOOKS, 'claude/delegator/afk/finish/main.ts');
 const SUBPROCESS_TIMEOUT_MS = 30000;
 // Well below the 30 s the command sleeps, so a command left running fails.
 const WAIT_MS = 10000;
 const POLL_MS = 50;
-const PREFIX = 'yapus delegator afk finish: ';
+const PREFIX = 'yapus autonomia afk finish: ';
 const PLAN = '2026-11/some-topic';
 // A line of an item the guard kept from running as a file of the run, read
 // as its id and "run file".
@@ -249,7 +249,7 @@ test('exits 2 when the session has no run, or for other arguments', (t) => {
   assert.deepEqual(runFinish([dataDir, 'no-run', 'extra']), {
     status: 2,
     stdout: '',
-    stderr: `${ PREFIX }usage: delegator afk finish <dataDir> <sessionId>\n`,
+    stderr: `${ PREFIX }usage: autonomia afk finish <dataDir> <sessionId>\n`,
   });
 });
 

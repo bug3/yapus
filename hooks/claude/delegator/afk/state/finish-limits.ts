@@ -68,7 +68,7 @@ export interface ItemResult {
 
 // finish-results.json: the last finish check, with the ISO time it started,
 // the tree stamp it ran on and the highest row number n of record.jsonl it
-// read, 0 when it read none, which results written before delegator kept it
+// read, 0 when it read none, which results written by an older version
 // lack.
 export interface FinishResults {
   readonly checkedAt: string;

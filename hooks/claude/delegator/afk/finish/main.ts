@@ -7,8 +7,8 @@ import { checkFinish } from './check-finish.ts';
 import { formatFinishCheck } from './format-finish-check.ts';
 import { killRunningCommands } from './run-finish-command.ts';
 
-const PROGRAM = 'delegator afk finish';
-const USAGE = 'usage: delegator afk finish <dataDir> <sessionId>';
+const PROGRAM = 'autonomia afk finish';
+const USAGE = 'usage: autonomia afk finish <dataDir> <sessionId>';
 const BUSY = 'another finish check of this run is still running; run this one again once it '
   + 'has ended';
 // The signals that end the program before its commands: a Bash call cut at

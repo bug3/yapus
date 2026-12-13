@@ -50,7 +50,7 @@ test('fails naming the file when none comes within the limit', async (t) => {
   assert.deepEqual(await readPromptFile(dataDir, 's1', SHORT_LIMIT_MS), {
     kind: 'failure',
     detail: `the prompt hook wrote no ${ getPromptPath(dataDir, 's1') } within 0.2 seconds; `
-      + 'check that the delegator plugin is enabled, then type /afk again',
+      + 'check that the autonomia plugin is enabled, then type /afk again',
   });
 });
 
@@ -62,7 +62,7 @@ test('removes a prompt file written over 60 seconds before and fails as with non
   assert.deepEqual(await readPromptFile(dataDir, 's1', SHORT_LIMIT_MS), {
     kind: 'failure',
     detail: `the prompt hook wrote no ${ getPromptPath(dataDir, 's1') } within 0.2 seconds; `
-      + 'check that the delegator plugin is enabled, then type /afk again',
+      + 'check that the autonomia plugin is enabled, then type /afk again',
   });
   assert.equal(existsSync(getPromptPath(dataDir, 's1')), false);
 });

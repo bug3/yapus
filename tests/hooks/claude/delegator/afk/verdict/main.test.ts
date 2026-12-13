@@ -10,7 +10,7 @@ import { makeAfkRun } from '../helpers/make-afk-run.ts';
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'autonomia', origin: 'inline' } as const;
 
 test('writes the verdict row through the bash entry point and exits 0 with no output', (t) => {
   const run = makeAfkRun(t);
@@ -57,7 +57,7 @@ test('exits 0 naming the cause on stderr when the hook crashes', (t) => {
   });
 
   assert.equal(hookRun.status, 0);
-  assert.match(hookRun.stderr, /^yapus delegator afk verdict: crashed: /u);
+  assert.match(hookRun.stderr, /^yapus autonomia afk verdict: crashed: /u);
 });
 
 test('exits 0 naming a data dir that names no plugin', (t) => {
@@ -69,7 +69,7 @@ test('exits 0 naming a data dir that names no plugin', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stdout], [0, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator afk verdict: the plugin data directory [^\n]* is not named /u,
+    /^yapus autonomia afk verdict: the plugin data directory [^\n]* is not named /u,
   );
 });
 

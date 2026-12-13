@@ -16,7 +16,7 @@ import {
   type Input,
 } from './get-door-answer.ts';
 
-const PROGRAM = 'delegator afk door';
+const PROGRAM = 'autonomia afk door';
 const LIMIT_SECONDS = 5;
 
 // A call whose state directory is invalid: its stdin, the plugin's data

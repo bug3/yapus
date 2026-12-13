@@ -10,7 +10,7 @@ import {
 import { killRunningCommands } from '../finish/run-finish-command.ts';
 import { getStopAnswer, type Input, type StopAnswer } from './get-stop-answer.ts';
 
-const PROGRAM = 'delegator afk stop';
+const PROGRAM = 'autonomia afk stop';
 const LIMIT_SECONDS = 5;
 const BLOCK = 'block';
 // The signals that end the program before the commands of its finish check:

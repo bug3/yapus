@@ -6,8 +6,8 @@ import { readRunState } from '../state/read-run-state.ts';
 import { applyRecord, type Recorded } from './apply-record.ts';
 import { parseRecordArgs } from './parse-record-args.ts';
 
-const PROGRAM = 'delegator afk record';
-const USAGE = 'usage: delegator afk record <dataDir> <sessionId> followed by one of: '
+const PROGRAM = 'autonomia afk record';
+const USAGE = 'usage: autonomia afk record <dataDir> <sessionId> followed by one of: '
   + 'decide --subject <text> --choice <text> --reason <text> --way-back <text> '
   + '[--source recommendation|agreement|plan|project | --source precedent --precedents <id>,<id>] '
   + '[--question <row>] [--public-interface]; '

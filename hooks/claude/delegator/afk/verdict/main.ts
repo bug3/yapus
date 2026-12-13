@@ -9,7 +9,7 @@ import {
 } from '../../../../shared/state/resolve-state-directory.ts';
 import { type Input, recordVerdict } from './record-verdict.ts';
 
-const PROGRAM = 'delegator afk verdict';
+const PROGRAM = 'autonomia afk verdict';
 const LIMIT_SECONDS = 5;
 
 // Always exit 0: an exit 2 would send the reviewer back to work on a stop it

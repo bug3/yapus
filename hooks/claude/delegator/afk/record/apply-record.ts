@@ -32,8 +32,8 @@ export type Recorded =
 // A run whose state names no decision record directory: one started before
 // the run state held it, or whose prompt hook found no absolute configuration
 // directory.
-const NO_RECORD_DIRECTORY = 'the run state names no decision record directory, since the run '
-  + `started before delegator kept one or while ${ NO_CONFIG_DIRECTORY }`;
+const NO_RECORD_DIRECTORY = 'the run state names no decision record directory, since the run was '
+  + `started by an older version or while ${ NO_CONFIG_DIRECTORY }`;
 const WITHOUT_PRECEDENTS = 'decide without precedents';
 
 type RecordRead =

@@ -91,7 +91,7 @@ export function getRunState(projectRoot: string, sessionId: string, startedAt: s
 export function makeAfkRun(t: TestContext, options: AfkRunOptions = {}): AfkRun {
   const projectRoot = makeTempFiles(t, options.files ?? []);
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, {
-    plugin: 'delegator',
+    plugin: 'autonomia',
     origin: 'inline',
   });
   const workRoot = options.worktreeBranch === undefined

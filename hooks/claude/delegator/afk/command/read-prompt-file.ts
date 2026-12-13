@@ -38,7 +38,7 @@ export async function readPromptFile(
     return {
       kind: 'failure',
       detail: `the prompt hook wrote no ${ path } within ${ String(limitMs / 1000) } seconds; `
-        + 'check that the delegator plugin is enabled, then type /afk again',
+        + 'check that the autonomia plugin is enabled, then type /afk again',
     };
   }
 

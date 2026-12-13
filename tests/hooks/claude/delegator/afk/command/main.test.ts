@@ -37,7 +37,7 @@ const AUTH_STATUS = JSON.stringify({
 const SUBSCRIPTION = { authMethod: 'claude.ai', apiProvider: 'firstParty' };
 const STARTED_AT = '2026-11-30T11:23:04.539Z';
 const MINUTE_MS = 60 * 1000;
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'autonomia', origin: 'inline' } as const;
 
 // The plugin data directory the skill passes, which holds the marker, and
 // the state directory taken from it.
@@ -129,7 +129,7 @@ test('refuses --hours 0 and --hours 73 and starts nothing', (t) => {
   const zero = makeStart(t);
   const over = makeStart(t);
   const runs = [runCommand(zero, '/afk --hours 0 x'), runCommand(over, '/afk --hours 73 x')];
-  const refusal = 'yapus delegator afk command: --hours takes hours above 0 and at most 72, '
+  const refusal = 'yapus autonomia afk command: --hours takes hours above 0 and at most 72, '
     + 'with at most two decimals, such as --hours 3 or --hours 0.25; got ';
 
   assert.deepEqual(
@@ -281,7 +281,7 @@ test('names the agreement beside a candidate plan for the main agent to take wit
     + 'no agreement.\n'));
 });
 
-test('records the newest plan as a candidate in a session delegator is off in', (t) => {
+test('records the newest plan as a candidate in a session orchestra is off in', (t) => {
   const start = makeStart(t);
   const planDirectory = join(start.projectRoot, '.yapus', 'plans', '2026-11', 'the-plan');
 
@@ -296,7 +296,7 @@ test('records the newest plan as a candidate in a session delegator is off in', 
     [readState(start).plan, readState(start).planSource],
     ['2026-11/the-plan', 'candidate'],
   );
-  assert.match(commandRun.stdout, /^- Plan: none in the prompt log, since delegator is off/mu);
+  assert.match(commandRun.stdout, /^- Plan: none in the prompt log, since orchestra is off/mu);
 });
 
 test('names the bug hunt off by default and on as the session file says', (t) => {
@@ -325,7 +325,7 @@ test('starts no run and names the bug hunt switch file that cannot be read', (t)
 
   assert.deepEqual([commandRun.status, commandRun.stdout], [2, '']);
   assert.ok(
-    commandRun.stderr.startsWith(`yapus delegator afk command: cannot read ${ path }: EISDIR`),
+    commandRun.stderr.startsWith(`yapus autonomia afk command: cannot read ${ path }: EISDIR`),
     commandRun.stderr,
   );
   assert.equal(commandRun.stderr.includes('crashed'), false);
@@ -361,7 +361,7 @@ test('refuses a start in a session whose run is active', (t) => {
   assert.deepEqual([commandRun.status, commandRun.stdout, commandRun.stderr], [
     2,
     '',
-    'yapus delegator afk command: this session has an active /afk run; type /afk off to end it '
+    'yapus autonomia afk command: this session has an active /afk run; type /afk off to end it '
       + 'before a new one\n',
   ]);
 });
@@ -389,7 +389,7 @@ test('fails naming the prompt file when the prompt hook wrote none', (t) => {
   assert.equal(commandRun.status, 2);
   assert.match(
     commandRun.stderr,
-    /^yapus delegator afk command: the prompt hook wrote no .+ within 2 seconds; check that /u,
+    /^yapus autonomia afk command: the prompt hook wrote no .+ within 2 seconds; check that /u,
   );
 });
 
@@ -412,7 +412,7 @@ test('removes and never undoes on a prompt file over a minute old', (t) => {
   assert.equal(commandRun.status, 2);
   assert.match(
     commandRun.stderr,
-    /^yapus delegator afk command: the prompt hook wrote no .+ within 2 seconds; check that /u,
+    /^yapus autonomia afk command: the prompt hook wrote no .+ within 2 seconds; check that /u,
   );
   assert.deepEqual([readHead(start), existsSync(path)], [head, false]);
   assert.equal(existsSync(join(readState(start).runDirectory, 'refs_end.json')), false);
@@ -485,8 +485,8 @@ test('refuses /afk off with no active run and /afk off with text', (t) => {
   assert.deepEqual(
     runs.map((commandRun) => [commandRun.status, commandRun.stdout, commandRun.stderr]),
     [
-      [2, '', 'yapus delegator afk command: this session has no active /afk run to end\n'],
-      [2, '', 'yapus delegator afk command: /afk off takes no text; type /afk off alone\n'],
+      [2, '', 'yapus autonomia afk command: this session has no active /afk run to end\n'],
+      [2, '', 'yapus autonomia afk command: /afk off takes no text; type /afk off alone\n'],
     ],
   );
 });
@@ -561,7 +561,7 @@ test('refuses /afk undo of a name no run directory has, naming those that exist'
   assert.deepEqual([commandRun.status, commandRun.stdout, commandRun.stderr], [
     2,
     '',
-    'yapus delegator afk command: no run directory is named 01T00-00-00Z_nope; the runs of this '
+    'yapus autonomia afk command: no run directory is named 01T00-00-00Z_nope; the runs of this '
       + `project, newest first: ${ name }\n`,
   ]);
 });
@@ -573,7 +573,7 @@ test('refuses /afk undo in a project with no run', (t) => {
   assert.equal(commandRun.status, 2);
   assert.match(
     commandRun.stderr,
-    /^yapus delegator afk command: no run directory under .+; this project has no \/afk run to undo\n$/u,
+    /^yapus autonomia afk command: no run directory under .+; this project has no \/afk run to undo\n$/u,
   );
 });
 
@@ -622,7 +622,7 @@ test('fails with the usage for an unsafe session id', (t) => {
   const commandRun = runCommandArgs(start, [start.pluginDataDir, '../x']);
 
   assert.deepEqual([commandRun.status, commandRun.stdout], [2, '']);
-  assert.match(commandRun.stderr, /^yapus delegator afk command: usage: /u);
+  assert.match(commandRun.stderr, /^yapus autonomia afk command: usage: /u);
 });
 
 test('fails naming a data dir that names no plugin and starts nothing', (t) => {
@@ -636,7 +636,7 @@ test('fails naming a data dir that names no plugin and starts nothing', (t) => {
   assert.deepEqual([commandRun.status, commandRun.stdout], [2, '']);
   assert.match(
     commandRun.stderr,
-    /^yapus delegator afk command: the plugin data directory [^\n]* is not named /u,
+    /^yapus autonomia afk command: the plugin data directory [^\n]* is not named /u,
   );
   assert.deepEqual(
     [readRunState(start.dataDir, SESSION_ID).kind, existsSync(getActiveMarkerPath(dataDir))],

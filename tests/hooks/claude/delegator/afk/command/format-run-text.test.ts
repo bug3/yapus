@@ -214,7 +214,7 @@ test('names the candidate plan for the main agent to confirm', () => {
 
   assert.equal(
     formatRunText('{plan}', { ...FACTS, state, hasPlanFile: true }),
-    'none in the prompt log, since delegator is off in this session; the newest plan is '
+    'none in the prompt log, since orchestra is off in this session; the newest plan is '
       + '`/work/app/.yapus/plans/2026-11/the-plan/plan.md`. Take it as the run\'s plan when the '
       + 'conversation is about it; otherwise record with `decide` that the run has no plan.',
   );

@@ -9,7 +9,7 @@ import {
 } from '../../../../shared/state/resolve-state-directory.ts';
 import { getOutcome, type Input, type Outcome } from './get-outcome.ts';
 
-const PROGRAM = 'delegator afk prompt';
+const PROGRAM = 'autonomia afk prompt';
 const LIMIT_SECONDS = 5;
 
 async function main(): Promise<void> {

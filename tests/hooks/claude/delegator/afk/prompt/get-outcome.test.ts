@@ -75,12 +75,12 @@ test('writes the prompt with no record directory for a relative CLAUDE_CONFIG_DI
   assert.deepEqual(Object.keys(readPromptFile(input)), ['time', 'prompt', 'projectRoot']);
 });
 
-test('writes a /delegator:afk prompt as typed', (t) => {
-  const input = makeInput(t, '/delegator:afk finish the slice');
+test('writes a /autonomia:afk prompt as typed', (t) => {
+  const input = makeInput(t, '/autonomia:afk finish the slice');
 
   getOutcome(input);
 
-  assert.equal(readPromptFile(input).prompt, '/delegator:afk finish the slice');
+  assert.equal(readPromptFile(input).prompt, '/autonomia:afk finish the slice');
 });
 
 test('writes nothing for a prompt that is not /afk', (t) => {

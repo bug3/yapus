@@ -10,7 +10,7 @@ import { makeAfkRun } from '../helpers/make-afk-run.ts';
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'autonomia', origin: 'inline' } as const;
 const PUSH = { tool_name: 'Bash', tool_input: { command: 'git push' } };
 
 test('denies a push in a run through the bash entry point as JSON at exit 0', (t) => {
@@ -60,7 +60,7 @@ test('exits 2 naming the cause on stderr when stdin is no tool call', (t) => {
   const hookRun = runHook(makeStateDirs(t, PLUGIN).env, { session_id: 's1' });
 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
-  assert.match(hookRun.stderr, /^yapus delegator afk door: stdin is not a PreToolUse /u);
+  assert.match(hookRun.stderr, /^yapus autonomia afk door: stdin is not a PreToolUse /u);
 });
 
 test('exits 2 naming the cause on stderr when the hook crashes', (t) => {
@@ -77,7 +77,7 @@ test('exits 2 naming the cause on stderr when the hook crashes', (t) => {
   });
 
   assert.equal(hookRun.status, 2);
-  assert.match(hookRun.stderr, /^yapus delegator afk door: crashed: /u);
+  assert.match(hookRun.stderr, /^yapus autonomia afk door: crashed: /u);
 });
 
 test('denies a call as JSON at exit 0 while a run is active and no state is found', (t) => {
@@ -119,7 +119,7 @@ test('exits 2 naming a data dir that names no plugin', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator afk door: the plugin data directory [^\n]* is not named /u,
+    /^yapus autonomia afk door: the plugin data directory [^\n]* is not named /u,
   );
 });
 

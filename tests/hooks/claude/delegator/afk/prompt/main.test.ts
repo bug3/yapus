@@ -60,7 +60,7 @@ test('exits 0 with a block the person reads for a start in plan mode', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
   assert.deepEqual(JSON.parse(hookRun.stdout), {
     decision: 'block',
-    reason: 'yapus delegator afk prompt: /afk does not start in plan mode, where the run would '
+    reason: 'yapus autonomia afk prompt: /afk does not start in plan mode, where the run would '
       + 'wait on the plan approval; leave plan mode with shift+tab, then type /afk again',
   });
   assert.equal(existsSync(getPromptPath(hook.dataDir, SESSION_ID)), false);
@@ -79,7 +79,7 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
 
   assert.deepEqual(
     [hookRun.status, hookRun.stdout, hookRun.stderr],
-    [2, '', 'yapus delegator afk prompt: stdin is not JSON; an /afk prompt would not be read\n'],
+    [2, '', 'yapus autonomia afk prompt: stdin is not JSON; an /afk prompt would not be read\n'],
   );
 });
 
@@ -93,7 +93,7 @@ test('exits 2 naming a data dir that names no plugin and writes no prompt', (t) 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator afk prompt: the plugin data directory [^\n]* is not named /u,
+    /^yapus autonomia afk prompt: the plugin data directory [^\n]* is not named /u,
   );
   assert.equal(existsSync(getPromptPath(hook.dataDir, SESSION_ID)), false);
 });
@@ -128,7 +128,7 @@ test('ends the run on /afk off with no git on PATH and a cwd outside a work tree
 
 function makeHook(t: TestContext): Hook {
   const { configDirectory, pluginDataDir, stateDirectory } = makeStateDirs(t, {
-    plugin: 'delegator',
+    plugin: 'autonomia',
     origin: 'inline',
   });
 

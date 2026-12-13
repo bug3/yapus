@@ -14,7 +14,7 @@ import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import { getRunState } from '../helpers/make-afk-run.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
-const MAIN = join(HOOKS, 'claude', 'delegator', 'afk', 'recall', 'main.ts');
+const MAIN = join(HOOKS, 'claude/delegator/afk/recall/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
@@ -48,7 +48,7 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
 
   assert.deepEqual(
     [hookRun.status, hookRun.stdout, hookRun.stderr],
-    [2, '', 'yapus delegator afk recall: stdin is not JSON; the afk run is not given back\n'],
+    [2, '', 'yapus autonomia afk recall: stdin is not JSON; the afk run is not given back\n'],
   );
 });
 
@@ -61,7 +61,7 @@ test('exits 2 with one line on stderr when the program crashes', (t) => {
   const hookRun = runHook(env, COMPACT);
 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
-  assert.match(hookRun.stderr, /^yapus delegator afk recall: crashed: .*; fix the hook\n$/u);
+  assert.match(hookRun.stderr, /^yapus autonomia afk recall: crashed: .*; fix the hook\n$/u);
 });
 
 test('exits 2 with one line on stderr for a data dir that names no plugin', (t) => {
@@ -71,7 +71,7 @@ test('exits 2 with one line on stderr for a data dir that names no plugin', (t) 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator afk recall: the plugin data directory [^\n]* is not named /u,
+    /^yapus autonomia afk recall: the plugin data directory [^\n]* is not named /u,
   );
 });
 
@@ -101,7 +101,7 @@ function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
 // the state directory they resolve to.
 function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly dataDir: string } {
   const tempDir = makeTempDir(t);
-  const { env, stateDirectory } = makeStateDirs(t, { plugin: 'delegator', origin: 'inline' });
+  const { env, stateDirectory } = makeStateDirs(t, { plugin: 'autonomia', origin: 'inline' });
 
   return { env: { ...env, HOME: tempDir, TMPDIR: tempDir }, dataDir: stateDirectory };
 }

@@ -52,7 +52,7 @@ test('skips a plan line whose plan is no month and topic', (t) => {
   });
 });
 
-test('names the newest plan as a candidate in a session delegator is off in', (t) => {
+test('names the newest plan as a candidate in a session orchestra is off in', (t) => {
   const project = makeProject(t);
 
   writeOff(project);
@@ -80,7 +80,7 @@ test('takes the prompt log\'s plan before a candidate in a session switched off 
   });
 });
 
-test('reads no plan with delegator on and no plan line', (t) => {
+test('reads no plan with orchestra on and no plan line', (t) => {
   const project = makeProject(t);
 
   writeLog(project, [PROMPT_LINE]);
@@ -92,7 +92,7 @@ test('reads no plan with delegator on and no plan line', (t) => {
   });
 });
 
-test('reads no plan with delegator off and no plan file', (t) => {
+test('reads no plan with orchestra off and no plan file', (t) => {
   const project = makeProject(t);
 
   writeOff(project);

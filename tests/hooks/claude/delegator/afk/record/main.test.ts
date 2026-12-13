@@ -14,7 +14,7 @@ import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
-const MAIN = join(HOOKS, 'claude', 'delegator', 'afk', 'record', 'main.ts');
+const MAIN = join(HOOKS, 'claude/delegator/afk/record/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const DECIDE = [
@@ -63,7 +63,7 @@ test('exits 2 naming the decision row kept when the run names no record director
   assert.equal(recordRun.status, 2);
   assert.match(
     recordRun.stderr,
-    /^yapus delegator afk record: recorded decision row 1 in the run's record alone, not in /u,
+    /^yapus autonomia afk record: recorded decision row 1 in the run's record alone, not in /u,
   );
   assert.equal(readRows(run).length, 1);
 });
@@ -116,7 +116,7 @@ test('exits 2 naming the cause for a hold on no guard row', (t) => {
   assert.deepEqual([recordRun.status, recordRun.stdout], [2, '']);
   assert.equal(
     recordRun.stderr,
-    'yapus delegator afk record: row 1 does not exist; hold an item only on a guard\'s skip '
+    'yapus autonomia afk record: row 1 does not exist; hold an item only on a guard\'s skip '
       + 'or refuse row\n',
   );
   assert.equal(existsSync(join(run.state.runDirectory, 'record.jsonl')), false);
@@ -172,7 +172,7 @@ test('exits 2 and writes no ask row when the run has ended', (t) => {
 
   assert.deepEqual(
     [recordRun.status, recordRun.stderr],
-    [2, 'yapus delegator afk record: the afk run of this session has ended\n'],
+    [2, 'yapus autonomia afk record: the afk run of this session has ended\n'],
   );
   assert.equal(existsSync(join(run.state.runDirectory, 'record.jsonl')), false);
 });
@@ -192,7 +192,7 @@ test('exits 2 with the usage for arguments that are not a request', (t) => {
   const recordRun = runRecord([run.dataDir, run.sessionId, 'decide', '--subject', 'x']);
 
   assert.equal(recordRun.status, 2);
-  assert.match(recordRun.stderr, /^yapus delegator afk record: usage: /u);
+  assert.match(recordRun.stderr, /^yapus autonomia afk record: usage: /u);
 });
 
 test('names every decision source in the usage', (t) => {
@@ -216,7 +216,7 @@ test('exits 2 when the session has no run', (t) => {
 
   assert.deepEqual(
     [recordRun.status, recordRun.stderr],
-    [2, 'yapus delegator afk record: this session has no afk run\n'],
+    [2, 'yapus autonomia afk record: this session has no afk run\n'],
   );
 });
 
@@ -229,7 +229,7 @@ test('exits 2 naming a run state that is not valid', (t) => {
 
   assert.deepEqual(
     [recordRun.status, recordRun.stderr],
-    [2, `yapus delegator afk record: ${ path } is not an afk run state\n`],
+    [2, `yapus autonomia afk record: ${ path } is not an afk run state\n`],
   );
 });
 
@@ -245,7 +245,7 @@ test('exits 2 and prints no search when the run has ended', (t) => {
 
   assert.deepEqual(
     [recordRun.status, recordRun.stdout, recordRun.stderr],
-    [2, '', 'yapus delegator afk record: the afk run of this session has ended\n'],
+    [2, '', 'yapus autonomia afk record: the afk run of this session has ended\n'],
   );
 });
 
@@ -261,7 +261,7 @@ test('exits 2 and writes no row when the run has ended', (t) => {
 
   assert.deepEqual(
     [recordRun.status, recordRun.stderr],
-    [2, 'yapus delegator afk record: the afk run of this session has ended\n'],
+    [2, 'yapus autonomia afk record: the afk run of this session has ended\n'],
   );
   assert.equal(existsSync(join(run.state.runDirectory, 'record.jsonl')), false);
 });

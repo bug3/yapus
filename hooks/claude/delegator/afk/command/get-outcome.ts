@@ -36,7 +36,7 @@ export type Outcome =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'failure'; readonly detail: string };
 
-export const USAGE = 'usage: delegator afk command <dataDir> <sessionId>; give a data dir and '
+export const USAGE = 'usage: autonomia afk command <dataDir> <sessionId>; give a data dir and '
   + 'an id of letters, digits and hyphens';
 
 // The prompt hook writes the prompt file about 0.1 s before the skill's line.

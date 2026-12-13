@@ -12,7 +12,7 @@ import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 const MODULE = join(
   import.meta.dirname,
   '..', '..', '..', '..', '..', '..',
-  'hooks', 'claude', 'delegator', 'afk', 'record', 'append-run-row.ts',
+  'hooks/claude/delegator/afk/record/append-run-row.ts',
 );
 const TIME = '2026-11-30T12:00:00.000Z';
 const WRITERS = 8;

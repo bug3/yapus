@@ -30,7 +30,7 @@ test('reads the text after the command as typed, its inner lines kept', () => {
 });
 
 test('reads the command with the plugin prefix', () => {
-  assert.deepEqual(parseHandover('/delegator:afk --hours 3 finish'), {
+  assert.deepEqual(parseHandover('/autonomia:afk --hours 3 finish'), {
     kind: 'start',
     hours: 3,
     nestedSessions: true,

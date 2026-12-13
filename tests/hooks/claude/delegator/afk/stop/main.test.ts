@@ -11,9 +11,9 @@ import { makeStopRun } from './make-stop-run.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
-const ENTRY = join(HOOKS, 'claude', 'delegator', 'afk', 'stop', 'main.ts');
+const ENTRY = join(HOOKS, 'claude/delegator/afk/stop/main.ts');
 const SUBPROCESS_TIMEOUT_MS = 20000;
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'autonomia', origin: 'inline' } as const;
 // Well below the 30 s the command sleeps, so a command left running fails.
 const WAIT_MS = 10000;
 const POLL_MS = 50;
@@ -38,7 +38,7 @@ test('exits 0 naming the cause on stderr when stdin is no stop', (t) => {
   const hookRun = runHook(makeStateDirs(t, PLUGIN).env, { session_id: 's1' });
 
   assert.deepEqual([hookRun.status, hookRun.stdout], [0, '']);
-  assert.equal(hookRun.stderr, 'yapus delegator afk stop: stdin is not a Stop or StopFailure '
+  assert.equal(hookRun.stderr, 'yapus autonomia afk stop: stdin is not a Stop or StopFailure '
     + 'input with session_id; the stop is let through\n');
 });
 
@@ -63,7 +63,7 @@ test('exits 0 naming a data dir that names no plugin', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stdout], [0, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator afk stop: the plugin data directory [^\n]* is not named /u,
+    /^yapus autonomia afk stop: the plugin data directory [^\n]* is not named /u,
   );
 });
 

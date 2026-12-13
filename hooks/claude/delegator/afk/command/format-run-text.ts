@@ -121,7 +121,7 @@ function describePlan(facts: RunFacts): string {
     case 'master':
       return `${ path }, the master plan of the sub-plan this session wrote last.`;
     case 'candidate':
-      return 'none in the prompt log, since delegator is off in this session; the newest plan '
+      return 'none in the prompt log, since orchestra is off in this session; the newest plan '
         + `is ${ path }. Take it as the run's plan when the conversation is about it; `
         + 'otherwise record with `decide` that the run has no plan.';
     case 'none':

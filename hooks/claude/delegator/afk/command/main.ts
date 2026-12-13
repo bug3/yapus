@@ -7,7 +7,7 @@ import {
 } from '../../../../shared/state/resolve-state-directory.ts';
 import { getOutcome, type Input, type Outcome } from './get-outcome.ts';
 
-const PROGRAM = 'delegator afk command';
+const PROGRAM = 'autonomia afk command';
 
 async function main(): Promise<void> {
   try {

@@ -76,7 +76,7 @@ const NOT_A_CALL = 'stdin is not a PreToolUse or PermissionRequest call with ses
 
 // The door's answer to a tool call of the session's active run, for
 // PreToolUse and PermissionRequest alike. Outside a run, in an ended run and
-// with no data dir it is silence, whatever delegator's mode; with no state
+// with no data dir it is silence, whatever orchestra's mode; with no state
 // directory while the marker says a run is active on the machine, a
 // refusal, as the registered command's fallback gives. In a run:
 // while the person has switched the session to plan mode the run pauses, so
