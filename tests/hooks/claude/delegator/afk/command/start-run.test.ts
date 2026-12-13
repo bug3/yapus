@@ -352,6 +352,32 @@ test('starts nothing and keeps only the ignore file when the point cannot be rec
   );
 });
 
+test('removes the run state, puts the limit back and fails when the marker fails', (t) => {
+  const start = makeStart(t, { pluginDataDir: join(makeTempDir(t), 'missing') });
+  const limit = join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`);
+
+  writeLimit(limit, '30\n');
+
+  const started = startRun(start);
+
+  assert.ok(started.kind === 'failure');
+  assert.equal(
+    started.detail.replace(/: ENOENT: [^;]+;/u, ': ENOENT;'),
+    'cannot write the marker that a run is active: ENOENT; the run did not start, and its '
+      + `restore point stays; make ${ start.pluginDataDir } a writable directory, then type /afk `
+      + 'again',
+  );
+  assert.deepEqual(
+    [
+      readRunState(start.dataDir, SESSION_ID),
+      existsSync(getActiveMarkerPath(start.pluginDataDir)),
+      readFileSync(limit, 'utf8'),
+      readdirSync(join(start.dataDir, 'sessions')),
+    ],
+    [{ kind: 'absent' }, false, '30\n', [`${ SESSION_ID }_launch-limit`]],
+  );
+});
+
 test('refuses a start that a link at .yapus/afk leads out of the project', (t) => {
   const start = makeStart(t);
   const outside = makeTempDir(t);

@@ -25,7 +25,7 @@ import type { Billing, RunState } from '../state/read-run-state.ts';
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
 import { writeRunState } from '../state/write-run-state.ts';
 import type { PlanChoice } from './read-plan-source.ts';
-import { recordLaunchLimit } from './words/record-launch-limit.ts';
+import { recordLaunchLimit, restoreLaunchLimit } from './words/record-launch-limit.ts';
 
 // The launches a run may make past those its session made before it, so a
 // run of many slices does not hand back for want of subagents.
@@ -78,7 +78,10 @@ export type StartedRun =
 // and the marker that a run is active on the machine. Nothing is written when
 // a link leads the run directory out of the project. When the restore point
 // cannot be recorded the run directory is removed and only the ignore file
-// stays.
+// stays. When the marker cannot be written the run state is removed, so an
+// active run state never lacks its marker, the session's launch limit is put
+// back, and the start fails; the restore point and the run's index entry
+// stay.
 export function startRun(start: RunStart): StartedRun {
   const { pluginDataDir, dataDir, sessionId, projectRoot, workRoot, startedAt } = start;
   const runId = getRunId(startedAt);
@@ -129,8 +132,21 @@ export function startRun(start: RunStart): StartedRun {
     endReason: undefined,
   };
 
-  writeRunState(dataDir, sessionId, state);
-  writeFileSync(getActiveMarkerPath(pluginDataDir), '');
+  const statePath = writeRunState(dataDir, sessionId, state);
+
+  try {
+    writeFileSync(getActiveMarkerPath(pluginDataDir), '');
+  } catch (error) {
+    rmSync(statePath, { force: true });
+    restoreLaunchLimit(dataDir, sessionId, 0);
+
+    return {
+      kind: 'failure',
+      detail: `cannot write the marker that a run is active: ${ getFirstLine(error) }; the run `
+        + `did not start, and its restore point stays; make ${ pluginDataDir } a writable `
+        + 'directory, then type /afk again',
+    };
+  }
 
   return { kind: 'started', state, point: point.point };
 }
