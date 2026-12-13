@@ -48,7 +48,8 @@ export function countUnchangedStops(target: Target, runId: string, seen: string)
 // afk-stop.json and sets the run state's unchangedStops to 0, so the first
 // blocked stop after the wait counts as the first. The state is read again
 // just before it is written, so an end written since is kept; a run that is
-// not this one or has ended is left as it is.
+// not this one or has ended is left as it is. An afk-stop.json that cannot be
+// removed, or a run state that cannot be read or written, throws.
 export function resetUnchangedStops(target: Target, runId: string): void {
   const { dataDir, sessionId } = target;
 

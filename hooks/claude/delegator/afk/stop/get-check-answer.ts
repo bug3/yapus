@@ -55,20 +55,19 @@ const STOP_WAIT_MS = STOP_TIMEOUT_MS - LONGEST_CHECK_MS - MARGIN_MS;
 // check of the run runs.
 const NO_WAIT = 0;
 
-// Runs the finish check of the session's active run at the ISO time:
-// every item passing ends the run as finished, every failing item held as
-// held. Otherwise the report is written as it stands; every item passing,
-// held or asked with one asked is a wait (isWaitingOn), which counts no
-// unchanged stop; else the stop is
-// blocked with the check's lines, the reviewLimit line for a review item
-// that has had its reviews past the launch limit, after UNCHANGED_STOPS
-// unchanged stops the line asking for another approach, and the reminder that a
-// failure is work. A refused finish.json is blocked with its cause, as work to repair.
-// Another check of the run that still runs STOP_WAIT_MS after the stop's time
-// blocks the stop with no check of its own and the busy line, so the hook
-// never passes its timeout waiting. A run another writer ended while the
-// check ran is left as it ended. The report reads the default branches with
-// the stop's env.
+// Runs the finish check of the session's active run at the ISO time: every
+// item passing ends the run as finished, every failing item held as held.
+// Otherwise the report is written as it stands; every item passing, held or
+// asked with one asked is a wait (isWaitingOn), which counts no unchanged
+// stop; else the stop is blocked with the check's lines, the reviewLimit line
+// for a review item that has had its reviews past the launch limit, after
+// UNCHANGED_STOPS unchanged stops the line asking for another approach, and
+// the reminder that a failure is work. A refused finish.json is blocked with
+// its cause, as work to repair. Another check of the run that still runs
+// STOP_WAIT_MS after the stop's time blocks the stop with no check of its own
+// and the busy line, so the hook never passes its timeout waiting. A run
+// another writer ended while the check ran is left as it ended. The report
+// reads the default branches with the stop's env.
 export async function getCheckAnswer(state: RunState, stop: CheckStop): Promise<CheckAnswer> {
   const { target, time, env } = stop;
   const check = await checkFinish(state, {
