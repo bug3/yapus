@@ -30,7 +30,7 @@ const SCOPE_PROMPT = [
   '',
   '## Paths to start from',
   'hooks/claude/gates/return',
-  'plugins/delegator/hooks/hooks.json',
+  'plugins/orchestra/hooks/hooks.json',
   '',
   '## Lanes',
   'repository, web',

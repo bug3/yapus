@@ -17,10 +17,10 @@ const PLAN = join('.yapus', 'plans', '2026-12', 't');
 const RESEARCH_FILE = 'research_0123abcd.md';
 const WORKTREE = join('.claude', 'worktrees', 'w');
 const OUTSIDE_FORM = makeDenial(
-  'yapus delegator research: the research-writer writes only `.yapus/plans/<YYYY-MM>/<topic>/research_<digest>.md` under the project\'s root: this write is refused; return that the file was not written',
+  'yapus contextus research: the research-writer writes only `.yapus/plans/<YYYY-MM>/<topic>/research_<digest>.md` under the project\'s root: this write is refused; return that the file was not written',
 );
 const ALREADY_STANDS = makeDenial(
-  'yapus delegator research: a file already stands at this path, and the research-writer writes only a new research file: this write is refused; return that the file was not written',
+  'yapus contextus research: a file already stands at this path, and the research-writer writes only a new research file: this write is refused; return that the file was not written',
 );
 
 test('allows the writer a new research file in a plan\'s directory', (t) => {
@@ -252,7 +252,7 @@ test('exits 2 with one stderr line and no stdout for stdin that is not JSON', (t
   assert.deepEqual([gateRun.status, gateRun.stdout, gateRun.stderr], [
     2,
     '',
-    'yapus delegator research: cannot read the tool call (stdin is not JSON); the write is not judged\n',
+    'yapus contextus research: cannot read the tool call (stdin is not JSON); the write is not judged\n',
   ]);
 });
 

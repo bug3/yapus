@@ -3,7 +3,7 @@ import type { AgentCall } from './run-workflow.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 
-export const SCRIPT_PATH = join(ROOT, 'plugins', 'delegator', 'workflows', 'deep-dive.js');
+export const SCRIPT_PATH = join(ROOT, 'plugins', 'contextus', 'workflows', 'deep-dive.js');
 
 // What the runtime gives a script for a workflow agent that was skipped or
 // died; the lint refuses the literal.
@@ -17,7 +17,7 @@ export const FIXED_ARGS = {
     'Where does the return gate count a send-back?',
     'What does Claude Code do when a SubagentStop hook blocks twice?',
   ],
-  paths: ['hooks/claude/gates/return', 'plugins/delegator/hooks/hooks.json'],
+  paths: ['hooks/claude/gates/return', 'plugins/orchestra/hooks/hooks.json'],
 } as const;
 
 // The lines a prompt of a run with the web lane gives the catalog of sources
@@ -98,7 +98,7 @@ const FIXED_ANSWERS: ReadonlyMap<string, unknown> = new Map<string, unknown>([
       {
         lane: 'repository',
         question: 'Which hook entries run the return gate?',
-        startAt: ['plugins/delegator/hooks/hooks.json'],
+        startAt: ['plugins/orchestra/hooks/hooks.json'],
       },
       { lane: 'repository', question: 'Which tests hold the verdicts of the return gate?' },
       {
@@ -130,11 +130,11 @@ const FIXED_ANSWERS: ReadonlyMap<string, unknown> = new Map<string, unknown>([
   ['gather-repo:Q2', {
     claims: [
       {
-        claim: 'The SubagentStop entry runs the return gate for the delegator agents.',
-        path: 'plugins/delegator/hooks/hooks.json',
+        claim: 'The SubagentStop entry runs the return gate for the orchestra agents.',
+        path: 'plugins/orchestra/hooks/hooks.json',
         line: 412,
         endLine: 412,
-        excerpt: '"matcher": "^delegator:"',
+        excerpt: '"matcher": "^orchestra:"',
       },
     ],
     notSearched: [],

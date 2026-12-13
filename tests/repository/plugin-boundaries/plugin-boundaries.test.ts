@@ -31,6 +31,8 @@ const DEPENDENCIES: readonly Dependency[] = [
 ];
 
 const REGISTRATIONS: readonly Registration[] = [
+  ['contextus', 'PreToolUse', 'Write', '', 'claude/gates/research', '10', '',
+    getGateFallback('research')],
   ['delegator', 'PermissionRequest', '*', '', 'claude/delegator/afk/door', '60', 'block',
     DOOR_FALLBACK],
   ['delegator', 'PostToolUse', 'Agent', '', 'claude/delegator/end', '10', '', ''],
@@ -39,8 +41,6 @@ const REGISTRATIONS: readonly Registration[] = [
     DOOR_FALLBACK],
   ['delegator', 'PreToolUse', 'Agent', '', 'claude/gates/launch', '10', 'block', ''],
   ['delegator', 'PreToolUse', 'Bash', 'Bash(gh *)', 'claude/gates/gh', '10', 'block', ''],
-  ['delegator', 'PreToolUse', 'Write', '', 'claude/gates/research', '10', '',
-    getGateFallback('research')],
   ['delegator', 'SessionStart', 'compact', '', 'claude/delegator/afk/recall', '30', '', ''],
   ['delegator', 'SessionStart', SESSION, '', 'claude/delegator/hunt/start', '30', '', ''],
   ['delegator', 'SessionStart', SESSION, '', 'claude/delegator/policy', '30', '', ''],
@@ -74,15 +74,16 @@ const REGISTRATIONS: readonly Registration[] = [
 ];
 
 const COMPONENTS: readonly Component[] = [
+  ['contextus', 'skills', 'discussion'],
+  ['contextus', 'skills', 'dive-report'],
+  ['contextus', 'workflows', 'deep-dive'],
   ...[
     'bug-hunter', 'builder', 'diff-reviewer', 'finisher', 'mcp-operator', 'plan-reviewer',
     'plan-writer', 'reader', 'research-writer', 'runner', 'web-researcher',
   ].map((name) => ['delegator', 'agents', name] as const),
   ...[
-    'afk', 'agent-limit', 'agent-report', 'bug-hunt', 'discussion', 'dive-report', 'status',
-    'switch', 'write-plan',
+    'afk', 'agent-limit', 'agent-report', 'bug-hunt', 'status', 'switch', 'write-plan',
   ].map((name) => ['delegator', 'skills', name] as const),
-  ['delegator', 'workflows', 'deep-dive'],
   ['memento', 'skills', 'organize'],
   ['memento', 'skills', 'upgrade'],
   ...['exclude', 'include', 'machine', 'repo', 'upgrade']

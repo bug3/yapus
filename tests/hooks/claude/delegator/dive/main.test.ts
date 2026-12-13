@@ -6,7 +6,7 @@ import { type TestContext, test } from 'node:test';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
-const MAIN = join(HOOKS, 'claude', 'delegator', 'dive', 'main.ts');
+const MAIN = join(HOOKS, 'claude/delegator/dive/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 // Four workflow agents in two stages; a3 has no result row.
@@ -51,7 +51,7 @@ const NOT_HELD_TRANSCRIPT = [
   '',
 ].join('\n');
 const USAGE_LINE =
-  'yapus delegator dive: usage: delegator dive <run directory>; give the directory of one workflow run and nothing else\n';
+  'yapus contextus dive: usage: contextus dive <run directory>; give the directory of one workflow run and nothing else\n';
 
 // The fourth workflow agent, a4, gets no transcript.
 function makeRunDirectory(t: TestContext): string {
@@ -117,7 +117,7 @@ test('exits 2 and names the journal of a directory that holds none', (t) => {
   assert.deepEqual([run.status, run.stdout], [2, '']);
   assert.equal(
     run.stderr,
-    `yapus delegator dive: cannot read ${ path }: ENOENT: no such file or directory, `
+    `yapus contextus dive: cannot read ${ path }: ENOENT: no such file or directory, `
       + `open '${ path }'; give the directory of one workflow run\n`,
   );
 });

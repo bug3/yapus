@@ -7,9 +7,6 @@ import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const PLUGIN = join(ROOT, 'plugins', 'delegator');
-const RESEARCH_GATE_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/research'
-  + ' 2>>"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log"'
-  + ' || bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/research 2>/dev/null || exit 0';
 const AFK_RECALL_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/afk/recall';
 const AFK_PROMPT_COMMAND =
@@ -29,10 +26,6 @@ const AFK_STOP_COMMAND = `${ AFK_STOP_FAILURE_COMMAND } || ${ AFK_STOP_FALLBACK 
 const AFK_VERDICT_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/afk/verdict || exit 0';
 const SUBPROCESS_TIMEOUT_MS = 10000;
-// A deny as a gate prints it, and a stand-in run.sh that prints it.
-const DENY_OUTPUT = '{"hookSpecificOutput":{"hookEventName":"PreToolUse",'
-  + '"permissionDecision":"deny","permissionDecisionReason":"refused"}}\n';
-const DENY_SCRIPT = `printf '%s' '${ DENY_OUTPUT }'\n`;
 
 // A plugin root and its data dir, as Claude Code gives them to a hook command;
 // an undefined data dir is left unset.
@@ -108,18 +101,6 @@ test('registers every delegator hook', () => {
               command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/gh',
               timeout: 10,
               onFailure: 'block',
-            },
-          ],
-        },
-        // Every Write, since the gate judges the agent type and not the
-        // path; with no onFailure a handler that times out lets it through.
-        {
-          matcher: 'Write',
-          hooks: [
-            {
-              type: 'command',
-              command: RESEARCH_GATE_COMMAND,
-              timeout: 10,
             },
           ],
         },
@@ -232,43 +213,6 @@ test('registers every delegator hook', () => {
       ],
     },
   });
-});
-
-// Exit 2 at PreToolUse blocks the write, so the registered command (pinned
-// above) lets the write through when the gate or run.sh itself fails.
-test('exits 0 with no output from the research gate command when run.sh exits 2', (t) => {
-  const commandRun = runRegistered(RESEARCH_GATE_COMMAND, makeFailingPlugin(t, makeTempDir(t)));
-
-  assert.equal(commandRun.status, 0);
-  assert.equal(commandRun.stdout, '');
-});
-
-// A gate denies with JSON at exit 0, so the registered command runs the gate
-// again without its error log when the log cannot be opened.
-test('passes the deny of the research gate command under sh with a missing data dir', (t) => {
-  const plugin = makeFailingPlugin(t, join(makeTempDir(t), 'missing'), DENY_SCRIPT);
-  const commandRun = runRegistered(RESEARCH_GATE_COMMAND, plugin, SH);
-
-  assert.equal(commandRun.status, 0);
-  assert.equal(commandRun.stdout, DENY_OUTPUT);
-});
-
-test('passes the deny of the research gate command under sh with no data dir set', (t) => {
-  const plugin = makeFailingPlugin(t, undefined, DENY_SCRIPT);
-  const commandRun = runRegistered(RESEARCH_GATE_COMMAND, plugin, SH);
-
-  assert.equal(commandRun.status, 0);
-  assert.equal(commandRun.stdout, DENY_OUTPUT);
-});
-
-test('logs the stderr of run.sh once from the research gate command under sh', (t) => {
-  const dataDir = makeTempDir(t);
-  const plugin = makeFailingPlugin(t, dataDir, 'echo "gate failed" >&2\nexit 2\n');
-  const commandRun = runRegistered(RESEARCH_GATE_COMMAND, plugin, SH);
-
-  assert.equal(commandRun.status, 0);
-  assert.equal(commandRun.stdout, '');
-  assert.equal(readFileSync(join(dataDir, 'research-gate-errors.log'), 'utf8'), 'gate failed\n');
 });
 
 // The afk prompt hook blocks with JSON at exit 0, so a failure of run.sh

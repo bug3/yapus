@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..', '..');
-const SKILL = join(ROOT, 'plugins', 'delegator', 'skills', 'dive-report', 'SKILL.md');
+const SKILL = join(ROOT, 'plugins', 'contextus', 'skills', 'dive-report', 'SKILL.md');
 
 test('holds the dive-report skill that runs the program on its arguments', () => {
   assert.equal(readFileSync(SKILL, 'utf8'), [

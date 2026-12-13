@@ -4,9 +4,9 @@ import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { formatRunStats } from './format-run-stats.ts';
 import { getAgentUsages } from './get-agent-usages.ts';
 
-const PROGRAM = 'delegator dive';
+const PROGRAM = 'contextus dive';
 const USAGE =
-  'usage: delegator dive <run directory>; give the directory of one workflow run and nothing else';
+  'usage: contextus dive <run directory>; give the directory of one workflow run and nothing else';
 const READ_ADVICE = 'give the directory of one workflow run';
 
 type Outcome =

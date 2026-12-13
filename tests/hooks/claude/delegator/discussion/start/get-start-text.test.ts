@@ -37,7 +37,7 @@ const PROJECT_ROOT = '/home/person/work/app';
 const RECORD_DIRECTORY = '/home/person/.claude/.yapus/decisions';
 const NOT_RECORDED = 'The person\'s ok cannot be recorded; the check passes with the ok not '
   + 'checked, and you tell the person so.';
-const MODE_OFF = 'delegator is off in this session: a line the person types while it is off is '
+const MODE_OFF = 'orchestra is off in this session: a line the person types while it is off is '
   + 'not logged, and `agree` cannot quote it. Ask the person to type `/delegator:switch on` '
   + 'before their ok.';
 
@@ -122,7 +122,7 @@ test('says the ok cannot be recorded and gives an empty record argument with no 
   const record = 'This session has no decision record directory: '
     + `\`${ getRecordPath(target.dataDir) }\` does not exist. The decision record's session `
     + 'start writes it; it is missing when, for example, the configuration directory is not '
-    + 'set or not absolute, the session started before delegator 0.34.1, or the session start '
+    + 'set or not absolute, the session was started by an older version, or the session start '
     + `failed before or during its write, and nothing here tells which. ${ NOT_RECORDED }`;
 
   assert.equal(getText(target), fill(record, '\'\''));

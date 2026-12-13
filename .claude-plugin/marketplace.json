@@ -16,6 +16,10 @@
     {
       "name": "memento",
       "source": "./plugins/memento"
+    },
+    {
+      "name": "contextus",
+      "source": "./plugins/contextus"
     }
   ]
 }

@@ -6,11 +6,11 @@ import { resolveStateDirectory } from '../../../../shared/state/resolve-state-di
 import { getTarget } from '../../settings/get-target.ts';
 import { getStartText, type StartText } from './get-start-text.ts';
 
-const PROGRAM = 'delegator discussion start';
-const USAGE = 'usage: delegator discussion start <dataDir> <sessionId> <projectRoot>; give a data '
+const PROGRAM = 'contextus discussion start';
+const USAGE = 'usage: contextus discussion start <dataDir> <sessionId> <projectRoot>; give a data '
   + 'dir, an id of letters, digits and hyphens and an absolute project path, and nothing else';
 const NOT_GIVEN = 'the procedure of discussing a work is not given; fix that and run '
-  + '/delegator:discussion again';
+  + '/contextus:discussion again';
 
 function main(): void {
   try {

@@ -11,13 +11,13 @@ const RUN_SH = join(HOOKS, 'run.sh');
 const PROGRAM = 'claude/delegator/discussion/start';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'contextus', origin: 'inline' } as const;
 const RECORD_DIRECTORY = '/home/person/.claude/.yapus/decisions';
-const USAGE = 'yapus delegator discussion start: usage: delegator discussion start <dataDir> '
+const USAGE = 'yapus contextus discussion start: usage: contextus discussion start <dataDir> '
   + '<sessionId> <projectRoot>; give a data dir, an id of letters, digits and hyphens and an '
   + 'absolute project path, and nothing else\n';
 const NOT_GIVEN = 'the procedure of discussing a work is not given; fix that and run '
-  + '/delegator:discussion again';
+  + '/contextus:discussion again';
 
 // The plugin data directory the skill passes, the state directory taken
 // from it, the project and the environment of the session.
@@ -96,17 +96,17 @@ test('exits 2 with one line naming a data dir that names no plugin', (t) => {
   assert.deepEqual([run.status, run.stdout], [2, '']);
   assert.match(
     run.stderr,
-    /^yapus delegator discussion start: the plugin data directory [^\n]* is not named /u,
+    /^yapus contextus discussion start: the plugin data directory [^\n]* is not named /u,
   );
 });
 
 for (const [name, args] of [
   ['no arguments', []],
   ['an empty data dir', ['', SESSION_ID, '/work']],
-  ['a session id with a slash', ['/data/delegator-inline', 'a/b', '/work']],
-  ['a relative project path', ['/data/delegator-inline', SESSION_ID, 'work']],
-  ['no project path', ['/data/delegator-inline', SESSION_ID]],
-  ['an extra argument', ['/data/delegator-inline', SESSION_ID, '/work', 'extra']],
+  ['a session id with a slash', ['/data/contextus-inline', 'a/b', '/work']],
+  ['a relative project path', ['/data/contextus-inline', SESSION_ID, 'work']],
+  ['no project path', ['/data/contextus-inline', SESSION_ID]],
+  ['an extra argument', ['/data/contextus-inline', SESSION_ID, '/work', 'extra']],
 ] as const) {
   test(`exits 2 with the usage line for ${ name }`, (t) => {
     const run = runStart(args, makeSession(t).env);
@@ -121,7 +121,7 @@ test('exits 2 with one line when the project path holds a line break', (t) => {
 
   assert.deepEqual(
     [run.status, run.stdout, run.stderr],
-    [2, '', `yapus delegator discussion start: the project directory holds a line break; ${
+    [2, '', `yapus contextus discussion start: the project directory holds a line break; ${
       NOT_GIVEN }\n`],
   );
 });

@@ -38,7 +38,7 @@ const COMPLETENESS_PROMPT = [
   '## Files the claims cite',
   'hooks/claude/gates/return/get-return-verdict.ts',
   'hooks/claude/gates/return/main.ts',
-  'plugins/delegator/hooks/hooks.json',
+  'plugins/orchestra/hooks/hooks.json',
   '',
   '## Rules',
   "- In unreadAreas, name each part of the repository the task touches that no claim cites; look at the repository's layout to find them.",
@@ -52,7 +52,7 @@ const COMPLETENESS_PROMPT = [
 
 // The digest is FNV-1a of 32 bits over the UTF-16 units of CONTENT below,
 // worked out by a program apart from the script.
-const RESEARCH_PATH = '.yapus/plans/2026-11/return-retry/research_3ca57a8d.md';
+const RESEARCH_PATH = '.yapus/plans/2026-11/return-retry/research_0f53d831.md';
 const BLOCKS = [
   '## Not supported',
   '',
@@ -60,7 +60,7 @@ const BLOCKS = [
   '',
   '## Unverified',
   '',
-  '- The SubagentStop entry runs the return gate for the delegator agents. | `plugins/delegator/hooks/hooks.json:412` | undecided 0 of 0',
+  '- The SubagentStop entry runs the return gate for the orchestra agents. | `plugins/orchestra/hooks/hooks.json:412` | undecided 0 of 0',
   '',
   '## Unmeasured',
   '',
@@ -114,7 +114,7 @@ const REPOSITORY_LANE_BLOCKS = [
   '',
   '## Unverified',
   '',
-  '- The SubagentStop entry runs the return gate for the delegator agents. | `plugins/delegator/hooks/hooks.json:412` | undecided 0 of 0',
+  '- The SubagentStop entry runs the return gate for the orchestra agents. | `plugins/orchestra/hooks/hooks.json:412` | undecided 0 of 0',
   '',
   '## Unmeasured',
   '',
@@ -180,7 +180,7 @@ const SYNTHESIZE_PROMPT = [
   'Add a retry limit to the return gate',
   '',
   '## File',
-  ".yapus/plans/2026-11/return-retry/research_3ca57a8d.md, under the project's root",
+  ".yapus/plans/2026-11/return-retry/research_0f53d831.md, under the project's root",
   '',
   CONTENT,
   '',
@@ -222,7 +222,7 @@ const FOLLOW_UP_BLOCKS = [
   '',
   '## Unverified',
   '',
-  '- The SubagentStop entry runs the return gate for the delegator agents. | `plugins/delegator/hooks/hooks.json:412` | undecided 0 of 0',
+  '- The SubagentStop entry runs the return gate for the orchestra agents. | `plugins/orchestra/hooks/hooks.json:412` | undecided 0 of 0',
   '- The return gate has a test of its entry. | `tests/hooks/claude/gates/return/main.test.ts:8-12` | undecided 0 of 0',
   '',
   '## Unmeasured',
