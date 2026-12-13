@@ -9,14 +9,16 @@ title: Quick Start
 Install each plugin once from the yapus marketplace.
 
 ```bash
-claude plugin install delegator --marketplace bug3/yapus
-```
-
-```bash
 claude plugin install ordo --marketplace bug3/yapus
+claude plugin install orchestra --marketplace bug3/yapus
+claude plugin install memento --marketplace bug3/yapus
+claude plugin install contextus --marketplace bug3/yapus
+claude plugin install autonomia --marketplace bug3/yapus
 ```
 
-In the default permission mode, Claude Code asks the person before the main agent runs a yapus skill that runs a program, such as `/delegator:status`; the same command typed by the person runs without the question, and an allow rule such as `Skill(delegator:status)` in the settings lifts it for that skill.
+A machine with the earlier single plugin installed follows [the steps of the move](/from-delegator) instead.
+
+In the default permission mode, Claude Code asks the person before the main agent runs a yapus skill that runs a program, such as `/orchestra:status`; the same command typed by the person runs without the question, and an allow rule such as `Skill(orchestra:status)` in the settings lifts it for that skill.
 
 ### 2. Set Up the Machine
 
@@ -34,7 +36,7 @@ Run in a session opened at the root of a git repository; add `go` for a Go repos
 /ordo:repo
 ```
 
-From the next session on, the orchestration rules open every session, and delegator checks each subagent launch before it starts.
+From the next session on, the orchestration rules open every session, and orchestra checks each subagent launch before it starts.
 
 In every repository on the machine, git refuses a commit whose subject is not `type(scope): verb ...`.
 

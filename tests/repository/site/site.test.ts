@@ -77,7 +77,7 @@ test('gives each section page its own section alone', () => {
     .map((matches) => [...matches].map((match) => match[1]));
 
   assert.deepEqual(sections, [
-    ['features'],
+    ['five-questions-five-plugins', 'features'],
     ['quick-start'],
     ['ordo'],
     ['orchestra'],
