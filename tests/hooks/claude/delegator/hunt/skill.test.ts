@@ -10,7 +10,7 @@ import { makeTempRepo } from '../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../helpers/run-git.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..', '..');
-const SKILL = join(ROOT, 'plugins', 'delegator', 'skills', 'bug-hunt', 'SKILL.md');
+const SKILL = join(ROOT, 'plugins', 'orchestra', 'skills', 'bug-hunt', 'SKILL.md');
 const SESSION_ID = 's1';
 const BRANCH = 'feature';
 // Over the most lines a change holds with no bug hunt, so the line launches.

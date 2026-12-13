@@ -11,7 +11,7 @@
     },
     {
       "name": "delegator",
-      "source": "./plugins/delegator"
+      "source": "./plugins/orchestra"
     },
     {
       "name": "memento",

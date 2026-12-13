@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
-const PLUGIN = join(ROOT, 'plugins', 'delegator');
+const PLUGIN = join(ROOT, 'plugins', 'orchestra');
 
 test('registers every delegator hook', () => {
   const hooks: unknown = JSON.parse(readFileSync(join(PLUGIN, 'hooks', 'hooks.json'), 'utf8'));

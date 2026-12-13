@@ -12,9 +12,9 @@ const MAX_FILES_PER_FOLDER = 10;
 // Folders, relative to the root, that E33 keeps flat with one file per
 // case; no limit applies to them. `.claude/rules` holds one link per
 // standard with paths, `docs/standards` one page per standard,
-// `plugins/delegator/agents` one definition per agent type.
+// `plugins/orchestra/agents` one definition per agent type.
 const COLLECTIONS: readonly string[] = [
-  'standards', '.claude/rules', 'docs/standards', 'plugins/delegator/agents',
+  'standards', '.claude/rules', 'docs/standards', 'plugins/orchestra/agents',
 ];
 
 test('holds at most the file limit in every folder but a collection', () => {
