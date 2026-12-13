@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { getVerdict } from '../../../../../hooks/claude/gates/launch/get-verdict.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
-import { makeAfkRun } from '../../delegator/afk/helpers/make-afk-run.ts';
+import { makeAfkRun } from '../../shared/afk/helpers/make-afk-run.ts';
 
 const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
   + 'CLAUDE_CONFIG_DIR nor HOME is';

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   MAX_CHARACTERS as POINTER_MAX_CHARACTERS,
-} from '../../../../hooks/claude/delegator/afk/recall/get-pointer.ts';
+} from '../../../../hooks/claude/autonomia/afk/recall/get-pointer.ts';
 import {
   MAX_CHARACTERS as DECISIONS_MAX_CHARACTERS,
   START_TEXT_PATH as DECISIONS_TEXT_PATH,

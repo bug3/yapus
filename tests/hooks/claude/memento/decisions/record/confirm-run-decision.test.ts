@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { startRun } from '../../../../../../hooks/claude/delegator/afk/command/start-run.ts';
-import { applyRecord } from '../../../../../../hooks/claude/delegator/afk/record/apply-record.ts';
+import { startRun } from '../../../../../../hooks/claude/autonomia/afk/command/start-run.ts';
+import { applyRecord } from '../../../../../../hooks/claude/autonomia/afk/record/apply-record.ts';
 import type {
   RunState,
 } from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';

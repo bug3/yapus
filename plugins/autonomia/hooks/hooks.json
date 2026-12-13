@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/recall",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/autonomia/afk/recall",
             "timeout": 30
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/prompt || exit 0",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/autonomia/afk/prompt || exit 0",
             "timeout": 10
           }
         ]
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/door || { [ -e \"${CLAUDE_PLUGIN_DATA}/afk-active\" ] && exit 2; exit 0; }",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/autonomia/afk/door || { [ -e \"${CLAUDE_PLUGIN_DATA}/afk-active\" ] && exit 2; exit 0; }",
             "timeout": 60,
             "onFailure": "block"
           }
@@ -42,7 +42,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/door || { [ -e \"${CLAUDE_PLUGIN_DATA}/afk-active\" ] && exit 2; exit 0; }",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/autonomia/afk/door || { [ -e \"${CLAUDE_PLUGIN_DATA}/afk-active\" ] && exit 2; exit 0; }",
             "timeout": 60,
             "onFailure": "block"
           }
@@ -55,7 +55,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/verdict || exit 0",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/autonomia/afk/verdict || exit 0",
             "timeout": 10
           }
         ]
@@ -66,7 +66,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/stop 2>>\"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log\" || { [ -e \"${CLAUDE_PLUGIN_DATA}/afk-active\" ] || exit 0; n=$(cat \"${CLAUDE_PLUGIN_DATA}/afk-stop-fallbacks\" 2>/dev/null) || n=0; case \"$n\" in 0 | 1 | 2) ;; *) exit 0 ;; esac; echo $((n + 1)) >\"${CLAUDE_PLUGIN_DATA}/afk-stop-fallbacks\" || exit 0; printf '{\"decision\":\"block\",\"reason\":\"the afk stop hook could not run; its error is in %s/afk-stop-errors.log. The run goes on: run the finish check of the run text as your next step and go on with the work.\"}\\n' \"${CLAUDE_PLUGIN_DATA}\"; }",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/autonomia/afk/stop 2>>\"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log\" || { [ -e \"${CLAUDE_PLUGIN_DATA}/afk-active\" ] || exit 0; n=$(cat \"${CLAUDE_PLUGIN_DATA}/afk-stop-fallbacks\" 2>/dev/null) || n=0; case \"$n\" in 0 | 1 | 2) ;; *) exit 0 ;; esac; echo $((n + 1)) >\"${CLAUDE_PLUGIN_DATA}/afk-stop-fallbacks\" || exit 0; printf '{\"decision\":\"block\",\"reason\":\"the afk stop hook could not run; its error is in %s/afk-stop-errors.log. The run goes on: run the finish check of the run text as your next step and go on with the work.\"}\\n' \"${CLAUDE_PLUGIN_DATA}\"; }",
             "timeout": 3600
           }
         ]
@@ -77,7 +77,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/delegator/afk/stop 2>>\"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log\"",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/autonomia/afk/stop 2>>\"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log\"",
             "timeout": 3600
           }
         ]

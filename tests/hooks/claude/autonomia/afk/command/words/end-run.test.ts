@@ -1,0 +1,206 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import {
+  endRun,
+  type RunEnding,
+} from '../../../../../../../hooks/claude/autonomia/afk/command/words/end-run.ts';
+import {
+  recordLaunchLimit,
+} from '../../../../../../../hooks/claude/autonomia/afk/command/words/record-launch-limit.ts';
+import {
+  getRestorePointRef,
+} from '../../../../../../../hooks/claude/autonomia/afk/restore-point/get-restore-point-ref.ts';
+import {
+  recordRestorePoint,
+} from '../../../../../../../hooks/claude/autonomia/afk/restore-point/record-restore-point.ts';
+import {
+  writeRestorePoint,
+} from '../../../../../../../hooks/claude/autonomia/afk/restore-point/write-restore-point.ts';
+import {
+  getActiveMarkerPath,
+  getRunStatePath,
+} from '../../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
+import {
+  type EndReason,
+  readRunState,
+} from '../../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
+import {
+  writeRunState,
+} from '../../../../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
+import { runGit } from '../../../../../../helpers/run-git.ts';
+import {
+  type AfkRun,
+  getRunState,
+  makeAfkRun,
+} from '../../../../shared/afk/helpers/make-afk-run.ts';
+
+const ENDED_AT = '2026-11-30T23:00:00.000Z';
+const OTHER_START = '2026-11-30T11:23:04.539Z';
+
+test('ends the run as off, writes the report and gives its head', (t) => {
+  const run = makeRunWithPoint(t);
+  const ended = endRun(run, getEnding(run, 'off'));
+  const read = readRunState(run.dataDir, run.sessionId);
+  const report = readFileSync(join(run.state.runDirectory, 'return.md'), 'utf8');
+
+  assert.ok(ended.kind === 'ended');
+  assert.deepEqual(
+    [ended.runName, read],
+    [
+      basename(run.state.runDirectory),
+      { kind: 'run', state: { ...run.state, endedAt: ENDED_AT, endReason: 'off' } },
+    ],
+  );
+  assert.match(ended.head, new RegExp(`^afk run ${ run.state.runId }: off, `, 'u'));
+  assert.ok(report.startsWith(`# ${ ended.head.split('\n')[0] ?? '' }\n`));
+});
+
+test('ends the run for the reason given and puts back the launch limit', (t) => {
+  const run = makeRunWithPoint(t);
+  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }_launch-limit`);
+
+  writeFileSync(limit, '150\n');
+  recordLaunchLimit(run.dataDir, run.sessionId, '200\n');
+  writeFileSync(limit, '200\n');
+
+  const ended = endRun(run, getEnding(run, 'time-limit'));
+
+  assert.ok(ended.kind === 'ended');
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), readFileSync(limit, 'utf8')],
+    [
+      { kind: 'run', state: { ...run.state, endedAt: ENDED_AT, endReason: 'time-limit' } },
+      '150\n',
+    ],
+  );
+  assert.match(ended.head, new RegExp(`^afk run ${ run.state.runId }: time limit, `, 'u'));
+});
+
+test('raises the launch limit by the run\'s launches, leaving those left at the handover', (t) => {
+  const run = makeRunWithPoint(t);
+  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }_launch-limit`);
+
+  writeRunState(run.dataDir, run.sessionId, { ...run.state, launchesBefore: 141 });
+  writeFileSync(limit, '500\n');
+  recordLaunchLimit(run.dataDir, run.sessionId, undefined);
+  mkdirSync(join(run.dataDir, 'launches'));
+  writeFileSync(join(run.dataDir, 'launches', `${ run.sessionId }.log`), '+\n'.repeat(291));
+
+  endRun(run, getEnding(run, 'held'));
+
+  assert.equal(readFileSync(limit, 'utf8'), '650\n');
+});
+
+test('leaves the launch limit the person set during the run', (t) => {
+  const run = makeRunWithPoint(t);
+  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }_launch-limit`);
+
+  writeFileSync(limit, '150\n');
+  recordLaunchLimit(run.dataDir, run.sessionId, '200\n');
+  writeFileSync(limit, '500\n');
+  mkdirSync(join(run.dataDir, 'launches'));
+  writeFileSync(join(run.dataDir, 'launches', `${ run.sessionId }.log`), '+\n'.repeat(40));
+
+  endRun(run, getEnding(run, 'held'));
+
+  assert.equal(readFileSync(limit, 'utf8'), '500\n');
+});
+
+test('counts the commits since the handover in the head', (t) => {
+  const run = makeRunWithPoint(t);
+
+  writeFileSync(join(run.projectRoot, 'work.txt'), 'work\n');
+  runGit(['add', 'work.txt'], run.projectRoot);
+  runGit(['commit', '--quiet', '--message', 'work'], run.projectRoot);
+
+  const ended = endRun(run, getEnding(run, 'off'));
+
+  assert.ok(ended.kind === 'ended');
+  assert.match(ended.head, /^- Commits since the handover: 1\. /mu);
+});
+
+test('removes the marker when no run is left active', (t) => {
+  const run = makeRunWithPoint(t);
+
+  endRun(run, getEnding(run, 'off'));
+
+  assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), false);
+});
+
+test('keeps the marker while another session\'s run is active', (t) => {
+  const run = makeRunWithPoint(t);
+
+  writeRunState(run.dataDir, 'other', getRunState('/work/other', 'other', OTHER_START));
+  endRun(run, getEnding(run, 'off'));
+
+  assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), true);
+});
+
+test('ends the run and removes the marker past another state it cannot read', (t) => {
+  const run = makeRunWithPoint(t);
+
+  mkdirSync(getRunStatePath(run.dataDir, 'other'));
+
+  assert.equal(endRun(run, getEnding(run, 'off')).kind, 'ended');
+  assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), false);
+});
+
+test('ends nothing in a session with no run or an ended run', (t) => {
+  const run = makeRunWithPoint(t);
+  const ended = { ...run.state, endedAt: ENDED_AT, endReason: 'finished' } as const;
+  const none = endRun({ dataDir: run.dataDir, sessionId: 'nobody' }, getEnding(run, 'off'));
+
+  writeRunState(run.dataDir, run.sessionId, ended);
+
+  assert.deepEqual(
+    [none, endRun(run, getEnding(run, 'off'))],
+    [{ kind: 'none' }, { kind: 'none' }],
+  );
+  assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: ended });
+  assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), true);
+});
+
+test('names an unreadable run state and ends nothing', (t) => {
+  const run = makeRunWithPoint(t);
+  const path = getRunStatePath(run.dataDir, run.sessionId);
+
+  writeFileSync(path, '{');
+
+  assert.deepEqual(endRun(run, getEnding(run, 'off')), { kind: 'invalid', path });
+});
+
+test('ends the run when its report cannot be written, with the cause', (t) => {
+  const run = makeAfkRun(t);
+  const ended = endRun(run, getEnding(run, 'off'));
+
+  assert.ok(ended.kind === 'unreported');
+  assert.match(ended.cause, /refs\.json/u);
+  assert.deepEqual(
+    readRunState(run.dataDir, run.sessionId),
+    { kind: 'run', state: { ...run.state, endedAt: ENDED_AT, endReason: 'off' } },
+  );
+});
+
+// An active run with its restore point recorded and the marker that a run is
+// active on the machine.
+function makeRunWithPoint(t: TestContext): AfkRun {
+  const run = makeAfkRun(t, { files: [{ path: 'tracked.txt', text: 'start\n' }] });
+  const marker = getActiveMarkerPath(run.pluginDataDir);
+
+  writeRestorePoint(
+    run.state.runDirectory,
+    recordRestorePoint(run.projectRoot, getRestorePointRef(run.state.runId)),
+  );
+  mkdirSync(dirname(marker), { recursive: true });
+  writeFileSync(marker, '');
+
+  return run;
+}
+
+// An end of the run at ENDED_AT for the reason, with git run in the test's
+// environment.
+function getEnding(run: AfkRun, endReason: EndReason): RunEnding {
+  return { pluginDataDir: run.pluginDataDir, time: ENDED_AT, endReason, env: process.env };
+}

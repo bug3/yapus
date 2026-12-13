@@ -8,13 +8,13 @@ import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const PLUGIN = join(ROOT, 'plugins', 'autonomia');
 const AFK_RECALL_COMMAND =
-  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/afk/recall';
+  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/autonomia/afk/recall';
 const AFK_PROMPT_COMMAND =
-  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/afk/prompt || exit 0';
-const AFK_DOOR_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/afk/door'
+  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/autonomia/afk/prompt || exit 0';
+const AFK_DOOR_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/autonomia/afk/door'
   + ' || { [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] && exit 2; exit 0; }';
 const AFK_STOP_FAILURE_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" '
-  + 'claude/delegator/afk/stop 2>>"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log"';
+  + 'claude/autonomia/afk/stop 2>>"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log"';
 const AFK_STOP_FALLBACK = '{ [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] || exit 0; '
   + 'n=$(cat "${CLAUDE_PLUGIN_DATA}/afk-stop-fallbacks" 2>/dev/null) || n=0; '
   + 'case "$n" in 0 | 1 | 2) ;; *) exit 0 ;; esac; '
@@ -24,7 +24,7 @@ const AFK_STOP_FALLBACK = '{ [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] || exit 0
   + 'step and go on with the work."}\\n\' "${CLAUDE_PLUGIN_DATA}"; }';
 const AFK_STOP_COMMAND = `${ AFK_STOP_FAILURE_COMMAND } || ${ AFK_STOP_FALLBACK }`;
 const AFK_VERDICT_COMMAND =
-  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/afk/verdict || exit 0';
+  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/autonomia/afk/verdict || exit 0';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 
 // A plugin root and its data dir, as Claude Code gives them to a hook command;

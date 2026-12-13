@@ -12,7 +12,7 @@ import {
 } from '../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import {
   writeRunState,
-} from '../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
+} from '../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 import { makeTempFiles } from '../../../helpers/make-temp-repo.ts';
@@ -20,7 +20,7 @@ import { makeAutoMemory } from '../../../helpers/memory/make-auto-memory.ts';
 import { makeMemoryProject } from '../../../helpers/memory/make-memory-project.ts';
 import { runGit } from '../../../helpers/run-git.ts';
 import { makeStateDirs } from '../../../helpers/state/make-state-dirs.ts';
-import { getRunState } from '../../claude/delegator/afk/helpers/make-afk-run.ts';
+import { getRunState } from '../../claude/shared/afk/helpers/make-afk-run.ts';
 import {
   makeBoxInput,
   RECOMMENDED,
@@ -155,7 +155,7 @@ test('decision capture, the afk door and afk recall go on in a session switched 
     input: makeBoxInput(RECOMMENDED),
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
-  const door = runProgram(session, 'claude/delegator/afk/door', {
+  const door = runProgram(session, 'claude/autonomia/afk/door', {
     input: {
       hook_event_name: 'PreToolUse',
       session_id: SESSION_ID,
@@ -168,7 +168,7 @@ test('decision capture, the afk door and afk recall go on in a session switched 
 
   writeRunState(dataDir, SESSION_ID, getRunState(projectRoot, SESSION_ID, startedAt));
 
-  const recall = runProgram(session, 'claude/delegator/afk/recall', {
+  const recall = runProgram(session, 'claude/autonomia/afk/recall', {
     input: { session_id: SESSION_ID, source: 'compact' },
   });
   const { rows } = readDecisionRows(join(configDirectory, '.yapus', 'decisions'));
@@ -222,11 +222,11 @@ test('an afk run sets its limit, admits the judge past it and gives the allowanc
   appendFileSync(join(dataDir, 'launches', `${ SESSION_ID }.log`), '+\n'.repeat(RUN_LAUNCHES - 1));
 
   const pastLimit = launch(session, READER, '[deep] Find w');
-  const judge = runProgram(session, 'claude/delegator/afk/record', {
+  const judge = runProgram(session, 'claude/autonomia/afk/record', {
     args: [dataDir, SESSION_ID, 'judge', 'F1'],
   });
   const judgeLaunch = launch(session, REVIEWER, '[standard] judge F1');
-  const read = runProgram(session, 'claude/delegator/afk/door', {
+  const read = runProgram(session, 'claude/autonomia/afk/door', {
     input: {
       hook_event_name: 'PreToolUse',
       session_id: SESSION_ID,
@@ -237,7 +237,7 @@ test('an afk run sets its limit, admits the judge past it and gives the allowanc
       tool_input: { file_path: join(state.runDirectory, 'judge', 'F1.diff') },
     },
   });
-  const verdict = runProgram(session, 'claude/delegator/afk/verdict', {
+  const verdict = runProgram(session, 'claude/autonomia/afk/verdict', {
     input: {
       session_id: SESSION_ID,
       agent_id: 'a1',
@@ -382,13 +382,13 @@ function runProgram(session: Session, program: string, run: Run): SpawnSyncRetur
 // The typed prompt through the afk prompt hook, then the afk command; the
 // exit of the command.
 function runAfk(session: Session, prompt: string): number | null {
-  const typed = runProgram(session, 'claude/delegator/afk/prompt', {
+  const typed = runProgram(session, 'claude/autonomia/afk/prompt', {
     input: { session_id: SESSION_ID, cwd: session.projectRoot, prompt },
   });
 
   assert.deepEqual([typed.status, typed.stderr], [0, '']);
 
-  const command = runProgram(session, 'claude/delegator/afk/command', {
+  const command = runProgram(session, 'claude/autonomia/afk/command', {
     args: [session.pluginDataDir, SESSION_ID],
   });
 

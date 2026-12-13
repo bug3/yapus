@@ -6,7 +6,7 @@ import {
   readRunState,
 } from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
-import { getRunState } from '../../../delegator/afk/helpers/make-afk-run.ts';
+import { getRunState } from '../helpers/make-afk-run.ts';
 
 const STATE = getRunState('/work/app', 's1', '2026-11-30T11:23:04.539Z');
 

@@ -10,13 +10,13 @@ import {
 import type { Launch } from '../../../../../../hooks/claude/shared/gates/launch/parse-launch.ts';
 import {
   writeRunState,
-} from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
+} from '../../../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import {
   type AfkRun,
   type AfkRunOptions,
   makeAfkRun,
-} from '../../../delegator/afk/helpers/make-afk-run.ts';
+} from '../../afk/helpers/make-afk-run.ts';
 
 const RUN_REFUSAL = "the run's launch limit is used up; "
   + 'go on in this session without new subagents';

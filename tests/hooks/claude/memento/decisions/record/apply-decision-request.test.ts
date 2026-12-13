@@ -40,7 +40,7 @@ import {
   getSessionPath,
 } from '../../../../../../hooks/claude/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
-import { makeDecisionRecord } from '../../../delegator/decisions/helpers/make-decision-record.ts';
+import { makeDecisionRecord } from '../../../shared/decisions/helpers/make-decision-record.ts';
 
 const PERSON_SESSION = 'person-session';
 const RUN_SESSION = 'afk-session';
