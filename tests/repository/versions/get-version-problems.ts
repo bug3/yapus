@@ -1,0 +1,302 @@
+import { execFileSync } from 'node:child_process';
+import { posix } from 'node:path';
+import { getGitEnv } from '../../helpers/run-git.ts';
+
+const MARKETPLACE = '.claude-plugin/marketplace.json';
+const MANIFEST = '.claude-plugin/plugin.json';
+const TREE_PATHS: readonly string[] = ['.claude-plugin', 'hooks', 'plugins'];
+const RUNNER = 'hooks/run.sh';
+const INSTALLER = 'ordo/machine';
+const INSTALLED_FILES = 'hooks/ordo/machine/hook-files.json';
+const CODE_EXTENSION = '.ts';
+const MAIN_BRANCH = 'main';
+const PREVIOUS_COMMIT = 'HEAD~1';
+const MISSING_BASE_HINT = 'fetch the full history or set YAPUS_VERSIONS_BASE';
+// `run.sh" <program>` in a command, and `run.sh\" <program>` inside JSON.
+const RUN_COMMAND = /run\.sh\\?" ([a-z0-9][a-z0-9/-]*)/g;
+// A program a text names in a command, such as 'claude/orchestra/hunt/count'.
+const PROGRAM_STRING = /['"`]((?:claude|ordo|git)\/[a-z0-9/-]+)['"`]/g;
+// The pattern of tests/repository/hook-imports/get-crossing-imports.ts.
+const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*'(\.{1,2}\/[^']+)'/g;
+const LISTING_LINE = /^\d+ blob ([0-9a-f]+)\t(.+)$/s;
+const BATCH_HEADER = /^([0-9a-f]+) blob (\d+)$/;
+const TIMEOUT_MS = 10000;
+const MAX_BUFFER = 256 * 1024 * 1024;
+
+interface TreeFile {
+  readonly id: string;
+  readonly text: string;
+}
+
+type Tree = ReadonlyMap<string, TreeFile>;
+
+interface Sides {
+  readonly base: Tree;
+  readonly head: Tree;
+}
+
+type Base =
+  | { readonly kind: 'found'; readonly commit: string }
+  | { readonly kind: 'missing'; readonly name: string };
+
+interface Plugin {
+  readonly name: string;
+  readonly source: string;
+  readonly version: string;
+}
+
+// The files a walk over one side has reached, and the programs it has added,
+// so a program named twice or in a cycle is added once.
+interface Walk {
+  readonly reach: Set<string>;
+  readonly programs: Set<string>;
+}
+
+// Every plugin the marketplace lists both at the base and at HEAD, with the
+// same version on both sides, whose reach holds a file that differs between
+// the two, as "<plugin>: <file> changed and the version stays <version>".
+// A plugin's reach on one side: every file under its directory, the runtime
+// link not followed; hooks/run.sh; for each program a `run.sh"` command in
+// those files names, or a reached module names as a path string, its main.ts
+// with the closure of its relative imports and the non-code files directly
+// beside each module of that closure; for ordo/machine, the files it installs.
+// The base is givenBase, else the merge base of HEAD and main, else HEAD~1 when
+// that merge base is HEAD; a base that is not a commit is the one problem.
+// Reads the repository at root with git and writes nothing.
+export function getVersionProblems(root: string, givenBase: string | undefined): string[] {
+  const base = findBase(root, givenBase);
+
+  if (base.kind === 'missing') {
+    return [
+      `versions: the base ${ base.name } is not a commit in this repository; ${ MISSING_BASE_HINT }`,
+    ];
+  }
+
+  const sides = { base: readTree(root, base.commit), head: readTree(root, 'HEAD') };
+  const basePlugins = readPlugins(sides.base);
+
+  return readPlugins(sides.head).flatMap((plugin) => {
+    const before = basePlugins.find(({ name }) => name === plugin.name);
+
+    return before === undefined ? [] : getPluginProblems(sides, before, plugin);
+  });
+}
+
+function findBase(root: string, givenBase: string | undefined): Base {
+  if (givenBase !== undefined && givenBase !== '') {
+    return findCommit(root, givenBase);
+  }
+
+  const mergeBase = runGitText(root, ['merge-base', 'HEAD', MAIN_BRANCH]);
+
+  if (mergeBase === undefined) {
+    return { kind: 'missing', name: `merge-base of HEAD and ${ MAIN_BRANCH }` };
+  }
+
+  return mergeBase === runGitText(root, ['rev-parse', 'HEAD'])
+    ? findCommit(root, PREVIOUS_COMMIT)
+    : { kind: 'found', commit: mergeBase };
+}
+
+function findCommit(root: string, revision: string): Base {
+  const commit = runGitText(root, ['rev-parse', '--verify', '--quiet', `${ revision }^{commit}`]);
+
+  return commit === undefined ? { kind: 'missing', name: revision } : { kind: 'found', commit };
+}
+
+function getPluginProblems(sides: Sides, before: Plugin, after: Plugin): string[] {
+  if (before.version !== after.version) {
+    return [];
+  }
+
+  const baseReach = getReach(sides.base, before.source);
+  const reach = new Set([...baseReach, ...getReach(sides.head, after.source)]);
+
+  return [...reach]
+    .filter((path) => sides.base.get(path)?.id !== sides.head.get(path)?.id)
+    .sort()
+    .map((path) => `${ after.name }: ${ path } changed and the version stays ${ after.version }`);
+}
+
+function getReach(tree: Tree, source: string): Set<string> {
+  const pluginFiles = [...tree.keys()].filter((path) => path.startsWith(`${ source }/`));
+  const walk = { reach: new Set([...pluginFiles, RUNNER]), programs: new Set<string>() };
+
+  pluginFiles
+    .flatMap((path) => matchNames(tree, path, RUN_COMMAND))
+    .forEach((program) => {
+      addProgram(tree, program, walk);
+    });
+
+  return walk.reach;
+}
+
+function addProgram(tree: Tree, program: string, walk: Walk): void {
+  if (walk.programs.has(program)) {
+    return;
+  }
+
+  walk.programs.add(program);
+
+  const modules = [...getClosure(tree, `hooks/${ program }/main.ts`, new Set())];
+
+  [...modules, ...getNeighbors(tree, modules), ...getInstalledFiles(tree, program)]
+    .forEach((path) => walk.reach.add(path));
+  modules
+    .flatMap((path) => matchNames(tree, path, PROGRAM_STRING))
+    .forEach((name) => {
+      addProgram(tree, name, walk);
+    });
+}
+
+function getClosure(tree: Tree, path: string, closure: Set<string>): Set<string> {
+  const file = tree.get(path);
+
+  if (file === undefined || closure.has(path)) {
+    return closure;
+  }
+
+  closure.add(path);
+  [...file.text.matchAll(RELATIVE_IMPORT)]
+    .map(([, specifier]) => posix.join(posix.dirname(path), specifier ?? ''))
+    .forEach((target) => getClosure(tree, target, closure));
+
+  return closure;
+}
+
+// The non-code files in the directory of a code module, not in its
+// subdirectories.
+function getNeighbors(tree: Tree, modules: readonly string[]): string[] {
+  const directories = new Set(modules.filter(isCode).map((path) => posix.dirname(path)));
+
+  return [...tree.keys()].filter((path) => !isCode(path) && directories.has(posix.dirname(path)));
+}
+
+// ordo/machine copies each file of its list into a machine, as installed
+// files and nothing more: no closure and no neighbors.
+function getInstalledFiles(tree: Tree, program: string): string[] {
+  if (program !== INSTALLER) {
+    return [];
+  }
+
+  const listed = parseJson(tree.get(INSTALLED_FILES)?.text);
+
+  return Array.isArray(listed) ? listed.map((entry) => `hooks/${ String(entry) }`) : [];
+}
+
+function matchNames(tree: Tree, path: string, pattern: RegExp): string[] {
+  const text = tree.get(path)?.text ?? '';
+
+  return [...text.matchAll(pattern)].map(([, name]) => name ?? '');
+}
+
+function isCode(path: string): boolean {
+  return path.endsWith(CODE_EXTENSION);
+}
+
+function readPlugins(tree: Tree): Plugin[] {
+  const entries = getField(parseJson(tree.get(MARKETPLACE)?.text), 'plugins');
+
+  return Array.isArray(entries)
+    ? entries.flatMap((entry: unknown) => readPlugin(tree, entry))
+    : [];
+}
+
+// The marketplace check names an entry without a name, a ./ source or a
+// version; this check skips it.
+function readPlugin(tree: Tree, entry: unknown): Plugin[] {
+  const name = getField(entry, 'name');
+  const source = getField(entry, 'source');
+
+  if (typeof name !== 'string' || typeof source !== 'string' || !source.startsWith('./')) {
+    return [];
+  }
+
+  const directory = posix.normalize(source);
+  const manifest = parseJson(tree.get(`${ directory }/${ MANIFEST }`)?.text);
+  const version = getField(manifest, 'version');
+
+  return typeof version === 'string' ? [{ name, source: directory, version }] : [];
+}
+
+// The files under TREE_PATHS at revision, read with one listing and one batch.
+function readTree(root: string, revision: string): Tree {
+  const listing = runGit(root, ['ls-tree', '-r', '-z', revision, '--', ...TREE_PATHS], '');
+  const blobs = listing
+    .toString('utf8')
+    .split('\0')
+    .map((line) => LISTING_LINE.exec(line))
+    .flatMap((match) => match === null ? [] : [{ id: match[1] ?? '', path: match[2] ?? '' }]);
+  const texts = readBlobs(root, [...new Set(blobs.map(({ id }) => id))]);
+
+  return new Map(blobs.map(({ id, path }) => [path, { id, text: texts.get(id) ?? '' }]));
+}
+
+// `git cat-file --batch` prints "<id> blob <size>", the content and a newline
+// for each id.
+function readBlobs(root: string, ids: readonly string[]): Map<string, string> {
+  const output = runGit(root, ['cat-file', '--batch'], ids.map((id) => `${ id }\n`).join(''));
+  const texts = new Map<string, string>();
+  let offset = 0;
+
+  while (offset < output.length) {
+    const headerEnd = output.indexOf('\n', offset);
+    const header = BATCH_HEADER.exec(output.toString('utf8', offset, headerEnd));
+
+    if (header === null) {
+      throw new Error(`git cat-file printed no blob header at byte ${ String(offset) }`);
+    }
+
+    const contentEnd = headerEnd + 1 + Number(header[2]);
+
+    texts.set(header[1] ?? '', output.toString('utf8', headerEnd + 1, contentEnd));
+    offset = contentEnd + 1;
+  }
+
+  return texts;
+}
+
+// The trimmed stdout of git, or undefined when git exits with a failure, as it
+// does for a revision that names no commit.
+function runGitText(root: string, args: readonly string[]): string | undefined {
+  try {
+    return runGit(root, args, '').toString('utf8').trim();
+  } catch (error) {
+    if (typeof getField(error, 'status') === 'number') {
+      return undefined;
+    }
+
+    throw error;
+  }
+}
+
+function runGit(root: string, args: readonly string[], input: string): Buffer {
+  return execFileSync('git', args, {
+    cwd: root,
+    env: getGitEnv(process.env),
+    input,
+    maxBuffer: MAX_BUFFER,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    timeout: TIMEOUT_MS,
+  });
+}
+
+function parseJson(text: string | undefined): unknown {
+  if (text === undefined) {
+    return undefined;
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function getField(value: unknown, key: string): unknown {
+  return isRecord(value) ? value[key] : undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
