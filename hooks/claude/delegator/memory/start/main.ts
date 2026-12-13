@@ -3,8 +3,8 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
+import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
 import { isSessionOff } from '../../policy/is-session-off.ts';
-import { getConfigDirectory } from '../auto/get-config-directory.ts';
 import { type Context, getContext, type Input, NOT_GIVEN } from './get-context.ts';
 
 const PROGRAM = 'delegator memory start';

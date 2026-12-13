@@ -2,7 +2,7 @@ import { writeSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
-import { getConfigDirectory } from '../../memory/auto/get-config-directory.ts';
+import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
 import { isSessionOff } from '../../policy/is-session-off.ts';
 import { parseStart } from '../../recall/parse-start.ts';
 import { getRecordDirectory } from '../store/get-record-directory.ts';

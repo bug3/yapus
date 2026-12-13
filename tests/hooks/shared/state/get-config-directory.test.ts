@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   getConfigDirectory,
-} from '../../../../../../hooks/claude/delegator/memory/auto/get-config-directory.ts';
+} from '../../../../hooks/shared/state/get-config-directory.ts';
 
 test('names CLAUDE_CONFIG_DIR when it is set', () => {
   assert.equal(

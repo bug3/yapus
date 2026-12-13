@@ -1,5 +1,5 @@
 import { isAbsolute, join } from 'node:path';
-import { getConfigDirectory } from '../../memory/auto/get-config-directory.ts';
+import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
 
 // Why getRecordDirectory gives none, as each caller's failure names it.
 export const NO_CONFIG_DIRECTORY = 'the configuration directory, CLAUDE_CONFIG_DIR or else '

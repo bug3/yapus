@@ -3,7 +3,7 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../shared/get-within-limit.ts';
-import { getConfigDirectory } from '../../delegator/memory/auto/get-config-directory.ts';
+import { getConfigDirectory } from '../../../shared/state/get-config-directory.ts';
 import { isSessionOff } from '../../delegator/policy/is-session-off.ts';
 import { getVerdict, type Input, type Verdict } from './get-verdict.ts';
 
