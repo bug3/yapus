@@ -10,13 +10,13 @@ import {
 } from '../../../../hooks/claude/memento/decisions/start/get-context.ts';
 import {
   MAX_CHARACTERS as HANDOVER_MAX_CHARACTERS,
-} from '../../../../hooks/claude/delegator/memory/handover/get-handover.ts';
+} from '../../../../hooks/claude/orchestra/memory/handover/get-handover.ts';
 import { CAP_CHARACTERS } from '../../../../hooks/claude/memento/memory/start/get-context.ts';
 import {
   MAX_CHARACTERS,
   POLICY_PATH,
   readPolicy,
-} from '../../../../hooks/claude/delegator/policy/get-context.ts';
+} from '../../../../hooks/claude/orchestra/policy/get-context.ts';
 import { BUDGET_CHARACTERS } from '../../../../hooks/claude/memento/recall/format-recall.ts';
 
 // The three add context at compact in an afk run, and Claude Code may cap

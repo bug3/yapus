@@ -125,7 +125,7 @@ const FIXED_ANSWERS: ReadonlyMap<string, unknown> = new Map<string, unknown>([
         excerpt: 'const sendBacks = countSendBacks(session);',
       },
     ],
-    notSearched: ['hooks/claude/delegator/status'],
+    notSearched: ['hooks/claude/orchestra/status'],
   }],
   ['gather-repo:Q2', {
     claims: [

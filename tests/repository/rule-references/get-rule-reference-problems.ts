@@ -1,11 +1,11 @@
 import { join, relative } from 'node:path';
-import { POLICY_PATH } from '../../../hooks/claude/delegator/policy/get-context.ts';
+import { POLICY_PATH } from '../../../hooks/claude/orchestra/policy/get-context.ts';
 import { listAllFiles, listFiles } from '../../helpers/list-files.ts';
 import { readUtf8 } from '../../helpers/read-utf8.ts';
 
 const REPOSITORY = join(import.meta.dirname, '..', '..', '..');
 const STANDARDS = 'standards/';
-// The delegator's orchestration rules live outside standards/, relative to the root.
+// orchestra's orchestration rules live outside standards/, relative to the root.
 const POLICY = relative(REPOSITORY, POLICY_PATH);
 const RULE_HEADING = /^## (([A-Z]+)-[1-9]\d*)\. /gm;
 const CITATION = /(?<![A-Za-z0-9_-])([A-Z]+)-[0-9]+(?![0-9])/g;
@@ -16,7 +16,7 @@ interface RuleIds {
 }
 
 // Every rule ID cited in a file git keeps that names no rule heading of a
-// standard or of the delegator policy, as "<path>:<line>: <ID> names no rule";
+// standard or of orchestra's policy, as "<path>:<line>: <ID> names no rule";
 // a word whose prefix no rule heading uses, such as UTF-8, is no rule ID.
 export function getRuleReferenceProblems(root: string): string[] {
   const known = getRuleIds(root);

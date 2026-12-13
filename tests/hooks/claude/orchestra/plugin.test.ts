@@ -17,12 +17,12 @@ test('registers every orchestra hook', () => {
           hooks: [
             {
               type: 'command',
-              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/policy',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/policy',
               timeout: 30,
             },
             {
               type: 'command',
-              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/hunt/start',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/hunt/start',
               timeout: 30,
             },
           ],
@@ -34,7 +34,7 @@ test('registers every orchestra hook', () => {
           hooks: [
             {
               type: 'command',
-              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/launch',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/launch',
               timeout: 10,
               onFailure: 'block',
             },
@@ -46,7 +46,7 @@ test('registers every orchestra hook', () => {
             {
               type: 'command',
               if: 'Bash(gh *)',
-              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/gh',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/gh',
               timeout: 10,
               onFailure: 'block',
             },
@@ -59,7 +59,7 @@ test('registers every orchestra hook', () => {
           hooks: [
             {
               type: 'command',
-              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/end',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/end',
               timeout: 10,
             },
           ],
@@ -69,7 +69,7 @@ test('registers every orchestra hook', () => {
           hooks: [
             {
               type: 'command',
-              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/resume',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/resume',
               timeout: 10,
             },
           ],
@@ -81,7 +81,7 @@ test('registers every orchestra hook', () => {
           hooks: [
             {
               type: 'command',
-              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/contract',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/contract',
               timeout: 10,
             },
           ],
@@ -93,7 +93,7 @@ test('registers every orchestra hook', () => {
           hooks: [
             {
               type: 'command',
-              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/return',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/return',
               timeout: 10,
               onFailure: 'block',
             },

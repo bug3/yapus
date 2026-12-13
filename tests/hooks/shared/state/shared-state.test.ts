@@ -73,12 +73,12 @@ test('the mode program switching a session off quiets every program that reads t
   const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM, RULE]));
   const { projectRoot } = session;
 
-  assert.equal(runProgram(session, 'claude/delegator/hunt/switch', {
+  assert.equal(runProgram(session, 'claude/orchestra/hunt/switch', {
     args: [session.pluginDataDir, SESSION_ID, projectRoot, 'on'],
   }).status, 0);
 
   const on = runQuietedPrograms(session, 'on');
-  const switched = runProgram(session, 'claude/delegator/mode', {
+  const switched = runProgram(session, 'claude/orchestra/mode', {
     args: [session.pluginDataDir, SESSION_ID, 'off'],
   });
   const logBefore = readFileSync(on.log, 'utf8');
@@ -120,7 +120,7 @@ test('orchestra\'s mode program switches off a session memento\'s memory start r
     env: { ...session.env, CLAUDE_PLUGIN_DATA: memento.pluginDataDir },
   };
   const before = runProgram(mementoSession, 'claude/memento/memory/start', { input: startup });
-  const switched = runProgram(session, 'claude/delegator/mode', {
+  const switched = runProgram(session, 'claude/orchestra/mode', {
     args: [orchestra.pluginDataDir, SESSION_ID, 'off'],
   });
   const after = runProgram(mementoSession, 'claude/memento/memory/start', { input: startup });
@@ -142,10 +142,10 @@ test('decision capture, the afk door and afk recall go on in a session switched 
   const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM]));
   const { dataDir, projectRoot, configDirectory } = session;
 
-  const switched = runProgram(session, 'claude/delegator/mode', {
+  const switched = runProgram(session, 'claude/orchestra/mode', {
     args: [session.pluginDataDir, SESSION_ID, 'off'],
   });
-  const policy = runProgram(session, 'claude/delegator/policy', {
+  const policy = runProgram(session, 'claude/orchestra/policy', {
     input: { session_id: SESSION_ID, hook_event_name: 'SessionStart', source: 'startup' },
   });
   const capture = spawnSync('bash', [RUN_SH, 'claude/memento/decisions/capture'], {
@@ -183,12 +183,12 @@ test('decision capture, the afk door and afk recall go on in a session switched 
 test('the limit program\'s limit refuses the launch past it and shows in status', (t) => {
   const session = makeSession(t, makeTempDir(t));
 
-  const limit = runProgram(session, 'claude/delegator/limit', {
+  const limit = runProgram(session, 'claude/orchestra/limit', {
     args: [session.pluginDataDir, SESSION_ID, '1'],
   });
   const first = launch(session, READER, '[deep] Find x');
   const second = launch(session, READER, '[deep] Find y');
-  const status = runProgram(session, 'claude/delegator/status', {
+  const status = runProgram(session, 'claude/orchestra/status', {
     args: [session.pluginDataDir, SESSION_ID],
   });
 
@@ -201,7 +201,7 @@ test('an afk run sets its limit, admits the judge past it and gives the allowanc
   const session = makeAfkSession(t);
   const { dataDir, projectRoot } = session;
 
-  const limit = runProgram(session, 'claude/delegator/limit', {
+  const limit = runProgram(session, 'claude/orchestra/limit', {
     args: [session.pluginDataDir, SESSION_ID, '3'],
   });
   const before = [
@@ -314,9 +314,9 @@ function runQuietedPrograms(session: Session, round: string): Quieted {
     source: 'startup',
     transcript_path: join(dirname(memoryDirectory), `${ SESSION_ID }.jsonl`),
   };
-  const policy = runProgram(session, 'claude/delegator/policy', { input: startup });
+  const policy = runProgram(session, 'claude/orchestra/policy', { input: startup });
   const memoryStart = runProgram(session, 'claude/memento/memory/start', { input: startup });
-  const huntStart = runProgram(session, 'claude/delegator/hunt/start', { input: startup });
+  const huntStart = runProgram(session, 'claude/orchestra/hunt/start', { input: startup });
   const remember = runProgram(session, 'claude/memento/remember', {
     input: { session_id: SESSION_ID, cwd: projectRoot, prompt: round },
   });
@@ -336,7 +336,7 @@ function runQuietedPrograms(session: Session, round: string): Quieted {
     }),
   });
   const handover = launch(session, FINISHER, `[deep] Finish ${ round }`);
-  const nestedLaunch = runProgram(session, 'claude/gates/launch', {
+  const nestedLaunch = runProgram(session, 'claude/orchestra/gates/launch', {
     input: { ...makeLaunch(READER, '[deep] Find x'), agent_id: 'a1' },
   });
 
@@ -347,7 +347,9 @@ function runQuietedPrograms(session: Session, round: string): Quieted {
 }
 
 function launch(session: Session, type: string, description: string): SpawnSyncReturns<string> {
-  return runProgram(session, 'claude/gates/launch', { input: makeLaunch(type, description) });
+  return runProgram(session, 'claude/orchestra/gates/launch', {
+    input: makeLaunch(type, description),
+  });
 }
 
 function makeLaunch(type: string, description: string): object {
@@ -407,7 +409,7 @@ function readState(session: Session): RunState {
 
 // The launch limit line the status program prints for the session.
 function readStatusLimit(session: Session): string | undefined {
-  const status = runProgram(session, 'claude/delegator/status', {
+  const status = runProgram(session, 'claude/orchestra/status', {
     args: [session.pluginDataDir, SESSION_ID],
   });
 

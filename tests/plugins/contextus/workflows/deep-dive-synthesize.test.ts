@@ -33,7 +33,7 @@ const COMPLETENESS_PROMPT = [
   ...SOURCE_LINES,
   '',
   '## Questions and what came back',
-  'Q1 (repository): Where does the return gate count a send-back?: 2 claims, 1 verified; not searched: hooks/claude/delegator/status',
+  'Q1 (repository): Where does the return gate count a send-back?: 2 claims, 1 verified; not searched: hooks/claude/orchestra/status',
   'Q2 (repository): Which hook entries run the return gate?: 1 claims, 0 verified; not searched: nothing named',
   'Q3 (repository): Which tests hold the verdicts of the return gate?: returned nothing',
   'Q4 (web): What does Claude Code do when a SubagentStop hook blocks twice?: 2 claims, 2 verified',
