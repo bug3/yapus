@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readRunRows } from '../record/read-run-rows.ts';
 import {
   DONE_OUTCOMES,
   type FinishList,
@@ -54,13 +55,14 @@ export async function checkFinish(state: RunState, context: FinishContext): Prom
 }
 
 async function checkList(state: RunState, context: FinishContext): Promise<FinishCheck> {
-  const prepared = prepareCheck(state);
+  const rows = readRunRows(state.runDirectory);
+  const prepared = prepareCheck(state, rows);
 
   if (prepared.kind === 'refused') {
     return prepared;
   }
 
-  const { list, rows, branch, stamp } = prepared;
+  const { list, branch, stamp } = prepared;
   const { dataDir, time } = context;
   const env = getCallerGitEnv(process.env);
   const items: ItemResult[] = [];

@@ -11,7 +11,7 @@ import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
 import { getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { readHandoverCommit } from '../landing/get-handover-commit.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
-import { readFinishFiles } from '../report/read-finish-files.ts';
+import { readFinishResults } from '../report/read-finish-files.ts';
 import { DONE_OUTCOMES, type ItemResult } from '../state/finish-limits.ts';
 import { getHoldRefusal } from '../state/get-hold-refusal.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
@@ -430,7 +430,7 @@ function readLastResults(
   runDirectory: string,
   rows: readonly StoredRow[],
 ): ReadonlyMap<string, ItemResult> {
-  const { results } = readFinishFiles(runDirectory);
+  const results = readFinishResults(runDirectory);
 
   if (results.kind !== 'read') {
     return new Map();

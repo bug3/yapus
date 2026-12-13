@@ -1,7 +1,7 @@
 import { prepareCheck } from '../finish/prepare-check.ts';
 import { getLiveAsks } from '../record/get-live-asks.ts';
 import { readRunRows, type StoredRow } from '../record/read-run-rows.ts';
-import { readFinishFiles } from '../report/read-finish-files.ts';
+import { readFinishResults } from '../report/read-finish-files.ts';
 import { DONE_OUTCOMES, type Outcome } from '../state/finish-limits.ts';
 import type { RunState } from '../state/read-run-state.ts';
 import type { RunRowKind } from '../state/run-row-kinds.ts';
@@ -26,7 +26,7 @@ const STALE_KINDS: readonly RunRowKind[] = ['reply', 'revision', 'hold', 'verdic
 // finish.json, record.jsonl or plan.md that exists but cannot be read
 // throws, and so does a git command that fails, as in prepareCheck.
 export function getWaiting(state: RunState): boolean {
-  const { results } = readFinishFiles(state.runDirectory);
+  const results = readFinishResults(state.runDirectory);
 
   if (results.kind !== 'read') {
     return false;
@@ -45,7 +45,7 @@ export function getWaiting(state: RunState): boolean {
     return false;
   }
 
-  const prepared = prepareCheck(state);
+  const prepared = prepareCheck(state, rows);
 
   return prepared.kind === 'ready' && prepared.stamp === stamp;
 }
