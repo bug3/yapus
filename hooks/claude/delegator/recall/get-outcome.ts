@@ -12,7 +12,7 @@ import { readTexts, TEXTS_PATH } from './read-texts.ts';
 
 export interface Input {
   readonly stdinText: string;
-  // CLAUDE_PLUGIN_DATA, which Claude Code sets for a plugin's hooks.
+  // The state directory taken from CLAUDE_PLUGIN_DATA.
   readonly dataDir: string | undefined;
   // CLAUDE_PROJECT_DIR, the directory the session was opened in, where
   // remember keeps the prompt log.

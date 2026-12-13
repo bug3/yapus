@@ -15,7 +15,7 @@ import { recordQuestions } from './record-questions.ts';
 
 export interface Input {
   readonly stdinText: string;
-  // CLAUDE_PLUGIN_DATA, where the session's run state lives.
+  // The state directory, where the session's run state lives.
   readonly dataDir: string | undefined;
   readonly home: string;
   // The environment git runs in for the guard, and the platform, whose file

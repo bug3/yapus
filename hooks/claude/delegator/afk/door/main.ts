@@ -4,6 +4,7 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
+import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
 import { formatDoorOutput } from './format-door-output.ts';
 import { type DoorAnswer, getDoorAnswer, type Input } from './get-door-answer.ts';
 
@@ -22,9 +23,11 @@ async function main(): Promise<void> {
 }
 
 async function readInput(): Promise<Input> {
+  const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
+
   return {
     stdinText: await text(process.stdin),
-    dataDir: process.env.CLAUDE_PLUGIN_DATA,
+    dataDir: state.kind === 'resolved' ? state.path : undefined,
     home: homedir(),
     env: process.env,
     platform: process.platform,

@@ -47,7 +47,13 @@ export function getStopInput(run: AfkRun, time: string, fields: object = {}): In
     ...fields,
   };
 
-  return { stdinText: JSON.stringify(stop), dataDir: run.dataDir, env: process.env, time };
+  return {
+    stdinText: JSON.stringify(stop),
+    pluginDataDir: run.dataDir,
+    dataDir: run.dataDir,
+    env: process.env,
+    time,
+  };
 }
 
 // The ISO time one second after the run's deadline.

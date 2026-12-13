@@ -3,6 +3,7 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../shared/get-within-limit.ts';
+import { resolveStateDirectory } from '../../../shared/state/resolve-state-directory.ts';
 import { type Call, getHandover } from '../../delegator/memory/handover/get-handover.ts';
 import { getVerdict, PASS, refuse, type Verdict } from './get-verdict.ts';
 import { holdsEvent, readGhEvents } from './handover/read-gh-events.ts';
@@ -23,9 +24,11 @@ async function main(): Promise<void> {
     const verdict = await judge(stdinText, home, process.env);
 
     if (verdict.kind === 'pass') {
+      const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
+
       handOver({
         stdinText,
-        dataDir: process.env.CLAUDE_PLUGIN_DATA,
+        dataDir: state.kind === 'resolved' ? state.path : undefined,
         projectDir: process.env.CLAUDE_PROJECT_DIR,
       });
     }

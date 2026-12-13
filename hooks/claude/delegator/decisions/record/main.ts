@@ -24,7 +24,8 @@ function main(): void {
 }
 
 // Every path comes from the arguments the hook filled in, never from the
-// environment, so the row goes to the record the hooks resolved.
+// environment, so the row goes to the record the hooks resolved; the data dir
+// is the state directory they resolved, taken as given.
 function getOutcome(args: readonly string[]): Applied {
   const [recordDirectory, dataDir, sessionId, projectRoot, ...rest] = args;
   const target = getTarget(dataDir, sessionId);

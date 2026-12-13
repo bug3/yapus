@@ -1,6 +1,7 @@
 import { writeSync } from 'node:fs';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
 import { getOutcome, type Input, type Outcome } from './get-outcome.ts';
 
 const PROGRAM = 'delegator afk command';
@@ -16,7 +17,16 @@ async function main(): Promise<void> {
 // The data dir and the session id come from the skill's shell line; the
 // handover text never passes through it, since the shell would read it.
 function readInput(): Input {
-  return { args: process.argv.slice(2), env: process.env, time: new Date().toISOString() };
+  const [pluginDataDir, ...args] = process.argv.slice(2);
+  const state = resolveStateDirectory(pluginDataDir, process.env);
+
+  return {
+    pluginDataDir,
+    dataDir: state.kind === 'resolved' ? state.path : undefined,
+    args,
+    env: process.env,
+    time: new Date().toISOString(),
+  };
 }
 
 function stop(outcome: Outcome): never {

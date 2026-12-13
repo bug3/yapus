@@ -263,6 +263,7 @@ function makeSubdirectoryRun(t: TestContext): SubdirectoryRun {
 function undo(run: AfkRun, sessionId: string): ReturnType<typeof getWordOutcome> {
   return getWordOutcome({
     target: { dataDir: run.dataDir, sessionId },
+    pluginDataDir: run.dataDir,
     projectRoot: run.projectRoot,
     word: 'undo',
     rest: '',

@@ -36,7 +36,8 @@ async function main(): Promise<void> {
 }
 
 // The data dir and the session id come from the two arguments, never from the
-// environment. An ended run is checked too, so its finish list can be
+// environment; the data dir is the state directory the printed command
+// carries, taken as given. An ended run is checked too, so its finish list can be
 // checked again after the run.
 async function getOutcome(args: readonly string[]): Promise<Outcome> {
   const [dataDir, sessionId, ...rest] = args;

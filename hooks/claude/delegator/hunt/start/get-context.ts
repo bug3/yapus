@@ -7,7 +7,7 @@ export interface Input {
   readonly stdinText: string;
   // Whether the person switched the session off.
   readonly isOff: boolean;
-  // CLAUDE_PLUGIN_DATA, which Claude Code sets for a plugin's hooks.
+  // The state directory taken from CLAUDE_PLUGIN_DATA.
   readonly dataDir: string | undefined;
   // CLAUDE_PROJECT_DIR, the directory the session was opened in.
   readonly projectRoot: string | undefined;

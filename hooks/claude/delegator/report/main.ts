@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { resolveStateDirectory } from '../../../shared/state/resolve-state-directory.ts';
 import { RETURN_WORDS_PATH, readReturnWords } from '../contract/read-return-words.ts';
 import { AGENTS_FILE, getAgentsPath } from '../record-agent-row.ts';
 import { BUG_HUNT, type BugHunt } from '../settings/read-bug-hunt.ts';
@@ -27,10 +28,21 @@ function main(): void {
   }
 }
 
-// The data directory of the record: the argument, else CLAUDE_PLUGIN_DATA,
-// else the default directory.
+// The data directory of the record: the argument, a state directory as
+// given, else the state directory of CLAUDE_PLUGIN_DATA, else that of the
+// default directory. An empty CLAUDE_PLUGIN_DATA, which has none, is read as
+// given.
 function readInput(): string {
-  return process.argv[2] ?? process.env.CLAUDE_PLUGIN_DATA ?? DEFAULT_DATA_DIR;
+  const [, , argument] = process.argv;
+
+  if (argument !== undefined) {
+    return argument;
+  }
+
+  const pluginDataDir = process.env.CLAUDE_PLUGIN_DATA ?? DEFAULT_DATA_DIR;
+  const state = resolveStateDirectory(pluginDataDir, process.env);
+
+  return state.kind === 'resolved' ? state.path : pluginDataDir;
 }
 
 function getOutcome(dataDir: string): Outcome {

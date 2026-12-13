@@ -2,6 +2,7 @@ import { writeSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
 import { getTarget } from '../../settings/get-target.ts';
 import { getStartText, type StartText } from './get-start-text.ts';
 
@@ -22,8 +23,9 @@ function main(): void {
 // The data dir and the session id come from the arguments, never from the
 // environment, so the session's files are read where its hooks wrote them.
 function getOutcome(args: readonly string[]): StartText {
-  const [dataDir, sessionId, projectRoot = '', ...extra] = args;
-  const target = getTarget(dataDir, sessionId);
+  const [pluginDataDir, sessionId, projectRoot = '', ...extra] = args;
+  const state = resolveStateDirectory(pluginDataDir, process.env);
+  const target = getTarget(state.kind === 'resolved' ? state.path : undefined, sessionId);
 
   if (target === undefined || !isAbsolute(projectRoot) || extra.length > 0) {
     return { kind: 'failure', detail: USAGE };

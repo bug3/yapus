@@ -8,7 +8,7 @@ import { MISSING_FIELDS, parseStop } from './parse-stop.ts';
 
 export interface Input {
   readonly stdinText: string;
-  // CLAUDE_PLUGIN_DATA; without it the stop is judged but not logged, as
+  // The state directory; without it the stop is judged but not logged, as
   // blocking would send every subagent back for good.
   readonly dataDir: string | undefined;
   readonly time: string;

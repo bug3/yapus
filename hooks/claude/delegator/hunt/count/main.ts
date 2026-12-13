@@ -19,8 +19,9 @@ function main(): void {
 }
 
 // The data dir and the session id come from the arguments, never from the
-// environment, so the switch is read where the status reads it; git runs
-// with the environment.
+// environment, so the switch is read where the status reads it; the data dir
+// is the state directory the printed command carries, taken as given. git
+// runs with the environment.
 function getOutcome(args: readonly string[], env: NodeJS.ProcessEnv): BugHuntLine {
   const [dataDir, sessionId, projectRoot = '', tip = '', base, ...extra] = args;
   const target = getTarget(dataDir, sessionId);

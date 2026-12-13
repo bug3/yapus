@@ -720,6 +720,7 @@ function workAsTheRun(start: Start): void {
 // first; returns that directory.
 function startLaterRun(start: Start): string {
   const started = startRun({
+    pluginDataDir: start.dataDir,
     dataDir: start.dataDir,
     sessionId: SESSION_ID,
     projectRoot: start.projectRoot,

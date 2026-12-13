@@ -29,6 +29,8 @@ interface Ending {
 
 export interface WordRequest {
   readonly target: Target;
+  // The plugin's data directory, which holds the marker that a run is active.
+  readonly pluginDataDir: string;
   readonly projectRoot: string;
   readonly word: Word;
   // The text after the word, trimmed.
@@ -58,8 +60,8 @@ export function getWordOutcome(request: WordRequest): Outcome {
 }
 
 function getOffOutcome(request: WordRequest): Outcome {
-  const { target, time, env } = request;
-  const ended = endRun(target, { time, endReason: 'off', env });
+  const { target, pluginDataDir, time, env } = request;
+  const ended = endRun(target, { pluginDataDir, time, endReason: 'off', env });
 
   switch (ended.kind) {
     case 'none':
@@ -74,7 +76,7 @@ function getOffOutcome(request: WordRequest): Outcome {
 }
 
 function getUndoOutcome(request: WordRequest): Outcome {
-  const { target, projectRoot, env, time } = request;
+  const { target, pluginDataDir, projectRoot, env, time } = request;
   const name = request.rest === '' ? undefined : request.rest;
   const directory = findRunDirectory(target.dataDir, projectRoot, name);
 
@@ -94,7 +96,7 @@ function getUndoOutcome(request: WordRequest): Outcome {
   }
 
   const found = { ...directory, workRoot, gitRoot, isOtherTree };
-  const ended = endRun(target, { time, endReason: 'off', env });
+  const ended = endRun(target, { pluginDataDir, time, endReason: 'off', env });
 
   switch (ended.kind) {
     case 'invalid':

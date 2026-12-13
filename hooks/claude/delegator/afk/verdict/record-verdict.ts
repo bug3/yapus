@@ -7,7 +7,7 @@ import type { VerdictRow } from '../state/run-row-kinds.ts';
 
 export interface Input {
   readonly stdinText: string;
-  // CLAUDE_PLUGIN_DATA, where the session's run state lives.
+  // The state directory, where the session's run state lives.
   readonly dataDir: string | undefined;
   readonly time: string;
 }

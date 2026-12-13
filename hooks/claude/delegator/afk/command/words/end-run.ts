@@ -22,9 +22,11 @@ export type EndedRun =
   // The run has ended, and its report could not be written.
   | { readonly kind: 'unreported'; readonly runName: string; readonly cause: string };
 
-// The ISO time a run ends at, the reason, and the environment its report
+// The plugin's data directory, which holds the marker that a run is active,
+// the ISO time a run ends at, the reason, and the environment its report
 // reads the default branches with.
 export interface RunEnding {
+  readonly pluginDataDir: string;
   readonly time: string;
   readonly endReason: EndReason;
   readonly env: NodeJS.ProcessEnv;
@@ -41,7 +43,7 @@ export interface RunEnding {
 // report is written, so a report that fails leaves no run active.
 export function endRun(target: Target, ending: RunEnding): EndedRun {
   const { dataDir, sessionId } = target;
-  const { time, endReason, env } = ending;
+  const { pluginDataDir, time, endReason, env } = ending;
   const read = readRunState(dataDir, sessionId);
 
   if (read.kind === 'invalid') {
@@ -58,7 +60,7 @@ export function endRun(target: Target, ending: RunEnding): EndedRun {
 
   writeRunState(dataDir, sessionId, state);
   restoreLaunchLimit(dataDir, sessionId, runLaunches);
-  removeActiveMarker(target);
+  removeActiveMarker(target, pluginDataDir);
 
   try {
     return { kind: 'ended', runName, head: writeReport(state, getReportPoint(state), env).head };
@@ -77,8 +79,8 @@ function getReportPoint(state: RunState): RestorePoint {
 // Removes the marker when no session's state names an active run. A start
 // writes its state before the marker, so a run that starts while the marker
 // goes is seen by the second look, which puts the marker back.
-function removeActiveMarker(target: Target): void {
-  const path = getActiveMarkerPath(target.dataDir);
+function removeActiveMarker(target: Target, pluginDataDir: string): void {
+  const path = getActiveMarkerPath(pluginDataDir);
 
   if (!hasActiveRun(target)) {
     rmSync(path, { force: true });

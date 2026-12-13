@@ -2,6 +2,7 @@ import { writeSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
 import { getTarget } from '../../settings/get-target.ts';
 import { parseChange } from '../../settings/parse-change.ts';
 import { BUG_HUNT } from '../../settings/read-bug-hunt.ts';
@@ -25,9 +26,10 @@ function main(): void {
 // any project path, since it needs one only after off --global under a
 // session file that reads on.
 function getOutcome(args: readonly string[]): Applied {
-  const [dataDir, sessionId, projectRoot = '', ...rest] = args;
+  const [pluginDataDir, sessionId, projectRoot = '', ...rest] = args;
   const change = parseChange(rest, BUG_HUNT.parse);
-  const target = getTarget(dataDir, sessionId);
+  const state = resolveStateDirectory(pluginDataDir, process.env);
+  const target = getTarget(state.kind === 'resolved' ? state.path : undefined, sessionId);
 
   if (target === undefined || change === undefined
     || (change.choice === 'on' && !isAbsolute(projectRoot))) {

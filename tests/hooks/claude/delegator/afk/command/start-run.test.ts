@@ -441,8 +441,11 @@ function makeStart(t: TestContext, values: Partial<RunStart> = {}): RunStart {
   runGit(['commit', '--quiet', '--message', 'start'], projectRoot);
   writeFileSync(join(projectRoot, 'untracked.txt'), 'new\n');
 
+  const dataDir = makeTempDir(t);
+
   return {
-    dataDir: makeTempDir(t),
+    pluginDataDir: dataDir,
+    dataDir,
     sessionId: SESSION_ID,
     projectRoot,
     workRoot: projectRoot,

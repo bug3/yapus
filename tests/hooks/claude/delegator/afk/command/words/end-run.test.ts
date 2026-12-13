@@ -37,7 +37,7 @@ const OTHER_START = '2026-11-30T11:23:04.539Z';
 
 test('ends the run as off, writes the report and gives its head', (t) => {
   const run = makeRunWithPoint(t);
-  const ended = endRun(run, getEnding('off'));
+  const ended = endRun(run, getEnding(run, 'off'));
   const read = readRunState(run.dataDir, run.sessionId);
   const report = readFileSync(join(run.state.runDirectory, 'return.md'), 'utf8');
 
@@ -61,7 +61,7 @@ test('ends the run for the reason given and puts back the launch limit', (t) => 
   recordLaunchLimit(run.dataDir, run.sessionId, '200\n');
   writeFileSync(limit, '200\n');
 
-  const ended = endRun(run, getEnding('time-limit'));
+  const ended = endRun(run, getEnding(run, 'time-limit'));
 
   assert.ok(ended.kind === 'ended');
   assert.deepEqual(
@@ -84,7 +84,7 @@ test('raises the launch limit by the run\'s launches, leaving those left at the 
   mkdirSync(join(run.dataDir, 'launches'));
   writeFileSync(join(run.dataDir, 'launches', `${ run.sessionId }.log`), '+\n'.repeat(291));
 
-  endRun(run, getEnding('held'));
+  endRun(run, getEnding(run, 'held'));
 
   assert.equal(readFileSync(limit, 'utf8'), '650\n');
 });
@@ -99,7 +99,7 @@ test('leaves the launch limit the person set during the run', (t) => {
   mkdirSync(join(run.dataDir, 'launches'));
   writeFileSync(join(run.dataDir, 'launches', `${ run.sessionId }.log`), '+\n'.repeat(40));
 
-  endRun(run, getEnding('held'));
+  endRun(run, getEnding(run, 'held'));
 
   assert.equal(readFileSync(limit, 'utf8'), '500\n');
 });
@@ -111,7 +111,7 @@ test('counts the commits since the handover in the head', (t) => {
   runGit(['add', 'work.txt'], run.projectRoot);
   runGit(['commit', '--quiet', '--message', 'work'], run.projectRoot);
 
-  const ended = endRun(run, getEnding('off'));
+  const ended = endRun(run, getEnding(run, 'off'));
 
   assert.ok(ended.kind === 'ended');
   assert.match(ended.head, /^- Commits since the handover: 1\. /mu);
@@ -120,7 +120,7 @@ test('counts the commits since the handover in the head', (t) => {
 test('removes the marker when no run is left active', (t) => {
   const run = makeRunWithPoint(t);
 
-  endRun(run, getEnding('off'));
+  endRun(run, getEnding(run, 'off'));
 
   assert.equal(existsSync(getActiveMarkerPath(run.dataDir)), false);
 });
@@ -129,7 +129,7 @@ test('keeps the marker while another session\'s run is active', (t) => {
   const run = makeRunWithPoint(t);
 
   writeRunState(run.dataDir, 'other', getRunState('/work/other', 'other', OTHER_START));
-  endRun(run, getEnding('off'));
+  endRun(run, getEnding(run, 'off'));
 
   assert.equal(existsSync(getActiveMarkerPath(run.dataDir)), true);
 });
@@ -139,18 +139,21 @@ test('ends the run and removes the marker past another state it cannot read', (t
 
   mkdirSync(getRunStatePath(run.dataDir, 'other'));
 
-  assert.equal(endRun(run, getEnding('off')).kind, 'ended');
+  assert.equal(endRun(run, getEnding(run, 'off')).kind, 'ended');
   assert.equal(existsSync(getActiveMarkerPath(run.dataDir)), false);
 });
 
 test('ends nothing in a session with no run or an ended run', (t) => {
   const run = makeRunWithPoint(t);
   const ended = { ...run.state, endedAt: ENDED_AT, endReason: 'finished' } as const;
-  const none = endRun({ dataDir: run.dataDir, sessionId: 'nobody' }, getEnding('off'));
+  const none = endRun({ dataDir: run.dataDir, sessionId: 'nobody' }, getEnding(run, 'off'));
 
   writeRunState(run.dataDir, run.sessionId, ended);
 
-  assert.deepEqual([none, endRun(run, getEnding('off'))], [{ kind: 'none' }, { kind: 'none' }]);
+  assert.deepEqual(
+    [none, endRun(run, getEnding(run, 'off'))],
+    [{ kind: 'none' }, { kind: 'none' }],
+  );
   assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: ended });
   assert.equal(existsSync(getActiveMarkerPath(run.dataDir)), true);
 });
@@ -161,12 +164,12 @@ test('names an unreadable run state and ends nothing', (t) => {
 
   writeFileSync(path, '{');
 
-  assert.deepEqual(endRun(run, getEnding('off')), { kind: 'invalid', path });
+  assert.deepEqual(endRun(run, getEnding(run, 'off')), { kind: 'invalid', path });
 });
 
 test('ends the run when its report cannot be written, with the cause', (t) => {
   const run = makeAfkRun(t);
-  const ended = endRun(run, getEnding('off'));
+  const ended = endRun(run, getEnding(run, 'off'));
 
   assert.ok(ended.kind === 'unreported');
   assert.match(ended.cause, /refs\.json/u);
@@ -192,7 +195,8 @@ function makeRunWithPoint(t: TestContext): AfkRun {
   return run;
 }
 
-// An end at ENDED_AT for the reason, with git run in the test's environment.
-function getEnding(endReason: EndReason): RunEnding {
-  return { time: ENDED_AT, endReason, env: process.env };
+// An end of the run at ENDED_AT for the reason, with git run in the test's
+// environment.
+function getEnding(run: AfkRun, endReason: EndReason): RunEnding {
+  return { pluginDataDir: run.dataDir, time: ENDED_AT, endReason, env: process.env };
 }

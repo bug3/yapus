@@ -20,7 +20,10 @@ import { writeCurrentReport } from './write-current-report.ts';
 
 export interface Input {
   readonly stdinText: string;
-  // CLAUDE_PLUGIN_DATA, where the session's run state lives.
+  // CLAUDE_PLUGIN_DATA, where the fallback count and the marker that a run
+  // is active live.
+  readonly pluginDataDir: string | undefined;
+  // The state directory, where the session's run state lives.
   readonly dataDir: string | undefined;
   // The environment the report reads the default branches with.
   readonly env: NodeJS.ProcessEnv;
@@ -34,11 +37,12 @@ export type StopAnswer =
   | { readonly kind: 'block'; readonly reason: string; readonly detail: string | undefined };
 
 // A stop of the session's run: what the input says, where the run's state
-// lives, the environment the report reads the default branches with, and the
-// ISO time.
+// lives, the plugin's data directory, the environment the report reads the
+// default branches with, and the ISO time.
 interface RunStop {
   readonly stop: StopInput;
   readonly target: Target;
+  readonly pluginDataDir: string;
   readonly env: NodeJS.ProcessEnv;
   readonly time: string;
 }
@@ -48,7 +52,7 @@ type StopState = ReadRunState | { readonly kind: 'unreadable'; readonly cause: s
 const PASS: StopAnswer = { kind: 'pass', detail: undefined };
 const PLAN_MODE = 'plan';
 // The count of blocks the registered command's fallback printed in a row
-// when run.sh failed: <dataDir>/afk-stop-fallbacks. Its absence is 0.
+// when run.sh failed: <pluginDataDir>/afk-stop-fallbacks. Its absence is 0.
 const FALLBACKS_NAME = 'afk-stop-fallbacks';
 // The crashes in a row that block, as many as the fallback's blocks.
 const CRASH_BLOCKS = 3;
@@ -90,9 +94,9 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // otherwise, so no crash loops past the deadline or for hours before it; a
 // stop answered with no crash sets the count of crashes to 0 when it can.
 export async function getStopAnswer(input: Input): Promise<StopAnswer> {
-  const { dataDir, env, time } = input;
+  const { pluginDataDir, dataDir, env, time } = input;
 
-  if (dataDir === undefined || dataDir === '') {
+  if (pluginDataDir === undefined || dataDir === undefined || dataDir === '') {
     return PASS;
   }
 
@@ -100,7 +104,7 @@ export async function getStopAnswer(input: Input): Promise<StopAnswer> {
   const read = stop === undefined ? undefined : readStopState(dataDir, stop.sessionId);
 
   if (stop === undefined || read?.kind !== 'run' || read.state.endedAt !== undefined) {
-    resetFallbacks(dataDir);
+    resetFallbacks(pluginDataDir);
 
     if (stop !== undefined) {
       resetCrashedStops({ dataDir, sessionId: stop.sessionId });
@@ -109,12 +113,13 @@ export async function getStopAnswer(input: Input): Promise<StopAnswer> {
     return getIdleAnswer(read);
   }
 
-  const runStop: RunStop = { stop, target: { dataDir, sessionId: stop.sessionId }, env, time };
+  const target = { dataDir, sessionId: stop.sessionId };
+  const runStop: RunStop = { stop, target, pluginDataDir, env, time };
 
   // The fallback reset is judged with the stop, so a reset that throws in an
   // active run before its deadline blocks as any crash does.
   try {
-    resetFallbacks(dataDir);
+    resetFallbacks(pluginDataDir);
 
     const answer = await judgeStop(runStop, read.state);
 
@@ -159,8 +164,8 @@ function getIdleAnswer(read: StopState | undefined): StopAnswer {
   }
 }
 
-function resetFallbacks(dataDir: string): void {
-  rmSync(getSettingPath(dataDir, FALLBACKS_NAME), { force: true });
+function resetFallbacks(pluginDataDir: string): void {
+  rmSync(getSettingPath(pluginDataDir, FALLBACKS_NAME), { force: true });
 }
 
 async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer> {
@@ -252,8 +257,8 @@ function waitForSubagent(target: Target, state: RunState, env: NodeJS.ProcessEnv
 // Ends the run for the reason and blocks once with the report's head, or
 // with the cause when the report cannot be written; a run another hook
 // ended meanwhile passes.
-function end({ target, env, time }: RunStop, endReason: EndReason): StopAnswer {
-  const ended = endRun(target, { time, endReason, env });
+function end({ target, pluginDataDir, env, time }: RunStop, endReason: EndReason): StopAnswer {
+  const ended = endRun(target, { pluginDataDir, time, endReason, env });
 
   switch (ended.kind) {
     case 'ended':

@@ -90,6 +90,7 @@ function startAfkRun(t: TestContext): Run {
   runGit(['commit', '--quiet', '--allow-empty', '--message', 'start'], projectRoot);
 
   const started = startRun({
+    pluginDataDir: dataDir,
     dataDir,
     sessionId: SESSION_ID,
     projectRoot,

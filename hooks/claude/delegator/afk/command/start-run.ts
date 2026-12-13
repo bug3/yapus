@@ -47,6 +47,9 @@ type RecordedPoint =
   | { readonly kind: 'failure'; readonly detail: string };
 
 export interface RunStart {
+  // CLAUDE_PLUGIN_DATA, which holds the marker that a run is active.
+  readonly pluginDataDir: string;
+  // The state directory, which holds the run state and the run index.
   readonly dataDir: string;
   readonly sessionId: string;
   readonly projectRoot: string;
@@ -77,7 +80,7 @@ export type StartedRun =
 // cannot be recorded the run directory is removed and only the ignore file
 // stays.
 export function startRun(start: RunStart): StartedRun {
-  const { dataDir, sessionId, projectRoot, workRoot, startedAt } = start;
+  const { pluginDataDir, dataDir, sessionId, projectRoot, workRoot, startedAt } = start;
   const runId = getRunId(startedAt);
   const runDirectory = getRunDirectory(projectRoot, sessionId, startedAt);
   const outside = getOutsideRefusal(projectRoot, runDirectory);
@@ -126,7 +129,7 @@ export function startRun(start: RunStart): StartedRun {
   };
 
   writeRunState(dataDir, sessionId, state);
-  writeFileSync(getActiveMarkerPath(dataDir), '');
+  writeFileSync(getActiveMarkerPath(pluginDataDir), '');
 
   return { kind: 'started', state, point: point.point };
 }

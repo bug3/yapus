@@ -105,6 +105,7 @@ test('passes a stop of a session with no run', async (t) => {
   const stop = { session_id: 's1', hook_event_name: 'Stop' };
   const answer = await getStopAnswer({
     stdinText: JSON.stringify(stop),
+    pluginDataDir: dataDir,
     dataDir,
     env: process.env,
     time: ENDED_AT,
@@ -674,6 +675,7 @@ test('sets the count of crashes to 0 at a stop of a session with no active run',
   writeFileSync(crashes, '3\n');
   await getStopAnswer({
     stdinText: JSON.stringify(stop),
+    pluginDataDir: dataDir,
     dataDir,
     env: process.env,
     time: ENDED_AT,
@@ -759,7 +761,13 @@ test('sets the fallback count to 0 at every run, with no stop in its input too',
   const fallbacks = join(dataDir, 'afk-stop-fallbacks');
 
   writeFileSync(fallbacks, '2\n');
-  await getStopAnswer({ stdinText: '{}', dataDir, env: process.env, time: ENDED_AT });
+  await getStopAnswer({
+    stdinText: '{}',
+    pluginDataDir: dataDir,
+    dataDir,
+    env: process.env,
+    time: ENDED_AT,
+  });
 
   assert.equal(existsSync(fallbacks), false);
 });
@@ -794,9 +802,11 @@ test('passes a stop whose run state is not valid, naming the file', async (t) =>
 });
 
 test('passes an input that is not a stop, naming the cause', async (t) => {
+  const dataDir = makeTempDir(t);
   const answer = await getStopAnswer({
     stdinText: '{"hook_event_name":"PreToolUse","session_id":"s1"}',
-    dataDir: makeTempDir(t),
+    pluginDataDir: dataDir,
+    dataDir,
     env: process.env,
     time: ENDED_AT,
   });

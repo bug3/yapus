@@ -3,6 +3,7 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../shared/get-within-limit.ts';
+import { resolveStateDirectory } from '../../../shared/state/resolve-state-directory.ts';
 import { getOutcome, type Input, NOT_WRITTEN, type Outcome } from './get-outcome.ts';
 
 const PROGRAM = 'delegator link';
@@ -20,9 +21,11 @@ async function main(): Promise<void> {
 }
 
 async function readInput(): Promise<Input> {
+  const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
+
   return {
     stdinText: await text(process.stdin),
-    dataDir: process.env.CLAUDE_PLUGIN_DATA,
+    dataDir: state.kind === 'resolved' ? state.path : undefined,
     projectRoot: process.env.CLAUDE_PROJECT_DIR,
     time: new Date().toISOString(),
   };

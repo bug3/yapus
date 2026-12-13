@@ -24,7 +24,7 @@ const SEPARATOR = '\n\n';
 export interface Call {
   // The PreToolUse payload.
   readonly stdinText: string;
-  // CLAUDE_PLUGIN_DATA, which holds the session's mode and its record of the
+  // The state directory, which holds the session's mode and its record of the
   // rules it was handed.
   readonly dataDir: string | undefined;
   // CLAUDE_PROJECT_DIR, the root of the project whose memory is read.

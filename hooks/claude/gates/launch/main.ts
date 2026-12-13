@@ -3,6 +3,7 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../shared/get-within-limit.ts';
+import { resolveStateDirectory } from '../../../shared/state/resolve-state-directory.ts';
 import { type Call, getHandover } from '../../delegator/memory/handover/get-handover.ts';
 import { getVerdict, type Input, type Verdict } from './get-verdict.ts';
 import { parseLaunch } from './parse-launch.ts';
@@ -31,9 +32,11 @@ async function main(): Promise<void> {
 }
 
 async function readInput(): Promise<Input & Call> {
+  const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
+
   return {
     stdinText: await text(process.stdin),
-    dataDir: process.env.CLAUDE_PLUGIN_DATA,
+    dataDir: state.kind === 'resolved' ? state.path : undefined,
     projectDir: process.env.CLAUDE_PROJECT_DIR,
     time: new Date().toISOString(),
   };

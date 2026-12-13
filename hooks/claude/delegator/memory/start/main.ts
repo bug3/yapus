@@ -4,6 +4,7 @@ import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
 import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
+import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
 import { isSessionOff } from '../../policy/is-session-off.ts';
 import { type Context, getContext, type Input, NOT_GIVEN } from './get-context.ts';
 
@@ -23,10 +24,11 @@ async function main(): Promise<void> {
 
 async function readInput(): Promise<Input> {
   const stdinText = await text(process.stdin);
+  const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
 
   return {
     stdinText,
-    isOff: isSessionOff(stdinText, process.env.CLAUDE_PLUGIN_DATA),
+    isOff: isSessionOff(stdinText, state.kind === 'resolved' ? state.path : undefined),
     projectRoot: process.env.CLAUDE_PROJECT_DIR,
     configDirectory: getConfigDirectory(process.env),
     now: new Date(),

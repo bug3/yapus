@@ -3,6 +3,7 @@ import { text } from 'node:stream/consumers';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
 import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
+import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
 import { isSessionOff } from '../../policy/is-session-off.ts';
 import { parseStart } from '../../recall/parse-start.ts';
 import { getRecordDirectory } from '../store/get-record-directory.ts';
@@ -43,7 +44,8 @@ async function main(): Promise<void> {
 
 async function readInput(): Promise<Input> {
   const stdinText = await text(process.stdin);
-  const dataDir = process.env.CLAUDE_PLUGIN_DATA;
+  const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
+  const dataDir = state.kind === 'resolved' ? state.path : undefined;
 
   return {
     stdinText,

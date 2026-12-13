@@ -11,7 +11,7 @@ import { type PromptFile, writePromptFile } from './write-prompt-file.ts';
 
 export interface Input {
   readonly stdinText: string;
-  // CLAUDE_PLUGIN_DATA, which Claude Code sets for a plugin's hooks.
+  // The state directory taken from CLAUDE_PLUGIN_DATA.
   readonly dataDir: string | undefined;
   // CLAUDE_PROJECT_DIR, the directory the session was opened in, which the
   // skill's shell line does not get.

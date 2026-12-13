@@ -6,7 +6,7 @@ import { readMode } from '../../delegator/settings/read-mode.ts';
 
 export interface Input {
   readonly stdinText: string;
-  // CLAUDE_PLUGIN_DATA, which Claude Code sets for a plugin's hooks.
+  // The state directory taken from CLAUDE_PLUGIN_DATA.
   readonly dataDir: string | undefined;
   readonly time: string;
 }

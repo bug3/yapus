@@ -3,6 +3,7 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../shared/get-within-limit.ts';
+import { resolveStateDirectory } from '../../../shared/state/resolve-state-directory.ts';
 import { type Context, getContext, POLICY_PATH } from './get-context.ts';
 import { isSessionOff } from './is-session-off.ts';
 
@@ -15,8 +16,9 @@ type Outcome = Context | { readonly kind: 'silence' };
 async function main(): Promise<void> {
   try {
     const stdinText = await getWithinLimit(text(process.stdin), LIMIT_SECONDS);
+    const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
 
-    stop(isSessionOff(stdinText, process.env.CLAUDE_PLUGIN_DATA)
+    stop(isSessionOff(stdinText, state.kind === 'resolved' ? state.path : undefined)
       ? { kind: 'silence' }
       : getContext(POLICY_PATH));
   } catch (error) {

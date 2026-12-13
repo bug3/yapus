@@ -22,6 +22,11 @@ import { startRun } from './start-run.ts';
 import { getWordOutcome } from './words/get-word-outcome.ts';
 
 export interface Input {
+  // The data dir the skill's line gives, which holds the marker that a run is
+  // active, and the state directory taken from it.
+  readonly pluginDataDir: string | undefined;
+  readonly dataDir: string | undefined;
+  // The arguments after the data dir.
   readonly args: readonly string[];
   readonly env: NodeJS.ProcessEnv;
   readonly time: string;
@@ -42,10 +47,11 @@ const BRANCHES = 'refs/heads/';
 // start, the run text of the run it started, also saved in its run
 // directory, or why it did not start; for off and undo, what they did.
 export async function getOutcome(input: Input): Promise<Outcome> {
-  const [dataDir, sessionId, ...rest] = input.args;
-  const target = getTarget(dataDir, sessionId);
+  const { pluginDataDir } = input;
+  const [sessionId, ...rest] = input.args;
+  const target = getTarget(input.dataDir, sessionId);
 
-  if (target === undefined || rest.length > 0) {
+  if (target === undefined || pluginDataDir === undefined || rest.length > 0) {
     return { kind: 'failure', detail: USAGE };
   }
 
@@ -68,6 +74,7 @@ export async function getOutcome(input: Input): Promise<Outcome> {
     case 'word':
       return getWordOutcome({
         target,
+        pluginDataDir,
         projectRoot,
         word: handover.word,
         rest: handover.rest,
@@ -76,6 +83,7 @@ export async function getOutcome(input: Input): Promise<Outcome> {
       });
     case 'start':
       return start(target, projectRoot, {
+        pluginDataDir,
         handover,
         workRoot,
         recordDirectory,
@@ -88,6 +96,7 @@ export async function getOutcome(input: Input): Promise<Outcome> {
 // workRoot is where the run's git work happens; the plan, the agreement and
 // the run directory stay under the project root.
 interface StartRequest {
+  readonly pluginDataDir: string;
   readonly handover: Extract<Handover, { kind: 'start' }>;
   readonly workRoot: string;
   readonly recordDirectory: string | undefined;
@@ -122,6 +131,7 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
   }
 
   const started = startRun({
+    pluginDataDir: request.pluginDataDir,
     dataDir,
     sessionId,
     projectRoot,

@@ -1,6 +1,7 @@
 import { writeSync } from 'node:fs';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { resolveStateDirectory } from '../../../shared/state/resolve-state-directory.ts';
 import { getTarget } from '../settings/get-target.ts';
 import { applyLimit } from './apply-limit.ts';
 import { parseArgs } from './parse-args.ts';
@@ -24,10 +25,11 @@ function main(): void {
 // The data dir and the session id come from the two arguments, never from the
 // environment, so the limit is written where the gate reads.
 function getOutcome(args: readonly string[]): Outcome {
-  const [dataDir, sessionId, ...rest] = args;
+  const [pluginDataDir, sessionId, ...rest] = args;
   const change = parseArgs(rest);
 
-  const target = getTarget(dataDir, sessionId);
+  const state = resolveStateDirectory(pluginDataDir, process.env);
+  const target = getTarget(state.kind === 'resolved' ? state.path : undefined, sessionId);
 
   if (target === undefined || change === undefined) {
     return { kind: 'failure', detail: USAGE };

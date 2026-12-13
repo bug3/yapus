@@ -25,7 +25,8 @@ function main(): void {
 }
 
 // The data dir and the session id come from the two arguments, never from the
-// environment, so the row goes to the run the session's state names.
+// environment, so the row goes to the run the session's state names; the data
+// dir is the state directory the printed command carries, taken as given.
 function getOutcome(args: readonly string[]): Recorded {
   const [dataDir, sessionId, ...rest] = args;
   const target = getTarget(dataDir, sessionId);
