@@ -47,6 +47,10 @@ export interface FinishList {
 
 export type Outcome = 'pass' | 'fail' | 'timeout' | 'guarded' | 'held' | 'asked' | 'unjudged';
 
+// The outcomes of an item that needs no answer of the person to finish, so
+// no ask holds it.
+export const DONE_OUTCOMES: ReadonlySet<Outcome> = new Set(['pass', 'held']);
+
 // The outcomes of an item's own check that an ask hides: those that neither
 // pass nor are held.
 export type AskedFrom = Exclude<Outcome, 'pass' | 'held' | 'asked'>;

@@ -9,7 +9,12 @@ import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
 import { listMovedBranches, type MovedBranch } from '../landing/list-moved-branches.ts';
 import { readFinishList } from '../record/read-finish-list.ts';
-import type { Fence, FinishList, FinishResults } from '../state/finish-limits.ts';
+import {
+  DONE_OUTCOMES,
+  type Fence,
+  type FinishList,
+  type FinishResults,
+} from '../state/finish-limits.ts';
 import {
   isDefaultBranch,
   listDefaultBranches,
@@ -225,7 +230,7 @@ function withLiveAsks(finish: FinishFiles, liveAsks: readonly AskRow[]): FinishF
 
   const asked = new Set(liveAsks.flatMap(({ items }) => items));
   const items: FinishResults['items'] = results.value.items.map((item) =>
-    (item.outcome !== 'pass' && item.outcome !== 'held' && asked.has(item.id)
+    (!DONE_OUTCOMES.has(item.outcome) && asked.has(item.id)
       ? { ...item, outcome: 'asked' }
       : item));
 

@@ -2,12 +2,10 @@ import { prepareCheck } from '../finish/prepare-check.ts';
 import { getLiveAsks } from '../record/get-live-asks.ts';
 import { readRunRows, type StoredRow } from '../record/read-run-rows.ts';
 import { readFinishFiles } from '../report/read-finish-files.ts';
-import type { Outcome } from '../state/finish-limits.ts';
+import { DONE_OUTCOMES, type Outcome } from '../state/finish-limits.ts';
 import type { RunState } from '../state/read-run-state.ts';
 import type { RunRowKind } from '../state/run-row-kinds.ts';
 
-// The outcomes that need no answer of the person to finish.
-const DONE_OUTCOMES: ReadonlySet<Outcome> = new Set(['pass', 'held']);
 // The rows a newer one of makes the last check stale: a reply ends an ask,
 // a revision changes finish.json, a hold or a verdict changes what the next
 // check gives an item.

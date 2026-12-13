@@ -1,6 +1,11 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { FinishList, FinishResults, ItemResult } from '../state/finish-limits.ts';
+import {
+  DONE_OUTCOMES,
+  type FinishList,
+  type FinishResults,
+  type ItemResult,
+} from '../state/finish-limits.ts';
 import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { RunState } from '../state/read-run-state.ts';
@@ -73,6 +78,6 @@ async function checkList(state: RunState, context: FinishContext): Promise<Finis
     kind: 'checked',
     list,
     results,
-    isDone: items.every(({ outcome }) => outcome === 'pass' || outcome === 'held'),
+    isDone: items.every(({ outcome }) => DONE_OUTCOMES.has(outcome)),
   };
 }

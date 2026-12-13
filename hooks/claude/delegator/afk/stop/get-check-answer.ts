@@ -7,6 +7,7 @@ import type { Target } from '../../settings/get-target.ts';
 import { checkFinish, type FinishCheck } from '../finish/check-finish.ts';
 import { formatFinishCheck } from '../finish/format-finish-check.ts';
 import { LONGEST_CHECK_MS } from '../finish/with-finish-lock.ts';
+import { DONE_OUTCOMES } from '../state/finish-limits.ts';
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
 import type { EndReason, RunState } from '../state/read-run-state.ts';
 import { countUnchangedStops } from './count-unchanged-stops.ts';
@@ -175,5 +176,5 @@ function getReviewLimitLines(check: Checked, state: RunState, target: Target): s
 function isDone(check: Checked, id: string): boolean {
   const outcome = check.results.items.find((result) => result.id === id)?.outcome;
 
-  return outcome === 'pass' || outcome === 'held';
+  return outcome !== undefined && DONE_OUTCOMES.has(outcome);
 }

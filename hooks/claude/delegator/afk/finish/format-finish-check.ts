@@ -1,4 +1,4 @@
-import type { FinishItem, ItemResult } from '../state/finish-limits.ts';
+import { DONE_OUTCOMES, type FinishItem, type ItemResult } from '../state/finish-limits.ts';
 import type { FinishCheck } from './check-finish.ts';
 import { finishReasons } from './finish-reasons.ts';
 
@@ -14,7 +14,7 @@ export function formatFinishCheck(check: Extract<FinishCheck, { kind: 'checked' 
 
     return item === undefined ? [] : formatItem(item, result);
   });
-  const done = items.filter(({ outcome }) => outcome === 'pass' || outcome === 'held').length;
+  const done = items.filter(({ outcome }) => DONE_OUTCOMES.has(outcome)).length;
 
   return `${ [...lines, finishReasons.summary(done, items.length)].join('\n') }\n`;
 }
