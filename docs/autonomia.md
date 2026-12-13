@@ -99,7 +99,7 @@ Limits of the first version:
 - A run keeps the work tree the session was in when `/afk` was typed; a worktree the session enters or leaves during the run does not move it.
 - A branch opened during the run from a commit other than the one checked out at the handover is read from the last commit the two share, so the commits after that point on its own line, such as those of an upstream fetched since, count as the run's, in the report and in the review diffs.
 - A branch `finish.json` names that no work tree has checked out is read at its tip; one that another work tree has checked out is read with that work tree's uncommitted changes, those made before the handover included, since the restore point holds no copy of another work tree's files; in the checkout of the directory the session was opened in, whose state the start records, the changes made before the handover are left out.
-- Bare `/afk` was measured with autonomia loaded by `--plugin-dir`, not from a marketplace install or beside another skill named `afk`. Not measured: whether the record and finish commands the run text gives find the plugin's program in a marketplace install, and whether Claude Code takes the door's answer to a permission request after a hook's allow.
+- Bare `/afk` was measured with the earlier single plugin loaded by `--plugin-dir`, not from a marketplace install or beside another skill named `afk`; under autonomia only `/autonomia:afk` has run, by `--plugin-dir`. Not measured: whether the record and finish commands the run text gives find the plugin's program in a marketplace install, and whether Claude Code takes the door's answer to a permission request after a hook's allow.
 
 ### Decisions of a Run
 

@@ -55,5 +55,5 @@ The decision record in `~/.claude/.yapus/decisions/`, the person's rules in `~/.
 
 ### Limits
 
-- Whether a bare `/afk` reaches autonomia in a marketplace install is not measured yet; when it does not, `/autonomia:afk` is the same command.
+- Whether a bare `/afk` reaches autonomia is not measured yet, in a marketplace install or by `--plugin-dir`: the checks of the move ran `/autonomia:afk`. When it does not, `/autonomia:afk` is the same command.
 - In a project ordo excludes, ordo's line at a session's start still names delegator's gh form checks; orchestra holds them now, and the line changes at ordo's next version.
