@@ -88,27 +88,13 @@ export function readReportRows(recordPath: string): ReportRows {
     throw error;
   }
 
-  const rows: ReportRow[] = [];
-  const stored: StoredRow[] = [];
-  let unread = 0;
-
-  for (const line of text.split('\n').filter((part) => part !== '')) {
-    const { stored: storedRow, row } = readLine(line);
-
-    if (storedRow !== undefined) {
-      stored.push(storedRow);
-    }
-
-    if (row === 'unread') {
-      unread += 1;
-    } else if (row !== undefined) {
-      rows.push(row);
-    }
-  }
+  const lines = text.split('\n').filter((part) => part !== '').map(readLine);
+  const stored = lines.map((line) => line.stored).filter((row) => row !== undefined);
+  const shown = lines.map((line) => line.row);
 
   return {
-    rows,
-    unread,
+    rows: shown.filter((row) => row !== undefined && row !== 'unread'),
+    unread: shown.filter((row) => row === 'unread').length,
     liveAsks: getLiveAsks(stored),
     // Among ask rows alone no row ends an ask, so getLiveAsks gives each of
     // its form, by the one rule that reads an ask row.
