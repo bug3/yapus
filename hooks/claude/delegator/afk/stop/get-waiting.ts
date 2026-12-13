@@ -71,5 +71,5 @@ function isLastNewer(
 ): boolean {
   const last = rows.findLast((row) => row.kind === kind);
 
-  return last !== undefined && isAfterCheck(results, { time: last.fields.time });
+  return last !== undefined && isAfterCheck(results, { n: last.n, time: last.fields.time });
 }

@@ -439,7 +439,8 @@ function readLastResults(
   const { items } = results.value;
   const revision = rows.findLast(({ kind }) => kind === 'revision');
 
-  return revision !== undefined && isAfterCheck(results.value, { time: revision.fields.time })
+  return revision !== undefined
+    && isAfterCheck(results.value, { n: revision.n, time: revision.fields.time })
     ? new Map()
     : new Map(items.map((result) => [result.id, result]));
 }

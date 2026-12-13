@@ -39,8 +39,9 @@ export interface FinishContext {
 // Checks the run's finish.json in the context: refuses one whose form does not hold, writing
 // nothing (prepareCheck); else checks each item in order, each command judged
 // by the guard and run in one environment, git's as the run sees it, each
-// review on the run's branch, and writes finish-results.json with the run's
-// stamp taken before the first item. One check of a run runs at a time,
+// review on the run's branch, and writes finish-results.json with the
+// context's time, the highest row number of record.jsonl it read and the
+// run's stamp taken before the first item. One check of a run runs at a time,
 // whether the finish program or the Stop hook starts it; a later one waits
 // for the running one to end, then checks, or is busy once the context's
 // waitUntil passes.
@@ -71,7 +72,8 @@ async function checkList(state: RunState, context: FinishContext): Promise<Finis
     items.push(await getItemResult(item, { state, rows, env, dataDir, branch }));
   }
 
-  const results: FinishResults = { checkedAt: time, stamp, items };
+  const lastRow = rows.reduce((highest, { n }) => Math.max(highest, n), 0);
+  const results: FinishResults = { checkedAt: time, lastRow, stamp, items };
   const path = join(state.runDirectory, RUN_FILES.results);
 
   writeFileSync(path, `${ JSON.stringify(results, undefined, 2) }\n`);

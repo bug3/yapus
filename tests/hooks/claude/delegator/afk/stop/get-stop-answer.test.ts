@@ -452,6 +452,30 @@ test(
 );
 
 test(
+  'runs the finish check at a waiting stop after a hold row the check did not read',
+  async (t) => {
+    const run = makeStopRun(t);
+    const time = run.state.startedAt;
+    const later = new Date(Date.parse(time) + SECOND_MS).toISOString();
+    const latest = new Date(Date.parse(later) + SECOND_MS).toISOString();
+
+    // The check reads the skip row, timed after the hold row it does not read.
+    writeFinish(run, PUSHING, [{ ...SKIP_ROW, time: latest }]);
+    await getStopAnswer(getStopInput(run, time));
+    appendRunRow(run.state.runDirectory, ASK_ROW, time);
+    appendRunRow(run.state.runDirectory, HOLD_ROW, later);
+    const answer = await getStopAnswer(getStopInput(run, latest));
+
+    assert.ok(answer.kind === 'block');
+    assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: held, `, 'u'));
+    assert.deepEqual(
+      readRunState(run.dataDir, run.sessionId),
+      { kind: 'run', state: { ...run.state, endedAt: latest, endReason: 'held' } },
+    );
+  },
+);
+
+test(
   'runs the finish check once and passes a waiting run after a newer verdict row',
   async (t) => {
     const run = makeStopRun(t);

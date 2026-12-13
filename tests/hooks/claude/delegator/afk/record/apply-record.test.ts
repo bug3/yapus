@@ -4,6 +4,10 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { checkFinish } from '../../../../../../hooks/claude/delegator/afk/finish/check-finish.ts';
+import {
+  appendRunRow,
+} from '../../../../../../hooks/claude/delegator/afk/record/append-run-row.ts';
 import { applyRecord } from '../../../../../../hooks/claude/delegator/afk/record/apply-record.ts';
 import {
   appendDecisionRow,
@@ -20,6 +24,9 @@ import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 import { type LandingRun, makeLandingRun } from '../helpers/make-landing-run.ts';
 
 const TIME = '2026-11-30T12:00:00.000Z';
+const TIME_BEFORE = '2026-11-30T11:59:59.000Z';
+const TIME_AFTER = '2026-11-30T12:00:01.000Z';
+const TIME_LATEST = '2026-11-30T12:00:02.000Z';
 const LANDING = 'feat/landing';
 const PLAN = '2026-12/work';
 const MASTER_PLAN = '# Plan: work\n\n## Sub-plans\n\n| Id | Branch |\n|---|---|\n'
@@ -704,6 +711,66 @@ test('refuses a hold whose outcome came before the last revision of finish.json'
     kind: 'failure',
     detail: 'F4 has no outcome of its current check yet; run the finish check first, then hold '
       + 'it',
+  });
+});
+
+test('judges a hold by a finish check that read a revision newer than its start', async (t) => {
+  const run = makeAfkRun(t);
+  const { runDirectory } = run.state;
+  const text = `${ JSON.stringify({ items: [FINISH.items[3]], fences: [] }, undefined, 2) }\n`;
+  const rows = [
+    { n: 1, time: TIME, ...GUARD_ROWS[0] },
+    { n: 2, time: TIME_AFTER, kind: 'revision', hash: hashText(text), reason: 'r' },
+  ];
+
+  writeFileSync(join(runDirectory, 'finish.json'), text);
+  writeFileSync(
+    join(runDirectory, 'record.jsonl'),
+    `${ rows.map((row) => JSON.stringify(row)).join('\n') }\n`,
+  );
+  await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'hold', item: 'F4', row: 1 }, TIME_AFTER), {
+    kind: 'text',
+    text: 'recorded hold row 3: F4 on row 1\n',
+  });
+});
+
+test('refuses a hold after a revision the last check did not read', async (t) => {
+  const run = makeAfkRun(t);
+  const { runDirectory } = run.state;
+  const text = `${ JSON.stringify({ items: [FINISH.items[3]], fences: [] }, undefined, 2) }\n`;
+  const revision = { kind: 'revision', hash: hashText(text), reason: 'r' } as const;
+  // The check reads the skip row, timed after the revision it does not read.
+  const rows = [
+    { n: 1, time: TIME_LATEST, ...GUARD_ROWS[0] },
+    { n: 2, time: TIME, ...revision },
+  ];
+
+  writeFileSync(join(runDirectory, 'finish.json'), text);
+  writeFileSync(
+    join(runDirectory, 'record.jsonl'),
+    `${ rows.map((row) => JSON.stringify(row)).join('\n') }\n`,
+  );
+  await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
+  appendRunRow(runDirectory, revision, TIME_AFTER);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'hold', item: 'F4', row: 1 }, TIME_LATEST), {
+    kind: 'failure',
+    detail: 'F4 has no outcome of its current check yet; run the finish check first, then hold '
+      + 'it',
+  });
+});
+
+test('judges by time a hold on results that carry no lastRow', (t) => {
+  const run = makeRun(t);
+  const revision = { n: 7, time: TIME_BEFORE, kind: 'revision', hash: 'h', reason: 'r' };
+
+  appendFileSync(join(run.state.runDirectory, 'record.jsonl'), `${ JSON.stringify(revision) }\n`);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'hold', item: 'F4', row: 1 }, TIME), {
+    kind: 'text',
+    text: 'recorded hold row 8: F4 on row 1\n',
   });
 });
 

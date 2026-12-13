@@ -71,6 +71,7 @@ test('writes each item\'s outcome with the tree stamp and says the list fails', 
   const check = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
   const results = {
     checkedAt: TIME,
+    lastRow: 3,
     stamp,
     items: [
       { id: 'F1', outcome: 'pass', exitCode: 0 },
@@ -112,6 +113,27 @@ test('says the list is not done while a live ask holds a failing item', async (t
     [check.results.items.map(({ outcome }) => outcome), check.isDone],
     [['pass', 'asked'], false],
   );
+});
+
+test('writes the number of the last row it read as lastRow', async (t) => {
+  const run = makeAfkRun(t);
+
+  writeFinish(run, { items: [PASSING], fences: [] }, HOLD_ROWS.slice(0, 1));
+  const check = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
+
+  assert.ok(check.kind === 'checked');
+  assert.equal(check.results.lastRow, 2);
+});
+
+test('keeps the check\'s start as checkedAt when a row it read holds a later time', async (t) => {
+  const run = makeAfkRun(t);
+
+  writeFinish(run, { items: [PASSING], fences: [] });
+  appendRunRow(run.state.runDirectory, { kind: 'reply' }, TIME_AFTER);
+  const check = await checkFinish(run.state, { dataDir: run.dataDir, time: TIME });
+
+  assert.ok(check.kind === 'checked');
+  assert.equal(check.results.checkedAt, TIME);
 });
 
 test('judges and runs each command in git\'s environment as the run sees it', async (t) => {
@@ -260,6 +282,7 @@ test('checks a two-root run\'s commands and tree stamp in its work root', async 
     list,
     results: {
       checkedAt: TIME,
+      lastRow: 1,
       stamp: getTreeStamp(run.workRoot),
       items: [{ id: 'F1', outcome: 'pass', exitCode: 0 }],
     },

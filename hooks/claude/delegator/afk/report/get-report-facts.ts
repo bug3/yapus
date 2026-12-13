@@ -14,6 +14,7 @@ import {
   type Fence,
   type FinishList,
   type FinishResults,
+  isAfterCheck,
 } from '../state/finish-limits.ts';
 import {
   isDefaultBranch,
@@ -238,11 +239,11 @@ function withLiveAsks(finish: FinishFiles, liveAsks: readonly AskRow[]): FinishF
 }
 
 // The live asks that name an item finish counts asked and, for each item
-// counted asked that no live ask names, the newest ask row older than the
-// check that holds the item, in the record's order: a reply or a revision
-// ends that ask before the next check counts the item again, and the count
-// still needs its question. An ask whose items all pass or are held waits on
-// nothing.
+// counted asked that no live ask names, the newest ask row the check read
+// (isAfterCheck) that holds the item, in the record's order: a reply or a
+// revision ends that ask before the next check counts the item again, and
+// the count still needs its question. An ask whose items all pass or are
+// held waits on nothing.
 function getListedAsks(finish: FinishFiles, rows: ReportRows): readonly AskRow[] {
   const { results } = finish;
 
@@ -255,11 +256,10 @@ function getListedAsks(finish: FinishFiles, rows: ReportRows): readonly AskRow[]
     .map(({ id }) => id));
   const live = rows.liveAsks.filter(({ items }) => items.some((id) => asked.has(id)));
   const liveItems = new Set(live.flatMap(({ items }) => items));
-  const checkedAt = Date.parse(results.value.checkedAt);
   const behind = [...asked]
     .filter((id) => !liveItems.has(id))
     .map((id) => rows.asks.findLast((ask) =>
-      ask.items.includes(id) && Date.parse(ask.time) < checkedAt))
+      ask.items.includes(id) && !isAfterCheck(results.value, ask)))
     .filter((ask) => ask !== undefined);
   const byRow = new Map([...live, ...behind].map((ask) => [ask.n, ask]));
 

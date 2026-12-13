@@ -66,18 +66,34 @@ export interface ItemResult {
   readonly tail?: string;
 }
 
-// finish-results.json: the last finish check, with the tree stamp it ran on.
+// finish-results.json: the last finish check, with the ISO time it started,
+// the tree stamp it ran on and the highest row number n of record.jsonl it
+// read, 0 when it read none, which results written before delegator kept it
+// lack.
 export interface FinishResults {
   readonly checkedAt: string;
+  readonly lastRow?: number;
   readonly stamp: string;
   readonly items: readonly ItemResult[];
 }
 
 // Whether a row of record.jsonl comes after the finish check of the results,
-// so the check did not judge it: its ISO time is later than checkedAt. A time
-// that is not a string or does not parse is not after.
-export function isAfterCheck(results: FinishResults, row: { readonly time: unknown }): boolean {
-  const { time } = row;
+// so the check did not judge it: its number is above lastRow, or, in results
+// that lack lastRow, its ISO time is later than checkedAt, where a time that
+// is not a string or does not parse is not after. Each row's number is one
+// past the highest in the file, given under the record's lock, so the number
+// tells the rows the check read where the times, taken before that lock, do
+// not.
+export function isAfterCheck(
+  results: FinishResults,
+  row: { readonly n: number; readonly time: unknown },
+): boolean {
+  const { lastRow, checkedAt } = results;
+  const { n, time } = row;
 
-  return typeof time === 'string' && Date.parse(time) > Date.parse(results.checkedAt);
+  if (lastRow !== undefined) {
+    return n > lastRow;
+  }
+
+  return typeof time === 'string' && Date.parse(time) > Date.parse(checkedAt);
 }
