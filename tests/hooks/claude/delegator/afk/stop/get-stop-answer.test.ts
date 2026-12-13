@@ -463,6 +463,23 @@ test('runs the finish check and blocks once a reply row ends the ask', async (t)
   assert.deepEqual([answer.kind, countMarks(marker)], ['block', 2]);
 });
 
+test(
+  'runs the finish check and blocks once a reply at the check\'s time ends the ask it counted',
+  async (t) => {
+    const run = makeStopRun(t);
+    const time = run.state.startedAt;
+    const marker = join(makeTempDir(t), 'marker.txt');
+
+    writeFinish(run, getMarking(marker, ['F1']));
+    appendRunRow(run.state.runDirectory, ASK_ROW, time);
+    await getStopAnswer(getStopInput(run, time));
+    appendRunRow(run.state.runDirectory, { kind: 'reply' }, time);
+    const answer = await getStopAnswer(getStopInput(run, time));
+
+    assert.deepEqual([answer.kind, countMarks(marker)], ['block', 2]);
+  },
+);
+
 test('runs the finish check once after a reply when the item is asked again', async (t) => {
   const run = makeStopRun(t);
   const time = run.state.startedAt;
