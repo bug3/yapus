@@ -219,8 +219,8 @@ export function getReportFacts(
 
 // The finish files with each item of the last check that neither passes nor
 // is held made asked while a live ask names it, as the finish check would
-// give it; an item the check found asked stays asked after a reply ended its
-// ask, until the next check.
+// give it; an item the check found asked stays asked after a reply or a
+// revision ended its ask, until the next check.
 function withLiveAsks(finish: FinishFiles, liveAsks: readonly AskRow[]): FinishFiles {
   const { results } = finish;
 
@@ -239,9 +239,10 @@ function withLiveAsks(finish: FinishFiles, liveAsks: readonly AskRow[]): FinishF
 
 // The live asks that name an item finish counts asked and, for each item
 // counted asked that no live ask names, the newest ask row older than the
-// check that holds the item, in the record's order: a reply ends that ask
-// before the next check counts the item again, and the count still needs its
-// question. An ask whose items all pass or are held waits on nothing.
+// check that holds the item, in the record's order: a reply or a revision
+// ends that ask before the next check counts the item again, and the count
+// still needs its question. An ask whose items all pass or are held waits on
+// nothing.
 function getListedAsks(finish: FinishFiles, rows: ReportRows): readonly AskRow[] {
   const { results } = finish;
 

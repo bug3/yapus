@@ -22,13 +22,15 @@ export type EndedWait =
 const NOT_ENDED = 'the afk run\'s wait does not end';
 
 // Ends the wait of the session's active afk run at the prompt: appends a reply
-// row, timed at the prompt's time, to the run's record while an ask row
-// after its last reply row waits. A subagent's report ends no wait; any other
-// prompt does, a turn Claude Code starts by itself among them, since the
-// payload does not tell it from a typed line. With no data dir, no run state
-// or an ended run, nothing is read further. A run state that is not one, or a
-// record that cannot be read or written, is a failure naming it; a run state
-// file that exists but cannot be read throws, as readRunState does.
+// row, timed at the prompt's time, to the run's record while a live ask
+// waits. A subagent's report ends no wait; any other prompt does, a turn
+// Claude Code starts by itself among them, since the payload does not tell it
+// from a typed line. With no data dir, no run state or an ended run, nothing
+// is read further; with no ask row after the record's last reply row and its
+// last revision row (getLiveAsks), nothing is written. A run state that is
+// not one, or a record that cannot be read or written, is a failure naming
+// it; a run state file that exists but cannot be read throws, as readRunState
+// does.
 export function endWait(dataDir: string | undefined, submitted: Submitted): EndedWait {
   if (dataDir === undefined || dataDir === '' || submitted.prompt.startsWith(NOTIFICATION_TAG)) {
     return { kind: 'none' };

@@ -15,9 +15,9 @@ const STALE_KINDS: readonly RunRowKind[] = ['reply', 'revision', 'hold', 'verdic
 // may pass with no check of its own: the check still stands and every item
 // of it that neither passes nor is held is held by a live ask (getLiveAsks),
 // at least one, an ask recorded after the check included. The check stands
-// when finish-results.json reads, no ask a reply row has ended gave an item
-// of it its outcome asked, no row of STALE_KINDS is newer than its
-// checkedAt, since an item asked again after a reply needs the check the
+// when finish-results.json reads, no ask a reply or revision row has ended
+// gave an item of it its outcome asked, no row of STALE_KINDS is newer than
+// its checkedAt, since an item asked again after a reply needs the check the
 // person's line ends the wait for and a newer hold or verdict needs the
 // check that judges it, finish.json passes the form check and the run's
 // stamp equals its stamp, as prepareCheck gives both. The form check and the
