@@ -83,7 +83,7 @@ const COMPONENTS: readonly Component[] = [
     'switch', 'write-plan',
   ].map((name) => ['delegator', 'skills', name] as const),
   ['delegator', 'workflows', 'deep-dive'],
-  ['memento', 'skills', 'consolidate-memory'],
+  ['memento', 'skills', 'organize'],
   ['memento', 'skills', 'upgrade'],
   ...['exclude', 'include', 'machine', 'repo', 'upgrade']
     .map((name) => ['ordo', 'skills', name] as const),
