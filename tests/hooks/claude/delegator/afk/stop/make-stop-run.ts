@@ -23,7 +23,7 @@ const SECOND_MS = 1000;
 // start.
 export function makeStopRun(t: TestContext, options: AfkRunOptions = {}): AfkRun {
   const run = makeAfkRun(t, { files: [{ path: 'tracked.txt', text: 'start\n' }], ...options });
-  const marker = getActiveMarkerPath(run.dataDir);
+  const marker = getActiveMarkerPath(run.pluginDataDir);
 
   writeRestorePoint(
     run.state.runDirectory,
@@ -49,7 +49,7 @@ export function getStopInput(run: AfkRun, time: string, fields: object = {}): In
 
   return {
     stdinText: JSON.stringify(stop),
-    pluginDataDir: run.dataDir,
+    pluginDataDir: run.pluginDataDir,
     dataDir: run.dataDir,
     env: process.env,
     time,

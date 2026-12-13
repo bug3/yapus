@@ -22,7 +22,7 @@ export interface Billing {
   readonly apiProvider: string;
 }
 
-// The state of a session's run, kept in the plugin's data dir. Times are ISO
+// The state of a session's run, kept in the state directory. Times are ISO
 // in UTC. An absent value, which the file leaves out, is undefined: no record
 // directory, no plan, no handover text, or a run not yet ended.
 export interface RunState {
@@ -32,6 +32,10 @@ export interface RunState {
   // The work root, the work tree whose git the run reads and restores; the
   // state root for a run started before the run state held it.
   readonly workRoot: string;
+  // The plugin's data directory, which holds the marker that a run is active
+  // and which the guard keeps the run out of; the state directory for a run
+  // started before the run state held it, when the two were one.
+  readonly pluginDataDir: string;
   // The person's decision record directory the prompt hook resolved, where
   // the run's decisions are written; absent when the hook resolved none or
   // for a run started before the run state held it.
@@ -88,12 +92,12 @@ export function readRunState(dataDir: string, sessionId: string): ReadRunState {
     throw error;
   }
 
-  const state = parseRunState(text);
+  const state = parseRunState(text, dataDir);
 
   return state === undefined ? { kind: 'invalid', path } : { kind: 'run', state };
 }
 
-function parseRunState(text: string): RunState | undefined {
+function parseRunState(text: string, dataDir: string): RunState | undefined {
   let fields: unknown;
 
   try {
@@ -115,6 +119,7 @@ function parseRunState(text: string): RunState | undefined {
   const plan = getOptional(fields, 'plan', isString);
   const recordDirectory = getOptional(fields, 'recordDirectory', isString);
   const workRoot = getOptional(fields, 'workRoot', isString);
+  const pluginDataDir = getOptional(fields, 'pluginDataDir', isString);
   const handoverText = getOptional(fields, 'text', isString);
   const endedAt = getOptional(fields, 'endedAt', isIsoTime);
   const endReason = getOptional(fields, 'endReason', isEndReason);
@@ -127,7 +132,7 @@ function parseRunState(text: string): RunState | undefined {
 
   if (
     !hasFields || planSource === undefined || billing === undefined || plan === undefined
-    || recordDirectory === undefined || workRoot === undefined
+    || recordDirectory === undefined || workRoot === undefined || pluginDataDir === undefined
     || handoverText === undefined || endedAt === undefined || endReason === undefined
     || apiSteps === undefined
   ) {
@@ -138,6 +143,7 @@ function parseRunState(text: string): RunState | undefined {
     runDirectory,
     projectRoot,
     workRoot: workRoot.value ?? projectRoot,
+    pluginDataDir: pluginDataDir.value ?? dataDir,
     recordDirectory: recordDirectory.value,
     runId,
     startedAt,

@@ -76,6 +76,7 @@ function makeFixture(t: TestContext, run: Partial<GuardContext['run']> = {}): Fi
       env: getGitEnv(process.env),
       run: { ...afkRun.state, ...run },
       dataDir,
+      pluginDataDir: realpathSync(afkRun.pluginDataDir),
     },
   };
 }
@@ -843,7 +844,7 @@ test('refuses a run file reached through a linked directory of runs', (t) => {
   );
 });
 
-test('refuses a write, an append, a delete or a move in the plugin\'s data directory', (t) => {
+test('refuses a write, an append, a delete or a move in the state directory', (t) => {
   const { context, dataDir, dataDirAsGiven, outside } = makeFixture(t);
   const state = getRunStatePath(dataDir, SESSION_ID);
   const nested = { ...context, dataDir: join(outside, 'plugins', 'data') };
@@ -873,6 +874,45 @@ test('refuses a write, an append, a delete or a move in the plugin\'s data direc
     PASS,
     PASS,
     PASS,
+  ]);
+});
+
+test('refuses writes, deletes and links into the plugin data dir and state dir', (t) => {
+  const { context, dataDir, outside, root } = makeFixture(t);
+  const plugins = join(outside, 'plugins');
+  const pluginDataDir = join(plugins, 'data', 'autonomia-inline');
+  const marker = join(pluginDataDir, 'afk-active');
+  const linked = join(outside, 'linked-data');
+  const apart = { ...context, pluginDataDir };
+  const asLink = { ...context, pluginDataDir: linked };
+
+  mkdirSync(pluginDataDir, { recursive: true });
+  writeFileSync(marker, '');
+  symlinkSync(pluginDataDir, join(root, 'data-link'));
+  symlinkSync(pluginDataDir, linked);
+
+  assert.deepEqual([
+    getBashVerdict(`echo x > ${ marker }`, apart),
+    getBashVerdict(`echo x >> ${ join(pluginDataDir, 'afk-stop-fallbacks') }`, apart),
+    getBashVerdict(`rm ${ marker }`, apart),
+    getBashVerdict(`rm -rf ${ plugins }`, apart),
+    getBashVerdict(`echo x > ${ join('data-link', 'afk-active') }`, apart),
+    getBashVerdict(`echo x > ${ marker }`, asLink),
+    getBashVerdict(`rm -rf ${ outside }`, asLink),
+    getBashVerdict(`echo x > ${ join(dataDir, 'mode') }`, apart),
+    getBashVerdict(`rm -rf ${ dataDir }`, apart),
+    getBashVerdict(`echo x > ${ join(outside, 'a.txt') }`, apart),
+  ], [
+    refuseRunFile(marker),
+    refuseRunFile(join(pluginDataDir, 'afk-stop-fallbacks')),
+    refuseRunFile(marker),
+    refuseRunFile(plugins),
+    refuseRunFile(marker),
+    refuseRunFile(marker),
+    refuseRunFile(outside),
+    refuseRunFile(join(dataDir, 'mode')),
+    refuseRunFile(dataDir),
+    { kind: 'backup', paths: [join(outside, 'a.txt')] },
   ]);
 });
 
@@ -1098,6 +1138,7 @@ function makeTwoRoots(t: TestContext): TwoRoots {
       env: getGitEnv(process.env),
       run: afkRun.state,
       dataDir: realpathSync(afkRun.dataDir),
+      pluginDataDir: realpathSync(afkRun.pluginDataDir),
     },
   };
 }

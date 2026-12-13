@@ -6,6 +6,7 @@ import {
   openSync,
   readFileSync,
   realpathSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -563,6 +564,52 @@ test('allows a tracked file\'s Write, a Read and a plain command with no row', (
   ];
 
   assert.deepEqual([answers, readRows(afkRun)], [[ALLOW, ALLOW, ALLOW], []]);
+});
+
+test('refuses writes, deletes and links into the plugin data dir and state dir', (t) => {
+  const plugins = join(realpathSync(makeTempDir(t)), 'plugins');
+  const pluginDataDir = join(plugins, 'data', 'autonomia-inline');
+  const states = join(realpathSync(makeTempDir(t)), 'state');
+  const dataDir = join(states, 'inline');
+  const marker = join(pluginDataDir, 'afk-active');
+  const mode = join(dataDir, 'mode');
+  const { afkRun, ask, root } = makeFixture(t, dataDir, { pluginDataDir });
+  const bash = (command: string): DoorAnswer => ask({
+    tool_name: 'Bash',
+    tool_input: { command },
+  });
+  const write = (path: string): DoorAnswer => ask({
+    tool_name: 'Write',
+    tool_input: { file_path: path, content: 'x' },
+  });
+
+  mkdirSync(pluginDataDir, { recursive: true });
+  writeFileSync(marker, '');
+  writeRunState(dataDir, afkRun.sessionId, afkRun.state);
+  writeFileSync(mode, 'off\n');
+  symlinkSync(pluginDataDir, join(root, 'data-link'));
+  symlinkSync(dataDir, join(root, 'state-link'));
+
+  assert.deepEqual([
+    write(marker),
+    bash(`rm ${ marker }`),
+    bash(`rm -rf ${ plugins }`),
+    bash(`echo x > ${ join('data-link', 'afk-active') }`),
+    write(mode),
+    bash(`rm ${ mode }`),
+    bash(`rm -rf ${ states }`),
+    bash(`echo x > ${ join('state-link', 'mode') }`),
+  ], [
+    deny(guardReasons.runFile(marker)),
+    deny(guardReasons.runFile(marker)),
+    deny(guardReasons.runFile(plugins)),
+    deny(guardReasons.runFile(marker)),
+    deny(guardReasons.runFile(mode)),
+    deny(guardReasons.runFile(mode)),
+    deny(guardReasons.runFile(states)),
+    deny(guardReasons.runFile(mode)),
+  ]);
+  assert.equal(readRows(afkRun).length, 8);
 });
 
 test('gives a permission prompt the same answers in its own event', (t) => {

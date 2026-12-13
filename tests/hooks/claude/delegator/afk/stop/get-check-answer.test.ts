@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -15,6 +22,9 @@ import {
 import {
   getStopAnswer,
 } from '../../../../../../hooks/claude/delegator/afk/stop/get-stop-answer.ts';
+import {
+  writeRunState,
+} from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { writeFinish } from '../finish/write-finish.ts';
 import { getStopInput, makeStopRun } from './make-stop-run.ts';
@@ -54,6 +64,9 @@ const HOLD_MS = 300;
 const LOCK = 'finish-results.json.lock';
 // A stop that never gives up fails instead of waiting for good.
 const BOUNDED = { timeout: 10000 };
+// A line of an item the guard kept from running as a file of the run, read
+// as its id and "run file".
+const RUN_FILE = /^(F\d+) guarded, not run: \S+ is a file of the run, .*$/u;
 const REVIEW_LIMIT = 'F1 has had three reviews past the launch limit: repair what the last '
   + 'REWORK names and judge it again within the launch limit, or record with `record revise` a '
   + 'command check that tests the same thing.';
@@ -76,6 +89,59 @@ test('blocks a failing item with its lines and the reminder that a failure is wo
     ].join('\n'),
     detail: undefined,
   });
+});
+
+test('runs no item that writes, deletes or links into the plugin or state dir', async (t) => {
+  const plugins = join(makeTempDir(t), 'plugins');
+  const pluginDataDir = join(plugins, 'data', 'autonomia-inline');
+  const states = join(makeTempDir(t), 'state');
+  const dataDir = join(states, 'inline');
+  const run = makeStopRun(t, { state: { pluginDataDir } });
+  const marker = join(pluginDataDir, 'afk-active');
+  const mode = join(dataDir, 'mode');
+  const commands = [
+    `echo x > ${ marker }`,
+    `rm ${ marker }`,
+    `rm -rf ${ plugins }`,
+    `echo x > ${ join('data-link', 'afk-active') }`,
+    `echo x > ${ mode }`,
+    `rm ${ mode }`,
+    `rm -rf ${ states }`,
+    `echo x > ${ join('state-link', 'mode') }`,
+  ];
+
+  writeRunState(dataDir, run.sessionId, run.state);
+  writeFileSync(mode, 'off\n');
+  symlinkSync(pluginDataDir, join(run.projectRoot, 'data-link'));
+  symlinkSync(dataDir, join(run.projectRoot, 'state-link'));
+  writeFinish(run, {
+    items: commands.map((command, index) => ({
+      id: `F${ String(index + 1) }`,
+      text: 'writes',
+      check: { kind: 'command', command, limitSeconds: 10 },
+    })),
+    fences: [],
+  });
+
+  const answer = await getStopAnswer({ ...getStopInput(run, run.state.startedAt), dataDir });
+
+  assert.deepEqual(
+    {
+      outcomes: getReason(answer).split('\n').slice(1, 10)
+        .map((line) => line.replace(RUN_FILE, '$1 run file')),
+      marker: readFileSync(marker, 'utf8'),
+      mode: readFileSync(mode, 'utf8'),
+    },
+    {
+      outcomes: [
+        'F1 run file', 'F2 run file', 'F3 run file', 'F4 run file',
+        'F5 run file', 'F6 run file', 'F7 run file', 'F8 run file',
+        '0 of 8 items pass or are held',
+      ],
+      marker: '',
+      mode: 'off\n',
+    },
+  );
 });
 
 test('blocks a finish.json the check refuses with its cause', async (t) => {

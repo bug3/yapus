@@ -144,7 +144,7 @@ test('ends the run as time-limit past the deadline and blocks with the head', as
     + `End your turn now with this head as your last message:\n\nafk run ${
       run.state.runId }: time limit, `, 'u'));
   assert.deepEqual(
-    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
     [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } }, false],
   );
 });
@@ -161,7 +161,7 @@ test('keeps the run active past the deadline while a background subagent runs', 
       run.state.runId }: time limit, `, 'u'));
   assert.match(report, new RegExp(`afk run ${ run.state.runId }: time limit, `, 'u'));
   assert.deepEqual(
-    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
     [{ kind: 'run', state: run.state }, true],
   );
 });
@@ -198,7 +198,7 @@ test('ends the run as time-limit at the first stop after the subagent ends', asy
   assert.match(answer.reason, /^the afk run has ended and its report is written\. /u);
   assert.deepEqual(after, { kind: 'pass', detail: undefined });
   assert.deepEqual(
-    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
     [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } }, false],
   );
 });
@@ -281,7 +281,7 @@ test('ends the run as finished while only a shell task runs and every item passe
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
   assert.deepEqual(
-    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
     [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false],
   );
 });
@@ -352,7 +352,7 @@ test('ends the run as time-limit past the deadline while only a shell task runs'
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, /^the afk run has ended and its report is written\. /u);
   assert.deepEqual(
-    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
     [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } }, false],
   );
 });
@@ -367,7 +367,7 @@ test('ends the run as finished when every item passes and blocks with the head',
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
   assert.deepEqual(
-    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
     [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false],
   );
 });
@@ -604,7 +604,7 @@ test('writes the report on StopFailure and changes nothing else', async (t) => {
   assert.deepEqual(answer, { kind: 'pass', detail: undefined });
   assert.equal(existsSync(join(run.state.runDirectory, 'return.md')), true);
   assert.deepEqual(
-    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.dataDir))],
+    [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
     [{ kind: 'run', state: run.state }, true],
   );
 });
@@ -712,7 +712,7 @@ test('passes a crash whose count cannot be kept', async (t) => {
 
 test('blocks with the cause when the fallback count cannot be reset in a run', async (t) => {
   const run = makeStopRun(t);
-  const fallbacks = join(run.dataDir, 'afk-stop-fallbacks');
+  const fallbacks = join(run.pluginDataDir, 'afk-stop-fallbacks');
 
   // A directory holding a file in place of the count makes its removal throw.
   mkdirSync(fallbacks);
@@ -738,7 +738,7 @@ test('passes a crash past the deadline', async (t) => {
 
 test('passes a crash after the run has ended', async (t) => {
   const run = makeStopRun(t);
-  const marker = getActiveMarkerPath(run.dataDir);
+  const marker = getActiveMarkerPath(run.pluginDataDir);
   const time = getPastDeadline(run);
 
   // A marker that is a directory holding a file makes its removal throw
@@ -774,7 +774,7 @@ test('sets the fallback count to 0 at every run, with no stop in its input too',
 
 test('sets the fallback count to 0 and passes when the run state cannot be read', async (t) => {
   const run = makeStopRun(t);
-  const fallbacks = join(run.dataDir, 'afk-stop-fallbacks');
+  const fallbacks = join(run.pluginDataDir, 'afk-stop-fallbacks');
   const path = getRunStatePath(run.dataDir, run.sessionId);
 
   // A directory in place of the state makes its read throw EISDIR.
@@ -858,6 +858,6 @@ async function getBackgroundAnswer(
       .replaceAll(run.state.runId, '<run id>')
       .replaceAll(basename(run.state.runDirectory), '<run name>'),
     isUnchanged,
-    existsSync(getActiveMarkerPath(run.dataDir)),
+    existsSync(getActiveMarkerPath(run.pluginDataDir)),
   ];
 }

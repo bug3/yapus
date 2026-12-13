@@ -82,9 +82,11 @@ export interface GuardContext {
   readonly home: string;
   readonly env: NodeJS.ProcessEnv;
   readonly run: Pick<RunState, 'projectRoot' | 'workRoot' | 'billing' | 'nestedSessions'>;
-  // The plugin's data directory, absolute, which holds the run's state, its
-  // launch limit and its launch log.
+  // The state directory, absolute, which holds the run's state, its launch
+  // limit and its launch log, and the plugin's data directory, absolute,
+  // which holds the marker that a run is active.
   readonly dataDir: string;
+  readonly pluginDataDir: string;
   // What a command that names an API key gets: skipped as money, as when
   // absent, or let through to the rest of the guard, when the run has an API
   // step left; a nested claude session that carries a key is skipped either
@@ -98,6 +100,7 @@ interface Place {
   readonly line: string;
   readonly home: string;
   readonly dataDir: string;
+  readonly pluginDataDir: string;
   readonly run: GuardContext['run'];
   readonly apiKeyCommands: ApiKeyCommands;
   // The run's roots, their links resolved: the state root, which holds the
@@ -230,6 +233,7 @@ export function getBashVerdict(command: string, context: GuardContext): GuardVer
       .flatMap((top) => findSharedGitDir(top, context.env)),
     git: { projectRoot: workRoot, env: context.env },
     dataDir: context.dataDir,
+    pluginDataDir: context.pluginDataDir,
     run: context.run,
     apiKeyCommands: context.apiKeyCommands ?? 'skip',
   };
@@ -928,11 +932,11 @@ function findTreeTop(directory: string): string {
 
 // A path a run keeps from the model: one in the directory of runs of the
 // state root or of the work root, which the run's own programs write, a
-// run's finish list aside, which the main agent writes, or one in the
-// plugin's data directory, which delegator's programs and hooks write and
-// where an edit would end the run or move its deadline; for a delete, also
-// a directory that holds either. Each directory counts as written and with
-// its links resolved, as the path was.
+// run's finish list aside, which the main agent writes, or one in the state
+// directory or the plugin's data directory, which delegator's programs and
+// hooks write and where an edit would end the run or move its deadline; for
+// a delete, also a directory that holds any of them. Each directory counts as
+// written and with its links resolved, as the path was.
 function isRunFile(path: string, place: Place, isDelete: boolean): boolean {
   const folded = foldCase(path);
   const isUnder = (directory: string): boolean => isSelfOrInside(folded, directory)
@@ -946,7 +950,8 @@ function isRunFile(path: string, place: Place, isDelete: boolean): boolean {
     return isUnder(runs) && !(isFinish && isSelfOrInside(folded, runs));
   });
 
-  return isRunsFile || withLinks(place.dataDir).some(isUnder);
+  return isRunsFile
+    || [place.dataDir, place.pluginDataDir].flatMap((each) => withLinks(each)).some(isUnder);
 }
 
 // A directory as written and with its links resolved, each folded for

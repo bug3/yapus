@@ -157,15 +157,17 @@ function decide(
     return ALLOW;
   }
 
-  // Where the call runs, the platform, the plugin's data dir and the run,
-  // for the tool guard and the Bash guard behind it. Built apart from the
-  // call, so it fits a guard that does not take every field yet.
+  // Where the call runs, the platform, the state directory, the plugin's
+  // data dir the run state records and the run, for the tool guard and the
+  // Bash guard behind it. Built apart from the call, so it fits a guard that
+  // does not take every field yet.
   const context = {
     cwd: call.cwd ?? state.workRoot,
     home: input.home,
     env: input.env,
     platform: input.platform,
     dataDir: input.dataDir,
+    pluginDataDir: state.pluginDataDir,
     run: state,
   };
   const judge = (apiKeyCommands: ApiKeyCommands): GuardVerdict => getToolVerdict(

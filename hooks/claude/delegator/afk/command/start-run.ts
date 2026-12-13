@@ -112,6 +112,7 @@ export function startRun(start: RunStart): StartedRun {
     runDirectory,
     projectRoot,
     workRoot,
+    pluginDataDir,
     recordDirectory: start.recordDirectory,
     runId,
     startedAt,

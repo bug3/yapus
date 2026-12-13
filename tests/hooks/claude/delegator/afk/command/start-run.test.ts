@@ -61,6 +61,7 @@ test('writes the run state with the deadline the hours give', (t) => {
       runDirectory: join(start.projectRoot, RUN_DIRECTORY),
       projectRoot: start.projectRoot,
       workRoot: start.projectRoot,
+      pluginDataDir: start.pluginDataDir,
       recordDirectory: start.recordDirectory,
       runId: '2026-11-30T11-23-04Z',
       startedAt: STARTED_AT,
@@ -107,7 +108,7 @@ test('writes the ignore file, refs.json, the launch limit and the active marker'
       readFileSync(join(start.projectRoot, '.yapus', 'afk', '.gitignore'), 'utf8'),
       existsSync(join(start.projectRoot, RUN_DIRECTORY, 'refs.json')),
       readFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), 'utf8'),
-      existsSync(getActiveMarkerPath(start.dataDir)),
+      existsSync(getActiveMarkerPath(start.pluginDataDir)),
     ],
     ['*\n', true, '200\n', true],
   );
@@ -343,7 +344,7 @@ test('starts nothing and keeps only the ignore file when the point cannot be rec
     [
       existsSync(join(start.projectRoot, RUN_DIRECTORY)),
       readRunState(start.dataDir, SESSION_ID),
-      existsSync(getActiveMarkerPath(start.dataDir)),
+      existsSync(getActiveMarkerPath(start.pluginDataDir)),
       existsSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`)),
       readFileSync(join(start.projectRoot, '.yapus', 'afk', '.gitignore'), 'utf8'),
     ],
@@ -370,7 +371,7 @@ test('refuses a start that a link at .yapus/afk leads out of the project', (t) =
     [
       readdirSync(outside),
       readRunState(start.dataDir, SESSION_ID),
-      existsSync(getActiveMarkerPath(start.dataDir)),
+      existsSync(getActiveMarkerPath(start.pluginDataDir)),
       existsSync(join(start.dataDir, 'sessions')),
     ],
     [[], { kind: 'absent' }, false, false],
@@ -441,11 +442,9 @@ function makeStart(t: TestContext, values: Partial<RunStart> = {}): RunStart {
   runGit(['commit', '--quiet', '--message', 'start'], projectRoot);
   writeFileSync(join(projectRoot, 'untracked.txt'), 'new\n');
 
-  const dataDir = makeTempDir(t);
-
   return {
-    pluginDataDir: dataDir,
-    dataDir,
+    pluginDataDir: makeTempDir(t),
+    dataDir: makeTempDir(t),
     sessionId: SESSION_ID,
     projectRoot,
     workRoot: projectRoot,

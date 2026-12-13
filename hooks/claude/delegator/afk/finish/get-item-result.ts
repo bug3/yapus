@@ -19,9 +19,9 @@ import { finishReasons } from './finish-reasons.ts';
 import { runFinishCommand } from './run-finish-command.ts';
 
 // The run an item is checked in, the rows of its record, the environment a
-// command is both judged by the guard under and run in, the plugin's data
-// directory, which the guard keeps writes out of, and the branch a review's
-// diff is read on.
+// command is both judged by the guard under and run in, the state directory,
+// which the guard keeps writes out of as it does the plugin's data directory
+// the run state records, and the branch a review's diff is read on.
 export interface ItemRun {
   readonly state: RunState;
   readonly rows: readonly StoredRow[];
@@ -91,6 +91,7 @@ async function checkCommand(
     env,
     run: state,
     dataDir,
+    pluginDataDir: state.pluginDataDir,
   });
 
   if (verdict.kind !== 'pass') {

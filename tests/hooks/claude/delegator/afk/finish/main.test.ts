@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -20,6 +27,9 @@ const WAIT_MS = 10000;
 const POLL_MS = 50;
 const PREFIX = 'yapus delegator afk finish: ';
 const PLAN = '2026-11/some-topic';
+// A line of an item the guard kept from running as a file of the run, read
+// as its id and "run file".
+const RUN_FILE = /^(F\d+) guarded, not run: \S+ is a file of the run, .*$/u;
 const ONE_ITEM = {
   items: [{ id: 'F1', text: 'x', check: { kind: 'command', command: 'true' } }],
   fences: [],
@@ -168,6 +178,64 @@ test('kills the running command and ends by the signal on SIGINT', async (t) => 
 
 test('kills the running command and ends by the signal on SIGHUP', async (t) => {
   assert.deepEqual(await cutFinish(t, 'SIGHUP'), { signal: 'SIGHUP', isCommandGone: true });
+});
+
+test('runs no item that writes, deletes or links into the plugin or state dir', (t) => {
+  const plugins = join(makeTempDir(t), 'plugins');
+  const pluginDataDir = join(plugins, 'data', 'autonomia-inline');
+  const states = join(makeTempDir(t), 'state');
+  const dataDir = join(states, 'inline');
+  const run = makeAfkRun(t, { state: { pluginDataDir } });
+  const marker = join(pluginDataDir, 'afk-active');
+  const mode = join(dataDir, 'mode');
+  const commands = [
+    `echo x > ${ marker }`,
+    `rm ${ marker }`,
+    `rm -rf ${ plugins }`,
+    `echo x > ${ join('data-link', 'afk-active') }`,
+    `echo x > ${ mode }`,
+    `rm ${ mode }`,
+    `rm -rf ${ states }`,
+    `echo x > ${ join('state-link', 'mode') }`,
+  ];
+
+  mkdirSync(pluginDataDir, { recursive: true });
+  writeFileSync(marker, '');
+  writeRunState(dataDir, run.sessionId, run.state);
+  writeFileSync(mode, 'off\n');
+  symlinkSync(pluginDataDir, join(run.projectRoot, 'data-link'));
+  symlinkSync(dataDir, join(run.projectRoot, 'state-link'));
+  writeFinish(run, {
+    items: commands.map((command, index) => ({
+      id: `F${ String(index + 1) }`,
+      text: 'writes',
+      check: { kind: 'command', command, limitSeconds: 10 },
+    })),
+    fences: [],
+  });
+
+  const finish = runFinish([dataDir, run.sessionId]);
+
+  assert.deepEqual(
+    {
+      status: finish.status,
+      outcomes: finish.stdout.split('\n').map((line) => line.replace(RUN_FILE, '$1 run file')),
+      stderr: finish.stderr,
+      marker: readFileSync(marker, 'utf8'),
+      mode: readFileSync(mode, 'utf8'),
+    },
+    {
+      status: 2,
+      outcomes: [
+        'F1 run file', 'F2 run file', 'F3 run file', 'F4 run file',
+        'F5 run file', 'F6 run file', 'F7 run file', 'F8 run file',
+        '0 of 8 items pass or are held', '',
+      ],
+      stderr: '',
+      marker: '',
+      mode: 'off\n',
+    },
+  );
 });
 
 test('exits 2 when the session has no run, or for other arguments', (t) => {

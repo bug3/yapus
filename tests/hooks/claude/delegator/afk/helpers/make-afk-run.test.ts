@@ -69,6 +69,7 @@ test('replaces the state values the caller gives', (t) => {
     kind: 'run',
     state: {
       ...getRunState(run.projectRoot, SESSION_ID, run.state.startedAt),
+      pluginDataDir: run.pluginDataDir,
       recordDirectory: run.state.recordDirectory,
       plan: '2026-11/topic',
       planSource: 'prompt-log',
@@ -89,6 +90,21 @@ test('names a record directory in a temporary directory, apart from the others',
       existsSync(recordDirectory),
     ],
     [true, true, false, false, false],
+  );
+});
+
+test('keeps the plugin data dir apart from the data dir and the repository', (t) => {
+  const { projectRoot, dataDir, pluginDataDir, state } = makeAfkRun(t);
+
+  assert.deepEqual(
+    [
+      state.pluginDataDir,
+      pluginDataDir.startsWith(dataDir),
+      dataDir.startsWith(pluginDataDir),
+      pluginDataDir.startsWith(projectRoot),
+      existsSync(pluginDataDir),
+    ],
+    [pluginDataDir, false, false, false, true],
   );
 });
 

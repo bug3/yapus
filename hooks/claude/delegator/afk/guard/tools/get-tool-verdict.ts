@@ -15,11 +15,10 @@ import { toFullRealPath, toRealPath } from '../bash/resolve-path-word.ts';
 import { getMcpSkip, MCP_PREFIX } from './get-mcp-skip.ts';
 import { toolReasons } from './tool-reasons.ts';
 
-// Where a tool call runs: the Bash guard's context, the run's directory,
-// the plugin's data directory, which holds the run's state, and the
-// platform, whose file systems may ignore case.
+// Where a tool call runs: the Bash guard's context, with the state directory
+// and the plugin's data directory, the run's directory and the platform,
+// whose file systems may ignore case.
 export interface ToolContext extends GuardContext {
-  readonly dataDir: string;
   readonly platform: NodeJS.Platform;
   readonly run: GuardContext['run'] & Pick<RunState, 'runDirectory'>;
 }
@@ -63,7 +62,7 @@ const REMOVE = 'remove';
 // its ignored files; any other tool
 // that names a file in its input writes it, and is refused through a
 // dangling link or inside the directory of runs of the state root or of the
-// work root or the plugin's data directory,
+// work root, the state directory or the plugin's data directory,
 // skipped on a directory or a file of credentials, and backed up first over
 // an existing file outside the work root or one git does not track.
 // Every other call passes. A git run that fails throws.
@@ -144,9 +143,9 @@ function judgeGrep(input: Readonly<Record<string, unknown>>, context: ToolContex
 
 // A file tool's write: refused through a dangling link, with the real
 // path as the retry, and inside the directory of runs of the state root or
-// of the work root but for the run's finish.json, or inside the plugin's
-// data directory, which hold the runs' records and state, with the record
-// command as the retry;
+// of the work root but for the run's finish.json, or inside the state
+// directory or the plugin's data directory, which hold the runs' records,
+// state and marker, with the record command as the retry;
 // skipped on a directory or a file of credentials; else the files to copy before it. Paths compare
 // without regard to case where the platform's file systems ignore it.
 function judgeFileWrite(tool: string, written: string, context: ToolContext): GuardVerdict {
@@ -164,9 +163,13 @@ function judgeFileWrite(tool: string, written: string, context: ToolContext): Gu
     .map((root) => getAfkDirectory(root))
     .flatMap((runs) => [runs, toFullRealPath(runs)].map(fold));
   const finish = join(fold(toFullRealPath(context.run.runDirectory)), RUN_FILES.finish);
-  const dataDir = fold(toFullRealPath(context.dataDir));
+  const dataDirs = [context.dataDir, context.pluginDataDir]
+    .map((directory) => fold(toFullRealPath(directory)));
 
-  if (isRunFile(fold(path), runDirectories, finish) || isSelfOrInside(fold(path), dataDir)) {
+  if (
+    isRunFile(fold(path), runDirectories, finish)
+    || dataDirs.some((directory) => isSelfOrInside(fold(path), directory))
+  ) {
     return refuse('critical-path', guardReasons.runFile(path));
   }
 

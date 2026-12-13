@@ -27,8 +27,8 @@ export type FinishCheck =
     readonly isDone: boolean;
   };
 
-// Where and when a finish check runs: the plugin's data directory, for the
-// Bash guard, the ISO time, and for a check that may give up, the time until
+// Where and when a finish check runs: the state directory, for the Bash
+// guard, the ISO time, and for a check that may give up, the time until
 // which it waits for another check of the run, in epoch milliseconds.
 export interface FinishContext {
   readonly dataDir: string;

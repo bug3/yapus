@@ -68,7 +68,13 @@ function makeFixture(t: TestContext, platform: NodeJS.Platform = 'linux'): Fixtu
     runDirectory: realpathSync(afkRun.state.runDirectory),
     dataDir,
     context: {
-      cwd: root, home, env: getGitEnv(process.env), dataDir, platform, run: afkRun.state,
+      cwd: root,
+      home,
+      env: getGitEnv(process.env),
+      dataDir,
+      pluginDataDir: realpathSync(afkRun.pluginDataDir),
+      platform,
+      run: afkRun.state,
     },
   };
 }
@@ -559,7 +565,7 @@ test('passes a Write of a new file beside ~/.ssh where case is ignored', (t) => 
   );
 });
 
-test('refuses an Edit of the run state in the data directory', (t) => {
+test('refuses an Edit of the run state in the state directory', (t) => {
   const { context, dataDir } = makeFixture(t);
   const path = join(dataDir, 'sessions', 'afk-session_afk.json');
   const input = { file_path: path, old_string: 'a', new_string: 'b' };
@@ -572,13 +578,50 @@ test('refuses an Edit of the run state in the data directory', (t) => {
   });
 });
 
-test('passes a Write of a new file beside the data directory', (t) => {
+test('passes a Write of a new file beside the state directory', (t) => {
   const { context, dataDir } = makeFixture(t);
 
   assert.deepEqual(
     getToolVerdict('Write', { file_path: `${ dataDir }-notes.txt`, content: 'x' }, context),
     PASS,
   );
+});
+
+test('refuses a Write into the plugin data dir and state dir, through a link too', (t) => {
+  const { context, dataDir, outside, root } = makeFixture(t);
+  const pluginDataDir = join(outside, 'plugins', 'data', 'autonomia-inline');
+  const marker = join(pluginDataDir, 'afk-active');
+  const linked = join(outside, 'linked-data');
+  const apart = { ...context, pluginDataDir };
+  const asLink = { ...context, pluginDataDir: linked };
+  const write = (path: string, at: ToolContext): GuardVerdict => getToolVerdict(
+    'Write',
+    { file_path: path, content: 'x' },
+    at,
+  );
+
+  mkdirSync(pluginDataDir, { recursive: true });
+  writeFileSync(marker, '');
+  symlinkSync(pluginDataDir, join(root, 'data-link'));
+  symlinkSync(pluginDataDir, linked);
+
+  assert.deepEqual([
+    write(marker, apart),
+    write(join(pluginDataDir, 'afk-stop-fallbacks'), apart),
+    write(join(root, 'data-link', 'afk-active'), apart),
+    write(marker, asLink),
+    write(join(dataDir, 'mode'), apart),
+    write(`${ pluginDataDir }-notes.txt`, apart),
+  ], [
+    ...[marker, join(pluginDataDir, 'afk-stop-fallbacks'), marker, marker, join(dataDir, 'mode')]
+      .map((path) => ({
+        kind: 'refuse',
+        guard: 'no-backup',
+        cause: 'critical-path',
+        reason: guardReasons.runFile(path),
+      })),
+    PASS,
+  ]);
 });
 
 interface TwoRoots {
@@ -609,6 +652,7 @@ function makeTwoRoots(t: TestContext): TwoRoots {
       home: realpathSync(makeTempDir(t)),
       env: getGitEnv(process.env),
       dataDir: realpathSync(afkRun.dataDir),
+      pluginDataDir: realpathSync(afkRun.pluginDataDir),
       platform: 'linux',
       run: afkRun.state,
     },

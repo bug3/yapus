@@ -43,6 +43,7 @@ for (const [name, value] of [
   ['plan', 3],
   ['recordDirectory', 3],
   ['workRoot', 3],
+  ['pluginDataDir', 3],
   ['billing', { authMethod: 'claude.ai' }],
   ['startedAt', ''],
   ['deadline', 'tomorrow'],
@@ -83,6 +84,23 @@ test('reads the work root the state names', (t) => {
   const { dataDir } = writeStateText(t, JSON.stringify(state));
 
   assert.deepEqual(readRunState(dataDir, 's1'), { kind: 'run', state });
+});
+
+test('reads the plugin data directory the state names', (t) => {
+  const state = { ...STATE, pluginDataDir: '/home/p/.claude/plugins/data/autonomia-inline' };
+  const { dataDir } = writeStateText(t, JSON.stringify(state));
+
+  assert.deepEqual(readRunState(dataDir, 's1'), { kind: 'run', state });
+});
+
+test('reads a state without a plugin data directory with the state directory as it', (t) => {
+  const rest = Object.entries(STATE).filter(([name]) => name !== 'pluginDataDir');
+  const { dataDir } = writeStateText(t, JSON.stringify(Object.fromEntries(rest)));
+
+  assert.deepEqual(
+    readRunState(dataDir, 's1'),
+    { kind: 'run', state: { ...STATE, pluginDataDir: dataDir } },
+  );
 });
 
 test('reads a state without API steps as 0 API steps', (t) => {

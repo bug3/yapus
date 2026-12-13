@@ -129,7 +129,7 @@ test('does not run a command the guard would back up a file for', async (t) => {
   assert.equal(existsSync(path), true);
 });
 
-test('does not run a command that writes into the plugin\'s data directory', async (t) => {
+test('does not run a command that writes into the state directory', async (t) => {
   const run = makeRun(t);
   const path = join(run.dataDir, 'note.txt');
   const result = await getItemResult(command(`echo x > ${ path }`), at(run));

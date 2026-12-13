@@ -122,7 +122,7 @@ test('removes the marker when no run is left active', (t) => {
 
   endRun(run, getEnding(run, 'off'));
 
-  assert.equal(existsSync(getActiveMarkerPath(run.dataDir)), false);
+  assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), false);
 });
 
 test('keeps the marker while another session\'s run is active', (t) => {
@@ -131,7 +131,7 @@ test('keeps the marker while another session\'s run is active', (t) => {
   writeRunState(run.dataDir, 'other', getRunState('/work/other', 'other', OTHER_START));
   endRun(run, getEnding(run, 'off'));
 
-  assert.equal(existsSync(getActiveMarkerPath(run.dataDir)), true);
+  assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), true);
 });
 
 test('ends the run and removes the marker past another state it cannot read', (t) => {
@@ -140,7 +140,7 @@ test('ends the run and removes the marker past another state it cannot read', (t
   mkdirSync(getRunStatePath(run.dataDir, 'other'));
 
   assert.equal(endRun(run, getEnding(run, 'off')).kind, 'ended');
-  assert.equal(existsSync(getActiveMarkerPath(run.dataDir)), false);
+  assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), false);
 });
 
 test('ends nothing in a session with no run or an ended run', (t) => {
@@ -155,7 +155,7 @@ test('ends nothing in a session with no run or an ended run', (t) => {
     [{ kind: 'none' }, { kind: 'none' }],
   );
   assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: ended });
-  assert.equal(existsSync(getActiveMarkerPath(run.dataDir)), true);
+  assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), true);
 });
 
 test('names an unreadable run state and ends nothing', (t) => {
@@ -183,7 +183,7 @@ test('ends the run when its report cannot be written, with the cause', (t) => {
 // active on the machine.
 function makeRunWithPoint(t: TestContext): AfkRun {
   const run = makeAfkRun(t, { files: [{ path: 'tracked.txt', text: 'start\n' }] });
-  const marker = getActiveMarkerPath(run.dataDir);
+  const marker = getActiveMarkerPath(run.pluginDataDir);
 
   writeRestorePoint(
     run.state.runDirectory,
@@ -198,5 +198,5 @@ function makeRunWithPoint(t: TestContext): AfkRun {
 // An end of the run at ENDED_AT for the reason, with git run in the test's
 // environment.
 function getEnding(run: AfkRun, endReason: EndReason): RunEnding {
-  return { pluginDataDir: run.dataDir, time: ENDED_AT, endReason, env: process.env };
+  return { pluginDataDir: run.pluginDataDir, time: ENDED_AT, endReason, env: process.env };
 }
