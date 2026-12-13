@@ -12,8 +12,11 @@ const HOME_PAGE = 'index.html';
 const SECTION_PAGES: readonly string[] = [
   HOME_PAGE,
   'quick-start.html',
-  'delegator.html',
   'ordo.html',
+  'orchestra.html',
+  'memento.html',
+  'contextus.html',
+  'autonomia.html',
 ];
 const HEADING_2_ID = /<h2 id="([^"]+)"/gu;
 const HEADING_1_ID = '<h1 id=';
@@ -72,7 +75,15 @@ test('gives each section page its own section alone', () => {
     .map((page) => readPage(page).matchAll(HEADING_2_ID))
     .map((matches) => [...matches].map((match) => match[1]));
 
-  assert.deepEqual(sections, [['features'], ['quick-start'], ['delegator'], ['ordo']]);
+  assert.deepEqual(sections, [
+    ['features'],
+    ['quick-start'],
+    ['ordo'],
+    ['orchestra'],
+    ['memento'],
+    ['contextus'],
+    ['autonomia'],
+  ]);
 });
 
 test('gives every standard page its title', () => {

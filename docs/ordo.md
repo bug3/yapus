@@ -12,7 +12,7 @@ At the start of every session, ordo reports when it is not installed on the mach
 
 During a session, ordo refuses a Write or Edit that puts a Unicode dash other than the ASCII hyphen into a Markdown file, except into a deep-dive research file, `research_<digest>.md`, whose dashes come from the sources it quotes.
 
-`/ordo:exclude` turns ordo off in the session's project and its worktrees: it adds the repository's root to `~/.claude/yapus/ordo/excluded.json` and a `claudeMdExcludes` entry for the ordo standards to the project's `.claude/settings.local.json`. There the git hooks check no subject or branch and add no trailer, the repository's own hooks still run, the dashes check and the scopes line are off, and delegator judges no `gh pr create` or `gh issue create` form. `/ordo:include` takes both out.
+`/ordo:exclude` turns ordo off in the session's project and its worktrees: it adds the repository's root to `~/.claude/yapus/ordo/excluded.json` and a `claudeMdExcludes` entry for the ordo standards to the project's `.claude/settings.local.json`. There the git hooks check no subject or branch and add no trailer, the repository's own hooks still run, the dashes check and the scopes line are off, and orchestra judges no `gh pr create` or `gh issue create` form. `/ordo:include` takes both out.
 
 ### Standards
 

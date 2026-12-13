@@ -11,8 +11,11 @@ const STANDARDS_DIR = new URL('../../standards/', import.meta.url);
 // The sections with a page each, in nav and sidebar order.
 const SECTIONS: readonly LinkEntry[] = [
   { text: 'Quick Start', link: '/quick-start' },
-  { text: 'delegator', link: '/delegator' },
   { text: 'ordo', link: '/ordo' },
+  { text: 'orchestra', link: '/orchestra' },
+  { text: 'memento', link: '/memento' },
+  { text: 'contextus', link: '/contextus' },
+  { text: 'autonomia', link: '/autonomia' },
 ];
 
 // One sidebar entry per file in standards/, so a new standard needs only its

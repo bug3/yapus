@@ -35,23 +35,23 @@
 
 ### Work While You Are Away
 
-- **Unattended runs** - `/afk` hands the session to the main agent, which decides its own questions and works toward a finish list of checks it writes at the start, within a time limit of 12 hours by default. A few dialogs still wait for you. [More](https://yapus.dev/delegator#unattended-runs)
-- **Decision record** - each answer you give in a question box and the typed decisions the main agent notices, kept for every project on the machine, so an unattended run can decide as you did. [More](https://yapus.dev/delegator#decision-record)
+- **Unattended runs** - `/afk` hands the session to the main agent, which decides its own questions and works toward a finish list of checks it writes at the start, within a time limit of 12 hours by default. A few dialogs still wait for you. [More](https://yapus.dev/autonomia#unattended-runs)
+- **Decision record** - each answer you give in a question box and the typed decisions the main agent notices, kept for every project on the machine, so an unattended run can decide as you did. [More](https://yapus.dev/memento#decision-record)
 - **Report** - `return.md` holds the outcome, the decisions taken in your place and the skipped steps; a crash leaves the one written at the last stop.
 - **Undo** - `/afk undo` sets the repository back to the handover, your own later changes included; typed again, it brings them back.
 
 > [!WARNING]
-> An `/afk` run skips a push, a pull request or a merge only when it can see one in the command. A script that pushes, publishes, deletes or spends from the inside is not seen. [Limits](https://yapus.dev/delegator#unattended-runs)
+> An `/afk` run skips a push, a pull request or a merge only when it can see one in the command. A script that pushes, publishes, deletes or spends from the inside is not seen. [Limits](https://yapus.dev/autonomia#unattended-runs)
 
 ### Large Tasks, Planned
 
-- **Sized to the task** - a small change runs with no plan; a large one, which yapus calls deep work, gets a written plan. [More](https://yapus.dev/delegator#depths)
-- **Discussion first** - `/delegator:discussion` settles open points of deep work with you before research and plan. [More](https://yapus.dev/delegator#discussion)
-- **Plan in slices** - `/delegator:write-plan` writes the plan before the first edit and builds it in slices, parts with their own files and test command, side by side where files are disjoint. [More](https://yapus.dev/delegator#deep-work)
+- **Sized to the task** - a small change runs with no plan; a large one, which yapus calls deep work, gets a written plan. [More](https://yapus.dev/orchestra#depths)
+- **Discussion first** - `/delegator:discussion` settles open points of deep work with you before research and plan. [More](https://yapus.dev/contextus#discussion)
+- **Plan in slices** - `/delegator:write-plan` writes the plan before the first edit and builds it in slices, parts with their own files and test command, side by side where files are disjoint. [More](https://yapus.dev/orchestra#deep-work)
 
 ### Gathering Context
 
-On request, `/delegator:deep-dive` gathers and checks the context of a large task before its plan is written. It is a workflow: a script that runs in the background with agents of its own, the workflow agents. [More](https://yapus.dev/delegator#deep-dive)
+On request, `/delegator:deep-dive` gathers and checks the context of a large task before its plan is written. It is a workflow: a script that runs in the background with agents of its own, the workflow agents. [More](https://yapus.dev/contextus#deep-dive)
 
 - **Questions** - 3 to 12, each for the repository or the web, with one web question on prior work elsewhere; up to 4 more when the answers leave gaps.
 - **Sources** - the repository's files, and for the web first a built-in catalog of keyless public sources, such as arXiv, OpenAlex, the GitHub API and Hacker News search, then a web search for what they leave open.
@@ -61,11 +61,11 @@ On request, `/delegator:deep-dive` gathers and checks the context of a large tas
 
 ### Context and Memory
 
-- **Context management** - the session holds what a decision needs: subagents do the reading, running and judging, and the edits of lines the main agent has not read. [More](https://yapus.dev/delegator)
+- **Context management** - the session holds what a decision needs: subagents do the reading, running and judging, and the edits of lines the main agent has not read. [More](https://yapus.dev/orchestra)
 - **Parallel work** - independent tasks launch together in the background, each subagent on its own files, while the main agent goes on with the work independent of them.
 - **Return cap** - a subagent's return past 12,000 characters is sent back once to be shortened.
-- **Survives compaction** - after a compaction, the newest prompts you typed come back with the paths of the newest plans, within 5,400 characters. [More](https://yapus.dev/delegator#prompt-log)
-- **Sorted memory** - Claude Code keeps notes across sessions, its auto memory, and loads them in every session. With `.yapus/memory` in a project, delegator keeps auto memory for what every session needs and sorts every other fact into that directory: `work` for open items, `rules` for how to act in a named situation, `reference` for the rest. A new auto memory file is refused unless it says why every session needs it. [More](https://yapus.dev/delegator#memory)
+- **Survives compaction** - after a compaction, the newest prompts you typed come back with the paths of the newest plans, within 5,400 characters. [More](https://yapus.dev/memento#prompt-log)
+- **Sorted memory** - Claude Code keeps notes across sessions, its auto memory, and loads them in every session. With `.yapus/memory` in a project, delegator keeps auto memory for what every session needs and sorts every other fact into that directory: `work` for open items, `rules` for how to act in a named situation, `reference` for the rest. A new auto memory file is refused unless it says why every session needs it. [More](https://yapus.dev/memento#memory)
 - **Project memory** - `/delegator:consolidate-memory` creates `.yapus/memory` and sorts auto memory into it, after your ok.
 
 ### Independent Review
@@ -77,7 +77,7 @@ On request, `/delegator:deep-dive` gathers and checks the context of a large tas
 ### Cost Control
 
 - **Model per subagent** - each agent definition names its model: Haiku for running commands; Sonnet for reading, web research and browser tasks; Opus for edits, plans, reviews and the research file. A deep dive sets the model of some of its stages itself.
-- **Launch budget** - a budget of 60 subagent launches per session by default; `/delegator:agent-limit <n>` sets another. [More](https://yapus.dev/delegator#launch-limits)
+- **Launch budget** - a budget of 60 subagent launches per session by default; `/delegator:agent-limit <n>` sets another. [More](https://yapus.dev/orchestra#launch-limits)
 - **Launch check** - each subagent launch is judged before it starts, and one past the budget is refused.
 
 ### Standards and Git
