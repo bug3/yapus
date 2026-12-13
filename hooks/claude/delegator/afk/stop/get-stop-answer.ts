@@ -72,10 +72,11 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // person's next line or its deadline; while only a background shell task
 // runs the finish check runs, with no wait for another check of the run, and
 // ends the run when it is done, since a shell task that never ends starts no
-// turn, and otherwise the stop passes as with a subagent; else the finish
-// check decides, and a check whose every item passes, is held or is asked,
-// one asked, lets the stop pass as a wait too. A stop that passes as a wait
-// starts the count of unchanged stops again (resetUnchangedStops).
+// turn, and otherwise the stop passes as with a subagent, as a wait when the
+// check finds the run waiting (isWaitingOn); else the finish check decides,
+// and a check whose every item passes, is held or is asked, one asked, lets
+// the stop pass as a wait too. A stop that passes as a wait starts the count
+// of unchanged stops again (resetUnchangedStops).
 // A workflow or shell task counts before the deadline only: one
 // that outlives the deadline lets the run end as time-limit at the first
 // stop after it, and a workflow that never ends starts no turn, so the run
@@ -188,7 +189,13 @@ async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer>
   if (stop.isShellRunning) {
     const endReason = await getEndReasonWithoutWait(state, runStop);
 
-    return endReason === undefined ? passWithReport(target, state, env) : end(runStop, endReason);
+    if (endReason === 'wait') {
+      resetUnchangedStops(target, state.runId);
+    }
+
+    return endReason === undefined || endReason === 'wait'
+      ? passWithReport(target, state, env)
+      : end(runStop, endReason);
   }
 
   const answer = await getCheckAnswer(state, runStop);

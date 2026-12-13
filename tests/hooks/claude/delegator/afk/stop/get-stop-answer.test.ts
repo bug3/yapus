@@ -309,6 +309,27 @@ test('passes at once a stop while only a shell task and another check run', BOUN
   assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
 });
 
+test(
+  'starts the count of unchanged stops again at a shell stop that finds the run waiting',
+  async (t) => {
+    const run = makeStopRun(t);
+    const time = run.state.startedAt;
+    const lastStop = join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop.json`);
+
+    writeFinish(run, FAILING);
+    await getStopAnswer(getStopInput(run, time));
+    await getStopAnswer(getStopInput(run, time));
+    appendRunRow(run.state.runDirectory, ASK_ROW, time);
+    writeFileSync(join(run.projectRoot, 'new.txt'), 'new\n');
+    const answer = await getStopAnswer(getStopInput(run, time, SHELL));
+
+    assert.deepEqual(
+      [answer, readRunState(run.dataDir, run.sessionId), existsSync(lastStop)],
+      [{ kind: 'pass', detail: undefined }, { kind: 'run', state: run.state }, false],
+    );
+  },
+);
+
 test('passes a stop while a subagent and a shell task run and every item passes', async (t) => {
   const run = makeStopRun(t);
 

@@ -114,16 +114,17 @@ export async function getCheckAnswer(state: RunState, stop: CheckStop): Promise<
 
 // Runs the finish check of the session's active run at the ISO time, for a
 // stop the hook lets through unless the check is done, and gives why the
-// run ends: finished, held, or undefined when an item fails, finish.json is
-// refused or another check of the run runs, which it does not wait for. It
-// writes no report and counts no unchanged stop.
+// run ends: finished, held, wait when the run waits for the person
+// (isWaitingOn), or undefined when an item fails, finish.json is refused or
+// another check of the run runs, which it does not wait for. It writes no
+// report and counts no unchanged stop.
 export async function getEndReasonWithoutWait(
   state: RunState,
   { target, time }: CheckStop,
-): Promise<DoneReason | undefined> {
+): Promise<DoneReason | 'wait' | undefined> {
   const check = await checkFinish(state, { dataDir: target.dataDir, time, waitUntil: NO_WAIT });
 
-  return getEndReason(check);
+  return getEndReason(check) ?? (isWaiting(check) ? 'wait' : undefined);
 }
 
 // Finished when every item passes, held when every failing item is held,
