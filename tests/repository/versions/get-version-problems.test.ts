@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeTempFiles, type TempFile } from '../../helpers/make-temp-repo.ts';
@@ -13,6 +13,7 @@ const MACHINE = 'hooks/ordo/machine/main.ts';
 const MACHINE_TEXT = "import { getA } from '../../shared/get-a.ts';\n\ngetA();\n";
 const COMMIT_MSG = 'hooks/git/commit-msg';
 const SUBJECT = 'hooks/git/subject/main.ts';
+const STANDARD = 'standards/CODE.md';
 const MISSING_BASE_HINT = 'fetch the full history or set YAPUS_VERSIONS_BASE';
 const FILES: readonly TempFile[] = [
   { path: MARKETPLACE, text: `{ "plugins": [${ ORDO_ENTRY }] }\n` },
@@ -36,6 +37,7 @@ const FILES: readonly TempFile[] = [
   { path: 'hooks/shared/catalogs/scopes.json', text: '["ordo"]\n' },
   { path: COMMIT_MSG, text: '#!/usr/bin/env bash\n' },
   { path: SUBJECT, text: 'export {};\n' },
+  { path: STANDARD, text: '# Code\n' },
 ];
 
 test('names an ordo program and an installed git hook changed with the version kept', (t) => {
@@ -101,6 +103,30 @@ test('passes a change beside the reach, below it and behind the runtime link', (
   commitAll(root);
 
   assert.deepEqual(getVersionProblems(root, base), []);
+});
+
+test('names a file that a link of the plugin other than the runtime link leads to', (t) => {
+  const root = makeRepo(t);
+  const base = commitAll(root);
+
+  change(root, [STANDARD]);
+  commitAll(root);
+
+  assert.deepEqual(getVersionProblems(root, base), [
+    'ordo: standards/CODE.md changed and the version stays 0.17.4',
+  ]);
+});
+
+test('names an installed file whose mode alone changes', (t) => {
+  const root = makeRepo(t);
+  const base = commitAll(root);
+
+  chmodSync(join(root, COMMIT_MSG), 0o755);
+  commitAll(root);
+
+  assert.deepEqual(getVersionProblems(root, base), [
+    'ordo: hooks/git/commit-msg changed and the version stays 0.17.4',
+  ]);
 });
 
 test('names a program that a reached module names as a path string', (t) => {
@@ -214,12 +240,13 @@ test('names the missing merge base when the repository has no main', (t) => {
 });
 
 // A repository on main holding one plugin, ordo, with the runtime link a
-// plugin carries, and nothing committed yet.
+// plugin carries and a link to the standards, and nothing committed yet.
 function makeRepo(t: TestContext): string {
   const root = makeTempFiles(t, FILES);
 
   runGit(['symbolic-ref', 'HEAD', 'refs/heads/main'], root);
   symlinkSync('../../hooks', join(root, 'plugins/ordo/runtime'));
+  symlinkSync('../../standards', join(root, 'plugins/ordo/standards'));
 
   return root;
 }

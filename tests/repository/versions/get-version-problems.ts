@@ -4,8 +4,11 @@ import { getGitEnv } from '../../helpers/run-git.ts';
 
 const MARKETPLACE = '.claude-plugin/marketplace.json';
 const MANIFEST = '.claude-plugin/plugin.json';
-const TREE_PATHS: readonly string[] = ['.claude-plugin', 'hooks', 'plugins'];
-const RUNNER = 'hooks/run.sh';
+const RUNTIME_LINK = 'runtime';
+const LINK_MODE = '120000';
+const PROGRAM_DIRECTORY = 'hooks';
+const PROGRAM_ENTRY = 'main.ts';
+const RUNNER = `${ PROGRAM_DIRECTORY }/run.sh`;
 const INSTALLER = 'ordo/machine';
 const INSTALLED_FILES = 'hooks/ordo/machine/hook-files.json';
 const CODE_EXTENSION = '.ts';
@@ -18,13 +21,14 @@ const RUN_COMMAND = /run\.sh\\?" ([a-z0-9][a-z0-9/-]*)/g;
 const PROGRAM_STRING = /['"`]((?:claude|ordo|git)\/[a-z0-9/-]+)['"`]/g;
 // The pattern of tests/repository/hook-imports/get-crossing-imports.ts.
 const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*'(\.{1,2}\/[^']+)'/g;
-const LISTING_LINE = /^\d+ blob ([0-9a-f]+)\t(.+)$/s;
+const LISTING_LINE = /^(\d+) blob ([0-9a-f]+)\t(.+)$/s;
 const BATCH_HEADER = /^([0-9a-f]+) blob (\d+)$/;
 const TIMEOUT_MS = 10000;
 const MAX_BUFFER = 256 * 1024 * 1024;
 
 interface TreeFile {
   readonly id: string;
+  readonly mode: string;
   readonly text: string;
 }
 
@@ -54,12 +58,14 @@ interface Walk {
 
 // Every plugin the marketplace lists both at the base and at HEAD, with the
 // same version on both sides, whose reach holds a file that differs between
-// the two, as "<plugin>: <file> changed and the version stays <version>".
-// A plugin's reach on one side: every file under its directory, the runtime
-// link not followed; hooks/run.sh; for each program a `run.sh"` command in
-// those files names, or a reached module names as a path string, its main.ts
-// with the closure of its relative imports and the non-code files directly
-// beside each module of that closure; for ordo/machine, the files it installs.
+// the two in content or mode, as
+// "<plugin>: <file> changed and the version stays <version>".
+// A plugin's reach on one side: every file under its directory, with the
+// files each of its links leads to, the runtime link not followed;
+// hooks/run.sh; for each program a `run.sh"` command in those files names, or
+// a reached module names as a path string, its main.ts with the closure of its
+// relative imports and the non-code files directly beside each module of that
+// closure; for ordo/machine, the files it installs.
 // The base is givenBase, else the merge base of HEAD and main, else HEAD~1 when
 // that merge base is HEAD; a base that is not a commit is the one problem.
 // Reads the repository at root with git and writes nothing.
@@ -113,13 +119,17 @@ function getPluginProblems(sides: Sides, before: Plugin, after: Plugin): string[
   const reach = new Set([...baseReach, ...getReach(sides.head, after.source)]);
 
   return [...reach]
-    .filter((path) => sides.base.get(path)?.id !== sides.head.get(path)?.id)
+    .filter((path) => isChanged(sides.base.get(path), sides.head.get(path)))
     .sort()
     .map((path) => `${ after.name }: ${ path } changed and the version stays ${ after.version }`);
 }
 
+function isChanged(before: TreeFile | undefined, after: TreeFile | undefined): boolean {
+  return before?.id !== after?.id || before?.mode !== after?.mode;
+}
+
 function getReach(tree: Tree, source: string): Set<string> {
-  const pluginFiles = [...tree.keys()].filter((path) => path.startsWith(`${ source }/`));
+  const pluginFiles = getPluginFiles(tree, source);
   const walk = { reach: new Set([...pluginFiles, RUNNER]), programs: new Set<string>() };
 
   pluginFiles
@@ -131,6 +141,28 @@ function getReach(tree: Tree, source: string): Set<string> {
   return walk.reach;
 }
 
+// The files under source, and those each link under it leads to, such as
+// ordo's standards; the runtime link leads to every hook, which the programs
+// reach instead.
+function getPluginFiles(tree: Tree, source: string): string[] {
+  const runtimeLink = `${ source }/${ RUNTIME_LINK }`;
+  const files = getFilesAt(tree, source);
+  const linked = files
+    .filter((path) => path !== runtimeLink && tree.get(path)?.mode === LINK_MODE)
+    .flatMap((link) => getFilesAt(tree, getLinkTarget(tree, link)));
+
+  return [...files, ...linked];
+}
+
+function getLinkTarget(tree: Tree, link: string): string {
+  return posix.join(posix.dirname(link), tree.get(link)?.text ?? '');
+}
+
+// The file at target, or every file under it when it is a directory.
+function getFilesAt(tree: Tree, target: string): string[] {
+  return [...tree.keys()].filter((path) => path === target || path.startsWith(`${ target }/`));
+}
+
 function addProgram(tree: Tree, program: string, walk: Walk): void {
   if (walk.programs.has(program)) {
     return;
@@ -138,7 +170,8 @@ function addProgram(tree: Tree, program: string, walk: Walk): void {
 
   walk.programs.add(program);
 
-  const modules = [...getClosure(tree, `hooks/${ program }/main.ts`, new Set())];
+  const entry = `${ PROGRAM_DIRECTORY }/${ program }/${ PROGRAM_ENTRY }`;
+  const modules = [...getClosure(tree, entry, new Set())];
 
   [...modules, ...getNeighbors(tree, modules), ...getInstalledFiles(tree, program)]
     .forEach((path) => walk.reach.add(path));
@@ -181,7 +214,9 @@ function getInstalledFiles(tree: Tree, program: string): string[] {
 
   const listed = parseJson(tree.get(INSTALLED_FILES)?.text);
 
-  return Array.isArray(listed) ? listed.map((entry) => `hooks/${ String(entry) }`) : [];
+  return Array.isArray(listed)
+    ? listed.map((entry) => `${ PROGRAM_DIRECTORY }/${ String(entry) }`)
+    : [];
 }
 
 function matchNames(tree: Tree, path: string, pattern: RegExp): string[] {
@@ -219,17 +254,25 @@ function readPlugin(tree: Tree, entry: unknown): Plugin[] {
   return typeof version === 'string' ? [{ name, source: directory, version }] : [];
 }
 
-// The files under TREE_PATHS at revision, read with one listing and one batch.
+// Every file of the repository at revision, read with one listing and one
+// batch, since a link of a plugin may lead anywhere in it.
 function readTree(root: string, revision: string): Tree {
-  const listing = runGit(root, ['ls-tree', '-r', '-z', revision, '--', ...TREE_PATHS], '');
+  const listing = runGit(root, ['ls-tree', '-r', '-z', revision], '');
   const blobs = listing
     .toString('utf8')
     .split('\0')
     .map((line) => LISTING_LINE.exec(line))
-    .flatMap((match) => match === null ? [] : [{ id: match[1] ?? '', path: match[2] ?? '' }]);
+    .flatMap((match) => match === null ? [] : [toBlob(match)]);
   const texts = readBlobs(root, [...new Set(blobs.map(({ id }) => id))]);
 
-  return new Map(blobs.map(({ id, path }) => [path, { id, text: texts.get(id) ?? '' }]));
+  return new Map(blobs.map(({ id, mode, path }) => [
+    path,
+    { id, mode, text: texts.get(id) ?? '' },
+  ]));
+}
+
+function toBlob([, mode, id, path]: RegExpExecArray): { id: string; mode: string; path: string } {
+  return { id: id ?? '', mode: mode ?? '', path: path ?? '' };
 }
 
 // `git cat-file --batch` prints "<id> blob <size>", the content and a newline
