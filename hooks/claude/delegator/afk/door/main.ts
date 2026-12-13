@@ -9,10 +9,19 @@ import {
   resolveStateDirectory,
 } from '../../../../shared/state/resolve-state-directory.ts';
 import { formatDoorOutput } from './format-door-output.ts';
-import { type DoorAnswer, getDoorAnswer, type Input } from './get-door-answer.ts';
+import {
+  type DoorAnswer,
+  getDoorAnswer,
+  getInvalidStateAnswer,
+  type Input,
+} from './get-door-answer.ts';
 
 const PROGRAM = 'delegator afk door';
 const LIMIT_SECONDS = 5;
+
+// A call whose state directory is invalid: its stdin, the plugin's data
+// directory and why.
+type InvalidCall = InvalidState & Pick<Input, 'stdinText' | 'pluginDataDir'>;
 
 async function main(): Promise<void> {
   try {
@@ -25,16 +34,18 @@ async function main(): Promise<void> {
   }
 }
 
-async function readInput(): Promise<Input | InvalidState> {
+async function readInput(): Promise<Input | InvalidCall> {
   const stdinText = await text(process.stdin);
-  const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
+  const pluginDataDir = process.env.CLAUDE_PLUGIN_DATA;
+  const state = resolveStateDirectory(pluginDataDir, process.env);
 
   if (state.kind === 'invalid') {
-    return state;
+    return { ...state, stdinText, pluginDataDir };
   }
 
   return {
     stdinText,
+    pluginDataDir,
     dataDir: state.kind === 'resolved' ? state.path : undefined,
     home: homedir(),
     env: process.env,
@@ -43,9 +54,8 @@ async function readInput(): Promise<Input | InvalidState> {
   };
 }
 
-// The program's answer, or its failure when the state directory is invalid.
-function getAnswer(input: Input | InvalidState): DoorAnswer {
-  return 'kind' in input ? { kind: 'failure', detail: input.detail } : getDoorAnswer(input);
+function getAnswer(input: Input | InvalidCall): DoorAnswer {
+  return 'kind' in input ? getInvalidStateAnswer(input, input.detail) : getDoorAnswer(input);
 }
 
 function stop(answer: DoorAnswer): never {

@@ -80,6 +80,36 @@ test('exits 2 naming the cause on stderr when the hook crashes', (t) => {
   assert.match(hookRun.stderr, /^yapus delegator afk door: crashed: /u);
 });
 
+test('denies a call as JSON at exit 0 while a run is active and no state is found', (t) => {
+  const { pluginDataDir, env } = makeStateDirs(t, PLUGIN);
+
+  writeFileSync(join(pluginDataDir, 'afk-active'), '');
+
+  const hookRun = runHook(
+    { ...env, CLAUDE_CONFIG_DIR: '', HOME: '' },
+    { hook_event_name: 'PreToolUse', session_id: 's1', ...PUSH },
+  );
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.partialDeepStrictEqual(JSON.parse(hookRun.stdout), {
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny' },
+  });
+});
+
+test('denies a call as JSON at exit 0 while a run is active and the state is invalid', (t) => {
+  const pluginDataDir = makeTempDir(t);
+
+  writeFileSync(join(pluginDataDir, 'afk-active'), '');
+
+  const hookRun = runHook(
+    { ...makeStateDirs(t, PLUGIN).env, CLAUDE_PLUGIN_DATA: pluginDataDir },
+    { hook_event_name: 'PreToolUse', session_id: 's1', ...PUSH },
+  );
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.match(hookRun.stdout, /is not named <plugin>-<origin> [^\n]*so it is refused/u);
+});
+
 test('exits 2 naming a data dir that names no plugin', (t) => {
   const hookRun = runHook(
     { ...makeStateDirs(t, PLUGIN).env, CLAUDE_PLUGIN_DATA: makeTempDir(t) },

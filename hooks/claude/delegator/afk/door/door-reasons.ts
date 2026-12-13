@@ -26,6 +26,9 @@ export const doorReasons = {
   exitPlanMode: 'the person switched this session to plan mode; write the plan to a file and '
     + 'end your turn',
   deadline: 'the run\'s time limit has passed; end your turn, and the run ends with its report',
+  stateNotFound: (marker: string, why: string): string => 'an /afk run is active on this '
+    + `machine (${ marker }), and the afk door cannot find the state directory of its runs: ${
+      why }; no guard can judge this call, so it is refused until the person fixes that`,
   row: (reason: string, row: number): string => `${ reason }; recorded as row ${
     String(row) }`,
 };

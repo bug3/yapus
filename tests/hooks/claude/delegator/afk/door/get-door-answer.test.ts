@@ -20,6 +20,7 @@ import {
 import {
   type DoorAnswer,
   getDoorAnswer,
+  getInvalidStateAnswer,
 } from '../../../../../../hooks/claude/delegator/afk/door/get-door-answer.ts';
 import type {
   DoorEvent,
@@ -84,6 +85,7 @@ function makeFixture(t: TestContext, dataDir?: string, state: Partial<RunState> 
         tool_input: {},
         ...fields,
       }),
+      pluginDataDir: afkRun.pluginDataDir,
       dataDir: dataDir ?? afkRun.dataDir,
       home,
       env: getGitEnv(process.env),
@@ -718,6 +720,54 @@ test('is silent with no data dir, no run and an ended run', (t) => {
   assert.deepEqual([...before, ask(push), readRows(afkRun)], [SILENCE, SILENCE, SILENCE, []]);
 });
 
+test('refuses a call with no state directory while the marker says a run is active', (t) => {
+  const { afkRun, ask } = makeFixture(t, '');
+  const marker = join(afkRun.pluginDataDir, 'afk-active');
+
+  writeFileSync(marker, '');
+
+  assert.deepEqual(
+    ask({ tool_name: 'Bash', tool_input: { command: 'ls' } }),
+    deny(`an /afk run is active on this machine (${ marker }), and the afk door cannot find `
+      + 'the state directory of its runs: neither CLAUDE_CONFIG_DIR nor HOME is set; no guard '
+      + 'can judge this call, so it is refused until the person fixes that'),
+  );
+});
+
+test('refuses a call with an invalid state directory while a run is active', (t) => {
+  const pluginDataDir = makeTempDir(t);
+  const marker = join(pluginDataDir, 'afk-active');
+  const stdinText = JSON.stringify({
+    hook_event_name: 'PermissionRequest',
+    session_id: 's1',
+    tool_name: 'Bash',
+    tool_input: { command: 'ls' },
+  });
+
+  writeFileSync(marker, '');
+
+  assert.deepEqual(
+    getInvalidStateAnswer({ stdinText, pluginDataDir }, 'why'),
+    deny(`an /afk run is active on this machine (${ marker }), and the afk door cannot find `
+      + 'the state directory of its runs: why; no guard can judge this call, so it is refused '
+      + 'until the person fixes that', 'PermissionRequest'),
+  );
+});
+
+test('fails with why for an invalid state directory when no run is active', (t) => {
+  const stdinText = JSON.stringify({
+    hook_event_name: 'PreToolUse',
+    session_id: 's1',
+    tool_name: 'Bash',
+    tool_input: { command: 'ls' },
+  });
+
+  assert.deepEqual(
+    getInvalidStateAnswer({ stdinText, pluginDataDir: makeTempDir(t) }, 'why'),
+    { kind: 'failure', detail: 'why' },
+  );
+});
+
 test('fails naming the state file when the state is not a run state', (t) => {
   const { afkRun, ask } = makeFixture(t);
   const path = getRunStatePath(afkRun.dataDir, afkRun.sessionId);
@@ -761,6 +811,7 @@ test('backs up a file of the work root for a Bash call with no cwd in a two-root
       tool_name: 'Bash',
       tool_input: { command: 'rm notes.txt' },
     }),
+    pluginDataDir: afkRun.pluginDataDir,
     dataDir: afkRun.dataDir,
     home: makeTempDir(t),
     env: getGitEnv(process.env),

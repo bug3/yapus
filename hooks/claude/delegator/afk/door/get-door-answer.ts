@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { formatRunCommand } from '../../../../shared/shell/format-run-command.ts';
 import type { ApiKeyCommands, GuardVerdict } from '../guard/bash/get-bash-verdict.ts';
 import { maskApiKeys } from '../guard/bash/get-money-skip.ts';
@@ -6,6 +7,7 @@ import { getToolVerdict } from '../guard/tools/get-tool-verdict.ts';
 import { appendRunRow, appendRunRowWithin } from '../record/append-run-row.ts';
 import { readFinishList } from '../record/read-finish-list.ts';
 import { readRunRows } from '../record/read-run-rows.ts';
+import { getActiveMarkerPath } from '../state/get-run-state-path.ts';
 import { readRunState, type RunState } from '../state/read-run-state.ts';
 import type { RefuseRow } from '../state/run-row-kinds.ts';
 import { doorReasons } from './door-reasons.ts';
@@ -15,6 +17,9 @@ import { recordQuestions } from './record-questions.ts';
 
 export interface Input {
   readonly stdinText: string;
+  // The plugin's data directory, which holds the marker that a run is active
+  // on the machine.
+  readonly pluginDataDir: string | undefined;
   // The state directory, where the session's run state lives.
   readonly dataDir: string | undefined;
   readonly home: string;
@@ -65,10 +70,16 @@ const HOLD_CAUSE: RefuseRow['cause'] = 'size';
 const API_STEP = 'api-step';
 // The record program the run's model calls through the runner.
 const RECORD = 'claude/delegator/afk/record';
+// Why a plugin data directory gives no state directory when it is unconfigured.
+const NO_CONFIG_DIRECTORY = 'neither CLAUDE_CONFIG_DIR nor HOME is set';
+const NOT_A_CALL = 'stdin is not a PreToolUse or PermissionRequest call with session_id and '
+  + 'tool_name';
 
 // The door's answer to a tool call of the session's active run, for
 // PreToolUse and PermissionRequest alike. Outside a run, in an ended run and
-// with no data dir it is silence, whatever delegator's mode. In a run:
+// with no data dir it is silence, whatever delegator's mode; with no state
+// directory while the marker says a run is active on the machine, a
+// refusal, as the registered command's fallback gives. In a run:
 // while the person has switched the session to plan mode the run pauses, so
 // ExitPlanMode is refused and every other call is silence; past the
 // deadline every call but a subagent's handback is refused, so a subagent
@@ -85,16 +96,14 @@ export function getDoorAnswer(input: Input): DoorAnswer {
   const call = parseDoorCall(input.stdinText);
 
   if (call === undefined) {
-    return {
-      kind: 'failure',
-      detail: 'stdin is not a PreToolUse or PermissionRequest call with session_id and tool_name',
-    };
+    return { kind: 'failure', detail: NOT_A_CALL };
   }
 
   const { dataDir } = input;
 
   if (dataDir === undefined || dataDir === '') {
-    return { kind: 'silence' };
+    return refuseInActiveRun(call, input.pluginDataDir, NO_CONFIG_DIRECTORY)
+      ?? { kind: 'silence' };
   }
 
   const read = readRunState(dataDir, call.sessionId);
@@ -117,6 +126,40 @@ export function getDoorAnswer(input: Input): DoorAnswer {
   return decision === undefined
     ? { kind: 'silence' }
     : { kind: 'decision', event: call.event, decision };
+}
+
+// The door's answer to a tool call whose state directory is invalid, for
+// why: a refusal while the marker in the plugin's data directory says a run
+// is active on the machine, else the failure, which passes the call when no
+// run is active.
+export function getInvalidStateAnswer(
+  input: Pick<Input, 'stdinText' | 'pluginDataDir'>,
+  why: string,
+): DoorAnswer {
+  const call = parseDoorCall(input.stdinText);
+
+  if (call === undefined) {
+    return { kind: 'failure', detail: NOT_A_CALL };
+  }
+
+  return refuseInActiveRun(call, input.pluginDataDir, why) ?? { kind: 'failure', detail: why };
+}
+
+// A refusal of the call while the marker says a run is active on the
+// machine, since no run state can be read to judge it, or undefined.
+function refuseInActiveRun(
+  call: DoorCall,
+  pluginDataDir: string | undefined,
+  why: string,
+): DoorAnswer | undefined {
+  if (pluginDataDir === undefined || pluginDataDir === '') {
+    return undefined;
+  }
+
+  const marker = getActiveMarkerPath(pluginDataDir);
+  const decision = deny(doorReasons.stateNotFound(marker, why));
+
+  return existsSync(marker) ? { kind: 'decision', event: call.event, decision } : undefined;
 }
 
 function decide(
