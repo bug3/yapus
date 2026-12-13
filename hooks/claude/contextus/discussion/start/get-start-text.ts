@@ -21,7 +21,7 @@ export type StartText =
 // The procedure with its placeholders, beside this module.
 export const PROCEDURE_PATH = join(import.meta.dirname, 'procedure.md');
 
-const CHECK = 'claude/delegator/discussion/check';
+const CHECK = 'claude/contextus/discussion/check';
 const RECORD = 'claude/memento/decisions/record';
 const NOT_RECORDED = 'The person\'s ok cannot be recorded; the check passes with the ok not '
   + 'checked, and you tell the person so.';

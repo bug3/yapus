@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   getTranscriptUsage,
-} from '../../../../../hooks/claude/delegator/dive/get-transcript-usage.ts';
+} from '../../../../../hooks/claude/contextus/dive/get-transcript-usage.ts';
 
 // 2026-01-01T00:00:00.000Z
 const MIDNIGHT_MS = 1767225600000;

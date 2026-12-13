@@ -7,9 +7,11 @@ import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const PLUGIN = join(ROOT, 'plugins', 'contextus');
-const RESEARCH_GATE_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/research'
+const RESEARCH_GATE_COMMAND =
+  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/contextus/gates/research'
   + ' 2>>"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log"'
-  + ' || bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/research 2>/dev/null || exit 0';
+  + ' || bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/contextus/gates/research'
+  + ' 2>/dev/null || exit 0';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 // A deny as a gate prints it, and a stand-in run.sh that prints it.
 const DENY_OUTPUT = '{"hookSpecificOutput":{"hookEventName":"PreToolUse",'

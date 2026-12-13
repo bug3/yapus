@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   parseAgreement,
-} from '../../../../../../hooks/claude/delegator/discussion/check/parse-agreement.ts';
+} from '../../../../../../hooks/claude/contextus/discussion/check/parse-agreement.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
-const PROGRAM = 'claude/delegator/discussion/check';
+const PROGRAM = 'claude/contextus/discussion/check';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const MONTH = '2026-12';
 const TOPIC = 'autonomous-work_discussion';

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   parseAgreement,
-} from '../../../../../../hooks/claude/delegator/discussion/check/parse-agreement.ts';
+} from '../../../../../../hooks/claude/contextus/discussion/check/parse-agreement.ts';
 
 const WORK = ['## Work', '', 'Add a check.', ''];
 const AGREED = '- P1. finish, agreed: the check passes; evidence: npm test; source: the person';

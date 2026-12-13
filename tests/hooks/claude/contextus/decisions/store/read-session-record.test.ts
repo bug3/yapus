@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   readSessionRecord,
-} from '../../../../../../hooks/claude/delegator/decisions/store/read-session-record.ts';
+} from '../../../../../../hooks/claude/contextus/decisions/store/read-session-record.ts';
 import {
   writeSessionRecord,
 } from '../../../../../../hooks/claude/memento/decisions/store/write-session-record.ts';

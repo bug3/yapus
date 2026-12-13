@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatRunStats } from '../../../../../hooks/claude/delegator/dive/format-run-stats.ts';
-import type { AgentUsage } from '../../../../../hooks/claude/delegator/dive/get-agent-usages.ts';
+import { formatRunStats } from '../../../../../hooks/claude/contextus/dive/format-run-stats.ts';
+import type { AgentUsage } from '../../../../../hooks/claude/contextus/dive/get-agent-usages.ts';
 
 const HEADER = [
   '| Stage | Workflow agents | Returned | Turns | Output tokens | Input tokens | Cache-read tokens | Median s | Longest s | Models | Tools |',

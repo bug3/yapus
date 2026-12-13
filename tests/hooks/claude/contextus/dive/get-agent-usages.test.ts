@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { getAgentUsages } from '../../../../../hooks/claude/delegator/dive/get-agent-usages.ts';
+import { getAgentUsages } from '../../../../../hooks/claude/contextus/dive/get-agent-usages.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 // 2026-01-01T00:00:00.000Z

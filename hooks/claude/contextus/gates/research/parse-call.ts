@@ -1,4 +1,4 @@
-import { isRecord } from '../../../shared/is-record.ts';
+import { isRecord } from '../../../../shared/is-record.ts';
 
 // What a Write call says of the agent that makes it and the file it writes.
 export interface Call {

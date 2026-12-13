@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { getRefusal, WRITER_TYPE } from '../../../../hooks/claude/gates/research/get-verdict.ts';
+import {
+  getRefusal,
+  WRITER_TYPE,
+} from '../../../../hooks/claude/contextus/gates/research/get-verdict.ts';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 import { findCall, listLabels } from './find-call.ts';

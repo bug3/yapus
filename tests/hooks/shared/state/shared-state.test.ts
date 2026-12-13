@@ -281,7 +281,7 @@ test('the discussion start reads the session record the decisions start wrote', 
   const decisionsStart = runProgram(session, 'claude/memento/decisions/start', {
     input: { session_id: SESSION_ID, source: 'startup' },
   });
-  const discussion = runProgram(session, 'claude/delegator/discussion/start', {
+  const discussion = runProgram(session, 'claude/contextus/discussion/start', {
     args: [session.pluginDataDir, SESSION_ID, projectRoot],
   });
   const recordDirectory = join(configDirectory, '.yapus', 'decisions');

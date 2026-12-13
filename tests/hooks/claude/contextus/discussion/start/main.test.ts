@@ -8,7 +8,7 @@ import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
-const PROGRAM = 'claude/delegator/discussion/start';
+const PROGRAM = 'claude/contextus/discussion/start';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
 const PLUGIN = { plugin: 'contextus', origin: 'inline' } as const;
@@ -60,7 +60,7 @@ test('prints the procedure with the check and agree lines of the session', (t) =
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.match(run.stdout, /^# Discussing a work\n/u);
   assert.ok(run.stdout.includes(
-    `\`bash ${ RUN_SH } claude/delegator/discussion/check ${ projectRoot } ${ RECORD_DIRECTORY } `
+    `\`bash ${ RUN_SH } claude/contextus/discussion/check ${ projectRoot } ${ RECORD_DIRECTORY } `
       + '<topic>`',
   ));
   assert.ok(run.stdout.includes(
@@ -76,7 +76,7 @@ test('prints the procedure with an empty record argument with no session file', 
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.ok(
-    run.stdout.includes(`claude/delegator/discussion/check ${ projectRoot } '' <topic>\``),
+    run.stdout.includes(`claude/contextus/discussion/check ${ projectRoot } '' <topic>\``),
   );
 });
 

@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, relative } from 'node:path';
-import { getPlanFile } from '../../shared/link/get-plan-file.ts';
-import { toAgentType } from '../../shared/to-agent-type.ts';
+import { getPlanFile } from '../../../shared/link/get-plan-file.ts';
+import { toAgentType } from '../../../shared/to-agent-type.ts';
 import { parseCall } from './parse-call.ts';
 
 export interface Input {

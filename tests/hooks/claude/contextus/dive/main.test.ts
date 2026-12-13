@@ -6,7 +6,7 @@ import { type TestContext, test } from 'node:test';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
-const MAIN = join(HOOKS, 'claude/delegator/dive/main.ts');
+const MAIN = join(HOOKS, 'claude/contextus/dive/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 // Four workflow agents in two stages; a3 has no result row.
@@ -87,7 +87,7 @@ test('prints a call of a tool the workflow agent did not hold after the tool it 
 test('runs through run.sh', (t) => {
   const run = spawnSync(
     'bash',
-    [RUN_SH, 'claude/delegator/dive', makeRunDirectory(t)],
+    [RUN_SH, 'claude/contextus/dive', makeRunDirectory(t)],
     { cwd: makeTempDir(t), encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
   );
 

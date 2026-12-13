@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   findAgreement,
-} from '../../../../../../hooks/claude/delegator/discussion/check/find-agreement.ts';
+} from '../../../../../../hooks/claude/contextus/discussion/check/find-agreement.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const TOPIC = 'autonomous-work_discussion';
