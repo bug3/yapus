@@ -99,6 +99,7 @@ export function getFindings(measured: Measured): Finding[] {
     getReworkFinding(measured.rework),
     getFinisherReworkFinding(measured.rework),
     getPlanReworkFinding(measured.rework),
+    getUntiedReworkFinding(measured.rework),
     ...getUnusedFindings(measured),
   ];
 }
@@ -140,6 +141,19 @@ function getPlanReworkFinding(rework: Rework): Finding {
 
   return makeRateFinding(rule, 'delegator:diff-reviewer',
     [rework.reworkedPlanReviews, rework.planReviews]);
+}
+
+// A count with no sample to weigh it against: the records tie these
+// reviews to no agent, so no rule acts on them.
+function getUntiedReworkFinding(rework: Rework): Finding {
+  return {
+    rule: 'rework tied to no agent',
+    agent: '-',
+    value: `${ String(rework.reworkedUntied) } sent back`,
+    n: rework.reworkedUntied,
+    threshold: 'none: the record ties these reviews to no agent',
+    state: 'ok',
+  };
 }
 
 function makeRateFinding(

@@ -45,3 +45,24 @@ test('names the bug-hunter an unused agent type only while the bug hunt is on', 
 
   assert.deepEqual([off.includes(BUG_HUNTER_ROW), on.includes(BUG_HUNTER_ROW)], [false, true]);
 });
+
+test('prints a REWORK of a review the main agent launched as tied to no agent', () => {
+  const lines = [
+    '{"time":"2026-10-24T16:02:00Z","hook":"end","sessionId":"s1","subject":"delegator:builder",'
+      + '"agentId":"a0","status":"completed","capped":false}',
+    '{"time":"2026-10-24T16:02:11Z","hook":"launch","sessionId":"s1",'
+      + '"subject":"delegator:diff-reviewer","allowed":true,"reason":"",'
+      + '"description":"[standard] review the diff","toolUseId":"t1"}',
+    '{"time":"2026-10-24T16:02:12Z","hook":"return","sessionId":"s1",'
+      + '"subject":"delegator:diff-reviewer","allowed":true,"reason":"","agentId":"a1",'
+      + '"status":"DONE","verdict":"REWORK","length":43}',
+    '{"time":"2026-10-24T16:02:13Z","hook":"end","sessionId":"s1",'
+      + '"subject":"delegator:diff-reviewer","toolUseId":"t1","agentId":"a1",'
+      + '"status":"completed","capped":false}',
+  ];
+  const markdown = getReport('/d/agents.jsonl', `${ lines.join('\n') }\n`,
+    { words: WORDS, bugHunt: 'off' });
+
+  assert.match(markdown, /\n\| rework after builder \| delegator:builder \| 0 of 1, 0 percent \| /u);
+  assert.match(markdown, /\n\| rework tied to no agent \| - \| 1 sent back \| 1 \| none: the record ties these reviews to no agent \| ok \|\n/u);
+});

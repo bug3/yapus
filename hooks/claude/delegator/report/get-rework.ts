@@ -10,8 +10,7 @@ import { getCompletions, type Completion } from './get-completions.ts';
 // still running, or cut off in the background and never resumed) lands on
 // nothing. A return of a launch by the main agent at deep depth judges a whole
 // plan and lands on nothing; one at another depth, or one whose launch row
-// cannot be reached, lands on the most recent builder completion before it in
-// the same session, and on none when there is no such completion. Only a
+// cannot be reached, lands on nothing and is counted as untied. Only a
 // finisher with an allowed diff-reviewer launch of its own counts, whatever
 // kept the others from launching one, such as a slice that changed only files
 // in the plan's directory. A plan
@@ -35,6 +34,7 @@ export interface Rework {
   readonly reworkedFinishers: number;
   readonly planReviews: number;
   readonly reworkedPlanReviews: number;
+  readonly reworkedUntied: number;
 }
 
 const BUILDER = 'delegator:builder';
@@ -77,6 +77,11 @@ export function getRework(rows: readonly Row[], words: ReturnWords): Rework {
   const landedOn = new Set(judges.flatMap((judge) => getLandedOn(record, judge) ?? []));
   const planReviews = completions.filter((completion) => completion.subject === DIFF_REVIEWER
     && isPlanReview(record, getLaunch(rows, completion.agentId)));
+  // By agent, since a return refused for its length and returned again leaves
+  // two rows of one review; a return with no agent id counts for itself.
+  const untied = judges.filter((judge) => getTiedLaunch(rows, judge) === undefined);
+  const untiedAgents = new Set(untied.flatMap((judge) => judge.agentId ?? []));
+  const untiedWithoutId = untied.filter((judge) => judge.agentId === undefined);
 
   return {
     builders: builders.length,
@@ -85,22 +90,32 @@ export function getRework(rows: readonly Row[], words: ReturnWords): Rework {
     reworkedFinishers: finishers.filter((finisher) => landedOn.has(finisher)).length,
     planReviews: planReviews.length,
     reworkedPlanReviews: planReviews.filter((review) => sentBack.has(review.agentId)).length,
+    reworkedUntied: untiedAgents.size + untiedWithoutId.length,
   };
 }
 
 function getLandedOn(record: AgentRecord, judge: ReturnRow): Completion | undefined {
-  const { rows, completions } = record;
-  const launch = getLaunch(rows, judge.agentId);
-  const callerId = launch?.callerId;
+  const launch = getTiedLaunch(record.rows, judge);
 
-  if (launch !== undefined && isPlanLaunch(launch)) {
-    return getDeepLandedOn(readDeepReview(record, launch), judge);
+  if (launch === undefined) {
+    return undefined;
   }
 
-  return callerId === undefined
-    ? getLatestBefore(completions.filter((completion) => completion.subject === BUILDER), judge)
-    : completions.find((completion) =>
-      completion.subject === FINISHER && completion.agentId === callerId);
+  return isPlanLaunch(launch)
+    ? getDeepLandedOn(readDeepReview(record, launch), judge)
+    : record.completions.find((completion) =>
+      completion.subject === FINISHER && completion.agentId === launch.callerId);
+}
+
+// The launch of a return the records tie to an agent: one a subagent launched,
+// or a deep one by the main agent. The main agent edits lines itself, so
+// nothing tells whose edit its review at another depth judged.
+function getTiedLaunch(rows: readonly Row[], judge: ReturnRow): LaunchRow | undefined {
+  const launch = getLaunch(rows, judge.agentId);
+
+  return launch !== undefined && (launch.callerId !== undefined || isPlanLaunch(launch))
+    ? launch
+    : undefined;
 }
 
 function hasLaunchedReviewer(rows: readonly Row[], agentId: string): boolean {
