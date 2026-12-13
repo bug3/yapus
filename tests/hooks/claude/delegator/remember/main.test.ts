@@ -7,10 +7,10 @@ import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
-const MAIN = join(HOOKS, 'claude', 'delegator', 'remember', 'main.ts');
+const MAIN = join(HOOKS, 'claude/delegator/remember/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'memento', origin: 'inline' } as const;
 const ISO_LINE = /^\{"time":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z","prompt":"go"\}\n$/u;
 const LOG_NAME = /^\d{4}-\d\d\/\d\dT\d\d-\d\d-\d\dZ_s1\.jsonl$/u;
 
@@ -38,7 +38,7 @@ test('exits 0 with one line on stderr for stdin it cannot read', (t) => {
 
   assert.deepEqual(
     [hookRun.status, hookRun.stdout, hookRun.stderr],
-    [0, '', 'yapus delegator remember: stdin is not JSON; the prompt is not remembered\n'],
+    [0, '', 'yapus memento remember: stdin is not JSON; the prompt is not remembered\n'],
   );
 });
 
@@ -104,7 +104,7 @@ test('exits 0 with one line on stderr for a data dir that names no plugin', (t) 
   assert.deepEqual([hookRun.status, hookRun.stdout], [0, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator remember: the plugin data directory [^\n]* is not named /u,
+    /^yapus memento remember: the plugin data directory [^\n]* is not named /u,
   );
 });
 

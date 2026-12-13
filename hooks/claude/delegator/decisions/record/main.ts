@@ -6,8 +6,8 @@ import { getTarget } from '../../settings/get-target.ts';
 import { type Applied, applyDecisionRequest } from './apply-decision-request.ts';
 import { parseDecisionArgs } from './parse-decision-args.ts';
 
-const PROGRAM = 'delegator decisions record';
-const USAGE = 'usage: delegator decisions record <recordDirectory> <dataDir> <sessionId> '
+const PROGRAM = 'memento decisions record';
+const USAGE = 'usage: memento decisions record <recordDirectory> <dataDir> <sessionId> '
   + '<projectRoot> followed by one of: decide --question <text> --choice <text> --quote <text>; '
   + 'agree --choice <text> --quote <text>; '
   + 'correct --choice <text> --quote <text> [--question <text>] [--corrects <id>]; '

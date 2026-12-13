@@ -17,7 +17,7 @@ import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 const MODULE = join(
   import.meta.dirname,
   '..', '..', '..', '..', '..', '..',
-  'hooks', 'claude', 'delegator', 'decisions', 'store', 'append-decision-row.ts',
+  'hooks/claude/delegator/decisions/store/append-decision-row.ts',
 );
 const NOVEMBER = '2026-11-30T12:00:00.000Z';
 const DECEMBER = '2026-12-01T08:00:00.000Z';

@@ -6,8 +6,8 @@ import { applyMoves } from './apply-moves.ts';
 import { findMoves } from './find-moves.ts';
 import { formatLeft, formatMoves } from './format-moves.ts';
 
-const PROGRAM = 'delegator upgrade';
-const USAGE = 'usage: delegator upgrade <project dir>; give the absolute path of the project '
+const PROGRAM = 'memento upgrade';
+const USAGE = 'usage: memento upgrade <project dir>; give the absolute path of the project '
   + 'and nothing else';
 
 function main(): void {

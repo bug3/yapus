@@ -102,7 +102,7 @@ test('exits 2 naming the missing quote and writes nothing', (t) => {
   assert.deepEqual([recordRun.status, recordRun.stdout], [2, '']);
   assert.equal(
     recordRun.stderr,
-    'yapus delegator decisions record: no --quote; quote the words of the person\'s line this '
+    'yapus memento decisions record: no --quote; quote the words of the person\'s line this '
       + 'row records, as typed\n',
   );
   assert.equal(existsSync(session.recordDirectory), false);
@@ -113,7 +113,7 @@ test('exits 2 with the usage for a record directory that is not absolute', (t) =
   const recordRun = runRecord({ ...session, recordDirectory: 'decisions' }, DECIDE);
 
   assert.equal(recordRun.status, 2);
-  assert.match(recordRun.stderr, /^yapus delegator decisions record: usage: /u);
+  assert.match(recordRun.stderr, /^yapus memento decisions record: usage: /u);
 });
 
 test('exits 2 naming the cause for a quote the session\'s prompt log does not hold', (t) => {

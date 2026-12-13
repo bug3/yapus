@@ -19,7 +19,7 @@ const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'ho
 const SESSION_ID = '0f3c2a9e-6b1d-4c7a-9e2f-5d8b1a7c3e40';
 const CONFIG_DIRECTORY = '/home/person/.claude';
 const RECORD_DIRECTORY = '/home/person/.claude/.yapus/decisions';
-const DATA_DIR = '/home/person/.claude/plugins/data/delegator-yapus';
+const DATA_DIR = '/home/person/.claude/plugins/data/memento-yapus';
 const PERSON_RULES = '/home/person/.claude/.yapus/memory/rules';
 const TEXT_HEAD = 'Decision record: a hook writes each question box the person answers to'
   + ' their record. When you recommend an option, end its label with "(Recommended)" in any'

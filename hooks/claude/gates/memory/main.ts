@@ -11,7 +11,7 @@ import {
 import { isSessionOff } from '../../delegator/policy/is-session-off.ts';
 import { getVerdict, type Input, type Verdict } from './get-verdict.ts';
 
-const PROGRAM = 'delegator memory';
+const PROGRAM = 'memento memory';
 const LIMIT_SECONDS = 5;
 
 async function main(): Promise<void> {

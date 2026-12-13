@@ -25,7 +25,7 @@ const PROGRAM = 'claude/delegator/decisions/capture';
 const MAIN = join(HOOKS, PROGRAM, 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const NO_RECORD_DIRECTORY = 'yapus delegator decisions capture: the configuration directory, '
+const NO_RECORD_DIRECTORY = 'yapus memento decisions capture: the configuration directory, '
   + 'CLAUDE_CONFIG_DIR or else .claude under HOME, is not set or not an absolute path; the box '
   + 'answer is not written to the decision record';
 
@@ -85,7 +85,7 @@ test('exits 0 with the cause as a systemMessage and writes nothing for stdin it 
   assert.deepEqual([hookRun.status, JSON.parse(hookRun.stdout), hookRun.stderr], [
     0,
     {
-      systemMessage: 'yapus delegator decisions capture: stdin is not JSON; the box answer is not '
+      systemMessage: 'yapus memento decisions capture: stdin is not JSON; the box answer is not '
         + 'written to the decision record',
     },
     '',
@@ -149,7 +149,7 @@ test('exits 0 with the cause as a systemMessage and asks for no rule when the re
   assert.deepEqual([hookRun.status, getLineCount(hookRun.stdout), hookRun.stderr], [0, 1, '']);
   assert.match(
     String(readSystemMessage(hookRun.stdout)),
-    /^yapus delegator decisions capture: cannot write the decision record: .+; the box answer is not written to the decision record$/u,
+    /^yapus memento decisions capture: cannot write the decision record: .+; the box answer is not written to the decision record$/u,
   );
 });
 

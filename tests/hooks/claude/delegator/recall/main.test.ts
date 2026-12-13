@@ -7,10 +7,10 @@ import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
-const MAIN = join(HOOKS, 'claude', 'delegator', 'recall', 'main.ts');
+const MAIN = join(HOOKS, 'claude/delegator/recall/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'memento', origin: 'inline' } as const;
 const COMPACT = JSON.stringify({ session_id: 's1', source: 'compact' });
 const LOG_NAME = '15T10-00-00Z_s1.jsonl';
 
@@ -44,7 +44,7 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
 
   assert.deepEqual(
     [hookRun.status, hookRun.stdout, hookRun.stderr],
-    [2, '', 'yapus delegator recall: stdin is not JSON; the prompts are not recalled\n'],
+    [2, '', 'yapus memento recall: stdin is not JSON; the prompts are not recalled\n'],
   );
 });
 
@@ -57,7 +57,7 @@ test('exits 2 with one line on stderr when the program crashes', (t) => {
   const hookRun = runHook(env, COMPACT);
 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
-  assert.match(hookRun.stderr, /^yapus delegator recall: crashed: .*; fix the hook\n$/u);
+  assert.match(hookRun.stderr, /^yapus memento recall: crashed: .*; fix the hook\n$/u);
 });
 
 test('exits 0 through the bash entry point', (t) => {
@@ -79,7 +79,7 @@ test('exits 2 with one line on stderr for a data dir that names no plugin', (t) 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator recall: the plugin data directory [^\n]* is not named /u,
+    /^yapus memento recall: the plugin data directory [^\n]* is not named /u,
   );
 });
 

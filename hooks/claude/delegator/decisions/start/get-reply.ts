@@ -2,7 +2,7 @@ import { formatMessage } from '../../../../shared/format-message.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import type { Context } from './get-context.ts';
 
-export const PROGRAM = 'delegator decisions start';
+export const PROGRAM = 'memento decisions start';
 
 // What the hook prints: nothing, a line on stdout at exit 0, or one line on
 // stderr at exit 2.

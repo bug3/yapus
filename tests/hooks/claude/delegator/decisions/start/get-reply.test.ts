@@ -6,7 +6,7 @@ const OUTPUT = JSON.stringify({
   hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'the start text' },
 });
 const WRITE_FAILURE = 'cannot write /data/sessions/s1_record.json: EACCES';
-const SYSTEM_MESSAGE = `yapus delegator decisions start: ${ WRITE_FAILURE }`;
+const SYSTEM_MESSAGE = `yapus memento decisions start: ${ WRITE_FAILURE }`;
 
 test('gives silence for silence with no failed write', () => {
   assert.deepEqual(getReply({ kind: 'silence' }, undefined), { kind: 'silence' });
@@ -39,7 +39,7 @@ test('gives the output with the failed write as its system message', () => {
 test('gives the failure as one line on stderr with no failed write', () => {
   assert.deepEqual(getReply({ kind: 'failure', detail: 'stdin is not JSON' }, undefined), {
     kind: 'stderr',
-    line: 'yapus delegator decisions start: stdin is not JSON',
+    line: 'yapus memento decisions start: stdin is not JSON',
   });
 });
 

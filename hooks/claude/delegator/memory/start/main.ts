@@ -11,7 +11,7 @@ import {
 import { isSessionOff } from '../../policy/is-session-off.ts';
 import { type Context, getContext, type Input, NOT_GIVEN } from './get-context.ts';
 
-const PROGRAM = 'delegator memory start';
+const PROGRAM = 'memento memory start';
 const LIMIT_SECONDS = 5;
 
 async function main(): Promise<void> {

@@ -15,7 +15,7 @@ test('denies a new topic file and names the file and the memory directory', (t) 
   const verdict = getVerdict(input);
 
   assert.ok(verdict.kind === 'deny');
-  assert.match(verdict.reason, /^yapus delegator memory: x\.md is new in auto memory,/u);
+  assert.match(verdict.reason, /^yapus memento memory: x\.md is new in auto memory,/u);
   assert.ok(verdict.reason.includes(
     `\n6. Anything else: ${ input.projectRoot ?? '' }/.yapus/memory/reference/<name>.md.\n`,
   ));

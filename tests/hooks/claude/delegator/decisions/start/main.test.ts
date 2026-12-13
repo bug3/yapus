@@ -8,12 +8,12 @@ import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
-const MAIN_PATH = join('claude', 'delegator', 'decisions', 'start', 'main.ts');
+const MAIN_PATH = 'claude/delegator/decisions/start/main.ts';
 const MAIN = join(HOOKS, MAIN_PATH);
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'memento', origin: 'inline' } as const;
 const STARTUP = JSON.stringify({ session_id: SESSION_ID, source: 'startup' });
 const RECORD_FILE = `${ SESSION_ID }_record.json`;
 const CRASH = 'the context crashed';
@@ -152,7 +152,7 @@ test('exits 2 with one line on stderr for a relative CLAUDE_CONFIG_DIR', (t) => 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
     2,
     '',
-    'yapus delegator decisions start: the configuration directory .claude is not an absolute '
+    'yapus memento decisions start: the configuration directory .claude is not an absolute '
     + 'path; set CLAUDE_CONFIG_DIR, or HOME when it is unset, to an absolute path\n',
   ]);
   assert.deepEqual([readdirSync(hookEnv.pluginDataDir), existsSync(hookEnv.dataDir)], [[], false]);
@@ -180,7 +180,7 @@ test('exits 2 with one line on stderr for a data dir that names no plugin', (t) 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator decisions start: the plugin data directory [^\n]* is not named /u,
+    /^yapus memento decisions start: the plugin data directory [^\n]* is not named /u,
   );
   assert.deepEqual([readdirSync(dataDir), existsSync(hookEnv.dataDir)], [[], false]);
 });
@@ -192,7 +192,7 @@ test('writes the session\'s file when the context crashes', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
     2,
     '',
-    `yapus delegator decisions start: crashed: ${ CRASH }; fix the hook\n`,
+    `yapus memento decisions start: crashed: ${ CRASH }; fix the hook\n`,
   ]);
   assert.deepEqual(
     readRecordFile(hookEnv),
@@ -243,7 +243,7 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
     2,
     '',
-    'yapus delegator decisions start: stdin is not JSON; the decision record\'s start text is'
+    'yapus memento decisions start: stdin is not JSON; the decision record\'s start text is'
     + ' not given\n',
   ]);
 });
@@ -265,7 +265,7 @@ test('exits 2 with one line on stderr when the plugin directory holds a line bre
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
     2,
     '',
-    'yapus delegator decisions start: the plugin directory holds a line break; the decision'
+    'yapus memento decisions start: the plugin directory holds a line break; the decision'
     + ' record\'s start text is not given\n',
   ]);
 });
@@ -298,7 +298,7 @@ function runCrashingHook(t: TestContext, env: NodeJS.ProcessEnv) {
 
   cpSync(HOOKS, hooks, { recursive: true });
   writeFileSync(
-    join(hooks, 'claude', 'delegator', 'decisions', 'start', 'get-context.ts'),
+    join(hooks, 'claude/delegator/decisions/start/get-context.ts'),
     `export const NOT_GIVEN = 'not given';\n\nexport function getContext(): never {\n  throw new Error('${ CRASH }');\n}\n`,
   );
 
@@ -351,7 +351,7 @@ function getSystemMessage(stdout: string): string {
 // The failed write's or removal's message: the file, the cause the system gave, and what
 // to do next.
 function assertFileFailure(message: string, action: string, hookEnv: HookEnv): void {
-  assert.ok(message.startsWith(`yapus delegator decisions start: cannot ${ action } ${
+  assert.ok(message.startsWith(`yapus memento decisions start: cannot ${ action } ${
     join(hookEnv.dataDir, 'sessions', RECORD_FILE) }: `));
   assert.ok(message.endsWith(
     '; clear what blocks that path or make its directory writable, then resume the session',

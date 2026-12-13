@@ -240,7 +240,7 @@ test('exits 2 with one line on stderr for a data dir that names no plugin', (t) 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator memory start: the plugin data directory [^\n]* is not named /u,
+    /^yapus memento memory start: the plugin data directory [^\n]* is not named /u,
   );
 });
 
@@ -254,7 +254,7 @@ test('exits 2 with one line on stderr for a memory file it cannot read', (t) => 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator memory start: cannot read .*memory: EACCES.*; the memory list is not given\n$/u,
+    /^yapus memento memory start: cannot read .*memory: EACCES.*; the memory list is not given\n$/u,
   );
 });
 
@@ -289,7 +289,7 @@ test('exits 2 with one line on stderr when the program crashes', (t) => {
   const hookRun = runHook(session);
 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
-  assert.match(hookRun.stderr, /^yapus delegator memory start: crashed: .*; fix the hook\n$/u);
+  assert.match(hookRun.stderr, /^yapus memento memory start: crashed: .*; fix the hook\n$/u);
 });
 
 // The session of a project: the caller's environment with the home, the
@@ -303,7 +303,7 @@ function makeSession(
 ): Session {
   const { configDirectory, memoryDirectory } = makeAutoMemory(t, indexFiles);
   const { stateDirectory, env } = makeStateDirs(t, {
-    plugin: 'delegator',
+    plugin: 'memento',
     origin: 'inline',
     configDirectory,
   });

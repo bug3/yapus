@@ -101,7 +101,7 @@ function runStart(session: Session): SpawnSyncReturns<string> {
 function makeSession(t: TestContext): Session {
   const root = makeTempDir(t);
   const { configDirectory, stateDirectory, env } = makeStateDirs(t, {
-    plugin: 'delegator',
+    plugin: 'memento',
     origin: 'inline',
     configDirectory: join(root, 'the person\'s config'),
   });

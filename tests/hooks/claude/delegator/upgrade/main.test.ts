@@ -18,7 +18,7 @@ import { makeTempRepo } from '../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../helpers/run-git.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
-const MAIN = join(HOOKS, 'claude', 'delegator', 'upgrade', 'main.ts');
+const MAIN = join(HOOKS, 'claude/delegator/upgrade/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const FIRST_LINE = '{"time":"2026-11-15T10:00:00.000Z","prompt":"go"}\n';
@@ -26,7 +26,7 @@ const LATER_LINE = '{"time":"2026-12-02T08:30:00.000Z","prompt":"on"}\n';
 const MOVED_LOG = '15T10-00-00Z_s1.jsonl';
 const OCTOBER = new Date('2026-10-05T12:00:00.000Z');
 const NOVEMBER = new Date('2026-11-20T12:00:00.000Z');
-const PROGRAM = 'yapus delegator upgrade';
+const PROGRAM = 'yapus memento upgrade';
 
 type Files = readonly (readonly [name: string, text: string])[];
 
@@ -85,7 +85,7 @@ test('moves nothing when the list cannot be printed', (t) => {
   });
 
   assert.equal(run.status, 2);
-  assert.match(run.stderr, /^yapus delegator upgrade: crashed: [^\n]*\n$/u);
+  assert.match(run.stderr, /^yapus memento upgrade: crashed: [^\n]*\n$/u);
   assert.deepEqual(listTree(projectRoot), before);
 });
 
@@ -423,7 +423,7 @@ test('names the move that failed, makes none after it and exits 2', (t) => {
   );
   assert.match(
     run.stderr,
-    /^yapus delegator upgrade: plans\/a\.md -> plans\/2026-11\/a\/plan\.md failed: EACCES[^\n]*; no move after it is made; repair it and run the command again\n$/u,
+    /^yapus memento upgrade: plans\/a\.md -> plans\/2026-11\/a\/plan\.md failed: EACCES[^\n]*; no move after it is made; repair it and run the command again\n$/u,
   );
   assert.deepEqual(listTree(projectRoot), ['plans', 'plans/a.md', 'plans/b.md']);
 });
@@ -451,7 +451,7 @@ test('refuses a relative project directory with one usage line and moves nothing
   });
 
   assert.deepEqual([run.status, run.stdout], [2, '']);
-  assert.match(run.stderr, /^yapus delegator upgrade: usage: [^\n]*\n$/u);
+  assert.match(run.stderr, /^yapus memento upgrade: usage: [^\n]*\n$/u);
   assert.deepEqual(listTree(projectRoot), ['plans', 'plans/solo.md']);
 });
 
@@ -460,8 +460,8 @@ test('refuses no argument and an empty one with one usage line', () => {
   const empty = runUpgrade(['']);
 
   assert.deepEqual([none.status, none.stdout, empty.status, empty.stdout], [2, '', 2, '']);
-  assert.match(none.stderr, /^yapus delegator upgrade: usage: [^\n]*\n$/u);
-  assert.match(empty.stderr, /^yapus delegator upgrade: usage: [^\n]*\n$/u);
+  assert.match(none.stderr, /^yapus memento upgrade: usage: [^\n]*\n$/u);
+  assert.match(empty.stderr, /^yapus memento upgrade: usage: [^\n]*\n$/u);
 });
 
 test('refuses a second argument with one usage line and moves nothing', (t) => {
@@ -469,7 +469,7 @@ test('refuses a second argument with one usage line and moves nothing', (t) => {
   const run = runUpgrade([projectRoot, projectRoot]);
 
   assert.deepEqual([run.status, run.stdout], [2, '']);
-  assert.match(run.stderr, /^yapus delegator upgrade: usage: [^\n]*\n$/u);
+  assert.match(run.stderr, /^yapus memento upgrade: usage: [^\n]*\n$/u);
   assert.deepEqual(listTree(projectRoot), ['plans', 'plans/solo.md']);
 });
 

@@ -16,7 +16,7 @@ test('reads the approved line with the file name and the order with the memory p
   assert.deepEqual(readGateText('x.md', MEMORY_PATH), {
     kind: 'text',
     text: [
-      'yapus delegator memory: x.md is new in auto memory, which loads in every session; sort the fact first, and write no MEMORY.md line for it unless line 3 fits.',
+      'yapus memento memory: x.md is new in auto memory, which loads in every session; sort the fact first, and write no MEMORY.md line for it unless line 3 fits.',
       sorting.text,
     ].join('\n'),
   });
@@ -47,7 +47,7 @@ test('keeps a dollar sign of the file name as it is', () => {
   const gateText = readGateText('x$&.md', MEMORY_PATH);
 
   assert.ok(gateText.kind === 'text');
-  assert.match(gateText.text, /^yapus delegator memory: x\$&\.md is new in auto memory,/u);
+  assert.match(gateText.text, /^yapus memento memory: x\$&\.md is new in auto memory,/u);
 });
 
 test('fails on a text file that is not on disk', (t) => {

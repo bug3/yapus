@@ -137,7 +137,7 @@ function makeHookEnv(
   configDirectory: string,
 ): HookEnv {
   const { pluginDataDir, stateDirectory, env } = makeStateDirs(t, {
-    plugin: 'delegator',
+    plugin: 'memento',
     origin: 'inline',
     configDirectory,
   });

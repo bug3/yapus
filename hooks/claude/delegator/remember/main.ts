@@ -9,7 +9,7 @@ import {
 } from '../../../shared/state/resolve-state-directory.ts';
 import { getOutcome, type Input, type Outcome } from './get-outcome.ts';
 
-const PROGRAM = 'delegator remember';
+const PROGRAM = 'memento remember';
 const LIMIT_SECONDS = 5;
 const NOT_WRITTEN = 'the prompt is not remembered';
 

@@ -50,7 +50,7 @@ test('denies a new topic file on stdout at exit 0 with the whole reason', (t) =>
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
       permissionDecisionReason: [
-        'yapus delegator memory: x.md is new in auto memory, which loads in every session; sort the fact first, and write no MEMORY.md line for it unless line 3 fits.',
+        'yapus memento memory: x.md is new in auto memory, which loads in every session; sort the fact first, and write no MEMORY.md line for it unless line 3 fits.',
         sorting.text,
       ].join('\n'),
     },
@@ -158,7 +158,7 @@ test('exits 2 with one stderr line and no stdout for stdin that is not JSON', (t
   assert.deepEqual([gateRun.status, gateRun.stdout, gateRun.stderr], [
     2,
     '',
-    'yapus delegator memory: cannot read the tool call (stdin is not JSON); the write is not judged\n',
+    'yapus memento memory: cannot read the tool call (stdin is not JSON); the write is not judged\n',
   ]);
 });
 
@@ -170,7 +170,7 @@ test('exits 2 with one stderr line and no stdout for a tool input with no file p
   assert.deepEqual([gateRun.status, gateRun.stdout, gateRun.stderr], [
     2,
     '',
-    'yapus delegator memory: cannot read the tool call (tool_input.file_path is not a string); the write is not judged\n',
+    'yapus memento memory: cannot read the tool call (tool_input.file_path is not a string); the write is not judged\n',
   ]);
 });
 
@@ -221,7 +221,7 @@ interface Gate {
 function makeGate(t: TestContext, projectRoot: string, files: readonly TempFile[]): Gate {
   const { configDirectory, memoryDirectory } = makeAutoMemory(t, files);
   const { stateDirectory, env } = makeStateDirs(t, {
-    plugin: 'delegator',
+    plugin: 'memento',
     origin: 'inline',
     configDirectory,
   });
