@@ -94,7 +94,7 @@ export async function getCheckAnswer(state: RunState, stop: CheckStop): Promise<
     return { kind: 'block', reason: stopReasons.busy, unreported };
   }
 
-  if (check.kind === 'checked' && isWaitingOn(check.results.items.map(({ outcome }) => outcome))) {
+  if (isWaiting(check)) {
     return { kind: 'wait', unreported };
   }
 
@@ -135,6 +135,11 @@ function getEndReason(check: FinishCheck): DoneReason | undefined {
   }
 
   return check.results.items.every(({ outcome }) => outcome === 'pass') ? 'finished' : 'held';
+}
+
+function isWaiting(check: FinishCheck): boolean {
+  return check.kind === 'checked'
+    && isWaitingOn(check.results.items.map(({ outcome }) => outcome));
 }
 
 // The tree stamp and each item's outcome and exit code, the facts of a check
