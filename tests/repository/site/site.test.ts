@@ -17,6 +17,7 @@ const SECTION_PAGES: readonly string[] = [
   'memento.html',
   'contextus.html',
   'autonomia.html',
+  'from-delegator.html',
 ];
 const HEADING_2_ID = /<h2 id="([^"]+)"/gu;
 const HEADING_1_ID = '<h1 id=';
@@ -83,6 +84,7 @@ test('gives each section page its own section alone', () => {
     ['memento'],
     ['contextus'],
     ['autonomia'],
+    ['moving-from-delegator'],
   ]);
 });
 
