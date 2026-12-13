@@ -8,14 +8,16 @@ import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const PLUGIN = join(ROOT, 'plugins', 'memento');
 const REMEMBER_COMMAND =
-  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/remember || exit 0';
-const MEMORY_GATE_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/memory'
+  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/memento/remember || exit 0';
+const MEMORY_GATE_COMMAND =
+  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/memento/gates/memory'
   + ' 2>>"${CLAUDE_PLUGIN_DATA}/memory-gate-errors.log"'
-  + ' || bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/memory 2>/dev/null || exit 0';
+  + ' || bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/memento/gates/memory'
+  + ' 2>/dev/null || exit 0';
 const DECISIONS_START_COMMAND =
-  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/decisions/start';
+  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/memento/decisions/start';
 const DECISIONS_CAPTURE_COMMAND =
-  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/decisions/capture || exit 0';
+  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/memento/decisions/capture || exit 0';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 // A deny as a gate prints it, and a stand-in run.sh that prints it.
 const DENY_OUTPUT = '{"hookSpecificOutput":{"hookEventName":"PreToolUse",'
@@ -43,7 +45,7 @@ test('registers every memento hook', () => {
           hooks: [
             {
               type: 'command',
-              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/memory/start',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/memento/memory/start',
               timeout: 30,
             },
             {
@@ -58,7 +60,7 @@ test('registers every memento hook', () => {
           hooks: [
             {
               type: 'command',
-              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/recall',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/memento/recall',
               timeout: 30,
             },
           ],
@@ -104,13 +106,13 @@ test('registers every memento hook', () => {
             {
               type: 'command',
               if: 'Write(**/.yapus/plans/**)',
-              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/link',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/memento/link',
               timeout: 10,
             },
             {
               type: 'command',
               if: 'Edit(**/.yapus/plans/**)',
-              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/delegator/link',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/memento/link',
               timeout: 10,
             },
           ],

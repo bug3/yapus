@@ -25,7 +25,7 @@ import {
   makeBoxInput,
   RECOMMENDED,
   SESSION_ID,
-} from '../../claude/delegator/decisions/capture/make-box-input.ts';
+} from '../../claude/memento/decisions/capture/make-box-input.ts';
 
 const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', 'hooks', 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 30000;
@@ -119,11 +119,11 @@ test('orchestra\'s mode program switches off a session memento\'s memory start r
     ...session,
     env: { ...session.env, CLAUDE_PLUGIN_DATA: memento.pluginDataDir },
   };
-  const before = runProgram(mementoSession, 'claude/delegator/memory/start', { input: startup });
+  const before = runProgram(mementoSession, 'claude/memento/memory/start', { input: startup });
   const switched = runProgram(session, 'claude/delegator/mode', {
     args: [orchestra.pluginDataDir, SESSION_ID, 'off'],
   });
-  const after = runProgram(mementoSession, 'claude/delegator/memory/start', { input: startup });
+  const after = runProgram(mementoSession, 'claude/memento/memory/start', { input: startup });
 
   assert.deepEqual([before.status, before.stdout === ''], [0, false]);
   assert.deepEqual([switched.status, switched.stderr], [0, '']);
@@ -148,7 +148,7 @@ test('decision capture, the afk door and afk recall go on in a session switched 
   const policy = runProgram(session, 'claude/delegator/policy', {
     input: { session_id: SESSION_ID, hook_event_name: 'SessionStart', source: 'startup' },
   });
-  const capture = spawnSync('bash', [RUN_SH, 'claude/delegator/decisions/capture'], {
+  const capture = spawnSync('bash', [RUN_SH, 'claude/memento/decisions/capture'], {
     cwd: projectRoot,
     encoding: 'utf8',
     env: session.env,
@@ -278,7 +278,7 @@ test('an afk run sets its limit, admits the judge past it and gives the allowanc
 test('the discussion start reads the session record the decisions start wrote', (t) => {
   const session = makeSession(t, makeTempDir(t));
   const { projectRoot, configDirectory } = session;
-  const decisionsStart = runProgram(session, 'claude/delegator/decisions/start', {
+  const decisionsStart = runProgram(session, 'claude/memento/decisions/start', {
     input: { session_id: SESSION_ID, source: 'startup' },
   });
   const discussion = runProgram(session, 'claude/delegator/discussion/start', {
@@ -315,21 +315,21 @@ function runQuietedPrograms(session: Session, round: string): Quieted {
     transcript_path: join(dirname(memoryDirectory), `${ SESSION_ID }.jsonl`),
   };
   const policy = runProgram(session, 'claude/delegator/policy', { input: startup });
-  const memoryStart = runProgram(session, 'claude/delegator/memory/start', { input: startup });
+  const memoryStart = runProgram(session, 'claude/memento/memory/start', { input: startup });
   const huntStart = runProgram(session, 'claude/delegator/hunt/start', { input: startup });
-  const remember = runProgram(session, 'claude/delegator/remember', {
+  const remember = runProgram(session, 'claude/memento/remember', {
     input: { session_id: SESSION_ID, cwd: projectRoot, prompt: round },
   });
-  const recall = runProgram(session, 'claude/delegator/recall', {
+  const recall = runProgram(session, 'claude/memento/recall', {
     input: { session_id: SESSION_ID, source: 'compact' },
   });
-  const link = runProgram(session, 'claude/delegator/link', {
+  const link = runProgram(session, 'claude/memento/link', {
     input: makeCall('PostToolUse', 'Write', {
       file_path: join(projectRoot, '.yapus', 'plans', '2026-12', 'topic', `${ round }.md`),
       content: 'a',
     }),
   });
-  const memoryGate = runProgram(session, 'claude/gates/memory', {
+  const memoryGate = runProgram(session, 'claude/memento/gates/memory', {
     input: makeCall('PreToolUse', 'Write', {
       file_path: join(memoryDirectory, `${ round }.md`),
       content: UNDECLARED,

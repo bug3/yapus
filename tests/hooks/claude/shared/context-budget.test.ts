@@ -7,17 +7,17 @@ import {
 import {
   MAX_CHARACTERS as DECISIONS_MAX_CHARACTERS,
   START_TEXT_PATH as DECISIONS_TEXT_PATH,
-} from '../../../../hooks/claude/delegator/decisions/start/get-context.ts';
+} from '../../../../hooks/claude/memento/decisions/start/get-context.ts';
 import {
   MAX_CHARACTERS as HANDOVER_MAX_CHARACTERS,
 } from '../../../../hooks/claude/delegator/memory/handover/get-handover.ts';
-import { CAP_CHARACTERS } from '../../../../hooks/claude/delegator/memory/start/get-context.ts';
+import { CAP_CHARACTERS } from '../../../../hooks/claude/memento/memory/start/get-context.ts';
 import {
   MAX_CHARACTERS,
   POLICY_PATH,
   readPolicy,
 } from '../../../../hooks/claude/delegator/policy/get-context.ts';
-import { BUDGET_CHARACTERS } from '../../../../hooks/claude/delegator/recall/format-recall.ts';
+import { BUDGET_CHARACTERS } from '../../../../hooks/claude/memento/recall/format-recall.ts';
 
 // The three add context at compact in an afk run, and Claude Code may cap
 // their sum at 10,000 characters, so the three together keep a margin under

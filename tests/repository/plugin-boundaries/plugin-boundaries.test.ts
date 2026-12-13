@@ -43,21 +43,21 @@ const REGISTRATIONS: readonly Registration[] = [
     '10', '', PASS],
   ['autonomia', 'UserPromptSubmit', '', '', 'claude/delegator/afk/prompt', '10', '', PASS],
   ['contextus', 'PreToolUse', 'Write', '', 'claude/gates/research', '10', '',
-    getGateFallback('research')],
+    getGateFallback('claude/gates/research')],
   ['memento', 'PostToolUse', 'Write|Edit', 'Edit(**/.yapus/plans/**)',
-    'claude/delegator/link', '10', '', ''],
+    'claude/memento/link', '10', '', ''],
   ['memento', 'PostToolUse', 'Write|Edit', 'Write(**/.yapus/plans/**)',
-    'claude/delegator/link', '10', '', ''],
-  ['memento', 'PostToolUse', '^AskUserQuestion$', '', 'claude/delegator/decisions/capture',
+    'claude/memento/link', '10', '', ''],
+  ['memento', 'PostToolUse', '^AskUserQuestion$', '', 'claude/memento/decisions/capture',
     '10', '', PASS],
   ['memento', 'PreToolUse', 'Write|Edit', 'Edit(**/projects/*/memory/**)',
-    'claude/gates/memory', '10', '', getGateFallback('memory')],
+    'claude/memento/gates/memory', '10', '', getGateFallback('claude/memento/gates/memory')],
   ['memento', 'PreToolUse', 'Write|Edit', 'Write(**/projects/*/memory/**)',
-    'claude/gates/memory', '10', '', getGateFallback('memory')],
-  ['memento', 'SessionStart', 'compact', '', 'claude/delegator/recall', '30', '', ''],
-  ['memento', 'SessionStart', SESSION, '', 'claude/delegator/decisions/start', '30', '', ''],
-  ['memento', 'SessionStart', SESSION, '', 'claude/delegator/memory/start', '30', '', ''],
-  ['memento', 'UserPromptSubmit', '', '', 'claude/delegator/remember', '10', '', PASS],
+    'claude/memento/gates/memory', '10', '', getGateFallback('claude/memento/gates/memory')],
+  ['memento', 'SessionStart', 'compact', '', 'claude/memento/recall', '30', '', ''],
+  ['memento', 'SessionStart', SESSION, '', 'claude/memento/decisions/start', '30', '', ''],
+  ['memento', 'SessionStart', SESSION, '', 'claude/memento/memory/start', '30', '', ''],
+  ['memento', 'UserPromptSubmit', '', '', 'claude/memento/remember', '10', '', PASS],
   ['orchestra', 'PostToolUse', 'Agent', '', 'claude/delegator/end', '10', '', ''],
   ['orchestra', 'PostToolUse', 'SendMessage', '', 'claude/delegator/resume', '10', '', ''],
   ['orchestra', 'PreToolUse', 'Agent', '', 'claude/gates/launch', '10', 'block', ''],
@@ -110,8 +110,9 @@ test('declares exactly the dependencies between the plugins present, with no cyc
   assert.deepEqual([BOUNDARIES.dependencies, BOUNDARIES.cycle], [expected, []]);
 });
 
-function getGateFallback(gate: string): string {
+function getGateFallback(program: string): string {
+  const gate = program.slice(program.lastIndexOf('/') + 1);
+
   return ` 2>>"\${CLAUDE_PLUGIN_DATA}/${ gate }-gate-errors.log"`
-    + ` || bash "\${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/gates/${ gate } 2>/dev/null${
-      PASS }`;
+    + ` || bash "\${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" ${ program } 2>/dev/null${ PASS }`;
 }

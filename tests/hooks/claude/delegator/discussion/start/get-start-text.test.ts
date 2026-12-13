@@ -59,7 +59,7 @@ function getRecordPath(dataDir: string): string {
 }
 
 function formatAgreeLine(target: StartTarget): string {
-  return `Record the ok with \`bash ${ RUN_SH } claude/delegator/decisions/record ${
+  return `Record the ok with \`bash ${ RUN_SH } claude/memento/decisions/record ${
     RECORD_DIRECTORY } ${ target.dataDir } ${ SESSION_ID } ${ PROJECT_ROOT } agree --choice `
     + '<c> --quote <line>`, the quote copied from the person\'s line as typed.';
 }

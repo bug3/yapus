@@ -202,7 +202,7 @@ The decision record keeps the person's decisions, so an unattended run can decid
 
 In every session of every project where delegator is installed, a hook writes each question box the person answers, at the moment of the answer: the question, the options, the recommended one, the answer and its form, which is the recommended option, another option, a pick with none recommended, or the person's own text; a single pick of one of several recommended options took the recommendation, and a multi-select took it only with the recommended set. The capture has no off switch and runs with delegator switched off. When it fails, the answer still reaches the main agent; a failure the capture expects, such as a record it cannot write, shows its cause on the person's screen as the hook's system message, and a crash of the program shows nothing. An option counts as recommended when its label ends in `(Recommended)`, Claude Code's own marker, and the session start tells the main agent to mark its recommendation that way in any language. A box the person closes with Esc or answers with "chat about this" writes nothing.
 
-A decision the person types and a correction of the main agent are written by the main agent at once, through the command `claude/delegator/decisions/record`, which the session start names with its paths filled in, followed by one of these words:
+A decision the person types and a correction of the main agent are written by the main agent at once, through the command `claude/memento/decisions/record`, which the session start names with its paths filled in, followed by one of these words:
 
 | Words | Row written |
 | --- | --- |

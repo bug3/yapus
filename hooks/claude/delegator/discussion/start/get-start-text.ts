@@ -22,7 +22,7 @@ export type StartText =
 export const PROCEDURE_PATH = join(import.meta.dirname, 'procedure.md');
 
 const CHECK = 'claude/delegator/discussion/check';
-const RECORD = 'claude/delegator/decisions/record';
+const RECORD = 'claude/memento/decisions/record';
 const NOT_RECORDED = 'The person\'s ok cannot be recorded; the check passes with the ok not '
   + 'checked, and you tell the person so.';
 const MODE_OFF = 'orchestra is off in this session: a line the person types while it is off is '

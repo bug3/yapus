@@ -7,7 +7,7 @@ import {
 } from '../../../../../../hooks/claude/delegator/decisions/store/read-session-record.ts';
 import {
   writeSessionRecord,
-} from '../../../../../../hooks/claude/delegator/decisions/store/write-session-record.ts';
+} from '../../../../../../hooks/claude/memento/decisions/store/write-session-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const RECORD_DIRECTORY = '/home/a/.claude/.yapus/decisions';

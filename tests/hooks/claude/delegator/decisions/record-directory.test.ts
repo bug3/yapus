@@ -14,7 +14,11 @@ import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../helpers/run-git.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
-import { makeBoxInput, RECOMMENDED, SESSION_ID } from './capture/make-box-input.ts';
+import {
+  makeBoxInput,
+  RECOMMENDED,
+  SESSION_ID,
+} from '../../memento/decisions/capture/make-box-input.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
@@ -70,7 +74,7 @@ function readNamedDirectories(hookEnv: HookEnv): readonly (string | undefined)[]
   const fromRun = readRunDirectory(hookEnv);
   const captureRun = runHook(
     hookEnv,
-    ['claude/delegator/decisions/capture'],
+    ['claude/memento/decisions/capture'],
     makeBoxInput(RECOMMENDED),
   );
 
@@ -82,7 +86,7 @@ function readNamedDirectories(hookEnv: HookEnv): readonly (string | undefined)[]
 function readStartDirectory(hookEnv: HookEnv): string {
   const startRun = runHook(
     hookEnv,
-    ['claude/delegator/decisions/start'],
+    ['claude/memento/decisions/start'],
     JSON.stringify({ session_id: SESSION_ID, source: 'startup' }),
   );
   const output: unknown = JSON.parse(startRun.stdout);
