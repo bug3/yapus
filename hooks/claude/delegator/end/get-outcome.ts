@@ -1,5 +1,9 @@
 import { recordAgentRow } from '../record-agent-row.ts';
 import { parseEnd } from './parse-end.ts';
+import {
+  NO_STATE_DIRECTORY,
+  SET_STATE_DIRECTORY,
+} from '../../../shared/state/resolve-state-directory.ts';
 
 export interface Input {
   readonly stdinText: string;
@@ -16,7 +20,10 @@ export type Outcome =
 // the hook judges nothing, the launch has already ended.
 export function getOutcome(input: Input): Outcome {
   if (input.dataDir === undefined || input.dataDir === '') {
-    return { kind: 'failure', detail: 'CLAUDE_PLUGIN_DATA is not set; reinstall the plugin' };
+    return {
+      kind: 'failure',
+      detail: `${ NO_STATE_DIRECTORY }; ${ SET_STATE_DIRECTORY }`,
+    };
   }
 
   const parsed = parseEnd(input.stdinText);

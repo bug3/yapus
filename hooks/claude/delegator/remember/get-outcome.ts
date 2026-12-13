@@ -6,6 +6,10 @@ import { getSessionPath } from '../sessions/get-session-path.ts';
 import { prepareMonthDirectory } from '../sessions/prepare-month-directory.ts';
 import { readMode } from '../settings/read-mode.ts';
 import { parsePrompt } from './parse-prompt.ts';
+import {
+  NO_STATE_DIRECTORY,
+  SET_STATE_DIRECTORY,
+} from '../../../shared/state/resolve-state-directory.ts';
 
 export interface Input {
   readonly stdinText: string;
@@ -36,7 +40,9 @@ const PRIVATE_FILE_MODE = 0o600;
 // later prompt goes to that file, whatever the month has become.
 export function getOutcome(input: Input): Outcome {
   if (input.dataDir === undefined || input.dataDir === '') {
-    return makeFailure(`CLAUDE_PLUGIN_DATA is not set; ${ NOT_WRITTEN }; reinstall the plugin`);
+    return makeFailure(
+      `${ NO_STATE_DIRECTORY }; ${ NOT_WRITTEN }; ${ SET_STATE_DIRECTORY }`,
+    );
   }
 
   const parsed = parsePrompt(input.stdinText);

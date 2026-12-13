@@ -6,6 +6,10 @@ import { getVerdict } from '../../../../../hooks/claude/gates/launch/get-verdict
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeAfkRun } from '../../delegator/afk/helpers/make-afk-run.ts';
 
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
+  + 'CLAUDE_CONFIG_DIR nor HOME is';
+const FIX = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
+
 const FIELDS = {
   session_id: 's1',
   tool_name: 'Agent',
@@ -127,7 +131,7 @@ test('denies when the plugin data directory is unset or empty', () => {
     getVerdict({ stdinText: CALL, dataDir: undefined, time: 't' }),
     getVerdict({ stdinText: CALL, dataDir: '', time: 't' }),
   ];
-  const denial = { kind: 'deny', detail: 'CLAUDE_PLUGIN_DATA is not set; reinstall the plugin' };
+  const denial = { kind: 'deny', detail: `${ NO_STATE }; ${ FIX }` };
 
   assert.deepEqual(verdicts, [denial, denial]);
 });
@@ -184,7 +188,7 @@ test('keeps denying in off the unset data dir and the unparsable payload', (t) =
 
   assert.deepEqual(getVerdict({ stdinText: CALL, dataDir: undefined, time: 't' }), {
     kind: 'deny',
-    detail: 'CLAUDE_PLUGIN_DATA is not set; reinstall the plugin',
+    detail: `${ NO_STATE }; ${ FIX }`,
   });
   assert.deepEqual(getVerdict({ stdinText: '{', dataDir, time: 't' }), {
     kind: 'deny',

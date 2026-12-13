@@ -5,6 +5,10 @@ import { test } from 'node:test';
 import { getOutcome } from '../../../../../hooks/claude/delegator/resume/get-outcome.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
+  + 'CLAUDE_CONFIG_DIR nor HOME is';
+const FIX = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
+
 const RESUMED = JSON.stringify({
   session_id: 's1',
   tool_name: 'SendMessage',
@@ -54,7 +58,7 @@ test('fails without a row when the plugin data directory is unset or empty', () 
   ];
   const failure = {
     kind: 'failure',
-    detail: 'CLAUDE_PLUGIN_DATA is not set; reinstall the plugin',
+    detail: `${ NO_STATE }; ${ FIX }`,
   };
 
   assert.deepEqual(outcomes, [failure, failure]);

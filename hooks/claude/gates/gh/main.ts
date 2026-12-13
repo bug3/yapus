@@ -59,7 +59,8 @@ async function judge(stdinText: string, home: string, env: NodeJS.ProcessEnv): P
 
 // Writes the rules of the project's memory that name a gh command a passed
 // Bash call runs. An error in the reading or in the write leaves the verdict
-// as it is, so the hand-over adds no way to block a call.
+// as it is, so the hand-over adds no way to block a call; an invalid state
+// directory, which main refuses before it, is the gate's own failure.
 function handOver(call: Call): void {
   try {
     const payload = parsePayload(call.stdinText);

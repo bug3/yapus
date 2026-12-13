@@ -5,6 +5,10 @@ import { type TestContext, test } from 'node:test';
 import { getOutcome } from '../../../../../hooks/claude/delegator/link/get-outcome.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
+  + 'CLAUDE_CONFIG_DIR nor HOME is';
+const FIX = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
+
 const TIME = '2026-11-20T08:00:00.000Z';
 const PROMPT_LINE = '{"time":"2026-11-15T10:00:00.000Z","prompt":"go"}\n';
 const S1_LINE = '{"time":"2026-11-20T08:00:00.000Z","plan":"2026-11/topic","file":"S1.md"}\n';
@@ -239,7 +243,7 @@ test('fails without a line when the plugin data directory is unset or empty', (t
   const stdinText = makeWrite(getPlansPath(projectRoot, '2026-11/topic/S1.md'));
   const failure = {
     kind: 'failure',
-    detail: 'CLAUDE_PLUGIN_DATA is not set; the plan line is not written; reinstall the plugin',
+    detail: `${ NO_STATE }; the plan line is not written; ${ FIX }`,
   };
 
   assert.deepEqual(

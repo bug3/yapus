@@ -8,6 +8,10 @@ import { getGitRefusal } from './get-git-refusal.ts';
 import { getWorkRoot } from './get-work-root.ts';
 import { parseSubmit } from './parse-submit.ts';
 import { type PromptFile, writePromptFile } from './write-prompt-file.ts';
+import {
+  NO_STATE_DIRECTORY,
+  SET_STATE_DIRECTORY,
+} from '../../../../shared/state/resolve-state-directory.ts';
 
 export interface Input {
   readonly stdinText: string;
@@ -75,7 +79,7 @@ export function getOutcome(input: Input): Outcome {
   }
 
   if (dataDir === undefined || dataDir === '') {
-    return block(`CLAUDE_PLUGIN_DATA is not set; ${ NOT_RUN }; reinstall the plugin`);
+    return block(`${ NO_STATE_DIRECTORY }; ${ NOT_RUN }; ${ SET_STATE_DIRECTORY }`);
   }
 
   return write(dataDir, sessionId, {

@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path';
 import { parseStart } from '../../recall/parse-start.ts';
 import { describeInvalidBugHunt, tryReadBugHunt } from '../../settings/read-bug-hunt.ts';
 import { formatHuntText, NOT_GIVEN } from '../format-hunt-text.ts';
+import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
 
 export interface Input {
   readonly stdinText: string;
@@ -38,7 +39,7 @@ export function getContext(input: Input): Context {
   const { sessionId } = parsed.start;
 
   if (dataDir === undefined || dataDir === '') {
-    return makeFailure('CLAUDE_PLUGIN_DATA is not set');
+    return makeFailure(NO_STATE_DIRECTORY);
   }
 
   const inForce = tryReadBugHunt(dataDir, sessionId);

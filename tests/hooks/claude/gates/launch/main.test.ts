@@ -8,6 +8,10 @@ import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 import type { TempFile } from '../../../../helpers/make-temp-repo.ts';
 
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
+  + 'CLAUDE_CONFIG_DIR nor HOME is';
+const FIX = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
+
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'gates', 'launch', 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
@@ -47,7 +51,7 @@ test('exits 2 and says so when the plugin data directory is not set', (t) => {
 
   assert.deepEqual(
     [hookRun.status, hookRun.stderr],
-    [2, 'yapus delegator launch: CLAUDE_PLUGIN_DATA is not set; reinstall the plugin\n'],
+    [2, `yapus delegator launch: ${ NO_STATE }; ${ FIX }\n`],
   );
 });
 

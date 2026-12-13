@@ -12,6 +12,9 @@ import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
 
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
+  + 'CLAUDE_CONFIG_DIR nor HOME is';
+
 const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks', 'run.sh');
 const SESSION_ID = '0f3c2a9e-6b1d-4c7a-9e2f-5d8b1a7c3e40';
 const CONFIG_DIRECTORY = '/home/person/.claude';
@@ -124,14 +127,14 @@ test('is silent in a session switched off', (t) => {
 
 const failures: readonly (readonly [string, Partial<Input>, string])[] = [
   ['stdin that is not JSON', { stdinText: '{' }, 'stdin is not JSON'],
-  ['no data directory', { dataDir: undefined }, 'CLAUDE_PLUGIN_DATA is not set'],
-  ['an empty data directory', { dataDir: '' }, 'CLAUDE_PLUGIN_DATA is not set'],
+  ['no data directory', { dataDir: undefined }, NO_STATE],
+  ['an empty data directory', { dataDir: '' }, NO_STATE],
   ['no project root', { projectRoot: undefined }, NOT_ABSOLUTE],
   ['a relative project root', { projectRoot: 'app' }, NOT_ABSOLUTE],
   [
     'a data directory with a line break',
     { dataDir: '/d\re' },
-    'CLAUDE_PLUGIN_DATA holds a line break',
+    'the state directory holds a line break',
   ],
   [
     'a project root with a line break',

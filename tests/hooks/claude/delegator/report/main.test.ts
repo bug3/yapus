@@ -17,6 +17,9 @@ import { OLD_AGENTS_FILE } from '../../../../../hooks/claude/delegator/record-ag
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
+  + 'CLAUDE_CONFIG_DIR nor HOME is';
+
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'delegator', 'report', 'main.ts');
 const SUBPROCESS_TIMEOUT_MS = 10000;
@@ -65,8 +68,7 @@ test('exits 2 saying there is no state directory for an empty CLAUDE_PLUGIN_DATA
   assert.deepEqual([run.status, run.stdout, run.stderr], [
     2,
     '',
-    'yapus delegator report: no state directory: CLAUDE_PLUGIN_DATA is empty, or neither '
-      + 'CLAUDE_CONFIG_DIR nor HOME is set; give the state directory as the argument\n',
+    `yapus delegator report: ${ NO_STATE }; give the state directory as the argument\n`,
   ]);
 });
 

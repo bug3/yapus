@@ -14,6 +14,7 @@ import { doorReasons } from './door-reasons.ts';
 import { getJudgeItem } from './get-judge-item.ts';
 import { type DoorCall, type DoorEvent, parseDoorCall } from './parse-door-call.ts';
 import { recordQuestions } from './record-questions.ts';
+import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
 
 export interface Input {
   readonly stdinText: string;
@@ -70,8 +71,6 @@ const HOLD_CAUSE: RefuseRow['cause'] = 'size';
 const API_STEP = 'api-step';
 // The record program the run's model calls through the runner.
 const RECORD = 'claude/delegator/afk/record';
-// Why a plugin data directory gives no state directory when it is unconfigured.
-const NO_CONFIG_DIRECTORY = 'neither CLAUDE_CONFIG_DIR nor HOME is set';
 const NOT_A_CALL = 'stdin is not a PreToolUse or PermissionRequest call with session_id and '
   + 'tool_name';
 
@@ -102,7 +101,7 @@ export function getDoorAnswer(input: Input): DoorAnswer {
   const { dataDir } = input;
 
   if (dataDir === undefined || dataDir === '') {
-    return refuseInActiveRun(call, input.pluginDataDir, NO_CONFIG_DIRECTORY)
+    return refuseInActiveRun(call, input.pluginDataDir, NO_STATE_DIRECTORY)
       ?? { kind: 'silence' };
   }
 

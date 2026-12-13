@@ -3,6 +3,10 @@ import { getRefusal } from './get-refusal.ts';
 import { recordAgentRow } from '../../delegator/record-agent-row.ts';
 import { type Launch, parseLaunch } from './parse-launch.ts';
 import { readMode } from '../../delegator/settings/read-mode.ts';
+import {
+  NO_STATE_DIRECTORY,
+  SET_STATE_DIRECTORY,
+} from '../../../shared/state/resolve-state-directory.ts';
 
 export interface Input {
   readonly stdinText: string;
@@ -20,7 +24,10 @@ export type Verdict =
 // cannot be judged is denied.
 export function getVerdict(input: Input): Verdict {
   if (input.dataDir === undefined || input.dataDir === '') {
-    return { kind: 'deny', detail: 'CLAUDE_PLUGIN_DATA is not set; reinstall the plugin' };
+    return {
+      kind: 'deny',
+      detail: `${ NO_STATE_DIRECTORY }; ${ SET_STATE_DIRECTORY }`,
+    };
   }
 
   const parsed = parseLaunch(input.stdinText);

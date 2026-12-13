@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import {
+  NO_STATE_DIRECTORY,
   resolveStateDirectory,
   type StateDirectory,
 } from '../../../shared/state/resolve-state-directory.ts';
@@ -27,8 +28,7 @@ type Outcome =
 // directory taken from a plugin data directory.
 type Source = { readonly kind: 'argument'; readonly path: string } | StateDirectory;
 
-const UNCONFIGURED = 'no state directory: CLAUDE_PLUGIN_DATA is empty, or neither '
-  + 'CLAUDE_CONFIG_DIR nor HOME is set; give the state directory as the argument';
+const UNCONFIGURED = `${ NO_STATE_DIRECTORY }; give the state directory as the argument`;
 
 function main(): void {
   try {

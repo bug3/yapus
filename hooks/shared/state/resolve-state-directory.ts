@@ -22,6 +22,14 @@ const PLUGINS = ['delegator', 'orchestra', 'memento', 'contextus', 'autonomia'] 
 const DATA_DIR_NAME = new RegExp(`^(?:${ PLUGINS.join('|') })-([a-z0-9][a-z0-9-]*)$`, 'u');
 const GIVE_DATA_DIR = 'give the one Claude Code sets in CLAUDE_PLUGIN_DATA';
 
+// Why there is no state directory when it is unconfigured, for the programs
+// that name the case.
+export const NO_STATE_DIRECTORY = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or '
+  + 'neither CLAUDE_CONFIG_DIR nor HOME is';
+
+// What the person does then.
+export const SET_STATE_DIRECTORY = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
+
 // The state directory of a plugin's data directory, CLAUDE_PLUGIN_DATA:
 // <config>/.yapus/state/<origin>, with the configuration directory of
 // getConfigDirectory. Unconfigured when the data directory is unset or

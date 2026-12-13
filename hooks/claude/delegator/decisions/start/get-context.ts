@@ -5,6 +5,7 @@ import { parseStart } from '../../recall/parse-start.ts';
 import { PLACEHOLDER, readTemplate } from '../../read-template.ts';
 import { NO_CONFIG_DIRECTORY } from '../store/get-record-directory.ts';
 import { formatRulesOffer, getRulesDirectories } from '../store/get-rules-directories.ts';
+import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
 
 export interface Input {
   readonly stdinText: string;
@@ -99,7 +100,7 @@ function findDirectories(input: Input): FoundDirectories {
   const { dataDir, projectRoot, configDirectory, recordDirectory } = input;
 
   if (dataDir === undefined || dataDir === '') {
-    return { kind: 'failure', detail: 'CLAUDE_PLUGIN_DATA is not set' };
+    return { kind: 'failure', detail: NO_STATE_DIRECTORY };
   }
 
   if (projectRoot === undefined || !isAbsolute(projectRoot)) {
@@ -112,7 +113,7 @@ function findDirectories(input: Input): FoundDirectories {
 
   const broken = [
     { name: 'the plugin directory', directory: RUN_SH },
-    { name: 'CLAUDE_PLUGIN_DATA', directory: dataDir },
+    { name: 'the state directory', directory: dataDir },
     { name: 'CLAUDE_PROJECT_DIR', directory: projectRoot },
     { name: 'the configuration directory', directory: configDirectory },
   ].find(({ directory }) => LINE_BREAK.test(directory));

@@ -4,6 +4,10 @@ import { readMode } from '../settings/read-mode.ts';
 import { appendPlanLine } from './append-plan-line.ts';
 import { getPlanFile } from './get-plan-file.ts';
 import { parseWrite } from './parse-write.ts';
+import {
+  NO_STATE_DIRECTORY,
+  SET_STATE_DIRECTORY,
+} from '../../../shared/state/resolve-state-directory.ts';
 
 export interface Input {
   readonly stdinText: string;
@@ -29,7 +33,9 @@ export const NOT_WRITTEN = 'the plan line is not written';
 // plan and file the last plan line already names.
 export function getOutcome(input: Input): Outcome {
   if (input.dataDir === undefined || input.dataDir === '') {
-    return makeFailure(`CLAUDE_PLUGIN_DATA is not set; ${ NOT_WRITTEN }; reinstall the plugin`);
+    return makeFailure(
+      `${ NO_STATE_DIRECTORY }; ${ NOT_WRITTEN }; ${ SET_STATE_DIRECTORY }`,
+    );
   }
 
   const parsed = parseWrite(input.stdinText);

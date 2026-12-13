@@ -4,6 +4,7 @@ import { appendRunRow } from '../record/append-run-row.ts';
 import { readRunRows } from '../record/read-run-rows.ts';
 import { readRunState } from '../state/read-run-state.ts';
 import type { VerdictRow } from '../state/run-row-kinds.ts';
+import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
 
 export interface Input {
   readonly stdinText: string;
@@ -30,7 +31,7 @@ export function recordVerdict(input: Input): RecordedVerdict {
   }
 
   if (input.dataDir === undefined || input.dataDir === '') {
-    return none('CLAUDE_PLUGIN_DATA is not set');
+    return none(NO_STATE_DIRECTORY);
   }
 
   const read = readRunState(input.dataDir, stop.sessionId);

@@ -19,6 +19,9 @@ import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { makeAfkRun, SESSION_ID as AFK_SESSION_ID } from '../helpers/make-afk-run.ts';
 
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
+  + 'CLAUDE_CONFIG_DIR nor HOME is';
+const FIX = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
 const SESSION_ID = 's1';
 const TIME = '2026-11-30T11:23:04.539Z';
 const TYPED = '/afk --hours 3 it\'s "done" when $HOME; echo `x` passes';
@@ -173,7 +176,7 @@ test('blocks an /afk prompt when the data dir is not set', (t) => {
 
   assert.deepEqual(getOutcome(input), {
     kind: 'block',
-    detail: 'CLAUDE_PLUGIN_DATA is not set; /afk cannot run; reinstall the plugin',
+    detail: `${ NO_STATE }; /afk cannot run; ${ FIX }`,
   });
 });
 

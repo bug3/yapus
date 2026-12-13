@@ -729,8 +729,9 @@ test('refuses a call with no state directory while the marker says a run is acti
   assert.deepEqual(
     ask({ tool_name: 'Bash', tool_input: { command: 'ls' } }),
     deny(`an /afk run is active on this machine (${ marker }), and the afk door cannot find `
-      + 'the state directory of its runs: neither CLAUDE_CONFIG_DIR nor HOME is set; no guard '
-      + 'can judge this call, so it is refused until the person fixes that'),
+      + 'the state directory of its runs: no state directory: CLAUDE_PLUGIN_DATA is not set, '
+      + 'or neither CLAUDE_CONFIG_DIR nor HOME is; no guard can judge this call, so it is '
+      + 'refused until the person fixes that'),
   );
 });
 

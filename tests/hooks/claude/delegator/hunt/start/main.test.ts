@@ -7,6 +7,9 @@ import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
+  + 'CLAUDE_CONFIG_DIR nor HOME is';
+
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'delegator', 'hunt', 'start', 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
@@ -84,7 +87,7 @@ test('exits 2 with one line on stderr with CLAUDE_PLUGIN_DATA empty', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
     2,
     '',
-    `yapus delegator hunt start: CLAUDE_PLUGIN_DATA is not set; ${ NOT_GIVEN }\n`,
+    `yapus delegator hunt start: ${ NO_STATE }; ${ NOT_GIVEN }\n`,
   ]);
 });
 

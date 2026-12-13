@@ -9,6 +9,9 @@ import {
 } from '../../../../../../hooks/claude/delegator/hunt/start/get-context.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
+  + 'CLAUDE_CONFIG_DIR nor HOME is';
+
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
 const TEMPLATE = readFileSync(join(HOOKS, 'claude', 'delegator', 'hunt', 'hunt.md'), 'utf8');
@@ -102,7 +105,7 @@ test('fails for stdin that is not JSON', (t) => {
 test('fails with no data directory', () => {
   assert.deepEqual(
     getContext(makeInput(undefined)),
-    { kind: 'failure', detail: `CLAUDE_PLUGIN_DATA is not set; ${ NOT_GIVEN }` },
+    { kind: 'failure', detail: `${ NO_STATE }; ${ NOT_GIVEN }` },
   );
 });
 

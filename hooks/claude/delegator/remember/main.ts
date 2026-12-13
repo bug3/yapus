@@ -40,15 +40,16 @@ async function readInput(): Promise<Input | InvalidState> {
   };
 }
 
+// The program's answer, or its failure when the state directory is invalid.
+function getAnswer(input: Input | InvalidState): Outcome {
+  return 'kind' in input ? { kind: 'failure', detail: input.detail } : getOutcome(input);
+}
+
 // Always exit 0, an exemption from CODE-4 for this program alone: exit 2 at
 // UserPromptSubmit blocks the prompt, and a log that cannot write must not
 // lock the person out. stdout stays empty, since it would reach the main agent.
 // writeSync, because process.exit can drop a pending write to a pipe.
 // A write to stderr that throws is dropped, so the exit always runs.
-// The program's answer, or its failure when the state directory is invalid.
-function getAnswer(input: Input | InvalidState): Outcome {
-  return 'kind' in input ? { kind: 'failure', detail: input.detail } : getOutcome(input);
-}
 
 function stop(outcome: Outcome): never {
   if (outcome.kind === 'failure') {
