@@ -72,3 +72,12 @@ export interface FinishResults {
   readonly stamp: string;
   readonly items: readonly ItemResult[];
 }
+
+// Whether a row of record.jsonl comes after the finish check of the results,
+// so the check did not judge it: its ISO time is later than checkedAt. A time
+// that is not a string or does not parse is not after.
+export function isAfterCheck(results: FinishResults, row: { readonly time: unknown }): boolean {
+  const { time } = row;
+
+  return typeof time === 'string' && Date.parse(time) > Date.parse(results.checkedAt);
+}

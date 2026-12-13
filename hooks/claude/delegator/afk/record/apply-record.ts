@@ -12,7 +12,7 @@ import { getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { readHandoverCommit } from '../landing/get-handover-commit.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
 import { readFinishResults } from '../report/read-finish-files.ts';
-import { DONE_OUTCOMES, type ItemResult } from '../state/finish-limits.ts';
+import { DONE_OUTCOMES, isAfterCheck, type ItemResult } from '../state/finish-limits.ts';
 import { getHoldRefusal } from '../state/get-hold-refusal.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { RunState } from '../state/read-run-state.ts';
@@ -436,11 +436,10 @@ function readLastResults(
     return new Map();
   }
 
-  const { checkedAt, items } = results.value;
+  const { items } = results.value;
   const revision = rows.findLast(({ kind }) => kind === 'revision');
-  const revisedAt = typeof revision?.fields.time === 'string' ? revision.fields.time : '';
 
-  return Date.parse(revisedAt) > Date.parse(checkedAt)
+  return revision !== undefined && isAfterCheck(results.value, { time: revision.fields.time })
     ? new Map()
     : new Map(items.map((result) => [result.id, result]));
 }
