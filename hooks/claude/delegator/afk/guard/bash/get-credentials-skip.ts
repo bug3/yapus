@@ -18,6 +18,7 @@ const CREDENTIAL_SUBCOMMANDS: ReadonlyMap<string, readonly string[]> = new Map([
   ['npm', ['login', 'adduser', 'add-user']],
   ['docker', ['login']],
   ['claude', ['auth', 'setup-token']],
+  ['codex', ['login', 'logout']],
 ]);
 // The options before the subcommand that take the next word as value.
 const VALUED_OPTIONS: ReadonlyMap<string, readonly string[]> = new Map([
@@ -39,13 +40,16 @@ const BRACE_COMMA = ',';
 // is taken as one that may name credentials.
 const MAX_PATTERNS = 64;
 // The directories and files under the home directory that hold credentials.
-const CREDENTIAL_DIRECTORIES: readonly string[] = ['.ssh', '.aws', join('.config', 'gh')];
+const CREDENTIAL_DIRECTORIES: readonly string[] = [
+  '.ssh', '.aws', '.codex', join('.config', 'gh'),
+];
 const CREDENTIAL_FILES: readonly string[] = ['.netrc', '.npmrc'];
 
 // Why a command touches credentials or authentication, or undefined: a
 // keychain subcommand of security, gh auth, git credential, ssh-keygen,
 // ssh-add, a gpg key command, aws configure, gcloud auth, npm login and
-// adduser, docker login, claude auth and claude setup-token.
+// adduser, docker login, claude auth, claude setup-token, codex login and
+// codex logout.
 export function getCredentialsSkip(command: Command): string | undefined {
   return touchesCredentials(command) ? credentials.command : undefined;
 }
