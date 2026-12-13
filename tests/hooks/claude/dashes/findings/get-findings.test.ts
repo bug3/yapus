@@ -4,6 +4,7 @@ import { getFindings } from '../../../../../hooks/claude/dashes/findings/get-fin
 import type { ToolCall } from '../../../../../hooks/claude/dashes/input/parse-payload.ts';
 
 const MARKDOWN_PATH = '/r/a.md';
+const RESEARCH_PATH = '/r/.yapus/plans/2026-12/topic/research_83aa1d54.md';
 const EN_DASH = String.fromCodePoint(0x2013);
 const EM_DASH = String.fromCodePoint(0x2014);
 
@@ -104,4 +105,21 @@ test('passes an Edit that removes a dash', () => {
   };
 
   assert.deepEqual(getFindings(call, `a ${ EM_DASH } b\n`), []);
+});
+
+test('reports nothing for a Write of a research file holding an em dash', () => {
+  const call: ToolCall = { tool: 'Write', filePath: RESEARCH_PATH, content: `a ${ EM_DASH } b\n` };
+
+  assert.deepEqual(getFindings(call, undefined), []);
+});
+
+test('reports nothing for an Edit that puts an em dash into a research file', () => {
+  const call: ToolCall = {
+    tool: 'Edit',
+    filePath: RESEARCH_PATH,
+    oldString: 'a',
+    newString: EM_DASH,
+  };
+
+  assert.deepEqual(getFindings(call, 'a\n'), []);
 });

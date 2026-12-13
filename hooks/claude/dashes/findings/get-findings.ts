@@ -2,6 +2,7 @@ import { assertNever } from '../assert-never.ts';
 import type { EditCall, ToolCall } from '../input/parse-payload.ts';
 import { getDashLines } from './get-dash-lines.ts';
 import { isMarkdown } from './is-markdown.ts';
+import { isResearchFile } from './is-research-file.ts';
 
 export interface FilePlace {
   readonly kind: 'file';
@@ -23,7 +24,9 @@ export interface Finding {
 
 // fileText is the file before the edit, or undefined when it could not be read.
 export function getFindings(call: ToolCall, fileText: string | undefined): Finding[] {
-  if (!isMarkdown(call.filePath)) {
+  // A research file carries text quoted from the sources it cites, so a dash
+  // in it is the source's and not the writer's.
+  if (!isMarkdown(call.filePath) || isResearchFile(call.filePath)) {
     return [];
   }
 
