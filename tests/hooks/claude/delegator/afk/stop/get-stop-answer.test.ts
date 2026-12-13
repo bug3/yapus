@@ -9,6 +9,9 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/record/append-run-row.ts';
 import { hashText } from '../../../../../../hooks/claude/delegator/afk/record/hash-text.ts';
 import {
+  readFinishResults,
+} from '../../../../../../hooks/claude/delegator/afk/report/read-finish-files.ts';
+import {
   getActiveMarkerPath,
   getRunStatePath,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
@@ -309,6 +312,27 @@ test('passes at once a stop while only a shell task and another check run', BOUN
   assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
 });
 
+test(
+  'starts the count of unchanged stops again at a shell stop that finds the run waiting',
+  async (t) => {
+    const run = makeStopRun(t);
+    const time = run.state.startedAt;
+    const lastStop = join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop.json`);
+
+    writeFinish(run, FAILING);
+    await getStopAnswer(getStopInput(run, time));
+    await getStopAnswer(getStopInput(run, time));
+    appendRunRow(run.state.runDirectory, ASK_ROW, time);
+    writeFileSync(join(run.projectRoot, 'new.txt'), 'new\n');
+    const answer = await getStopAnswer(getStopInput(run, time, SHELL));
+
+    assert.deepEqual(
+      [answer, readRunState(run.dataDir, run.sessionId), existsSync(lastStop)],
+      [{ kind: 'pass', detail: undefined }, { kind: 'run', state: run.state }, false],
+    );
+  },
+);
+
 test('passes a stop while a subagent and a shell task run and every item passes', async (t) => {
   const run = makeStopRun(t);
 
@@ -431,6 +455,30 @@ test(
 );
 
 test(
+  'runs the finish check at a waiting stop after a hold row the check did not read',
+  async (t) => {
+    const run = makeStopRun(t);
+    const time = run.state.startedAt;
+    const later = new Date(Date.parse(time) + SECOND_MS).toISOString();
+    const latest = new Date(Date.parse(later) + SECOND_MS).toISOString();
+
+    // The check reads the skip row, timed after the hold row it does not read.
+    writeFinish(run, PUSHING, [{ ...SKIP_ROW, time: latest }]);
+    await getStopAnswer(getStopInput(run, time));
+    appendRunRow(run.state.runDirectory, ASK_ROW, time);
+    appendRunRow(run.state.runDirectory, HOLD_ROW, later);
+    const answer = await getStopAnswer(getStopInput(run, latest));
+
+    assert.ok(answer.kind === 'block');
+    assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: held, `, 'u'));
+    assert.deepEqual(
+      readRunState(run.dataDir, run.sessionId),
+      { kind: 'run', state: { ...run.state, endedAt: latest, endReason: 'held' } },
+    );
+  },
+);
+
+test(
   'runs the finish check once and passes a waiting run after a newer verdict row',
   async (t) => {
     const run = makeStopRun(t);
@@ -462,6 +510,28 @@ test('runs the finish check and blocks once a reply row ends the ask', async (t)
 
   assert.deepEqual([answer.kind, countMarks(marker)], ['block', 2]);
 });
+
+test(
+  'runs the finish check and blocks once a same-time reply ends an ask of results with no lastRow',
+  async (t) => {
+    const run = makeStopRun(t);
+    const time = run.state.startedAt;
+    const marker = join(makeTempDir(t), 'marker.txt');
+    const resultsPath = join(run.state.runDirectory, 'finish-results.json');
+
+    writeFinish(run, getMarking(marker, ['F1']));
+    appendRunRow(run.state.runDirectory, ASK_ROW, time);
+    await getStopAnswer(getStopInput(run, time));
+    const results = readFinishResults(run.state.runDirectory);
+
+    assert.ok(results.kind === 'read');
+    writeFileSync(resultsPath, JSON.stringify({ ...results.value, lastRow: undefined }));
+    appendRunRow(run.state.runDirectory, { kind: 'reply' }, time);
+    const answer = await getStopAnswer(getStopInput(run, time));
+
+    assert.deepEqual([answer.kind, countMarks(marker)], ['block', 2]);
+  },
+);
 
 test('runs the finish check once after a reply when the item is asked again', async (t) => {
   const run = makeStopRun(t);

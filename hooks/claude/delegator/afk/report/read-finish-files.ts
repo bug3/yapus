@@ -52,8 +52,13 @@ const MISSING = 'ENOENT';
 export function readFinishFiles(runDirectory: string): FinishFiles {
   return {
     list: readJson(join(runDirectory, RUN_FILES.finish), parseList),
-    results: readJson(join(runDirectory, RUN_FILES.results), parseResults),
+    results: readFinishResults(runDirectory),
   };
+}
+
+// finish-results.json alone, the last finish check, from the run directory.
+export function readFinishResults(runDirectory: string): FileRead<FinishResults> {
+  return readJson(join(runDirectory, RUN_FILES.results), parseResults);
 }
 
 function readJson<T>(path: string, parse: (value: unknown) => T | undefined): FileRead<T> {
@@ -116,12 +121,16 @@ function parseResults(value: unknown): FinishResults | undefined {
     return undefined;
   }
 
-  const { checkedAt, stamp } = value;
+  const { checkedAt, lastRow, stamp } = value;
   const items = value.items.map(parseResult);
+  const isLastRow = lastRow === undefined
+    || (typeof lastRow === 'number' && Number.isSafeInteger(lastRow) && lastRow >= 0);
 
-  return typeof checkedAt === 'string' && typeof stamp === 'string' && isAll(items)
-    ? { checkedAt, stamp, items }
-    : undefined;
+  if (typeof checkedAt !== 'string' || !isLastRow || typeof stamp !== 'string' || !isAll(items)) {
+    return undefined;
+  }
+
+  return { checkedAt, ...(lastRow === undefined ? {} : { lastRow }), stamp, items };
 }
 
 function parseResult(value: unknown): ItemResult | undefined {

@@ -626,7 +626,38 @@ test(
   },
 );
 
-test('lists no ask whose items all pass or are held, at a finished end', (t) => {
+test(
+  'lists the ask a check read, recorded after its start, behind an item asked after a reply',
+  (t) => {
+    const run = makeAfkRun(t);
+    const restorePoint = getRestorePoint(run);
+
+    writeFileSync(join(run.state.runDirectory, 'finish.json'), JSON.stringify(FINISH));
+    writeFileSync(join(run.state.runDirectory, 'finish-results.json'), JSON.stringify({
+      ...RESULTS,
+      lastRow: 1,
+      items: [RESULTS.items[0], { id: 'F2', outcome: 'asked', exitCode: 1 }, RESULTS.items[2]],
+    }));
+    // The check of 20:00 waited for its lock while row 1 was recorded, read
+    // it and found F2 asked under it; the person's line then ended the ask.
+    writeRecordRows(run.state, [
+      {
+        n: 1, time: '2026-11-30T20:00:30.000Z', kind: 'ask', items: ['F2'],
+        question: 'which README sentence?', reason: 'r', source: 'plan',
+      },
+      { n: 2, time: '2026-11-30T21:00:00.000Z', kind: 'reply' },
+    ]);
+
+    const report = writeReport(run.state, restorePoint, process.env);
+
+    assert.deepEqual(report.head.split('\n').slice(0, 2), [
+      `afk run ${ run.state.runId }: running, 1 asked, 1 pass, 1 held of 3 finish items.`,
+      '- Asked, F2: which README sentence? (row 1, plan)',
+    ]);
+  },
+);
+
+test('lists no ask whose items all pass, at a finished end', (t) => {
   const run = makeAfkRun(t);
   const restorePoint = getRestorePoint(run);
   const state: RunState = {
@@ -640,10 +671,10 @@ test('lists no ask whose items all pass or are held, at a finished end', (t) => 
     ...RESULTS,
     items: [RESULTS.items[0], { id: 'F2', outcome: 'pass', exitCode: 0 }, RESULTS.items[2]],
   }));
-  // The run asked on F2 and F3, then passed F2 itself; no reply ended the ask.
+  // The run asked on F2, then passed it itself; no reply ended the ask.
   writeRecordRows(state, [
     {
-      n: 1, time: '2026-11-30T19:00:00.000Z', kind: 'ask', items: ['F2', 'F3'],
+      n: 1, time: '2026-11-30T19:00:00.000Z', kind: 'ask', items: ['F2'],
       question: 'may I bump the major version?', reason: 'r',
     },
   ]);

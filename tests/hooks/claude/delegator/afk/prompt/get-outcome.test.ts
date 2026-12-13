@@ -319,8 +319,8 @@ function makeWaitingRun(
   prompt: string,
   run: { readonly rows: readonly object[]; readonly state?: Partial<RunState> },
 ): { readonly input: Input; readonly runDirectory: string } {
-  const { rows, state } = run;
-  const afkRun = makeAfkRun(t, state === undefined ? {} : { state });
+  const { rows, state = {} } = run;
+  const afkRun = makeAfkRun(t, { state });
   const { runDirectory } = afkRun.state;
 
   writeFileSync(

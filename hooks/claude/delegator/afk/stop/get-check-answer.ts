@@ -7,6 +7,7 @@ import type { Target } from '../../settings/get-target.ts';
 import { checkFinish, type FinishCheck } from '../finish/check-finish.ts';
 import { formatFinishCheck } from '../finish/format-finish-check.ts';
 import { LONGEST_CHECK_MS } from '../finish/with-finish-lock.ts';
+import { DONE_OUTCOMES } from '../state/finish-limits.ts';
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
 import type { EndReason, RunState } from '../state/read-run-state.ts';
 import { countUnchangedStops } from './count-unchanged-stops.ts';
@@ -54,20 +55,19 @@ const STOP_WAIT_MS = STOP_TIMEOUT_MS - LONGEST_CHECK_MS - MARGIN_MS;
 // check of the run runs.
 const NO_WAIT = 0;
 
-// Runs the finish check of the session's active run at the ISO time:
-// every item passing ends the run as finished, every failing item held as
-// held. Otherwise the report is written as it stands; every item passing,
-// held or asked with one asked is a wait (isWaitingOn), which counts no
-// unchanged stop; else the stop is
-// blocked with the check's lines, the reviewLimit line for a review item
-// that has had its reviews past the launch limit, after UNCHANGED_STOPS
-// unchanged stops the line asking for another approach, and the reminder that a
-// failure is work. A refused finish.json is blocked with its cause, as work to repair.
-// Another check of the run that still runs STOP_WAIT_MS after the stop's time
-// blocks the stop with no check of its own and the busy line, so the hook
-// never passes its timeout waiting. A run another writer ended while the
-// check ran is left as it ended. The report reads the default branches with
-// the stop's env.
+// Runs the finish check of the session's active run at the ISO time: every
+// item passing ends the run as finished, every failing item held as held.
+// Otherwise the report is written as it stands; every item passing, held or
+// asked with one asked is a wait (isWaitingOn), which counts no unchanged
+// stop; else the stop is blocked with the check's lines, the reviewLimit line
+// for a review item that has had its reviews past the launch limit, after
+// UNCHANGED_STOPS unchanged stops the line asking for another approach, and
+// the reminder that a failure is work. A refused finish.json is blocked with
+// its cause, as work to repair. Another check of the run that still runs
+// STOP_WAIT_MS after the stop's time blocks the stop with no check of its own
+// and the busy line, so the hook never passes its timeout waiting. A run
+// another writer ended while the check ran is left as it ended. The report
+// reads the default branches with the stop's env.
 export async function getCheckAnswer(state: RunState, stop: CheckStop): Promise<CheckAnswer> {
   const { target, time, env } = stop;
   const check = await checkFinish(state, {
@@ -93,7 +93,7 @@ export async function getCheckAnswer(state: RunState, stop: CheckStop): Promise<
     return { kind: 'block', reason: stopReasons.busy, unreported };
   }
 
-  if (check.kind === 'checked' && isWaitingOn(check.results.items.map(({ outcome }) => outcome))) {
+  if (isWaiting(check)) {
     return { kind: 'wait', unreported };
   }
 
@@ -114,16 +114,17 @@ export async function getCheckAnswer(state: RunState, stop: CheckStop): Promise<
 
 // Runs the finish check of the session's active run at the ISO time, for a
 // stop the hook lets through unless the check is done, and gives why the
-// run ends: finished, held, or undefined when an item fails, finish.json is
-// refused or another check of the run runs, which it does not wait for. It
-// writes no report and counts no unchanged stop.
+// run ends: finished, held, wait when the run waits for the person
+// (isWaitingOn), or undefined when an item fails, finish.json is refused or
+// another check of the run runs, which it does not wait for. It writes no
+// report and counts no unchanged stop.
 export async function getEndReasonWithoutWait(
   state: RunState,
   { target, time }: CheckStop,
-): Promise<DoneReason | undefined> {
+): Promise<DoneReason | 'wait' | undefined> {
   const check = await checkFinish(state, { dataDir: target.dataDir, time, waitUntil: NO_WAIT });
 
-  return getEndReason(check);
+  return getEndReason(check) ?? (isWaiting(check) ? 'wait' : undefined);
 }
 
 // Finished when every item passes, held when every failing item is held,
@@ -134,6 +135,11 @@ function getEndReason(check: FinishCheck): DoneReason | undefined {
   }
 
   return check.results.items.every(({ outcome }) => outcome === 'pass') ? 'finished' : 'held';
+}
+
+function isWaiting(check: FinishCheck): boolean {
+  return check.kind === 'checked'
+    && isWaitingOn(check.results.items.map(({ outcome }) => outcome));
 }
 
 // The tree stamp and each item's outcome and exit code, the facts of a check
@@ -175,5 +181,5 @@ function getReviewLimitLines(check: Checked, state: RunState, target: Target): s
 function isDone(check: Checked, id: string): boolean {
   const outcome = check.results.items.find((result) => result.id === id)?.outcome;
 
-  return outcome === 'pass' || outcome === 'held';
+  return outcome !== undefined && DONE_OUTCOMES.has(outcome);
 }

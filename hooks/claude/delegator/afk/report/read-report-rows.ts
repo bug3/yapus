@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { getLiveAsks } from '../record/get-live-asks.ts';
-import type { StoredRow } from '../record/read-run-rows.ts';
+import { getStoredRow, type StoredRow } from '../record/read-run-rows.ts';
 import {
   type ApiStepRow,
   type AskRow,
@@ -88,27 +88,13 @@ export function readReportRows(recordPath: string): ReportRows {
     throw error;
   }
 
-  const rows: ReportRow[] = [];
-  const stored: StoredRow[] = [];
-  let unread = 0;
-
-  for (const line of text.split('\n').filter((part) => part !== '')) {
-    const { stored: storedRow, row } = readLine(line);
-
-    if (storedRow !== undefined) {
-      stored.push(storedRow);
-    }
-
-    if (row === 'unread') {
-      unread += 1;
-    } else if (row !== undefined) {
-      rows.push(row);
-    }
-  }
+  const lines = text.split('\n').filter((part) => part !== '').map(readLine);
+  const stored = lines.map((line) => line.stored).filter((row) => row !== undefined);
+  const shown = lines.map((line) => line.row);
 
   return {
-    rows,
-    unread,
+    rows: shown.filter((row) => row !== undefined && row !== 'unread'),
+    unread: shown.filter((row) => row === 'unread').length,
     liveAsks: getLiveAsks(stored),
     // Among ask rows alone no row ends an ask, so getLiveAsks gives each of
     // its form, by the one rule that reads an ask row.
@@ -137,16 +123,6 @@ function readLine(line: string): {
   }
 
   return { stored: getStoredRow(fields), row: readRow(fields) };
-}
-
-// The rule of parseRow in record/read-run-rows.ts, which exports none: a whole
-// number n from 1 and a string kind.
-function getStoredRow(fields: Fields): StoredRow | undefined {
-  const { n, kind } = fields;
-
-  return typeof n === 'number' && Number.isSafeInteger(n) && n >= 1 && typeof kind === 'string'
-    ? { n, kind, fields }
-    : undefined;
 }
 
 // A row the report shows, undefined for a row of a kind it leaves out, or

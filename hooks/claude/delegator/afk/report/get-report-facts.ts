@@ -9,7 +9,13 @@ import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
 import { listMovedBranches, type MovedBranch } from '../landing/list-moved-branches.ts';
 import { readFinishList } from '../record/read-finish-list.ts';
-import type { Fence, FinishList, FinishResults } from '../state/finish-limits.ts';
+import {
+  DONE_OUTCOMES,
+  type Fence,
+  type FinishList,
+  type FinishResults,
+  isAfterCheck,
+} from '../state/finish-limits.ts';
 import {
   isDefaultBranch,
   listDefaultBranches,
@@ -214,8 +220,8 @@ export function getReportFacts(
 
 // The finish files with each item of the last check that neither passes nor
 // is held made asked while a live ask names it, as the finish check would
-// give it; an item the check found asked stays asked after a reply ended its
-// ask, until the next check.
+// give it; an item the check found asked stays asked after a reply or a
+// revision ended its ask, until the next check.
 function withLiveAsks(finish: FinishFiles, liveAsks: readonly AskRow[]): FinishFiles {
   const { results } = finish;
 
@@ -225,7 +231,7 @@ function withLiveAsks(finish: FinishFiles, liveAsks: readonly AskRow[]): FinishF
 
   const asked = new Set(liveAsks.flatMap(({ items }) => items));
   const items: FinishResults['items'] = results.value.items.map((item) =>
-    (item.outcome !== 'pass' && item.outcome !== 'held' && asked.has(item.id)
+    (!DONE_OUTCOMES.has(item.outcome) && asked.has(item.id)
       ? { ...item, outcome: 'asked' }
       : item));
 
@@ -233,10 +239,11 @@ function withLiveAsks(finish: FinishFiles, liveAsks: readonly AskRow[]): FinishF
 }
 
 // The live asks that name an item finish counts asked and, for each item
-// counted asked that no live ask names, the newest ask row older than the
-// check that holds the item, in the record's order: a reply ends that ask
-// before the next check counts the item again, and the count still needs its
-// question. An ask whose items all pass or are held waits on nothing.
+// counted asked that no live ask names, the newest ask row the check read
+// (isAfterCheck) that holds the item, in the record's order: a reply or a
+// revision ends that ask before the next check counts the item again, and
+// the count still needs its question. An ask whose items all pass or are
+// held waits on nothing.
 function getListedAsks(finish: FinishFiles, rows: ReportRows): readonly AskRow[] {
   const { results } = finish;
 
@@ -249,11 +256,10 @@ function getListedAsks(finish: FinishFiles, rows: ReportRows): readonly AskRow[]
     .map(({ id }) => id));
   const live = rows.liveAsks.filter(({ items }) => items.some((id) => asked.has(id)));
   const liveItems = new Set(live.flatMap(({ items }) => items));
-  const checkedAt = Date.parse(results.value.checkedAt);
   const behind = [...asked]
     .filter((id) => !liveItems.has(id))
     .map((id) => rows.asks.findLast((ask) =>
-      ask.items.includes(id) && Date.parse(ask.time) < checkedAt))
+      ask.items.includes(id) && !isAfterCheck(results.value, ask)))
     .filter((ask) => ask !== undefined);
   const byRow = new Map([...live, ...behind].map((ask) => [ask.n, ask]));
 

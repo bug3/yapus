@@ -90,6 +90,34 @@ test('reads results with an ask hiding an outcome no ask hides as invalid', (t) 
   assert.deepEqual(readFinishFiles(directory).results, { kind: 'invalid' });
 });
 
+test('reads the number of the last row the check read', (t) => {
+  const directory = makeTempDir(t);
+  const results = { ...RESULTS, lastRow: 0 };
+
+  writeFileSync(join(directory, 'finish-results.json'), JSON.stringify(results));
+
+  assert.deepEqual(readFinishFiles(directory).results, { kind: 'read', value: results });
+});
+
+test('refuses results whose lastRow is not a whole number', (t) => {
+  const fractional = makeTempDir(t);
+  const negative = makeTempDir(t);
+
+  writeFileSync(
+    join(fractional, 'finish-results.json'),
+    JSON.stringify({ ...RESULTS, lastRow: 1.5 }),
+  );
+  writeFileSync(
+    join(negative, 'finish-results.json'),
+    JSON.stringify({ ...RESULTS, lastRow: -1 }),
+  );
+
+  assert.deepEqual(
+    [readFinishFiles(fractional).results, readFinishFiles(negative).results],
+    [{ kind: 'invalid' }, { kind: 'invalid' }],
+  );
+});
+
 test('orders the outcomes the report counts with asked first, then pass', () => {
   assert.deepEqual(OUTCOMES, ['asked', 'pass', 'held', 'fail', 'timeout', 'guarded', 'unjudged']);
 });

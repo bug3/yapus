@@ -11,8 +11,8 @@ import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
 import { getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { readHandoverCommit } from '../landing/get-handover-commit.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
-import { readFinishFiles } from '../report/read-finish-files.ts';
-import type { ItemResult, Outcome } from '../state/finish-limits.ts';
+import { readFinishResults } from '../report/read-finish-files.ts';
+import { DONE_OUTCOMES, isAfterCheck, type ItemResult } from '../state/finish-limits.ts';
 import { getHoldRefusal } from '../state/get-hold-refusal.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { RunState } from '../state/read-run-state.ts';
@@ -34,8 +34,6 @@ export type Recorded =
 const NO_RECORD_DIRECTORY = 'the run state names no decision record directory, since the run '
   + `started before delegator kept one or while ${ NO_CONFIG_DIRECTORY }`;
 const WITHOUT_PRECEDENTS = 'decide without precedents';
-// The outcomes of an item no ask holds, since it needs no answer to finish.
-const DONE_OUTCOMES: ReadonlySet<Outcome> = new Set(['pass', 'held']);
 
 type RecordRead =
   | { readonly kind: 'read'; readonly rows: readonly DecisionRecordRow[] }
@@ -432,17 +430,17 @@ function readLastResults(
   runDirectory: string,
   rows: readonly StoredRow[],
 ): ReadonlyMap<string, ItemResult> {
-  const { results } = readFinishFiles(runDirectory);
+  const results = readFinishResults(runDirectory);
 
   if (results.kind !== 'read') {
     return new Map();
   }
 
-  const { checkedAt, items } = results.value;
+  const { items } = results.value;
   const revision = rows.findLast(({ kind }) => kind === 'revision');
-  const revisedAt = typeof revision?.fields.time === 'string' ? revision.fields.time : '';
 
-  return Date.parse(revisedAt) > Date.parse(checkedAt)
+  return revision !== undefined
+    && isAfterCheck(results.value, { n: revision.n, time: revision.fields.time })
     ? new Map()
     : new Map(items.map((result) => [result.id, result]));
 }

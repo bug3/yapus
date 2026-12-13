@@ -1,6 +1,12 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { FinishList, FinishResults, ItemResult } from '../state/finish-limits.ts';
+import { readRunRows } from '../record/read-run-rows.ts';
+import {
+  DONE_OUTCOMES,
+  type FinishList,
+  type FinishResults,
+  type ItemResult,
+} from '../state/finish-limits.ts';
 import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
 import { RUN_FILES } from '../state/get-run-directory.ts';
 import type { RunState } from '../state/read-run-state.ts';
@@ -33,8 +39,9 @@ export interface FinishContext {
 // Checks the run's finish.json in the context: refuses one whose form does not hold, writing
 // nothing (prepareCheck); else checks each item in order, each command judged
 // by the guard and run in one environment, git's as the run sees it, each
-// review on the run's branch, and writes finish-results.json with the run's
-// stamp taken before the first item. One check of a run runs at a time,
+// review on the run's branch, and writes finish-results.json with the
+// context's time, the highest row number of record.jsonl it read and the
+// run's stamp taken before the first item. One check of a run runs at a time,
 // whether the finish program or the Stop hook starts it; a later one waits
 // for the running one to end, then checks, or is busy once the context's
 // waitUntil passes.
@@ -49,13 +56,14 @@ export async function checkFinish(state: RunState, context: FinishContext): Prom
 }
 
 async function checkList(state: RunState, context: FinishContext): Promise<FinishCheck> {
-  const prepared = prepareCheck(state);
+  const rows = readRunRows(state.runDirectory);
+  const prepared = prepareCheck(state, rows);
 
   if (prepared.kind === 'refused') {
     return prepared;
   }
 
-  const { list, rows, branch, stamp } = prepared;
+  const { list, branch, stamp } = prepared;
   const { dataDir, time } = context;
   const env = getCallerGitEnv(process.env);
   const items: ItemResult[] = [];
@@ -64,7 +72,8 @@ async function checkList(state: RunState, context: FinishContext): Promise<Finis
     items.push(await getItemResult(item, { state, rows, env, dataDir, branch }));
   }
 
-  const results: FinishResults = { checkedAt: time, stamp, items };
+  const lastRow = rows.reduce((highest, { n }) => Math.max(highest, n), 0);
+  const results: FinishResults = { checkedAt: time, lastRow, stamp, items };
   const path = join(state.runDirectory, RUN_FILES.results);
 
   writeFileSync(path, `${ JSON.stringify(results, undefined, 2) }\n`);
@@ -73,6 +82,6 @@ async function checkList(state: RunState, context: FinishContext): Promise<Finis
     kind: 'checked',
     list,
     results,
-    isDone: items.every(({ outcome }) => outcome === 'pass' || outcome === 'held'),
+    isDone: items.every(({ outcome }) => DONE_OUTCOMES.has(outcome)),
   };
 }

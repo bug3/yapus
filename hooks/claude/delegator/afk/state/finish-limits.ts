@@ -47,6 +47,10 @@ export interface FinishList {
 
 export type Outcome = 'pass' | 'fail' | 'timeout' | 'guarded' | 'held' | 'asked' | 'unjudged';
 
+// The outcomes of an item that needs no answer of the person to finish, so
+// no ask holds it.
+export const DONE_OUTCOMES: ReadonlySet<Outcome> = new Set(['pass', 'held']);
+
 // The outcomes of an item's own check that an ask hides: those that neither
 // pass nor are held.
 export type AskedFrom = Exclude<Outcome, 'pass' | 'held' | 'asked'>;
@@ -62,9 +66,34 @@ export interface ItemResult {
   readonly tail?: string;
 }
 
-// finish-results.json: the last finish check, with the tree stamp it ran on.
+// finish-results.json: the last finish check, with the ISO time it started,
+// the tree stamp it ran on and the highest row number n of record.jsonl it
+// read, 0 when it read none, which results written before delegator kept it
+// lack.
 export interface FinishResults {
   readonly checkedAt: string;
+  readonly lastRow?: number;
   readonly stamp: string;
   readonly items: readonly ItemResult[];
+}
+
+// Whether a row of record.jsonl comes after the finish check of the results,
+// so the check did not judge it: its number is above lastRow, or, in results
+// that lack lastRow, its ISO time is later than checkedAt, where a time that
+// is not a string or does not parse is not after. Each row's number is one
+// past the highest in the file, given under the record's lock, so the number
+// tells the rows the check read where the times, taken before that lock, do
+// not.
+export function isAfterCheck(
+  results: FinishResults,
+  row: { readonly n: number; readonly time: unknown },
+): boolean {
+  const { lastRow, checkedAt } = results;
+  const { n, time } = row;
+
+  if (lastRow !== undefined) {
+    return n > lastRow;
+  }
+
+  return typeof time === 'string' && Date.parse(time) > Date.parse(checkedAt);
 }
