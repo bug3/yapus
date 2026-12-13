@@ -1,4 +1,5 @@
 import { describeInvalidBugHunt, tryReadBugHunt } from '../../settings/read-bug-hunt.ts';
+import { toAgentType } from '../../to-agent-type.ts';
 import { countCodeLines, countCodeLinesFromBase } from './count-code-lines.ts';
 
 // The most changed non-test code lines a change holds with no bug hunt, and
@@ -57,7 +58,7 @@ export function getBugHuntLine(change: Change): BugHuntLine {
 
   const lines = `${ String(count.lines) } changed non-test code lines`;
   const text = count.lines > MOST_LINES
-    ? `bug hunt: launch ${ BUG_HUNTERS } delegator:bug-hunter on ${ count.range } `
+    ? `bug hunt: launch ${ BUG_HUNTERS } ${ toAgentType('bug-hunter') } on ${ count.range } `
       + `(${ lines }, over ${ String(MOST_LINES) })`
     : `bug hunt: none, ${ lines }, at most ${ String(MOST_LINES) }`;
 

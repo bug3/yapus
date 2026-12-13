@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { readFinishList } from '../../delegator/afk/record/read-finish-list.ts';
 import { readRunState, type RunState } from '../../delegator/afk/state/read-run-state.ts';
 import { DEFAULT_LIMIT, readLimit } from '../../delegator/settings/read-limit.ts';
+import { toAgentType } from '../../delegator/to-agent-type.ts';
 import type { Launch } from './parse-launch.ts';
 
 const LAUNCHES_DIR = 'launches';
@@ -11,7 +12,7 @@ const RUN_REFUSAL = "the run's launch limit is used up; "
 
 // The review of a finish item, which an /afk run launches past its limit
 // MAX_JUDGE_LAUNCHES times for each item, whether or not a verdict follows.
-const JUDGE_TYPE = 'delegator:diff-reviewer';
+const JUDGE_TYPE = toAgentType('diff-reviewer');
 const JUDGE_DESCRIPTION = /^\[standard\] judge (F[1-9]\d*)$/u;
 
 // The judge launches an item gets past the limit of its run.

@@ -8,6 +8,7 @@ import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds
 import { NO_CONFIG_DIRECTORY } from '../../decisions/store/get-record-directory.ts';
 import { getProjectRules } from '../../decisions/store/get-rules-directories.ts';
 import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
+import { toAgentType } from '../../to-agent-type.ts';
 import { getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { readHandoverCommit } from '../landing/get-handover-commit.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
@@ -282,7 +283,7 @@ function judge(
 
   return {
     kind: 'text',
-    text: `recorded judge row ${ String(n) }; launch delegator:diff-reviewer with the `
+    text: `recorded judge row ${ String(n) }; launch ${ toAgentType('diff-reviewer') } with the `
       + `description "[standard] judge ${ item }", the diff file ${ path } and the `
       + `acceptance criterion: ${ listed.text }\n`,
   };

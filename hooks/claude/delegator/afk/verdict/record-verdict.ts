@@ -99,7 +99,7 @@ function parseStop(stdinText: string): Stop | undefined {
     : undefined;
 }
 
-// The verdict delegator:diff-reviewer puts first on the second non-empty
+// The verdict the diff reviewer puts first on the second non-empty
 // line, the line after its status word: its first word, read past markdown
 // marks and a trailing period, such as "**APPROVE.**" or "REWORK:".
 function getVerdict(message: string): VerdictRow['verdict'] | undefined {

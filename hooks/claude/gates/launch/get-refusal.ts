@@ -1,10 +1,5 @@
+import { ROSTER, toAgentType } from '../../delegator/to-agent-type.ts';
 import type { Launch } from './parse-launch.ts';
-
-// The agent definitions of plugins/delegator/agents, by file name.
-export const ROSTER = [
-  'bug-hunter', 'builder', 'diff-reviewer', 'finisher', 'mcp-operator', 'plan-reviewer',
-  'plan-writer', 'reader', 'research-writer', 'runner', 'web-researcher',
-] as const;
 
 // The Claude Code agent types that stand in for an agent type of the roster.
 export const STAND_INS: readonly string[] = [
@@ -15,10 +10,10 @@ export const STAND_INS: readonly string[] = [
 // out, since only the deep-dive workflow launches it.
 const OFFERED_TYPES: readonly string[] = ROSTER
   .filter((name) => name !== 'research-writer')
-  .map((name) => `delegator:${ name }`);
+  .map((name) => toAgentType(name));
 const DEPTH_TAG = /^\[(quick|standard|deep)\] /;
-const FINISHER = 'delegator:finisher';
-const REVIEWER = 'delegator:diff-reviewer';
+const FINISHER = toAgentType('finisher');
+const REVIEWER = toAgentType('diff-reviewer');
 
 // Why the launch breaks the roster's rules, or undefined when it keeps them.
 export function getRefusal(launch: Launch): string | undefined {

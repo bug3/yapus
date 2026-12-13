@@ -15,8 +15,8 @@ export interface CommandCheck {
   readonly limitSeconds: number;
 }
 
-// A review by delegator:diff-reviewer of the diff of the paths, globs from
-// the project root, since the restore point.
+// A review by the diff reviewer of the diff of the paths, globs from the
+// project root, since the restore point.
 export interface ReviewCheck {
   readonly kind: 'review';
   readonly paths: readonly string[];

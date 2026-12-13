@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, relative } from 'node:path';
 import { getPlanFile } from '../../delegator/link/get-plan-file.ts';
+import { toAgentType } from '../../delegator/to-agent-type.ts';
 import { parseCall } from './parse-call.ts';
 
 export interface Input {
@@ -16,7 +17,7 @@ export type Verdict =
 
 // The agent type the deep-dive workflow writes its research file as, the one
 // type the gate judges.
-export const WRITER_TYPE = 'delegator:research-writer';
+export const WRITER_TYPE = toAgentType('research-writer');
 
 // The name of a research file directly in a plan's directory: the digest is
 // 8 lowercase hex digits.

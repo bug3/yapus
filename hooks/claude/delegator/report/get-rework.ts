@@ -1,5 +1,6 @@
 import type { ReturnWords } from '../contract/read-return-words.ts';
 import type { EndRow, LaunchRow, ReturnRow, Row } from '../record-agent-row.ts';
+import { toAgentType } from '../to-agent-type.ts';
 import { getCompletions, type Completion } from './get-completions.ts';
 
 // How often a builder's or a finisher's work was sent back: their
@@ -37,10 +38,10 @@ export interface Rework {
   readonly reworkedUntied: number;
 }
 
-const BUILDER = 'delegator:builder';
-const FINISHER = 'delegator:finisher';
-const DIFF_REVIEWER = 'delegator:diff-reviewer';
-const PLAN_REVIEWER = 'delegator:plan-reviewer';
+const BUILDER = toAgentType('builder');
+const FINISHER = toAgentType('finisher');
+const DIFF_REVIEWER = toAgentType('diff-reviewer');
+const PLAN_REVIEWER = toAgentType('plan-reviewer');
 const DEEP = '[deep]';
 const SUB_PLAN_ID = /^\[deep\] (SP\d+)(?=\s|$)/u;
 
