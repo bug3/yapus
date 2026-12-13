@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { getLiveAsks } from '../record/get-live-asks.ts';
-import type { StoredRow } from '../record/read-run-rows.ts';
+import { getStoredRow, type StoredRow } from '../record/read-run-rows.ts';
 import {
   type ApiStepRow,
   type AskRow,
@@ -137,16 +137,6 @@ function readLine(line: string): {
   }
 
   return { stored: getStoredRow(fields), row: readRow(fields) };
-}
-
-// The rule of parseRow in record/read-run-rows.ts, which exports none: a whole
-// number n from 1 and a string kind.
-function getStoredRow(fields: Fields): StoredRow | undefined {
-  const { n, kind } = fields;
-
-  return typeof n === 'number' && Number.isSafeInteger(n) && n >= 1 && typeof kind === 'string'
-    ? { n, kind, fields }
-    : undefined;
 }
 
 // A row the report shows, undefined for a row of a kind it leaves out, or

@@ -41,10 +41,12 @@ function parseRow(line: string): StoredRow | undefined {
     return undefined;
   }
 
-  if (!isRecord(fields)) {
-    return undefined;
-  }
+  return isRecord(fields) ? getStoredRow(fields) : undefined;
+}
 
+// A JSON object's fields as a stored row: a whole number n from 1 and a string
+// kind, else undefined.
+export function getStoredRow(fields: Readonly<Record<string, unknown>>): StoredRow | undefined {
   const { n, kind } = fields;
 
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= 1 && typeof kind === 'string'
