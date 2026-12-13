@@ -9,6 +9,9 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/record/append-run-row.ts';
 import { hashText } from '../../../../../../hooks/claude/delegator/afk/record/hash-text.ts';
 import {
+  readFinishResults,
+} from '../../../../../../hooks/claude/delegator/afk/report/read-finish-files.ts';
+import {
   getActiveMarkerPath,
   getRunStatePath,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
@@ -509,15 +512,20 @@ test('runs the finish check and blocks once a reply row ends the ask', async (t)
 });
 
 test(
-  'runs the finish check and blocks once a reply at the check\'s time ends the ask it counted',
+  'runs the finish check and blocks once a same-time reply ends an ask of results with no lastRow',
   async (t) => {
     const run = makeStopRun(t);
     const time = run.state.startedAt;
     const marker = join(makeTempDir(t), 'marker.txt');
+    const resultsPath = join(run.state.runDirectory, 'finish-results.json');
 
     writeFinish(run, getMarking(marker, ['F1']));
     appendRunRow(run.state.runDirectory, ASK_ROW, time);
     await getStopAnswer(getStopInput(run, time));
+    const results = readFinishResults(run.state.runDirectory);
+
+    assert.ok(results.kind === 'read');
+    writeFileSync(resultsPath, JSON.stringify({ ...results.value, lastRow: undefined }));
     appendRunRow(run.state.runDirectory, { kind: 'reply' }, time);
     const answer = await getStopAnswer(getStopInput(run, time));
 
