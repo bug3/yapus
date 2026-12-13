@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type {
   StoredRow,
-} from '../../../../../../hooks/claude/delegator/afk/record/read-run-rows.ts';
+} from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import {
   getBackupsToRestore,
 } from '../../../../../../hooks/claude/delegator/afk/undo/get-backups-to-restore.ts';

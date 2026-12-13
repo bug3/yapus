@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type {
   FinishItem,
-} from '../../../../../../hooks/claude/delegator/afk/state/finish-limits.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/finish-limits.ts';
 import {
   getHoldRefusal,
   type HeldItem,

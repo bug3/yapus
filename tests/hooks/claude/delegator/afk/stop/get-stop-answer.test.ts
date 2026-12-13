@@ -7,17 +7,17 @@ import {
   appendRunRow,
   type NewRow,
 } from '../../../../../../hooks/claude/delegator/afk/record/append-run-row.ts';
-import { hashText } from '../../../../../../hooks/claude/delegator/afk/record/hash-text.ts';
+import { hashText } from '../../../../../../hooks/claude/shared/afk/record/hash-text.ts';
 import {
   readFinishResults,
 } from '../../../../../../hooks/claude/delegator/afk/report/read-finish-files.ts';
 import {
   getActiveMarkerPath,
   getRunStatePath,
-} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
 import {
   readRunState,
-} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import {
   writeRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';

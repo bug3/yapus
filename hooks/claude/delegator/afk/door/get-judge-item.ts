@@ -1,7 +1,7 @@
 import { basename, dirname, join, resolve } from 'node:path';
-import { toAgentType } from '../../to-agent-type.ts';
+import { toAgentType } from '../../../shared/to-agent-type.ts';
 import { toFullRealPath } from '../guard/bash/resolve-path-word.ts';
-import { RUN_FILES } from '../state/get-run-directory.ts';
+import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
 import type { DoorCall } from './parse-door-call.ts';
 
 // The reviewer that judges a finish item, and the diff file `record judge`

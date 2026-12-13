@@ -1,6 +1,6 @@
 import { runGit } from '../../../../shared/git/run-git.ts';
 import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
-import type { RunState } from '../state/read-run-state.ts';
+import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import { type BranchPlace, readPlaces } from './read-places.ts';
 
 // Where a branch other than the work root's own is.

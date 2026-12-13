@@ -7,8 +7,8 @@ import {
   type DefaultReads,
   getDefaultBranch,
   isDefaultBranch,
-} from '../../state/get-default-branches.ts';
-import type { RunState } from '../../state/read-run-state.ts';
+} from '../../../../shared/afk/state/get-default-branches.ts';
+import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
 
 export interface SubPlanBranch {
   // The short name, as the Branch cell gives it.

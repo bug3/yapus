@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { getRunStatePath } from './get-run-state-path.ts';
-import type { RunState } from './read-run-state.ts';
+import { getRunStatePath } from '../../../shared/afk/state/get-run-state-path.ts';
+import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 
 const STAGING_SUFFIX = '.new';
 

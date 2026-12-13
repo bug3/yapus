@@ -25,7 +25,7 @@ import {
 } from '../../../../../../../hooks/claude/delegator/afk/guard/tools/tool-reasons.ts';
 import {
   readRunRows,
-} from '../../../../../../../hooks/claude/delegator/afk/record/read-run-rows.ts';
+} from '../../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 
 interface Fixture {

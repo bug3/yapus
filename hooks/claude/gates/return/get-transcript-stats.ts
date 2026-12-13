@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { isRecord } from '../../../shared/is-record.ts';
-import { getBlocks } from '../../delegator/transcript/get-blocks.ts';
+import { getBlocks } from '../../shared/transcript/get-blocks.ts';
 import {
   readTranscriptLines,
   type TranscriptLine,
-} from '../../delegator/transcript/read-transcript-lines.ts';
+} from '../../shared/transcript/read-transcript-lines.ts';
 
 export interface TranscriptStats {
   readonly turns: number;

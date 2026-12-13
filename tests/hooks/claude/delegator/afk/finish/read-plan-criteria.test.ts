@@ -8,11 +8,11 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/finish/read-plan-criteria.ts';
 import type {
   FinishList,
-} from '../../../../../../hooks/claude/delegator/afk/state/finish-limits.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/finish-limits.ts';
 import type {
   PlanSource,
   RunState,
-} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { getRunState, SESSION_ID } from '../helpers/make-afk-run.ts';
 

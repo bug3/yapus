@@ -1,4 +1,4 @@
-import { getMedian } from '../report/get-median.ts';
+import { getMedian } from '../../shared/report/get-median.ts';
 import type { AgentUsage } from './get-agent-usages.ts';
 
 const HEAD: readonly string[] = [

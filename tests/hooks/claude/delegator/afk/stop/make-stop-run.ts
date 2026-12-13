@@ -12,7 +12,7 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/restore-point/write-restore-point.ts';
 import {
   getActiveMarkerPath,
-} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
 import type { Input } from '../../../../../../hooks/claude/delegator/afk/stop/get-stop-answer.ts';
 import { type AfkRun, type AfkRunOptions, makeAfkRun } from '../helpers/make-afk-run.ts';
 

@@ -9,7 +9,7 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/command/format-run-text.ts';
 import type {
   RunState,
-} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import { getRunState } from '../helpers/make-afk-run.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');

@@ -1,7 +1,7 @@
 import { basename } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { appendDecisionRow } from '../../decisions/store/append-decision-row.ts';
-import type { RunState } from '../state/read-run-state.ts';
+import { appendDecisionRow } from '../../../shared/decisions/store/append-decision-row.ts';
+import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import type { DecisionRow } from '../state/run-row-kinds.ts';
 
 // The person's record row of a run decision: its id, or why it was not

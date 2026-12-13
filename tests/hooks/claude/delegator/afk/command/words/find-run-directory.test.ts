@@ -7,7 +7,7 @@ import {
 } from '../../../../../../../hooks/claude/delegator/afk/command/words/find-run-directory.ts';
 import {
   addRunToIndex,
-} from '../../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
+} from '../../../../../../../hooks/claude/shared/afk/run-index/read-run-index.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 
 const OLDER = '30T11-23-04Z_s1';

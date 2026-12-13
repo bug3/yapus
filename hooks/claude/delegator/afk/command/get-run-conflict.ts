@@ -2,9 +2,9 @@ import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
-import type { Target } from '../../settings/get-target.ts';
-import { getRunStatePath } from '../state/get-run-state-path.ts';
-import { readRunState } from '../state/read-run-state.ts';
+import type { Target } from '../../../shared/settings/get-target.ts';
+import { getRunStatePath } from '../../../shared/afk/state/get-run-state-path.ts';
+import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 
 // The start's request: the environment git runs in, and its ISO time.
 export interface ConflictRequest {

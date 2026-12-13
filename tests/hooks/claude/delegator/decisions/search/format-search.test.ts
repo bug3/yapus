@@ -9,7 +9,7 @@ import {
 } from '../../../../../../hooks/claude/delegator/decisions/search/format-search.ts';
 import type {
   DecisionRecordRow,
-} from '../../../../../../hooks/claude/delegator/decisions/store/decision-row-kinds.ts';
+} from '../../../../../../hooks/claude/shared/decisions/store/decision-row-kinds.ts';
 
 const HERE = '/work/here';
 const BASE = {

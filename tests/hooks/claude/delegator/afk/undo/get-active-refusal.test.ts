@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   addRunToIndex,
-} from '../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
+} from '../../../../../../hooks/claude/shared/afk/run-index/read-run-index.ts';
 import {
   writeRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';

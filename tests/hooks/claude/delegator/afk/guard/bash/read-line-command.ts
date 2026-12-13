@@ -4,7 +4,7 @@ import {
 } from '../../../../../../../hooks/claude/delegator/afk/guard/bash/read-command.ts';
 import {
   splitCommands,
-} from '../../../../../../../hooks/claude/gates/gh/shell/split-commands.ts';
+} from '../../../../../../../hooks/claude/shared/gates/gh/shell/split-commands.ts';
 
 // The program the first simple command of a Bash line runs; a line that
 // cannot be split or names no program throws.

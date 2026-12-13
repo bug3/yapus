@@ -5,11 +5,11 @@ import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   readDecisionRows,
-} from '../../../../hooks/claude/delegator/decisions/store/read-decision-rows.ts';
+} from '../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
 import {
   readRunState,
   type RunState,
-} from '../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import {
   writeRunState,
 } from '../../../../hooks/claude/delegator/afk/state/write-run-state.ts';

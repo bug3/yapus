@@ -12,13 +12,13 @@ import {
 import { applyRecord } from '../../../../../../hooks/claude/delegator/afk/record/apply-record.ts';
 import {
   readRunRows,
-} from '../../../../../../hooks/claude/delegator/afk/record/read-run-rows.ts';
+} from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import {
   getTreeStamp,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
 import type {
   RunState,
-} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 import { makeLandingRun } from '../helpers/make-landing-run.ts';

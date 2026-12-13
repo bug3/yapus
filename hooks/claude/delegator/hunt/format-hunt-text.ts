@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { formatRunCommand, RUN_SH } from '../../../shared/shell/format-run-command.ts';
-import { formatCode, LINE_BREAK } from '../afk/report/format-code.ts';
-import { readTemplate } from '../read-template.ts';
+import { formatCode, LINE_BREAK } from '../../shared/afk/report/format-code.ts';
+import { readTemplate } from '../../shared/read-template.ts';
 
 export interface HuntTarget {
   readonly dataDir: string;

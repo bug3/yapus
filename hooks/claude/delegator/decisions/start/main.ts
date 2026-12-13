@@ -7,10 +7,10 @@ import {
   type InvalidState,
   resolveStateDirectory,
 } from '../../../../shared/state/resolve-state-directory.ts';
-import { isSessionOff } from '../../policy/is-session-off.ts';
-import { parseStart } from '../../recall/parse-start.ts';
-import { getRecordDirectory } from '../store/get-record-directory.ts';
-import { getSessionRecordPath } from '../store/get-session-record-path.ts';
+import { isSessionOff } from '../../../shared/policy/is-session-off.ts';
+import { parseStart } from '../../../shared/recall/parse-start.ts';
+import { getRecordDirectory } from '../../../shared/decisions/store/get-record-directory.ts';
+import { getSessionRecordPath } from '../../../shared/decisions/store/get-session-record-path.ts';
 import { removeSessionRecord } from '../store/remove-session-record.ts';
 import { writeSessionRecord } from '../store/write-session-record.ts';
 import { getContext, type Input, NOT_GIVEN } from './get-context.ts';

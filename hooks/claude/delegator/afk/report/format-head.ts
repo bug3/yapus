@@ -1,10 +1,13 @@
 import type { RunBranch } from '../landing/get-run-branch.ts';
 import type { MovedBranch, MovedPlace } from '../landing/list-moved-branches.ts';
-import { type DefaultBranch, isDefaultBranch } from '../state/get-default-branches.ts';
+import {
+  type DefaultBranch,
+  isDefaultBranch,
+} from '../../../shared/afk/state/get-default-branches.ts';
 import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
-import type { EndReason } from '../state/read-run-state.ts';
+import type { EndReason } from '../../../shared/afk/state/read-run-state.ts';
 import type { AskRow, DecisionRow, RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
-import { formatCode, toOneLine } from './format-code.ts';
+import { formatCode, toOneLine } from '../../../shared/afk/report/format-code.ts';
 import {
   getReadyCommands,
   getSubPlanCommands,

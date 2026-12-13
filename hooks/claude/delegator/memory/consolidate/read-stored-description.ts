@@ -1,4 +1,4 @@
-import { readFrontmatter } from '../read-frontmatter.ts';
+import { readFrontmatter } from '../../../shared/memory/read-frontmatter.ts';
 
 // The description line of a topic file as Claude Code stores it, a YAML
 // line: the text after the key, in quotes or not.

@@ -17,7 +17,7 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/record/append-run-row.ts';
 import {
   readRunRows,
-} from '../../../../../../hooks/claude/delegator/afk/record/read-run-rows.ts';
+} from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import {
   getRestorePointRef,
 } from '../../../../../../hooks/claude/delegator/afk/restore-point/get-restore-point-ref.ts';
@@ -29,7 +29,7 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/restore-point/write-restore-point.ts';
 import {
   addRunToIndex,
-} from '../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
+} from '../../../../../../hooks/claude/shared/afk/run-index/read-run-index.ts';
 import {
   getTreeStamp,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';

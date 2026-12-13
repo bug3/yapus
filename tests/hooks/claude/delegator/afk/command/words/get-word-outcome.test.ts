@@ -16,13 +16,13 @@ import {
 } from '../../../../../../../hooks/claude/delegator/afk/restore-point/write-restore-point.ts';
 import {
   addRunToIndex,
-} from '../../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
+} from '../../../../../../../hooks/claude/shared/afk/run-index/read-run-index.ts';
 import {
   getRunDirectory,
-} from '../../../../../../../hooks/claude/delegator/afk/state/get-run-directory.ts';
+} from '../../../../../../../hooks/claude/shared/afk/state/get-run-directory.ts';
 import {
   readRunState,
-} from '../../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import { runGit } from '../../../../../../helpers/run-git.ts';
 import {
   type AfkRun,

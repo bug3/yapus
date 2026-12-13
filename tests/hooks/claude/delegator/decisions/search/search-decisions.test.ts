@@ -6,10 +6,10 @@ import {
 import type {
   BoxForm,
   NewDecisionRecordRow,
-} from '../../../../../../hooks/claude/delegator/decisions/store/decision-row-kinds.ts';
+} from '../../../../../../hooks/claude/shared/decisions/store/decision-row-kinds.ts';
 import {
   readDecisionRows,
-} from '../../../../../../hooks/claude/delegator/decisions/store/read-decision-rows.ts';
+} from '../../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
 import { type GivenRow, makeDecisionRecord } from '../helpers/make-decision-record.ts';
 
 const HERE = '/work/here';

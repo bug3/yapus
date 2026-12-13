@@ -5,7 +5,7 @@ import { getPrRefusal } from './rules/get-pr-refusal.ts';
 import { ghCommands, type GhAction } from './rules/gh-commands.ts';
 import type { GhCatalogs } from './rules/read-gh-catalogs.ts';
 import { readRepositoryCatalogs } from './rules/read-repository-catalogs.ts';
-import { splitCommands, type Word } from './shell/split-commands.ts';
+import { splitCommands, type Word } from '../../shared/gates/gh/shell/split-commands.ts';
 
 export interface Pass {
   readonly kind: 'pass';

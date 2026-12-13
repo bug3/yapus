@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   getRunDirectory,
   getRunId,
-} from '../../../../../../hooks/claude/delegator/afk/state/get-run-directory.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/get-run-directory.ts';
 import {
   parseRunDirectory,
 } from '../../../../../../hooks/claude/delegator/afk/undo/parse-run-directory.ts';

@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import type { RestorePoint } from '../restore-point/record-restore-point.ts';
-import { RUN_FILES } from '../state/get-run-directory.ts';
+import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
 import { readRestorePoint } from '../undo/read-restore-point.ts';
 
 // The commit the run was handed over at: the commit HEAD named then, or with

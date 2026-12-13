@@ -11,8 +11,8 @@ import {
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
-import { admitLaunch } from '../../../../../../hooks/claude/gates/launch/admit-launch.ts';
-import type { Launch } from '../../../../../../hooks/claude/gates/launch/parse-launch.ts';
+import { admitLaunch } from '../../../../../../hooks/claude/shared/gates/launch/admit-launch.ts';
+import type { Launch } from '../../../../../../hooks/claude/shared/gates/launch/parse-launch.ts';
 import {
   type RunStart,
   STATE_TREE,
@@ -23,16 +23,16 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/command/words/record-launch-limit.ts';
 import {
   getActiveMarkerPath,
-} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
 import {
   readRunIndex,
-} from '../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
+} from '../../../../../../hooks/claude/shared/afk/run-index/read-run-index.ts';
 import {
   getTreeStamp,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
 import {
   readRunState,
-} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import {
   writeRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';

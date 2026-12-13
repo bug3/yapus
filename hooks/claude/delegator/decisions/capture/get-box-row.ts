@@ -1,4 +1,4 @@
-import type { BoxForm, BoxRow } from '../store/decision-row-kinds.ts';
+import type { BoxForm, BoxRow } from '../../../shared/decisions/store/decision-row-kinds.ts';
 import type { AnsweredQuestion } from './parse-box-call.ts';
 
 // Claude Code's own marker of the option the model recommends, at the end of

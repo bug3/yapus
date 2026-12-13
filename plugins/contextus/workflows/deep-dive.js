@@ -732,7 +732,7 @@ const SCHEMAS = {
 
 // A plan's directory is PLANS_PREFIX, a month and a topic. A script can load
 // no module, so the month and the topic forms of
-// hooks/claude/delegator/plans/ stand here a second time.
+// hooks/claude/shared/plans/ stand here a second time.
 const PLANS_PREFIX = '.yapus/plans/';
 const MONTH_NAME = /^\d{4}-(0[1-9]|1[0-2])$/u;
 const TOPIC_NAME = /^[a-z0-9]+([-_][a-z0-9]+)*$/u;

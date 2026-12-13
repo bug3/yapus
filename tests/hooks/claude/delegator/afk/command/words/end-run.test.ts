@@ -21,11 +21,11 @@ import {
 import {
   getActiveMarkerPath,
   getRunStatePath,
-} from '../../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+} from '../../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
 import {
   type EndReason,
   readRunState,
-} from '../../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import {
   writeRunState,
 } from '../../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';

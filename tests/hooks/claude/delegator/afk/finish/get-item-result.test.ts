@@ -17,14 +17,14 @@ import {
   getJudgeDiff,
   getRestoreTreeRef,
 } from '../../../../../../hooks/claude/delegator/afk/record/get-judge-diff.ts';
-import { hashText } from '../../../../../../hooks/claude/delegator/afk/record/hash-text.ts';
+import { hashText } from '../../../../../../hooks/claude/shared/afk/record/hash-text.ts';
 import {
   readRunRows,
   type StoredRow,
-} from '../../../../../../hooks/claude/delegator/afk/record/read-run-rows.ts';
+} from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import type {
   FinishItem,
-} from '../../../../../../hooks/claude/delegator/afk/state/finish-limits.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/finish-limits.ts';
 import {
   getCallerGitEnv,
 } from '../../../../../../hooks/claude/delegator/afk/state/get-caller-git-env.ts';

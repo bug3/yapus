@@ -8,7 +8,7 @@ import {
   type InvalidState,
   resolveStateDirectory,
 } from '../../../../shared/state/resolve-state-directory.ts';
-import { isSessionOff } from '../../policy/is-session-off.ts';
+import { isSessionOff } from '../../../shared/policy/is-session-off.ts';
 import { type Context, getContext, type Input, NOT_GIVEN } from './get-context.ts';
 
 const PROGRAM = 'memento memory start';

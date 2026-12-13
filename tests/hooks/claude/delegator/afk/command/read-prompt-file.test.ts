@@ -10,7 +10,7 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/prompt/write-prompt-file.ts';
 import {
   getPromptPath,
-} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const FILE = {

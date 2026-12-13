@@ -1,6 +1,6 @@
 import { isAbsolute, resolve } from 'node:path';
-import type { Split } from '../shell/split-commands.ts';
-import { readCd, UNKNOWN_CD, type Cd } from './read-cd.ts';
+import type { Split } from '../../../shared/gates/gh/shell/split-commands.ts';
+import { readCd, UNKNOWN_CD, type Cd } from '../../../shared/gates/gh/calls/read-cd.ts';
 import { readGhCall, type GhCall } from './read-gh-call.ts';
 
 export interface PlacedGhCall extends GhCall {

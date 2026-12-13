@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import type { Word } from '../../../../gates/gh/shell/split-commands.ts';
+import type { Word } from '../../../../shared/gates/gh/shell/split-commands.ts';
 
 // The platforms whose usual file systems ignore case, where `~/.SSH` is
 // `~/.ssh`.

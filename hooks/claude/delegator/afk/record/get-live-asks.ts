@@ -1,5 +1,5 @@
 import { askSources, type AskRow } from '../state/run-row-kinds.ts';
-import type { StoredRow } from './read-run-rows.ts';
+import type { StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 
 // The ask rows of a run's record numbered after its last reply row and its
 // last revision row, in the record's order: the asks the run still waits on.

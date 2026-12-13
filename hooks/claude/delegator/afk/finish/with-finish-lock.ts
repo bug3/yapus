@@ -1,8 +1,8 @@
 import { closeSync, openSync, readFileSync, rmSync, statSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { finishLimits } from '../state/finish-limits.ts';
-import { RUN_FILES } from '../state/get-run-directory.ts';
+import { finishLimits } from '../../../shared/afk/state/finish-limits.ts';
+import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
 
 const LOCK_SUFFIX = '.lock';
 const MS_PER_SECOND = 1000;

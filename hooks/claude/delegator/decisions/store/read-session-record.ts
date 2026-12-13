@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
-import { getSessionRecordPath } from './get-session-record-path.ts';
+import { getSessionRecordPath } from '../../../shared/decisions/store/get-session-record-path.ts';
 
 export type SessionRecord =
   | { readonly kind: 'directory'; readonly directory: string }

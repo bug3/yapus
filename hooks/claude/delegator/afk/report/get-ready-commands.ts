@@ -1,4 +1,4 @@
-import type { DefaultBranch } from '../state/get-default-branches.ts';
+import type { DefaultBranch } from '../../../shared/afk/state/get-default-branches.ts';
 import type { SubPlanBranch } from './sub-plans/get-sub-plan-branches.ts';
 
 // A word the shell reads as itself, with no quoting.

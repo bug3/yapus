@@ -5,10 +5,10 @@ import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   readDecisionRows,
-} from '../../../../../../hooks/claude/delegator/decisions/store/read-decision-rows.ts';
+} from '../../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
 import {
   getSessionPath,
-} from '../../../../../../hooks/claude/delegator/sessions/get-session-path.ts';
+} from '../../../../../../hooks/claude/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');

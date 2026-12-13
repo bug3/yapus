@@ -1,8 +1,8 @@
 import { writeSync } from 'node:fs';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { getTarget } from '../../settings/get-target.ts';
-import { readRunState } from '../state/read-run-state.ts';
+import { getTarget } from '../../../shared/settings/get-target.ts';
+import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { applyRecord, type Recorded } from './apply-record.ts';
 import { parseRecordArgs } from './parse-record-args.ts';
 

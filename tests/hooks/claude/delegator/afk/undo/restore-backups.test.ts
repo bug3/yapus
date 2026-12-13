@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   readRunRows,
-} from '../../../../../../hooks/claude/delegator/afk/record/read-run-rows.ts';
+} from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import {
   getOriginalRefusal,
   restoreBackups,

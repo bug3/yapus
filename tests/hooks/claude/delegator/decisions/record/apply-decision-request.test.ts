@@ -4,15 +4,15 @@ import { basename, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   addRunToIndex,
-} from '../../../../../../hooks/claude/delegator/afk/run-index/read-run-index.ts';
+} from '../../../../../../hooks/claude/shared/afk/run-index/read-run-index.ts';
 import {
   getRunDirectory,
   getRunId,
   RUN_FILES,
-} from '../../../../../../hooks/claude/delegator/afk/state/get-run-directory.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/get-run-directory.ts';
 import {
   getRunIndexPath,
-} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
 import {
   type Applied,
   applyDecisionRequest,
@@ -26,19 +26,19 @@ import type {
 } from '../../../../../../hooks/claude/delegator/decisions/record/parse-decision-args.ts';
 import type {
   DecisionRecordRow,
-} from '../../../../../../hooks/claude/delegator/decisions/store/decision-row-kinds.ts';
+} from '../../../../../../hooks/claude/shared/decisions/store/decision-row-kinds.ts';
 import {
   appendDecisionRow,
-} from '../../../../../../hooks/claude/delegator/decisions/store/append-decision-row.ts';
+} from '../../../../../../hooks/claude/shared/decisions/store/append-decision-row.ts';
 import {
   readDecisionRows,
-} from '../../../../../../hooks/claude/delegator/decisions/store/read-decision-rows.ts';
+} from '../../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
 import type {
   LoggedPrompt,
 } from '../../../../../../hooks/claude/delegator/recall/format-recall.ts';
 import {
   getSessionPath,
-} from '../../../../../../hooks/claude/delegator/sessions/get-session-path.ts';
+} from '../../../../../../hooks/claude/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeDecisionRecord } from '../helpers/make-decision-record.ts';
 

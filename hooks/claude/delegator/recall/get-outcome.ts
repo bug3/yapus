@@ -1,12 +1,12 @@
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { getPlansDirectory } from '../plans/get-plans-directory.ts';
-import { findSessionFile } from '../sessions/find-session-file.ts';
-import { readMode } from '../settings/read-mode.ts';
+import { getPlansDirectory } from '../../shared/plans/get-plans-directory.ts';
+import { findSessionFile } from '../../shared/sessions/find-session-file.ts';
+import { readMode } from '../../shared/settings/read-mode.ts';
 import { findMoves } from '../upgrade/find-moves.ts';
 import { BUDGET_CHARACTERS, formatRecall } from './format-recall.ts';
-import { parseStart } from './parse-start.ts';
-import { readPlans } from './read-plans.ts';
+import { parseStart } from '../../shared/recall/parse-start.ts';
+import { readPlans } from '../../shared/recall/read-plans.ts';
 import { readPrompts } from './read-prompts.ts';
 import { readTexts, TEXTS_PATH } from './read-texts.ts';
 

@@ -1,9 +1,9 @@
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { NOTIFICATION_TAG } from '../../remember/get-outcome.ts';
+import { NOTIFICATION_TAG } from '../../../shared/remember/get-outcome.ts';
 import { appendRunRow } from '../record/append-run-row.ts';
 import { getLiveAsks } from '../record/get-live-asks.ts';
-import { readRunRows } from '../record/read-run-rows.ts';
-import { readRunState } from '../state/read-run-state.ts';
+import { readRunRows } from '../../../shared/afk/record/read-run-rows.ts';
+import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 
 // A prompt that is not an /afk prompt, as UserPromptSubmit reports it.
 export interface Submitted {

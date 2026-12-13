@@ -7,7 +7,7 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/command/get-run-conflict.ts';
 import {
   getRunStatePath,
-} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
 import {
   writeRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';

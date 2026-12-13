@@ -8,7 +8,7 @@ import {
 } from '../../../../../../../hooks/claude/delegator/afk/command/words/record-launch-limit.ts';
 import {
   getLimitRecordPath,
-} from '../../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+} from '../../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 
 const SESSION_ID = 's1';

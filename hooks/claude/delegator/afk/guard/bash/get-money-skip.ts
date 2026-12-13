@@ -1,5 +1,5 @@
-import type { Word } from '../../../../gates/gh/shell/split-commands.ts';
-import type { RunState } from '../../state/read-run-state.ts';
+import type { Word } from '../../../../shared/gates/gh/shell/split-commands.ts';
+import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
 import { guardReasons } from './guard-reasons.ts';
 import { GIT_VALUED_OPTIONS, readCommand, readSubcommand, type Command } from './read-command.ts';
 

@@ -3,8 +3,12 @@ import { basename, join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { getAutoMemoryFile, INDEX_FILE } from '../auto/get-auto-memory-file.ts';
-import { DIRECTORIES, type Directory, getMemoryDirectory } from '../get-memory-directory.ts';
-import { isFile } from '../is-file.ts';
+import {
+  DIRECTORIES,
+  type Directory,
+  getMemoryDirectory,
+} from '../../../shared/memory/get-memory-directory.ts';
+import { isFile } from '../../../shared/memory/is-file.ts';
 import { readStoredDescription } from './read-stored-description.ts';
 
 const MOVES_FILE = 'consolidation.json';

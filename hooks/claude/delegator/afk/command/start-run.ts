@@ -2,26 +2,26 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { countLaunches } from '../../../gates/launch/admit-launch.ts';
-import { LIMIT, readLimit } from '../../settings/read-limit.ts';
-import { getSettingPath } from '../../settings/resolve-setting.ts';
+import { countLaunches } from '../../../shared/gates/launch/admit-launch.ts';
+import { LIMIT, readLimit } from '../../../shared/settings/read-limit.ts';
+import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
 import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
 import {
   type RestorePoint,
   recordRestorePoint,
 } from '../restore-point/record-restore-point.ts';
 import { writeRestorePoint } from '../restore-point/write-restore-point.ts';
-import { addRunToIndex } from '../run-index/read-run-index.ts';
+import { addRunToIndex } from '../../../shared/afk/run-index/read-run-index.ts';
 import {
   getAfkDirectory,
   getRunDirectory,
   getRunId,
   IGNORE_ALL,
   IGNORE_FILE,
-} from '../state/get-run-directory.ts';
+} from '../../../shared/afk/state/get-run-directory.ts';
 import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
-import { getActiveMarkerPath } from '../state/get-run-state-path.ts';
-import type { Billing, RunState } from '../state/read-run-state.ts';
+import { getActiveMarkerPath } from '../../../shared/afk/state/get-run-state-path.ts';
+import type { Billing, RunState } from '../../../shared/afk/state/read-run-state.ts';
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
 import { writeRunState } from '../state/write-run-state.ts';
 import type { PlanChoice } from './read-plan-source.ts';

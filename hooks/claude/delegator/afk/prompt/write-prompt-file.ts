@@ -1,6 +1,6 @@
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { getPromptPath } from '../state/get-run-state-path.ts';
+import { getPromptPath } from '../../../shared/afk/state/get-run-state-path.ts';
 
 // The handover as the prompt hook took it: the ISO time, the prompt as typed,
 // the directory the session was opened in, which the skill's shell line

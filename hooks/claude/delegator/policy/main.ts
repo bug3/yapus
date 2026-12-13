@@ -5,7 +5,7 @@ import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../shared/get-within-limit.ts';
 import { resolveStateDirectory } from '../../../shared/state/resolve-state-directory.ts';
 import { type Context, getContext, POLICY_PATH } from './get-context.ts';
-import { isSessionOff } from './is-session-off.ts';
+import { isSessionOff } from '../../shared/policy/is-session-off.ts';
 
 const PROGRAM = 'orchestra policy';
 const LIMIT_SECONDS = 5;

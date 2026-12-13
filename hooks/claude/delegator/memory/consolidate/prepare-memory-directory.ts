@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { DIRECTORIES, getMemoryDirectory } from '../get-memory-directory.ts';
+import { DIRECTORIES, getMemoryDirectory } from '../../../shared/memory/get-memory-directory.ts';
 
 const IGNORE_FILE = '.gitignore';
 const IGNORE_ALL = '*\n';

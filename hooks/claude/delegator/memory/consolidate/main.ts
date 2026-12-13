@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
-import { getMemoryDirectory } from '../get-memory-directory.ts';
+import { getMemoryDirectory } from '../../../shared/memory/get-memory-directory.ts';
 import { readSorting } from '../sorting/read-sorting.ts';
 import { applySteps, findBackup } from './apply-steps.ts';
 import {

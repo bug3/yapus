@@ -1,6 +1,6 @@
 import { relative } from 'node:path';
-import { readRunState } from '../state/read-run-state.ts';
-import { parseStart } from '../../recall/parse-start.ts';
+import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
+import { parseStart } from '../../../shared/recall/parse-start.ts';
 import { getPointer, type Pointer, POINTER_PATH } from './get-pointer.ts';
 
 export interface Input {

@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { RunState } from '../state/read-run-state.ts';
+import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import { formatHead } from './format-head.ts';
 import { formatReport } from './format-report.ts';
 import { getReportFacts, type RestorePoint } from './get-report-facts.ts';

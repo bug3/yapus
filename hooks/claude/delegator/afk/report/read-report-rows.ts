@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { getLiveAsks } from '../record/get-live-asks.ts';
-import { getStoredRow, type StoredRow } from '../record/read-run-rows.ts';
+import { getStoredRow, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import {
   type ApiStepRow,
   type AskRow,

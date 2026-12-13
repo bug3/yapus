@@ -3,7 +3,7 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
-import { getRecordDirectory } from '../store/get-record-directory.ts';
+import { getRecordDirectory } from '../../../shared/decisions/store/get-record-directory.ts';
 import { getOutcome, type Input, NOT_WRITTEN, type Outcome } from './get-outcome.ts';
 
 const PROGRAM = 'memento decisions capture';

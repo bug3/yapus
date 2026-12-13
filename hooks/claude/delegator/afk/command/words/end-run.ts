@@ -1,14 +1,18 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { getFirstLine } from '../../../../../shared/get-first-line.ts';
-import { countLaunches } from '../../../../gates/launch/admit-launch.ts';
-import type { Target } from '../../../settings/get-target.ts';
+import { countLaunches } from '../../../../shared/gates/launch/admit-launch.ts';
+import type { Target } from '../../../../shared/settings/get-target.ts';
 import { getHandoverCommit } from '../../landing/get-handover-commit.ts';
 import type { RestorePoint } from '../../report/get-report-facts.ts';
 import { writeReport } from '../../report/write-report.ts';
-import { RUN_FILES } from '../../state/get-run-directory.ts';
-import { getActiveMarkerPath } from '../../state/get-run-state-path.ts';
-import { type EndReason, readRunState, type RunState } from '../../state/read-run-state.ts';
+import { RUN_FILES } from '../../../../shared/afk/state/get-run-directory.ts';
+import { getActiveMarkerPath } from '../../../../shared/afk/state/get-run-state-path.ts';
+import {
+  type EndReason,
+  readRunState,
+  type RunState,
+} from '../../../../shared/afk/state/read-run-state.ts';
 import { writeRunState } from '../../state/write-run-state.ts';
 import { readRestorePoint } from '../../undo/read-restore-point.ts';
 import { listSessionIds } from '../get-run-conflict.ts';

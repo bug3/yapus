@@ -1,5 +1,5 @@
-import type { BugHunt } from '../settings/read-bug-hunt.ts';
-import { ROSTER, toAgentType } from '../to-agent-type.ts';
+import type { BugHunt } from '../../shared/settings/read-bug-hunt.ts';
+import { ROSTER, toAgentType } from '../../shared/to-agent-type.ts';
 import type { AgentStats } from './get-agent-stats.ts';
 import type { Rework } from './get-rework.ts';
 

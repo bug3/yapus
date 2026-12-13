@@ -1,9 +1,9 @@
 import { type Dirent, existsSync, lstatSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { getPlansDirectory } from '../plans/get-plans-directory.ts';
-import { isMonthName } from '../plans/is-month-name.ts';
-import { isTopicName } from '../plans/is-topic-name.ts';
+import { getPlansDirectory } from '../../shared/plans/get-plans-directory.ts';
+import { isMonthName } from '../../shared/plans/is-month-name.ts';
+import { isTopicName } from '../../shared/plans/is-topic-name.ts';
 import { getStateDirectory } from './get-state-directory.ts';
 import { type Found, mergeFound, type Rename } from './merge-found.ts';
 

@@ -1,4 +1,4 @@
-import { LIMIT, readLimit } from '../settings/read-limit.ts';
+import { LIMIT, readLimit } from '../../shared/settings/read-limit.ts';
 import { writeSetting } from '../settings/write-setting.ts';
 import type { LimitChange } from './parse-args.ts';
 

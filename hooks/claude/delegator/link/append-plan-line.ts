@@ -1,7 +1,7 @@
 import { closeSync, constants, openSync, readFileSync, writeSync } from 'node:fs';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { isRecord } from '../../../shared/is-record.ts';
-import type { PlanFile } from './get-plan-file.ts';
+import type { PlanFile } from '../../shared/link/get-plan-file.ts';
 
 // 'same' is a write of the plan and file the last plan line already names.
 export type Appended =

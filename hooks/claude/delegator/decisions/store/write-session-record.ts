@@ -1,6 +1,6 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { getSessionRecordPath } from './get-session-record-path.ts';
+import { getSessionRecordPath } from '../../../shared/decisions/store/get-session-record-path.ts';
 
 const STAGING_SUFFIX = '.new';
 

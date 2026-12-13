@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { readTranscriptLines, type TranscriptLine } from '../transcript/read-transcript-lines.ts';
+import {
+  readTranscriptLines,
+  type TranscriptLine,
+} from '../../shared/transcript/read-transcript-lines.ts';
 import { getTranscriptUsage, type TranscriptUsage } from './get-transcript-usage.ts';
 
 const JOURNAL_FILE = 'journal.jsonl';

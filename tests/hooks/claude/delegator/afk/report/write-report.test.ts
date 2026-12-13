@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   appendDecisionRow,
-} from '../../../../../../hooks/claude/delegator/decisions/store/append-decision-row.ts';
+} from '../../../../../../hooks/claude/shared/decisions/store/append-decision-row.ts';
 import type {
   RestorePoint,
 } from '../../../../../../hooks/claude/delegator/afk/report/get-report-facts.ts';
@@ -19,7 +19,7 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/state/get-tree-stamp.ts';
 import type {
   RunState,
-} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import type {
   BackupRow,
 } from '../../../../../../hooks/claude/delegator/afk/state/run-row-kinds.ts';

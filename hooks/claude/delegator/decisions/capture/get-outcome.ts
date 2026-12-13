@@ -1,12 +1,12 @@
 import { isAbsolute } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { appendDecisionRow } from '../store/append-decision-row.ts';
-import { NO_CONFIG_DIRECTORY } from '../store/get-record-directory.ts';
+import { appendDecisionRow } from '../../../shared/decisions/store/append-decision-row.ts';
+import { NO_CONFIG_DIRECTORY } from '../../../shared/decisions/store/get-record-directory.ts';
 import {
   getProposalLine,
   getRulesDirectories,
   type RulesDirectories,
-} from '../store/get-rules-directories.ts';
+} from '../../../shared/decisions/store/get-rules-directories.ts';
 import { type BoxAnswerFields, getBoxRow } from './get-box-row.ts';
 import { parseBoxCall } from './parse-box-call.ts';
 

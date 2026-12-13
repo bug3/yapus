@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { getPrintableText } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
+import { readDecisionRows } from '../../../shared/decisions/store/read-decision-rows.ts';
 import { readPointKinds } from '../read-point-kinds.ts';
 import { type AgreementCheck, checkAgreement, type OkRecord } from './check-agreement.ts';
 import { findAgreement } from './find-agreement.ts';

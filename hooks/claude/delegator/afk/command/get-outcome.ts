@@ -1,11 +1,14 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getPlansDirectory } from '../../plans/get-plans-directory.ts';
-import { getTarget, type Target } from '../../settings/get-target.ts';
-import { tryReadBugHunt } from '../../settings/read-bug-hunt.ts';
-import { getAgreementPath } from '../../discussion/get-agreement-path.ts';
-import { getDefaultBranches, isDefaultBranch } from '../state/get-default-branches.ts';
-import type { RunState } from '../state/read-run-state.ts';
+import { getPlansDirectory } from '../../../shared/plans/get-plans-directory.ts';
+import { getTarget, type Target } from '../../../shared/settings/get-target.ts';
+import { tryReadBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
+import { getAgreementPath } from '../../../shared/discussion/get-agreement-path.ts';
+import {
+  getDefaultBranches,
+  isDefaultBranch,
+} from '../../../shared/afk/state/get-default-branches.ts';
+import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import {
   type Branch,
   formatRunText,

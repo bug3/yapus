@@ -2,7 +2,7 @@ import { writeSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { isTopicName } from '../../plans/is-topic-name.ts';
+import { isTopicName } from '../../../shared/plans/is-topic-name.ts';
 import { type CheckOutcome, getCheckOutcome } from './get-check-outcome.ts';
 
 const PROGRAM = 'contextus discussion check';

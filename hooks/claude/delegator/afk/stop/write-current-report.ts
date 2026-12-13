@@ -1,9 +1,9 @@
 import { join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import type { Target } from '../../settings/get-target.ts';
+import type { Target } from '../../../shared/settings/get-target.ts';
 import { writeReport } from '../report/write-report.ts';
-import { RUN_FILES } from '../state/get-run-directory.ts';
-import { type EndReason, readRunState } from '../state/read-run-state.ts';
+import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
+import { type EndReason, readRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { readRestorePoint } from '../undo/read-restore-point.ts';
 
 // The report of a run that goes on: written with its head, not written with

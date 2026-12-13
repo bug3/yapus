@@ -1,6 +1,9 @@
 import { isRecord } from '../../../shared/is-record.ts';
-import { getBlocks } from '../transcript/get-blocks.ts';
-import { readTranscriptLines, type TranscriptLine } from '../transcript/read-transcript-lines.ts';
+import { getBlocks } from '../../shared/transcript/get-blocks.ts';
+import {
+  readTranscriptLines,
+  type TranscriptLine,
+} from '../../shared/transcript/read-transcript-lines.ts';
 
 // What Claude Code answers a call of a tool the workflow agent does not hold
 // with, in a tool_result that is an error: these words, then the name of the

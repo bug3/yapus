@@ -1,12 +1,15 @@
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { appendDecisionRow } from '../store/append-decision-row.ts';
-import type { DecisionRecordRow, NewDecisionRecordRow } from '../store/decision-row-kinds.ts';
+import { appendDecisionRow } from '../../../shared/decisions/store/append-decision-row.ts';
+import type {
+  DecisionRecordRow,
+  NewDecisionRecordRow,
+} from '../../../shared/decisions/store/decision-row-kinds.ts';
 import {
   getProposalLine,
   getRulesDirectories,
   type RulesDirectories,
-} from '../store/get-rules-directories.ts';
-import { readDecisionRows } from '../store/read-decision-rows.ts';
+} from '../../../shared/decisions/store/get-rules-directories.ts';
+import { readDecisionRows } from '../../../shared/decisions/store/read-decision-rows.ts';
 import { findQuotedLine } from './find-quoted-line.ts';
 import { findRunDecision, type RunDecision } from './find-run-decision.ts';
 import type { DecisionRequest } from './parse-decision-args.ts';

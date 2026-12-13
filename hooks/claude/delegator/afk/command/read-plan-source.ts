@@ -3,13 +3,13 @@ import { dirname, relative, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { findMasterPlan } from '../../plans/find-master-plan.ts';
-import { getPlansDirectory } from '../../plans/get-plans-directory.ts';
-import { isMonthName } from '../../plans/is-month-name.ts';
-import { isTopicName } from '../../plans/is-topic-name.ts';
-import { readPlans } from '../../recall/read-plans.ts';
-import { findSessionFile } from '../../sessions/find-session-file.ts';
-import { readMode } from '../../settings/read-mode.ts';
-import type { PlanSource } from '../state/read-run-state.ts';
+import { getPlansDirectory } from '../../../shared/plans/get-plans-directory.ts';
+import { isMonthName } from '../../../shared/plans/is-month-name.ts';
+import { isTopicName } from '../../../shared/plans/is-topic-name.ts';
+import { readPlans } from '../../../shared/recall/read-plans.ts';
+import { findSessionFile } from '../../../shared/sessions/find-session-file.ts';
+import { readMode } from '../../../shared/settings/read-mode.ts';
+import type { PlanSource } from '../../../shared/afk/state/read-run-state.ts';
 
 export interface PlanChoice {
   // <YYYY-MM>/<topic> under .yapus/plans, absent with no plan.

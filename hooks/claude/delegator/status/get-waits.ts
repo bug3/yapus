@@ -9,9 +9,12 @@ import {
   type Row,
 } from '../record-agent-row.ts';
 import { readRows } from '../report/read-rows.ts';
-import type { Target } from '../settings/get-target.ts';
-import { getBlocks } from '../transcript/get-blocks.ts';
-import { readTranscriptLines, type TranscriptLine } from '../transcript/read-transcript-lines.ts';
+import type { Target } from '../../shared/settings/get-target.ts';
+import { getBlocks } from '../../shared/transcript/get-blocks.ts';
+import {
+  readTranscriptLines,
+  type TranscriptLine,
+} from '../../shared/transcript/read-transcript-lines.ts';
 
 // How much of a transcript's end is read: a call that waits is at the end,
 // and a transcript grows to megabytes.

@@ -23,7 +23,7 @@ import {
 } from '../../../../../../../hooks/claude/delegator/afk/guard/tools/tool-reasons.ts';
 import {
   getRunDirectory,
-} from '../../../../../../../hooks/claude/delegator/afk/state/get-run-directory.ts';
+} from '../../../../../../../hooks/claude/shared/afk/state/get-run-directory.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 import { getGitEnv } from '../../../../../../helpers/run-git.ts';
 import { makeAfkRun } from '../../helpers/make-afk-run.ts';

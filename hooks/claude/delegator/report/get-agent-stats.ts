@@ -1,7 +1,7 @@
 import type { ReturnWords } from '../contract/read-return-words.ts';
 import type { EndRow, LaunchRow, ResumeRow, ReturnRow, Row } from '../record-agent-row.ts';
 import { getCompletions, getSilentEnds } from './get-completions.ts';
-import { getMedian } from './get-median.ts';
+import { getMedian } from '../../shared/report/get-median.ts';
 
 // The counts and medians of one agent type over the record.
 export interface AgentStats {

@@ -1,4 +1,8 @@
-import { DONE_OUTCOMES, type FinishItem, type ItemResult } from '../state/finish-limits.ts';
+import {
+  DONE_OUTCOMES,
+  type FinishItem,
+  type ItemResult,
+} from '../../../shared/afk/state/finish-limits.ts';
 import type { FinishCheck } from './check-finish.ts';
 import { finishReasons } from './finish-reasons.ts';
 

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import {
   getRunStatePath,
-} from '../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
 import {
   writeRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';

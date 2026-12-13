@@ -1,4 +1,4 @@
-import { formatCode } from '../../report/format-code.ts';
+import { formatCode } from '../../../../shared/afk/report/format-code.ts';
 import type { UndoOutcome } from '../../undo/undo-run.ts';
 
 type Undone = Extract<UndoOutcome, { kind: 'undone' }>;

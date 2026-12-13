@@ -1,5 +1,5 @@
 import { maskApiKeys } from '../guard/bash/get-money-skip.ts';
-import type { FinishItem } from './finish-limits.ts';
+import type { FinishItem } from '../../../shared/afk/state/finish-limits.ts';
 
 // A row of the run's record as its number, its kind and every field.
 export interface RecordedRow {

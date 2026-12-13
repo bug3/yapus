@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   readRunState,
-} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { getRunState, makeAfkRun, SESSION_ID } from './make-afk-run.ts';
 import {

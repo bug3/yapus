@@ -1,5 +1,5 @@
 import { parseChange, type SettingChange } from '../settings/parse-change.ts';
-import { LIMIT } from '../settings/read-limit.ts';
+import { LIMIT } from '../../shared/settings/read-limit.ts';
 
 export type LimitChange = SettingChange<number>;
 

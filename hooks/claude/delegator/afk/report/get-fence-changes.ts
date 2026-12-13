@@ -3,7 +3,7 @@ import { runGit } from '../../../../shared/git/run-git.ts';
 import { STATE_TREE } from '../command/start-run.ts';
 import type { RunBranch } from '../landing/get-run-branch.ts';
 import { getLandingFrom } from '../record/get-judge-diff.ts';
-import type { Fence } from '../state/finish-limits.ts';
+import type { Fence } from '../../../shared/afk/state/finish-limits.ts';
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
 
 // A fence that names no path, so nothing was checked, or a checked one with

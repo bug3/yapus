@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getSessionMemoryDirectory, INDEX_FILE } from '../auto/get-auto-memory-file.ts';
 import { readIndexLinks } from '../auto/read-index-links.ts';
-import { isFile } from '../is-file.ts';
-import type { Entries, Entry } from '../read-entries.ts';
+import { isFile } from '../../../shared/memory/is-file.ts';
+import type { Entries, Entry } from '../../../shared/memory/read-entries.ts';
 import {
   COUNT_PLACEHOLDER,
   LIMIT_PLACEHOLDER,

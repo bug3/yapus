@@ -2,9 +2,18 @@ import { realpathSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
-import { findMemoryDirectory } from '../find-memory-directory.ts';
-import { DIRECTORIES, getMemoryDirectory, RULES } from '../get-memory-directory.ts';
-import { type Entries, type Entry, readEntries, readRuleEntries } from '../read-entries.ts';
+import { findMemoryDirectory } from '../../../shared/memory/find-memory-directory.ts';
+import {
+  DIRECTORIES,
+  getMemoryDirectory,
+  RULES,
+} from '../../../shared/memory/get-memory-directory.ts';
+import {
+  type Entries,
+  type Entry,
+  readEntries,
+  readRuleEntries,
+} from '../../../shared/memory/read-entries.ts';
 import { getFindings } from './get-findings.ts';
 import {
   COUNT_PLACEHOLDER,

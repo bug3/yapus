@@ -9,7 +9,7 @@ import {
 import type {
   Step,
 } from '../../../../../../hooks/claude/delegator/memory/consolidate/read-moves.ts';
-import { readEntries } from '../../../../../../hooks/claude/delegator/memory/read-entries.ts';
+import { readEntries } from '../../../../../../hooks/claude/shared/memory/read-entries.ts';
 import { makeAutoMemory } from '../../../../../helpers/memory/make-auto-memory.ts';
 import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
 import type { TempFile } from '../../../../../helpers/make-temp-repo.ts';

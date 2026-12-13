@@ -1,14 +1,14 @@
 import { rmSync } from 'node:fs';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import type { Target } from '../../settings/get-target.ts';
-import { getSettingPath } from '../../settings/resolve-setting.ts';
+import type { Target } from '../../../shared/settings/get-target.ts';
+import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
 import { endRun } from '../command/words/end-run.ts';
 import {
   type EndReason,
   readRunState,
   type ReadRunState,
   type RunState,
-} from '../state/read-run-state.ts';
+} from '../../../shared/afk/state/read-run-state.ts';
 import { countCrashedStops, resetCrashedStops } from './count-crashed-stops.ts';
 import { resetUnchangedStops } from './count-unchanged-stops.ts';
 import { getCheckAnswer, getEndReasonWithoutWait } from './get-check-answer.ts';

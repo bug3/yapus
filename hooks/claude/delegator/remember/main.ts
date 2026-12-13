@@ -7,7 +7,7 @@ import {
   type InvalidState,
   resolveStateDirectory,
 } from '../../../shared/state/resolve-state-directory.ts';
-import { getOutcome, type Input, type Outcome } from './get-outcome.ts';
+import { getOutcome, type Input, type Outcome } from '../../shared/remember/get-outcome.ts';
 
 const PROGRAM = 'memento remember';
 const LIMIT_SECONDS = 5;

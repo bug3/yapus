@@ -1,5 +1,5 @@
 import type { ReturnWords } from '../contract/read-return-words.ts';
-import type { BugHunt } from '../settings/read-bug-hunt.ts';
+import type { BugHunt } from '../../shared/settings/read-bug-hunt.ts';
 import { formatReport } from './format-report.ts';
 import { getAgentStats } from './get-agent-stats.ts';
 import { getFindings } from './get-findings.ts';

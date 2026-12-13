@@ -1,8 +1,8 @@
 import { appendFileSync, closeSync, openSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { RUN_FILES } from '../state/get-run-directory.ts';
+import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
 import type { RunRow } from '../state/run-row-kinds.ts';
-import { readRunRows, type StoredRow } from './read-run-rows.ts';
+import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 
 // A row of each kind before it is numbered and timed.
 type Unnumbered<Row> = Row extends RunRow ? Omit<Row, 'n' | 'time'> : never;

@@ -1,10 +1,10 @@
 import { join } from 'node:path';
 import { formatRunCommand, RUN_SH } from '../../../../shared/shell/format-run-command.ts';
-import { formatCode, LINE_BREAK } from '../../afk/report/format-code.ts';
-import { getSessionRecordPath } from '../../decisions/store/get-session-record-path.ts';
+import { formatCode, LINE_BREAK } from '../../../shared/afk/report/format-code.ts';
+import { getSessionRecordPath } from '../../../shared/decisions/store/get-session-record-path.ts';
 import { readSessionRecord } from '../../decisions/store/read-session-record.ts';
-import { PLACEHOLDER, readTemplate } from '../../read-template.ts';
-import { readMode } from '../../settings/read-mode.ts';
+import { PLACEHOLDER, readTemplate } from '../../../shared/read-template.ts';
+import { readMode } from '../../../shared/settings/read-mode.ts';
 import { readPointKinds } from '../read-point-kinds.ts';
 
 export interface StartTarget {

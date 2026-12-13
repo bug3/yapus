@@ -9,7 +9,7 @@ import type {
   RevisionRow,
   SkipRow,
 } from '../state/run-row-kinds.ts';
-import { formatCode, formatCodeBlock, toOneLine } from './format-code.ts';
+import { formatCode, formatCodeBlock, toOneLine } from '../../../shared/afk/report/format-code.ts';
 import {
   formatAskItems,
   formatHead,

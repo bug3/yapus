@@ -14,7 +14,7 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/restore-point/record-restore-point.ts';
 import {
   getAfkDirectory,
-} from '../../../../../../hooks/claude/delegator/afk/state/get-run-directory.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/get-run-directory.ts';
 import { getGit } from '../../../../../../hooks/claude/delegator/afk/undo/get-git.ts';
 import {
   restoreRepository,

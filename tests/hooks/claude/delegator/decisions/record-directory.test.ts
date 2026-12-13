@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   readRunState,
-} from '../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import {
   readDecisionRows,
-} from '../../../../../hooks/claude/delegator/decisions/store/read-decision-rows.ts';
+} from '../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
 import { isRecord } from '../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../helpers/make-temp-repo.ts';

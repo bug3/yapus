@@ -1,9 +1,9 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
-import type { Target } from '../../settings/get-target.ts';
-import { getSettingPath } from '../../settings/resolve-setting.ts';
-import { readRunState } from '../state/read-run-state.ts';
+import type { Target } from '../../../shared/settings/get-target.ts';
+import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
+import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { writeRunState } from '../state/write-run-state.ts';
 
 // What the last blocked stop of the session saw, beside the run state: the

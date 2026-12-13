@@ -2,14 +2,14 @@ import {
   formatJudgeLine,
   MAX_JUDGE_LAUNCHES,
   readLaunchLog,
-} from '../../../gates/launch/admit-launch.ts';
-import type { Target } from '../../settings/get-target.ts';
+} from '../../../shared/gates/launch/admit-launch.ts';
+import type { Target } from '../../../shared/settings/get-target.ts';
 import { checkFinish, type FinishCheck } from '../finish/check-finish.ts';
 import { formatFinishCheck } from '../finish/format-finish-check.ts';
 import { LONGEST_CHECK_MS } from '../finish/with-finish-lock.ts';
-import { DONE_OUTCOMES } from '../state/finish-limits.ts';
+import { DONE_OUTCOMES } from '../../../shared/afk/state/finish-limits.ts';
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
-import type { EndReason, RunState } from '../state/read-run-state.ts';
+import type { EndReason, RunState } from '../../../shared/afk/state/read-run-state.ts';
 import { countUnchangedStops } from './count-unchanged-stops.ts';
 import { isWaitingOn } from './get-waiting.ts';
 import { stopReasons } from './stop-reasons.ts';

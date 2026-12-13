@@ -8,7 +8,7 @@ import {
   type InvalidState,
   resolveStateDirectory,
 } from '../../../shared/state/resolve-state-directory.ts';
-import { isSessionOff } from '../../delegator/policy/is-session-off.ts';
+import { isSessionOff } from '../../shared/policy/is-session-off.ts';
 import { getVerdict, type Input, type Verdict } from './get-verdict.ts';
 
 const PROGRAM = 'memento memory';

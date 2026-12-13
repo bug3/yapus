@@ -1,15 +1,15 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readRunRows } from '../record/read-run-rows.ts';
+import { readRunRows } from '../../../shared/afk/record/read-run-rows.ts';
 import {
   DONE_OUTCOMES,
   type FinishList,
   type FinishResults,
   type ItemResult,
-} from '../state/finish-limits.ts';
+} from '../../../shared/afk/state/finish-limits.ts';
 import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
-import { RUN_FILES } from '../state/get-run-directory.ts';
-import type { RunState } from '../state/read-run-state.ts';
+import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
+import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import { getItemResult } from './get-item-result.ts';
 import { prepareCheck } from './prepare-check.ts';
 import { withFinishLock } from './with-finish-lock.ts';

@@ -1,10 +1,13 @@
 import { isAbsolute, join } from 'node:path';
 import { formatRunCommand, RUN_SH } from '../../../../shared/shell/format-run-command.ts';
-import { formatCode, LINE_BREAK } from '../../afk/report/format-code.ts';
-import { parseStart } from '../../recall/parse-start.ts';
-import { PLACEHOLDER, readTemplate } from '../../read-template.ts';
-import { NO_CONFIG_DIRECTORY } from '../store/get-record-directory.ts';
-import { formatRulesOffer, getRulesDirectories } from '../store/get-rules-directories.ts';
+import { formatCode, LINE_BREAK } from '../../../shared/afk/report/format-code.ts';
+import { parseStart } from '../../../shared/recall/parse-start.ts';
+import { PLACEHOLDER, readTemplate } from '../../../shared/read-template.ts';
+import { NO_CONFIG_DIRECTORY } from '../../../shared/decisions/store/get-record-directory.ts';
+import {
+  formatRulesOffer,
+  getRulesDirectories,
+} from '../../../shared/decisions/store/get-rules-directories.ts';
 import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
 
 export interface Input {

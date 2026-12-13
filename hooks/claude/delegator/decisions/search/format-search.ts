@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import type { DecisionRecordRow } from '../store/decision-row-kinds.ts';
+import type { DecisionRecordRow } from '../../../shared/decisions/store/decision-row-kinds.ts';
 import type { ShownDecision, ShownRow } from './classify-decisions.ts';
 
 // The most rows a search prints; the rest are counted.
@@ -10,8 +10,8 @@ const NO_QUESTION = '(question not recorded)';
 const ANSWER_SEPARATOR = ', ';
 // Every run of white space, line terminators of every kind included: \s
 // covers \r, U+2028 and U+2029, and U+0085 is added. A twin of toOneLine in
-// afk/report/format-code.ts, copied since afk/record imports this search, so
-// the search imports nothing from afk/.
+// hooks/claude/shared/afk/report/format-code.ts, copied since afk/record
+// imports this search, so the search imports nothing from afk/.
 const WHITE_SPACE = /[\s\u0085]+/gu;
 
 // The search's rows as text, one line per row in the order given, at most

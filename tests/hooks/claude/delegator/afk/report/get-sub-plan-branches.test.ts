@@ -21,7 +21,7 @@ import type {
 } from '../../../../../../hooks/claude/delegator/afk/report/sub-plans/get-sub-plan-branches.ts';
 import type {
   RunState,
-} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { getGitEnv, runGit } from '../../../../../helpers/run-git.ts';
 import { writeFinish } from '../finish/write-finish.ts';

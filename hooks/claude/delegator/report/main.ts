@@ -10,9 +10,9 @@ import {
 } from '../../../shared/state/resolve-state-directory.ts';
 import { RETURN_WORDS_PATH, readReturnWords } from '../contract/read-return-words.ts';
 import { AGENTS_FILE, getAgentsPath } from '../record-agent-row.ts';
-import { BUG_HUNT, type BugHunt } from '../settings/read-bug-hunt.ts';
-import { readSettingFile } from '../settings/read-setting-file.ts';
-import { getSettingPath } from '../settings/resolve-setting.ts';
+import { BUG_HUNT, type BugHunt } from '../../shared/settings/read-bug-hunt.ts';
+import { readSettingFile } from '../../shared/settings/read-setting-file.ts';
+import { getSettingPath } from '../../shared/settings/resolve-setting.ts';
 import { getReport } from './get-report.ts';
 
 const PROGRAM = 'orchestra report';

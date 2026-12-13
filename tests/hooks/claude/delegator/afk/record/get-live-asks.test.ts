@@ -5,7 +5,7 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/record/get-live-asks.ts';
 import type {
   StoredRow,
-} from '../../../../../../hooks/claude/delegator/afk/record/read-run-rows.ts';
+} from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 
 const TIME = '2026-12-12T12:00:00.000Z';
 const ASK = { kind: 'ask', items: ['F2', 'F5'], question: 'Ok?', reason: 'plan.md:42' } as const;

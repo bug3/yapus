@@ -6,7 +6,7 @@ import {
   type Call,
   getHandover,
 } from '../../../../../../hooks/claude/delegator/memory/handover/get-handover.ts';
-import type { MemoryEvent } from '../../../../../../hooks/claude/delegator/memory/parse-event.ts';
+import type { MemoryEvent } from '../../../../../../hooks/claude/shared/memory/parse-event.ts';
 import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 

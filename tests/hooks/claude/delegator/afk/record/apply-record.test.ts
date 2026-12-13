@@ -11,14 +11,14 @@ import {
 import { applyRecord } from '../../../../../../hooks/claude/delegator/afk/record/apply-record.ts';
 import {
   appendDecisionRow,
-} from '../../../../../../hooks/claude/delegator/decisions/store/append-decision-row.ts';
+} from '../../../../../../hooks/claude/shared/decisions/store/append-decision-row.ts';
 import {
   readDecisionRows,
-} from '../../../../../../hooks/claude/delegator/decisions/store/read-decision-rows.ts';
+} from '../../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
 import {
   getRestoreTreeRef,
 } from '../../../../../../hooks/claude/delegator/afk/record/get-judge-diff.ts';
-import { hashText } from '../../../../../../hooks/claude/delegator/afk/record/hash-text.ts';
+import { hashText } from '../../../../../../hooks/claude/shared/afk/record/hash-text.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 import { type LandingRun, makeLandingRun } from '../helpers/make-landing-run.ts';

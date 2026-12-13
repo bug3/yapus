@@ -4,8 +4,8 @@ import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type {
   Directory,
-} from '../../../../../../hooks/claude/delegator/memory/get-memory-directory.ts';
-import type { Entry } from '../../../../../../hooks/claude/delegator/memory/read-entries.ts';
+} from '../../../../../../hooks/claude/shared/memory/get-memory-directory.ts';
+import type { Entry } from '../../../../../../hooks/claude/shared/memory/read-entries.ts';
 import {
   getFindings,
 } from '../../../../../../hooks/claude/delegator/memory/start/get-findings.ts';

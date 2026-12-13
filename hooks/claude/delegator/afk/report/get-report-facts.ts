@@ -1,28 +1,28 @@
 import { basename, join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
-import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
-import { readDecisionRows } from '../../decisions/store/read-decision-rows.ts';
+import type { DecisionRecordRow } from '../../../shared/decisions/store/decision-row-kinds.ts';
+import { readDecisionRows } from '../../../shared/decisions/store/read-decision-rows.ts';
 import { isMasterPlan } from '../../plans/find-master-plan.ts';
 import { STATE_TREE } from '../command/start-run.ts';
 import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
 import { listMovedBranches, type MovedBranch } from '../landing/list-moved-branches.ts';
-import { readFinishList } from '../record/read-finish-list.ts';
+import { readFinishList } from '../../../shared/afk/record/read-finish-list.ts';
 import {
   DONE_OUTCOMES,
   type Fence,
   type FinishList,
   type FinishResults,
   isAfterCheck,
-} from '../state/finish-limits.ts';
+} from '../../../shared/afk/state/finish-limits.ts';
 import {
   isDefaultBranch,
   listDefaultBranches,
   readDefaults,
-} from '../state/get-default-branches.ts';
-import { RUN_FILES } from '../state/get-run-directory.ts';
-import type { EndReason, RunState } from '../state/read-run-state.ts';
+} from '../../../shared/afk/state/get-default-branches.ts';
+import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
+import type { EndReason, RunState } from '../../../shared/afk/state/read-run-state.ts';
 import type { AskRow } from '../state/run-row-kinds.ts';
 import { type ChangeSources, type FenceChange, getFenceChanges } from './get-fence-changes.ts';
 import { type FinishFiles, readFinishFiles } from './read-finish-files.ts';

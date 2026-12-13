@@ -1,5 +1,5 @@
 import { rmSync } from 'node:fs';
-import { getSessionRecordPath } from './get-session-record-path.ts';
+import { getSessionRecordPath } from '../../../shared/decisions/store/get-session-record-path.ts';
 
 // Removes the session's record file, so that a file an earlier start of the
 // session wrote names no directory once a later start has none. No file is

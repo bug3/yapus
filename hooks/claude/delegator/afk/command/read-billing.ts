@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { isRecord } from '../../../../shared/is-record.ts';
-import type { Billing } from '../state/read-run-state.ts';
+import type { Billing } from '../../../shared/afk/state/read-run-state.ts';
 
 const AUTH_STATUS = ['auth', 'status', '--json'];
 const TIMEOUT_MS = 10000;

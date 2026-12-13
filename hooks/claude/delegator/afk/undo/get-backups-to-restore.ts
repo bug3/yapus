@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { StoredRow } from '../record/read-run-rows.ts';
-import { RUN_FILES } from '../state/get-run-directory.ts';
+import type { StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
+import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
 import type { Git } from './get-git.ts';
 import { getRemovedByRestore } from './restore-repository.ts';
 

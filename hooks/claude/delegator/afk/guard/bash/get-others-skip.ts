@@ -1,4 +1,4 @@
-import type { Word } from '../../../../gates/gh/shell/split-commands.ts';
+import type { Word } from '../../../../shared/gates/gh/shell/split-commands.ts';
 import { guardReasons } from './guard-reasons.ts';
 import {
   DOCKER_VALUED_OPTIONS,

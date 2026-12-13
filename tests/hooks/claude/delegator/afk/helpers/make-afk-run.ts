@@ -7,10 +7,10 @@ import {
   getRunId,
   IGNORE_ALL,
   IGNORE_FILE,
-} from '../../../../../../hooks/claude/delegator/afk/state/get-run-directory.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/get-run-directory.ts';
 import type {
   RunState,
-} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import {
   writeRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';

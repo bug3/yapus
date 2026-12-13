@@ -1,4 +1,4 @@
-import { hashText } from '../../afk/record/hash-text.ts';
+import { hashText } from '../../../shared/afk/record/hash-text.ts';
 import { KIND_ID_FORM } from '../read-point-kinds.ts';
 
 const pointStates = ['agreed', 'deferred', 'not arising'] as const;

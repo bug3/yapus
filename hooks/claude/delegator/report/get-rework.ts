@@ -1,6 +1,6 @@
 import type { ReturnWords } from '../contract/read-return-words.ts';
 import type { EndRow, LaunchRow, ReturnRow, Row } from '../record-agent-row.ts';
-import { toAgentType } from '../to-agent-type.ts';
+import { toAgentType } from '../../shared/to-agent-type.ts';
 import { getCompletions, type Completion } from './get-completions.ts';
 
 // How often a builder's or a finisher's work was sent back: their

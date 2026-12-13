@@ -11,7 +11,7 @@ import {
 import {
   splitCommands,
   type Word,
-} from '../../../../../../../hooks/claude/gates/gh/shell/split-commands.ts';
+} from '../../../../../../../hooks/claude/shared/gates/gh/shell/split-commands.ts';
 import { readLineCommand } from './read-line-command.ts';
 
 const { money } = guardReasons;

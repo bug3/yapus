@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import type { PromptFile } from '../prompt/write-prompt-file.ts';
-import { getPromptPath } from '../state/get-run-state-path.ts';
+import { getPromptPath } from '../../../shared/afk/state/get-run-state-path.ts';
 
 export type ReadPrompt =
   | { readonly kind: 'prompt'; readonly file: PromptFile }

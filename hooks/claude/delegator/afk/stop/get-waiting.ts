@@ -1,14 +1,14 @@
 import { prepareCheck } from '../finish/prepare-check.ts';
 import { getLiveAsks } from '../record/get-live-asks.ts';
-import { readRunRows, type StoredRow } from '../record/read-run-rows.ts';
+import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { readFinishResults } from '../report/read-finish-files.ts';
 import {
   DONE_OUTCOMES,
   type FinishResults,
   isAfterCheck,
   type Outcome,
-} from '../state/finish-limits.ts';
-import type { RunState } from '../state/read-run-state.ts';
+} from '../../../shared/afk/state/finish-limits.ts';
+import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import type { RunRowKind } from '../state/run-row-kinds.ts';
 
 // The rows a newer one of makes the last check stale: a reply ends an ask,

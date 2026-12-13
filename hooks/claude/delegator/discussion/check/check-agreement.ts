@@ -1,4 +1,4 @@
-import type { DecisionRecordRow } from '../../decisions/store/decision-row-kinds.ts';
+import type { DecisionRecordRow } from '../../../shared/decisions/store/decision-row-kinds.ts';
 import type { PointKind } from '../read-point-kinds.ts';
 import { type AgreementProblem, OK, type ParsedAgreement, type Point } from './parse-agreement.ts';
 

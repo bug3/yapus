@@ -19,7 +19,7 @@ import {
 } from '../../../../../../../hooks/claude/delegator/afk/guard/bash/resolve-path-word.ts';
 import {
   getRunStatePath,
-} from '../../../../../../../hooks/claude/delegator/afk/state/get-run-state-path.ts';
+} from '../../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 import { getGitEnv, runGit as runTestGit } from '../../../../../../helpers/run-git.ts';
 import { makeAfkRun, SESSION_ID } from '../../helpers/make-afk-run.ts';

@@ -1,5 +1,5 @@
-import { ROSTER, toAgentType } from '../../delegator/to-agent-type.ts';
-import type { Launch } from './parse-launch.ts';
+import { ROSTER, toAgentType } from '../../shared/to-agent-type.ts';
+import type { Launch } from '../../shared/gates/launch/parse-launch.ts';
 
 // The Claude Code agent types that stand in for an agent type of the roster.
 export const STAND_INS: readonly string[] = [

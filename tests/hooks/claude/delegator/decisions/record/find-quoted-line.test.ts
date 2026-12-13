@@ -10,7 +10,7 @@ import type {
 } from '../../../../../../hooks/claude/delegator/recall/format-recall.ts';
 import {
   getSessionPath,
-} from '../../../../../../hooks/claude/delegator/sessions/get-session-path.ts';
+} from '../../../../../../hooks/claude/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const SESSION = 'person-session';

@@ -5,8 +5,8 @@ import {
   type BugHunt,
   describeInvalidBugHunt,
   tryReadBugHunt,
-} from '../../settings/read-bug-hunt.ts';
-import { readMode } from '../../settings/read-mode.ts';
+} from '../../../shared/settings/read-bug-hunt.ts';
+import { readMode } from '../../../shared/settings/read-mode.ts';
 import { writeSetting } from '../../settings/write-setting.ts';
 import { formatHuntText, type HuntTarget, NOT_GIVEN } from '../format-hunt-text.ts';
 

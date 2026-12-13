@@ -7,7 +7,7 @@ import {
   type InvalidState,
   resolveStateDirectory,
 } from '../../../../shared/state/resolve-state-directory.ts';
-import { isSessionOff } from '../../policy/is-session-off.ts';
+import { isSessionOff } from '../../../shared/policy/is-session-off.ts';
 import { NOT_GIVEN } from '../format-hunt-text.ts';
 import { type Context, getContext, type Input } from './get-context.ts';
 

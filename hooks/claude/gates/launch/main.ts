@@ -9,7 +9,7 @@ import {
 } from '../../../shared/state/resolve-state-directory.ts';
 import { type Call, getHandover } from '../../delegator/memory/handover/get-handover.ts';
 import { getVerdict, type Input, type Verdict } from './get-verdict.ts';
-import { parseLaunch } from './parse-launch.ts';
+import { parseLaunch } from '../../shared/gates/launch/parse-launch.ts';
 
 const PROGRAM = 'orchestra launch';
 const LIMIT_SECONDS = 5;

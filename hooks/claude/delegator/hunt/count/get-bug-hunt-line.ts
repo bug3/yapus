@@ -1,5 +1,5 @@
-import { describeInvalidBugHunt, tryReadBugHunt } from '../../settings/read-bug-hunt.ts';
-import { toAgentType } from '../../to-agent-type.ts';
+import { describeInvalidBugHunt, tryReadBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
+import { toAgentType } from '../../../shared/to-agent-type.ts';
 import { countCodeLines, countCodeLinesFromBase } from './count-code-lines.ts';
 
 // The most changed non-test code lines a change holds with no bug hunt, and

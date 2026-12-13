@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { getRecordDirectory } from '../../decisions/store/get-record-directory.ts';
+import { getRecordDirectory } from '../../../shared/decisions/store/get-record-directory.ts';
 import { parseHandover } from '../command/parse-handover.ts';
 import { endWait } from './end-wait.ts';
 import { getGitRefusal } from './get-git-refusal.ts';

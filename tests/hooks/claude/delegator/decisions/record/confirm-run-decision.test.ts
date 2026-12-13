@@ -6,16 +6,16 @@ import { startRun } from '../../../../../../hooks/claude/delegator/afk/command/s
 import { applyRecord } from '../../../../../../hooks/claude/delegator/afk/record/apply-record.ts';
 import type {
   RunState,
-} from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
+} from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import {
   applyDecisionRequest,
 } from '../../../../../../hooks/claude/delegator/decisions/record/apply-decision-request.ts';
 import {
   readDecisionRows,
-} from '../../../../../../hooks/claude/delegator/decisions/store/read-decision-rows.ts';
+} from '../../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
 import {
   getSessionPath,
-} from '../../../../../../hooks/claude/delegator/sessions/get-session-path.ts';
+} from '../../../../../../hooks/claude/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';

@@ -1,8 +1,8 @@
 import { realpathSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { getFirstLine } from '../../../../../shared/get-first-line.ts';
-import type { Target } from '../../../settings/get-target.ts';
-import { getRunWorkRoot, readRunIndex } from '../../run-index/read-run-index.ts';
+import type { Target } from '../../../../shared/settings/get-target.ts';
+import { getRunWorkRoot, readRunIndex } from '../../../../shared/afk/run-index/read-run-index.ts';
 import { getGit } from '../../undo/get-git.ts';
 import { undoRun } from '../../undo/undo-run.ts';
 import type { Outcome } from '../get-outcome.ts';

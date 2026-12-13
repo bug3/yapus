@@ -1,6 +1,6 @@
-import type { StoredRow } from '../record/read-run-rows.ts';
-import { hashText } from '../record/hash-text.ts';
-import { finishLimits, type FinishList } from '../state/finish-limits.ts';
+import type { StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
+import { hashText } from '../../../shared/afk/record/hash-text.ts';
+import { finishLimits, type FinishList } from '../../../shared/afk/state/finish-limits.ts';
 import { finishReasons } from './finish-reasons.ts';
 
 // finish.json as read, with the text its revision rows hash.

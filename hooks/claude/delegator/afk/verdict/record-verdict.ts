@@ -1,8 +1,8 @@
 import { isRecord } from '../../../../shared/is-record.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
 import { appendRunRow } from '../record/append-run-row.ts';
-import { readRunRows } from '../record/read-run-rows.ts';
-import { readRunState } from '../state/read-run-state.ts';
+import { readRunRows } from '../../../shared/afk/record/read-run-rows.ts';
+import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 import type { VerdictRow } from '../state/run-row-kinds.ts';
 import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
 

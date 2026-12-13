@@ -1,6 +1,6 @@
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
-import { getDefaultBranches } from '../../afk/state/get-default-branches.ts';
+import { getDefaultBranches } from '../../../shared/afk/state/get-default-branches.ts';
 
 export type CodeLineCount =
   | { readonly kind: 'count'; readonly range: string; readonly lines: number }

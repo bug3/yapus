@@ -6,13 +6,13 @@ import {
   rmSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { readRunRows } from '../record/read-run-rows.ts';
+import { readRunRows } from '../../../shared/afk/record/read-run-rows.ts';
 import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
 import {
   recordRestorePoint,
   type RestorePoint,
 } from '../restore-point/record-restore-point.ts';
-import { getRunId, RUN_FILES } from '../state/get-run-directory.ts';
+import { getRunId, RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
 import { getActiveRefusal } from './get-active-refusal.ts';
 import {
   type Backup,

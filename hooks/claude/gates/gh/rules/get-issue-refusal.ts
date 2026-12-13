@@ -1,4 +1,4 @@
-import type { Word } from '../shell/split-commands.ts';
+import type { Word } from '../../../shared/gates/gh/shell/split-commands.ts';
 import { getBodyRefusal } from './body/get-body-refusal.ts';
 import { ghCommands } from './gh-commands.ts';
 import { getIssueTitleRefusal } from './issue/get-issue-title-refusal.ts';
