@@ -26,6 +26,10 @@ async function main(): Promise<void> {
     if (verdict.kind === 'pass') {
       const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
 
+      if (state.kind === 'invalid') {
+        stop(refuse(state.detail));
+      }
+
       handOver({
         stdinText,
         dataDir: state.kind === 'resolved' ? state.path : undefined,

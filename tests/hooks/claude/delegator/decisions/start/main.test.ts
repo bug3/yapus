@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const MAIN_PATH = join('claude', 'delegator', 'decisions', 'start', 'main.ts');
@@ -12,6 +13,7 @@ const MAIN = join(HOOKS, MAIN_PATH);
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 const STARTUP = JSON.stringify({ session_id: SESSION_ID, source: 'startup' });
 const RECORD_FILE = `${ SESSION_ID }_record.json`;
 const CRASH = 'the context crashed';
@@ -19,6 +21,8 @@ const CRASH = 'the context crashed';
 interface HookEnv {
   readonly env: NodeJS.ProcessEnv;
   readonly home: string;
+  readonly pluginDataDir: string;
+  // The state directory the plugin data directory resolves to under HOME.
   readonly dataDir: string;
   readonly projectRoot: string;
 }
@@ -31,7 +35,8 @@ test('names the record directory under CLAUDE_CONFIG_DIR before HOME', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
   assert.ok(getAdditionalContext(hookRun.stdout).includes(
     `\`bash ${ RUN_SH } claude/delegator/decisions/record ${
-      join(configDirectory, '.yapus', 'decisions') } ${ hookEnv.dataDir } ${ SESSION_ID } ${
+      join(configDirectory, '.yapus', 'decisions') } ${
+      join(configDirectory, '.yapus', 'state', 'inline') } ${ SESSION_ID } ${
       hookEnv.projectRoot }\``,
   ));
 });
@@ -55,12 +60,13 @@ test('writes only the session\'s record file in the directories it names', (t) =
 
   assert.deepEqual(
     [
-      readdirSync(hookEnv.home),
+      readdirSync(join(hookEnv.home, '.claude')),
+      readdirSync(hookEnv.pluginDataDir),
       readdirSync(hookEnv.dataDir),
       readdirSync(join(hookEnv.dataDir, 'sessions')),
       readdirSync(hookEnv.projectRoot),
     ],
-    [[], ['sessions'], [RECORD_FILE], []],
+    [['.yapus', 'plugins'], [], ['sessions'], [RECORD_FILE], []],
   );
 });
 
@@ -82,7 +88,7 @@ test('writes the record directory under CLAUDE_CONFIG_DIR to the session\'s file
   runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: configDirectory }, STARTUP);
 
   assert.deepEqual(
-    readRecordFile(hookEnv),
+    readRecordFile({ ...hookEnv, dataDir: join(configDirectory, '.yapus', 'state', 'inline') }),
     formatRecordFile(join(configDirectory, '.yapus', 'decisions')),
   );
 });
@@ -90,6 +96,7 @@ test('writes the record directory under CLAUDE_CONFIG_DIR to the session\'s file
 test('gives the start text and the failed write as a system message at exit 0', (t) => {
   const hookEnv = makeHookEnv(t);
 
+  mkdirSync(hookEnv.dataDir, { recursive: true });
   writeFileSync(join(hookEnv.dataDir, 'sessions'), '');
 
   const hookRun = runHook(hookEnv.env, STARTUP);
@@ -123,6 +130,7 @@ test('gives the failed write alone as a system message in a session switched off
 test('joins the failed write to the hook\'s own failure line at exit 2', (t) => {
   const hookEnv = makeHookEnv(t);
 
+  mkdirSync(hookEnv.dataDir, { recursive: true });
   writeFileSync(join(hookEnv.dataDir, 'sessions'), '');
 
   const hookRun = runHook({ ...hookEnv.env, CLAUDE_PROJECT_DIR: 'project' }, STARTUP);
@@ -136,7 +144,7 @@ test('joins the failed write to the hook\'s own failure line at exit 2', (t) => 
 });
 
 // A relative directory would resolve against each program's working
-// directory, and the person's command refuses one.
+// directory, so no state directory is taken from it.
 test('exits 2 with one line on stderr for a relative CLAUDE_CONFIG_DIR', (t) => {
   const hookEnv = makeHookEnv(t);
   const hookRun = runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' }, STARTUP);
@@ -144,76 +152,37 @@ test('exits 2 with one line on stderr for a relative CLAUDE_CONFIG_DIR', (t) => 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
     2,
     '',
-    'yapus delegator decisions start: the configuration directory, CLAUDE_CONFIG_DIR or else '
-    + '.claude under HOME, is not set or not an absolute path; the decision record\'s start text '
-    + 'is not given\n',
+    'yapus delegator decisions start: the configuration directory .claude is not an absolute '
+    + 'path; set CLAUDE_CONFIG_DIR, or HOME when it is unset, to an absolute path\n',
   ]);
-  assert.deepEqual(readdirSync(hookEnv.dataDir), []);
+  assert.deepEqual([readdirSync(hookEnv.pluginDataDir), existsSync(hookEnv.dataDir)], [[], false]);
 });
 
-// A file an earlier start of the session wrote would name a directory this
-// start does not have, and /delegator:discussion would read it as current.
-test('removes the session\'s file an earlier start wrote when it has no record directory', (t) => {
+test('keeps the session\'s file an earlier start wrote for a relative CLAUDE_CONFIG_DIR', (t) => {
   const hookEnv = makeHookEnv(t);
 
   writeEarlierRecordFile(hookEnv);
 
   const hookRun = runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' }, STARTUP);
 
-  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
-    2,
-    '',
-    'yapus delegator decisions start: the configuration directory, CLAUDE_CONFIG_DIR or else '
-    + '.claude under HOME, is not set or not an absolute path; the decision record\'s start text '
-    + 'is not given\n',
-  ]);
-  assert.deepEqual(readdirSync(join(hookEnv.dataDir, 'sessions')), []);
-});
-
-test('removes the earlier file in a session switched off with no record directory', (t) => {
-  const hookEnv = makeHookEnv(t);
-
-  writeEarlierRecordFile(hookEnv);
-  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
-
-  const hookRun = runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' }, STARTUP);
-
-  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
-  assert.deepEqual(readdirSync(join(hookEnv.dataDir, 'sessions')), [`${ SESSION_ID }_mode`]);
-});
-
-test('gives the failed removal alone as a system message in a session switched off', (t) => {
-  const hookEnv = makeHookEnv(t);
-
-  // A directory in the file's place, which a removal of a file cannot remove.
-  mkdirSync(join(hookEnv.dataDir, 'sessions', RECORD_FILE, 'held'), { recursive: true });
-  writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
-
-  const hookRun = runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' }, STARTUP);
-  const output: unknown = JSON.parse(hookRun.stdout);
-
-  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
-  assert.ok(isRecord(output));
-  assert.deepEqual(Object.keys(output), ['systemMessage']);
-  assertFileFailure(getSystemMessage(hookRun.stdout), 'remove', hookEnv);
-});
-
-test('joins the failed removal to the hook\'s own failure line at exit 2', (t) => {
-  const hookEnv = makeHookEnv(t);
-
-  mkdirSync(join(hookEnv.dataDir, 'sessions', RECORD_FILE, 'held'), { recursive: true });
-
-  const hookRun = runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' }, STARTUP);
-  const [line = '', ...rest] = hookRun.stderr.split('\n');
-
-  assert.deepEqual([hookRun.status, hookRun.stdout, rest], [2, '', ['']]);
-  assertFileFailure(
-    line.slice(0, line.indexOf('; the configuration directory')), 'remove', hookEnv,
+  assert.equal(hookRun.status, 2);
+  assert.deepEqual(
+    readRecordFile(hookEnv),
+    formatRecordFile(join(hookEnv.home, '.claude', '.yapus', 'decisions')),
   );
-  assert.ok(line.endsWith(
-    '; the configuration directory, CLAUDE_CONFIG_DIR or else .claude under HOME, is not set or '
-    + 'not an absolute path; the decision record\'s start text is not given',
-  ));
+});
+
+test('exits 2 with one line on stderr for a data dir that names no plugin', (t) => {
+  const hookEnv = makeHookEnv(t);
+  const dataDir = makeTempDir(t);
+  const hookRun = runHook({ ...hookEnv.env, CLAUDE_PLUGIN_DATA: dataDir }, STARTUP);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator decisions start: the plugin data directory [^\n]* is not named /u,
+  );
+  assert.deepEqual([readdirSync(dataDir), existsSync(hookEnv.dataDir)], [[], false]);
 });
 
 test('writes the session\'s file when the context crashes', (t) => {
@@ -231,18 +200,10 @@ test('writes the session\'s file when the context crashes', (t) => {
   );
 });
 
-test('removes the earlier file when the context crashes with no record directory', (t) => {
-  const hookEnv = makeHookEnv(t);
-
-  writeEarlierRecordFile(hookEnv);
-  runCrashingHook(t, { ...hookEnv.env, CLAUDE_CONFIG_DIR: '.claude' });
-
-  assert.deepEqual(readdirSync(join(hookEnv.dataDir, 'sessions')), []);
-});
-
 test('joins the failed write to the crash line', (t) => {
   const hookEnv = makeHookEnv(t);
 
+  mkdirSync(hookEnv.dataDir, { recursive: true });
   writeFileSync(join(hookEnv.dataDir, 'sessions'), '');
 
   const [line = '', ...rest] = runCrashingHook(t, hookEnv.env).stderr.split('\n');
@@ -255,7 +216,7 @@ test('joins the failed write to the crash line', (t) => {
 test('exits 0 with no output in a session switched off', (t) => {
   const hookEnv = makeHookEnv(t);
 
-  mkdirSync(join(hookEnv.dataDir, 'sessions'));
+  mkdirSync(join(hookEnv.dataDir, 'sessions'), { recursive: true });
   writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
 
   const hookRun = runHook(hookEnv.env, STARTUP);
@@ -266,7 +227,7 @@ test('exits 0 with no output in a session switched off', (t) => {
 test('writes the record directory to the session\'s file in a session switched off', (t) => {
   const hookEnv = makeHookEnv(t);
 
-  mkdirSync(join(hookEnv.dataDir, 'sessions'));
+  mkdirSync(join(hookEnv.dataDir, 'sessions'), { recursive: true });
   writeFileSync(join(hookEnv.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
   runHook(hookEnv.env, STARTUP);
 
@@ -345,25 +306,28 @@ function runCrashingHook(t: TestContext, env: NodeJS.ProcessEnv) {
 }
 
 // The caller's environment with CLAUDE_CONFIG_DIR empty, HOME and TMPDIR in the
-// test's own directory, and the plugin data directory and the project in
-// others.
+// test's own directory, the plugin data directory under .claude in HOME, and
+// the project in another.
 function makeHookEnv(t: TestContext): HookEnv {
   const home = makeTempDir(t);
-  const dataDir = makeTempDir(t);
   const projectRoot = makeTempDir(t);
+  const { pluginDataDir, stateDirectory, env } = makeStateDirs(t, {
+    ...PLUGIN,
+    configDirectory: join(home, '.claude'),
+  });
 
   return {
     env: {
-      ...process.env,
-      // Empty reads as not set, so the record directory falls back to HOME.
+      ...env,
+      // Empty reads as not set, so the configuration directory falls back to HOME.
       CLAUDE_CONFIG_DIR: '',
       HOME: home,
       TMPDIR: home,
-      CLAUDE_PLUGIN_DATA: dataDir,
       CLAUDE_PROJECT_DIR: projectRoot,
     },
     home,
-    dataDir,
+    pluginDataDir,
+    dataDir: stateDirectory,
     projectRoot,
   };
 }
@@ -396,7 +360,7 @@ function assertFileFailure(message: string, action: string, hookEnv: HookEnv): v
 
 // The file a start with a record directory wrote earlier in the session.
 function writeEarlierRecordFile(hookEnv: HookEnv): void {
-  mkdirSync(join(hookEnv.dataDir, 'sessions'));
+  mkdirSync(join(hookEnv.dataDir, 'sessions'), { recursive: true });
   writeFileSync(
     join(hookEnv.dataDir, 'sessions', RECORD_FILE),
     formatRecordFile(join(hookEnv.home, '.claude', '.yapus', 'decisions')),

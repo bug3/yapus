@@ -4,16 +4,18 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'delegator', 'recall', 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 const COMPACT = JSON.stringify({ session_id: 's1', source: 'compact' });
 const LOG_NAME = '15T10-00-00Z_s1.jsonl';
 
 test('exits 0 and writes the prompts as SessionStart context at compact', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
   const hookRun = runHook(env, COMPACT);
   const logPath = join(String(env.CLAUDE_PROJECT_DIR), '.yapus', 'sessions', '2026-11', LOG_NAME);
 
@@ -32,13 +34,13 @@ test('exits 0 and writes the prompts as SessionStart context at compact', (t) =>
 
 test('exits 0 with no output at startup', (t) => {
   const stdinText = JSON.stringify({ session_id: 's1', source: 'startup' });
-  const hookRun = runHook(makeHookEnv(t), stdinText);
+  const hookRun = runHook(makeHook(t).env, stdinText);
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
 });
 
 test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
-  const hookRun = runHook(makeHookEnv(t), '{');
+  const hookRun = runHook(makeHook(t).env, '{');
 
   assert.deepEqual(
     [hookRun.status, hookRun.stdout, hookRun.stderr],
@@ -48,9 +50,9 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
 
 // A mode file that exists but cannot be read throws inside the program.
 test('exits 2 with one line on stderr when the program crashes', (t) => {
-  const env = makeHookEnv(t);
+  const { env, dataDir } = makeHook(t);
 
-  mkdirSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions', 's1_mode'), { recursive: true });
+  mkdirSync(join(dataDir, 'sessions', 's1_mode'), { recursive: true });
 
   const hookRun = runHook(env, COMPACT);
 
@@ -61,12 +63,24 @@ test('exits 2 with one line on stderr when the program crashes', (t) => {
 test('exits 0 through the bash entry point', (t) => {
   const entryRun = spawnSync('bash', [RUN_SH, 'claude/delegator/recall'], {
     encoding: 'utf8',
-    env: makeHookEnv(t),
+    env: makeHook(t).env,
     input: COMPACT,
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
 
   assert.deepEqual([entryRun.status, entryRun.stderr], [0, '']);
+});
+
+test('exits 2 with one line on stderr for a data dir that names no plugin', (t) => {
+  const hookEnv = makeHook(t).env;
+  const env = { ...hookEnv, CLAUDE_PLUGIN_DATA: makeTempDir(t) };
+  const hookRun = runHook(env, COMPACT);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator recall: the plugin data directory [^\n]* is not named /u,
+  );
 });
 
 function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
@@ -80,20 +94,23 @@ function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
 }
 
 // The caller's environment with HOME, TMPDIR and a project root that holds
-// one logged prompt in the test's own directory, and the plugin data
-// directory in another.
-function makeHookEnv(t: TestContext): NodeJS.ProcessEnv {
+// one logged prompt in the test's own directory, and a plugin data
+// directory, with the state directory it resolves to, in another.
+function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly dataDir: string } {
   const tempDir = makeTempDir(t);
+  const { env, stateDirectory } = makeStateDirs(t, PLUGIN);
   const monthDir = join(tempDir, '.yapus', 'sessions', '2026-11');
 
   mkdirSync(monthDir, { recursive: true });
   writeFileSync(join(monthDir, LOG_NAME), '{"time":"t1","prompt":"go"}\n');
 
   return {
-    ...process.env,
-    HOME: tempDir,
-    TMPDIR: tempDir,
-    CLAUDE_PROJECT_DIR: tempDir,
-    CLAUDE_PLUGIN_DATA: makeTempDir(t),
+    env: {
+      ...env,
+      HOME: tempDir,
+      TMPDIR: tempDir,
+      CLAUDE_PROJECT_DIR: tempDir,
+    },
+    dataDir: stateDirectory,
   };
 }

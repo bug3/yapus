@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   readSorting,
 } from '../../../../../hooks/claude/delegator/memory/sorting/read-sorting.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 import type { TempFile } from '../../../../helpers/make-temp-repo.ts';
 import { makeAutoMemory } from '../../../../helpers/memory/make-auto-memory.ts';
 import { makeMemoryProject } from '../../../../helpers/memory/make-memory-project.ts';
@@ -138,6 +139,7 @@ test('passes both denied files in a session the mode file switches off', (t) => 
   const gate = makeGate(t, makeMemoryProject(t, []), []);
   const topicPath = join(gate.memoryDirectory, 'x.md');
 
+  mkdirSync(gate.dataDir, { recursive: true });
   writeFileSync(join(gate.dataDir, 'mode'), 'off\n');
 
   const undeclaredRun = runGate(gate, makeWrite(topicPath, UNDECLARED));
@@ -201,12 +203,14 @@ test('denies a new topic file through the bash entry point', (t) => {
 });
 
 interface Gate {
-  // HOME, CLAUDE_CONFIG_DIR, CLAUDE_PLUGIN_DATA and CLAUDE_PROJECT_DIR each
-  // in a temporary directory of the test.
+  // HOME, CLAUDE_CONFIG_DIR and CLAUDE_PROJECT_DIR each in a temporary
+  // directory of the test, and CLAUDE_PLUGIN_DATA in the configuration
+  // directory.
   readonly env: NodeJS.ProcessEnv;
   readonly projectRoot: string;
   // The auto memory directory under the configuration directory.
   readonly memoryDirectory: string;
+  // The state directory the plugin data directory resolves to.
   readonly dataDir: string;
   // Every directory the environment names.
   readonly directories: readonly string[];
@@ -216,21 +220,19 @@ interface Gate {
 // given files in the auto memory.
 function makeGate(t: TestContext, projectRoot: string, files: readonly TempFile[]): Gate {
   const { configDirectory, memoryDirectory } = makeAutoMemory(t, files);
-  const dataDir = makeTempDir(t);
+  const { stateDirectory, env } = makeStateDirs(t, {
+    plugin: 'delegator',
+    origin: 'inline',
+    configDirectory,
+  });
   const home = makeTempDir(t);
 
   return {
-    env: {
-      ...process.env,
-      HOME: home,
-      CLAUDE_CONFIG_DIR: configDirectory,
-      CLAUDE_PLUGIN_DATA: dataDir,
-      CLAUDE_PROJECT_DIR: projectRoot,
-    },
+    env: { ...env, HOME: home, CLAUDE_PROJECT_DIR: projectRoot },
     projectRoot,
     memoryDirectory,
-    dataDir,
-    directories: [home, configDirectory, dataDir, projectRoot],
+    dataDir: stateDirectory,
+    directories: [home, configDirectory, projectRoot],
   };
 }
 

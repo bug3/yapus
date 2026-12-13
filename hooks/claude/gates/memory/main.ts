@@ -4,7 +4,10 @@ import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../shared/get-within-limit.ts';
 import { getConfigDirectory } from '../../../shared/state/get-config-directory.ts';
-import { resolveStateDirectory } from '../../../shared/state/resolve-state-directory.ts';
+import {
+  type InvalidState,
+  resolveStateDirectory,
+} from '../../../shared/state/resolve-state-directory.ts';
 import { isSessionOff } from '../../delegator/policy/is-session-off.ts';
 import { getVerdict, type Input, type Verdict } from './get-verdict.ts';
 
@@ -17,15 +20,19 @@ async function main(): Promise<void> {
 
     stop(input === undefined
       ? { kind: 'failure', detail: `no input within ${ String(LIMIT_SECONDS) } seconds; retry` }
-      : getVerdict(input));
+      : getAnswer(input));
   } catch (error) {
     stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
   }
 }
 
-async function readInput(): Promise<Input> {
+async function readInput(): Promise<Input | InvalidState> {
   const stdinText = await text(process.stdin);
   const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
+
+  if (state.kind === 'invalid') {
+    return state;
+  }
 
   return {
     stdinText,
@@ -33,6 +40,11 @@ async function readInput(): Promise<Input> {
     projectRoot: process.env.CLAUDE_PROJECT_DIR,
     configDirectory: getConfigDirectory(process.env),
   };
+}
+
+// The program's answer, or its failure when the state directory is invalid.
+function getAnswer(input: Input | InvalidState): Verdict {
+  return 'kind' in input ? { kind: 'failure', detail: input.detail } : getVerdict(input);
 }
 
 function stop(verdict: Verdict): never {

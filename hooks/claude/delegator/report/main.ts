@@ -3,7 +3,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { resolveStateDirectory } from '../../../shared/state/resolve-state-directory.ts';
+import {
+  resolveStateDirectory,
+  type StateDirectory,
+} from '../../../shared/state/resolve-state-directory.ts';
 import { RETURN_WORDS_PATH, readReturnWords } from '../contract/read-return-words.ts';
 import { AGENTS_FILE, getAgentsPath } from '../record-agent-row.ts';
 import { BUG_HUNT, type BugHunt } from '../settings/read-bug-hunt.ts';
@@ -20,6 +23,13 @@ type Outcome =
   | { readonly kind: 'report'; readonly markdown: string }
   | { readonly kind: 'failure'; readonly detail: string };
 
+// Where the record is: a directory the argument names, or the state
+// directory taken from a plugin data directory.
+type Source = { readonly kind: 'argument'; readonly path: string } | StateDirectory;
+
+const UNCONFIGURED = 'no state directory: CLAUDE_PLUGIN_DATA is empty, or neither '
+  + 'CLAUDE_CONFIG_DIR nor HOME is set; give the state directory as the argument';
+
 function main(): void {
   try {
     stop(getOutcome(readInput()));
@@ -28,24 +38,32 @@ function main(): void {
   }
 }
 
-// The data directory of the record: the argument, a state directory as
-// given, else the state directory of CLAUDE_PLUGIN_DATA, else that of the
-// default directory. An empty CLAUDE_PLUGIN_DATA, which has none, is read as
-// given.
-function readInput(): string {
+// The directory of the record: the argument, a state directory as given,
+// else the state directory of CLAUDE_PLUGIN_DATA, else that of the default
+// directory.
+function readInput(): Source {
   const [, , argument] = process.argv;
 
   if (argument !== undefined) {
-    return argument;
+    return { kind: 'argument', path: argument };
   }
 
-  const pluginDataDir = process.env.CLAUDE_PLUGIN_DATA ?? DEFAULT_DATA_DIR;
-  const state = resolveStateDirectory(pluginDataDir, process.env);
-
-  return state.kind === 'resolved' ? state.path : pluginDataDir;
+  return resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA ?? DEFAULT_DATA_DIR, process.env);
 }
 
-function getOutcome(dataDir: string): Outcome {
+function getOutcome(source: Source): Outcome {
+  switch (source.kind) {
+    case 'unconfigured':
+      return { kind: 'failure', detail: UNCONFIGURED };
+    case 'invalid':
+      return { kind: 'failure', detail: source.detail };
+    case 'argument':
+    case 'resolved':
+      return getRecordReport(source.path);
+  }
+}
+
+function getRecordReport(dataDir: string): Outcome {
   const words = readReturnWords(RETURN_WORDS_PATH);
 
   if ('violation' in words) {

@@ -4,16 +4,18 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import { makeAfkRun } from '../helpers/make-afk-run.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 const PUSH = { tool_name: 'Bash', tool_input: { command: 'git push' } };
 
 test('denies a push in a run through the bash entry point as JSON at exit 0', (t) => {
   const run = makeAfkRun(t);
-  const hookRun = runHook(run.dataDir, {
+  const hookRun = runHook(run.env, {
     hook_event_name: 'PreToolUse',
     session_id: run.sessionId,
     cwd: run.projectRoot,
@@ -29,7 +31,7 @@ test('denies a push in a run through the bash entry point as JSON at exit 0', (t
 
 test('answers a permission prompt in its own shape', (t) => {
   const run = makeAfkRun(t);
-  const hookRun = runHook(run.dataDir, {
+  const hookRun = runHook(run.env, {
     hook_event_name: 'PermissionRequest',
     session_id: run.sessionId,
     cwd: run.projectRoot,
@@ -45,7 +47,7 @@ test('answers a permission prompt in its own shape', (t) => {
 });
 
 test('exits 0 with no output outside a run', (t) => {
-  const hookRun = runHook(makeTempDir(t), {
+  const hookRun = runHook(makeStateDirs(t, PLUGIN).env, {
     hook_event_name: 'PreToolUse',
     session_id: 's1',
     ...PUSH,
@@ -55,7 +57,7 @@ test('exits 0 with no output outside a run', (t) => {
 });
 
 test('exits 2 naming the cause on stderr when stdin is no tool call', (t) => {
-  const hookRun = runHook(makeTempDir(t), { session_id: 's1' });
+  const hookRun = runHook(makeStateDirs(t, PLUGIN).env, { session_id: 's1' });
 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(hookRun.stderr, /^yapus delegator afk door: stdin is not a PreToolUse /u);
@@ -65,9 +67,10 @@ test('exits 2 naming the cause on stderr when the hook crashes', (t) => {
   const tempDir = makeTempDir(t);
   const file = join(tempDir, 'file');
 
-  // A data dir below a file makes the state's read throw ENOTDIR.
+  // A configuration directory below a file makes the state's read throw
+  // ENOTDIR.
   writeFileSync(file, '');
-  const hookRun = runHook(join(file, 'data'), {
+  const hookRun = runHook({ ...makeStateDirs(t, PLUGIN).env, CLAUDE_CONFIG_DIR: file }, {
     hook_event_name: 'PreToolUse',
     session_id: 's1',
     ...PUSH,
@@ -77,11 +80,24 @@ test('exits 2 naming the cause on stderr when the hook crashes', (t) => {
   assert.match(hookRun.stderr, /^yapus delegator afk door: crashed: /u);
 });
 
-function runHook(dataDir: string, fields: object) {
+test('exits 2 naming a data dir that names no plugin', (t) => {
+  const hookRun = runHook(
+    { ...makeStateDirs(t, PLUGIN).env, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
+    { hook_event_name: 'PreToolUse', session_id: 's1', ...PUSH },
+  );
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator afk door: the plugin data directory [^\n]* is not named /u,
+  );
+});
+
+function runHook(env: NodeJS.ProcessEnv, fields: object) {
   return spawnSync('bash', [RUN_SH, 'claude/delegator/afk/door'], {
     cwd: import.meta.dirname,
     encoding: 'utf8',
-    env: { ...process.env, CLAUDE_PLUGIN_DATA: dataDir },
+    env,
     input: JSON.stringify(fields),
     timeout: SUBPROCESS_TIMEOUT_MS,
   });

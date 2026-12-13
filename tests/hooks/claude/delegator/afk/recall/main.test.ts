@@ -10,6 +10,7 @@ import {
   writeRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import { getRunState } from '../helpers/make-afk-run.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
@@ -21,9 +22,9 @@ const COMPACT = JSON.stringify({ session_id: SESSION_ID, source: 'compact' });
 const STATE = getRunState('/work/app', SESSION_ID, '2026-11-30T11:23:04.539Z');
 
 test('exits 0 and writes the pointer as SessionStart context at compact in a run', (t) => {
-  const env = makeHookEnv(t);
+  const { env, dataDir } = makeHook(t);
 
-  writeRunState(String(env.CLAUDE_PLUGIN_DATA), SESSION_ID, STATE);
+  writeRunState(dataDir, SESSION_ID, STATE);
 
   const hookRun = runHook(env, COMPACT);
   const pointer = 'An /afk run is active in this session. Read its run text again before your'
@@ -37,13 +38,13 @@ test('exits 0 and writes the pointer as SessionStart context at compact in a run
 });
 
 test('exits 0 with no output at compact outside a run', (t) => {
-  const hookRun = runHook(makeHookEnv(t), COMPACT);
+  const hookRun = runHook(makeHook(t).env, COMPACT);
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
 });
 
 test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
-  const hookRun = runHook(makeHookEnv(t), '{');
+  const hookRun = runHook(makeHook(t).env, '{');
 
   assert.deepEqual(
     [hookRun.status, hookRun.stdout, hookRun.stderr],
@@ -53,9 +54,9 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
 
 // A state path that is a directory throws inside the program.
 test('exits 2 with one line on stderr when the program crashes', (t) => {
-  const env = makeHookEnv(t);
+  const { env, dataDir } = makeHook(t);
 
-  mkdirSync(getRunStatePath(String(env.CLAUDE_PLUGIN_DATA), SESSION_ID), { recursive: true });
+  mkdirSync(getRunStatePath(dataDir, SESSION_ID), { recursive: true });
 
   const hookRun = runHook(env, COMPACT);
 
@@ -63,10 +64,21 @@ test('exits 2 with one line on stderr when the program crashes', (t) => {
   assert.match(hookRun.stderr, /^yapus delegator afk recall: crashed: .*; fix the hook\n$/u);
 });
 
+test('exits 2 with one line on stderr for a data dir that names no plugin', (t) => {
+  const { env } = makeHook(t);
+  const hookRun = runHook({ ...env, CLAUDE_PLUGIN_DATA: makeTempDir(t) }, COMPACT);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator afk recall: the plugin data directory [^\n]* is not named /u,
+  );
+});
+
 test('exits 0 through the bash entry point', (t) => {
   const entryRun = spawnSync('bash', [RUN_SH, 'claude/delegator/afk/recall'], {
     encoding: 'utf8',
-    env: makeHookEnv(t),
+    env: makeHook(t).env,
     input: COMPACT,
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
@@ -85,14 +97,11 @@ function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
 }
 
 // The caller's environment with HOME and TMPDIR in the test's own directory
-// and the plugin data directory in another.
-function makeHookEnv(t: TestContext): NodeJS.ProcessEnv {
+// and a plugin data directory and configuration directory in another, and
+// the state directory they resolve to.
+function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly dataDir: string } {
   const tempDir = makeTempDir(t);
+  const { env, stateDirectory } = makeStateDirs(t, { plugin: 'delegator', origin: 'inline' });
 
-  return {
-    ...process.env,
-    HOME: tempDir,
-    TMPDIR: tempDir,
-    CLAUDE_PLUGIN_DATA: makeTempDir(t),
-  };
+  return { env: { ...env, HOME: tempDir, TMPDIR: tempDir }, dataDir: stateDirectory };
 }

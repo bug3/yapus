@@ -13,6 +13,7 @@ import { isRecord } from '../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../helpers/run-git.ts';
+import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 import { makeBoxInput, RECOMMENDED, SESSION_ID } from './capture/make-box-input.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
@@ -30,6 +31,8 @@ const COMMAND_SPAN = /`(bash [^`]+)`/u;
 
 interface HookEnv {
   readonly env: NodeJS.ProcessEnv;
+  readonly pluginDataDir: string;
+  // The state directory the plugin data directory resolves to.
   readonly dataDir: string;
 }
 
@@ -40,7 +43,7 @@ interface HookEnv {
 // the box's two rows to it.
 test('names one record directory under HOME/.claude in all three hooks', (t) => {
   const home = makeTempDir(t);
-  const hookEnv = makeHookEnv(t, { CLAUDE_CONFIG_DIR: '', HOME: home });
+  const hookEnv = makeHookEnv(t, { CLAUDE_CONFIG_DIR: '', HOME: home }, join(home, '.claude'));
   const recordDirectory = join(home, '.claude', '.yapus', 'decisions');
 
   assert.deepEqual(readNamedDirectories(hookEnv), [recordDirectory, recordDirectory]);
@@ -49,7 +52,11 @@ test('names one record directory under HOME/.claude in all three hooks', (t) => 
 
 test('names one record directory under CLAUDE_CONFIG_DIR in all three hooks', (t) => {
   const configDirectory = makeTempDir(t);
-  const hookEnv = makeHookEnv(t, { CLAUDE_CONFIG_DIR: configDirectory, HOME: makeTempDir(t) });
+  const hookEnv = makeHookEnv(
+    t,
+    { CLAUDE_CONFIG_DIR: configDirectory, HOME: makeTempDir(t) },
+    configDirectory,
+  );
   const recordDirectory = join(configDirectory, '.yapus', 'decisions');
 
   assert.deepEqual(readNamedDirectories(hookEnv), [recordDirectory, recordDirectory]);
@@ -107,7 +114,7 @@ function readRunDirectory(hookEnv: HookEnv): string | undefined {
   );
   const commandRun = runHook(
     hookEnv,
-    ['claude/delegator/afk/command', hookEnv.dataDir, SESSION_ID],
+    ['claude/delegator/afk/command', hookEnv.pluginDataDir, SESSION_ID],
     '',
   );
 
@@ -120,11 +127,20 @@ function readRunDirectory(hookEnv: HookEnv): string | undefined {
   return read.state.recordDirectory;
 }
 
-// The caller's environment with the configuration variables given, a data
-// directory, a committed project, and a PATH whose claude prints a
-// subscription's auth status, so the machine's own claude is never asked.
-function makeHookEnv(t: TestContext, config: Readonly<Record<string, string>>): HookEnv {
-  const dataDir = makeTempDir(t);
+// The caller's environment with the configuration variables given, a plugin
+// data directory in the configuration directory they name, a committed
+// project, and a PATH whose claude prints a subscription's auth status, so
+// the machine's own claude is never asked.
+function makeHookEnv(
+  t: TestContext,
+  config: Readonly<Record<string, string>>,
+  configDirectory: string,
+): HookEnv {
+  const { pluginDataDir, stateDirectory, env } = makeStateDirs(t, {
+    plugin: 'delegator',
+    origin: 'inline',
+    configDirectory,
+  });
   const projectRoot = makeTempRepo(t);
   const bin = makeTempDir(t);
   const claude = join(bin, 'claude');
@@ -135,13 +151,13 @@ function makeHookEnv(t: TestContext, config: Readonly<Record<string, string>>): 
 
   return {
     env: {
-      ...process.env,
+      ...env,
       ...config,
       PATH: `${ bin }:${ process.env.PATH ?? '' }`,
-      CLAUDE_PLUGIN_DATA: dataDir,
       CLAUDE_PROJECT_DIR: projectRoot,
     },
-    dataDir,
+    pluginDataDir,
+    dataDir: stateDirectory,
   };
 }
 

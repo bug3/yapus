@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import type { TempFile } from '../../../../../helpers/make-temp-repo.ts';
 
 const MAIN = join(
@@ -42,14 +43,13 @@ function runHook(cwd: string, input: string, env: NodeJS.ProcessEnv): HookRun {
 // and nothing of the session that runs the test.
 function makeHookEnv(t: TestContext, files: readonly TempFile[]): NodeJS.ProcessEnv {
   const tempDir = makeTempDir(t);
+  const { env } = makeStateDirs(t, {
+    plugin: 'delegator',
+    origin: 'inline',
+    configDirectory: tempDir,
+  });
 
-  return {
-    ...process.env,
-    HOME: tempDir,
-    CLAUDE_CONFIG_DIR: tempDir,
-    CLAUDE_PLUGIN_DATA: tempDir,
-    CLAUDE_PROJECT_DIR: makeMemoryProject(t, files),
-  };
+  return { ...env, HOME: tempDir, CLAUDE_PROJECT_DIR: makeMemoryProject(t, files) };
 }
 
 function makeCall(command: string, cwd: string): string {
@@ -143,7 +143,10 @@ test('hands nothing in a session switched off', (t) => {
   const dir = makeTempDir(t);
   const env = makeHookEnv(t, [{ path: 'rules/a.md', text: `${ MERGE_RULE }\nSay a.\n` }]);
 
-  writeFileSync(join(env.CLAUDE_PLUGIN_DATA ?? '', 'mode'), 'off');
+  const stateDirectory = join(String(env.CLAUDE_CONFIG_DIR), '.yapus', 'state', 'inline');
+
+  mkdirSync(stateDirectory, { recursive: true });
+  writeFileSync(join(stateDirectory, 'mode'), 'off');
 
   assert.deepEqual(
     runHook(dir, makeCall('gh pr merge 5', dir), env),

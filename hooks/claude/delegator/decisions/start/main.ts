@@ -3,7 +3,10 @@ import { text } from 'node:stream/consumers';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
 import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
-import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
+import {
+  type InvalidState,
+  resolveStateDirectory,
+} from '../../../../shared/state/resolve-state-directory.ts';
 import { isSessionOff } from '../../policy/is-session-off.ts';
 import { parseStart } from '../../recall/parse-start.ts';
 import { getRecordDirectory } from '../store/get-record-directory.ts';
@@ -32,6 +35,10 @@ async function main(): Promise<void> {
       stop(getReply({ kind: 'failure', detail: late }, undefined));
     }
 
+    if ('kind' in input) {
+      stop(getReply({ kind: 'failure', detail: input.detail }, undefined));
+    }
+
     writeFailure = updateRecordFile(input);
     stop(getReply(getContext(input), writeFailure));
   } catch (error) {
@@ -42,9 +49,14 @@ async function main(): Promise<void> {
   }
 }
 
-async function readInput(): Promise<Input> {
+async function readInput(): Promise<Input | InvalidState> {
   const stdinText = await text(process.stdin);
   const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
+
+  if (state.kind === 'invalid') {
+    return state;
+  }
+
   const dataDir = state.kind === 'resolved' ? state.path : undefined;
 
   return {

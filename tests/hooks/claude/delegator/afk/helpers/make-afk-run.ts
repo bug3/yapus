@@ -17,6 +17,7 @@ import {
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempFiles, type TempFile } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
+import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 
 export const SESSION_ID = 'afk-session';
 
@@ -33,6 +34,9 @@ export interface AfkRun {
   // The plugin's data directory the run state records, apart from the state
   // directory.
   readonly pluginDataDir: string;
+  // The environment the run's hooks run with, whose CLAUDE_PLUGIN_DATA and
+  // CLAUDE_CONFIG_DIR resolve to the state directory.
+  readonly env: NodeJS.ProcessEnv;
   readonly sessionId: string;
   readonly state: RunState;
 }
@@ -75,8 +79,9 @@ export function getRunState(projectRoot: string, sessionId: string, startedAt: s
 }
 
 // A temporary git repository whose first commit holds the files, with an
-// active run of SESSION_ID started now: the run's state in a temporary data
-// dir, naming a plugin data directory in another temporary directory and a
+// active run of SESSION_ID started now: the run's state in the state
+// directory of a temporary configuration directory, naming the plugin data
+// directory that resolves to it and a
 // decision record directory in a temporary directory that does
 // not exist until the first row, and its empty run directory, which the
 // ignore file of the directory of runs keeps out of git. With a worktree
@@ -85,8 +90,10 @@ export function getRunState(projectRoot: string, sessionId: string, startedAt: s
 // when the test ends.
 export function makeAfkRun(t: TestContext, options: AfkRunOptions = {}): AfkRun {
   const projectRoot = makeTempFiles(t, options.files ?? []);
-  const dataDir = makeTempDir(t);
-  const pluginDataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, {
+    plugin: 'delegator',
+    origin: 'inline',
+  });
   const workRoot = options.worktreeBranch === undefined
     ? projectRoot
     : join(makeTempDir(t), WORKTREE);
@@ -114,6 +121,7 @@ export function makeAfkRun(t: TestContext, options: AfkRunOptions = {}): AfkRun 
     workRoot,
     dataDir,
     pluginDataDir: state.pluginDataDir,
+    env,
     sessionId: SESSION_ID,
     state,
   };

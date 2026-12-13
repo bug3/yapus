@@ -4,11 +4,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import { makeAfkRun } from '../helpers/make-afk-run.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 
 test('writes the verdict row through the bash entry point and exits 0 with no output', (t) => {
   const run = makeAfkRun(t);
@@ -19,7 +21,7 @@ test('writes the verdict row through the bash entry point and exits 0 with no ou
     '{"n":1,"time":"t","kind":"judge","item":"F1","diff":"/d","hash":"h"}\n'
       + '{"n":2,"time":"t","kind":"judge-agent","item":"F1","agentId":"a1"}\n',
   );
-  const hookRun = runHook(run.dataDir, {
+  const hookRun = runHook(run.env, {
     session_id: run.sessionId,
     agent_id: 'a1',
     agent_type: 'delegator:diff-reviewer',
@@ -32,7 +34,7 @@ test('writes the verdict row through the bash entry point and exits 0 with no ou
 });
 
 test('exits 0 with no output for a reviewer outside a run', (t) => {
-  const hookRun = runHook(makeTempDir(t), {
+  const hookRun = runHook(makeStateDirs(t, PLUGIN).env, {
     session_id: 's1',
     agent_id: 'a1',
     last_assistant_message: 'DONE\nAPPROVE',
@@ -45,9 +47,10 @@ test('exits 0 naming the cause on stderr when the hook crashes', (t) => {
   const tempDir = makeTempDir(t);
   const file = join(tempDir, 'file');
 
-  // A data dir below a file makes the state's read throw ENOTDIR.
+  // A configuration directory below a file makes the state's read throw
+  // ENOTDIR.
   writeFileSync(file, '');
-  const hookRun = runHook(join(file, 'data'), {
+  const hookRun = runHook({ ...makeStateDirs(t, PLUGIN).env, CLAUDE_CONFIG_DIR: file }, {
     session_id: 's1',
     agent_id: 'a1',
     last_assistant_message: 'DONE\nAPPROVE',
@@ -57,11 +60,24 @@ test('exits 0 naming the cause on stderr when the hook crashes', (t) => {
   assert.match(hookRun.stderr, /^yapus delegator afk verdict: crashed: /u);
 });
 
-function runHook(dataDir: string, fields: object) {
+test('exits 0 naming a data dir that names no plugin', (t) => {
+  const hookRun = runHook(
+    { ...makeStateDirs(t, PLUGIN).env, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
+    { session_id: 's1', agent_id: 'a1', last_assistant_message: 'DONE\nAPPROVE' },
+  );
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [0, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator afk verdict: the plugin data directory [^\n]* is not named /u,
+  );
+});
+
+function runHook(env: NodeJS.ProcessEnv, fields: object) {
   return spawnSync('bash', [RUN_SH, 'claude/delegator/afk/verdict'], {
     cwd: import.meta.dirname,
     encoding: 'utf8',
-    env: { ...process.env, CLAUDE_PLUGIN_DATA: dataDir },
+    env,
     input: JSON.stringify(fields),
     timeout: SUBPROCESS_TIMEOUT_MS,
   });

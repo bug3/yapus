@@ -8,6 +8,9 @@ import {
 } from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { getRunState, makeAfkRun, SESSION_ID } from './make-afk-run.ts';
+import {
+  resolveStateDirectory,
+} from '../../../../../../hooks/shared/state/resolve-state-directory.ts';
 
 test('writes the state of an active run that reads back equal', (t) => {
   const run = makeAfkRun(t);
@@ -150,5 +153,14 @@ test('keeps the state and run directory of a worktree run in the repository', (t
       readRunState(run.dataDir, run.sessionId),
     ],
     [run.workRoot, run.projectRoot, true, { kind: 'run', state: run.state }],
+  );
+});
+
+test('gives an environment whose plugin data directory resolves to the state directory', (t) => {
+  const { env, dataDir } = makeAfkRun(t);
+
+  assert.deepEqual(
+    resolveStateDirectory(env.CLAUDE_PLUGIN_DATA, env),
+    { kind: 'resolved', path: dataDir },
   );
 });

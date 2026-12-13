@@ -1,14 +1,19 @@
 import { writeSync } from 'node:fs';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
+import {
+  type InvalidState,
+  resolveStateDirectory,
+} from '../../../../shared/state/resolve-state-directory.ts';
 import { getOutcome, type Input, type Outcome } from './get-outcome.ts';
 
 const PROGRAM = 'delegator afk command';
 
 async function main(): Promise<void> {
   try {
-    stop(await getOutcome(readInput()));
+    const input = readInput();
+
+    stop('kind' in input ? { kind: 'failure', detail: input.detail } : await getOutcome(input));
   } catch (error) {
     stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the program` });
   }
@@ -16,9 +21,13 @@ async function main(): Promise<void> {
 
 // The data dir and the session id come from the skill's shell line; the
 // handover text never passes through it, since the shell would read it.
-function readInput(): Input {
+function readInput(): Input | InvalidState {
   const [pluginDataDir, ...args] = process.argv.slice(2);
   const state = resolveStateDirectory(pluginDataDir, process.env);
+
+  if (state.kind === 'invalid') {
+    return state;
+  }
 
   return {
     pluginDataDir,

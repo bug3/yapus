@@ -3,7 +3,10 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
-import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
+import {
+  type InvalidState,
+  resolveStateDirectory,
+} from '../../../../shared/state/resolve-state-directory.ts';
 import { type Input, recordVerdict } from './record-verdict.ts';
 
 const PROGRAM = 'delegator afk verdict';
@@ -19,6 +22,10 @@ async function main(): Promise<void> {
       stop(`no input within ${ String(LIMIT_SECONDS) } seconds`);
     }
 
+    if ('kind' in input) {
+      stop(input.detail);
+    }
+
     recordVerdict(input);
     stop(undefined);
   } catch (error) {
@@ -26,11 +33,16 @@ async function main(): Promise<void> {
   }
 }
 
-async function readInput(): Promise<Input> {
+async function readInput(): Promise<Input | InvalidState> {
+  const stdinText = await text(process.stdin);
   const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
 
+  if (state.kind === 'invalid') {
+    return state;
+  }
+
   return {
-    stdinText: await text(process.stdin),
+    stdinText,
     dataDir: state.kind === 'resolved' ? state.path : undefined,
     time: new Date().toISOString(),
   };

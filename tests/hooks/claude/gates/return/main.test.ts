@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'gates', 'return', 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 const FIELDS = { session_id: 's1', agent_type: 'delegator:reader' };
 const META_FILE = 'agent-a1.meta.json';
 const MISSING_LINE = 'yapus delegator return: agent_type, last_assistant_message or '
@@ -34,28 +36,50 @@ test('exits 0 with no output and no row for the stop of a workflow agent', (t) =
     join(tempDir, META_FILE),
     '{"agentType":"delegator:reader","spawnDepth":1,"inWorkflowRun":true}',
   );
-  const hookRun = runStopWithoutMessage(tempDir);
+  const { stateDirectory, env } = makeStateDirs(t, PLUGIN);
+  const hookRun = runStopWithoutMessage(tempDir, env);
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
-  assert.deepEqual(readdirSync(tempDir), [META_FILE]);
+  assert.deepEqual([readdirSync(tempDir), existsSync(stateDirectory)], [[META_FILE], false]);
 });
 
 test('exits 2 with no row for a stop without a message whose meta file names no workflow', (t) => {
   const tempDir = makeTempDir(t);
 
   writeFileSync(join(tempDir, META_FILE), '{"agentType":"delegator:reader","spawnDepth":1}');
-  const hookRun = runStopWithoutMessage(tempDir);
+  const { stateDirectory, env } = makeStateDirs(t, PLUGIN);
+  const hookRun = runStopWithoutMessage(tempDir, env);
 
   assert.deepEqual([hookRun.status, hookRun.stderr], [2, MISSING_LINE]);
-  assert.deepEqual(readdirSync(tempDir), [META_FILE]);
+  assert.deepEqual([readdirSync(tempDir), existsSync(stateDirectory)], [[META_FILE], false]);
 });
 
 test('exits 2 with no row for a stop without a message that has no meta file', (t) => {
   const tempDir = makeTempDir(t);
-  const hookRun = runStopWithoutMessage(tempDir);
+  const { stateDirectory, env } = makeStateDirs(t, PLUGIN);
+  const hookRun = runStopWithoutMessage(tempDir, env);
 
   assert.deepEqual([hookRun.status, hookRun.stderr], [2, MISSING_LINE]);
-  assert.deepEqual(readdirSync(tempDir), []);
+  assert.deepEqual([readdirSync(tempDir), existsSync(stateDirectory)], [[], false]);
+});
+
+test('exits 2 naming a data dir that names no plugin and writes no row', (t) => {
+  const tempDir = makeTempDir(t);
+  const { stateDirectory, env } = makeStateDirs(t, PLUGIN);
+  const hookRun = spawnSync(process.execPath, [MAIN], {
+    cwd: tempDir,
+    encoding: 'utf8',
+    env: { ...env, HOME: tempDir, TMPDIR: tempDir, CLAUDE_PLUGIN_DATA: tempDir },
+    input: JSON.stringify({ ...FIELDS, last_assistant_message: 'DONE' }),
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator return: the plugin data directory [^\n]* is not named /u,
+  );
+  assert.deepEqual([readdirSync(tempDir), existsSync(stateDirectory)], [[], false]);
 });
 
 test('exits 0 through the bash entry point for a return within the cap', (t) => {
@@ -63,7 +87,7 @@ test('exits 0 through the bash entry point for a return within the cap', (t) => 
   const entryRun = spawnSync('bash', [RUN_SH, 'claude/gates/return'], {
     cwd: tempDir,
     encoding: 'utf8',
-    env: { ...process.env, HOME: tempDir, TMPDIR: tempDir, CLAUDE_PLUGIN_DATA: tempDir },
+    env: { ...makeStateDirs(t, PLUGIN).env, HOME: tempDir, TMPDIR: tempDir },
     input: JSON.stringify({ ...FIELDS, last_assistant_message: 'DONE' }),
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
@@ -79,7 +103,7 @@ function runHook(t: TestContext, fields: object) {
   return spawnSync(process.execPath, [MAIN], {
     cwd: tempDir,
     encoding: 'utf8',
-    env: { ...process.env, HOME: tempDir, TMPDIR: tempDir, CLAUDE_PLUGIN_DATA: tempDir },
+    env: { ...makeStateDirs(t, PLUGIN).env, HOME: tempDir, TMPDIR: tempDir },
     input: JSON.stringify(fields),
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
@@ -87,11 +111,11 @@ function runHook(t: TestContext, fields: object) {
 
 // The stop Claude Code 2.1.330 sends for a workflow agent: no last message,
 // and a transcript path whose meta file is META_FILE in the same directory.
-function runStopWithoutMessage(tempDir: string) {
+function runStopWithoutMessage(tempDir: string, env: NodeJS.ProcessEnv) {
   return spawnSync(process.execPath, [MAIN], {
     cwd: tempDir,
     encoding: 'utf8',
-    env: { ...process.env, HOME: tempDir, TMPDIR: tempDir, CLAUDE_PLUGIN_DATA: tempDir },
+    env: { ...env, HOME: tempDir, TMPDIR: tempDir },
     input: JSON.stringify({
       ...FIELDS,
       agent_id: 'a1',

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'delegator', 'hunt', 'start', 'main.ts');
@@ -87,6 +88,16 @@ test('exits 2 with one line on stderr with CLAUDE_PLUGIN_DATA empty', (t) => {
   ]);
 });
 
+test('exits 2 with one line on stderr for a data dir that names no plugin', (t) => {
+  const hookRun = runHook({ ...makeHookEnv(t).env, CLAUDE_PLUGIN_DATA: makeTempDir(t) }, STARTUP);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator hunt start: the plugin data directory [^\n]* is not named /u,
+  );
+});
+
 test('exits 2 with one line on stderr for a relative CLAUDE_PROJECT_DIR with the hunt on', (t) => {
   const hookEnv = makeHookEnv(t);
 
@@ -141,21 +152,16 @@ function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
 }
 
 // The caller's environment with HOME and TMPDIR in the test's own directory,
-// and the plugin data directory and the project in others.
+// the plugin data and configuration directories, with the state directory
+// they resolve to, and the project in others.
 function makeHookEnv(t: TestContext): HookEnv {
   const home = makeTempDir(t);
-  const dataDir = makeTempDir(t);
+  const { stateDirectory, env } = makeStateDirs(t, { plugin: 'delegator', origin: 'inline' });
   const projectRoot = makeTempDir(t);
 
   return {
-    env: {
-      ...process.env,
-      HOME: home,
-      TMPDIR: home,
-      CLAUDE_PLUGIN_DATA: dataDir,
-      CLAUDE_PROJECT_DIR: projectRoot,
-    },
-    dataDir,
+    env: { ...env, HOME: home, TMPDIR: home, CLAUDE_PROJECT_DIR: projectRoot },
+    dataDir: stateDirectory,
     projectRoot,
   };
 }

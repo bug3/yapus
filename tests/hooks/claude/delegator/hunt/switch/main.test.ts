@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const HUNT = join(HOOKS, 'claude', 'delegator', 'hunt');
@@ -12,11 +13,12 @@ const RUN_SH = join(HOOKS, 'run.sh');
 const TEMPLATE = readFileSync(join(HUNT, 'hunt.md'), 'utf8');
 const PROJECT = '/home/person/work/app';
 const SUBPROCESS_TIMEOUT_MS = 10000;
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 
 test('writes on for the session and prints the session text with its count command', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
   const path = join(dataDir, 'sessions', 's1_bug-hunt');
-  const run = runSwitch([dataDir, 's1', PROJECT, 'on'], makeTempDir(t));
+  const run = runSwitch([pluginDataDir, 's1', PROJECT, 'on'], makeTempDir(t), env);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.equal(readFileSync(path, 'utf8'), 'on\n');
@@ -26,10 +28,34 @@ test('writes on for the session and prints the session text with its count comma
   );
 });
 
+// The count runs later, in a shell whose environment names no plugin data
+// directory and another configuration directory, and from another directory,
+// and still reads the switch the session wrote.
+test('prints a count command that reads the session\'s switch from anywhere', (t) => {
+  const { pluginDataDir, env } = makeStateDirs(t, PLUGIN);
+  const on = runSwitch([pluginDataDir, 's1', PROJECT, 'on'], makeTempDir(t), env);
+  const command = /`(bash [^`]+)`/u.exec(on.stdout)?.[1] ?? '';
+
+  runSwitch([pluginDataDir, 's1', PROJECT, 'off'], makeTempDir(t), env);
+
+  const other = makeTempDir(t);
+  const count = spawnSync('bash', ['-c', `${ command } HEAD`], {
+    cwd: other,
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH, HOME: other, CLAUDE_CONFIG_DIR: other },
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+
+  assert.deepEqual(
+    [count.status, count.stdout, count.stderr],
+    [0, 'bug hunt: none, the switch is off (session)\n', ''],
+  );
+});
+
 test('writes off for the session and prints no session text', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
   const path = join(dataDir, 'sessions', 's1_bug-hunt');
-  const run = runSwitch([dataDir, 's1', PROJECT, 'off'], makeTempDir(t));
+  const run = runSwitch([pluginDataDir, 's1', PROJECT, 'off'], makeTempDir(t), env);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.equal(readFileSync(path, 'utf8'), 'off\n');
@@ -37,9 +63,9 @@ test('writes off for the session and prints no session text', (t) => {
 });
 
 test('writes the global file with --global after the value', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
   const path = join(dataDir, 'bug-hunt');
-  const run = runSwitch([dataDir, 's1', PROJECT, 'on', '--global'], makeTempDir(t));
+  const run = runSwitch([pluginDataDir, 's1', PROJECT, 'on', '--global'], makeTempDir(t), env);
 
   assert.equal(run.status, 0);
   assert.equal(readFileSync(path, 'utf8'), 'on\n');
@@ -51,9 +77,9 @@ test('writes the global file with --global after the value', (t) => {
 });
 
 test('writes the global file with --global before the value', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
   const path = join(dataDir, 'bug-hunt');
-  const run = runSwitch([dataDir, 's1', PROJECT, '--global', 'off'], makeTempDir(t));
+  const run = runSwitch([pluginDataDir, 's1', PROJECT, '--global', 'off'], makeTempDir(t), env);
 
   assert.equal(run.status, 0);
   assert.equal(readFileSync(path, 'utf8'), 'off\n');
@@ -61,13 +87,15 @@ test('writes the global file with --global before the value', (t) => {
 });
 
 test('says a session file overrides a global write', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
+
+  mkdirSync(dataDir, { recursive: true });
   const path = join(dataDir, 'bug-hunt');
 
-  mkdirSync(join(dataDir, 'sessions'));
+  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
   writeFileSync(join(dataDir, 'sessions', 's1_bug-hunt'), 'off\n');
 
-  const run = runSwitch([dataDir, 's1', PROJECT, 'on', '--global'], makeTempDir(t));
+  const run = runSwitch([pluginDataDir, 's1', PROJECT, 'on', '--global'], makeTempDir(t), env);
 
   assert.equal(run.status, 0);
   assert.equal(readFileSync(path, 'utf8'), 'on\n');
@@ -75,13 +103,15 @@ test('says a session file overrides a global write', (t) => {
 });
 
 test('writes on in a session switched off and says the session text is not given', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
+
+  mkdirSync(dataDir, { recursive: true });
   const path = join(dataDir, 'sessions', 's1_bug-hunt');
 
-  mkdirSync(join(dataDir, 'sessions'));
+  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
   writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off\n');
 
-  const run = runSwitch([dataDir, 's1', PROJECT, 'on'], makeTempDir(t));
+  const run = runSwitch([pluginDataDir, 's1', PROJECT, 'on'], makeTempDir(t), env);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.equal(readFileSync(path, 'utf8'), 'on\n');
@@ -93,12 +123,14 @@ test('writes on in a session switched off and says the session text is not given
 });
 
 test('writes on --global with delegator off for every session and gives no session text', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
+
+  mkdirSync(dataDir, { recursive: true });
   const path = join(dataDir, 'bug-hunt');
 
   writeFileSync(join(dataDir, 'mode'), 'off\n');
 
-  const run = runSwitch([dataDir, 's1', PROJECT, 'on', '--global'], makeTempDir(t));
+  const run = runSwitch([pluginDataDir, 's1', PROJECT, 'on', '--global'], makeTempDir(t), env);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.equal(readFileSync(path, 'utf8'), 'on\n');
@@ -110,13 +142,15 @@ test('writes on --global with delegator off for every session and gives no sessi
 });
 
 test('writes off in a session switched off with the reply of off', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
+
+  mkdirSync(dataDir, { recursive: true });
   const path = join(dataDir, 'sessions', 's1_bug-hunt');
 
-  mkdirSync(join(dataDir, 'sessions'));
+  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
   writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off\n');
 
-  const run = runSwitch([dataDir, 's1', PROJECT, 'off'], makeTempDir(t));
+  const run = runSwitch([pluginDataDir, 's1', PROJECT, 'off'], makeTempDir(t), env);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.equal(readFileSync(path, 'utf8'), 'off\n');
@@ -124,14 +158,16 @@ test('writes off in a session switched off with the reply of off', (t) => {
 });
 
 test('names an invalid switch file in force and prints no session text', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
+
+  mkdirSync(dataDir, { recursive: true });
   const bad = join(dataDir, 'sessions', 's1_bug-hunt');
   const path = join(dataDir, 'bug-hunt');
 
-  mkdirSync(join(dataDir, 'sessions'));
+  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
   writeFileSync(bad, 'maybe\n');
 
-  const run = runSwitch([dataDir, 's1', PROJECT, 'on', '--global'], makeTempDir(t));
+  const run = runSwitch([pluginDataDir, 's1', PROJECT, 'on', '--global'], makeTempDir(t), env);
 
   assert.equal(run.status, 0);
   assert.equal(readFileSync(path, 'utf8'), 'on\n');
@@ -139,12 +175,12 @@ test('names an invalid switch file in force and prints no session text', (t) => 
 });
 
 test('writes the global file and exits 2 naming a session file it cannot read', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
   const bad = join(dataDir, 'sessions', 's1_bug-hunt');
 
   mkdirSync(bad, { recursive: true });
 
-  const run = runSwitch([dataDir, 's1', PROJECT, 'on', '--global'], makeTempDir(t));
+  const run = runSwitch([pluginDataDir, 's1', PROJECT, 'on', '--global'], makeTempDir(t), env);
 
   assert.deepEqual([run.status, run.stdout], [2, '']);
   assert.equal(readFileSync(join(dataDir, 'bug-hunt'), 'utf8'), 'on\n');
@@ -153,9 +189,9 @@ test('writes the global file and exits 2 naming a session file it cannot read', 
 });
 
 test('writes the switch and exits 2 naming it when the session text cannot be given', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
   const path = join(dataDir, 'sessions', 's1_bug-hunt');
-  const run = runSwitch([dataDir, 's1', '/work\n/other', 'on'], makeTempDir(t));
+  const run = runSwitch([pluginDataDir, 's1', '/work\n/other', 'on'], makeTempDir(t), env);
 
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
@@ -170,9 +206,9 @@ test('writes the switch and exits 2 naming it when the session text cannot be gi
 
 for (const [name, projectRoot] of [['an empty', ''], ['a relative', 'work/app']] as const) {
   test(`writes off for the session with ${ name } project path`, (t) => {
-    const dataDir = makeTempDir(t);
+    const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
     const path = join(dataDir, 'sessions', 's1_bug-hunt');
-    const run = runSwitch([dataDir, 's1', projectRoot, 'off'], makeTempDir(t));
+    const run = runSwitch([pluginDataDir, 's1', projectRoot, 'off'], makeTempDir(t), env);
 
     assert.deepEqual([run.status, run.stderr], [0, '']);
     assert.equal(readFileSync(path, 'utf8'), 'off\n');
@@ -181,13 +217,15 @@ for (const [name, projectRoot] of [['an empty', ''], ['a relative', 'work/app']]
 }
 
 test('writes off --global and exits 2 naming it under a session file that reads on', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
+
+  mkdirSync(dataDir, { recursive: true });
   const path = join(dataDir, 'bug-hunt');
 
-  mkdirSync(join(dataDir, 'sessions'));
+  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
   writeFileSync(join(dataDir, 'sessions', 's1_bug-hunt'), 'on\n');
 
-  const run = runSwitch([dataDir, 's1', 'work/app', 'off', '--global'], makeTempDir(t));
+  const run = runSwitch([pluginDataDir, 's1', 'work/app', 'off', '--global'], makeTempDir(t), env);
 
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
@@ -201,24 +239,40 @@ test('writes off --global and exits 2 naming it under a session file that reads 
 });
 
 test('does not touch another session', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
 
-  runSwitch([dataDir, 's1', PROJECT, 'off'], makeTempDir(t));
+  runSwitch([pluginDataDir, 's1', PROJECT, 'off'], makeTempDir(t), env);
 
   assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1_bug-hunt']);
 });
 
 test('runs through run.sh', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
   const run = spawnSync(
     'bash',
-    [RUN_SH, 'claude/delegator/hunt/switch', dataDir, 's1', PROJECT, 'off'],
-    { cwd: makeTempDir(t), encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
+    [RUN_SH, 'claude/delegator/hunt/switch', pluginDataDir, 's1', PROJECT, 'off'],
+    { cwd: makeTempDir(t), encoding: 'utf8', env, timeout: SUBPROCESS_TIMEOUT_MS },
   );
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.equal(readFileSync(join(dataDir, 'sessions', 's1_bug-hunt'), 'utf8'), 'off\n');
   assert.match(run.stdout, /^wrote [^\n]*; this session's bug hunt is off \(session\)\n$/u);
+});
+
+test('refuses a data dir that names no plugin with exit 2 and nothing written', (t) => {
+  const { configDirectory, env } = makeStateDirs(t, PLUGIN);
+  const dataDir = makeTempDir(t);
+  const run = runSwitch([dataDir, 's1', PROJECT, 'on'], makeTempDir(t), env);
+
+  assert.deepEqual([run.status, run.stdout], [2, '']);
+  assert.match(
+    run.stderr,
+    /^yapus delegator hunt switch: the plugin data directory [^\n]* is not named <plugin>-<origin> [^\n]*\n$/u,
+  );
+  assert.deepEqual(
+    [readdirSync(dataDir), existsSync(join(configDirectory, '.yapus'))],
+    [[], false],
+  );
 });
 
 for (const [name, args] of [
@@ -237,14 +291,15 @@ for (const [name, args] of [
   ['an unknown flag', ['DIR', 's1', PROJECT, 'on', '--force']],
 ] as const) {
   test(`refuses ${ name } with one usage line, exit 2 and nothing written`, (t) => {
-    const dataDir = makeTempDir(t);
+    const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
     const cwd = makeTempDir(t);
-    const run = runSwitch(args.map((arg) => (arg === 'DIR' ? dataDir : arg)), cwd);
+    const given = args.map((arg) => (arg === 'DIR' ? pluginDataDir : arg));
+    const run = runSwitch(given, cwd, env);
 
     assert.equal(run.status, 2);
     assert.equal(run.stdout, '');
     assert.match(run.stderr, /^yapus delegator hunt switch: usage: [^\n]*\n$/u);
-    assert.deepEqual(readdirSync(dataDir), []);
+    assert.deepEqual([readdirSync(pluginDataDir), existsSync(dataDir)], [[], false]);
     assert.deepEqual(readdirSync(cwd), []);
   });
 }
@@ -256,9 +311,10 @@ function makeText(dataDir: string, sessionId: string): string {
   return TEMPLATE.replace('{command}', command);
 }
 
-function runSwitch(args: readonly string[], cwd: string) {
+function runSwitch(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv) {
   return spawnSync(process.execPath, [MAIN, ...args], {
     cwd,
+    env,
     encoding: 'utf8',
     timeout: SUBPROCESS_TIMEOUT_MS,
   });

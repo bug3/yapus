@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  resolveStateDirectory,
+} from '../../../../hooks/shared/state/resolve-state-directory.ts';
+
+const CONFIG = { CLAUDE_CONFIG_DIR: '/config', HOME: '/home/person' };
+const DATA = '/home/person/.claude/plugins/data';
+
+test('resolves a marketplace install into the yapus origin of the configuration directory', () => {
+  assert.deepEqual(
+    resolveStateDirectory(`${ DATA }/delegator-yapus`, CONFIG),
+    { kind: 'resolved', path: '/config/.yapus/state/yapus' },
+  );
+});
+
+test('resolves a load by plugin directory into the inline origin', () => {
+  assert.deepEqual(
+    resolveStateDirectory(`${ DATA }/memento-inline`, CONFIG),
+    { kind: 'resolved', path: '/config/.yapus/state/inline' },
+  );
+});
+
+test('resolves under .claude in HOME when CLAUDE_CONFIG_DIR is not set', () => {
+  assert.deepEqual(
+    resolveStateDirectory(`${ DATA }/autonomia-yapus`, { HOME: '/home/person' }),
+    { kind: 'resolved', path: '/home/person/.claude/.yapus/state/yapus' },
+  );
+});
+
+test('resolves every plugin of one origin into one directory', () => {
+  assert.deepEqual(
+    [
+      resolveStateDirectory('/data/delegator-yapus', CONFIG),
+      resolveStateDirectory('/data/orchestra-yapus', CONFIG),
+      resolveStateDirectory('/data/memento-yapus', CONFIG),
+      resolveStateDirectory('/data/contextus-yapus', CONFIG),
+      resolveStateDirectory('/data/autonomia-yapus', CONFIG),
+    ],
+    [
+      { kind: 'resolved', path: '/config/.yapus/state/yapus' },
+      { kind: 'resolved', path: '/config/.yapus/state/yapus' },
+      { kind: 'resolved', path: '/config/.yapus/state/yapus' },
+      { kind: 'resolved', path: '/config/.yapus/state/yapus' },
+      { kind: 'resolved', path: '/config/.yapus/state/yapus' },
+    ],
+  );
+});
+
+test('resolves a data directory written with a trailing slash', () => {
+  assert.deepEqual(
+    resolveStateDirectory('/data/orchestra-my-market/', CONFIG),
+    { kind: 'resolved', path: '/config/.yapus/state/my-market' },
+  );
+});
+
+test('gives unconfigured for an unset data directory', () => {
+  assert.deepEqual(resolveStateDirectory(undefined, CONFIG), { kind: 'unconfigured' });
+});
+
+test('gives unconfigured for an empty data directory', () => {
+  assert.deepEqual(resolveStateDirectory('', CONFIG), { kind: 'unconfigured' });
+});
+
+test('gives unconfigured when neither CLAUDE_CONFIG_DIR nor HOME is set', () => {
+  assert.deepEqual(
+    resolveStateDirectory(`${ DATA }/delegator-yapus`, {}),
+    { kind: 'unconfigured' },
+  );
+});
+
+test('gives invalid for a relative configuration directory', () => {
+  assert.deepEqual(
+    resolveStateDirectory(`${ DATA }/delegator-yapus`, { CLAUDE_CONFIG_DIR: 'config' }),
+    {
+      kind: 'invalid',
+      detail: 'the configuration directory config is not an absolute path; set '
+        + 'CLAUDE_CONFIG_DIR, or HOME when it is unset, to an absolute path',
+    },
+  );
+});
+
+test('gives invalid for a relative data directory', () => {
+  assert.deepEqual(
+    resolveStateDirectory('data/delegator-yapus', CONFIG),
+    {
+      kind: 'invalid',
+      detail: 'the plugin data directory data/delegator-yapus is not an absolute path; give '
+        + 'the one Claude Code sets in CLAUDE_PLUGIN_DATA',
+    },
+  );
+});
+
+test('gives invalid for a data directory of a test, which no plugin names', () => {
+  assert.deepEqual(
+    resolveStateDirectory('/tmp/yapus-AbC123', CONFIG),
+    {
+      kind: 'invalid',
+      detail: 'the plugin data directory /tmp/yapus-AbC123 is not named <plugin>-<origin> for '
+        + 'one of delegator, orchestra, memento, contextus or autonomia; give the one Claude '
+        + 'Code sets in CLAUDE_PLUGIN_DATA',
+    },
+  );
+});
+
+test('gives invalid for the data directory of ordo, which keeps no shared state', () => {
+  assert.equal(resolveStateDirectory('/data/ordo-yapus', CONFIG).kind, 'invalid');
+});
+
+test('gives invalid for an origin with a capital letter', () => {
+  assert.equal(resolveStateDirectory('/data/memento-Yapus', CONFIG).kind, 'invalid');
+});
+
+test('gives invalid for an origin that starts with a hyphen', () => {
+  assert.equal(resolveStateDirectory('/data/memento--yapus', CONFIG).kind, 'invalid');
+});
+
+test('gives invalid for a plugin name with no origin', () => {
+  assert.equal(resolveStateDirectory('/data/memento', CONFIG).kind, 'invalid');
+});

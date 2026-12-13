@@ -19,6 +19,7 @@ import { makeTempFiles } from '../../../helpers/make-temp-repo.ts';
 import { makeAutoMemory } from '../../../helpers/memory/make-auto-memory.ts';
 import { makeMemoryProject } from '../../../helpers/memory/make-memory-project.ts';
 import { runGit } from '../../../helpers/run-git.ts';
+import { makeStateDirs } from '../../../helpers/state/make-state-dirs.ts';
 import { getRunState } from '../../claude/delegator/afk/helpers/make-afk-run.ts';
 import {
   makeBoxInput,
@@ -51,10 +52,12 @@ const FINISH = {
 };
 
 // One session's directories and the environment its hooks run with: the
-// project it was opened in, the one plugin data directory every program
-// shares today, and a configuration directory and HOME of its own.
+// project it was opened in, the plugin data directory, the state directory
+// it resolves to, which every program shares, and a configuration directory
+// and HOME of its own.
 interface Session {
   readonly projectRoot: string;
+  readonly pluginDataDir: string;
   readonly dataDir: string;
   readonly configDirectory: string;
   readonly memoryDirectory: string;
@@ -68,15 +71,15 @@ interface Run {
 
 test('the mode program switching a session off quiets every program that reads the mode', (t) => {
   const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM, RULE]));
-  const { dataDir, projectRoot } = session;
+  const { projectRoot } = session;
 
   assert.equal(runProgram(session, 'claude/delegator/hunt/switch', {
-    args: [dataDir, SESSION_ID, projectRoot, 'on'],
+    args: [session.pluginDataDir, SESSION_ID, projectRoot, 'on'],
   }).status, 0);
 
   const on = runQuietedPrograms(session, 'on');
   const switched = runProgram(session, 'claude/delegator/mode', {
-    args: [dataDir, SESSION_ID, 'off'],
+    args: [session.pluginDataDir, SESSION_ID, 'off'],
   });
   const logBefore = readFileSync(on.log, 'utf8');
   const off = runQuietedPrograms(session, 'off');
@@ -104,12 +107,43 @@ test('the mode program switching a session off quiets every program that reads t
   assert.equal(readFileSync(off.log, 'utf8'), logBefore);
 });
 
+// Each plugin's program runs with its own data directory, and both resolve
+// to the one state directory of the configuration directory.
+test('orchestra\'s mode program switches off a session memento\'s memory start reads', (t) => {
+  const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM]));
+  const { configDirectory } = session;
+  const orchestra = makeStateDirs(t, { plugin: 'orchestra', origin: 'inline', configDirectory });
+  const memento = makeStateDirs(t, { plugin: 'memento', origin: 'inline', configDirectory });
+  const startup = { session_id: SESSION_ID, hook_event_name: 'SessionStart', source: 'startup' };
+  const mementoSession = {
+    ...session,
+    env: { ...session.env, CLAUDE_PLUGIN_DATA: memento.pluginDataDir },
+  };
+  const before = runProgram(mementoSession, 'claude/delegator/memory/start', { input: startup });
+  const switched = runProgram(session, 'claude/delegator/mode', {
+    args: [orchestra.pluginDataDir, SESSION_ID, 'off'],
+  });
+  const after = runProgram(mementoSession, 'claude/delegator/memory/start', { input: startup });
+
+  assert.deepEqual([before.status, before.stdout === ''], [0, false]);
+  assert.deepEqual([switched.status, switched.stderr], [0, '']);
+  assert.equal(
+    readFileSync(join(memento.stateDirectory, 'sessions', `${ SESSION_ID }_mode`), 'utf8'),
+    'off\n',
+  );
+  assert.deepEqual([after.status, after.stdout, after.stderr], SILENT);
+  assert.deepEqual(
+    [readdirSync(orchestra.pluginDataDir), readdirSync(memento.pluginDataDir)],
+    [[], []],
+  );
+});
+
 test('decision capture, the afk door and afk recall go on in a session switched off', (t) => {
   const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM]));
   const { dataDir, projectRoot, configDirectory } = session;
 
   const switched = runProgram(session, 'claude/delegator/mode', {
-    args: [dataDir, SESSION_ID, 'off'],
+    args: [session.pluginDataDir, SESSION_ID, 'off'],
   });
   const policy = runProgram(session, 'claude/delegator/policy', {
     input: { session_id: SESSION_ID, hook_event_name: 'SessionStart', source: 'startup' },
@@ -148,14 +182,15 @@ test('decision capture, the afk door and afk recall go on in a session switched 
 
 test('the limit program\'s limit refuses the launch past it and shows in status', (t) => {
   const session = makeSession(t, makeTempDir(t));
-  const { dataDir } = session;
 
   const limit = runProgram(session, 'claude/delegator/limit', {
-    args: [dataDir, SESSION_ID, '1'],
+    args: [session.pluginDataDir, SESSION_ID, '1'],
   });
   const first = launch(session, READER, '[deep] Find x');
   const second = launch(session, READER, '[deep] Find y');
-  const status = runProgram(session, 'claude/delegator/status', { args: [dataDir, SESSION_ID] });
+  const status = runProgram(session, 'claude/delegator/status', {
+    args: [session.pluginDataDir, SESSION_ID],
+  });
 
   assert.deepEqual([limit.status, first.status, second.status], [0, 0, 2]);
   assert.match(second.stderr, /1 subagents were launched in this session and its limit is 1;/u);
@@ -167,7 +202,7 @@ test('an afk run sets its limit, admits the judge past it and gives the allowanc
   const { dataDir, projectRoot } = session;
 
   const limit = runProgram(session, 'claude/delegator/limit', {
-    args: [dataDir, SESSION_ID, '3'],
+    args: [session.pluginDataDir, SESSION_ID, '3'],
   });
   const before = [
     launch(session, READER, '[deep] Find x'),
@@ -242,12 +277,12 @@ test('an afk run sets its limit, admits the judge past it and gives the allowanc
 
 test('the discussion start reads the session record the decisions start wrote', (t) => {
   const session = makeSession(t, makeTempDir(t));
-  const { dataDir, projectRoot, configDirectory } = session;
+  const { projectRoot, configDirectory } = session;
   const decisionsStart = runProgram(session, 'claude/delegator/decisions/start', {
     input: { session_id: SESSION_ID, source: 'startup' },
   });
   const discussion = runProgram(session, 'claude/delegator/discussion/start', {
-    args: [dataDir, SESSION_ID, projectRoot],
+    args: [session.pluginDataDir, SESSION_ID, projectRoot],
   });
   const recordDirectory = join(configDirectory, '.yapus', 'decisions');
 
@@ -354,7 +389,7 @@ function runAfk(session: Session, prompt: string): number | null {
   assert.deepEqual([typed.status, typed.stderr], [0, '']);
 
   const command = runProgram(session, 'claude/delegator/afk/command', {
-    args: [session.dataDir, SESSION_ID],
+    args: [session.pluginDataDir, SESSION_ID],
   });
 
   assert.equal(command.stderr, '');
@@ -373,7 +408,7 @@ function readState(session: Session): RunState {
 // The launch limit line the status program prints for the session.
 function readStatusLimit(session: Session): string | undefined {
   const status = runProgram(session, 'claude/delegator/status', {
-    args: [session.dataDir, SESSION_ID],
+    args: [session.pluginDataDir, SESSION_ID],
   });
 
   return status.stdout.split('\n').find((line) => line.startsWith('launch limit: '));
@@ -422,22 +457,20 @@ function getContext({ stdout }: { readonly stdout: string }): string {
 
 function makeSession(t: TestContext, projectRoot: string): Session {
   const { configDirectory, memoryDirectory } = makeAutoMemory(t, []);
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory, env } = makeStateDirs(t, {
+    plugin: 'delegator',
+    origin: 'inline',
+    configDirectory,
+  });
   const home = makeTempDir(t);
 
   return {
     projectRoot,
-    dataDir,
+    pluginDataDir,
+    dataDir: stateDirectory,
     configDirectory,
     memoryDirectory,
-    env: {
-      ...process.env,
-      HOME: home,
-      TMPDIR: home,
-      CLAUDE_CONFIG_DIR: configDirectory,
-      CLAUDE_PLUGIN_DATA: dataDir,
-      CLAUDE_PROJECT_DIR: projectRoot,
-    },
+    env: { ...env, HOME: home, TMPDIR: home, CLAUDE_PROJECT_DIR: projectRoot },
   };
 }
 

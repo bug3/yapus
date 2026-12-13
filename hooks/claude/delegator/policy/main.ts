@@ -18,6 +18,10 @@ async function main(): Promise<void> {
     const stdinText = await getWithinLimit(text(process.stdin), LIMIT_SECONDS);
     const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
 
+    if (state.kind === 'invalid') {
+      stop({ kind: 'failure', detail: state.detail });
+    }
+
     stop(isSessionOff(stdinText, state.kind === 'resolved' ? state.path : undefined)
       ? { kind: 'silence' }
       : getContext(POLICY_PATH));

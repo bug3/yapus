@@ -3,7 +3,10 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
-import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
+import {
+  type InvalidState,
+  resolveStateDirectory,
+} from '../../../../shared/state/resolve-state-directory.ts';
 import { isSessionOff } from '../../policy/is-session-off.ts';
 import { NOT_GIVEN } from '../format-hunt-text.ts';
 import { type Context, getContext, type Input } from './get-context.ts';
@@ -16,15 +19,20 @@ async function main(): Promise<void> {
     const input = await getWithinLimit(readInput(), LIMIT_SECONDS);
     const late = `no input within ${ String(LIMIT_SECONDS) } seconds; ${ NOT_GIVEN }`;
 
-    stop(input === undefined ? { kind: 'failure', detail: late } : getContext(input));
+    stop(input === undefined ? { kind: 'failure', detail: late } : getAnswer(input));
   } catch (error) {
     stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
   }
 }
 
-async function readInput(): Promise<Input> {
+async function readInput(): Promise<Input | InvalidState> {
   const stdinText = await text(process.stdin);
   const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
+
+  if (state.kind === 'invalid') {
+    return state;
+  }
+
   const dataDir = state.kind === 'resolved' ? state.path : undefined;
 
   return {
@@ -33,6 +41,11 @@ async function readInput(): Promise<Input> {
     dataDir,
     projectRoot: process.env.CLAUDE_PROJECT_DIR,
   };
+}
+
+// The program's answer, or its failure when the state directory is invalid.
+function getAnswer(input: Input | InvalidState): Context {
+  return 'kind' in input ? { kind: 'failure', detail: input.detail } : getContext(input);
 }
 
 function stop(context: Context): never {

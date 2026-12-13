@@ -4,11 +4,13 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'delegator', 'end', 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 const END = JSON.stringify({
   session_id: 's1',
   tool_name: 'Agent',
@@ -17,15 +19,15 @@ const END = JSON.stringify({
 });
 
 test('exits 0 with no output and writes the row for an ended launch', (t) => {
-  const env = makeHookEnv(t);
+  const { env, dataDir } = makeHook(t);
   const hookRun = runHook(env, END);
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
-  assert.equal(existsSync(join(env.CLAUDE_PLUGIN_DATA ?? '', 'agents.jsonl')), true);
+  assert.equal(existsSync(join(dataDir, 'agents.jsonl')), true);
 });
 
 test('exits 2 and names the reason for stdin it cannot read', (t) => {
-  const hookRun = runHook(makeHookEnv(t), '{');
+  const hookRun = runHook(makeHook(t).env, '{');
 
   assert.deepEqual(
     [hookRun.status, hookRun.stderr],
@@ -36,12 +38,24 @@ test('exits 2 and names the reason for stdin it cannot read', (t) => {
 test('exits 0 through the bash entry point for an ended launch', (t) => {
   const entryRun = spawnSync('bash', [RUN_SH, 'claude/delegator/end'], {
     encoding: 'utf8',
-    env: makeHookEnv(t),
+    env: makeHook(t).env,
     input: END,
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
 
   assert.deepEqual([entryRun.status, entryRun.stderr], [0, '']);
+});
+
+test('exits 2 with one line on stderr for a data dir that names no plugin', (t) => {
+  const hookEnv = makeHook(t).env;
+  const env = { ...hookEnv, CLAUDE_PLUGIN_DATA: makeTempDir(t) };
+  const hookRun = runHook(env, END);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator end: the plugin data directory [^\n]* is not named /u,
+  );
 });
 
 // In the test's own directory, so a hook that takes an empty data directory
@@ -56,10 +70,15 @@ function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
   });
 }
 
-// The caller's environment with HOME, TMPDIR and the plugin data directory
-// in the test's own directory.
-function makeHookEnv(t: TestContext): NodeJS.ProcessEnv {
+// The caller's environment with HOME and TMPDIR in the test's own
+// directory, and a plugin data directory, with the state directory it
+// resolves to, in another.
+function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly dataDir: string } {
   const tempDir = makeTempDir(t);
+  const { env, stateDirectory } = makeStateDirs(t, PLUGIN);
 
-  return { ...process.env, HOME: tempDir, TMPDIR: tempDir, CLAUDE_PLUGIN_DATA: tempDir };
+  return {
+    env: { ...env, HOME: tempDir, TMPDIR: tempDir },
+    dataDir: stateDirectory,
+  };
 }

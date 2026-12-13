@@ -5,12 +5,14 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeMemoryProject } from '../../../../helpers/memory/make-memory-project.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 import type { TempFile } from '../../../../helpers/make-temp-repo.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'gates', 'launch', 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 const CALL = {
   session_id: 's1',
   tool_name: 'Agent',
@@ -25,13 +27,13 @@ const HEADING_A = 'Project memory, .yapus/memory/rules/a.md applies to this call
 const HEADING_B = 'Project memory, .yapus/memory/rules/b.md applies to this call:';
 
 test('exits 0 with no output for a roster launch', (t) => {
-  const hookRun = runHook(makeHookEnv(t), JSON.stringify(CALL));
+  const hookRun = runHook(makeHook(t).env, JSON.stringify(CALL));
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
 });
 
 test('exits 2 and names the reason for a nested launch', (t) => {
-  const hookRun = runHook(makeHookEnv(t), JSON.stringify({ ...CALL, agent_id: 'a1' }));
+  const hookRun = runHook(makeHook(t).env, JSON.stringify({ ...CALL, agent_id: 'a1' }));
 
   assert.deepEqual(
     [hookRun.status, hookRun.stderr],
@@ -41,7 +43,7 @@ test('exits 2 and names the reason for a nested launch', (t) => {
 });
 
 test('exits 2 and says so when the plugin data directory is not set', (t) => {
-  const hookRun = runHook({ ...makeHookEnv(t), CLAUDE_PLUGIN_DATA: '' }, JSON.stringify(CALL));
+  const hookRun = runHook({ ...makeHook(t).env, CLAUDE_PLUGIN_DATA: '' }, JSON.stringify(CALL));
 
   assert.deepEqual(
     [hookRun.status, hookRun.stderr],
@@ -49,10 +51,21 @@ test('exits 2 and says so when the plugin data directory is not set', (t) => {
   );
 });
 
+test('exits 2 and names a plugin data directory that names no plugin', (t) => {
+  const env = { ...makeHook(t).env, CLAUDE_PLUGIN_DATA: makeTempDir(t) };
+  const hookRun = runHook(env, JSON.stringify(CALL));
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator launch: the plugin data directory [^\n]* is not named /u,
+  );
+});
+
 test('exits 0 through the bash entry point for a roster launch', (t) => {
   const entryRun = spawnSync('bash', [RUN_SH, 'claude/gates/launch'], {
     encoding: 'utf8',
-    env: makeHookEnv(t),
+    env: makeHook(t).env,
     input: JSON.stringify(CALL),
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
@@ -102,11 +115,16 @@ test('exits 2 with the reason alone for a refused launch that a rule names', (t)
 });
 
 test('hands nothing in a session switched off', (t) => {
-  const env = makeProjectEnv(t, [{ path: 'rules/a.md', text: `${ FINISHER_RULE }\nSay a.\n` }]);
+  const { env, dataDir } = makeHook(t);
+  const projectRoot = makeMemoryProject(t, [
+    { path: 'rules/a.md', text: `${ FINISHER_RULE }\nSay a.\n` },
+  ]);
 
-  writeFileSync(join(env.CLAUDE_PLUGIN_DATA ?? '', 'mode'), 'off');
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(join(dataDir, 'mode'), 'off');
 
-  const hookRun = runHook(env, JSON.stringify(FINISHER_CALL));
+  const projectEnv = { ...env, CLAUDE_PROJECT_DIR: projectRoot };
+  const hookRun = runHook(projectEnv, JSON.stringify(FINISHER_CALL));
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
 });
@@ -154,7 +172,7 @@ test('exits 0 with no output where a file stands in the place of rules', (t) => 
 });
 
 test('exits 0 with no output where a file stands in the place of the memory directory', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
 
   mkdirSync(join(env.CLAUDE_PROJECT_DIR ?? '', '.yapus'));
   writeFileSync(join(env.CLAUDE_PROJECT_DIR ?? '', '.yapus', 'memory'), 'x');
@@ -194,7 +212,7 @@ function makeOutput(additionalContext: string): string {
 
 // The hook's environment with a project of its own whose memory holds the files.
 function makeProjectEnv(t: TestContext, files: readonly TempFile[]): NodeJS.ProcessEnv {
-  return { ...makeHookEnv(t), CLAUDE_PROJECT_DIR: makeMemoryProject(t, files) };
+  return { ...makeHook(t).env, CLAUDE_PROJECT_DIR: makeMemoryProject(t, files) };
 }
 
 // In the test's own directory, so a hook that takes an empty data directory
@@ -212,15 +230,17 @@ function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
 // The caller's environment with HOME, TMPDIR, the config directory, the plugin
 // data directory and the project directory in the test's own directory, so
 // the hook reads nothing of the session that runs the test.
-function makeHookEnv(t: TestContext): NodeJS.ProcessEnv {
+function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly dataDir: string } {
   const tempDir = makeTempDir(t);
+  const { env, stateDirectory } = makeStateDirs(t, { ...PLUGIN, configDirectory: tempDir });
 
   return {
-    ...process.env,
-    HOME: tempDir,
-    TMPDIR: tempDir,
-    CLAUDE_CONFIG_DIR: tempDir,
-    CLAUDE_PLUGIN_DATA: tempDir,
-    CLAUDE_PROJECT_DIR: tempDir,
+    env: {
+      ...env,
+      HOME: tempDir,
+      TMPDIR: tempDir,
+      CLAUDE_PROJECT_DIR: tempDir,
+    },
+    dataDir: stateDirectory,
   };
 }

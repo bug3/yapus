@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import { writeFinish } from '../finish/write-finish.ts';
 import { makeStopRun } from './make-stop-run.ts';
 
@@ -12,13 +13,14 @@ const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hoo
 const RUN_SH = join(HOOKS, 'run.sh');
 const ENTRY = join(HOOKS, 'claude', 'delegator', 'afk', 'stop', 'main.ts');
 const SUBPROCESS_TIMEOUT_MS = 20000;
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 // Well below the 30 s the command sleeps, so a command left running fails.
 const WAIT_MS = 10000;
 const POLL_MS = 50;
 
 test('blocks a stop of a run as JSON on stdout at exit 0', (t) => {
   const run = makeStopRun(t);
-  const hookRun = runHook(run.dataDir, { session_id: run.sessionId, hook_event_name: 'Stop' });
+  const hookRun = runHook(run.env, { session_id: run.sessionId, hook_event_name: 'Stop' });
   const output: unknown = JSON.parse(hookRun.stdout);
 
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
@@ -26,13 +28,14 @@ test('blocks a stop of a run as JSON on stdout at exit 0', (t) => {
 });
 
 test('exits 0 with no output for a stop with no run', (t) => {
-  const hookRun = runHook(makeTempDir(t), { session_id: 's1', hook_event_name: 'Stop' });
+  const { env } = makeStateDirs(t, PLUGIN);
+  const hookRun = runHook(env, { session_id: 's1', hook_event_name: 'Stop' });
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
 });
 
 test('exits 0 naming the cause on stderr when stdin is no stop', (t) => {
-  const hookRun = runHook(makeTempDir(t), { session_id: 's1' });
+  const hookRun = runHook(makeStateDirs(t, PLUGIN).env, { session_id: 's1' });
 
   assert.deepEqual([hookRun.status, hookRun.stdout], [0, '']);
   assert.equal(hookRun.stderr, 'yapus delegator afk stop: stdin is not a Stop or StopFailure '
@@ -51,11 +54,24 @@ test('kills the running command and ends by the signal on SIGHUP', async (t) => 
   assert.deepEqual(await cutStop(t, 'SIGHUP'), { signal: 'SIGHUP', isCommandGone: true });
 });
 
-function runHook(dataDir: string, fields: object) {
+test('exits 0 naming a data dir that names no plugin', (t) => {
+  const hookRun = runHook(
+    { ...makeStateDirs(t, PLUGIN).env, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
+    { session_id: 's1', hook_event_name: 'Stop' },
+  );
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [0, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator afk stop: the plugin data directory [^\n]* is not named /u,
+  );
+});
+
+function runHook(env: NodeJS.ProcessEnv, fields: object) {
   return spawnSync('bash', [RUN_SH, 'claude/delegator/afk/stop'], {
     cwd: import.meta.dirname,
     encoding: 'utf8',
-    env: { ...process.env, CLAUDE_PLUGIN_DATA: dataDir },
+    env,
     input: JSON.stringify(fields),
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
@@ -82,7 +98,7 @@ async function cutStop(t: TestContext, signal: NodeJS.Signals): Promise<{
   });
 
   const program = spawn(process.execPath, [ENTRY], {
-    env: { ...process.env, CLAUDE_PLUGIN_DATA: run.dataDir },
+    env: run.env,
     stdio: ['pipe', 'ignore', 'ignore'],
   });
   const ended = new Promise<NodeJS.Signals | null>((resolve) => {

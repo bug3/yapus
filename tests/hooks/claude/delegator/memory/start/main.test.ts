@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import type { TempFile } from '../../../../../helpers/make-temp-repo.ts';
 import { makeAutoMemory } from '../../../../../helpers/memory/make-auto-memory.ts';
 import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
@@ -32,6 +33,8 @@ const TIDY = 'Tidy these when the task allows: ask the person about a work item 
 interface Session {
   readonly env: NodeJS.ProcessEnv;
   readonly stdinText: string;
+  // The state directory the plugin data directory resolves to.
+  readonly dataDir: string;
 }
 
 test('writes nothing and creates nothing in a project with no memory directory', (t) => {
@@ -217,14 +220,28 @@ test('keeps the context of 60 rules within 3,000 characters and counts the ones 
 
 test('writes nothing in a session switched off', (t) => {
   const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM]), []);
-  const sessionsDir = join(String(session.env.CLAUDE_PLUGIN_DATA), 'sessions');
+  const sessionsDir = join(session.dataDir, 'sessions');
 
-  mkdirSync(sessionsDir);
+  mkdirSync(sessionsDir, { recursive: true });
   writeFileSync(join(sessionsDir, 's1_mode'), 'off');
 
   const hookRun = runHook(session);
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
+});
+
+test('exits 2 with one line on stderr for a data dir that names no plugin', (t) => {
+  const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM]), []);
+  const hookRun = runHook({
+    ...session,
+    env: { ...session.env, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
+  });
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator memory start: the plugin data directory [^\n]* is not named /u,
+  );
 });
 
 test('exits 2 with one line on stderr for a memory file it cannot read', (t) => {
@@ -267,9 +284,7 @@ test('writes the project\'s list for a file of the person\'s memory it cannot re
 test('exits 2 with one line on stderr when the program crashes', (t) => {
   const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM]), []);
 
-  mkdirSync(join(String(session.env.CLAUDE_PLUGIN_DATA), 'sessions', 's1_mode'), {
-    recursive: true,
-  });
+  mkdirSync(join(session.dataDir, 'sessions', 's1_mode'), { recursive: true });
 
   const hookRun = runHook(session);
 
@@ -278,24 +293,24 @@ test('exits 2 with one line on stderr when the program crashes', (t) => {
 });
 
 // The session of a project: the caller's environment with the home, the
-// configuration directory and the plugin data directory in the test's own
-// directories, and a SessionStart payload whose transcript lies beside an
-// auto memory directory holding indexFiles.
+// configuration directory and the plugin data directory in it in the test's
+// own directories, a SessionStart payload whose transcript lies beside an
+// auto memory directory holding indexFiles, and the state directory.
 function makeSession(
   t: TestContext,
   projectRoot: string,
   indexFiles: readonly TempFile[],
 ): Session {
   const { configDirectory, memoryDirectory } = makeAutoMemory(t, indexFiles);
+  const { stateDirectory, env } = makeStateDirs(t, {
+    plugin: 'delegator',
+    origin: 'inline',
+    configDirectory,
+  });
 
   return {
-    env: {
-      ...process.env,
-      HOME: makeTempDir(t),
-      CLAUDE_CONFIG_DIR: configDirectory,
-      CLAUDE_PLUGIN_DATA: makeTempDir(t),
-      CLAUDE_PROJECT_DIR: projectRoot,
-    },
+    env: { ...env, HOME: makeTempDir(t), CLAUDE_PROJECT_DIR: projectRoot },
+    dataDir: stateDirectory,
     stdinText: JSON.stringify({
       session_id: 's1',
       hook_event_name: 'SessionStart',
@@ -305,7 +320,7 @@ function makeSession(
   };
 }
 
-function runHook({ env, stdinText }: Session) {
+function runHook({ env, stdinText }: Pick<Session, 'env' | 'stdinText'>) {
   return spawnSync('bash', [RUN_SH, HOOK_NAME], {
     encoding: 'utf8',
     env,

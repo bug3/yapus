@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
 const PROGRAM = 'claude/delegator/discussion/start';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 const RECORD_DIRECTORY = '/home/person/.claude/.yapus/decisions';
 const USAGE = 'yapus delegator discussion start: usage: delegator discussion start <dataDir> '
   + '<sessionId> <projectRoot>; give a data dir, an id of letters, digits and hyphens and an '
@@ -17,13 +19,19 @@ const USAGE = 'yapus delegator discussion start: usage: delegator discussion sta
 const NOT_GIVEN = 'the procedure of discussing a work is not given; fix that and run '
   + '/delegator:discussion again';
 
+// The plugin data directory the skill passes, the state directory taken
+// from it, the project and the environment of the session.
 interface Session {
+  readonly pluginDataDir: string;
   readonly dataDir: string;
   readonly projectRoot: string;
+  readonly env: NodeJS.ProcessEnv;
 }
 
 function makeSession(t: TestContext): Session {
-  return { dataDir: makeTempDir(t), projectRoot: makeTempDir(t) };
+  const { pluginDataDir, stateDirectory, env } = makeStateDirs(t, PLUGIN);
+
+  return { pluginDataDir, dataDir: stateDirectory, projectRoot: makeTempDir(t), env };
 }
 
 function writeRecordFile(dataDir: string): void {
@@ -34,20 +42,20 @@ function writeRecordFile(dataDir: string): void {
   );
 }
 
-function runStart(args: readonly string[]): SpawnSyncReturns<string> {
+function runStart(args: readonly string[], env: NodeJS.ProcessEnv): SpawnSyncReturns<string> {
   return spawnSync(
     'bash',
     [RUN_SH, PROGRAM, ...args],
-    { encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
+    { encoding: 'utf8', env, timeout: SUBPROCESS_TIMEOUT_MS },
   );
 }
 
 test('prints the procedure with the check and agree lines of the session', (t) => {
-  const { dataDir, projectRoot } = makeSession(t);
+  const { pluginDataDir, dataDir, projectRoot, env } = makeSession(t);
 
   writeRecordFile(dataDir);
 
-  const run = runStart([dataDir, SESSION_ID, projectRoot]);
+  const run = runStart([pluginDataDir, SESSION_ID, projectRoot], env);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.match(run.stdout, /^# Discussing a work\n/u);
@@ -63,8 +71,8 @@ test('prints the procedure with the check and agree lines of the session', (t) =
 });
 
 test('prints the procedure with an empty record argument with no session file', (t) => {
-  const { dataDir, projectRoot } = makeSession(t);
-  const run = runStart([dataDir, SESSION_ID, projectRoot]);
+  const { pluginDataDir, projectRoot, env } = makeSession(t);
+  const run = runStart([pluginDataDir, SESSION_ID, projectRoot], env);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.ok(
@@ -73,30 +81,43 @@ test('prints the procedure with an empty record argument with no session file', 
 });
 
 test('writes nothing in the data dir', (t) => {
-  const { dataDir, projectRoot } = makeSession(t);
-  const run = runStart([dataDir, SESSION_ID, projectRoot]);
+  const { pluginDataDir, dataDir, projectRoot, env } = makeSession(t);
+  const run = runStart([pluginDataDir, SESSION_ID, projectRoot], env);
 
   assert.equal(run.status, 0);
-  assert.deepEqual(readdirSync(dataDir), []);
+  assert.deepEqual([readdirSync(pluginDataDir), existsSync(dataDir)], [[], false]);
+});
+
+test('exits 2 with one line naming a data dir that names no plugin', (t) => {
+  const { env, projectRoot } = makeSession(t);
+  const dataDir = makeTempDir(t);
+  const run = runStart([dataDir, SESSION_ID, projectRoot], env);
+
+  assert.deepEqual([run.status, run.stdout], [2, '']);
+  assert.match(
+    run.stderr,
+    /^yapus delegator discussion start: the plugin data directory [^\n]* is not named /u,
+  );
 });
 
 for (const [name, args] of [
   ['no arguments', []],
   ['an empty data dir', ['', SESSION_ID, '/work']],
-  ['a session id with a slash', ['/data', 'a/b', '/work']],
-  ['a relative project path', ['/data', SESSION_ID, 'work']],
-  ['no project path', ['/data', SESSION_ID]],
-  ['an extra argument', ['/data', SESSION_ID, '/work', 'extra']],
+  ['a session id with a slash', ['/data/delegator-inline', 'a/b', '/work']],
+  ['a relative project path', ['/data/delegator-inline', SESSION_ID, 'work']],
+  ['no project path', ['/data/delegator-inline', SESSION_ID]],
+  ['an extra argument', ['/data/delegator-inline', SESSION_ID, '/work', 'extra']],
 ] as const) {
-  test(`exits 2 with the usage line for ${ name }`, () => {
-    const run = runStart(args);
+  test(`exits 2 with the usage line for ${ name }`, (t) => {
+    const run = runStart(args, makeSession(t).env);
 
     assert.deepEqual([run.status, run.stdout, run.stderr], [2, '', USAGE]);
   });
 }
 
 test('exits 2 with one line when the project path holds a line break', (t) => {
-  const run = runStart([makeTempDir(t), SESSION_ID, '/work\n/other']);
+  const { pluginDataDir, env } = makeSession(t);
+  const run = runStart([pluginDataDir, SESSION_ID, '/work\n/other'], env);
 
   assert.deepEqual(
     [run.status, run.stdout, run.stderr],

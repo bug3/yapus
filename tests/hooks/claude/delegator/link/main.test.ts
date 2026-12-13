@@ -4,17 +4,19 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'delegator', 'link', 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 const PROMPT_LINE = '{"time":"2026-11-15T10:00:00.000Z","prompt":"go"}\n';
 const PLAN_FILE = join('.yapus', 'plans', '2026-11', 'topic', 'S1.md');
 const LOGGED = /^\{"time":"2026-11-15T10:00:00\.000Z","prompt":"go"\}\n\{"time":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z","plan":"2026-11\/topic","file":"S1\.md"\}\n$/u;
 
 test('exits 0 with no output and appends the plan line of a Write', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
   const logPath = writeLog(env);
   const hookRun = runHook(env, makeWrite(join(String(env.CLAUDE_PROJECT_DIR), PLAN_FILE)));
 
@@ -23,7 +25,7 @@ test('exits 0 with no output and appends the plan line of a Write', (t) => {
 });
 
 test('exits 0 with no output and appends the plan line of an Edit', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
   const logPath = writeLog(env);
   const hookRun = runHook(env, makeEdit(join(String(env.CLAUDE_PROJECT_DIR), PLAN_FILE)));
 
@@ -32,7 +34,7 @@ test('exits 0 with no output and appends the plan line of an Edit', (t) => {
 });
 
 test('exits 0 with no output and appends nothing for a second write of the file', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
   const logPath = writeLog(env);
   const stdinText = makeWrite(join(String(env.CLAUDE_PROJECT_DIR), PLAN_FILE));
 
@@ -45,7 +47,7 @@ test('exits 0 with no output and appends nothing for a second write of the file'
 });
 
 test('exits 0 with no output and appends nothing for a file that is no plan file', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
   const logPath = writeLog(env);
   const oldShape = join(String(env.CLAUDE_PROJECT_DIR), '.yapus', 'plans', 'topic.md');
   const hookRun = runHook(env, makeWrite(oldShape));
@@ -57,7 +59,7 @@ test('exits 0 with no output and appends nothing for a file that is no plan file
 // The hook runs in the project root, named here as the working directory
 // reports it, so a relative path would resolve to the plan file.
 test('exits 0 with no output and appends nothing for a relative path', (t) => {
-  const hookEnv = makeHookEnv(t);
+  const hookEnv = makeHook(t).env;
   const projectRoot = realpathSync(String(hookEnv.TMPDIR));
   const env = { ...hookEnv, TMPDIR: projectRoot, CLAUDE_PROJECT_DIR: projectRoot };
   const logPath = writeLog(env);
@@ -68,7 +70,7 @@ test('exits 0 with no output and appends nothing for a relative path', (t) => {
 });
 
 test('exits 0 with no output and creates nothing for a session without a file', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
   const hookRun = runHook(env, makeWrite(join(String(env.CLAUDE_PROJECT_DIR), PLAN_FILE)));
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
@@ -76,11 +78,11 @@ test('exits 0 with no output and creates nothing for a session without a file', 
 });
 
 test('exits 0 with no output and appends nothing when the session is switched off', (t) => {
-  const env = makeHookEnv(t);
+  const { env, dataDir } = makeHook(t);
   const logPath = writeLog(env);
 
-  mkdirSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions'));
-  writeFileSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions', 's1_mode'), 'off');
+  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off');
 
   const hookRun = runHook(env, makeWrite(join(String(env.CLAUDE_PROJECT_DIR), PLAN_FILE)));
 
@@ -89,7 +91,7 @@ test('exits 0 with no output and appends nothing when the session is switched of
 });
 
 test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
-  const hookRun = runHook(makeHookEnv(t), '{');
+  const hookRun = runHook(makeHook(t).env, '{');
 
   assert.deepEqual(
     [hookRun.status, hookRun.stdout, hookRun.stderr],
@@ -98,7 +100,7 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
 });
 
 test('exits 2 with one line on stderr and appends nothing without a project root', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
   const logPath = writeLog(env);
   const stdinText = makeWrite(join(String(env.CLAUDE_PROJECT_DIR), PLAN_FILE));
 
@@ -111,7 +113,7 @@ test('exits 2 with one line on stderr and appends nothing without a project root
 });
 
 test('exits 2 with one line on stderr when the plugin data directory is unset', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
   const stdinText = makeWrite(join(String(env.CLAUDE_PROJECT_DIR), PLAN_FILE));
 
   delete env.CLAUDE_PLUGIN_DATA;
@@ -123,10 +125,10 @@ test('exits 2 with one line on stderr when the plugin data directory is unset', 
 
 // A mode file that exists but cannot be read throws inside the program.
 test('exits 2 with one line on stderr when the program crashes', (t) => {
-  const env = makeHookEnv(t);
+  const { env, dataDir } = makeHook(t);
   const stdinText = makeWrite(join(String(env.CLAUDE_PROJECT_DIR), PLAN_FILE));
 
-  mkdirSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions', 's1_mode'), { recursive: true });
+  mkdirSync(join(dataDir, 'sessions', 's1_mode'), { recursive: true });
 
   const hookRun = runHook(env, stdinText);
 
@@ -134,7 +136,7 @@ test('exits 2 with one line on stderr when the program crashes', (t) => {
 });
 
 test('exits 0 through the bash entry point and appends the plan line', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
   const logPath = writeLog(env);
   const entryRun = spawnSync('bash', [RUN_SH, 'claude/delegator/link'], {
     encoding: 'utf8',
@@ -145,6 +147,18 @@ test('exits 0 through the bash entry point and appends the plan line', (t) => {
 
   assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, '', '']);
   assert.match(readFileSync(logPath, 'utf8'), LOGGED);
+});
+
+test('exits 2 with one line on stderr for a data dir that names no plugin', (t) => {
+  const hookEnv = makeHook(t).env;
+  const env = { ...hookEnv, CLAUDE_PLUGIN_DATA: makeTempDir(t) };
+  const hookRun = runHook(env, makeWrite(join(String(hookEnv.CLAUDE_PROJECT_DIR), PLAN_FILE)));
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator link: the plugin data directory [^\n]* is not named /u,
+  );
 });
 
 function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
@@ -192,15 +206,19 @@ function getLineCount(text: string): number {
 }
 
 // The caller's environment with HOME, TMPDIR and the project root in the
-// test's own directory, and the plugin data directory in another.
-function makeHookEnv(t: TestContext): NodeJS.ProcessEnv {
+// test's own directory, and a plugin data directory, with the state
+// directory it resolves to, in another.
+function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly dataDir: string } {
   const tempDir = makeTempDir(t);
+  const { env, stateDirectory } = makeStateDirs(t, PLUGIN);
 
   return {
-    ...process.env,
-    HOME: tempDir,
-    TMPDIR: tempDir,
-    CLAUDE_PROJECT_DIR: tempDir,
-    CLAUDE_PLUGIN_DATA: makeTempDir(t),
+    env: {
+      ...env,
+      HOME: tempDir,
+      TMPDIR: tempDir,
+      CLAUDE_PROJECT_DIR: tempDir,
+    },
+    dataDir: stateDirectory,
   };
 }

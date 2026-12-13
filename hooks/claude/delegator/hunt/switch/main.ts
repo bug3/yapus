@@ -29,6 +29,11 @@ function getOutcome(args: readonly string[]): Applied {
   const [pluginDataDir, sessionId, projectRoot = '', ...rest] = args;
   const change = parseChange(rest, BUG_HUNT.parse);
   const state = resolveStateDirectory(pluginDataDir, process.env);
+
+  if (state.kind === 'invalid') {
+    return { kind: 'failure', detail: state.detail };
+  }
+
   const target = getTarget(state.kind === 'resolved' ? state.path : undefined, sessionId);
 
   if (target === undefined || change === undefined

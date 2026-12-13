@@ -3,7 +3,10 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
-import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
+import {
+  type InvalidState,
+  resolveStateDirectory,
+} from '../../../../shared/state/resolve-state-directory.ts';
 import { killRunningCommands } from '../finish/run-finish-command.ts';
 import { getStopAnswer, type Input, type StopAnswer } from './get-stop-answer.ts';
 
@@ -25,23 +28,34 @@ async function main(): Promise<void> {
     const input = await getWithinLimit(readInput(), LIMIT_SECONDS);
     const late = `no input within ${ String(LIMIT_SECONDS) } seconds; the stop is let through`;
 
-    stop(input === undefined ? { kind: 'pass', detail: late } : await getStopAnswer(input));
+    stop(input === undefined ? { kind: 'pass', detail: late } : await getAnswer(input));
   } catch (error) {
     stop({ kind: 'pass', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
   }
 }
 
-async function readInput(): Promise<Input> {
+async function readInput(): Promise<Input | InvalidState> {
+  const stdinText = await text(process.stdin);
   const pluginDataDir = process.env.CLAUDE_PLUGIN_DATA;
   const state = resolveStateDirectory(pluginDataDir, process.env);
 
+  if (state.kind === 'invalid') {
+    return state;
+  }
+
   return {
-    stdinText: await text(process.stdin),
+    stdinText,
     pluginDataDir,
     dataDir: state.kind === 'resolved' ? state.path : undefined,
     env: process.env,
     time: new Date().toISOString(),
   };
+}
+
+// The hook's answer, or a pass with the failure when the state directory is
+// invalid, since a stop the hook cannot judge is let through.
+async function getAnswer(input: Input | InvalidState): Promise<StopAnswer> {
+  return 'kind' in input ? { kind: 'pass', detail: input.detail } : getStopAnswer(input);
 }
 
 // Kills the commands still running, each in a group of its own that the

@@ -15,6 +15,7 @@ import {
 } from '../../../../../hooks/claude/delegator/contract/read-return-words.ts';
 import { OLD_AGENTS_FILE } from '../../../../../hooks/claude/delegator/record-agent-row.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'delegator', 'report', 'main.ts');
@@ -35,12 +36,38 @@ test('exits 0 and prints the report of the record in the directory argument', (t
   assert.match(run.stdout, /\n\| delegator:reader \| 1 \|/u);
 });
 
-test('reads the record from CLAUDE_PLUGIN_DATA without an argument', (t) => {
-  const dataDir = makeTempDir(t);
+test('reads the record in the state directory of CLAUDE_PLUGIN_DATA with no argument', (t) => {
+  const { stateDirectory, env } = makeStateDirs(t, { plugin: 'delegator', origin: 'inline' });
 
-  writeFileSync(join(dataDir, 'agents.jsonl'), ROW);
+  mkdirSync(stateDirectory, { recursive: true });
+  writeFileSync(join(stateDirectory, 'agents.jsonl'), ROW);
 
-  assert.equal(runReport([], { CLAUDE_PLUGIN_DATA: dataDir }).status, 0);
+  const run = runReport([], env);
+
+  assert.deepEqual([run.status, run.stderr], [0, '']);
+  assert.match(run.stdout, /\n\| delegator:reader \| 1 \|/u);
+});
+
+test('exits 2 naming a CLAUDE_PLUGIN_DATA that names no plugin without an argument', (t) => {
+  const { env } = makeStateDirs(t, { plugin: 'delegator', origin: 'inline' });
+  const run = runReport([], { ...env, CLAUDE_PLUGIN_DATA: makeTempDir(t) });
+
+  assert.deepEqual([run.status, run.stdout], [2, '']);
+  assert.match(
+    run.stderr,
+    /^yapus delegator report: the plugin data directory [^\n]* is not named /u,
+  );
+});
+
+test('exits 2 saying there is no state directory for an empty CLAUDE_PLUGIN_DATA', () => {
+  const run = runReport([], {});
+
+  assert.deepEqual([run.status, run.stdout, run.stderr], [
+    2,
+    '',
+    'yapus delegator report: no state directory: CLAUDE_PLUGIN_DATA is empty, or neither '
+      + 'CLAUDE_CONFIG_DIR nor HOME is set; give the state directory as the argument\n',
+  ]);
 });
 
 test('renames a record under its old name and reports its rows', (t) => {

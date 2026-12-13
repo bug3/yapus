@@ -18,6 +18,7 @@ import {
   writeRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/write-run-state.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import { makeTempFiles } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { getRunState } from '../helpers/make-afk-run.ts';
@@ -36,8 +37,12 @@ const AUTH_STATUS = JSON.stringify({
 const SUBSCRIPTION = { authMethod: 'claude.ai', apiProvider: 'firstParty' };
 const STARTED_AT = '2026-11-30T11:23:04.539Z';
 const MINUTE_MS = 60 * 1000;
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 
+// The plugin data directory the skill passes, which holds the marker, and
+// the state directory taken from it.
 interface Start {
+  readonly pluginDataDir: string;
   readonly dataDir: string;
   readonly projectRoot: string;
   readonly recordDirectory: string;
@@ -90,7 +95,7 @@ test('writes the run directory, its ignore file, refs.json, the limit and the ma
       readFileSync(join(start.projectRoot, '.yapus', 'afk', '.gitignore'), 'utf8'),
       existsSync(join(runDirectory, 'refs.json')),
       readFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), 'utf8'),
-      existsSync(getActiveMarkerPath(start.dataDir)),
+      existsSync(getActiveMarkerPath(start.pluginDataDir)),
     ],
     [true, '*\n', true, '200\n', true],
   );
@@ -325,7 +330,10 @@ test('starts no run and names the bug hunt switch file that cannot be read', (t)
   );
   assert.equal(commandRun.stderr.includes('crashed'), false);
   assert.deepEqual(
-    [readRunState(start.dataDir, SESSION_ID), existsSync(getActiveMarkerPath(start.dataDir))],
+    [
+      readRunState(start.dataDir, SESSION_ID),
+      existsSync(getActiveMarkerPath(start.pluginDataDir)),
+    ],
     [{ kind: 'absent' }, false],
   );
 });
@@ -428,7 +436,7 @@ test('ends the run as off on /afk off, writes the report and prints its head', (
     new RegExp(`^afk run ${ state.runId }: off, no finish check has run\\.\\n`, 'u'),
   );
   assert.ok(report.startsWith(`# ${ commandRun.stdout.split('\n')[0] ?? '' }\n`));
-  assert.equal(existsSync(getActiveMarkerPath(start.dataDir)), false);
+  assert.equal(existsSync(getActiveMarkerPath(start.pluginDataDir)), false);
 });
 
 test('puts back on /afk off the launch limit of 150 the session had before the run', (t) => {
@@ -467,7 +475,7 @@ test('keeps the marker on /afk off while another session\'s run is active', (t) 
   writeRunState(start.dataDir, 's2', getRunState(other.projectRoot, 's2', STARTED_AT));
   runCommand(start, '/afk off');
 
-  assert.equal(existsSync(getActiveMarkerPath(start.dataDir)), true);
+  assert.equal(existsSync(getActiveMarkerPath(start.pluginDataDir)), true);
 });
 
 test('refuses /afk off with no active run and /afk off with text', (t) => {
@@ -611,10 +619,29 @@ test('starts a run whose work root is the subdirectory the session was opened in
 
 test('fails with the usage for an unsafe session id', (t) => {
   const start = makeStart(t);
-  const commandRun = runCommandArgs(start, [start.dataDir, '../x']);
+  const commandRun = runCommandArgs(start, [start.pluginDataDir, '../x']);
 
   assert.deepEqual([commandRun.status, commandRun.stdout], [2, '']);
   assert.match(commandRun.stderr, /^yapus delegator afk command: usage: /u);
+});
+
+test('fails naming a data dir that names no plugin and starts nothing', (t) => {
+  const start = makeStart(t);
+  const dataDir = makeTempDir(t);
+
+  runPromptHook(start, '/afk', { projectRoot: start.projectRoot, cwd: start.projectRoot });
+
+  const commandRun = runCommandArgs(start, [dataDir, SESSION_ID]);
+
+  assert.deepEqual([commandRun.status, commandRun.stdout], [2, '']);
+  assert.match(
+    commandRun.stderr,
+    /^yapus delegator afk command: the plugin data directory [^\n]* is not named /u,
+  );
+  assert.deepEqual(
+    [readRunState(start.dataDir, SESSION_ID).kind, existsSync(getActiveMarkerPath(dataDir))],
+    ['absent', false],
+  );
 });
 
 // A committed repository with an untracked file, an empty data dir, and a
@@ -631,11 +658,14 @@ function makeStart(t: TestContext): Start {
   writeFileSync(claude, `#!/bin/sh\nprintf '%s\\n' '${ AUTH_STATUS }'\n`);
   chmodSync(claude, EXECUTABLE);
 
+  const { configDirectory, pluginDataDir, stateDirectory, env } = makeStateDirs(t, PLUGIN);
+
   return {
-    dataDir: makeTempDir(t),
+    pluginDataDir,
+    dataDir: stateDirectory,
     projectRoot,
-    recordDirectory: join(makeTempDir(t), 'decisions'),
-    env: { ...process.env, PATH: `${ bin }:${ process.env.PATH ?? '' }` },
+    recordDirectory: join(configDirectory, '.yapus', 'decisions'),
+    env: { ...env, PATH: `${ bin }:${ process.env.PATH ?? '' }` },
   };
 }
 
@@ -660,18 +690,13 @@ function runPromptHook(
   return spawnSync('bash', [RUN_SH, 'claude/delegator/afk/prompt'], {
     encoding: 'utf8',
     input: JSON.stringify({ session_id: SESSION_ID, prompt, cwd: roots.cwd }),
-    env: {
-      ...start.env,
-      CLAUDE_PLUGIN_DATA: start.dataDir,
-      CLAUDE_PROJECT_DIR: roots.projectRoot,
-      CLAUDE_CONFIG_DIR: dirname(start.recordDirectory),
-    },
+    env: { ...start.env, CLAUDE_PROJECT_DIR: roots.projectRoot },
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
 }
 
 function runCommandOnly(start: Start): SpawnSyncReturns<string> {
-  return runCommandArgs(start, [start.dataDir, SESSION_ID]);
+  return runCommandArgs(start, [start.pluginDataDir, SESSION_ID]);
 }
 
 function runCommandArgs(start: Start, args: readonly string[]): SpawnSyncReturns<string> {
@@ -720,7 +745,7 @@ function workAsTheRun(start: Start): void {
 // first; returns that directory.
 function startLaterRun(start: Start): string {
   const started = startRun({
-    pluginDataDir: start.dataDir,
+    pluginDataDir: start.pluginDataDir,
     dataDir: start.dataDir,
     sessionId: SESSION_ID,
     projectRoot: start.projectRoot,

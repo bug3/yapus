@@ -5,16 +5,18 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { readLimit } from '../../../../../hooks/claude/delegator/settings/read-limit.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'delegator', 'limit', 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 
 test('writes the limit for the session', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
   const path = join(dataDir, 'sessions', 's1_launch-limit');
-  const run = runLimit([dataDir, 's1', '60'], makeTempDir(t));
+  const run = runLimit([pluginDataDir, 's1', '60'], makeTempDir(t), env);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.equal(readFileSync(path, 'utf8'), '60\n');
@@ -22,9 +24,9 @@ test('writes the limit for the session', (t) => {
 });
 
 test('writes the global file with --global after the value', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
   const path = join(dataDir, 'launch-limit');
-  const run = runLimit([dataDir, 's1', '7', '--global'], makeTempDir(t));
+  const run = runLimit([pluginDataDir, 's1', '7', '--global'], makeTempDir(t), env);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.equal(readFileSync(path, 'utf8'), '7\n');
@@ -33,9 +35,9 @@ test('writes the global file with --global after the value', (t) => {
 });
 
 test('writes the global file with --global before the value', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
   const path = join(dataDir, 'launch-limit');
-  const run = runLimit([dataDir, 's1', '--global', '0'], makeTempDir(t));
+  const run = runLimit([pluginDataDir, 's1', '--global', '0'], makeTempDir(t), env);
 
   assert.equal(run.status, 0);
   assert.equal(readFileSync(path, 'utf8'), '0\n');
@@ -43,13 +45,15 @@ test('writes the global file with --global before the value', (t) => {
 });
 
 test('says a session file overrides a global write', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
+
+  mkdirSync(dataDir, { recursive: true });
   const path = join(dataDir, 'launch-limit');
 
-  mkdirSync(join(dataDir, 'sessions'));
+  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
   writeFileSync(join(dataDir, 'sessions', 's1_launch-limit'), '5\n');
 
-  const run = runLimit([dataDir, 's1', '90', '--global'], makeTempDir(t));
+  const run = runLimit([pluginDataDir, 's1', '90', '--global'], makeTempDir(t), env);
 
   assert.equal(run.status, 0);
   assert.equal(readFileSync(path, 'utf8'), '90\n');
@@ -57,14 +61,16 @@ test('says a session file overrides a global write', (t) => {
 });
 
 test('names the file when the limit in force is invalid', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
+
+  mkdirSync(dataDir, { recursive: true });
   const bad = join(dataDir, 'sessions', 's1_launch-limit');
   const path = join(dataDir, 'launch-limit');
 
-  mkdirSync(join(dataDir, 'sessions'));
+  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
   writeFileSync(bad, 'many\n');
 
-  const run = runLimit([dataDir, 's1', '9', '--global'], makeTempDir(t));
+  const run = runLimit([pluginDataDir, 's1', '9', '--global'], makeTempDir(t), env);
 
   assert.equal(run.status, 0);
   assert.equal(readFileSync(path, 'utf8'), '9\n');
@@ -75,9 +81,9 @@ test('names the file when the limit in force is invalid', (t) => {
 });
 
 test('writes the largest safe integer and the gate reads it back', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
   const path = join(dataDir, 'sessions', 's1_launch-limit');
-  const run = runLimit([dataDir, 's1', '9007199254740991'], makeTempDir(t));
+  const run = runLimit([pluginDataDir, 's1', '9007199254740991'], makeTempDir(t), env);
 
   assert.equal(run.status, 0);
   assert.equal(readFileSync(path, 'utf8'), '9007199254740991\n');
@@ -90,24 +96,40 @@ test('writes the largest safe integer and the gate reads it back', (t) => {
 });
 
 test('does not touch another session', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
 
-  runLimit([dataDir, 's1', '3'], makeTempDir(t));
+  runLimit([pluginDataDir, 's1', '3'], makeTempDir(t), env);
 
   assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1_launch-limit']);
 });
 
 test('runs through run.sh', (t) => {
-  const dataDir = makeTempDir(t);
+  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
   const run = spawnSync(
     'bash',
-    [RUN_SH, 'claude/delegator/limit', dataDir, 's1', '12'],
-    { cwd: makeTempDir(t), encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
+    [RUN_SH, 'claude/delegator/limit', pluginDataDir, 's1', '12'],
+    { cwd: makeTempDir(t), encoding: 'utf8', env, timeout: SUBPROCESS_TIMEOUT_MS },
   );
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.equal(readFileSync(join(dataDir, 'sessions', 's1_launch-limit'), 'utf8'), '12\n');
   assert.match(run.stdout, /^wrote [^\n]*; this session's launch limit is 12 \(session\)\n$/u);
+});
+
+test('refuses a data dir that names no plugin with exit 2 and nothing written', (t) => {
+  const { configDirectory, env } = makeStateDirs(t, PLUGIN);
+  const dataDir = makeTempDir(t);
+  const run = runLimit([dataDir, 's1', '5'], makeTempDir(t), env);
+
+  assert.deepEqual([run.status, run.stdout], [2, '']);
+  assert.match(
+    run.stderr,
+    /^yapus delegator limit: the plugin data directory [^\n]* is not named <plugin>-<origin> [^\n]*\n$/u,
+  );
+  assert.deepEqual(
+    [readdirSync(dataDir), existsSync(join(configDirectory, '.yapus'))],
+    [[], false],
+  );
 });
 
 for (const [name, args] of [
@@ -126,21 +148,23 @@ for (const [name, args] of [
   ['an unknown flag', ['DIR', 's1', '5', '--force']],
 ] as const) {
   test(`refuses ${ name } with one usage line, exit 2 and nothing written`, (t) => {
-    const dataDir = makeTempDir(t);
+    const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
     const cwd = makeTempDir(t);
-    const run = runLimit(args.map((arg) => (arg === 'DIR' ? dataDir : arg)), cwd);
+    const given = args.map((arg) => (arg === 'DIR' ? pluginDataDir : arg));
+    const run = runLimit(given, cwd, env);
 
     assert.equal(run.status, 2);
     assert.equal(run.stdout, '');
     assert.match(run.stderr, /^yapus delegator limit: usage: [^\n]*\n$/u);
-    assert.deepEqual(readdirSync(dataDir), []);
+    assert.deepEqual([readdirSync(pluginDataDir), existsSync(dataDir)], [[], false]);
     assert.deepEqual(readdirSync(cwd), []);
   });
 }
 
-function runLimit(args: readonly string[], cwd: string) {
+function runLimit(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv) {
   return spawnSync(process.execPath, [MAIN, ...args], {
     cwd,
+    env,
     encoding: 'utf8',
     timeout: SUBPROCESS_TIMEOUT_MS,
   });

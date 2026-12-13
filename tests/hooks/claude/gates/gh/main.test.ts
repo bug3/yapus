@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeListingHome } from '../../../../helpers/exclusion/make-listing-home.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 import { makeTempRepo } from '../../../../helpers/make-temp-repo.ts';
 
 const MAIN = join(
@@ -36,14 +37,13 @@ function runHook(cwd: string, input: string, env: NodeJS.ProcessEnv): HookRun {
 // runs the test.
 function makeHookEnv(t: TestContext): NodeJS.ProcessEnv {
   const tempDir = makeTempDir(t);
+  const { env } = makeStateDirs(t, {
+    plugin: 'delegator',
+    origin: 'inline',
+    configDirectory: tempDir,
+  });
 
-  return {
-    ...process.env,
-    HOME: tempDir,
-    CLAUDE_CONFIG_DIR: tempDir,
-    CLAUDE_PLUGIN_DATA: tempDir,
-    CLAUDE_PROJECT_DIR: tempDir,
-  };
+  return { ...env, HOME: tempDir, CLAUDE_PROJECT_DIR: tempDir };
 }
 
 function makeCall(command: string, cwd: string): string {
@@ -56,6 +56,18 @@ test('exits 0 with no output for a command it does not judge', (t) => {
   assert.deepEqual(
     runHook(dir, makeCall('gh pr list', dir), makeHookEnv(t)),
     { status: 0, stdout: '', stderr: '' },
+  );
+});
+
+test('exits 2 naming a plugin data directory that names no plugin for a passed call', (t) => {
+  const dir = makeTempDir(t);
+  const env = { ...makeHookEnv(t), CLAUDE_PLUGIN_DATA: dir };
+  const hookRun = runHook(dir, makeCall('gh pr list', dir), env);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus gh check: the plugin data directory [^\n]* is not named /u,
   );
 });
 

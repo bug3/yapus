@@ -12,6 +12,7 @@ import {
   readRunState,
 } from '../../../../../../hooks/claude/delegator/afk/state/read-run-state.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
 import { makeAfkRun } from '../helpers/make-afk-run.ts';
 
@@ -21,7 +22,10 @@ const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
 const TYPED = '/afk it\'s "done" when $HOME; echo `x` passes';
 
+// The plugin data directory the hook is given, the state directory it
+// resolves to, the project and the configuration directory.
 interface Hook {
+  readonly pluginDataDir: string;
   readonly dataDir: string;
   readonly projectRoot: string;
   readonly configDir: string;
@@ -79,9 +83,29 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
   );
 });
 
+test('exits 2 naming a data dir that names no plugin and writes no prompt', (t) => {
+  const hook = makeHook(t);
+  const hookRun = runHook({ ...hook, pluginDataDir: makeTempDir(t) }, {
+    session_id: SESSION_ID,
+    prompt: TYPED,
+  });
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator afk prompt: the plugin data directory [^\n]* is not named /u,
+  );
+  assert.equal(existsSync(getPromptPath(hook.dataDir, SESSION_ID)), false);
+});
+
 test('ends the run on /afk off with no git on PATH and a cwd outside a work tree', (t) => {
   const run = makeAfkRun(t);
-  const hook = { dataDir: run.dataDir, projectRoot: run.projectRoot, configDir: makeTempDir(t) };
+  const hook = {
+    pluginDataDir: run.pluginDataDir,
+    dataDir: run.dataDir,
+    projectRoot: run.projectRoot,
+    configDir: String(run.env.CLAUDE_CONFIG_DIR),
+  };
   const path = makeNoGitPath(t);
   const payload = { session_id: run.sessionId, prompt: '/afk off', cwd: makeTempDir(t) };
   const hookRun = runWithPath(hook, path, {
@@ -91,7 +115,7 @@ test('ends the run on /afk off with no git on PATH and a cwd outside a work tree
 
   // The run ends before its report, which needs git and a restore point.
   runWithPath(hook, path, {
-    args: ['claude/delegator/afk/command', run.dataDir, run.sessionId],
+    args: ['claude/delegator/afk/command', run.pluginDataDir, run.sessionId],
     input: '',
   });
 
@@ -103,7 +127,17 @@ test('ends the run on /afk off with no git on PATH and a cwd outside a work tree
 });
 
 function makeHook(t: TestContext): Hook {
-  return { dataDir: makeTempDir(t), projectRoot: makeTempRepo(t), configDir: makeTempDir(t) };
+  const { configDirectory, pluginDataDir, stateDirectory } = makeStateDirs(t, {
+    plugin: 'delegator',
+    origin: 'inline',
+  });
+
+  return {
+    pluginDataDir,
+    dataDir: stateDirectory,
+    projectRoot: makeTempRepo(t),
+    configDir: configDirectory,
+  };
 }
 
 function runHook(hook: Hook, payload: Readonly<Record<string, string>>): SpawnSyncReturns<string> {
@@ -116,7 +150,7 @@ function runHookText(hook: Hook, input: string): SpawnSyncReturns<string> {
     input,
     env: {
       ...process.env,
-      CLAUDE_PLUGIN_DATA: hook.dataDir,
+      CLAUDE_PLUGIN_DATA: hook.pluginDataDir,
       CLAUDE_PROJECT_DIR: hook.projectRoot,
       CLAUDE_CONFIG_DIR: hook.configDir,
     },
@@ -137,7 +171,7 @@ function runWithPath(
     env: {
       ...process.env,
       PATH: path,
-      CLAUDE_PLUGIN_DATA: hook.dataDir,
+      CLAUDE_PLUGIN_DATA: hook.pluginDataDir,
       CLAUDE_PROJECT_DIR: hook.projectRoot,
       CLAUDE_CONFIG_DIR: hook.configDir,
     },

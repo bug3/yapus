@@ -27,6 +27,11 @@ function getOutcome(args: readonly string[]): Outcome {
   const [pluginDataDir, sessionId, ...extra] = args;
 
   const state = resolveStateDirectory(pluginDataDir, process.env);
+
+  if (state.kind === 'invalid') {
+    return { kind: 'failure', detail: state.detail };
+  }
+
   const target = getTarget(state.kind === 'resolved' ? state.path : undefined, sessionId);
 
   if (target === undefined || extra.length > 0) {

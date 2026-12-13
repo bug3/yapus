@@ -4,16 +4,18 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
+import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'delegator', 'remember', 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
+const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
 const ISO_LINE = /^\{"time":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z","prompt":"go"\}\n$/u;
 const LOG_NAME = /^\d{4}-\d\d\/\d\dT\d\d-\d\d-\d\dZ_s1\.jsonl$/u;
 
 test('exits 0 with no output and appends the typed prompt to the log', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
   const hookRun = runHook(env, makePrompt(String(env.TMPDIR)));
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
@@ -22,7 +24,7 @@ test('exits 0 with no output and appends the typed prompt to the log', (t) => {
 
 // A session in which cd ran: the payload's cwd moved, the session's root did not.
 test('appends the prompt under CLAUDE_PROJECT_DIR when the payload cwd differs', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
   const movedDir = makeTempDir(t);
   const hookRun = runHook(env, makePrompt(movedDir));
 
@@ -32,7 +34,7 @@ test('appends the prompt under CLAUDE_PROJECT_DIR when the payload cwd differs',
 });
 
 test('exits 0 with one line on stderr for stdin it cannot read', (t) => {
-  const hookRun = runHook(makeHookEnv(t), '{');
+  const hookRun = runHook(makeHook(t).env, '{');
 
   assert.deepEqual(
     [hookRun.status, hookRun.stdout, hookRun.stderr],
@@ -41,7 +43,7 @@ test('exits 0 with one line on stderr for stdin it cannot read', (t) => {
 });
 
 test('exits 0 with one line on stderr and writes nothing without a project root', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
 
   delete env.CLAUDE_PROJECT_DIR;
 
@@ -53,7 +55,7 @@ test('exits 0 with one line on stderr and writes nothing without a project root'
 
 // The hook runs in the project root here, so a relative root would resolve.
 test('exits 0 with one line on stderr and writes nothing for a relative root', (t) => {
-  const env: NodeJS.ProcessEnv = { ...makeHookEnv(t), CLAUDE_PROJECT_DIR: '.' };
+  const env: NodeJS.ProcessEnv = { ...makeHook(t).env, CLAUDE_PROJECT_DIR: '.' };
   const hookRun = runHook(env, makePrompt(String(env.TMPDIR)));
 
   assert.deepEqual([hookRun.status, hookRun.stdout, getLineCount(hookRun.stderr)], [0, '', 1]);
@@ -61,7 +63,7 @@ test('exits 0 with one line on stderr and writes nothing for a relative root', (
 });
 
 test('exits 0 with one line on stderr when the plugin data directory is unset', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
 
   delete env.CLAUDE_PLUGIN_DATA;
 
@@ -72,9 +74,9 @@ test('exits 0 with one line on stderr when the plugin data directory is unset', 
 
 // A mode file that exists but cannot be read throws inside the program.
 test('exits 0 with one line on stderr when the program crashes', (t) => {
-  const env = makeHookEnv(t);
+  const { env, dataDir } = makeHook(t);
 
-  mkdirSync(join(String(env.CLAUDE_PLUGIN_DATA), 'sessions', 's1_mode'), { recursive: true });
+  mkdirSync(join(dataDir, 'sessions', 's1_mode'), { recursive: true });
 
   const hookRun = runHook(env, makePrompt(String(env.TMPDIR)));
 
@@ -82,7 +84,7 @@ test('exits 0 with one line on stderr when the program crashes', (t) => {
 });
 
 test('exits 0 through the bash entry point and appends the prompt', (t) => {
-  const env = makeHookEnv(t);
+  const { env } = makeHook(t);
   const entryRun = spawnSync('bash', [RUN_SH, 'claude/delegator/remember'], {
     encoding: 'utf8',
     env,
@@ -92,6 +94,18 @@ test('exits 0 through the bash entry point and appends the prompt', (t) => {
 
   assert.deepEqual([entryRun.status, entryRun.stderr], [0, '']);
   assert.match(readFileSync(getLogPath(env), 'utf8'), ISO_LINE);
+});
+
+test('exits 0 with one line on stderr for a data dir that names no plugin', (t) => {
+  const hookEnv = makeHook(t).env;
+  const env = { ...hookEnv, CLAUDE_PLUGIN_DATA: makeTempDir(t) };
+  const hookRun = runHook(env, makePrompt(String(hookEnv.CLAUDE_PROJECT_DIR)));
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [0, '']);
+  assert.match(
+    hookRun.stderr,
+    /^yapus delegator remember: the plugin data directory [^\n]* is not named /u,
+  );
 });
 
 function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
@@ -126,15 +140,19 @@ function getLogPath(env: NodeJS.ProcessEnv): string {
 }
 
 // The caller's environment with HOME, TMPDIR and the project root in the
-// test's own directory, and the plugin data directory in another.
-function makeHookEnv(t: TestContext): NodeJS.ProcessEnv {
+// test's own directory, and a plugin data directory, with the state
+// directory it resolves to, in another.
+function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly dataDir: string } {
   const tempDir = makeTempDir(t);
+  const { env, stateDirectory } = makeStateDirs(t, PLUGIN);
 
   return {
-    ...process.env,
-    HOME: tempDir,
-    TMPDIR: tempDir,
-    CLAUDE_PROJECT_DIR: tempDir,
-    CLAUDE_PLUGIN_DATA: makeTempDir(t),
+    env: {
+      ...env,
+      HOME: tempDir,
+      TMPDIR: tempDir,
+      CLAUDE_PROJECT_DIR: tempDir,
+    },
+    dataDir: stateDirectory,
   };
 }

@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { makeTempDir } from '../make-temp-dir.ts';
+import { makeStateDirs } from './make-state-dirs.ts';
+
+test('makes a data directory named <plugin>-<origin> under a temporary configuration', (t) => {
+  const dirs = makeStateDirs(t, { plugin: 'memento', origin: 'inline' });
+
+  assert.deepEqual(
+    [
+      dirs.configDirectory.startsWith(tmpdir()),
+      dirs.pluginDataDir,
+      readdirSync(dirs.pluginDataDir),
+    ],
+    [true, join(dirs.configDirectory, 'plugins', 'data', 'memento-inline'), []],
+  );
+});
+
+test('names the state directory of the origin and leaves it unmade', (t) => {
+  const dirs = makeStateDirs(t, { plugin: 'orchestra', origin: 'yapus' });
+
+  assert.deepEqual(
+    [dirs.stateDirectory, existsSync(dirs.stateDirectory)],
+    [join(dirs.configDirectory, '.yapus', 'state', 'yapus'), false],
+  );
+});
+
+test('gives an environment naming the configuration and the data directory', (t) => {
+  const dirs = makeStateDirs(t, { plugin: 'orchestra', origin: 'inline' });
+
+  assert.deepEqual(
+    [dirs.env.CLAUDE_CONFIG_DIR, dirs.env.CLAUDE_PLUGIN_DATA, dirs.env.PATH],
+    [dirs.configDirectory, dirs.pluginDataDir, process.env.PATH],
+  );
+});
+
+test('gives two plugins of one configuration one state directory', (t) => {
+  const configDirectory = makeTempDir(t);
+  const orchestra = makeStateDirs(t, { plugin: 'orchestra', origin: 'inline', configDirectory });
+  const memento = makeStateDirs(t, { plugin: 'memento', origin: 'inline', configDirectory });
+
+  assert.deepEqual(
+    [orchestra.stateDirectory, memento.stateDirectory, memento.pluginDataDir],
+    [
+      join(configDirectory, '.yapus', 'state', 'inline'),
+      join(configDirectory, '.yapus', 'state', 'inline'),
+      join(configDirectory, 'plugins', 'data', 'memento-inline'),
+    ],
+  );
+});
+
+test('removes the configuration directory it made when the test ends', async (t) => {
+  let configDirectory = '';
+
+  await t.test('makes the directories', (subtest) => {
+    ({ configDirectory } = makeStateDirs(subtest, { plugin: 'memento', origin: 'inline' }));
+  });
+
+  assert.equal(existsSync(configDirectory), false);
+});
