@@ -10,7 +10,7 @@
       "source": "./plugins/ordo"
     },
     {
-      "name": "delegator",
+      "name": "orchestra",
       "source": "./plugins/orchestra"
     },
     {

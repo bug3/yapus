@@ -8,8 +8,8 @@ test('reads a gh event as the two words after gh', () => {
 
 test('reads a launch event as its agent type', () => {
   assert.deepEqual(
-    parseEvent('launch delegator:finisher'),
-    { kind: 'launch', agentType: 'delegator:finisher' },
+    parseEvent('launch orchestra:finisher'),
+    { kind: 'launch', agentType: 'orchestra:finisher' },
   );
 });
 

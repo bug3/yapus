@@ -11,7 +11,7 @@ import { isSessionOff } from '../../policy/is-session-off.ts';
 import { NOT_GIVEN } from '../format-hunt-text.ts';
 import { type Context, getContext, type Input } from './get-context.ts';
 
-const PROGRAM = 'delegator hunt start';
+const PROGRAM = 'orchestra hunt start';
 const LIMIT_SECONDS = 5;
 
 async function main(): Promise<void> {

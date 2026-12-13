@@ -44,7 +44,7 @@ type DoneReason = Extract<EndReason, 'finished' | 'held'>;
 export const UNCHANGED_STOPS = 3;
 
 const MS_PER_SECOND = 1000;
-// The Stop hook's timeout, as plugins/delegator/hooks/hooks.json registers it.
+// The Stop hook's timeout, as plugins/autonomia/hooks/hooks.json registers it.
 const STOP_TIMEOUT_MS = 3600 * MS_PER_SECOND;
 // Room inside the timeout for the hook's start, the report and its answer.
 const MARGIN_MS = 300 * MS_PER_SECOND;

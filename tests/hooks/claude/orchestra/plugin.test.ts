@@ -6,7 +6,7 @@ import { test } from 'node:test';
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const PLUGIN = join(ROOT, 'plugins', 'orchestra');
 
-test('registers every delegator hook', () => {
+test('registers every orchestra hook', () => {
   const hooks: unknown = JSON.parse(readFileSync(join(PLUGIN, 'hooks', 'hooks.json'), 'utf8'));
 
   assert.deepEqual(hooks, {
@@ -77,7 +77,7 @@ test('registers every delegator hook', () => {
       ],
       SubagentStart: [
         {
-          matcher: '^delegator:',
+          matcher: '^orchestra:',
           hooks: [
             {
               type: 'command',
@@ -89,7 +89,7 @@ test('registers every delegator hook', () => {
       ],
       SubagentStop: [
         {
-          matcher: '^delegator:|^fork$',
+          matcher: '^orchestra:|^fork$',
           hooks: [
             {
               type: 'command',

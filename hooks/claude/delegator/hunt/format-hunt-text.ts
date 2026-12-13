@@ -18,7 +18,7 @@ export type HuntText =
 export const HUNT_TEXT_PATH = join(import.meta.dirname, 'hunt.md');
 
 export const NOT_GIVEN = 'the bug hunt\'s session text is not given; the person fixes that and '
-  + 'runs /delegator:bug-hunt on';
+  + 'runs /orchestra:bug-hunt on';
 
 const COUNT = 'claude/delegator/hunt/count';
 const PLACEHOLDER = '{command}';

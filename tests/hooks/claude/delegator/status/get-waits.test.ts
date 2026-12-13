@@ -28,7 +28,7 @@ const LAUNCH: LaunchRow = {
   time: '2026-11-18T10:00:00Z',
   hook: 'launch',
   sessionId: 's1',
-  subject: 'delegator:finisher',
+  subject: 'orchestra:finisher',
   allowed: true,
   reason: '',
   description: '[deep] S2 x',
@@ -42,7 +42,7 @@ const END: EndRow = {
   time: '2026-11-18T10:00:01Z',
   hook: 'end',
   sessionId: 's1',
-  subject: 'delegator:finisher',
+  subject: 'orchestra:finisher',
   promptId: undefined,
   toolUseId: 'toolu_1',
   agentId: 'a1',
@@ -60,7 +60,7 @@ const RETURN: ReturnRow = {
   time: '2026-11-18T11:00:00Z',
   hook: 'return',
   sessionId: 's1',
-  subject: 'delegator:finisher',
+  subject: 'orchestra:finisher',
   allowed: true,
   reason: '',
   agentId: 'a1',
@@ -100,7 +100,7 @@ test('prints the agent type when no launch row has the call id of the end row', 
 
   assert.equal(
     getWaits({ dataDir, sessionId: 's1' }, NOW, WORDS),
-    'waiting on Bash for 90 min: delegator:finisher\n',
+    'waiting on Bash for 90 min: orchestra:finisher\n',
   );
 });
 
@@ -140,12 +140,12 @@ test('prints one line for each launch, in the order of the record', (t) => {
   const dataDir = writeRecord(t, [
     LAUNCH,
     { ...END, outputFile },
-    { ...END, toolUseId: 'toolu_9', agentId: 'a9', subject: 'delegator:reader' },
+    { ...END, toolUseId: 'toolu_9', agentId: 'a9', subject: 'orchestra:reader' },
   ]);
 
   assert.equal(
     getWaits({ dataDir, sessionId: 's1' }, NOW, WORDS),
-    `${ WAITING }no transcript to read: delegator:reader\n`,
+    `${ WAITING }no transcript to read: orchestra:reader\n`,
   );
 });
 

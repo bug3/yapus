@@ -107,20 +107,20 @@ interface CatalogRow {
 // labels: its label, then the agent type, the model and the effort its
 // options name, with a dash for one they do not name.
 const AGENTS_OF_FIXED_RUN = [
-  'completeness delegator:reader opus high',
-  'gather-repo:Q1 delegator:reader - -',
-  'gather-repo:Q2 delegator:reader - -',
-  'gather-repo:Q3 delegator:reader - -',
-  'gather-web:Q4 delegator:web-researcher - -',
-  'scope delegator:reader opus high',
-  'synthesize delegator:research-writer - -',
-  'verify-repo:Q1.C1 delegator:reader - -',
-  'verify-repo:Q1.C2 delegator:reader - -',
-  'verify-repo:Q2.C1 delegator:reader - -',
-  'verify-web-third:Q4.C2.v3 delegator:web-researcher opus -',
-  'verify-web:Q4.C1.v1 delegator:web-researcher - -',
-  'verify-web:Q4.C2.v1 delegator:web-researcher - -',
-  'verify-web:Q4.C2.v2 delegator:web-researcher - -',
+  'completeness orchestra:reader opus high',
+  'gather-repo:Q1 orchestra:reader - -',
+  'gather-repo:Q2 orchestra:reader - -',
+  'gather-repo:Q3 orchestra:reader - -',
+  'gather-web:Q4 orchestra:web-researcher - -',
+  'scope orchestra:reader opus high',
+  'synthesize orchestra:research-writer - -',
+  'verify-repo:Q1.C1 orchestra:reader - -',
+  'verify-repo:Q1.C2 orchestra:reader - -',
+  'verify-repo:Q2.C1 orchestra:reader - -',
+  'verify-web-third:Q4.C2.v3 orchestra:web-researcher opus -',
+  'verify-web:Q4.C1.v1 orchestra:web-researcher - -',
+  'verify-web:Q4.C2.v1 orchestra:web-researcher - -',
+  'verify-web:Q4.C2.v2 orchestra:web-researcher - -',
 ] as const;
 
 const RETURN_RULE =
@@ -197,7 +197,7 @@ test('gives a follow-up gather agent the agent type, model and effort of its sta
       .filter((call) => String(call.options.label).startsWith('follow-up'))
       .map(describeAgent)
       .toSorted(),
-    ['follow-up-repo:F1 delegator:reader - -', 'follow-up-web:F2 delegator:web-researcher - -'],
+    ['follow-up-repo:F1 orchestra:reader - -', 'follow-up-web:F2 orchestra:web-researcher - -'],
   );
 });
 

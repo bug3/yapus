@@ -6,13 +6,13 @@ import { isWorkflowAgent } from '../../../../../hooks/claude/gates/return/is-wor
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 test('tells a workflow agent by the field of the meta file beside its transcript', (t) => {
-  const meta = '{"agentType":"delegator:reader","spawnDepth":1,"inWorkflowRun":true}';
+  const meta = '{"agentType":"orchestra:reader","spawnDepth":1,"inWorkflowRun":true}';
 
   assert.equal(isWorkflowAgent(makeTranscriptPath(t, meta)), true);
 });
 
 test('reads a meta file without the field as that of no workflow agent', (t) => {
-  assert.equal(isWorkflowAgent(makeTranscriptPath(t, '{"agentType":"delegator:reader"}')), false);
+  assert.equal(isWorkflowAgent(makeTranscriptPath(t, '{"agentType":"orchestra:reader"}')), false);
 });
 
 test('reads a field that is not true as that of no workflow agent', (t) => {

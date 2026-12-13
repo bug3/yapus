@@ -32,9 +32,9 @@ const SUBPROCESS_TIMEOUT_MS = 30000;
 const EXECUTABLE = 0o755;
 const SILENT = [0, '', ''];
 const WORK_ITEM = { path: 'work/site.md', text: '---\ndescription: "The site"\n---\n' };
-const FINISHER = 'delegator:finisher';
-const REVIEWER = 'delegator:diff-reviewer';
-const READER = 'delegator:reader';
+const FINISHER = 'orchestra:finisher';
+const REVIEWER = 'orchestra:diff-reviewer';
+const READER = 'orchestra:reader';
 const RULE = {
   path: 'rules/a.md',
   text: `---\ndescription: "About a."\nevent: "launch ${ FINISHER }"\n---\n\nSay a.\n`,
@@ -458,7 +458,7 @@ function getContext({ stdout }: { readonly stdout: string }): string {
 function makeSession(t: TestContext, projectRoot: string): Session {
   const { configDirectory, memoryDirectory } = makeAutoMemory(t, []);
   const { pluginDataDir, stateDirectory, env } = makeStateDirs(t, {
-    plugin: 'delegator',
+    plugin: 'orchestra',
     origin: 'inline',
     configDirectory,
   });

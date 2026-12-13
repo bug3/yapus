@@ -47,7 +47,7 @@ import { type AfkRun, makeAfkRun } from '../helpers/make-afk-run.ts';
 const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks', 'run.sh');
 const ALLOW: DoorAnswer = { kind: 'decision', event: 'PreToolUse', decision: { kind: 'allow' } };
 const SILENCE: DoorAnswer = { kind: 'silence' };
-const REVIEWER = 'delegator:diff-reviewer';
+const REVIEWER = 'orchestra:diff-reviewer';
 const SECOND_MS = 1000;
 const PAST_DEADLINE = 'the run\'s time limit has passed; end your turn, and the run ends with its '
   + 'report';
@@ -279,7 +279,7 @@ test('writes no judge-agent row for another agent\'s Read or another file', (t) 
     ask({
       tool_name: 'Read',
       agent_id: 'a1',
-      agent_type: 'delegator:reader',
+      agent_type: 'orchestra:reader',
       tool_input: { file_path: join(judge, 'F1.diff') },
     }),
     ask({

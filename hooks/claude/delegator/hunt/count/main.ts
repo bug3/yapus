@@ -5,8 +5,8 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getTarget } from '../../settings/get-target.ts';
 import { type BugHuntLine, getBugHuntLine } from './get-bug-hunt-line.ts';
 
-const PROGRAM = 'delegator hunt count';
-const USAGE = 'usage: delegator hunt count <dataDir> <sessionId> <projectRoot> <tip> [<base>]; '
+const PROGRAM = 'orchestra hunt count';
+const USAGE = 'usage: orchestra hunt count <dataDir> <sessionId> <projectRoot> <tip> [<base>]; '
   + 'give a data dir, an id of letters, digits and hyphens, an absolute project path, the tip '
   + 'of the change and, when one is needed, the branch it was built on, and nothing else';
 

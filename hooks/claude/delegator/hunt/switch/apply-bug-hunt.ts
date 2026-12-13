@@ -10,7 +10,7 @@ import { readMode } from '../../settings/read-mode.ts';
 import { writeSetting } from '../../settings/write-setting.ts';
 import { formatHuntText, type HuntTarget, NOT_GIVEN } from '../format-hunt-text.ts';
 
-const MODE_OFF = 'delegator is off in this session, so the bug hunt text is not given';
+const MODE_OFF = 'orchestra is off in this session, so the bug hunt text is not given';
 const NOT_ABSOLUTE = `CLAUDE_PROJECT_DIR is not an absolute path; ${ NOT_GIVEN }`;
 
 export type Applied =

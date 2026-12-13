@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getRefusal, STAND_INS } from '../../../../../hooks/claude/gates/launch/get-refusal.ts';
 
-const ROSTER_LIST = 'delegator:bug-hunter, delegator:builder, delegator:diff-reviewer, '
-  + 'delegator:finisher, delegator:mcp-operator, delegator:plan-reviewer, delegator:plan-writer, '
-  + 'delegator:reader, delegator:runner, delegator:web-researcher';
+const ROSTER_LIST = 'orchestra:bug-hunter, orchestra:builder, orchestra:diff-reviewer, '
+  + 'orchestra:finisher, orchestra:mcp-operator, orchestra:plan-reviewer, orchestra:plan-writer, '
+  + 'orchestra:reader, orchestra:runner, orchestra:web-researcher';
 const OFF_ROSTER = ['claude-code-guide', 'other-plugin:agent', 'db-migrator', 'fork'];
 const LAUNCH = {
   sessionId: 's',
   caller: undefined,
-  subagentType: 'delegator:reader',
+  subagentType: 'orchestra:reader',
   description: '[standard] Find x',
   toolUseId: undefined,
   promptId: undefined,
@@ -19,19 +19,19 @@ const LAUNCH = {
 const NESTED = 'a subagent launches no subagent; return the work to your launcher';
 const REVIEW = {
   ...LAUNCH,
-  caller: { agentId: 'a1', agentType: 'delegator:finisher' },
-  subagentType: 'delegator:diff-reviewer',
+  caller: { agentId: 'a1', agentType: 'orchestra:finisher' },
+  subagentType: 'orchestra:diff-reviewer',
   description: '[deep] s1 Review the diff',
 };
-const HUNT = { ...LAUNCH, subagentType: 'delegator:bug-hunter', description: '[deep] bug hunt 1' };
+const HUNT = { ...LAUNCH, subagentType: 'orchestra:bug-hunter', description: '[deep] bug hunt 1' };
 const FINISH = {
-  ...LAUNCH, subagentType: 'delegator:finisher', description: '[deep] s1 Finish x',
+  ...LAUNCH, subagentType: 'orchestra:finisher', description: '[deep] s1 Finish x',
 };
 
 test('passes a roster launch tagged standard or deep', () => {
   const refusals = [
     getRefusal(LAUNCH),
-    getRefusal({ ...LAUNCH, subagentType: 'delegator:builder', description: '[deep] Do x' }),
+    getRefusal({ ...LAUNCH, subagentType: 'orchestra:builder', description: '[deep] Do x' }),
   ];
 
   assert.deepEqual(refusals, [undefined, undefined]);
@@ -43,15 +43,15 @@ test('passes a bug-hunter the main agent launches with a depth tag', () => {
 
 test('passes a research-writer the main agent launches with a depth tag', () => {
   assert.equal(
-    getRefusal({ ...LAUNCH, subagentType: 'delegator:research-writer' }),
+    getRefusal({ ...LAUNCH, subagentType: 'orchestra:research-writer' }),
     undefined,
   );
 });
 
 test('refuses a bug-hunter a subagent launches', () => {
   const refusals = [
-    getRefusal({ ...HUNT, caller: { agentId: 'a1', agentType: 'delegator:finisher' } }),
-    getRefusal({ ...HUNT, caller: { agentId: 'a1', agentType: 'delegator:bug-hunter' } }),
+    getRefusal({ ...HUNT, caller: { agentId: 'a1', agentType: 'orchestra:finisher' } }),
+    getRefusal({ ...HUNT, caller: { agentId: 'a1', agentType: 'orchestra:bug-hunter' } }),
   ];
 
   assert.deepEqual(refusals, [NESTED, NESTED]);
@@ -68,7 +68,7 @@ test('passes an off-roster type that stands in for no agent type of the roster',
 
 test('refuses a launch from inside a subagent', () => {
   assert.equal(
-    getRefusal({ ...LAUNCH, caller: { agentId: 'a1', agentType: 'delegator:reader' } }),
+    getRefusal({ ...LAUNCH, caller: { agentId: 'a1', agentType: 'orchestra:reader' } }),
     'a subagent launches no subagent; return the work to your launcher',
   );
 });
@@ -86,8 +86,8 @@ test('passes a finisher launching the diff reviewer', () => {
 
 test('refuses a finisher launching a type other than the diff reviewer', () => {
   const refusals = [
-    getRefusal({ ...REVIEW, subagentType: 'delegator:finisher' }),
-    getRefusal({ ...REVIEW, subagentType: 'delegator:builder' }),
+    getRefusal({ ...REVIEW, subagentType: 'orchestra:finisher' }),
+    getRefusal({ ...REVIEW, subagentType: 'orchestra:builder' }),
     getRefusal({ ...REVIEW, subagentType: 'general-purpose' }),
   ];
 
@@ -96,7 +96,7 @@ test('refuses a finisher launching a type other than the diff reviewer', () => {
 
 test('refuses a launcher other than the finisher launching the diff reviewer', () => {
   assert.equal(
-    getRefusal({ ...REVIEW, caller: { agentId: 'a1', agentType: 'delegator:builder' } }),
+    getRefusal({ ...REVIEW, caller: { agentId: 'a1', agentType: 'orchestra:builder' } }),
     NESTED,
   );
 });
@@ -161,7 +161,7 @@ test('refuses a description without a depth tag and a quick one', () => {
 test('keeps the nested and depth rules for an off-roster type', () => {
   const guide = { ...LAUNCH, subagentType: 'claude-code-guide' };
   const refusals = [
-    getRefusal({ ...guide, caller: { agentId: 'a1', agentType: 'delegator:reader' } }),
+    getRefusal({ ...guide, caller: { agentId: 'a1', agentType: 'orchestra:reader' } }),
     getRefusal({ ...guide, description: 'Find x' }),
     getRefusal({ ...guide, description: '[quick] Find x' }),
   ];

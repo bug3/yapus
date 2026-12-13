@@ -16,17 +16,17 @@ const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'gates', 'launch', 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'orchestra', origin: 'inline' } as const;
 const CALL = {
   session_id: 's1',
   tool_name: 'Agent',
-  tool_input: { subagent_type: 'delegator:reader', description: '[deep] Find x' },
+  tool_input: { subagent_type: 'orchestra:reader', description: '[deep] Find x' },
 };
 const FINISHER_CALL = {
   ...CALL,
-  tool_input: { subagent_type: 'delegator:finisher', description: '[deep] Finish S1' },
+  tool_input: { subagent_type: 'orchestra:finisher', description: '[deep] Finish S1' },
 };
-const FINISHER_RULE = '---\ndescription: "About a."\nevent: "launch delegator:finisher"\n---\n';
+const FINISHER_RULE = '---\ndescription: "About a."\nevent: "launch orchestra:finisher"\n---\n';
 const HEADING_A = 'Project memory, .yapus/memory/rules/a.md applies to this call:';
 const HEADING_B = 'Project memory, .yapus/memory/rules/b.md applies to this call:';
 
@@ -41,7 +41,7 @@ test('exits 2 and names the reason for a nested launch', (t) => {
 
   assert.deepEqual(
     [hookRun.status, hookRun.stderr],
-    [2, 'yapus delegator launch: '
+    [2, 'yapus orchestra launch: '
       + 'a subagent launches no subagent; return the work to your launcher\n'],
   );
 });
@@ -51,7 +51,7 @@ test('exits 2 and says so when the plugin data directory is not set', (t) => {
 
   assert.deepEqual(
     [hookRun.status, hookRun.stderr],
-    [2, `yapus delegator launch: ${ NO_STATE }; ${ FIX }\n`],
+    [2, `yapus orchestra launch: ${ NO_STATE }; ${ FIX }\n`],
   );
 });
 
@@ -62,7 +62,7 @@ test('exits 2 and names a plugin data directory that names no plugin', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator launch: the plugin data directory [^\n]* is not named /u,
+    /^yapus orchestra launch: the plugin data directory [^\n]* is not named /u,
   );
 });
 
@@ -113,7 +113,7 @@ test('exits 2 with the reason alone for a refused launch that a rule names', (t)
 
   assert.deepEqual(
     [hookRun.status, hookRun.stdout, hookRun.stderr],
-    [2, '', 'yapus delegator launch: '
+    [2, '', 'yapus orchestra launch: '
       + 'a subagent launches no subagent; return the work to your launcher\n'],
   );
 });
@@ -134,7 +134,7 @@ test('hands nothing in a session switched off', (t) => {
 });
 
 test('hands no rule that names its successor', (t) => {
-  const replaced = '---\ndescription: "About a."\nevent: "launch delegator:finisher"\n'
+  const replaced = '---\ndescription: "About a."\nevent: "launch orchestra:finisher"\n'
     + 'superseded-by: "b"\n---\n\nSay a.\n';
   const env = makeProjectEnv(t, [
     { path: 'rules/a.md', text: replaced },

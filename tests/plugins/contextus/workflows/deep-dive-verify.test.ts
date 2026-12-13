@@ -528,7 +528,7 @@ test('launches the verify agent of a repository claim with the options of its st
     label: 'verify-repo:Q1.C1',
     phase: 'Verify',
     schema: VERDICT_SCHEMA,
-    agentType: 'delegator:reader',
+    agentType: 'orchestra:reader',
   });
 });
 
@@ -539,7 +539,7 @@ test('launches a first verify agent of a web claim with the options of its stage
     label: 'verify-web:Q4.C1.v1',
     phase: 'Verify',
     schema: VERDICT_SCHEMA,
-    agentType: 'delegator:web-researcher',
+    agentType: 'orchestra:web-researcher',
   });
 });
 
@@ -550,7 +550,7 @@ test('launches the third verify agent of a web claim with the options of its sta
     label: 'verify-web-third:Q4.C2.v3',
     phase: 'Verify',
     schema: VERDICT_SCHEMA,
-    agentType: 'delegator:web-researcher',
+    agentType: 'orchestra:web-researcher',
     model: 'opus',
   });
 });

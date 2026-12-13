@@ -11,14 +11,14 @@ const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither 
   + 'CLAUDE_CONFIG_DIR nor HOME is';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
-const MAIN = join(HOOKS, 'claude', 'delegator', 'hunt', 'start', 'main.ts');
+const MAIN = join(HOOKS, 'claude/delegator/hunt/start/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
-const TEMPLATE = readFileSync(join(HOOKS, 'claude', 'delegator', 'hunt', 'hunt.md'), 'utf8');
+const TEMPLATE = readFileSync(join(HOOKS, 'claude/delegator/hunt/hunt.md'), 'utf8');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
 const STARTUP = JSON.stringify({ session_id: SESSION_ID, source: 'startup' });
 const NOT_GIVEN = 'the bug hunt\'s session text is not given; the person fixes that and runs '
-  + '/delegator:bug-hunt on';
+  + '/orchestra:bug-hunt on';
 
 interface HookEnv {
   readonly env: NodeJS.ProcessEnv;
@@ -77,7 +77,7 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
     2,
     '',
-    `yapus delegator hunt start: stdin is not JSON; ${ NOT_GIVEN }\n`,
+    `yapus orchestra hunt start: stdin is not JSON; ${ NOT_GIVEN }\n`,
   ]);
 });
 
@@ -87,7 +87,7 @@ test('exits 2 with one line on stderr with CLAUDE_PLUGIN_DATA empty', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
     2,
     '',
-    `yapus delegator hunt start: ${ NO_STATE }; ${ NOT_GIVEN }\n`,
+    `yapus orchestra hunt start: ${ NO_STATE }; ${ NOT_GIVEN }\n`,
   ]);
 });
 
@@ -97,7 +97,7 @@ test('exits 2 with one line on stderr for a data dir that names no plugin', (t) 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator hunt start: the plugin data directory [^\n]* is not named /u,
+    /^yapus orchestra hunt start: the plugin data directory [^\n]* is not named /u,
   );
 });
 
@@ -111,7 +111,7 @@ test('exits 2 with one line on stderr for a relative CLAUDE_PROJECT_DIR with the
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
     2,
     '',
-    `yapus delegator hunt start: CLAUDE_PROJECT_DIR is not an absolute path; ${ NOT_GIVEN }\n`,
+    `yapus orchestra hunt start: CLAUDE_PROJECT_DIR is not an absolute path; ${ NOT_GIVEN }\n`,
   ]);
 });
 
@@ -124,7 +124,7 @@ test('exits 2 with one line on stderr that names a switch file it cannot read', 
   const hookRun = runHook(hookEnv.env, STARTUP);
 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
-  assert.match(hookRun.stderr, /^yapus delegator hunt start: cannot read [^\n]*\n$/u);
+  assert.match(hookRun.stderr, /^yapus orchestra hunt start: cannot read [^\n]*\n$/u);
   assert.ok(hookRun.stderr.includes(` ${ path }: EISDIR`), hookRun.stderr);
 });
 
@@ -159,7 +159,7 @@ function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
 // they resolve to, and the project in others.
 function makeHookEnv(t: TestContext): HookEnv {
   const home = makeTempDir(t);
-  const { stateDirectory, env } = makeStateDirs(t, { plugin: 'delegator', origin: 'inline' });
+  const { stateDirectory, env } = makeStateDirs(t, { plugin: 'orchestra', origin: 'inline' });
   const projectRoot = makeTempDir(t);
 
   return {

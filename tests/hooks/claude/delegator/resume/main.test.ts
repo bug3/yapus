@@ -11,10 +11,10 @@ const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither 
 const FIX = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
-const MAIN = join(HOOKS, 'claude', 'delegator', 'resume', 'main.ts');
+const MAIN = join(HOOKS, 'claude/delegator/resume/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'orchestra', origin: 'inline' } as const;
 const SEND = {
   session_id: 's1',
   tool_name: 'SendMessage',
@@ -50,7 +50,7 @@ test('exits 2 and names the reason for stdin it cannot read', (t) => {
 
   assert.deepEqual(
     [hookRun.status, hookRun.stderr],
-    [2, 'yapus delegator resume: stdin is not JSON; the resume is not recorded\n'],
+    [2, 'yapus orchestra resume: stdin is not JSON; the resume is not recorded\n'],
   );
   assert.equal(existsSync(join(dataDir, 'agents.jsonl')), false);
 });
@@ -61,7 +61,7 @@ test('exits 2 with one line on stderr when CLAUDE_PLUGIN_DATA is empty', (t) => 
 
   assert.deepEqual(
     [hookRun.status, hookRun.stderr],
-    [2, `yapus delegator resume: ${ NO_STATE }; ${ FIX }\n`],
+    [2, `yapus orchestra resume: ${ NO_STATE }; ${ FIX }\n`],
   );
 });
 
@@ -84,7 +84,7 @@ test('exits 2 with one line on stderr for a data dir that names no plugin', (t) 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator resume: the plugin data directory [^\n]* is not named /u,
+    /^yapus orchestra resume: the plugin data directory [^\n]* is not named /u,
   );
 });
 

@@ -13,7 +13,7 @@ const END = JSON.stringify({
   session_id: 's1',
   tool_name: 'Agent',
   tool_use_id: 'toolu_1',
-  tool_input: { subagent_type: 'delegator:runner', description: '[standard] run it' },
+  tool_input: { subagent_type: 'orchestra:runner', description: '[standard] run it' },
   tool_response: {
     status: 'completed',
     agentId: 'a1',
@@ -28,7 +28,7 @@ test('records a completed launch as one end row, leaving absent fields out', (t)
   assert.deepEqual(getOutcome({ stdinText: END, dataDir, time: 't' }), { kind: 'recorded' });
   assert.equal(
     readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
-    '{"time":"t","hook":"end","sessionId":"s1","subject":"delegator:runner","toolUseId":"toolu_1",'
+    '{"time":"t","hook":"end","sessionId":"s1","subject":"orchestra:runner","toolUseId":"toolu_1",'
       + '"agentId":"a1","status":"completed","durationMs":40,"word":"DONE","length":7,'
       + '"capped":false}\n',
   );
@@ -41,7 +41,7 @@ test('records the output file of a background launch, and none that is no string
     const stdinText = JSON.stringify({
       session_id: 's1',
       tool_name: 'Agent',
-      tool_input: { subagent_type: 'delegator:runner' },
+      tool_input: { subagent_type: 'orchestra:runner' },
       tool_response: { status: 'async_launched', agentId: 'a2', outputFile },
     });
 
@@ -50,9 +50,9 @@ test('records the output file of a background launch, and none that is no string
 
   assert.equal(
     readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
-    '{"time":"t","hook":"end","sessionId":"s1","subject":"delegator:runner","agentId":"a2",'
+    '{"time":"t","hook":"end","sessionId":"s1","subject":"orchestra:runner","agentId":"a2",'
       + '"status":"async_launched","outputFile":"/tasks/a2.output","capped":false}\n'
-      + '{"time":"t","hook":"end","sessionId":"s1","subject":"delegator:runner","agentId":"a2",'
+      + '{"time":"t","hook":"end","sessionId":"s1","subject":"orchestra:runner","agentId":"a2",'
       + '"status":"async_launched","capped":false}\n',
   );
 });

@@ -34,7 +34,7 @@ test('takes the session id and the path of the input alone', () => {
   const stdinText = JSON.stringify({
     ...WRITE,
     agent_id: 'a1',
-    agent_type: 'delegator:finisher',
+    agent_type: 'orchestra:finisher',
     cwd: '/elsewhere',
     tool_response: { type: 'create', filePath: '/elsewhere/b.md', content: 'a' },
   });

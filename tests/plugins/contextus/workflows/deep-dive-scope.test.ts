@@ -172,7 +172,7 @@ test('launches one scope agent with the options of its stage', async () => {
         },
         required: ['questions'],
       },
-      agentType: 'delegator:reader',
+      agentType: 'orchestra:reader',
       model: 'opus',
       effort: 'high',
     },

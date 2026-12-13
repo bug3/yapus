@@ -7,13 +7,13 @@ import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
-const HUNT = join(HOOKS, 'claude', 'delegator', 'hunt');
+const HUNT = join(HOOKS, 'claude/delegator/hunt');
 const MAIN = join(HUNT, 'switch', 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const TEMPLATE = readFileSync(join(HUNT, 'hunt.md'), 'utf8');
 const PROJECT = '/home/person/work/app';
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'orchestra', origin: 'inline' } as const;
 
 test('writes on for the session and prints the session text with its count command', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
@@ -117,12 +117,12 @@ test('writes on in a session switched off and says the session text is not given
   assert.equal(readFileSync(path, 'utf8'), 'on\n');
   assert.equal(
     run.stdout,
-    `wrote ${ path }; this session's bug hunt is on (session); delegator is off in this `
+    `wrote ${ path }; this session's bug hunt is on (session); orchestra is off in this `
     + 'session, so the bug hunt text is not given\n',
   );
 });
 
-test('writes on --global with delegator off for every session and gives no session text', (t) => {
+test('writes on --global with orchestra off for every session and gives no session text', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
 
   mkdirSync(dataDir, { recursive: true });
@@ -136,7 +136,7 @@ test('writes on --global with delegator off for every session and gives no sessi
   assert.equal(readFileSync(path, 'utf8'), 'on\n');
   assert.equal(
     run.stdout,
-    `wrote ${ path }; this session's bug hunt is on (global); delegator is off in this `
+    `wrote ${ path }; this session's bug hunt is on (global); orchestra is off in this `
     + 'session, so the bug hunt text is not given\n',
   );
 });
@@ -184,7 +184,7 @@ test('writes the global file and exits 2 naming a session file it cannot read', 
 
   assert.deepEqual([run.status, run.stdout], [2, '']);
   assert.equal(readFileSync(join(dataDir, 'bug-hunt'), 'utf8'), 'on\n');
-  assert.ok(run.stderr.startsWith(`yapus delegator hunt switch: cannot read ${ bad }: EISDIR`));
+  assert.ok(run.stderr.startsWith(`yapus orchestra hunt switch: cannot read ${ bad }: EISDIR`));
   assert.ok(run.stderr.endsWith('; the person replaces it with a file that holds on or off\n'));
 });
 
@@ -197,9 +197,9 @@ test('writes the switch and exits 2 naming it when the session text cannot be gi
   assert.equal(run.stdout, '');
   assert.equal(
     run.stderr,
-    `yapus delegator hunt switch: wrote ${ path }; this session's bug hunt is on (session); `
+    `yapus orchestra hunt switch: wrote ${ path }; this session's bug hunt is on (session); `
     + 'the project directory holds a line break; the bug hunt\'s session text is not given; '
-    + 'the person fixes that and runs /delegator:bug-hunt on\n',
+    + 'the person fixes that and runs /orchestra:bug-hunt on\n',
   );
   assert.equal(readFileSync(path, 'utf8'), 'on\n');
 });
@@ -231,9 +231,9 @@ test('writes off --global and exits 2 naming it under a session file that reads 
   assert.equal(run.stdout, '');
   assert.equal(
     run.stderr,
-    `yapus delegator hunt switch: wrote ${ path }; this session's bug hunt is on (session); `
+    `yapus orchestra hunt switch: wrote ${ path }; this session's bug hunt is on (session); `
     + 'CLAUDE_PROJECT_DIR is not an absolute path; the bug hunt\'s session text is not given; '
-    + 'the person fixes that and runs /delegator:bug-hunt on\n',
+    + 'the person fixes that and runs /orchestra:bug-hunt on\n',
   );
   assert.equal(readFileSync(path, 'utf8'), 'off\n');
 });
@@ -267,7 +267,7 @@ test('refuses a data dir that names no plugin with exit 2 and nothing written', 
   assert.deepEqual([run.status, run.stdout], [2, '']);
   assert.match(
     run.stderr,
-    /^yapus delegator hunt switch: the plugin data directory [^\n]* is not named <plugin>-<origin> [^\n]*\n$/u,
+    /^yapus orchestra hunt switch: the plugin data directory [^\n]* is not named <plugin>-<origin> [^\n]*\n$/u,
   );
   assert.deepEqual(
     [readdirSync(dataDir), existsSync(join(configDirectory, '.yapus'))],
@@ -298,7 +298,7 @@ for (const [name, args] of [
 
     assert.equal(run.status, 2);
     assert.equal(run.stdout, '');
-    assert.match(run.stderr, /^yapus delegator hunt switch: usage: [^\n]*\n$/u);
+    assert.match(run.stderr, /^yapus orchestra hunt switch: usage: [^\n]*\n$/u);
     assert.deepEqual([readdirSync(pluginDataDir), existsSync(dataDir)], [[], false]);
     assert.deepEqual(readdirSync(cwd), []);
   });

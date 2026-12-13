@@ -26,7 +26,7 @@ const RECORD = 'claude/delegator/decisions/record';
 const NOT_RECORDED = 'The person\'s ok cannot be recorded; the check passes with the ok not '
   + 'checked, and you tell the person so.';
 const MODE_OFF = 'orchestra is off in this session: a line the person types while it is off is '
-  + 'not logged, and `agree` cannot quote it. Ask the person to type `/delegator:switch on` '
+  + 'not logged, and `agree` cannot quote it. Ask the person to type `/orchestra:switch on` '
   + 'before their ok.';
 
 // The procedure of discussing a work for this session: the record's directory

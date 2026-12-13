@@ -455,7 +455,7 @@ test('writes the diff of a review item and a judge row with its hash', (t) => {
   assert.match(diff, /^\+new$/mu);
   assert.deepEqual(recorded, {
     kind: 'text',
-    text: 'recorded judge row 7; launch delegator:diff-reviewer with the description '
+    text: 'recorded judge row 7; launch orchestra:diff-reviewer with the description '
       + `"[standard] judge F2", the diff file ${ path } and the acceptance criterion: `
       + 'the guide reads well\n',
   });

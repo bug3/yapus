@@ -9,7 +9,7 @@ const DATA = '/home/person/.claude/plugins/data';
 
 test('resolves a marketplace install into the yapus origin of the configuration directory', () => {
   assert.deepEqual(
-    resolveStateDirectory(`${ DATA }/delegator-yapus`, CONFIG),
+    resolveStateDirectory(`${ DATA }/orchestra-yapus`, CONFIG),
     { kind: 'resolved', path: '/config/.yapus/state/yapus' },
   );
 });
@@ -31,14 +31,12 @@ test('resolves under .claude in HOME when CLAUDE_CONFIG_DIR is not set', () => {
 test('resolves every plugin of one origin into one directory', () => {
   assert.deepEqual(
     [
-      resolveStateDirectory('/data/delegator-yapus', CONFIG),
       resolveStateDirectory('/data/orchestra-yapus', CONFIG),
       resolveStateDirectory('/data/memento-yapus', CONFIG),
       resolveStateDirectory('/data/contextus-yapus', CONFIG),
       resolveStateDirectory('/data/autonomia-yapus', CONFIG),
     ],
     [
-      { kind: 'resolved', path: '/config/.yapus/state/yapus' },
       { kind: 'resolved', path: '/config/.yapus/state/yapus' },
       { kind: 'resolved', path: '/config/.yapus/state/yapus' },
       { kind: 'resolved', path: '/config/.yapus/state/yapus' },
@@ -64,14 +62,14 @@ test('gives unconfigured for an empty data directory', () => {
 
 test('gives unconfigured when neither CLAUDE_CONFIG_DIR nor HOME is set', () => {
   assert.deepEqual(
-    resolveStateDirectory(`${ DATA }/delegator-yapus`, {}),
+    resolveStateDirectory(`${ DATA }/orchestra-yapus`, {}),
     { kind: 'unconfigured' },
   );
 });
 
 test('gives invalid for a relative configuration directory', () => {
   assert.deepEqual(
-    resolveStateDirectory(`${ DATA }/delegator-yapus`, { CLAUDE_CONFIG_DIR: 'config' }),
+    resolveStateDirectory(`${ DATA }/orchestra-yapus`, { CLAUDE_CONFIG_DIR: 'config' }),
     {
       kind: 'invalid',
       detail: 'the configuration directory config is not an absolute path; set '
@@ -82,10 +80,10 @@ test('gives invalid for a relative configuration directory', () => {
 
 test('gives invalid for a relative data directory', () => {
   assert.deepEqual(
-    resolveStateDirectory('data/delegator-yapus', CONFIG),
+    resolveStateDirectory('data/orchestra-yapus', CONFIG),
     {
       kind: 'invalid',
-      detail: 'the plugin data directory data/delegator-yapus is not an absolute path; give '
+      detail: 'the plugin data directory data/orchestra-yapus is not an absolute path; give '
         + 'the one Claude Code sets in CLAUDE_PLUGIN_DATA',
     },
   );
@@ -97,7 +95,7 @@ test('gives invalid for a data directory of a test, which no plugin names', () =
     {
       kind: 'invalid',
       detail: 'the plugin data directory /tmp/yapus-AbC123 is not named <plugin>-<origin> for '
-        + 'one of delegator, orchestra, memento, contextus or autonomia; give the one Claude '
+        + 'one of orchestra, memento, contextus or autonomia; give the one Claude '
         + 'Code sets in CLAUDE_PLUGIN_DATA',
     },
   );

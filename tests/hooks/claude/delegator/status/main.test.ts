@@ -11,15 +11,15 @@ import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
-const MAIN = join(HOOKS, 'claude', 'delegator', 'status', 'main.ts');
+const MAIN = join(HOOKS, 'claude/delegator/status/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'orchestra', origin: 'inline' } as const;
 const LAUNCH = {
   time: '2026-11-17T22:00:00Z',
   hook: 'launch',
   sessionId: 's1',
-  subject: 'delegator:finisher',
+  subject: 'orchestra:finisher',
   allowed: true,
   reason: '',
   description: '[deep] S2 x',
@@ -29,7 +29,7 @@ const BACKGROUND_END = {
   time: '2026-11-17T22:00:01Z',
   hook: 'end',
   sessionId: 's1',
-  subject: 'delegator:finisher',
+  subject: 'orchestra:finisher',
   toolUseId: 'toolu_1',
   agentId: 'a1',
   status: 'async_launched',
@@ -191,7 +191,7 @@ test('names a background launch with no transcript after the four lines', (t) =>
 
   assert.match(
     runStatus([pluginDataDir, 's1'], makeTempDir(t), env).stdout,
-    /\nlaunches this session: 0\nno transcript to read: delegator:finisher\n$/u,
+    /\nlaunches this session: 0\nno transcript to read: orchestra:finisher\n$/u,
   );
 });
 
@@ -205,7 +205,7 @@ test('renames a record under its old name and reads its rows', (t) => {
 
   assert.match(
     runStatus([pluginDataDir, 's1'], makeTempDir(t), env).stdout,
-    /\nno transcript to read: delegator:finisher\n$/u,
+    /\nno transcript to read: orchestra:finisher\n$/u,
   );
   assert.deepEqual(
     [readFileSync(join(dataDir, AGENTS_FILE), 'utf8'), existsSync(join(dataDir, OLD_AGENTS_FILE))],
@@ -233,7 +233,7 @@ test('refuses a data dir that names no plugin with exit 2 and nothing written', 
   assert.deepEqual([run.status, run.stdout], [2, '']);
   assert.match(
     run.stderr,
-    /^yapus delegator status: the plugin data directory [^\n]* is not named <plugin>-<origin> [^\n]*\n$/u,
+    /^yapus orchestra status: the plugin data directory [^\n]* is not named <plugin>-<origin> [^\n]*\n$/u,
   );
   assert.deepEqual(
     [readdirSync(dataDir), existsSync(join(configDirectory, '.yapus'))],
@@ -243,11 +243,11 @@ test('refuses a data dir that names no plugin with exit 2 and nothing written', 
 
 for (const [name, args] of [
   ['an empty data dir', ['', 's1']],
-  ['an unsafe id', ['/data/delegator-inline', '../s1']],
-  ['an empty id', ['/data/delegator-inline', '']],
-  ['a missing id', ['/data/delegator-inline']],
+  ['an unsafe id', ['/data/orchestra-inline', '../s1']],
+  ['an empty id', ['/data/orchestra-inline', '']],
+  ['a missing id', ['/data/orchestra-inline']],
   ['no arguments', []],
-  ['an extra argument', ['/data/delegator-inline', 's1', 'extra']],
+  ['an extra argument', ['/data/orchestra-inline', 's1', 'extra']],
 ] as const) {
   test(`refuses ${ name } with one usage line, exit 2 and no output`, (t) => {
     const cwd = makeTempDir(t);
@@ -255,7 +255,7 @@ for (const [name, args] of [
 
     assert.equal(run.status, 2);
     assert.equal(run.stdout, '');
-    assert.match(run.stderr, /^yapus delegator status: usage: [^\n]*\n$/u);
+    assert.match(run.stderr, /^yapus orchestra status: usage: [^\n]*\n$/u);
     assert.deepEqual(readdirSync(cwd), []);
   });
 }

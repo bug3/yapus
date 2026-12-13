@@ -20,7 +20,7 @@ import {
 
 const RUN_REFUSAL = "the run's launch limit is used up; "
   + 'go on in this session without new subagents';
-const JUDGE_TYPE = 'delegator:diff-reviewer';
+const JUDGE_TYPE = 'orchestra:diff-reviewer';
 const REVIEW = { kind: 'review', paths: ['src/**'] };
 const FINISH_LIST = {
   items: [
@@ -45,7 +45,7 @@ test('refuses the launch past the default limit of 60', (t) => {
   assert.equal(
     admitLaunch(dataDir, makeLaunch('s1')),
     '60 subagents were launched in this session and its limit is 60; the person can raise it '
-      + 'with /delegator:agent-limit <n>',
+      + 'with /orchestra:agent-limit <n>',
   );
 });
 
@@ -57,7 +57,7 @@ test('states the count and the limit when the count is past the limit', (t) => {
   assert.equal(
     admitLaunch(dataDir, makeLaunch('s1')),
     '7 subagents were launched in this session and its limit is 5; the person can raise it '
-      + 'with /delegator:agent-limit <n>',
+      + 'with /orchestra:agent-limit <n>',
   );
 });
 
@@ -90,7 +90,7 @@ test('takes the session limit over the global one', (t) => {
   assert.equal(
     admitLaunch(dataDir, makeLaunch('s1')),
     '5 subagents were launched in this session and its limit is 5; the person can raise it '
-      + 'with /delegator:agent-limit <n>',
+      + 'with /orchestra:agent-limit <n>',
   );
 });
 
@@ -247,7 +247,7 @@ test('starts the three again in a later run of the session', (t) => {
 test('in a run at its limit refuses a launch that is not the review of an item', (t) => {
   const run = makeRunAtLimit(t, 2);
   const launches = [
-    makeLaunch(run.sessionId, 'delegator:reader', '[standard] judge F1'),
+    makeLaunch(run.sessionId, 'orchestra:reader', '[standard] judge F1'),
     makeLaunch(run.sessionId, JUDGE_TYPE, '[deep] judge F1'),
     makeLaunch(run.sessionId, JUDGE_TYPE, '[standard] judge F1 again'),
     makeLaunch(run.sessionId, JUDGE_TYPE, '[standard] judge F0'),
@@ -265,7 +265,7 @@ test('after the run has ended refuses as outside a run', (t) => {
   assert.equal(
     admitLaunch(run.dataDir, makeLaunch(run.sessionId, JUDGE_TYPE, '[standard] judge F1')),
     '2 subagents were launched in this session and its limit is 2; the person can raise it '
-      + 'with /delegator:agent-limit <n>',
+      + 'with /orchestra:agent-limit <n>',
   );
 });
 
@@ -280,7 +280,7 @@ test('refuses as outside a run when the run state is invalid or of another sessi
   assert.equal(
     admitLaunch(run.dataDir, makeLaunch(otherSession)),
     '2 subagents were launched in this session and its limit is 2; the person can raise it '
-      + 'with /delegator:agent-limit <n>',
+      + 'with /orchestra:agent-limit <n>',
   );
 
   writeFileSync(join(run.dataDir, 'sessions', `${ run.sessionId }_afk.json`), '{');
@@ -288,7 +288,7 @@ test('refuses as outside a run when the run state is invalid or of another sessi
   assert.equal(
     admitLaunch(run.dataDir, makeLaunch(run.sessionId)),
     '2 subagents were launched in this session and its limit is 2; the person can raise it '
-      + 'with /delegator:agent-limit <n>',
+      + 'with /orchestra:agent-limit <n>',
   );
 });
 
@@ -374,7 +374,7 @@ function appendRow(run: AfkRun, row: Readonly<Record<string, string>>): void {
 
 function makeLaunch(
   sessionId: string,
-  subagentType = 'delegator:reader',
+  subagentType = 'orchestra:reader',
   description = '[standard] Find x',
 ): Launch {
   return {

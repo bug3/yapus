@@ -14,7 +14,7 @@ const END: EndRow = {
   time: '2026-10-24T10:00:00Z',
   hook: 'end',
   sessionId: 's1',
-  subject: 'delegator:builder',
+  subject: 'orchestra:builder',
   promptId: undefined,
   toolUseId: undefined,
   agentId: 'a',
@@ -32,7 +32,7 @@ const JUDGE: ReturnRow = {
   time: '2026-10-24T10:05:00Z',
   hook: 'return',
   sessionId: 's1',
-  subject: 'delegator:diff-reviewer',
+  subject: 'orchestra:diff-reviewer',
   allowed: true,
   reason: '',
   agentId: 'b',
@@ -66,12 +66,12 @@ test('does not count an APPROVE that reaches no launch row as tied to no agent',
     planReviews: 0, reworkedPlanReviews: 0, reworkedUntied: 0 });
 });
 
-const FINISHER: EndRow = { ...END, subject: 'delegator:finisher', agentId: 'f', time: 't2' };
+const FINISHER: EndRow = { ...END, subject: 'orchestra:finisher', agentId: 'f', time: 't2' };
 const NESTED_LAUNCH: LaunchRow = {
   time: 't2',
   hook: 'launch',
   sessionId: 's1',
-  subject: 'delegator:diff-reviewer',
+  subject: 'orchestra:diff-reviewer',
   allowed: true,
   reason: '',
   description: '[deep] S1 review the slice',
@@ -83,7 +83,7 @@ const NESTED_LAUNCH: LaunchRow = {
 };
 const JUDGE_END: EndRow = {
   ...END,
-  subject: 'delegator:diff-reviewer',
+  subject: 'orchestra:diff-reviewer',
   agentId: 'b',
   toolUseId: 'toolu_b',
   time: 't3',
@@ -256,7 +256,7 @@ test('counts every whole-plan review and only the sent back ones as reworked', (
 });
 
 test('lands a REVISE from a [deep] plan-reviewer the main agent launched on no builder', () => {
-  const planReviewer = { subject: 'delegator:plan-reviewer' };
+  const planReviewer = { subject: 'orchestra:plan-reviewer' };
   const rework = getRework([
     { ...END, time: 't1' },
     { ...PLAN_LAUNCH, ...planReviewer },
@@ -271,7 +271,7 @@ test('lands a REVISE from a [deep] plan-reviewer the main agent launched on no b
 const SUB_PLAN_BUILD: LaunchRow = {
   ...PLAN_LAUNCH,
   time: 't0',
-  subject: 'delegator:builder',
+  subject: 'orchestra:builder',
   description: '[deep] SP2 build the sub-plan',
   toolUseId: 'toolu_a',
 };
@@ -361,7 +361,7 @@ test('counts only the REWORKs the records tie to no agent as tied to no agent', 
 test('counts the whole review of a deep sub-plan as a plan review', () => {
   const rework = getRework([
     { ...END, time: 't1' },
-    { ...PLAN_LAUNCH, subject: 'delegator:finisher', description: '[deep] SP2 S1 finish',
+    { ...PLAN_LAUNCH, subject: 'orchestra:finisher', description: '[deep] SP2 S1 finish',
       toolUseId: 'toolu_f' },
     { ...FINISHER, toolUseId: 'toolu_f' },
     SUB_PLAN_REVIEW,
@@ -391,7 +391,7 @@ test('counts no finisher launched after a sub-plan review', () => {
     SUB_PLAN_REVIEW,
     JUDGE_END,
     { ...JUDGE, time: 't3' },
-    { ...PLAN_LAUNCH, time: 't4', subject: 'delegator:finisher',
+    { ...PLAN_LAUNCH, time: 't4', subject: 'orchestra:finisher',
       description: '[deep] SP2 S1 finish', toolUseId: 'toolu_f' },
   ], WORDS);
 
@@ -404,7 +404,7 @@ test('matches a sub-plan review only with launches after the latest master plan 
   const masterReview: LaunchRow = {
     ...PLAN_LAUNCH,
     time: 't2',
-    subject: 'delegator:plan-reviewer',
+    subject: 'orchestra:plan-reviewer',
     description: '[deep] review the second master plan',
     toolUseId: 'toolu_m',
   };
@@ -421,7 +421,7 @@ test('matches a sub-plan review only with launches after the latest master plan 
     ...review,
   ], WORDS);
   const afterFinish = getRework([
-    { ...SUB_PLAN_BUILD, subject: 'delegator:finisher', description: '[deep] SP2 S1 finish' },
+    { ...SUB_PLAN_BUILD, subject: 'orchestra:finisher', description: '[deep] SP2 S1 finish' },
     earlierReview,
     masterReview,
     ...review,
@@ -439,7 +439,7 @@ test('matches a sub-plan review with launches after the latest master plan revie
   const masterReview: LaunchRow = {
     ...PLAN_LAUNCH,
     time: 't0',
-    subject: 'delegator:plan-reviewer',
+    subject: 'orchestra:plan-reviewer',
     description: '[deep] review the master plan',
     toolUseId: 'toolu_m',
   };
@@ -452,7 +452,7 @@ test('matches a sub-plan review with launches after the latest master plan revie
   ], WORDS);
   const afterFinish = getRework([
     masterReview,
-    { ...SUB_PLAN_BUILD, time: 't1', subject: 'delegator:finisher',
+    { ...SUB_PLAN_BUILD, time: 't1', subject: 'orchestra:finisher',
       description: '[deep] SP2 S1 finish' },
     ...review,
   ], WORDS);
@@ -467,7 +467,7 @@ test('matches a sub-plan review with launches after the latest master plan revie
 
 const MASTER_REVIEW: LaunchRow = {
   ...PLAN_LAUNCH,
-  subject: 'delegator:plan-reviewer',
+  subject: 'orchestra:plan-reviewer',
   description: '[deep] review the master plan',
   toolUseId: 'toolu_m',
 };

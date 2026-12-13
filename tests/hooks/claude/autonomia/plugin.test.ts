@@ -95,7 +95,7 @@ test('registers every autonomia hook', () => {
       ],
       SubagentStop: [
         {
-          matcher: '^delegator:diff-reviewer$',
+          matcher: '^orchestra:diff-reviewer$',
           hooks: [
             {
               type: 'command',

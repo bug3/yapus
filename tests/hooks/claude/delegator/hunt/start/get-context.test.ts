@@ -14,11 +14,11 @@ const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither 
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
-const TEMPLATE = readFileSync(join(HOOKS, 'claude', 'delegator', 'hunt', 'hunt.md'), 'utf8');
+const TEMPLATE = readFileSync(join(HOOKS, 'claude/delegator/hunt/hunt.md'), 'utf8');
 const SESSION_ID = '0f3c2a9e-6b1d-4c7a-9e2f-5d8b1a7c3e40';
 const PROJECT = '/home/person/work/app';
 const NOT_GIVEN = 'the bug hunt\'s session text is not given; the person fixes that and runs '
-  + '/delegator:bug-hunt on';
+  + '/orchestra:bug-hunt on';
 const REPLACES = 'the person replaces it with a file that holds on or off';
 
 test('gives the session text with this session\'s count command while its switch is on', (t) => {

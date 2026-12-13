@@ -11,7 +11,7 @@ import type {
   Row,
 } from '../../../../../hooks/claude/delegator/record-agent-row.ts';
 
-const BUILDER = 'delegator:builder';
+const BUILDER = 'orchestra:builder';
 const END: EndRow = {
   time: 'te',
   hook: 'end',

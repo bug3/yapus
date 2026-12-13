@@ -43,7 +43,7 @@ export function admitLaunch(dataDir: string, launch: Launch): string | undefined
 
     if (run === undefined) {
       return `${ String(lines.length) } subagents were launched in this session and its limit is `
-        + `${ String(limit.value) }; the person can raise it with /delegator:agent-limit <n>`;
+        + `${ String(limit.value) }; the person can raise it with /orchestra:agent-limit <n>`;
     }
 
     const judgeLine = getJudgeLine(launch, run);

@@ -13,7 +13,7 @@ import type {
 import { readShippedWords } from '../read-shipped-words.ts';
 
 const WORDS = readShippedWords();
-const BUILDER = 'delegator:builder';
+const BUILDER = 'orchestra:builder';
 const LAUNCH: LaunchRow = {
   time: 't',
   hook: 'launch',
@@ -134,19 +134,19 @@ test('counts a background launch with a return as completed with the return medi
 
 test('counts a resume as a cap stop under the agent type of its launch only', () => {
   const diffReviewer = {
-    ...END, subject: 'delegator:diff-reviewer', agentId: 'b', status: 'async_launched',
+    ...END, subject: 'orchestra:diff-reviewer', agentId: 'b', status: 'async_launched',
   };
   const [builder, other] = getAgentStats([
     { ...END, status: 'async_launched' },
     RESUME,
     RETURN,
     diffReviewer,
-    { ...RETURN, subject: 'delegator:diff-reviewer', agentId: 'b' },
+    { ...RETURN, subject: 'orchestra:diff-reviewer', agentId: 'b' },
   ], WORDS);
 
   assert.deepEqual(
     [builder?.agent, builder?.capped, other?.agent, other?.capped],
-    [BUILDER, 1, 'delegator:diff-reviewer', 0],
+    [BUILDER, 1, 'orchestra:diff-reviewer', 0],
   );
 });
 
@@ -163,17 +163,17 @@ test('counts a background launch without a return as no return and not completed
 });
 
 test('gives one entry per agent type, sorted by name, with undefined medians without ends', () => {
-  const stats = getAgentStats([{ ...LAUNCH, subject: 'delegator:diff-reviewer' }, LAUNCH], WORDS);
+  const stats = getAgentStats([{ ...LAUNCH, subject: 'orchestra:diff-reviewer' }, LAUNCH], WORDS);
 
-  assert.deepEqual(stats.map((entry) => entry.agent), [BUILDER, 'delegator:diff-reviewer']);
+  assert.deepEqual(stats.map((entry) => entry.agent), [BUILDER, 'orchestra:diff-reviewer']);
   assert.deepEqual(
     [stats[0]?.durationMedianMs, stats[0]?.tokensMedian, stats[0]?.toolUsesMedian],
     [undefined, undefined, undefined],
   );
 });
 
-const FINISHER = 'delegator:finisher';
-const REVIEWER = 'delegator:diff-reviewer';
+const FINISHER = 'orchestra:finisher';
+const REVIEWER = 'orchestra:diff-reviewer';
 const NESTED_LAUNCH: LaunchRow = {
   ...LAUNCH,
   time: 't2',

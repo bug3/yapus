@@ -9,6 +9,7 @@
   "repository": "https://github.com/bug3/yapus",
   "license": "MIT",
   "dependencies": [
+    "orchestra",
     "memento"
   ]
 }

@@ -282,7 +282,7 @@ test('launches the gather agent of a repository question as the reader definitio
       },
       required: ['claims', 'notSearched'],
     },
-    agentType: 'delegator:reader',
+    agentType: 'orchestra:reader',
   });
 });
 
@@ -311,7 +311,7 @@ test('launches the gather agent of a web question as the web-researcher definiti
       },
       required: ['claims', 'notChecked'],
     },
-    agentType: 'delegator:web-researcher',
+    agentType: 'orchestra:web-researcher',
   });
 });
 

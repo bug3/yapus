@@ -8,8 +8,8 @@ import { parseChange } from '../../settings/parse-change.ts';
 import { BUG_HUNT } from '../../settings/read-bug-hunt.ts';
 import { type Applied, applyBugHunt } from './apply-bug-hunt.ts';
 
-const PROGRAM = 'delegator hunt switch';
-const USAGE = 'usage: delegator hunt switch <dataDir> <sessionId> <projectRoot> on|off '
+const PROGRAM = 'orchestra hunt switch';
+const USAGE = 'usage: orchestra hunt switch <dataDir> <sessionId> <projectRoot> on|off '
   + '[--global]; give a data dir, an id of letters, digits and hyphens, a project path, '
   + 'absolute for on, one of on or off, and --global at most once';
 

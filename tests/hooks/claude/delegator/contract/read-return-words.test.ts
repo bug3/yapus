@@ -9,7 +9,7 @@ import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { readShippedWords } from '../read-shipped-words.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..', '..');
-const CONTRACT = join(ROOT, 'hooks', 'claude', 'delegator', 'contract', 'contract.md');
+const CONTRACT = join(ROOT, 'hooks/claude/delegator/contract/contract.md');
 const AGENTS = join(ROOT, 'plugins', 'orchestra', 'agents');
 const SHAPE_REFUSAL = 'does not hold statuses as uppercase words and verdicts as words with a '
   + 'rework flag';

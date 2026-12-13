@@ -7,7 +7,7 @@ import { resolveStateDirectory } from '../../../shared/state/resolve-state-direc
 import { type Context, getContext, POLICY_PATH } from './get-context.ts';
 import { isSessionOff } from './is-session-off.ts';
 
-const PROGRAM = 'delegator policy';
+const PROGRAM = 'orchestra policy';
 const LIMIT_SECONDS = 5;
 
 // Silence is a session switched off: the hook prints nothing.

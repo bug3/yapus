@@ -158,7 +158,7 @@ function getInput(run: AfkRun, message: string, agentId = 'a1') {
     stdinText: JSON.stringify({
       session_id: run.sessionId,
       agent_id: agentId,
-      agent_type: 'delegator:diff-reviewer',
+      agent_type: 'orchestra:diff-reviewer',
       last_assistant_message: message,
     }),
     dataDir: run.dataDir,

@@ -7,14 +7,14 @@ import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
-const MAIN = join(HOOKS, 'claude', 'delegator', 'end', 'main.ts');
+const MAIN = join(HOOKS, 'claude/delegator/end/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'orchestra', origin: 'inline' } as const;
 const END = JSON.stringify({
   session_id: 's1',
   tool_name: 'Agent',
-  tool_input: { subagent_type: 'delegator:runner', description: '[standard] run it' },
+  tool_input: { subagent_type: 'orchestra:runner', description: '[standard] run it' },
   tool_response: { status: 'completed', agentId: 'a1' },
 });
 
@@ -31,7 +31,7 @@ test('exits 2 and names the reason for stdin it cannot read', (t) => {
 
   assert.deepEqual(
     [hookRun.status, hookRun.stderr],
-    [2, 'yapus delegator end: stdin is not JSON; the end is not recorded\n'],
+    [2, 'yapus orchestra end: stdin is not JSON; the end is not recorded\n'],
   );
 });
 
@@ -54,7 +54,7 @@ test('exits 2 with one line on stderr for a data dir that names no plugin', (t) 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator end: the plugin data directory [^\n]* is not named /u,
+    /^yapus orchestra end: the plugin data directory [^\n]* is not named /u,
   );
 });
 

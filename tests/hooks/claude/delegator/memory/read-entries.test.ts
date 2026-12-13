@@ -64,7 +64,7 @@ test('reads the gh event and the launch event of a rule', (t) => {
     { path: 'rules/merge.md', text: '---\ndescription: "d"\nevent: "gh pr merge"\n---\n' },
     {
       path: 'rules/brief.md',
-      text: '---\ndescription: "d"\nevent: "launch delegator:finisher"\n---\n',
+      text: '---\ndescription: "d"\nevent: "launch orchestra:finisher"\n---\n',
     },
   ]);
   const { entries, problems } = readEntries(projectRoot);
@@ -73,7 +73,7 @@ test('reads the gh event and the launch event of a rule', (t) => {
     [entries.map(({ event }) => event), problems],
     [
       [
-        { kind: 'launch', agentType: 'delegator:finisher' },
+        { kind: 'launch', agentType: 'orchestra:finisher' },
         { kind: 'gh', group: 'pr', action: 'merge' },
       ],
       [],

@@ -10,7 +10,7 @@ import type { MemoryEvent } from '../../../../../../hooks/claude/delegator/memor
 import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
-const FINISHER_EVENT = 'launch delegator:finisher';
+const FINISHER_EVENT = 'launch orchestra:finisher';
 const HEADING_A = 'Project memory, .yapus/memory/rules/a.md applies to this call:';
 const HEADING_B = 'Project memory, .yapus/memory/rules/b.md applies to this call:';
 const HEADING_C = 'Project memory, .yapus/memory/rules/c.md applies to this call:';
@@ -21,7 +21,7 @@ function makeCall(t: TestContext, projectDir: string | undefined): Call {
 }
 
 function isFinisherLaunch(event: MemoryEvent): boolean {
-  return event.kind === 'launch' && event.agentType === 'delegator:finisher';
+  return event.kind === 'launch' && event.agentType === 'orchestra:finisher';
 }
 
 function makeRule(description: string, event: string, body: string): string {
@@ -59,7 +59,7 @@ test('hands the rules of one call in name order with an empty line between them'
 
 test('hands no rule of another event and no rule without one', (t) => {
   const projectDir = makeMemoryProject(t, [
-    { path: 'rules/a.md', text: makeRule('About a.', 'launch delegator:reader', 'Say a.') },
+    { path: 'rules/a.md', text: makeRule('About a.', 'launch orchestra:reader', 'Say a.') },
     { path: 'rules/b.md', text: makeRule('About b.', 'gh pr merge', 'Say b.') },
     { path: 'rules/c.md', text: '---\ndescription: "About c."\n---\n\nSay c.\n' },
   ]);
@@ -68,7 +68,7 @@ test('hands no rule of another event and no rule without one', (t) => {
 });
 
 test('hands no rule that names its successor', (t) => {
-  const replaced = '---\ndescription: "About a."\nevent: "launch delegator:finisher"\n'
+  const replaced = '---\ndescription: "About a."\nevent: "launch orchestra:finisher"\n'
     + 'superseded-by: "b"\n---\n\nSay a.\n';
   const projectDir = makeMemoryProject(t, [
     { path: 'rules/a.md', text: replaced },

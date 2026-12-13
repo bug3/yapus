@@ -24,7 +24,7 @@ test('writes the verdict row through the bash entry point and exits 0 with no ou
   const hookRun = runHook(run.env, {
     session_id: run.sessionId,
     agent_id: 'a1',
-    agent_type: 'delegator:diff-reviewer',
+    agent_type: 'orchestra:diff-reviewer',
     last_assistant_message: 'DONE\nAPPROVE',
   });
   const lines = readFileSync(recordPath, 'utf8').trim().split('\n');

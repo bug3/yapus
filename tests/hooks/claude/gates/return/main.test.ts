@@ -10,10 +10,10 @@ const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude', 'gates', 'return', 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
-const FIELDS = { session_id: 's1', agent_type: 'delegator:reader' };
+const PLUGIN = { plugin: 'orchestra', origin: 'inline' } as const;
+const FIELDS = { session_id: 's1', agent_type: 'orchestra:reader' };
 const META_FILE = 'agent-a1.meta.json';
-const MISSING_LINE = 'yapus delegator return: agent_type, last_assistant_message or '
+const MISSING_LINE = 'yapus orchestra return: agent_type, last_assistant_message or '
   + 'stop_hook_active is missing; the stop is blocked\n';
 
 test('exits 0 with no output for a return within the cap', (t) => {
@@ -26,7 +26,7 @@ test('exits 2 and tells the subagent to shorten a first return over the cap', (t
   const hookRun = runHook(t, { ...FIELDS, last_assistant_message: 'a'.repeat(12001) });
 
   assert.equal(hookRun.status, 2);
-  assert.match(hookRun.stderr, /^yapus delegator return: the return has 12001 characters/);
+  assert.match(hookRun.stderr, /^yapus orchestra return: the return has 12001 characters/);
 });
 
 test('exits 0 with no output and no row for the stop of a workflow agent', (t) => {
@@ -34,7 +34,7 @@ test('exits 0 with no output and no row for the stop of a workflow agent', (t) =
 
   writeFileSync(
     join(tempDir, META_FILE),
-    '{"agentType":"delegator:reader","spawnDepth":1,"inWorkflowRun":true}',
+    '{"agentType":"orchestra:reader","spawnDepth":1,"inWorkflowRun":true}',
   );
   const { stateDirectory, env } = makeStateDirs(t, PLUGIN);
   const hookRun = runStopWithoutMessage(tempDir, env);
@@ -46,7 +46,7 @@ test('exits 0 with no output and no row for the stop of a workflow agent', (t) =
 test('exits 2 with no row for a stop without a message whose meta file names no workflow', (t) => {
   const tempDir = makeTempDir(t);
 
-  writeFileSync(join(tempDir, META_FILE), '{"agentType":"delegator:reader","spawnDepth":1}');
+  writeFileSync(join(tempDir, META_FILE), '{"agentType":"orchestra:reader","spawnDepth":1}');
   const { stateDirectory, env } = makeStateDirs(t, PLUGIN);
   const hookRun = runStopWithoutMessage(tempDir, env);
 
@@ -77,7 +77,7 @@ test('exits 2 naming a data dir that names no plugin and writes no row', (t) => 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator return: the plugin data directory [^\n]* is not named /u,
+    /^yapus orchestra return: the plugin data directory [^\n]* is not named /u,
   );
   assert.deepEqual([readdirSync(tempDir), existsSync(stateDirectory)], [[], false]);
 });

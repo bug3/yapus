@@ -11,7 +11,7 @@ import { type Call, getHandover } from '../../delegator/memory/handover/get-hand
 import { getVerdict, type Input, type Verdict } from './get-verdict.ts';
 import { parseLaunch } from './parse-launch.ts';
 
-const PROGRAM = 'delegator launch';
+const PROGRAM = 'orchestra launch';
 const LIMIT_SECONDS = 5;
 
 async function main(): Promise<void> {

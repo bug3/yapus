@@ -19,7 +19,7 @@ const SILENT_END: EndRow = {
   time: 't',
   hook: 'end',
   sessionId: 's',
-  subject: 'delegator:builder',
+  subject: 'orchestra:builder',
   promptId: undefined,
   toolUseId: undefined,
   agentId: 'a',
@@ -41,7 +41,7 @@ const RESUME: ResumeRow = {
   toolUseId: 'toolu_1',
 };
 const BUILDER: AgentStats = {
-  agent: 'delegator:builder',
+  agent: 'orchestra:builder',
   launches: 40,
   refused: 0,
   completed: 40,
@@ -57,7 +57,7 @@ const BUILDER: AgentStats = {
 };
 const PLAN_REVIEWER: AgentStats = {
   ...BUILDER,
-  agent: 'delegator:plan-reviewer',
+  agent: 'orchestra:plan-reviewer',
   completed: 0,
   capped: 0,
   returns: 25,
@@ -81,8 +81,8 @@ function getState(rule: string, agent: string) {
 
 test('acts on a cap-stop rate over 30 percent and accepts a sent-back rate under 50', () => {
   const states = [
-    getState('cap-stop rate', 'delegator:builder'),
-    getState('sent-back rate', 'delegator:builder'),
+    getState('cap-stop rate', 'orchestra:builder'),
+    getState('sent-back rate', 'orchestra:builder'),
   ];
 
   assert.deepEqual(states, ['act', 'ok']);
@@ -106,7 +106,7 @@ test('acts on a plan-reviewer GO rate over 90 percent and only for the plan-revi
   const findings = getFindings(MEASURED).filter((finding) => finding.rule === 'GO rate');
 
   assert.deepEqual(findings.map((finding) => [finding.agent, finding.state]), [
-    ['delegator:plan-reviewer', 'act'],
+    ['orchestra:plan-reviewer', 'act'],
   ]);
 });
 
@@ -122,20 +122,20 @@ test('names every agent type of the roster never launched, acting only after 30 
     .filter((finding) => finding.rule === 'unused agent type');
 
   assert.deepEqual(unused.map((finding) => finding.agent), [
-    'delegator:diff-reviewer',
-    'delegator:finisher',
-    'delegator:mcp-operator',
-    'delegator:plan-writer',
-    'delegator:reader',
-    'delegator:runner',
-    'delegator:web-researcher',
+    'orchestra:diff-reviewer',
+    'orchestra:finisher',
+    'orchestra:mcp-operator',
+    'orchestra:plan-writer',
+    'orchestra:reader',
+    'orchestra:runner',
+    'orchestra:web-researcher',
   ]);
   assert.deepEqual([unused[0]?.state, early[0]?.state], ['act', 'wait']);
 });
 
 test('names a bug-hunter never launched unused only while the bug hunt is on', () => {
   const namesBugHunter = (measured: Measured) => getFindings(measured).some(
-    (finding) => finding.rule === 'unused agent type' && finding.agent === 'delegator:bug-hunter',
+    (finding) => finding.rule === 'unused agent type' && finding.agent === 'orchestra:bug-hunter',
   );
 
   assert.deepEqual(
@@ -149,7 +149,7 @@ test('names no research-writer unused, even while the bug hunt is on', () => {
     .filter((finding) => finding.rule === 'unused agent type')
     .map((finding) => finding.agent);
 
-  assert.equal(unusedAgents.includes('delegator:research-writer'), false);
+  assert.equal(unusedAgents.includes('orchestra:research-writer'), false);
 });
 
 test('applies the rate rules to agent types of the roster only, not to a refused launch', () => {
@@ -159,7 +159,7 @@ test('applies the rate rules to agent types of the roster only, not to a refused
   const agents = new Set(findings.filter((finding) => finding.rule === 'cap-stop rate')
     .map((finding) => finding.agent));
 
-  assert.deepEqual([...agents], ['delegator:builder']);
+  assert.deepEqual([...agents], ['orchestra:builder']);
 });
 
 test('reads a resumed launch without a return as 1 of 1 in the cap-stop rate', () => {
@@ -179,7 +179,7 @@ test('reads rework after finisher right after rework after builder', () => {
 
   assert.deepEqual(findings[index + 1], {
     rule: 'rework after finisher',
-    agent: 'delegator:finisher',
+    agent: 'orchestra:finisher',
     value: '18 of 30, 60 percent',
     n: 30,
     threshold: 'over 50 percent at n 20: narrow the slices of the plan',
@@ -200,7 +200,7 @@ test('reads rework after plan right after rework after finisher', () => {
 
   assert.deepEqual(findings[index + 1], {
     rule: 'rework after plan',
-    agent: 'delegator:diff-reviewer',
+    agent: 'orchestra:diff-reviewer',
     value: '1 of 4, 25 percent',
     n: 4,
     threshold: 'over 50 percent at n 20: check how the slices fit together in the plan',

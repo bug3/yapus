@@ -16,7 +16,7 @@ export type InvalidState = Extract<StateDirectory, { readonly kind: 'invalid' }>
 // The plugins that share the state directory. A data directory of any other
 // name, such as a test's temporary yapus-* directory, resolves to invalid,
 // never into a real configuration directory.
-const PLUGINS = ['delegator', 'orchestra', 'memento', 'contextus', 'autonomia'] as const;
+const PLUGINS = ['orchestra', 'memento', 'contextus', 'autonomia'] as const;
 // Claude Code names a plugin's data directory <plugin>-<origin>: inline for
 // a load by plugin directory, the marketplace's name for an install.
 const DATA_DIR_NAME = new RegExp(`^(?:${ PLUGINS.join('|') })-([a-z0-9][a-z0-9-]*)$`, 'u');

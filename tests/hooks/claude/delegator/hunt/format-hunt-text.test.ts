@@ -11,7 +11,7 @@ import {
 const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks', 'run.sh');
 const TEMPLATE = readFileSync(HUNT_TEXT_PATH, 'utf8');
 const TARGET = {
-  dataDir: '/home/person/.claude/plugins/data/delegator-yapus',
+  dataDir: '/home/person/.claude/plugins/data/orchestra-yapus',
   sessionId: '0f3c2a9e-6b1d-4c7a-9e2f-5d8b1a7c3e40',
   projectRoot: '/home/person/work/app',
 };

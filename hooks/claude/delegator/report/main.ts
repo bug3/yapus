@@ -15,10 +15,10 @@ import { readSettingFile } from '../settings/read-setting-file.ts';
 import { getSettingPath } from '../settings/resolve-setting.ts';
 import { getReport } from './get-report.ts';
 
-const PROGRAM = 'delegator report';
+const PROGRAM = 'orchestra report';
 // Where Claude Code keeps the data of a plugin installed from the yapus
 // marketplace, when neither the argument nor CLAUDE_PLUGIN_DATA names it.
-const DEFAULT_DATA_DIR = join(homedir(), '.claude', 'plugins', 'data', 'delegator-yapus');
+const DEFAULT_DATA_DIR = join(homedir(), '.claude', 'plugins', 'data', 'orchestra-yapus');
 
 type Outcome =
   | { readonly kind: 'report'; readonly markdown: string }

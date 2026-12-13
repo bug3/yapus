@@ -38,7 +38,7 @@ function runHook(cwd: string, input: string, env: NodeJS.ProcessEnv): HookRun {
 function makeHookEnv(t: TestContext): NodeJS.ProcessEnv {
   const tempDir = makeTempDir(t);
   const { env } = makeStateDirs(t, {
-    plugin: 'delegator',
+    plugin: 'orchestra',
     origin: 'inline',
     configDirectory: tempDir,
   });

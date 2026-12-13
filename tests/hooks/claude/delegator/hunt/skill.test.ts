@@ -42,5 +42,5 @@ test('names in the bug-hunt description the bug-hunters the launch line launches
 
   assert.ok(line.kind === 'line');
   assert.notEqual(hunters, undefined);
-  assert.equal(hunters, /^bug hunt: launch (\w+) delegator:bug-hunter /u.exec(line.text)?.[1]);
+  assert.equal(hunters, /^bug hunt: launch (\w+) orchestra:bug-hunter /u.exec(line.text)?.[1]);
 });

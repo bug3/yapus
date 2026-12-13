@@ -9,7 +9,7 @@ import {
 } from '../../../shared/state/resolve-state-directory.ts';
 import { getReturnVerdict, type Input, type ReturnVerdict } from './get-return-verdict.ts';
 
-const PROGRAM = 'delegator return';
+const PROGRAM = 'orchestra return';
 const LIMIT_SECONDS = 5;
 
 async function main(): Promise<void> {

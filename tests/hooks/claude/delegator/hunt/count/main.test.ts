@@ -13,7 +13,7 @@ const PROGRAM = 'claude/delegator/hunt/count';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
 const BRANCH = 'feature';
-const USAGE = 'yapus delegator hunt count: usage: delegator hunt count <dataDir> <sessionId> '
+const USAGE = 'yapus orchestra hunt count: usage: orchestra hunt count <dataDir> <sessionId> '
   + '<projectRoot> <tip> [<base>]; give a data dir, an id of letters, digits and hyphens, an '
   + 'absolute project path, the tip of the change and, when one is needed, the branch it was '
   + 'built on, and nothing else\n';
@@ -69,7 +69,7 @@ test('prints the launch line at 334 counted lines with the switch on', (t) => {
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.equal(
     run.stdout,
-    `bug hunt: launch two delegator:bug-hunter on ${ change.range } `
+    `bug hunt: launch two orchestra:bug-hunter on ${ change.range } `
       + '(334 changed non-test code lines, over 333)\n',
   );
 });
@@ -120,7 +120,7 @@ test('exits 2 naming the switch file that holds neither on nor off', (t) => {
   assert.deepEqual([run.status, run.stdout], [2, '']);
   assert.equal(
     run.stderr,
-    `yapus delegator hunt count: ${ path } holds no bug hunt state; `
+    `yapus orchestra hunt count: ${ path } holds no bug hunt state; `
       + 'the person writes on or off there\n',
   );
 });
@@ -134,7 +134,7 @@ test('exits 2 naming the switch file it cannot read', (t) => {
   const run = runOnChange(change);
 
   assert.deepEqual([run.status, run.stdout], [2, '']);
-  assert.ok(run.stderr.startsWith(`yapus delegator hunt count: cannot read ${ path }: EISDIR`));
+  assert.ok(run.stderr.startsWith(`yapus orchestra hunt count: cannot read ${ path }: EISDIR`));
   assert.ok(run.stderr.endsWith('; the person replaces it with a file that holds on or off\n'));
 });
 
@@ -148,7 +148,7 @@ test('exits 2 when git cannot resolve the tip', (t) => {
   assert.deepEqual([run.status, run.stdout], [2, '']);
   assert.equal(
     run.stderr,
-    `yapus delegator hunt count: nothing names no commit in ${ change.projectRoot }; run the `
+    `yapus orchestra hunt count: nothing names no commit in ${ change.projectRoot }; run the `
       + 'count with the landing branch\'s tip\n',
   );
 });
@@ -164,7 +164,7 @@ test('exits 2 naming the default branch that already holds the tip', (t) => {
   assert.deepEqual([run.status, run.stdout], [2, '']);
   assert.equal(
     run.stderr,
-    `yapus delegator hunt count: ${ BRANCH } is already on refs/heads/main in `
+    `yapus orchestra hunt count: ${ BRANCH } is already on refs/heads/main in `
       + `${ change.projectRoot }; run the count with the landing branch's tip before it lands\n`,
   );
 });

@@ -62,23 +62,23 @@ const WRITER_DENIED_TOOLS = [
 // nowhere below, and a row that names none leaves it to the definition: a key
 // that holds undefined is still a key.
 const STAGES = {
-  'scope': { phase: 'Scope', agentType: 'delegator:reader', model: 'opus', effort: 'high' },
-  'gather-repo': { phase: 'Gather', agentType: 'delegator:reader' },
-  'gather-web': { phase: 'Gather', agentType: 'delegator:web-researcher' },
-  'verify-repo': { phase: 'Verify', agentType: 'delegator:reader' },
-  'verify-web': { phase: 'Verify', agentType: 'delegator:web-researcher' },
-  'verify-web-third': { phase: 'Verify', agentType: 'delegator:web-researcher', model: 'opus' },
+  'scope': { phase: 'Scope', agentType: 'orchestra:reader', model: 'opus', effort: 'high' },
+  'gather-repo': { phase: 'Gather', agentType: 'orchestra:reader' },
+  'gather-web': { phase: 'Gather', agentType: 'orchestra:web-researcher' },
+  'verify-repo': { phase: 'Verify', agentType: 'orchestra:reader' },
+  'verify-web': { phase: 'Verify', agentType: 'orchestra:web-researcher' },
+  'verify-web-third': { phase: 'Verify', agentType: 'orchestra:web-researcher', model: 'opus' },
   'completeness': {
     phase: 'Completeness',
-    agentType: 'delegator:reader',
+    agentType: 'orchestra:reader',
     model: 'opus',
     effort: 'high',
   },
-  'follow-up-repo': { phase: 'Gather', agentType: 'delegator:reader' },
-  'follow-up-web': { phase: 'Gather', agentType: 'delegator:web-researcher' },
+  'follow-up-repo': { phase: 'Gather', agentType: 'orchestra:reader' },
+  'follow-up-web': { phase: 'Gather', agentType: 'orchestra:web-researcher' },
   'synthesize': {
     phase: 'Synthesize',
-    agentType: 'delegator:research-writer',
+    agentType: 'orchestra:research-writer',
     disallowedTools: WRITER_DENIED_TOOLS,
   },
 };

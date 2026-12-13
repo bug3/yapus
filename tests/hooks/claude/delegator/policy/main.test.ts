@@ -8,7 +8,7 @@ import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
-const MAIN = join(HOOKS, 'claude', 'delegator', 'policy', 'main.ts');
+const MAIN = join(HOOKS, 'claude/delegator/policy/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_START = JSON.stringify({ session_id: 's1', hook_event_name: 'SessionStart' });
@@ -106,7 +106,7 @@ test('exits 2 with one line on stderr for a data dir that names no plugin', (t) 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus delegator policy: the plugin data directory [^\n]* is not named /u,
+    /^yapus orchestra policy: the plugin data directory [^\n]* is not named /u,
   );
 });
 
@@ -135,7 +135,7 @@ function makeDataDir(
   modes: { readonly global?: string; readonly session?: string },
 ): NodeJS.ProcessEnv {
   const { stateDirectory: dataDir, env } = makeStateDirs(t, {
-    plugin: 'delegator',
+    plugin: 'orchestra',
     origin: 'inline',
   });
 

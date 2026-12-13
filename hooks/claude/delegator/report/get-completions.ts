@@ -44,7 +44,7 @@ export function getCompletions(rows: readonly Row[]): Completion[] {
 
 // Only a background launch needs the resume rule: a foreground one carries
 // the cap note on its end, and return rows exist for subagents of a
-// delegator agent type alone.
+// orchestra agent type alone.
 function isBackgroundLaunch(rows: readonly Row[], agentId: string): boolean {
   return rows.some((row) =>
     row.hook === 'end' && row.agentId === agentId && row.status === 'async_launched');

@@ -31,7 +31,7 @@ export function formatReport(report: Report): string {
     + `${ String(report.sessions) } sessions${ span }`;
 
   return [
-    '# delegator record report',
+    '# orchestra record report',
     '',
     `Record \`${ report.path }\`: ${ extent }.`,
     '',

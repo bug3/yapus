@@ -44,7 +44,7 @@ test('appends the plan line of a subagent to the file of the session', (t) => {
   const stdinText = JSON.stringify({
     session_id: 's1',
     agent_id: 'a1120433d1e64e2cd',
-    agent_type: 'delegator:finisher',
+    agent_type: 'orchestra:finisher',
     hook_event_name: 'PostToolUse',
     tool_name: 'Write',
     tool_input: { file_path: getPlansPath(projectRoot, '2026-11/topic/S1.md'), content: 'a' },

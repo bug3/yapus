@@ -13,7 +13,7 @@ const FIX = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
 const FIELDS = {
   session_id: 's1',
   tool_name: 'Agent',
-  tool_input: { subagent_type: 'delegator:reader', description: '[deep] Find x' },
+  tool_input: { subagent_type: 'orchestra:reader', description: '[deep] Find x' },
 };
 const CALL = JSON.stringify(FIELDS);
 
@@ -94,7 +94,7 @@ test('logs a launch by the main agent without a caller id', (t) => {
 
   assert.equal(
     readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
-    '{"time":"t","hook":"launch","sessionId":"s1","subject":"delegator:reader","allowed":true,'
+    '{"time":"t","hook":"launch","sessionId":"s1","subject":"orchestra:reader","allowed":true,'
       + '"reason":"","description":"[deep] Find x"}\n',
   );
 });
@@ -108,7 +108,7 @@ test('in a run at its limit allows the review of an item and denies another laun
   const judge = JSON.stringify({
     session_id: sessionId,
     tool_name: 'Agent',
-    tool_input: { subagent_type: 'delegator:diff-reviewer', description: '[standard] judge F1' },
+    tool_input: { subagent_type: 'orchestra:diff-reviewer', description: '[standard] judge F1' },
   });
 
   writeFileSync(join(dataDir, 'launch-limit'), '0');

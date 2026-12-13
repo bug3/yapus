@@ -591,7 +591,7 @@ test('launches one completeness agent with the options of its stage', async () =
         },
         required: ['unreadAreas', 'unansweredQuestions', 'followUps'],
       },
-      agentType: 'delegator:reader',
+      agentType: 'orchestra:reader',
       model: 'opus',
       effort: 'high',
     },
@@ -729,7 +729,7 @@ test('launches one synthesize agent as research-writer, denied 31 tools by name'
         },
         required: ['outcome'],
       },
-      agentType: 'delegator:research-writer',
+      agentType: 'orchestra:research-writer',
       disallowedTools: WRITER_DENIED_TOOLS,
     },
   ]);

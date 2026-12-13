@@ -452,7 +452,7 @@ function makeLaunch(): Launch {
   return {
     sessionId: SESSION_ID,
     caller: undefined,
-    subagentType: 'delegator:runner',
+    subagentType: 'orchestra:runner',
     description: '[standard] run the tests',
     toolUseId: undefined,
     promptId: undefined,

@@ -1,5 +1,5 @@
 // The plugin whose agents/ directory defines the roster.
-export const AGENT_PLUGIN = 'delegator';
+export const AGENT_PLUGIN = 'orchestra';
 
 // The agent definitions of the plugin's agents/ directory, by file name.
 export const ROSTER = [

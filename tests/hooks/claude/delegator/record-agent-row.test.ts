@@ -14,7 +14,7 @@ const RETURN: ReturnRow = {
   time: 't',
   hook: 'return',
   sessionId: 's',
-  subject: 'delegator:reader',
+  subject: 'orchestra:reader',
   allowed: true,
   reason: '',
   agentId: 'a1',
@@ -27,7 +27,7 @@ const RETURN: ReturnRow = {
   durationMs: undefined,
   model: undefined,
 };
-const RETURN_LINE = '{"time":"t","hook":"return","sessionId":"s","subject":"delegator:reader",'
+const RETURN_LINE = '{"time":"t","hook":"return","sessionId":"s","subject":"orchestra:reader",'
   + '"allowed":true,"reason":"","agentId":"a1","status":"DONE","length":4}\n';
 // Rows of the record under its old name, a torn last line among them.
 const OLD_ROWS = '{"time":"t0","hook":"resume","sessionId":"s","agentId":"a0","toolUseId":"u"}\n'
@@ -41,9 +41,9 @@ test('appends each row as one JSON line, creating the directory', (t) => {
 
   assert.equal(
     readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
-    '{"time":"t","hook":"return","sessionId":"s","subject":"delegator:reader","allowed":true,'
+    '{"time":"t","hook":"return","sessionId":"s","subject":"orchestra:reader","allowed":true,'
       + '"reason":"","agentId":"a1","status":"DONE","length":4}\n'
-      + '{"time":"t","hook":"return","sessionId":"s","subject":"delegator:reader","allowed":false,'
+      + '{"time":"t","hook":"return","sessionId":"s","subject":"orchestra:reader","allowed":false,'
       + '"reason":"r","agentId":"a1","status":"DONE","length":4}\n',
   );
 });

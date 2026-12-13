@@ -7,13 +7,12 @@ import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
-const DELEGATOR = join(HOOKS, 'claude', 'delegator');
-const MAIN = join(DELEGATOR, 'mode', 'main.ts');
+const MAIN = join(HOOKS, 'claude/delegator/mode/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
-const POLICY = readFileSync(join(DELEGATOR, 'policy', 'policy.md'), 'utf8');
-const OFF_LINE = readFileSync(join(DELEGATOR, 'mode', 'off.md'), 'utf8');
+const POLICY = readFileSync(join(HOOKS, 'claude/delegator/policy/policy.md'), 'utf8');
+const OFF_LINE = readFileSync(join(HOOKS, 'claude/delegator/mode/off.md'), 'utf8');
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const PLUGIN = { plugin: 'delegator', origin: 'inline' } as const;
+const PLUGIN = { plugin: 'orchestra', origin: 'inline' } as const;
 
 test('writes on for the session and prints the policy', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
@@ -121,7 +120,7 @@ test('refuses a data dir that names no plugin with exit 2 and nothing written', 
   assert.deepEqual([run.status, run.stdout], [2, '']);
   assert.match(
     run.stderr,
-    /^yapus delegator mode: the plugin data directory [^\n]* is not named <plugin>-<origin> [^\n]*\n$/u,
+    /^yapus orchestra mode: the plugin data directory [^\n]* is not named <plugin>-<origin> [^\n]*\n$/u,
   );
   assert.deepEqual(
     [readdirSync(dataDir), existsSync(join(configDirectory, '.yapus'))],
@@ -149,7 +148,7 @@ for (const [name, args] of [
 
     assert.equal(run.status, 2);
     assert.equal(run.stdout, '');
-    assert.match(run.stderr, /^yapus delegator mode: usage: [^\n]*\n$/u);
+    assert.match(run.stderr, /^yapus orchestra mode: usage: [^\n]*\n$/u);
     assert.deepEqual([readdirSync(pluginDataDir), existsSync(dataDir)], [[], false]);
     assert.deepEqual(readdirSync(cwd), []);
   });

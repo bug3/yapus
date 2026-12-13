@@ -4,7 +4,7 @@ import { parseStop } from '../../../../../hooks/claude/gates/return/parse-stop.t
 
 const FIELDS = {
   session_id: 's1',
-  agent_type: 'delegator:reader',
+  agent_type: 'orchestra:reader',
   last_assistant_message: 'DONE',
 };
 
@@ -13,7 +13,7 @@ test('reads a stop without stop_hook_active as a first stop', () => {
     kind: 'stop',
     stop: {
       sessionId: 's1',
-      agentType: 'delegator:reader',
+      agentType: 'orchestra:reader',
       message: 'DONE',
       isRetry: false,
       agentId: undefined,
@@ -49,7 +49,7 @@ test('reads a stop with stop_hook_active as a retry', () => {
 });
 
 test('reads a stop without its message as a stop of no message', () => {
-  const parsed = parseStop(JSON.stringify({ session_id: 's1', agent_type: 'delegator:reader' }));
+  const parsed = parseStop(JSON.stringify({ session_id: 's1', agent_type: 'orchestra:reader' }));
 
   assert.ok(parsed.kind === 'stop');
   assert.equal(parsed.stop.message, undefined);
