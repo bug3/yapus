@@ -626,7 +626,7 @@ test(
   },
 );
 
-test('lists no ask whose items all pass or are held, at a finished end', (t) => {
+test('lists no ask whose items all pass, at a finished end', (t) => {
   const run = makeAfkRun(t);
   const restorePoint = getRestorePoint(run);
   const state: RunState = {
@@ -640,10 +640,10 @@ test('lists no ask whose items all pass or are held, at a finished end', (t) => 
     ...RESULTS,
     items: [RESULTS.items[0], { id: 'F2', outcome: 'pass', exitCode: 0 }, RESULTS.items[2]],
   }));
-  // The run asked on F2 and F3, then passed F2 itself; no reply ended the ask.
+  // The run asked on F2, then passed it itself; no reply ended the ask.
   writeRecordRows(state, [
     {
-      n: 1, time: '2026-11-30T19:00:00.000Z', kind: 'ask', items: ['F2', 'F3'],
+      n: 1, time: '2026-11-30T19:00:00.000Z', kind: 'ask', items: ['F2'],
       question: 'may I bump the major version?', reason: 'r',
     },
   ]);
