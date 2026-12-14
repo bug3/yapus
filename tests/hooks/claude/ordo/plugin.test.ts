@@ -20,12 +20,13 @@ const DASH_PATTERNS: readonly string[] = DASHES.map(
   (codePoint) => `*${ String.fromCodePoint(codePoint) }*`,
 );
 // It matches bytes, in the C locale, and gives run.sh the LC_ALL it was given.
-const STEP = 'unset -v p q; p=$(cat; echo .); q=${LC_ALL+.}${LC_ALL-}; LC_ALL=C; '
+// A capture whose cat fails hands the stdin left on to run.sh.
+const STEP = 'unset -v p q; if p=$(cat && echo .); then q=${LC_ALL+.}${LC_ALL-}; LC_ALL=C; '
   + '[ ${#p} -gt 65536 ] || case $p in '
   + `${ ["*'\\u'*", ...DASH_PATTERNS].join(' | ') }) ;; *) exit 0 ;; esac; `
   + 'p=${p%.}; case $q in .*) LC_ALL=${q#.} ;; *) unset -v LC_ALL ;; esac; '
   + 'printf \'%s\' "$p" | ';
-const COMMAND = `${ STEP }${ RUN_DASHES }`;
+const COMMAND = `${ STEP }${ RUN_DASHES }; else ${ RUN_DASHES }; fi`;
 // Multibyte locales that are not UTF-8, in which a dash's bytes can straddle
 // two characters: those this machine has, by the name it lists (glibc lists
 // zh_CN.gbk), none without a locale command.
@@ -305,6 +306,31 @@ test('gives run.sh the LC_ALL the environment holds, or none', (t) => {
   }
 });
 
+test('hands stdin on to run.sh when cat reads part of it and fails', (t) => {
+  const stdinText = makeWrite(`${ 'a'.repeat(100) }${ EM_DASH }`);
+
+  for (const shell of SHELLS) {
+    const commandRun = runCommand(t, getRegisteredCommand(), {
+      plugin: makeStandInPlugin(t),
+      shell,
+      stdinText,
+      env: { PATH: makeShortCatPath(t) },
+    });
+
+    assert.deepEqual([commandRun.status, commandRun.stderr], [2, STAND_IN_STDERR], shell);
+  }
+});
+
+// A PATH whose first cat copies 50 bytes of its stdin and fails, as a short
+// read that ends in an error does, then the PATH of the tests.
+function makeShortCatPath(t: TestContext): string {
+  const bin = makeTempDir(t);
+
+  writeFileSync(join(bin, 'cat'), '#!/bin/sh\nhead -c 50\nexit 1\n', { mode: 0o755 });
+
+  return `${ bin }:${ process.env.PATH ?? '' }`;
+}
+
 // Runs the registered command on stdinText, a Write that adds a dash unless
 // given, with home as HOME and project, when given, as the session's project
 // directory.
@@ -395,7 +421,7 @@ function getDashPayloads(): string[] {
 // The command string of the hooks.json entry, as the harness would run it.
 function getRegisteredCommand(): string {
   const hooksText = readFileSync(join(PLUGIN, 'hooks', 'hooks.json'), 'utf8');
-  const commandJson = /"command": ("(?:[^"\\]|\\.)*claude\/dashes")/.exec(hooksText)?.[1] ?? '""';
+  const commandJson = /"command": ("(?:[^"\\]|\\.)*claude\/dashes; fi")/.exec(hooksText)?.[1] ?? '""';
   const command: unknown = JSON.parse(commandJson);
 
   return typeof command === 'string' ? command : '';

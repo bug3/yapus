@@ -13,11 +13,13 @@ const PLUGIN = join(ROOT, 'plugins', 'orchestra');
 // holds neither the writer's name nor a \u is passed in the shell; any other
 // reaches the gate byte for byte, inside the error log's group. The step
 // unsets p first, so a p the environment exports keeps the payload out of the
-// environment of run.sh, which a large payload would stop from starting.
-const RESEARCH_GATE_STEP = '{ unset p; p=$(cat; echo .); case "${p%.}" in'
+// environment of run.sh, which a large payload would stop from starting. A
+// capture whose cat fails hands the stdin left on to the gate.
+const RESEARCH_GATE_STEP = '{ unset p; if p=$(cat && echo .); then case "${p%.}" in'
   + ' *research-writer* | *\'\\u\'*) ;; \'{\'*) exit 0 ;; esac; printf \'%s\' "${p%.}" | ';
 const RESEARCH_GATE_COMMAND = `${ RESEARCH_GATE_STEP }bash "\${CLAUDE_PLUGIN_ROOT}/runtime/run.sh"`
-  + ' claude/orchestra/gates/research; } 2>>"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log"'
+  + ' claude/orchestra/gates/research; else bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh"'
+  + ' claude/orchestra/gates/research; fi; } 2>>"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log"'
   + ' || bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/research'
   + ' 2>/dev/null || exit 0';
 // The command before the shell step, the gate alone, which the step must
@@ -312,6 +314,38 @@ test('passes a payload that opens a JSON object and is not one with no log line'
   assert.deepEqual(answer, { status: 0, stdout: '', stderr: '', log: '' });
   assert.equal(existsSync(record), false);
 });
+
+test('hands stdin on to the gate when cat reads part of it and fails', (t) => {
+  const payload = JSON.stringify({
+    session_id: 'session-1',
+    tool_name: 'Write',
+    tool_input: { file_path: '/r/a.md', content: 'x' },
+    agent_type: RESEARCH_WRITER,
+  });
+  const shells = ['bash', SH, ...hasZsh ? [ZSH] : []];
+
+  for (const shell of shells) {
+    const plugin = makeFailingPlugin(t, makeTempDir(t), DENY_SCRIPT);
+    const answer = runWrite(RESEARCH_GATE_COMMAND, plugin, {
+      shell,
+      payload,
+      project: makeTempDir(t),
+      env: { PATH: makeShortCatPath(t) },
+    });
+
+    assert.equal(answer.stdout, DENY_OUTPUT, shell);
+  }
+});
+
+// A PATH whose first cat copies 50 bytes of its stdin and fails, as a short
+// read that ends in an error does, then the PATH of the tests.
+function makeShortCatPath(t: TestContext): string {
+  const bin = makeTempDir(t);
+
+  writeFileSync(join(bin, 'cat'), '#!/bin/sh\nhead -c 50\nexit 1\n', { mode: 0o755 });
+
+  return `${ bin }:${ process.env.PATH ?? '' }`;
+}
 
 // An install copies only the plugin directory and copies a link to elsewhere
 // in the repository as content, so the hooks reach the plugin through this.

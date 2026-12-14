@@ -655,6 +655,39 @@ testStepCommand({
   payloads: { UserPromptSubmit: getPrompt('run the tests and fix the one that fails') },
 });
 
+// The cut at 50 bytes falls after the session id's closing quote, with no run
+// state for it, so the shell would answer alone on the part read.
+test('hands stdin on to run.sh from the afk steps when cat reads part of it and fails', (t) => {
+  const fixture = makeFixture(t);
+  const record = makeTempDir(t);
+  const plugin = makeFailingPlugin(t, undefined, `: >"${ record }/ran"\nexit 0\n`);
+  const stdin = getDoorCall('PreToolUse');
+  const state: AfkState = {
+    name: 'no run',
+    arrange: makeSessions,
+    env: () => ({ PATH: makeShortCatPath(t) }),
+    reachesRunSh: true,
+  };
+
+  for (const command of [AFK_DOOR_COMMAND, AFK_PROMPT_COMMAND]) {
+    for (const shell of SHELLS) {
+      const { handed } = runInState(command, plugin, { state, stdin, shell, fixture, record });
+
+      assert.equal(handed, '', `${ shell } on ${ command.slice(-60) }`);
+    }
+  }
+});
+
+// A PATH whose first cat copies 50 bytes of its stdin and fails, as a short
+// read that ends in an error does, then the PATH of the tests.
+function makeShortCatPath(t: TestContext): string {
+  const bin = makeTempDir(t);
+
+  writeFileSync(join(bin, 'cat'), '#!/bin/sh\nhead -c 50\nexit 1\n', { mode: 0o755 });
+
+  return `${ bin }${ delimiter }${ process.env.PATH ?? '' }`;
+}
+
 // An install copies only the plugin directory and copies a link to elsewhere
 // in the repository as content, so the hooks reach the plugin through this.
 test('links the plugin runtime to the repository hooks', () => {
@@ -788,8 +821,8 @@ function getStep(extra: string): string {
     + 'case /$afk_d/$afk_c/ in */../*) afk_k= ;; esac; '
     + `case $afk_o in '' | [!${ DIGITS_LETTERS }_]* | *[!${ DIGITS_LETTERS }_-]*) afk_k= ;; esac; `
     + 'if [ -n "$afk_k" ] && [ ${#afk_d} -le 236 ] && [ -d "$afk_d" ] && [ -x "$afk_d" ] '
-    + `&& ${ getAbsent(MARKER) }; then `
-    + 'afk_p=$(cat; echo .); afk_p=${afk_p%.}; '
+    + `&& ${ getAbsent(MARKER) } && afk_p=$(cat && echo .); then `
+    + 'afk_p=${afk_p%.}; '
     + 'afk_i=${afk_p#\'{"session_id":"\'}; afk_i=${afk_i%%\'"\'*}; '
     + 'afk_f=$afk_s/${afk_i}_afk.json; '
     + 'case $afk_p in \'{"session_id":"\'*) ;; *) afk_k= ;; esac; '

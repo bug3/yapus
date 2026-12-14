@@ -23,8 +23,8 @@ const AFK_STEP = '{ unset -v afk_d afk_c afk_o afk_s afk_k afk_p afk_i afk_f afk
   + 'case /$afk_d/$afk_c/ in */../*) afk_k= ;; esac; '
   + `case $afk_o in '' | [!${ DIGITS_LETTERS }_]* | *[!${ DIGITS_LETTERS }_-]*) afk_k= ;; esac; `
   + 'if [ -n "$afk_k" ] && [ ${#afk_d} -le 236 ] && [ -d "$afk_d" ] && [ -x "$afk_d" ] '
-  + `&& ${ AFK_MARKER_ABSENT }; then `
-  + 'afk_p=$(cat; echo .); afk_p=${afk_p%.}; '
+  + `&& ${ AFK_MARKER_ABSENT } && afk_p=$(cat && echo .); then `
+  + 'afk_p=${afk_p%.}; '
   + 'afk_i=${afk_p#\'{"session_id":"\'}; afk_i=${afk_i%%\'"\'*}; '
   + 'afk_f=$afk_s/${afk_i}_afk.json; '
   + 'case $afk_p in \'{"session_id":"\'*) ;; *) afk_k= ;; esac; '
@@ -91,16 +91,18 @@ const REGISTRATIONS: readonly Registration[] = [
   ['orchestra', 'PreToolUse', 'Bash', 'Bash(gh *)', 'claude/orchestra/gates/gh', '10', 'block',
     ''],
   ['orchestra', 'PreToolUse', 'Write', '', 'claude/orchestra/gates/research', '10', '',
-    `; }${ getGateFallback('claude/orchestra/gates/research') }`,
-    '{ unset p; p=$(cat; echo .); case "${p%.}" in *research-writer* | *\'\\u\'*)'
+    `; else ${ RUN } claude/orchestra/gates/research; fi; }${
+      getGateFallback('claude/orchestra/gates/research') }`,
+    '{ unset p; if p=$(cat && echo .); then case "${p%.}" in *research-writer* | *\'\\u\'*)'
     + ' ;; \'{\'*) exit 0 ;; esac; printf \'%s\' "${p%.}" | '],
   ['orchestra', 'SessionStart', SESSION, '', 'claude/orchestra/hunt/start', '30', '', ''],
   ['orchestra', 'SessionStart', SESSION, '', 'claude/orchestra/policy', '30', '', ''],
   ['orchestra', 'SubagentStart', '^orchestra:', '', 'claude/orchestra/contract', '10', '', ''],
   ['orchestra', 'SubagentStop', '^orchestra:|^fork$', '', 'claude/orchestra/gates/return', '10',
     'block', ''],
-  ['ordo', 'PreToolUse', 'Write|Edit', '', 'claude/dashes', '10', 'block', '',
-    'unset -v p q; p=$(cat; echo .); q=${LC_ALL+.}${LC_ALL-}; LC_ALL=C; '
+  ['ordo', 'PreToolUse', 'Write|Edit', '', 'claude/dashes', '10', 'block',
+    `; else ${ RUN } claude/dashes; fi`,
+    'unset -v p q; if p=$(cat && echo .); then q=${LC_ALL+.}${LC_ALL-}; LC_ALL=C; '
     + '[ ${#p} -gt 65536 ] || case $p in *\'\\u\'* | '
     + '*\u058a* | *\u05be* | *\u1400* | *\u1806* | *\u2010* | *\u2011* | *\u2012* | *\u2013* | '
     + '*\u2014* | *\u2015* | *\u2e17* | *\u2e1a* | *\u2e3a* | *\u2e3b* | *\u2e40* | *\u2e5d* | '

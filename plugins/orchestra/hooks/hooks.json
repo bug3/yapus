@@ -46,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "{ unset p; p=$(cat; echo .); case \"${p%.}\" in *research-writer* | *'\\u'*) ;; '{'*) exit 0 ;; esac; printf '%s' \"${p%.}\" | bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research; } 2>>\"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log\" || bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research 2>/dev/null || exit 0",
+            "command": "{ unset p; if p=$(cat && echo .); then case \"${p%.}\" in *research-writer* | *'\\u'*) ;; '{'*) exit 0 ;; esac; printf '%s' \"${p%.}\" | bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research; else bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research; fi; } 2>>\"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log\" || bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research 2>/dev/null || exit 0",
             "timeout": 10
           }
         ]
