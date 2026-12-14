@@ -26,17 +26,13 @@ export const LLMS_FILE = 'llms.txt';
 const HOME_LINK = '/';
 const HOME_PAGE = 'index';
 const COPY_EXTENSION = '.md';
-// The README's plugin list, included as a page at the site's root includes it.
+// The README's plugin list, install block and requirements, each included as a
+// page at the site's root includes it.
 const README_PLUGINS = '<!--@include: ../README.md#plugins-->';
-// The whole README, included the same way, with its region markers dropped.
-const README = '<!--@include: ../README.md-->';
+const README_INSTALL = '<!--@include: ../README.md#install-->';
+const README_REQUIREMENTS = '<!--@include: ../README.md#requirements-->';
 // The block for agents, with the placeholders the README fills.
 const FOR_AGENTS = new URL('for-agents.md', import.meta.url);
-const INSTALL_HEADING = 'Quick Start';
-const REQUIREMENTS_HEADING = 'Requirements';
-const HEADING_2 = '## ';
-const FENCED_BLOCK = /^```.*\n[\s\S]*?^```$/mu;
-const PARAGRAPH_END = /\n\s*\n/u;
 // A line the person types in a session, which an agent runs as a shell command.
 const SESSION_COMMAND = /^\/plugin /gmu;
 const SHELL_COMMAND = 'claude plugin ';
@@ -67,8 +63,8 @@ export function writeLlms(
   const parts = [
     `# ${ site.title }`,
     `> ${ site.description }`,
-    toMarkdown(README_PLUGINS, join(srcDir, LLMS_FILE)).trim(),
-    getForAgents(toMarkdown(README, join(srcDir, LLMS_FILE))),
+    readReadme(README_PLUGINS, srcDir),
+    getForAgents(readReadme(README_INSTALL, srcDir), readReadme(README_REQUIREMENTS, srcDir)),
     ...groups.map(({ heading, links }) => [
       `## ${ heading }`,
       '',
@@ -106,18 +102,16 @@ function getLine({ text, link }: LlmsLink, siteConfig: LlmsSiteConfig, address: 
   return `- [${ text }](${ address }/${ copy })${ note === undefined ? '' : `: ${ note }` }`;
 }
 
-// The block for agents with its placeholders filled from the README:
-// `{install}` with the first code block of its Quick Start, `{agent-install}`
-// with the same block as shell commands and `{requirements}` with the first
-// paragraph of its Requirements. A missing part throws, so the build fails.
-function getForAgents(readme: string): string {
-  const install = FENCED_BLOCK.exec(getSection(readme, INSTALL_HEADING))?.[0];
-  const [requirements] = getSection(readme, REQUIREMENTS_HEADING).trim().split(PARAGRAPH_END);
+// The text a README region's include shows from the site's root, trimmed. A
+// missing region throws, so the build fails.
+function readReadme(include: string, srcDir: string): string {
+  return toMarkdown(include, join(srcDir, LLMS_FILE)).trim();
+}
 
-  if (install === undefined || requirements === undefined || requirements === '') {
-    throw new Error('README.md has no install block or no requirements paragraph');
-  }
-
+// The block for agents with its placeholders filled from the README's
+// regions: `{install}` with its install block, `{agent-install}` with the
+// same block as shell commands and `{requirements}` with its requirements.
+function getForAgents(install: string, requirements: string): string {
   return readFileSync(FOR_AGENTS, 'utf8').trim()
     .replaceAll('{install}', () => install)
     .replaceAll('{agent-install}', () => toAgentInstall(install))
@@ -128,19 +122,6 @@ function getForAgents(readme: string): string {
 // session, read as the shell's `claude plugin`.
 export function toAgentInstall(install: string): string {
   return install.replace(SESSION_COMMAND, SHELL_COMMAND);
-}
-
-// The text under a `##` heading of the README, up to the next one.
-function getSection(readme: string, heading: string): string {
-  const lines = readme.split('\n');
-  const start = lines.indexOf(`${ HEADING_2 }${ heading }`);
-  const end = lines.findIndex((line, index) => index > start && line.startsWith(HEADING_2));
-
-  if (start === -1) {
-    throw new Error(`README.md has no heading ${ HEADING_2 }${ heading }`);
-  }
-
-  return lines.slice(start + 1, end === -1 ? undefined : end).join('\n');
 }
 
 // The `description` of a page's own front matter, without its quotes.

@@ -49,10 +49,7 @@ const LOGO_TAGS: readonly RegExp[] = [
 // page, and the fragment when the address has one.
 const README_SITE_ADDRESS = /https:\/\/yapus\.dev(?:\/([^\s#)"<>`]+))?\/?(?:#([^\s)"<>`]+))?/gu;
 const README = join(ROOT, 'README.md');
-// A region marker line, which neither a page nor llms.txt shows.
-const REGION_MARKER = /^<!-- #(?:end)?region [\w-]+ -->\n/gmu;
 const FENCED_BLOCK = /^```.*\n[\s\S]*?^```$/mu;
-const PARAGRAPH_END = /\n\s*\n/u;
 const PLACEHOLDERS: readonly string[] = ['{install}', '{agent-install}', '{requirements}'];
 const QUICK_START_COPY = 'quick-start.md';
 const FOR_AGENTS = join(ROOT, 'docs', '.vitepress', 'llms', 'for-agents.md');
@@ -178,7 +175,7 @@ test('links every page in its head to llms.txt and to its copy', () => {
 });
 
 test('gives llms.txt and the Quick Start copy the install block of the README', () => {
-  const install = getReadmeInstall();
+  const install = getReadmeRegion('install');
 
   assert.equal(FENCED_BLOCK.exec(readPage(QUICK_START_COPY))?.[0], install);
   assert.ok(readPage(LLMS).includes(install), install);
@@ -186,18 +183,16 @@ test('gives llms.txt and the Quick Start copy the install block of the README', 
 
 test('gives llms.txt the requirements and the install block for an agent from the README', () => {
   const llms = readPage(LLMS);
-  const requirements = getReadmeSection('Requirements').trim().split(PARAGRAPH_END)[0] ?? '';
-  const agentInstall = toAgentInstall(getReadmeInstall());
+  const requirements = getReadmeRegion('requirements');
+  const agentInstall = toAgentInstall(getReadmeRegion('install'));
 
-  assert.notEqual(requirements, '');
   assert.ok(llms.includes(requirements), requirements);
   assert.ok(llms.includes(agentInstall), agentInstall);
 });
 
 test('gives the Quick Start copy the requirements of the README', () => {
-  const requirements = getReadmeSection('Requirements').trim().split(PARAGRAPH_END)[0] ?? '';
+  const requirements = getReadmeRegion('requirements');
 
-  assert.notEqual(requirements, '');
   assert.ok(readPage(QUICK_START_COPY).includes(requirements), requirements);
 });
 
@@ -288,25 +283,17 @@ function getReadmeLinks(): ReadmeLink[] {
     }));
 }
 
-// The first code block of the README's Quick Start, fences included.
-function getReadmeInstall(): string {
-  const install = FENCED_BLOCK.exec(getReadmeSection('Quick Start'))?.[0];
+// The text between the markers of a README region, trimmed and not empty.
+function getReadmeRegion(name: string): string {
+  const pattern = new RegExp(
+    `^<!-- #region ${ name } -->\\n([\\s\\S]*?)^<!-- #endregion ${ name } -->$`,
+    'mu',
+  );
+  const region = pattern.exec(readFileSync(README, 'utf8'))?.[1]?.trim() ?? '';
 
-  assert.ok(install !== undefined, 'README.md has no code block under ## Quick Start');
+  assert.notEqual(region, '', `README.md has no region ${ name }`);
 
-  return install;
-}
-
-// The text under a `##` heading of the README, up to the next one, without
-// region markers.
-function getReadmeSection(heading: string): string {
-  const readme = readFileSync(README, 'utf8').replace(REGION_MARKER, '');
-  const pattern = new RegExp(`^## ${ heading }\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'mu');
-  const section = pattern.exec(readme)?.[1];
-
-  assert.ok(section !== undefined, `README.md has no ## ${ heading }`);
-
-  return section;
+  return region;
 }
 
 function getBuiltFile(path: string): string {
