@@ -26,7 +26,7 @@ async function main(): Promise<void> {
     const input = await getWithinLimit(readInput(), LIMIT_SECONDS);
     const late = `no input within ${ String(LIMIT_SECONDS) } seconds; retry`;
 
-    stop(input === undefined ? { kind: 'failure', detail: late } : getAnswer(input));
+    stop(input === undefined ? { kind: 'failure', detail: late } : await getAnswer(input));
   } catch (error) {
     stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
   }
@@ -52,7 +52,7 @@ async function readInput(): Promise<Input | InvalidCall> {
   };
 }
 
-function getAnswer(input: Input | InvalidCall): DoorAnswer {
+async function getAnswer(input: Input | InvalidCall): Promise<DoorAnswer> {
   return 'kind' in input ? getInvalidStateAnswer(input, input.detail) : getDoorAnswer(input);
 }
 

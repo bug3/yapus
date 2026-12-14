@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs';
 import { getActiveMarkerPath } from '../../../shared/afk/state/get-run-state-path.ts';
 import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
-import { decideDoorCall } from './decide-door-call.ts';
 import { doorReasons } from './door-reasons.ts';
 import { type DoorCall, type DoorEvent, parseDoorCall } from './parse-door-call.ts';
 import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
@@ -50,7 +49,7 @@ const NOT_A_CALL = 'stdin is not a PreToolUse or PermissionRequest call with ses
 // run has one left. A judge launch past the launch limit and a
 // subagent's handback (SubagentHandback) pass the guard and are allowed
 // here; the launch gate decides the limit.
-export function getDoorAnswer(input: Input): DoorAnswer {
+export async function getDoorAnswer(input: Input): Promise<DoorAnswer> {
   const call = parseDoorCall(input.stdinText);
 
   if (call === undefined) {
@@ -79,6 +78,9 @@ export function getDoorAnswer(input: Input): DoorAnswer {
     return { kind: 'silence' };
   }
 
+  // Loaded only here, so a call outside an active run never loads the guards,
+  // backups, rows and questions; a load that fails is the hook's crash.
+  const { decideDoorCall } = await import('./decide-door-call.ts');
   const decision = decideDoorCall(call, read.state, { ...input, dataDir });
 
   return decision === undefined

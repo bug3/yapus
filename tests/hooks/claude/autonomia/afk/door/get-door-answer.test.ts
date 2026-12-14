@@ -60,7 +60,7 @@ interface Fixture {
   readonly afkRun: AfkRun;
   readonly root: string;
   // The door's answer at the ISO time, by default the run's start.
-  readonly ask: (fields: object, time?: string) => DoorAnswer;
+  readonly ask: (fields: object, time?: string) => Promise<DoorAnswer>;
 }
 
 // A run's repository with a tracked and an untracked file, its state's
@@ -122,9 +122,9 @@ function getRecordLine(afkRun: AfkRun): string {
   return `bash ${ RUN_SH } claude/autonomia/afk/record ${ afkRun.dataDir } ${ afkRun.sessionId }`;
 }
 
-test('refuses a question after its question row, naming the row in the decide line', (t) => {
+test('refuses a question after its question row, naming the row in the decide line', async (t) => {
   const { afkRun, ask } = makeFixture(t);
-  const answer = ask({
+  const answer = await ask({
     tool_name: 'AskUserQuestion',
     tool_input: {
       questions: [{
@@ -149,9 +149,9 @@ test('refuses a question after its question row, naming the row in the decide li
   ]);
 });
 
-test('refuses several questions after a row for each, naming the rows in order', (t) => {
+test('refuses several questions after a row for each, naming the rows in order', async (t) => {
   const { afkRun, ask } = makeFixture(t);
-  const answer = ask({
+  const answer = await ask({
     tool_name: 'AskUserQuestion',
     tool_input: {
       questions: [
@@ -174,56 +174,63 @@ test('refuses several questions after a row for each, naming the rows in order',
   assert.deepEqual(readRows(afkRun).map(({ text }) => text), ['One?', 'Two?', 'Three?']);
 });
 
-test('records a question with no question field as its input', (t) => {
+test('records a question with no question field as its input', async (t) => {
   const { afkRun, ask } = makeFixture(t);
 
-  ask({ tool_name: 'AskUserQuestion', tool_input: { prompt: 'x' } });
+  await ask({ tool_name: 'AskUserQuestion', tool_input: { prompt: 'x' } });
 
   assert.deepEqual(readRows(afkRun), [{ kind: 'question', text: '{"prompt":"x"}', options: [] }]);
 });
 
-test('refuses EnterPlanMode', (t) => {
+test('refuses EnterPlanMode', async (t) => {
   const { ask } = makeFixture(t);
 
   assert.deepEqual(
-    ask({ tool_name: 'EnterPlanMode' }),
+    await ask({ tool_name: 'EnterPlanMode' }),
     deny('a run does not enter plan mode; plan in a file and go on'),
   );
 });
 
-test('refuses ExitPlanMode naming the person\'s switch, in plan mode and in any other', (t) => {
-  const { ask } = makeFixture(t);
-  const reason = 'the person switched this session to plan mode; write the plan to a file and '
-    + 'end your turn';
+test(
+  'refuses ExitPlanMode naming the person\'s switch, in plan mode and in any other',
+  async (t) => {
+    const { ask } = makeFixture(t);
+    const reason = 'the person switched this session to plan mode; write the plan to a file and '
+      + 'end your turn';
 
-  assert.deepEqual(
-    [
-      ask({ tool_name: 'ExitPlanMode', permission_mode: 'plan' }),
-      ask({ tool_name: 'ExitPlanMode', permission_mode: 'auto' }),
-    ],
-    [deny(reason), deny(reason)],
-  );
-});
+    assert.deepEqual(
+      [
+        await ask({ tool_name: 'ExitPlanMode', permission_mode: 'plan' }),
+        await ask({ tool_name: 'ExitPlanMode', permission_mode: 'auto' }),
+      ],
+      [deny(reason), deny(reason)],
+    );
+  },
+);
 
-test('pauses in plan mode: a question and a push get no answer and no row', (t) => {
+test('pauses in plan mode: a question and a push get no answer and no row', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const answers = [
-    ask({ tool_name: 'AskUserQuestion', permission_mode: 'plan', tool_input: { questions: [] } }),
-    ask({ tool_name: 'Bash', permission_mode: 'plan', tool_input: { command: 'git push' } }),
+    await ask({
+      tool_name: 'AskUserQuestion',
+      permission_mode: 'plan',
+      tool_input: { questions: [] },
+    }),
+    await ask({ tool_name: 'Bash', permission_mode: 'plan', tool_input: { command: 'git push' } }),
   ];
 
   assert.deepEqual([answers, readRows(afkRun)], [[SILENCE, SILENCE], []]);
 });
 
-test('allows a subagent\'s handback', (t) => {
+test('allows a subagent\'s handback', async (t) => {
   const { ask } = makeFixture(t);
 
-  assert.deepEqual(ask({ tool_name: 'SubagentHandback', agent_id: 'a1' }), ALLOW);
+  assert.deepEqual(await ask({ tool_name: 'SubagentHandback', agent_id: 'a1' }), ALLOW);
 });
 
-test('allows a judge launch of the reviewer and writes no row', (t) => {
+test('allows a judge launch of the reviewer and writes no row', async (t) => {
   const { afkRun, ask } = makeFixture(t);
-  const answer = ask({
+  const answer = await ask({
     tool_name: 'Agent',
     tool_input: { subagent_type: REVIEWER, description: '[standard] judge F1', prompt: 'p' },
   });
@@ -231,7 +238,7 @@ test('allows a judge launch of the reviewer and writes no row', (t) => {
   assert.deepEqual([answer, readRows(afkRun)], [ALLOW, []]);
 });
 
-test('allows the reviewer\'s Read of a judge diff once tied to the item by one row', (t) => {
+test('allows the reviewer\'s Read of a judge diff once tied to the item by one row', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const judge = join(afkRun.state.runDirectory, 'judge');
   const read = {
@@ -244,11 +251,11 @@ test('allows the reviewer\'s Read of a judge diff once tied to the item by one r
   mkdirSync(judge);
   writeFileSync(join(judge, 'F2.diff'), 'diff\n');
 
-  assert.deepEqual([ask(read), ask(read)], [ALLOW, ALLOW]);
+  assert.deepEqual([await ask(read), await ask(read)], [ALLOW, ALLOW]);
   assert.deepEqual(readRows(afkRun), [{ kind: 'judge-agent', item: 'F2', agentId: 'a1' }]);
 });
 
-test('ties the reviewer to an item again when it reads another item between', (t) => {
+test('ties the reviewer to an item again when it reads another item between', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const judge = join(afkRun.state.runDirectory, 'judge');
   const readOf = (item: string) => ({
@@ -261,14 +268,14 @@ test('ties the reviewer to an item again when it reads another item between', (t
   mkdirSync(judge);
   writeFileSync(join(judge, 'F1.diff'), '1\n');
   writeFileSync(join(judge, 'F2.diff'), '2\n');
-  ask(readOf('F1'));
-  ask(readOf('F2'));
-  ask(readOf('F1'));
+  await ask(readOf('F1'));
+  await ask(readOf('F2'));
+  await ask(readOf('F1'));
 
   assert.deepEqual(readRows(afkRun).map(({ item }) => item), ['F1', 'F2', 'F1']);
 });
 
-test('writes no judge-agent row for another agent\'s Read or another file', (t) => {
+test('writes no judge-agent row for another agent\'s Read or another file', async (t) => {
   const { afkRun, ask, root } = makeFixture(t);
   const judge = join(afkRun.state.runDirectory, 'judge');
 
@@ -276,19 +283,19 @@ test('writes no judge-agent row for another agent\'s Read or another file', (t) 
   writeFileSync(join(judge, 'F1.diff'), '1\n');
   writeFileSync(join(judge, 'notes.txt'), 'n\n');
   const answers = [
-    ask({
+    await ask({
       tool_name: 'Read',
       agent_id: 'a1',
       agent_type: 'orchestra:reader',
       tool_input: { file_path: join(judge, 'F1.diff') },
     }),
-    ask({
+    await ask({
       tool_name: 'Read',
       agent_id: 'a2',
       agent_type: REVIEWER,
       tool_input: { file_path: join(judge, 'notes.txt') },
     }),
-    ask({
+    await ask({
       tool_name: 'Read',
       agent_id: 'a3',
       agent_type: REVIEWER,
@@ -299,12 +306,12 @@ test('writes no judge-agent row for another agent\'s Read or another file', (t) 
   assert.deepEqual([answers, readRows(afkRun)], [[ALLOW, ALLOW, ALLOW], []]);
 });
 
-test('refuses a push with the guard\'s reason and the skip row it can be held on', (t) => {
+test('refuses a push with the guard\'s reason and the skip row it can be held on', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const reason = guardReasons.skip(guardReasons.others.gitPush);
 
   assert.deepEqual(
-    ask({ tool_name: 'Bash', tool_input: { command: 'git push origin main' } }),
+    await ask({ tool_name: 'Bash', tool_input: { command: 'git push origin main' } }),
     deny(`${ reason }; recorded as row 1`),
   );
   assert.deepEqual(readRows(afkRun), [
@@ -312,21 +319,21 @@ test('refuses a push with the guard\'s reason and the skip row it can be held on
   ]);
 });
 
-test('records the whole Bash line of a skip exactly as it was called', (t) => {
+test('records the whole Bash line of a skip exactly as it was called', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const command = 'npm test  &&  git push origin main # then done';
 
-  ask({ tool_name: 'Bash', tool_input: { command } });
+  await ask({ tool_name: 'Bash', tool_input: { command } });
 
   assert.deepEqual(readRows(afkRun).map((row) => row.command), [command]);
 });
 
-test('refuses an MCP purchase as money with its skip row', (t) => {
+test('refuses an MCP purchase as money with its skip row', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const reason = guardReasons.skip(toolReasons.mcp.money);
 
   assert.deepEqual(
-    ask({ tool_name: 'mcp__shop__purchase_item', tool_input: { id: 3 } }),
+    await ask({ tool_name: 'mcp__shop__purchase_item', tool_input: { id: 3 } }),
     deny(`${ reason }; recorded as row 1`),
   );
   assert.deepEqual(readRows(afkRun), [
@@ -334,7 +341,7 @@ test('refuses an MCP purchase as money with its skip row', (t) => {
   ]);
 });
 
-test('runs the first API step after its api-step row and skips the next as money', (t) => {
+test('runs the first API step after its api-step row and skips the next as money', async (t) => {
   const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 1 });
   const first = 'ANTHROPIC_API_KEY=sk-test  node bench.js # first';
   const second = 'ANTHROPIC_API_KEY=sk-test node bench.js';
@@ -342,8 +349,8 @@ test('runs the first API step after its api-step row and skips the next as money
 
   assert.deepEqual(
     [
-      ask({ tool_name: 'Bash', tool_input: { command: first } }),
-      ask({ tool_name: 'Bash', tool_input: { command: second } }),
+      await ask({ tool_name: 'Bash', tool_input: { command: first } }),
+      await ask({ tool_name: 'Bash', tool_input: { command: second } }),
     ],
     [ALLOW, deny(`${ reason }; recorded as row 2`)],
   );
@@ -353,33 +360,33 @@ test('runs the first API step after its api-step row and skips the next as money
   ]);
 });
 
-test('allows the permission request of a claimed API step without a second claim', (t) => {
+test('allows the permission request of a claimed API step without a second claim', async (t) => {
   const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 1 });
   const command = 'ANTHROPIC_API_KEY=sk-test node bench.js';
   const call = { tool_name: 'Bash', tool_input: { command } };
   const event = 'PermissionRequest';
 
   assert.deepEqual(
-    [ask(call), ask({ ...call, hook_event_name: event })],
+    [await ask(call), await ask({ ...call, hook_event_name: event })],
     [ALLOW, { kind: 'decision', event, decision: { kind: 'allow' } }],
   );
   assert.deepEqual(readRows(afkRun), [{ kind: 'api-step', command: MASKED }]);
 });
 
-test('skips as money the permission request of a key command no API step holds', (t) => {
+test('skips as money the permission request of a key command no API step holds', async (t) => {
   const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 1 });
   const command = 'ANTHROPIC_API_KEY=sk-test node bench.js';
   const event = 'PermissionRequest';
   const reason = guardReasons.skip(guardReasons.money.apiKey);
 
   assert.deepEqual(
-    ask({ hook_event_name: event, tool_name: 'Bash', tool_input: { command } }),
+    await ask({ hook_event_name: event, tool_name: 'Bash', tool_input: { command } }),
     deny(`${ reason }; recorded as row 1`, event),
   );
   assert.deepEqual(readRows(afkRun), [{ kind: 'skip', guard: 'money', command: MASKED, reason }]);
 });
 
-test('skips as money a command that names an API key in a run with no API steps', (t) => {
+test('skips as money a command that names an API key in a run with no API steps', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const command = 'ANTHROPIC_API_KEY=sk-test node bench.js';
   const call = { tool_name: 'Bash', tool_input: { command } };
@@ -397,26 +404,26 @@ test('skips as money a command that names an API key in a run with no API steps'
   );
 
   assert.deepEqual(
-    [ask(call), ask({ ...call, hook_event_name: event })],
+    [await ask(call), await ask({ ...call, hook_event_name: event })],
     [deny(`${ reason }; recorded as row 2`), deny(`${ reason }; recorded as row 3`, event)],
   );
   assert.deepEqual(readRows(afkRun), [{ kind: 'api-step', command: MASKED }, skip, skip]);
 });
 
-test('backs up an untracked file before the API step that overwrites it', (t) => {
+test('backs up an untracked file before the API step that overwrites it', async (t) => {
   const { afkRun, ask, root } = makeFixture(t, undefined, { apiSteps: 1 });
   const command = 'ANTHROPIC_API_KEY=sk-test node bench.js > untracked.txt';
   const path = join(root, 'untracked.txt');
   const copy = join(afkRun.state.runDirectory, 'backups', path);
 
-  assert.deepEqual(ask({ tool_name: 'Bash', tool_input: { command } }), ALLOW);
+  assert.deepEqual(await ask({ tool_name: 'Bash', tool_input: { command } }), ALLOW);
   assert.deepEqual(readRows(afkRun), [
     { kind: 'backup', original: path, copy, bytes: 2 },
     { kind: 'api-step', command: 'ANTHROPIC_API_KEY=*** node bench.js > untracked.txt' },
   ]);
 });
 
-test('skips as money a key command whose last API step another call took first', (t) => {
+test('skips as money a key command whose last API step another call took first', async (t) => {
   const { afkRun, ask, root } = makeFixture(t, undefined, { apiSteps: 1 });
   const command = 'ANTHROPIC_API_KEY=sk-test node bench.js > untracked.txt';
   const masked = 'ANTHROPIC_API_KEY=*** node bench.js > untracked.txt';
@@ -440,7 +447,7 @@ test('skips as money a key command whose last API step another call took first',
   runGit(['config', 'core.fsmonitor', monitor], root);
 
   assert.deepEqual(
-    ask({ tool_name: 'Bash', tool_input: { command } }),
+    await ask({ tool_name: 'Bash', tool_input: { command } }),
     deny(`${ reason }; recorded as row 3`),
   );
   assert.deepEqual(readRows(afkRun), [
@@ -450,20 +457,20 @@ test('skips as money a key command whose last API step another call took first',
   ]);
 });
 
-test('skips as money, taking no API step, a nested claude session with a key', (t) => {
+test('skips as money, taking no API step, a nested claude session with a key', async (t) => {
   const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 3 });
   const command = 'ANTHROPIC_API_KEY=sk-test claude -p "review it"';
   const masked = 'ANTHROPIC_API_KEY=*** claude -p "review it"';
   const reason = guardReasons.skip(guardReasons.money.apiKey);
 
   assert.deepEqual(
-    ask({ tool_name: 'Bash', tool_input: { command } }),
+    await ask({ tool_name: 'Bash', tool_input: { command } }),
     deny(`${ reason }; recorded as row 1`),
   );
   assert.deepEqual(readRows(afkRun), [{ kind: 'skip', guard: 'money', command: masked, reason }]);
 });
 
-test('skips as money, taking no API step, a finish item\'s check that names a key', (t) => {
+test('skips as money, taking no API step, a finish item\'s check that names a key', async (t) => {
   const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 1 });
   const command = 'ANTHROPIC_API_KEY=sk-test node eval.js';
   const reason = guardReasons.skip(guardReasons.money.apiKey);
@@ -471,7 +478,7 @@ test('skips as money, taking no API step, a finish item\'s check that names a ke
   writeFinishCheck(afkRun, command);
 
   assert.deepEqual(
-    ask({ tool_name: 'Bash', tool_input: { command } }),
+    await ask({ tool_name: 'Bash', tool_input: { command } }),
     deny(`${ reason }; recorded as row 1`),
   );
   assert.deepEqual(readRows(afkRun), [
@@ -479,66 +486,77 @@ test('skips as money, taking no API step, a finish item\'s check that names a ke
   ]);
 });
 
-test('takes an API step for a key command that is no finish item\'s check', (t) => {
+test('takes an API step for a key command that is no finish item\'s check', async (t) => {
   const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 1 });
   const command = 'ANTHROPIC_API_KEY=sk-test node bench.js';
 
   writeFinishCheck(afkRun, 'ANTHROPIC_API_KEY=sk-test node eval.js');
 
-  assert.deepEqual(ask({ tool_name: 'Bash', tool_input: { command } }), ALLOW);
+  assert.deepEqual(await ask({ tool_name: 'Bash', tool_input: { command } }), ALLOW);
   assert.deepEqual(readRows(afkRun), [{ kind: 'api-step', command: MASKED }]);
 });
 
-test('masks the key value in the api-step row and the money skip row of a key command', (t) => {
-  const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 1 });
-  const call = { tool_name: 'Bash', tool_input: { command: 'ANTHROPIC_API_KEY=sk-1 node a.js' } };
-  const masked = 'ANTHROPIC_API_KEY=*** node a.js';
-  const reason = guardReasons.skip(guardReasons.money.apiKey);
+test(
+  'masks the key value in the api-step row and the money skip row of a key command',
+  async (t) => {
+    const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 1 });
+    const call = {
+      tool_name: 'Bash',
+      tool_input: { command: 'ANTHROPIC_API_KEY=sk-1 node a.js' },
+    };
+    const masked = 'ANTHROPIC_API_KEY=*** node a.js';
+    const reason = guardReasons.skip(guardReasons.money.apiKey);
 
-  ask(call);
-  ask(call);
+    await ask(call);
+    await ask(call);
 
-  assert.deepEqual(readRows(afkRun), [
-    { kind: 'api-step', command: masked },
-    { kind: 'skip', guard: 'money', command: masked, reason },
-  ]);
-});
+    assert.deepEqual(readRows(afkRun), [
+      { kind: 'api-step', command: masked },
+      { kind: 'skip', guard: 'money', command: masked, reason },
+    ]);
+  },
+);
 
-test('masks the api-step row a call claimed and allows that call\'s permission request', (t) => {
-  const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 1 });
-  const call = { tool_name: 'Bash', tool_input: { command: 'node a.js --api-key sk-1' } };
-  const event = 'PermissionRequest';
+test(
+  'masks the api-step row a call claimed and allows that call\'s permission request',
+  async (t) => {
+    const { afkRun, ask } = makeFixture(t, undefined, { apiSteps: 1 });
+    const call = { tool_name: 'Bash', tool_input: { command: 'node a.js --api-key sk-1' } };
+    const event = 'PermissionRequest';
 
-  assert.deepEqual(
-    [ask(call), ask({ ...call, hook_event_name: event })],
-    [ALLOW, { kind: 'decision', event, decision: { kind: 'allow' } }],
-  );
-  assert.deepEqual(readRows(afkRun), [{ kind: 'api-step', command: 'node a.js --api-key ***' }]);
-});
+    assert.deepEqual(
+      [await ask(call), await ask({ ...call, hook_event_name: event })],
+      [ALLOW, { kind: 'decision', event, decision: { kind: 'allow' } }],
+    );
+    assert.deepEqual(readRows(afkRun), [{ kind: 'api-step', command: 'node a.js --api-key ***' }]);
+  },
+);
 
-test('refuses a path it cannot tell with the retry and a refuse row, naming no row', (t) => {
+test('refuses a path it cannot tell with the retry and a refuse row, naming no row', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const reason = guardReasons.notLiteral('$X');
 
-  assert.deepEqual(ask({ tool_name: 'Bash', tool_input: { command: 'rm "$X"' } }), deny(reason));
+  const answer = await ask({ tool_name: 'Bash', tool_input: { command: 'rm "$X"' } });
+
+  assert.deepEqual(answer, deny(reason));
   assert.deepEqual(readRows(afkRun), [
     { kind: 'refuse', guard: 'no-backup', cause: 'not-literal', command: 'rm "$X"', reason },
   ]);
 });
 
-test('backs up an untracked file before a Write over it and allows the Write', (t) => {
+test('backs up an untracked file before a Write over it and allows the Write', async (t) => {
   const { afkRun, ask, root } = makeFixture(t);
   const path = join(root, 'untracked.txt');
   const copy = join(afkRun.state.runDirectory, 'backups', path);
 
-  const answer = ask({ tool_name: 'Write', tool_input: { file_path: path, content: 'x' } });
+  const answer = await ask({ tool_name: 'Write', tool_input: { file_path: path, content: 'x' } });
 
   assert.deepEqual(answer, ALLOW);
   assert.deepEqual(readRows(afkRun), [{ kind: 'backup', original: path, copy, bytes: 2 }]);
   assert.equal(readFileSync(copy, 'utf8'), 'u\n');
 });
 
-test('refuses a Write whose copy passes 100 MB, naming the size row', (t) => {
+test('refuses a Write whose copy passes 100 MB, naming the size row', async (t) => {
   const { afkRun, ask, root } = makeFixture(t);
   const path = join(root, 'large.bin');
   const descriptor = openSync(path, 'w');
@@ -548,7 +566,7 @@ test('refuses a Write whose copy passes 100 MB, naming the size row', (t) => {
   closeSync(descriptor);
 
   assert.deepEqual(
-    ask({ tool_name: 'Write', tool_input: { file_path: path, content: 'x' } }),
+    await ask({ tool_name: 'Write', tool_input: { file_path: path, content: 'x' } }),
     deny(`${ reason }; recorded as row 1`),
   );
   assert.deepEqual(readRows(afkRun), [
@@ -556,19 +574,19 @@ test('refuses a Write whose copy passes 100 MB, naming the size row', (t) => {
   ]);
 });
 
-test('allows a tracked file\'s Write, a Read and a plain command with no row', (t) => {
+test('allows a tracked file\'s Write, a Read and a plain command with no row', async (t) => {
   const { afkRun, ask, root } = makeFixture(t);
   const tracked = join(root, 'tracked.txt');
   const answers = [
-    ask({ tool_name: 'Write', tool_input: { file_path: tracked, content: 'x' } }),
-    ask({ tool_name: 'Read', tool_input: { file_path: tracked } }),
-    ask({ tool_name: 'Bash', tool_input: { command: 'git status' } }),
+    await ask({ tool_name: 'Write', tool_input: { file_path: tracked, content: 'x' } }),
+    await ask({ tool_name: 'Read', tool_input: { file_path: tracked } }),
+    await ask({ tool_name: 'Bash', tool_input: { command: 'git status' } }),
   ];
 
   assert.deepEqual([answers, readRows(afkRun)], [[ALLOW, ALLOW, ALLOW], []]);
 });
 
-test('refuses writes, deletes and links into the plugin data dir and state dir', (t) => {
+test('refuses writes, deletes and links into the plugin data dir and state dir', async (t) => {
   const plugins = join(realpathSync(makeTempDir(t)), 'plugins');
   const pluginDataDir = join(plugins, 'data', 'autonomia-inline');
   const states = join(realpathSync(makeTempDir(t)), 'state');
@@ -576,11 +594,11 @@ test('refuses writes, deletes and links into the plugin data dir and state dir',
   const marker = join(pluginDataDir, 'afk-active');
   const mode = join(dataDir, 'mode');
   const { afkRun, ask, root } = makeFixture(t, dataDir, { pluginDataDir });
-  const bash = (command: string): DoorAnswer => ask({
+  const bash = async (command: string): Promise<DoorAnswer> => ask({
     tool_name: 'Bash',
     tool_input: { command },
   });
-  const write = (path: string): DoorAnswer => ask({
+  const write = async (path: string): Promise<DoorAnswer> => ask({
     tool_name: 'Write',
     tool_input: { file_path: path, content: 'x' },
   });
@@ -593,14 +611,14 @@ test('refuses writes, deletes and links into the plugin data dir and state dir',
   symlinkSync(dataDir, join(root, 'state-link'));
 
   assert.deepEqual([
-    write(marker),
-    bash(`rm ${ marker }`),
-    bash(`rm -rf ${ plugins }`),
-    bash(`echo x > ${ join('data-link', 'afk-active') }`),
-    write(mode),
-    bash(`rm ${ mode }`),
-    bash(`rm -rf ${ states }`),
-    bash(`echo x > ${ join('state-link', 'mode') }`),
+    await write(marker),
+    await bash(`rm ${ marker }`),
+    await bash(`rm -rf ${ plugins }`),
+    await bash(`echo x > ${ join('data-link', 'afk-active') }`),
+    await write(mode),
+    await bash(`rm ${ mode }`),
+    await bash(`rm -rf ${ states }`),
+    await bash(`echo x > ${ join('state-link', 'mode') }`),
   ], [
     deny(guardReasons.runFile(marker)),
     deny(guardReasons.runFile(marker)),
@@ -614,7 +632,7 @@ test('refuses writes, deletes and links into the plugin data dir and state dir',
   assert.equal(readRows(afkRun).length, 8);
 });
 
-test('fails on a run state without its plugin data directory', (t) => {
+test('fails on a run state without its plugin data directory', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const path = getRunStatePath(afkRun.dataDir, afkRun.sessionId);
   const rest = Object.entries(afkRun.state).filter(([name]) => name !== 'pluginDataDir');
@@ -623,19 +641,23 @@ test('fails on a run state without its plugin data directory', (t) => {
   writeFileSync(path, JSON.stringify(Object.fromEntries(rest)));
 
   assert.deepEqual(
-    ask({ tool_name: 'Write', tool_input: { file_path: join(afkRun.pluginDataDir, 'probe') } }),
+    await ask({
+      tool_name: 'Write',
+      tool_input: { file_path: join(afkRun.pluginDataDir, 'probe') },
+    }),
     { kind: 'failure', detail },
   );
 });
 
-test('gives a permission prompt the same answers in its own event', (t) => {
+test('gives a permission prompt the same answers in its own event', async (t) => {
   const { ask } = makeFixture(t);
   const event = 'PermissionRequest';
+  const bash = { hook_event_name: event, tool_name: 'Bash' };
 
   assert.deepEqual(
     [
-      ask({ hook_event_name: event, tool_name: 'Bash', tool_input: { command: 'git status' } }),
-      ask({ hook_event_name: event, tool_name: 'Bash', tool_input: { command: 'git push' } }),
+      await ask({ ...bash, tool_input: { command: 'git status' } }),
+      await ask({ ...bash, tool_input: { command: 'git push' } }),
     ],
     [
       { kind: 'decision', event, decision: { kind: 'allow' } },
@@ -644,17 +666,17 @@ test('gives a permission prompt the same answers in its own event', (t) => {
   );
 });
 
-test('answers a call one second before the deadline as before', (t) => {
+test('answers a call one second before the deadline as before', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const time = new Date(Date.parse(afkRun.state.deadline) - SECOND_MS).toISOString();
 
   assert.deepEqual(
-    ask({ tool_name: 'Bash', tool_input: { command: 'git status' } }, time),
+    await ask({ tool_name: 'Bash', tool_input: { command: 'git status' } }, time),
     ALLOW,
   );
 });
 
-test('refuses every call one second past the deadline in each mode it answers in', (t) => {
+test('refuses every call one second past the deadline in each mode it answers in', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const time = new Date(Date.parse(afkRun.state.deadline) + SECOND_MS).toISOString();
   const modes = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
@@ -664,10 +686,10 @@ test('refuses every call one second past the deadline in each mode it answers in
     { tool_name: 'EnterPlanMode' },
     { tool_name: 'Read', tool_input: { file_path: 'a.txt' } },
   ];
-  const answers = modes.flatMap((mode) => calls.map((call) => ask(
+  const answers = await Promise.all(modes.flatMap((mode) => calls.map(async (call) => ask(
     { ...call, permission_mode: mode },
     time,
-  )));
+  ))));
 
   assert.deepEqual(
     [answers, readRows(afkRun)],
@@ -675,40 +697,40 @@ test('refuses every call one second past the deadline in each mode it answers in
   );
 });
 
-test('lets a subagent hand back past the deadline and refuses its other calls', (t) => {
+test('lets a subagent hand back past the deadline and refuses its other calls', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const time = new Date(Date.parse(afkRun.state.deadline) + SECOND_MS).toISOString();
   const subagent = { agent_id: 'a1', agent_type: 'general-purpose' };
 
   assert.deepEqual(
     [
-      ask({ ...subagent, tool_name: 'SubagentHandback' }, time),
-      ask({ ...subagent, tool_name: 'Bash', tool_input: { command: 'git status' } }, time),
+      await ask({ ...subagent, tool_name: 'SubagentHandback' }, time),
+      await ask({ ...subagent, tool_name: 'Bash', tool_input: { command: 'git status' } }, time),
     ],
     [ALLOW, deny(PAST_DEADLINE)],
   );
 });
 
-test('refuses a permission prompt past the deadline in its own event', (t) => {
+test('refuses a permission prompt past the deadline in its own event', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const time = new Date(Date.parse(afkRun.state.deadline) + SECOND_MS).toISOString();
   const event = 'PermissionRequest';
 
   assert.deepEqual(
-    ask({ hook_event_name: event, tool_name: 'Bash', tool_input: { command: 'ls' } }, time),
+    await ask({ hook_event_name: event, tool_name: 'Bash', tool_input: { command: 'ls' } }, time),
     deny(PAST_DEADLINE, event),
   );
 });
 
-test('keeps the pause of plan mode past the deadline', (t) => {
+test('keeps the pause of plan mode past the deadline', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const time = new Date(Date.parse(afkRun.state.deadline) + SECOND_MS).toISOString();
   const plan = { permission_mode: 'plan' };
 
   assert.deepEqual(
     [
-      ask({ ...plan, tool_name: 'Bash', tool_input: { command: 'git push' } }, time),
-      ask({ ...plan, tool_name: 'ExitPlanMode' }, time),
+      await ask({ ...plan, tool_name: 'Bash', tool_input: { command: 'git push' } }, time),
+      await ask({ ...plan, tool_name: 'ExitPlanMode' }, time),
     ],
     [
       SILENCE,
@@ -718,12 +740,12 @@ test('keeps the pause of plan mode past the deadline', (t) => {
   );
 });
 
-test('is silent with no data dir, no run and an ended run', (t) => {
+test('is silent with no data dir, no run and an ended run', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const noData = makeFixture(t, '').ask;
   const noRun = makeFixture(t, makeTempDir(t)).ask;
   const push = { tool_name: 'Bash', tool_input: { command: 'git push' } };
-  const before = [noData(push), noRun(push)];
+  const before = [await noData(push), await noRun(push)];
 
   writeRunState(afkRun.dataDir, afkRun.sessionId, {
     ...afkRun.state,
@@ -731,17 +753,19 @@ test('is silent with no data dir, no run and an ended run', (t) => {
     endReason: 'off',
   });
 
-  assert.deepEqual([...before, ask(push), readRows(afkRun)], [SILENCE, SILENCE, SILENCE, []]);
+  const ended = await ask(push);
+
+  assert.deepEqual([...before, ended, readRows(afkRun)], [SILENCE, SILENCE, SILENCE, []]);
 });
 
-test('refuses a call with no state directory while the marker says a run is active', (t) => {
+test('refuses a call with no state directory while the marker says a run is active', async (t) => {
   const { afkRun, ask } = makeFixture(t, '');
   const marker = join(afkRun.pluginDataDir, 'afk-active');
 
   writeFileSync(marker, '');
 
   assert.deepEqual(
-    ask({ tool_name: 'Bash', tool_input: { command: 'ls' } }),
+    await ask({ tool_name: 'Bash', tool_input: { command: 'ls' } }),
     deny(`an /afk run is active on this machine (${ marker }), and the afk door cannot find `
       + 'the state directory of its runs: no state directory: CLAUDE_PLUGIN_DATA is not set, '
       + 'or neither CLAUDE_CONFIG_DIR nor HOME is; no guard can judge this call, so it is '
@@ -783,19 +807,19 @@ test('fails with why for an invalid state directory when no run is active', (t) 
   );
 });
 
-test('fails naming the state file when the state is not a run state', (t) => {
+test('fails naming the state file when the state is not a run state', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const path = getRunStatePath(afkRun.dataDir, afkRun.sessionId);
 
   writeFileSync(path, '{}');
 
-  assert.deepEqual(ask({ tool_name: 'Bash', tool_input: { command: 'ls' } }), {
+  assert.deepEqual(await ask({ tool_name: 'Bash', tool_input: { command: 'ls' } }), {
     kind: 'failure',
     detail: `${ path } is not a run state; the afk door cannot answer this call`,
   });
 });
 
-test('fails on stdin that is no tool call of the door\'s events', (t) => {
+test('fails on stdin that is no tool call of the door\'s events', async (t) => {
   const { ask } = makeFixture(t);
   const failure = {
     kind: 'failure',
@@ -803,38 +827,41 @@ test('fails on stdin that is no tool call of the door\'s events', (t) => {
   };
 
   assert.deepEqual(
-    [ask({ hook_event_name: 'Stop', tool_name: 'Bash' }), ask({ tool_name: '' })],
+    [await ask({ hook_event_name: 'Stop', tool_name: 'Bash' }), await ask({ tool_name: '' })],
     [failure, failure],
   );
 });
 
-test('backs up a file of the work root for a Bash call with no cwd in a two-root run', (t) => {
-  const afkRun = makeAfkRun(t, {
-    files: [{ path: 'tracked.txt', text: 't\n' }],
-    worktreeBranch: 'work',
-  });
-  const path = join(realpathSync(afkRun.workRoot), 'notes.txt');
-  const copy = join(afkRun.state.runDirectory, 'backups', path);
+test(
+  'backs up a file of the work root for a Bash call with no cwd in a two-root run',
+  async (t) => {
+    const afkRun = makeAfkRun(t, {
+      files: [{ path: 'tracked.txt', text: 't\n' }],
+      worktreeBranch: 'work',
+    });
+    const path = join(realpathSync(afkRun.workRoot), 'notes.txt');
+    const copy = join(afkRun.state.runDirectory, 'backups', path);
 
-  writeFileSync(path, 'n\n');
+    writeFileSync(path, 'n\n');
 
-  const answer = getDoorAnswer({
-    stdinText: JSON.stringify({
-      hook_event_name: 'PreToolUse',
-      session_id: afkRun.sessionId,
-      permission_mode: 'default',
-      tool_name: 'Bash',
-      tool_input: { command: 'rm notes.txt' },
-    }),
-    pluginDataDir: afkRun.pluginDataDir,
-    dataDir: afkRun.dataDir,
-    home: makeTempDir(t),
-    env: getGitEnv(process.env),
-    platform: process.platform,
-    time: afkRun.state.startedAt,
-  });
+    const answer = await getDoorAnswer({
+      stdinText: JSON.stringify({
+        hook_event_name: 'PreToolUse',
+        session_id: afkRun.sessionId,
+        permission_mode: 'default',
+        tool_name: 'Bash',
+        tool_input: { command: 'rm notes.txt' },
+      }),
+      pluginDataDir: afkRun.pluginDataDir,
+      dataDir: afkRun.dataDir,
+      home: makeTempDir(t),
+      env: getGitEnv(process.env),
+      platform: process.platform,
+      time: afkRun.state.startedAt,
+    });
 
-  assert.deepEqual(answer, ALLOW);
-  assert.deepEqual(readRows(afkRun), [{ kind: 'backup', original: path, copy, bytes: 2 }]);
-  assert.equal(readFileSync(copy, 'utf8'), 'n\n');
-});
+    assert.deepEqual(answer, ALLOW);
+    assert.deepEqual(readRows(afkRun), [{ kind: 'backup', original: path, copy, bytes: 2 }]);
+    assert.equal(readFileSync(copy, 'utf8'), 'n\n');
+  },
+);
