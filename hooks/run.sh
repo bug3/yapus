@@ -5,7 +5,8 @@ set -u
 # Code lets a tool call through on any exit but 0 and 2, and git refuses on
 # any exit but 0, so every other exit of the hook becomes 2.
 
-readonly INSTALL_NODE='install Node 24 or newer'
+readonly MINIMUM_MAJOR=24
+readonly INSTALL_NODE="install Node $MINIMUM_MAJOR or newer"
 readonly CACHE_DIR='node-compile-cache'
 
 fail() {
@@ -65,7 +66,7 @@ esac
 
 # One node runs the hook: node-check/main.ts, preloaded, checks its version
 # before the hook loads and first writes to descriptor 3, so a node that
-# writes nothing there could not start. Descriptor 4 carries the hook's
+# writes nothing there stopped before the check. Descriptor 4 carries the hook's
 # stdout past the capture. The assignments go on the command itself, as a list
 # in the command substitution would cost bash 3.2 one more process.
 if [ -n "$cache" ]; then
@@ -74,8 +75,22 @@ else
   { started=$(node --require "$node_check" "$entry" "$@" 3>&1 1>&4 4>&-); status=$?; } 4>&1
 fi
 
+# Node stopped before the preload: an old node that cannot load it, or what
+# node loads first, such as a NODE_OPTIONS require. A second node, run here
+# alone and without NODE_OPTIONS, tells the two apart by its version.
 if [ -z "$started" ]; then
-  fail "node did not report its version; $INSTALL_NODE"
+  version=$(NODE_OPTIONS='' node -p process.versions.node </dev/null 2>/dev/null)
+  major=${version%%.*}
+
+  case $major in
+    '' | *[!0-9]*) fail "node did not report its version; $INSTALL_NODE" ;;
+  esac
+
+  if [ "$major" -lt "$MINIMUM_MAJOR" ]; then
+    fail "node $major found; $INSTALL_NODE"
+  fi
+
+  fail "node $major failed with exit $status before its version check; fix what node loads first, such as NODE_OPTIONS"
 fi
 
 case $status in

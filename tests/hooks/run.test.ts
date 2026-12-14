@@ -29,7 +29,9 @@ const NAME_RULE =
   'is not segments of lowercase letters and digits joined by /; fix the hook command';
 const SHELLCHECK_VERSION = '0.12.0';
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const INSTALL_LINE = 'yapus run.sh: node did not report its version; install Node 24 or newer\n';
+const NODE_MAJOR = process.versions.node.split('.')[0] ?? '';
+const EARLY_FAILURE_LINE = `yapus run.sh: node ${ NODE_MAJOR } failed with exit 1 before its `
+  + 'version check; fix what node loads first, such as NODE_OPTIONS\n';
 const BASH = getCommandPath('bash');
 const NODE = getCommandPath('node');
 const DIRNAME = getCommandPath('dirname');
@@ -243,14 +245,29 @@ test('runs no hook when node is older than 24', (t) => {
   assert.deepEqual([entryRun.status, entryRun.stdout], [2, '']);
 });
 
-test('exits 2 with an install line when a NODE_OPTIONS require fails before the check', (t) => {
+test('exits 2 with no install line when a NODE_OPTIONS require fails before the check', (t) => {
   const sandbox = makeSandbox(t, '');
   const env = { ...ENV, NODE_OPTIONS: `--require=${ join(sandbox, 'missing.cjs') }` };
 
   const entryRun = run(sandbox, STUB, { input: '', env, cwd: sandbox });
 
   assert.equal(entryRun.status, 2);
-  assert.ok(entryRun.stderr.endsWith(INSTALL_LINE), entryRun.stderr);
+  assert.ok(entryRun.stderr.endsWith(EARLY_FAILURE_LINE), entryRun.stderr);
+});
+
+test('exits 2 naming the version when a node older than 24 fails before the check', (t) => {
+  const sandbox = makeSandbox(t, '');
+  const env = makeEnvWithNode(
+    sandbox,
+    '#!/bin/sh\nif [ "$1" = -p ]; then echo 20.19.0; exit 0; fi\nexit 1\n',
+  );
+
+  const entryRun = run(sandbox, STUB, { input: '', env, cwd: sandbox });
+
+  assert.deepEqual(
+    [entryRun.status, entryRun.stderr],
+    [2, 'yapus run.sh: node 20 found; install Node 24 or newer\n'],
+  );
 });
 
 test('exits 2 and names the exit when a NODE_OPTIONS import fails after the check', (t) => {
