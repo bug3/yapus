@@ -3,10 +3,7 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
-import {
-  type InvalidState,
-  resolveStateDirectory,
-} from '../../../../shared/state/resolve-state-directory.ts';
+import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
 import { getReturnVerdict, type Input, type ReturnVerdict } from './get-return-verdict.ts';
 
 const PROGRAM = 'orchestra return';
@@ -18,18 +15,21 @@ async function main(): Promise<void> {
 
     stop(input === undefined
       ? { kind: 'shorten', detail: `no input within ${ String(LIMIT_SECONDS) } seconds; retry` }
-      : getAnswer(input));
+      : getReturnVerdict(input));
   } catch (error) {
     stop({ kind: 'shorten', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
   }
 }
 
-async function readInput(): Promise<Input | InvalidState> {
+// An invalid state directory, which the subagent cannot repair, is written to
+// stderr and judged as an unconfigured one, so the stop is judged but not
+// logged.
+async function readInput(): Promise<Input> {
   const stdinText = await text(process.stdin);
   const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
 
   if (state.kind === 'invalid') {
-    return state;
+    writeSync(process.stderr.fd, `${ formatMessage(PROGRAM, state.detail) }\n`);
   }
 
   return {
@@ -37,11 +37,6 @@ async function readInput(): Promise<Input | InvalidState> {
     dataDir: state.kind === 'resolved' ? state.path : undefined,
     time: new Date().toISOString(),
   };
-}
-
-// The program's answer, or its failure when the state directory is invalid.
-function getAnswer(input: Input | InvalidState): ReturnVerdict {
-  return 'kind' in input ? { kind: 'shorten', detail: input.detail } : getReturnVerdict(input);
 }
 
 function stop(verdict: ReturnVerdict): never {

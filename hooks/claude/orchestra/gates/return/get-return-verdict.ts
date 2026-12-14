@@ -8,8 +8,9 @@ import { MISSING_FIELDS, parseStop } from './parse-stop.ts';
 
 export interface Input {
   readonly stdinText: string;
-  // The state directory; without it the stop is judged but not logged, as
-  // blocking would send every subagent back for good.
+  // The state directory, undefined when it is unconfigured or invalid; without
+  // it the stop is judged but not logged, as blocking would send every
+  // subagent back for good.
   readonly dataDir: string | undefined;
   readonly time: string;
 }
