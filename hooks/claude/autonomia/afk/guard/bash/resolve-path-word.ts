@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import type { Word } from '../../../../shared/gates/gh/shell/split-commands.ts';
 
 // The platforms whose usual file systems ignore case, where `~/.SSH` is
@@ -7,6 +7,8 @@ import type { Word } from '../../../../shared/gates/gh/shell/split-commands.ts';
 const CASE_FREE_PLATFORMS: readonly NodeJS.Platform[] = ['darwin', 'win32'];
 const HOME_MARK = '~';
 const HOME_PREFIX = '~/';
+const PARENT = '..';
+const CURRENT = '.';
 // A variable that names the home directory at the start of a word, in or
 // out of double quotes: `$HOME` or `${HOME}`, then `/` or the end. No other
 // variable is read.
@@ -21,9 +23,10 @@ export const EXPANSION = /[$`*?[]|\{[^}]*(?:,|\.\.)[^}]*\}/u;
 
 // The absolute path a word names, from `cwd` (undefined when a cd hid it),
 // with its directory's symbolic links resolved so a path compares with the
-// project root; `~` and `~/...` lead to `home`. Undefined when the word does
-// not tell the path: a variable, a command substitution, a glob, a brace
-// expansion, `~user`, an empty word, or a relative path with no known cwd.
+// project root and a `..` read after the links before it; `~` and `~/...`
+// lead to `home`. Undefined when the word does not tell the path: a
+// variable, a command substitution, a glob, a brace expansion, `~user`, an
+// empty word, or a relative path with no known cwd.
 export function resolvePathWord(
   word: Word,
   cwd: string | undefined,
@@ -36,10 +39,27 @@ export function resolvePathWord(
   }
 
   if (isAbsolute(text)) {
-    return toRealPath(resolve(text));
+    return toRealPath(resolveThroughLinks(sep, text));
   }
 
-  return cwd === undefined ? undefined : toRealPath(resolve(cwd, text));
+  return cwd === undefined ? undefined : toRealPath(resolveThroughLinks(cwd, text));
+}
+
+// The absolute path a text names from `start`, read as the file system reads
+// it: a `..` leads to the parent of the path before it with its links
+// resolved, so `link/..` is the parent of the link's target, not `start`.
+function resolveThroughLinks(start: string, text: string): string {
+  let path = resolve(start);
+
+  for (const name of text.split(sep)) {
+    if (name === PARENT) {
+      path = dirname(toFullRealPath(path));
+    } else if (name !== '' && name !== CURRENT) {
+      path = join(path, name);
+    }
+  }
+
+  return path;
 }
 
 // The path that the text of a word before its first expansion names, for a
@@ -82,7 +102,7 @@ export function resolvePathPattern(
   }
 
   if (isTilde) {
-    return join(home, text.slice(HOME_MARK.length));
+    return resolvePatternThroughLinks(home, text.slice(HOME_MARK.length));
   }
 
   if (!isLiteral) {
@@ -90,10 +110,23 @@ export function resolvePathPattern(
   }
 
   if (isAbsolute(text)) {
-    return resolve(text);
+    return resolvePatternThroughLinks(sep, text);
   }
 
-  return cwd === undefined ? undefined : resolve(cwd, text);
+  return cwd === undefined ? undefined : resolvePatternThroughLinks(cwd, text);
+}
+
+// The absolute glob pattern a text names from `start`: the names before the
+// one that holds the first expansion read as resolveThroughLinks reads them,
+// as the shell opens them to expand the glob, and the rest joined, a `..` in
+// it cancelling the name before it. What a `..` after a glob opens depends on
+// what the glob matched, so `l*/../.ssh/id_rsa` through a link `l` is read
+// as `.ssh/id_rsa` beside `l`, a limit: only a word that hides its path
+// climbs out of a glob.
+function resolvePatternThroughLinks(start: string, text: string): string {
+  const cut = text.lastIndexOf(sep, text.search(EXPANSION)) + 1;
+
+  return join(resolveThroughLinks(start, text.slice(0, cut)), text.slice(cut));
 }
 
 // The path with every symbolic link resolved, a link at the end included,
@@ -109,14 +142,18 @@ export function toFullRealPath(path: string): string {
 
 // The path with the symbolic links of its directory resolved, in the case
 // the file system holds it; the last name is kept, since rm and mv act on a
-// link itself. A path whose directory does not exist is kept as it is.
+// link itself. Of a directory that does not exist, its nearest existing
+// directory is resolved and the names below it kept, as a write that creates
+// them lands under that directory's real path.
 export function toRealPath(path: string): string {
   const directory = dirname(path);
 
+  if (directory !== path) {
+    return join(toFullRealPath(directory), basename(path));
+  }
+
   try {
-    return directory === path
-      ? realpathSync.native(path)
-      : join(realpathSync.native(directory), basename(path));
+    return realpathSync.native(path);
   } catch {
     return path;
   }
@@ -142,12 +179,12 @@ function readLiteralText(word: Word, home: string): string | undefined {
   }
 
   // A word is not literal when a tilde starts it; the rest must hold no
-  // other expansion.
+  // other expansion. Its `..` stays for resolveThroughLinks to read.
   if (word.text === HOME_MARK) {
     return home;
   }
 
   return word.text.startsWith(HOME_PREFIX) && !EXPANSION.test(word.text)
-    ? join(home, word.text.slice(HOME_PREFIX.length))
+    ? `${ home }${ sep }${ word.text.slice(HOME_PREFIX.length) }`
     : undefined;
 }

@@ -624,6 +624,50 @@ test('refuses a Write into the plugin data dir and state dir, through a link too
   ]);
 });
 
+test('refuses a Bash write into the state dir through a link and the .. after it', (t) => {
+  const { context, dataDir, root } = makeFixture(t);
+  const sessions = join(dataDir, 'sessions');
+
+  mkdirSync(sessions, { recursive: true });
+  symlinkSync(sessions, join(root, 'alias'));
+
+  assert.deepEqual(getToolVerdict('Bash', { command: 'echo test > alias/../mode' }, context), {
+    kind: 'refuse',
+    guard: 'no-backup',
+    cause: 'critical-path',
+    reason: guardReasons.runFile(join(dataDir, 'mode')),
+  });
+});
+
+test('skips a Bash read of a glob under ~/.ssh reached through a link and its ..', (t) => {
+  const { context, home, root } = makeFixture(t);
+  const command = 'cat l/../.s*/config';
+
+  mkdirSync(join(home, 'x'));
+  symlinkSync(join(home, 'x'), join(root, 'l'));
+
+  assert.deepEqual(getToolVerdict('Bash', { command }, context), {
+    kind: 'skip',
+    guard: 'credentials',
+    reason: guardReasons.skip(guardReasons.credentials.path(join(home, '.ssh'))),
+    command,
+  });
+});
+
+test('refuses a Write into the state dir through a link and a new directory', (t) => {
+  const { context, dataDir, root } = makeFixture(t);
+  const input = { file_path: join(root, 'state-link', 'new', 'mode'), content: 'x' };
+
+  symlinkSync(dataDir, join(root, 'state-link'));
+
+  assert.deepEqual(getToolVerdict('Write', input, context), {
+    kind: 'refuse',
+    guard: 'no-backup',
+    cause: 'critical-path',
+    reason: guardReasons.runFile(join(dataDir, 'new', 'mode')),
+  });
+});
+
 interface TwoRoots {
   readonly stateRoot: string;
   readonly workRoot: string;
