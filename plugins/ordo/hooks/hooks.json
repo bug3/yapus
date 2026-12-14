@@ -23,7 +23,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "unset -v p; p=$(cat; echo .); [ ${#p} -gt 65536 ] || case $p in *'\\u'* | *֊* | *־* | *᐀* | *᠆* | *‐* | *‑* | *‒* | *–* | *—* | *―* | *⸗* | *⸚* | *⸺* | *⸻* | *⹀* | *⹝* | *〜* | *〰* | *゠* | *︱* | *︲* | *﹘* | *﹣* | *－* | *𐵮* | *𐺭*) ;; *) exit 0 ;; esac; printf '%s' \"${p%.}\" | bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/dashes",
+            "command": "unset -v p q; p=$(cat; echo .); q=${LC_ALL+.}${LC_ALL-}; LC_ALL=C; [ ${#p} -gt 65536 ] || case $p in *'\\u'* | *֊* | *־* | *᐀* | *᠆* | *‐* | *‑* | *‒* | *–* | *—* | *―* | *⸗* | *⸚* | *⸺* | *⸻* | *⹀* | *⹝* | *〜* | *〰* | *゠* | *︱* | *︲* | *﹘* | *﹣* | *－* | *𐵮* | *𐺭*) ;; *) exit 0 ;; esac; p=${p%.}; case $q in .*) LC_ALL=${q#.} ;; *) unset -v LC_ALL ;; esac; printf '%s' \"$p\" | bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/dashes",
             "timeout": 10,
             "onFailure": "block"
           }

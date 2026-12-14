@@ -100,11 +100,13 @@ const REGISTRATIONS: readonly Registration[] = [
   ['orchestra', 'SubagentStop', '^orchestra:|^fork$', '', 'claude/orchestra/gates/return', '10',
     'block', ''],
   ['ordo', 'PreToolUse', 'Write|Edit', '', 'claude/dashes', '10', 'block', '',
-    'unset -v p; p=$(cat; echo .); [ ${#p} -gt 65536 ] || case $p in *\'\\u\'* | '
+    'unset -v p q; p=$(cat; echo .); q=${LC_ALL+.}${LC_ALL-}; LC_ALL=C; '
+    + '[ ${#p} -gt 65536 ] || case $p in *\'\\u\'* | '
     + '*\u058a* | *\u05be* | *\u1400* | *\u1806* | *\u2010* | *\u2011* | *\u2012* | *\u2013* | '
     + '*\u2014* | *\u2015* | *\u2e17* | *\u2e1a* | *\u2e3a* | *\u2e3b* | *\u2e40* | *\u2e5d* | '
     + '*\u301c* | *\u3030* | *\u30a0* | *\ufe31* | *\ufe32* | *\ufe58* | *\ufe63* | *\uff0d* | '
-    + '*\u{10d6e}* | *\u{10ead}*) ;; *) exit 0 ;; esac; printf \'%s\' "${p%.}" | '],
+    + '*\u{10d6e}* | *\u{10ead}*) ;; *) exit 0 ;; esac; p=${p%.}; '
+    + 'case $q in .*) LC_ALL=${q#.} ;; *) unset -v LC_ALL ;; esac; printf \'%s\' "$p" | '],
   ['ordo', 'SessionStart', SESSION, '', 'claude/ordo/check', '30', '',
     ' "${CLAUDE_PLUGIN_ROOT}"'],
   ['ordo', 'SessionStart', SESSION, '', 'claude/ordo/scopes', '30', '', ''],

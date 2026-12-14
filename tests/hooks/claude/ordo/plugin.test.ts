@@ -11,19 +11,30 @@ import { makeTempRepo } from '../../../helpers/make-temp-repo.ts';
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const PLUGIN = join(ROOT, 'plugins', 'ordo');
 const RUN_DASHES = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/dashes';
-// The step exits 0 on a payload of at most 65535 characters (bytes, where the
-// shell counts bytes; the count takes in the dot after it) that holds no
-// judged dash and no JSON \u escape, which could decode to one; any other
-// goes to run.sh as read. It unsets p first, so a p the environment exports
-// keeps the payload out of the environment of run.sh, which a large payload
-// would stop from starting.
+// The step exits 0 on a payload of at most 65535 bytes (the count takes in
+// the dot after it) that holds no judged dash and no JSON \u escape, which
+// could decode to one; any other goes to run.sh as read. It unsets p first,
+// so a p the environment exports keeps the payload out of the environment of
+// run.sh, which a large payload would stop from starting.
 const DASH_PATTERNS: readonly string[] = DASHES.map(
   (codePoint) => `*${ String.fromCodePoint(codePoint) }*`,
 );
-const STEP = 'unset -v p; p=$(cat; echo .); [ ${#p} -gt 65536 ] || case $p in '
+// It matches bytes, in the C locale, and gives run.sh the LC_ALL it was given.
+const STEP = 'unset -v p q; p=$(cat; echo .); q=${LC_ALL+.}${LC_ALL-}; LC_ALL=C; '
+  + '[ ${#p} -gt 65536 ] || case $p in '
   + `${ ["*'\\u'*", ...DASH_PATTERNS].join(' | ') }) ;; *) exit 0 ;; esac; `
-  + 'printf \'%s\' "${p%.}" | ';
+  + 'p=${p%.}; case $q in .*) LC_ALL=${q#.} ;; *) unset -v LC_ALL ;; esac; '
+  + 'printf \'%s\' "$p" | ';
 const COMMAND = `${ STEP }${ RUN_DASHES }`;
+// Multibyte locales that are not UTF-8, in which a dash's bytes can straddle
+// two characters: those this machine has, by the name it lists (glibc lists
+// zh_CN.gbk), none without a locale command.
+const LOCALES_LISTED = spawnSync('locale', ['-a'], { encoding: 'utf8' });
+const INSTALLED_LOCALES: readonly string[] = LOCALES_LISTED.error === undefined
+  ? LOCALES_LISTED.stdout.split('\n')
+  : [];
+const BYTE_SPLIT_LOCALES: readonly string[] = ['zh_cn.gbk', 'zh_cn.gb18030', 'ja_jp.sjis']
+  .flatMap((name) => INSTALLED_LOCALES.filter((listed) => listed.toLowerCase() === name));
 const SHELLS: readonly string[] = ['bash', '/bin/sh', 'zsh'].filter(
   (shell) => spawnSync(shell, ['-c', 'exit 0']).status === 0,
 );
@@ -241,6 +252,57 @@ test('exits 2 with the finding on a large Write that adds a dash with p exported
   });
 
   assert.deepEqual([commandRun.status, commandRun.stderr], [2, DASH_FINDING]);
+});
+
+// In GBK, あ (E3 81 82) before U+05BE (D6 BE) groups as E3 81, 82 D6, BE E3,
+// so a shell matching characters misses the dash, and the same holds for the
+// backslash of a \u escape after it.
+test('hands a judged dash on to run.sh in a multibyte locale that is not UTF-8', {
+  skip: BYTE_SPLIT_LOCALES.length === 0 && 'no such locale installed',
+}, (t) => {
+  const payloads = [makeWrite('あ־あ'), makeWrite('あ').replace('あ', 'あ\\u2014')];
+
+  for (const locale of BYTE_SPLIT_LOCALES) {
+    for (const shell of SHELLS) {
+      for (const stdinText of payloads) {
+        const standIn = makeStandInPlugin(t);
+        const commandRun = runCommand(t, getRegisteredCommand(), {
+          plugin: standIn,
+          shell,
+          stdinText,
+          env: { LC_ALL: locale },
+        });
+
+        assert.deepEqual(
+          [commandRun.status, commandRun.stderr, readFileSync(join(standIn, 'stdin'), 'utf8')],
+          [2, STAND_IN_STDERR, stdinText],
+          `${ shell } in ${ locale } on ${ stdinText }`,
+        );
+      }
+    }
+  }
+});
+
+test('gives run.sh the LC_ALL the environment holds, or none', (t) => {
+  const root = makeTempDir(t);
+  const baseEnv = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => name !== 'LC_ALL'),
+  );
+
+  mkdirSync(join(root, 'runtime'));
+  writeFileSync(join(root, 'runtime', 'run.sh'), 'printf \'%s\' "${LC_ALL-none}" >&2\nexit 2\n');
+
+  for (const shell of SHELLS) {
+    const answers = [{}, { LC_ALL: 'POSIX' }].map((localeEnv) =>
+      spawnSync(shell, ['-c', getRegisteredCommand()], {
+        encoding: 'utf8',
+        env: { ...baseEnv, ...localeEnv, CLAUDE_PLUGIN_ROOT: root },
+        input: EM_DASH_WRITE,
+        timeout: SUBPROCESS_TIMEOUT_MS,
+      }).stderr);
+
+    assert.deepEqual(answers, ['none', 'POSIX'], shell);
+  }
 });
 
 // Runs the registered command on stdinText, a Write that adds a dash unless
