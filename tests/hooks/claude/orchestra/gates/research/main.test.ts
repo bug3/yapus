@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
-const MAIN = join(HOOKS, 'claude', 'contextus', 'gates', 'research', 'main.ts');
+const MAIN = join(HOOKS, 'claude', 'orchestra', 'gates', 'research', 'main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const WRITER = { agent_id: 'a1', agent_type: 'orchestra:research-writer' };
@@ -271,7 +271,7 @@ test('writes no file when it allows, refuses or fails', (t) => {
 
 test('refuses the writer a Write to the project\'s settings through the bash entry point', (t) => {
   const root = makeTempDir(t);
-  const entryRun = spawnSync('bash', [RUN_SH, 'claude/contextus/gates/research'], {
+  const entryRun = spawnSync('bash', [RUN_SH, 'claude/orchestra/gates/research'], {
     cwd: root,
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PROJECT_DIR: root },

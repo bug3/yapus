@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import {
   getRefusal,
   WRITER_TYPE,
-} from '../../../../hooks/claude/contextus/gates/research/get-verdict.ts';
+} from '../../../../hooks/claude/orchestra/gates/research/get-verdict.ts';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 import { findCall, listLabels } from './find-call.ts';
