@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { DASHES } from '../../../../hooks/claude/dashes/findings/get-dash-lines.ts';
@@ -320,6 +327,47 @@ test('hands stdin on to run.sh when cat reads part of it and fails', (t) => {
     assert.deepEqual([commandRun.status, commandRun.stderr], [2, STAND_IN_STDERR], shell);
   }
 });
+
+test('hands stdin on to run.sh when no cat is on PATH', (t) => {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, 'runtime'));
+  writeFileSync(
+    join(root, 'runtime', 'run.sh'),
+    'IFS= read -r l\nprintf \'%s\' "$l" >&2\nexit 2\n',
+  );
+
+  for (const shell of SHELLS) {
+    const commandRun = runCommand(t, getRegisteredCommand(), {
+      plugin: root,
+      shell,
+      stdinText: EM_DASH_WRITE,
+      env: { PATH: makeNoCatPath(t) },
+    });
+
+    // The shell names the cat it did not find first.
+    assert.deepEqual(
+      [commandRun.status, commandRun.stderr.endsWith(EM_DASH_WRITE)],
+      [2, true],
+      shell,
+    );
+  }
+});
+
+// A PATH with no cat: links to the shells and to node alone.
+function makeNoCatPath(t: TestContext): string {
+  const bin = makeTempDir(t);
+
+  for (const name of ['bash', 'zsh', 'node']) {
+    const found = spawnSync('/bin/sh', ['-c', `command -v ${ name }`], { encoding: 'utf8' });
+
+    if (found.status === 0) {
+      symlinkSync(found.stdout.trim(), join(bin, name));
+    }
+  }
+
+  return bin;
+}
 
 // A PATH whose first cat copies 50 bytes of its stdin and fails, as a short
 // read that ends in an error does, then the PATH of the tests.

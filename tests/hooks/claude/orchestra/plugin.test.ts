@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
@@ -336,6 +343,43 @@ test('hands stdin on to the gate when cat reads part of it and fails', (t) => {
     assert.equal(answer.stdout, DENY_OUTPUT, shell);
   }
 });
+
+test('hands stdin on to the gate when no cat is on PATH', (t) => {
+  const payload = JSON.stringify({
+    session_id: 'session-1',
+    tool_name: 'Write',
+    tool_input: { file_path: '/r/a.md', content: 'x' },
+    agent_type: RESEARCH_WRITER,
+  });
+  const script = 'IFS= read -r l\nprintf \'%s\' "$l"\n';
+
+  for (const shell of ['bash', SH, ...hasZsh ? [ZSH] : []]) {
+    const plugin = makeFailingPlugin(t, makeTempDir(t), script);
+    const answer = runWrite(RESEARCH_GATE_COMMAND, plugin, {
+      shell,
+      payload,
+      project: makeTempDir(t),
+      env: { PATH: makeNoCatPath(t) },
+    });
+
+    assert.equal(answer.stdout, payload, shell);
+  }
+});
+
+// A PATH with no cat: links to the shells and to node alone.
+function makeNoCatPath(t: TestContext): string {
+  const bin = makeTempDir(t);
+
+  for (const name of ['bash', 'zsh', 'node']) {
+    const found = spawnSync('/bin/sh', ['-c', `command -v ${ name }`], { encoding: 'utf8' });
+
+    if (found.status === 0) {
+      symlinkSync(found.stdout.trim(), join(bin, name));
+    }
+  }
+
+  return bin;
+}
 
 // A PATH whose first cat copies 50 bytes of its stdin and fails, as a short
 // read that ends in an error does, then the PATH of the tests.

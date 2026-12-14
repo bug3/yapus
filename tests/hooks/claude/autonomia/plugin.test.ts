@@ -678,6 +678,43 @@ test('hands stdin on to run.sh from the afk steps when cat reads part of it and 
   }
 });
 
+test('hands stdin on to run.sh from the afk steps when no cat is on PATH', (t) => {
+  const fixture = makeFixture(t);
+  const record = makeTempDir(t);
+  const script = `IFS= read -r l\nprintf '%s' "$l" >"${ record }/ran"\n`;
+  const plugin = makeFailingPlugin(t, undefined, script);
+  const stdin = getDoorCall('PreToolUse');
+  const state: AfkState = {
+    name: 'no run',
+    arrange: makeSessions,
+    env: () => ({ PATH: makeNoCatPath(t) }),
+    reachesRunSh: true,
+  };
+
+  for (const command of [AFK_DOOR_COMMAND, AFK_PROMPT_COMMAND]) {
+    for (const shell of SHELLS) {
+      const { handed } = runInState(command, plugin, { state, stdin, shell, fixture, record });
+
+      assert.equal(handed, stdin, `${ shell } on ${ command.slice(-60) }`);
+    }
+  }
+});
+
+// A PATH with no cat: links to the shells and to node alone.
+function makeNoCatPath(t: TestContext): string {
+  const bin = makeTempDir(t);
+
+  for (const name of ['bash', 'zsh', 'node']) {
+    const found = spawnSync('/bin/sh', ['-c', `command -v ${ name }`], { encoding: 'utf8' });
+
+    if (found.status === 0) {
+      symlinkSync(found.stdout.trim(), join(bin, name));
+    }
+  }
+
+  return bin;
+}
+
 // A PATH whose first cat copies 50 bytes of its stdin and fails, as a short
 // read that ends in an error does, then the PATH of the tests.
 function makeShortCatPath(t: TestContext): string {
