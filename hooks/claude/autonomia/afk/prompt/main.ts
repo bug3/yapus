@@ -24,7 +24,8 @@ async function main(): Promise<void> {
 
 async function readInput(): Promise<Input | InvalidState> {
   const stdinText = await text(process.stdin);
-  const state = getRunStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
+  const pluginDataDir = process.env.CLAUDE_PLUGIN_DATA;
+  const state = getRunStateDirectory(pluginDataDir, process.env);
 
   if (state.kind === 'invalid') {
     return state;
@@ -32,6 +33,7 @@ async function readInput(): Promise<Input | InvalidState> {
 
   return {
     stdinText,
+    pluginDataDir,
     dataDir: state.kind === 'resolved' ? state.path : undefined,
     projectRoot: process.env.CLAUDE_PROJECT_DIR,
     env: process.env,

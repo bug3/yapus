@@ -401,7 +401,7 @@ test('removes and never undoes on a prompt file over a minute old', (t) => {
   runCommand(start, '/afk off');
 
   const head = readHead(start);
-  const path = writePromptFile(start.dataDir, SESSION_ID, {
+  const path = writePromptFile(start.pluginDataDir, SESSION_ID, {
     time: new Date(Date.now() - 2 * MINUTE_MS).toISOString(),
     prompt: '/afk undo',
     projectRoot: start.projectRoot,
@@ -617,6 +617,22 @@ test('starts a run whose work root is the subdirectory the session was opened in
   assert.deepEqual([readState(start).projectRoot, readState(start).workRoot], [app, app]);
 });
 
+test('reads the prompt the hook wrote under another configuration directory', (t) => {
+  const start = makeStart(t);
+  const hookConfig = join(makeTempDir(t), '.claude');
+
+  runPromptHook(
+    { ...start, env: { ...start.env, CLAUDE_CONFIG_DIR: hookConfig } },
+    '/afk finish the parser',
+    { projectRoot: start.projectRoot, cwd: start.projectRoot },
+  );
+
+  const commandRun = runCommandOnly(start);
+
+  assert.deepEqual([commandRun.status, commandRun.stderr], [0, '']);
+  assert.equal(readState(start).text, 'finish the parser');
+});
+
 test('fails with the usage for an unsafe session id', (t) => {
   const start = makeStart(t);
   const commandRun = runCommandArgs(start, [start.pluginDataDir, '../x']);
@@ -670,7 +686,7 @@ function makeStart(t: TestContext): Start {
 }
 
 function runCommand(start: Start, prompt: string): SpawnSyncReturns<string> {
-  writePromptFile(start.dataDir, SESSION_ID, {
+  writePromptFile(start.pluginDataDir, SESSION_ID, {
     time: new Date().toISOString(),
     prompt,
     projectRoot: start.projectRoot,

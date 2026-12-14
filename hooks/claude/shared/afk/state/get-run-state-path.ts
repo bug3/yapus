@@ -13,9 +13,11 @@ export function getRunStatePath(dataDir: string, sessionId: string): string {
 }
 
 // The handover text the prompt hook took as typed: the session's
-// afk-prompt.json, at the path getSettingPath gives.
-export function getPromptPath(dataDir: string, sessionId: string): string {
-  return getSettingPath(dataDir, PROMPT_NAME, sessionId);
+// afk-prompt.json in autonomia's data directory, not the state directory,
+// since the hook and the skill's shell line both get that directory as it
+// is, at the path getSettingPath gives.
+export function getPromptPath(pluginDataDir: string, sessionId: string): string {
+  return getSettingPath(pluginDataDir, PROMPT_NAME, sessionId);
 }
 
 // The session's launch limit file as it was before its run set the run's

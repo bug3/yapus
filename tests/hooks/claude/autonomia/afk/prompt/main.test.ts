@@ -42,7 +42,8 @@ interface Hook {
 test('exits 0 with no output and writes the /afk prompt as typed', (t) => {
   const hook = makeHook(t);
   const hookRun = runHook(hook, { session_id: SESSION_ID, prompt: TYPED });
-  const file: unknown = JSON.parse(readFileSync(getPromptPath(hook.dataDir, SESSION_ID), 'utf8'));
+  const path = getPromptPath(hook.pluginDataDir, SESSION_ID);
+  const file: unknown = JSON.parse(readFileSync(path, 'utf8'));
 
   assert.ok(isRecord(file));
 
@@ -71,7 +72,7 @@ test('exits 0 with a block the person reads for a start in plan mode', (t) => {
     reason: 'yapus autonomia afk prompt: /afk does not start in plan mode, where the run would '
       + 'wait on the plan approval; leave plan mode with shift+tab, then type /afk again',
   });
-  assert.equal(existsSync(getPromptPath(hook.dataDir, SESSION_ID)), false);
+  assert.equal(existsSync(getPromptPath(hook.pluginDataDir, SESSION_ID)), false);
 });
 
 test('exits 0 with no output for another prompt', (t) => {
@@ -79,7 +80,7 @@ test('exits 0 with no output for another prompt', (t) => {
   const hookRun = runHook(hook, { session_id: SESSION_ID, prompt: 'fix the test' });
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
-  assert.equal(existsSync(getPromptPath(hook.dataDir, SESSION_ID)), false);
+  assert.equal(existsSync(getPromptPath(hook.pluginDataDir, SESSION_ID)), false);
 });
 
 test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
@@ -103,7 +104,7 @@ test('exits 2 naming a data dir that names no plugin and writes no prompt', (t) 
     hookRun.stderr,
     /^yapus autonomia afk prompt: the plugin data directory [^\n]* is not named /u,
   );
-  assert.equal(existsSync(getPromptPath(hook.dataDir, SESSION_ID)), false);
+  assert.equal(existsSync(getPromptPath(hook.pluginDataDir, SESSION_ID)), false);
 });
 
 test('ends the run on /afk off with no git on PATH and a cwd outside a work tree', (t) => {

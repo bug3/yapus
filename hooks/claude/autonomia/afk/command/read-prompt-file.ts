@@ -15,16 +15,17 @@ const POLL_MS = 50;
 // Room for slow prompt hooks of other plugins on the same prompt.
 const FRESH_MS = 60 * 1000;
 
-// The session's prompt file, waiting up to limitMs for the prompt hook to
-// write it, which it does about 0.1 s before the skill's shell line runs. The
-// file is removed once read, so a later /afk never reads this prompt again,
-// and a file older than FRESH_MS is removed unread and waited past as none.
+// The session's prompt file in the plugin's data directory, waiting up to
+// limitMs for the prompt hook to write it, which it does about 0.1 s before
+// the skill's shell line runs. The file is removed once read, so a later /afk
+// never reads this prompt again, and a file older than FRESH_MS is removed
+// unread and waited past as none.
 export async function readPromptFile(
-  dataDir: string,
+  pluginDataDir: string,
   sessionId: string,
   limitMs: number,
 ): Promise<ReadPrompt> {
-  const path = getPromptPath(dataDir, sessionId);
+  const path = getPromptPath(pluginDataDir, sessionId);
   const now = Date.now();
   const deadline = now + limitMs;
   let text = readFreshText(path, now);

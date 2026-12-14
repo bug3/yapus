@@ -383,6 +383,7 @@ function makeInput(t: TestContext, prompt: string, permissionMode = 'default'): 
 
   return {
     stdinText: JSON.stringify(payload),
+    pluginDataDir: makeTempDir(t),
     dataDir: makeTempDir(t),
     projectRoot: makeTempRepo(t),
     env: { ...process.env, CLAUDE_CONFIG_DIR: makeTempDir(t) },
@@ -391,7 +392,7 @@ function makeInput(t: TestContext, prompt: string, permissionMode = 'default'): 
 }
 
 function getPath(input: Input): string {
-  return getPromptPath(String(input.dataDir), SESSION_ID);
+  return getPromptPath(String(input.pluginDataDir), SESSION_ID);
 }
 
 function readPromptFile(input: Input): Record<string, unknown> {

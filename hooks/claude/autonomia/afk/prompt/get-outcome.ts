@@ -15,6 +15,9 @@ import {
 
 export interface Input {
   readonly stdinText: string;
+  // CLAUDE_PLUGIN_DATA, where the prompt file goes, so the skill's shell line,
+  // which gets the same directory, reads it whatever its environment says.
+  readonly pluginDataDir: string | undefined;
   // The state directory the marker in CLAUDE_PLUGIN_DATA names, else the one
   // taken from CLAUDE_PLUGIN_DATA.
   readonly dataDir: string | undefined;
@@ -37,9 +40,10 @@ const PLAN_MODE = 'plan';
 const NOT_RUN = '/afk cannot run';
 
 // For a typed /afk prompt, writes the prompt as typed to the session's prompt
-// file with the person's decision record directory and, for a start whose
-// work root is not the project root, that work root, for the skill's shell
-// line to read, or blocks it with the reason. A start is refused in plan
+// file in the plugin's data directory with the person's decision record
+// directory and, for a start whose work root is not the project root, that
+// work root, for the skill's shell line to read, or blocks it with the
+// reason. A start is refused in plan
 // mode, outside a git work tree and while a merge, rebase, cherry-pick,
 // revert or bisect is in progress in its work root; off and undo are not
 // starts and run no git. Every other prompt ends the wait of the session's
@@ -54,7 +58,7 @@ export function getOutcome(input: Input): Outcome {
   const { sessionId, prompt, permissionMode, cwd } = parsed.submit;
   const handover = parseHandover(prompt);
 
-  const { dataDir, projectRoot } = input;
+  const { dataDir, pluginDataDir, projectRoot } = input;
 
   if (handover === undefined) {
     const ended = endWait(dataDir, { sessionId, prompt, time: input.time });
@@ -79,11 +83,11 @@ export function getOutcome(input: Input): Outcome {
     return block(refusal);
   }
 
-  if (dataDir === undefined || dataDir === '') {
+  if (dataDir === undefined || dataDir === '' || pluginDataDir === undefined) {
     return block(`${ NO_STATE_DIRECTORY }; ${ NOT_RUN }; ${ SET_STATE_DIRECTORY }`);
   }
 
-  return write(dataDir, sessionId, {
+  return write(pluginDataDir, sessionId, {
     time: input.time,
     prompt,
     projectRoot,
@@ -92,13 +96,13 @@ export function getOutcome(input: Input): Outcome {
   });
 }
 
-function write(dataDir: string, sessionId: string, file: PromptFile): Outcome {
+function write(pluginDataDir: string, sessionId: string, file: PromptFile): Outcome {
   try {
-    writePromptFile(dataDir, sessionId, file);
+    writePromptFile(pluginDataDir, sessionId, file);
   } catch (error) {
     const cause = getFirstLine(error);
 
-    return block(`cannot write the prompt file in ${ dataDir }: ${ cause }; ${ NOT_RUN }`);
+    return block(`cannot write the prompt file in ${ pluginDataDir }: ${ cause }; ${ NOT_RUN }`);
   }
 
   return { kind: 'silence' };

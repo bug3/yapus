@@ -59,7 +59,7 @@ export async function getOutcome(input: Input): Promise<Outcome> {
     return { kind: 'failure', detail: USAGE };
   }
 
-  const read = await readPromptFile(target.dataDir, target.sessionId, PROMPT_WAIT_MS);
+  const read = await readPromptFile(pluginDataDir, target.sessionId, PROMPT_WAIT_MS);
 
   if (read.kind === 'failure') {
     return read;
