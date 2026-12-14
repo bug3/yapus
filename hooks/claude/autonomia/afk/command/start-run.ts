@@ -228,8 +228,10 @@ function publishMarker(marker: string, text: string): boolean {
 }
 
 // Creates the marker where no file stands and writes text in it, telling
-// whether it did; a write that fails removes the marker it created, so a
-// failed start leaves no empty marker that every program of a run refuses.
+// whether it did; a write or a close that fails, as a network share may
+// report a deferred write error at the close, removes the marker it created,
+// so a failed start leaves no empty marker that every program of a run
+// refuses.
 function createMarker(marker: string, text: string): boolean {
   let descriptor: number;
 
@@ -244,13 +246,15 @@ function createMarker(marker: string, text: string): boolean {
   }
 
   try {
-    writeFileSync(descriptor, text);
+    try {
+      writeFileSync(descriptor, text);
+    } finally {
+      closeSync(descriptor);
+    }
   } catch (error) {
     rmSync(marker, { force: true });
 
     throw error;
-  } finally {
-    closeSync(descriptor);
   }
 
   return true;

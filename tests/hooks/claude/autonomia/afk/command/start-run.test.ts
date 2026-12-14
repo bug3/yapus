@@ -582,6 +582,40 @@ test('leaves no marker where a link fails and the marker\'s write fails', (t) =>
   assert.equal(existsSync(getActiveMarkerPath(start.pluginDataDir)), false);
 });
 
+test('leaves no marker where a link fails and the marker\'s close fails', (t) => {
+  const start = makeStart(t);
+  const marker = getActiveMarkerPath(start.pluginDataDir);
+  const open = fs.openSync;
+  const close = fs.closeSync;
+  const opened = new Set<number>();
+
+  failLinks(t, 'EPERM');
+  t.mock.method(fs, 'openSync', (...args: Parameters<typeof open>) => {
+    const descriptor = open(...args);
+
+    if (args[0] === marker) {
+      opened.add(descriptor);
+    }
+
+    return descriptor;
+  });
+  // A network share can report a deferred write error only at the close.
+  t.mock.method(fs, 'closeSync', (descriptor: number) => {
+    close(descriptor);
+
+    if (opened.has(descriptor)) {
+      throw Object.assign(new Error('EIO: i/o error, close'), { code: 'EIO' });
+    }
+  });
+  syncBuiltinESMExports();
+
+  const started = startRun(start);
+
+  assert.ok(started.kind === 'failure');
+  assert.match(started.detail, /^cannot write the marker that a run is active: EIO: /u);
+  assert.equal(existsSync(marker), false);
+});
+
 // 2,700 tags whose names pass 400 bytes list more than the 1 MiB a child
 // process gives its output by default.
 test('takes back every ref of a restore point that lists past 1 MiB', (t) => {
