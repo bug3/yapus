@@ -1,15 +1,43 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { DASHES } from '../../../../hooks/claude/dashes/findings/get-dash-lines.ts';
 import { makeListingHome } from '../../../helpers/exclusion/make-listing-home.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../helpers/make-temp-repo.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const PLUGIN = join(ROOT, 'plugins', 'ordo');
-const COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/dashes';
+const RUN_DASHES = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/dashes';
+// The step exits 0 on a payload of at most 65535 characters (bytes, where the
+// shell counts bytes; the count takes in the dot after it) that holds no
+// judged dash and no JSON \u escape, which could decode to one; any other
+// goes to run.sh as read. It unsets p first, so a p the environment exports
+// keeps the payload out of the environment of run.sh, which a large payload
+// would stop from starting.
+const DASH_PATTERNS: readonly string[] = DASHES.map(
+  (codePoint) => `*${ String.fromCodePoint(codePoint) }*`,
+);
+const STEP = 'unset -v p; p=$(cat; echo .); [ ${#p} -gt 65536 ] || case $p in '
+  + `${ ["*'\\u'*", ...DASH_PATTERNS].join(' | ') }) ;; *) exit 0 ;; esac; `
+  + 'printf \'%s\' "${p%.}" | ';
+const COMMAND = `${ STEP }${ RUN_DASHES }`;
+const SHELLS: readonly string[] = ['bash', '/bin/sh', 'zsh'].filter(
+  (shell) => spawnSync(shell, ['-c', 'exit 0']).status === 0,
+);
+const STAND_IN_STDERR = 'ran claude/dashes\n';
+// Under the step's bound.
+const MIDDLE_WRITE_BYTES = 60000;
+// More than a program's arguments and environment may hold: 1 MiB on macOS,
+// 128 KiB for one string on Linux.
+const ARGUMENTS_LIMIT_BYTES = 1100 * 1024;
+const NOT_JSON = 'not json\n';
+const NOT_JSON_MESSAGE = 'yapus dashes: cannot judge: stdin is not JSON; '
+  + 'the call is blocked until the payload is valid\n';
+const OTHER_TOOL_MESSAGE = 'yapus dashes: cannot judge: tool_name "Read" is not one of '
+  + 'Write, Edit; the call is blocked until the payload is valid\n';
 const CHECK_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/ordo/check "${CLAUDE_PLUGIN_ROOT}"';
 const SCOPES_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/ordo/scopes';
@@ -109,6 +137,112 @@ test('exits 2 with the finding when the exclusion list is invalid', (t) => {
   assert.deepEqual([commandRun.status, commandRun.stderr], [2, DASH_FINDING]);
 });
 
+// The stand-in run.sh blocks, as run.sh does with no Node or one older than
+// 24, so a call that adds no dash passes with an install that cannot judge.
+test('exits 0 in the shell, without run.sh, on a payload with no judged dash', (t) => {
+  const payloads = [
+    makeWrite('# Notes\n\nRun the tests - all of them.\n'),
+    makeWrite('a'.repeat(MIDDLE_WRITE_BYTES)),
+    JSON.stringify({
+      tool_name: 'Edit',
+      tool_input: { file_path: '/r/a.md', old_string: 'a', new_string: 'b - c' },
+    }),
+    NOT_JSON,
+    '',
+  ];
+  const registered = getRegisteredCommand();
+
+  for (const shell of SHELLS) {
+    for (const stdinText of payloads) {
+      const standIn = makeStandInPlugin(t);
+      const commandRun = runCommand(t, registered, { plugin: standIn, shell, stdinText });
+
+      const isRun = existsSync(join(standIn, 'stdin'));
+
+      assert.deepEqual(
+        [commandRun.error, commandRun.status, commandRun.stderr, isRun],
+        [undefined, 0, '', false],
+        `${ shell } on ${ stdinText.slice(0, 80) }`,
+      );
+    }
+  }
+});
+
+test('hands each judged dash, plain or escaped, on to run.sh byte for byte', (t) => {
+  const payloads = [
+    ...getDashPayloads(),
+    `${ makeWrite(`a${ EM_DASH }`) }\n\n`,
+    `not json ${ EM_DASH }`,
+    makeWrite('a'.repeat(LARGE_WRITE_BYTES)),
+    makeWrite(`${ 'a'.repeat(LARGE_WRITE_BYTES) }${ EM_DASH }`),
+  ];
+  const registered = getRegisteredCommand();
+
+  for (const shell of SHELLS) {
+    for (const stdinText of payloads) {
+      const standIn = makeStandInPlugin(t);
+      const commandRun = runCommand(t, registered, { plugin: standIn, shell, stdinText });
+
+      assert.deepEqual(
+        [commandRun.status, commandRun.stderr, readFileSync(join(standIn, 'stdin'), 'utf8')],
+        [2, STAND_IN_STDERR, stdinText],
+        `${ shell } on ${ stdinText.slice(0, 80) }`,
+      );
+    }
+  }
+});
+
+test('answers as the dashes hook alone does wherever the shell step answers', (t) => {
+  const payloads = [
+    ...getDashPayloads(),
+    makeWrite('# Notes\n\nRun the tests - all of them.\n'),
+    makeWrite('a'.repeat(MIDDLE_WRITE_BYTES)),
+    makeWrite(`${ 'a'.repeat(LARGE_WRITE_BYTES) }${ EM_DASH }`),
+    `not json ${ EM_DASH }`,
+  ];
+
+  for (const stdinText of payloads) {
+    const answers = [getRegisteredCommand(), RUN_DASHES].map((command) => {
+      const commandRun = runCommand(t, command, { plugin: PLUGIN, shell: 'bash', stdinText });
+
+      return [commandRun.status, commandRun.stdout, commandRun.stderr];
+    });
+
+    assert.deepEqual(answers[0], answers[1], stdinText.slice(0, 80));
+  }
+});
+
+// Answers the step changes on stdin Claude Code does not send: text that is
+// not JSON, or JSON that is not a Write or an Edit, holding no dash.
+test('exits 0 on stdin that is not a Write or an Edit and holds no dash', (t) => {
+  const payloads = [NOT_JSON, JSON.stringify({ tool_name: 'Read', tool_input: {} })];
+  const answers = payloads.map((stdinText) =>
+    [getRegisteredCommand(), RUN_DASHES].map((command) => {
+      const commandRun = runCommand(t, command, { plugin: PLUGIN, shell: 'bash', stdinText });
+
+      return [commandRun.status, commandRun.stderr];
+    }));
+
+  assert.deepEqual(answers, [
+    [[0, ''], [2, NOT_JSON_MESSAGE]],
+    [[0, ''], [2, OTHER_TOOL_MESSAGE]],
+  ]);
+});
+
+// A p the environment exports would carry the payload into the environment
+// of run.sh, which a payload past the limit of arguments stops from starting.
+test('exits 2 with the finding on a large Write that adds a dash with p exported', (t) => {
+  const stdinText = makeWrite(`${ 'a'.repeat(ARGUMENTS_LIMIT_BYTES) }${ EM_DASH }`);
+  const commandRun = runCommand(t, getRegisteredCommand(), {
+    plugin: PLUGIN,
+    shell: 'bash',
+    stdinText,
+    env: { p: 'exported' },
+  });
+
+  assert.deepEqual([commandRun.status, commandRun.stderr], [2, DASH_FINDING]);
+});
+
 // Runs the registered command on stdinText, a Write that adds a dash unless
 // given, with home as HOME and project, when given, as the session's project
 // directory.
@@ -128,6 +262,71 @@ function runRegisteredCommand(
     env: { ...sessionEnv, ...projectEnv, CLAUDE_PLUGIN_ROOT: PLUGIN, HOME: home, TMPDIR: tempDir },
     input: stdinText,
     timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+}
+
+// Runs command under shell on stdinText with plugin as the plugin root and
+// the variables of env, in a session with no project directory and no
+// exclusion list.
+function runCommand(
+  t: TestContext,
+  command: string,
+  { plugin, shell, stdinText, env = {} }: {
+    plugin: string;
+    shell: string;
+    stdinText: string;
+    env?: Readonly<Record<string, string>>;
+  },
+) {
+  const sessionEnv = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => name !== 'CLAUDE_PROJECT_DIR'),
+  );
+
+  return spawnSync(shell, ['-c', command], {
+    encoding: 'utf8',
+    env: {
+      ...sessionEnv,
+      ...env,
+      CLAUDE_PLUGIN_ROOT: plugin,
+      HOME: makeTempDir(t),
+      TMPDIR: makeTempDir(t),
+    },
+    input: stdinText,
+    maxBuffer: 4 * LARGE_WRITE_BYTES,
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+}
+
+// A plugin whose runtime/run.sh keeps its stdin in the plugin's stdin file
+// and blocks, naming its program.
+function makeStandInPlugin(t: TestContext): string {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, 'runtime'));
+  writeFileSync(
+    join(root, 'runtime', 'run.sh'),
+    'cat >"$(dirname "$0")/../stdin"\nprintf \'ran %s\\n\' "$1" >&2\nexit 2\n',
+  );
+
+  return root;
+}
+
+// A Write of content to a markdown file.
+function makeWrite(content: string): string {
+  return JSON.stringify({ tool_name: 'Write', tool_input: { file_path: '/r/a.md', content } });
+}
+
+// For each judged dash, a Write that adds it, then the same Write with the
+// dash as a JSON escape in lowercase and in uppercase hexadecimal.
+function getDashPayloads(): string[] {
+  return DASHES.flatMap((codePoint) => {
+    const dash = String.fromCodePoint(codePoint);
+    const write = makeWrite(`a ${ dash } b\n`);
+    const digits = dash.split('').map((unit) => unit.charCodeAt(0).toString(16).padStart(4, '0'));
+    const lower = digits.map((unit) => `\\u${ unit }`).join('');
+    const upper = digits.map((unit) => `\\u${ unit.toUpperCase() }`).join('');
+
+    return [write, write.replace(dash, lower), write.replace(dash, upper)];
   });
 }
 
