@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { runGit } from '../../helpers/run-git.ts';
 import {
   type Component,
   type Dependency,
@@ -165,9 +165,9 @@ test('makes yapus depend on every other plugin the marketplace lists', () => {
 });
 
 test('holds the yapus plugin\'s directory to its manifest alone', () => {
-  const entries = readdirSync(join(ROOT, 'plugins', BUNDLE), { recursive: true });
+  const tracked = runGit(['ls-files', '--', `plugins/${ BUNDLE }`], ROOT);
 
-  assert.deepEqual(entries.toSorted(), ['.claude-plugin', join('.claude-plugin', 'plugin.json')]);
+  assert.equal(tracked, 'plugins/yapus/.claude-plugin/plugin.json\n');
 });
 
 function getGateFallback(program: string): string {
