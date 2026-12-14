@@ -8,14 +8,16 @@ const HOOKS = join('hooks', 'hooks.json');
 const RUNTIME = 'runtime';
 // Where a plugin's runtime link points: the repository's hooks/.
 const RUNTIME_TARGET = '../../hooks';
-// A registered command: the runner, the program and what follows it.
-const RUN_COMMAND = /^bash "\$\{CLAUDE_PLUGIN_ROOT\}\/runtime\/run\.sh" (\S+)(.*)$/su;
+// A registered command: a shell step before the first runner, the runner,
+// the program up to the shell's end of a word, and what follows it.
+const RUN_COMMAND = /^(.*?)bash "\$\{CLAUDE_PLUGIN_ROOT\}\/runtime\/run\.sh" ([^\s;&|()<>]+)(.*)$/su;
 // The kinds of a plugin's components, each the directory that holds them.
 const COMPONENT_KINDS = ['agents', 'skills', 'workflows'] as const;
 
 // One registered hook command: its plugin, event, matcher, `if`, program,
 // timeout, onFailure, and the rest of the command after the program, its
-// arguments and its fallback; a field the registration leaves out is ''. A
+// arguments and its fallback, then the shell step before run.sh when the
+// command opens with one; a field the registration leaves out is ''. A
 // command that does not run a program through run.sh has the program '' and
 // the whole command as its rest.
 export type Registration = readonly [
@@ -27,6 +29,7 @@ export type Registration = readonly [
   timeout: string,
   onFailure: string,
   rest: string,
+  step?: string,
 ];
 
 // One skill, agent or workflow of a plugin, named by its directory or file.
@@ -90,17 +93,19 @@ function readRegistrations({ name, directory }: Plugin): Registration[] {
     toArray(groups).flatMap((group) => toArray(getField(group, 'hooks')).map((hook) => {
       const command = toText(getField(hook, 'command'));
       const match = RUN_COMMAND.exec(command);
-
-      return [
+      const step = match?.[1] ?? '';
+      const row = [
         name,
         event,
         toText(getField(group, 'matcher')),
         toText(getField(hook, 'if')),
-        match?.[1] ?? '',
+        match?.[2] ?? '',
         toText(getField(hook, 'timeout')),
         toText(getField(hook, 'onFailure')),
-        match === null ? command : match[2] ?? '',
+        match === null ? command : match[3] ?? '',
       ] as const;
+
+      return step === '' ? row : [...row, step] as const;
     }))
   ));
 }
@@ -160,9 +165,14 @@ function findCycle(dependencies: readonly Dependency[]): readonly string[] {
   return [];
 }
 
-// Field by field, by code unit, so the order holds on every machine.
-function compareRows(left: readonly string[], right: readonly string[]): number {
-  const index = left.findIndex((field, at) => field !== right[at]);
+// Field by field, by code unit, so the order holds on every machine; a field
+// one row leaves out sorts as ''.
+function compareRows(
+  left: readonly (string | undefined)[],
+  right: readonly (string | undefined)[],
+): number {
+  const [longer, shorter] = left.length < right.length ? [right, left] : [left, right];
+  const index = longer.findIndex((field, at) => field !== shorter[at]);
   const [a = '', b = ''] = index === -1 ? [] : [left[index], right[index]];
 
   return a < b ? -1 : Number(a > b);

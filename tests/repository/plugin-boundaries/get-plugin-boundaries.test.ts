@@ -49,6 +49,28 @@ test('reads each registration as a sorted row with its program and the rest afte
   ]);
 });
 
+test('reads the shell step before the first run.sh as a ninth field of its row', (t) => {
+  const step = 'p=$(cat; echo .); case "${p%.}" in *afk*) ;; *) exit 0 ;; esac; ';
+  const command = `${ step }${ RUN } claude/a 2>>a.log || ${ RUN } claude/a 2>/dev/null || exit 0`;
+  const hooks = { hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } };
+  const root = makeRepository(t, [{ name: 'a', hooks, runtime: '../../hooks' }]);
+
+  assert.deepEqual(getPluginBoundaries(root).registrations, [
+    ['a', 'Stop', '', '', 'claude/a', '', '',
+      ` 2>>a.log || ${ RUN } claude/a 2>/dev/null || exit 0`, step],
+  ]);
+});
+
+test('ends the program where the shell ends its word, inside a group with a step', (t) => {
+  const command = `{ [ -e x ] || exit 0; ${ RUN } claude/a; } 2>>a.log`;
+  const hooks = { hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } };
+  const root = makeRepository(t, [{ name: 'a', hooks, runtime: '../../hooks' }]);
+
+  assert.deepEqual(getPluginBoundaries(root).registrations, [
+    ['a', 'Stop', '', '', 'claude/a', '', '', '; } 2>>a.log', '{ [ -e x ] || exit 0; '],
+  ]);
+});
+
 test('reads no registration of a plugin without hooks.json', (t) => {
   const root = makeRepository(t, [{ name: 'a', runtime: '../../hooks' }]);
 
