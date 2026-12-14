@@ -9,6 +9,8 @@ const LINK_MODE = '120000';
 const PROGRAM_DIRECTORY = 'hooks';
 const PROGRAM_ENTRY = 'main.ts';
 const RUNNER = `${ PROGRAM_DIRECTORY }/run.sh`;
+// The program run.sh preloads into every program it starts.
+const RUNNER_PRELOAD = 'node-check';
 const INSTALLER = 'ordo/machine';
 const INSTALLED_FILES = 'hooks/ordo/machine/hook-files.json';
 const CODE_EXTENSION = '.ts';
@@ -66,11 +68,12 @@ interface Walk {
 // "<plugin>: <file> changed and the version stays <version>".
 // A plugin's reach on one side: every file under its directory, with the
 // files each of its links leads to, the runtime link not followed;
-// hooks/run.sh; for each program a `run.sh"` command in those files names, or
-// a reached module names as a path string, its main.ts with the closure of its
-// relative imports, the non-code files directly beside each module of that
-// closure and the files each module of it names by a path joined from its own
-// location; for ordo/machine, the files it installs.
+// hooks/run.sh; for the program run.sh preloads and each program a `run.sh"`
+// command in those files names, or a reached module names as a path string,
+// its main.ts with the closure of its relative imports, the non-code files
+// directly beside each module of that closure and the files each module of it
+// names by a path joined from its own location; for ordo/machine, the files
+// it installs.
 // The base is givenBase, else the merge base of HEAD and main, else HEAD~1 when
 // that merge base is HEAD; a base that is not a commit is the one problem.
 // Reads the repository at root with git and writes nothing.
@@ -137,6 +140,7 @@ function getReach(tree: Tree, source: string): Set<string> {
   const pluginFiles = getPluginFiles(tree, source);
   const walk = { reach: new Set([...pluginFiles, RUNNER]), programs: new Set<string>() };
 
+  addProgram(tree, RUNNER_PRELOAD, walk);
   pluginFiles
     .flatMap((path) => matchNames(tree, path, RUN_COMMAND))
     .forEach((program) => {

@@ -36,22 +36,15 @@ if ! command -v node >/dev/null 2>&1; then
   fail "node not found; $INSTALL_NODE"
 fi
 
-if ! major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null); then
+# One node runs the hook: node-check/main.ts, preloaded, checks its version
+# before the hook loads and first writes to descriptor 3, so a node that
+# writes nothing there could not start. Descriptor 4 carries the hook's
+# stdout past the capture.
+{ started=$(node --require "$dir/node-check/main.ts" "$entry" "$@" 3>&1 1>&4 4>&-); status=$?; } 4>&1
+
+if [ -z "$started" ]; then
   fail "node did not report its version; $INSTALL_NODE"
 fi
-
-case $major in
-  '' | *[!0-9]*)
-    fail "node reported version '$major'; $INSTALL_NODE"
-    ;;
-esac
-
-if [ "$major" -lt 24 ]; then
-  fail "node $major found; $INSTALL_NODE"
-fi
-
-node "$entry" "$@"
-status=$?
 
 case $status in
   0) exit 0 ;;

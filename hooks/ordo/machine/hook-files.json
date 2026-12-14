@@ -20,6 +20,8 @@
   "git/trailer/add-trailers.ts",
   "git/trailer/main.ts",
   "git/trailer/trailers.json",
+  "node-check/get-node-failure.ts",
+  "node-check/main.ts",
   "run.sh",
   "shared/catalogs/types.json",
   "shared/catalogs/verbs.json",
