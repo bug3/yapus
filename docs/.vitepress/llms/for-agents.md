@@ -4,7 +4,7 @@ Check the requirements first: without Node, every Claude Code session shows yapu
 
 {requirements}
 
-When `node`, `git` or `bash` fails or shows an older version, tell the person what is missing. Install it yourself only when the command asks for no password, such as no `sudo`: show the person the exact command and run it after their yes. Otherwise give them the vendor's installer, linked on the Quick Start page, https://yapus.dev/quick-start. Go on once these three checks pass.
+When `node`, `git` or `bash` fails or shows an older version, tell the person what is missing. For Node or git, install it yourself only when the command asks for no password, such as no `sudo`: show the person the exact command and run it after their yes. Otherwise give them the vendor's installer, linked on the Quick Start page, https://yapus.dev/quick-start. macOS and most Linux systems ship bash 3.2 or newer, so when the `bash` check fails, report what you saw to the person and stop. Go on once these three checks pass.
 
 When `claude` shows an older version, tell the person to update Claude Code, and go on once `claude --version` passes. When it is missing from your shell, ask whether they run Claude Code elsewhere: if they do, skip the shell install and give them the session line below; if not, give them Claude Code's installer from the same page, and go on once `claude --version` passes.
 
