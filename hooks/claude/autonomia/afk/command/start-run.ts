@@ -11,7 +11,10 @@ import {
   recordRestorePoint,
 } from '../restore-point/record-restore-point.ts';
 import { writeRestorePoint } from '../restore-point/write-restore-point.ts';
-import { addRunToIndex } from '../../../shared/afk/run-index/read-run-index.ts';
+import {
+  addRunToIndex,
+  removeRunFromIndex,
+} from '../../../shared/afk/run-index/read-run-index.ts';
 import {
   getAfkDirectory,
   getRunDirectory,
@@ -25,6 +28,7 @@ import type { Billing, RunState } from '../../../shared/afk/state/read-run-state
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
 import { writeRunState } from '../state/write-run-state.ts';
 import type { PlanChoice } from './read-plan-source.ts';
+import { removeActiveMarker } from './words/end-run.ts';
 import { recordLaunchLimit, restoreLaunchLimit } from './words/record-launch-limit.ts';
 
 // The launches a run may make past those its session made before it, so a
@@ -78,10 +82,12 @@ export type StartedRun =
 // and the marker that a run is active on the machine. Nothing is written when
 // a link leads the run directory out of the project. When the restore point
 // cannot be recorded the run directory is removed and only the ignore file
-// stays. When the marker cannot be written the run state is removed, so an
-// active run state never lacks its marker, the session's launch limit is put
-// back, and the start fails; the restore point and the run's index entry
-// stay.
+// stays. When the marker cannot be written the start fails and takes back
+// what it wrote: the run state, so an active run state never lacks its
+// marker, the session's launch limit, the run's index entry, its run
+// directory, the refs of its restore point and the marker, unless another
+// run is active; so neither an undo nor a report takes a run that did not
+// start.
 export function startRun(start: RunStart): StartedRun {
   const { pluginDataDir, dataDir, sessionId, projectRoot, workRoot, startedAt } = start;
   const runId = getRunId(startedAt);
@@ -140,12 +146,12 @@ export function startRun(start: RunStart): StartedRun {
   } catch (error) {
     rmSync(statePath, { force: true });
     restoreLaunchLimit(dataDir, sessionId, 0);
+    takeBackStart(start, { runDirectory, runId });
 
     return {
       kind: 'failure',
       detail: `cannot write the marker that a run is active: ${ getFirstLine(error) }; the run `
-        + `did not start, and its restore point stays; make ${ pluginDataDir } a writable `
-        + 'directory, then type /afk again',
+        + `did not start; make ${ pluginDataDir } a writable directory, then type /afk again`,
     };
   }
 
@@ -220,6 +226,47 @@ function recordPoint(start: RunStart, runId: string, runDirectory: string): Reco
       kind: 'failure',
       detail: `cannot record the restore point: ${ getFirstLine(error) }; the run did not start`,
     };
+  }
+}
+
+// Takes back what a start wrote after its run directory, once its run state
+// and launch limit are back: the run's index entry, its run directory, the
+// refs under its restore point's ref in the work root and the project root,
+// as far as git can, and the marker, unless another session's run is active.
+// A marker that cannot be removed stays, as no run state names it.
+function takeBackStart(start: RunStart, run: { runDirectory: string; runId: string }): void {
+  const { runDirectory, runId } = run;
+  const ref = getRestorePointRef(runId);
+
+  removeRunFromIndex(start.dataDir, { runDirectory: realpathSync(runDirectory), runId });
+  rmSync(runDirectory, { recursive: true, force: true });
+
+  for (const root of new Set([start.workRoot, start.projectRoot])) {
+    deleteRefs(root, `${ ref }/`);
+  }
+
+  try {
+    removeActiveMarker(start, start.pluginDataDir);
+  } catch {
+    // The marker stays; the door finds no run state of this session behind it.
+  }
+}
+
+// Deletes every ref under prefix in the repository of cwd, as far as git can.
+function deleteRefs(cwd: string, prefix: string): void {
+  const options = { cwd, encoding: 'utf8', env: getCallerGitEnv(process.env) } as const;
+  const list = spawnSync('git', ['for-each-ref', '--format=%(refname)', prefix], {
+    ...options,
+    timeout: GIT_TIMEOUT_MS,
+  });
+  const refs = list.status === 0 ? list.stdout.split('\n').filter((line) => line !== '') : [];
+
+  if (refs.length > 0) {
+    spawnSync('git', ['update-ref', '--stdin'], {
+      ...options,
+      input: refs.map((name) => `delete ${ name }\n`).join(''),
+      timeout: GIT_TIMEOUT_MS,
+    });
   }
 }
 

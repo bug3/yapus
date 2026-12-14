@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, realpathSync, symlinkSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -10,6 +17,7 @@ import {
   getRunWorkRoot,
   isRunIndexed,
   readRunIndex,
+  removeRunFromIndex,
 } from '../../../../../../hooks/claude/shared/afk/run-index/read-run-index.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
@@ -35,6 +43,30 @@ test('reads back each run added, in order, under its real path', (t) => {
     { runDirectory: realpathSync(join(runs, 'first')), runId: FIRST_ID },
     { runDirectory: realpathSync(join(runs, 'second')), runId: SECOND_ID },
   ]);
+});
+
+test('removes the entries of one run and keeps every other line as it is', (t) => {
+  const dataDir = makeTempDir(t);
+  const runDirectory = realpathSync(makeTempDir(t));
+  const other = realpathSync(makeTempDir(t));
+
+  addRunToIndex(dataDir, { runDirectory: other, runId: FIRST_ID });
+  addRunToIndex(dataDir, { runDirectory, runId: SECOND_ID });
+  appendFileSync(getRunIndexPath(dataDir), '{\n');
+  removeRunFromIndex(dataDir, { runDirectory, runId: SECOND_ID });
+
+  assert.equal(
+    readFileSync(getRunIndexPath(dataDir), 'utf8'),
+    `${ JSON.stringify({ runDirectory: other, runId: FIRST_ID }) }\n{\n`,
+  );
+});
+
+test('leaves a missing index missing when it removes a run', (t) => {
+  const dataDir = makeTempDir(t);
+
+  removeRunFromIndex(dataDir, { runDirectory: '/runs/first', runId: FIRST_ID });
+
+  assert.equal(existsSync(getRunIndexPath(dataDir)), false);
 });
 
 test('leaves out a line that is no entry', (t) => {

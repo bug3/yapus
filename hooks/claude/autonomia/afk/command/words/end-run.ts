@@ -83,7 +83,7 @@ function getReportPoint(state: RunState): RestorePoint {
 // Removes the marker when no session's state names an active run. A start
 // writes its state before the marker, so a run that starts while the marker
 // goes is seen by the second look, which puts the marker back.
-function removeActiveMarker(target: Target, pluginDataDir: string): void {
+export function removeActiveMarker(target: Target, pluginDataDir: string): void {
   const path = getActiveMarkerPath(pluginDataDir);
 
   if (!hasActiveRun(target)) {

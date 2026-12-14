@@ -1,9 +1,17 @@
-import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { getRunIndexPath } from '../state/get-run-state-path.ts';
 
 const MISSING = 'ENOENT';
+const STAGING_SUFFIX = '.new';
 // From a run directory to the state root it lies under.
 const STATE_ROOT_FROM_RUN = join('..', '..', '..', '..');
 
@@ -53,6 +61,41 @@ export function addRunToIndex(dataDir: string, run: RunIndexEntry): void {
 
   mkdirSync(dirname(path), { recursive: true });
   appendFileSync(path, `${ JSON.stringify(entry) }\n`);
+}
+
+// Removes each entry of the run, the real path of its run directory and its
+// run id, from the index, keeping every other line as it is; the text goes
+// to a file beside the index that is renamed over it. A missing index, or one
+// that names the run nowhere, stays as it is.
+export function removeRunFromIndex(dataDir: string, run: RunIndexEntry): void {
+  const path = getRunIndexPath(dataDir);
+  let text: string;
+
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === MISSING) {
+      return;
+    }
+
+    throw error;
+  }
+
+  const lines = text.split('\n');
+  const kept = lines.filter((line) => {
+    const entry = parseEntry(line);
+
+    return entry?.runId !== run.runId || entry.runDirectory !== run.runDirectory;
+  });
+
+  if (kept.length === lines.length) {
+    return;
+  }
+
+  const staging = `${ path }.${ String(process.pid) }${ STAGING_SUFFIX }`;
+
+  writeFileSync(staging, kept.join('\n'));
+  renameSync(staging, path);
 }
 
 // Whether an entry names the run directory, links resolved, with the run id;

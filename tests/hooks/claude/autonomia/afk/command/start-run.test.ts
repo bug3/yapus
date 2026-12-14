@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -37,15 +38,20 @@ import {
   writeRunState,
 } from '../../../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
 import { undoRun } from '../../../../../../hooks/claude/autonomia/afk/undo/undo-run.ts';
+import {
+  findRunDirectory,
+} from '../../../../../../hooks/claude/autonomia/afk/command/words/find-run-directory.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempFiles } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
+import { getRunState } from '../../../shared/afk/helpers/make-afk-run.ts';
 
 const SESSION_ID = 's1';
 const STARTED_AT = '2026-11-30T11:23:04.539Z';
 const RUN_DIRECTORY = '.yapus/afk/2026-11/30T11-23-04Z_s1';
 const BILLING = { authMethod: 'claude.ai', apiProvider: 'firstParty' };
 const LAUNCHES_BEFORE = 141;
+const READ_ONLY = 0o444;
 const STAMP_REF = `refs/yapus/afk/2026-11-30T11-23-04Z/${ STATE_TREE }`;
 const RUN_REFUSAL = "the run's launch limit is used up; "
   + 'go on in this session without new subagents';
@@ -375,9 +381,8 @@ test('removes the run state, puts the limit back and fails when the marker fails
   assert.ok(started.kind === 'failure');
   assert.equal(
     started.detail.replace(/: ENOTDIR: [^;]+;/u, ': ENOTDIR;'),
-    'cannot write the marker that a run is active: ENOTDIR; the run did not start, and its '
-      + `restore point stays; make ${ start.pluginDataDir } a writable directory, then type /afk `
-      + 'again',
+    'cannot write the marker that a run is active: ENOTDIR; the run did not start; make '
+      + `${ start.pluginDataDir } a writable directory, then type /afk again`,
   );
   assert.deepEqual(
     [
@@ -388,6 +393,87 @@ test('removes the run state, puts the limit back and fails when the marker fails
     ],
     [{ kind: 'absent' }, false, '30\n', [`${ SESSION_ID }_launch-limit`]],
   );
+});
+
+test('takes back the index entry, run directory and refs of a start whose marker fails', (t) => {
+  const file = join(makeTempDir(t), 'file');
+
+  writeFileSync(file, '');
+
+  const start = makeStart(t, { pluginDataDir: join(file, 'autonomia-inline') });
+  const started = startRun(start);
+
+  assert.ok(started.kind === 'failure');
+  assert.deepEqual(
+    [
+      readRunIndex(start.dataDir),
+      existsSync(join(start.projectRoot, RUN_DIRECTORY)),
+      runGit(['for-each-ref', 'refs/yapus/'], start.projectRoot),
+    ],
+    [[], false, ''],
+  );
+});
+
+test('takes back the state-tree ref of a failed start in another work root', (t) => {
+  const file = join(makeTempDir(t), 'file');
+
+  writeFileSync(file, '');
+
+  const base = makeStart(t, { pluginDataDir: join(file, 'autonomia-inline') });
+  const start = { ...base, workRoot: addWorktree(t, base.projectRoot) };
+
+  assert.equal(startRun(start).kind, 'failure');
+  assert.equal(runGit(['for-each-ref', 'refs/yapus/'], start.projectRoot), '');
+});
+
+test('leaves an earlier run as the one undo takes after a start whose marker fails', (t) => {
+  const earlier = makeStart(t);
+  const first = startRun(earlier);
+  const file = join(makeTempDir(t), 'file');
+
+  writeFileSync(file, '');
+  assert.ok(first.kind === 'started');
+  writeRunState(earlier.dataDir, SESSION_ID, {
+    ...first.state,
+    endedAt: '2026-11-30T11:30:00.000Z',
+    endReason: 'off',
+  });
+
+  const failed = startRun({
+    ...earlier,
+    pluginDataDir: join(file, 'autonomia-inline'),
+    startedAt: '2026-11-30T12:00:00.000Z',
+  });
+
+  assert.equal(failed.kind, 'failure');
+  assert.deepEqual(
+    findRunDirectory(earlier.dataDir, earlier.projectRoot, undefined),
+    { kind: 'found', runDirectory: first.state.runDirectory, name: '30T11-23-04Z_s1' },
+  );
+});
+
+test('removes a marker it cannot write when no other run is active', (t) => {
+  const start = makeStart(t);
+  const marker = getActiveMarkerPath(start.pluginDataDir);
+
+  writeFileSync(marker, '');
+  chmodSync(marker, READ_ONLY);
+
+  assert.equal(startRun(start).kind, 'failure');
+  assert.equal(existsSync(marker), false);
+});
+
+test('keeps a marker it cannot write while another session\'s run is active', (t) => {
+  const start = makeStart(t);
+  const marker = getActiveMarkerPath(start.pluginDataDir);
+  const other = getRunState(start.projectRoot, 's2', '2026-11-30T10:00:00.000Z');
+
+  writeRunState(start.dataDir, 's2', { ...other, pluginDataDir: start.pluginDataDir });
+  writeFileSync(marker, '');
+  chmodSync(marker, READ_ONLY);
+
+  assert.equal(startRun(start).kind, 'failure');
+  assert.equal(existsSync(marker), true);
 });
 
 test('refuses a start that a link at .yapus/afk leads out of the project', (t) => {
