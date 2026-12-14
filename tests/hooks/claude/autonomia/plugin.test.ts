@@ -715,6 +715,22 @@ function makeNoCatPath(t: TestContext): string {
   return bin;
 }
 
+test('hands on to run.sh a stdin whose session id has no closing quote', (t) => {
+  const fixture = makeFixture(t);
+  const record = makeTempDir(t);
+  const plugin = makeFailingPlugin(t, undefined, `: >"${ record }/ran"\nexit 0\n`);
+  const stdin = `{"session_id":"${ SESSION }`;
+  const state: AfkState = { name: 'no run', arrange: makeSessions, reachesRunSh: true };
+
+  for (const command of [AFK_DOOR_COMMAND, AFK_PROMPT_COMMAND]) {
+    for (const shell of SHELLS) {
+      const { handed } = runInState(command, plugin, { state, stdin, shell, fixture, record });
+
+      assert.equal(handed, '', `${ shell } on ${ command.slice(-60) }`);
+    }
+  }
+});
+
 // A PATH whose first cat copies 50 bytes of its stdin and fails, as a short
 // read that ends in an error does, then the PATH of the tests.
 function makeShortCatPath(t: TestContext): string {
@@ -862,7 +878,7 @@ function getStep(extra: string): string {
     + 'afk_p=${afk_p%.}; '
     + 'afk_i=${afk_p#\'{"session_id":"\'}; afk_i=${afk_i%%\'"\'*}; '
     + 'afk_f=$afk_s/${afk_i}_afk.json; '
-    + 'case $afk_p in \'{"session_id":"\'*) ;; *) afk_k= ;; esac; '
+    + 'case $afk_p in \'{"session_id":"\'*\'"\'*) ;; *) afk_k= ;; esac; '
     + `case $afk_i in '' | *[!${ DIGITS_LETTERS }-]*) afk_k= ;; esac; `
     + 'if [ -n "$afk_k" ] && [ ${#afk_i} -le 128 ] && [ ${#afk_f} -le 240 ] '
     + `&& ${ getAbsent(MARKER) }${ extra }; then `

@@ -27,7 +27,7 @@ const AFK_STEP = '{ unset -v afk_d afk_c afk_o afk_s afk_k afk_p afk_i afk_f afk
   + 'afk_p=${afk_p%.}; '
   + 'afk_i=${afk_p#\'{"session_id":"\'}; afk_i=${afk_i%%\'"\'*}; '
   + 'afk_f=$afk_s/${afk_i}_afk.json; '
-  + 'case $afk_p in \'{"session_id":"\'*) ;; *) afk_k= ;; esac; '
+  + 'case $afk_p in \'{"session_id":"\'*\'"\'*) ;; *) afk_k= ;; esac; '
   + `case $afk_i in '' | *[!${ DIGITS_LETTERS }-]*) afk_k= ;; esac; `
   + 'if [ -n "$afk_k" ] && [ ${#afk_i} -le 128 ] && [ ${#afk_f} -le 240 ] '
   + `&& ${ AFK_MARKER_ABSENT }`;
