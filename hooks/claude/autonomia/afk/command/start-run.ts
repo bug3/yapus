@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import {
+  closeSync,
   existsSync,
   linkSync,
   mkdirSync,
+  openSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -185,23 +187,11 @@ function writeMarker(pluginDataDir: string, dataDir: string): string | undefined
   }
 }
 
-// The marker's whole text goes to a file beside it that is linked at its
-// path, which fails where a file stands, so no reader ever sees half of it.
+// Puts the marker where no file stands; a marker that stands is kept when it
+// names the same directory.
 function placeMarker(marker: string, dataDir: string): string | undefined {
-  const staging = `${ marker }.${ String(process.pid) }${ STAGING_SUFFIX }`;
-
-  writeFileSync(staging, `${ dataDir }\n`);
-
-  try {
-    linkSync(staging, marker);
-
+  if (publishMarker(marker, `${ dataDir }\n`)) {
     return undefined;
-  } catch (error) {
-    if (!isExisting(error)) {
-      throw error;
-    }
-  } finally {
-    rmSync(staging, { force: true });
   }
 
   return parseMarker(readFileSync(marker, 'utf8')) === dataDir
@@ -209,6 +199,61 @@ function placeMarker(marker: string, dataDir: string): string | undefined {
     : `the marker that a run is active, ${ marker }, does not name the state directory `
       + `${ dataDir }; the run did not start; type /afk again, which takes the directory the `
       + 'marker names, or remove the marker when no /afk run is active on this machine';
+}
+
+// Writes text at the marker only where no file stands, and tells whether it
+// did. The whole text goes to a file beside it that is linked at its path, so
+// no reader ever sees half of it. Where the link fails for another reason
+// than a file standing there, as on a filesystem without hard links, the
+// marker is created where none stands and then written, under the marker's
+// lock like every writer of it.
+function publishMarker(marker: string, text: string): boolean {
+  const staging = `${ marker }.${ String(process.pid) }${ STAGING_SUFFIX }`;
+
+  writeFileSync(staging, text);
+
+  try {
+    linkSync(staging, marker);
+
+    return true;
+  } catch (error) {
+    if (isExisting(error)) {
+      return false;
+    }
+  } finally {
+    rmSync(staging, { force: true });
+  }
+
+  return createMarker(marker, text);
+}
+
+// Creates the marker where no file stands and writes text in it, telling
+// whether it did; a write that fails removes the marker it created, so a
+// failed start leaves no empty marker that every program of a run refuses.
+function createMarker(marker: string, text: string): boolean {
+  let descriptor: number;
+
+  try {
+    descriptor = openSync(marker, 'wx');
+  } catch (error) {
+    if (isExisting(error)) {
+      return false;
+    }
+
+    throw error;
+  }
+
+  try {
+    writeFileSync(descriptor, text);
+  } catch (error) {
+    rmSync(marker, { force: true });
+
+    throw error;
+  } finally {
+    closeSync(descriptor);
+  }
+
+  return true;
 }
 
 // Why the start must not write, or undefined: the real path of the nearest

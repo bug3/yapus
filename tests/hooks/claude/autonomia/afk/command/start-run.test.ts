@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import {
+import fs, {
   existsSync,
   mkdirSync,
   readdirSync,
@@ -10,6 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
@@ -528,6 +529,59 @@ test('starts nothing and keeps a marker that names another state directory', (t)
   );
 });
 
+// EPERM is what Linux gives on FAT and exFAT, ENOTSUP what macOS gives.
+for (const code of ['EPERM', 'ENOTSUP']) {
+  test(`writes the marker where a link fails with ${ code }, as without hard links`, (t) => {
+    const start = makeStart(t);
+
+    failLinks(t, code);
+
+    assert.equal(startRun(start).kind, 'started');
+    assert.deepEqual(
+      [
+        readFileSync(getActiveMarkerPath(start.pluginDataDir), 'utf8'),
+        readdirSync(start.pluginDataDir),
+      ],
+      [`${ start.dataDir }\n`, ['afk-active']],
+    );
+  });
+}
+
+test('starts nothing and keeps another directory\'s marker where a link fails', (t) => {
+  const start = makeStart(t);
+  const marker = getActiveMarkerPath(start.pluginDataDir);
+  const other = `${ makeTempDir(t) }\n`;
+
+  writeFileSync(marker, other);
+  failLinks(t, 'EPERM');
+
+  assert.equal(startRun(start).kind, 'failure');
+  assert.equal(readFileSync(marker, 'utf8'), other);
+});
+
+test('leaves no marker where a link fails and the marker\'s write fails', (t) => {
+  const start = makeStart(t);
+  const write = fs.writeFileSync;
+
+  failLinks(t, 'EPERM');
+  t.mock.method(fs, 'writeFileSync', (...args: Parameters<typeof write>) => {
+    if (typeof args[0] === 'number') {
+      throw Object.assign(new Error('ENOSPC: no space left on device, write'), {
+        code: 'ENOSPC',
+      });
+    }
+
+    write(...args);
+  });
+  syncBuiltinESMExports();
+
+  const started = startRun(start);
+
+  assert.ok(started.kind === 'failure');
+  assert.match(started.detail, /^cannot write the marker that a run is active: ENOSPC: /u);
+  assert.equal(existsSync(getActiveMarkerPath(start.pluginDataDir)), false);
+});
+
 // 2,700 tags whose names pass 400 bytes list more than the 1 MiB a child
 // process gives its output by default.
 test('takes back every ref of a restore point that lists past 1 MiB', (t) => {
@@ -599,6 +653,19 @@ function addWorktree(t: TestContext, projectRoot: string): string {
   runGit(['worktree', 'add', '--quiet', '-b', 'side', worktree], projectRoot);
 
   return worktree;
+}
+
+// Makes every hard link of the test fail with code, as on a filesystem
+// without hard links; the module bindings follow fs until the test ends.
+function failLinks(t: TestContext, code: string): void {
+  t.mock.method(fs, 'linkSync', () => {
+    throw Object.assign(new Error(`${ code }: operation not permitted, link`), { code });
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
 }
 
 // git with args in cwd, given input on stdin, in the tests' git environment.
