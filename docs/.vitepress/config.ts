@@ -8,6 +8,19 @@ interface LinkEntry {
   readonly link: string;
 }
 
+// A page's front matter: its own head entries and every other key it holds.
+interface FrontMatter {
+  readonly head?: readonly unknown[];
+  readonly [key: string]: unknown;
+}
+
+// The parts of VitePress's page data the head links read, typed here because
+// VitePress's own types do not check under the repository's compiler options.
+interface PageData {
+  readonly relativePath: string;
+  readonly frontmatter: FrontMatter;
+}
+
 const STANDARDS_DIR = new URL('../../standards/', import.meta.url);
 const REPOSITORY = 'https://github.com/bug3/yapus';
 // The site's origin, which the links of llms.txt carry.
@@ -60,7 +73,14 @@ export const config = {
     socialLinks: [{ icon: 'github', link: REPOSITORY }],
     search: { provider: 'local' },
   },
-  transformHead: ({ page }: { readonly page: string }) => getHeadLinks(page, LLMS_MAP),
+  // The head links go into the page data, whose head the client sets again on
+  // each navigation; the returned front matter replaces the page's own.
+  transformPageData: ({ relativePath, frontmatter }: PageData): { frontmatter: FrontMatter } => ({
+    frontmatter: {
+      ...frontmatter,
+      head: [...frontmatter.head ?? [], ...getHeadLinks(relativePath, LLMS_MAP)],
+    },
+  }),
   buildEnd: (siteConfig: LlmsSiteConfig): void => {
     writeLlms(siteConfig, SITE, LLMS_MAP);
   },
