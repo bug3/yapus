@@ -38,6 +38,8 @@ By Claude Code's own steps, both install plugins without a terminal, from the ma
 
 A plugin installed for you (user scope) in one of the terminal, the desktop app and VS Code is there in the other two on the same computer.
 
+These steps are Claude Code's documented ones and have not been tried with yapus. Two open reports to Claude Code say that the desktop app may not install a plugin's dependencies, and may not make the tools of plugins from a marketplace the person added available. When the five do not appear after installing `yapus` there, install each of ordo, orchestra, memento, contextus and autonomia by its name from the same marketplace.
+
 #### Through Your Own Agent
 
 Give your agent the address [https://yapus.dev/llms.txt](https://yapus.dev/llms.txt) and ask it to install yapus. The file asks the agent to check the requirements first and tell you what is missing, to show you a command and wait for your yes before it installs a missing requirement, and to install nothing that needs a password.
