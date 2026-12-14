@@ -547,6 +547,49 @@ for (const code of ['EPERM', 'ENOTSUP']) {
   });
 }
 
+// A hook of another session reads the marker with no lock, so after each file
+// call of a start the marker is either absent or whole, and a start killed at
+// any point leaves no empty marker.
+test('lets no reader see the marker unwritten where a link fails', (t) => {
+  const start = makeStart(t);
+  const marker = getActiveMarkerPath(start.pluginDataDir);
+  const seen = new Set<string>();
+  const { closeSync: close, openSync: open, renameSync: rename, writeFileSync: write } = fs;
+  let isReading = false;
+  const read = (): void => {
+    if (!isReading && existsSync(marker)) {
+      isReading = true;
+      seen.add(readFileSync(marker, 'utf8'));
+      isReading = false;
+    }
+  };
+
+  failLinks(t, 'EPERM');
+  t.mock.method(fs, 'openSync', (...args: Parameters<typeof open>) => {
+    const descriptor = open(...args);
+
+    read();
+
+    return descriptor;
+  });
+  t.mock.method(fs, 'writeFileSync', (...args: Parameters<typeof write>) => {
+    write(...args);
+    read();
+  });
+  t.mock.method(fs, 'closeSync', (...args: Parameters<typeof close>) => {
+    close(...args);
+    read();
+  });
+  t.mock.method(fs, 'renameSync', (...args: Parameters<typeof rename>) => {
+    rename(...args);
+    read();
+  });
+  syncBuiltinESMExports();
+
+  assert.equal(startRun(start).kind, 'started');
+  assert.deepEqual([...seen], [`${ start.dataDir }\n`]);
+});
+
 test('starts nothing and keeps another directory\'s marker where a link fails', (t) => {
   const start = makeStart(t);
   const marker = getActiveMarkerPath(start.pluginDataDir);
@@ -559,53 +602,44 @@ test('starts nothing and keeps another directory\'s marker where a link fails', 
   assert.equal(readFileSync(marker, 'utf8'), other);
 });
 
-test('leaves no marker where a link fails and the marker\'s write fails', (t) => {
+test('leaves no marker and no file beside it where the marker\'s text fails to write', (t) => {
   const start = makeStart(t);
+  const staging = `${ getActiveMarkerPath(start.pluginDataDir) }.${ String(process.pid) }.new`;
   const write = fs.writeFileSync;
 
-  failLinks(t, 'EPERM');
+  // A network share can report a deferred write error after the text is written.
   t.mock.method(fs, 'writeFileSync', (...args: Parameters<typeof write>) => {
-    if (typeof args[0] === 'number') {
-      throw Object.assign(new Error('ENOSPC: no space left on device, write'), {
-        code: 'ENOSPC',
-      });
-    }
-
     write(...args);
+
+    if (args[0] === staging) {
+      throw Object.assign(new Error('EIO: i/o error, close'), { code: 'EIO' });
+    }
   });
   syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
 
   const started = startRun(start);
 
   assert.ok(started.kind === 'failure');
-  assert.match(started.detail, /^cannot write the marker that a run is active: ENOSPC: /u);
-  assert.equal(existsSync(getActiveMarkerPath(start.pluginDataDir)), false);
+  assert.match(started.detail, /^cannot write the marker that a run is active: EIO: /u);
+  assert.deepEqual(readdirSync(start.pluginDataDir), []);
 });
 
-test('leaves no marker where a link fails and the marker\'s close fails', (t) => {
+test('leaves no marker and no file beside it where a link and the rename fail', (t) => {
   const start = makeStart(t);
   const marker = getActiveMarkerPath(start.pluginDataDir);
-  const open = fs.openSync;
-  const close = fs.closeSync;
-  const opened = new Set<number>();
+  const rename = fs.renameSync;
 
   failLinks(t, 'EPERM');
-  t.mock.method(fs, 'openSync', (...args: Parameters<typeof open>) => {
-    const descriptor = open(...args);
-
-    if (args[0] === marker) {
-      opened.add(descriptor);
+  t.mock.method(fs, 'renameSync', (...args: Parameters<typeof rename>) => {
+    if (args[1] === marker) {
+      throw Object.assign(new Error('EIO: i/o error, rename'), { code: 'EIO' });
     }
 
-    return descriptor;
-  });
-  // A network share can report a deferred write error only at the close.
-  t.mock.method(fs, 'closeSync', (descriptor: number) => {
-    close(descriptor);
-
-    if (opened.has(descriptor)) {
-      throw Object.assign(new Error('EIO: i/o error, close'), { code: 'EIO' });
-    }
+    rename(...args);
   });
   syncBuiltinESMExports();
 
@@ -613,7 +647,19 @@ test('leaves no marker where a link fails and the marker\'s close fails', (t) =>
 
   assert.ok(started.kind === 'failure');
   assert.match(started.detail, /^cannot write the marker that a run is active: EIO: /u);
-  assert.equal(existsSync(marker), false);
+  assert.deepEqual(readdirSync(start.pluginDataDir), []);
+});
+
+test('keeps a link that stands at the marker where a link fails', (t) => {
+  const start = makeStart(t);
+  const marker = getActiveMarkerPath(start.pluginDataDir);
+  const target = join(makeTempDir(t), 'absent');
+
+  symlinkSync(target, marker);
+  failLinks(t, 'EPERM');
+
+  assert.equal(startRun(start).kind, 'failure');
+  assert.deepEqual([fs.readlinkSync(marker), existsSync(target)], [target, false]);
 });
 
 // 2,700 tags whose names pass 400 bytes list more than the 1 MiB a child

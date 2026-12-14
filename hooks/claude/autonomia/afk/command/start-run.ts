@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import {
-  closeSync,
   existsSync,
   linkSync,
+  lstatSync,
   mkdirSync,
-  openSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -203,61 +203,41 @@ function placeMarker(marker: string, dataDir: string): string | undefined {
 
 // Writes text at the marker only where no file stands, and tells whether it
 // did. The whole text goes to a file beside it that is linked at its path, so
-// no reader ever sees half of it. Where the link fails for another reason
-// than a file standing there, as on a filesystem without hard links, the
-// marker is created where none stands and then written, under the marker's
-// lock like every writer of it.
+// no reader, which takes no lock, ever sees the marker before it is whole, and
+// a start killed at any point leaves no empty marker. Where the link fails for
+// another reason than a file standing there, as on a filesystem without hard
+// links, that file is renamed to the marker's path when no file stands there,
+// which every writer of the marker checks under its lock. The file beside it
+// is removed whatever fails. Limit: a rename replaces what stands, so where
+// two starts both find the lock stale in the same moment (withMarkerLock),
+// the later one's marker replaces the earlier one's; such a filesystem offers
+// no exclusive create that a reader sees only whole.
 function publishMarker(marker: string, text: string): boolean {
   const staging = `${ marker }.${ String(process.pid) }${ STAGING_SUFFIX }`;
 
-  writeFileSync(staging, text);
-
   try {
-    linkSync(staging, marker);
+    writeFileSync(staging, text);
 
-    return true;
-  } catch (error) {
-    if (isExisting(error)) {
+    try {
+      linkSync(staging, marker);
+
+      return true;
+    } catch (error) {
+      if (isExisting(error)) {
+        return false;
+      }
+    }
+
+    if (lstatSync(marker, { throwIfNoEntry: false }) !== undefined) {
       return false;
     }
+
+    renameSync(staging, marker);
+
+    return true;
   } finally {
     rmSync(staging, { force: true });
   }
-
-  return createMarker(marker, text);
-}
-
-// Creates the marker where no file stands and writes text in it, telling
-// whether it did; a write or a close that fails, as a network share may
-// report a deferred write error at the close, removes the marker it created,
-// so a failed start leaves no empty marker that every program of a run
-// refuses.
-function createMarker(marker: string, text: string): boolean {
-  let descriptor: number;
-
-  try {
-    descriptor = openSync(marker, 'wx');
-  } catch (error) {
-    if (isExisting(error)) {
-      return false;
-    }
-
-    throw error;
-  }
-
-  try {
-    try {
-      writeFileSync(descriptor, text);
-    } finally {
-      closeSync(descriptor);
-    }
-  } catch (error) {
-    rmSync(marker, { force: true });
-
-    throw error;
-  }
-
-  return true;
 }
 
 // Why the start must not write, or undefined: the real path of the nearest
