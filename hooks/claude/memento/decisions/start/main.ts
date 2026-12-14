@@ -11,7 +11,6 @@ import { isSessionOff } from '../../../shared/policy/is-session-off.ts';
 import { parseStart } from '../../../shared/recall/parse-start.ts';
 import { getRecordDirectory } from '../../../shared/decisions/store/get-record-directory.ts';
 import { getSessionRecordPath } from '../../../shared/decisions/store/get-session-record-path.ts';
-import { removeSessionRecord } from '../store/remove-session-record.ts';
 import { writeSessionRecord } from '../store/write-session-record.ts';
 import { getContext, type Input, NOT_GIVEN } from './get-context.ts';
 import { getReply, type Reply } from './get-reply.ts';
@@ -70,11 +69,9 @@ async function readInput(): Promise<Input | InvalidState> {
 }
 
 // Names the record directory for the session in its file, in a session
-// switched on or off, so a program the main agent runs reads it there; with
-// no record directory it removes the file, since one an earlier start of the
-// session wrote would name a directory this start does not have. With no
-// data directory or a stdin it cannot read it touches nothing. Returns why
-// the write or the removal failed, or undefined.
+// switched on or off, so a program the main agent runs reads it there. With
+// no data directory or a stdin it cannot read it touches nothing. Returns why
+// the write failed, or undefined.
 function updateRecordFile(input: Input): string | undefined {
   const { stdinText, dataDir, recordDirectory } = input;
   const parsed = parseStart(stdinText);
@@ -83,21 +80,22 @@ function updateRecordFile(input: Input): string | undefined {
     return undefined;
   }
 
+  // A data directory resolves only under an absolute configuration
+  // directory, which always gives a record directory.
+  if (recordDirectory === undefined) {
+    return undefined;
+  }
+
   const { sessionId } = parsed.start;
-  const action = recordDirectory === undefined ? 'remove' : 'write';
 
   try {
-    if (recordDirectory === undefined) {
-      removeSessionRecord(dataDir, sessionId);
-    } else {
-      writeSessionRecord(dataDir, sessionId, recordDirectory);
-    }
+    writeSessionRecord(dataDir, sessionId, recordDirectory);
 
     return undefined;
   } catch (error) {
     const path = getSessionRecordPath(dataDir, sessionId);
 
-    return `cannot ${ action } ${ path }: ${ getFirstLine(error) }; ${ NOT_WRITTEN }`;
+    return `cannot write ${ path }: ${ getFirstLine(error) }; ${ NOT_WRITTEN }`;
   }
 }
 

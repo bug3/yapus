@@ -348,7 +348,7 @@ function getSystemMessage(stdout: string): string {
   return String(output.systemMessage);
 }
 
-// The failed write's or removal's message: the file, the cause the system gave, and what
+// The failed write's message: the file, the cause the system gave, and what
 // to do next.
 function assertFileFailure(message: string, action: string, hookEnv: HookEnv): void {
   assert.ok(message.startsWith(`yapus memento decisions start: cannot ${ action } ${
