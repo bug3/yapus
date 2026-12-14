@@ -263,7 +263,11 @@ function addTopPlugin(root: string): void {
     { path: 'hooks/claude/top/main.ts', text: 'export {};\n' },
   ];
 
-  topFiles.forEach(({ path, text }) => {
+  writeFiles(root, topFiles);
+}
+
+function writeFiles(root: string, files: readonly TempFile[]): void {
+  files.forEach(({ path, text }) => {
     mkdirSync(join(root, dirname(path)), { recursive: true });
     writeFileSync(join(root, path), text);
   });
