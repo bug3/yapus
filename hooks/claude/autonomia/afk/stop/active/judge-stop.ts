@@ -1,0 +1,145 @@
+import type { Target } from '../../../../shared/settings/get-target.ts';
+import { endRun } from '../../command/words/end-run.ts';
+import type { EndReason, RunState } from '../../../../shared/afk/state/read-run-state.ts';
+import { resetUnchangedStops } from '../count-unchanged-stops.ts';
+import { getCheckAnswer, getEndReasonWithoutWait } from '../get-check-answer.ts';
+import { getWaiting } from '../get-waiting.ts';
+import { isPastDeadline } from '../is-past-deadline.ts';
+import { markHeadGiven } from './mark-head-given.ts';
+import type { StopInput } from '../parse-stop-input.ts';
+import { stopReasons } from '../stop-reasons.ts';
+import { writeCurrentReport } from '../write-current-report.ts';
+
+// The stop is let through or blocked with the reason the model reads; the
+// detail is a line for the hook's error log, which the model never reads.
+export type StopAnswer =
+  | { readonly kind: 'pass'; readonly detail: string | undefined }
+  | { readonly kind: 'block'; readonly reason: string; readonly detail: string | undefined };
+
+// A stop of the session's run: what the input says, where the run's state
+// lives, the plugin's data directory, the environment the report reads the
+// default branches with, and the ISO time.
+export interface RunStop {
+  readonly stop: StopInput;
+  readonly target: Target;
+  readonly pluginDataDir: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly time: string;
+}
+
+const PASS: StopAnswer = { kind: 'pass', detail: undefined };
+const PLAN_MODE = 'plan';
+
+// The answer to a stop of the session's active run, in the order
+// get-stop-answer.ts describes.
+export async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer> {
+  const { stop, target, env, time } = runStop;
+
+  if (stop.event === 'StopFailure' || stop.permissionMode === PLAN_MODE) {
+    return passWithReport(target, state, env);
+  }
+
+  if (isPastDeadline(state, time)) {
+    return stop.isSubagentRunning
+      ? waitForSubagent(target, state, env)
+      : end(runStop, 'time-limit');
+  }
+
+  if (stop.isSubagentRunning || stop.isWorkflowRunning) {
+    return passWithReport(target, state, env);
+  }
+
+  if (getWaiting(state)) {
+    resetUnchangedStops(target, state.runId);
+
+    return passWithReport(target, state, env);
+  }
+
+  if (stop.isShellRunning) {
+    const endReason = await getEndReasonWithoutWait(state, runStop);
+
+    if (endReason === 'wait') {
+      resetUnchangedStops(target, state.runId);
+    }
+
+    return endReason === undefined || endReason === 'wait'
+      ? passWithReport(target, state, env)
+      : end(runStop, endReason);
+  }
+
+  const answer = await getCheckAnswer(state, runStop);
+
+  switch (answer.kind) {
+    case 'end':
+      return end(runStop, answer.endReason);
+    case 'ended':
+      return PASS;
+    case 'wait':
+      resetUnchangedStops(target, state.runId);
+
+      return { kind: 'pass', detail: describeUnreported(answer.unreported) };
+
+    case 'block': {
+      const { reason, unreported } = answer;
+
+      return { kind: 'block', reason, detail: describeUnreported(unreported) };
+    }
+  }
+}
+
+function passWithReport(target: Target, state: RunState, env: NodeJS.ProcessEnv): StopAnswer {
+  const report = writeCurrentReport(target, { runId: state.runId, env });
+
+  return {
+    kind: 'pass',
+    detail: describeUnreported(report.kind === 'unreported' ? report.cause : undefined),
+  };
+}
+
+// Past the deadline while a background subagent runs the run stays
+// active, so the door goes on refusing every call but a handback, and the
+// subagent's later calls and the turn its completion starts stay guarded.
+// The report is written as it stands under the time-limit end, and the stop
+// is blocked with its head once for each head, so a subagent that never
+// ends leaves the head as the session's last message and the stop after it
+// passes. A report that cannot be written gives no head and passes.
+function waitForSubagent(target: Target, state: RunState, env: NodeJS.ProcessEnv): StopAnswer {
+  const report = writeCurrentReport(target, { runId: state.runId, env, endReason: 'time-limit' });
+
+  switch (report.kind) {
+    case 'written':
+      return markHeadGiven(target, state.runId, report.head)
+        ? { kind: 'block', reason: stopReasons.waiting(report.head), detail: undefined }
+        : PASS;
+    case 'unreported':
+      return { kind: 'pass', detail: describeUnreported(report.cause) };
+    case 'ended':
+      return PASS;
+  }
+}
+
+// Ends the run for the reason and blocks once with the report's head, or
+// with the cause when the report cannot be written; a run another hook
+// ended meanwhile passes.
+function end({ target, pluginDataDir, env, time }: RunStop, endReason: EndReason): StopAnswer {
+  const ended = endRun(target, { pluginDataDir, time, endReason, env });
+
+  switch (ended.kind) {
+    case 'ended':
+      return { kind: 'block', reason: stopReasons.ended(ended.head), detail: undefined };
+    case 'unreported':
+      return {
+        kind: 'block',
+        reason: stopReasons.unreported(ended.cause),
+        detail: describeUnreported(ended.cause),
+      };
+    case 'none':
+      return PASS;
+    case 'invalid':
+      return { kind: 'pass', detail: `${ ended.path } is not a run state; the run is not ended` };
+  }
+}
+
+function describeUnreported(cause: string | undefined): string | undefined {
+  return cause === undefined ? undefined : `the report cannot be written: ${ cause }`;
+}
