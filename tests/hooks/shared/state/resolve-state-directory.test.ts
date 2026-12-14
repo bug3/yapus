@@ -105,8 +105,33 @@ test('gives invalid for the data directory of ordo, which keeps no shared state'
   assert.equal(resolveStateDirectory('/data/ordo-yapus', CONFIG).kind, 'invalid');
 });
 
-test('gives invalid for an origin with a capital letter', () => {
-  assert.equal(resolveStateDirectory('/data/memento-Yapus', CONFIG).kind, 'invalid');
+test('resolves an origin with capitals and an underscore, as Claude Code keeps them', () => {
+  assert.deepEqual(
+    resolveStateDirectory('/data/orchestra-Yapus_Dev', CONFIG),
+    { kind: 'resolved', path: '/config/.yapus/state/Yapus_Dev' },
+  );
+});
+
+test('resolves an origin with a capital letter', () => {
+  assert.deepEqual(
+    resolveStateDirectory('/data/memento-Yapus', CONFIG),
+    { kind: 'resolved', path: '/config/.yapus/state/Yapus' },
+  );
+});
+
+test('resolves an origin with an underscore', () => {
+  assert.deepEqual(
+    resolveStateDirectory('/data/autonomia-yapus_dev', CONFIG),
+    { kind: 'resolved', path: '/config/.yapus/state/yapus_dev' },
+  );
+});
+
+test('gives invalid for a plugin name and a hyphen with no origin', () => {
+  assert.equal(resolveStateDirectory('/data/orchestra-', CONFIG).kind, 'invalid');
+});
+
+test('gives invalid for a lowercase yapus-* directory of a test', () => {
+  assert.equal(resolveStateDirectory('/tmp/yapus-abc', CONFIG).kind, 'invalid');
 });
 
 test('gives invalid for an origin that starts with a hyphen', () => {

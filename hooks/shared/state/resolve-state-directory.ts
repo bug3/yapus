@@ -18,8 +18,12 @@ export type InvalidState = Extract<StateDirectory, { readonly kind: 'invalid' }>
 // never into a real configuration directory.
 const PLUGINS = ['orchestra', 'memento', 'contextus', 'autonomia'] as const;
 // Claude Code names a plugin's data directory <plugin>-<origin>: inline for
-// a load by plugin directory, the marketplace's name for an install.
-const DATA_DIR_NAME = new RegExp(`^(?:${ PLUGINS.join('|') })-([a-z0-9][a-z0-9-]*)$`, 'u');
+// a load by plugin directory, the marketplace's name for an install, with
+// letters of both cases, digits, _ and - kept.
+const DATA_DIR_NAME = new RegExp(
+  `^(?:${ PLUGINS.join('|') })-([A-Za-z0-9_][A-Za-z0-9_-]*)$`,
+  'u',
+);
 const GIVE_DATA_DIR = 'give the one Claude Code sets in CLAUDE_PLUGIN_DATA';
 
 // Why there is no state directory when it is unconfigured, for the programs
