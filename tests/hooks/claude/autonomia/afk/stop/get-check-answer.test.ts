@@ -138,7 +138,7 @@ test('runs no item that writes, deletes or links into the plugin or state dir', 
         'F5 run file', 'F6 run file', 'F7 run file', 'F8 run file',
         '0 of 8 items pass or are held',
       ],
-      marker: '',
+      marker: `${ run.dataDir }\n`,
       mode: 'off\n',
     },
   );

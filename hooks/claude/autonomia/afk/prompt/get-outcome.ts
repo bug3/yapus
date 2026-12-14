@@ -15,7 +15,8 @@ import {
 
 export interface Input {
   readonly stdinText: string;
-  // The state directory taken from CLAUDE_PLUGIN_DATA.
+  // The state directory the marker in CLAUDE_PLUGIN_DATA names, else the one
+  // taken from CLAUDE_PLUGIN_DATA.
   readonly dataDir: string | undefined;
   // CLAUDE_PROJECT_DIR, the directory the session was opened in, which the
   // skill's shell line does not get.

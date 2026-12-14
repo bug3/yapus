@@ -23,8 +23,8 @@ import {
 const SECOND_MS = 1000;
 
 // An active run with a tracked file, its restore point recorded and the
-// marker that a run is active on the machine, as a run stands after its
-// start.
+// marker that a run is active on the machine, naming the state directory, as
+// a run stands after its start.
 export function makeStopRun(t: TestContext, options: AfkRunOptions = {}): AfkRun {
   const run = makeAfkRun(t, { files: [{ path: 'tracked.txt', text: 'start\n' }], ...options });
   const marker = getActiveMarkerPath(run.pluginDataDir);
@@ -34,7 +34,7 @@ export function makeStopRun(t: TestContext, options: AfkRunOptions = {}): AfkRun
     recordRestorePoint(run.projectRoot, getRestorePointRef(run.state.runId)),
   );
   mkdirSync(dirname(marker), { recursive: true });
-  writeFileSync(marker, '');
+  writeFileSync(marker, `${ run.dataDir }\n`);
 
   return run;
 }

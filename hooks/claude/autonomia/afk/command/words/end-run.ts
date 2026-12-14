@@ -82,7 +82,8 @@ function getReportPoint(state: RunState): RestorePoint {
 
 // Removes the marker when no session's state names an active run. A start
 // writes its state before the marker, so a run that starts while the marker
-// goes is seen by the second look, which puts the marker back.
+// goes is seen by the second look, which puts the marker back, naming the
+// state directory.
 export function removeActiveMarker(target: Target, pluginDataDir: string): void {
   const path = getActiveMarkerPath(pluginDataDir);
 
@@ -90,7 +91,7 @@ export function removeActiveMarker(target: Target, pluginDataDir: string): void 
     rmSync(path, { force: true });
 
     if (hasActiveRun(target)) {
-      writeFileSync(path, '');
+      writeFileSync(path, `${ target.dataDir }\n`);
     }
   }
 }

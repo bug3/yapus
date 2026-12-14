@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -35,6 +35,18 @@ test('exits 0 and writes the pointer as SessionStart context at compact in a run
   assert.deepEqual(JSON.parse(hookRun.stdout), {
     hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: pointer },
   });
+});
+
+test('writes the pointer of the run the marker names under another configuration', (t) => {
+  const { env, dataDir } = makeHook(t);
+
+  writeRunState(dataDir, SESSION_ID, STATE);
+  writeFileSync(join(String(env.CLAUDE_PLUGIN_DATA), 'afk-active'), `${ dataDir }\n`);
+
+  const hookRun = runHook({ ...env, CLAUDE_CONFIG_DIR: join(makeTempDir(t), '.claude') }, COMPACT);
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.match(hookRun.stdout, /An \/afk run is active in this session/u);
 });
 
 test('exits 0 with no output at compact outside a run', (t) => {

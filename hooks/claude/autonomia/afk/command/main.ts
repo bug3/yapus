@@ -1,11 +1,9 @@
 import { writeSync } from 'node:fs';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import {
-  type InvalidState,
-  resolveStateDirectory,
-} from '../../../../shared/state/resolve-state-directory.ts';
+import type { InvalidState } from '../../../../shared/state/resolve-state-directory.ts';
 import { getOutcome, type Input, type Outcome } from './get-outcome.ts';
+import { getRunStateDirectory } from '../state/get-run-state-directory.ts';
 
 const PROGRAM = 'autonomia afk command';
 
@@ -23,7 +21,7 @@ async function main(): Promise<void> {
 // handover text never passes through it, since the shell would read it.
 function readInput(): Input | InvalidState {
   const [pluginDataDir, ...args] = process.argv.slice(2);
-  const state = resolveStateDirectory(pluginDataDir, process.env);
+  const state = getRunStateDirectory(pluginDataDir, process.env);
 
   if (state.kind === 'invalid') {
     return state;

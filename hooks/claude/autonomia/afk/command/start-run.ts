@@ -79,7 +79,10 @@ export type StartedRun =
 // run's entry in the machine's run index, which an undo asks for and which
 // names the work root only when it differs from the project root, the
 // session's launch limit with a record of the one it replaces, the run state
-// and the marker that a run is active on the machine. Nothing is written when
+// and the marker that a run is active on the machine, in the plugin's data
+// directory, which the start creates when it is absent; the marker names the
+// state directory, so the run's programs find it whatever their environment
+// says. Nothing is written when
 // a link leads the run directory out of the project. When the restore point
 // cannot be recorded the run directory is removed and only the ignore file
 // stays. When the marker cannot be written the start fails and takes back
@@ -142,7 +145,7 @@ export function startRun(start: RunStart): StartedRun {
 
   try {
     mkdirSync(pluginDataDir, { recursive: true });
-    writeFileSync(getActiveMarkerPath(pluginDataDir), '');
+    writeFileSync(getActiveMarkerPath(pluginDataDir), `${ dataDir }\n`);
   } catch (error) {
     rmSync(statePath, { force: true });
     restoreLaunchLimit(dataDir, sessionId, 0);

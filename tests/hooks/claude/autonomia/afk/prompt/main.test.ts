@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
@@ -21,6 +21,14 @@ const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const SESSION_ID = 's1';
 const TYPED = '/afk it\'s "done" when $HOME; echo `x` passes';
+const ASK_ROW = {
+  n: 1,
+  time: '2026-11-30T11:23:04.539Z',
+  kind: 'ask',
+  items: ['F2'],
+  question: 'Is the README sentence ok?',
+  reason: 'plan.md:12',
+};
 
 // The plugin data directory the hook is given, the state directory it
 // resolves to, the project and the configuration directory.
@@ -124,6 +132,51 @@ test('ends the run on /afk off with no git on PATH and a cwd outside a work tree
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
   assert.ok(read.kind === 'run');
   assert.equal(read.state.endReason, 'off');
+});
+
+test('ends on /afk off the run the marker names under another configuration directory', (t) => {
+  const run = makeAfkRun(t);
+  const hook = {
+    pluginDataDir: run.pluginDataDir,
+    dataDir: run.dataDir,
+    projectRoot: run.projectRoot,
+    configDir: join(makeTempDir(t), '.claude'),
+  };
+  const path = makeNoGitPath(t);
+
+  writeFileSync(join(run.pluginDataDir, 'afk-active'), `${ run.dataDir }\n`);
+
+  const hookRun = runWithPath(hook, path, {
+    args: ['claude/autonomia/afk/prompt'],
+    input: JSON.stringify({ session_id: run.sessionId, prompt: '/afk off', cwd: run.projectRoot }),
+  });
+
+  runWithPath(hook, path, {
+    args: ['claude/autonomia/afk/command', run.pluginDataDir, run.sessionId],
+    input: '',
+  });
+
+  const read = readRunState(run.dataDir, run.sessionId);
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
+  assert.ok(read.kind === 'run');
+  assert.equal(read.state.endReason, 'off');
+});
+
+test('writes the reply row of the run the marker names under another configuration', (t) => {
+  const run = makeAfkRun(t);
+  const record = join(run.state.runDirectory, 'record.jsonl');
+
+  writeFileSync(join(run.pluginDataDir, 'afk-active'), `${ run.dataDir }\n`);
+  writeFileSync(record, `${ JSON.stringify(ASK_ROW) }\n`);
+
+  const hookRun = runHook(
+    { ...makeHook(t), pluginDataDir: run.pluginDataDir },
+    { session_id: run.sessionId, prompt: 'the first' },
+  );
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
+  assert.match(readFileSync(record, 'utf8'), /\n\{"n":2,[^\n]*"kind":"reply"[^\n]*\}\n$/u);
 });
 
 function makeHook(t: TestContext): Hook {

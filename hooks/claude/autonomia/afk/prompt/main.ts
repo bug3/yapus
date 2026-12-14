@@ -3,11 +3,9 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
-import {
-  type InvalidState,
-  resolveStateDirectory,
-} from '../../../../shared/state/resolve-state-directory.ts';
+import type { InvalidState } from '../../../../shared/state/resolve-state-directory.ts';
 import { getOutcome, type Input, type Outcome } from './get-outcome.ts';
+import { getRunStateDirectory } from '../state/get-run-state-directory.ts';
 
 const PROGRAM = 'autonomia afk prompt';
 const LIMIT_SECONDS = 5;
@@ -26,7 +24,7 @@ async function main(): Promise<void> {
 
 async function readInput(): Promise<Input | InvalidState> {
   const stdinText = await text(process.stdin);
-  const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
+  const state = getRunStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
 
   if (state.kind === 'invalid') {
     return state;

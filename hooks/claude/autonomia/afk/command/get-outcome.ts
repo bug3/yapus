@@ -26,7 +26,8 @@ import { getWordOutcome } from './words/get-word-outcome.ts';
 
 export interface Input {
   // The data dir the skill's line gives, which holds the marker that a run is
-  // active, and the state directory taken from it.
+  // active, and the state directory the marker names, else the one taken from
+  // the data dir.
   readonly pluginDataDir: string | undefined;
   readonly dataDir: string | undefined;
   // The arguments after the data dir.

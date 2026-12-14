@@ -27,6 +27,17 @@ test('blocks a stop of a run as JSON on stdout at exit 0', (t) => {
   assert.partialDeepStrictEqual(output, { decision: 'block' });
 });
 
+test('blocks a stop of the run the marker names under another configuration directory', (t) => {
+  const run = makeStopRun(t);
+  const hookRun = runHook(
+    { ...run.env, CLAUDE_CONFIG_DIR: join(makeTempDir(t), '.claude') },
+    { session_id: run.sessionId, hook_event_name: 'Stop' },
+  );
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.partialDeepStrictEqual(JSON.parse(hookRun.stdout), { decision: 'block' });
+});
+
 test('exits 0 with no output for a stop with no run', (t) => {
   const { env } = makeStateDirs(t, PLUGIN);
   const hookRun = runHook(env, { session_id: 's1', hook_event_name: 'Stop' });

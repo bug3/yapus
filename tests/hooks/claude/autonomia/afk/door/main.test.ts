@@ -107,7 +107,60 @@ test('denies a call as JSON at exit 0 while a run is active and the state is inv
   );
 
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
-  assert.match(hookRun.stdout, /is not named <plugin>-<origin> [^\n]*so it is refused/u);
+  assert.partialDeepStrictEqual(JSON.parse(hookRun.stdout), {
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny' },
+  });
+});
+
+test('judges a call of the run the marker names under another configuration directory', (t) => {
+  const run = makeAfkRun(t);
+
+  writeFileSync(join(run.pluginDataDir, 'afk-active'), `${ run.dataDir }\n`);
+
+  const hookRun = runHook(
+    { ...run.env, CLAUDE_CONFIG_DIR: join(makeTempDir(t), '.claude') },
+    { hook_event_name: 'PreToolUse', session_id: run.sessionId, cwd: run.projectRoot, ...PUSH },
+  );
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.partialDeepStrictEqual(JSON.parse(hookRun.stdout), {
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny' },
+  });
+});
+
+for (const [name, text] of [
+  ['an empty marker', ''],
+  ['a marker naming a relative directory', 'state\n'],
+  ['a marker naming a missing directory', '/absent/.yapus/state/inline\n'],
+] as const) {
+  test(`denies a call as JSON at exit 0 for ${ name }`, (t) => {
+    const { pluginDataDir, env } = makeStateDirs(t, PLUGIN);
+    const marker = join(pluginDataDir, 'afk-active');
+
+    writeFileSync(marker, text);
+
+    const hookRun = runHook(env, { hook_event_name: 'PreToolUse', session_id: 's1', ...PUSH });
+    const output: unknown = JSON.parse(hookRun.stdout);
+
+    assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+    assert.partialDeepStrictEqual(output, {
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny' },
+    });
+    assert.ok(JSON.stringify(output).includes(`remove ${ marker } when no /afk run is active`));
+  });
+}
+
+test('exits 0 with no output for a session with no run in the directory the marker names', (t) => {
+  const { pluginDataDir, env } = makeStateDirs(t, PLUGIN);
+
+  writeFileSync(join(pluginDataDir, 'afk-active'), `${ makeTempDir(t) }\n`);
+
+  const hookRun = runHook(
+    { ...env, CLAUDE_CONFIG_DIR: '', HOME: '' },
+    { hook_event_name: 'PreToolUse', session_id: 's1', ...PUSH },
+  );
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
 });
 
 test('exits 2 naming a data dir that names no plugin', (t) => {

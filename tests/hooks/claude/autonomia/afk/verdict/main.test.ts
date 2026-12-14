@@ -33,6 +33,28 @@ test('writes the verdict row through the bash entry point and exits 0 with no ou
   assert.match(lines[2] ?? '', /^\{"n":3,"time":"[^"]+","kind":"verdict","item":"F1",/u);
 });
 
+test('writes the verdict row of the run the marker names under another configuration', (t) => {
+  const run = makeAfkRun(t);
+  const recordPath = join(run.state.runDirectory, 'record.jsonl');
+
+  writeFileSync(join(run.pluginDataDir, 'afk-active'), `${ run.dataDir }\n`);
+  writeFileSync(
+    recordPath,
+    '{"n":1,"time":"t","kind":"judge","item":"F1","diff":"/d","hash":"h"}\n'
+      + '{"n":2,"time":"t","kind":"judge-agent","item":"F1","agentId":"a1"}\n',
+  );
+  const hookRun = runHook({ ...run.env, CLAUDE_CONFIG_DIR: join(makeTempDir(t), '.claude') }, {
+    session_id: run.sessionId,
+    agent_id: 'a1',
+    agent_type: 'orchestra:diff-reviewer',
+    last_assistant_message: 'DONE\nAPPROVE',
+  });
+  const lines = readFileSync(recordPath, 'utf8').trim().split('\n');
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
+  assert.match(lines[2] ?? '', /^\{"n":3,"time":"[^"]+","kind":"verdict","item":"F1",/u);
+});
+
 test('exits 0 with no output for a reviewer outside a run', (t) => {
   const hookRun = runHook(makeStateDirs(t, PLUGIN).env, {
     session_id: 's1',
