@@ -42,7 +42,7 @@ These steps are Claude Code's documented ones and have not been tried with yapus
 
 #### Through Your Own Agent
 
-Or ask your agent to install yapus by the steps in [yapus.dev/llms.txt](https://yapus.dev/llms.txt). The file asks the agent to check the requirements first and tell you what is missing, to show you a command and wait for your yes before it installs a missing requirement, and to install nothing that needs a password.
+Ask your agent to install yapus by the steps in [yapus.dev/llms.txt](https://yapus.dev/llms.txt). The file asks the agent to check the requirements first and tell you what is missing, to show you a command and wait for your yes before it installs a missing requirement, and to install nothing that needs a password.
 
 When the agent installs with `claude plugin install` from its own shell, the plugins load in your next Claude Code session, or in an open one after `/reload-plugins`. When its shell is not on your own computer with your Claude Code configuration, such as in a cloud session or a container, when `claude` is missing from its shell and you run Claude Code elsewhere, or when that install fails, the agent gives you the line above to type in a Claude Code session instead.
 
