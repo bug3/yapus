@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { after, test } from 'node:test';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
@@ -221,15 +221,20 @@ function getLinkedFiles(html: string): string[] {
     .map((match) => match[0].replace(DIRECTORY_END, `/${ HOME_PAGE }`));
 }
 
-// The addresses of the site the README names, each with the built file of
-// its page.
+// The addresses of the site the README names, each with its built file: the
+// home page, a path with an extension as itself, such as `llms.txt`, or the
+// page of a path without one.
 function getReadmeLinks(): ReadmeLink[] {
   return [...readFileSync(join(ROOT, 'README.md'), 'utf8').matchAll(README_SITE_ADDRESS)]
     .map(([address, path, fragment]) => ({
       address,
-      file: path === undefined ? HOME_PAGE : `${ path }.html`,
+      file: path === undefined ? HOME_PAGE : getBuiltFile(path),
       fragment,
     }));
+}
+
+function getBuiltFile(path: string): string {
+  return extname(path) === '' ? `${ path }.html` : path;
 }
 
 function hasId(page: string, id: string): boolean {
