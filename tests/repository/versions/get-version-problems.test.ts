@@ -143,6 +143,58 @@ test('names a program that a reached module names as a path string', (t) => {
   ]);
 });
 
+test('names a catalog that a reached module reads by a path from its own location', (t) => {
+  const root = makeRepo(t);
+
+  addTopPlugin(root);
+  writeFiles(root, [
+    { path: 'hooks/claude/top/main.ts', text: "import './rules/read-catalogs.ts';\n" },
+    {
+      path: 'hooks/claude/top/rules/read-catalogs.ts',
+      text: [
+        'export const CATALOGS = join(',
+        "  import.meta.dirname, '..', '..', '..', 'shared', 'catalogs',",
+        ');',
+        '',
+      ].join('\n'),
+    },
+  ]);
+  const base = commitAll(root);
+
+  change(root, ['hooks/shared/catalogs/scopes.json']);
+  commitAll(root);
+
+  assert.deepEqual(getVersionProblems(root, base), [
+    'top: hooks/shared/catalogs/scopes.json changed and the version stays 1.0.0',
+  ]);
+});
+
+test('names a template under the directory a reached module joins a name to', (t) => {
+  const root = makeRepo(t);
+  const template = 'hooks/ordo/machine/files/typescript/eslint.config.ts';
+
+  writeFiles(root, [
+    { path: MACHINE, text: `${ MACHINE_TEXT }import './files/read-templates.ts';\n` },
+    {
+      path: 'hooks/ordo/machine/files/read-templates.ts',
+      text: [
+        'export const readBase = (name: string): string =>',
+        "  readFileSync(join(import.meta.dirname, 'typescript', name), 'utf8');",
+        '',
+      ].join('\n'),
+    },
+    { path: template, text: 'export default [];\n' },
+  ]);
+  const base = commitAll(root);
+
+  change(root, [template]);
+  commitAll(root);
+
+  assert.deepEqual(getVersionProblems(root, base), [
+    `ordo: ${ template } changed and the version stays 0.17.4`,
+  ]);
+});
+
 test('names a reached file that the change removes', (t) => {
   const root = makeRepo(t);
   const base = commitAll(root);

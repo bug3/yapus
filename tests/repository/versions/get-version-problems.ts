@@ -21,6 +21,10 @@ const RUN_COMMAND = /run\.sh\\?" ([a-z0-9][a-z0-9/-]*)/g;
 const PROGRAM_STRING = /['"`]((?:claude|ordo|git)\/[a-z0-9/-]+)['"`]/g;
 // The pattern of tests/repository/hook-imports/get-crossing-imports.ts.
 const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*'(\.{1,2}\/[^']+)'/g;
+// `join(import.meta.dirname, '<part>', ...)`: its parts up to the first one
+// that is not a string literal.
+const OWN_LOCATION_JOIN = /join\(\s*import\.meta\.dirname((?:\s*,\s*'[^']*')*)/g;
+const STRING_LITERAL = /'([^']*)'/g;
 const LISTING_LINE = /^(\d+) blob ([0-9a-f]+)\t(.+)$/s;
 const BATCH_HEADER = /^([0-9a-f]+) blob (\d+)$/;
 const TIMEOUT_MS = 10000;
@@ -64,8 +68,9 @@ interface Walk {
 // files each of its links leads to, the runtime link not followed;
 // hooks/run.sh; for each program a `run.sh"` command in those files names, or
 // a reached module names as a path string, its main.ts with the closure of its
-// relative imports and the non-code files directly beside each module of that
-// closure; for ordo/machine, the files it installs.
+// relative imports, the non-code files directly beside each module of that
+// closure and the files each module of it names by a path joined from its own
+// location; for ordo/machine, the files it installs.
 // The base is givenBase, else the merge base of HEAD and main, else HEAD~1 when
 // that merge base is HEAD; a base that is not a commit is the one problem.
 // Reads the repository at root with git and writes nothing.
@@ -173,8 +178,12 @@ function addProgram(tree: Tree, program: string, walk: Walk): void {
   const entry = `${ PROGRAM_DIRECTORY }/${ program }/${ PROGRAM_ENTRY }`;
   const modules = [...getClosure(tree, entry, new Set())];
 
-  [...modules, ...getNeighbors(tree, modules), ...getInstalledFiles(tree, program)]
-    .forEach((path) => walk.reach.add(path));
+  [
+    ...modules,
+    ...getNeighbors(tree, modules),
+    ...getJoinedFiles(tree, modules),
+    ...getInstalledFiles(tree, program),
+  ].forEach((path) => walk.reach.add(path));
   modules
     .flatMap((path) => matchNames(tree, path, PROGRAM_STRING))
     .forEach((name) => {
@@ -203,6 +212,20 @@ function getNeighbors(tree: Tree, modules: readonly string[]): string[] {
   const directories = new Set(modules.filter(isCode).map((path) => posix.dirname(path)));
 
   return [...tree.keys()].filter((path) => !isCode(path) && directories.has(posix.dirname(path)));
+}
+
+// The file, or every file under the directory, that a module names by a path
+// joined from its own location, such as the gh gate's catalogs; a join that
+// ends in a name built at run time, such as ordo's templates, names the
+// directory its literal parts lead to.
+function getJoinedFiles(tree: Tree, modules: readonly string[]): string[] {
+  return modules.flatMap((path) => matchNames(tree, path, OWN_LOCATION_JOIN)
+    .map((parts) => posix.join(posix.dirname(path), ...matchLiterals(parts)))
+    .flatMap((target) => getFilesAt(tree, target)));
+}
+
+function matchLiterals(parts: string): string[] {
+  return [...parts.matchAll(STRING_LITERAL)].map(([, part]) => part ?? '');
 }
 
 // ordo/machine copies each file of its list into a machine, as installed
