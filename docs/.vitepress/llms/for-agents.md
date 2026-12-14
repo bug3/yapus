@@ -4,7 +4,7 @@ Check the requirements first: without Node, every Claude Code session shows yapu
 
 {requirements}
 
-When `node`, `git` or `bash` fails or shows an older version, tell the person what is missing. Install it yourself only when the command asks for no password, such as no `sudo`: show the person the exact command and run it after their yes. Otherwise give them the vendor's installer, linked on the Quick Start page, https://yapus.dev/quick-start.md. Go on once these three checks pass.
+When `node`, `git` or `bash` fails or shows an older version, tell the person what is missing. Install it yourself only when the command asks for no password, such as no `sudo`: show the person the exact command and run it after their yes. Otherwise give them the vendor's installer, linked on the Quick Start page, https://yapus.dev/quick-start. Go on once these three checks pass.
 
 When `claude` shows an older version, tell the person to update Claude Code, and go on once `claude --version` passes. When it is missing from your shell, ask whether they run Claude Code elsewhere: if they do, skip the shell install and give them the session line below; if not, give them Claude Code's installer from the same page, and go on once `claude --version` passes.
 
@@ -20,7 +20,7 @@ Run nothing beyond these checks, the installs above and this install: no `/ordo:
 
 After the install, tell the person:
 
-- that yapus is installed with its five plugins, ordo, orchestra, memento, contextus and autonomia, with the address of each plugin's page from the map below;
+- that yapus is installed with its five plugins, ordo, orchestra, memento, contextus and autonomia, with the address of each plugin's page from the map below, its `.md` ending left off so that a browser shows the page;
 - that after an install from the shell, the plugins load in a new Claude Code session, or in an open one once they type `/reload-plugins`, since you cannot type either;
 - to type `/orchestra:status` in a session as the first thing to try: an answer that names orchestra's mode shows that the plugins are loaded;
-- that the next step, setting up the machine and a repository, is on https://yapus.dev/quick-start.md for them to take.
+- that the next step, setting up the machine and a repository, is on https://yapus.dev/quick-start for them to take.
