@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { after, test } from 'node:test';
+import { toAgentInstall } from '../../../docs/.vitepress/llms/write-llms.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 const VITEPRESS = join(ROOT, 'node_modules', 'vitepress', 'bin', 'vitepress.js');
@@ -47,6 +48,15 @@ const LOGO_TAGS: readonly RegExp[] = [
 // An address of the site in the README: the page's path, absent for the home
 // page, and the fragment when the address has one.
 const README_SITE_ADDRESS = /https:\/\/yapus\.dev(?:\/([^\s#)"<>`]+))?\/?(?:#([^\s)"<>`]+))?/gu;
+const README = join(ROOT, 'README.md');
+// A region marker line, which neither a page nor llms.txt shows.
+const REGION_MARKER = /^<!-- #(?:end)?region [\w-]+ -->\n/gmu;
+const FENCED_BLOCK = /^```.*\n[\s\S]*?^```$/mu;
+const PARAGRAPH_END = /\n\s*\n/u;
+const PLACEHOLDERS: readonly string[] = ['{install}', '{agent-install}', '{requirements}'];
+const QUICK_START_COPY = 'quick-start.md';
+const FOR_AGENTS = join(ROOT, 'docs', '.vitepress', 'llms', 'for-agents.md');
+const FOR_AGENTS_MAX_LINES = 30;
 
 interface LlmsLine {
   readonly copy: string;
@@ -167,6 +177,44 @@ test('links every page in its head to llms.txt and to its copy', () => {
   assert.deepEqual(unlinked, []);
 });
 
+test('gives llms.txt and the Quick Start copy the install block of the README', () => {
+  const install = getReadmeInstall();
+
+  assert.equal(FENCED_BLOCK.exec(readPage(QUICK_START_COPY))?.[0], install);
+  assert.ok(readPage(LLMS).includes(install), install);
+});
+
+test('gives llms.txt the requirements and the install block for an agent from the README', () => {
+  const llms = readPage(LLMS);
+  const requirements = getReadmeSection('Requirements').trim().split(PARAGRAPH_END)[0] ?? '';
+  const agentInstall = toAgentInstall(getReadmeInstall());
+
+  assert.notEqual(requirements, '');
+  assert.ok(llms.includes(requirements), requirements);
+  assert.ok(llms.includes(agentInstall), agentInstall);
+});
+
+test('fills in llms.txt every placeholder the block for agents holds', () => {
+  const block = readFileSync(FOR_AGENTS, 'utf8');
+  const llms = readPage(LLMS);
+
+  assert.deepEqual(PLACEHOLDERS.filter((placeholder) => !block.includes(placeholder)), []);
+  assert.deepEqual(PLACEHOLDERS.filter((placeholder) => llms.includes(placeholder)), []);
+});
+
+test('reads a leading /plugin of the install block as claude plugin for an agent', () => {
+  assert.equal(
+    toAgentInstall('```text\n/plugin install x --marketplace y\n```'),
+    '```text\nclaude plugin install x --marketplace y\n```',
+  );
+});
+
+test('holds the block for agents to its line limit', () => {
+  const lines = readFileSync(FOR_AGENTS, 'utf8').trimEnd().split('\n').length;
+
+  assert.ok(lines <= FOR_AGENTS_MAX_LINES, `${ String(lines) } lines`);
+});
+
 test('takes the hero lines and the description from the README', () => {
   const home = readPage(HOME_PAGE);
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
@@ -231,6 +279,27 @@ function getReadmeLinks(): ReadmeLink[] {
       file: path === undefined ? HOME_PAGE : getBuiltFile(path),
       fragment,
     }));
+}
+
+// The first code block of the README's Quick Start, fences included.
+function getReadmeInstall(): string {
+  const install = FENCED_BLOCK.exec(getReadmeSection('Quick Start'))?.[0];
+
+  assert.ok(install !== undefined, 'README.md has no code block under ## Quick Start');
+
+  return install;
+}
+
+// The text under a `##` heading of the README, up to the next one, without
+// region markers.
+function getReadmeSection(heading: string): string {
+  const readme = readFileSync(README, 'utf8').replace(REGION_MARKER, '');
+  const pattern = new RegExp(`^## ${ heading }\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'mu');
+  const section = pattern.exec(readme)?.[1];
+
+  assert.ok(section !== undefined, `README.md has no ## ${ heading }`);
+
+  return section;
 }
 
 function getBuiltFile(path: string): string {
