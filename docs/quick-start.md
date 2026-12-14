@@ -21,7 +21,7 @@ Install `yapus` once from the yapus marketplace: it brings the five plugins, ord
 
 Typed in a Claude Code session, the line installs in that session: when Claude Code asks, add the yapus marketplace and install for you (user scope). The install's summary names the five as dependencies of `yapus`; when it ends `Plugin is now active.`, the commands work with no new session: type `/orchestra:` to list orchestra's.
 
-Run in a terminal as `claude plugin install yapus --marketplace bug3/yapus`, the line asks nothing, and the plugins load in the next Claude Code session, or in an open one after `/reload-plugins`.
+Run in a terminal, the line starts `claude plugin` where it starts `/plugin` above; in that form it asks nothing, and the plugins load in the next Claude Code session, or in an open one after `/reload-plugins`.
 
 To install one plugin alone, write its name in place of `yapus`; the plugins it depends on come with it.
 
@@ -44,7 +44,7 @@ These steps are Claude Code's documented ones and have not been tried with yapus
 
 Give your agent the address [https://yapus.dev/llms.txt](https://yapus.dev/llms.txt) and ask it to install yapus. The file asks the agent to check the requirements first and tell you what is missing, to show you a command and wait for your yes before it installs a missing requirement, and to install nothing that needs a password.
 
-The agent installs with `claude plugin install`, so the plugins load in your next Claude Code session, or in an open one after `/reload-plugins`.
+When the agent installs with `claude plugin install` from its own shell, the plugins load in your next Claude Code session, or in an open one after `/reload-plugins`. When `claude` is missing from its shell and you run Claude Code elsewhere, or that install fails, the agent gives you the line above to type in a Claude Code session instead.
 
 ### 2. Set Up the Machine
 
