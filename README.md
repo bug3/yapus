@@ -123,7 +123,7 @@ In a Claude Code session:
 ```
 <!-- #endregion install -->
 
-Or ask your agent to install yapus by the steps in [yapus.dev/llms.txt](https://yapus.dev/llms.txt).
+Or ask your agent to install yapus. Agents: install it by the steps in [yapus.dev/llms.txt](https://yapus.dev/llms.txt), not by the line above.
 
 The full steps: [yapus.dev/quick-start](https://yapus.dev/quick-start).
 
