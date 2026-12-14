@@ -55,7 +55,7 @@ Limits of the decision record:
 - A recommendation marked other than by `(Recommended)` is written as none.
 - A quote lifted out of its context passes the command's check, and so does a quote of a prompt that reached the session without the person typing it, such as a scheduled one, when the prompt log holds it like a typed line; not measured.
 - Another plugin's hook that answers the box writes its answers as the person's.
-- With no configuration directory, or one that is not an absolute path, there is no record directory: the capture writes nothing, and the session start gives no command, each naming the cause, and a run keeps its decisions in its own `record.jsonl`, its `decide` exiting 2 and its `record search` refused.
+- With no configuration directory, or one that is not an absolute path, there is no record directory: the capture writes nothing, and the session start gives no command, each naming the cause. `/afk` does not run either, since the [shared state directory](/orchestra#shared-state) it needs lies under the configuration directory.
 - A box whose write fails after another question's row was written keeps that row.
 
 ### Commands
