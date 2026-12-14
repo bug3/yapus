@@ -101,7 +101,7 @@ export type StartedRun =
 // run state, so an active run state never lacks its marker, the session's
 // launch limit, the run's index entry, its run directory and the refs of its
 // restore point, so neither an undo nor a report takes a run that did not
-// start.
+// start; a step of that take-back that fails throws with its cause.
 export function startRun(start: RunStart): StartedRun {
   const { pluginDataDir, dataDir, sessionId, projectRoot, workRoot, startedAt } = start;
   const runId = getRunId(startedAt);

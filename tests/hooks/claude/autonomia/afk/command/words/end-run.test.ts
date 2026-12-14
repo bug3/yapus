@@ -154,8 +154,9 @@ test('keeps the marker of a run whose start held the marker\'s lock', async (t) 
   renameSync(getRunStatePath(run.dataDir, 'other'), prepared);
   writeFileSync(lock, '');
 
-  // A start of another session, which writes its state and then lets go of
-  // the lock it took to check the marker.
+  // Another session's run that becomes active while the lock is held, as a
+  // start's state written before it takes the lock is seen by an end that
+  // waits for it.
   const args = ['-e', HOLD_LOCK, prepared, getRunStatePath(run.dataDir, 'other'), lock];
   const start = spawn(process.execPath, args, { stdio: 'ignore' });
   const exited = once(start, 'exit');
