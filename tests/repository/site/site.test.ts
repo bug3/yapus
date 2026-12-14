@@ -10,7 +10,9 @@ const ROOT = join(import.meta.dirname, '..', '..', '..');
 const VITEPRESS = join(ROOT, 'node_modules', 'vitepress', 'bin', 'vitepress.js');
 const BUILD_TIMEOUT_MS = 120000;
 const HOME_PAGE = 'index.html';
+const NOT_FOUND_PAGE = '404.html';
 const LLMS = 'llms.txt';
+const DESCRIBED_BY = `<link rel="describedby" href="/${ LLMS }">`;
 const PAGE_EXTENSION = /\.html$/u;
 const COPY_EXTENSION = '.md';
 const COPY_END = /\.md$/u;
@@ -85,7 +87,7 @@ test('builds the site with exit code 0', () => {
 
 test('builds the section pages and one page per standard', () => {
   const pages = readdirSync(OUT_DIR, { encoding: 'utf8', recursive: true })
-    .filter((path) => path.endsWith('.html') && path !== '404.html')
+    .filter((path) => path.endsWith('.html') && path !== NOT_FOUND_PAGE)
     .sort();
 
   assert.deepEqual(pages, getPages().sort());
@@ -165,13 +167,17 @@ test('gives each page in llms.txt the description its page shows as its note', (
   assert.deepEqual(differing, []);
 });
 
-test('links every page in its head to llms.txt and to its copy', () => {
+test('links every page in its head to llms.txt and to its copy, once each', () => {
   const unlinked = getPages().filter((page) => ![
-    `<link rel="describedby" href="/${ LLMS }">`,
+    DESCRIBED_BY,
     `<link rel="alternate" type="text/markdown" href="/${ toCopy(page) }">`,
-  ].every((tag) => readPage(page).includes(tag)));
+  ].every((tag) => countTags(readPage(page), tag) === 1));
 
   assert.deepEqual(unlinked, []);
+});
+
+test('links the 404 page in its head to llms.txt, once', () => {
+  assert.equal(countTags(readPage(NOT_FOUND_PAGE), DESCRIBED_BY), 1);
 });
 
 test('gives llms.txt and the Quick Start copy the install block of the README', () => {
@@ -302,6 +308,10 @@ function getBuiltFile(path: string): string {
 
 function hasId(page: string, id: string): boolean {
   return readPage(page).includes(` id="${ id }"`);
+}
+
+function countTags(html: string, tag: string): number {
+  return html.split(tag).length - 1;
 }
 
 function readPage(path: string): string {

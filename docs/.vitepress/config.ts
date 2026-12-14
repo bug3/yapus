@@ -25,6 +25,8 @@ const STANDARDS_DIR = new URL('../../standards/', import.meta.url);
 const REPOSITORY = 'https://github.com/bug3/yapus';
 // The site's origin, which the links of llms.txt carry.
 const SITE = 'https://yapus.dev';
+// The source path VitePress gives the 404 page it makes.
+const NOT_FOUND_PAGE = '404.md';
 
 // The sections with a page each, in nav and sidebar order.
 const SECTIONS: readonly LinkEntry[] = [
@@ -81,6 +83,10 @@ export const config = {
       head: [...frontmatter.head ?? [], ...getHeadLinks(relativePath, LLMS_MAP)],
     },
   }),
+  // The 404 page has no page data to write its head links into.
+  transformHead: ({ page }: { readonly page: string }) => (
+    page === NOT_FOUND_PAGE ? getHeadLinks(page, LLMS_MAP) : []
+  ),
   buildEnd: (siteConfig: LlmsSiteConfig): void => {
     writeLlms(siteConfig, SITE, LLMS_MAP);
   },
