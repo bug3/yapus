@@ -8,6 +8,7 @@ import {
 } from '../../../../../../hooks/claude/autonomia/afk/restore-point/get-restore-point-ref.ts';
 import {
   recordRestorePoint,
+  removeRestorePoint,
 } from '../../../../../../hooks/claude/autonomia/afk/restore-point/record-restore-point.ts';
 import {
   getTreeStamp,
@@ -168,6 +169,34 @@ test('holds no head and an index commit with no parent before the first commit',
       read(root, ['show', `${ point.workingTree }:new.md`]),
     ],
     [read(root, ['symbolic-ref', 'HEAD']), undefined, {}, '1', 'new'],
+  );
+});
+
+test('removes every ref of the point and no other ref', (t) => {
+  const { root } = makeChangedRepo(t);
+  const other = getRestorePointRef('2026-11-30T12-00-00Z');
+
+  recordRestorePoint(root, REF);
+  recordRestorePoint(root, other);
+  removeRestorePoint(root, REF);
+
+  assert.deepEqual(
+    [read(root, ['for-each-ref', REF]), read(root, ['for-each-ref', other]) === ''],
+    ['', false],
+  );
+});
+
+test('throws naming git\'s cause when a ref of the point cannot be removed', (t) => {
+  const { root } = makeChangedRepo(t);
+
+  recordRestorePoint(root, REF);
+  writeFileSync(join(root, '.git', REF, 'index.lock'), '');
+
+  assert.throws(
+    () => {
+      removeRestorePoint(root, REF);
+    },
+    /^Error: git update-ref --stdin in .+: fatal: .*index\.lock/u,
   );
 });
 
