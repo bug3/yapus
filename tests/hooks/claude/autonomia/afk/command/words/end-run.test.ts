@@ -40,6 +40,9 @@ import {
 
 const ENDED_AT = '2026-11-30T23:00:00.000Z';
 const OTHER_START = '2026-11-30T11:23:04.539Z';
+// A start whose 12-hour deadline is past at ENDED_AT, as a session that died
+// in its run leaves it.
+const DEAD_START = '2026-11-30T10:59:59.999Z';
 // Moves its first argument to its second and removes its third, 300 ms on.
 const HOLD_LOCK = 'const fs = require("node:fs"); const [from, to, lock] = process.argv.slice(1); '
   + 'setTimeout(() => { fs.renameSync(from, to); fs.rmSync(lock); }, 300);';
@@ -141,6 +144,15 @@ test('keeps the marker while another session\'s run is active', (t) => {
   endRun(run, getEnding(run, 'off'));
 
   assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), true);
+});
+
+test('removes the marker past another session\'s state beyond its deadline', (t) => {
+  const run = makeRunWithPoint(t);
+
+  writeRunState(run.dataDir, 'other', getRunState('/work/other', 'other', DEAD_START));
+  endRun(run, getEnding(run, 'off'));
+
+  assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), false);
 });
 
 test('keeps the marker of a run whose start held the marker\'s lock', async (t) => {

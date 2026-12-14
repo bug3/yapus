@@ -472,7 +472,11 @@ test('keeps the marker on /afk off while another session\'s run is active', (t) 
   const other = makeStart(t);
 
   runCommand(start, '/afk');
-  writeRunState(start.dataDir, 's2', getRunState(other.projectRoot, 's2', STARTED_AT));
+  writeRunState(
+    start.dataDir,
+    's2',
+    getRunState(other.projectRoot, 's2', new Date().toISOString()),
+  );
   runCommand(start, '/afk off');
 
   assert.equal(existsSync(getActiveMarkerPath(start.pluginDataDir)), true);
