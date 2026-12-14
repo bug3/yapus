@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { RUN_TEXT_FILE } from '../command/format-run-text.ts';
+import { getRunTextPath } from '../state/get-run-text-path.ts';
 
 export const POINTER_PATH = join(import.meta.dirname, 'pointer.md');
 
@@ -44,7 +44,7 @@ export function getPointer(path: string, runDirectory: string): Pointer {
     return { kind: 'failure', detail: `${ path } does not hold one line with ${ placeholders }` };
   }
 
-  const runText = join(runDirectory, RUN_TEXT_FILE);
+  const runText = getRunTextPath(runDirectory);
   const pointer = line
     .replace(RUN_TEXT_PLACEHOLDER, () => runText)
     .replace(RUN_DIRECTORY_PLACEHOLDER, () => runDirectory);

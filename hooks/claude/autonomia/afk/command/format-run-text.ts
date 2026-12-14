@@ -37,10 +37,6 @@ export interface RunFacts {
 // The run text with its placeholders, beside this module.
 export const RUN_TEXT_TEMPLATE_PATH = join(import.meta.dirname, 'run.md');
 
-// The file in the run directory that holds the run text the start printed,
-// for the main agent to read again after a compaction.
-export const RUN_TEXT_FILE = 'run.md';
-
 // The file of a plan's directory the run text names as the plan.
 export const PLAN_FILE = 'plan.md';
 

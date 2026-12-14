@@ -13,9 +13,9 @@ import {
   type Branch,
   formatRunText,
   PLAN_FILE,
-  RUN_TEXT_FILE,
   RUN_TEXT_TEMPLATE_PATH,
 } from './format-run-text.ts';
+import { getRunTextPath } from '../state/get-run-text-path.ts';
 import { type Handover, parseHandover } from './parse-handover.ts';
 import { getRunConflict } from './get-run-conflict.ts';
 import { readBilling } from './read-billing.ts';
@@ -169,7 +169,7 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
 
   // Saved, since the pointer after a compaction names this file and the
   // printed text is gone from the context by then.
-  writeFileSync(join(started.state.runDirectory, RUN_TEXT_FILE), runText);
+  writeFileSync(getRunTextPath(started.state.runDirectory), runText);
 
   return { kind: 'text', text: runText };
 }
