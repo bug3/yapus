@@ -48,6 +48,8 @@ const STOP_FALLBACK = ' || { [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] || exit 0
 const PASS = ' || exit 0';
 const PROMPT_STEP = `${ AFK_STEP } && case $afk_p in *afk*) false ;; esac${ AFK_STEP_END }`;
 const PROMPT_REST = `; else ${ RUN } claude/autonomia/afk/prompt; fi; }${ PASS }`;
+// The plugin with no code of its own that depends on every other plugin.
+const BUNDLE = 'yapus';
 
 // The dependencies between the plugins once the division is done; an edge
 // is expected while the marketplace lists both its plugins.
@@ -140,15 +142,25 @@ test('holds each skill, agent and workflow once, in the plugin that owns it', ()
   assert.deepEqual(BOUNDARIES.components, COMPONENTS);
 });
 
-test('gives every listed plugin its runtime link', () => {
-  assert.deepEqual(BOUNDARIES.withoutRuntime, []);
+test('gives every listed plugin but yapus its runtime link', () => {
+  assert.deepEqual(BOUNDARIES.withoutRuntime, [BUNDLE]);
 });
 
 test('declares exactly the dependencies between the plugins present, with no cycle', () => {
   const present = new Set(BOUNDARIES.plugins);
   const expected = DEPENDENCIES.filter((edge) => edge.every((plugin) => present.has(plugin)));
+  const declared = BOUNDARIES.dependencies.filter(([plugin]) => plugin !== BUNDLE);
 
-  assert.deepEqual([BOUNDARIES.dependencies, BOUNDARIES.cycle], [expected, []]);
+  assert.deepEqual([declared, BOUNDARIES.cycle], [expected, []]);
+});
+
+test('makes yapus depend on every other plugin the marketplace lists', () => {
+  const declared = BOUNDARIES.dependencies
+    .filter(([plugin]) => plugin === BUNDLE)
+    .map(([, dependency]) => dependency);
+  const others = BOUNDARIES.plugins.filter((plugin) => plugin !== BUNDLE);
+
+  assert.deepEqual(declared.toSorted(), others.toSorted());
 });
 
 function getGateFallback(program: string): string {

@@ -24,6 +24,10 @@
     {
       "name": "autonomia",
       "source": "./plugins/autonomia"
+    },
+    {
+      "name": "yapus",
+      "source": "./plugins/yapus"
     }
   ]
 }
