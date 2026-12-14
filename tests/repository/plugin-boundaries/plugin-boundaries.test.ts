@@ -63,7 +63,9 @@ const REGISTRATIONS: readonly Registration[] = [
   ['orchestra', 'PreToolUse', 'Bash', 'Bash(gh *)', 'claude/orchestra/gates/gh', '10', 'block',
     ''],
   ['orchestra', 'PreToolUse', 'Write', '', 'claude/orchestra/gates/research', '10', '',
-    getGateFallback('claude/orchestra/gates/research')],
+    `; }${ getGateFallback('claude/orchestra/gates/research') }`,
+    '{ unset p; p=$(cat; echo .); case "${p%.}" in *research-writer* | *\'\\u\'*)'
+    + ' ;; \'{\'*) exit 0 ;; esac; printf \'%s\' "${p%.}" | '],
   ['orchestra', 'SessionStart', SESSION, '', 'claude/orchestra/hunt/start', '30', '', ''],
   ['orchestra', 'SessionStart', SESSION, '', 'claude/orchestra/policy', '30', '', ''],
   ['orchestra', 'SubagentStart', '^orchestra:', '', 'claude/orchestra/contract', '10', '', ''],

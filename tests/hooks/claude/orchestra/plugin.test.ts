@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
@@ -8,11 +8,31 @@ import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const PLUGIN = join(ROOT, 'plugins', 'orchestra');
-const RESEARCH_GATE_COMMAND =
+// The gate judges only the research writer, and JSON spells a name in other
+// bytes only through a \u escape, so a payload that opens a JSON object and
+// holds neither the writer's name nor a \u is passed in the shell; any other
+// reaches the gate byte for byte, inside the error log's group. The step
+// unsets p first, so a p the environment exports keeps the payload out of the
+// environment of run.sh, which a large payload would stop from starting.
+const RESEARCH_GATE_STEP = '{ unset p; p=$(cat; echo .); case "${p%.}" in'
+  + ' *research-writer* | *\'\\u\'*) ;; \'{\'*) exit 0 ;; esac; printf \'%s\' "${p%.}" | ';
+const RESEARCH_GATE_COMMAND = `${ RESEARCH_GATE_STEP }bash "\${CLAUDE_PLUGIN_ROOT}/runtime/run.sh"`
+  + ' claude/orchestra/gates/research; } 2>>"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log"'
+  + ' || bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/research'
+  + ' 2>/dev/null || exit 0';
+// The command before the shell step, the gate alone, which the step must
+// answer as.
+const GATE_ALONE_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/research'
   + ' 2>>"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log"'
   + ' || bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/research'
   + ' 2>/dev/null || exit 0';
+const RESEARCH_WRITER = 'orchestra:research-writer';
+// More than a pipe buffer holds, 64 KiB on Linux and macOS.
+const LARGE_CONTENT = 'x'.repeat(256 * 1024);
+// More than a program's arguments and environment may hold: 1 MiB on macOS,
+// 128 KiB for one string on Linux.
+const ARGUMENTS_LIMIT_CONTENT = 'x'.repeat(1100 * 1024);
 const SUBPROCESS_TIMEOUT_MS = 10000;
 // A deny as a gate prints it, and a stand-in run.sh that prints it.
 const DENY_OUTPUT = '{"hookSpecificOutput":{"hookEventName":"PreToolUse",'
@@ -26,6 +46,8 @@ interface Plugin {
   readonly dataDir: string | undefined;
 }
 const SH = '/bin/sh';
+const ZSH = 'zsh';
+const hasZsh = spawnSync(ZSH, ['-c', 'exit 0']).status === 0;
 
 test('registers every orchestra hook', () => {
   const hooks: unknown = JSON.parse(readFileSync(join(PLUGIN, 'hooks', 'hooks.json'), 'utf8'));
@@ -205,6 +227,92 @@ test('logs the stderr of run.sh once from the research gate command under sh', (
   assert.equal(readFileSync(join(dataDir, 'research-gate-errors.log'), 'utf8'), 'gate failed\n');
 });
 
+// Each Write runs through the registered command and through the gate alone:
+// the answers match, and the shell step answers alone only where the payload
+// names no research writer.
+for (const shell of ['bash', SH, ZSH]) {
+  test(`answers every Write as the research gate alone does under ${ shell }`, {
+    skip: shell === ZSH && !hasZsh,
+  }, (t) => {
+    const project = makeTempDir(t);
+    const rows = getWritePayloads(project).map(([name, payload]) => {
+      const record = join(makeTempDir(t), 'record');
+      const answer = runWrite(RESEARCH_GATE_COMMAND, makeRecordingPlugin(t, record), {
+        shell,
+        payload,
+        project,
+      });
+      const alone = runWrite(GATE_ALONE_COMMAND, { root: PLUGIN, dataDir: makeTempDir(t) }, {
+        shell: 'bash',
+        payload,
+        project,
+      });
+
+      assert.deepEqual(answer, alone, name);
+
+      return [name, readAnswerDecision(answer), existsSync(record) ? 'gate' : 'shell'];
+    });
+
+    assert.deepEqual(rows, [
+      ['a Write of the main agent', 'pass', 'shell'],
+      ['the writer named plain', 'deny', 'gate'],
+      ['the writer named with an escaped colon', 'deny', 'gate'],
+      ['the writer named with an escaped hyphen', 'deny', 'gate'],
+      ['the writer named only in the content', 'pass', 'gate'],
+      ['a Write larger than a pipe buffer', 'pass', 'shell'],
+      ['the writer\'s Write larger than a pipe buffer', 'deny', 'gate'],
+      ['a payload that is not JSON', 'pass', 'gate'],
+    ]);
+  });
+}
+
+// The step reads stdin inside the error log's group, so when the log cannot
+// be opened the second attempt still gets the whole payload and refuses.
+test('refuses the research writer from the research gate command with a missing data dir', (t) => {
+  const project = makeTempDir(t);
+  const plugin = { root: PLUGIN, dataDir: join(makeTempDir(t), 'missing') };
+  const payload = toWritePayload(project, { agent_id: 'a1', agent_type: RESEARCH_WRITER });
+  const answer = runWrite(RESEARCH_GATE_COMMAND, plugin, { shell: SH, payload, project });
+
+  assert.equal(answer.status, 0);
+  assert.equal(readAnswerDecision(answer), 'deny');
+});
+
+// A p the environment exports would carry the payload into the environment
+// of run.sh, which a payload past the limit of arguments stops from starting.
+test('refuses the research writer a large Write from the gate command with p exported', (t) => {
+  const project = makeTempDir(t);
+  const payload = toWritePayload(
+    project,
+    { agent_id: 'a1', agent_type: RESEARCH_WRITER },
+    ARGUMENTS_LIMIT_CONTENT,
+  );
+  const answer = runWrite(RESEARCH_GATE_COMMAND, { root: PLUGIN, dataDir: makeTempDir(t) }, {
+    shell: 'bash',
+    payload,
+    project,
+    env: { p: 'exported' },
+  });
+
+  assert.deepEqual([answer.status, readAnswerDecision(answer), answer.log], [0, 'deny', '']);
+});
+
+// A limit of the step, on stdin Claude Code does not send: text that opens a
+// JSON object and is not one passes with no line in the error log, where the
+// gate alone logs its failure.
+test('passes a payload that opens a JSON object and is not one with no log line', (t) => {
+  const project = makeTempDir(t);
+  const record = join(makeTempDir(t), 'record');
+  const answer = runWrite(RESEARCH_GATE_COMMAND, makeRecordingPlugin(t, record), {
+    shell: 'bash',
+    payload: '{not json',
+    project,
+  });
+
+  assert.deepEqual(answer, { status: 0, stdout: '', stderr: '', log: '' });
+  assert.equal(existsSync(record), false);
+});
+
 // An install copies only the plugin directory and copies a link to elsewhere
 // in the repository as content, so the hooks reach the plugin through this.
 test('links the plugin runtime to the repository hooks', () => {
@@ -233,6 +341,114 @@ function readDecision(commandRun: SpawnSyncReturns<string>): unknown {
   }
 
   const output: unknown = JSON.parse(commandRun.stdout);
+  const specific = isRecord(output) ? output.hookSpecificOutput : undefined;
+
+  return isRecord(specific) ? specific.permissionDecision : undefined;
+}
+
+// What a Write command answered, with its error log's text, undefined when
+// the command left no log.
+interface Answer {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly log: string | undefined;
+}
+
+// Write payloads, each named: the main agent's, the research writer's as
+// Claude Code spells its name and as JSON escapes can, and text that is not
+// JSON.
+function getWritePayloads(project: string): readonly (readonly [string, string])[] {
+  const write = (agent: Record<string, string>, content?: string): string => (
+    toWritePayload(project, agent, content)
+  );
+  const writer = { agent_id: 'a1', agent_type: RESEARCH_WRITER };
+
+  return [
+    ['a Write of the main agent', write({})],
+    ['the writer named plain', write(writer)],
+    ['the writer named with an escaped colon',
+      write(writer).replace(RESEARCH_WRITER, 'orchestra\\u003aresearch-writer')],
+    ['the writer named with an escaped hyphen',
+      write(writer).replace(RESEARCH_WRITER, 'orchestra:research\\u002dwriter')],
+    ['the writer named only in the content', write({}, `Launch ${ RESEARCH_WRITER }.\n`)],
+    ['a Write larger than a pipe buffer', write({}, LARGE_CONTENT)],
+    ['the writer\'s Write larger than a pipe buffer', write(writer, LARGE_CONTENT)],
+    ['a payload that is not JSON', 'not json\n'],
+  ];
+}
+
+// A PreToolUse payload of a Write to notes.md in the project, by the agent
+// the fields name, the main agent's when they name none.
+function toWritePayload(
+  project: string,
+  agent: Record<string, string>,
+  content = 'A note.\n',
+): string {
+  return JSON.stringify({
+    session_id: 's1',
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Write',
+    ...agent,
+    tool_input: { file_path: join(project, 'notes.md'), content },
+  });
+}
+
+// A plugin whose runtime/run.sh notes each run in the record file and runs
+// the repository's run.sh, with a data dir of its own.
+function makeRecordingPlugin(t: TestContext, record: string): Plugin {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, 'runtime'));
+  writeFileSync(
+    join(root, 'runtime', 'run.sh'),
+    `echo run >>'${ record }'\nexec bash '${ join(ROOT, 'hooks', 'run.sh') }' "$@"\n`,
+  );
+
+  return { root, dataDir: makeTempDir(t) };
+}
+
+// How a Write command runs: the shell, the payload as stdin, the project as
+// the session's directory, and variables added to the environment.
+interface Write {
+  readonly shell: string;
+  readonly payload: string;
+  readonly project: string;
+  readonly env?: Readonly<Record<string, string>>;
+}
+
+// A Write command run as the write says.
+function runWrite(command: string, plugin: Plugin, write: Write): Answer {
+  const { shell, payload, project, env } = write;
+  const commandRun = spawnSync(shell, ['-c', command], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      ...env,
+      CLAUDE_PLUGIN_ROOT: plugin.root,
+      CLAUDE_PLUGIN_DATA: plugin.dataDir,
+      CLAUDE_PROJECT_DIR: project,
+    },
+    input: payload,
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+  const log = join(plugin.dataDir ?? '', 'research-gate-errors.log');
+
+  return {
+    status: commandRun.status,
+    stdout: commandRun.stdout,
+    stderr: commandRun.stderr,
+    log: existsSync(log) ? readFileSync(log, 'utf8') : undefined,
+  };
+}
+
+// The permission decision an answer printed, or 'pass' when it printed none.
+function readAnswerDecision(answer: Answer): unknown {
+  if (answer.stdout === '') {
+    return 'pass';
+  }
+
+  const output: unknown = JSON.parse(answer.stdout);
   const specific = isRecord(output) ? output.hookSpecificOutput : undefined;
 
   return isRecord(specific) ? specific.permissionDecision : undefined;
