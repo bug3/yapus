@@ -10,8 +10,8 @@ Install each plugin once from the yapus marketplace.
 
 ```bash
 claude plugin install ordo --marketplace bug3/yapus
-claude plugin install orchestra --marketplace bug3/yapus
 claude plugin install memento --marketplace bug3/yapus
+claude plugin install orchestra --marketplace bug3/yapus
 claude plugin install contextus --marketplace bug3/yapus
 claude plugin install autonomia --marketplace bug3/yapus
 ```
