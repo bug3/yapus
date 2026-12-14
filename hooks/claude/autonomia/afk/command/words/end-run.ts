@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { getFirstLine } from '../../../../../shared/get-first-line.ts';
 import { countLaunches } from '../../../../shared/gates/launch/admit-launch.ts';
@@ -13,6 +13,7 @@ import {
   readRunState,
   type RunState,
 } from '../../../../shared/afk/state/read-run-state.ts';
+import { withMarkerLock } from '../../state/with-marker-lock.ts';
 import { writeRunState } from '../../state/write-run-state.ts';
 import { readRestorePoint } from '../../undo/read-restore-point.ts';
 import { listSessionIds } from '../get-run-conflict.ts';
@@ -80,20 +81,22 @@ function getReportPoint(state: RunState): RestorePoint {
   return { commit: getHandoverCommit(point), workTree: point.workingTree, branch: point.branch };
 }
 
-// Removes the marker when no session's state names an active run. A start
-// writes its state before the marker, so a run that starts while the marker
-// goes is seen by the second look, which puts the marker back, naming the
-// state directory.
-export function removeActiveMarker(target: Target, pluginDataDir: string): void {
+// Removes the marker when no session's state names an active run, under the
+// marker's lock: a start writes its state before it takes the lock to check
+// or write the marker, so a run that starts meanwhile is seen and its marker
+// stays. With no plugin data directory there is no marker to remove.
+function removeActiveMarker(target: Target, pluginDataDir: string): void {
   const path = getActiveMarkerPath(pluginDataDir);
 
-  if (!hasActiveRun(target)) {
-    rmSync(path, { force: true });
-
-    if (hasActiveRun(target)) {
-      writeFileSync(path, `${ target.dataDir }\n`);
-    }
+  if (!existsSync(pluginDataDir)) {
+    return;
   }
+
+  withMarkerLock(path, () => {
+    if (!hasActiveRun(target)) {
+      rmSync(path, { force: true });
+    }
+  });
 }
 
 // Whether a session's state names an active run; a state that cannot be

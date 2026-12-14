@@ -38,9 +38,9 @@ export function getRunStateDirectory(
     return invalid(`cannot read ${ marker }: ${ getFirstLine(error) }`, marker);
   }
 
-  const path = text.endsWith(LINE_BREAK) ? text.slice(0, -LINE_BREAK.length) : text;
+  const path = parseMarker(text);
 
-  if (!isAbsolute(path) || path.includes(LINE_BREAK)) {
+  if (path === undefined) {
     return invalid(`${ marker } names no absolute state directory`, marker);
   }
 
@@ -49,6 +49,14 @@ export function getRunStateDirectory(
   }
 
   return { kind: 'resolved', path };
+}
+
+// The absolute directory the marker's text names, one line with or without
+// its line break, or undefined.
+export function parseMarker(text: string): string | undefined {
+  const path = text.endsWith(LINE_BREAK) ? text.slice(0, -LINE_BREAK.length) : text;
+
+  return isAbsolute(path) && !path.includes(LINE_BREAK) ? path : undefined;
 }
 
 function isReadableDirectory(path: string): boolean {

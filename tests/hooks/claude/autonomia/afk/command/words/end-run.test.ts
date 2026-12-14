@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -38,6 +40,9 @@ import {
 
 const ENDED_AT = '2026-11-30T23:00:00.000Z';
 const OTHER_START = '2026-11-30T11:23:04.539Z';
+// Moves its first argument to its second and removes its third, 300 ms on.
+const HOLD_LOCK = 'const fs = require("node:fs"); const [from, to, lock] = process.argv.slice(1); '
+  + 'setTimeout(() => { fs.renameSync(from, to); fs.rmSync(lock); }, 300);';
 
 test('ends the run as off, writes the report and gives its head', (t) => {
   const run = makeRunWithPoint(t);
@@ -136,6 +141,29 @@ test('keeps the marker while another session\'s run is active', (t) => {
   endRun(run, getEnding(run, 'off'));
 
   assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), true);
+});
+
+test('keeps the marker of a run whose start held the marker\'s lock', async (t) => {
+  const run = makeRunWithPoint(t);
+  const marker = getActiveMarkerPath(run.pluginDataDir);
+  const lock = `${ marker }.lock`;
+  const prepared = join(run.dataDir, 'prepared.json');
+  const other = getRunState('/work/other', 'other', OTHER_START);
+
+  writeRunState(run.dataDir, 'other', other);
+  renameSync(getRunStatePath(run.dataDir, 'other'), prepared);
+  writeFileSync(lock, '');
+
+  // A start of another session, which writes its state and then lets go of
+  // the lock it took to check the marker.
+  const args = ['-e', HOLD_LOCK, prepared, getRunStatePath(run.dataDir, 'other'), lock];
+  const start = spawn(process.execPath, args, { stdio: 'ignore' });
+  const exited = once(start, 'exit');
+
+  endRun(run, getEnding(run, 'off'));
+  await exited;
+
+  assert.deepEqual([existsSync(marker), existsSync(lock)], [true, false]);
 });
 
 test('ends the run and removes the marker past another state it cannot read', (t) => {

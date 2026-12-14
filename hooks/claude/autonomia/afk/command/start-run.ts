@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { countLaunches } from '../../../shared/gates/launch/admit-launch.ts';
@@ -24,12 +32,13 @@ import {
   IGNORE_FILE,
 } from '../../../shared/afk/state/get-run-directory.ts';
 import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
+import { parseMarker } from '../state/get-run-state-directory.ts';
+import { withMarkerLock } from '../state/with-marker-lock.ts';
 import { getActiveMarkerPath } from '../../../shared/afk/state/get-run-state-path.ts';
 import type { Billing, RunState } from '../../../shared/afk/state/read-run-state.ts';
 import { getTreeStamp } from '../state/get-tree-stamp.ts';
 import { writeRunState } from '../state/write-run-state.ts';
 import type { PlanChoice } from './read-plan-source.ts';
-import { removeActiveMarker } from './words/end-run.ts';
 import { recordLaunchLimit, restoreLaunchLimit } from './words/record-launch-limit.ts';
 
 // The launches a run may make past those its session made before it, so a
@@ -45,6 +54,7 @@ export const STATE_TREE = 'state-tree';
 const HOUR_MS = 60 * 60 * 1000;
 const PARENT = '..';
 const EXISTING = 'EEXIST';
+const STAGING_SUFFIX = '.new';
 const GIT_TIMEOUT_MS = 60000;
 
 type RecordedPoint =
@@ -81,16 +91,16 @@ export type StartedRun =
 // names the work root only when it differs from the project root, the
 // session's launch limit with a record of the one it replaces, the run state
 // and the marker that a run is active on the machine, in the plugin's data
-// directory, which the start creates when it is absent; the marker names the
+// directory, which the start creates when it is absent. The marker names the
 // state directory, so the run's programs find it whatever their environment
-// says. Nothing is written when
-// a link leads the run directory out of the project. When the restore point
-// cannot be recorded the run directory is removed and only the ignore file
-// stays. When the marker cannot be written the start fails and takes back
-// what it wrote: the run state, so an active run state never lacks its
-// marker, the session's launch limit, the run's index entry, its run
-// directory, the refs of its restore point and the marker, unless another
-// run is active; so neither an undo nor a report takes a run that did not
+// says; a marker another run left stands when it names the same directory.
+// Nothing is written when a link leads the run directory out of the project.
+// When the restore point cannot be recorded the run directory is removed and
+// only the ignore file stays. When the marker cannot be written, or names
+// another state directory, the start fails and takes back what it wrote: the
+// run state, so an active run state never lacks its marker, the session's
+// launch limit, the run's index entry, its run directory and the refs of its
+// restore point, so neither an undo nor a report takes a run that did not
 // start.
 export function startRun(start: RunStart): StartedRun {
   const { pluginDataDir, dataDir, sessionId, projectRoot, workRoot, startedAt } = start;
@@ -144,22 +154,61 @@ export function startRun(start: RunStart): StartedRun {
 
   const statePath = writeRunState(dataDir, sessionId, state);
 
-  try {
-    mkdirSync(pluginDataDir, { recursive: true });
-    writeFileSync(getActiveMarkerPath(pluginDataDir), `${ dataDir }\n`);
-  } catch (error) {
+  const refusal = writeMarker(pluginDataDir, dataDir);
+
+  if (refusal !== undefined) {
     rmSync(statePath, { force: true });
     restoreLaunchLimit(dataDir, sessionId, 0);
+
     takeBackStart(start, { runDirectory, runId });
 
-    return {
-      kind: 'failure',
-      detail: `cannot write the marker that a run is active: ${ getFirstLine(error) }; the run `
-        + `did not start; make ${ pluginDataDir } a writable directory, then type /afk again`,
-    };
+    return { kind: 'failure', detail: refusal };
   }
 
   return { kind: 'started', state, point: point.point };
+}
+
+// Writes the marker naming the state directory, under the marker's lock and
+// only where no file stands, so two starts at once never replace each
+// other's; a marker that names the same directory already, another run's, is
+// kept. Returns why the run does not start, or undefined.
+function writeMarker(pluginDataDir: string, dataDir: string): string | undefined {
+  const marker = getActiveMarkerPath(pluginDataDir);
+
+  try {
+    mkdirSync(pluginDataDir, { recursive: true });
+
+    return withMarkerLock(marker, () => placeMarker(marker, dataDir));
+  } catch (error) {
+    return `cannot write the marker that a run is active: ${ getFirstLine(error) }; the run `
+      + `did not start; make ${ pluginDataDir } a writable directory, then type /afk again`;
+  }
+}
+
+// The marker's whole text goes to a file beside it that is linked at its
+// path, which fails where a file stands, so no reader ever sees half of it.
+function placeMarker(marker: string, dataDir: string): string | undefined {
+  const staging = `${ marker }.${ String(process.pid) }${ STAGING_SUFFIX }`;
+
+  writeFileSync(staging, `${ dataDir }\n`);
+
+  try {
+    linkSync(staging, marker);
+
+    return undefined;
+  } catch (error) {
+    if (!isExisting(error)) {
+      throw error;
+    }
+  } finally {
+    rmSync(staging, { force: true });
+  }
+
+  return parseMarker(readFileSync(marker, 'utf8')) === dataDir
+    ? undefined
+    : `the marker that a run is active, ${ marker }, does not name the state directory `
+      + `${ dataDir }; the run did not start; type /afk again, which takes the directory the `
+      + 'marker names, or remove the marker when no /afk run is active on this machine';
 }
 
 // Why the start must not write, or undefined: the real path of the nearest
@@ -193,10 +242,14 @@ function writeIgnoreFile(projectRoot: string): void {
   try {
     writeFileSync(path, IGNORE_ALL, { flag: 'wx' });
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === EXISTING)) {
+    if (!isExisting(error)) {
       throw error;
     }
   }
+}
+
+function isExisting(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === EXISTING;
 }
 
 // The restore point of the work root and, when the roots differ, the ref of
@@ -234,12 +287,13 @@ function recordPoint(start: RunStart, runId: string, runDirectory: string): Reco
 }
 
 // Takes back what a start wrote after its run directory, once its run state
-// and launch limit are back: the run's index entry, its run directory, the
-// refs under its restore point's ref in the work root and the project root,
-// and the marker, unless another session's run is active. A marker that
-// cannot be removed stays, as no run state names it; a failure of another
-// step throws, naming its cause, after the steps before it.
-function takeBackStart(start: RunStart, run: { runDirectory: string; runId: string }): void {
+// and launch limit are back: the run's index entry, its run directory and the
+// refs under its restore point's ref in the work root and the project root.
+// A step that fails throws, naming its cause, after the steps before it.
+function takeBackStart(
+  start: RunStart,
+  run: { readonly runDirectory: string; readonly runId: string },
+): void {
   const { runDirectory, runId } = run;
   const ref = getRestorePointRef(runId);
 
@@ -248,12 +302,6 @@ function takeBackStart(start: RunStart, run: { runDirectory: string; runId: stri
 
   for (const root of new Set([start.workRoot, start.projectRoot])) {
     removeRestorePoint(root, ref);
-  }
-
-  try {
-    removeActiveMarker(start, start.pluginDataDir);
-  } catch {
-    // The marker stays; the door finds no run state of this session behind it.
   }
 }
 

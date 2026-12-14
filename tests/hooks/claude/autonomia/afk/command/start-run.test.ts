@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -45,7 +45,6 @@ import {
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempFiles } from '../../../../../helpers/make-temp-repo.ts';
 import { getGitEnv, runGit } from '../../../../../helpers/run-git.ts';
-import { getRunState } from '../../../shared/afk/helpers/make-afk-run.ts';
 
 const SESSION_ID = 's1';
 const STARTED_AT = '2026-11-30T11:23:04.539Z';
@@ -53,7 +52,12 @@ const RUN_DIRECTORY = '.yapus/afk/2026-11/30T11-23-04Z_s1';
 const BILLING = { authMethod: 'claude.ai', apiProvider: 'firstParty' };
 const LAUNCHES_BEFORE = 141;
 const LONG_TAGS = 2700;
-const READ_ONLY = 0o444;
+// Waits for its first argument to exist, then 300 ms on removes its second
+// and then its third.
+const END_UNDER_LOCK = 'const fs = require("node:fs"); const [state, marker, lock] = '
+  + 'process.argv.slice(1); const wait = setInterval(() => { if (fs.existsSync(state)) { '
+  + 'clearInterval(wait); setTimeout(() => { fs.rmSync(marker); fs.rmSync(lock); }, 300); } '
+  + '}, 10);';
 const STAMP_REF = `refs/yapus/afk/2026-11-30T11-23-04Z/${ STATE_TREE }`;
 const RUN_REFUSAL = "the run's launch limit is used up; "
   + 'go on in this session without new subagents';
@@ -116,9 +120,9 @@ test('writes the ignore file, refs.json, the launch limit and the active marker'
       readFileSync(join(start.projectRoot, '.yapus', 'afk', '.gitignore'), 'utf8'),
       existsSync(join(start.projectRoot, RUN_DIRECTORY, 'refs.json')),
       readFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), 'utf8'),
-      existsSync(getActiveMarkerPath(start.pluginDataDir)),
+      readFileSync(getActiveMarkerPath(start.pluginDataDir), 'utf8'),
     ],
-    ['*\n', true, '200\n', true],
+    ['*\n', true, '200\n', `${ start.dataDir }\n`],
   );
 });
 
@@ -454,28 +458,74 @@ test('leaves an earlier run as the one undo takes after a start whose marker fai
   );
 });
 
-test('removes a marker it cannot write when no other run is active', (t) => {
+test('keeps the marker of another run that names its state directory', (t) => {
   const start = makeStart(t);
   const marker = getActiveMarkerPath(start.pluginDataDir);
 
-  writeFileSync(marker, '');
-  chmodSync(marker, READ_ONLY);
+  writeFileSync(marker, `${ start.dataDir }\n`);
 
-  assert.equal(startRun(start).kind, 'failure');
-  assert.equal(existsSync(marker), false);
+  assert.equal(startRun(start).kind, 'started');
+  assert.equal(readFileSync(marker, 'utf8'), `${ start.dataDir }\n`);
 });
 
-test('keeps a marker it cannot write while another session\'s run is active', (t) => {
+test('takes the marker\'s lock before it keeps a marker that names its directory', async (t) => {
   const start = makeStart(t);
   const marker = getActiveMarkerPath(start.pluginDataDir);
-  const other = getRunState(start.projectRoot, 's2', '2026-11-30T10:00:00.000Z');
+  const lock = `${ marker }.lock`;
+  const state = join(start.dataDir, 'sessions', `${ SESSION_ID }_afk.json`);
 
-  writeRunState(start.dataDir, 's2', { ...other, pluginDataDir: start.pluginDataDir });
-  writeFileSync(marker, '');
-  chmodSync(marker, READ_ONLY);
+  writeFileSync(marker, `${ start.dataDir }\n`);
+  writeFileSync(lock, '');
 
-  assert.equal(startRun(start).kind, 'failure');
-  assert.equal(existsSync(marker), true);
+  // An end of another run that holds the lock: once the start has written its
+  // run state, it removes the marker and then lets go of the lock.
+  const end = spawn(process.execPath, ['-e', END_UNDER_LOCK, state, marker, lock], {
+    stdio: 'ignore',
+  });
+  const exited = once(end, 'exit');
+  const started = startRun(start);
+
+  await exited;
+
+  assert.equal(started.kind, 'started');
+  assert.equal(readFileSync(marker, 'utf8'), `${ start.dataDir }\n`);
+});
+
+test('keeps a marker that names its state directory without a line break', (t) => {
+  const start = makeStart(t);
+  const marker = getActiveMarkerPath(start.pluginDataDir);
+
+  writeFileSync(marker, start.dataDir);
+
+  assert.equal(startRun(start).kind, 'started');
+  assert.equal(readFileSync(marker, 'utf8'), start.dataDir);
+});
+
+test('starts nothing and keeps a marker that names another state directory', (t) => {
+  const start = makeStart(t);
+  const marker = getActiveMarkerPath(start.pluginDataDir);
+  const other = `${ makeTempDir(t) }\n`;
+
+  writeFileSync(marker, other);
+
+  const started = startRun(start);
+
+  assert.ok(started.kind === 'failure');
+  assert.equal(
+    started.detail,
+    `the marker that a run is active, ${ marker }, does not name the state directory `
+      + `${ start.dataDir }; the run did not start; type /afk again, which takes the directory `
+      + 'the marker names, or remove the marker when no /afk run is active on this machine',
+  );
+  assert.deepEqual(
+    [
+      readFileSync(marker, 'utf8'),
+      readRunState(start.dataDir, SESSION_ID),
+      readRunIndex(start.dataDir),
+      existsSync(join(start.projectRoot, RUN_DIRECTORY)),
+    ],
+    [other, { kind: 'absent' }, [], false],
+  );
 });
 
 // 2,700 tags whose names pass 400 bytes list more than the 1 MiB a child
