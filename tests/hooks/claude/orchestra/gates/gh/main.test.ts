@@ -95,6 +95,17 @@ test('exits 2 with one stderr line for a refused call', (t) => {
   });
 });
 
+test('exits 2 with one stderr line for a refused issue call', (t) => {
+  const dir = makeTempDir(t);
+
+  assert.deepEqual(runHook(dir, makeCall('gh issue create --web', dir), makeHookEnv(t)), {
+    status: 2,
+    stdout: '',
+    stderr: 'yapus gh check: `gh issue create --web` takes its text from where this check cannot '
+      + 'read it; give --title and --body-file\n',
+  });
+});
+
 test('exits 2 with one stderr line for a malformed payload', (t) => {
   assert.deepEqual(runHook(makeTempDir(t), 'nope', makeHookEnv(t)), {
     status: 2,

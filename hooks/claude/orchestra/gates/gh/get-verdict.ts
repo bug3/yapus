@@ -1,10 +1,7 @@
 import { getExclusion } from '../../../../shared/exclusion/get-exclusion.ts';
 import { findGhCalls } from './calls/find-gh-calls.ts';
-import { getIssueRefusal } from './rules/get-issue-refusal.ts';
-import { getPrRefusal } from './rules/get-pr-refusal.ts';
 import { ghCommands, type GhAction } from './rules/gh-commands.ts';
 import type { GhCatalogs } from './rules/read-gh-catalogs.ts';
-import { readRepositoryCatalogs } from './rules/read-repository-catalogs.ts';
 import { splitCommands, type Word } from '../../../shared/gates/gh/shell/split-commands.ts';
 
 export interface Pass {
@@ -29,9 +26,11 @@ type ActionRefusal = (
 
 export const PASS: Pass = { kind: 'pass' };
 
-const REFUSALS: Readonly<Record<GhAction, ActionRefusal>> = {
-  prCreate: getPrRefusal,
-  issueCreate: getIssueRefusal,
+// Each action's rules, loaded only for a call they judge, so a gh command
+// the gate does not judge never loads them.
+const REFUSALS: Readonly<Record<GhAction, () => Promise<ActionRefusal>>> = {
+  prCreate: async () => (await import('./rules/get-pr-refusal.ts')).getPrRefusal,
+  issueCreate: async () => (await import('./rules/get-issue-refusal.ts')).getIssueRefusal,
 };
 
 // The judged actions as written on a command line, for one that cannot be split;
@@ -68,13 +67,15 @@ export async function getVerdict(
       continue;
     }
 
+    const { readRepositoryCatalogs } = await import('./rules/read-repository-catalogs.ts');
     const catalogs = await readRepositoryCatalogs(directory);
 
     if (catalogs !== undefined && 'violation' in catalogs) {
       return refuse(catalogs.violation);
     }
 
-    const reason = REFUSALS[call.action](call.argumentWords, call.cwd, catalogs);
+    const getRefusal = await REFUSALS[call.action]();
+    const reason = getRefusal(call.argumentWords, call.cwd, catalogs);
 
     if (reason !== undefined) {
       return refuse(reason);
