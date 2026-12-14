@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import { once } from 'node:events';
 import {
   existsSync,
   mkdirSync,
@@ -10,6 +11,10 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import {
+  CONTRACT_PATH,
+  getContext,
+} from '../../../../hooks/claude/orchestra/contract/get-context.ts';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 
@@ -46,6 +51,26 @@ const GATE_ALONE_COMMAND =
   + ' 2>>"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log"'
   + ' || bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/research'
   + ' 2>/dev/null || exit 0';
+// The SubagentStart command prints the contract as the hook renders it in
+// the shell, so a subagent start runs no node; the registration pin fails
+// until hooks.json holds what contract.md and the cap render. It reads the
+// payload first, so the shell does not end before Claude Code has written
+// it, which would fail that write with EPIPE. Before that it turns xtrace and
+// allexport off, with no trace of its own, as every shell step does. When
+// printf cannot write, run.sh runs as before and fails as it did.
+const CONTRACT_STEP = '{ set +ax; } 2>/dev/null; cat >/dev/null 2>&1; '
+  + `printf '%s\\n' ${ quoteForShell(renderContract()) } || `;
+// The command before the shell step, the contract hook alone, which the step
+// must answer as.
+const CONTRACT_ALONE_COMMAND =
+  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/contract';
+const CONTRACT_COMMAND = `${ CONTRACT_STEP }${ CONTRACT_ALONE_COMMAND }`;
+const SUBAGENT_START = JSON.stringify({
+  session_id: 's1',
+  hook_event_name: 'SubagentStart',
+  agent_id: 'a1',
+  agent_type: 'orchestra:reader',
+});
 const RESEARCH_WRITER = 'orchestra:research-writer';
 // More than a pipe buffer holds, 64 KiB on Linux and macOS.
 const LARGE_CONTENT = 'x'.repeat(256 * 1024);
@@ -159,7 +184,7 @@ test('registers every orchestra hook', () => {
           hooks: [
             {
               type: 'command',
-              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/contract',
+              command: CONTRACT_COMMAND,
               timeout: 10,
             },
           ],
@@ -441,11 +466,174 @@ function makeShortCatPath(t: TestContext): string {
   return `${ bin }:${ process.env.PATH ?? '' }`;
 }
 
+// Each subagent start runs through the registered command and through the
+// contract hook alone: the answers match, and the shell answers alone.
+for (const shell of ['bash', SH, ZSH]) {
+  test(`answers a subagent start as the contract hook alone does under ${ shell }`, {
+    skip: shell === ZSH && !hasZsh,
+  }, (t) => {
+    const record = join(makeTempDir(t), 'record');
+    const answer = runSubagentStart(t, CONTRACT_COMMAND, {
+      root: makeContractPlugin(t, record),
+      shell,
+    });
+    const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
+
+    assert.deepEqual(answer, alone);
+    assert.equal(alone.status, 0);
+    assert.match(alone.stdout, /"hookEventName":"SubagentStart".*within 12000 characters/);
+    assert.equal(existsSync(record), false);
+  });
+}
+
+// A payload past a pipe buffer is read whole before the answer, so writing it
+// does not fail, and the answer is the hook alone's answer to a small start.
+// The hook alone reads no stdin, so a write that large fails against it.
+test('reads a subagent start larger than a pipe buffer before it answers', async (t) => {
+  const payload = JSON.stringify({ hook_event_name: 'SubagentStart', pad: LARGE_CONTENT });
+  const answer = await runSubagentStartPiped(t, CONTRACT_COMMAND, {
+    root: PLUGIN,
+    shell: SH,
+    payload,
+  });
+  const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
+
+  assert.deepEqual(answer, alone);
+});
+
+// A node that cannot start, here none on PATH, no longer keeps the contract
+// from a subagent: the shell prints it where run.sh failed with exit 2 and
+// its install line.
+test('gives a subagent the contract from the shell with no node on PATH', (t) => {
+  const answer = runSubagentStart(t, CONTRACT_COMMAND, {
+    root: PLUGIN,
+    shell: SH,
+    env: { PATH: makeTempDir(t) },
+  });
+
+  assert.deepEqual(answer, { status: 0, stdout: `${ renderContract() }\n`, stderr: '' });
+});
+
+// The step turns xtrace and allexport off before it reads stdin, as every
+// shell step does, so no trace of the step reaches stderr and the answer is
+// the hook alone's. The step assigns nothing, so allexport alone changes no
+// answer.
+for (const option of PAYLOAD_OPTIONS) {
+  for (const shell of ['bash', SH, ZSH]) {
+    test(`answers a subagent start as the contract hook alone with ${ option } on under ${
+      shell }`, { skip: shell === ZSH && !hasZsh }, (t) => {
+      const answer = runSubagentStart(t, CONTRACT_COMMAND, { root: PLUGIN, shell, option });
+      const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
+
+      assert.deepEqual(answer, alone);
+    });
+  }
+}
+
 // An install copies only the plugin directory and copies a link to elsewhere
 // in the repository as content, so the hooks reach the plugin through this.
 test('links the plugin runtime to the repository hooks', () => {
   assert.equal(realpathSync(join(PLUGIN, 'runtime')), realpathSync(join(ROOT, 'hooks')));
 });
+
+// The SubagentStart output the contract hook writes, without its newline.
+function renderContract(): string {
+  const context = getContext(CONTRACT_PATH);
+
+  assert.ok(context.kind === 'output');
+
+  return context.json;
+}
+
+// The text as one word a POSIX shell reads back as the text.
+function quoteForShell(text: string): string {
+  return `'${ text.replaceAll('\'', '\'\\\'\'') }'`;
+}
+
+// A plugin whose runtime/run.sh notes each run in the record file and runs
+// the repository's run.sh.
+function makeContractPlugin(t: TestContext, record: string): string {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, 'runtime'));
+  writeFileSync(
+    join(root, 'runtime', 'run.sh'),
+    `echo run >>'${ record }'\nexec bash '${ join(ROOT, 'hooks', 'run.sh') }' "$@"\n`,
+  );
+
+  return root;
+}
+
+// How a SubagentStart command runs: the plugin root, the shell, variables
+// added to the environment, the payload, SUBAGENT_START unless given, and a
+// shell option the shell starts with.
+interface SubagentStart {
+  readonly root: string;
+  readonly shell: string;
+  readonly env?: Readonly<Record<string, string>>;
+  readonly payload?: string;
+  readonly option?: string;
+}
+
+// A SubagentStart command run as the start says, with a data dir of its own;
+// the payload must reach it whole.
+function runSubagentStart(
+  t: TestContext,
+  command: string,
+  start: SubagentStart,
+): Pick<SpawnSyncReturns<string>, 'status' | 'stdout' | 'stderr'> {
+  const { root, shell, env, payload = SUBAGENT_START, option } = start;
+  const options = option === undefined ? [] : ['-o', option];
+  const { error, status, stdout, stderr } = spawnSync(shell, [...options, '-c', command], {
+    encoding: 'utf8',
+    env: { ...process.env, ...env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
+    input: payload,
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+
+  assert.equal(error, undefined);
+
+  return { status, stdout, stderr };
+}
+
+// A SubagentStart command run as runSubagentStart runs it, but as Claude Code
+// writes a payload: to a stdin pipe that is closed once the payload is
+// written, while the test waits on the command. With an input past a pipe
+// buffer, spawnSync at times kept stdin open after the command had read the
+// last byte, when the command read it at once, as cat to /dev/null does, so a
+// step that waits for the end of stdin waited until the timeout. A failed
+// write of the payload fails the run.
+async function runSubagentStartPiped(
+  t: TestContext,
+  command: string,
+  start: SubagentStart,
+): Promise<Pick<SpawnSyncReturns<string>, 'status' | 'stdout' | 'stderr'>> {
+  const { root, shell, env, payload = SUBAGENT_START, option } = start;
+  const options = option === undefined ? [] : ['-o', option];
+  const child = spawn(shell, [...options, '-c', command], {
+    env: { ...process.env, ...env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const writeErrors: Error[] = [];
+
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    stdout.push(chunk);
+  });
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    stderr.push(chunk);
+  });
+  child.stdin.on('error', (error) => {
+    writeErrors.push(error);
+  });
+  child.stdin.end(payload);
+  await once(child, 'close');
+
+  assert.deepEqual(writeErrors, []);
+
+  return { status: child.exitCode, stdout: stdout.join(''), stderr: stderr.join('') };
+}
 
 // The commands of orchestra's PreToolUse groups whose matcher names Write.
 function readWriteCommands(): unknown[] {

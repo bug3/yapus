@@ -3,6 +3,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { runGit } from '../../helpers/run-git.ts';
 import {
+  CONTRACT_PATH,
+  getContext,
+} from '../../../hooks/claude/orchestra/contract/get-context.ts';
+import {
   type Component,
   type Dependency,
   getPluginBoundaries,
@@ -48,6 +52,10 @@ const STOP_FALLBACK = ' || { [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] || exit 0
   + '%s/afk-stop-errors.log. The run goes on: run the finish check of the run text as your next '
   + 'step and go on with the work."}\\n\' "${CLAUDE_PLUGIN_DATA}"; }';
 const PASS = ' || exit 0';
+// orchestra's shell step before run.sh, which reads the payload and prints the
+// contract as the hook renders it, quoted for the shell.
+const CONTRACT_STEP = '{ set +ax; } 2>/dev/null; cat >/dev/null 2>&1; '
+  + `printf '%s\\n' '${ getContractJson().replaceAll('\'', '\'\\\'\'') }' || `;
 const PROMPT_STEP = `${ AFK_STEP } && case $afk_p in *afk*) false ;; esac${ AFK_STEP_END }`;
 const PROMPT_REST = `; else ${ RUN } claude/autonomia/afk/prompt; fi; }${ PASS }`;
 // The plugin with no code of its own that depends on every other plugin.
@@ -103,7 +111,8 @@ const REGISTRATIONS: readonly Registration[] = [
     + ' ;; \'{\'*) exit 0 ;; esac; printf \'%s\' "${p%.}" | '],
   ['orchestra', 'SessionStart', SESSION, '', 'claude/orchestra/hunt/start', '30', '', ''],
   ['orchestra', 'SessionStart', SESSION, '', 'claude/orchestra/policy', '30', '', ''],
-  ['orchestra', 'SubagentStart', '^orchestra:', '', 'claude/orchestra/contract', '10', '', ''],
+  ['orchestra', 'SubagentStart', '^orchestra:', '', 'claude/orchestra/contract', '10', '', '',
+    CONTRACT_STEP],
   ['orchestra', 'SubagentStop', '^orchestra:|^fork$', '', 'claude/orchestra/gates/return', '10',
     'block', ''],
   ['ordo', 'PreToolUse', 'Write|Edit', '', 'claude/dashes', '10', 'block',
@@ -173,6 +182,15 @@ test('holds the yapus plugin\'s directory to its manifest alone', () => {
 
   assert.equal(tracked, 'plugins/yapus/.claude-plugin/plugin.json\n');
 });
+
+// The SubagentStart output the contract hook writes, without its newline.
+function getContractJson(): string {
+  const context = getContext(CONTRACT_PATH);
+
+  assert.ok(context.kind === 'output');
+
+  return context.json;
+}
 
 function getGateFallback(program: string): string {
   const gate = program.slice(program.lastIndexOf('/') + 1);
