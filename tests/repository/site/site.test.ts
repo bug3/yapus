@@ -194,6 +194,13 @@ test('gives llms.txt the requirements and the install block for an agent from th
   assert.ok(llms.includes(agentInstall), agentInstall);
 });
 
+test('gives the Quick Start copy the requirements of the README', () => {
+  const requirements = getReadmeSection('Requirements').trim().split(PARAGRAPH_END)[0] ?? '';
+
+  assert.notEqual(requirements, '');
+  assert.ok(readPage(QUICK_START_COPY).includes(requirements), requirements);
+});
+
 test('fills in llms.txt every placeholder the block for agents holds', () => {
   const block = readFileSync(FOR_AGENTS, 'utf8');
   const llms = readPage(LLMS);
