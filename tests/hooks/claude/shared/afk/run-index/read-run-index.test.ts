@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {
   appendFileSync,
-  existsSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -45,28 +44,34 @@ test('reads back each run added, in order, under its real path', (t) => {
   ]);
 });
 
-test('removes the entries of one run and keeps every other line as it is', (t) => {
+test('leaves out the entries of a run a later removal line names', (t) => {
   const dataDir = makeTempDir(t);
   const runDirectory = realpathSync(makeTempDir(t));
   const other = realpathSync(makeTempDir(t));
 
   addRunToIndex(dataDir, { runDirectory: other, runId: FIRST_ID });
   addRunToIndex(dataDir, { runDirectory, runId: SECOND_ID });
-  appendFileSync(getRunIndexPath(dataDir), '{\n');
   removeRunFromIndex(dataDir, { runDirectory, runId: SECOND_ID });
 
-  assert.equal(
-    readFileSync(getRunIndexPath(dataDir), 'utf8'),
-    `${ JSON.stringify({ runDirectory: other, runId: FIRST_ID }) }\n{\n`,
-  );
+  assert.deepEqual(readRunIndex(dataDir), [{ runDirectory: other, runId: FIRST_ID }]);
 });
 
-test('leaves a missing index missing when it removes a run', (t) => {
+test('appends a removal line and keeps the lines before it as they were', (t) => {
   const dataDir = makeTempDir(t);
+  const runDirectory = realpathSync(makeTempDir(t));
+  const other = realpathSync(makeTempDir(t));
+  const entry = JSON.stringify({ runDirectory: other, runId: FIRST_ID });
 
-  removeRunFromIndex(dataDir, { runDirectory: '/runs/first', runId: FIRST_ID });
+  addRunToIndex(dataDir, { runDirectory, runId: SECOND_ID });
+  removeRunFromIndex(dataDir, { runDirectory, runId: SECOND_ID });
+  addRunToIndex(dataDir, { runDirectory: other, runId: FIRST_ID });
 
-  assert.equal(existsSync(getRunIndexPath(dataDir)), false);
+  const lines = readFileSync(getRunIndexPath(dataDir), 'utf8').split('\n');
+
+  assert.deepEqual(
+    [lines[0], lines[2], lines.length],
+    [JSON.stringify({ runDirectory, runId: SECOND_ID }), entry, 4],
+  );
 });
 
 test('leaves out a line that is no entry', (t) => {

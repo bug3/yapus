@@ -1,17 +1,9 @@
-import {
-  appendFileSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  writeFileSync,
-} from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { getRunIndexPath } from '../state/get-run-state-path.ts';
 
 const MISSING = 'ENOENT';
-const STAGING_SUFFIX = '.new';
 // From a run directory to the state root it lies under.
 const STATE_ROOT_FROM_RUN = join('..', '..', '..', '..');
 
@@ -26,7 +18,8 @@ export interface RunIndexEntry {
 }
 
 // The runs started on the machine, in the order they started; none when the
-// index is missing. A line that is no entry is left out.
+// index is missing. A run a later removal line names is left out, and so is
+// a line that is no entry.
 export function readRunIndex(dataDir: string): RunIndexEntry[] {
   let text: string;
 
@@ -40,11 +33,22 @@ export function readRunIndex(dataDir: string): RunIndexEntry[] {
     throw error;
   }
 
-  return text.split('\n').flatMap((line) => {
+  return text.split('\n').reduce<RunIndexEntry[]>((entries, line) => {
+    const removed = parseRemoval(line);
+
+    if (removed !== undefined) {
+      return entries.filter((entry) =>
+        entry.runId !== removed.runId || entry.runDirectory !== removed.runDirectory);
+    }
+
     const entry = parseEntry(line);
 
-    return entry === undefined ? [] : [entry];
-  });
+    if (entry !== undefined) {
+      entries.push(entry);
+    }
+
+    return entries;
+  }, []);
 }
 
 // Adds the run to the index, its run directory as its real path, which must
@@ -63,39 +67,16 @@ export function addRunToIndex(dataDir: string, run: RunIndexEntry): void {
   appendFileSync(path, `${ JSON.stringify(entry) }\n`);
 }
 
-// Removes each entry of the run, the real path of its run directory and its
-// run id, from the index, keeping every other line as it is; the text goes
-// to a file beside the index that is renamed over it. A missing index, or one
-// that names the run nowhere, stays as it is.
+// Takes the run, the real path of its run directory and its run id, out of
+// the index: one line {"removed": <entry>} is appended, which drops every
+// entry of the run before it, so a start appending its own line at the same
+// moment keeps it.
 export function removeRunFromIndex(dataDir: string, run: RunIndexEntry): void {
   const path = getRunIndexPath(dataDir);
-  let text: string;
+  const removed = { runDirectory: run.runDirectory, runId: run.runId };
 
-  try {
-    text = readFileSync(path, 'utf8');
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === MISSING) {
-      return;
-    }
-
-    throw error;
-  }
-
-  const lines = text.split('\n');
-  const kept = lines.filter((line) => {
-    const entry = parseEntry(line);
-
-    return entry?.runId !== run.runId || entry.runDirectory !== run.runDirectory;
-  });
-
-  if (kept.length === lines.length) {
-    return;
-  }
-
-  const staging = `${ path }.${ String(process.pid) }${ STAGING_SUFFIX }`;
-
-  writeFileSync(staging, kept.join('\n'));
-  renameSync(staging, path);
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, `${ JSON.stringify({ removed }) }\n`);
 }
 
 // Whether an entry names the run directory, links resolved, with the run id;
@@ -133,6 +114,28 @@ export function getRunWorkRoot(entries: readonly RunIndexEntry[], runDirectory: 
   const entry = entries.findLast((each) => each.runDirectory === real);
 
   return entry?.workRoot ?? stateRoot;
+}
+
+// The run a removal line {"removed": {"runDirectory", "runId"}} names, or
+// undefined for any other line.
+function parseRemoval(line: string): RunIndexEntry | undefined {
+  let value: unknown;
+
+  try {
+    value = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+
+  if (!isRecord(value) || !isRecord(value.removed)) {
+    return undefined;
+  }
+
+  const { runDirectory, runId } = value.removed;
+
+  return typeof runDirectory === 'string' && typeof runId === 'string'
+    ? { runDirectory, runId }
+    : undefined;
 }
 
 function parseEntry(line: string): RunIndexEntry | undefined {
