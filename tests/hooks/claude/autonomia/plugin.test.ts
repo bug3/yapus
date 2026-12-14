@@ -29,8 +29,12 @@ const DIGITS_LETTERS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrst
 const MARKER = '"$afk_d/afk-active"';
 const AFK_RECALL_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/autonomia/afk/recall';
-const AFK_PROMPT_COMMAND =
-  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/autonomia/afk/prompt || exit 0';
+const PROMPT_PROGRAM = 'claude/autonomia/afk/prompt';
+// A prompt that holds no afk can be no /afk prompt.
+const PROMPT_EXTRA = ' && case $afk_p in *afk*) false ;; esac';
+// The prompt command before its shell step, every prompt answered by Node.
+const NODE_PROMPT_COMMAND = `${ RUN } ${ PROMPT_PROGRAM } || exit 0`;
+const AFK_PROMPT_COMMAND = getStepCommand(PROMPT_PROGRAM, PROMPT_EXTRA, ' || exit 0');
 const DOOR_PROGRAM = 'claude/autonomia/afk/door';
 const DOOR_FALLBACK = ' || { [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] && exit 2; exit 0; }';
 // The door command before its shell step, every call answered by Node.
@@ -243,6 +247,24 @@ const RUN_STATES: readonly AfkState[] = [
       session_id: SESSION,
       tool_name: 'Read',
     }),
+    reachesRunSh: true,
+  },
+];
+
+// The states of a prompt that names afk, which Node reads as typed; with no
+// project directory an /afk prompt is refused and writes no file.
+const PROMPT_STATES: readonly AfkState[] = [
+  ...RUN_STATES,
+  {
+    name: 'an /afk prompt',
+    env: () => ({ CLAUDE_PROJECT_DIR: undefined }),
+    stdin: getPrompt('/afk off'),
+    reachesRunSh: true,
+  },
+  {
+    name: 'a prompt that names afk after its first word',
+    arrange: makeSessions,
+    stdin: getPrompt('explain the afk door'),
     reachesRunSh: true,
   },
 ];
@@ -625,6 +647,14 @@ test('refuses a large call of the active run when the step\'s names are exported
   });
 });
 
+testStepCommand({
+  hook: 'afk prompt',
+  command: AFK_PROMPT_COMMAND,
+  nodeCommand: NODE_PROMPT_COMMAND,
+  states: PROMPT_STATES,
+  payloads: { UserPromptSubmit: getPrompt('run the tests and fix the one that fails') },
+});
+
 // An install copies only the plugin directory and copies a link to elsewhere
 // in the repository as content, so the hooks reach the plugin through this.
 test('links the plugin runtime to the repository hooks', () => {
@@ -795,6 +825,19 @@ function getDoorCall(event: (typeof DOOR_EVENTS)[number]): string {
     tool_name: 'EnterPlanMode',
     tool_input: {},
     ...event === 'PreToolUse' ? { tool_use_id: 'toolu_01' } : {},
+  });
+}
+
+// A prompt of the session as Claude Code sends it, its fields in Claude
+// Code's order.
+function getPrompt(prompt: string): string {
+  return JSON.stringify({
+    session_id: SESSION,
+    transcript_path: '/transcripts/session-1.jsonl',
+    cwd: '/project',
+    permission_mode: 'default',
+    hook_event_name: 'UserPromptSubmit',
+    prompt,
   });
 }
 

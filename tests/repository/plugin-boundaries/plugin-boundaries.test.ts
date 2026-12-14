@@ -46,6 +46,8 @@ const STOP_FALLBACK = ' || { [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] || exit 0
   + '%s/afk-stop-errors.log. The run goes on: run the finish check of the run text as your next '
   + 'step and go on with the work."}\\n\' "${CLAUDE_PLUGIN_DATA}"; }';
 const PASS = ' || exit 0';
+const PROMPT_STEP = `${ AFK_STEP } && case $afk_p in *afk*) false ;; esac${ AFK_STEP_END }`;
+const PROMPT_REST = `; else ${ RUN } claude/autonomia/afk/prompt; fi; }${ PASS }`;
 
 // The dependencies between the plugins once the division is done; an edge
 // is expected while the marketplace lists both its plugins.
@@ -66,7 +68,8 @@ const REGISTRATIONS: readonly Registration[] = [
   ['autonomia', 'StopFailure', '', '', 'claude/autonomia/afk/stop', '3600', '', STOP_LOG],
   ['autonomia', 'SubagentStop', '^orchestra:diff-reviewer$', '', 'claude/autonomia/afk/verdict',
     '10', '', PASS],
-  ['autonomia', 'UserPromptSubmit', '', '', 'claude/autonomia/afk/prompt', '10', '', PASS],
+  ['autonomia', 'UserPromptSubmit', '', '', 'claude/autonomia/afk/prompt', '10', '', PROMPT_REST,
+    PROMPT_STEP],
   ['memento', 'PostToolUse', 'Write|Edit', 'Edit(**/.yapus/plans/**)',
     'claude/memento/link', '10', '', ''],
   ['memento', 'PostToolUse', 'Write|Edit', 'Write(**/.yapus/plans/**)',
