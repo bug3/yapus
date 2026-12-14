@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -161,6 +162,12 @@ test('makes yapus depend on every other plugin the marketplace lists', () => {
   const others = BOUNDARIES.plugins.filter((plugin) => plugin !== BUNDLE);
 
   assert.deepEqual(declared.toSorted(), others.toSorted());
+});
+
+test('holds the yapus plugin\'s directory to its manifest alone', () => {
+  const entries = readdirSync(join(ROOT, 'plugins', BUNDLE), { recursive: true });
+
+  assert.deepEqual(entries.toSorted(), ['.claude-plugin', join('.claude-plugin', 'plugin.json')]);
 });
 
 function getGateFallback(program: string): string {
