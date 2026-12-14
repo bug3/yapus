@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { getRunStatePath } from './get-run-state-path.ts';
 
@@ -32,9 +33,9 @@ export interface RunState {
   // The work root, the work tree whose git the run reads and restores; the
   // state root for a run started before the run state held it.
   readonly workRoot: string;
-  // The plugin's data directory, which holds the marker that a run is active
-  // and which the guard keeps the run out of; the state directory for a run
-  // started before the run state held it, when the two were one.
+  // The plugin's data directory, an absolute path, which holds the marker
+  // that a run is active and which the guard keeps the run out of; a state
+  // without it is not a run state, so the guard never loses that directory.
   readonly pluginDataDir: string;
   // The person's decision record directory the prompt hook resolved, where
   // the run's decisions are written; absent when the hook resolved none or
@@ -76,8 +77,9 @@ type Optional<T> = { readonly kind: 'value'; readonly value: T | undefined } | u
 type Fields = Readonly<Record<string, unknown>>;
 
 // The run state of the session: absent when there is no file, invalid with
-// its path when the file is not JSON or a field is missing or of another
-// type. A file that exists but cannot be read throws.
+// its path when the file is not JSON, a field is missing or of another type,
+// or the plugin's data directory is not an absolute path. A file that exists
+// but cannot be read throws.
 export function readRunState(dataDir: string, sessionId: string): ReadRunState {
   const path = getRunStatePath(dataDir, sessionId);
   let text: string;
@@ -92,12 +94,12 @@ export function readRunState(dataDir: string, sessionId: string): ReadRunState {
     throw error;
   }
 
-  const state = parseRunState(text, dataDir);
+  const state = parseRunState(text);
 
   return state === undefined ? { kind: 'invalid', path } : { kind: 'run', state };
 }
 
-function parseRunState(text: string, dataDir: string): RunState | undefined {
+function parseRunState(text: string): RunState | undefined {
   let fields: unknown;
 
   try {
@@ -111,20 +113,20 @@ function parseRunState(text: string, dataDir: string): RunState | undefined {
   }
 
   const {
-    runDirectory, projectRoot, runId, startedAt, deadline, nestedSessions, launchesBefore,
-    unchangedStops,
+    runDirectory, projectRoot, pluginDataDir, runId, startedAt, deadline, nestedSessions,
+    launchesBefore, unchangedStops,
   } = fields;
   const planSource = findIn(PLAN_SOURCES, fields.planSource);
   const billing = parseBilling(fields.billing);
   const plan = getOptional(fields, 'plan', isString);
   const recordDirectory = getOptional(fields, 'recordDirectory', isString);
   const workRoot = getOptional(fields, 'workRoot', isString);
-  const pluginDataDir = getOptional(fields, 'pluginDataDir', isString);
   const handoverText = getOptional(fields, 'text', isString);
   const endedAt = getOptional(fields, 'endedAt', isIsoTime);
   const endReason = getOptional(fields, 'endReason', isEndReason);
   const apiSteps = getOptional(fields, 'apiSteps', isCount);
   const hasFields = typeof runDirectory === 'string' && typeof projectRoot === 'string'
+    && typeof pluginDataDir === 'string' && isAbsolute(pluginDataDir)
     && typeof runId === 'string' && RUN_ID.test(runId)
     && isIsoTime(startedAt) && isIsoTime(deadline)
     && typeof nestedSessions === 'boolean'
@@ -132,7 +134,7 @@ function parseRunState(text: string, dataDir: string): RunState | undefined {
 
   if (
     !hasFields || planSource === undefined || billing === undefined || plan === undefined
-    || recordDirectory === undefined || workRoot === undefined || pluginDataDir === undefined
+    || recordDirectory === undefined || workRoot === undefined
     || handoverText === undefined || endedAt === undefined || endReason === undefined
     || apiSteps === undefined
   ) {
@@ -143,7 +145,7 @@ function parseRunState(text: string, dataDir: string): RunState | undefined {
     runDirectory,
     projectRoot,
     workRoot: workRoot.value ?? projectRoot,
-    pluginDataDir: pluginDataDir.value ?? dataDir,
+    pluginDataDir,
     recordDirectory: recordDirectory.value,
     runId,
     startedAt,

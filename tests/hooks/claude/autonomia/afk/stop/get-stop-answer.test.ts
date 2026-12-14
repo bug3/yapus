@@ -801,6 +801,20 @@ test('passes a stop whose run state is not valid, naming the file', async (t) =>
   });
 });
 
+test('passes a stop whose run state lacks its plugin data directory', async (t) => {
+  const run = makeStopRun(t);
+  const path = getRunStatePath(run.dataDir, run.sessionId);
+  const rest = Object.entries(run.state).filter(([name]) => name !== 'pluginDataDir');
+
+  writeFileSync(path, JSON.stringify(Object.fromEntries(rest)));
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.deepEqual(answer, {
+    kind: 'pass',
+    detail: `${ path } is not a run state; the stop is let through`,
+  });
+});
+
 test('passes an input that is not a stop, naming the cause', async (t) => {
   const dataDir = makeTempDir(t);
   const answer = await getStopAnswer({

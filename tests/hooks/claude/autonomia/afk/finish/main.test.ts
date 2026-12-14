@@ -238,6 +238,26 @@ test('runs no item that writes, deletes or links into the plugin or state dir', 
   );
 });
 
+test('runs no item of a run state without its plugin data directory', (t) => {
+  const run = makeAfkRun(t);
+  const path = join(run.dataDir, 'sessions', `${ run.sessionId }_afk.json`);
+  const rest = Object.entries(run.state).filter(([name]) => name !== 'pluginDataDir');
+  const probe = join(run.pluginDataDir, 'probe');
+
+  writeFinish(run, {
+    items: [{ id: 'F1', text: 'x', check: { kind: 'command', command: `echo x > ${ probe }` } }],
+    fences: [],
+  });
+  writeFileSync(path, JSON.stringify(Object.fromEntries(rest)));
+
+  assert.deepEqual(runFinish([run.dataDir, run.sessionId]), {
+    status: 2,
+    stdout: '',
+    stderr: `${ PREFIX }${ path } is not an afk run state\n`,
+  });
+  assert.equal(existsSync(probe), false);
+});
+
 test('exits 2 when the session has no run, or for other arguments', (t) => {
   const dataDir = makeTempDir(t);
 

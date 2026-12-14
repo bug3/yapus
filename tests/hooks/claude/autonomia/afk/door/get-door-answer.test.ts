@@ -614,6 +614,20 @@ test('refuses writes, deletes and links into the plugin data dir and state dir',
   assert.equal(readRows(afkRun).length, 8);
 });
 
+test('fails on a run state without its plugin data directory, so the fallback refuses', (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const path = getRunStatePath(afkRun.dataDir, afkRun.sessionId);
+  const rest = Object.entries(afkRun.state).filter(([name]) => name !== 'pluginDataDir');
+  const detail = `${ path } is not a run state; the afk door cannot answer this call`;
+
+  writeFileSync(path, JSON.stringify(Object.fromEntries(rest)));
+
+  assert.deepEqual(
+    ask({ tool_name: 'Write', tool_input: { file_path: join(afkRun.pluginDataDir, 'probe') } }),
+    { kind: 'failure', detail },
+  );
+});
+
 test('gives a permission prompt the same answers in its own event', (t) => {
   const { ask } = makeFixture(t);
   const event = 'PermissionRequest';
