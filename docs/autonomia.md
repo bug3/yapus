@@ -1,5 +1,6 @@
 ---
 title: autonomia
+description: How autonomia hands a session to the main agent while the person is away, what its guard does with a step the restore point cannot undo, and the report and the undo of a run
 ---
 
 ## autonomia

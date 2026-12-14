@@ -1,5 +1,6 @@
 ---
 title: contextus
+description: How contextus settles what a deep work must know before its plan, through the discussion with the person and the deep dive that checks claims against their sources
 ---
 
 ## contextus

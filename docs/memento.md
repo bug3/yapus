@@ -1,5 +1,6 @@
 ---
 title: memento
+description: How memento keeps what the person typed and decided and what the project learned, in the prompt log, the project's memory and the decision record
 ---
 
 ## memento

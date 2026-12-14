@@ -1,5 +1,6 @@
 ---
 title: ordo
+description: How ordo installs the yapus standards and git hooks on the machine and the yapus setup in a repository, and what its hooks refuse
 ---
 
 ## ordo
