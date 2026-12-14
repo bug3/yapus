@@ -63,6 +63,22 @@ export function recordRestorePoint(projectRoot: string, ref: string): RestorePoi
   return { branch, head, refs, index, workingTree };
 }
 
+// Deletes every ref under ref/ in the repository of projectRoot, the refs a
+// restore point recordRestorePoint recorded under ref holds, in transactions
+// of REFS_PER_TRANSACTION, each ref only while it still names the object it
+// was listed with. A git command that fails throws with git's first line,
+// and the transactions before it stay done.
+export function removeRestorePoint(projectRoot: string, ref: string): void {
+  const git = getGit(projectRoot);
+  const pairs = git.run(['for-each-ref', '--format=%(refname) %(objectname)', `${ ref }/`])
+    .split('\n')
+    .filter((line) => line !== '');
+
+  for (let start = 0; start < pairs.length; start += REFS_PER_TRANSACTION) {
+    runTransaction(git, DELETE, pairs.slice(start, start + REFS_PER_TRANSACTION));
+  }
+}
+
 // Creates each "<ref> <object>" pair in transactions of REFS_PER_TRANSACTION,
 // each of which fails as a whole when one of its refs exists already. When a
 // transaction fails, the refs the ones before it created are deleted and the

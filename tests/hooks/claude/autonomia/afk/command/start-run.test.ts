@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -43,7 +44,7 @@ import {
 } from '../../../../../../hooks/claude/autonomia/afk/command/words/find-run-directory.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempFiles } from '../../../../../helpers/make-temp-repo.ts';
-import { runGit } from '../../../../../helpers/run-git.ts';
+import { getGitEnv, runGit } from '../../../../../helpers/run-git.ts';
 import { getRunState } from '../../../shared/afk/helpers/make-afk-run.ts';
 
 const SESSION_ID = 's1';
@@ -51,6 +52,7 @@ const STARTED_AT = '2026-11-30T11:23:04.539Z';
 const RUN_DIRECTORY = '.yapus/afk/2026-11/30T11-23-04Z_s1';
 const BILLING = { authMethod: 'claude.ai', apiProvider: 'firstParty' };
 const LAUNCHES_BEFORE = 141;
+const LONG_TAGS = 2700;
 const READ_ONLY = 0o444;
 const STAMP_REF = `refs/yapus/afk/2026-11-30T11-23-04Z/${ STATE_TREE }`;
 const RUN_REFUSAL = "the run's launch limit is used up; "
@@ -476,6 +478,23 @@ test('keeps a marker it cannot write while another session\'s run is active', (t
   assert.equal(existsSync(marker), true);
 });
 
+// 2,700 tags whose names pass 400 bytes list more than the 1 MiB a child
+// process gives its output by default.
+test('takes back every ref of a restore point that lists past 1 MiB', (t) => {
+  const file = join(makeTempDir(t), 'file');
+  const start = makeStart(t, { pluginDataDir: join(file, 'autonomia-inline') });
+  const head = runGit(['rev-parse', 'HEAD'], start.projectRoot).trim();
+  const long = `${ 'a'.repeat(190) }/${ 'b'.repeat(190) }`;
+  const tags = [...Array.from({ length: LONG_TAGS }).keys()]
+    .map((n) => `create refs/tags/${ long }/t${ String(n) } ${ head }\n`);
+
+  writeFileSync(file, '');
+  runGitWithInput(['update-ref', '--stdin'], start.projectRoot, tags.join(''));
+
+  assert.equal(startRun(start).kind, 'failure');
+  assert.equal(runGit(['for-each-ref', 'refs/yapus/'], start.projectRoot), '');
+});
+
 test('refuses a start that a link at .yapus/afk leads out of the project', (t) => {
   const start = makeStart(t);
   const outside = makeTempDir(t);
@@ -530,6 +549,11 @@ function addWorktree(t: TestContext, projectRoot: string): string {
   runGit(['worktree', 'add', '--quiet', '-b', 'side', worktree], projectRoot);
 
   return worktree;
+}
+
+// git with args in cwd, given input on stdin, in the tests' git environment.
+function runGitWithInput(args: readonly string[], cwd: string, input: string): void {
+  execFileSync('git', args, { cwd, input, env: getGitEnv(process.env) });
 }
 
 function writeLaunches(dataDir: string, count: number): void {

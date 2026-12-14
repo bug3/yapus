@@ -9,6 +9,7 @@ import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
 import {
   type RestorePoint,
   recordRestorePoint,
+  removeRestorePoint,
 } from '../restore-point/record-restore-point.ts';
 import { writeRestorePoint } from '../restore-point/write-restore-point.ts';
 import {
@@ -235,8 +236,9 @@ function recordPoint(start: RunStart, runId: string, runDirectory: string): Reco
 // Takes back what a start wrote after its run directory, once its run state
 // and launch limit are back: the run's index entry, its run directory, the
 // refs under its restore point's ref in the work root and the project root,
-// as far as git can, and the marker, unless another session's run is active.
-// A marker that cannot be removed stays, as no run state names it.
+// and the marker, unless another session's run is active. A marker that
+// cannot be removed stays, as no run state names it; a failure of another
+// step throws, naming its cause, after the steps before it.
 function takeBackStart(start: RunStart, run: { runDirectory: string; runId: string }): void {
   const { runDirectory, runId } = run;
   const ref = getRestorePointRef(runId);
@@ -245,31 +247,13 @@ function takeBackStart(start: RunStart, run: { runDirectory: string; runId: stri
   rmSync(runDirectory, { recursive: true, force: true });
 
   for (const root of new Set([start.workRoot, start.projectRoot])) {
-    deleteRefs(root, `${ ref }/`);
+    removeRestorePoint(root, ref);
   }
 
   try {
     removeActiveMarker(start, start.pluginDataDir);
   } catch {
     // The marker stays; the door finds no run state of this session behind it.
-  }
-}
-
-// Deletes every ref under prefix in the repository of cwd, as far as git can.
-function deleteRefs(cwd: string, prefix: string): void {
-  const options = { cwd, encoding: 'utf8', env: getCallerGitEnv(process.env) } as const;
-  const list = spawnSync('git', ['for-each-ref', '--format=%(refname)', prefix], {
-    ...options,
-    timeout: GIT_TIMEOUT_MS,
-  });
-  const refs = list.status === 0 ? list.stdout.split('\n').filter((line) => line !== '') : [];
-
-  if (refs.length > 0) {
-    spawnSync('git', ['update-ref', '--stdin'], {
-      ...options,
-      input: refs.map((name) => `delete ${ name }\n`).join(''),
-      timeout: GIT_TIMEOUT_MS,
-    });
   }
 }
 
