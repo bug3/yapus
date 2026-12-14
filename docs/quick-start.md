@@ -7,7 +7,7 @@ description: What yapus requires, how to install it in a session, in the desktop
 
 ### Requirements
 
-Requires Node 24 or newer, bash 3.2 or newer, git 2.42 or newer and Claude Code 2.1.295 or newer.
+<!--@include: ../README.md#requirements-->
 
 Install what is missing from its vendor: [Node](https://nodejs.org/en/download), [git](https://git-scm.com/install), [Claude Code](https://code.claude.com/docs/en/setup).
 
@@ -15,19 +15,15 @@ A session started with yapus installed and no Node still opens, and shows lines 
 
 ### 1. Install the Plugins
 
-Install each plugin once from the yapus marketplace.
+Install `yapus` once from the yapus marketplace: it brings the five plugins, ordo, orchestra, memento, contextus and autonomia.
 
-```bash
-claude plugin install ordo --marketplace bug3/yapus
-claude plugin install memento --marketplace bug3/yapus
-claude plugin install orchestra --marketplace bug3/yapus
-claude plugin install contextus --marketplace bug3/yapus
-claude plugin install autonomia --marketplace bug3/yapus
-```
+<!--@include: ../README.md#install-->
 
-Typed in a Claude Code session, a `/plugin install` line installs in that session: when Claude Code asks, add the yapus marketplace and install for you (user scope). When the install's summary ends `Plugin is now active.`, the commands work with no new session: type `/orchestra:` to list orchestra's.
+Typed in a Claude Code session, the line installs in that session: when Claude Code asks, add the yapus marketplace and install for you (user scope). The install's summary names the five as dependencies of `yapus`; when it ends `Plugin is now active.`, the commands work with no new session: type `/orchestra:` to list orchestra's.
 
-Run in a terminal, a `claude plugin install` line asks nothing, and the plugins load in the next Claude Code session, or in an open one after `/reload-plugins`.
+Run in a terminal as `claude plugin install yapus --marketplace bug3/yapus`, the line asks nothing, and the plugins load in the next Claude Code session, or in an open one after `/reload-plugins`.
+
+To install one plugin alone, write its name in place of `yapus`; the plugins it depends on come with it.
 
 A machine with the earlier single plugin installed follows [the steps of the move](/from-delegator) instead.
 

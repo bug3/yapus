@@ -115,35 +115,23 @@ flowchart TD
 
 ## Quick Start
 
-**1. Install the plugins**, once, from the yapus marketplace.
+In a Claude Code session:
 
-```bash
-claude plugin install ordo --marketplace bug3/yapus
-claude plugin install memento --marketplace bug3/yapus
-claude plugin install orchestra --marketplace bug3/yapus
-claude plugin install contextus --marketplace bug3/yapus
-claude plugin install autonomia --marketplace bug3/yapus
-```
-
-A machine with the earlier single plugin installed follows the steps of [yapus.dev/from-delegator](https://yapus.dev/from-delegator) instead.
-
-**2. Set up the machine**, once, in a Claude Code session: standards and git hooks into `~/.claude`.
-
+<!-- #region install -->
 ```text
-/ordo:machine
+/plugin install yapus --marketplace bug3/yapus
 ```
+<!-- #endregion install -->
 
-**3. Set up a repository**, in a session at its root; add `go` for a Go repository.
-
-```text
-/ordo:repo
-```
+Or ask your agent to install yapus: it reads [yapus.dev/llms.txt](https://yapus.dev/llms.txt).
 
 The full steps: [yapus.dev/quick-start](https://yapus.dev/quick-start).
 
 ## Requirements
 
+<!-- #region requirements -->
 Requires Node 24 or newer, bash 3.2 or newer, git 2.42 or newer and Claude Code 2.1.295 or newer.
+<!-- #endregion requirements -->
 
 ## Security
 
