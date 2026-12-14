@@ -67,13 +67,13 @@ interface Walk {
 // the two in content or mode, as
 // "<plugin>: <file> changed and the version stays <version>".
 // A plugin's reach on one side: every file under its directory, with the
-// files each of its links leads to, the runtime link not followed;
-// hooks/run.sh; for the program run.sh preloads and each program a `run.sh"`
-// command in those files names, or a reached module names as a path string,
-// its main.ts with the closure of its relative imports, the non-code files
-// directly beside each module of that closure and the files each module of it
-// names by a path joined from its own location; for ordo/machine, the files
-// it installs.
+// files each of its links leads to, the runtime link not followed; and, with a
+// runtime link alone: hooks/run.sh; for the program run.sh preloads and each
+// program a `run.sh"` command in those files names, or a reached module names
+// as a path string, its main.ts with the closure of its relative imports, the
+// non-code files directly beside each module of that closure and the files
+// each module of it names by a path joined from its own location; for
+// ordo/machine, the files it installs.
 // The base is givenBase, else the merge base of HEAD and main, else HEAD~1 when
 // that merge base is HEAD; a base that is not a commit is the one problem.
 // Reads the repository at root with git and writes nothing.
@@ -138,6 +138,11 @@ function isChanged(before: TreeFile | undefined, after: TreeFile | undefined): b
 
 function getReach(tree: Tree, source: string): Set<string> {
   const pluginFiles = getPluginFiles(tree, source);
+
+  if (tree.get(`${ source }/${ RUNTIME_LINK }`)?.mode !== LINK_MODE) {
+    return new Set(pluginFiles);
+  }
+
   const walk = { reach: new Set([...pluginFiles, RUNNER]), programs: new Set<string>() };
 
   addProgram(tree, RUNNER_PRELOAD, walk);
