@@ -7,6 +7,7 @@ interface LinkEntry {
 }
 
 const STANDARDS_DIR = new URL('../../standards/', import.meta.url);
+const REPOSITORY = 'https://github.com/bug3/yapus';
 
 // The sections with a page each, in nav and sidebar order.
 const SECTIONS: readonly LinkEntry[] = [
@@ -38,7 +39,7 @@ export const config = {
     sidebar: [...SECTIONS, { text: 'Standards', items: STANDARDS }],
     // A section is one `##` heading over `###` subsections.
     outline: [2, 3],
-    socialLinks: [{ icon: 'github', link: 'https://github.com/bug3/yapus' }],
+    socialLinks: [{ icon: 'github', link: REPOSITORY }],
     search: { provider: 'local' },
   },
 } as const;
