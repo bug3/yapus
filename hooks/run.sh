@@ -27,9 +27,16 @@ if ! dir=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd); then
 fi
 
 entry="$dir/$name/main.ts"
+node_check="$dir/node-check/main.ts"
 
 if [ ! -f "$entry" ]; then
   fail "no hook at $entry; fix the hook command"
+fi
+
+# node-check/main.ts imports no file of its own, so this check covers all
+# that runs before it writes to descriptor 3.
+if [ ! -r "$node_check" ]; then
+  fail "no readable node check at $node_check; reinstall it"
 fi
 
 if ! command -v node >/dev/null 2>&1; then
@@ -40,7 +47,7 @@ fi
 # before the hook loads and first writes to descriptor 3, so a node that
 # writes nothing there could not start. Descriptor 4 carries the hook's
 # stdout past the capture.
-{ started=$(node --require "$dir/node-check/main.ts" "$entry" "$@" 3>&1 1>&4 4>&-); status=$?; } 4>&1
+{ started=$(node --require "$node_check" "$entry" "$@" 3>&1 1>&4 4>&-); status=$?; } 4>&1
 
 if [ -z "$started" ]; then
   fail "node did not report its version; $INSTALL_NODE"

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -135,6 +135,20 @@ test('exits 2 when no hook has the name', (t) => {
   assert.match(entryRun.stderr, /^yapus run\.sh: no hook at .*\/other\/main\.ts; fix the hook command\n$/);
 });
 
+test('exits 2 naming the node check when it is missing', (t) => {
+  const sandbox = makeSandbox(t, '');
+
+  rmSync(join(sandbox, 'node-check'), { recursive: true });
+
+  const entryRun = run(sandbox, STUB, { input: '', env: process.env, cwd: sandbox });
+
+  assert.equal(entryRun.status, 2);
+  assert.match(
+    entryRun.stderr,
+    /^yapus run\.sh: no readable node check at .*\/node-check\/main\.ts; reinstall it\n$/,
+  );
+});
+
 test('exits 2 with an install line when node is missing', (t) => {
   const sandbox = makeSandbox(t, '');
   const env = makeEnvWithoutNode(sandbox);
@@ -192,7 +206,7 @@ test('runs no hook when node is older than 24', (t) => {
   assert.deepEqual([entryRun.status, entryRun.stdout], [2, '']);
 });
 
-test('exits 2 with an install line when a preload node is given fails first', (t) => {
+test('exits 2 with an install line when a NODE_OPTIONS require fails before the check', (t) => {
   const sandbox = makeSandbox(t, '');
   const env = { ...process.env, NODE_OPTIONS: `--require=${ join(sandbox, 'missing.cjs') }` };
 
@@ -202,7 +216,7 @@ test('exits 2 with an install line when a preload node is given fails first', (t
   assert.ok(entryRun.stderr.endsWith(INSTALL_LINE), entryRun.stderr);
 });
 
-test('exits 2 and names the exit when an import node is given fails after the check', (t) => {
+test('exits 2 and names the exit when a NODE_OPTIONS import fails after the check', (t) => {
   const sandbox = makeSandbox(t, '');
   const env = { ...process.env, NODE_OPTIONS: `--import=${ join(sandbox, 'missing.mjs') }` };
 
