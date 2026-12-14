@@ -352,8 +352,20 @@ test('starts nothing and keeps only the ignore file when the point cannot be rec
   );
 });
 
+test('creates an absent plugin data directory and writes the marker in it', (t) => {
+  const pluginDataDir = join(makeTempDir(t), 'absent', 'autonomia-inline');
+  const start = makeStart(t, { pluginDataDir });
+
+  assert.equal(startRun(start).kind, 'started');
+  assert.equal(existsSync(getActiveMarkerPath(start.pluginDataDir)), true);
+});
+
 test('removes the run state, puts the limit back and fails when the marker fails', (t) => {
-  const start = makeStart(t, { pluginDataDir: join(makeTempDir(t), 'missing') });
+  const file = join(makeTempDir(t), 'file');
+
+  writeFileSync(file, '');
+
+  const start = makeStart(t, { pluginDataDir: join(file, 'autonomia-inline') });
   const limit = join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`);
 
   writeLimit(limit, '30\n');
@@ -362,8 +374,8 @@ test('removes the run state, puts the limit back and fails when the marker fails
 
   assert.ok(started.kind === 'failure');
   assert.equal(
-    started.detail.replace(/: ENOENT: [^;]+;/u, ': ENOENT;'),
-    'cannot write the marker that a run is active: ENOENT; the run did not start, and its '
+    started.detail.replace(/: ENOTDIR: [^;]+;/u, ': ENOTDIR;'),
+    'cannot write the marker that a run is active: ENOTDIR; the run did not start, and its '
       + `restore point stays; make ${ start.pluginDataDir } a writable directory, then type /afk `
       + 'again',
   );

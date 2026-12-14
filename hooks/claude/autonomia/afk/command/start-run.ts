@@ -135,6 +135,7 @@ export function startRun(start: RunStart): StartedRun {
   const statePath = writeRunState(dataDir, sessionId, state);
 
   try {
+    mkdirSync(pluginDataDir, { recursive: true });
     writeFileSync(getActiveMarkerPath(pluginDataDir), '');
   } catch (error) {
     rmSync(statePath, { force: true });
