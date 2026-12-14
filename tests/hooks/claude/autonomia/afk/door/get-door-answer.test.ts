@@ -614,7 +614,7 @@ test('refuses writes, deletes and links into the plugin data dir and state dir',
   assert.equal(readRows(afkRun).length, 8);
 });
 
-test('fails on a run state without its plugin data directory, so the fallback refuses', (t) => {
+test('fails on a run state without its plugin data directory', (t) => {
   const { afkRun, ask } = makeFixture(t);
   const path = getRunStatePath(afkRun.dataDir, afkRun.sessionId);
   const rest = Object.entries(afkRun.state).filter(([name]) => name !== 'pluginDataDir');
