@@ -1,4 +1,6 @@
 import { readdirSync } from 'node:fs';
+import { getHeadLinks } from './llms/get-head-links.ts';
+import { writeLlms, type LlmsGroup, type LlmsSiteConfig } from './llms/write-llms.ts';
 import { setRuleHeadingIds } from './set-rule-heading-ids.ts';
 
 interface LinkEntry {
@@ -8,6 +10,8 @@ interface LinkEntry {
 
 const STANDARDS_DIR = new URL('../../standards/', import.meta.url);
 const REPOSITORY = 'https://github.com/bug3/yapus';
+// The site's origin, which the links of llms.txt carry.
+const SITE = 'https://yapus.dev';
 
 // The sections with a page each, in nav and sidebar order.
 const SECTIONS: readonly LinkEntry[] = [
@@ -27,6 +31,20 @@ const STANDARDS: readonly LinkEntry[] = readdirSync(STANDARDS_DIR)
   .map((name) => name.slice(0, -'.md'.length))
   .map((name) => ({ text: name, link: `/standards/${ name }` }));
 
+// The map of llms.txt: every page the build makes but the 404 page, with a
+// Markdown copy each, and the repository.
+const LLMS_MAP: readonly LlmsGroup[] = [
+  { heading: 'Pages', links: [{ text: 'Home', link: '/' }, ...SECTIONS] },
+  { heading: 'Standards', links: STANDARDS },
+  {
+    heading: 'Optional',
+    links: [
+      { text: 'Moving from delegator', link: '/from-delegator' },
+      { text: 'GitHub repository', link: REPOSITORY },
+    ],
+  },
+];
+
 // VitePress reads the default export; the named one is the module's own name.
 export const config = {
   title: 'yapus',
@@ -41,6 +59,10 @@ export const config = {
     outline: [2, 3],
     socialLinks: [{ icon: 'github', link: REPOSITORY }],
     search: { provider: 'local' },
+  },
+  transformHead: ({ page }: { readonly page: string }) => getHeadLinks(page, LLMS_MAP),
+  buildEnd: (siteConfig: LlmsSiteConfig): void => {
+    writeLlms(siteConfig, SITE, LLMS_MAP);
   },
 } as const;
 

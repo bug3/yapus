@@ -9,6 +9,14 @@ const ROOT = join(import.meta.dirname, '..', '..', '..');
 const VITEPRESS = join(ROOT, 'node_modules', 'vitepress', 'bin', 'vitepress.js');
 const BUILD_TIMEOUT_MS = 120000;
 const HOME_PAGE = 'index.html';
+const LLMS = 'llms.txt';
+const PAGE_EXTENSION = /\.html$/u;
+const COPY_EXTENSION = '.md';
+const COPY_END = /\.md$/u;
+// A line of llms.txt that links a page's copy: the copy's path on the site
+// and the note, absent when the page has none.
+const LLMS_LINE = /^- \[[^\]]*\]\(https:\/\/yapus\.dev\/([^)]+\.md)\)(?:: (.+))?$/gmu;
+const META_DESCRIPTION = /(?<=<meta name="description" content=")[^"]*/u;
 const SECTION_PAGES: readonly string[] = [
   HOME_PAGE,
   'quick-start.html',
@@ -39,6 +47,11 @@ const LOGO_TAGS: readonly RegExp[] = [
 // An address of the site in the README: the page's path, absent for the home
 // page, and the fragment when the address has one.
 const README_SITE_ADDRESS = /https:\/\/yapus\.dev(?:\/([^\s#)"<>`]+))?\/?(?:#([^\s)"<>`]+))?/gu;
+
+interface LlmsLine {
+  readonly copy: string;
+  readonly note: string | undefined;
+}
 
 interface ReadmeLink {
   readonly address: string;
@@ -123,6 +136,37 @@ test('links every fragment of a site address of the README to an id on its page'
   assert.deepEqual([...new Set(dead)], []);
 });
 
+test('lists in llms.txt the copy of every built page but the 404 page, once each', () => {
+  assert.deepEqual(getLlmsLines().map(({ copy }) => copy).sort(), getPages().map(toCopy).sort());
+});
+
+test('writes the copy of every page llms.txt lists', () => {
+  const absent = getLlmsLines()
+    .map(({ copy }) => copy)
+    .filter((copy) => !existsSync(join(OUT_DIR, copy)));
+
+  assert.deepEqual(absent, []);
+});
+
+// A page without a description shows the site's, which the home page shows.
+test('gives each page in llms.txt the description its page shows as its note', () => {
+  const siteDescription = readMetaDescription(HOME_PAGE);
+  const differing = getLlmsLines()
+    .filter(({ copy, note }) => readMetaDescription(toPage(copy)) !== (note ?? siteDescription))
+    .map(({ copy }) => copy);
+
+  assert.deepEqual(differing, []);
+});
+
+test('links every page in its head to llms.txt and to its copy', () => {
+  const unlinked = getPages().filter((page) => ![
+    `<link rel="describedby" href="/${ LLMS }">`,
+    `<link rel="alternate" type="text/markdown" href="/${ toCopy(page) }">`,
+  ].every((tag) => readPage(page).includes(tag)));
+
+  assert.deepEqual(unlinked, []);
+});
+
 test('takes the hero lines and the description from the README', () => {
   const home = readPage(HOME_PAGE);
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
@@ -150,6 +194,24 @@ function getStandardPages(): string[] {
     .filter((name) => name.endsWith('.md'))
     .sort()
     .map((name) => `standards/${ name.slice(0, -'.md'.length) }.html`);
+}
+
+function getLlmsLines(): LlmsLine[] {
+  return [...readPage(LLMS).matchAll(LLMS_LINE)].map(([, copy = '', note]) => ({ copy, note }));
+}
+
+// VitePress writes the description it parsed from a page's front matter into
+// the meta tag with no escaping.
+function readMetaDescription(page: string): string | undefined {
+  return META_DESCRIPTION.exec(readPage(page))?.[0];
+}
+
+function toPage(copy: string): string {
+  return copy.replace(COPY_END, '.html');
+}
+
+function toCopy(page: string): string {
+  return page.replace(PAGE_EXTENSION, COPY_EXTENSION);
 }
 
 // The files the internal links of a page name: an address without its
