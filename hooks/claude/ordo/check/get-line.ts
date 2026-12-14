@@ -4,7 +4,7 @@ import { hasInjectedHooksPath } from '../../../shared/hooks-path/has-injected-ho
 
 // The exclusion lines after their placeholder, each on one line to be found whole.
 const EXCLUDED_TAIL =
-  " is in ~/.claude/yapus/ordo/excluded.json, so the ordo standards, the git checks, the dashes check and delegator's gh form checks do not apply here; run /ordo:include when the person asks.";
+  " is in ~/.claude/yapus/ordo/excluded.json, so the ordo standards, the git checks, the dashes check and orchestra's gh form checks do not apply here; run /ordo:include when the person asks.";
 const INVALID_TAIL =
   '; ordo stays on in every project until the person fixes the file by hand.';
 

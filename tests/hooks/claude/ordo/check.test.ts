@@ -144,7 +144,7 @@ test('shows the violation of an exclusion list that is not JSON', (t) => {
 // The line the check shows in a project whose main root is on the list.
 function getOffLine(root: string): string {
   const line =
-    `yapus ordo is off in this project: ${ root } is in ~/.claude/yapus/ordo/excluded.json, so the ordo standards, the git checks, the dashes check and delegator's gh form checks do not apply here; run /ordo:include when the person asks.`;
+    `yapus ordo is off in this project: ${ root } is in ~/.claude/yapus/ordo/excluded.json, so the ordo standards, the git checks, the dashes check and orchestra's gh form checks do not apply here; run /ordo:include when the person asks.`;
 
   return line;
 }
