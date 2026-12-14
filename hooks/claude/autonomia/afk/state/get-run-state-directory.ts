@@ -15,14 +15,24 @@ const LINE_BREAK = '\n';
 // start resolved and wrote there followed by a line break, so a program whose
 // environment names another configuration directory still finds the run.
 // Only with no marker is it resolved from the environment, as at a run's
-// start. A marker that cannot be read, names no absolute directory, or names
-// one that is not a readable directory makes it invalid.
+// start. A plugin data directory that is not absolute makes it invalid before
+// the marker is read, so a start never writes a run state its readers refuse,
+// and so does a marker that cannot be read, names no absolute directory, or
+// names one that is not a readable directory.
 export function getRunStateDirectory(
   pluginDataDir: string | undefined,
   env: NodeJS.ProcessEnv,
 ): StateDirectory {
   if (pluginDataDir === undefined || pluginDataDir === '') {
     return resolveStateDirectory(pluginDataDir, env);
+  }
+
+  if (!isAbsolute(pluginDataDir)) {
+    return {
+      kind: 'invalid',
+      detail: `the plugin data directory ${ pluginDataDir } is not an absolute path; give the `
+        + 'one Claude Code sets in CLAUDE_PLUGIN_DATA',
+    };
   }
 
   const marker = getActiveMarkerPath(pluginDataDir);

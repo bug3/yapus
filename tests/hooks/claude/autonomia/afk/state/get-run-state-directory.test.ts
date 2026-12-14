@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import {
   getRunStateDirectory,
@@ -36,6 +36,19 @@ test('takes the directory the marker names whatever the environment says', (t) =
     getRunStateDirectory(pluginDataDir, { ...env, CLAUDE_CONFIG_DIR: 'relative' }),
     { kind: 'resolved', path: named },
   );
+});
+
+test('is invalid with a relative plugin data directory whatever the marker names', (t) => {
+  const { pluginDataDir, env } = makeStateDirs(t, PLUGIN);
+  const relativeDir = relative(process.cwd(), pluginDataDir);
+
+  writeFileSync(join(pluginDataDir, 'afk-active'), `${ makeTempDir(t) }\n`);
+
+  assert.deepEqual(getRunStateDirectory(relativeDir, env), {
+    kind: 'invalid',
+    detail: `the plugin data directory ${ relativeDir } is not an absolute path; give the one `
+      + 'Claude Code sets in CLAUDE_PLUGIN_DATA',
+  });
 });
 
 for (const [name, text] of [
