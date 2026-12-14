@@ -18,7 +18,6 @@ const DIGITS = /^[0-9]+$/u;
 
 markStarted();
 refuseUnsupportedNode(process.versions.node);
-dropRunCache(process.env);
 
 function markStarted(): void {
   writeSync(STARTED_FD, 'started');
@@ -32,20 +31,6 @@ function refuseUnsupportedNode(version: string): void {
   if (failure !== undefined) {
     writeSync(process.stderr.fd, `${ PREFIX }: ${ failure }\n`);
     process.exit(FAILURE_EXIT);
-  }
-}
-
-// run.sh sets NODE_COMPILE_CACHE and YAPUS_NODE_COMPILE_CACHE to one path for
-// this node alone when the cache is its own. NODE_COMPILE_CACHE is taken out
-// of the environment here, so it reaches no command the hook starts, and the
-// marker is left empty, so a run.sh one of them starts keeps no cache. A
-// cache the caller set comes with no marker and stays.
-function dropRunCache(env: NodeJS.ProcessEnv): void {
-  const runCache = env.YAPUS_NODE_COMPILE_CACHE;
-
-  if (runCache !== undefined && runCache !== '' && env.NODE_COMPILE_CACHE === runCache) {
-    delete env.NODE_COMPILE_CACHE;
-    env.YAPUS_NODE_COMPILE_CACHE = '';
   }
 }
 
