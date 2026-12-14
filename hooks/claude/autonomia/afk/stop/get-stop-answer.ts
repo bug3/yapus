@@ -4,7 +4,7 @@ import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
 import { readRunState, type ReadRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { countCrashedStops, resetCrashedStops } from './count-crashed-stops.ts';
 import { isPastDeadline } from './is-past-deadline.ts';
-import { judgeStop, type RunStop, type StopAnswer } from './active/judge-stop.ts';
+import type { RunStop, StopAnswer } from './active/judge-stop.ts';
 import { parseStopInput } from './parse-stop-input.ts';
 import { stopReasons } from './stop-reasons.ts';
 
@@ -95,6 +95,9 @@ export async function getStopAnswer(input: Input): Promise<StopAnswer> {
   try {
     resetFallbacks(pluginDataDir);
 
+    // Loaded only here, so a stop with no active run never loads the finish,
+    // report and end-run machinery; a load that fails is a crash.
+    const { judgeStop } = await import('./active/judge-stop.ts');
     const answer = await judgeStop(runStop, read.state);
 
     resetCrashedStops(runStop.target);
