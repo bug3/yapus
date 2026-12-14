@@ -60,16 +60,28 @@ test('exits 0 with no output for a command it does not judge', (t) => {
   );
 });
 
-test('exits 2 naming a plugin data directory that names no plugin for a passed call', (t) => {
+test('exits 0 naming a plugin data directory that names no plugin for a passed call', (t) => {
   const dir = makeTempDir(t);
   const env = { ...makeHookEnv(t), CLAUDE_PLUGIN_DATA: dir };
   const hookRun = runHook(dir, makeCall('gh pr list', dir), env);
 
-  assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
+  assert.deepEqual([hookRun.status, hookRun.stdout], [0, '']);
   assert.match(
     hookRun.stderr,
-    /^yapus gh check: the plugin data directory [^\n]* is not named /u,
+    /^yapus gh check: the plugin data directory [^\n]* is not named [^\n]*\n$/u,
   );
+});
+
+test('exits 0 naming the relative config directory for a passed gh pr list', (t) => {
+  const dir = makeTempDir(t);
+  const env = { ...makeHookEnv(t), CLAUDE_CONFIG_DIR: '.claude' };
+
+  assert.deepEqual(runHook(dir, makeCall('gh pr list', dir), env), {
+    status: 0,
+    stdout: '',
+    stderr: 'yapus gh check: the configuration directory .claude is not an absolute path; set '
+      + 'CLAUDE_CONFIG_DIR, or HOME when it is unset, to an absolute path\n',
+  });
 });
 
 test('exits 2 with one stderr line for a refused call', (t) => {

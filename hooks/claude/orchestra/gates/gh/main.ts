@@ -24,17 +24,7 @@ async function main(): Promise<void> {
     const verdict = await judge(stdinText, home, process.env);
 
     if (verdict.kind === 'pass') {
-      const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
-
-      if (state.kind === 'invalid') {
-        stop(refuse(state.detail));
-      }
-
-      handOver({
-        stdinText,
-        dataDir: state.kind === 'resolved' ? state.path : undefined,
-        projectDir: process.env.CLAUDE_PROJECT_DIR,
-      });
+      handOver(stdinText);
     }
 
     stop(verdict);
@@ -59,11 +49,22 @@ async function judge(stdinText: string, home: string, env: NodeJS.ProcessEnv): P
 
 // Writes the rules of the project's memory that name a gh command a passed
 // Bash call runs. An error in the reading or in the write leaves the verdict
-// as it is, so the hand-over adds no way to block a call; an invalid state
-// directory, which main refuses before it, is the gate's own failure.
-function handOver(call: Call): void {
+// as it is, so the hand-over adds no way to block a call. An invalid state
+// directory is written to stderr and read as an unconfigured one.
+function handOver(stdinText: string): void {
   try {
-    const payload = parsePayload(call.stdinText);
+    const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
+
+    if (state.kind === 'invalid') {
+      writeSync(process.stderr.fd, `${ formatMessage(PROGRAM, state.detail) }\n`);
+    }
+
+    const call: Call = {
+      stdinText,
+      dataDir: state.kind === 'resolved' ? state.path : undefined,
+      projectDir: process.env.CLAUDE_PROJECT_DIR,
+    };
+    const payload = parsePayload(stdinText);
     const ghEvents = payload.kind === 'call' ? readGhEvents(payload.command) : [];
     const handover = getHandover(call, (event) => holdsEvent(ghEvents, event));
 

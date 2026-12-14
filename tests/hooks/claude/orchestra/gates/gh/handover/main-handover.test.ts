@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { closeSync, mkdirSync, openSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeMemoryProject } from '../../../../../../helpers/memory/make-memory-project.ts';
@@ -118,6 +118,22 @@ test('exits 2 with the reason alone for a refused gh pr create that a rule names
     stderr: 'yapus gh check: `gh pr create --web` takes its text from where this check cannot '
       + 'read it; give --title and --body-file\n',
   });
+});
+
+test('hands a passed gh call its rule under a relative config directory and logs nothing', (t) => {
+  const dir = makeTempDir(t);
+  const env = {
+    ...makeHookEnv(t, [{ path: 'rules/a.md', text: `${ MERGE_RULE }\nSay a.\n` }]),
+    CLAUDE_CONFIG_DIR: '.claude',
+  };
+
+  assert.deepEqual(runHook(dir, makeCall('gh pr merge 5', dir), env), {
+    status: 0,
+    stdout: makeOutput(`${ HEADING_A }\nSay a.`),
+    stderr: 'yapus gh check: the configuration directory .claude is not an absolute path; set '
+      + 'CLAUDE_CONFIG_DIR, or HOME when it is unset, to an absolute path\n',
+  });
+  assert.deepEqual(readdirSync(dir), []);
 });
 
 test('hands nothing to a gh call that no rule names', (t) => {
