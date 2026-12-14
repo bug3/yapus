@@ -8,8 +8,8 @@ import {
 } from './read-command.ts';
 
 // A path a command writes, as written: one whose entry it removes or
-// replaces, a link itself included; one it overwrites or appends to, through
-// a link to the file the link points at; the start of a find -delete, under
+// replaces, a link itself included; one it overwrites, appends to or creates,
+// through a link to the file the link points at; the start of a find -delete, under
 // which it removes; or the target of a copy, move or link, which is the path
 // itself or, when it is a directory, each source's name inside it, a copy
 // writing through a link and a move, a link or an install replacing it.
@@ -41,6 +41,10 @@ const INSTALL_VALUED_OPTIONS: readonly string[] = [
 ];
 const INSTALL_DIRECTORY_OPTIONS: readonly string[] = ['-d', '--directory'];
 const TRUNCATE_VALUED_OPTIONS: readonly string[] = ['-s', '--size', '-r', '--reference'];
+const TOUCH_VALUED_OPTIONS: readonly string[] = [
+  '-A', '-d', '--date', '-r', '--reference', '-t',
+];
+const MKDIR_VALUED_OPTIONS: readonly string[] = ['-m', '--mode'];
 const SED_VALUED_OPTIONS: readonly string[] = [
   '-e', '--expression', '-f', '--file', '-l', '--line-length',
 ];
@@ -63,10 +67,12 @@ const FIND_EXEC_OPTIONS: readonly string[] = ['-exec', '-ok'];
 const FIND_EXECDIR_OPTIONS: readonly string[] = ['-execdir', '-okdir'];
 const FIND_EXEC_ENDS: readonly string[] = [';', '+'];
 
-// The paths a command removes, replaces or appends to: the operands of rm,
-// rmdir, unlink and truncate, the sources and target of mv, the target of cp,
-// install and ln -f, the files of tee and sed -i, the of= of dd, and the start
-// paths of a find with -delete. Redirections are read apart.
+// The paths a command removes, replaces, appends to or creates: the operands
+// of rm, rmdir, unlink and truncate, the sources and target of mv, the target
+// of cp, install and ln -f, the files of tee and sed -i, the of= of dd, the
+// start paths of a find with -delete, and the operands of touch and mkdir,
+// which change no file's text and so are read as appends. Redirections are
+// read apart.
 export function findPathWrites(command: Command): readonly PathWrite[] {
   const { name, args } = command;
 
@@ -89,6 +95,10 @@ export function findPathWrites(command: Command): readonly PathWrite[] {
         : findTargets(args, INSTALL_VALUED_OPTIONS, false);
     case 'truncate':
       return readOperands(args, TRUNCATE_VALUED_OPTIONS).map(overwrite);
+    case 'touch':
+      return readOperands(args, TOUCH_VALUED_OPTIONS).map(append);
+    case 'mkdir':
+      return readOperands(args, MKDIR_VALUED_OPTIONS).map(append);
     case 'tee':
       return readOperands(args, []).map(args.some(({ text }) => TEE_APPEND.test(text))
         ? append

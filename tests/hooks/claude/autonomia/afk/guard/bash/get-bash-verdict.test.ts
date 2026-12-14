@@ -916,6 +916,30 @@ test('refuses writes, deletes and links into the plugin data dir and state dir',
   ]);
 });
 
+test('refuses a touch or a mkdir in the state directory and the plugin data dir', (t) => {
+  const { context, dataDir, outside, root } = makeFixture(t);
+  const pluginDataDir = join(outside, 'plugins', 'data', 'autonomia-inline');
+  const apart = { ...context, pluginDataDir };
+  const limit = join(dataDir, 'launch-limit');
+  const fallbacks = join(pluginDataDir, 'afk-stop-fallbacks');
+
+  mkdirSync(pluginDataDir, { recursive: true });
+
+  assert.deepEqual([
+    getBashVerdict(`touch ${ limit }`, apart),
+    getBashVerdict(`mkdir ${ fallbacks }`, apart),
+    getBashVerdict(`mkdir -p ${ join(fallbacks, 'x') }`, apart),
+    getBashVerdict(`touch ${ join(outside, 'a.txt') } ${ join(outside, 'b.txt') }`, apart),
+    getBashVerdict(`mkdir -p ${ join(outside, 'dir') } ${ join(root, 'build') }`, apart),
+  ], [
+    refuseRunFile(limit),
+    refuseRunFile(fallbacks),
+    refuseRunFile(join(fallbacks, 'x')),
+    PASS,
+    PASS,
+  ]);
+});
+
 test('refuses a word beside {} in a find\'s command, and an option before its start', (t) => {
   const { context, root } = makeFixture(t);
 
