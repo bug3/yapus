@@ -16,7 +16,8 @@ const RUN = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh"';
 const DIGITS_LETTERS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const AFK_MARKER_ABSENT = '! [ -e "$afk_d/afk-active" ] && ! [ -L "$afk_d/afk-active" ]';
 // autonomia's shell step before run.sh, which answers outside a run alone.
-const AFK_STEP = '{ unset -v afk_d afk_c afk_o afk_s afk_k afk_p afk_i afk_f afk_x; '
+const AFK_STEP = '{ set +ax; } 2>/dev/null; '
+  + '{ unset -v afk_d afk_c afk_o afk_s afk_k afk_p afk_i afk_f afk_x; '
   + 'afk_d=${CLAUDE_PLUGIN_DATA-}; '
   + 'afk_c=${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}; '
   + 'afk_o=${afk_d##*/autonomia-}; afk_s=$afk_c/.yapus/state/$afk_o/sessions; afk_k=1; '
@@ -94,9 +95,11 @@ const REGISTRATIONS: readonly Registration[] = [
   ['orchestra', 'PreToolUse', 'Bash', 'Bash(gh *)', 'claude/orchestra/gates/gh', '10', 'block',
     ''],
   ['orchestra', 'PreToolUse', 'Write', '', 'claude/orchestra/gates/research', '10', '',
-    `; else ${ RUN } claude/orchestra/gates/research; fi; }${
-      getGateFallback('claude/orchestra/gates/research') }`,
-    '{ unset p; if p=$(cat && echo .); then case "${p%.}" in *research-writer* | *\'\\u\'*)'
+    `; elif [ $? = 127 ]; then ${ RUN } claude/orchestra/gates/research; else echo 'yapus `
+      + 'orchestra research: cannot read the tool call (reading stdin failed); the write is '
+      + `blocked' >&3; exit 2; fi; } 3>&2${ getGateFallback('claude/orchestra/gates/research') }`,
+    '{ set +ax; } 2>/dev/null; '
+    + '{ unset p; if p=$(cat && echo .); then case "${p%.}" in *research-writer* | *\'\\u\'*)'
     + ' ;; \'{\'*) exit 0 ;; esac; printf \'%s\' "${p%.}" | '],
   ['orchestra', 'SessionStart', SESSION, '', 'claude/orchestra/hunt/start', '30', '', ''],
   ['orchestra', 'SessionStart', SESSION, '', 'claude/orchestra/policy', '30', '', ''],
@@ -105,7 +108,8 @@ const REGISTRATIONS: readonly Registration[] = [
     'block', ''],
   ['ordo', 'PreToolUse', 'Write|Edit', '', 'claude/dashes', '10', 'block',
     `; else ${ RUN } claude/dashes; fi`,
-    'unset -v p q; if p=$(cat && echo .); then q=${LC_ALL+.}${LC_ALL-}; LC_ALL=C; '
+    '{ set +ax; } 2>/dev/null; unset -v p q; if p=$(cat && echo .); then '
+    + 'q=${LC_ALL+.}${LC_ALL-}; LC_ALL=C; '
     + '[ ${#p} -gt 65536 ] || case $p in *\'\\u\'* | '
     + '*\u058a* | *\u05be* | *\u1400* | *\u1806* | *\u2010* | *\u2011* | *\u2012* | *\u2013* | '
     + '*\u2014* | *\u2015* | *\u2e17* | *\u2e1a* | *\u2e3a* | *\u2e3b* | *\u2e40* | *\u2e5d* | '

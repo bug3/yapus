@@ -15,18 +15,28 @@ import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const PLUGIN = join(ROOT, 'plugins', 'orchestra');
+// What the research gate command says when it blocks a call it could not read.
+const FAILED_READ_MESSAGE = 'yapus orchestra research: cannot read the tool call '
+  + '(reading stdin failed); the write is blocked\n';
 // The gate judges only the research writer, and JSON spells a name in other
 // bytes only through a \u escape, so a payload that opens a JSON object and
 // holds neither the writer's name nor a \u is passed in the shell; any other
-// reaches the gate byte for byte, inside the error log's group. The step
-// unsets p first, so a p the environment exports keeps the payload out of the
-// environment of run.sh, which a large payload would stop from starting. A
-// capture whose cat fails hands the stdin left on to the gate.
-const RESEARCH_GATE_STEP = '{ unset p; if p=$(cat && echo .); then case "${p%.}" in'
+// reaches the gate byte for byte, inside the error log's group. Before it
+// reads stdin the step turns xtrace and allexport off, with no trace of its
+// own, and unsets p, so neither an option nor a p the environment exports
+// traces the payload or carries it into the environment of run.sh, which a
+// large payload would stop from starting. A capture with no cat to run hands
+// stdin on to the gate; one whose cat fails may have read part of it, so the
+// command blocks the call on the hook's stderr and runs no fallback that
+// could pass it.
+const RESEARCH_GATE_STEP = '{ set +ax; } 2>/dev/null; '
+  + '{ unset p; if p=$(cat && echo .); then case "${p%.}" in'
   + ' *research-writer* | *\'\\u\'*) ;; \'{\'*) exit 0 ;; esac; printf \'%s\' "${p%.}" | ';
 const RESEARCH_GATE_COMMAND = `${ RESEARCH_GATE_STEP }bash "\${CLAUDE_PLUGIN_ROOT}/runtime/run.sh"`
-  + ' claude/orchestra/gates/research; else bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh"'
-  + ' claude/orchestra/gates/research; fi; } 2>>"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log"'
+  + ' claude/orchestra/gates/research; elif [ $? = 127 ]; then'
+  + ' bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/research;'
+  + ` else echo '${ FAILED_READ_MESSAGE.trimEnd() }' >&3; exit 2; fi; }`
+  + ' 3>&2 2>>"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log"'
   + ' || bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/research'
   + ' 2>/dev/null || exit 0';
 // The command before the shell step, the gate alone, which the step must
@@ -42,6 +52,10 @@ const LARGE_CONTENT = 'x'.repeat(256 * 1024);
 // More than a program's arguments and environment may hold: 1 MiB on macOS,
 // 128 KiB for one string on Linux.
 const ARGUMENTS_LIMIT_CONTENT = 'x'.repeat(1100 * 1024);
+// Text of a Write that no trace and no log may hold.
+const PRIVATE_TEXT = 'a private line of the Write';
+// The shell options under which a shell traces or exports each assignment.
+const PAYLOAD_OPTIONS = ['xtrace', 'allexport'] as const;
 const SUBPROCESS_TIMEOUT_MS = 10000;
 // A deny as a gate prints it, and a stand-in run.sh that prints it.
 const DENY_OUTPUT = '{"hookSpecificOutput":{"hookEventName":"PreToolUse",'
@@ -322,27 +336,60 @@ test('passes a payload that opens a JSON object and is not one with no log line'
   assert.equal(existsSync(record), false);
 });
 
-test('hands stdin on to the gate when cat reads part of it and fails', (t) => {
-  const payload = JSON.stringify({
-    session_id: 'session-1',
-    tool_name: 'Write',
-    tool_input: { file_path: '/r/a.md', content: 'x' },
-    agent_type: RESEARCH_WRITER,
-  });
-  const shells = ['bash', SH, ...hasZsh ? [ZSH] : []];
+// The step turns xtrace and allexport off before it reads stdin, so the
+// payload reaches no trace and no log, and run.sh starts with a payload past
+// the limit of arguments.
+for (const option of PAYLOAD_OPTIONS) {
+  for (const shell of ['bash', SH, ZSH]) {
+    test(`answers the writer's large Write as the gate alone with ${ option } on under ${
+      shell }`, {
+      skip: shell === ZSH && !hasZsh,
+    }, (t) => {
+      const project = makeTempDir(t);
+      const payload = toWritePayload(
+        project,
+        { agent_id: 'a1', agent_type: RESEARCH_WRITER },
+        `${ PRIVATE_TEXT }\n${ ARGUMENTS_LIMIT_CONTENT }`,
+      );
+      const answer = runWrite(RESEARCH_GATE_COMMAND, { root: PLUGIN, dataDir: makeTempDir(t) }, {
+        shell,
+        payload,
+        project,
+        option,
+      });
+      const alone = runWrite(GATE_ALONE_COMMAND, { root: PLUGIN, dataDir: makeTempDir(t) }, {
+        shell: 'bash',
+        payload,
+        project,
+      });
 
-  for (const shell of shells) {
-    const plugin = makeFailingPlugin(t, makeTempDir(t), DENY_SCRIPT);
-    const answer = runWrite(RESEARCH_GATE_COMMAND, plugin, {
+      assert.deepEqual(answer, alone);
+      assert.equal(`${ answer.stderr }${ answer.log ?? '' }`.includes(PRIVATE_TEXT), false);
+    });
+  }
+}
+
+// A cat that reads part of stdin and fails leaves the gate a payload it
+// cannot judge, so the command blocks the call itself and never passes it.
+for (const shell of ['bash', SH, ZSH]) {
+  test(`blocks the writer's Write naming the failed read when cat reads part of it under ${
+    shell }`, { skip: shell === ZSH && !hasZsh }, (t) => {
+    const payload = JSON.stringify({
+      session_id: 'session-1',
+      tool_name: 'Write',
+      tool_input: { file_path: '/r/a.md', content: 'x' },
+      agent_type: RESEARCH_WRITER,
+    });
+    const answer = runWrite(RESEARCH_GATE_COMMAND, { root: PLUGIN, dataDir: makeTempDir(t) }, {
       shell,
       payload,
       project: makeTempDir(t),
       env: { PATH: makeShortCatPath(t) },
     });
 
-    assert.equal(answer.stdout, DENY_OUTPUT, shell);
-  }
-});
+    assert.deepEqual(answer, { status: 2, stdout: '', stderr: FAILED_READ_MESSAGE, log: '' });
+  });
+}
 
 test('hands stdin on to the gate when no cat is on PATH', (t) => {
   const payload = JSON.stringify({
@@ -382,11 +429,14 @@ function makeNoCatPath(t: TestContext): string {
 }
 
 // A PATH whose first cat copies 50 bytes of its stdin and fails, as a short
-// read that ends in an error does, then the PATH of the tests.
+// read that ends in an error does, then the PATH of the tests. dd reads one
+// byte at a time, so the rest of stdin is left to the next reader.
 function makeShortCatPath(t: TestContext): string {
   const bin = makeTempDir(t);
 
-  writeFileSync(join(bin, 'cat'), '#!/bin/sh\nhead -c 50\nexit 1\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'cat'), '#!/bin/sh\ndd bs=1 count=50 2>/dev/null\nexit 1\n', {
+    mode: 0o755,
+  });
 
   return `${ bin }:${ process.env.PATH ?? '' }`;
 }
@@ -487,18 +537,21 @@ function makeRecordingPlugin(t: TestContext, record: string): Plugin {
 }
 
 // How a Write command runs: the shell, the payload as stdin, the project as
-// the session's directory, and variables added to the environment.
+// the session's directory, variables added to the environment and a shell
+// option the shell starts with.
 interface Write {
   readonly shell: string;
   readonly payload: string;
   readonly project: string;
   readonly env?: Readonly<Record<string, string>>;
+  readonly option?: string;
 }
 
 // A Write command run as the write says.
 function runWrite(command: string, plugin: Plugin, write: Write): Answer {
-  const { shell, payload, project, env } = write;
-  const commandRun = spawnSync(shell, ['-c', command], {
+  const { shell, payload, project, env, option } = write;
+  const options = option === undefined ? [] : ['-o', option];
+  const commandRun = spawnSync(shell, [...options, '-c', command], {
     encoding: 'utf8',
     env: {
       ...process.env,

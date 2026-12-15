@@ -53,6 +53,12 @@ const AFK_STOP_COMMAND = `${ AFK_STOP_FAILURE_COMMAND } || ${ AFK_STOP_FALLBACK 
 const AFK_VERDICT_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/autonomia/afk/verdict || exit 0';
 const SUBPROCESS_TIMEOUT_MS = 10000;
+// Room for what a command traces of a call past the limit of arguments.
+const MAX_BUFFER_BYTES = 8 * 1024 * 1024;
+// Text of a call that no trace may hold.
+const PRIVATE_TEXT = 'a private line of the call';
+// The shell options under which a shell traces or exports each assignment.
+const PAYLOAD_OPTIONS = ['xtrace', 'allexport'] as const;
 
 // A plugin root and its data dir, as Claude Code gives them to a hook command;
 // an undefined data dir is left unset.
@@ -655,28 +661,116 @@ testStepCommand({
   payloads: { UserPromptSubmit: getPrompt('run the tests and fix the one that fails') },
 });
 
-// The cut at 50 bytes falls after the session id's closing quote, with no run
-// state for it, so the shell would answer alone on the part read.
-test('hands stdin on to run.sh from the afk steps when cat reads part of it and fails', (t) => {
-  const fixture = makeFixture(t);
-  const record = makeTempDir(t);
-  const plugin = makeFailingPlugin(t, undefined, `: >"${ record }/ran"\nexit 0\n`);
-  const stdin = getDoorCall('PreToolUse');
-  const state: AfkState = {
-    name: 'no run',
-    arrange: makeSessions,
-    env: () => ({ PATH: makeShortCatPath(t) }),
-    reachesRunSh: true,
-  };
-
-  for (const command of [AFK_DOOR_COMMAND, AFK_PROMPT_COMMAND]) {
+// The step turns xtrace and allexport off before it reads stdin, so the call
+// reaches no trace, and run.sh starts with a call past the limit of arguments.
+for (const [hook, command, nodeCommand, stdin] of [
+  ['afk door', AFK_DOOR_COMMAND, NODE_DOOR_COMMAND, getDoorCall('PreToolUse').replace(
+    '"tool_input":{}',
+    `"tool_input":{"plan":"${ PRIVATE_TEXT } ${ 'x'.repeat(1200000) }"}`,
+  )],
+  ['afk prompt', AFK_PROMPT_COMMAND, NODE_PROMPT_COMMAND,
+    getPrompt(`${ PRIVATE_TEXT } ${ 'x'.repeat(1200000) }`)],
+] as const) {
+  for (const option of PAYLOAD_OPTIONS) {
     for (const shell of SHELLS) {
-      const { handed } = runInState(command, plugin, { state, stdin, shell, fixture, record });
+      test(`answers a large ${ hook } call of the active run as Node with ${ option } on under ${
+        shell }`, (t) => {
+        const record = makeTempDir(t);
+        const fixture = makeFixture(t);
+        const plugin = makeNodePlugin(t, record);
+        const state: AfkState = {
+          name: 'the session\'s active run with no marker',
+          arrange: (activeFixture) => {
+            writeState(activeFixture, SESSION);
+          },
+          reachesRunSh: true,
+        };
+        const nodeRun = runInState(nodeCommand, plugin, { state, stdin, fixture, record });
+        const stepRun = runInState(command, plugin, {
+          state,
+          stdin,
+          shell,
+          option,
+          fixture,
+          record,
+        });
 
-      assert.equal(handed, '', `${ shell } on ${ command.slice(-60) }`);
+        assert.deepEqual(stepRun.answer, nodeRun.answer);
+        assert.equal(stepRun.answer.stderr.includes(PRIVATE_TEXT), false);
+      });
     }
   }
-});
+}
+
+// When cat reads part of stdin and fails outside a run, the command lets the
+// call through at exit 0 with the program's line that it cannot read the call.
+for (const [hook, command, stdin, message] of [
+  ['afk door', AFK_DOOR_COMMAND, getDoorCall('PreToolUse'), 'yapus autonomia afk door: stdin is '
+    + 'not a PreToolUse or PermissionRequest call with session_id and tool_name\n'],
+  ['afk prompt', AFK_PROMPT_COMMAND, getPrompt('run the tests'),
+    'yapus autonomia afk prompt: stdin is not JSON; an /afk prompt would not be read\n'],
+] as const) {
+  for (const shell of SHELLS) {
+    test(`passes the ${ hook } call outside a run when cat reads part of it under ${
+      shell }`, (t) => {
+      const record = makeTempDir(t);
+      const state: AfkState = {
+        name: 'no run',
+        arrange: makeSessions,
+        env: (noRunFixture) => ({
+          PATH: `${ noRunFixture.bin }${ delimiter }${ makeShortCatPath(t) }`,
+        }),
+        reachesRunSh: true,
+      };
+      const { answer, handed } = runInState(command, makeNodePlugin(t, record), {
+        state,
+        stdin,
+        shell,
+        fixture: makeFixture(t),
+        record,
+      });
+
+      assert.deepEqual(
+        [answer.status, answer.stdout, answer.stderr, handed],
+        [0, '', message, ''],
+      );
+    });
+  }
+}
+
+// The cut at 50 bytes falls after the session id's closing quote, with no run
+// state for it, so a step that answered on the part read would exit 0 alone;
+// run.sh gets the bytes after the cut, byte for byte. The stand-in keeps them
+// with the system's cat, which the cat first on PATH does not replace.
+for (const [hook, command, stdin] of [
+  ['afk door', AFK_DOOR_COMMAND, getDoorCall('PreToolUse')],
+  ['afk prompt', AFK_PROMPT_COMMAND, getPrompt('run the tests')],
+] as const) {
+  for (const shell of SHELLS) {
+    test(`hands run.sh the ${ hook } stdin after the part cat read before it failed under ${
+      shell }`, (t) => {
+      const record = makeTempDir(t);
+      const state: AfkState = {
+        name: 'no run',
+        arrange: makeSessions,
+        env: (noRunFixture) => ({
+          PATH: `${ noRunFixture.bin }${ delimiter }${ makeShortCatPath(t) }`,
+        }),
+        reachesRunSh: true,
+      };
+      const plugin = makeFailingPlugin(t, undefined, `command -p cat >"${ record }/ran"\n`);
+      const { handed } = runInState(command, plugin, {
+        state,
+        stdin,
+        shell,
+        fixture: makeFixture(t),
+        record,
+      });
+
+      assert.equal(handed, stdin.slice(50));
+    });
+  }
+}
 
 test('hands stdin on to run.sh from the afk steps when no cat is on PATH', (t) => {
   const fixture = makeFixture(t);
@@ -732,11 +826,14 @@ test('hands on to run.sh a stdin whose session id has no closing quote', (t) => 
 });
 
 // A PATH whose first cat copies 50 bytes of its stdin and fails, as a short
-// read that ends in an error does, then the PATH of the tests.
+// read that ends in an error does, then the PATH of the tests. dd reads one
+// byte at a time, so the rest of stdin is left to the next reader.
 function makeShortCatPath(t: TestContext): string {
   const bin = makeTempDir(t);
 
-  writeFileSync(join(bin, 'cat'), '#!/bin/sh\nhead -c 50\nexit 1\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'cat'), '#!/bin/sh\ndd bs=1 count=50 2>/dev/null\nexit 1\n', {
+    mode: 0o755,
+  });
 
   return `${ bin }${ delimiter }${ process.env.PATH ?? '' }`;
 }
@@ -865,9 +962,13 @@ function getLongConfig(fixture: Fixture): string {
 // path near 1023 bytes makes the run state's path too long once the link is
 // followed, which no test of the path's text sees; the step then answers
 // alone where Node fails, and outside a run that failure passes the call too,
-// so only its line on stderr or in the stop's log is lost.
+// so only its line on stderr or in the stop's log is lost. Before all of it the
+// step turns xtrace and allexport off, with no trace of its own, and unsets
+// its names, so neither an option nor a name the environment exports traces
+// the call or carries it into the environment of run.sh.
 function getStep(extra: string): string {
-  return '{ unset -v afk_d afk_c afk_o afk_s afk_k afk_p afk_i afk_f afk_x; '
+  return '{ set +ax; } 2>/dev/null; '
+    + '{ unset -v afk_d afk_c afk_o afk_s afk_k afk_p afk_i afk_f afk_x; '
     + 'afk_d=${CLAUDE_PLUGIN_DATA-}; afk_c=${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}; '
     + 'afk_o=${afk_d##*/autonomia-}; afk_s=$afk_c/.yapus/state/$afk_o/sessions; afk_k=1; '
     + 'case $afk_d in /*) ;; *) afk_k= ;; esac; case $afk_c in /*) ;; *) afk_k= ;; esac; '
@@ -975,15 +1076,23 @@ function makeNodePlugin(t: TestContext, record: string): Plugin {
 
 // What a command leaves in the state given: its exit, stdout, stderr and the
 // files under the fixture's root, and what the plugin's run.sh wrote to the
-// record directory, which is then emptied. The fixture's root starts empty
-// but for the plugin's data directory, and its permissions are given back
-// after the run.
+// record directory, which is then emptied. The shell starts with the option
+// given. The fixture's root starts empty but for the plugin's data directory,
+// and its permissions are given back after the run.
 function runInState(
   command: string,
   plugin: Plugin,
-  run: { state: AfkState; stdin: string; shell?: string; fixture: Fixture; record: string },
+  run: {
+    state: AfkState;
+    stdin: string;
+    shell?: string;
+    option?: string;
+    fixture: Fixture;
+    record: string;
+  },
 ) {
   const { fixture } = run;
+  const options = run.option === undefined ? [] : ['-o', run.option];
 
   for (const name of readdirSync(fixture.root)) {
     rmSync(join(fixture.root, name), { recursive: true, force: true });
@@ -992,7 +1101,7 @@ function runInState(
   mkdirSync(fixture.pluginDataDir, { recursive: true });
   run.state.arrange?.(fixture);
 
-  const commandRun = spawnSync(run.shell ?? 'bash', ['-c', command], {
+  const commandRun = spawnSync(run.shell ?? 'bash', [...options, '-c', command], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -1006,6 +1115,7 @@ function runInState(
       ...run.state.env?.(fixture),
     },
     input: run.stdin,
+    maxBuffer: MAX_BUFFER_BYTES,
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
   const files = readTree(fixture.root);

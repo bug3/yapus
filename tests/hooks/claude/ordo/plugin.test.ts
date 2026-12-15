@@ -20,15 +20,18 @@ const PLUGIN = join(ROOT, 'plugins', 'ordo');
 const RUN_DASHES = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/dashes';
 // The step exits 0 on a payload of at most 65535 bytes (the count takes in
 // the dot after it) that holds no judged dash and no JSON \u escape, which
-// could decode to one; any other goes to run.sh as read. It unsets p first,
-// so a p the environment exports keeps the payload out of the environment of
-// run.sh, which a large payload would stop from starting.
+// could decode to one; any other goes to run.sh as read. Before it reads
+// stdin it turns xtrace and allexport off, with no trace of its own, and
+// unsets p, so neither an option nor a p the environment exports traces the
+// payload or carries it into the environment of run.sh, which a large
+// payload would stop from starting.
 const DASH_PATTERNS: readonly string[] = DASHES.map(
   (codePoint) => `*${ String.fromCodePoint(codePoint) }*`,
 );
 // It matches bytes, in the C locale, and gives run.sh the LC_ALL it was given.
 // A capture whose cat fails hands the stdin left on to run.sh.
-const STEP = 'unset -v p q; if p=$(cat && echo .); then q=${LC_ALL+.}${LC_ALL-}; LC_ALL=C; '
+const STEP = '{ set +ax; } 2>/dev/null; '
+  + 'unset -v p q; if p=$(cat && echo .); then q=${LC_ALL+.}${LC_ALL-}; LC_ALL=C; '
   + '[ ${#p} -gt 65536 ] || case $p in '
   + `${ ["*'\\u'*", ...DASH_PATTERNS].join(' | ') }) ;; *) exit 0 ;; esac; `
   + 'p=${p%.}; case $q in .*) LC_ALL=${q#.} ;; *) unset -v LC_ALL ;; esac; '
@@ -52,6 +55,10 @@ const MIDDLE_WRITE_BYTES = 60000;
 // More than a program's arguments and environment may hold: 1 MiB on macOS,
 // 128 KiB for one string on Linux.
 const ARGUMENTS_LIMIT_BYTES = 1100 * 1024;
+// Text of a Write that no trace may hold.
+const PRIVATE_TEXT = 'a private line of the Write';
+// The shell options under which a shell traces or exports each assignment.
+const PAYLOAD_OPTIONS = ['xtrace', 'allexport'] as const;
 const NOT_JSON = 'not json\n';
 const NOT_JSON_MESSAGE = 'yapus dashes: cannot judge: stdin is not JSON; '
   + 'the call is blocked until the payload is valid\n';
@@ -313,20 +320,64 @@ test('gives run.sh the LC_ALL the environment holds, or none', (t) => {
   }
 });
 
-test('hands stdin on to run.sh when cat reads part of it and fails', (t) => {
-  const stdinText = makeWrite(`${ 'a'.repeat(100) }${ EM_DASH }`);
-
+// The step turns xtrace and allexport off before it reads stdin, so the
+// payload reaches no trace, and run.sh starts with a payload past the limit
+// of arguments.
+for (const option of PAYLOAD_OPTIONS) {
   for (const shell of SHELLS) {
+    test(`exits 2 with the finding on a large Write with ${ option } on under ${ shell }`, (t) => {
+      const stdinText = makeWrite(
+        `${ PRIVATE_TEXT }${ 'a'.repeat(ARGUMENTS_LIMIT_BYTES) }${ EM_DASH }`,
+      );
+      const commandRun = runCommand(t, getRegisteredCommand(), {
+        plugin: PLUGIN,
+        shell,
+        stdinText,
+        option,
+      });
+
+      assert.deepEqual(
+        [commandRun.status, commandRun.stdout, commandRun.stderr],
+        [2, '', DASH_FINDING],
+      );
+    });
+  }
+}
+
+// When cat reads part of stdin and fails, the command blocks the call at exit
+// 2 with the dashes hook's message for stdin that is not JSON.
+for (const shell of SHELLS) {
+  test(`exits 2 as on stdin that is not JSON when cat reads part of it under ${ shell }`, (t) => {
     const commandRun = runCommand(t, getRegisteredCommand(), {
-      plugin: makeStandInPlugin(t),
+      plugin: PLUGIN,
+      shell,
+      stdinText: makeWrite(`${ 'a'.repeat(100) }${ EM_DASH }`),
+      env: { PATH: makeShortCatPath(t) },
+    });
+
+    assert.deepEqual([commandRun.status, commandRun.stderr], [2, NOT_JSON_MESSAGE]);
+  });
+}
+
+// When cat reads the first 50 bytes of stdin and fails, run.sh gets the bytes
+// after them, byte for byte.
+for (const shell of SHELLS) {
+  test(`hands run.sh the stdin after the part cat read before it failed under ${ shell }`, (t) => {
+    const stdinText = makeWrite(`${ 'a'.repeat(100) }${ EM_DASH }`);
+    const standIn = makeStandInPlugin(t);
+    const commandRun = runCommand(t, getRegisteredCommand(), {
+      plugin: standIn,
       shell,
       stdinText,
       env: { PATH: makeShortCatPath(t) },
     });
 
-    assert.deepEqual([commandRun.status, commandRun.stderr], [2, STAND_IN_STDERR], shell);
-  }
-});
+    assert.deepEqual(
+      [commandRun.status, readFileSync(join(standIn, 'stdin'), 'utf8')],
+      [2, stdinText.slice(50)],
+    );
+  });
+}
 
 test('hands stdin on to run.sh when no cat is on PATH', (t) => {
   const root = makeTempDir(t);
@@ -370,11 +421,14 @@ function makeNoCatPath(t: TestContext): string {
 }
 
 // A PATH whose first cat copies 50 bytes of its stdin and fails, as a short
-// read that ends in an error does, then the PATH of the tests.
+// read that ends in an error does, then the PATH of the tests. dd reads one
+// byte at a time, so the rest of stdin is left to the next reader.
 function makeShortCatPath(t: TestContext): string {
   const bin = makeTempDir(t);
 
-  writeFileSync(join(bin, 'cat'), '#!/bin/sh\nhead -c 50\nexit 1\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'cat'), '#!/bin/sh\ndd bs=1 count=50 2>/dev/null\nexit 1\n', {
+    mode: 0o755,
+  });
 
   return `${ bin }:${ process.env.PATH ?? '' }`;
 }
@@ -401,24 +455,26 @@ function runRegisteredCommand(
   });
 }
 
-// Runs command under shell on stdinText with plugin as the plugin root and
-// the variables of env, in a session with no project directory and no
-// exclusion list.
+// Runs command under shell, started with option when given, on stdinText with
+// plugin as the plugin root and the variables of env, in a session with no
+// project directory and no exclusion list.
 function runCommand(
   t: TestContext,
   command: string,
-  { plugin, shell, stdinText, env = {} }: {
+  { plugin, shell, stdinText, env = {}, option }: {
     plugin: string;
     shell: string;
     stdinText: string;
     env?: Readonly<Record<string, string>>;
+    option?: string;
   },
 ) {
   const sessionEnv = Object.fromEntries(
     Object.entries(process.env).filter(([name]) => name !== 'CLAUDE_PROJECT_DIR'),
   );
+  const options = option === undefined ? [] : ['-o', option];
 
-  return spawnSync(shell, ['-c', command], {
+  return spawnSync(shell, [...options, '-c', command], {
     encoding: 'utf8',
     env: {
       ...sessionEnv,
@@ -434,14 +490,15 @@ function runCommand(
 }
 
 // A plugin whose runtime/run.sh keeps its stdin in the plugin's stdin file
-// and blocks, naming its program.
+// and blocks, naming its program. It keeps stdin with the system's cat, which
+// a cat first on a test's PATH does not replace.
 function makeStandInPlugin(t: TestContext): string {
   const root = makeTempDir(t);
 
   mkdirSync(join(root, 'runtime'));
   writeFileSync(
     join(root, 'runtime', 'run.sh'),
-    'cat >"$(dirname "$0")/../stdin"\nprintf \'ran %s\\n\' "$1" >&2\nexit 2\n',
+    'command -p cat >"$(dirname "$0")/../stdin"\nprintf \'ran %s\\n\' "$1" >&2\nexit 2\n',
   );
 
   return root;
