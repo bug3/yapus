@@ -682,7 +682,7 @@ testStepCommand({
 // An exported SHELLOPTS turns xtrace or allexport on in the hook's shell and
 // in run.sh, which turns both off before the step reads stdin, so the call
 // reaches no trace, and Node starts with a call past the limit of arguments.
-// Both runs trace the same lines but for the plugin root.
+// Both runs trace the same lines but for the plugin root, and both start Node.
 for (const [hook, program, command, stdin] of [
   ['afk door', DOOR_PROGRAM, AFK_DOOR_COMMAND, getDoorCall('PreToolUse').replace(
     '"tool_input":{}',
@@ -695,7 +695,7 @@ for (const [hook, program, command, stdin] of [
     test(`answers a large ${ hook } call of the active run as Node with ${
       option } exported`, (t) => {
       const record = makeTempDir(t);
-      const fixture = makeFixture(t);
+      const fixture = makeNodeRecordingFixture(t, record);
       const { withStep, withoutStep } = makeStepRuntime(t, program);
       const state: AfkState = {
         name: 'the session\'s active run with no marker',
@@ -713,6 +713,7 @@ for (const [hook, program, command, stdin] of [
         { ...stepRun.answer, stderr: stepRun.answer.stderr.replaceAll(withStep, '<root>') },
         { ...nodeRun.answer, stderr: nodeRun.answer.stderr.replaceAll(withoutStep, '<root>') },
       );
+      assert.deepEqual([stepRun.handed, nodeRun.handed], ['', '']);
       assert.equal(stepRun.answer.stderr.includes(PRIVATE_TEXT), false);
     });
   }
@@ -935,7 +936,8 @@ interface StepCommand {
 // stderr and files in every state, and hands the program the stdin it gets
 // without the step, byte for byte, in every state it does not answer, so Node
 // answers those as before. With the program, side by side again, in every
-// state the shell answers and in the ones a state names.
+// state the shell answers and in the ones a state names, where Node starts
+// without the step and, with it, in the states it hands on alone.
 function testStepCommand(step: StepCommand): void {
   const [firstPayload = ''] = Object.values(step.payloads);
 
@@ -968,17 +970,22 @@ function testStepCommand(step: StepCommand): void {
       test(`${ verb } the ${ step.hook } ${ event } stdin, as Node, for ${ state.name }`, {
         skip: state.skip === true,
       }, (t) => {
+        const record = makeTempDir(t);
         const run = {
           state,
           stdin: state.stdin ?? getStdin(payload, state),
-          fixture: makeFixture(t),
-          record: makeTempDir(t),
+          fixture: makeNodeRecordingFixture(t, record),
+          record,
         };
         const { withStep, withoutStep } = makeStepRuntime(t, step.program);
         const nodeRun = runInState(step.command, { root: withoutStep, dataDir: undefined }, run);
         const stepRun = runInState(step.command, { root: withStep, dataDir: undefined }, run);
 
         assert.deepEqual(stepRun.answer, nodeRun.answer);
+        assert.deepEqual(
+          [stepRun.handed, nodeRun.handed],
+          [state.reachesNode ? '' : undefined, ''],
+        );
       });
     }
   }
@@ -1046,6 +1053,20 @@ function makeFixture(t: TestContext): Fixture {
     stateDirectory,
     sessions: join(stateDirectory, 'sessions'),
   };
+}
+
+// A fixture whose bin holds a node that writes an empty ran to the record
+// directory and runs this Node, so a run tells whether Node started. It turns
+// xtrace off first, as run.sh does, so an exported SHELLOPTS traces no line
+// of it.
+function makeNodeRecordingFixture(t: TestContext, record: string): Fixture {
+  const bin = makeTempDir(t);
+  const node = `#!/bin/sh\n{ set +x; } 2>/dev/null\n: >"${ record }/ran"\n`
+    + `exec "${ process.execPath }" "$@"\n`;
+
+  writeFileSync(join(bin, 'node'), node, { mode: 0o755 });
+
+  return { ...makeFixture(t), bin };
 }
 
 function makeSessions(fixture: Fixture): void {
