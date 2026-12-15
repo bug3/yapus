@@ -56,6 +56,15 @@ const PLACEHOLDERS: readonly string[] = ['{install}', '{agent-install}', '{requi
 const QUICK_START_COPY = 'quick-start.md';
 const FOR_AGENTS = join(ROOT, 'docs', '.vitepress', 'llms', 'for-agents.md');
 const FOR_AGENTS_MAX_LINES = 30;
+// The README's install line as the person types it in a session, and what it
+// installs.
+const SESSION_INSTALL = /^\/plugin install (.+)$/mu;
+// The sentences of the block for agents that introduce the line an agent runs
+// in its shell and the line the person types in a session.
+const SHELL_LINE_SENTENCE = 'install yapus from your shell:';
+const SESSION_LINE_SENTENCE = 'keep the user scope:';
+// The first line of a fenced block that opens right after a sentence.
+const BLOCK_LINE = /^\n\n```.*\n(.*)\n/u;
 
 interface LlmsLine {
   readonly copy: string;
@@ -187,14 +196,25 @@ test('gives llms.txt and the Quick Start copy the install block of the README', 
   assert.ok(readPage(LLMS).includes(install), install);
 });
 
-test('gives llms.txt the requirements and the install block for an agent from the README', () => {
-  const llms = readPage(LLMS);
+test('gives llms.txt the requirements of the README', () => {
   const requirements = getReadmeRegion('requirements');
-  const agentInstall = toAgentInstall(getReadmeRegion('install'));
 
-  assert.ok(llms.includes(requirements), requirements);
-  assert.ok(llms.includes(agentInstall), agentInstall);
+  assert.ok(readPage(LLMS).includes(requirements), requirements);
 });
+
+test(
+  'gives llms.txt the README\'s install line for the shell and the session, each under its sentence',
+  () => {
+    const llms = readPage(LLMS);
+    const installed = String(SESSION_INSTALL.exec(getReadmeRegion('install'))?.[1]);
+
+    assert.equal(
+      getBlockLineAfter(llms, SHELL_LINE_SENTENCE),
+      `claude plugin install ${ installed }`,
+    );
+    assert.equal(getBlockLineAfter(llms, SESSION_LINE_SENTENCE), `/plugin install ${ installed }`);
+  },
+);
 
 test('gives the Quick Start copy the requirements of the README', () => {
   const requirements = getReadmeRegion('requirements');
@@ -300,6 +320,13 @@ function getReadmeRegion(name: string): string {
   assert.notEqual(region, '', `README.md has no region ${ name }`);
 
   return region;
+}
+
+// The first line of the fenced block right under `sentence` in `text`.
+function getBlockLineAfter(text: string, sentence: string): string | undefined {
+  const [, rest = ''] = text.split(sentence);
+
+  return BLOCK_LINE.exec(rest)?.[1];
 }
 
 function getBuiltFile(path: string): string {
