@@ -85,8 +85,8 @@ test('runs a repository program through the root without its step as through the
   const nodeRun = runProgram(t, { ...call, root: withoutStep });
 
   assert.deepEqual(
-    [nodeRun.status, nodeRun.stdout, nodeRun.stderr],
-    [0, stepRun.stdout, stepRun.stderr],
+    [stepRun.status, nodeRun.status, nodeRun.stdout, nodeRun.stderr],
+    [0, 0, stepRun.stdout, stepRun.stderr],
   );
 });
 
