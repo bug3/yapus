@@ -57,12 +57,14 @@ const PRIVATE_TEXT = 'a private line of the call';
 // payload its environment holds, and whether a value holds PRIVATE_TEXT.
 const ENVIRONMENT_HOOK = 'const names = ['
   + "'name', 'dir', 'entry', 'node_check', 'started', 'status', 'version', 'major', "
-  + "'MINIMUM_MAJOR', 'INSTALL_NODE', 'payload'];\n"
+  + "'MINIMUM_MAJOR', 'INSTALL_NODE', 'payload', "
+  + "'BASH_FUNC_fail%%', 'BASH_FUNC_start_node%%'];\n"
   + 'process.stdout.write(JSON.stringify([\n'
-  + '  Object.keys(process.env).filter((key) => names.includes(key) '
-  + "|| key.startsWith('BASH_FUNC_')),\n"
+  + '  Object.keys(process.env).filter((key) => names.includes(key)),\n'
   + `  Object.values(process.env).some((value) => value?.includes('${ PRIVATE_TEXT }')),\n`
   + ']));\n';
+// The environment key of a function which that the caller exports.
+const CALLER_FUNCTION = 'BASH_FUNC_which%%';
 const isRoot = process.getuid?.() === 0;
 
 test('exits 0 and passes stdin through when the hook passes', (t) => {
@@ -380,9 +382,11 @@ test('answers through Node when the step file is a broken link', (t) => {
   assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, 'pass', '']);
 });
 
+// A function the caller exports, as some Linux distributions export which,
+// reaches Node through bash and is no name of run.sh.
 test('exports no name of run.sh and no payload to Node under an exported allexport', (t) => {
   const sandbox = makeStepSandbox(t, HANDING_STEP, ENVIRONMENT_HOOK);
-  const env = { ...process.env, SHELLOPTS: 'allexport' };
+  const env = { ...process.env, SHELLOPTS: 'allexport', [CALLER_FUNCTION]: '() {  :\n}' };
 
   const entryRun = run(sandbox, STUB, { input: PRIVATE_TEXT, env, cwd: sandbox });
 
