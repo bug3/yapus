@@ -54,7 +54,7 @@ const STOP_FALLBACK = ' || { [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] || exit 0
 const PASS = ' || exit 0';
 // orchestra's shell step before run.sh, which reads the payload and prints the
 // contract as the hook renders it, quoted for the shell.
-const CONTRACT_STEP = '{ set +ax; } 2>/dev/null; cat >/dev/null 2>&1; '
+const CONTRACT_STEP = '{ set +ax; } 2>/dev/null; cat >/dev/null 2>&1 || :; '
   + `printf '%s\\n' '${ getContractJson().replaceAll('\'', '\'\\\'\'') }' || `;
 const PROMPT_STEP = `${ AFK_STEP } && case $afk_p in *afk*) false ;; esac${ AFK_STEP_END }`;
 const PROMPT_REST = `; else ${ RUN } claude/autonomia/afk/prompt; fi; }${ PASS }`;
