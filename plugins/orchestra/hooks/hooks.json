@@ -46,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "{ set +ax; } 2>/dev/null; { unset p; if p=$(cat && echo .); then case \"${p%.}\" in *research-writer* | *'\\u'*) ;; '{'*) exit 0 ;; esac; printf '%s' \"${p%.}\" | bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research; elif [ $? = 127 ]; then bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research; else echo 'yapus orchestra research: cannot read the tool call (reading stdin failed); the write is blocked' >&3; exit 2; fi; } 3>&2 2>>\"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log\" || bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research 2>/dev/null || exit 0",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research 2>>\"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log\" || bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research 2>/dev/null || exit 0",
             "timeout": 10
           }
         ]

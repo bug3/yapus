@@ -16,7 +16,6 @@ import {
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 const BOUNDARIES = getPluginBoundaries(ROOT);
 const SESSION = 'startup|resume|clear|compact|fork';
-const RUN = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh"';
 const DOOR_FALLBACK = ' || { [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] && exit 2; exit 0; }';
 const STOP_LOG = ' 2>>"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log"';
 const STOP_FALLBACK = ' || { [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] || exit 0; '
@@ -75,12 +74,7 @@ const REGISTRATIONS: readonly Registration[] = [
   ['orchestra', 'PreToolUse', 'Bash', 'Bash(gh *)', 'claude/orchestra/gates/gh', '10', 'block',
     ''],
   ['orchestra', 'PreToolUse', 'Write', '', 'claude/orchestra/gates/research', '10', '',
-    `; elif [ $? = 127 ]; then ${ RUN } claude/orchestra/gates/research; else echo 'yapus `
-      + 'orchestra research: cannot read the tool call (reading stdin failed); the write is '
-      + `blocked' >&3; exit 2; fi; } 3>&2${ getGateFallback('claude/orchestra/gates/research') }`,
-    '{ set +ax; } 2>/dev/null; '
-    + '{ unset p; if p=$(cat && echo .); then case "${p%.}" in *research-writer* | *\'\\u\'*)'
-    + ' ;; \'{\'*) exit 0 ;; esac; printf \'%s\' "${p%.}" | '],
+    getGateFallback('claude/orchestra/gates/research')],
   ['orchestra', 'SessionStart', SESSION, '', 'claude/orchestra/hunt/start', '30', '', ''],
   ['orchestra', 'SessionStart', SESSION, '', 'claude/orchestra/policy', '30', '', ''],
   ['orchestra', 'SubagentStart', '^orchestra:', '', 'claude/orchestra/contract', '10', '', '',
