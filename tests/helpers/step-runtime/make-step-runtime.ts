@@ -29,13 +29,20 @@ export function makeStepRuntime(t: TestContext, program: string, hooks = HOOKS):
 
 // Makes target a directory of links to the entries of source, but for the
 // entry the path's first segment names: that one it makes in the same way
-// from the rest of the path, or leaves out at the path's last segment.
+// from the rest of the path, or leaves out at the path's last segment. It
+// throws when no entry matches the segment, since it would then link the
+// step it is to leave out.
 function linkAllBut(source: string, target: string, path: readonly string[]): void {
-  const [segment, ...rest] = path;
+  const [segment = '', ...rest] = path;
+  const entries = readdirSync(source);
+
+  if (!entries.includes(segment)) {
+    throw new Error(`no ${ segment } in ${ source }; name a program that has a shell step`);
+  }
 
   mkdirSync(target);
 
-  for (const entry of readdirSync(source)) {
+  for (const entry of entries) {
     if (entry !== segment) {
       symlinkSync(join(source, entry), join(target, entry));
     } else if (rest.length > 0) {

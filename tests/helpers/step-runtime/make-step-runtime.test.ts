@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -12,6 +19,7 @@ import { makeTempDir } from '../make-temp-dir.ts';
 const HOOKS = join(import.meta.dirname, '..', '..', '..', 'hooks');
 const PROGRAM = 'group/stub';
 const OTHER_PROGRAM = 'group/other';
+const MISSING_PROGRAM = 'group/missing';
 const CONTRACT_PROGRAM = 'claude/orchestra/contract';
 const SUBAGENT_START = JSON.stringify({
   session_id: 's1',
@@ -43,6 +51,24 @@ test('keeps the steps of other programs in the root without the program\'s step'
   const otherRun = runProgram(t, { root: withoutStep, program: OTHER_PROGRAM, input: 'call' });
 
   assert.deepEqual([otherRun.status, otherRun.stdout, otherRun.stderr], [0, 'step', '']);
+});
+
+test('refuses a program path that names no directory of the hooks', (t) => {
+  const hooks = makeHooks(t);
+
+  assert.throws(() => makeStepRuntime(t, MISSING_PROGRAM, hooks), {
+    message: `no missing in ${ join(hooks, 'group') }; name a program that has a shell step`,
+  });
+});
+
+test('refuses a program whose directory holds no shell step', (t) => {
+  const hooks = makeHooks(t);
+
+  rmSync(join(hooks, PROGRAM, 'shell-step.sh'));
+
+  assert.throws(() => makeStepRuntime(t, PROGRAM, hooks), {
+    message: `no shell-step.sh in ${ join(hooks, PROGRAM) }; name a program that has a shell step`,
+  });
 });
 
 test('links the root with the step to the repository hooks', (t) => {
