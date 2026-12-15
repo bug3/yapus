@@ -43,9 +43,12 @@ export interface RunEnding {
 // the launches the run made so the session keeps the launches it had left,
 // unless the person set a limit during the run, which stays as it is; the
 // marker that a run is active on the machine goes when no run of any session
-// is left active, and the report is written from the run's files and git,
-// the default branches read with the ending's env. The run ends before the
-// report is written, so a report that fails leaves no run active.
+// is left active before its deadline at the ending's time, so a run whose
+// session died, or a live session's run past its deadline, keeps the marker
+// only until its deadline and the next end, and the report is written from
+// the run's files and git, the default branches read with the ending's env.
+// The run ends before the report is written, so a report that fails leaves no
+// run active.
 export function endRun(target: Target, ending: RunEnding): EndedRun {
   const { dataDir, sessionId } = target;
   const { pluginDataDir, time, endReason, env } = ending;
@@ -65,7 +68,7 @@ export function endRun(target: Target, ending: RunEnding): EndedRun {
 
   writeRunState(dataDir, sessionId, state);
   restoreLaunchLimit(dataDir, sessionId, runLaunches);
-  removeActiveMarker(target, pluginDataDir);
+  removeActiveMarker(target, pluginDataDir, time);
 
   try {
     return { kind: 'ended', runName, head: writeReport(state, getReportPoint(state), env).head };
@@ -81,11 +84,12 @@ function getReportPoint(state: RunState): RestorePoint {
   return { commit: getHandoverCommit(point), workTree: point.workingTree, branch: point.branch };
 }
 
-// Removes the marker when no session's state names an active run, under the
-// marker's lock: a start writes its state before it takes the lock to check
-// or write the marker, so a run that starts meanwhile is seen and its marker
-// stays. With no plugin data directory there is no marker to remove.
-function removeActiveMarker(target: Target, pluginDataDir: string): void {
+// Removes the marker when no session's state names a run active before its
+// deadline at the ISO time, under the marker's lock: a start writes its state
+// before it takes the lock to check or write the marker, so a run that starts
+// meanwhile is seen and its marker stays. With no plugin data directory there
+// is no marker to remove.
+function removeActiveMarker(target: Target, pluginDataDir: string, time: string): void {
   const path = getActiveMarkerPath(pluginDataDir);
 
   if (!existsSync(pluginDataDir)) {
@@ -93,22 +97,24 @@ function removeActiveMarker(target: Target, pluginDataDir: string): void {
   }
 
   withMarkerLock(path, () => {
-    if (!hasActiveRun(target)) {
+    if (!hasActiveRun(target, time)) {
       rmSync(path, { force: true });
     }
   });
 }
 
-// Whether a session's state names an active run; a state that cannot be
-// read or parsed names none.
-function hasActiveRun(target: Target): boolean {
+// Whether a session's state names a run active at the ISO time: one without
+// an end whose deadline the time is not past, compared strictly as the door
+// compares it; a state that cannot be read or parsed names none.
+function hasActiveRun(target: Target, time: string): boolean {
   const { dataDir, sessionId } = target;
 
   return listSessionIds(dataDir, sessionId).some((id) => {
     try {
       const read = readRunState(dataDir, id);
 
-      return read.kind === 'run' && read.state.endedAt === undefined;
+      return read.kind === 'run' && read.state.endedAt === undefined
+        && Date.parse(time) <= Date.parse(read.state.deadline);
     } catch {
       return false;
     }

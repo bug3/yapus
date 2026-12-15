@@ -25,7 +25,7 @@ function expanded(text: string): { text: string; isLiteral: boolean } {
 test('resolves a literal path from cwd and a leading tilde to the home directory', () => {
   assert.deepEqual([
     resolvePathWord(literal('a/b.txt'), CWD, HOME),
-    resolvePathWord(literal('/etc/../x'), CWD, HOME),
+    resolvePathWord(literal('/no-such-dir/../x'), CWD, HOME),
     resolvePathWord(expanded('~'), CWD, HOME),
     resolvePathWord(expanded('~/.ssh/config'), CWD, HOME),
     resolvePathWord(literal('~/x'), CWD, HOME),
@@ -67,6 +67,59 @@ test('resolves the links of the directory and keeps a link at the end', (t) => {
     resolvePathWord(literal('link/a.txt'), root, HOME),
     resolvePathWord(literal('link'), root, HOME),
   ], [join(root, 'real', 'a.txt'), join(root, 'link')]);
+});
+
+test('follows a link before the .. after it, as the file system does', (t) => {
+  const root = realpathSync(makeTempDir(t));
+
+  mkdirSync(join(root, 'state', 'sessions'), { recursive: true });
+  symlinkSync(join(root, 'state', 'sessions'), join(root, 'alias'));
+
+  assert.deepEqual([
+    resolvePathWord(literal('alias/../mode'), root, HOME),
+    resolvePathWord(literal(`${ root }/alias/../mode`), CWD, HOME),
+    resolvePathWord(literal('alias/..'), root, HOME),
+    resolvePathWord(literal('real/../mode'), root, HOME),
+    resolvePathWord(literal('../x'), join(root, 'alias'), HOME),
+    resolvePathWord(expanded('~/alias/../mode'), CWD, root),
+  ], [
+    join(root, 'state', 'mode'),
+    join(root, 'state', 'mode'),
+    join(root, 'state'),
+    join(root, 'mode'),
+    join(root, 'state', 'x'),
+    join(root, 'state', 'mode'),
+  ]);
+});
+
+test('follows a link before the .. of a glob pattern, as the shell does', (t) => {
+  const root = realpathSync(makeTempDir(t));
+  const home = join(root, 'home');
+
+  mkdirSync(join(home, 'x'), { recursive: true });
+  symlinkSync(join(home, 'x'), join(root, 'l'));
+
+  assert.deepEqual([
+    resolvePathPattern(literal('l/../.s*/id_rsa'), root, HOME),
+    resolvePathPattern(literal(`${ root }/l/../.s*/id_rsa`), CWD, HOME),
+    resolvePathPattern(expanded('~/../.s*/id_rsa'), CWD, join(root, 'l')),
+  ], [
+    join(home, '.s*', 'id_rsa'),
+    join(home, '.s*', 'id_rsa'),
+    join(home, '.s*', 'id_rsa'),
+  ]);
+});
+
+test('follows a link above a directory that does not exist yet', (t) => {
+  const root = realpathSync(makeTempDir(t));
+
+  mkdirSync(join(root, 'real'));
+  symlinkSync(join(root, 'real'), join(root, 'link'));
+
+  assert.deepEqual(
+    resolvePathWord(literal('link/new/a.txt'), root, HOME),
+    join(root, 'real', 'new', 'a.txt'),
+  );
 });
 
 test('folds the case of a path only where the file system ignores case', () => {

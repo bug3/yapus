@@ -157,6 +157,9 @@ const EXPORT = 'export';
 const SUBSTITUTION = /\$$|^\$\(|`/u;
 // The placeholder for the files a find gives its -exec.
 const FOUND_FILES = '{}';
+// What the found files read as in the text of a word beside other text: a
+// glob, so that the word's literal start ends at them as at an expansion.
+const FOUND_AS_GLOB = '*';
 // The writer a pipedPaths refusal names for a redirection.
 const SHELL_REDIRECTION = 'a redirection';
 // The depth of the finish list under the directory of runs:
@@ -204,19 +207,20 @@ const WORKTREE_LINE = 'worktree ';
 const TRAILING_SLASHES = /\/+$/u;
 
 // The guard's verdict on a Bash command of a run, read from its literal
-// words: a step that sends a change off the machine, spends money or
-// touches credentials is skipped; a path that is no literal word, a critical
-// path, or an extraction over files no restore point holds is refused; a
-// file outside the run's work root or one git does not track is copied before
-// a command removes or replaces it; a git command that rewrites the state
-// root's checkout, when that is not the work root's, is refused, as the
-// restore point holds the work root's alone. The first skip or refusal answers for the
-// whole line, command by command in the order written, each command's
-// redirections before it. The guard reads through the wrappers a model
-// writes in ordinary work: a prefix such as `timeout 60`, `bash -c` with a
-// literal string, the -exec of a find and the command of xargs; it refuses
-// eval and a program word that is a command substitution. A git run that
-// fails throws.
+// words: a step that sends a change off the machine, spends money or touches
+// credentials is skipped; a written path that is no literal word, but one
+// touch or mkdir makes, a write to a critical path other than an append, a
+// touch or a mkdir, any write to a file of the run, and an extraction over
+// files no restore point holds are refused; a file outside the run's work
+// root or one git does not track is copied before a command removes or
+// replaces it; a git command that rewrites the state root's checkout, when
+// that is not the work root's, is refused, as the restore point holds the
+// work root's alone. The first skip or refusal answers for the whole line,
+// command by command in the order written, each command's redirections
+// before it. The guard reads through the wrappers a model writes in ordinary
+// work: a prefix such as `timeout 60`, `bash -c` with a literal string, the
+// -exec of a find and the command of xargs; it refuses eval and a program
+// word that is a command substitution. A git run that fails throws.
 export function getBashVerdict(command: string, context: GuardContext): GuardVerdict {
   const workRoot = toFullRealPath(context.run.workRoot);
   const stateRoot = toFullRealPath(context.run.projectRoot);
@@ -415,12 +419,12 @@ function judgeWrapped(
 // The extraction and the path writes of a command, placed by where its
 // operands come from: a write to the files a find gives lands under the
 // find's start paths, and a delete or an overwrite from xargs is refused, as
-// the guard cannot read the pipe that names its paths; an append to them is
-// left unread.
+// the guard cannot read the pipe that names its paths; an append to them or
+// a touch or mkdir of them is left unread.
 function judgeOwnWrites(program: Command, scope: Scope, place: Place): GuardVerdict {
   const extractTarget = readExtractTarget(program);
   const writes = findPathWrites(program);
-  const isChange = extractTarget !== undefined || writes.some(({ kind }) => kind !== 'append');
+  const isChange = extractTarget !== undefined || writes.some(({ kind }) => !isAddition(kind));
 
   if (scope.source.kind === 'pipe' && isChange) {
     return refuse('not-literal', guardReasons.pipedPaths(program.name));
@@ -433,7 +437,7 @@ function judgeOwnWrites(program: Command, scope: Scope, place: Place): GuardVerd
     ? writes.flatMap((write) => placeFoundWrite(write, scope.source))
     : writes.filter(({ word }) => word !== PIPED_OPERANDS);
 
-  return extract.kind === 'pass' ? judgeWrites(placed, scope.cwd, place) : extract;
+  return extract.kind === 'pass' ? judgeWrites(placed, scope, place) : extract;
 }
 
 // A find's own -delete and the commands of its -exec, each over the files
@@ -469,7 +473,7 @@ function placeFoundWrite(write: PathWrite, source: Source): readonly PathWrite[]
   const starts = source.kind === 'find' ? source.starts : [];
 
   if (write.word.text === FOUND_FILES) {
-    return starts.map((word) => ({ kind: write.kind === 'append' ? 'append' : 'search', word }));
+    return starts.map((word) => ({ kind: isAddition(write.kind) ? write.kind : 'search', word }));
   }
 
   if (isBesideFound(write.word)) {
@@ -489,6 +493,11 @@ function placeFoundWrite(write: PathWrite, source: Source): readonly PathWrite[]
   return write.sources.some(({ text }) => text === FOUND_FILES)
     ? [{ kind: 'search', word: write.word }]
     : [write];
+}
+
+// A write that removes and replaces nothing: an append, a touch or a mkdir.
+function isAddition(kind: PathWrite['kind']): kind is 'append' | 'create' {
+  return kind === 'append' || kind === 'create';
 }
 
 function isBesideFound({ text }: Word): boolean {
@@ -797,18 +806,27 @@ function judgeRedirection(target: RedirectionTarget, scope: Scope, place: Place)
 
   const placed = scope.source.kind === 'find' ? placeFoundWrite(write, scope.source) : [write];
 
-  return judgeWrites(placed, scope.cwd, place);
+  return judgeWrites(placed, scope, place);
 }
 
-function judgeWrites(
-  writes: readonly PathWrite[],
-  cwd: string | undefined,
-  place: Place,
-): GuardVerdict {
+function judgeWrites(writes: readonly PathWrite[], scope: Scope, place: Place): GuardVerdict {
   const paths: string[] = [];
 
   for (const write of writes) {
-    const resolved = resolveWrite(write, cwd, place.home);
+    const resolved = resolveWrite(write, scope.cwd, place.home);
+
+    // A touch or a mkdir of a path the guard cannot tell passes, as a read of
+    // one does: it removes nothing, and ordinary work makes such paths; one
+    // whose literal start already lies among the run's files is refused.
+    if (resolved.kind === 'hidden' && write.kind === 'create') {
+      const runPrefix = findRunPrefix(write.word, scope, place);
+
+      if (runPrefix !== undefined) {
+        return refuse('critical-path', guardReasons.runFile(runPrefix));
+      }
+
+      continue;
+    }
 
     if (resolved.kind === 'hidden') {
       return refuse('not-literal', guardReasons.notLiteral(resolved.word));
@@ -829,7 +847,7 @@ function judgeWrites(
 
       const isCritical = isCriticalPath(path, place) || (isDelete && holdsGit(path));
 
-      if (write.kind !== 'append' && isCritical) {
+      if (!isAddition(write.kind) && isCritical) {
         return refuse('critical-path', guardReasons.criticalPath(path));
       }
 
@@ -837,7 +855,7 @@ function judgeWrites(
         return refuse('critical-path', guardReasons.runFile(path));
       }
 
-      if (write.kind === 'append') {
+      if (isAddition(write.kind)) {
         continue;
       }
 
@@ -853,7 +871,7 @@ function judgeWrites(
 // link at the end for a write that follows links.
 function resolveWrite(write: PathWrite, cwd: string | undefined, home: string): Resolved {
   const path = resolvePathWord(write.word, cwd, home);
-  const isThroughLinks = write.kind === 'overwrite' || write.kind === 'append'
+  const isThroughLinks = write.kind === 'overwrite' || isAddition(write.kind)
     || (write.kind === 'target' && write.isThroughLinks);
   const toLanding = isThroughLinks ? landThrough : landOnEntry;
 
@@ -952,6 +970,49 @@ function isRunFile(path: string, place: Place, isDelete: boolean): boolean {
 
   return isRunsFile
     || [place.dataDir, place.pluginDataDir].flatMap((each) => withLinks(each)).some(isUnder);
+}
+
+// The literal start of a word that lies in a directory of run files: its text
+// before its first expansion, or, in a command a find runs, before the found
+// files too, whichever start lies there, the one as written first.
+function findRunPrefix(word: Word, scope: Scope, place: Place): string | undefined {
+  const starts = scope.source.kind === 'find' && isBesideFound(word)
+    ? [word, { ...word, text: word.text.replace(FOUND_FILES, FOUND_AS_GLOB) }]
+    : [word];
+
+  return starts.map((start) => findRunStart(start, scope.cwd, place))
+    .find((path) => path !== undefined);
+}
+
+// The text of a word before its first expansion, its links resolved, when it
+// lies in a directory of run files as isRunFile reads one, the directory
+// itself included, so that the word names a path there whatever the
+// expansion gives; undefined where it does not, where no text stands before
+// the expansion, where the guard cannot resolve it, and where it may still
+// name a finish list: a run directory itself, or a name in it that starts
+// `finish.json`. A text such as `<dir>$x` that the expansion could carry to a
+// sibling of the directory is read as inside it.
+function findRunStart(word: Word, cwd: string | undefined, place: Place): string | undefined {
+  const prefix = resolvePathPrefix(word, cwd, place.home);
+  const path = prefix === undefined ? undefined : toFullRealPath(prefix);
+
+  return path !== undefined && isRunFile(path, place, false) && !mayNameFinish(path, place)
+    ? path
+    : undefined;
+}
+
+function mayNameFinish(path: string, place: Place): boolean {
+  const folded = foldCase(path);
+
+  return [place.stateRoot, place.workRoot]
+    .flatMap((root) => withLinks(getAfkDirectory(root)))
+    .some((runs) => {
+      const names = relative(runs, folded).split(sep);
+      const last = names.at(-1) ?? '';
+
+      return isSelfOrInside(folded, runs) && (names.length === FINISH_DEPTH - 1
+        || (names.length === FINISH_DEPTH && RUN_FILES.finish.startsWith(last)));
+    });
 }
 
 // A directory as written and with its links resolved, each folded for
