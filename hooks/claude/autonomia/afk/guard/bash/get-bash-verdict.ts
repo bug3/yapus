@@ -817,8 +817,15 @@ function judgeWrites(
     const resolved = resolveWrite(write, cwd, place.home);
 
     // A touch or a mkdir of a path the guard cannot tell passes, as a read of
-    // one does: it removes nothing, and ordinary work makes such paths.
+    // one does: it removes nothing, and ordinary work makes such paths; one
+    // whose literal start already lies among the run's files is refused.
     if (resolved.kind === 'hidden' && write.kind === 'create') {
+      const runPrefix = findRunPrefix(write.word, cwd, place);
+
+      if (runPrefix !== undefined) {
+        return refuse('critical-path', guardReasons.runFile(runPrefix));
+      }
+
       continue;
     }
 
@@ -964,6 +971,37 @@ function isRunFile(path: string, place: Place, isDelete: boolean): boolean {
 
   return isRunsFile
     || [place.dataDir, place.pluginDataDir].flatMap((each) => withLinks(each)).some(isUnder);
+}
+
+// The text of a word before its first expansion, its links resolved, when it
+// lies in a directory of run files as isRunFile reads one, the directory
+// itself included, so that the word names a path there whatever the expansion
+// gives; undefined where it does not, where no text stands before the
+// expansion, where the guard cannot resolve it, and where it may still name a
+// finish list: a run directory itself, or a name in it that starts
+// `finish.json`. A text such as `<dir>$x` that the expansion could carry to a
+// sibling of the directory is read as inside it.
+function findRunPrefix(word: Word, cwd: string | undefined, place: Place): string | undefined {
+  const prefix = resolvePathPrefix(word, cwd, place.home);
+  const path = prefix === undefined ? undefined : toFullRealPath(prefix);
+
+  return path !== undefined && isRunFile(path, place, false) && !mayNameFinish(path, place)
+    ? path
+    : undefined;
+}
+
+function mayNameFinish(path: string, place: Place): boolean {
+  const folded = foldCase(path);
+
+  return [place.stateRoot, place.workRoot]
+    .flatMap((root) => withLinks(getAfkDirectory(root)))
+    .some((runs) => {
+      const names = relative(runs, folded).split(sep);
+      const last = names.at(-1) ?? '';
+
+      return isSelfOrInside(folded, runs) && (names.length === FINISH_DEPTH - 1
+        || (names.length === FINISH_DEPTH && RUN_FILES.finish.startsWith(last)));
+    });
 }
 
 // A directory as written and with its links resolved, each folded for

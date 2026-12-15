@@ -962,7 +962,52 @@ test('passes a touch or a mkdir of a path it cannot resolve', (t) => {
     getBashVerdict('D=out; mkdir -p "$D" && npm run build', context),
     getBashVerdict('timeout 5 mkdir -p "$X"', context),
     getBashVerdict('cd "$d" && mkdir out', context),
-  ], [PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS]);
+    getBashVerdict('mkdir -p ~/"$x"', context),
+    getBashVerdict('touch ./*.md', context),
+  ], [PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS]);
+});
+
+test('refuses a touch or a mkdir whose literal start lies in a directory of run files', (t) => {
+  const { context, dataDir, outside, root, runDirectory } = makeFixture(t);
+  const pluginDataDir = join(outside, 'plugins', 'data', 'autonomia-inline');
+  const apart = { ...context, pluginDataDir };
+  const runs = join(root, '.yapus', 'afk');
+
+  mkdirSync(pluginDataDir, { recursive: true });
+  symlinkSync(pluginDataDir, join(outside, 'data-link'));
+
+  assert.deepEqual([
+    getBashVerdict('touch .yapus/afk/*/record.jsonl', apart),
+    getBashVerdict('mkdir -p .yapus/afk/*/x', apart),
+    getBashVerdict(`touch ${ dataDir }/"$x"`, apart),
+    getBashVerdict(`touch ${ dataDir }/launch-*`, apart),
+    getBashVerdict(`mkdir -p ${ pluginDataDir }/"$x"`, apart),
+    getBashVerdict(`touch ${ pluginDataDir }/afk-*`, apart),
+    getBashVerdict(`touch ${ throughParent(outside, dataDir) }/"$x"`, apart),
+    getBashVerdict(`mkdir -p ${ join(outside, 'data-link') }/*/x`, apart),
+    getBashVerdict(`touch ${ runDirectory }/rec*`, apart),
+  ], [
+    refuseRunFile(runs),
+    refuseRunFile(runs),
+    refuseRunFile(dataDir),
+    refuseRunFile(join(dataDir, 'launch-')),
+    refuseRunFile(pluginDataDir),
+    refuseRunFile(join(pluginDataDir, 'afk-')),
+    refuseRunFile(dataDir),
+    refuseRunFile(pluginDataDir),
+    refuseRunFile(join(runDirectory, 'rec')),
+  ]);
+});
+
+test('passes a touch or mkdir whose literal start is an ancestor or may name finish.json', (t) => {
+  const { context, root, runDirectory } = makeFixture(t);
+
+  assert.deepEqual([
+    getBashVerdict('mkdir -p .yapus/"$x"', context),
+    getBashVerdict(`touch ${ root }/*.md`, context),
+    getBashVerdict(`touch ${ runDirectory }/"$f"`, context),
+    getBashVerdict(`touch ${ runDirectory }/fin*`, context),
+  ], [PASS, PASS, PASS, PASS]);
 });
 
 test('refuses a redirection or a tee to a target it cannot resolve', (t) => {
