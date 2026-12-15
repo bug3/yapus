@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -8,10 +16,14 @@ import {
 } from '../helpers/compile-cache/get-env-without-compile-cache.ts';
 import { makeTempDir } from '../helpers/make-temp-dir.ts';
 
+// The path of run.sh as the command gives it, the sandbox's by default, and
+// the arguments after the hook name.
 interface RunOptions {
   readonly input: string;
   readonly env: NodeJS.ProcessEnv;
   readonly cwd: string;
+  readonly runSh?: string;
+  readonly args?: readonly string[];
 }
 
 const RUN_SH = join(import.meta.dirname, '..', '..', 'hooks', 'run.sh');
@@ -27,6 +39,31 @@ const EARLY_FAILURE_LINE = `yapus run.sh: node ${ NODE_MAJOR } failed with exit 
 const BASH = getCommandPath('bash');
 const NODE = getCommandPath('node');
 const DIRNAME = getCommandPath('dirname');
+const STEP_FILE = 'shell-step.sh';
+// A hook that writes the stdin it got and exits 2 on the stdin block.
+const ECHO_HOOK = "import { text } from 'node:stream/consumers';\n"
+  + 'const stdin = await text(process.stdin);\n'
+  + 'process.stdout.write(stdin);\n'
+  + "process.exitCode = stdin === 'block' ? 2 : 0;\n";
+// A step that answers alone on the stdin pass and hands any other on to Node.
+const HANDING_STEP = '#!/usr/bin/env bash\nset -u\n'
+  + 'payload=$(cat && echo .)\n'
+  + 'case $payload in pass.) exit 0 ;; esac\n'
+  + 'printf \'%s\' "${payload%.}" | start_node "$@"\n'
+  + 'exit $?\n';
+// Text of a call that no trace and no environment of Node may hold.
+const PRIVATE_TEXT = 'a private line of the call';
+// A hook that writes which of run.sh's names, functions and the step's
+// payload its environment holds, and whether a value holds PRIVATE_TEXT.
+const ENVIRONMENT_HOOK = 'const names = ['
+  + "'name', 'dir', 'entry', 'node_check', 'started', 'status', 'version', 'major', "
+  + "'MINIMUM_MAJOR', 'INSTALL_NODE', 'payload'];\n"
+  + 'process.stdout.write(JSON.stringify([\n'
+  + '  Object.keys(process.env).filter((key) => names.includes(key) '
+  + "|| key.startsWith('BASH_FUNC_')),\n"
+  + `  Object.values(process.env).some((value) => value?.includes('${ PRIVATE_TEXT }')),\n`
+  + ']));\n';
+const isRoot = process.getuid?.() === 0;
 
 test('exits 0 and passes stdin through when the hook passes', (t) => {
   const sandbox = makeSandbox(
@@ -256,6 +293,147 @@ test('leaves the hook no pipe at descriptor 3, which a child of the hook could h
   assert.deepEqual([entryRun.status, entryRun.stdout], [0, 'no pipe']);
 });
 
+test('answers alone when the shell step of the program exits 0', (t) => {
+  const sandbox = makeStepSandbox(t, HANDING_STEP);
+
+  const entryRun = run(sandbox, STUB, { input: 'pass', env: process.env, cwd: sandbox });
+
+  assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, '', '']);
+});
+
+test('gives Node exit 0 and the bytes a step pipes into start_node', (t) => {
+  const sandbox = makeStepSandbox(t, HANDING_STEP);
+
+  const entryRun = run(sandbox, STUB, { input: 'other', env: process.env, cwd: sandbox });
+
+  assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, 'other', '']);
+});
+
+test('gives Node exit 2 when a step pipes into start_node', (t) => {
+  const sandbox = makeStepSandbox(t, HANDING_STEP);
+
+  const entryRun = run(sandbox, STUB, { input: 'block', env: process.env, cwd: sandbox });
+
+  assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [2, 'block', '']);
+});
+
+test('gives Node stdin untouched when the step ends without reading it', (t) => {
+  const sandbox = makeStepSandbox(t, '#!/usr/bin/env bash\nset -u\n:\n');
+
+  const entryRun = run(sandbox, STUB, { input: 'pass', env: process.env, cwd: sandbox });
+
+  assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, 'pass', '']);
+});
+
+test('gives the step the name and arguments of a run.sh named without a slash', (t) => {
+  const sandbox = makeStepSandbox(
+    t,
+    '#!/usr/bin/env bash\nset -u\nprintf \'%s\' "$name $*"\nexit 0\n',
+  );
+
+  const entryRun = run(sandbox, STUB, {
+    input: '',
+    env: process.env,
+    cwd: sandbox,
+    runSh: 'run.sh',
+    args: ['a', 'b'],
+  });
+
+  assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, 'stub a b', '']);
+});
+
+test('answers through Node when the step file is missing', (t) => {
+  const sandbox = makeSandbox(t, ECHO_HOOK);
+
+  const entryRun = run(sandbox, STUB, { input: 'pass', env: process.env, cwd: sandbox });
+
+  assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, 'pass', '']);
+});
+
+test('answers through Node when the step file cannot be read', { skip: isRoot }, (t) => {
+  const sandbox = makeStepSandbox(t, HANDING_STEP);
+
+  chmodSync(join(sandbox, STUB, STEP_FILE), 0o000);
+
+  const entryRun = run(sandbox, STUB, { input: 'pass', env: process.env, cwd: sandbox });
+
+  assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, 'pass', '']);
+});
+
+test('answers through Node when the step file is a directory', (t) => {
+  const sandbox = makeSandbox(t, ECHO_HOOK);
+
+  mkdirSync(join(sandbox, STUB, STEP_FILE));
+
+  const entryRun = run(sandbox, STUB, { input: 'pass', env: process.env, cwd: sandbox });
+
+  assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, 'pass', '']);
+});
+
+test('answers through Node when the step file is a broken link', (t) => {
+  const sandbox = makeSandbox(t, ECHO_HOOK);
+
+  symlinkSync('missing.sh', join(sandbox, STUB, STEP_FILE));
+
+  const entryRun = run(sandbox, STUB, { input: 'pass', env: process.env, cwd: sandbox });
+
+  assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, 'pass', '']);
+});
+
+test('exports no name of run.sh and no payload to Node under an exported allexport', (t) => {
+  const sandbox = makeStepSandbox(t, HANDING_STEP, ENVIRONMENT_HOOK);
+  const env = { ...process.env, SHELLOPTS: 'allexport' };
+
+  const entryRun = run(sandbox, STUB, { input: PRIVATE_TEXT, env, cwd: sandbox });
+
+  assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, '[[],false]', '']);
+});
+
+test('traces only its first line and no payload under an exported xtrace', (t) => {
+  const sandbox = makeStepSandbox(t, HANDING_STEP);
+  const env = { ...process.env, SHELLOPTS: 'xtrace', PS4: '+ ' };
+
+  const entryRun = run(sandbox, STUB, { input: PRIVATE_TEXT, env, cwd: sandbox });
+
+  assert.deepEqual(
+    [entryRun.status, entryRun.stdout, entryRun.stderr],
+    [0, PRIVATE_TEXT, '+ set -u\n'],
+  );
+});
+
+test('answers alone by the step under POSIXLY_CORRECT', (t) => {
+  const sandbox = makeStepSandbox(t, HANDING_STEP);
+  const env = { ...process.env, POSIXLY_CORRECT: '1' };
+
+  const entryRun = run(sandbox, STUB, { input: 'pass', env, cwd: sandbox });
+
+  assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, '', '']);
+});
+
+test('hands the bytes of the step on to Node under POSIXLY_CORRECT', (t) => {
+  const sandbox = makeStepSandbox(t, HANDING_STEP);
+  const env = { ...process.env, POSIXLY_CORRECT: '1' };
+
+  const entryRun = run(sandbox, STUB, { input: 'other', env, cwd: sandbox });
+
+  assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, 'other', '']);
+});
+
+test('reads the BASH_ENV file on a call the step answers alone', (t) => {
+  const sandbox = makeStepSandbox(t, HANDING_STEP);
+  const bashEnv = join(sandbox, 'bash-env.sh');
+  const env = { ...process.env, BASH_ENV: bashEnv };
+
+  writeFileSync(bashEnv, "printf 'read BASH_ENV\\n' >&2\n");
+
+  const entryRun = run(sandbox, STUB, { input: 'pass', env, cwd: sandbox });
+
+  assert.deepEqual(
+    [entryRun.status, entryRun.stdout, entryRun.stderr],
+    [0, '', 'read BASH_ENV\n'],
+  );
+});
+
 test('finds shellcheck at the pinned version', () => {
   const shellcheckRun = spawnSync('shellcheck', ['--version'], {
     encoding: 'utf8',
@@ -298,13 +476,24 @@ function makeSandbox(t: TestContext, stubSource: string): string {
   return sandbox;
 }
 
+// A sandbox whose stub hook, ECHO_HOOK unless given, has the shell step given.
+function makeStepSandbox(t: TestContext, step: string, stubSource = ECHO_HOOK): string {
+  const sandbox = makeSandbox(t, stubSource);
+
+  writeFileSync(join(sandbox, STUB, STEP_FILE), step);
+
+  return sandbox;
+}
+
 // HOME and TMPDIR stay in the sandbox, the test's own directory. The hook runs
 // from the sandbox's copy, so it gets no compile cache: no later run would read
 // the entries it wrote.
-function run(sandbox: string, hookName: string, { input, env, cwd }: RunOptions) {
+function run(sandbox: string, hookName: string, options: RunOptions) {
+  const { input, env, cwd, runSh = join(sandbox, 'run.sh'), args = [] } = options;
+
   return spawnSync(
     BASH,
-    [join(sandbox, 'run.sh'), hookName],
+    [runSh, hookName, ...args],
     {
       cwd,
       encoding: 'utf8',
