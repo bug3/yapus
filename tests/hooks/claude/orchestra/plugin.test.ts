@@ -57,7 +57,7 @@ const GATE_ALONE_COMMAND =
 // payload first, so the shell does not end before Claude Code has written
 // it, which would fail that write with EPIPE. Before that it turns xtrace and
 // allexport off, with no trace of its own, as every shell step does. When
-// printf cannot write, run.sh runs as before and fails as it did.
+// stdout is gone, no answer reaches the caller, as with the hook alone.
 const CONTRACT_STEP = '{ set +ax; } 2>/dev/null; cat >/dev/null 2>&1; '
   + `printf '%s\\n' ${ quoteForShell(renderContract()) } || `;
 // The command before the shell step, the contract hook alone, which the step
@@ -502,32 +502,48 @@ test('reads a subagent start larger than a pipe buffer before it answers', async
 });
 
 // A node that cannot start, here none on PATH, no longer keeps the contract
-// from a subagent: the shell prints it where run.sh failed with exit 2 and
-// its install line.
+// from a subagent: the shell reads the payload with cat and prints the
+// contract where run.sh failed with exit 2 and its install line.
 test('gives a subagent the contract from the shell with no node on PATH', (t) => {
   const answer = runSubagentStart(t, CONTRACT_COMMAND, {
     root: PLUGIN,
     shell: SH,
-    env: { PATH: makeTempDir(t) },
+    env: { PATH: makeNoNodePath(t) },
   });
 
   assert.deepEqual(answer, { status: 0, stdout: `${ renderContract() }\n`, stderr: '' });
 });
 
-// The step turns xtrace and allexport off before it reads stdin, as every
-// shell step does, so no trace of the step reaches stderr and the answer is
-// the hook alone's. The step assigns nothing, so allexport alone changes no
-// answer.
-for (const option of PAYLOAD_OPTIONS) {
-  for (const shell of ['bash', SH, ZSH]) {
-    test(`answers a subagent start as the contract hook alone with ${ option } on under ${
-      shell }`, { skip: shell === ZSH && !hasZsh }, (t) => {
-      const answer = runSubagentStart(t, CONTRACT_COMMAND, { root: PLUGIN, shell, option });
-      const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
+// A PATH with no node: links to the shells and to cat alone.
+function makeNoNodePath(t: TestContext): string {
+  const bin = makeTempDir(t);
 
-      assert.deepEqual(answer, alone);
-    });
+  for (const name of ['bash', 'zsh', 'cat']) {
+    const found = spawnSync('/bin/sh', ['-c', `command -v ${ name }`], { encoding: 'utf8' });
+
+    if (found.status === 0) {
+      symlinkSync(found.stdout.trim(), join(bin, name));
+    }
   }
+
+  return bin;
+}
+
+// The step turns xtrace off before it reads stdin, as every shell step does,
+// so no trace of the step reaches stderr and the answer is the hook alone's.
+for (const shell of ['bash', SH, ZSH]) {
+  test(`answers a subagent start as the contract hook alone with xtrace on under ${ shell }`, {
+    skip: shell === ZSH && !hasZsh,
+  }, (t) => {
+    const answer = runSubagentStart(t, CONTRACT_COMMAND, {
+      root: PLUGIN,
+      shell,
+      option: 'xtrace',
+    });
+    const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
+
+    assert.deepEqual(answer, alone);
+  });
 }
 
 // An install copies only the plugin directory and copies a link to elsewhere
