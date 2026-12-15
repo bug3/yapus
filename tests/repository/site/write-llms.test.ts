@@ -8,7 +8,9 @@ import { LLMS_FILE, writeLlms } from '../../../docs/.vitepress/llms/write-llms.t
 const ROOT = mkdtempSync(join(tmpdir(), 'yapus-write-llms-'));
 const SITE = { title: 'Site', description: 'A site.' };
 const ADDRESS = 'https://example.test';
+const INSTALL = '```text\n/plugin install x --marketplace y\n```';
 const REQUIREMENTS = 'Requires Node.\n\nRequires git.';
+const EMPTY_REGION = /empty install or requirements region/u;
 
 after(() => {
   rmSync(ROOT, { recursive: true, force: true });
@@ -26,6 +28,18 @@ test('reads no include of the README outside its regions', () => {
   assert.doesNotThrow(() => writeLlmsFrom('outside-include', readme));
 });
 
+test('fails when the README\'s install region is empty', () => {
+  const readme = getReadme([]).replace(`${ INSTALL }\n`, '');
+
+  assert.throws(() => writeLlmsFrom('empty-install', readme), EMPTY_REGION);
+});
+
+test('fails when the README\'s requirements region is blank', () => {
+  const readme = getReadme([]).replace(REQUIREMENTS, '  ');
+
+  assert.throws(() => writeLlmsFrom('blank-requirements', readme), EMPTY_REGION);
+});
+
 // A README with the regions llms.txt reads, the lines `before` above them.
 function getReadme(before: readonly string[]): string {
   return [
@@ -39,9 +53,7 @@ function getReadme(before: readonly string[]): string {
     '## Quick Start',
     '',
     '<!-- #region install -->',
-    '```text',
-    '/plugin install x --marketplace y',
-    '```',
+    INSTALL,
     '<!-- #endregion install -->',
     '',
     '## Requirements',

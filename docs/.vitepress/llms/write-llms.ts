@@ -110,8 +110,13 @@ function readReadme(include: string, srcDir: string): string {
 
 // The block for agents with its placeholders filled from the README's
 // regions: `{install}` with its install block, `{agent-install}` with the
-// same block as shell commands and `{requirements}` with its requirements.
+// same block as shell commands and `{requirements}` with its requirements. An
+// empty region throws, so the build fails.
 function getForAgents(install: string, requirements: string): string {
+  if (install === '' || requirements === '') {
+    throw new Error('README.md has an empty install or requirements region');
+  }
+
   return readFileSync(FOR_AGENTS, 'utf8').trim()
     .replaceAll('{install}', () => install)
     .replaceAll('{agent-install}', () => toAgentInstall(install))
