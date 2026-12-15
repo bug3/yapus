@@ -7,8 +7,10 @@ set -u
 # JSON object and holds neither the writer's name nor a \u; it hands any other
 # on to Node byte for byte. A read with no cat to run ends the step, so Node
 # gets the stdin untouched; a cat that fails may have read part of it, so the
-# step blocks the Write with the gate's deny at exit 0, and the command runs
-# no retry that could pass it.
+# step blocks the Write with the gate's deny at exit 0, which runs no retry.
+# The deny blocks only while stdout takes it: with stdout broken too, the
+# print fails and the step still exits 0, so the Write passes; no other exit
+# would block it, since the command's fallback turns any other exit into 0.
 #
 # It unsets p first, so a p the environment exports carries no payload into
 # the environment of Node, which a large payload would stop from starting.

@@ -438,6 +438,35 @@ test('denies the writer\'s Write naming the failed read when cat reads part of i
   });
 });
 
+// With stdout closed as well, the step cannot print its deny and still exits
+// 0, so the command passes the Write, where main's command blocked it at exit
+// 2 before its retry.
+test('passes the writer\'s Write when cat reads part of it and stdout is closed', (t) => {
+  const payload = JSON.stringify({
+    session_id: 'session-1',
+    tool_name: 'Write',
+    tool_input: { file_path: '/r/a.md', content: 'x' },
+    agent_type: RESEARCH_WRITER,
+  });
+  const standIn = makeStandIn(t, RESEARCH_PROGRAM);
+  const answer = runWrite(
+    `exec >&-\n${ RESEARCH_GATE_COMMAND }`,
+    { root: standIn.runtime.withStep, dataDir: makeTempDir(t) },
+    {
+      shell: 'bash',
+      payload,
+      project: makeTempDir(t),
+      env: { PATH: makeShortCatPath(t) },
+      baseEnv: getEnvWithoutCompileCache(process.env),
+    },
+  );
+
+  assert.deepEqual(
+    [answer.status, answer.stdout, answer.stderr, takeRecord(standIn, 'ran')],
+    [0, '', '', undefined],
+  );
+});
+
 test('hands stdin on to the gate when no cat is on PATH', (t) => {
   const payload = JSON.stringify({
     session_id: 'session-1',
