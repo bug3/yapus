@@ -74,6 +74,12 @@ const SESSION = 'session-1';
 const OTHER_SESSION = 'session-2';
 const STARTED = new Date().toISOString();
 const DOOR_EVENTS = ['PreToolUse', 'PermissionRequest'] as const;
+// The step's bounds in bytes on the data directory and on the session's run
+// state path, and a UTF-8 locale, in which bash's ${#} counts a character of
+// two bytes as one.
+const DATA_DIR_BYTES = 236;
+const RUN_STATE_BYTES = 240;
+const UTF8_LOCALE = 'C.UTF-8';
 
 // The directories of a machine with autonomia installed under one temporary
 // root: the configuration directory, the plugin's data directory in it, the
@@ -224,8 +230,7 @@ const RUN_STATES: readonly AfkState[] = [
   {
     name: 'a configuration directory with a name past 255 bytes',
     // 64 characters of four bytes, past 255 bytes: the step hands it on at
-    // its bound on the path, or, where ${#} counts characters and the path
-    // fits that bound, at the test of the name.
+    // its bound on the run state's path in bytes.
     env: (fixture) => ({ CLAUDE_CONFIG_DIR: join(fixture.root, '\u{1d431}'.repeat(64)) }),
     reachesNode: true,
     withNode: true,
@@ -242,6 +247,29 @@ const RUN_STATES: readonly AfkState[] = [
     reachesNode: true,
     withNode: true,
   },
+  ...[DATA_DIR_BYTES, DATA_DIR_BYTES + 1].map((bytes): AfkState => ({
+    name: `a data directory of ${ String(bytes) } bytes in two-byte characters`,
+    arrange: (fixture) => {
+      mkdirSync(getWideDataDir(fixture, bytes), { recursive: true });
+    },
+    env: (fixture) => ({
+      CLAUDE_PLUGIN_DATA: getWideDataDir(fixture, bytes),
+      LC_ALL: UTF8_LOCALE,
+    }),
+    reachesNode: bytes > DATA_DIR_BYTES,
+    withNode: true,
+  })),
+  ...[RUN_STATE_BYTES, RUN_STATE_BYTES + 1].map((bytes): AfkState => ({
+    name: `a run state path of ${ String(bytes) } bytes in two-byte characters`,
+    arrange: (fixture) => {
+      mkdirSync(join(getWideConfig(fixture, bytes), '.yapus', 'state', 'inline', 'sessions'), {
+        recursive: true,
+      });
+    },
+    env: (fixture) => ({ CLAUDE_CONFIG_DIR: getWideConfig(fixture, bytes), LC_ALL: UTF8_LOCALE }),
+    reachesNode: bytes > RUN_STATE_BYTES,
+    withNode: true,
+  })),
   { name: 'stdin that is no JSON', stdin: 'x', reachesNode: true },
   {
     name: 'a call whose session id is not its first field',
@@ -1007,6 +1035,29 @@ function getLongConfig(fixture: Fixture): string {
   const last = 'p'.repeat(Math.max(1, 860 - fixture.root.length - 4 - 3 * name.length));
 
   return join(fixture.root, name, name, name, last);
+}
+
+// A data directory of the bytes given, a name of two-byte characters under
+// the fixture's root and the plugin's directory in it.
+function getWideDataDir(fixture: Fixture, bytes: number): string {
+  return getWidePath(fixture, bytes, '/autonomia-inline');
+}
+
+// A configuration directory, a name of two-byte characters under the
+// fixture's root, whose run state path for the session has the bytes given.
+function getWideConfig(fixture: Fixture, runStateBytes: number): string {
+  const runState = `/.yapus/state/inline/sessions/${ SESSION }_afk.json`;
+
+  return getWidePath(fixture, runStateBytes - Buffer.byteLength(runState), '');
+}
+
+// A path of the bytes given: the fixture's root, a name of two-byte
+// characters, with one of one byte for an odd count, then the rest given.
+function getWidePath(fixture: Fixture, bytes: number, rest: string): string {
+  const free = bytes - Buffer.byteLength(`${ fixture.root }/${ rest }`);
+
+  return `${ fixture.root }/${ 'é'.repeat(Math.floor(free / 2)) }${
+    'x'.repeat(free % 2) }${ rest }`;
 }
 
 // An EnterPlanMode call of the session as Claude Code sends it, its fields in
