@@ -10,11 +10,11 @@ When `node`, `git` or `bash` fails or shows an older version, tell the person wh
 
 When `claude` shows an older version, tell the person to update Claude Code, and go on once `claude --version` passes. When it is missing from your shell, ask whether they run Claude Code elsewhere: if they do, skip the shell install, give them the requirements line, which names the Claude Code version they need, and the session line below, then skip to what to tell the person at the end; if not, give them Claude Code's installer from the same page, and go on once `claude --version` passes.
 
-Then run `claude plugin list`. When it lists `delegator`, stop and give the person https://yapus.dev/from-delegator, the steps for moving from delegator. Otherwise install yapus from your shell:
+Then run `claude plugin list`. When it fails, report it and stop. When it lists `delegator`, stop and give the person https://yapus.dev/from-delegator, the steps for moving from delegator. When it lists no `delegator`, install yapus from your shell:
 
 {agent-install}
 
-When the install fails, give the person the session line instead. Wherever you give the session line, give it with its two answers: they type it in a Claude Code session, add the marketplace when Claude Code asks, and keep the user scope:
+When the install fails, give the person the session line instead. Wherever you give the session line, give it with one condition and its two answers: where the earlier `delegator` plugin is installed, they follow https://yapus.dev/from-delegator instead of the line; otherwise they type it in a Claude Code session, add the marketplace when Claude Code asks, and keep the user scope:
 
 {install}
 
