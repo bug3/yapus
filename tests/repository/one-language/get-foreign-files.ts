@@ -5,10 +5,13 @@ import { listAllFiles } from '../../helpers/list-files.ts';
 // its license.
 const KEPT_EXTENSIONS: readonly string[] = ['.ts', '.md', '.json'];
 const KEPT_NAMES: readonly string[] = ['.gitignore', 'LICENSE'];
-// Bash only where a hook needs an entry that finds Node, and for the name
-// check, which runs in repositories without Node.
+// Bash only where a hook needs an entry that finds Node, for a program's
+// shell step that run.sh reads before Node, and for the name check, which
+// runs in repositories without Node.
 const SHELL_ENTRIES: readonly string[] = [
   'hooks/run.sh',
+  'hooks/claude/autonomia/afk/door/shell-step.sh',
+  'hooks/claude/autonomia/afk/prompt/shell-step.sh',
   'hooks/git/commit-msg',
   'hooks/git/forward',
   'hooks/git/reference-transaction',

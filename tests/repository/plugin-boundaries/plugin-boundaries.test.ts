@@ -17,32 +17,7 @@ const ROOT = join(import.meta.dirname, '..', '..', '..');
 const BOUNDARIES = getPluginBoundaries(ROOT);
 const SESSION = 'startup|resume|clear|compact|fork';
 const RUN = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh"';
-const DIGITS_LETTERS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-const AFK_MARKER_ABSENT = '! [ -e "$afk_d/afk-active" ] && ! [ -L "$afk_d/afk-active" ]';
-// autonomia's shell step before run.sh, which answers outside a run alone.
-const AFK_STEP = '{ set +ax; } 2>/dev/null; '
-  + '{ unset -v afk_d afk_c afk_o afk_s afk_k afk_p afk_i afk_f afk_x; '
-  + 'afk_d=${CLAUDE_PLUGIN_DATA-}; '
-  + 'afk_c=${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}; '
-  + 'afk_o=${afk_d##*/autonomia-}; afk_s=$afk_c/.yapus/state/$afk_o/sessions; afk_k=1; '
-  + 'case $afk_d in /*) ;; *) afk_k= ;; esac; case $afk_c in /*) ;; *) afk_k= ;; esac; '
-  + 'case /$afk_d/$afk_c/ in */../*) afk_k= ;; esac; '
-  + `case $afk_o in '' | [!${ DIGITS_LETTERS }_]* | *[!${ DIGITS_LETTERS }_-]*) afk_k= ;; esac; `
-  + 'if [ -n "$afk_k" ] && [ ${#afk_d} -le 236 ] && [ -d "$afk_d" ] && [ -x "$afk_d" ] '
-  + `&& ${ AFK_MARKER_ABSENT } && afk_p=$(cat && echo .); then `
-  + 'afk_p=${afk_p%.}; '
-  + 'afk_i=${afk_p#\'{"session_id":"\'}; afk_i=${afk_i%%\'"\'*}; '
-  + 'afk_f=$afk_s/${afk_i}_afk.json; '
-  + 'case $afk_p in \'{"session_id":"\'*\'"\'*) ;; *) afk_k= ;; esac; '
-  + `case $afk_i in '' | *[!${ DIGITS_LETTERS }-]*) afk_k= ;; esac; `
-  + 'if [ -n "$afk_k" ] && [ ${#afk_i} -le 128 ] && [ ${#afk_f} -le 240 ] '
-  + `&& ${ AFK_MARKER_ABSENT }`;
-const AFK_STEP_END = '; then for afk_x in "$afk_f" "$afk_s" "${afk_s%/*}" "$afk_c/.yapus/state" '
-  + '"$afk_c/.yapus" "$afk_c"; do if [ -e "$afk_x" ] || [ -L "$afk_x" ]; then '
-  + '[ "$afk_x" != "$afk_f" ] && [ -d "$afk_x" ] && [ -x "$afk_x" ] && exit 0; break; fi; '
-  + 'done; fi; printf \'%s\' "$afk_p" | ';
 const DOOR_FALLBACK = ' || { [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] && exit 2; exit 0; }';
-const DOOR_REST = `; else ${ RUN } claude/autonomia/afk/door; fi; }${ DOOR_FALLBACK }`;
 const STOP_LOG = ' 2>>"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log"';
 const STOP_FALLBACK = ' || { [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] || exit 0; '
   + 'n=$(cat "${CLAUDE_PLUGIN_DATA}/afk-stop-fallbacks" 2>/dev/null) || n=0; '
@@ -56,8 +31,6 @@ const PASS = ' || exit 0';
 // contract as the hook renders it, quoted for the shell.
 const CONTRACT_STEP = '{ set +ax; } 2>/dev/null; cat >/dev/null 2>&1 || :; '
   + `printf '%s\\n' '${ getContractJson().replaceAll('\'', '\'\\\'\'') }' || `;
-const PROMPT_STEP = `${ AFK_STEP } && case $afk_p in *afk*) false ;; esac${ AFK_STEP_END }`;
-const PROMPT_REST = `; else ${ RUN } claude/autonomia/afk/prompt; fi; }${ PASS }`;
 // The plugin with no code of its own that depends on every other plugin.
 const BUNDLE = 'yapus';
 
@@ -71,17 +44,16 @@ const DEPENDENCIES: readonly Dependency[] = [
 
 const REGISTRATIONS: readonly Registration[] = [
   ['autonomia', 'PermissionRequest', '*', '', 'claude/autonomia/afk/door', '60', 'block',
-    DOOR_REST, `${ AFK_STEP }${ AFK_STEP_END }`],
+    DOOR_FALLBACK],
   ['autonomia', 'PreToolUse', '*', '', 'claude/autonomia/afk/door', '60', 'block',
-    DOOR_REST, `${ AFK_STEP }${ AFK_STEP_END }`],
+    DOOR_FALLBACK],
   ['autonomia', 'SessionStart', 'compact', '', 'claude/autonomia/afk/recall', '30', '', ''],
   ['autonomia', 'Stop', '', '', 'claude/autonomia/afk/stop', '3600', '',
     `${ STOP_LOG }${ STOP_FALLBACK }`],
   ['autonomia', 'StopFailure', '', '', 'claude/autonomia/afk/stop', '3600', '', STOP_LOG],
   ['autonomia', 'SubagentStop', '^orchestra:diff-reviewer$', '', 'claude/autonomia/afk/verdict',
     '10', '', PASS],
-  ['autonomia', 'UserPromptSubmit', '', '', 'claude/autonomia/afk/prompt', '10', '', PROMPT_REST,
-    PROMPT_STEP],
+  ['autonomia', 'UserPromptSubmit', '', '', 'claude/autonomia/afk/prompt', '10', '', PASS],
   ['memento', 'PostToolUse', 'Write|Edit', 'Edit(**/.yapus/plans/**)',
     'claude/memento/link', '10', '', ''],
   ['memento', 'PostToolUse', 'Write|Edit', 'Write(**/.yapus/plans/**)',

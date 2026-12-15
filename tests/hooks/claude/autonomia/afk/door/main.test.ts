@@ -56,8 +56,13 @@ test('exits 0 with no output outside a run', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
 });
 
+// A call that does not open with its session id passes the shell step to
+// Node outside a run.
 test('exits 2 naming the cause on stderr when stdin is no tool call', (t) => {
-  const hookRun = runHook(makeStateDirs(t, PLUGIN).env, { session_id: 's1' });
+  const hookRun = runHook(makeStateDirs(t, PLUGIN).env, {
+    hook_event_name: 'PreToolUse',
+    session_id: 's1',
+  });
 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
   assert.match(hookRun.stderr, /^yapus autonomia afk door: stdin is not a PreToolUse /u);
