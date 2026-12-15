@@ -13,6 +13,7 @@ const SHELL_ENTRIES: readonly string[] = [
   'hooks/claude/autonomia/afk/door/shell-step.sh',
   'hooks/claude/autonomia/afk/prompt/shell-step.sh',
   'hooks/claude/dashes/shell-step.sh',
+  'hooks/claude/orchestra/contract/shell-step.sh',
   'hooks/claude/orchestra/gates/research/shell-step.sh',
   'hooks/git/commit-msg',
   'hooks/git/forward',

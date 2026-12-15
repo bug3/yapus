@@ -36,6 +36,7 @@ test('finds nothing for a program\'s shell step', (t) => {
   for (const program of [
     ['autonomia', 'afk', 'door'],
     ['dashes'],
+    ['orchestra', 'contract'],
     ['orchestra', 'gates', 'research'],
   ]) {
     const directory = join(root, 'hooks', 'claude', ...program);

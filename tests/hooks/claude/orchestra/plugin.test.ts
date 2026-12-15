@@ -55,22 +55,10 @@ const BASH = spawnSync('/bin/sh', ['-c', 'command -v bash'], { encoding: 'utf8' 
 // A process of root reads every file, so a run.sh it cannot read does not arise.
 const isRoot = process.getuid?.() === 0;
 
-// The SubagentStart command prints the contract as the hook renders it in
-// the shell, so a subagent start runs no node; the registration pin fails
-// until hooks.json holds what contract.md and the cap render. It reads the
-// payload first, so the shell does not end before Claude Code has written
-// it, which would fail that write with EPIPE; a read that fails, on a closed
-// stdin or with no cat, goes on to the print, under errexit too, since the
-// hook alone reads no stdin. Before that it turns xtrace and
-// allexport off, with no trace of its own, as every shell step does. When
-// stdout is gone, no answer reaches the caller, as with the hook alone.
-const CONTRACT_STEP = '{ set +ax; } 2>/dev/null; cat >/dev/null 2>&1 || :; '
-  + `printf '%s\\n' ${ quoteForShell(renderContract()) } || `;
-// The command before the shell step, the contract hook alone, which the step
-// must answer as.
-const CONTRACT_ALONE_COMMAND =
-  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/contract';
-const CONTRACT_COMMAND = `${ CONTRACT_STEP }${ CONTRACT_ALONE_COMMAND }`;
+const CONTRACT_PROGRAM = 'claude/orchestra/contract';
+// The SubagentStart command: run.sh, whose shell step prints the contract as
+// the program renders it, so a subagent start runs no Node.
+const CONTRACT_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/contract';
 const SUBAGENT_START = JSON.stringify({
   session_id: 's1',
   hook_event_name: 'SubagentStart',
@@ -133,8 +121,6 @@ interface StandIn {
   readonly record: string;
 }
 const SH = '/bin/sh';
-const ZSH = 'zsh';
-const hasZsh = spawnSync(ZSH, ['-c', 'exit 0']).status === 0;
 
 test('registers every orchestra hook', () => {
   const hooks: unknown = JSON.parse(readFileSync(join(PLUGIN, 'hooks', 'hooks.json'), 'utf8'));
@@ -520,21 +506,23 @@ for (const broken of BROKEN_RUNTIMES) {
   });
 }
 
-test('passes shellcheck with no findings on its shell step for the research gate', () => {
-  const shellcheckRun = spawnSync('shellcheck', [join(HOOKS, RESEARCH_PROGRAM, STEP_FILE)], {
-    encoding: 'utf8',
-    timeout: SUBPROCESS_TIMEOUT_MS,
+for (const program of [RESEARCH_PROGRAM, CONTRACT_PROGRAM]) {
+  test(`passes shellcheck with no findings on its shell step for ${ program }`, () => {
+    const shellcheckRun = spawnSync('shellcheck', [join(HOOKS, program, STEP_FILE)], {
+      encoding: 'utf8',
+      timeout: SUBPROCESS_TIMEOUT_MS,
+    });
+
+    assert.deepEqual([shellcheckRun.status, shellcheckRun.stdout], [0, '']);
   });
+}
 
-  assert.deepEqual([shellcheckRun.status, shellcheckRun.stdout], [0, '']);
-});
-
-// A PATH with no cat: links to the shells, to the dirname run.sh finds its
-// own directory by, and to node alone.
+// A PATH with no cat: links to bash, to the dirname run.sh finds its own
+// directory by, and to node alone.
 function makeNoCatPath(t: TestContext): string {
   const bin = makeTempDir(t);
 
-  for (const name of ['bash', 'zsh', 'dirname', 'node']) {
+  for (const name of ['bash', 'dirname', 'node']) {
     const found = spawnSync('/bin/sh', ['-c', `command -v ${ name }`], { encoding: 'utf8' });
 
     if (found.status === 0) {
@@ -558,68 +546,66 @@ function makeShortCatPath(t: TestContext): string {
   return `${ bin }:${ process.env.PATH ?? '' }`;
 }
 
-// Each subagent start runs through the registered command and through the
-// contract hook alone: the answers match, and the shell answers alone.
-for (const shell of ['bash', SH, ZSH]) {
-  test(`answers a subagent start as the contract hook alone does under ${ shell }`, {
-    skip: shell === ZSH && !hasZsh,
-  }, (t) => {
-    const record = join(makeTempDir(t), 'record');
-    const answer = runSubagentStart(t, CONTRACT_COMMAND, {
-      root: makeContractPlugin(t, record),
-      shell,
-    });
-    const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
+// Each subagent start runs through the contract's command with and without
+// the contract's shell step: the answers match.
+test('answers a subagent start as the contract program without its shell step', (t) => {
+  const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const answer = runSubagentStart(t, { root: withStep });
+  const alone = runSubagentStart(t, { root: withoutStep });
 
-    assert.deepEqual(answer, alone);
-    assert.equal(alone.status, 0);
-    assert.match(alone.stdout, /"hookEventName":"SubagentStart".*within 12000 characters/);
-    assert.equal(existsSync(record), false);
+  assert.deepEqual(answer, alone);
+  assert.equal(alone.status, 0);
+  assert.match(alone.stdout, /"hookEventName":"SubagentStart".*within 12000 characters/);
+});
+
+// The step holds the one copy of the contract as the program renders it, and
+// prints it alone: a stand-in of the program never runs.
+test('prints the contract as the program renders it in the shell step alone', (t) => {
+  const standIn = makeStandIn(t, CONTRACT_PROGRAM);
+  const answer = runSubagentStart(t, {
+    root: standIn.runtime.withStep,
+    baseEnv: getEnvWithoutCompileCache(process.env),
   });
-}
+
+  assert.deepEqual(answer, { status: 0, stdout: `${ renderContract() }\n`, stderr: '' });
+  assert.equal(takeRecord(standIn, 'ran'), undefined);
+});
 
 // A payload past a pipe buffer is read whole before the answer: with all but
 // its last byte written, the step has printed nothing, and once the last byte
 // is written and stdin closed, writing it has not failed and the answer is
-// the hook alone's answer to a small start. The hook alone reads no stdin, so
-// a write that large fails against it.
+// the program's answer to a small start. The program reads no stdin, so a
+// write that large fails against it.
 test('reads a subagent start larger than a pipe buffer before it answers', async (t) => {
   const payload = JSON.stringify({ hook_event_name: 'SubagentStart', pad: LARGE_CONTENT });
-  const answer = await runSubagentStartPiped(t, CONTRACT_COMMAND, {
-    root: PLUGIN,
-    shell: SH,
-    payload,
-  });
-  const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
+  const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const answer = await runSubagentStartPiped(t, { root: withStep, payload });
+  const alone = runSubagentStart(t, { root: withoutStep });
 
   assert.deepEqual(answer, { ...alone, stdoutBeforeLastByte: '' });
 });
 
-// A node that cannot start, here none on PATH, no longer keeps the contract
-// from a subagent: the shell reads the payload with cat and prints the
-// contract where the hook alone, under the same PATH, exits 2 with run.sh's
-// line that node is not found and how to install it.
-test('gives a subagent the contract from the shell with no node on PATH', (t) => {
+// A node that cannot start, here none on PATH, does not keep the contract
+// from a subagent: the step reads the payload with cat and prints the
+// contract where the program, under the same PATH, exits 2 with run.sh's line
+// that node is not found and how to install it.
+test('gives a subagent the contract from the shell step with no node on PATH', (t) => {
   const env = { PATH: makeNoNodePath(t) };
-  const answer = runSubagentStart(t, CONTRACT_COMMAND, { root: PLUGIN, shell: SH, env });
-  const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, {
-    root: PLUGIN,
-    shell: SH,
-    env,
-    stdin: 'null',
-  });
+  const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const answer = runSubagentStart(t, { root: withStep, env });
+  const alone = runSubagentStart(t, { root: withoutStep, env, stdin: 'null' });
 
   assert.deepEqual(answer, { status: 0, stdout: `${ renderContract() }\n`, stderr: '' });
   assert.deepEqual([alone.status, alone.stdout], [2, '']);
   assert.match(alone.stderr, /^yapus run\.sh: node not found; install Node /);
 });
 
-// A PATH with no node: links to the shells, to cat and to the dirname run.sh
-// finds its own directory with.
+// A PATH with no node: links to bash, to cat and to the dirname run.sh finds
+// its own directory with.
 function makeNoNodePath(t: TestContext): string {
   const bin = makeTempDir(t);
 
-  for (const name of ['bash', 'zsh', 'cat', 'dirname']) {
+  for (const name of ['bash', 'cat', 'dirname']) {
     const found = spawnSync('/bin/sh', ['-c', `command -v ${ name }`], { encoding: 'utf8' });
 
     if (found.status === 0) {
@@ -630,52 +616,59 @@ function makeNoNodePath(t: TestContext): string {
   return bin;
 }
 
-// Under errexit a failed read would end the shell before the print, so the
-// step goes on past a cat that fails on a closed stdin and past no cat on
-// PATH, and answers as the hook alone, which reads no stdin.
-for (const shell of ['bash', SH, ZSH]) {
-  test(`answers a start as the contract hook alone with errexit on and stdin closed under ${
-    shell }`, { skip: shell === ZSH && !hasZsh }, (t) => {
-    const answer = runSubagentStart(t, CONTRACT_COMMAND, {
-      root: PLUGIN,
-      shell,
-      option: 'errexit',
-      stdin: 'closed',
-    });
-    const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
+// Under an exported errexit a failed read would end run.sh before the print,
+// so the step goes on past a cat that fails on a closed stdin and past no cat
+// on PATH, and answers as the program, which reads no stdin.
+test('answers a start as the contract program with errexit exported and stdin closed', (t) => {
+  const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const start = { env: { SHELLOPTS: 'errexit' }, stdin: 'closed' } as const;
+  const answer = runSubagentStart(t, { ...start, root: withStep });
+  const alone = runSubagentStart(t, { ...start, root: withoutStep });
 
-    assert.deepEqual(answer, alone);
+  assert.deepEqual(answer, alone);
+  assert.equal(alone.status, 0);
+});
+
+test('answers a start as the contract program with errexit exported and no cat on PATH', (t) => {
+  const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const start = { env: { SHELLOPTS: 'errexit', PATH: makeNoCatPath(t) }, stdin: 'null' } as const;
+  const answer = runSubagentStart(t, { ...start, root: withStep });
+  const alone = runSubagentStart(t, { ...start, root: withoutStep });
+
+  assert.deepEqual(answer, alone);
+  assert.equal(alone.status, 0);
+});
+
+// An exported SHELLOPTS turns xtrace on in the hook's shell and in run.sh,
+// which turns it off before the step runs, so both runs trace the same lines
+// but for the plugin root.
+test('answers a subagent start as the contract program with xtrace exported', (t) => {
+  const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const [answer, alone] = [withStep, withoutStep].map((root) => {
+    const run = runSubagentStart(t, { root, env: { SHELLOPTS: 'xtrace' } });
+
+    return { ...run, stderr: run.stderr.replaceAll(root, '<root>') };
   });
 
-  test(`answers a start as the contract hook alone with errexit on and no cat on PATH under ${
-    shell }`, { skip: shell === ZSH && !hasZsh }, (t) => {
-    const answer = runSubagentStart(t, CONTRACT_COMMAND, {
-      root: PLUGIN,
-      shell,
-      option: 'errexit',
-      stdin: 'null',
-      env: { PATH: makeNoCatPath(t) },
+  assert.deepEqual(answer, alone);
+  assert.equal(answer?.status, 0);
+});
+
+// When run.sh cannot run, the hook's bash fails with its line on stderr and
+// no contract is printed, where main's command printed it from its own shell.
+for (const broken of BROKEN_RUNTIMES) {
+  test(`exits ${ String(broken.status) } with no contract on a subagent start with ${
+    broken.name }`, { skip: broken.skip === true }, (t) => {
+    const answer = runSubagentStart(t, {
+      root: makeBrokenPlugin(t, broken).root,
+      shell: BASH,
+      env: broken.env?.(t) ?? {},
     });
-    const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
 
-    assert.deepEqual(answer, alone);
-  });
-}
-
-// The step turns xtrace off before it reads stdin, as every shell step does,
-// so no trace of the step reaches stderr and the answer is the hook alone's.
-for (const shell of ['bash', SH, ZSH]) {
-  test(`answers a subagent start as the contract hook alone with xtrace on under ${ shell }`, {
-    skip: shell === ZSH && !hasZsh,
-  }, (t) => {
-    const answer = runSubagentStart(t, CONTRACT_COMMAND, {
-      root: PLUGIN,
-      shell,
-      option: 'xtrace',
-    });
-    const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
-
-    assert.deepEqual(answer, alone);
+    assert.deepEqual(
+      [answer.status, answer.stdout, /^[^\n]*bash: [^\n]+\n$/u.test(answer.stderr)],
+      [broken.status, '', true],
+    );
   });
 }
 
@@ -694,55 +687,41 @@ function renderContract(): string {
   return context.json;
 }
 
-// The text as one word a POSIX shell reads back as the text.
-function quoteForShell(text: string): string {
-  return `'${ text.replaceAll('\'', '\'\\\'\'') }'`;
-}
-
-// A plugin whose runtime/run.sh notes each run in the record file and runs
-// the repository's run.sh.
-function makeContractPlugin(t: TestContext, record: string): string {
-  const root = makeTempDir(t);
-
-  mkdirSync(join(root, 'runtime'));
-  writeFileSync(
-    join(root, 'runtime', 'run.sh'),
-    `echo run >>'${ record }'\nexec bash '${ join(ROOT, 'hooks', 'run.sh') }' "$@"\n`,
-  );
-
-  return root;
-}
-
-// How a SubagentStart command runs: the plugin root, the shell, variables
-// added to the environment, the payload, SUBAGENT_START unless given, a
-// shell option the shell starts with, and, in place of the payload, a stdin
-// that is closed or /dev/null.
+// How the contract's command runs: the plugin root, the shell, bash unless
+// given, variables added to the environment, the test's own unless baseEnv
+// is given, the payload, SUBAGENT_START unless given, and, in place of the
+// payload, a stdin that is closed or /dev/null.
 interface SubagentStart {
   readonly root: string;
-  readonly shell: string;
+  readonly shell?: string;
   readonly env?: Readonly<Record<string, string>>;
+  readonly baseEnv?: NodeJS.ProcessEnv;
   readonly payload?: string;
-  readonly option?: string;
   readonly stdin?: 'closed' | 'null';
 }
 
-// A SubagentStart command run as the start says, with a data dir of its own;
+// The contract's command run as the start says, with a data dir of its own;
 // the payload must reach it whole.
 function runSubagentStart(
   t: TestContext,
-  command: string,
   start: SubagentStart,
 ): Pick<SpawnSyncReturns<string>, 'status' | 'stdout' | 'stderr'> {
-  const { root, shell, env, payload = SUBAGENT_START, option, stdin } = start;
-  const options = option === undefined ? [] : ['-o', option];
-  const shellArgs = [...options, '-c', command];
+  const {
+    root,
+    shell = 'bash',
+    env,
+    baseEnv = process.env,
+    payload = SUBAGENT_START,
+    stdin,
+  } = start;
+  const shellArgs = ['-c', CONTRACT_COMMAND];
   // For a closed stdin, /bin/sh closes its own and runs the shell in its place.
   const [file, args] = stdin === 'closed'
     ? ['/bin/sh', ['-c', 'exec "$@" <&-', 'sh', shell, ...shellArgs]]
     : [shell, shellArgs];
   const { error, status, stdout, stderr } = spawnSync(file, args, {
     encoding: 'utf8',
-    env: { ...process.env, ...env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
+    env: { ...baseEnv, ...env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
     ...stdin === undefined ? { input: payload } : { stdio: ['ignore', 'pipe', 'pipe'] },
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
@@ -752,7 +731,7 @@ function runSubagentStart(
   return { status, stdout, stderr };
 }
 
-// A SubagentStart command run as runSubagentStart runs it, but as Claude Code
+// The contract's command run as runSubagentStart runs it, but as Claude Code
 // writes a payload: to a stdin pipe that is closed once the payload is
 // written, while the test waits on the command. With an input past a pipe
 // buffer, spawnSync at times kept stdin open after the command had read the
@@ -765,13 +744,11 @@ function runSubagentStart(
 // payload fails the run.
 async function runSubagentStartPiped(
   t: TestContext,
-  command: string,
-  start: SubagentStart,
+  start: Pick<SubagentStart, 'root' | 'payload'>,
 ): Promise<PipedAnswer> {
-  const { root, shell, env, payload = SUBAGENT_START, option } = start;
-  const options = option === undefined ? [] : ['-o', option];
-  const child = spawn(shell, [...options, '-c', command], {
-    env: { ...process.env, ...env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
+  const { root, payload = SUBAGENT_START } = start;
+  const child = spawn('bash', ['-c', CONTRACT_COMMAND], {
+    env: { ...process.env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
   // Taken at once, since a command that ends early closes before the wait ends.
