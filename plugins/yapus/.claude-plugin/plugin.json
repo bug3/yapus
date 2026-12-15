@@ -2,7 +2,7 @@
   "name": "yapus",
   "displayName": "Yapus",
   "version": "1.0.0",
-  "description": "All of yapus in one install: ordo, orchestra, memento, contextus and autonomia.",
+  "description": "All of yapus in one install: ordo, memento, orchestra, contextus and autonomia.",
   "author": {
     "name": "bug3"
   },
@@ -10,8 +10,8 @@
   "license": "MIT",
   "dependencies": [
     "ordo",
-    "orchestra",
     "memento",
+    "orchestra",
     "contextus",
     "autonomia"
   ]

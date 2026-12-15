@@ -32,8 +32,8 @@ const NOT_FOUND_PAGE = '404.md';
 const SECTIONS: readonly LinkEntry[] = [
   { text: 'Quick Start', link: '/quick-start' },
   { text: 'ordo', link: '/ordo' },
-  { text: 'orchestra', link: '/orchestra' },
   { text: 'memento', link: '/memento' },
+  { text: 'orchestra', link: '/orchestra' },
   { text: 'contextus', link: '/contextus' },
   { text: 'autonomia', link: '/autonomia' },
 ];

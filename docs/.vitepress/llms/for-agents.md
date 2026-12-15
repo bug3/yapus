@@ -22,7 +22,7 @@ Run nothing beyond these checks, `claude plugin list`, the installs above and th
 
 After an install from your shell, run `claude plugin list` again and check that the five plugins named below are enabled; when one is not, tell the person which one and stop. Then, or once you have given the person the session line in place of an install, tell them:
 
-- that yapus is installed, or that the session line with its two answers installs it, with its five plugins, ordo, orchestra, memento, contextus and autonomia, and the address of each plugin's page from the map below, its `.md` ending left off so that a browser shows the page;
+- that yapus is installed, or that the session line with its two answers installs it, with its five plugins, ordo, memento, orchestra, contextus and autonomia, and the address of each plugin's page from the map below, its `.md` ending left off so that a browser shows the page;
 - that after an install from the shell, the plugins load in a new Claude Code session, or in an open one once they type `/reload-plugins`, since you cannot type either;
 - to type `/orchestra:status` in a session as the first thing to try once yapus is installed: an answer that names orchestra's mode shows that orchestra is loaded;
 - that the next step, setting up the machine and a repository, is on https://yapus.dev/quick-start for them to take.

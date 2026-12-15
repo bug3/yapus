@@ -10,12 +10,12 @@
       "source": "./plugins/ordo"
     },
     {
-      "name": "orchestra",
-      "source": "./plugins/orchestra"
-    },
-    {
       "name": "memento",
       "source": "./plugins/memento"
+    },
+    {
+      "name": "orchestra",
+      "source": "./plugins/orchestra"
     },
     {
       "name": "contextus",

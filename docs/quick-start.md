@@ -15,7 +15,7 @@ A session started with yapus installed and no Node still opens, and shows lines 
 
 ### 1. Install the Plugins
 
-Install `yapus` once from the yapus marketplace: it brings the five plugins, ordo, orchestra, memento, contextus and autonomia.
+Install `yapus` once from the yapus marketplace: it brings the five plugins, ordo, memento, orchestra, contextus and autonomia.
 
 <!--@include: ../README.md#install-->
 
@@ -38,7 +38,7 @@ By Claude Code's own steps, both install plugins without a terminal, from the ma
 
 A plugin installed for you (user scope) in one of the terminal, the desktop app and VS Code is there in the other two on the same computer.
 
-These steps are Claude Code's documented ones and have not been tried with yapus. Two open reports to Claude Code say that the desktop app may not install a plugin's dependencies, and may not make the tools of plugins from a marketplace the person added available. When the five do not appear after installing `yapus` there, install each of ordo, orchestra, memento, contextus and autonomia by its name from the same marketplace.
+These steps are Claude Code's documented ones and have not been tried with yapus. Two open reports to Claude Code say that the desktop app may not install a plugin's dependencies, and may not make the tools of plugins from a marketplace the person added available. When the five do not appear after installing `yapus` there, install each of ordo, memento, orchestra, contextus and autonomia by its name from the same marketplace.
 
 #### Through Your Own Agent
 
