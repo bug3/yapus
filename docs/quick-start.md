@@ -1,24 +1,50 @@
 ---
 title: Quick Start
+description: What yapus requires, how to install it in a session, in the desktop app or VS Code or through your own agent, and how to set up the machine and a repository
 ---
 
 ## Quick Start
 
+### Requirements
+
+<!--@include: ../README.md#requirements-->
+
+Install what is missing from its vendor: [Node](https://nodejs.org/en/download), [git](https://git-scm.com/install), [Claude Code](https://code.claude.com/docs/en/setup).
+
+A session started with yapus installed and no Node still opens, and shows lines that end `yapus run.sh: node not found; install Node 24 or newer`.
+
 ### 1. Install the Plugins
 
-Install each plugin once from the yapus marketplace.
+Install `yapus` once from the yapus marketplace: it brings the five plugins, ordo, orchestra, memento, contextus and autonomia.
 
-```bash
-claude plugin install ordo --marketplace bug3/yapus
-claude plugin install memento --marketplace bug3/yapus
-claude plugin install orchestra --marketplace bug3/yapus
-claude plugin install contextus --marketplace bug3/yapus
-claude plugin install autonomia --marketplace bug3/yapus
-```
+<!--@include: ../README.md#install-->
+
+Typed in a Claude Code session, the line installs in that session: when Claude Code asks, add the yapus marketplace and install for you (user scope). The install's summary names the five as dependencies of `yapus`; when it ends `Plugin is now active.`, the commands work with no new session: type `/orchestra:` to list orchestra's.
+
+Run in a terminal, the line starts `claude plugin` where it starts `/plugin` above; in that form it asks nothing, and the plugins load in the next Claude Code session, or in an open one after `/reload-plugins`.
+
+To install one plugin alone, write its name in place of `yapus`; the plugins it depends on come with it.
 
 A machine with the earlier single plugin installed follows [the steps of the move](/from-delegator) instead.
 
 In the default permission mode, Claude Code asks the person before the main agent runs a yapus skill that runs a program, such as `/orchestra:status`; the same command typed by the person runs without the question, and an allow rule such as `Skill(orchestra:status)` in the settings lifts it for that skill.
+
+#### In the Desktop App or VS Code
+
+By Claude Code's own steps, both install plugins without a terminal, from the marketplace `bug3/yapus`: add it, then install `yapus`.
+
+- In the desktop app, the plugin browser is under the + button, Add plugins.
+- In VS Code, type `/plugins` in the Claude Code panel: the Marketplaces tab adds `bug3/yapus`, and the Plugins tab installs `yapus`.
+
+A plugin installed for you (user scope) in one of the terminal, the desktop app and VS Code is there in the other two on the same computer.
+
+These steps are Claude Code's documented ones and have not been tried with yapus. Two open reports to Claude Code say that the desktop app may not install a plugin's dependencies, and may not make the tools of plugins from a marketplace the person added available. When the five do not appear after installing `yapus` there, install each of ordo, orchestra, memento, contextus and autonomia by its name from the same marketplace.
+
+#### Through Your Own Agent
+
+Ask your agent to install yapus by the steps in [yapus.dev/llms.txt](https://yapus.dev/llms.txt). The file asks the agent to judge first whether its shell runs on your own computer with your Claude Code configuration, then to check the requirements and tell you what is missing, to show you a command and wait for your yes before it installs a missing requirement, and to install nothing that needs a password.
+
+When the agent installs with `claude plugin install` from its own shell, the plugins load in your next Claude Code session, or in an open one after `/reload-plugins`. When its shell is not on your own computer with your Claude Code configuration, such as in a cloud session or a container, when `claude` is missing from its shell and you run Claude Code elsewhere, or when that install fails, the agent gives you the line above to type in a Claude Code session instead.
 
 ### 2. Set Up the Machine
 

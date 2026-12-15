@@ -1,5 +1,6 @@
 ---
 title: Moving from delegator
+description: How to move from delegator to orchestra, memento, contextus and autonomia, where each command went and what does not carry over
 ---
 
 ## Moving from delegator

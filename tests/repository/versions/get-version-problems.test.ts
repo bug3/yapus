@@ -195,6 +195,29 @@ test('names a template under the directory a reached module joins a name to', (t
   ]);
 });
 
+test('names only its own files for a plugin without a runtime link', (t) => {
+  const root = makeRepo(t);
+  const bundleEntry = '{ "name": "bundle", "source": "./plugins/bundle" }';
+  const bundleManifest = 'plugins/bundle/.claude-plugin/plugin.json';
+  const preload = 'hooks/node-check/main.ts';
+
+  writeFiles(root, [
+    { path: MARKETPLACE, text: `{ "plugins": [${ ORDO_ENTRY }, ${ bundleEntry }] }\n` },
+    { path: bundleManifest, text: '{ "name": "bundle", "version": "1.0.0" }\n' },
+    { path: preload, text: 'export {};\n' },
+  ]);
+  const base = commitAll(root);
+
+  change(root, ['hooks/run.sh', preload, bundleManifest]);
+  commitAll(root);
+
+  assert.deepEqual(getVersionProblems(root, base), [
+    'ordo: hooks/node-check/main.ts changed and the version stays 0.17.4',
+    'ordo: hooks/run.sh changed and the version stays 0.17.4',
+    `bundle: ${ bundleManifest } changed and the version stays 1.0.0`,
+  ]);
+});
+
 test('names a reached file that the change removes', (t) => {
   const root = makeRepo(t);
   const base = commitAll(root);
@@ -316,6 +339,7 @@ function addTopPlugin(root: string): void {
   ];
 
   writeFiles(root, topFiles);
+  symlinkSync('../../hooks', join(root, 'plugins/top/runtime'));
 }
 
 function writeFiles(root: string, files: readonly TempFile[]): void {

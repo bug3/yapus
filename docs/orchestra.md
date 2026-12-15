@@ -1,5 +1,6 @@
 ---
 title: orchestra
+description: How orchestra rates a task by depth, hands it to a fixed roster of subagents, plans deep work and limits their launches
 ---
 
 ## orchestra

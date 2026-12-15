@@ -2,13 +2,24 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { after, test } from 'node:test';
+import { toAgentInstall } from '../../../docs/.vitepress/llms/write-llms.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 const VITEPRESS = join(ROOT, 'node_modules', 'vitepress', 'bin', 'vitepress.js');
 const BUILD_TIMEOUT_MS = 120000;
 const HOME_PAGE = 'index.html';
+const NOT_FOUND_PAGE = '404.html';
+const LLMS = 'llms.txt';
+const DESCRIBED_BY = `<link rel="describedby" href="/${ LLMS }">`;
+const PAGE_EXTENSION = /\.html$/u;
+const COPY_EXTENSION = '.md';
+const COPY_END = /\.md$/u;
+// A line of llms.txt that links a page's copy: the copy's path on the site
+// and the note, absent when the page has none.
+const LLMS_LINE = /^- \[[^\]]*\]\(https:\/\/yapus\.dev\/([^)]+\.md)\)(?:: (.+))?$/gmu;
+const META_DESCRIPTION = /(?<=<meta name="description" content=")[^"]*/u;
 const SECTION_PAGES: readonly string[] = [
   HOME_PAGE,
   'quick-start.html',
@@ -39,6 +50,17 @@ const LOGO_TAGS: readonly RegExp[] = [
 // An address of the site in the README: the page's path, absent for the home
 // page, and the fragment when the address has one.
 const README_SITE_ADDRESS = /https:\/\/yapus\.dev(?:\/([^\s#)"<>`]+))?\/?(?:#([^\s)"<>`]+))?/gu;
+const README = join(ROOT, 'README.md');
+const FENCED_BLOCK = /^```.*\n[\s\S]*?^```$/mu;
+const PLACEHOLDERS: readonly string[] = ['{install}', '{agent-install}', '{requirements}'];
+const QUICK_START_COPY = 'quick-start.md';
+const FOR_AGENTS = join(ROOT, 'docs', '.vitepress', 'llms', 'for-agents.md');
+const FOR_AGENTS_MAX_LINES = 30;
+
+interface LlmsLine {
+  readonly copy: string;
+  readonly note: string | undefined;
+}
 
 interface ReadmeLink {
   readonly address: string;
@@ -65,7 +87,7 @@ test('builds the site with exit code 0', () => {
 
 test('builds the section pages and one page per standard', () => {
   const pages = readdirSync(OUT_DIR, { encoding: 'utf8', recursive: true })
-    .filter((path) => path.endsWith('.html') && path !== '404.html')
+    .filter((path) => path.endsWith('.html') && path !== NOT_FOUND_PAGE)
     .sort();
 
   assert.deepEqual(pages, getPages().sort());
@@ -123,6 +145,84 @@ test('links every fragment of a site address of the README to an id on its page'
   assert.deepEqual([...new Set(dead)], []);
 });
 
+test('lists in llms.txt the copy of every built page but the 404 page, once each', () => {
+  assert.deepEqual(getLlmsLines().map(({ copy }) => copy).sort(), getPages().map(toCopy).sort());
+});
+
+test('writes the copy of every page llms.txt lists', () => {
+  const absent = getLlmsLines()
+    .map(({ copy }) => copy)
+    .filter((copy) => !existsSync(join(OUT_DIR, copy)));
+
+  assert.deepEqual(absent, []);
+});
+
+// A page without a description shows the site's, which the home page shows.
+test('gives each page in llms.txt the description its page shows as its note', () => {
+  const siteDescription = readMetaDescription(HOME_PAGE);
+  const differing = getLlmsLines()
+    .filter(({ copy, note }) => readMetaDescription(toPage(copy)) !== (note ?? siteDescription))
+    .map(({ copy }) => copy);
+
+  assert.deepEqual(differing, []);
+});
+
+test('links every page in its head to llms.txt and to its copy, once each', () => {
+  const unlinked = getPages().filter((page) => ![
+    DESCRIBED_BY,
+    `<link rel="alternate" type="text/markdown" href="/${ toCopy(page) }">`,
+  ].every((tag) => countTags(readPage(page), tag) === 1));
+
+  assert.deepEqual(unlinked, []);
+});
+
+test('links the 404 page in its head to llms.txt, once', () => {
+  assert.equal(countTags(readPage(NOT_FOUND_PAGE), DESCRIBED_BY), 1);
+});
+
+test('gives llms.txt and the Quick Start copy the install block of the README', () => {
+  const install = getReadmeRegion('install');
+
+  assert.equal(FENCED_BLOCK.exec(readPage(QUICK_START_COPY))?.[0], install);
+  assert.ok(readPage(LLMS).includes(install), install);
+});
+
+test('gives llms.txt the requirements and the install block for an agent from the README', () => {
+  const llms = readPage(LLMS);
+  const requirements = getReadmeRegion('requirements');
+  const agentInstall = toAgentInstall(getReadmeRegion('install'));
+
+  assert.ok(llms.includes(requirements), requirements);
+  assert.ok(llms.includes(agentInstall), agentInstall);
+});
+
+test('gives the Quick Start copy the requirements of the README', () => {
+  const requirements = getReadmeRegion('requirements');
+
+  assert.ok(readPage(QUICK_START_COPY).includes(requirements), requirements);
+});
+
+test('fills in llms.txt every placeholder the block for agents holds', () => {
+  const block = readFileSync(FOR_AGENTS, 'utf8');
+  const llms = readPage(LLMS);
+
+  assert.deepEqual(PLACEHOLDERS.filter((placeholder) => !block.includes(placeholder)), []);
+  assert.deepEqual(PLACEHOLDERS.filter((placeholder) => llms.includes(placeholder)), []);
+});
+
+test('reads a leading /plugin of the install block as claude plugin for an agent', () => {
+  assert.equal(
+    toAgentInstall('```text\n/plugin install x --marketplace y\n```'),
+    '```text\nclaude plugin install x --marketplace y\n```',
+  );
+});
+
+test('holds the block for agents to its line limit', () => {
+  const lines = readFileSync(FOR_AGENTS, 'utf8').trimEnd().split('\n').length;
+
+  assert.ok(lines <= FOR_AGENTS_MAX_LINES, `${ String(lines) } lines`);
+});
+
 test('takes the hero lines and the description from the README', () => {
   const home = readPage(HOME_PAGE);
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
@@ -152,6 +252,24 @@ function getStandardPages(): string[] {
     .map((name) => `standards/${ name.slice(0, -'.md'.length) }.html`);
 }
 
+function getLlmsLines(): LlmsLine[] {
+  return [...readPage(LLMS).matchAll(LLMS_LINE)].map(([, copy = '', note]) => ({ copy, note }));
+}
+
+// VitePress writes the description it parsed from a page's front matter into
+// the meta tag with no escaping.
+function readMetaDescription(page: string): string | undefined {
+  return META_DESCRIPTION.exec(readPage(page))?.[0];
+}
+
+function toPage(copy: string): string {
+  return copy.replace(COPY_END, '.html');
+}
+
+function toCopy(page: string): string {
+  return page.replace(PAGE_EXTENSION, COPY_EXTENSION);
+}
+
 // The files the internal links of a page name: an address without its
 // fragment, a directory as its index.html.
 function getLinkedFiles(html: string): string[] {
@@ -159,19 +277,41 @@ function getLinkedFiles(html: string): string[] {
     .map((match) => match[0].replace(DIRECTORY_END, `/${ HOME_PAGE }`));
 }
 
-// The addresses of the site the README names, each with the built file of
-// its page.
+// The addresses of the site the README names, each with its built file: the
+// home page, a path with an extension as itself, such as `llms.txt`, or the
+// page of a path without one.
 function getReadmeLinks(): ReadmeLink[] {
   return [...readFileSync(join(ROOT, 'README.md'), 'utf8').matchAll(README_SITE_ADDRESS)]
     .map(([address, path, fragment]) => ({
       address,
-      file: path === undefined ? HOME_PAGE : `${ path }.html`,
+      file: path === undefined ? HOME_PAGE : getBuiltFile(path),
       fragment,
     }));
 }
 
+// The text between the markers of a README region, trimmed and not empty.
+function getReadmeRegion(name: string): string {
+  const pattern = new RegExp(
+    `^<!-- #region ${ name } -->\\n([\\s\\S]*?)^<!-- #endregion ${ name } -->$`,
+    'mu',
+  );
+  const region = pattern.exec(readFileSync(README, 'utf8'))?.[1]?.trim() ?? '';
+
+  assert.notEqual(region, '', `README.md has no region ${ name }`);
+
+  return region;
+}
+
+function getBuiltFile(path: string): string {
+  return extname(path) === '' ? `${ path }.html` : path;
+}
+
 function hasId(page: string, id: string): boolean {
   return readPage(page).includes(` id="${ id }"`);
+}
+
+function countTags(html: string, tag: string): number {
+  return html.split(tag).length - 1;
 }
 
 function readPage(path: string): string {
