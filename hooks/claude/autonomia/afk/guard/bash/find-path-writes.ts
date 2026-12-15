@@ -9,14 +9,17 @@ import {
 
 // A path a command writes, as written: one whose entry it removes or
 // replaces, a link itself included; one it overwrites, appends to or creates,
-// through a link to the file the link points at; the start of a find -delete, under
-// which it removes; or the target of a copy, move or link, which is the path
-// itself or, when it is a directory, each source's name inside it, a copy
-// writing through a link and a move, a link or an install replacing it.
+// through a link to the file the link points at; one touch or mkdir makes or
+// touches, which changes no file's text, through a link too; the start of a
+// find -delete, under which it removes; or the target of a copy, move or link,
+// which is the path itself or, when it is a directory, each source's name
+// inside it, a copy writing through a link and a move, a link or an install
+// replacing it.
 export type PathWrite =
   | { readonly kind: 'replace'; readonly word: Word }
   | { readonly kind: 'overwrite'; readonly word: Word }
   | { readonly kind: 'append'; readonly word: Word }
+  | { readonly kind: 'create'; readonly word: Word }
   | { readonly kind: 'search'; readonly word: Word }
   | {
     readonly kind: 'target';
@@ -70,9 +73,8 @@ const FIND_EXEC_ENDS: readonly string[] = [';', '+'];
 // The paths a command removes, replaces, appends to or creates: the operands
 // of rm, rmdir, unlink and truncate, the sources and target of mv, the target
 // of cp, install and ln -f, the files of tee and sed -i, the of= of dd, the
-// start paths of a find with -delete, and the operands of touch and mkdir,
-// which change no file's text and so are read as appends. Redirections are
-// read apart.
+// start paths of a find with -delete, and the operands of touch and mkdir.
+// Redirections are read apart.
 export function findPathWrites(command: Command): readonly PathWrite[] {
   const { name, args } = command;
 
@@ -96,9 +98,9 @@ export function findPathWrites(command: Command): readonly PathWrite[] {
     case 'truncate':
       return readOperands(args, TRUNCATE_VALUED_OPTIONS).map(overwrite);
     case 'touch':
-      return readOperands(args, TOUCH_VALUED_OPTIONS).map(append);
+      return readOperands(args, TOUCH_VALUED_OPTIONS).map(create);
     case 'mkdir':
-      return readOperands(args, MKDIR_VALUED_OPTIONS).map(append);
+      return readOperands(args, MKDIR_VALUED_OPTIONS).map(create);
     case 'tee':
       return readOperands(args, []).map(args.some(({ text }) => TEE_APPEND.test(text))
         ? append
@@ -236,4 +238,8 @@ function overwrite(word: Word): PathWrite {
 
 function append(word: Word): PathWrite {
   return { kind: 'append', word };
+}
+
+function create(word: Word): PathWrite {
+  return { kind: 'create', word };
 }

@@ -88,6 +88,7 @@ Limits of the first version:
 - An MCP tool is judged by its name alone: a read verb followed by a write word the guard does not list passes, and a browser tool such as `navigate` is skipped. A skipped MCP tool's command in the report holds its whole input, which can be a file's content.
 - Two steps at once can change a file while the guard copies it, and a step that dies between a copy and its row leaves a copy no row records, which neither the report nor `/afk undo` uses.
 - A shell command can write the `finish.json` of another run, which a Write or an Edit cannot.
+- A `touch` or a `mkdir` of a path the guard cannot tell passes, in the run directory too: a path after a `cd` the guard cannot follow, or one that a glob, a variable or a brace list names.
 - The door and the verdict programs, run by hand from a shell command, write rows into the record that no hook wrote.
 - On a file system that ignores case, the guard compares paths in lower case, and it does not tell apart two Unicode spellings of one path.
 - The run lives inside the session. A crash, a closed terminal, a machine shutdown, a usage limit whose reset is more than 24 hours away or the fourth in the session, an API error that outlasts Claude Code's retries and a request with no response end the turn, and nothing restarts it; the report written at the last stop stays. Claude Code's documentation names `CLAUDE_CODE_RETRY_WATCHDOG` for unattended sessions. Machine sleep is left to the person's sleep preventer.

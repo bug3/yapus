@@ -204,19 +204,20 @@ const WORKTREE_LINE = 'worktree ';
 const TRAILING_SLASHES = /\/+$/u;
 
 // The guard's verdict on a Bash command of a run, read from its literal
-// words: a step that sends a change off the machine, spends money or
-// touches credentials is skipped; a path that is no literal word, a critical
-// path, or an extraction over files no restore point holds is refused; a
-// file outside the run's work root or one git does not track is copied before
-// a command removes or replaces it; a git command that rewrites the state
-// root's checkout, when that is not the work root's, is refused, as the
-// restore point holds the work root's alone. The first skip or refusal answers for the
-// whole line, command by command in the order written, each command's
-// redirections before it. The guard reads through the wrappers a model
-// writes in ordinary work: a prefix such as `timeout 60`, `bash -c` with a
-// literal string, the -exec of a find and the command of xargs; it refuses
-// eval and a program word that is a command substitution. A git run that
-// fails throws.
+// words: a step that sends a change off the machine, spends money or touches
+// credentials is skipped; a written path that is no literal word, but one
+// touch or mkdir makes, a write to a critical path other than an append, a
+// touch or a mkdir, any write to a file of the run, and an extraction over
+// files no restore point holds are refused; a file outside the run's work
+// root or one git does not track is copied before a command removes or
+// replaces it; a git command that rewrites the state root's checkout, when
+// that is not the work root's, is refused, as the restore point holds the
+// work root's alone. The first skip or refusal answers for the whole line,
+// command by command in the order written, each command's redirections
+// before it. The guard reads through the wrappers a model writes in ordinary
+// work: a prefix such as `timeout 60`, `bash -c` with a literal string, the
+// -exec of a find and the command of xargs; it refuses eval and a program
+// word that is a command substitution. A git run that fails throws.
 export function getBashVerdict(command: string, context: GuardContext): GuardVerdict {
   const workRoot = toFullRealPath(context.run.workRoot);
   const stateRoot = toFullRealPath(context.run.projectRoot);
@@ -415,12 +416,12 @@ function judgeWrapped(
 // The extraction and the path writes of a command, placed by where its
 // operands come from: a write to the files a find gives lands under the
 // find's start paths, and a delete or an overwrite from xargs is refused, as
-// the guard cannot read the pipe that names its paths; an append to them is
-// left unread.
+// the guard cannot read the pipe that names its paths; an append to them or
+// a touch or mkdir of them is left unread.
 function judgeOwnWrites(program: Command, scope: Scope, place: Place): GuardVerdict {
   const extractTarget = readExtractTarget(program);
   const writes = findPathWrites(program);
-  const isChange = extractTarget !== undefined || writes.some(({ kind }) => kind !== 'append');
+  const isChange = extractTarget !== undefined || writes.some(({ kind }) => !isAddition(kind));
 
   if (scope.source.kind === 'pipe' && isChange) {
     return refuse('not-literal', guardReasons.pipedPaths(program.name));
@@ -469,7 +470,7 @@ function placeFoundWrite(write: PathWrite, source: Source): readonly PathWrite[]
   const starts = source.kind === 'find' ? source.starts : [];
 
   if (write.word.text === FOUND_FILES) {
-    return starts.map((word) => ({ kind: write.kind === 'append' ? 'append' : 'search', word }));
+    return starts.map((word) => ({ kind: isAddition(write.kind) ? write.kind : 'search', word }));
   }
 
   if (isBesideFound(write.word)) {
@@ -489,6 +490,11 @@ function placeFoundWrite(write: PathWrite, source: Source): readonly PathWrite[]
   return write.sources.some(({ text }) => text === FOUND_FILES)
     ? [{ kind: 'search', word: write.word }]
     : [write];
+}
+
+// A write that removes and replaces nothing: an append, a touch or a mkdir.
+function isAddition(kind: PathWrite['kind']): kind is 'append' | 'create' {
+  return kind === 'append' || kind === 'create';
 }
 
 function isBesideFound({ text }: Word): boolean {
@@ -810,6 +816,12 @@ function judgeWrites(
   for (const write of writes) {
     const resolved = resolveWrite(write, cwd, place.home);
 
+    // A touch or a mkdir of a path the guard cannot tell passes, as a read of
+    // one does: it removes nothing, and ordinary work makes such paths.
+    if (resolved.kind === 'hidden' && write.kind === 'create') {
+      continue;
+    }
+
     if (resolved.kind === 'hidden') {
       return refuse('not-literal', guardReasons.notLiteral(resolved.word));
     }
@@ -829,7 +841,7 @@ function judgeWrites(
 
       const isCritical = isCriticalPath(path, place) || (isDelete && holdsGit(path));
 
-      if (write.kind !== 'append' && isCritical) {
+      if (!isAddition(write.kind) && isCritical) {
         return refuse('critical-path', guardReasons.criticalPath(path));
       }
 
@@ -837,7 +849,7 @@ function judgeWrites(
         return refuse('critical-path', guardReasons.runFile(path));
       }
 
-      if (write.kind === 'append') {
+      if (isAddition(write.kind)) {
         continue;
       }
 
@@ -853,7 +865,7 @@ function judgeWrites(
 // link at the end for a write that follows links.
 function resolveWrite(write: PathWrite, cwd: string | undefined, home: string): Resolved {
   const path = resolvePathWord(write.word, cwd, home);
-  const isThroughLinks = write.kind === 'overwrite' || write.kind === 'append'
+  const isThroughLinks = write.kind === 'overwrite' || isAddition(write.kind)
     || (write.kind === 'target' && write.isThroughLinks);
   const toLanding = isThroughLinks ? landThrough : landOnEntry;
 

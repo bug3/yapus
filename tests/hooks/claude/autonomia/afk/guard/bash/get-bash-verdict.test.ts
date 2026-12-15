@@ -91,6 +91,12 @@ function refuseRunFile(path: string): GuardVerdict {
   };
 }
 
+// A path that leads to `path` through the `..` of the fixture's directory
+// outside/dir.
+function throughParent(outside: string, path: string): string {
+  return `${ join(outside, 'dir') }/../${ relative(outside, path) }`;
+}
+
 function skip(guard: SkipRow['guard'], cause: string, command: string): GuardVerdict {
   return { kind: 'skip', guard, reason: guardReasons.skip(cause), command };
 }
@@ -937,6 +943,136 @@ test('refuses a touch or a mkdir in the state directory and the plugin data dir'
     refuseRunFile(join(fallbacks, 'x')),
     PASS,
     PASS,
+  ]);
+});
+
+test('passes a touch or a mkdir of a path it cannot resolve', (t) => {
+  const { context } = makeFixture(t);
+
+  assert.deepEqual([
+    getBashVerdict('mkdir -p "$TMPDIR/x"', context),
+    getBashVerdict('mkdir -p "$PWD/out"', context),
+    getBashVerdict('mkdir -p dist/{js,css}', context),
+    getBashVerdict('touch "$f"', context),
+    getBashVerdict('touch src/*.ts', context),
+    getBashVerdict('touch file{1,2}.txt', context),
+    getBashVerdict('mkdir -p out/$(date +%F)', context),
+    getBashVerdict('mkdir -p "$(dirname "$out")"', context),
+    getBashVerdict('for d in a b; do mkdir -p "$d"; done', context),
+    getBashVerdict('D=out; mkdir -p "$D" && npm run build', context),
+    getBashVerdict('timeout 5 mkdir -p "$X"', context),
+    getBashVerdict('cd "$d" && mkdir out', context),
+  ], [PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS, PASS]);
+});
+
+test('refuses a redirection or a tee to a target it cannot resolve', (t) => {
+  const { context } = makeFixture(t);
+
+  assert.deepEqual([
+    getBashVerdict('echo x > "$F"', context),
+    getBashVerdict('echo x >> "$TMPDIR/x"', context),
+    getBashVerdict('npm test | tee "$F"', context),
+    getBashVerdict('npm test | tee -a out/*.log', context),
+  ], [
+    refuseNotLiteral(guardReasons.notLiteral('$F')),
+    refuseNotLiteral(guardReasons.notLiteral('$TMPDIR/x')),
+    refuseNotLiteral(guardReasons.notLiteral('$F')),
+    refuseNotLiteral(guardReasons.notLiteral('out/*.log')),
+  ]);
+});
+
+test('refuses touch and mkdir in a run directory by path, .. or link, not finish.json', (t) => {
+  const { context, root, outside, runDirectory } = makeFixture(t);
+  const record = join(runDirectory, 'record.jsonl');
+  const linked = join(outside, 'run-link');
+  const recordLink = join(outside, 'record-link');
+
+  writeFileSync(record, '');
+  symlinkSync(runDirectory, linked);
+  symlinkSync(record, recordLink);
+
+  assert.deepEqual([
+    getBashVerdict(`touch ${ record }`, context),
+    getBashVerdict(`mkdir ${ join(runDirectory, 'x') }`, context),
+    getBashVerdict(`touch src/../${ relative(root, record) }`, context),
+    getBashVerdict(`mkdir -p src/../${ relative(root, join(runDirectory, 'x')) }`, context),
+    getBashVerdict(`touch ${ join(linked, 'record.jsonl') }`, context),
+    getBashVerdict(`mkdir -p ${ join(linked, 'x', 'y') }`, context),
+    getBashVerdict(`touch ${ recordLink }`, context),
+    getBashVerdict(`touch ${ join(runDirectory, 'finish.json') }`, context),
+    getBashVerdict(`touch ${ join(linked, 'finish.json') }`, context),
+  ], [
+    refuseRunFile(record),
+    refuseRunFile(join(runDirectory, 'x')),
+    refuseRunFile(record),
+    refuseRunFile(join(runDirectory, 'x')),
+    refuseRunFile(record),
+    refuseRunFile(join(runDirectory, 'x', 'y')),
+    refuseRunFile(record),
+    PASS,
+    PASS,
+  ]);
+});
+
+test('refuses a touch or a mkdir in the state directory by path, .. or link', (t) => {
+  const { context, dataDir, outside } = makeFixture(t);
+  const limit = join(dataDir, 'launch-limit');
+  const linked = join(outside, 'state-link');
+  const limitLink = join(outside, 'limit-link');
+
+  writeFileSync(limit, '');
+  symlinkSync(dataDir, linked);
+  symlinkSync(limit, limitLink);
+
+  assert.deepEqual([
+    getBashVerdict(`touch ${ limit }`, context),
+    getBashVerdict(`mkdir ${ join(dataDir, 'x') }`, context),
+    getBashVerdict(`touch ${ throughParent(outside, limit) }`, context),
+    getBashVerdict(`mkdir ${ throughParent(outside, join(dataDir, 'x')) }`, context),
+    getBashVerdict(`touch ${ join(linked, 'launch-limit') }`, context),
+    getBashVerdict(`mkdir -p ${ join(linked, 'x', 'y') }`, context),
+    getBashVerdict(`touch ${ limitLink }`, context),
+  ], [
+    refuseRunFile(limit),
+    refuseRunFile(join(dataDir, 'x')),
+    refuseRunFile(limit),
+    refuseRunFile(join(dataDir, 'x')),
+    refuseRunFile(limit),
+    refuseRunFile(join(dataDir, 'x', 'y')),
+    refuseRunFile(limit),
+  ]);
+});
+
+test('refuses a touch or a mkdir in the plugin data dir by path, .. or link', (t) => {
+  const { context, outside } = makeFixture(t);
+  const pluginDataDir = join(outside, 'plugins', 'data', 'autonomia-inline');
+  const apart = { ...context, pluginDataDir };
+  const marker = join(pluginDataDir, 'afk-active');
+  const fallbacks = join(pluginDataDir, 'afk-stop-fallbacks');
+  const linked = join(outside, 'data-link');
+  const markerLink = join(outside, 'marker-link');
+
+  mkdirSync(pluginDataDir, { recursive: true });
+  writeFileSync(marker, '');
+  symlinkSync(pluginDataDir, linked);
+  symlinkSync(marker, markerLink);
+
+  assert.deepEqual([
+    getBashVerdict(`touch ${ marker }`, apart),
+    getBashVerdict(`mkdir ${ fallbacks }`, apart),
+    getBashVerdict(`touch ${ throughParent(outside, marker) }`, apart),
+    getBashVerdict(`mkdir -p ${ throughParent(outside, fallbacks) }`, apart),
+    getBashVerdict(`touch ${ join(linked, 'afk-active') }`, apart),
+    getBashVerdict(`mkdir -p ${ join(linked, 'afk-stop-fallbacks') }`, apart),
+    getBashVerdict(`touch ${ markerLink }`, apart),
+  ], [
+    refuseRunFile(marker),
+    refuseRunFile(fallbacks),
+    refuseRunFile(marker),
+    refuseRunFile(fallbacks),
+    refuseRunFile(marker),
+    refuseRunFile(fallbacks),
+    refuseRunFile(marker),
   ]);
 });
 
