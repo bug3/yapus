@@ -1109,10 +1109,10 @@ function makeNodePlugin(t: TestContext, record: string): Plugin {
 }
 
 // What a command leaves in the state given: its exit, stdout, stderr and the
-// files under the fixture's root, and what the plugin's run.sh wrote to the
-// record directory, which is then emptied. The shell starts with the option
-// given. The fixture's root starts empty but for the plugin's data directory,
-// and its permissions are given back after the run.
+// files under the fixture's root, and what the plugin's run.sh or its stand-in
+// program wrote to the record directory, which is then emptied. The fixture's
+// root starts empty but for the plugin's data directory, and its permissions
+// are given back after the run.
 function runInState(
   command: string,
   plugin: Plugin,

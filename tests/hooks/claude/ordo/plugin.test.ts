@@ -430,7 +430,8 @@ test('hands stdin on to Node when no cat is on PATH', (t) => {
 });
 
 // When run.sh cannot run, the hook's bash fails at every Write and Edit, with
-// or without a dash, with its line on stderr, which onFailure: block blocks.
+// or without a dash, with its line on stderr. Whether Claude Code blocks the
+// call on that exit under onFailure: block is not measured.
 for (const broken of BROKEN_RUNTIMES) {
   test(`exits ${ String(broken.status) } on every Write and Edit with ${ broken.name }`, {
     skip: broken.skip === true,
