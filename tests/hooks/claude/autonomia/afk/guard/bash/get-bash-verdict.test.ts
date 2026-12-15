@@ -986,6 +986,8 @@ test('refuses a touch or a mkdir whose literal start lies in a directory of run 
     getBashVerdict(`touch ${ throughParent(outside, dataDir) }/"$x"`, apart),
     getBashVerdict(`mkdir -p ${ join(outside, 'data-link') }/*/x`, apart),
     getBashVerdict(`touch ${ runDirectory }/rec*`, apart),
+    getBashVerdict(`touch ${ runDirectory }/{}"$x"`, apart),
+    getBashVerdict(`ls | xargs -I{} touch ${ runDirectory }/{}"$x"`, apart),
   ], [
     refuseRunFile(runs),
     refuseRunFile(runs),
@@ -996,6 +998,8 @@ test('refuses a touch or a mkdir whose literal start lies in a directory of run 
     refuseRunFile(dataDir),
     refuseRunFile(pluginDataDir),
     refuseRunFile(join(runDirectory, 'rec')),
+    refuseRunFile(join(runDirectory, '{}')),
+    refuseRunFile(join(runDirectory, '{}')),
   ]);
 });
 
@@ -1008,6 +1012,40 @@ test('passes a touch or mkdir whose literal start is an ancestor or may name fin
     getBashVerdict(`touch ${ runDirectory }/"$f"`, context),
     getBashVerdict(`touch ${ runDirectory }/fin*`, context),
   ], [PASS, PASS, PASS, PASS]);
+});
+
+test('refuses a touch or a mkdir of a find whose text before {} lies in run files', (t) => {
+  const { context, dataDir, outside, root, runDirectory } = makeFixture(t);
+  const pluginDataDir = join(outside, 'plugins', 'data', 'autonomia-inline');
+  const apart = { ...context, pluginDataDir };
+
+  mkdirSync(pluginDataDir, { recursive: true });
+  symlinkSync(pluginDataDir, join(outside, 'data-link'));
+
+  assert.deepEqual([
+    getBashVerdict('find src -exec touch .yapus/afk/{} \\;', apart),
+    getBashVerdict(`find . -name '*.ts' -exec mkdir -p ${ dataDir }/sessions/{} \\;`, apart),
+    getBashVerdict(`find src -exec touch ${ pluginDataDir }/{} \\;`, apart),
+    getBashVerdict(`find src -exec mkdir -p ${ join(outside, 'data-link') }/{} \\;`, apart),
+    getBashVerdict(`find src -exec touch ${ runDirectory }/{}"$x" \\;`, apart),
+    getBashVerdict(`find src -exec touch ${ runDirectory }/{}/"$x" \\;`, apart),
+  ], [
+    refuseRunFile(join(root, '.yapus', 'afk')),
+    refuseRunFile(join(dataDir, 'sessions')),
+    refuseRunFile(pluginDataDir),
+    refuseRunFile(pluginDataDir),
+    refuseRunFile(join(runDirectory, '{}')),
+    refuseRunFile(join(runDirectory, '{}')),
+  ]);
+});
+
+test('passes a touch or a mkdir of a find whose text before {} lies elsewhere', (t) => {
+  const { context } = makeFixture(t);
+
+  assert.deepEqual([
+    getBashVerdict('find src -exec touch out/{} \\;', context),
+    getBashVerdict('find . -exec mkdir -p build/{} \\;', context),
+  ], [PASS, PASS]);
 });
 
 test('refuses a redirection or a tee to a target it cannot resolve', (t) => {

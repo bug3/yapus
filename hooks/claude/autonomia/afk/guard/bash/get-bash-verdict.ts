@@ -157,6 +157,9 @@ const EXPORT = 'export';
 const SUBSTITUTION = /\$$|^\$\(|`/u;
 // The placeholder for the files a find gives its -exec.
 const FOUND_FILES = '{}';
+// What the found files read as in the text of a word beside other text: a
+// glob, so that the word's literal start ends at them as at an expansion.
+const FOUND_AS_GLOB = '*';
 // The writer a pipedPaths refusal names for a redirection.
 const SHELL_REDIRECTION = 'a redirection';
 // The depth of the finish list under the directory of runs:
@@ -434,7 +437,7 @@ function judgeOwnWrites(program: Command, scope: Scope, place: Place): GuardVerd
     ? writes.flatMap((write) => placeFoundWrite(write, scope.source))
     : writes.filter(({ word }) => word !== PIPED_OPERANDS);
 
-  return extract.kind === 'pass' ? judgeWrites(placed, scope.cwd, place) : extract;
+  return extract.kind === 'pass' ? judgeWrites(placed, scope, place) : extract;
 }
 
 // A find's own -delete and the commands of its -exec, each over the files
@@ -803,24 +806,20 @@ function judgeRedirection(target: RedirectionTarget, scope: Scope, place: Place)
 
   const placed = scope.source.kind === 'find' ? placeFoundWrite(write, scope.source) : [write];
 
-  return judgeWrites(placed, scope.cwd, place);
+  return judgeWrites(placed, scope, place);
 }
 
-function judgeWrites(
-  writes: readonly PathWrite[],
-  cwd: string | undefined,
-  place: Place,
-): GuardVerdict {
+function judgeWrites(writes: readonly PathWrite[], scope: Scope, place: Place): GuardVerdict {
   const paths: string[] = [];
 
   for (const write of writes) {
-    const resolved = resolveWrite(write, cwd, place.home);
+    const resolved = resolveWrite(write, scope.cwd, place.home);
 
     // A touch or a mkdir of a path the guard cannot tell passes, as a read of
     // one does: it removes nothing, and ordinary work makes such paths; one
     // whose literal start already lies among the run's files is refused.
     if (resolved.kind === 'hidden' && write.kind === 'create') {
-      const runPrefix = findRunPrefix(write.word, cwd, place);
+      const runPrefix = findRunPrefix(write.word, scope, place);
 
       if (runPrefix !== undefined) {
         return refuse('critical-path', guardReasons.runFile(runPrefix));
@@ -973,15 +972,27 @@ function isRunFile(path: string, place: Place, isDelete: boolean): boolean {
     || [place.dataDir, place.pluginDataDir].flatMap((each) => withLinks(each)).some(isUnder);
 }
 
+// The literal start of a word that lies in a directory of run files: its text
+// before its first expansion, or, in a command a find runs, before the found
+// files too, whichever start lies there, the one as written first.
+function findRunPrefix(word: Word, scope: Scope, place: Place): string | undefined {
+  const starts = scope.source.kind === 'find' && isBesideFound(word)
+    ? [word, { ...word, text: word.text.replace(FOUND_FILES, FOUND_AS_GLOB) }]
+    : [word];
+
+  return starts.map((start) => findRunStart(start, scope.cwd, place))
+    .find((path) => path !== undefined);
+}
+
 // The text of a word before its first expansion, its links resolved, when it
 // lies in a directory of run files as isRunFile reads one, the directory
-// itself included, so that the word names a path there whatever the expansion
-// gives; undefined where it does not, where no text stands before the
-// expansion, where the guard cannot resolve it, and where it may still name a
-// finish list: a run directory itself, or a name in it that starts
+// itself included, so that the word names a path there whatever the
+// expansion gives; undefined where it does not, where no text stands before
+// the expansion, where the guard cannot resolve it, and where it may still
+// name a finish list: a run directory itself, or a name in it that starts
 // `finish.json`. A text such as `<dir>$x` that the expansion could carry to a
 // sibling of the directory is read as inside it.
-function findRunPrefix(word: Word, cwd: string | undefined, place: Place): string | undefined {
+function findRunStart(word: Word, cwd: string | undefined, place: Place): string | undefined {
   const prefix = resolvePathPrefix(word, cwd, place.home);
   const path = prefix === undefined ? undefined : toFullRealPath(prefix);
 
