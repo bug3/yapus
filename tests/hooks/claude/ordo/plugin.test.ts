@@ -41,6 +41,8 @@ const BYTE_SPLIT_LOCALES: readonly string[] = ['zh_cn.gbk', 'zh_cn.gb18030', 'ja
 const STAND_IN_STDERR = 'ran claude/dashes\n';
 // Under the step's bound.
 const MIDDLE_WRITE_BYTES = 60000;
+// The most bytes of a payload the step answers alone.
+const STEP_BOUND_BYTES = 65535;
 // More than a program's arguments and environment may hold: 1 MiB on macOS,
 // 128 KiB for one string on Linux.
 const ARGUMENTS_LIMIT_BYTES = 1100 * 1024;
@@ -192,6 +194,7 @@ test('exits 0 in the shell step, without Node, on a payload with no judged dash'
   const payloads = [
     makeWrite('# Notes\n\nRun the tests - all of them.\n'),
     makeWrite('a'.repeat(MIDDLE_WRITE_BYTES)),
+    makeWriteOfBytes(STEP_BOUND_BYTES),
     JSON.stringify({
       tool_name: 'Edit',
       tool_input: { file_path: '/r/a.md', old_string: 'a', new_string: 'b - c' },
@@ -217,6 +220,7 @@ test('hands each judged dash, plain or escaped, on to Node byte for byte', (t) =
     ...getDashPayloads(),
     `${ makeWrite(`a${ EM_DASH }`) }\n\n`,
     `not json ${ EM_DASH }`,
+    makeWriteOfBytes(STEP_BOUND_BYTES + 1),
     makeWrite('a'.repeat(LARGE_WRITE_BYTES)),
     makeWrite(`${ 'a'.repeat(LARGE_WRITE_BYTES) }${ EM_DASH }`),
   ];
@@ -614,6 +618,11 @@ function runBroken(
 // A Write of content to a markdown file.
 function makeWrite(content: string): string {
   return JSON.stringify({ tool_name: 'Write', tool_input: { file_path: '/r/a.md', content } });
+}
+
+// A Write of a markdown file whose payload is bytes long, all ASCII.
+function makeWriteOfBytes(bytes: number): string {
+  return makeWrite('a'.repeat(bytes - makeWrite('').length));
 }
 
 // An Edit of a markdown file that writes newString.
