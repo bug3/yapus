@@ -10,9 +10,9 @@ import {
 } from '../../../../../../hooks/claude/autonomia/afk/state/with-marker-lock.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
-const HOLD_MS = 300;
-// Removes its first argument 300 ms on.
-const LET_GO = 'setTimeout(() => require("node:fs").rmSync(process.argv[1]), 300);';
+// Writes its second argument and then removes its first, 300 ms on.
+const LET_GO = 'const fs = require("node:fs"); const [lock, released] = process.argv.slice(1); '
+  + 'setTimeout(() => { fs.writeFileSync(released, ""); fs.rmSync(lock); }, 300);';
 
 test('runs the action under a lock it removes after', (t) => {
   const marker = join(makeTempDir(t), 'afk-active');
@@ -33,17 +33,17 @@ test('removes the lock when the action throws', (t) => {
 test('waits for a lock another process holds', async (t) => {
   const marker = join(makeTempDir(t), 'afk-active');
   const lock = `${ marker }.lock`;
+  const released = `${ marker }.released`;
 
   writeFileSync(lock, '');
 
-  const holder = spawn(process.execPath, ['-e', LET_GO, lock], { stdio: 'ignore' });
+  const holder = spawn(process.execPath, ['-e', LET_GO, lock, released], { stdio: 'ignore' });
   const exited = once(holder, 'exit');
-  const before = Date.now();
+  const hasLetGo = withMarkerLock(marker, () => existsSync(released));
 
-  withMarkerLock(marker, () => undefined);
   await exited;
 
-  assert.ok(Date.now() - before >= HOLD_MS - 50);
+  assert.deepEqual([hasLetGo, holder.exitCode], [true, 0]);
 });
 
 test('takes over a lock older than any holder keeps it', (t) => {
