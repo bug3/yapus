@@ -7,7 +7,7 @@ const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', 'hooks', 'run.s
 
 test('runs the program through the hook tree\'s runner with each word quoted', () => {
   assert.equal(
-    formatRunCommand('claude/delegator/afk/record', ['/tmp/my data', 'session-1']),
-    `bash ${ RUN_SH } claude/delegator/afk/record '/tmp/my data' session-1`,
+    formatRunCommand('claude/autonomia/afk/record', ['/tmp/my data', 'session-1']),
+    `bash ${ RUN_SH } claude/autonomia/afk/record '/tmp/my data' session-1`,
   );
 });

@@ -6,12 +6,28 @@
   },
   "plugins": [
     {
-      "name": "delegator",
-      "source": "./plugins/delegator"
-    },
-    {
       "name": "ordo",
       "source": "./plugins/ordo"
+    },
+    {
+      "name": "memento",
+      "source": "./plugins/memento"
+    },
+    {
+      "name": "orchestra",
+      "source": "./plugins/orchestra"
+    },
+    {
+      "name": "contextus",
+      "source": "./plugins/contextus"
+    },
+    {
+      "name": "autonomia",
+      "source": "./plugins/autonomia"
+    },
+    {
+      "name": "yapus",
+      "source": "./plugins/yapus"
     }
   ]
 }

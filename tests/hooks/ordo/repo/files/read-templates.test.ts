@@ -9,9 +9,20 @@ import {
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..', '..');
 const BASE = join(ROOT, 'hooks', 'ordo', 'repo', 'files', 'typescript');
-// The ShellCheck step of test.yml and the comment above it, 1-based.
-const SHELLCHECK_FIRST_LINE = 20;
-const SHELLCHECK_LAST_LINE = 24;
+// The lines of test.yml that ordo's workflow leaves out, 1-based and inclusive:
+// the version check's history, the ShellCheck step with the comment above it,
+// and the version check's base.
+const LEFT_OUT_LINES = [
+  { first: 16, last: 16 },
+  { first: 18, last: 19 },
+  { first: 23, last: 27 },
+  { first: 29, last: 29 },
+  { first: 31, last: 32 },
+];
+
+function isKept(lineNumber: number): boolean {
+  return !LEFT_OUT_LINES.some(({ first, last }) => lineNumber >= first && lineNumber <= last);
+}
 
 function findText(target: string): string | undefined {
   return readTemplates().find((template) => template.target === target)?.text;
@@ -52,12 +63,12 @@ test('carries the bytes of the name check', () => {
   );
 });
 
-test('makes the workflow equal to test.yml without its ShellCheck step', () => {
+test('makes the workflow equal to test.yml without its ShellCheck step and version check', () => {
   const lines = readFileSync(join(ROOT, '.github', 'workflows', 'test.yml'), 'utf8').split('\n');
-  const expected = [
-    ...lines.slice(0, SHELLCHECK_FIRST_LINE - 1),
-    ...lines.slice(SHELLCHECK_LAST_LINE),
-  ].join('\n');
+  const expected = [...lines.entries()]
+    .filter(([index]) => isKept(index + 1))
+    .map(([, line]) => line)
+    .join('\n');
 
   assert.equal(findText('.github/workflows/yapus.yml'), expected);
 });

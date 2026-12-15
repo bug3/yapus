@@ -1,0 +1,116 @@
+import { existsSync, rmSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { getFirstLine } from '../../../../../shared/get-first-line.ts';
+import { countLaunches } from '../../../../shared/gates/launch/admit-launch.ts';
+import type { Target } from '../../../../shared/settings/get-target.ts';
+import { getHandoverCommit } from '../../landing/get-handover-commit.ts';
+import type { RestorePoint } from '../../report/get-report-facts.ts';
+import { writeReport } from '../../report/write-report.ts';
+import { RUN_FILES } from '../../../../shared/afk/state/get-run-directory.ts';
+import { getActiveMarkerPath } from '../../../../shared/afk/state/get-run-state-path.ts';
+import {
+  type EndReason,
+  readRunState,
+  type RunState,
+} from '../../../../shared/afk/state/read-run-state.ts';
+import { withMarkerLock } from '../../state/with-marker-lock.ts';
+import { writeRunState } from '../../state/write-run-state.ts';
+import { readRestorePoint } from '../../undo/read-restore-point.ts';
+import { listSessionIds } from '../get-run-conflict.ts';
+import { restoreLaunchLimit } from './record-launch-limit.ts';
+
+export type EndedRun =
+  // The session has no run, or its run has ended already.
+  | { readonly kind: 'none' }
+  | { readonly kind: 'invalid'; readonly path: string }
+  | { readonly kind: 'ended'; readonly runName: string; readonly head: string }
+  // The run has ended, and its report could not be written.
+  | { readonly kind: 'unreported'; readonly runName: string; readonly cause: string };
+
+// The plugin's data directory, which holds the marker that a run is active,
+// the ISO time a run ends at, the reason, and the environment its report
+// reads the default branches with.
+export interface RunEnding {
+  readonly pluginDataDir: string;
+  readonly time: string;
+  readonly endReason: EndReason;
+  readonly env: NodeJS.ProcessEnv;
+}
+
+// Ends the session's active run at the ISO time for the reason: /afk off and
+// /afk undo give off, the Stop hook its own. The run state takes the end,
+// the session's launch limit is put back as it was before the run, raised by
+// the launches the run made so the session keeps the launches it had left,
+// unless the person set a limit during the run, which stays as it is; the
+// marker that a run is active on the machine goes when no run of any session
+// is left active, and the report is written from the run's files and git,
+// the default branches read with the ending's env. The run ends before the
+// report is written, so a report that fails leaves no run active.
+export function endRun(target: Target, ending: RunEnding): EndedRun {
+  const { dataDir, sessionId } = target;
+  const { pluginDataDir, time, endReason, env } = ending;
+  const read = readRunState(dataDir, sessionId);
+
+  if (read.kind === 'invalid') {
+    return { kind: 'invalid', path: read.path };
+  }
+
+  if (read.kind === 'absent' || read.state.endedAt !== undefined) {
+    return { kind: 'none' };
+  }
+
+  const state: RunState = { ...read.state, endedAt: time, endReason };
+  const runName = basename(state.runDirectory);
+  const runLaunches = countLaunches(dataDir, sessionId) - state.launchesBefore;
+
+  writeRunState(dataDir, sessionId, state);
+  restoreLaunchLimit(dataDir, sessionId, runLaunches);
+  removeActiveMarker(target, pluginDataDir);
+
+  try {
+    return { kind: 'ended', runName, head: writeReport(state, getReportPoint(state), env).head };
+  } catch (error) {
+    return { kind: 'unreported', runName, cause: getFirstLine(error) };
+  }
+}
+
+// The restore point as the report takes it, with the handover commit.
+function getReportPoint(state: RunState): RestorePoint {
+  const point = readRestorePoint(join(state.runDirectory, RUN_FILES.refs));
+
+  return { commit: getHandoverCommit(point), workTree: point.workingTree, branch: point.branch };
+}
+
+// Removes the marker when no session's state names an active run, under the
+// marker's lock: a start writes its state before it takes the lock to check
+// or write the marker, so a run that starts meanwhile is seen and its marker
+// stays. With no plugin data directory there is no marker to remove.
+function removeActiveMarker(target: Target, pluginDataDir: string): void {
+  const path = getActiveMarkerPath(pluginDataDir);
+
+  if (!existsSync(pluginDataDir)) {
+    return;
+  }
+
+  withMarkerLock(path, () => {
+    if (!hasActiveRun(target)) {
+      rmSync(path, { force: true });
+    }
+  });
+}
+
+// Whether a session's state names an active run; a state that cannot be
+// read or parsed names none.
+function hasActiveRun(target: Target): boolean {
+  const { dataDir, sessionId } = target;
+
+  return listSessionIds(dataDir, sessionId).some((id) => {
+    try {
+      const read = readRunState(dataDir, id);
+
+      return read.kind === 'run' && read.state.endedAt === undefined;
+    } catch {
+      return false;
+    }
+  });
+}

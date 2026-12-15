@@ -5,7 +5,8 @@ set -u
 # Code lets a tool call through on any exit but 0 and 2, and git refuses on
 # any exit but 0, so every other exit of the hook becomes 2.
 
-readonly INSTALL_NODE='install Node 24 or newer'
+readonly MINIMUM_MAJOR=24
+readonly INSTALL_NODE="install Node $MINIMUM_MAJOR or newer"
 
 fail() {
   printf '%s\n' "yapus run.sh: $1" >&2
@@ -27,31 +28,45 @@ if ! dir=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd); then
 fi
 
 entry="$dir/$name/main.ts"
+node_check="$dir/node-check/main.ts"
 
 if [ ! -f "$entry" ]; then
   fail "no hook at $entry; fix the hook command"
+fi
+
+# node-check/main.ts imports no file of its own, so this check covers all
+# that runs before it writes to descriptor 3.
+if [ ! -r "$node_check" ]; then
+  fail "no readable node check at $node_check; reinstall it"
 fi
 
 if ! command -v node >/dev/null 2>&1; then
   fail "node not found; $INSTALL_NODE"
 fi
 
-if ! major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null); then
-  fail "node did not report its version; $INSTALL_NODE"
+# One node runs the hook: node-check/main.ts, preloaded, checks its version
+# before the hook loads and first writes to descriptor 3, so a node that
+# writes nothing there stopped before the check. Descriptor 4 carries the hook's
+# stdout past the capture.
+{ started=$(node --require "$node_check" "$entry" "$@" 3>&1 1>&4 4>&-); status=$?; } 4>&1
+
+# Node stopped before the preload: an old node that cannot load it, or what
+# node loads first, such as a NODE_OPTIONS require. A second node, run here
+# alone and without NODE_OPTIONS, tells the two apart by its version.
+if [ -z "$started" ]; then
+  version=$(NODE_OPTIONS='' node -p process.versions.node </dev/null 2>/dev/null)
+  major=${version%%.*}
+
+  case $major in
+    '' | *[!0-9]*) fail "node did not report its version; $INSTALL_NODE" ;;
+  esac
+
+  if [ "$major" -lt "$MINIMUM_MAJOR" ]; then
+    fail "node $major found; $INSTALL_NODE"
+  fi
+
+  fail "node $major failed with exit $status before its version check; fix what node loads first, such as NODE_OPTIONS"
 fi
-
-case $major in
-  '' | *[!0-9]*)
-    fail "node reported version '$major'; $INSTALL_NODE"
-    ;;
-esac
-
-if [ "$major" -lt 24 ]; then
-  fail "node $major found; $INSTALL_NODE"
-fi
-
-node "$entry" "$@"
-status=$?
 
 case $status in
   0) exit 0 ;;

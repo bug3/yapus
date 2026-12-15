@@ -4,7 +4,7 @@ import { makeTempFiles } from '../../helpers/make-temp-repo.ts';
 import { getRuleReferenceProblems } from './get-rule-reference-problems.ts';
 
 const STANDARD = { path: 'standards/A.md', text: '# A\n\n## A-1. Do x.\n' };
-const POLICY = { path: 'hooks/claude/delegator/policy/policy.md', text: '# Z\n\n## Z-1. Do y.\n' };
+const POLICY = { path: 'hooks/claude/orchestra/policy/policy.md', text: '# Z\n\n## Z-1. Do y.\n' };
 
 test('finds nothing when every cited ID names a rule of a standard or the policy', (t) => {
   const root = makeTempFiles(t, [STANDARD, POLICY, { path: 'a.ts', text: '// A-1 and Z-1.\n' }]);

@@ -14,7 +14,10 @@ hero:
       link: /standards/PRINCIPLES
 ---
 
-- **delegator** is the orchestrator: a fixed roster of subagents, a limit on launches and a cap on what returns to the session
-- **ordo** installs the standards and the git hooks once per machine, and adds lint, CI and commit checks to a repository with one command
+## Five questions, five plugins
+
+Which rules do we follow (**ordo**), and how will we do the work (**orchestra**)? What do we know from before (**memento**), what must we know for this work (**contextus**), and how do we go on while you are away (**autonomia**)?
+
+<!--@include: ../README.md#plugins-->
 
 <!--@include: ../README.md#features-->

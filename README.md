@@ -6,13 +6,18 @@
 
 **Standards and orchestration for coding with an AI agent.** yapus is a set of Claude Code plugins for keeping AI-written software sound and maintainable: standards for the work, an orchestrator that divides it among subagents, and the mechanisms that hold both.
 
-| Plugin | Its job |
-| --- | --- |
-| **delegator** | the orchestrator: a fixed roster of subagents, a launch limit, a cap on what returns to the session |
-| **ordo** | the standards and git hooks once per machine, lint, CI and commit checks per repository |
+<!-- #region plugins -->
+| Plugin | What it does | Commands |
+| --- | --- | --- |
+| **ordo** | the standards and git hooks for a machine; lint, CI and commit checks for a repository | `/ordo:machine`, `/ordo:repo`, `/ordo:upgrade`, `/ordo:exclude`, `/ordo:include` |
+| **memento** | keeps what you typed and decided and what the project learned, and brings it back when it matters | `/memento:organize`, `/memento:upgrade` |
+| **orchestra** | rates a task, plans deep work, hands it to a fixed roster of subagents, limits their launches, has their work reviewed | `/orchestra:write-plan`, `/orchestra:status`, `/orchestra:switch`, `/orchestra:agent-limit`, `/orchestra:agent-report`, `/orchestra:bug-hunt` |
+| **contextus** | agrees a deep work with you point by point; checks claims against their sources | `/contextus:discussion`, `/contextus:deep-dive`, `/contextus:dive-report` |
+| **autonomia** | keeps a session working toward a finish list while you are away, under a guard, with a record and an undo | `/afk`, `/afk undo` |
+<!-- #endregion plugins -->
 
 <details>
-<summary>The subagent roster of delegator</summary>
+<summary>The subagent roster of orchestra</summary>
 
 | Agent definition | Job |
 | --- | --- |
@@ -35,23 +40,23 @@
 
 ### Work While You Are Away
 
-- **Unattended runs** - `/afk` hands the session to the main agent, which decides its own questions and works toward a finish list of checks it writes at the start, within a time limit of 12 hours by default. A few dialogs still wait for you. [More](https://yapus.dev/delegator#unattended-runs)
-- **Decision record** - each answer you give in a question box and the typed decisions the main agent notices, kept for every project on the machine, so an unattended run can decide as you did. [More](https://yapus.dev/delegator#decision-record)
+- **Unattended runs** - `/afk` hands the session to the main agent, which decides its own questions and works toward a finish list of checks it writes at the start, within a time limit of 12 hours by default. A few dialogs still wait for you. [More](https://yapus.dev/autonomia#unattended-runs)
+- **Decision record** - each answer you give in a question box and the typed decisions the main agent notices, kept for every project on the machine, so an unattended run can decide as you did. [More](https://yapus.dev/memento#decision-record)
 - **Report** - `return.md` holds the outcome, the decisions taken in your place and the skipped steps; a crash leaves the one written at the last stop.
 - **Undo** - `/afk undo` sets the repository back to the handover, your own later changes included; typed again, it brings them back.
 
 > [!WARNING]
-> An `/afk` run skips a push, a pull request or a merge only when it can see one in the command. A script that pushes, publishes, deletes or spends from the inside is not seen. [Limits](https://yapus.dev/delegator#unattended-runs)
+> An `/afk` run skips a push, a pull request or a merge only when it can see one in the command. A script that pushes, publishes, deletes or spends from the inside is not seen. [Limits](https://yapus.dev/autonomia#unattended-runs)
 
 ### Large Tasks, Planned
 
-- **Sized to the task** - a small change runs with no plan; a large one, which yapus calls deep work, gets a written plan. [More](https://yapus.dev/delegator#depths)
-- **Discussion first** - `/delegator:discussion` settles open points of deep work with you before research and plan. [More](https://yapus.dev/delegator#discussion)
-- **Plan in slices** - `/delegator:write-plan` writes the plan before the first edit and builds it in slices, parts with their own files and test command, side by side where files are disjoint. [More](https://yapus.dev/delegator#deep-work)
+- **Sized to the task** - a small change runs with no plan; a large one, which yapus calls deep work, gets a written plan. [More](https://yapus.dev/orchestra#depths)
+- **Discussion first** - `/contextus:discussion` settles open points of deep work with you before research and plan. [More](https://yapus.dev/contextus#discussion)
+- **Plan in slices** - `/orchestra:write-plan` writes the plan before the first edit and builds it in slices, parts with their own files and test command, side by side where files are disjoint. [More](https://yapus.dev/orchestra#deep-work)
 
 ### Gathering Context
 
-On request, `/delegator:deep-dive` gathers and checks the context of a large task before its plan is written. It is a workflow: a script that runs in the background with agents of its own, the workflow agents. [More](https://yapus.dev/delegator#deep-dive)
+On request, `/contextus:deep-dive` gathers and checks the context of a large task before its plan is written. It is a workflow: a script that runs in the background with agents of its own, the workflow agents. [More](https://yapus.dev/contextus#deep-dive)
 
 - **Questions** - 3 to 12, each for the repository or the web, with one web question on prior work elsewhere; up to 4 more when the answers leave gaps.
 - **Sources** - the repository's files, and for the web first a built-in catalog of keyless public sources, such as arXiv, OpenAlex, the GitHub API and Hacker News search, then a web search for what they leave open.
@@ -61,23 +66,23 @@ On request, `/delegator:deep-dive` gathers and checks the context of a large tas
 
 ### Context and Memory
 
-- **Context management** - the session holds what a decision needs: subagents do the reading, running and judging, and the edits of lines the main agent has not read. [More](https://yapus.dev/delegator)
+- **Context management** - the session holds what a decision needs: subagents do the reading, running and judging, and the edits of lines the main agent has not read. [More](https://yapus.dev/orchestra)
 - **Parallel work** - independent tasks launch together in the background, each subagent on its own files, while the main agent goes on with the work independent of them.
 - **Return cap** - a subagent's return past 12,000 characters is sent back once to be shortened.
-- **Survives compaction** - after a compaction, the newest prompts you typed come back with the paths of the newest plans, within 5,400 characters. [More](https://yapus.dev/delegator#prompt-log)
-- **Sorted memory** - Claude Code keeps notes across sessions, its auto memory, and loads them in every session. With `.yapus/memory` in a project, delegator keeps auto memory for what every session needs and sorts every other fact into that directory: `work` for open items, `rules` for how to act in a named situation, `reference` for the rest. A new auto memory file is refused unless it says why every session needs it. [More](https://yapus.dev/delegator#memory)
-- **Project memory** - `/delegator:consolidate-memory` creates `.yapus/memory` and sorts auto memory into it, after your ok.
+- **Survives compaction** - after a compaction, the newest prompts you typed come back with the paths of the newest plans, within 5,400 characters. [More](https://yapus.dev/memento#prompt-log)
+- **Sorted memory** - Claude Code keeps notes across sessions, its auto memory, and loads them in every session. With `.yapus/memory` in a project, memento keeps auto memory for what every session needs and sorts every other fact into that directory: `work` for open items, `rules` for how to act in a named situation, `reference` for the rest. A new auto memory file is refused unless it says why every session needs it. [More](https://yapus.dev/memento#memory)
+- **Project memory** - `/memento:organize` creates `.yapus/memory` and sorts auto memory into it, after your ok.
 
 ### Independent Review
 
 - **Plan review** - before any edit, a subagent that never saw the conversation judges a plan such as one that touches more than one module or a public interface.
 - **Diff review** - a subagent returns APPROVE or REWORK on a finished diff: each slice that changes a file outside the plan's directory, and outside a plan a change of more than 150 lines.
-- **Bug hunt** - `/delegator:bug-hunt on` adds Claude Code's `/code-review` on a plan's whole change once a count of its changed lines passes a limit; off by default.
+- **Bug hunt** - `/orchestra:bug-hunt on` adds Claude Code's `/code-review` on a plan's whole change once a count of its changed lines passes a limit; off by default.
 
 ### Cost Control
 
 - **Model per subagent** - each agent definition names its model: Haiku for running commands; Sonnet for reading, web research and browser tasks; Opus for edits, plans, reviews and the research file. A deep dive sets the model of some of its stages itself.
-- **Launch budget** - a budget of 60 subagent launches per session by default; `/delegator:agent-limit <n>` sets another. [More](https://yapus.dev/delegator#launch-limits)
+- **Launch budget** - a budget of 60 subagent launches per session by default; `/orchestra:agent-limit <n>` sets another. [More](https://yapus.dev/orchestra#launch-limits)
 - **Launch check** - each subagent launch is judged before it starts, and one past the budget is refused.
 
 ### Standards and Git
@@ -112,33 +117,23 @@ flowchart TD
 
 ## Quick Start
 
-**1. Install the plugins**, once, from the yapus marketplace.
+In a Claude Code session:
 
-```bash
-claude plugin install delegator --marketplace bug3/yapus
-```
-
-```bash
-claude plugin install ordo --marketplace bug3/yapus
-```
-
-**2. Set up the machine**, once, in a Claude Code session: standards and git hooks into `~/.claude`.
-
+<!-- #region install -->
 ```text
-/ordo:machine
+/plugin install yapus --marketplace bug3/yapus
 ```
+<!-- #endregion install -->
 
-**3. Set up a repository**, in a session at its root; add `go` for a Go repository.
-
-```text
-/ordo:repo
-```
+Or ask your agent to install yapus. Agents: install it by the steps in [yapus.dev/llms.txt](https://yapus.dev/llms.txt), not by the line above.
 
 The full steps: [yapus.dev/quick-start](https://yapus.dev/quick-start).
 
 ## Requirements
 
+<!-- #region requirements -->
 Requires Node 24 or newer, bash 3.2 or newer, git 2.42 or newer and Claude Code 2.1.295 or newer.
+<!-- #endregion requirements -->
 
 ## Security
 
