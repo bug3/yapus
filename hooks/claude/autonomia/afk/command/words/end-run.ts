@@ -44,10 +44,11 @@ export interface RunEnding {
 // unless the person set a limit during the run, which stays as it is; the
 // marker that a run is active on the machine goes when no run of any session
 // is left active before its deadline at the ending's time, so a run whose
-// session died keeps the marker only until its deadline and the next end, and
-// the report is written from the run's files and git,
-// the default branches read with the ending's env. The run ends before the
-// report is written, so a report that fails leaves no run active.
+// session died, or a live session's run past its deadline, keeps the marker
+// only until its deadline and the next end, and the report is written from
+// the run's files and git, the default branches read with the ending's env.
+// The run ends before the report is written, so a report that fails leaves no
+// run active.
 export function endRun(target: Target, ending: RunEnding): EndedRun {
   const { dataDir, sessionId } = target;
   const { pluginDataDir, time, endReason, env } = ending;
