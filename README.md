@@ -7,11 +7,13 @@
 **Standards and orchestration for coding with an AI agent.** yapus is a set of Claude Code plugins for keeping AI-written software sound and maintainable: standards for the work, an orchestrator that divides it among subagents, and the mechanisms that hold both.
 
 <!-- #region plugins -->
-- **ordo** installs the standards and the git hooks once per machine, and adds lint, CI and commit checks to a repository with one command
-- **orchestra** decides how a task is carried out and by whom: it rates the task as quick, standard or deep, plans deep work, hands it to a fixed roster of subagents, limits their launches and has their work reviewed
-- **memento** keeps what you typed and decided and what the project learned, and brings it back at a session's start, after a compaction and when a matching task begins
-- **contextus** settles what a deep work must know before its plan: it agrees the work with you point by point and checks claims from the repository and the web against their sources
-- **autonomia** keeps a session working toward a finish list while you are away, under a guard that refuses or backs up what cannot be undone, with a record of every decision it took and an undo
+| Plugin | What it does | Commands |
+| --- | --- | --- |
+| **ordo** | the standards and git hooks for a machine; lint, CI and commit checks for a repository | `/ordo:machine`, `/ordo:repo`, `/ordo:upgrade`, `/ordo:exclude`, `/ordo:include` |
+| **memento** | keeps what you typed and decided and what the project learned, and brings it back when it matters | `/memento:organize`, `/memento:upgrade` |
+| **orchestra** | rates a task, plans deep work, hands it to a fixed roster of subagents, limits their launches, has their work reviewed | `/orchestra:write-plan`, `/orchestra:status`, `/orchestra:switch`, `/orchestra:agent-limit`, `/orchestra:agent-report`, `/orchestra:bug-hunt` |
+| **contextus** | agrees a deep work with you point by point; checks claims against their sources | `/contextus:discussion`, `/contextus:deep-dive`, `/contextus:dive-report` |
+| **autonomia** | keeps a session working toward a finish list while you are away, under a guard, with a record and an undo | `/afk`, `/afk undo` |
 <!-- #endregion plugins -->
 
 <details>
