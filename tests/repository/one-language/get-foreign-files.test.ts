@@ -32,10 +32,13 @@ test('finds nothing for the name check script', (t) => {
 
 test('finds nothing for a program\'s shell step', (t) => {
   const root = makeTempRepo(t);
-  const door = join(root, 'hooks', 'claude', 'autonomia', 'afk', 'door');
 
-  mkdirSync(door, { recursive: true });
-  writeFileSync(join(door, 'shell-step.sh'), '');
+  for (const program of [['autonomia', 'afk', 'door'], ['dashes']]) {
+    const directory = join(root, 'hooks', 'claude', ...program);
+
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'shell-step.sh'), '');
+  }
 
   assert.deepEqual(getForeignFiles(root), []);
 });
