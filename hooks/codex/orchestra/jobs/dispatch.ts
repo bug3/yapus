@@ -1,6 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { settingsRoot } from '../../../shared/history/machine-root.ts';
+import { readLimit } from '../../../shared/settings/read-limit.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
 import type { Invocation } from '../register.ts';
@@ -13,7 +14,6 @@ import { isPending, reserve, settle, snapshot } from './ledger.ts';
 export type Jobs = Map<string, AbortController>;
 
 const TIMEOUT = 180000;
-const DEFAULT_LIMIT = 60;
 const CAPACITY = 4;
 
 export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields> {
@@ -69,13 +69,13 @@ function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
     throw new Error('Select a supported role');
   }
 
-  const setting = join(env.HOME ?? '', '.yapus', 'state', 'yapus', 'launch-limit');
-  const limit = existsSync(setting) ? Number(readFileSync(setting, 'utf8').trim()) : DEFAULT_LIMIT;
+  const setting = readLimit(settingsRoot(env.HOME ?? ''), request.session);
 
-  if (!Number.isSafeInteger(limit) || limit < 0) {
+  if (setting.kind === 'invalid' || !Number.isSafeInteger(setting.value)) {
     throw new Error('Invalid launch limit');
   }
 
+  const limit = setting.value;
   const change = readChange(initial, env);
   const task = reviewTask(request, change);
   const admission = reserve(directory, {

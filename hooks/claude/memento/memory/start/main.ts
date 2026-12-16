@@ -3,7 +3,7 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
-import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
+import { getRecordConfig } from '../../../shared/decisions/store/get-record-directory.ts';
 import {
   type InvalidState,
   resolveStateDirectory,
@@ -37,7 +37,7 @@ async function readInput(): Promise<Input | InvalidState> {
     stdinText,
     isOff: isSessionOff(stdinText, state.kind === 'resolved' ? state.path : undefined),
     projectRoot: process.env.CLAUDE_PROJECT_DIR,
-    configDirectory: getConfigDirectory(process.env),
+    configDirectory: getRecordConfig(process.env),
     now: new Date(),
   };
 }

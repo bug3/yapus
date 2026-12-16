@@ -1,4 +1,5 @@
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
+import { machineRoot } from '../../../../shared/history/machine-root.ts';
 import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
 
 // Why getRecordDirectory gives none, as each caller's failure names it.
@@ -17,5 +18,11 @@ export function getRecordDirectory(env: NodeJS.ProcessEnv): string | undefined {
 
   return configDirectory === undefined || !isAbsolute(configDirectory)
     ? undefined
-    : join(configDirectory, '.yapus', 'decisions');
+    : join(machineRoot(env.HOME ?? '', configDirectory), 'decisions');
+}
+
+export function getRecordConfig(env: NodeJS.ProcessEnv): string | undefined {
+  const directory = getRecordDirectory(env);
+
+  return directory === undefined ? getConfigDirectory(env) : dirname(dirname(directory));
 }
