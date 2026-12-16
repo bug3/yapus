@@ -5,7 +5,9 @@ import type { Lab } from '../make-lab.ts';
 
 export type Arm = 'bare' | 'ordo' | 'yapus';
 
-export function installClaude(lab: Lab, source: string, arm: Arm): void {
+export type Selection = Arm | 'memento' | 'orchestra' | 'contextus' | 'autonomia';
+
+export function installClaude(lab: Lab, source: string, arm: Selection): void {
   const { cwd, env } = lab;
   const options = { cwd, env, timeout: 30000, encoding: 'utf8' } as const;
   const cli = (args: readonly string[]) => execFileSync('claude', args, options);
@@ -20,6 +22,10 @@ export function installClaude(lab: Lab, source: string, arm: Arm): void {
 
   cli(['plugin', 'marketplace', 'add', source, '--json']);
   cli(['plugin', 'install', `${ arm }@yapus`, '--json']);
+
+  if (arm !== 'ordo' && arm !== 'yapus') {
+    return;
+  }
 
   const info = readRecord(join(source, 'plugins/ordo/.claude-plugin/plugin.json'));
   const cache = join(env.CLAUDE_CONFIG_DIR ?? '', 'plugins/cache/yapus/ordo',

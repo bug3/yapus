@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
 import type { Lab } from '../make-lab.ts';
-import { type Arm, installClaude } from './install-claude.ts';
+import { type Selection, installClaude } from './install-claude.ts';
 import { messages, type Request, type Tool } from './messages.ts';
 
 export interface Observation {
@@ -16,7 +16,7 @@ export interface Observation {
 }
 
 interface Options {
-  readonly arm: Arm;
+  readonly arm: Selection;
   readonly steps: readonly Tool[];
   readonly custom?: boolean;
   readonly prompt?: string;

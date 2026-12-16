@@ -4,6 +4,7 @@ import { openServer } from '../../../hooks/codex/transport/open-server.ts';
 import type { Lab } from './make-lab.ts';
 
 interface Surface {
+  readonly hooks: number;
   readonly owners: string[];
   readonly skills: string[];
   readonly trust: string[];
@@ -22,6 +23,7 @@ export async function installedSurface(lab: Lab): Promise<Surface> {
     const names = rows(skills, 'skills').map((entry) => String(entry.name)).sort();
 
     return {
+      hooks: owners.length,
       owners: [...new Set(owners.map((entry) => String(entry.pluginId)))].sort(),
       skills: names, trust: [...new Set(owners.map((entry) => String(entry.trustStatus)))],
       errors: [...collect(hooks, 'errors'), ...collect(skills, 'errors')],

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { resolvePlugins, SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { makeTempDir } from '../../helpers/make-temp-dir.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { claudeSession, type Observation } from '../fixtures/claude/claude-session.ts';
@@ -27,6 +27,29 @@ test('Claude Code compound shell keeps its actual baseline behavior', CLAUDE, as
 test('an alternate Claude config directory retains its baseline behavior', CLAUDE, async (t) => {
   await compare(t, 'Read', true);
 });
+
+const SINGLE = ['ordo', 'memento', 'orchestra', 'contextus', 'autonomia'] as const;
+
+for (const name of SINGLE) {
+  test(`Claude Code installs ${ name } with the same dependencies and commands`, CLAUDE,
+    async (t) => {
+      const ref = process.env.YAPUS_VERSIONS_BASE
+        ?? runGit(['merge-base', 'main', 'HEAD'], SOURCE).trim();
+      const read = async (source: string) => {
+        const info = await claudeSession(makeLab(t), source, { arm: name, steps: [] });
+
+        return { skills: info.skills, roles: info.agentRoles, requests: info.requests };
+      };
+      const before = await read(unpackTree(makeTempDir(t), ref));
+      const after = await read(SOURCE);
+      const owners = [...new Set(after.skills.map((skill) => skill.split(':')[0]))].sort();
+
+      t.diagnostic(JSON.stringify({ name, owners, skills: after.skills.length,
+        roles: after.roles.length }));
+      assert.deepEqual(after, before);
+      assert.deepEqual(owners, resolvePlugins(name).sort());
+    });
+}
 
 async function compare(t: TestContext, command: string, isCustom = false): Promise<void> {
   const ref = process.env.YAPUS_VERSIONS_BASE ?? runGit(['merge-base', 'main', 'HEAD'], SOURCE)
