@@ -30,7 +30,7 @@ export async function cachedStage(directory: string, stage: Stage, ask: Launch):
     const known = readRecord(path);
 
     if (known.status === 'done' && typeof known.thread === 'string') {
-      return { thread: known.thread, reply: known.reply };
+      return { thread: known.thread, reply: known.reply, clarified: known.clarified === true };
     }
 
     if (known.status !== 'not-started' || known.thread !== undefined
@@ -85,12 +85,16 @@ export function diveReport(directory: string): Fields {
       const { label, start, duration, status, thread } = row;
       const absent = row.startRequested === false ? false : 'unknown';
 
-      return { label, start, duration, status, launched: typeof thread === 'string' || absent };
+      return {
+        label, start, duration, status, launched: typeof thread === 'string' || absent,
+        clarified: row.clarified === true,
+      };
     }).sort((a, b) => Number(a.start) - Number(b.start)) : [];
 
   return {
     project, plan, state, model, effort, counts, detail, calls,
     launches: calls.filter((call) => call.launched === true).length,
+    clarifications: calls.filter((call) => call.clarified).length,
     unknownLaunches: calls.filter((call) => call.launched === 'unknown').length,
     web: 'disabled', tools: 'source snapshots only', tokens: 'not measured', cost: 'not measured',
   };

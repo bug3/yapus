@@ -15,6 +15,17 @@ export interface Scope {
   readonly questions: readonly Question[];
 }
 
+export interface Coverage extends Question {
+  readonly id: string;
+  readonly unresolved: boolean;
+}
+
+function key(question: Question): string {
+  const text = question.question.normalize('NFC').trim().toLowerCase().replaceAll(/\s+/g, ' ');
+
+  return JSON.stringify([text, [...new Set(question.paths)].sort()]);
+}
+
 export function scope(cwd: string, input: Fields): Scope {
   const plan = field(input, 'plan');
   const { questions } = input;
@@ -38,24 +49,49 @@ export function scope(cwd: string, input: Fields): Scope {
 
     return { question: text, paths, tree };
   });
+
+  if (new Set(probes.map(key)).size !== probes.length) {
+    throw new Error('Give 3 to 12 distinct questions in their source scopes');
+  }
+
   const id = hashText(JSON.stringify([plan, probes]));
 
   return { id, plan, questions: probes };
 }
 
-export function followUps(answer: unknown, allowed: readonly string[]): Question[] {
+export function followUps(
+  answer: unknown,
+  allowed: readonly string[],
+  coverage?: readonly Coverage[],
+): Question[] {
   if (!isRecord(answer) || !Array.isArray(answer.followUps)) {
     return [];
   }
 
-  return answer.followUps.slice(0, 4).flatMap((entry: unknown) => {
+  const seen = new Set(coverage?.map(key));
+
+  return answer.followUps.flatMap((entry: unknown) => {
     if (!isRecord(entry) || entry.lane !== 'repository' || typeof entry.question !== 'string'
-      || !Array.isArray(entry.paths) || entry.paths.length === 0
+      || entry.question.trim() === '' || entry.question.length > 2000
+      || !Array.isArray(entry.paths) || entry.paths.length === 0 || entry.paths.length > 64
       || !entry.paths.every((path: unknown) => typeof path === 'string'
         && allowed.includes(path))) {
       return [];
     }
 
-    return [{ question: entry.question.slice(0, 2000), paths: entry.paths.map(String) }];
-  });
+    const question = {
+      question: entry.question.trim(), paths: [...new Set(entry.paths.map(String))],
+    };
+    const related = coverage?.find((prior) => prior.id === entry.from);
+    const duplicate = key(question);
+
+    if (seen.has(duplicate) || (coverage !== undefined && (related?.unresolved !== true
+      || !question.paths.every((path) => related.paths.includes(path))))) {
+      return [];
+    }
+
+    seen.add(duplicate);
+
+    return [question];
+  }).slice(0, 4);
 }

@@ -17,7 +17,9 @@ const QUESTION = { question: 'Which words?', paths: ['src/words.ts'] } as const;
 const CLAIM = {
   path: 'src/words.ts', line: 2, endLine: 2, claim: 'Returns words', excerpt: 'return words;',
 } as const;
-const QUESTIONS = [QUESTION, QUESTION, QUESTION] as const;
+const QUESTIONS = [
+  QUESTION, { ...QUESTION, question: 'Which export?' }, { ...QUESTION, question: 'Which type?' },
+] as const;
 
 test('an unavailable client costs no launch and allows a retry after repair', async (t) => {
   const { root } = makeLab(t);
@@ -86,7 +88,10 @@ test('requires bounded repository scope and drops out-of-scope followups', (t) =
     plan: PLAN, questions: [QUESTION, QUESTION, { lane: 'web', question: 'where' }],
   }), /disabled/);
   assert.deepEqual(followUps({ followUps: [follow] }, ['else.ts']), []);
-  assert.equal(followUps({ followUps: Array(6).fill(follow) }, QUESTION.paths).length, 4);
+  const extra = [1, 2, 3, 4, 5, 6].map((i) =>
+    ({ ...follow, question: `Which item ${ String(i) }?` }));
+
+  assert.equal(followUps({ followUps: extra }, QUESTION.paths).length, 4);
 });
 
 test('an independent checker must see the exact source at the cited lines', async (t) => {
@@ -115,9 +120,13 @@ test('one follow-up round, durable stages and a write-once digest leave other fi
       calls.push(stage.label);
 
       const replies = {
-        gather: { claims: [CLAIM] },
-        verify: { evidence: 'Shown: implementation\nVerdict: supported' },
-        completeness: { followUps: [{ ...QUESTION, lane: 'repository' }] },
+        gather: { claims: [{ ...CLAIM, claim: `Fact ${ stage.label }` }] },
+        verify: { evidence: stage.label === 'verify-repo:Q1.C1'
+          ? 'Not shown: missing\nVerdict: unsupported'
+          : 'Shown: implementation\nVerdict: supported' },
+        completeness: { followUps: [{
+          ...QUESTION, lane: 'repository', from: 'Q1', question: 'What is missing?',
+        }] },
       };
 
       return Promise.resolve({ thread: stage.label, reply: replies[stage.mode] });

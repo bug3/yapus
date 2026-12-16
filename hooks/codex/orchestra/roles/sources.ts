@@ -4,7 +4,11 @@ import { join } from 'node:path';
 import { validPath } from '../../session/valid-path.ts';
 import type { Change } from '../review/read-change.ts';
 
-export function sources(cwd: string, paths: unknown, canCreate = false): Change {
+export interface Snapshot extends Change {
+  readonly files: readonly { readonly path: string; readonly text?: string }[];
+}
+
+export function sources(cwd: string, paths: unknown, canCreate = false): Snapshot {
   if (!Array.isArray(paths) || paths.length === 0 || paths.length > 64
     || !paths.every((path: unknown) => typeof path === 'string' && validPath(path))) {
     throw new Error('Name up to 64 relative file paths inside the workspace');
@@ -42,6 +46,6 @@ export function sources(cwd: string, paths: unknown, canCreate = false): Change 
   });
   const text = JSON.stringify(files);
 
-  return { paths: files.map((file) => file.path), text,
+  return { paths: files.map((file) => file.path), text, files,
     tree: createHash('sha256').update(text).digest('hex') };
 }

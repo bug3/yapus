@@ -4,6 +4,14 @@ export type Vote = 'supported' | 'unsupported' | 'unopened';
 
 export type Outcome = 'verified' | 'not supported' | 'undecided';
 
+// Keep the original evidence and ask the same verifier to resolve a contradiction once.
+export function needsClarification(text: string): boolean {
+  const answer: unknown = JSON.parse(text);
+
+  return isRecord(answer) && typeof answer.evidence === 'string'
+    && /^Not shown:/m.test(answer.evidence) && answer.evidence.trim().endsWith('Verdict: supported');
+}
+
 export function vote(answer: unknown): Vote {
   if (!isRecord(answer) || typeof answer.evidence !== 'string') {
     return 'unopened';
@@ -15,7 +23,11 @@ export function vote(answer: unknown): Vote {
   const hasVariants = lines.some((line) => !facts.includes(line)
     && /^(?:[\d.*+()[\]\s-]*)?(?:not[ _-]*)?shown\b[\s*_:=-]/i.test(line));
 
-  if (facts.length === 0 || hasVariants || facts.some((line) => line.endsWith(':'))) {
+  const hasOtherLabel = lines.some((line) => !facts.includes(line)
+    && /^(?:[\s\x60*#_-]*verdict\b|[a-z][a-z_-]*:)/i.test(line));
+
+  if (facts.length === 0 || hasVariants || hasOtherLabel
+    || facts.some((line) => line.endsWith(':'))) {
     return 'unopened';
   }
 

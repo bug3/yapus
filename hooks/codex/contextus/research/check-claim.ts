@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { isRecord } from '../../../shared/is-record.ts';
-import { sources } from '../../orchestra/roles/sources.ts';
+import { type Snapshot, sources } from '../../orchestra/roles/sources.ts';
 import { judge } from './judge.ts';
 import type { Finding } from './research-file.ts';
 import type { Question } from './scope.ts';
@@ -15,6 +13,7 @@ export interface Stage {
 export interface Answer {
   readonly thread: string;
   readonly reply: unknown;
+  readonly clarified?: boolean;
 }
 
 export type Ask = (stage: Stage) => Promise<Answer>;
@@ -32,11 +31,24 @@ export function citations(answer: unknown): Citation[] {
     return [];
   }
 
+  const seen = new Set<string>();
+
   return answer.claims.filter((claim: unknown): claim is Citation =>
-    isRecord(claim) && typeof claim.claim === 'string' && typeof claim.path === 'string'
+    isRecord(claim) && typeof claim.claim === 'string' && claim.claim.trim() !== ''
+    && typeof claim.path === 'string'
     && typeof claim.excerpt === 'string' && claim.excerpt.trim() !== ''
     && Number.isSafeInteger(claim.line) && Number.isSafeInteger(claim.endLine))
-    .slice(0, 8);
+    .filter(({ claim, path, line, endLine, excerpt }) => {
+      const key = JSON.stringify([claim, path, line, endLine, excerpt]);
+
+      if (seen.has(key)) {
+        return false;
+      }
+
+      seen.add(key);
+
+      return true;
+    }).slice(0, 8);
 }
 
 interface Check {
@@ -58,25 +70,36 @@ export async function checkClaim(cwd: string, check: Check, ask: Ask): Promise<F
     return unavailable;
   }
 
-  let source: string;
+  let files: Snapshot['files'];
 
   try {
-    sources(cwd, [path]);
-    source = readFileSync(join(cwd, path), 'utf8');
+    // Only the files of this question may establish a cross-file claim.
+    ({ files } = sources(cwd, question.paths));
   } catch {
+    return unavailable;
+  }
+
+  const source = files.find((file) => file.path === path)?.text;
+
+  if (source === undefined) {
     return unavailable;
   }
 
   const lines = source.split('\n');
 
-  if (endLine > lines.length
-    || !lines.slice(line - 1, endLine).join('\n').includes(claim.excerpt)) {
+  const excerpt = lines.slice(line - 1, endLine).join('\n');
+
+  if (endLine > lines.length || claim.excerpt.trim() === ''
+    || excerpt.trim() !== claim.excerpt.trim()) {
     return { ...unavailable, evidence: 'Cited lines or excerpt could not be verified' };
   }
 
   const answer = await ask({
     mode: 'verify', label,
-    input: JSON.stringify({ claim: claim.claim, path, line, endLine, source }),
+    input: JSON.stringify({
+      claim: claim.claim, path, line, endLine, source,
+      related: files.filter((file) => file.path !== path),
+    }),
   });
 
   if (answer.thread === gatherer || answer.thread === '') {

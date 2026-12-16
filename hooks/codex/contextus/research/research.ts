@@ -4,14 +4,24 @@ import type { Finding } from './research-file.ts';
 import { followUps, type Question, type Scope } from './scope.ts';
 
 export async function research(cwd: string, plan: Scope, ask: Ask): Promise<Finding[]> {
+  const checked = new Map<string, Finding>();
   const first = await round(plan.questions, 'Q');
+  const coverage = plan.questions.map(({ question, paths }, index) => {
+    const id = `Q${ String(index + 1) }`;
+    const outcomes = first.filter((entry) => entry.questionId === id)
+      .map((entry) => ({
+        claim: entry.claim, outcome: entry.outcome, source: entry.source,
+        reason: entry.evidence.slice(0, 500),
+      }));
+
+    return { id, question, paths, outcomes,
+      unresolved: outcomes.some((finding) => finding.outcome !== 'verified') };
+  });
   const { reply } = await ask({
     label: 'completeness', mode: 'completeness',
-    input: JSON.stringify({ questions: plan.questions,
-      outcomes: first.map(({ question, outcome }) =>
-        ({ question, outcome })) }),
+    input: JSON.stringify({ questions: coverage }),
   });
-  const extra = followUps(reply, plan.questions.flatMap((question) => question.paths));
+  const extra = followUps(reply, plan.questions.flatMap((question) => question.paths), coverage);
 
   return [...first, ...await round(extra, 'F')];
 
@@ -29,16 +39,22 @@ export async function research(cwd: string, plan: Scope, ask: Ask): Promise<Find
 
       if (claims.length === 0) {
         findings.push({
-          question: question.question, outcome: 'undecided', claim: question.question,
+          questionId: id, question: question.question, outcome: 'undecided',
+          claim: question.question,
           source: 'No citation', evidence: 'No usable claims were returned',
         });
       }
 
       for (const [position, claim] of claims.entries()) {
-        findings.push(await checkClaim(cwd, {
+        const key = JSON.stringify([selected.tree, claim.claim, claim.path, claim.line,
+          claim.endLine, claim.excerpt]);
+        const finding = checked.get(key) ?? await checkClaim(cwd, {
           question, gatherer: response.thread, claim,
           label: `verify-repo:${ id }.C${ String(position + 1) }`,
-        }, ask));
+        }, ask);
+
+        checked.set(key, finding);
+        findings.push({ ...finding, question: question.question, questionId: id });
       }
     }
 

@@ -50,8 +50,11 @@ function script(probe: Probe, root: string): Step {
     return { text: JSON.stringify({ followUps: [] }) };
   }
 
+  const subject = QUESTIONS.find((item) => last.includes(item.question));
+
   return { text: JSON.stringify({ claims: [{
-    path: 'src/words.ts', line: 2, endLine: 2, excerpt: 'return words;', claim: 'Returns words',
+    path: 'src/words.ts', line: 2, endLine: 2, excerpt: 'return words;',
+    claim: `Returns words for ${ subject?.question ?? 'input' }`,
   }] }) };
 }
 
@@ -103,4 +106,39 @@ test('a draft agreement blocks a dive before launching a worker', live, async (t
   assert.match(probe.log, /verified agreement/);
   assert.ok(probe.messages.every((text) => text.includes('fixture-task')));
   assert.deepEqual(readdirSync(folder), ['agreement.md']);
+});
+
+test('one clarification per conflicting vote stays in the original verifier', live, async (t) => {
+  const lab = makeLab(t);
+  const folder = join(lab.cwd, '.yapus/plans', PLAN);
+  const root = join(lab.codex, 'plugins/cache/yapus/contextus', plugin('contextus').version);
+  const mixed = 'Shown: name\nNot shown: claim\nVerdict: supported';
+  const reply = (evidence: string) => ({ text: JSON.stringify({ evidence }) });
+
+  mkdirSync(folder, { recursive: true });
+  const probe = await runScenario(lab, (current) => {
+    const last = current.messages.at(-1) ?? '';
+
+    if (!last.includes('Verify only this claim')) {
+      return script(current, root);
+    }
+
+    if (!last.includes('The evidence reports a missing fact')) {
+      return reply(mixed);
+    }
+
+    if (last.includes('What is the export?')) {
+      return reply('Shown: return words;\nVerdict: supported');
+    }
+
+    return last.includes('What is the result?')
+      ? reply('Not shown: source contradicts claim\nVerdict: unsupported') : reply(mixed);
+  }, { install: () => installYapus(lab, 'contextus') });
+  const response = toolReplies(probe.messages.at(-1) ?? '[]').at(-1);
+
+  assert.equal(response?.state, 'completed', probe.log.slice(-900));
+  assert.equal(response.launches, 7);
+  assert.equal(response.clarifications, 3);
+  assert.deepEqual(response.counts, { supported: 1, unsupported: 1, unverified: 1 });
+  assert.equal(probe.messages.filter((text) => text.includes('Verify only this claim')).length, 6);
 });

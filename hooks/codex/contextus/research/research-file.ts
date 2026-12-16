@@ -6,6 +6,7 @@ import type { Outcome } from './judge.ts';
 
 export interface Finding {
   readonly question: string;
+  readonly questionId?: string;
   readonly claim: string;
   readonly source: string;
   readonly outcome: Outcome;
@@ -16,8 +17,17 @@ const SECTIONS = [
   ['verified', 'Supported'], ['not supported', 'Not supported'], ['undecided', 'Unverified'],
 ] as const;
 
+const ENTITIES = new Map([['&', '&amp;'], ['<', '&lt;'], ['>', '&gt;']]);
+const MAX_LINE = 1200;
+
+// Sources and model output are untrusted. Escape once, preserving operators
+// and code punctuation when Markdown is rendered.
 function literal(text: string): string {
-  return text.replaceAll(/\s+/g, ' ').replaceAll(/[<>\x60]/g, '').slice(0, 1200);
+  const line = text.replaceAll(/\s+/g, ' ').trim();
+  const shown = line.length > MAX_LINE ? `${ line.slice(0, MAX_LINE) } [cut]` : line;
+
+  return shown.replaceAll(/[&<>\x60|\\[\]!*#_~]/gu, (symbol) =>
+    ENTITIES.get(symbol) ?? `&#${ String(symbol.charCodeAt(0)) };`);
 }
 
 export function researchFile(
@@ -42,7 +52,7 @@ export function researchFile(
       `## ${ heading }`, '',
       ...findings.filter((entry) => entry.outcome === outcome).flatMap((entry) => [
         `- ${ literal(entry.claim) } (${ literal(entry.source) })`,
-        `  > ${ literal(entry.evidence) }`, '',
+        ...entry.evidence.split(/\r?\n/).map((line) => `  > ${ literal(line) }`), '',
       ]),
     ]),
   ].join('\n');

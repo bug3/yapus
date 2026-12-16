@@ -12,6 +12,7 @@ export interface Task {
   readonly signal: AbortSignal;
   readonly structured?: boolean;
   readonly onShorten?: () => void;
+  readonly clarify?: (answer: string) => string | undefined;
   readonly starting?: () => void;
   readonly started: (thread: string) => void;
 }
@@ -82,6 +83,13 @@ export async function runTurn(request: Invocation, task: Task): Promise<string> 
 
       if (completed?.id !== turnId || completed.status !== 'completed' || text.trim() === '') {
         throw new Error('No completed turn with evidence');
+      }
+
+      const retry = attempt === 0 ? task.clarify?.(text) : undefined;
+
+      if (retry !== undefined) {
+        input = retry;
+        continue;
       }
 
       if (!shouldShorten(text, attempt > 0, task.structured === true)) {
