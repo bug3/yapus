@@ -47,7 +47,8 @@ export function rolePreferences(home: string): Preferences | undefined {
     return undefined;
   }
 
-  if (!info.isFile() || realpathSync(path) !== path || (info.mode & 0o022) !== 0) {
+  if (!info.isFile() || realpathSync(path) !== path
+    || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0) {
     throw new Error('Check the path and permissions of the Codex role settings');
   }
 

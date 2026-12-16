@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import {
@@ -33,6 +34,8 @@ test('selects an approved Reader only for its own profile, model and sufficient 
   assert.equal(selectWorker({ ...parent, profile: '/another' }, 'reader').model, 'parent');
   assert.equal(selectWorker({ ...parent, model: 'other' }, 'reader').model, 'other');
   assert.equal(selectWorker(parent, 'builder').model, 'parent');
+  chmodSync(path, 0o644);
+  assert.throws(() => selectWorker(parent, 'reader'), /permissions/);
 });
 
 test('does not delegate a local action or accept an unknown effort', (t) => {
