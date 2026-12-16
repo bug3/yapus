@@ -20,6 +20,10 @@ test('prefers an explicitly named source session over an earlier task UUID', () 
 
 test('does not automatically select between two possible session ids', () => {
   assert.equal(readIntent(`Continue ${ PROJECT } or ${ SESSION }`), undefined);
+  assert.equal(readIntent(`Continue Claude session ${ SESSION } or ${ PROJECT }`), undefined);
+  assert.equal(readIntent(`Codex oturum ${ SESSION } veya ${ PROJECT } ile devam`), undefined);
+  assert.deepEqual(readIntent(`Continue Claude session ${ SESSION } for task ${ PROJECT }`),
+    { client: 'claude', id: SESSION });
   assert.equal(readIntent('Continue Claude session old-cache or session new-cache'), undefined);
   assert.deepEqual(readIntent('Continue Claude session old-cache'), {
     client: 'claude', id: 'old-cache',
