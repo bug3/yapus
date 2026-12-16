@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkClaim } from '../../../hooks/codex/contextus/research/check-claim.ts';
-import { cachedStage } from '../../../hooks/codex/contextus/research/dive-store.ts';
+import { cachedStage, diveReport } from '../../../hooks/codex/contextus/research/dive-store.ts';
 import { research } from '../../../hooks/codex/contextus/research/research.ts';
 import { researchFile } from '../../../hooks/codex/contextus/research/research-file.ts';
 import {
@@ -18,6 +18,34 @@ const CLAIM = {
   path: 'src/words.ts', line: 2, endLine: 2, claim: 'Returns words', excerpt: 'return words;',
 } as const;
 const QUESTIONS = [QUESTION, QUESTION, QUESTION] as const;
+
+test('an unavailable client costs no launch and allows a retry after repair', async (t) => {
+  const { root } = makeLab(t);
+  const step = { label: 'gather-repo:Q1', mode: 'gather', input: 'one' } as const;
+
+  writeFileSync(join(root, 'state.json'), '{}');
+  await assert.rejects(cachedStage(root, step, () => Promise.reject(new Error('Missing CLI'))));
+  assert.equal(diveReport(root).launches, 0);
+  const reply = { thread: 'second', reply: { claims: [] } };
+
+  assert.deepEqual(await cachedStage(root, step, () => Promise.resolve(reply)), reply);
+  assert.equal(diveReport(root).launches, 1);
+});
+
+test('a lost response after a worker starts cannot silently relaunch that stage', async (t) => {
+  const { root } = makeLab(t);
+  const step = { label: 'verify-repo:Q1.C1', mode: 'verify', input: 'two' } as const;
+
+  writeFileSync(join(root, 'state.json'), '{}');
+  await assert.rejects(cachedStage(root, step, (stage, started) => {
+    started('first');
+
+    return Promise.reject(new Error(stage.label));
+  }), /verify-repo/);
+  assert.equal(diveReport(root).launches, 1);
+  await assert.rejects(cachedStage(root, step, () => Promise.reject(new Error('relaunched'))),
+    /Reconcile/);
+});
 
 test('requires bounded repository scope and drops out-of-scope followups', (t) => {
   const { cwd } = makeLab(t);

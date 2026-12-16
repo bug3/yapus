@@ -4,7 +4,7 @@ import { hashText } from '../../../shared/files/hash-text.ts';
 import { type Fields, readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { isRecord } from '../../../shared/is-record.ts';
-import type { Answer, Ask, Stage } from './check-claim.ts';
+import type { Answer, Stage } from './check-claim.ts';
 import type { Finding } from './research-file.ts';
 
 export function diveStore(runtime: string, id: string): string {
@@ -15,25 +15,45 @@ export function diveStore(runtime: string, id: string): string {
   return join(runtime, 'contextus', id);
 }
 
-export async function cachedStage(directory: string, stage: Stage, ask: Ask): Promise<Answer> {
+type Launch = (stage: Stage, started: (thread: string) => void) => Promise<Answer>;
+
+export async function cachedStage(directory: string, stage: Stage, ask: Launch): Promise<Answer> {
   const key = hashText(JSON.stringify(stage));
   const path = join(directory, 'stages', `${ key }.json`);
 
   if (existsSync(path)) {
     const known = readRecord(path);
 
-    if (known.status !== 'done' || typeof known.thread !== 'string') {
-      throw new Error(`Reconcile ${ stage.label } before repeating a pending operation`);
+    if (known.status === 'done' && typeof known.thread === 'string') {
+      return { thread: known.thread, reply: known.reply };
     }
 
-    return { thread: known.thread, reply: known.reply };
+    if (known.status !== 'not-started' || known.thread !== undefined) {
+      throw new Error(`Reconcile ${ stage.label } before repeating a pending operation`);
+    }
   }
 
   const start = Date.now();
 
   writeRecord(path, { label: stage.label, start, status: 'pending' });
 
-  const answer = await ask(stage);
+  let thread: string | undefined;
+  let answer: Answer;
+
+  try {
+    answer = await ask(stage, (id) => {
+      thread = id;
+      writeRecord(path, { label: stage.label, start, thread, status: 'running' });
+    });
+  } catch (error) {
+    // Only a failure before the worker opens is safe to repeat automatically.
+    writeRecord(path, {
+      label: stage.label, start, thread, duration: Date.now() - start,
+      status: thread === undefined ? 'not-started' : 'unresolved',
+    });
+
+    throw error;
+  }
 
   writeRecord(path, {
     ...answer, label: stage.label, status: 'done', start, duration: Date.now() - start,
@@ -44,17 +64,18 @@ export async function cachedStage(directory: string, stage: Stage, ask: Ask): Pr
 
 export function diveReport(directory: string): Fields {
   const saved = readRecord(join(directory, 'state.json'));
-  const { project, plan, state, model, detail, counts } = saved;
+  const { project, plan, state, model, effort, detail, counts } = saved;
   const stages = join(directory, 'stages');
   const calls = existsSync(stages) ? readdirSync(stages).filter((name) => name.endsWith('.json'))
     .map((file) => {
-      const { label, start, duration, status } = readRecord(join(stages, file));
+      const { label, start, duration, status, thread } = readRecord(join(stages, file));
 
-      return { label, start, duration, status };
+      return { label, start, duration, status, launched: typeof thread === 'string' };
     }).sort((a, b) => Number(a.start) - Number(b.start)) : [];
 
   return {
-    project, plan, state, model, counts, detail, calls, launches: calls.length,
+    project, plan, state, model, effort, counts, detail, calls,
+    launches: calls.filter((call) => call.launched).length,
     web: 'disabled', tools: 'source snapshots only', tokens: 'not measured', cost: 'not measured',
   };
 }
