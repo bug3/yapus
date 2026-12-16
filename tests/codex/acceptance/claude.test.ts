@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { makeTempDir } from '../../helpers/make-temp-dir.ts';
+import { runGit } from '../../helpers/run-git.ts';
+import { claudeSession, type Observation } from '../fixtures/claude/claude-session.ts';
+import { makeLab } from '../fixtures/make-lab.ts';
+import { unpackTree } from '../fixtures/unpack-tree.ts';
+
+const CLAUDE = {
+  timeout: 120000, skip: process.env.YAPUS_CLAUDE_LIVE !== '1' && 'opt in with test:claude:live',
+} as const;
+
+test('Claude Code Read receives TS-3 at baseline and with Codex support', CLAUDE, async (t) => {
+  await compare(t, 'Read');
+});
+
+test('Claude Code cat receives the same rule from both marketplaces', CLAUDE, async (t) => {
+  await compare(t, 'cat src/words.ts');
+});
+
+test('Claude Code compound shell keeps its actual baseline behavior', CLAUDE, async (t) => {
+  await compare(t, 'cat src/words.ts && echo done');
+});
+
+test('an alternate Claude config directory retains its baseline behavior', CLAUDE, async (t) => {
+  await compare(t, 'Read', true);
+});
+
+async function compare(t: TestContext, command: string, isCustom = false): Promise<void> {
+  const ref = process.env.YAPUS_VERSIONS_BASE ?? runGit(['merge-base', 'main', 'HEAD'], SOURCE)
+    .trim();
+  const base = unpackTree(makeTempDir(t), ref);
+  const probe = async (source: string) => {
+    const lab = makeLab(t);
+    const step = command === 'Read'
+      ? { name: command, input: { file_path: join(lab.cwd, 'src/words.ts') } }
+      : { name: 'Bash', input: { command } };
+
+    return claudeSession(lab, source, { arm: 'yapus', steps: [step], custom: isCustom });
+  };
+  const before = await probe(base);
+  const after = await probe(SOURCE);
+  const summary = (observed: Observation) => ({
+    requests: observed.requests, skills: observed.skills,
+    loaded: observed.loaded, roles: observed.agentRoles,
+  });
+
+  t.diagnostic(JSON.stringify({ command, before: before.elapsed, after: after.elapsed,
+    skills: after.skills.length, roles: after.agentRoles.length, requests: after.requests,
+    loaded: after.loaded }));
+  assert.deepEqual(summary(after), summary(before));
+  assert.equal(after.skills.filter((name) => name !== 'contextus:deep-dive').length, 16);
+  assert.ok(after.skills.includes('contextus:deep-dive'));
+  assert.equal(after.agentRoles.length, 11);
+  assert.equal(after.requests[0]?.orchestra, true);
+  assert.equal(after.requests[0].rule, false);
+  assert.equal(after.requests[1]?.read, true);
+
+  if (!isCustom) {
+    assert.equal(after.requests[1].rule, true);
+    assert.ok(after.loaded.includes('typescript.md'));
+  }
+}
