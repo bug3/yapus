@@ -61,18 +61,30 @@ test('a negative finding must be proven and a mixed vote never counts as support
   assert.equal(vote({ evidence: 'Not shown: missing fact\nVerdict: unsupported' }), 'unsupported');
 });
 
-test('reuses identical evidence only in the same source snapshot', async (t) => {
+test('reuses evidence only within the immutable snapshot seen by the gatherer', async (t) => {
   const { cwd } = makeLab(t);
+  const path = join(cwd, 'extra.ts');
+  const paths = [...QUESTION.paths, 'extra.ts'];
 
-  writeFileSync(join(cwd, 'extra.ts'), 'export const companion = 1;');
+  writeFileSync(path, 'original');
   const chosen = scope(cwd, { plan: PLAN, questions: [
-    QUESTION, { ...QUESTION, question: 'Which return?' },
-    { ...QUESTION, question: 'What else?', paths: [...QUESTION.paths, 'extra.ts'] },
+    { ...QUESTION, paths }, { question: 'Which return?', paths },
+    { ...QUESTION, question: 'What else?' },
   ] });
   const asked: string[] = [];
 
   await research(cwd, chosen, (stage) => {
     asked.push(stage.label);
+
+    if (stage.label === 'gather-repo:Q1') {
+      writeFileSync(path, 'transient');
+    }
+
+    if (stage.label === 'verify-repo:Q1.C1') {
+      assert.match(stage.input, /original/);
+      assert.doesNotMatch(stage.input, /transient/);
+      writeFileSync(path, 'original');
+    }
 
     const replies = {
       gather: { claims: [CLAIM, CLAIM] },
@@ -126,33 +138,3 @@ test('the verifier sees only the files allowed for its question', async (t) => {
   assert.equal(wrong.outcome, 'undecided');
   assert.equal(citations({ claims: [CLAIM, CLAIM] }).length, 1);
 });
-
-test('verification uses the gathered snapshot even if a related file changes briefly',
-  async (t) => {
-    const { cwd } = makeLab(t);
-    const path = join(cwd, 'other.ts');
-    const calls: string[] = [];
-    const questions = ['a', 'b', 'c'].map((question) => ({
-      question, paths: ['src/words.ts', 'other.ts'],
-    }));
-
-    writeFileSync(path, 'original');
-    const selected = scope(cwd, { plan: PLAN, questions });
-
-    await research(cwd, selected, (stage) => {
-      if (stage.mode === 'verify') {
-        calls.push(stage.input);
-        writeFileSync(path, 'original');
-      }
-
-      if (stage.label === 'gather-repo:Q1') {
-        writeFileSync(path, 'transient');
-      }
-
-      return Promise.resolve({ thread: stage.label, reply: { claims: [CLAIM] } });
-    });
-
-    assert.equal(calls.length, 1);
-    assert.match(calls[0] ?? '', /original/);
-    assert.doesNotMatch(calls[0] ?? '', /transient/);
-  });
