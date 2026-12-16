@@ -46,6 +46,24 @@ test('the parent verifies the plan, staged scope, test and fresh review before a
     runCheck(directory, [process.execPath, '--version'], where);
     assert.throws(() => finishSlice(where, args), /APPROVE/);
     review('diff-reviewer', 'APPROVE', readChange(cwd, lab.env).tree);
+    assert.throws(() => finishSlice(where, args), /finisher/);
+    const step = sliceState(where, plan, 'S1');
+    const writer = reserve(directory, {
+      role: 'finisher', call: 'writer', tree: 'inputs', generation: 1, limit: 10,
+      paths: ['src/words.ts'], slice: 'S1', capacity: 2, planDigest: step.digest,
+    });
+    const approved = reserve(directory, {
+      role: 'diff-reviewer', call: 'review-writer', tree: readChange(cwd, lab.env).tree,
+      author: writer.id, slice: 'S1', generation: 1, limit: 10, capacity: 2,
+    });
+
+    settle(directory, writer.id, {
+      state: 'completed', verdict: 'PROPOSAL', generation: 1, thread: 'author',
+    });
+    settle(directory, approved.id, {
+      state: 'completed', verdict: 'APPROVE', generation: 1, thread: 'independent',
+    });
+
     const commit = finishSlice(where, args);
 
     assert.equal(commit, runGit(['rev-parse', 'HEAD'], cwd).trim());

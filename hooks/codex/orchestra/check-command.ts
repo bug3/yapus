@@ -8,6 +8,7 @@ import { settingsRoot } from '../../shared/history/machine-root.ts';
 import { readMode } from '../../shared/settings/read-mode.ts';
 import { eventRules } from './event-rules.ts';
 import { stopReview } from './plans/stop-review.ts';
+import { observeProposal } from './jobs/observe-proposal.ts';
 import { observeTool } from './jobs/observe-tool.ts';
 import { settingRequest } from './commands/setting-request.ts';
 import { register } from './register.ts';
@@ -36,6 +37,10 @@ export async function checkCommand(hook: Hook): Promise<Fields | undefined> {
 
   if (mode.kind === 'value' && mode.value === 'off') {
     return undefined;
+  }
+
+  if (hook.event === 'PreToolUse' || hook.event === 'PostToolUse') {
+    observeProposal(hook);
   }
 
   if (hook.event === 'PostToolUse') {

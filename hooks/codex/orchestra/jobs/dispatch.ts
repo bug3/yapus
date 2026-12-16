@@ -11,7 +11,8 @@ import { currentSlot } from './current-slot.ts';
 import { prepareTask, type Prepared, validateAnswer } from '../roles/prepare-task.ts';
 import { readChange } from '../review/read-change.ts';
 import { runTurn } from '../worker/run-turn.ts';
-import { author, localAnswer } from './observe-tool.ts';
+import { author } from './observe-proposal.ts';
+import { localAnswer } from './observe-tool.ts';
 import { isPending, reserve, settle, snapshot } from './ledger.ts';
 
 export type Jobs = Map<string, AbortController>;
@@ -98,7 +99,8 @@ function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
   const admission = reserve(directory, {
     call, role, limit, capacity: CAPACITY, generation, tree: change.tree, paths: change.paths,
     ...slot === undefined ? {} : { slot },
-    ...role === 'diff-reviewer' ? author(directory, change.tree) : {},
+    ...role === 'diff-reviewer' ? author(directory, change.paths, request) : {},
+    ...change.planDigest === undefined ? {} : { planDigest: change.planDigest },
     ...typeof args.slice === 'string' ? { slice: args.slice } : {},
     ...typeof args.base === 'string' ? { base: args.base } : {},
   });

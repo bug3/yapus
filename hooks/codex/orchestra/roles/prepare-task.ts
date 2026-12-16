@@ -16,7 +16,7 @@ import { sources } from './sources.ts';
 
 export interface Prepared {
   readonly role: Role;
-  readonly change: Change;
+  readonly change: Change & { readonly planDigest?: string };
   readonly instructions: string;
   readonly input: string;
   readonly structured: boolean;
@@ -80,7 +80,7 @@ export function prepareTask(request: Invocation): Prepared {
   return { role, timeout, change, instructions, input, structured: role === 'research-writer' };
 }
 
-function readSources(request: Invocation, role: Role): Change {
+function readSources(request: Invocation, role: Role): Prepared['change'] {
   const { args, initial, env } = request;
 
   if (role === 'bug-hunter') {
@@ -102,6 +102,8 @@ function readSources(request: Invocation, role: Role): Change {
     if (change.paths.some((path) => !step.slice.files.includes(path))) {
       throw new Error('Finisher scope exceeds the approved slice');
     }
+
+    return { ...change, planDigest: step.digest };
   }
 
   if (role === 'plan-reviewer' || role === 'plan-writer') {

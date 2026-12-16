@@ -11,6 +11,7 @@ interface Request {
   readonly slot?: WorkSlot;
   readonly paths?: readonly string[];
   readonly slice?: string;
+  readonly planDigest?: string;
   readonly author?: string;
   readonly base?: string;
   readonly call: string;

@@ -43,6 +43,15 @@ export function finishSlice(where: Location, args: readonly string[]): string {
       throw new Error('Stage the slice alone, run its check and obtain APPROVE on that tree');
     }
 
+    const writer = jobs.find((job) => job.id === reviewer.author);
+
+    if (writer?.role !== 'finisher' || writer.slice !== id || writer.planDigest !== step.digest
+      || writer.state !== 'completed' || writer.verdict !== 'PROPOSAL'
+      || writer.thread === undefined || reviewer.thread === undefined
+      || writer.thread === reviewer.thread) {
+      throw new Error('Review the observed finisher proposal for this slice and plan revision');
+    }
+
     const options = { cwd, env, encoding: 'utf8', timeout: 30000 } as const;
     const tree = execFileSync('git', ['write-tree'], options).trim();
 
@@ -55,7 +64,7 @@ export function finishSlice(where: Location, args: readonly string[]): string {
     }
 
     writeRecord(step.path, {
-      id, commit, tree, review: reviewer.id, command: field(check, 'command'),
+      id, commit, tree, writer: writer.id, review: reviewer.id, command: field(check, 'command'),
       worktree: project.directory,
     });
 
