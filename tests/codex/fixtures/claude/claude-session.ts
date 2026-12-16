@@ -15,12 +15,21 @@ export interface Observation {
   readonly agentRoles: readonly string[];
 }
 
+interface Options {
+  readonly arm: Arm;
+  readonly steps: readonly Tool[];
+  readonly custom?: boolean;
+  readonly prompt?: string;
+  readonly installed?: boolean;
+  readonly markers?: readonly string[];
+}
+
 export async function claudeSession(
   lab: Lab,
   source: string,
-  options: { arm: Arm; steps: readonly Tool[]; custom?: boolean },
+  options: Options,
 ): Promise<Observation> {
-  const provider = await messages(options.steps);
+  const provider = await messages(options.steps, options.markers);
 
   try {
     const home = join(lab.root, 'home');
@@ -38,7 +47,10 @@ export async function claudeSession(
     const settings = join(lab.root, 'settings.json');
     const observer = join(import.meta.dirname, 'observe/main.ts');
 
-    installClaude({ ...lab, env }, source, options.arm);
+    if (options.installed !== true) {
+      installClaude({ ...lab, env }, source, options.arm);
+    }
+
     writeFileSync(settings, JSON.stringify({
       hooks: { InstructionsLoaded: [{ hooks: [{
         type: 'command', command: `node "${ observer }"`,
@@ -49,7 +61,7 @@ export async function claudeSession(
     const execution = promisify(execFile)('claude', [
       '-p', '--settings', settings, '--strict-mcp-config', '--output-format', 'stream-json',
       '--verbose', '--tools', 'Read,Bash,Edit', '--allowedTools', 'Read,Bash(cat:*),Edit',
-      '--max-turns', '8', '--', 'fixture-task',
+      '--max-turns', '8', '--', options.prompt ?? 'fixture-task',
     ], { cwd: lab.cwd, env, timeout: 45000, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024 });
 
     execution.child.stdin?.end();

@@ -8,6 +8,7 @@ export interface Request {
   readonly principles: boolean;
   readonly orchestra: boolean;
   readonly read: boolean;
+  readonly matched?: readonly string[];
 }
 
 export interface Tool {
@@ -21,7 +22,10 @@ interface Provider {
   readonly close: () => void;
 }
 
-export async function messages(steps: readonly Tool[]): Promise<Provider> {
+export async function messages(
+  steps: readonly Tool[],
+  markers?: readonly string[],
+): Promise<Provider> {
   const requests: Request[] = [];
   const server = createServer((input, response) => {
     const chunks: Buffer[] = [];
@@ -49,6 +53,8 @@ export async function messages(steps: readonly Tool[]): Promise<Provider> {
 
       if (isUser) {
         requests.push({
+          ...markers === undefined ? {} : { matched: markers.filter((key) =>
+            combined.includes(key)) },
           rule: combined.includes(RULE), principles: combined.includes('## P-1.'),
           orchestra: combined.includes('## ORCH-1.'), read: prompt.includes('return words;'),
         });
