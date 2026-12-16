@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { policy } from '../../../hooks/codex/orchestra/plans/policy.ts';
+import { waves } from '../../../hooks/codex/orchestra/plans/waves.ts';
+import { roles } from '../../../hooks/codex/orchestra/roles/roles.ts';
+import { shouldShorten } from '../../../hooks/codex/orchestra/worker/should-shorten.ts';
+import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
+
+const TASK = {
+  modules: 1, slices: 1, changed: 150, code: 333, failures: 0, files: 1, checks: 1, decided: true,
+} as const;
+
+test('binds one Codex role capability to every original agent', () => {
+  const files = readdirSync(join(SOURCE, 'plugins/orchestra/agents')).sort();
+
+  assert.deepEqual(Object.keys(roles).map((name) => `${ name }.md`).sort(), files);
+  assert.equal(roles['web-researcher'].mode, 'disabled');
+  assert.equal(roles.finisher.mode, 'proposal');
+  assert.equal(roles['diff-reviewer'].mode, 'review');
+});
+
+test('keeps a decided single check quick and escalates risky work separately', () => {
+  assert.equal(policy(TASK).depth, 'quick');
+  assert.equal(policy({ ...TASK, risk: true }).review, true);
+  assert.equal(policy({ ...TASK, failures: 2 }).depth, 'deep');
+  assert.equal(policy({ ...TASK, rework: true }).depth, 'deep');
+  assert.equal(policy({ ...TASK, mechanical: true, files: 400 }).delegation, false);
+});
+
+test('preserves review and hunt thresholds including the plan directory exception', () => {
+  assert.equal(policy(TASK).review, false);
+  assert.equal(policy({ ...TASK, changed: 151 }).review, true);
+  assert.equal(policy({ ...TASK, changed: 151, planOnly: true }).review, false);
+  assert.equal(policy({ ...TASK, slices: 4 }).whole, false);
+  assert.equal(policy({ ...TASK, slices: 5 }).whole, true);
+  assert.equal(policy({ ...TASK, shared: true }).whole, true);
+  assert.equal(policy({ ...TASK, master: true }).planReview, true);
+  assert.equal(policy({ ...TASK, modules: 2, deep: true }).planReview, true);
+  assert.equal(policy({ ...TASK, bugHunt: true }).hunters, 0);
+  assert.equal(policy({ ...TASK, code: 334 }).hunters, 0);
+  assert.equal(policy({ ...TASK, code: 334, bugHunt: true }).hunters, 2);
+});
+
+test('schedules only independent and disjoint slices together and rejects cycles', () => {
+  const a = { id: 'S1', files: ['a.ts'], needs: [] };
+  const b = { id: 'S2', files: ['b.ts'], needs: [] };
+  const c = { id: 'S3', files: ['a.ts'], needs: [] };
+  const d = { id: 'S4', files: ['d.ts'], needs: ['S1'] };
+
+  assert.deepEqual(waves([a, b, c, d]), [['S1', 'S2'], ['S3', 'S4']]);
+  assert.throws(() => waves([{ ...a, needs: ['S4'] }, d]), /cycle/);
+  assert.throws(() => waves([d]), /dependency/);
+  assert.throws(() => waves([{ ...b, files: ['../a.ts'] }]), /path/);
+});
+
+test('asks once for shorter text and exempts structured workflow answers', () => {
+  assert.equal(shouldShorten('a'.repeat(12000), false, false), false);
+  assert.equal(shouldShorten('a'.repeat(12001), false, false), true);
+  assert.equal(shouldShorten('a'.repeat(12001), true, false), false);
+  assert.equal(shouldShorten('a'.repeat(12001), false, true), false);
+});

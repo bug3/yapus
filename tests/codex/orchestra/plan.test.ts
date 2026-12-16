@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { readPlan } from '../../../hooks/codex/orchestra/plans/read-plan.ts';
+import { stopReview } from '../../../hooks/codex/orchestra/plans/stop-review.ts';
+import { prepareTask, validateAnswer } from '../../../hooks/codex/orchestra/roles/prepare-task.ts';
+import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
+import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
+import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
+import { makeLab, PATCH } from '../fixtures/make-lab.ts';
+
+const PATH = '.yapus/plans/2026-12/cache/plan.md';
+
+test('reads a runnable slice schedule and flags a plan that needs approval', (t) => {
+  const lab = makeLab(t);
+  const file = join(lab.cwd, PATH);
+  const steps = [
+    { id: 'S1', files: ['a/a.ts'], needs: [] },
+    { id: 'S2', files: ['b/b.ts'], needs: [] },
+    { id: 'S3', files: ['a/a.ts'], needs: ['S1'] },
+  ];
+
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `# Plan\n\n\`\`\`yapus-slices\n${ JSON.stringify(steps) }\n\`\`\`\n`);
+  const plan = readPlan(lab.cwd, PATH);
+
+  assert.deepEqual(plan.groups, [['S1', 'S2'], ['S3']]);
+  assert.equal(plan.policy.planReview, true);
+  assert.equal(plan.policy.whole, true);
+  assert.throws(() => readPlan(lab.cwd, 'src/words.ts'));
+});
+
+test('builder proposals stay inside named files and never apply themselves', (t) => {
+  const lab = makeLab(t);
+  const request: Invocation = {
+    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root, client: 'test',
+    session: 'root', profile: lab.codex, call: 'builder', name: 'start',
+    model: 'current', effort: 'medium', mode: 'read-only',
+    args: { role: 'builder', paths: ['src/words.ts'], criteria: 'Return initials' },
+  };
+  const task = prepareTask(request);
+
+  assert.equal(validateAnswer(task, PATCH), 'PROPOSAL');
+  assert.equal(validateAnswer(task, PATCH.replace('words.ts', 'escape.ts')), '');
+  assert.throws(() => prepareTask({ ...request, args: { ...request.args, depth: 'quick' } }));
+  assert.throws(() => prepareTask({ ...request, args: { role: 'web-researcher' } }), /disabled/);
+  assert.equal(task.change.tree, prepareTask(request).change.tree);
+});
+
+test('the stop gate fires at 151 changed lines and never loops on a continuation', (t) => {
+  const lab = makeLab(t);
+  const hook: Hook = {
+    initial: lab.cwd, runtime: lab.root, event: 'SessionStart', home: join(lab.root, 'home'),
+    env: lab.env, plugin: 'orchestra', root: SOURCE, input: {}, version: '1', session: 'a',
+    dependencies: [],
+  };
+
+  stopReview(hook);
+  const stop = { ...hook, event: 'Stop' };
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(147));
+  assert.equal(stopReview(stop), undefined);
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(148));
+  assert.equal(stopReview(stop)?.decision, 'block');
+  assert.equal(stopReview({ ...stop, input: { stop_hook_active: true } }), undefined);
+});

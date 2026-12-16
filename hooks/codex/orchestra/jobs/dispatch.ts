@@ -5,15 +5,16 @@ import { readLimit } from '../../../shared/settings/read-limit.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
 import type { Invocation } from '../register.ts';
-import { type Change, readChange } from '../review/read-change.ts';
-import { reviewTask } from '../review/review-task.ts';
-import { verdict } from '../review/verdict.ts';
+import { readMode } from '../../../shared/settings/read-mode.ts';
+import { currentSlot } from './current-slot.ts';
+import { prepareTask, type Prepared, validateAnswer } from '../roles/prepare-task.ts';
+import { readChange } from '../review/read-change.ts';
 import { runTurn } from '../worker/run-turn.ts';
+import { author, localAnswer } from './observe-tool.ts';
 import { isPending, reserve, settle, snapshot } from './ledger.ts';
 
 export type Jobs = Map<string, AbortController>;
 
-const TIMEOUT = 180000;
 const CAPACITY = 4;
 
 export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields> {
@@ -52,7 +53,8 @@ export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields>
     return { id, state: 'unknown', detail: 'Verify the original controller before recovery' };
   }
 
-  if (job.verdict !== undefined && readChange(request.initial, request.env).tree !== job.tree) {
+  if (job.verdict !== undefined && ['diff-reviewer', 'bug-hunter'].includes(job.role)
+    && readChange(request.initial, request.env, job.base).tree !== job.tree) {
     return { id, state: 'stale', detail: 'The reviewed tree changed. Request a new review' };
   }
 
@@ -63,10 +65,12 @@ export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields>
 }
 
 function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
-  const { args, initial, env, call } = request;
+  const { args, env, call } = request;
 
-  if (args.role !== 'diff-reviewer') {
-    throw new Error('Select a supported role');
+  const mode = readMode(settingsRoot(env.HOME ?? ''), request.session);
+
+  if (mode.kind !== 'value' || mode.value === 'off') {
+    throw new Error('Orchestra disabled. Check the switch before launching');
   }
 
   const setting = readLimit(settingsRoot(env.HOME ?? ''), request.session);
@@ -75,11 +79,23 @@ function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
     throw new Error('Invalid launch limit');
   }
 
+  const direct = localAnswer(request, directory);
+
+  if (direct !== undefined) {
+    return direct;
+  }
+
   const limit = setting.value;
-  const change = readChange(initial, env);
-  const task = reviewTask(request, change);
+  const task = prepareTask(request);
+  const { role, change } = task;
+  const slot = currentSlot(request);
+  const generation = slot?.generation ?? 1;
   const admission = reserve(directory, {
-    call, role: args.role, limit, capacity: CAPACITY, generation: 1, tree: change.tree,
+    call, role, limit, capacity: CAPACITY, generation, tree: change.tree, paths: change.paths,
+    ...slot === undefined ? {} : { slot },
+    ...role === 'diff-reviewer' ? author(directory, change.tree) : {},
+    ...typeof args.slice === 'string' ? { slice: args.slice } : {},
+    ...typeof args.base === 'string' ? { base: args.base } : {},
   });
   const { id, kind } = admission;
 
@@ -88,7 +104,7 @@ function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
 
     jobs.set(id, controller);
 
-    const work = { id, directory, change, controller };
+    const work = { id, directory, generation, controller };
 
     void execute(request, task, work).catch((error: unknown) => {
       process.stderr.write(`Orchestra job state unresolved. ${ getFirstLine(error) }\n`);
@@ -101,36 +117,40 @@ function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
 interface Work {
   readonly id: string;
   readonly directory: string;
-  readonly change: Change;
+  readonly generation: number;
   readonly controller: AbortController;
 }
 
 async function execute(
   request: Invocation,
-  task: ReturnType<typeof reviewTask>,
+  task: Prepared,
   work: Work,
 ): Promise<void> {
-  const { id, directory, change, controller } = work;
+  const { id, directory, generation, controller } = work;
   const { signal } = controller;
-  const generation = 1;
+  let isShortened = false;
 
   try {
     const text = await runTurn(request, {
-      ...task, signal, timeout: TIMEOUT, started(thread) {
+      ...task, signal, onShorten() {
+        isShortened = true;
+      }, started(thread) {
         if (!settle(directory, id, { generation, state: 'running', thread })) {
           throw new Error('Lost job ownership');
         }
       },
     });
-    const decision = verdict(text, change.paths);
+    const decision = validateAnswer(task, text);
 
     signal.throwIfAborted();
 
-    if (decision === undefined || readChange(request.initial, request.env).tree !== change.tree) {
-      throw new Error('Incomplete review or changed worktree');
+    if (decision === '' || prepareTask(request).change.tree !== task.change.tree) {
+      throw new Error('Incomplete answer or changed worktree');
     }
 
-    settle(directory, id, { generation, state: 'completed', text, verdict: decision });
+    settle(directory, id, {
+      generation, state: 'completed', text, verdict: decision, shortened: isShortened,
+    });
   } catch (error) {
     settle(directory, id, {
       generation, state: signal.aborted ? 'cancelled' : 'failed', text: getFirstLine(error),

@@ -1,6 +1,8 @@
 import { isRecord } from '../../../shared/is-record.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
 import type { Invocation } from '../register.ts';
+import { limits } from '../../../shared/orchestra/limits.ts';
+import { shouldShorten } from './should-shorten.ts';
 import { openWorker } from './open-worker.ts';
 
 export interface Task {
@@ -8,13 +10,15 @@ export interface Task {
   readonly input: string;
   readonly timeout: number;
   readonly signal: AbortSignal;
+  readonly structured?: boolean;
+  readonly onShorten?: () => void;
   readonly started: (thread: string) => void;
 }
 
 export async function runTurn(request: Invocation, task: Task): Promise<string> {
-  let text = '';
+  let text: string;
   let owner = '';
-  const done = Promise.withResolvers<Fields>();
+  let done = Promise.withResolvers<Fields>();
   const worker = await openWorker(request, task.instructions, (method, params) => {
     if (params.threadId !== owner) {
       return;
@@ -37,40 +41,56 @@ export async function runTurn(request: Invocation, task: Task): Promise<string> 
     task.signal.throwIfAborted();
     task.started(threadId);
 
-    const { turn } = await server.call('turn/start', {
-      threadId, effort: request.effort, input: [{ type: 'text', text: task.input }],
-    });
-
-    if (!isRecord(turn)) {
-      throw new Error('Missing worker turn');
-    }
-
-    const turnId = field(turn, 'id');
     const deadline = AbortSignal.any([task.signal, AbortSignal.timeout(task.timeout)]);
-    const aborted = new Promise<undefined>((resolve) => {
-      if (deadline.aborted) {
-        resolve(undefined);
+    let { input } = task;
 
-        return;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      deadline.throwIfAborted();
+      done = Promise.withResolvers<Fields>();
+      text = '';
+
+      const { turn } = await server.call('turn/start', {
+        threadId, effort: request.effort, input: [{ type: 'text', text: input }],
+      });
+
+      if (!isRecord(turn)) {
+        throw new Error('Missing worker turn');
       }
 
-      deadline.addEventListener('abort', () => {
-        resolve(undefined);
-      }, { once: true });
-    });
-    const completed = await Promise.race([done.promise, aborted, server.stopped]);
+      const turnId = field(turn, 'id');
+      const aborted = new Promise<undefined>((resolve) => {
+        if (deadline.aborted) {
+          resolve(undefined);
 
-    if (deadline.aborted) {
-      await server.call('turn/interrupt', { threadId, turnId });
+          return;
+        }
 
-      throw new Error('Worker cancelled or timed out');
+        deadline.addEventListener('abort', () => {
+          resolve(undefined);
+        }, { once: true });
+      });
+      const completed = await Promise.race([done.promise, aborted, server.stopped]);
+
+      if (deadline.aborted) {
+        await server.call('turn/interrupt', { threadId, turnId });
+
+        throw new Error('Worker cancelled or timed out');
+      }
+
+      if (completed?.id !== turnId || completed.status !== 'completed' || text.trim() === '') {
+        throw new Error('No completed turn with evidence');
+      }
+
+      if (!shouldShorten(text, attempt > 0, task.structured === true)) {
+        return text.trim();
+      }
+
+      task.onShorten?.();
+      input = `Shorten the same answer to ${ String(limits.returnCharacters) } characters. `
+      + 'Keep the status and evidence. State what you omitted.';
     }
 
-    if (completed?.id !== turnId || completed.status !== 'completed' || text.trim() === '') {
-      throw new Error('No completed turn with evidence');
-    }
-
-    return text.trim();
+    throw new Error('No worker return');
   } finally {
     await worker.close();
   }

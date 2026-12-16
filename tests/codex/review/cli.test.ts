@@ -7,6 +7,7 @@ import { RULE } from '../fixtures/install-probe.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
+import { toolReplies } from '../fixtures/tool-replies.ts';
 import type { Probe, Step } from '../fixtures/start-provider.ts';
 
 const NAMESPACE = 'mcp__yapus_orchestra';
@@ -46,17 +47,18 @@ function script({ messages }: Probe): Step {
     return START;
   }
 
-  const id = /"id":"([0-9a-f-]{36})"/.exec(last.replaceAll('\\', ''))?.[1];
+  const replies = toolReplies(last);
+  const id = replies[0]?.id;
 
-  if (id === undefined || last.includes('over-limit')) {
+  if (typeof id !== 'string' || replies.some((reply) => reply.state === 'over-limit')) {
     return 'finish';
   }
 
-  if (last.includes('APPROVE') || last.includes('REWORK')) {
+  if (replies.some((reply) => reply.verdict === 'APPROVE' || reply.verdict === 'REWORK')) {
     return START;
   }
 
-  return last.includes('failed') ? 'finish'
+  return replies.some((reply) => reply.state === 'failed') ? 'finish'
     : { namespace: NAMESPACE, name: 'result', args: { id } };
 }
 
@@ -64,8 +66,8 @@ function check(probe: Probe & { log: string }, expected: string): void {
   const last = probe.messages.at(-1) ?? '';
   const detail = last.slice(-1600) + probe.log.slice(-900);
 
-  assert.ok(last.includes(expected), detail);
-  assert.match(last, /over-limit/, detail);
+  assert.ok(toolReplies(last).some((reply) => reply.verdict === expected), detail);
+  assert.ok(toolReplies(last).some((reply) => reply.state === 'over-limit'), detail);
   const children = probe.messages.filter((body) => !body.includes('fixture-task'));
   const child = probe.messages.indexOf(children[0] ?? '');
 
@@ -140,7 +142,7 @@ test('the actual worker cannot write through a patch or shell', live, async (t) 
 
   assert.match(child, /read-only sandbox/i);
   assert.match(child, /unsupported call: exec_command|operation not permitted/i);
-  assert.match(probe.messages.at(-1) ?? '', /failed/);
+  assert.equal(toolReplies(probe.messages.at(-1) ?? '[]').at(-1)?.state, 'failed');
   assert.equal(oracle(lab), '12,8,10');
 });
 
@@ -160,6 +162,8 @@ test('Orchestra alone runs without an Ordo delivery claim', live, async (t) => {
 
   const probe = await runScenario(lab, script, { install: () => installYapus(lab, 'orchestra') });
 
-  assert.match(probe.messages.at(-1) ?? '', /APPROVE/);
+  const replies = toolReplies(probe.messages.at(-1) ?? '[]');
+
+  assert.ok(replies.some((reply) => reply.verdict === 'APPROVE'));
   assert.equal(probe.messages.join('').includes(RULE), false);
 });

@@ -5,6 +5,7 @@ import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { continueWork } from '../../../shared/handoff/continue-work.ts';
 import { searchSessions } from '../../../shared/handoff/search-sessions.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
+import { jobEvidence } from '../../session/job-evidence.ts';
 import { runtimePath } from '../../session/read-hook.ts';
 import { oldHistory } from '../history/old-history.ts';
 import { recordChoice } from '../record-choice.ts';
@@ -56,7 +57,10 @@ async function main(): Promise<string> {
       return oldHistory(cwd, env, query);
     }
 
-    return continueWork({ session, env, cwd, client: 'codex' }, args);
+    const job = ['checkpoint', 'release'].includes(operation ?? '')
+      ? jobEvidence(runtime, home, session) : {};
+
+    return continueWork({ session, env, cwd, client: 'codex', ...job }, args);
   }
 
   throw new Error('Use organize, upgrade, record or handoff');

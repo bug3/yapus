@@ -52,8 +52,16 @@ export function register(hook: Hook): Fields | undefined {
   const { input, runtime, event, initial, root, version } = hook;
 
   if (event === 'SessionStart') {
-    return context(event, 'Yapus Orchestra is active. Handle small verified edits here. '
-      + 'Use the Orchestra MCP tools for independent reviews. Poll the returned job id.');
+    return context(event, [
+      'Yapus Orchestra is active. Do quick, decided one-file work with one check here.',
+      'For standard work edit known lines directly. Use managed roles for independent work.',
+      'For deep work write a plan, review shared or public changes and schedule disjoint slices.',
+      'Escalate after two failed checks or a REWORK on a repair. Never split to bypass a limit.',
+      'Use the Orchestra MCP start tool and poll result with its job id. No native delegation.',
+      'Builder and finisher produce proposals. Apply them under the current permissions.',
+      'Use the status skill to run a named check. Use original MCP approvals for other tools.',
+      'Only an independent APPROVE on the current diff counts. Do not expose prior conversations.',
+    ].join('\n'));
   }
 
   if (event !== 'PreToolUse' || typeof input.tool_name !== 'string') {

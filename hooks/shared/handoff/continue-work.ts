@@ -17,6 +17,7 @@ export interface Current extends Session {
   readonly cwd: string;
   readonly env: NodeJS.ProcessEnv;
   readonly remaining?: number;
+  readonly evidence?: { readonly command: string; readonly tree: string; readonly exit: number };
 }
 
 export function planSignature(root: string, plan?: string): string | undefined {
@@ -142,6 +143,9 @@ function checkpoint(
   const stamp = treeStamp(project, env);
   const point = {
     task, source: { session, client, line }, summary, next, decisions: ids, ...properties,
+    ...current.evidence?.tree === stamp.digest
+      ? { check: { command: current.evidence.command, exit: current.evidence.exit } }
+      : {},
   };
   const resumed = listWork(store).find((prior) => !prior.released && prior.point.task === task
     && prior.sessions.at(-1)?.session === session && prior.sessions.at(-1)?.client === client);

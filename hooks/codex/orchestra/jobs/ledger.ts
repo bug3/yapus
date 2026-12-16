@@ -1,12 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { workSlot, type WorkSlot } from '../../../shared/history/work-slot.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { withLock } from '../../../shared/files/with-lock.ts';
 
 interface Request {
+  readonly slot?: WorkSlot;
+  readonly paths?: readonly string[];
+  readonly slice?: string;
+  readonly author?: string;
+  readonly base?: string;
   readonly call: string;
   readonly role: string;
   readonly limit: number;
@@ -21,6 +27,7 @@ interface Change {
   readonly text?: string;
   readonly verdict?: string;
   readonly thread?: string;
+  readonly shortened?: boolean;
 }
 
 export interface Job extends Request {
@@ -32,6 +39,7 @@ export interface Job extends Request {
   readonly text?: string;
   readonly verdict?: string;
   readonly thread?: string;
+  readonly shortened?: boolean;
 }
 
 interface Ledger {
@@ -93,11 +101,20 @@ export function reserve(directory: string, request: Request): Admission {
     }
 
     const isFull = jobs.length >= request.limit;
+    const isWriter = request.role === 'builder' || request.role === 'finisher';
+    const hasOverlap = isWriter && jobs.some((job) => isPending(job)
+      && job.paths?.some((path) => request.paths?.includes(path) === true) === true);
 
-    if (isFull || jobs.filter(isPending).length >= request.capacity) {
+    if (isFull || hasOverlap || jobs.filter(isPending).length >= request.capacity) {
       writeRecord(ledger(directory), { ...saved, denied: saved.denied + 1 });
 
       return { kind: isFull ? 'over-limit' : 'busy', id: '' };
+    }
+
+    if (request.slot !== undefined && !workSlot(request.slot, 'take', process.pid)) {
+      writeRecord(ledger(directory), { ...saved, denied: saved.denied + 1 });
+
+      return { kind: 'over-limit', id: '' };
     }
 
     const id = randomUUID();
@@ -119,6 +136,11 @@ export function settle(directory: string, id: string, change: Change): boolean {
 
     if (old?.generation !== change.generation || !isPending(old)
       || old.state === 'unknown' || (change.state === 'running' && old.state !== 'reserved')) {
+      return false;
+    }
+
+    if (old.slot !== undefined && change.state !== 'running' && change.state !== 'unknown'
+      && !workSlot(old.slot, 'finish', old.pid)) {
       return false;
     }
 

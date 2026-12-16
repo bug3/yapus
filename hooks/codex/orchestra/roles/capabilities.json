@@ -1,0 +1,46 @@
+{
+  "reader": {
+    "mode": "read",
+    "timeout": 120000
+  },
+  "runner": {
+    "mode": "parent-command",
+    "timeout": 600000
+  },
+  "builder": {
+    "mode": "proposal",
+    "timeout": 300000
+  },
+  "web-researcher": {
+    "mode": "disabled",
+    "timeout": 0
+  },
+  "mcp-operator": {
+    "mode": "parent-tool",
+    "timeout": 120000
+  },
+  "plan-writer": {
+    "mode": "plan",
+    "timeout": 300000
+  },
+  "plan-reviewer": {
+    "mode": "plan-review",
+    "timeout": 240000
+  },
+  "finisher": {
+    "mode": "proposal",
+    "timeout": 300000
+  },
+  "diff-reviewer": {
+    "mode": "review",
+    "timeout": 180000
+  },
+  "bug-hunter": {
+    "mode": "hunt",
+    "timeout": 300000
+  },
+  "research-writer": {
+    "mode": "structured",
+    "timeout": 180000
+  }
+}

@@ -1,0 +1,67 @@
+import { join } from 'node:path';
+import { readRecord, field } from '../../../shared/files/read-record.ts';
+import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { settingsRoot } from '../../../shared/history/machine-root.ts';
+import { projectIdentity } from '../../../shared/history/project-identity.ts';
+import { readBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
+import { readLimit } from '../../../shared/settings/read-limit.ts';
+import { readMode } from '../../../shared/settings/read-mode.ts';
+import { runtimePath } from '../../session/read-hook.ts';
+import { finishSlice } from '../plans/finish-slice.ts';
+import { readPlan } from '../plans/read-plan.ts';
+import { roles } from '../roles/roles.ts';
+import { agentReport } from './agent-report.ts';
+import { runCheck } from './run-check.ts';
+import { setOption } from './set-option.ts';
+
+function main(): string {
+  const [action = 'status', ...args] = process.argv.slice(2);
+  const { env } = process;
+  const sessionId = env.CODEX_THREAD_ID ?? '';
+  const home = env.HOME ?? '';
+  const dataDir = settingsRoot(home);
+  const directory = join(runtimePath(home, sessionId), 'orchestra');
+  const active = readRecord(join(directory, 'active.json'));
+  const cwd = field(active, 'initial');
+
+  if (active.format !== 1 || typeof active.turn !== 'string'
+    || projectIdentity(cwd, env).id !== projectIdentity(process.cwd(), env).id) {
+    throw new Error('Check Orchestra hooks and the active project');
+  }
+
+  if (action === 'status' && args[0] === 'finish') {
+    return finishSlice({ cwd, directory, env }, args.slice(1));
+  }
+
+  if (action === 'status' && args[0] === 'run' && args[1] === '--') {
+    const evidence = runCheck(directory, args.slice(2), { cwd, env });
+
+    if (evidence.exit !== 0) {
+      process.exitCode = 2;
+    }
+
+    return JSON.stringify(evidence);
+  }
+
+  if (action === 'status' || action === 'agent-report') {
+    const report = agentReport(directory);
+
+    return JSON.stringify(action === 'agent-report' ? report : {
+      sessionId, roles, mode: readMode(dataDir, sessionId), limit: readLimit(dataDir, sessionId),
+      bugHunt: readBugHunt(dataDir, sessionId), ...report,
+    });
+  }
+
+  if (action === 'write-plan') {
+    return JSON.stringify(readPlan(projectIdentity(cwd, env).primary, args[0] ?? ''));
+  }
+
+  return setOption({ dataDir, sessionId }, action, args);
+}
+
+try {
+  process.stdout.write(`${ main() }\n`);
+} catch (error) {
+  process.stderr.write(`Orchestra failed. ${ getFirstLine(error) }\n`);
+  process.exitCode = 2;
+}

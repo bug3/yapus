@@ -1,0 +1,64 @@
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { field, readRecord } from '../../../shared/files/read-record.ts';
+import { withLock } from '../../../shared/files/with-lock.ts';
+import { writeRecord } from '../../../shared/files/write-record.ts';
+import { runGit } from '../../../shared/git/run-git.ts';
+import { projectIdentity } from '../../../shared/history/project-identity.ts';
+import { treeStamp } from '../../../shared/history/tree-stamp.ts';
+import { snapshot } from '../jobs/ledger.ts';
+import { readChange } from '../review/read-change.ts';
+import { type Location, sliceState } from './slice-state.ts';
+
+// Called by the authorized parent only. The worker can only propose a patch.
+export function finishSlice(where: Location, args: readonly string[]): string {
+  const [path, id, subject, ...extra] = args;
+  const { directory, cwd, env } = where;
+
+  if (path === undefined || id === undefined || subject === undefined || extra.length !== 0) {
+    throw new Error('Give plan path, slice id and one local commit subject');
+  }
+
+  const initial = sliceState(where, path, id);
+
+  return withLock(initial.records, () => {
+    const step = sliceState(where, path, id);
+
+    if (step.digest !== initial.digest) {
+      throw new Error('The plan changed. Review it again');
+    }
+
+    const check = readRecord(join(directory, 'check.json'));
+    const project = projectIdentity(cwd, env);
+    const stamp = treeStamp(project, env);
+    const change = readChange(cwd, env);
+    const { jobs } = snapshot(directory);
+    const reviewer = jobs.findLast((job) => job.role === 'diff-reviewer'
+      && job.tree === change.tree && job.slice === id);
+
+    if (reviewer?.verdict !== 'APPROVE' || reviewer.state !== 'completed'
+      || check.exit !== 0 || check.tree !== stamp.digest || stamp.branch === 'HEAD'
+      || change.paths.some((file) => !step.slice.files.includes(file))
+      || runGit(['diff', '--quiet', '--'], cwd, env).status !== 0) {
+      throw new Error('Stage the slice alone, run its check and obtain APPROVE on that tree');
+    }
+
+    const options = { cwd, env, encoding: 'utf8', timeout: 30000 } as const;
+    const tree = execFileSync('git', ['write-tree'], options).trim();
+
+    execFileSync('git', ['commit', '-m', subject], options);
+
+    const commit = execFileSync('git', ['rev-parse', 'HEAD'], options).trim();
+
+    if (execFileSync('git', ['rev-parse', 'HEAD^{tree}'], options).trim() !== tree) {
+      throw new Error('A hook changed the tree. Review the resulting commit before landing');
+    }
+
+    writeRecord(step.path, {
+      id, commit, tree, review: reviewer.id, command: field(check, 'command'),
+      worktree: project.directory,
+    });
+
+    return commit;
+  });
+}

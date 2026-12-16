@@ -9,7 +9,7 @@ export interface Change {
 
 const MAX_BYTES = 128 * 1024;
 
-export function readChange(cwd: string, env: NodeJS.ProcessEnv): Change {
+export function readChange(cwd: string, env: NodeJS.ProcessEnv, base?: string): Change {
   const git = (args: readonly string[]) => {
     const read = runGit(args, cwd, env);
 
@@ -20,10 +20,16 @@ export function readChange(cwd: string, env: NodeJS.ProcessEnv): Change {
     return read.stdout;
   };
   const head = git(['rev-parse', 'HEAD']);
+
+  if (base !== undefined && !/^[0-9a-f]{7,64}$/i.test(base)) {
+    throw new Error('Give the verified base commit id for an independent hunt');
+  }
+
+  const range = [base ?? 'HEAD'];
   const diff = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--find-renames'];
-  const paths = git([...diff, '--no-renames', '--name-only', '-z', 'HEAD', '--'])
+  const paths = git([...diff, '--no-renames', '--name-only', '-z', ...range, '--'])
     .split('\0').filter(Boolean);
-  const text = git([...diff, 'HEAD', '--']);
+  const text = git([...diff, ...range, '--']);
 
   if (paths.length === 0 || text.trim() === '') {
     throw new Error('The diff is empty. Stage new files before review');
