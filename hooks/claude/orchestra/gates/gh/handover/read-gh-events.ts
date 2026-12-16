@@ -1,7 +1,7 @@
 import type { MemoryEvent } from '../../../../shared/memory/parse-event.ts';
-import { skipLeadWords } from '../../../../shared/gates/gh/calls/skip-lead-words.ts';
-import { ghCommands } from '../rules/gh-commands.ts';
-import { splitCommands, type Word } from '../../../../shared/gates/gh/shell/split-commands.ts';
+import { skipLeadWords } from '../../../../../shared/gh/calls/skip-lead-words.ts';
+import { ghCommands } from '../../../../../shared/gh/rules/gh-commands.ts';
+import { splitCommands, type Word } from '../../../../../shared/gh/shell/split-commands.ts';
 
 type GhEvent = Extract<MemoryEvent, { readonly kind: 'gh' }>;
 

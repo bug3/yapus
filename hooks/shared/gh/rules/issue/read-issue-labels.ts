@@ -1,4 +1,4 @@
-import { labelNames } from '../../../../../../shared/labels/read-labels.ts';
+import { labelNames } from '../../../labels/read-labels.ts';
 import type { GhCatalogs } from '../read-gh-catalogs.ts';
 import { ghCommands, type BodyRules } from '../gh-commands.ts';
 import { getUnknownLabelRefusal } from '../labels/get-unknown-label-refusal.ts';

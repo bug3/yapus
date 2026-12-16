@@ -1,6 +1,6 @@
 import { ghCommands, type GhAction } from '../rules/gh-commands.ts';
-import type { Word } from '../../../../shared/gates/gh/shell/split-commands.ts';
-import { skipLeadWords } from '../../../../shared/gates/gh/calls/skip-lead-words.ts';
+import type { Word } from '../shell/split-commands.ts';
+import { skipLeadWords } from './skip-lead-words.ts';
 
 export interface GhCall {
   readonly action: GhAction;

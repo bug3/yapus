@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { CatalogViolation } from '../../../../../shared/read-catalog.ts';
+import type { CatalogViolation } from '../../read-catalog.ts';
 import { readGhCatalogs, type GhCatalogs } from './read-gh-catalogs.ts';
 
 // Where a repository keeps the catalogs this check judges by, under its root.

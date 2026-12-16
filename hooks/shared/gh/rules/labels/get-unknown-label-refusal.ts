@@ -1,4 +1,4 @@
-import type { Label } from '../../../../../../shared/labels/read-labels.ts';
+import type { Label } from '../../../labels/read-labels.ts';
 import { ghCommands } from '../gh-commands.ts';
 
 // A reason to refuse a label that is not among the repository's labels, or

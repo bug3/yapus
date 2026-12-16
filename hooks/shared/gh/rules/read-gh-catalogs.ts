@@ -1,13 +1,13 @@
 import { join } from 'node:path';
-import { readLabels, type Label } from '../../../../../shared/labels/read-labels.ts';
+import { readLabels, type Label } from '../../labels/read-labels.ts';
 import {
   readCatalog,
   type Catalog,
   type CatalogViolation,
-} from '../../../../../shared/read-catalog.ts';
+} from '../../read-catalog.ts';
 
 export const CATALOGS_DIRECTORY = join(
-  import.meta.dirname, '..', '..', '..', '..', '..', 'shared', 'catalogs',
+  import.meta.dirname, '..', '..', 'catalogs',
 );
 
 // The catalogs a title and the labels are judged by.

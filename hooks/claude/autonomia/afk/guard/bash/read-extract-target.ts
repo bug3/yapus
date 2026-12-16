@@ -1,4 +1,4 @@
-import type { Word } from '../../../../shared/gates/gh/shell/split-commands.ts';
+import type { Word } from '../../../../../shared/gh/shell/split-commands.ts';
 import {
   CURRENT_DIRECTORY,
   isShortOptions,

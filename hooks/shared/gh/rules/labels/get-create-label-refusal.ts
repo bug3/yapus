@@ -1,5 +1,5 @@
-import { readSubjectParts } from '../../../../../../shared/subject/read-subject-parts.ts';
-import { labelNames } from '../../../../../../shared/labels/read-labels.ts';
+import { readSubjectParts } from '../../../subject/read-subject-parts.ts';
+import { labelNames } from '../../../labels/read-labels.ts';
 import type { GhCatalogs } from '../read-gh-catalogs.ts';
 import { ghCommands } from '../gh-commands.ts';
 import { readLiteralValues } from '../options/read-literal-values.ts';

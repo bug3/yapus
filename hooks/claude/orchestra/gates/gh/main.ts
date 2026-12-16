@@ -5,7 +5,7 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
 import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
 import { type Call, getHandover } from '../../memory/handover/get-handover.ts';
-import { getVerdict, PASS, refuse, type Verdict } from './get-verdict.ts';
+import { getVerdict, PASS, refuse, type Verdict } from '../../../../shared/gh/get-verdict.ts';
 import { holdsEvent, readGhEvents } from './handover/read-gh-events.ts';
 import { parsePayload } from './input/parse-payload.ts';
 

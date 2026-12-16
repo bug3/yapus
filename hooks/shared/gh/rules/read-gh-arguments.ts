@@ -1,4 +1,4 @@
-import type { Word } from '../../../../shared/gates/gh/shell/split-commands.ts';
+import type { Word } from '../shell/split-commands.ts';
 import { ghCommands, type ActionSpec, type OptionSpec } from './gh-commands.ts';
 
 export interface GhArguments {

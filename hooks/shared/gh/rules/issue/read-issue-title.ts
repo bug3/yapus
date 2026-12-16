@@ -1,4 +1,4 @@
-import { partForms } from '../../../../../../shared/part-forms.ts';
+import { partForms } from '../../../part-forms.ts';
 import { ghCommands } from '../gh-commands.ts';
 
 const FORM = new RegExp(`^(${ partForms.scope }): (\\S.*)$`);

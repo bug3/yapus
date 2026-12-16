@@ -1,8 +1,8 @@
-import { getExclusion } from '../../../../shared/exclusion/get-exclusion.ts';
+import { getExclusion } from '../exclusion/get-exclusion.ts';
 import { findGhCalls } from './calls/find-gh-calls.ts';
 import { ghCommands, type GhAction } from './rules/gh-commands.ts';
 import type { GhCatalogs } from './rules/read-gh-catalogs.ts';
-import { splitCommands, type Word } from '../../../shared/gates/gh/shell/split-commands.ts';
+import { splitCommands, type Word } from './shell/split-commands.ts';
 
 export interface Pass {
   readonly kind: 'pass';

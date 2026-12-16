@@ -1,4 +1,4 @@
-import { labelNames } from '../../../../../../shared/labels/read-labels.ts';
+import { labelNames } from '../../../labels/read-labels.ts';
 import { ghCommands, type BodyRules } from '../gh-commands.ts';
 
 // The body rules of the issue kind a `type:` label gives, or undefined when the
