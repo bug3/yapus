@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
+import { resolvePlugins } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { makeTempDir } from '../../helpers/make-temp-dir.ts';
+
+const NAMES = ['ordo', 'memento', 'orchestra', 'contextus', 'autonomia'] as const;
+
+test('builds five closed plugin trees twice from the Claude version source', (t) => {
+  const root = makeTempDir(t);
+  const a = join(root, 'one');
+  const b = join(root, 'two');
+
+  buildMarket(a);
+  buildMarket(b);
+
+  assert.deepEqual(contents(a), contents(b));
+  assert.deepEqual(readdirSync(join(a, 'plugins')).sort(), [...NAMES].sort());
+  assert.ok(existsSync(join(a, '.agents/plugins/marketplace.json')));
+  assert.ok(NAMES.every((name) => hasVersion(join(a, 'plugins', name), name)));
+  assert.equal(existsSync(join(a, 'plugins/ordo/hooks/claude')), false);
+  assert.equal(existsSync(join(a, 'plugins/memento/standards')), false);
+  assert.throws(() => {
+    buildMarket(a);
+  }, /exist/);
+});
+
+test('resolves dependencies once for an individual or the whole suite', () => {
+  assert.deepEqual(resolvePlugins('ordo'), ['ordo']);
+  assert.deepEqual(resolvePlugins('orchestra'), ['orchestra']);
+  assert.deepEqual(resolvePlugins('memento'), ['memento']);
+  assert.deepEqual(resolvePlugins('contextus'), ['orchestra', 'memento', 'contextus']);
+  assert.deepEqual(resolvePlugins('autonomia'), [
+    'orchestra', 'memento', 'contextus', 'autonomia',
+  ]);
+  assert.deepEqual(resolvePlugins('yapus'), NAMES);
+  assert.throws(() => resolvePlugins('../x'), /unknown/);
+});
+
+function contents(root: string): string[] {
+  return readdirSync(root, { recursive: true, encoding: 'utf8' }).sort().map((path) => {
+    const file = join(root, path);
+    const entry = lstatSync(file);
+
+    assert.equal(entry.isSymbolicLink(), false);
+
+    return JSON.stringify([path, entry.mode, entry.isFile() ? readFileSync(file, 'utf8') : '']);
+  });
+}
+
+function hasVersion(directory: string, name: string): boolean {
+  const source = join(import.meta.dirname, '../../../plugins', name, '.claude-plugin/plugin.json');
+  const version = /"version": "([^"]+)"/.exec(readFileSync(source, 'utf8'))?.[1];
+
+  return version !== undefined && readFileSync(join(directory, 'plugin.json'), 'utf8')
+    .includes(`"version": "${ version }"`);
+}

@@ -1,0 +1,81 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { getFirstLine } from '../../shared/get-first-line.ts';
+import { type Hook, readHook } from './read-hook.ts';
+import { type Fields, readRecord } from './read-record.ts';
+import { writeRecord } from './write-record.ts';
+
+export type Handler = (hook: Hook) => Fields | undefined;
+
+export function runHook(handle?: Handler): void {
+  try {
+    const hook = readHook(readRecord(0), process.env);
+    const output = handleEvent(hook, handle);
+
+    if (output !== undefined) {
+      process.stdout.write(`${ JSON.stringify(output) }\n`);
+    }
+  } catch (error) {
+    process.stderr.write(`Yapus hook failed. Check the installation. ${ getFirstLine(error) }\n`);
+    process.exitCode = 2;
+  }
+}
+
+export function handleEvent(hook: Hook, handle?: Handler): Fields | undefined {
+  const { runtime, initial, plugin, version, event, input, dependencies } = hook;
+  const path = join(runtime, plugin, 'active.json');
+
+  if (event === 'SessionEnd') {
+    rmSync(path, { force: true });
+
+    return handle?.(hook);
+  }
+
+  if (event === 'SessionStart') {
+    writeRecord(path, { format: 1, initial, version, epoch: randomUUID() });
+  }
+
+  if (event === 'UserPromptSubmit') {
+    if (existsSync(path)) {
+      const prior = readRecord(path);
+
+      if (prior.version === version) {
+        writeRecord(path, { ...prior, turn: input.turn_id });
+      }
+    }
+
+    const missing = dependencies.filter((name) => !isActive(runtime, name, initial));
+
+    if (missing.length > 0) {
+      const notice = `Yapus ${ plugin } needs ${ missing.join(', ') }. Install ${ plugin } `
+        + 'with its dependencies, review the hooks and restart the session.';
+
+      return { ...context(event, notice), systemMessage: notice };
+    }
+  }
+
+  return handle?.(hook);
+}
+
+export function isActive(runtime: string, name: string, initial: string): boolean {
+  const path = join(runtime, name, 'active.json');
+
+  if (!existsSync(path)) {
+    return false;
+  }
+
+  const stamp = readRecord(path);
+
+  return stamp.format === 1 && stamp.initial === initial && typeof stamp.epoch === 'string';
+}
+
+export function context(event: string, text: string): Fields {
+  return { hookSpecificOutput: { hookEventName: event, additionalContext: text } };
+}
+
+export function deny(reason: string): Fields {
+  return { hookSpecificOutput: {
+    hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason,
+  } };
+}

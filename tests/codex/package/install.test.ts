@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
+import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
+import { installYapus } from '../fixtures/install-yapus.ts';
+import { live, makeLab } from '../fixtures/make-lab.ts';
+import { runScenario } from '../fixtures/run-scenario.ts';
+
+test('installs dependencies once without claiming trust and retains history on removal',
+  live, (t) => {
+    const lab = makeLab(t);
+    const directory = installYapus(lab, 'autonomia');
+    const name = 'autonomia';
+    const again = managePlugins(lab, { action: 'install', directory, name });
+    const report = managePlugins(lab, { action: 'doctor', directory, name });
+
+    assert.equal(again.filter((line) => line.includes('already installed')).length, 4);
+    assert.equal(report.filter((line) => line.includes('unverified')).length, 4);
+    assert.equal(existsSync(join(lab.root, 'claude')), false);
+    assert.equal(existsSync(join(lab.root, 'home/.claude')), false);
+    const history = join(lab.root, 'home/history');
+
+    writeFileSync(history, 'keep');
+    assert.deepEqual(managePlugins(lab, { action: 'remove', directory, name }),
+      ['autonomia removed. Yapus history retained.']);
+    assert.equal(readFileSync(history, 'utf8'), 'keep');
+    assert.equal(managePlugins(lab, { action: 'doctor', directory, name })
+      .filter((line) => line.includes('missing')).length, 1);
+  });
+
+test('restarts with only installed copies after the market goes away', live, async (t) => {
+  const lab = makeLab(t);
+  const probe = await runScenario(lab, ['finish'], { install() {
+    const directory = installYapus(lab);
+
+    renameSync(directory, join(lab.root, 'offline'));
+  } });
+
+  assert.doesNotMatch(probe.log, /MODULE_NOT_FOUND|hook failed/i);
+  assert.ok(existsSync(join(lab.root, 'home/.yapus/runtime/codex')), probe.log);
+});
+
+test('a direct Contextus install reports missing components on the first prompt',
+  live, async (t) => {
+    const lab = makeLab(t);
+    const probe = await runScenario(lab, ['finish'], { install() {
+      const directory = join(lab.root, 'market');
+      const invoke = (args: readonly string[]) => execFileSync(lab.cli, args, {
+        env: lab.env, cwd: lab.cwd, timeout: 10000,
+      });
+
+      buildMarket(directory);
+      invoke(['plugin', 'marketplace', 'add', directory]);
+      invoke(['plugin', 'add', 'contextus@yapus']);
+    } });
+
+    assert.match(probe.messages[0] ?? '', /contextus needs orchestra, memento/, probe.log);
+  });
+
+test('refuses a modified marketplace before registration', live, (t) => {
+  const lab = makeLab(t);
+  const directory = join(lab.root, 'market');
+
+  buildMarket(directory);
+  writeFileSync(join(directory, 'plugins/memento/hooks.json'), '{}');
+
+  assert.throws(() => managePlugins(lab, { action: 'install', name: 'memento', directory }),
+    /differs/);
+});

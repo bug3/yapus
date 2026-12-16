@@ -1,0 +1,139 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { isRecord } from '../../shared/is-record.ts';
+import { runtimePath } from '../session/read-hook.ts';
+import { type Fields, readRecord } from '../session/read-record.ts';
+import { buildMarket } from './build-market.ts';
+import { getDigest } from './get-digest.ts';
+import { plugin, resolvePlugins } from './resolve-plugins.ts';
+
+interface Client {
+  readonly cli: string;
+  readonly env: NodeJS.ProcessEnv;
+}
+
+export interface Selection {
+  readonly action: string;
+  readonly name: string;
+  readonly directory: string;
+}
+
+const TIMEOUT = 20000;
+
+export function managePlugins(client: Client, selection: Selection): string[] {
+  const { action, name, directory } = selection;
+  const names = resolvePlugins(name);
+
+  if (!['install', 'doctor', 'remove'].includes(action)) {
+    throw new Error('Expected install, doctor or remove');
+  }
+
+  const invoke = (args: readonly string[]) => execFileSync(client.cli, args, {
+    env: client.env, encoding: 'utf8', timeout: TIMEOUT, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const version = invoke(['--version']).trim();
+
+  if (!/^codex-cli 0\.178\.0(?:-alpha\.5)?$/.test(version)) {
+    throw new Error(`Unverified Codex CLI ${ version }. Run the transport tests first`);
+  }
+
+  const root = realpathSync(directory);
+  const listing = invoke(['plugin', 'marketplace', 'list', '--json']);
+  const marketplaces = records(listing, 'marketplaces');
+  const current = marketplaces.find((source) => source.name === 'yapus');
+
+  if (current !== undefined && current.root !== root) {
+    throw new Error('Different yapus source. Check codex plugin marketplace list');
+  }
+
+  if (action === 'install') {
+    verifyMarket(root);
+
+    if (current === undefined) {
+      invoke(['plugin', 'marketplace', 'add', root]);
+    }
+  } else if (current === undefined) {
+    throw new Error('Missing local yapus marketplace. Install it first');
+  }
+
+  const installed = records(invoke(['plugin', 'list', '-m', 'yapus', '--json']), 'installed');
+
+  if (action === 'remove') {
+    return (name === 'yapus' ? names.reverse() : [name])
+      .filter((key) => installed.some((pkg) => pkg.name === key))
+      .map((key) => {
+        invoke(['plugin', 'remove', `${ key }@yapus`]);
+
+        return `${ key } removed. Yapus history retained.`;
+      });
+  }
+
+  return names.map((key) => {
+    const found = installed.find((pkg) => pkg.name === key);
+    const { version: expected } = plugin(key);
+
+    if (action === 'doctor') {
+      return diagnose(client.env, key, found);
+    }
+
+    if (found?.enabled === true && found.version === expected) {
+      return `${ key } ${ expected } already installed`;
+    }
+
+    invoke(['plugin', 'add', `${ key }@yapus`]);
+
+    return `${ key } ${ expected } installed. Review the hooks and restart the session.`;
+  });
+}
+
+function records(text: string, key: string): Fields[] {
+  const response: unknown = JSON.parse(text);
+
+  if (!isRecord(response) || !Array.isArray(response[key]) || !response[key].every(isRecord)) {
+    throw new Error('Unexpected Codex plugin listing');
+  }
+
+  return response[key];
+}
+
+function verifyMarket(directory: string): void {
+  const temp = mkdtempSync(join(tmpdir(), 'yapus-market-'));
+
+  try {
+    const expected = join(temp, 'market');
+
+    buildMarket(expected);
+
+    if (getDigest(expected) !== getDigest(directory)) {
+      throw new Error('Local marketplace differs from this checkout. Rebuild before installing');
+    }
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+function diagnose(env: NodeJS.ProcessEnv, key: string, installed?: Fields): string {
+  const { version } = plugin(key);
+
+  if (installed?.enabled !== true || installed.version !== version) {
+    return `${ key } missing, disabled or outdated. Install ${ key } ${ version }.`;
+  }
+
+  const id = env.CODEX_THREAD_ID;
+
+  if (id !== undefined) {
+    const stamp = join(runtimePath(env.HOME ?? '', id), key, 'active.json');
+
+    if (existsSync(stamp)) {
+      const active = readRecord(stamp);
+
+      if (active.format === 1 && active.version === version && typeof active.turn === 'string') {
+        return `${ key } ${ version } hook ran for this thread`;
+      }
+    }
+  }
+
+  return `${ key } ${ version } installed. Hook unverified. Review /hooks or Hook settings.`;
+}
