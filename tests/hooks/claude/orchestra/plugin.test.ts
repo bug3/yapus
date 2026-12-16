@@ -685,6 +685,8 @@ test('answers a subagent start as the contract program with xtrace exported', (t
 
 // When run.sh cannot run, the hook's bash fails with its line on stderr and
 // no contract is printed, where main's command printed it from its own shell.
+// That bash reads no stdin, so a payload written to it can meet a closed pipe:
+// stdin is the null device here.
 for (const broken of BROKEN_RUNTIMES) {
   test(`exits ${ String(broken.status) } with no contract on a subagent start with ${
     broken.name }`, { skip: broken.skip === true }, (t) => {
@@ -692,6 +694,7 @@ for (const broken of BROKEN_RUNTIMES) {
       root: makeBrokenPlugin(t, broken).root,
       shell: BASH,
       env: broken.env?.(t) ?? {},
+      stdin: 'null',
     });
 
     assert.deepEqual(
