@@ -18,7 +18,7 @@ export interface Probe {
   readonly tools: string[];
 }
 
-export type Script = readonly Step[] | ((probe: Probe) => Step);
+export type Script = readonly Step[] | ((probe: Probe, thread: string) => Step);
 
 const STEPS = {
   read: { name: 'exec_command', args: { cmd: 'cat src/words.ts' } },
@@ -50,7 +50,8 @@ export async function startProvider(lab: Lab, script: Script): Promise<Probe & {
       probe.edited.push(readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8').includes('readonly'));
 
       const turn = probe.messages.length;
-      const step = typeof script === 'function' ? script(probe) : script[turn - 1];
+      const step = typeof script === 'function'
+        ? script(probe, String(req.headers['thread-id'] ?? '')) : script[turn - 1];
 
       reply(res, turn, turn < 30 ? step ?? 'finish' : 'finish');
     });

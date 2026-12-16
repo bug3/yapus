@@ -154,14 +154,17 @@ test('one clarification per conflicting vote stays in the original verifier', li
   const root = join(lab.codex, 'plugins/cache/yapus/contextus', plugin('contextus').version);
   const mixed = 'Shown: name\nNot shown: claim\nVerdict: supported';
   const reply = (evidence: string) => ({ text: JSON.stringify({ evidence }) });
+  const ids: string[] = [];
 
   mkdirSync(folder, { recursive: true });
-  const probe = await runScenario(lab, (current) => {
+  const probe = await runScenario(lab, (current, thread) => {
     const last = current.messages.at(-1) ?? '';
 
     if (!last.includes('Verify only this claim')) {
       return script(current, root);
     }
+
+    ids.push(thread);
 
     if (!last.includes('The evidence reports a missing fact')) {
       return reply(mixed);
@@ -180,5 +183,8 @@ test('one clarification per conflicting vote stays in the original verifier', li
   assert.equal(response.launches, 7);
   assert.equal(response.clarifications, 3);
   assert.deepEqual(response.counts, { supported: 1, unsupported: 1, unverified: 1 });
-  assert.equal(probe.messages.filter((text) => text.includes('Verify only this claim')).length, 6);
+  const [a, b, c] = new Set(ids);
+
+  assert.ok(!ids.includes(''));
+  assert.deepEqual(ids, [a, a, b, b, c, c]);
 });
