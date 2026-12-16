@@ -54,7 +54,7 @@ export function scope(cwd: string, input: Fields): Scope {
     throw new Error('Give 3 to 12 distinct questions in their source scopes');
   }
 
-  const id = hashText(JSON.stringify([plan, probes]));
+  const id = hashText(JSON.stringify([plan, probes.map((q) => ({ ...q, question: key(q) }))]));
 
   return { id, plan, questions: probes };
 }

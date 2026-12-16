@@ -45,6 +45,11 @@ test('duplicate source questions do not count toward the required three', (t) =>
   const follow = ['Foo', 'foo'].map((question) => ({ ...QUESTION, question }));
 
   assert.equal(followUps({ followUps: follow }, QUESTION.paths).length, 2);
+  const id = (question: string) => scope(cwd, { plan: PLAN, questions: [
+    ...follow, { ...QUESTION, question },
+  ] }).id;
+
+  assert.equal(id('Which export?'), id('Which    export?'));
 });
 
 test('refuses two incompatible verdicts even when the final line says supported', () => {
