@@ -58,8 +58,8 @@ test('leaves mutable uses and already readonly parameters alone', (t) => {
 
 test('reminds once for each edited function in the same file and turn', (t) => {
   const write = change(t);
-  const first = FUNCTION.replace(RETURN, '  return items.slice();');
-  const second = FUNCTION.replace('lengths(', 'sizes(');
+  const first = `namespace A {\n${ FUNCTION.replace(RETURN, '  return items.slice();') }}\n`;
+  const second = `namespace B {\n${ FUNCTION }}\n`;
 
   assert.ok(write(FUNCTION).includes(RULE));
   assert.ok(write(first + second).includes(RULE));

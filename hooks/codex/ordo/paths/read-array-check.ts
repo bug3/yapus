@@ -59,7 +59,7 @@ export function readArrayCheck(
 
     return Array.from(text.matchAll(DIRECT)).flatMap((match) =>
       unique.some((offset) => offset >= match.index && offset < match.index + match[0].length)
-        ? [{ path, declaration: match[1], name: match[2] }] : []);
+        ? [{ path, declaration: match[1], at: match.index, name: match[2] }] : []);
   });
 
   if (checks.length === 0) {
@@ -75,12 +75,12 @@ export function readArrayCheck(
   }
 
   let remaining = 8;
-  const fresh = checks.filter(({ path, declaration }) => {
+  const fresh = checks.filter(({ path, declaration, at }) => {
     if (remaining === 0) {
       return false;
     }
 
-    const key = hashText(JSON.stringify([input.turn_id, standard.version, path, declaration]));
+    const key = hashText(JSON.stringify([input.turn_id, standard.version, path, declaration, at]));
 
     try {
       writeFileSync(join(directory, `${ key }.check`), '', { flag: 'wx', mode: 0o600 });
