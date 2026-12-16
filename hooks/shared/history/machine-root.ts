@@ -3,6 +3,15 @@ import { isAbsolute, join } from 'node:path';
 import { field, readRecord } from '../files/read-record.ts';
 import { isSafeId } from '../is-safe-id.ts';
 
+// The durable project store is independent of which decision archive is active.
+export function projectBase(home: string): string {
+  if (!isAbsolute(home)) {
+    throw new Error('Project history requires an absolute home');
+  }
+
+  return join(home, '.yapus');
+}
+
 export function machineRoot(home: string, config?: string): string {
   const fallback = join(config ?? home, '.yapus');
   const file = join(home, '.yapus', 'active.json');

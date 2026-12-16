@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parseHandover } from '../../../shared/afk/parse-handover.ts';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { machineRoot } from '../../../shared/history/machine-root.ts';
+import { projectBase } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
 import { runtimePath } from '../../session/read-hook.ts';
@@ -27,7 +27,7 @@ function main(): string {
     throw new Error('Run afk in the current worktree');
   }
 
-  const directory = join(machineRoot(home), 'projects', project.id, 'autonomia');
+  const directory = join(projectBase(home), 'projects', project.id, 'autonomia');
   const runs = existsSync(directory) ? readdirSync(directory)
     .filter((id) => isSafeId(id) && existsSync(join(directory, id, 'run.json')))
     .map((id) => ({ id, state: readRecord(join(directory, id, 'run.json')) }))

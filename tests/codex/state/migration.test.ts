@@ -1,6 +1,10 @@
+import { continueWork } from '../../../hooks/shared/handoff/continue-work.ts';
+import { searchSessions } from '../../../hooks/shared/handoff/search-sessions.ts';
+import { getSessionPath } from '../../../hooks/shared/sessions/get-session-path.ts';
+import { runGit } from '../../helpers/run-git.ts';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import {
   getRecordDirectory,
@@ -90,4 +94,31 @@ test('does not replace old writer changes on rollback', (t) => {
     rollback(target, active.id);
   }, /changed/);
   assert.equal(readFileSync(join(state, 'launch-limit'), 'utf8'), '7');
+});
+
+test('moving the decision archive leaves task ids and the remaining budget discoverable', (t) => {
+  const { home, env, target } = source(t);
+  const cwd = join(home, 'checkout');
+
+  mkdirSync(cwd);
+  runGit(['init', '-q'], cwd);
+  runGit(['config', 'user.name', 'Test'], cwd);
+  runGit(['config', 'user.email', 'test@example.invalid'], cwd);
+  runGit(['commit', '--allow-empty', '-qm', 'test(project): add a fixture'], cwd);
+  const file = getSessionPath(cwd, 'first', '2026-12-15T12:00:00Z');
+
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ prompt: 'cache', time: '2026-12-15T12:00:00Z' }));
+  const current = { cwd, env, session: 'first', client: 'claude', remaining: 1 } as const;
+
+  continueWork(current, ['checkpoint', 'ttl', '1', 'ok', 'next']);
+  const lookup = () => searchSessions(cwd, { id: 'first' }, env)[0]?.work;
+  const old = lookup();
+
+  assert.equal(old?.remaining, 1);
+  const active = activate(target, preview(target).digest);
+
+  assert.deepEqual(lookup(), old);
+  rollback(target, active.id);
+  assert.deepEqual(lookup(), old);
 });

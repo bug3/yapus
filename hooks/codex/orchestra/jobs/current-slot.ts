@@ -1,4 +1,4 @@
-import { machineRoot } from '../../../shared/history/machine-root.ts';
+import { projectBase } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { listWork } from '../../../shared/history/work-record.ts';
 import type { WorkSlot } from '../../../shared/history/work-slot.ts';
@@ -7,7 +7,7 @@ import type { Invocation } from '../register.ts';
 export function currentSlot(request: Invocation): WorkSlot | undefined {
   const { session, initial, env, args } = request;
   const identity = projectIdentity(initial, env);
-  const store = { base: machineRoot(env.HOME ?? ''), project: identity.id };
+  const store = { base: projectBase(env.HOME ?? ''), project: identity.id };
   const candidates = listWork(store).filter((work) => {
     const owner = work.sessions.at(-1);
 

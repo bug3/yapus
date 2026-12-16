@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readRecord } from '../../../shared/files/read-record.ts';
-import { machineRoot } from '../../../shared/history/machine-root.ts';
+import { projectBase } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { runGit } from '../../../shared/git/run-git.ts';
 import { snapshot } from '../jobs/ledger.ts';
@@ -36,7 +36,7 @@ export function sliceState(where: Location, path: string, id: string): SliceStat
 
   const digest = createHash('sha256').update(readFileSync(join(project.primary, path)))
     .digest('hex');
-  const records = join(machineRoot(env.HOME ?? ''), 'projects', project.id, 'slices', digest);
+  const records = join(projectBase(env.HOME ?? ''), 'projects', project.id, 'slices', digest);
   const file = join(records, `${ id }.json`);
 
   if (existsSync(file)) {

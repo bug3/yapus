@@ -1,6 +1,6 @@
 import { dirname } from 'node:path';
 import { excerpt } from '../../shared/handoff/search-sessions.ts';
-import { machineRoot } from '../../shared/history/machine-root.ts';
+import { machineRoot, projectBase } from '../../shared/history/machine-root.ts';
 import { listWork } from '../../shared/history/work-record.ts';
 import { readRuleEntries } from '../../shared/memory/read-entries.ts';
 import { getPlansDirectory } from '../../shared/plan-link/get-plans-directory.ts';
@@ -35,7 +35,7 @@ export function recall(hook: Hook, project: Project, path?: string): string {
   }
 
   if (hook.input.source === 'compact' || hook.input.source === 'resume') {
-    const work = listWork({ base, project: project.id })
+    const work = listWork({ base: projectBase(hook.home), project: project.id })
       .filter((entry) => entry.sessions.at(-1)?.session === hook.session && !entry.released);
     const plans = readPlans(getPlansDirectory(project.primary));
     const read = path === undefined ? undefined : readPrompts(path);

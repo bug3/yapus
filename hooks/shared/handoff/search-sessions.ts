@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { readDecisionRows } from '../decisions/read-decision-rows.ts';
 import { runGit } from '../git/run-git.ts';
-import { machineRoot } from '../history/machine-root.ts';
+import { machineRoot, projectBase } from '../history/machine-root.ts';
 import { projectIdentity, type Project } from '../history/project-identity.ts';
 import { listWork, type Session, type Work } from '../history/work-record.ts';
 import { logs, type Entry, type SessionLog } from './session-log.ts';
@@ -75,7 +75,7 @@ export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEn
   const project = projectIdentity(cwd, env);
   const dirs = roots(project, env);
   const base = machineRoot(env.HOME ?? '');
-  const work = listWork({ base, project: project.id });
+  const work = listWork({ base: projectBase(env.HOME ?? ''), project: project.id });
   const decisions = readDecisionRows(join(base, 'decisions')).rows
     .filter((row) => dirs.includes(row.project));
   const found = dirs.flatMap(logs).filter((log) => matches(log, filter));

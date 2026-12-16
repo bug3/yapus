@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { readDecisionRows } from '../decisions/read-decision-rows.ts';
-import { machineRoot } from '../history/machine-root.ts';
+import { machineRoot, projectBase } from '../history/machine-root.ts';
 import { projectIdentity } from '../history/project-identity.ts';
 import { treeStamp } from '../history/tree-stamp.ts';
 import {
@@ -38,7 +38,7 @@ export function continueWork(current: Current, args: readonly string[]): string 
   const [operation, key, ...rest] = args;
   const { cwd, env, session, client } = current;
   const project = projectIdentity(cwd, env);
-  const store = { base: machineRoot(env.HOME ?? ''), project: project.id };
+  const store = { base: projectBase(env.HOME ?? ''), project: project.id };
   const target = { client, session };
 
   if (operation === 'search' || operation === 'show' || operation === 'claim') {
@@ -82,7 +82,11 @@ export function continueWork(current: Current, args: readonly string[]): string 
   if (operation === 'release' && key !== undefined && rest.length === 1) {
     const expected = { ...target, id: key, generation: Number(rest[0]) };
 
-    if (!updateWork(store, expected, { released: true })) {
+    const prior = workRecord(store, key);
+    const remaining = prior.remaining !== undefined && current.remaining !== undefined
+      ? { remaining: Math.min(prior.remaining, current.remaining) } : {};
+
+    if (!updateWork(store, expected, { released: true, ...remaining })) {
       throw new Error('Cannot release an active or superseded writer');
     }
 
@@ -128,7 +132,7 @@ function checkpoint(
     throw new Error('Give task, typed prompt line number, summary, next action and decision ids');
   }
 
-  const decisions = readDecisionRows(join(store.base, 'decisions')).rows;
+  const decisions = readDecisionRows(join(machineRoot(env.HOME ?? ''), 'decisions')).rows;
   const key = client === 'claude' ? session : `codex-${ session }`;
 
   if (ids.some((id) => !decisions.some((row) => row.id === id && row.session === key

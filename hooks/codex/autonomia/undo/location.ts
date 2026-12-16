@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { getGit, type Git } from '../../../shared/afk/restore/get-git.ts';
-import { machineRoot } from '../../../shared/history/machine-root.ts';
+import { projectBase } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
 
@@ -43,7 +43,7 @@ export function location(target: Target): Location {
     throw new Error('Finish the current Git operation first');
   }
 
-  const base = machineRoot(home);
+  const base = projectBase(home);
   const directory = join(base, 'projects', project.id, 'autonomia', id);
 
   if (directory.startsWith(`${ root }/`)) {
