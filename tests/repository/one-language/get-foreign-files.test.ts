@@ -30,6 +30,24 @@ test('finds nothing for the name check script', (t) => {
   assert.deepEqual(getForeignFiles(root), []);
 });
 
+test('finds nothing for a program\'s shell step', (t) => {
+  const root = makeTempRepo(t);
+
+  for (const program of [
+    ['autonomia', 'afk', 'door'],
+    ['dashes'],
+    ['orchestra', 'contract'],
+    ['orchestra', 'gates', 'research'],
+  ]) {
+    const directory = join(root, 'hooks', 'claude', ...program);
+
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'shell-step.sh'), '');
+  }
+
+  assert.deepEqual(getForeignFiles(root), []);
+});
+
 test('names another language, a stray shell script and YAML outside .github', (t) => {
   const root = makeTempRepo(t);
 

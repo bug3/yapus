@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -17,57 +18,47 @@ import {
   getContext,
 } from '../../../../hooks/claude/orchestra/contract/get-context.ts';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
+import {
+  getEnvWithoutCompileCache,
+} from '../../../helpers/compile-cache/get-env-without-compile-cache.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
+import {
+  makeStepRuntime,
+  type StepRuntime,
+} from '../../../helpers/step-runtime/make-step-runtime.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const PLUGIN = join(ROOT, 'plugins', 'orchestra');
-// What the research gate command says when it blocks a call it could not read.
-const FAILED_READ_MESSAGE = 'yapus orchestra research: cannot read the tool call '
-  + '(reading stdin failed); the write is blocked\n';
-// The gate judges only the research writer, and JSON spells a name in other
-// bytes only through a \u escape, so a payload that opens a JSON object and
-// holds neither the writer's name nor a \u is passed in the shell; any other
-// reaches the gate byte for byte, inside the error log's group. Before it
-// reads stdin the step turns xtrace and allexport off, with no trace of its
-// own, and unsets p, so neither an option nor a p the environment exports
-// traces the payload or carries it into the environment of run.sh, which a
-// large payload would stop from starting. A capture with no cat to run hands
-// stdin on to the gate; one whose cat fails may have read part of it, so the
-// command blocks the call on the hook's stderr and runs no fallback that
-// could pass it.
-const RESEARCH_GATE_STEP = '{ set +ax; } 2>/dev/null; '
-  + '{ unset p; if p=$(cat && echo .); then case "${p%.}" in'
-  + ' *research-writer* | *\'\\u\'*) ;; \'{\'*) exit 0 ;; esac; printf \'%s\' "${p%.}" | ';
-const RESEARCH_GATE_COMMAND = `${ RESEARCH_GATE_STEP }bash "\${CLAUDE_PLUGIN_ROOT}/runtime/run.sh"`
-  + ' claude/orchestra/gates/research; elif [ $? = 127 ]; then'
-  + ' bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/research;'
-  + ` else echo '${ FAILED_READ_MESSAGE.trimEnd() }' >&3; exit 2; fi; }`
-  + ' 3>&2 2>>"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log"'
-  + ' || bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/research'
-  + ' 2>/dev/null || exit 0';
-// The command before the shell step, the gate alone, which the step must
-// answer as.
-const GATE_ALONE_COMMAND =
+const HOOKS = join(ROOT, 'hooks');
+const STEP_FILE = 'shell-step.sh';
+const RESEARCH_PROGRAM = 'claude/orchestra/gates/research';
+// The research gate's command: run.sh, whose shell step answers a Write that
+// names no research writer alone, with its stderr in the error log, then the
+// gate again without the log when the first run failed, then a pass.
+const RESEARCH_GATE_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/research'
   + ' 2>>"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log"'
   + ' || bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/gates/research'
   + ' 2>/dev/null || exit 0';
-// The SubagentStart command prints the contract as the hook renders it in
-// the shell, so a subagent start runs no node; the registration pin fails
-// until hooks.json holds what contract.md and the cap render. It reads the
-// payload first, so the shell does not end before Claude Code has written
-// it, which would fail that write with EPIPE; a read that fails, on a closed
-// stdin or with no cat, goes on to the print, under errexit too, since the
-// hook alone reads no stdin. Before that it turns xtrace and
-// allexport off, with no trace of its own, as every shell step does. When
-// stdout is gone, no answer reaches the caller, as with the hook alone.
-const CONTRACT_STEP = '{ set +ax; } 2>/dev/null; cat >/dev/null 2>&1 || :; '
-  + `printf '%s\\n' ${ quoteForShell(renderContract()) } || `;
-// The command before the shell step, the contract hook alone, which the step
-// must answer as.
-const CONTRACT_ALONE_COMMAND =
-  'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/contract';
-const CONTRACT_COMMAND = `${ CONTRACT_STEP }${ CONTRACT_ALONE_COMMAND }`;
+// The deny the research gate's shell step prints for a call it could not read.
+const FAILED_READ_DENY = `${ JSON.stringify({
+  hookSpecificOutput: {
+    hookEventName: 'PreToolUse',
+    permissionDecision: 'deny',
+    permissionDecisionReason: 'yapus orchestra research: cannot read the tool call '
+      + '(reading stdin failed); the write is blocked',
+  },
+}) }\n`;
+// The variable that exports a function p to bash.
+const FUNCTION_P_VARIABLE = 'BASH_FUNC_p%%';
+const BASH = spawnSync('/bin/sh', ['-c', 'command -v bash'], { encoding: 'utf8' }).stdout.trim();
+// A process of root reads every file, so a run.sh it cannot read does not arise.
+const isRoot = process.getuid?.() === 0;
+
+const CONTRACT_PROGRAM = 'claude/orchestra/contract';
+// The SubagentStart command: run.sh, whose shell step prints the contract as
+// the program renders it, so a subagent start runs no Node.
+const CONTRACT_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/contract';
 const SUBAGENT_START = JSON.stringify({
   session_id: 's1',
   hook_event_name: 'SubagentStart',
@@ -99,9 +90,37 @@ interface Plugin {
   readonly root: string;
   readonly dataDir: string | undefined;
 }
+
+// A plugin runtime that run.sh cannot run from: what its directory holds,
+// what the environment changes, and the exit of the hook's bash.
+interface BrokenRuntime {
+  readonly name: string;
+  readonly status: number;
+  readonly arrange?: (runtime: string) => void;
+  readonly env?: (t: TestContext) => Readonly<Record<string, string>>;
+  readonly skip?: boolean;
+}
+
+const BROKEN_RUNTIMES: readonly BrokenRuntime[] = [
+  { name: 'no run.sh', status: 127 },
+  {
+    name: 'a run.sh that cannot be read',
+    status: 126,
+    arrange: (runtime) => {
+      writeFileSync(join(runtime, 'run.sh'), 'exit 0\n', { mode: 0o000 });
+    },
+    skip: isRoot,
+  },
+  { name: 'no bash on PATH', status: 127, env: (t) => ({ PATH: makeTempDir(t) }) },
+];
+
+// The repository's run.sh before a stand-in of a program, with and without
+// the program's shell step, and the directory the stand-in records in.
+interface StandIn {
+  readonly runtime: StepRuntime;
+  readonly record: string;
+}
 const SH = '/bin/sh';
-const ZSH = 'zsh';
-const hasZsh = spawnSync(ZSH, ['-c', 'exit 0']).status === 0;
 
 test('registers every orchestra hook', () => {
   const hooks: unknown = JSON.parse(readFileSync(join(PLUGIN, 'hooks', 'hooks.json'), 'utf8'));
@@ -281,47 +300,47 @@ test('logs the stderr of run.sh once from the research gate command under sh', (
   assert.equal(readFileSync(join(dataDir, 'research-gate-errors.log'), 'utf8'), 'gate failed\n');
 });
 
-// Each Write runs through the registered command and through the gate alone:
-// the answers match, and the shell step answers alone only where the payload
-// names no research writer.
-for (const shell of ['bash', SH, ZSH]) {
-  test(`answers every Write as the research gate alone does under ${ shell }`, {
-    skip: shell === ZSH && !hasZsh,
-  }, (t) => {
-    const project = makeTempDir(t);
-    const rows = getWritePayloads(project).map(([name, payload]) => {
-      const record = join(makeTempDir(t), 'record');
-      const answer = runWrite(RESEARCH_GATE_COMMAND, makeRecordingPlugin(t, record), {
-        shell,
-        payload,
-        project,
-      });
-      const alone = runWrite(GATE_ALONE_COMMAND, { root: PLUGIN, dataDir: makeTempDir(t) }, {
-        shell: 'bash',
-        payload,
-        project,
-      });
+// Each Write runs through the gate's command with and without the gate's
+// shell step: the answers match, and the step answers alone only where the
+// payload names no research writer; any other reaches Node byte for byte.
+test('answers every Write as the research gate without its shell step', (t) => {
+  const project = makeTempDir(t);
+  const { withStep, withoutStep } = makeStepRuntime(t, RESEARCH_PROGRAM);
+  const standIn = makeStandIn(t, RESEARCH_PROGRAM);
+  const rows = getWritePayloads(project).map(([name, payload]) => {
+    const write = { shell: 'bash', payload, project };
+    const answer = runWrite(
+      RESEARCH_GATE_COMMAND,
+      { root: withStep, dataDir: makeTempDir(t) },
+      write,
+    );
+    const alone = runWrite(
+      RESEARCH_GATE_COMMAND,
+      { root: withoutStep, dataDir: makeTempDir(t) },
+      write,
+    );
+    const { handed } = runStandIn(t, standIn, { payload, project });
 
-      assert.deepEqual(answer, alone, name);
+    assert.deepEqual(answer, alone, name);
+    assert.ok(handed === undefined || handed === payload, name);
 
-      return [name, readAnswerDecision(answer), existsSync(record) ? 'gate' : 'shell'];
-    });
-
-    assert.deepEqual(rows, [
-      ['a Write of the main agent', 'pass', 'shell'],
-      ['the writer named plain', 'deny', 'gate'],
-      ['the writer named with an escaped colon', 'deny', 'gate'],
-      ['the writer named with an escaped hyphen', 'deny', 'gate'],
-      ['the writer named only in the content', 'pass', 'gate'],
-      ['a Write larger than a pipe buffer', 'pass', 'shell'],
-      ['the writer\'s Write larger than a pipe buffer', 'deny', 'gate'],
-      ['a payload that is not JSON', 'pass', 'gate'],
-    ]);
+    return [name, readAnswerDecision(answer), handed === undefined ? 'shell' : 'node'];
   });
-}
 
-// The step reads stdin inside the error log's group, so when the log cannot
-// be opened the second attempt still gets the whole payload and refuses.
+  assert.deepEqual(rows, [
+    ['a Write of the main agent', 'pass', 'shell'],
+    ['the writer named plain', 'deny', 'node'],
+    ['the writer named with an escaped colon', 'deny', 'node'],
+    ['the writer named with an escaped hyphen', 'deny', 'node'],
+    ['the writer named only in the content', 'pass', 'node'],
+    ['a Write larger than a pipe buffer', 'pass', 'shell'],
+    ['the writer\'s Write larger than a pipe buffer', 'deny', 'node'],
+    ['a payload that is not JSON', 'pass', 'node'],
+  ]);
+});
+
+// The error log cannot be opened, so the first run.sh never starts and the
+// second gets the whole payload and refuses.
 test('refuses the research writer from the research gate command with a missing data dir', (t) => {
   const project = makeTempDir(t);
   const plugin = { root: PLUGIN, dataDir: join(makeTempDir(t), 'missing') };
@@ -333,7 +352,7 @@ test('refuses the research writer from the research gate command with a missing 
 });
 
 // A p the environment exports would carry the payload into the environment
-// of run.sh, which a payload past the limit of arguments stops from starting.
+// of Node, which a payload past the limit of arguments stops from starting.
 test('refuses the research writer a large Write from the gate command with p exported', (t) => {
   const project = makeTempDir(t);
   const payload = toWritePayload(
@@ -352,75 +371,101 @@ test('refuses the research writer a large Write from the gate command with p exp
 });
 
 // A limit of the step, on stdin Claude Code does not send: text that opens a
-// JSON object and is not one passes with no line in the error log, where the
-// gate alone logs its failure.
+// JSON object and is not one passes with no line in the error log and no
+// Node, where the gate alone logs its failure.
 test('passes a payload that opens a JSON object and is not one with no log line', (t) => {
-  const project = makeTempDir(t);
-  const record = join(makeTempDir(t), 'record');
-  const answer = runWrite(RESEARCH_GATE_COMMAND, makeRecordingPlugin(t, record), {
-    shell: 'bash',
-    payload: '{not json',
-    project,
-  });
+  const standIn = makeStandIn(t, RESEARCH_PROGRAM);
+  const answer = runStandIn(t, standIn, { payload: '{not json', project: makeTempDir(t) });
 
-  assert.deepEqual(answer, { status: 0, stdout: '', stderr: '', log: '' });
-  assert.equal(existsSync(record), false);
+  assert.deepEqual(answer, {
+    status: 0,
+    stdout: '',
+    stderr: '',
+    log: '',
+    handed: undefined,
+    functionP: undefined,
+  });
 });
 
-// The step turns xtrace and allexport off before it reads stdin, so the
-// payload reaches no trace and no log, and run.sh starts with a payload past
-// the limit of arguments.
+// An exported SHELLOPTS turns xtrace or allexport on in the hook's shell and
+// in run.sh, which turns both off before the step reads stdin, so the payload
+// reaches no trace and no log, and Node starts with a payload past the limit
+// of arguments. Both runs trace the same lines but for the plugin root.
 for (const option of PAYLOAD_OPTIONS) {
-  for (const shell of ['bash', SH, ZSH]) {
-    test(`answers the writer's large Write as the gate alone with ${ option } on under ${
-      shell }`, {
-      skip: shell === ZSH && !hasZsh,
-    }, (t) => {
+  test(`answers the writer's large Write as the gate without its step with ${ option } exported`,
+    (t) => {
       const project = makeTempDir(t);
       const payload = toWritePayload(
         project,
         { agent_id: 'a1', agent_type: RESEARCH_WRITER },
         `${ PRIVATE_TEXT }\n${ ARGUMENTS_LIMIT_CONTENT }`,
       );
-      const answer = runWrite(RESEARCH_GATE_COMMAND, { root: PLUGIN, dataDir: makeTempDir(t) }, {
-        shell,
-        payload,
-        project,
-        option,
-      });
-      const alone = runWrite(GATE_ALONE_COMMAND, { root: PLUGIN, dataDir: makeTempDir(t) }, {
-        shell: 'bash',
-        payload,
-        project,
-      });
+      const { withStep, withoutStep } = makeStepRuntime(t, RESEARCH_PROGRAM);
+      const answer = runTraced(t, withStep, { payload, project, option });
+      const alone = runTraced(t, withoutStep, { payload, project, option });
 
       assert.deepEqual(answer, alone);
+      assert.equal(readAnswerDecision(answer), 'deny');
       assert.equal(`${ answer.stderr }${ answer.log ?? '' }`.includes(PRIVATE_TEXT), false);
     });
-  }
 }
 
 // A cat that reads part of stdin and fails leaves the gate a payload it
-// cannot judge, so the command blocks the call itself and never passes it.
-for (const shell of ['bash', SH, ZSH]) {
-  test(`blocks the writer's Write naming the failed read when cat reads part of it under ${
-    shell }`, { skip: shell === ZSH && !hasZsh }, (t) => {
-    const payload = JSON.stringify({
-      session_id: 'session-1',
-      tool_name: 'Write',
-      tool_input: { file_path: '/r/a.md', content: 'x' },
-      agent_type: RESEARCH_WRITER,
-    });
-    const answer = runWrite(RESEARCH_GATE_COMMAND, { root: PLUGIN, dataDir: makeTempDir(t) }, {
-      shell,
+// cannot judge, so the step blocks the Write with the gate's deny at exit 0,
+// which runs no retry that could pass it, and starts no Node. Main's command
+// blocked it at exit 2 with the reason on the hook's stderr.
+test('denies the writer\'s Write naming the failed read when cat reads part of it', (t) => {
+  const payload = JSON.stringify({
+    session_id: 'session-1',
+    tool_name: 'Write',
+    tool_input: { file_path: '/r/a.md', content: 'x' },
+    agent_type: RESEARCH_WRITER,
+  });
+  const standIn = makeStandIn(t, RESEARCH_PROGRAM);
+  const answer = runStandIn(t, standIn, {
+    payload,
+    project: makeTempDir(t),
+    env: { PATH: makeShortCatPath(t) },
+  });
+
+  assert.deepEqual(answer, {
+    status: 0,
+    stdout: FAILED_READ_DENY,
+    stderr: '',
+    log: '',
+    handed: undefined,
+    functionP: undefined,
+  });
+});
+
+// With stdout closed as well, the step cannot print its deny and still exits
+// 0, so the command passes the Write, where main's command blocked it at exit
+// 2 before its retry.
+test('passes the writer\'s Write when cat reads part of it and stdout is closed', (t) => {
+  const payload = JSON.stringify({
+    session_id: 'session-1',
+    tool_name: 'Write',
+    tool_input: { file_path: '/r/a.md', content: 'x' },
+    agent_type: RESEARCH_WRITER,
+  });
+  const standIn = makeStandIn(t, RESEARCH_PROGRAM);
+  const answer = runWrite(
+    `exec >&-\n${ RESEARCH_GATE_COMMAND }`,
+    { root: standIn.runtime.withStep, dataDir: makeTempDir(t) },
+    {
+      shell: 'bash',
       payload,
       project: makeTempDir(t),
       env: { PATH: makeShortCatPath(t) },
-    });
+      baseEnv: getEnvWithoutCompileCache(process.env),
+    },
+  );
 
-    assert.deepEqual(answer, { status: 2, stdout: '', stderr: FAILED_READ_MESSAGE, log: '' });
-  });
-}
+  assert.deepEqual(
+    [answer.status, answer.stdout, answer.stderr, takeRecord(standIn, 'ran')],
+    [0, '', '', undefined],
+  );
+});
 
 test('hands stdin on to the gate when no cat is on PATH', (t) => {
   const payload = JSON.stringify({
@@ -429,26 +474,84 @@ test('hands stdin on to the gate when no cat is on PATH', (t) => {
     tool_input: { file_path: '/r/a.md', content: 'x' },
     agent_type: RESEARCH_WRITER,
   });
-  const script = 'IFS= read -r l\nprintf \'%s\' "$l"\n';
+  const standIn = makeStandIn(t, RESEARCH_PROGRAM);
+  const answer = runStandIn(t, standIn, {
+    payload,
+    project: makeTempDir(t),
+    env: { PATH: makeNoCatPath(t) },
+  });
 
-  for (const shell of ['bash', SH, ...hasZsh ? [ZSH] : []]) {
-    const plugin = makeFailingPlugin(t, makeTempDir(t), script);
-    const answer = runWrite(RESEARCH_GATE_COMMAND, plugin, {
-      shell,
-      payload,
-      project: makeTempDir(t),
-      env: { PATH: makeNoCatPath(t) },
-    });
-
-    assert.equal(answer.stdout, payload, shell);
-  }
+  // bash names the cat it did not find, in the error log.
+  assert.deepEqual(
+    [answer.status, answer.handed, answer.log?.endsWith(': cat: command not found\n')],
+    [0, payload, true],
+  );
 });
 
-// A PATH with no cat: links to the shells and to node alone.
+// The step unsets the variable p alone, so a function p the environment
+// exports reaches Node's environment, where main's command, whose unset p
+// found no variable, removed the function.
+test('hands an exported function p on to Node with the writer\'s Write', (t) => {
+  const project = makeTempDir(t);
+  const payload = toWritePayload(project, { agent_id: 'a1', agent_type: RESEARCH_WRITER });
+  const standIn = makeStandIn(t, RESEARCH_PROGRAM);
+  const answer = runStandIn(t, standIn, {
+    payload,
+    project,
+    env: Object.fromEntries([[FUNCTION_P_VARIABLE, '() {  :\n}']]),
+  });
+
+  assert.equal(answer.handed, payload);
+  assert.match(answer.functionP ?? '', /^\(\) \{/u);
+});
+
+// When run.sh cannot run, the hook's bash fails inside the error log's
+// redirection and the retry fails too, so the command passes every Write with
+// bash's line in the log, where main's command answered a Write that names no
+// research writer in its own shell with no line.
+for (const broken of BROKEN_RUNTIMES) {
+  test(`passes every Write with bash's line in the error log with ${ broken.name }`, {
+    skip: broken.skip === true,
+  }, (t) => {
+    const project = makeTempDir(t);
+    const payloads = [
+      toWritePayload(project, {}),
+      toWritePayload(project, { agent_id: 'a1', agent_type: RESEARCH_WRITER }),
+    ];
+    const answers = payloads.map((payload) => {
+      const answer = runWrite(RESEARCH_GATE_COMMAND, makeBrokenPlugin(t, broken), {
+        shell: BASH,
+        payload,
+        project,
+        env: broken.env?.(t) ?? {},
+      });
+
+      return [answer.status, answer.stdout, answer.stderr, /^[^\n]*bash: [^\n]+\n$/u
+        .test(answer.log ?? '')];
+    });
+    const brokenAnswer = [0, '', '', true];
+
+    assert.deepEqual(answers, [brokenAnswer, brokenAnswer]);
+  });
+}
+
+for (const program of [RESEARCH_PROGRAM, CONTRACT_PROGRAM]) {
+  test(`passes shellcheck with no findings on its shell step for ${ program }`, () => {
+    const shellcheckRun = spawnSync('shellcheck', [join(HOOKS, program, STEP_FILE)], {
+      encoding: 'utf8',
+      timeout: SUBPROCESS_TIMEOUT_MS,
+    });
+
+    assert.deepEqual([shellcheckRun.status, shellcheckRun.stdout], [0, '']);
+  });
+}
+
+// A PATH with no cat: links to bash, to the dirname run.sh finds its own
+// directory by, and to node alone.
 function makeNoCatPath(t: TestContext): string {
   const bin = makeTempDir(t);
 
-  for (const name of ['bash', 'zsh', 'node']) {
+  for (const name of ['bash', 'dirname', 'node']) {
     const found = spawnSync('/bin/sh', ['-c', `command -v ${ name }`], { encoding: 'utf8' });
 
     if (found.status === 0) {
@@ -472,68 +575,66 @@ function makeShortCatPath(t: TestContext): string {
   return `${ bin }:${ process.env.PATH ?? '' }`;
 }
 
-// Each subagent start runs through the registered command and through the
-// contract hook alone: the answers match, and the shell answers alone.
-for (const shell of ['bash', SH, ZSH]) {
-  test(`answers a subagent start as the contract hook alone does under ${ shell }`, {
-    skip: shell === ZSH && !hasZsh,
-  }, (t) => {
-    const record = join(makeTempDir(t), 'record');
-    const answer = runSubagentStart(t, CONTRACT_COMMAND, {
-      root: makeContractPlugin(t, record),
-      shell,
-    });
-    const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
+// Each subagent start runs through the contract's command with and without
+// the contract's shell step: the answers match.
+test('answers a subagent start as the contract program without its shell step', (t) => {
+  const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const answer = runSubagentStart(t, { root: withStep });
+  const alone = runSubagentStart(t, { root: withoutStep });
 
-    assert.deepEqual(answer, alone);
-    assert.equal(alone.status, 0);
-    assert.match(alone.stdout, /"hookEventName":"SubagentStart".*within 12000 characters/);
-    assert.equal(existsSync(record), false);
+  assert.deepEqual(answer, alone);
+  assert.equal(alone.status, 0);
+  assert.match(alone.stdout, /"hookEventName":"SubagentStart".*within 12000 characters/);
+});
+
+// The step holds the one copy of the contract as the program renders it, and
+// prints it alone: a stand-in of the program never runs.
+test('prints the contract as the program renders it in the shell step alone', (t) => {
+  const standIn = makeStandIn(t, CONTRACT_PROGRAM);
+  const answer = runSubagentStart(t, {
+    root: standIn.runtime.withStep,
+    baseEnv: getEnvWithoutCompileCache(process.env),
   });
-}
+
+  assert.deepEqual(answer, { status: 0, stdout: `${ renderContract() }\n`, stderr: '' });
+  assert.equal(takeRecord(standIn, 'ran'), undefined);
+});
 
 // A payload past a pipe buffer is read whole before the answer: with all but
 // its last byte written, the step has printed nothing, and once the last byte
 // is written and stdin closed, writing it has not failed and the answer is
-// the hook alone's answer to a small start. The hook alone reads no stdin, so
-// a write that large fails against it.
+// the program's answer to a small start. The program reads no stdin, so a
+// write that large fails against it.
 test('reads a subagent start larger than a pipe buffer before it answers', async (t) => {
   const payload = JSON.stringify({ hook_event_name: 'SubagentStart', pad: LARGE_CONTENT });
-  const answer = await runSubagentStartPiped(t, CONTRACT_COMMAND, {
-    root: PLUGIN,
-    shell: SH,
-    payload,
-  });
-  const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
+  const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const answer = await runSubagentStartPiped(t, { root: withStep, payload });
+  const alone = runSubagentStart(t, { root: withoutStep });
 
   assert.deepEqual(answer, { ...alone, stdoutBeforeLastByte: '' });
 });
 
-// A node that cannot start, here none on PATH, no longer keeps the contract
-// from a subagent: the shell reads the payload with cat and prints the
-// contract where the hook alone, under the same PATH, exits 2 with run.sh's
-// line that node is not found and how to install it.
-test('gives a subagent the contract from the shell with no node on PATH', (t) => {
+// A node that cannot start, here none on PATH, does not keep the contract
+// from a subagent: the step reads the payload with cat and prints the
+// contract where the program, under the same PATH, exits 2 with run.sh's line
+// that node is not found and how to install it.
+test('gives a subagent the contract from the shell step with no node on PATH', (t) => {
   const env = { PATH: makeNoNodePath(t) };
-  const answer = runSubagentStart(t, CONTRACT_COMMAND, { root: PLUGIN, shell: SH, env });
-  const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, {
-    root: PLUGIN,
-    shell: SH,
-    env,
-    stdin: 'null',
-  });
+  const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const answer = runSubagentStart(t, { root: withStep, env });
+  const alone = runSubagentStart(t, { root: withoutStep, env, stdin: 'null' });
 
   assert.deepEqual(answer, { status: 0, stdout: `${ renderContract() }\n`, stderr: '' });
   assert.deepEqual([alone.status, alone.stdout], [2, '']);
   assert.match(alone.stderr, /^yapus run\.sh: node not found; install Node /);
 });
 
-// A PATH with no node: links to the shells, to cat and to the dirname run.sh
-// finds its own directory with.
+// A PATH with no node: links to bash, to cat and to the dirname run.sh finds
+// its own directory with.
 function makeNoNodePath(t: TestContext): string {
   const bin = makeTempDir(t);
 
-  for (const name of ['bash', 'zsh', 'cat', 'dirname']) {
+  for (const name of ['bash', 'cat', 'dirname']) {
     const found = spawnSync('/bin/sh', ['-c', `command -v ${ name }`], { encoding: 'utf8' });
 
     if (found.status === 0) {
@@ -544,52 +645,62 @@ function makeNoNodePath(t: TestContext): string {
   return bin;
 }
 
-// Under errexit a failed read would end the shell before the print, so the
-// step goes on past a cat that fails on a closed stdin and past no cat on
-// PATH, and answers as the hook alone, which reads no stdin.
-for (const shell of ['bash', SH, ZSH]) {
-  test(`answers a start as the contract hook alone with errexit on and stdin closed under ${
-    shell }`, { skip: shell === ZSH && !hasZsh }, (t) => {
-    const answer = runSubagentStart(t, CONTRACT_COMMAND, {
-      root: PLUGIN,
-      shell,
-      option: 'errexit',
-      stdin: 'closed',
-    });
-    const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
+// Under an exported errexit a failed read would end run.sh before the print,
+// so the step goes on past a cat that fails on a closed stdin and past no cat
+// on PATH, and answers as the program, which reads no stdin.
+test('answers a start as the contract program with errexit exported and stdin closed', (t) => {
+  const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const start = { env: { SHELLOPTS: 'errexit' }, stdin: 'closed' } as const;
+  const answer = runSubagentStart(t, { ...start, root: withStep });
+  const alone = runSubagentStart(t, { ...start, root: withoutStep });
 
-    assert.deepEqual(answer, alone);
+  assert.deepEqual(answer, alone);
+  assert.equal(alone.status, 0);
+});
+
+test('answers a start as the contract program with errexit exported and no cat on PATH', (t) => {
+  const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const start = { env: { SHELLOPTS: 'errexit', PATH: makeNoCatPath(t) }, stdin: 'null' } as const;
+  const answer = runSubagentStart(t, { ...start, root: withStep });
+  const alone = runSubagentStart(t, { ...start, root: withoutStep });
+
+  assert.deepEqual(answer, alone);
+  assert.equal(alone.status, 0);
+});
+
+// An exported SHELLOPTS turns xtrace on in the hook's shell and in run.sh,
+// which turns it off before the step runs, so both runs trace the same lines
+// but for the plugin root.
+test('answers a subagent start as the contract program with xtrace exported', (t) => {
+  const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const [answer, alone] = [withStep, withoutStep].map((root) => {
+    const run = runSubagentStart(t, { root, env: { SHELLOPTS: 'xtrace' } });
+
+    return { ...run, stderr: run.stderr.replaceAll(root, '<root>') };
   });
 
-  test(`answers a start as the contract hook alone with errexit on and no cat on PATH under ${
-    shell }`, { skip: shell === ZSH && !hasZsh }, (t) => {
-    const answer = runSubagentStart(t, CONTRACT_COMMAND, {
-      root: PLUGIN,
-      shell,
-      option: 'errexit',
+  assert.deepEqual(answer, alone);
+  assert.equal(answer?.status, 0);
+});
+
+// When run.sh cannot run, the hook's bash fails with its line on stderr and
+// no contract is printed, where main's command printed it from its own shell.
+// That bash reads no stdin, so a payload written to it can meet a closed pipe:
+// stdin is the null device here.
+for (const broken of BROKEN_RUNTIMES) {
+  test(`exits ${ String(broken.status) } with no contract on a subagent start with ${
+    broken.name }`, { skip: broken.skip === true }, (t) => {
+    const answer = runSubagentStart(t, {
+      root: makeBrokenPlugin(t, broken).root,
+      shell: BASH,
+      env: broken.env?.(t) ?? {},
       stdin: 'null',
-      env: { PATH: makeNoCatPath(t) },
     });
-    const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
 
-    assert.deepEqual(answer, alone);
-  });
-}
-
-// The step turns xtrace off before it reads stdin, as every shell step does,
-// so no trace of the step reaches stderr and the answer is the hook alone's.
-for (const shell of ['bash', SH, ZSH]) {
-  test(`answers a subagent start as the contract hook alone with xtrace on under ${ shell }`, {
-    skip: shell === ZSH && !hasZsh,
-  }, (t) => {
-    const answer = runSubagentStart(t, CONTRACT_COMMAND, {
-      root: PLUGIN,
-      shell,
-      option: 'xtrace',
-    });
-    const alone = runSubagentStart(t, CONTRACT_ALONE_COMMAND, { root: PLUGIN, shell: 'bash' });
-
-    assert.deepEqual(answer, alone);
+    assert.deepEqual(
+      [answer.status, answer.stdout, /^[^\n]*bash: [^\n]+\n$/u.test(answer.stderr)],
+      [broken.status, '', true],
+    );
   });
 }
 
@@ -608,55 +719,41 @@ function renderContract(): string {
   return context.json;
 }
 
-// The text as one word a POSIX shell reads back as the text.
-function quoteForShell(text: string): string {
-  return `'${ text.replaceAll('\'', '\'\\\'\'') }'`;
-}
-
-// A plugin whose runtime/run.sh notes each run in the record file and runs
-// the repository's run.sh.
-function makeContractPlugin(t: TestContext, record: string): string {
-  const root = makeTempDir(t);
-
-  mkdirSync(join(root, 'runtime'));
-  writeFileSync(
-    join(root, 'runtime', 'run.sh'),
-    `echo run >>'${ record }'\nexec bash '${ join(ROOT, 'hooks', 'run.sh') }' "$@"\n`,
-  );
-
-  return root;
-}
-
-// How a SubagentStart command runs: the plugin root, the shell, variables
-// added to the environment, the payload, SUBAGENT_START unless given, a
-// shell option the shell starts with, and, in place of the payload, a stdin
-// that is closed or /dev/null.
+// How the contract's command runs: the plugin root, the shell, bash unless
+// given, variables added to the environment, the test's own unless baseEnv
+// is given, the payload, SUBAGENT_START unless given, and, in place of the
+// payload, a stdin that is closed or /dev/null.
 interface SubagentStart {
   readonly root: string;
-  readonly shell: string;
+  readonly shell?: string;
   readonly env?: Readonly<Record<string, string>>;
+  readonly baseEnv?: NodeJS.ProcessEnv;
   readonly payload?: string;
-  readonly option?: string;
   readonly stdin?: 'closed' | 'null';
 }
 
-// A SubagentStart command run as the start says, with a data dir of its own;
+// The contract's command run as the start says, with a data dir of its own;
 // the payload must reach it whole.
 function runSubagentStart(
   t: TestContext,
-  command: string,
   start: SubagentStart,
 ): Pick<SpawnSyncReturns<string>, 'status' | 'stdout' | 'stderr'> {
-  const { root, shell, env, payload = SUBAGENT_START, option, stdin } = start;
-  const options = option === undefined ? [] : ['-o', option];
-  const shellArgs = [...options, '-c', command];
+  const {
+    root,
+    shell = 'bash',
+    env,
+    baseEnv = process.env,
+    payload = SUBAGENT_START,
+    stdin,
+  } = start;
+  const shellArgs = ['-c', CONTRACT_COMMAND];
   // For a closed stdin, /bin/sh closes its own and runs the shell in its place.
   const [file, args] = stdin === 'closed'
     ? ['/bin/sh', ['-c', 'exec "$@" <&-', 'sh', shell, ...shellArgs]]
     : [shell, shellArgs];
   const { error, status, stdout, stderr } = spawnSync(file, args, {
     encoding: 'utf8',
-    env: { ...process.env, ...env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
+    env: { ...baseEnv, ...env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
     ...stdin === undefined ? { input: payload } : { stdio: ['ignore', 'pipe', 'pipe'] },
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
@@ -666,7 +763,7 @@ function runSubagentStart(
   return { status, stdout, stderr };
 }
 
-// A SubagentStart command run as runSubagentStart runs it, but as Claude Code
+// The contract's command run as runSubagentStart runs it, but as Claude Code
 // writes a payload: to a stdin pipe that is closed once the payload is
 // written, while the test waits on the command. With an input past a pipe
 // buffer, spawnSync at times kept stdin open after the command had read the
@@ -679,13 +776,11 @@ function runSubagentStart(
 // payload fails the run.
 async function runSubagentStartPiped(
   t: TestContext,
-  command: string,
-  start: SubagentStart,
+  start: Pick<SubagentStart, 'root' | 'payload'>,
 ): Promise<PipedAnswer> {
-  const { root, shell, env, payload = SUBAGENT_START, option } = start;
-  const options = option === undefined ? [] : ['-o', option];
-  const child = spawn(shell, [...options, '-c', command], {
-    env: { ...process.env, ...env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
+  const { root, payload = SUBAGENT_START } = start;
+  const child = spawn('bash', ['-c', CONTRACT_COMMAND], {
+    env: { ...process.env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
   // Taken at once, since a command that ends early closes before the wait ends.
@@ -804,39 +899,112 @@ function toWritePayload(
   });
 }
 
-// A plugin whose runtime/run.sh notes each run in the record file and runs
-// the repository's run.sh, with a data dir of its own.
-function makeRecordingPlugin(t: TestContext, record: string): Plugin {
+// A hooks directory of the repository's run.sh, its node check and the
+// program's shell step beside a stand-in of the program. The stand-in writes
+// the stdin it gets to the record directory's ran and the function p its
+// environment holds, if any, to function, and exits 0 with no output.
+function makeStandIn(t: TestContext, program: string): StandIn {
+  const hooks = makeTempDir(t);
+  const record = makeTempDir(t);
+  const standIn = "import { writeFileSync } from 'node:fs';\n"
+    + "import { buffer } from 'node:stream/consumers';\n"
+    + `writeFileSync(${ JSON.stringify(join(record, 'ran')) }, await buffer(process.stdin));\n`
+    + `const functionP = process.env[${ JSON.stringify(FUNCTION_P_VARIABLE) }];\n`
+    + 'if (functionP !== undefined) {\n'
+    + `  writeFileSync(${ JSON.stringify(join(record, 'function')) }, functionP);\n`
+    + '}\n';
+
+  symlinkSync(join(HOOKS, 'run.sh'), join(hooks, 'run.sh'));
+  symlinkSync(join(HOOKS, 'node-check'), join(hooks, 'node-check'));
+  mkdirSync(join(hooks, program), { recursive: true });
+  writeFileSync(join(hooks, program, 'main.ts'), standIn);
+  symlinkSync(join(HOOKS, program, STEP_FILE), join(hooks, program, STEP_FILE));
+
+  return { runtime: makeStepRuntime(t, program, hooks), record };
+}
+
+// What the research gate's command answers through the stand-in's root with
+// the step, and what the stand-in recorded, which is then removed: the stdin
+// it got and the function p of its environment, each undefined when it did
+// not run or held none. The temporary program gets no compile cache: no
+// later run would read the entries it wrote.
+function runStandIn(
+  t: TestContext,
+  standIn: StandIn,
+  write: Omit<Write, 'shell' | 'baseEnv'>,
+): Answer & { readonly handed: string | undefined; readonly functionP: string | undefined } {
+  const answer = runWrite(
+    RESEARCH_GATE_COMMAND,
+    { root: standIn.runtime.withStep, dataDir: makeTempDir(t) },
+    { ...write, shell: 'bash', baseEnv: getEnvWithoutCompileCache(process.env) },
+  );
+
+  return {
+    ...answer,
+    handed: takeRecord(standIn, 'ran'),
+    functionP: takeRecord(standIn, 'function'),
+  };
+}
+
+// The text of the stand-in's record file named, removed, or undefined.
+function takeRecord(standIn: StandIn, name: string): string | undefined {
+  const path = join(standIn.record, name);
+  const text = existsSync(path) ? readFileSync(path, 'utf8') : undefined;
+
+  rmSync(path, { force: true });
+
+  return text;
+}
+
+// The research gate's command run by bash through the root given with the
+// shell option exported in SHELLOPTS, the root replaced in stderr and the log.
+function runTraced(
+  t: TestContext,
+  root: string,
+  { payload, project, option }: { payload: string; project: string; option: string },
+): Answer {
+  const answer = runWrite(RESEARCH_GATE_COMMAND, { root, dataDir: makeTempDir(t) }, {
+    shell: 'bash',
+    payload,
+    project,
+    env: { SHELLOPTS: option },
+  });
+
+  return {
+    ...answer,
+    stderr: answer.stderr.replaceAll(root, '<root>'),
+    log: answer.log?.replaceAll(root, '<root>'),
+  };
+}
+
+// A plugin root whose runtime is the broken one, with a data dir of its own.
+function makeBrokenPlugin(t: TestContext, broken: BrokenRuntime): Plugin {
   const root = makeTempDir(t);
 
   mkdirSync(join(root, 'runtime'));
-  writeFileSync(
-    join(root, 'runtime', 'run.sh'),
-    `echo run >>'${ record }'\nexec bash '${ join(ROOT, 'hooks', 'run.sh') }' "$@"\n`,
-  );
+  broken.arrange?.(join(root, 'runtime'));
 
   return { root, dataDir: makeTempDir(t) };
 }
 
 // How a Write command runs: the shell, the payload as stdin, the project as
-// the session's directory, variables added to the environment and a shell
-// option the shell starts with.
+// the session's directory, and variables added to the environment, the
+// test's own unless baseEnv is given.
 interface Write {
   readonly shell: string;
   readonly payload: string;
   readonly project: string;
   readonly env?: Readonly<Record<string, string>>;
-  readonly option?: string;
+  readonly baseEnv?: NodeJS.ProcessEnv;
 }
 
 // A Write command run as the write says.
 function runWrite(command: string, plugin: Plugin, write: Write): Answer {
-  const { shell, payload, project, env, option } = write;
-  const options = option === undefined ? [] : ['-o', option];
-  const commandRun = spawnSync(shell, [...options, '-c', command], {
+  const { shell, payload, project, env, baseEnv = process.env } = write;
+  const commandRun = spawnSync(shell, ['-c', command], {
     encoding: 'utf8',
     env: {
-      ...process.env,
+      ...baseEnv,
       ...env,
       CLAUDE_PLUGIN_ROOT: plugin.root,
       CLAUDE_PLUGIN_DATA: plugin.dataDir,

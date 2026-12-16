@@ -17,29 +17,26 @@ import { delimiter, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { writeRunState } from '../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
 import type { RunState } from '../../../../hooks/claude/shared/afk/state/read-run-state.ts';
+import {
+  getEnvWithoutCompileCache,
+} from '../../../helpers/compile-cache/get-env-without-compile-cache.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
+import { makeStepRuntime } from '../../../helpers/step-runtime/make-step-runtime.ts';
 import { getRunState } from '../shared/afk/helpers/make-afk-run.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const PLUGIN = join(ROOT, 'plugins', 'autonomia');
+const HOOKS = join(ROOT, 'hooks');
 const RUN = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh"';
-// The characters of an origin and of a session id, written out so that no
-// locale widens a range.
-const DIGITS_LETTERS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-const MARKER = '"$afk_d/afk-active"';
 const AFK_RECALL_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/autonomia/afk/recall';
 const PROMPT_PROGRAM = 'claude/autonomia/afk/prompt';
-// A prompt that holds no afk can be no /afk prompt.
-const PROMPT_EXTRA = ' && case $afk_p in *afk*) false ;; esac';
-// The prompt command before its shell step, every prompt answered by Node.
-const NODE_PROMPT_COMMAND = `${ RUN } ${ PROMPT_PROGRAM } || exit 0`;
-const AFK_PROMPT_COMMAND = getStepCommand(PROMPT_PROGRAM, PROMPT_EXTRA, ' || exit 0');
+const AFK_PROMPT_COMMAND = `${ RUN } ${ PROMPT_PROGRAM } || exit 0`;
 const DOOR_PROGRAM = 'claude/autonomia/afk/door';
 const DOOR_FALLBACK = ' || { [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] && exit 2; exit 0; }';
-// The door command before its shell step, every call answered by Node.
-const NODE_DOOR_COMMAND = `${ RUN } ${ DOOR_PROGRAM }${ DOOR_FALLBACK }`;
-const AFK_DOOR_COMMAND = getStepCommand(DOOR_PROGRAM, '', DOOR_FALLBACK);
+const AFK_DOOR_COMMAND = `${ RUN } ${ DOOR_PROGRAM }${ DOOR_FALLBACK }`;
+// The door's and the prompt's shell step, which run.sh reads before Node.
+const STEP_FILE = 'shell-step.sh';
 const AFK_STOP_FAILURE_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" '
   + 'claude/autonomia/afk/stop 2>>"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log"';
 const AFK_STOP_FALLBACK = '{ [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] || exit 0; '
@@ -69,7 +66,7 @@ interface Plugin {
 const SH = '/bin/sh';
 const ZSH = 'zsh';
 const hasZsh = spawnSync(ZSH, ['-c', 'exit 0']).status === 0;
-const SHELLS = ['bash', SH, ...hasZsh ? [ZSH] : []];
+const BASH = spawnSync('/bin/sh', ['-c', 'command -v bash'], { encoding: 'utf8' }).stdout.trim();
 // A process of root reads and searches every file and directory, so the
 // states of a file it cannot read do not arise.
 const isRoot = process.getuid?.() === 0;
@@ -77,6 +74,12 @@ const SESSION = 'session-1';
 const OTHER_SESSION = 'session-2';
 const STARTED = new Date().toISOString();
 const DOOR_EVENTS = ['PreToolUse', 'PermissionRequest'] as const;
+// The step's bounds in bytes on the data directory and on the session's run
+// state path, and a UTF-8 locale, in which bash's ${#} counts a character of
+// two bytes as one.
+const DATA_DIR_BYTES = 236;
+const RUN_STATE_BYTES = 240;
+const UTF8_LOCALE = 'C.UTF-8';
 
 // The directories of a machine with autonomia installed under one temporary
 // root: the configuration directory, the plugin's data directory in it, the
@@ -93,7 +96,7 @@ interface Fixture {
 
 // A state of the machine for an afk command: what it holds, the environment
 // it changes from the fixture's, the stdin in place of a call of the
-// session, and whether the shell step hands the call to run.sh.
+// session, and whether the shell step hands the call to Node.
 interface AfkState {
   readonly name: string;
   readonly arrange?: (fixture: Fixture) => void;
@@ -101,7 +104,7 @@ interface AfkState {
   readonly stdin?: string;
   // The session id the stdin names in place of the session's.
   readonly sessionId?: string;
-  readonly reachesRunSh: boolean;
+  readonly reachesNode: boolean;
   // Whether a test runs the state with Node too, as one where the shell
   // answers alone always is.
   readonly withNode?: boolean;
@@ -112,31 +115,31 @@ interface AfkState {
 // shell step meets, each where Node reads the marker, the configuration and
 // the session's run state.
 const RUN_STATES: readonly AfkState[] = [
-  { name: 'no state directory', reachesRunSh: false },
+  { name: 'no state directory', reachesNode: false },
   {
     name: 'a sessions directory without the session\'s run state',
     arrange: makeSessions,
-    reachesRunSh: false,
+    reachesNode: false,
   },
   {
     name: 'another session\'s active run',
     arrange: (fixture) => {
       writeState(fixture, OTHER_SESSION);
     },
-    reachesRunSh: false,
+    reachesNode: false,
   },
   {
     name: 'the configuration directory taken from HOME',
     arrange: makeSessions,
     env: (fixture) => ({ CLAUDE_CONFIG_DIR: '', HOME: fixture.root }),
-    reachesRunSh: false,
+    reachesNode: false,
   },
   {
     name: 'the session\'s active run with no marker',
     arrange: (fixture) => {
       writeState(fixture, SESSION);
     },
-    reachesRunSh: true,
+    reachesNode: true,
     withNode: true,
   },
   {
@@ -144,19 +147,19 @@ const RUN_STATES: readonly AfkState[] = [
     arrange: (fixture) => {
       writeState(fixture, SESSION, { endedAt: STARTED, endReason: 'off' });
     },
-    reachesRunSh: true,
+    reachesNode: true,
   },
   {
     name: 'a session\'s run state that is not one',
     arrange: (fixture) => writeSessionFile(fixture, '{\n'),
-    reachesRunSh: true,
+    reachesNode: true,
   },
   {
     name: 'a session\'s run state that cannot be read',
     arrange: (fixture) => {
       chmodSync(writeSessionFile(fixture, '{}\n'), 0o000);
     },
-    reachesRunSh: true,
+    reachesNode: true,
     skip: isRoot,
   },
   {
@@ -165,7 +168,7 @@ const RUN_STATES: readonly AfkState[] = [
       makeSessions(fixture);
       symlinkSync(join(fixture.root, 'absent'), join(fixture.sessions, `${ SESSION }_afk.json`));
     },
-    reachesRunSh: true,
+    reachesNode: true,
   },
   {
     name: 'a sessions directory that cannot be searched',
@@ -173,7 +176,7 @@ const RUN_STATES: readonly AfkState[] = [
       makeSessions(fixture);
       chmodSync(fixture.sessions, 0o600);
     },
-    reachesRunSh: true,
+    reachesNode: true,
     skip: isRoot,
   },
   {
@@ -182,55 +185,54 @@ const RUN_STATES: readonly AfkState[] = [
       writeState(fixture, SESSION);
       writeFileSync(join(fixture.pluginDataDir, 'afk-active'), `${ fixture.stateDirectory }\n`);
     },
-    reachesRunSh: true,
+    reachesNode: true,
   },
   {
     name: 'an empty marker',
     arrange: (fixture) => {
       writeFileSync(join(fixture.pluginDataDir, 'afk-active'), '');
     },
-    reachesRunSh: true,
+    reachesNode: true,
   },
   {
     name: 'a marker that is a link to no file',
     arrange: (fixture) => {
       symlinkSync(join(fixture.root, 'absent'), join(fixture.pluginDataDir, 'afk-active'));
     },
-    reachesRunSh: true,
+    reachesNode: true,
   },
   {
     name: 'a relative configuration directory',
     env: () => ({ CLAUDE_CONFIG_DIR: '.claude' }),
-    reachesRunSh: true,
+    reachesNode: true,
   },
   {
     name: 'a configuration directory with a .. segment',
     arrange: makeSessions,
     env: (fixture) => ({ CLAUDE_CONFIG_DIR: `${ fixture.root }/x/../.claude` }),
-    reachesRunSh: true,
+    reachesNode: true,
   },
   {
     name: 'no data directory',
     env: () => ({ CLAUDE_PLUGIN_DATA: undefined }),
-    reachesRunSh: true,
+    reachesNode: true,
   },
   {
     name: 'a relative data directory',
     env: () => ({ CLAUDE_PLUGIN_DATA: 'autonomia-inline' }),
-    reachesRunSh: true,
+    reachesNode: true,
   },
   {
     name: 'a data directory named for no plugin',
     env: (fixture) => ({ CLAUDE_PLUGIN_DATA: fixture.root }),
-    reachesRunSh: true,
+    reachesNode: true,
   },
   {
     name: 'a configuration directory with a name past 255 bytes',
     // 64 characters of four bytes, past 255 bytes: the step hands it on at
-    // its bound on the path, or, where ${#} counts characters and the path
-    // fits that bound, at the test of the name.
+    // its bound on the run state's path in bytes.
     env: (fixture) => ({ CLAUDE_CONFIG_DIR: join(fixture.root, '\u{1d431}'.repeat(64)) }),
-    reachesRunSh: true,
+    reachesNode: true,
     withNode: true,
   },
   {
@@ -242,10 +244,33 @@ const RUN_STATES: readonly AfkState[] = [
     },
     env: (fixture) => ({ CLAUDE_CONFIG_DIR: getLongConfig(fixture) }),
     sessionId: 'a'.repeat(128),
-    reachesRunSh: true,
+    reachesNode: true,
     withNode: true,
   },
-  { name: 'stdin that is no JSON', stdin: 'x', reachesRunSh: true },
+  ...[DATA_DIR_BYTES, DATA_DIR_BYTES + 1].map((bytes): AfkState => ({
+    name: `a data directory of ${ String(bytes) } bytes in two-byte characters`,
+    arrange: (fixture) => {
+      mkdirSync(getWideDataDir(fixture, bytes), { recursive: true });
+    },
+    env: (fixture) => ({
+      CLAUDE_PLUGIN_DATA: getWideDataDir(fixture, bytes),
+      LC_ALL: UTF8_LOCALE,
+    }),
+    reachesNode: bytes > DATA_DIR_BYTES,
+    withNode: true,
+  })),
+  ...[RUN_STATE_BYTES, RUN_STATE_BYTES + 1].map((bytes): AfkState => ({
+    name: `a run state path of ${ String(bytes) } bytes in two-byte characters`,
+    arrange: (fixture) => {
+      mkdirSync(join(getWideConfig(fixture, bytes), '.yapus', 'state', 'inline', 'sessions'), {
+        recursive: true,
+      });
+    },
+    env: (fixture) => ({ CLAUDE_CONFIG_DIR: getWideConfig(fixture, bytes), LC_ALL: UTF8_LOCALE }),
+    reachesNode: bytes > RUN_STATE_BYTES,
+    withNode: true,
+  })),
+  { name: 'stdin that is no JSON', stdin: 'x', reachesNode: true },
   {
     name: 'a call whose session id is not its first field',
     stdin: JSON.stringify({
@@ -253,7 +278,7 @@ const RUN_STATES: readonly AfkState[] = [
       session_id: SESSION,
       tool_name: 'Read',
     }),
-    reachesRunSh: true,
+    reachesNode: true,
   },
 ];
 
@@ -265,14 +290,35 @@ const PROMPT_STATES: readonly AfkState[] = [
     name: 'an /afk prompt',
     env: () => ({ CLAUDE_PROJECT_DIR: undefined }),
     stdin: getPrompt('/afk off'),
-    reachesRunSh: true,
+    reachesNode: true,
   },
   {
     name: 'a prompt that names afk after its first word',
     arrange: makeSessions,
     stdin: getPrompt('explain the afk door'),
-    reachesRunSh: true,
+    reachesNode: true,
   },
+];
+
+// A plugin runtime that run.sh cannot run from: what its directory holds and
+// what the environment changes.
+interface BrokenRuntime {
+  readonly name: string;
+  readonly arrange?: (runtime: string) => void;
+  readonly env?: (t: TestContext) => NodeJS.ProcessEnv;
+  readonly skip?: boolean;
+}
+
+const BROKEN_RUNTIMES: readonly BrokenRuntime[] = [
+  { name: 'no run.sh' },
+  {
+    name: 'a run.sh that cannot be read',
+    arrange: (runtime) => {
+      writeFileSync(join(runtime, 'run.sh'), 'exit 0\n', { mode: 0o000 });
+    },
+    skip: isRoot,
+  },
+  { name: 'no bash on PATH', env: (t) => ({ PATH: makeTempDir(t) }) },
 ];
 
 test('registers every autonomia hook', () => {
@@ -619,14 +665,14 @@ test('appends the stderr of run.sh to the log from the afk stop failure command 
 
 testStepCommand({
   hook: 'afk door',
+  program: DOOR_PROGRAM,
   command: AFK_DOOR_COMMAND,
-  nodeCommand: NODE_DOOR_COMMAND,
   states: RUN_STATES,
   payloads: Object.fromEntries(DOOR_EVENTS.map((event) => [event, getDoorCall(event)])),
 });
 
 // A name the step sets keeps the export the environment gave it, so the step
-// unsets its names first; else run.sh would inherit a payload past the exec
+// unsets its names first; else Node would inherit a payload past the exec
 // limit, 1 MiB on macOS and 128 KiB a string on Linux, and fail to start.
 test('refuses a large call of the active run when the step\'s names are exported', (t) => {
   const record = makeTempDir(t);
@@ -636,7 +682,7 @@ test('refuses a large call of the active run when the step\'s names are exported
       writeState(fixture, SESSION);
     },
     env: () => ({ afk_p: '', afk_i: '', afk_f: '' }),
-    reachesRunSh: true,
+    reachesNode: true,
   };
   const plan = `"tool_input":{"plan":"${ 'x'.repeat(1200000) }"}`;
   const stdin = getDoorCall('PreToolUse').replace('"tool_input":{}', plan);
@@ -655,50 +701,49 @@ test('refuses a large call of the active run when the step\'s names are exported
 
 testStepCommand({
   hook: 'afk prompt',
+  program: PROMPT_PROGRAM,
   command: AFK_PROMPT_COMMAND,
-  nodeCommand: NODE_PROMPT_COMMAND,
   states: PROMPT_STATES,
   payloads: { UserPromptSubmit: getPrompt('run the tests and fix the one that fails') },
 });
 
-// The step turns xtrace and allexport off before it reads stdin, so the call
-// reaches no trace, and run.sh starts with a call past the limit of arguments.
-for (const [hook, command, nodeCommand, stdin] of [
-  ['afk door', AFK_DOOR_COMMAND, NODE_DOOR_COMMAND, getDoorCall('PreToolUse').replace(
+// An exported SHELLOPTS turns xtrace or allexport on in the hook's shell and
+// in run.sh, which turns both off before the step reads stdin, so the call
+// reaches no trace, and Node starts with a call past the limit of arguments.
+// Both runs trace the same lines but for the plugin root, and both start Node.
+for (const [hook, program, command, stdin] of [
+  ['afk door', DOOR_PROGRAM, AFK_DOOR_COMMAND, getDoorCall('PreToolUse').replace(
     '"tool_input":{}',
     `"tool_input":{"plan":"${ PRIVATE_TEXT } ${ 'x'.repeat(1200000) }"}`,
   )],
-  ['afk prompt', AFK_PROMPT_COMMAND, NODE_PROMPT_COMMAND,
+  ['afk prompt', PROMPT_PROGRAM, AFK_PROMPT_COMMAND,
     getPrompt(`${ PRIVATE_TEXT } ${ 'x'.repeat(1200000) }`)],
 ] as const) {
   for (const option of PAYLOAD_OPTIONS) {
-    for (const shell of SHELLS) {
-      test(`answers a large ${ hook } call of the active run as Node with ${ option } on under ${
-        shell }`, (t) => {
-        const record = makeTempDir(t);
-        const fixture = makeFixture(t);
-        const plugin = makeNodePlugin(t, record);
-        const state: AfkState = {
-          name: 'the session\'s active run with no marker',
-          arrange: (activeFixture) => {
-            writeState(activeFixture, SESSION);
-          },
-          reachesRunSh: true,
-        };
-        const nodeRun = runInState(nodeCommand, plugin, { state, stdin, fixture, record });
-        const stepRun = runInState(command, plugin, {
-          state,
-          stdin,
-          shell,
-          option,
-          fixture,
-          record,
-        });
+    test(`answers a large ${ hook } call of the active run as Node with ${
+      option } exported`, (t) => {
+      const record = makeTempDir(t);
+      const fixture = makeNodeRecordingFixture(t, record);
+      const { withStep, withoutStep } = makeStepRuntime(t, program);
+      const state: AfkState = {
+        name: 'the session\'s active run with no marker',
+        arrange: (activeFixture) => {
+          writeState(activeFixture, SESSION);
+        },
+        env: () => ({ SHELLOPTS: option }),
+        reachesNode: true,
+      };
+      const run = { state, stdin, fixture, record };
+      const nodeRun = runInState(command, { root: withoutStep, dataDir: undefined }, run);
+      const stepRun = runInState(command, { root: withStep, dataDir: undefined }, run);
 
-        assert.deepEqual(stepRun.answer, nodeRun.answer);
-        assert.equal(stepRun.answer.stderr.includes(PRIVATE_TEXT), false);
-      });
-    }
+      assert.deepEqual(
+        { ...stepRun.answer, stderr: stepRun.answer.stderr.replaceAll(withStep, '<root>') },
+        { ...nodeRun.answer, stderr: nodeRun.answer.stderr.replaceAll(withoutStep, '<root>') },
+      );
+      assert.deepEqual([stepRun.handed, nodeRun.handed], ['', '']);
+      assert.equal(stepRun.answer.stderr.includes(PRIVATE_TEXT), false);
+    });
   }
 }
 
@@ -710,95 +755,85 @@ for (const [hook, command, stdin, message] of [
   ['afk prompt', AFK_PROMPT_COMMAND, getPrompt('run the tests'),
     'yapus autonomia afk prompt: stdin is not JSON; an /afk prompt would not be read\n'],
 ] as const) {
-  for (const shell of SHELLS) {
-    test(`passes the ${ hook } call outside a run when cat reads part of it under ${
-      shell }`, (t) => {
-      const record = makeTempDir(t);
-      const state: AfkState = {
-        name: 'no run',
-        arrange: makeSessions,
-        env: (noRunFixture) => ({
-          PATH: `${ noRunFixture.bin }${ delimiter }${ makeShortCatPath(t) }`,
-        }),
-        reachesRunSh: true,
-      };
-      const { answer, handed } = runInState(command, makeNodePlugin(t, record), {
-        state,
-        stdin,
-        shell,
-        fixture: makeFixture(t),
-        record,
-      });
-
-      assert.deepEqual(
-        [answer.status, answer.stdout, answer.stderr, handed],
-        [0, '', message, ''],
-      );
+  test(`passes the ${ hook } call outside a run when cat reads part of it`, (t) => {
+    const record = makeTempDir(t);
+    const state: AfkState = {
+      name: 'no run',
+      arrange: makeSessions,
+      env: (noRunFixture) => ({
+        PATH: `${ noRunFixture.bin }${ delimiter }${ makeShortCatPath(t) }`,
+      }),
+      reachesNode: true,
+    };
+    const { answer, handed } = runInState(command, makeNodePlugin(t, record), {
+      state,
+      stdin,
+      fixture: makeFixture(t),
+      record,
     });
-  }
+
+    assert.deepEqual(
+      [answer.status, answer.stdout, answer.stderr, handed],
+      [0, '', message, ''],
+    );
+  });
 }
 
 // The cut at 50 bytes falls after the session id's closing quote, with no run
 // state for it, so a step that answered on the part read would exit 0 alone;
-// run.sh gets the bytes after the cut, byte for byte. The stand-in keeps them
-// with the system's cat, which the cat first on PATH does not replace.
+// the program gets the bytes after the cut, byte for byte.
 for (const [hook, command, stdin] of [
   ['afk door', AFK_DOOR_COMMAND, getDoorCall('PreToolUse')],
   ['afk prompt', AFK_PROMPT_COMMAND, getPrompt('run the tests')],
 ] as const) {
-  for (const shell of SHELLS) {
-    test(`hands run.sh the ${ hook } stdin after the part cat read before it failed under ${
-      shell }`, (t) => {
-      const record = makeTempDir(t);
-      const state: AfkState = {
-        name: 'no run',
-        arrange: makeSessions,
-        env: (noRunFixture) => ({
-          PATH: `${ noRunFixture.bin }${ delimiter }${ makeShortCatPath(t) }`,
-        }),
-        reachesRunSh: true,
-      };
-      const plugin = makeFailingPlugin(t, undefined, `command -p cat >"${ record }/ran"\n`);
-      const { handed } = runInState(command, plugin, {
-        state,
-        stdin,
-        shell,
-        fixture: makeFixture(t),
-        record,
-      });
-
-      assert.equal(handed, stdin.slice(50));
+  test(`hands Node the ${ hook } stdin after the part cat read before it failed`, (t) => {
+    const record = makeTempDir(t);
+    const state: AfkState = {
+      name: 'no run',
+      arrange: makeSessions,
+      env: (noRunFixture) => ({
+        PATH: `${ noRunFixture.bin }${ delimiter }${ makeShortCatPath(t) }`,
+      }),
+      reachesNode: true,
+    };
+    const { handed } = runInState(command, makeStandInPlugin(t, record), {
+      state,
+      stdin,
+      fixture: makeFixture(t),
+      record,
+      compileCache: false,
     });
-  }
+
+    assert.equal(handed, stdin.slice(50));
+  });
 }
 
-test('hands stdin on to run.sh from the afk steps when no cat is on PATH', (t) => {
+test('hands stdin on to Node from the afk step when no cat is on PATH', (t) => {
   const fixture = makeFixture(t);
   const record = makeTempDir(t);
-  const script = `IFS= read -r l\nprintf '%s' "$l" >"${ record }/ran"\n`;
-  const plugin = makeFailingPlugin(t, undefined, script);
+  const plugin = makeStandInPlugin(t, record);
   const stdin = getDoorCall('PreToolUse');
   const state: AfkState = {
     name: 'no run',
     arrange: makeSessions,
     env: () => ({ PATH: makeNoCatPath(t) }),
-    reachesRunSh: true,
+    reachesNode: true,
   };
 
   for (const command of [AFK_DOOR_COMMAND, AFK_PROMPT_COMMAND]) {
-    for (const shell of SHELLS) {
-      const { handed } = runInState(command, plugin, { state, stdin, shell, fixture, record });
+    const run = { state, stdin, fixture, record, compileCache: false } as const;
+    const { handed } = runInState(command, plugin, run);
 
-      assert.equal(handed, stdin, `${ shell } on ${ command.slice(-60) }`);
-    }
+    assert.equal(handed, stdin, command);
   }
 });
 
-// A PATH with no cat: links to the shells and to node alone.
+// A PATH with no cat: links to bash, to the dirname run.sh finds its own
+// directory by, and to node alone.
 function makeNoCatPath(t: TestContext): string {
   const bin = makeTempDir(t);
 
-  for (const name of ['bash', 'zsh', 'node']) {
+  for (const name of ['bash', 'dirname', 'node']) {
     const found = spawnSync('/bin/sh', ['-c', `command -v ${ name }`], { encoding: 'utf8' });
 
     if (found.status === 0) {
@@ -809,19 +844,18 @@ function makeNoCatPath(t: TestContext): string {
   return bin;
 }
 
-test('hands on to run.sh a stdin whose session id has no closing quote', (t) => {
+test('hands on to Node a stdin whose session id has no closing quote', (t) => {
   const fixture = makeFixture(t);
   const record = makeTempDir(t);
-  const plugin = makeFailingPlugin(t, undefined, `: >"${ record }/ran"\nexit 0\n`);
+  const plugin = makeStandInPlugin(t, record);
   const stdin = `{"session_id":"${ SESSION }`;
-  const state: AfkState = { name: 'no run', arrange: makeSessions, reachesRunSh: true };
+  const state: AfkState = { name: 'no run', arrange: makeSessions, reachesNode: true };
 
   for (const command of [AFK_DOOR_COMMAND, AFK_PROMPT_COMMAND]) {
-    for (const shell of SHELLS) {
-      const { handed } = runInState(command, plugin, { state, stdin, shell, fixture, record });
+    const run = { state, stdin, fixture, record, compileCache: false } as const;
+    const { handed } = runInState(command, plugin, run);
 
-      assert.equal(handed, '', `${ shell } on ${ command.slice(-60) }`);
-    }
+    assert.equal(handed, stdin, command);
   }
 });
 
@@ -837,6 +871,50 @@ function makeShortCatPath(t: TestContext): string {
 
   return `${ bin }${ delimiter }${ process.env.PATH ?? '' }`;
 }
+
+// When run.sh cannot run, the hook's shell answers in its place: the door and
+// the prompt let a call through outside a run, with bash's line on stderr,
+// and the door blocks it during a run.
+for (const broken of BROKEN_RUNTIMES) {
+  for (const [hook, command] of [
+    ['afk door', AFK_DOOR_COMMAND],
+    ['afk prompt', AFK_PROMPT_COMMAND],
+  ] as const) {
+    test(`passes the ${ hook } call outside a run with ${ broken.name }`, {
+      skip: broken.skip === true,
+    }, (t) => {
+      const commandRun = runBroken(t, broken, { command, dataDir: makeTempDir(t) });
+
+      assert.deepEqual([commandRun.status, commandRun.stdout], [0, '']);
+      assert.match(commandRun.stderr, /^[^\n]*bash: [^\n]+\n$/u);
+    });
+  }
+
+  test(`blocks the afk door call during a run with ${ broken.name }`, {
+    skip: broken.skip === true,
+  }, (t) => {
+    const dataDir = makeTempDir(t);
+
+    writeFileSync(join(dataDir, 'afk-active'), '');
+
+    assert.equal(runBroken(t, broken, { command: AFK_DOOR_COMMAND, dataDir }).status, 2);
+  });
+}
+
+// The prompt reads the door's step, which adds the prompt's own test by
+// run.sh's name, so the step's text stands once.
+test('links the afk prompt\'s shell step to the afk door\'s', () => {
+  assert.equal(readlinkSync(join(HOOKS, PROMPT_PROGRAM, STEP_FILE)), `../door/${ STEP_FILE }`);
+});
+
+test('passes shellcheck with no findings on its shell step', () => {
+  const shellcheckRun = spawnSync('shellcheck', [join(HOOKS, DOOR_PROGRAM, STEP_FILE)], {
+    encoding: 'utf8',
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+
+  assert.deepEqual([shellcheckRun.status, shellcheckRun.stdout], [0, '']);
+});
 
 // An install copies only the plugin directory and copies a link to elsewhere
 // in the repository as content, so the hooks reach the plugin through this.
@@ -869,62 +947,73 @@ function getFallbackBlock(dataDir: string): { decision: string; reason: string }
   };
 }
 
-// A command with the shell step and what its tests need.
+// A program with the shell step and what its tests need.
 interface StepCommand {
   // The hook as a test names it, such as afk door.
   readonly hook: string;
+  readonly program: string;
   readonly command: string;
-  // The command before the step, which Node answers alone.
-  readonly nodeCommand: string;
   readonly states: readonly AfkState[];
   // The session's stdin for each event the command is registered for.
   readonly payloads: Readonly<Record<string, string>>;
 }
 
 // The shell step answers alone only where Node answers with exit 0, no output
-// and no file. Side by side with the command before the step, under each
-// shell a hook command runs in with a stand-in run.sh, it leaves the same
-// exit, stdout, stderr and files in every state, and hands run.sh the stdin
-// that command hands it, byte for byte, in every state it does not answer,
-// so Node answers those as before. Under bash with Node, side by side again,
-// in every state the shell answers and in the ones a state names.
+// and no file. Side by side with run.sh without the step, before a stand-in of
+// the program that keeps its stdin, the command leaves the same exit, stdout,
+// stderr and files in every state, and hands the program the stdin it gets
+// without the step, byte for byte, in every state it does not answer, so Node
+// answers those as before. With the program, side by side again, in every
+// state the shell answers and in the ones a state names, where Node starts
+// without the step and, with it, in the states it hands on alone.
 function testStepCommand(step: StepCommand): void {
   const [firstPayload = ''] = Object.values(step.payloads);
 
   for (const state of step.states) {
-    const verb = state.reachesRunSh ? 'leaves to run.sh as before the step' : 'answers alone';
+    const verb = state.reachesNode ? 'leaves to Node as without the step' : 'answers alone';
 
-    for (const shell of SHELLS) {
-      test(`${ verb } the ${ step.hook } stdin for ${ state.name } under ${ shell }`, {
-        skip: state.skip === true,
-      }, (t) => {
-        const run = { state, stdin: state.stdin ?? `${ getStdin(firstPayload, state) }\n`, shell };
-        const record = makeTempDir(t);
-        const plugin = makeFailingPlugin(t, undefined, `cat >"${ record }/ran"\n`);
-        const fixture = makeFixture(t);
-        const nodeRun = runInState(step.nodeCommand, plugin, { ...run, fixture, record });
-        const stepRun = runInState(step.command, plugin, { ...run, fixture, record });
+    test(`${ verb } the ${ step.hook } stdin for ${ state.name }`, {
+      skip: state.skip === true,
+    }, (t) => {
+      const record = makeTempDir(t);
+      const run = {
+        state,
+        stdin: state.stdin ?? `${ getStdin(firstPayload, state) }\n`,
+        fixture: makeFixture(t),
+        record,
+        compileCache: false,
+      } as const;
+      const hooks = makeStandInHooks(t, record);
+      const { withStep, withoutStep } = makeStepRuntime(t, step.program, hooks);
+      const nodeRun = runInState(step.command, { root: withoutStep, dataDir: undefined }, run);
+      const stepRun = runInState(step.command, { root: withStep, dataDir: undefined }, run);
 
-        assert.deepEqual(stepRun.answer, nodeRun.answer);
-        assert.deepEqual(stepRun.handed, state.reachesRunSh ? nodeRun.handed : undefined);
-      });
-    }
+      assert.deepEqual(stepRun.answer, nodeRun.answer);
+      assert.deepEqual(stepRun.handed, state.reachesNode ? nodeRun.handed : undefined);
+    });
 
-    const isWithNode = !state.reachesRunSh || state.withNode === true;
+    const isWithNode = !state.reachesNode || state.withNode === true;
 
     for (const [event, payload] of isWithNode ? Object.entries(step.payloads) : []) {
       test(`${ verb } the ${ step.hook } ${ event } stdin, as Node, for ${ state.name }`, {
         skip: state.skip === true,
       }, (t) => {
-        const run = { state, stdin: state.stdin ?? getStdin(payload, state) };
         const record = makeTempDir(t);
-        const plugin = makeNodePlugin(t, record);
-        const fixture = makeFixture(t);
-        const nodeRun = runInState(step.nodeCommand, plugin, { ...run, fixture, record });
-        const stepRun = runInState(step.command, plugin, { ...run, fixture, record });
+        const run = {
+          state,
+          stdin: state.stdin ?? getStdin(payload, state),
+          fixture: makeNodeRecordingFixture(t, record),
+          record,
+        };
+        const { withStep, withoutStep } = makeStepRuntime(t, step.program);
+        const nodeRun = runInState(step.command, { root: withoutStep, dataDir: undefined }, run);
+        const stepRun = runInState(step.command, { root: withStep, dataDir: undefined }, run);
 
         assert.deepEqual(stepRun.answer, nodeRun.answer);
-        assert.deepEqual(stepRun.handed, state.reachesRunSh ? nodeRun.handed : undefined);
+        assert.deepEqual(
+          [stepRun.handed, nodeRun.handed],
+          [state.reachesNode ? '' : undefined, ''],
+        );
       });
     }
   }
@@ -948,56 +1037,27 @@ function getLongConfig(fixture: Fixture): string {
   return join(fixture.root, name, name, name, last);
 }
 
-// The shell step before run.sh, with the condition the program adds, up to
-// the runner that gets the stdin the step read. Outside a run it reads the
-// stdin and exits 0 alone when the data directory is an absolute
-// autonomia-<origin> that holds no marker, the configuration directory is
-// absolute with no .. segment, the call opens with a session id, and the
-// nearest of the session's run state and its directories that exists is a
-// directory that can be searched; else it hands the call on. Each path it
-// tests stays within 255 characters, 1023 bytes in four-byte characters, the
-// longest path macOS takes. A name past 255 bytes can only be in the data or
-// the configuration directory, whose own test then fails, so the call is
-// handed on. A limit: on macOS, a configuration directory that is a link to a
-// path near 1023 bytes makes the run state's path too long once the link is
-// followed, which no test of the path's text sees; the step then answers
-// alone where Node fails, and outside a run that failure passes the call too,
-// so only its line on stderr or in the stop's log is lost. Before all of it the
-// step turns xtrace and allexport off, with no trace of its own, and unsets
-// its names, so neither an option nor a name the environment exports traces
-// the call or carries it into the environment of run.sh.
-function getStep(extra: string): string {
-  return '{ set +ax; } 2>/dev/null; '
-    + '{ unset -v afk_d afk_c afk_o afk_s afk_k afk_p afk_i afk_f afk_x; '
-    + 'afk_d=${CLAUDE_PLUGIN_DATA-}; afk_c=${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}; '
-    + 'afk_o=${afk_d##*/autonomia-}; afk_s=$afk_c/.yapus/state/$afk_o/sessions; afk_k=1; '
-    + 'case $afk_d in /*) ;; *) afk_k= ;; esac; case $afk_c in /*) ;; *) afk_k= ;; esac; '
-    + 'case /$afk_d/$afk_c/ in */../*) afk_k= ;; esac; '
-    + `case $afk_o in '' | [!${ DIGITS_LETTERS }_]* | *[!${ DIGITS_LETTERS }_-]*) afk_k= ;; esac; `
-    + 'if [ -n "$afk_k" ] && [ ${#afk_d} -le 236 ] && [ -d "$afk_d" ] && [ -x "$afk_d" ] '
-    + `&& ${ getAbsent(MARKER) } && afk_p=$(cat && echo .); then `
-    + 'afk_p=${afk_p%.}; '
-    + 'afk_i=${afk_p#\'{"session_id":"\'}; afk_i=${afk_i%%\'"\'*}; '
-    + 'afk_f=$afk_s/${afk_i}_afk.json; '
-    + 'case $afk_p in \'{"session_id":"\'*\'"\'*) ;; *) afk_k= ;; esac; '
-    + `case $afk_i in '' | *[!${ DIGITS_LETTERS }-]*) afk_k= ;; esac; `
-    + 'if [ -n "$afk_k" ] && [ ${#afk_i} -le 128 ] && [ ${#afk_f} -le 240 ] '
-    + `&& ${ getAbsent(MARKER) }${ extra }; then `
-    + 'for afk_x in "$afk_f" "$afk_s" "${afk_s%/*}" "$afk_c/.yapus/state" "$afk_c/.yapus" '
-    + '"$afk_c"; do if [ -e "$afk_x" ] || [ -L "$afk_x" ]; then '
-    + '[ "$afk_x" != "$afk_f" ] && [ -d "$afk_x" ] && [ -x "$afk_x" ] && exit 0; break; fi; '
-    + 'done; fi; printf \'%s\' "$afk_p" | ';
+// A data directory of the bytes given, a name of two-byte characters under
+// the fixture's root and the plugin's directory in it.
+function getWideDataDir(fixture: Fixture, bytes: number): string {
+  return getWidePath(fixture, bytes, '/autonomia-inline');
 }
 
-// The command of a program with the shell step: run.sh with the stdin the
-// step read, else run.sh as before the step, then what follows the program.
-function getStepCommand(program: string, extra: string, rest: string): string {
-  return `${ getStep(extra) }${ RUN } ${ program }; else ${ RUN } ${ program }; fi; }${ rest }`;
+// A configuration directory, a name of two-byte characters under the
+// fixture's root, whose run state path for the session has the bytes given.
+function getWideConfig(fixture: Fixture, runStateBytes: number): string {
+  const runState = `/.yapus/state/inline/sessions/${ SESSION }_afk.json`;
+
+  return getWidePath(fixture, runStateBytes - Buffer.byteLength(runState), '');
 }
 
-// The test that the path names neither a file nor a link.
-function getAbsent(path: string): string {
-  return `! [ -e ${ path } ] && ! [ -L ${ path } ]`;
+// A path of the bytes given: the fixture's root, a name of two-byte
+// characters, with one of one byte for an odd count, then the rest given.
+function getWidePath(fixture: Fixture, bytes: number, rest: string): string {
+  const free = bytes - Buffer.byteLength(`${ fixture.root }/${ rest }`);
+
+  return `${ fixture.root }/${ 'é'.repeat(Math.floor(free / 2)) }${
+    'x'.repeat(free % 2) }${ rest }`;
 }
 
 // An EnterPlanMode call of the session as Claude Code sends it, its fields in
@@ -1046,6 +1106,20 @@ function makeFixture(t: TestContext): Fixture {
   };
 }
 
+// A fixture whose bin holds a node that writes an empty ran to the record
+// directory and runs this Node, so a run tells whether Node started. It turns
+// xtrace off first, as run.sh does, so an exported SHELLOPTS traces no line
+// of it.
+function makeNodeRecordingFixture(t: TestContext, record: string): Fixture {
+  const bin = makeTempDir(t);
+  const node = `#!/bin/sh\n{ set +x; } 2>/dev/null\n: >"${ record }/ran"\n`
+    + `exec "${ process.execPath }" "$@"\n`;
+
+  writeFileSync(join(bin, 'node'), node, { mode: 0o755 });
+
+  return { ...makeFixture(t), bin };
+}
+
 function makeSessions(fixture: Fixture): void {
   mkdirSync(fixture.sessions, { recursive: true });
 }
@@ -1066,6 +1140,38 @@ function writeSessionFile(fixture: Fixture, text: string): string {
   return path;
 }
 
+// A hooks directory of the repository's run.sh and node check beside
+// stand-ins of the door and the prompt with their shell steps. A stand-in
+// writes the stdin it gets to the record directory's ran and exits 0, as Node
+// does outside a run. A temporary program gets no compile cache: no later run
+// would read the entries it wrote.
+function makeStandInHooks(t: TestContext, record: string): string {
+  const hooks = makeTempDir(t);
+  const standIn = "import { writeFileSync } from 'node:fs';\n"
+    + "import { buffer } from 'node:stream/consumers';\n"
+    + `writeFileSync(${ JSON.stringify(join(record, 'ran')) }, await buffer(process.stdin));\n`;
+
+  symlinkSync(join(HOOKS, 'run.sh'), join(hooks, 'run.sh'));
+  symlinkSync(join(HOOKS, 'node-check'), join(hooks, 'node-check'));
+
+  for (const program of [DOOR_PROGRAM, PROMPT_PROGRAM]) {
+    mkdirSync(join(hooks, program), { recursive: true });
+    writeFileSync(join(hooks, program, 'main.ts'), standIn);
+    symlinkSync(join(HOOKS, program, STEP_FILE), join(hooks, program, STEP_FILE));
+  }
+
+  return hooks;
+}
+
+// A plugin whose runtime is the stand-in hooks, with the shell steps.
+function makeStandInPlugin(t: TestContext, record: string): Plugin {
+  const root = makeTempDir(t);
+
+  symlinkSync(makeStandInHooks(t, record), join(root, 'runtime'));
+
+  return { root, dataDir: undefined };
+}
+
 // A plugin whose run.sh records in the record directory that it ran, then
 // runs the repository's run.sh.
 function makeNodePlugin(t: TestContext, record: string): Plugin {
@@ -1075,24 +1181,23 @@ function makeNodePlugin(t: TestContext, record: string): Plugin {
 }
 
 // What a command leaves in the state given: its exit, stdout, stderr and the
-// files under the fixture's root, and what the plugin's run.sh wrote to the
-// record directory, which is then emptied. The shell starts with the option
-// given. The fixture's root starts empty but for the plugin's data directory,
-// and its permissions are given back after the run.
+// files under the fixture's root, and what the plugin's run.sh or its stand-in
+// program wrote to the record directory, which is then emptied. The fixture's
+// root starts empty but for the plugin's data directory, and its permissions
+// are given back after the run.
 function runInState(
   command: string,
   plugin: Plugin,
   run: {
     state: AfkState;
     stdin: string;
-    shell?: string;
-    option?: string;
     fixture: Fixture;
     record: string;
+    // false where the program is a temporary stand-in.
+    compileCache?: false;
   },
 ) {
   const { fixture } = run;
-  const options = run.option === undefined ? [] : ['-o', run.option];
 
   for (const name of readdirSync(fixture.root)) {
     rmSync(join(fixture.root, name), { recursive: true, force: true });
@@ -1101,10 +1206,10 @@ function runInState(
   mkdirSync(fixture.pluginDataDir, { recursive: true });
   run.state.arrange?.(fixture);
 
-  const commandRun = spawnSync(run.shell ?? 'bash', [...options, '-c', command], {
+  const commandRun = spawnSync('bash', ['-c', command], {
     encoding: 'utf8',
     env: {
-      ...process.env,
+      ...run.compileCache === false ? getEnvWithoutCompileCache(process.env) : process.env,
       // This Node first, never a version manager's shim that finds its
       // version through the fixture's HOME; every other command from the
       // inherited PATH.
@@ -1183,6 +1288,31 @@ function unlock(path: string): void {
       unlock(join(path, name));
     }
   }
+}
+
+// A registered command run by the path of bash with a plugin root whose
+// runtime is the broken one, and the data dir given.
+function runBroken(
+  t: TestContext,
+  broken: BrokenRuntime,
+  run: { command: string; dataDir: string },
+): SpawnSyncReturns<string> {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, 'runtime'));
+  broken.arrange?.(join(root, 'runtime'));
+
+  return spawnSync(BASH, ['-c', run.command], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      CLAUDE_PLUGIN_ROOT: root,
+      CLAUDE_PLUGIN_DATA: run.dataDir,
+      ...broken.env?.(t),
+    },
+    input: '',
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
 }
 
 // A registered command run under the shell named, bash unless a test names

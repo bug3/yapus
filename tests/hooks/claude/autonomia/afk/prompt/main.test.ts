@@ -233,14 +233,15 @@ function runWithPath(
   });
 }
 
-// A PATH of one directory holding node and the bash and dirname the runner
-// needs, and no git.
+// A PATH of one directory holding node, the bash and dirname the runner
+// needs and the cat its shell step reads stdin by, and no git.
 function makeNoGitPath(t: TestContext): string {
   const bin = makeTempDir(t);
 
   symlinkSync(process.execPath, join(bin, 'node'));
   symlinkSync(findTool('bash'), join(bin, 'bash'));
   symlinkSync(findTool('dirname'), join(bin, 'dirname'));
+  symlinkSync(findTool('cat'), join(bin, 'cat'));
 
   return bin;
 }
