@@ -78,6 +78,24 @@ test('a child, a hook continuation, a tool response and a forged row cannot appr
   assert.throws(() => decide('agree', '--choice', 'a', '--quote', 'yes'), /hook evidence/);
 });
 
+test('a question box has no typed quote or implicit permission to store the reply', (t) => {
+  const { send, decide, say, cwd } = fixture(t);
+
+  say('choose a scope');
+  const response = send('PostToolUse', {
+    tool_name: 'request_user_input', tool_response: { answer: 'private option' },
+  });
+  const wrapped = send('UserPromptSubmit', {
+    prompt: '<send_user_message_question_reply>private option</send_user_message_question_reply>',
+  });
+
+  assert.match(JSON.stringify(response), /unverified/);
+  assert.match(JSON.stringify(wrapped), /unverified/);
+  assert.doesNotMatch(JSON.stringify([response, wrapped, logs(cwd)]), /private option/);
+  assert.throws(() => decide('agree', '--choice', 'choice', '--quote', 'private option'),
+    /No typed/);
+});
+
 test('links a correction once and rejects the same line as a later choice', (t) => {
   const { say, decide, home } = fixture(t);
 
