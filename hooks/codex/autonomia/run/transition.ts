@@ -28,7 +28,9 @@ export function transition(target: Target, signal: Signal): State {
   return withLock(where.directory, () => {
     const prior = loadState(where);
 
-    if (!existsSync(marker) || readRecord(marker).id !== target.id || prior.id !== target.id) {
+    const owner = existsSync(marker) ? readRecord(marker) : undefined;
+
+    if (owner?.id !== target.id || owner.root !== where.root || prior.id !== target.id) {
       throw new Error('No matching AFK owner');
     }
 
@@ -37,6 +39,14 @@ export function transition(target: Target, signal: Signal): State {
     }
 
     if (TERMINAL.some((phase) => phase === prior.phase) && signal.kind !== 'process') {
+      // A stop can be durable while the client still protects Git metadata.
+      // Only finish removing this run's marker after its children have exited.
+      if ((signal.kind === 'off' || signal.kind === 'lost') && !prior.processes.some(isAlive)) {
+        clearMarker(marker);
+
+        return prior;
+      }
+
       throw new Error('Closed AFK run. Verify outstanding writers first');
     }
 
@@ -52,11 +62,20 @@ export function transition(target: Target, signal: Signal): State {
     saveState(where.directory, next);
 
     if (isClosed && !next.processes.some(isAlive)) {
-      rmSync(marker);
+      clearMarker(marker);
     }
 
     return next;
   });
+}
+
+function clearMarker(marker: string): void {
+  try {
+    rmSync(marker);
+  } catch (error) {
+    throw new Error('AFK stopped but its Git marker remains. Check status and request off '
+      + 'again with the required Git metadata permissions before undo.', { cause: error });
+  }
 }
 
 function reduce(prior: State, signal: Signal, stamp: string): State {

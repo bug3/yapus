@@ -50,11 +50,11 @@ function main(): string {
   requireOwners(runtime, cwd, ['orchestra', 'memento', 'contextus', 'autonomia']);
 
   const file = join(runtime, 'autonomia/request.json');
-  const confirmed = readRecord(file);
+  const confirmed = existsSync(file) ? readRecord(file) : undefined;
   const id = request.rest === '' ? runs[0]?.id : request.rest;
 
   if (id === undefined || !isSafeId(id) || !runs.some((run) => run.id === id)
-    || confirmed.word !== request.word || confirmed.rest !== request.rest
+    || confirmed?.word !== request.word || confirmed.rest !== request.rest
     || confirmed.turn !== stamp.turn) {
     throw new Error('Use a fresh, explicit afk off or undo request for the selected run');
   }
@@ -69,7 +69,17 @@ function main(): string {
     return transition(target, { kind: isAlive(state.controller) ? 'off' : 'lost' }).phase;
   }
 
-  return `Restored ${ undo(target) }. Undo again to bring back the replaced state.`;
+  try {
+    return `Restored ${ undo(target) }. Undo again to bring back the replaced state.`;
+  } catch (error) {
+    if (error instanceof Error && 'code' in error
+      && (error.code === 'EPERM' || error.code === 'EACCES')) {
+      throw new Error('Undo incomplete. Check Git metadata permissions and the recovery report '
+        + 'before retrying.', { cause: error });
+    }
+
+    throw error;
+  }
 }
 
 try {
