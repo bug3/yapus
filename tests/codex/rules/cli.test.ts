@@ -40,17 +40,20 @@ test('the type check catches a working implementation with a mutable parameter',
   assert.equal(isReadonly(BEFORE.replace('string[]', 'readonly string[]')), true);
 });
 
-test('the installed Ordo reaches the reading agent before a functional edit', live, async (t) => {
-  const lab = makeLab(t);
-  const probe = await runScenario(lab, ['read', 'patch', 'finish'], { install });
+for (const cmd of ['cat src/words.ts', 'cat src/words.ts && echo done']) {
+  test(`Ordo delivers the rule before the first edit after ${ cmd }`, live, async (t) => {
+    const lab = makeLab(t);
+    const read = { name: 'exec_command', args: { cmd } };
+    const probe = await runScenario(lab, [read, 'patch', 'finish'], { install });
 
-  assert.match(probe.messages[0] ?? '', /P-1\./, probe.log);
-  assert.deepEqual(probe.messages.map((body) => body.includes(RULE)), [false, true, true]);
-  assert.ok(probe.messages[1]?.includes('return words;') === true);
-  assert.deepEqual(probe.edited, [false, false, true], probe.log);
-  assert.doesNotMatch(probe.messages[2] ?? '', /Command blocked/);
-  checkWords(lab);
-});
+    assert.match(probe.messages[0] ?? '', /P-1\./, probe.log);
+    assert.deepEqual(probe.messages.map((body) => body.includes(RULE)), [false, true, true]);
+    assert.ok(probe.messages[1]?.includes('return words;') === true);
+    assert.deepEqual(probe.edited, [false, false, true], probe.log);
+    assert.doesNotMatch(probe.messages[2] ?? '', /Command blocked/);
+    checkWords(lab);
+  });
+}
 
 test('a body-only patch brings the declaration back to the reading agent', live, async (t) => {
   const lab = makeLab(t);

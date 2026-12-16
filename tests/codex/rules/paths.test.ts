@@ -10,6 +10,51 @@ test('reads only explicit file operands in simple quoted or ranged reads', () =>
   assert.deepEqual(shellPaths('cd src && cat words.ts'), ['src/words.ts']);
 });
 
+test('collects reads across literal && commands and skips echo operands', () => {
+  assert.deepEqual(shellPaths('cat src/words.ts && echo done'), ['src/words.ts']);
+  assert.deepEqual(shellPaths('echo skip.ts&&cat a.ts&&tail -n 2 b.ts'), ['a.ts', 'b.ts']);
+  assert.deepEqual(shellPaths('cd "src dir"&&head -n 4 a.ts&&rg -e x b.ts'),
+    ['src dir/a.ts', 'src dir/b.ts']);
+  assert.deepEqual(shellPaths('cat "a && b.ts"&&echo "done && more"'), ['a && b.ts']);
+  assert.deepEqual(shellPaths("echo 'a && b' && cat 'src/a b.ts'"), ['src/a b.ts']);
+  assert.deepEqual(shellPaths('cat a\\ b.ts&&echo done'), ['a b.ts']);
+});
+
+test('rejects the whole chain when a command is unknown, dynamic or incomplete', () => {
+  assert.equal(shellPaths('cat a.ts && node change.ts'), undefined);
+  assert.equal(shellPaths('cat a.ts && echo $(pwd)'), undefined);
+  assert.equal(shellPaths('cat a.ts && echo "$HOME"'), undefined);
+  assert.equal(shellPaths('cat a.ts && echo done | cat b.ts'), undefined);
+  assert.equal(shellPaths('cat a.ts && echo done > out.ts'), undefined);
+  assert.equal(shellPaths('cat a.ts && sed -i s/A/B/ b.ts'), undefined);
+  assert.equal(shellPaths('cat a.ts && rg PATTERN'), undefined);
+  assert.equal(shellPaths('cat a.ts && cat'), undefined);
+  assert.equal(shellPaths('cat a.ts && echo "unfinished'), undefined);
+});
+
+test('uses shell blanks and preserves escaped trailing spaces', () => {
+  assert.equal(shellPaths('cat a.ts && echo\u00a0done'), undefined);
+  assert.equal(shellPaths('cat a.ts && echo done\0'), undefined);
+  assert.equal(shellPaths('cd\u00a0src && cat file.ts'), undefined);
+  assert.deepEqual(shellPaths('cat a.ts && echo done\\ '), ['a.ts']);
+  assert.deepEqual(shellPaths('  cd src\t&& cat a\u00a0b.ts\t&& cat x\\ '),
+    ['src/a\u00a0b.ts', 'src/x ']);
+});
+
+test('rejects malformed chains, misplaced cd and chains without reads', () => {
+  assert.equal(shellPaths('&&cat a.ts'), undefined);
+  assert.equal(shellPaths('cat a.ts&&'), undefined);
+  assert.equal(shellPaths('cat a.ts && && echo done'), undefined);
+  assert.equal(shellPaths('cat a.ts&&&echo done'), undefined);
+  assert.equal(shellPaths('cat a.ts && cd src && cat b.ts'), undefined);
+  assert.equal(shellPaths('cd src && cd nested && cat a.ts'), undefined);
+  assert.equal(shellPaths('cd - && cat a.ts && echo done'), undefined);
+  assert.equal(shellPaths('cd src && cat a.ts && cat /b.ts'), undefined);
+  assert.equal(shellPaths('cd "src\\" && cat a.ts'), undefined);
+  assert.equal(shellPaths('echo done'), undefined);
+  assert.equal(shellPaths('echo a.ts && echo b.ts'), undefined);
+});
+
 test('never infers a safe read from scripts, substitutions or partial parsing', () => {
   assert.equal(shellPaths('eval "cat hidden.ts"'), undefined);
   assert.equal(shellPaths('cat $(find .)'), undefined);

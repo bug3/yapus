@@ -1,65 +1,74 @@
 import { join } from 'node:path';
 
 // Recognise a small language. Never run a shell to resolve the rest.
-const WORD = /(?:[^\s"'\\;&|<>()$`*?[\]{}~!#]+|'[^']*'|"[^"\\$`]*"|\\[ '"\\])+/y;
+const TOKEN = /&&|[ \t]+|(?:[^ \t"'\\;&|<>()$`*?[\]{}~!#]+|'[^']*'|"[^"\\$`]*"|\\[ '"\\])+/gy;
 const READ = ['cat', 'head', 'tail', 'sed', 'rg'] as const;
 
 export function shellPaths(command: string): string[] | undefined {
-  if (command.length > 16384 || /[\r\n]/.test(command)) {
+  if (command.length > 16384 || command.includes('\0') || /[\r\n]/.test(command)) {
     return undefined;
   }
 
-  const cd = /^cd\s+('([^']+)'|"([^"$`]+)"|[\w./-]+)\s*&&\s*/.exec(command.trim());
-  const prefix = cd?.[2] ?? cd?.[3] ?? cd?.[1] ?? '';
-  const tokens = words(command.trim().slice(cd?.[0].length ?? 0));
+  const chain = commands(command);
 
-  if (tokens === undefined) {
+  if (chain === undefined) {
     return undefined;
   }
 
-  const [name, ...args] = tokens;
+  const cd = chain[0]?.[0] === 'cd' ? chain.shift() : undefined;
+  const prefix = cd?.[1] ?? '';
 
-  if (!READ.some((tool) => tool === name) || name === undefined) {
+  if (cd !== undefined && (cd.length !== 2 || prefix === '' || prefix.startsWith('-'))) {
     return undefined;
   }
 
-  const paths = operands(name, args);
+  const reads = chain.map(readPaths);
 
-  if (paths === undefined || paths.length === 0
-    || paths.some((path) => path === '-' || path === ''
-      || (prefix !== '' && path.startsWith('/')))) {
+  if (!reads.every((read) => read !== undefined)) {
+    return undefined;
+  }
+
+  const paths = reads.flat();
+
+  if (paths.length === 0 || paths.some((path) => path === '-' || path === ''
+    || (prefix !== '' && path.startsWith('/')))) {
     return undefined;
   }
 
   return paths.map((path) => prefix === '' ? path : join(prefix, path));
 }
 
-function words(command: string): string[] | undefined {
-  const tokens: string[] = [];
-  let cursor = 0;
-
-  while (cursor < command.length) {
-    WORD.lastIndex = cursor;
-
-    const match = WORD.exec(command);
-
-    if (match === null) {
-      return undefined;
-    }
-
-    tokens.push(match[0].replace(/'([^']*)'|"([^"]*)"|\\(.)/g, '$1$2$3'));
-    cursor = WORD.lastIndex;
-
-    if (cursor < command.length && !/\s/.test(command[cursor] ?? '')) {
-      return undefined;
-    }
-
-    while (/\s/.test(command[cursor] ?? '')) {
-      cursor++;
-    }
+function readPaths([name, ...args]: readonly string[]): readonly string[] | undefined {
+  if (name === 'echo') {
+    return [];
   }
 
-  return tokens;
+  if (name === undefined || !READ.some((tool) => tool === name)) {
+    return undefined;
+  }
+
+  const paths = operands(name, args);
+
+  return paths?.length === 0 ? undefined : paths;
+}
+
+function commands(command: string): string[][] | undefined {
+  const tokens = command.match(TOKEN);
+
+  // A sticky match can return a valid prefix before an unsupported character.
+  if (tokens?.join('') !== command) {
+    return undefined;
+  }
+
+  return tokens.reduce<string[][]>((chain, token) => {
+    if (token === '&&') {
+      chain.push([]);
+    } else if (!/^[ \t]/.test(token)) {
+      chain.at(-1)?.push(token.replace(/'([^']*)'|"([^"]*)"|\\(.)/g, '$1$2$3'));
+    }
+
+    return chain;
+  }, [[]]);
 }
 
 function operands(tool: string, args: readonly string[]): readonly string[] | undefined {
