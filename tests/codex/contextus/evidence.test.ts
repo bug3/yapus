@@ -108,7 +108,7 @@ test('the verifier sees only the files allowed for its question', async (t) => {
   writeFileSync(join(cwd, 'other.ts'), 'export const proof = 1;');
   writeFileSync(join(cwd, 'secret.ts'), 'outside this question');
   const check = { question, claim: CLAIM, label: 'check', gatherer: 'reader' };
-  const snapshot = sources(cwd, question.paths);
+  const snapshot = sources(cwd, [...question.paths, 'secret.ts']);
   const found = await checkClaim(snapshot, check, (stage) => {
     assert.match(stage.input, /export const proof/);
     assert.doesNotMatch(stage.input, /outside this question/);
