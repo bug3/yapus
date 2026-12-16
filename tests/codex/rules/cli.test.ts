@@ -52,6 +52,25 @@ test('the installed Ordo reaches the reading agent before a functional edit', li
   checkWords(lab);
 });
 
+test('a body-only patch brings the declaration back to the reading agent', live, async (t) => {
+  const lab = makeLab(t);
+  const body = [
+    '*** Begin Patch', '*** Update File: src/words.ts', '@@', '-  return words;',
+    '+  return words.map((word) => word.slice(0, 1));', '*** End Patch',
+  ].join('\n');
+  const declaration = [
+    '*** Begin Patch', '*** Update File: src/words.ts', '@@',
+    '-export function firstLetters(words: string[]) {',
+    '+export function firstLetters(words: readonly string[]) {', '*** End Patch',
+  ].join('\n');
+  const probe = await runScenario(lab,
+    ['read', { patch: body }, { patch: declaration }, 'finish'], { install });
+
+  assert.match(probe.messages[2] ?? '', /Review the declaration/);
+  assert.deepEqual(probe.edited, [false, false, false, true]);
+  checkWords(lab);
+});
+
 test('a rejected first patch carries TS-3 in the rejection and succeeds on retry',
   live, async (t) => {
     const lab = makeLab(t);

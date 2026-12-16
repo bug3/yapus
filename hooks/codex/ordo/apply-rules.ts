@@ -15,6 +15,7 @@ import { advance, delivery, supply } from './delivery.ts';
 import { dashViolation } from './paths/dash-violation.ts';
 import { patchFiles } from '../session/patch-files.ts';
 import { promptPaths } from './paths/prompt-paths.ts';
+import { readArrayCheck } from './paths/read-array-check.ts';
 import { shellPaths } from './paths/shell-paths.ts';
 import { selectRules } from './select-rules.ts';
 
@@ -42,6 +43,13 @@ export function applyRules(hook: Hook): Fields | undefined {
   const tool = input.tool_name;
   const isPatch = event === 'PreToolUse' && tool === 'apply_patch';
   const command = isRecord(input.tool_input) ? input.tool_input.command : undefined;
+
+  if (event === 'PostToolUse' && tool === 'apply_patch' && typeof command === 'string') {
+    const note = readArrayCheck(hook, command, directory);
+
+    return note === undefined ? undefined : context(event, note);
+  }
+
   const patch = isPatch && typeof command === 'string' ? patchFiles(command) : [];
   const violation = dashViolation(patch);
 
