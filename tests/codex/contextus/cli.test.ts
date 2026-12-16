@@ -95,35 +95,40 @@ test('installed Contextus runs separate gather and verification threads through 
       timeout: 5000, encoding: 'utf8' }).includes('disabled'));
   });
 
-test('an upgrade cannot relaunch a pending stage under the original id', live, async (t) => {
-  const lab = makeLab(t);
-  const args = { plan: PLAN, questions: QUESTIONS };
-  const { id } = scope(lab.cwd, args);
-  const sessions = join(lab.root, 'home/.yapus/runtime/codex');
+for (const previous of ['original id', 'different role settings']) {
+  test(`no relaunch with a pending stage under ${ previous }`, live, async (t) => {
+    const lab = makeLab(t);
+    const args = { plan: PLAN, questions: QUESTIONS };
+    const { id } = scope(lab.cwd, args);
+    const sessions = join(lab.root, 'home/.yapus/runtime/codex');
 
-  mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
-  const probe = await runScenario(lab, ({ messages }) => {
-    if (messages.length > 1) {
-      return 'finish';
-    }
+    mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+    const probe = await runScenario(lab, ({ messages }) => {
+      if (messages.length > 1) {
+        return 'finish';
+      }
 
-    const session = readdirSync(sessions)[0] ?? '';
-    const where = { initial: lab.cwd, env: lab.env, session };
-    const proof = researchProof(where, PLAN, QUESTIONS.map((question) => question.paths));
-    const old = hashText(JSON.stringify([id, proof, 'isolated', 'medium']));
-    const directory = diveStore(join(sessions, session), `dive-${ old }`);
+      const session = readdirSync(sessions)[0] ?? '';
+      const where = { initial: lab.cwd, env: lab.env, session };
+      const proof = researchProof(where, PLAN, QUESTIONS.map((question) => question.paths));
+      const settings = [id, proof, 'isolated', 'medium'];
+      const roles = [{ model: 'other', effort: 'low' }, { model: 'isolated', effort: 'medium' }];
+      const old = hashText(JSON.stringify(previous === 'original id'
+        ? settings : [...settings, ...roles]));
+      const directory = diveStore(join(sessions, session), `dive-${ old }`);
 
-    mkdirSync(join(directory, 'stages'), { recursive: true });
-    writeFileSync(join(directory, 'state.json'), '{"state":"failed"}');
-    writeFileSync(join(directory, 'stages/prior.json'), '{"status":"pending"}');
+      mkdirSync(join(directory, 'stages'), { recursive: true });
+      writeFileSync(join(directory, 'state.json'), JSON.stringify({ state: 'failed', proof }));
+      writeFileSync(join(directory, 'stages/prior.json'), '{"status":"pending"}');
 
-    return { name: 'dive', namespace: NAMESPACE, args };
-  }, { install: () => installYapus(lab, 'contextus') });
-  const response = toolReplies(probe.messages.at(-1) ?? '[]').at(-1);
+      return { name: 'dive', namespace: NAMESPACE, args };
+    }, { install: () => installYapus(lab, 'contextus') });
+    const response = toolReplies(probe.messages.at(-1) ?? '[]').at(-1);
 
-  assert.equal(response?.state, 'unknown', probe.log.slice(-600));
-  assert.equal(probe.messages.length, 2);
-});
+    assert.equal(response?.state, 'unknown', probe.log.slice(-600));
+    assert.equal(probe.messages.length, 2);
+  });
+}
 
 test('a draft agreement blocks a dive before launching a worker', live, async (t) => {
   const lab = makeLab(t);

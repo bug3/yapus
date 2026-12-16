@@ -37,8 +37,7 @@ test('an unavailable client costs no launch and allows a retry after repair', as
   assert.deepEqual(await cachedStage(root, step, () => Promise.resolve(reply)), reply);
   assert.equal(diveReport(root).launches, 1);
   assert.equal(needsReconciliation(root), false);
-  writeFileSync(join(root, 'state.json'), '{"state":"running"}');
-  assert.equal(needsReconciliation(root), true);
+  assert.equal(needsReconciliation(root, { state: 'running' }), true);
 });
 
 test('a lost thread start response blocks retries and keeps its count unknown', async (t) => {

@@ -15,7 +15,7 @@ import { type Selection, selectWorker } from '../../orchestra/roles/select-worke
 import { runTurn } from '../../orchestra/worker/run-turn.ts';
 import { requireOwners } from '../../session/require-owners.ts';
 import type { Answer, Stage } from './check-claim.ts';
-import { cachedStage, diveReport, diveStore, needsReconciliation } from './dive-store.ts';
+import { cachedStage, diveReport, diveStore, pendingDive } from './dive-store.ts';
 import { needsClarification } from './judge.ts';
 import { research } from './research.ts';
 import { checkResearch, researchProof } from './research-proof.ts';
@@ -85,8 +85,10 @@ function start(request: Invocation, jobs: Jobs, plan: Scope): Fields {
   const id = `dive-${ hashText(JSON.stringify([...original, reader, synthesis])) }`;
   const directory = diveStore(request.runtime, id);
   const path = join(directory, 'state.json');
+  const parent = join(request.runtime, 'contextus');
 
-  return withLock(directory, () => {
+  // Serialize admission across settings, while retaining separate result caches.
+  return withLock(parent, () => {
     if (existsSync(path)) {
       const prior = readRecord(path);
 
@@ -95,10 +97,7 @@ function start(request: Invocation, jobs: Jobs, plan: Scope): Fields {
       }
     }
 
-    // Earlier releases keyed the same work without role settings. Its pending
-    // stages can have different input hashes, so check the entire record.
-    const pending = [previous, id].find((key) =>
-      needsReconciliation(diveStore(request.runtime, key)));
+    const pending = pendingDive(parent, { ids: [previous, id], proof, scope: plan.id });
 
     if (pending !== undefined) {
       return { id: pending, state: 'unknown', detail: 'Reconcile the original research first' };
@@ -108,7 +107,7 @@ function start(request: Invocation, jobs: Jobs, plan: Scope): Fields {
     const project = projectIdentity(request.initial, request.env).id;
     const state = {
       plan: plan.plan, project, model: reader.model, effort: reader.effort, synthesis,
-      id, started: Date.now(), proof, groups,
+      id, started: Date.now(), proof, scope: plan.id, groups,
     };
 
     jobs.set(id, controller);

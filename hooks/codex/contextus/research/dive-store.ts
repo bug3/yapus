@@ -26,16 +26,36 @@ function notStarted(row: Fields): boolean {
   return row.status === 'not-started' && row.thread === undefined && row.startRequested === false;
 }
 
-export function needsReconciliation(directory: string): boolean {
-  const state = join(directory, 'state.json');
+// Old records have no question digest. An unresolved record with the same
+// source proof must be reconciled before switching model preferences.
+export function pendingDive(parent: string, request: {
+  readonly ids: readonly string[]; readonly proof: string; readonly scope: string;
+}): string | undefined {
+  const { ids, proof, scope } = request;
+
+  return readdirSync(parent, { withFileTypes: true }).find((entry) => {
+    if (!entry.isDirectory() || !/^dive-[0-9a-f]{64}$/.test(entry.name)) {
+      return false;
+    }
+
+    const directory = join(parent, entry.name);
+    const path = join(directory, 'state.json');
+    const prior = existsSync(path) ? readRecord(path) : undefined;
+
+    if (!ids.includes(entry.name) && (prior?.proof !== proof
+      || (prior.scope !== undefined && prior.scope !== scope))) {
+      return false;
+    }
+
+    return needsReconciliation(directory, prior);
+  })?.name;
+}
+
+export function needsReconciliation(directory: string, prior?: Fields): boolean {
   const stages = join(directory, 'stages');
 
-  if (existsSync(state)) {
-    const prior = readRecord(state);
-
-    if (prior.state !== 'completed' && prior.state !== 'failed') {
-      return true;
-    }
+  if (prior !== undefined && prior.state !== 'completed' && prior.state !== 'failed') {
+    return true;
   }
 
   return existsSync(stages) && readdirSync(stages).filter((name) => name.endsWith('.json'))
