@@ -26,6 +26,9 @@ jobs:
           SHELLCHECK_SHA256: "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
         run: "curl -fsSL -o $RUNNER_TEMP/shellcheck.tar.xz $SHELLCHECK_URL && echo \"$SHELLCHECK_SHA256  $RUNNER_TEMP/shellcheck.tar.xz\" | sha256sum -c - && tar -xJf $RUNNER_TEMP/shellcheck.tar.xz -C $RUNNER_TEMP && echo $RUNNER_TEMP/shellcheck-v0.12.0 >> $GITHUB_PATH"
       - run: "npm ci"
+      # Build only a disposable, local marketplace. No client or login is needed.
+      - name: "Build Codex packages"
+        run: 'npm run codex -- build "$RUNNER_TEMP/yapus-codex"'
       # The version check's base: a pull request's base commit, or a push's previous commit.
       - run: "npm test"
         env:
