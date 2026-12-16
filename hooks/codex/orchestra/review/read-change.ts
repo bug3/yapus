@@ -8,6 +8,8 @@ export interface Change {
 }
 
 const MAX_BYTES = 128 * 1024;
+const NEARBY_LINES = 32;
+const COMPACT_LINES = 3;
 
 export function readChange(cwd: string, env: NodeJS.ProcessEnv, base?: string): Change {
   const git = (args: readonly string[]) => {
@@ -29,7 +31,10 @@ export function readChange(cwd: string, env: NodeJS.ProcessEnv, base?: string): 
   const diff = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--find-renames'];
   const paths = git([...diff, '--no-renames', '--name-only', '-z', ...range, '--'])
     .split('\0').filter(Boolean);
-  const text = git([...diff, ...range, '--']);
+  const patch = (lines: number) =>
+    git([...diff, `--unified=${ String(lines) }`, ...range, '--']);
+  const expanded = patch(NEARBY_LINES);
+  const text = Buffer.byteLength(expanded) <= MAX_BYTES ? expanded : patch(COMPACT_LINES);
 
   if (paths.length === 0 || text.trim() === '') {
     throw new Error('The diff is empty. Stage new files before review');

@@ -25,7 +25,7 @@
   },
   "plan-reviewer": {
     "mode": "plan-review",
-    "timeout": 240000
+    "timeout": 360000
   },
   "finisher": {
     "mode": "proposal",
@@ -33,7 +33,7 @@
   },
   "diff-reviewer": {
     "mode": "review",
-    "timeout": 180000
+    "timeout": 360000
   },
   "bug-hunter": {
     "mode": "hunt",

@@ -19,6 +19,8 @@ test('binds one Codex role capability to every original agent', () => {
   assert.equal(roles['web-researcher'].mode, 'disabled');
   assert.equal(roles.finisher.mode, 'proposal');
   assert.equal(roles['diff-reviewer'].mode, 'review');
+  assert.equal(roles['diff-reviewer'].timeout, 360000);
+  assert.equal(roles['plan-reviewer'].timeout, 360000);
 });
 
 test('keeps a decided single check quick and escalates risky work separately', () => {

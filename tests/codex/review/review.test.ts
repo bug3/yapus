@@ -27,3 +27,35 @@ test('requires an exact verdict and a concrete defect on REWORK', () => {
   assert.equal(verdict('REWORK\nelse.ts:1 wrong index', ['words.ts']), undefined);
   assert.equal(verdict('REWORK\nwords.ts:2 index becomes the radix', ['words.ts']), 'REWORK');
 });
+
+test('keeps nearby unchanged declarations in a review when the whole patch fits', (t) => {
+  const lab = makeLab(t);
+  const file = join(lab.cwd, 'src/words.ts');
+  const code = `const DEFAULT = 5;\n${ '// independent line\n'.repeat(24) }`;
+
+  writeFileSync(file, code);
+  runGit(['add', 'src/words.ts'], lab.cwd);
+  runGit(['commit', '-qm', 'test(project): add an unchanged default'], lab.cwd);
+  writeFileSync(file, `${ code }export const count = DEFAULT;\n`);
+  const { text } = readChange(lab.cwd, lab.env);
+
+  assert.match(text, /^ const DEFAULT = 5;$/m);
+  assert.match(text, /\+export const count = DEFAULT;/);
+});
+
+test('keeps the complete compact diff when adding context would exceed the limit', (t) => {
+  const lab = makeLab(t);
+  const file = join(lab.cwd, 'src/words.ts');
+  const code = (`// ${ 'a'.repeat(6000) }\n`).repeat(40);
+
+  writeFileSync(file, code);
+  runGit(['add', 'src/words.ts'], lab.cwd);
+  runGit(['commit', '-qm', 'test(project): add long lines'], lab.cwd);
+  writeFileSync(file, `${ code }export const count = 1;\n`);
+  const { text } = readChange(lab.cwd, lab.env);
+
+  assert.match(text, /\+export const count = 1;/);
+  assert.ok(Buffer.byteLength(text) < 128 * 1024);
+  writeFileSync(file, code + 'b'.repeat(150000));
+  assert.throws(() => readChange(lab.cwd, lab.env), /incomplete/);
+});
