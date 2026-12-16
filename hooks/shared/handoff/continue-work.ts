@@ -1,0 +1,164 @@
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readDecisionRows } from '../decisions/read-decision-rows.ts';
+import { machineRoot } from '../history/machine-root.ts';
+import { projectIdentity } from '../history/project-identity.ts';
+import { treeStamp } from '../history/tree-stamp.ts';
+import {
+  claimWork, listWork, openWork, type Session, type Store, updateWork, workRecord,
+} from '../history/work-record.ts';
+import { getPlanFile } from '../plan-link/get-plan-file.ts';
+import { describeSession } from './describe-session.ts';
+import { type Query, searchSessions } from './search-sessions.ts';
+import { logs } from './session-log.ts';
+
+export interface Current extends Session {
+  readonly cwd: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly remaining?: number;
+}
+
+export function planSignature(root: string, plan?: string): string | undefined {
+  if (plan === undefined) {
+    return undefined;
+  }
+
+  const path = join(root, '.yapus/plans', plan, 'plan.md');
+
+  if (getPlanFile(root, path)?.plan !== plan || !existsSync(path) || realpathSync(path) !== path) {
+    throw new Error('Missing or moved plan. Verify the checkpoint');
+  }
+
+  return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+
+export function continueWork(current: Current, args: readonly string[]): string {
+  const [operation, key, ...rest] = args;
+  const { cwd, env, session, client } = current;
+  const project = projectIdentity(cwd, env);
+  const store = { base: machineRoot(env.HOME ?? ''), project: project.id };
+  const target = { client, session };
+
+  if (operation === 'search' || operation === 'show' || operation === 'claim') {
+    const query = select(key, rest, { isSearch: operation === 'search', exclude: target });
+    const text = describeSession(cwd, query, env);
+
+    if (text === undefined) {
+      throw new Error('No matching Yapus session. Check local history for this project only');
+    }
+
+    if (operation !== 'claim') {
+      return text;
+    }
+
+    const found = searchSessions(cwd, query, env);
+    const work = found[0]?.work;
+
+    if (found.length !== 1 || work === undefined) {
+      throw new Error('Select exactly one checkpoint and task before taking ownership');
+    }
+
+    const stamp = treeStamp(project, env);
+    const plan = planSignature(project.primary, work.point.plan);
+
+    if (work.point.planDigest !== plan) {
+      throw new Error('The plan changed. Reconcile before taking ownership');
+    }
+
+    const claimed = claimWork(store, work, { session: target, stamp });
+
+    if (claimed === undefined) {
+      throw new Error('Read only. Another writer, branch or worktree still owns this task');
+    }
+
+    return JSON.stringify({
+      work: claimed.id, generation: claimed.generation, retest: stamp.digest !== work.stamp.digest
+        || work.point.check?.exit !== 0, remaining: claimed.remaining ?? 'unknown',
+    });
+  }
+
+  if (operation === 'release' && key !== undefined && rest.length === 1) {
+    const expected = { ...target, id: key, generation: Number(rest[0]) };
+
+    if (!updateWork(store, expected, { released: true })) {
+      throw new Error('Cannot release an active or superseded writer');
+    }
+
+    return 'Released. A new session can now claim this task.';
+  }
+
+  if (operation === 'checkpoint' && key !== undefined) {
+    return checkpoint(current, store, { task: key, args: rest });
+  }
+
+  throw new Error('Use search, show, checkpoint, release or claim with a source and task');
+}
+
+function select(
+  client: string | undefined,
+  args: readonly string[],
+  { isSearch, exclude }: { isSearch: boolean; exclude: Session },
+): Query {
+  if ((client !== 'claude' && client !== 'codex') || args[0] === undefined) {
+    throw new Error('Give claude or codex and the exact session id or a description');
+  }
+
+  return isSearch ? { client, query: args.join(' '), exclude }
+    : { client, id: args[0], exclude, ...args[1] === undefined ? {} : { task: args[1] } };
+}
+
+function checkpoint(
+  current: Current,
+  store: Store,
+  request: { task: string; args: readonly string[] },
+): string {
+  const { cwd, env, session, client, remaining } = current;
+  const project = projectIdentity(cwd, env);
+  const { task, args } = request;
+  const [number, summary, next, ...ids] = args;
+  const line = Number(number);
+  const log = [...new Set([project.primary, project.directory, cwd])].flatMap(logs)
+    .find((source) => source.session === session && source.client === client);
+  const entry = log?.records.find((row) => row.line === line);
+
+  if (typeof entry?.prompt !== 'string' || summary === undefined || next === undefined
+    || summary.trim() === '' || next.trim() === '' || task.trim() === '') {
+    throw new Error('Give task, typed prompt line number, summary, next action and decision ids');
+  }
+
+  const decisions = readDecisionRows(join(store.base, 'decisions')).rows;
+  const key = client === 'claude' ? session : `codex-${ session }`;
+
+  if (ids.some((id) => !decisions.some((row) => row.id === id && row.session === key
+    && row.project === log?.root))) {
+    throw new Error('Use only decisions from this project and source session');
+  }
+
+  const plan = log?.records.findLast((row) => row.line > line && typeof row.plan === 'string');
+  const properties = typeof plan?.plan === 'string' ? {
+    plan: plan.plan, planDigest: planSignature(project.primary, plan.plan),
+  } : {};
+  const stamp = treeStamp(project, env);
+  const point = {
+    task, source: { session, client, line }, summary, next, decisions: ids, ...properties,
+  };
+  const resumed = listWork(store).find((prior) => !prior.released && prior.point.task === task
+    && prior.sessions.at(-1)?.session === session && prior.sessions.at(-1)?.client === client);
+  const work = resumed ?? openWork(store, point, {
+    stamp, ...remaining === undefined ? {} : { remaining },
+  });
+  const { id, generation } = work;
+
+  const latest = {
+    ...point, source: work.point.source,
+    decisions: [...new Set([...work.point.decisions, ...ids])],
+  };
+
+  if (!updateWork(store, { client, session, id, generation }, { point: latest, stamp })) {
+    throw new Error('The task was released or another session owns it');
+  }
+
+  return JSON.stringify({ id, generation, source: point.source, remaining: workRecord(store, id)
+    .remaining ?? 'unknown' });
+}

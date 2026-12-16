@@ -24,6 +24,7 @@ export interface Checkpoint {
   readonly summary: string;
   readonly next: string;
   readonly plan?: string;
+  readonly planDigest?: string | undefined;
   readonly slice?: string;
   readonly blocked?: string;
   readonly check?: { readonly command: string; readonly exit: number };

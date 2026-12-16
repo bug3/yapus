@@ -1,0 +1,142 @@
+import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { readDecisionRows } from '../decisions/read-decision-rows.ts';
+import { runGit } from '../git/run-git.ts';
+import { machineRoot } from '../history/machine-root.ts';
+import { projectIdentity, type Project } from '../history/project-identity.ts';
+import { listWork, type Session, type Work } from '../history/work-record.ts';
+import { logs, type Entry, type SessionLog } from './session-log.ts';
+
+export interface Query {
+  readonly client?: Session['client'];
+  readonly id?: string;
+  readonly query?: string;
+  readonly task?: string;
+  readonly exclude?: Session;
+  readonly now?: number;
+}
+
+export interface Candidate extends Session {
+  readonly time: string;
+  readonly quote: string;
+  readonly line: number;
+  readonly root: string;
+  readonly work?: Work;
+  readonly score: number;
+}
+
+const SKIP = /^(?:claude|codex|code|geçen|geçenlerde|gecen|hafta|dün|bugün|devam|edelim|et|oturum\w*|çalış\w*|son|ile|bir|the|from|resume|session|continue|last|week|yesterday)$/u;
+const DAY = 86400000;
+
+function tokens(text: string): string[] {
+  return (text.normalize('NFC').toLocaleLowerCase('tr').match(/[\p{L}\d]+/gu) ?? [])
+    .filter((word) => word.length > 2 && !SKIP.test(word))
+    .map((word) => word.replaceAll('ğ', 'k').slice(0, 7));
+}
+
+function ageLimit(text: string): number {
+  if (/dün|yesterday/iu.test(text)) {
+    return DAY * 2;
+  }
+
+  return /geçen hafta|last week/iu.test(text) ? DAY * 14 : Infinity;
+}
+
+export function excerpt(text: string): string {
+  const line = text.split('\n').find((part) => part.trim() !== '') ?? '';
+
+  if (/password|secret|token|api[_ -]?key|credential|bearer |private key|sk-[a-z\d]{12}/iu
+    .test(line)) {
+    return '[sensitive entry omitted]';
+  }
+
+  return line.replaceAll(/[<>\p{Cc}]/gu, ' ').trim().slice(0, 160);
+}
+
+function roots(project: Project, env: NodeJS.ProcessEnv): string[] {
+  if (!project.git) {
+    return [project.directory];
+  }
+
+  const listing = runGit(['worktree', 'list', '--porcelain', '-z'], project.directory, env);
+  const candidates = listing.stdout.split('\0').filter((line) => line.startsWith('worktree '))
+    .map((line) => line.slice('worktree '.length));
+
+  return [...new Set([project.directory, ...candidates.filter((path) => {
+    try {
+      return realpathSync(path) === path && projectIdentity(path, env).id === project.id;
+    } catch {
+      return false;
+    }
+  })])];
+}
+
+export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEnv): Candidate[] {
+  const project = projectIdentity(cwd, env);
+  const dirs = roots(project, env);
+  const base = machineRoot(env.HOME ?? '');
+  const work = listWork({ base, project: project.id });
+  const decisions = readDecisionRows(join(base, 'decisions')).rows
+    .filter((row) => dirs.includes(row.project));
+  const found = dirs.flatMap(logs).filter((log) => matches(log, filter));
+  const words = [...new Set(tokens(filter.query ?? ''))];
+  const cutoff = (filter.now ?? Date.now()) - ageLimit(filter.query ?? '');
+
+  if (filter.id === undefined && words.length === 0) {
+    return [];
+  }
+
+  return found.flatMap((log) => {
+    const same = work.filter((record) => record.sessions.some((ref) =>
+      ref.client === log.client && ref.session === log.session));
+    const key = log.client === 'codex' ? `codex-${ log.session }` : log.session;
+    const choices = decisions.filter((row) => row.session === key && 'choice' in row)
+      .map((row) => 'choice' in row ? row.choice : '');
+    const relevant = same.length === 0 ? [undefined] : same;
+
+    return relevant.flatMap((record) => {
+      if (filter.task !== undefined && record?.point.task !== filter.task) {
+        return [];
+      }
+
+      const anchor = record?.point.source;
+      const lines = log.records.filter((row) => typeof row.prompt === 'string'
+        && (anchor?.session !== log.session || anchor.line === row.line));
+      const extra = record === undefined
+        ? [...choices, ...log.records.map((row) => `${ String(row.plan) } ${ String(row.file) }`)]
+        : [record.point.task, record.point.summary, record.point.plan, record.point.next];
+      const candidates = lines.map((line) => candidate(log, line, {
+        words, extra: extra.join(' '), ...record === undefined ? {} : { record },
+      })).filter((match) => Date.parse(match.time) >= cutoff
+        && (filter.id !== undefined || match.score > 0));
+
+      return candidates.sort(compare).slice(0, 1);
+    });
+  }).sort(compare).slice(0, 5);
+}
+
+function matches(log: SessionLog, filter: Query): boolean {
+  return (filter.client === undefined || filter.client === log.client)
+    && (filter.id === undefined || filter.id === log.session)
+    && (filter.exclude?.session !== log.session || filter.exclude.client !== log.client);
+}
+
+function candidate(log: SessionLog, entry: Entry, input: {
+  readonly words: readonly string[];
+  readonly extra: string;
+  readonly record?: Work;
+}): Candidate {
+  const prompt = String(entry.prompt);
+  const bag = tokens(`${ prompt } ${ input.extra }`);
+  const score = input.words.filter((word) => bag.includes(word)).length;
+
+  return {
+    root: log.root, session: log.session, client: log.client,
+    time: entry.time, quote: excerpt(prompt), line: entry.line, score,
+    ...input.record === undefined ? {} : { work: input.record },
+  };
+}
+
+function compare(a: Candidate, b: Candidate): number {
+  return b.score === a.score ? b.time.localeCompare(a.time) : b.score - a.score;
+}

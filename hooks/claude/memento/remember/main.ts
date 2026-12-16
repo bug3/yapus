@@ -1,4 +1,8 @@
 import { writeSync } from 'node:fs';
+import { join } from 'node:path';
+import { describeSession } from '../../../shared/handoff/describe-session.ts';
+import { readIntent } from '../../../shared/handoff/read-intent.ts';
+import { parsePrompt } from '../../shared/remember/parse-prompt.ts';
 import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
@@ -42,12 +46,49 @@ async function readInput(): Promise<Input | InvalidState> {
 
 // The program's answer, or its failure when the state directory is invalid.
 function getAnswer(input: Input | InvalidState): Outcome {
-  return 'kind' in input ? { kind: 'failure', detail: input.detail } : getOutcome(input);
+  if ('kind' in input) {
+    return { kind: 'failure', detail: input.detail };
+  }
+
+  const outcome = getOutcome(input);
+
+  if (outcome.kind === 'written' && input.projectRoot !== undefined) {
+    showHandoff(input.stdinText, input.projectRoot);
+  }
+
+  return outcome;
+}
+
+// Only a request to resume a Codex conversation adds context to the Claude hook.
+function showHandoff(raw: string, project: string): void {
+  const parsed = parsePrompt(raw);
+
+  if (parsed.kind !== 'prompt') {
+    return;
+  }
+
+  const query = readIntent(parsed.prompt.text);
+
+  if (query?.client !== 'codex') {
+    return;
+  }
+
+  const session = parsed.prompt.sessionId;
+  const exclude = { client: 'claude', session } as const;
+  const data = describeSession(project, { ...query, exclude }, process.env);
+  const command = join(import.meta.dirname, '../handoff/main.ts');
+  const additionalContext = [
+    data ?? 'No matching Yapus session. Ask for a local source id.',
+    `For a selected checkpoint use node "${ command }" ${ session } claim codex SESSION [TASK].`,
+  ].join('\n');
+  const output = { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext } };
+
+  writeSync(process.stdout.fd, `${ JSON.stringify(output) }\n`);
 }
 
 // Always exit 0, an exemption from CODE-4 for this program alone: exit 2 at
 // UserPromptSubmit blocks the prompt, and a log that cannot write must not
-// lock the person out. stdout stays empty, since it would reach the main agent.
+// lock the person out. Ordinary prompts leave stdout empty.
 // writeSync, because process.exit can drop a pending write to a pipe.
 // A write to stderr that throws is dropped, so the exit always runs.
 
