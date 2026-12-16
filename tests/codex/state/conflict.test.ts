@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { appendDecisionRow } from '../../../hooks/shared/decisions/append-decision-row.ts';
 import { decisionSource } from '../../../hooks/shared/history/decision-source.ts';
-import { preview } from '../../../hooks/shared/history/migration.ts';
+import { preview } from '../../../hooks/shared/history/activate.ts';
 import { makeTempDir } from '../../helpers/make-temp-dir.ts';
 
 test('requires the origin to resolve colliding old row numbers', (t) => {

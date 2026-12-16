@@ -8,7 +8,7 @@ import {
 import { appendDecisionRow } from '../../../hooks/shared/decisions/append-decision-row.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import { machineRoot } from '../../../hooks/shared/history/machine-root.ts';
-import { activate, preview, rollback } from '../../../hooks/shared/history/migration.ts';
+import { activate, preview, rollback } from '../../../hooks/shared/history/activate.ts';
 import { resolveStateDirectory } from '../../../hooks/shared/state/resolve-state-directory.ts';
 import { makeTempDir } from '../../helpers/make-temp-dir.ts';
 
