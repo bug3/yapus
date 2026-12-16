@@ -35,7 +35,9 @@ Each package has its own `plugin.json` and owns its own hooks. The suite name se
 
 ### Check trust and readiness
 
-Review the [hook commands](https://learn.chatgpt.com/docs/hooks) in `/hooks` in the CLI or in Hook settings in the desktop app. Check the selected marketplace, plugin roots and commands. Approve only commands you trust. Start a fresh conversation after installation, a trust change or an upgrade. Run `doctor` from the thread you want to check. A separate terminal can check files and installation but cannot confirm that the thread received an event.
+Review the [hook commands](https://learn.chatgpt.com/docs/hooks) in `/hooks` in the CLI or in Hook settings in the desktop app. Check the marketplace, plugin roots and commands. Approve only commands you trust.
+
+With the same Codex profile, both clients kept trust across restarts and a repeat install of unchanged packages. An upgrade can require fresh approval for the affected hooks in both clients. Full Access controls command permissions separately. After approval, restart the client and send a message in the existing conversation. Run `doctor` there to check delivery. A separate terminal can check the installation only.
 
 Try asking Codex to read a TypeScript file. Ordo supplies general rules on startup and selects the rest from the file paths. If the first explicit patch needs new rules, Ordo can decline it once with the rules and ask for a retry. For an opaque script, give the paths explicitly and check the resulting diff. Shell writes cannot always be caught in advance.
 
