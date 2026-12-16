@@ -44,11 +44,22 @@ export function readArrayCheck(
       return [];
     }
 
-    const changes = added.map((line) => line.trim()).filter((line) => /\w/.test(line));
-    const text = readFileSync(full, 'utf8');
+    const changes = new Set(added.filter((line) => /\w/.test(line)));
+    const text = readFileSync(full, 'utf8').replaceAll('\r\n', '\n');
+    const offsets = new Map<string, number>();
 
-    return Array.from(text.matchAll(DIRECT)).flatMap(([body, name]) =>
-      changes.some((line) => body.includes(line)) ? [{ path, name }] : []);
+    // A repeated line does not identify which declaration the patch touched.
+    for (const line of text.matchAll(/^.+$/gm)) {
+      if (changes.has(line[0])) {
+        offsets.set(line[0], offsets.has(line[0]) ? -1 : line.index);
+      }
+    }
+
+    const unique = [...offsets.values()].filter((offset) => offset >= 0);
+
+    return Array.from(text.matchAll(DIRECT)).flatMap((match) =>
+      unique.some((offset) => offset >= match.index && offset < match.index + match[0].length)
+        ? [{ path, name: match[1] }] : []);
   });
 
   if (checks.length === 0) {

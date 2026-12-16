@@ -61,3 +61,10 @@ test('a failed patch or a different on-disk change cannot trigger a reminder', (
   assert.equal(write(FUNCTION, 0, 'other.ts'), '{}');
   assert.equal(write(FUNCTION.replace(RETURN, '  return items.slice();')), '{}');
 });
+
+test('does not flag a second declaration when the new line also occurs there', (t) => {
+  const write = change(t);
+  const changed = FUNCTION.replace('lengths(', 'copy(').replace('string[]', 'readonly string[]');
+
+  assert.equal(write(changed + FUNCTION), '{}');
+});
