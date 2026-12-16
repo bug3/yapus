@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { isRecord } from '../../../shared/is-record.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
 import { openServer, type Server } from '../../transport/open-server.ts';
+import { clientVersion } from '../../session/client-version.ts';
+import { matchesProvider, verifySelection } from './matches-provider.ts';
 import type { Invocation } from '../register.ts';
 
 const DISABLED = [
@@ -43,7 +45,7 @@ export async function openWorker(
       env: childEnv, cwd, encoding: 'utf8', timeout: 5000,
     }).trim();
 
-    if (!/^0\.178\.0(?:-alpha\.5)?$/.test(client) || installed !== `codex-cli ${ client }`) {
+    if (clientVersion(installed) !== client) {
       throw new Error('Unavailable or incompatible Codex CLI. Verify its version and PATH');
     }
 
@@ -61,7 +63,7 @@ export async function openWorker(
 
     if (!isRecord(parent) || parent.id !== session || parent.cwd !== initial
       || parent.model !== model || parent.cliVersion !== client || parent.parentThreadId !== null
-      || !isRecord(config) || config.model_provider !== parent.modelProvider
+      || !isRecord(config) || !matchesProvider(config.model_provider, parent.modelProvider)
       || !isRecord(features) || DISABLED.some((key) => features[key] !== false)
       || !isRecord(config.agents) || config.agents.enabled !== false
       || config.web_search !== 'disabled' || !isRecord(config.mcp_servers)
@@ -70,6 +72,9 @@ export async function openWorker(
     }
 
     const provider = field(parent, 'modelProvider');
+
+    await verifySelection(server, provider, request);
+
     const started = await server.call('thread/start', {
       cwd, model, modelProvider: provider, approvalPolicy: 'never', sandbox: 'read-only',
       ephemeral: true, baseInstructions: instructions,

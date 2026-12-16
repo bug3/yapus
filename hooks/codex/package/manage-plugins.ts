@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isRecord } from '../../shared/is-record.ts';
+import { clientVersion } from '../session/client-version.ts';
 import { runtimePath } from '../session/read-hook.ts';
 import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { buildMarket } from './build-market.ts';
@@ -34,11 +35,8 @@ export function managePlugins(client: Client, selection: Selection): string[] {
   const invoke = (args: readonly string[]) => execFileSync(client.cli, args, {
     env: client.env, encoding: 'utf8', timeout: TIMEOUT, stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const version = invoke(['--version']).trim();
 
-  if (!/^codex-cli 0\.178\.0(?:-alpha\.5)?$/.test(version)) {
-    throw new Error(`Unverified Codex CLI ${ version }. Run the transport tests first`);
-  }
+  clientVersion(invoke(['--version']));
 
   const root = realpathSync(directory);
   const listing = invoke(['plugin', 'marketplace', 'list', '--json']);
