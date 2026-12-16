@@ -20,7 +20,7 @@ export function buildMarket(directory: string): void {
 
   try {
     const plugins = resolvePlugins('yapus').map((name) => {
-      buildPlugin(name, join(staging, 'plugins', name), entries());
+      buildPlugin(name, join(staging, 'plugins', name), entries(name));
 
       return { name, source: { source: 'local', path: `./plugins/${ name }` } };
     });
@@ -38,6 +38,9 @@ function buildPlugin(name: string, root: string, entry: Entry): void {
   const events = new Set([...SESSION, ...entry.events]);
   const hooks = Object.fromEntries([...events].map((event) => [event, [{ hooks: [{
     type: 'command', command, timeout: 10,
+    ...['SessionStart', 'SubagentStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse']
+      .includes(event)
+      ? { additionalContextLimit: 6000 } : {},
   }] }]]));
 
   writeJson(join(root, 'plugin.json'), {
