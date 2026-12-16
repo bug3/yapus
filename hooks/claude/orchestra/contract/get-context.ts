@@ -1,3 +1,4 @@
+import { limits } from '../../../shared/orchestra/limits.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
@@ -7,7 +8,7 @@ export const CONTRACT_PATH = join(import.meta.dirname, 'contract.md');
 // The most characters a subagent's return may carry into the session,
 // stated to every subagent through the contract: 3000 tokens at four
 // characters a token.
-export const RETURN_CAP_CHARACTERS = 12000;
+export const RETURN_CAP_CHARACTERS = limits.returnCharacters;
 
 export const CAP_PLACEHOLDER = '{return-cap}';
 

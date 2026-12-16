@@ -1,3 +1,4 @@
+import { limits } from '../../../../shared/orchestra/limits.ts';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readFinishList } from '../../afk/record/read-finish-list.ts';
@@ -16,7 +17,7 @@ const JUDGE_TYPE = toAgentType('diff-reviewer');
 const JUDGE_DESCRIPTION = /^\[standard\] judge (F[1-9]\d*)$/u;
 
 // The judge launches an item gets past the limit of its run.
-export const MAX_JUDGE_LAUNCHES = 3;
+export const MAX_JUDGE_LAUNCHES = limits.reviewAllowance;
 
 // Counts the launch against the session's budget and returns undefined, or
 // returns why it does not fit. The person sets the budget for every session
