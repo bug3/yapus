@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { requireOwners } from '../../../hooks/codex/session/require-owners.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
@@ -10,6 +11,34 @@ import { type Probe, type Step } from '../fixtures/start-provider.ts';
 import { toolReplies } from '../fixtures/tool-replies.ts';
 
 const NAMESPACE = 'mcp__yapus_orchestra';
+
+test('keeps the same user turn for all owners after automatic compaction', live, async (t) => {
+  const lab = makeLab(t);
+  const config = join(lab.codex, 'config.toml');
+  const sessions = join(lab.root, 'home/.yapus/runtime/codex');
+  const steps: readonly Step[] = [
+    'read', { text: 'fixture summary' },
+    { namespace: NAMESPACE, name: 'status', args: { id: 'absent' } },
+  ];
+  const probe = await runScenario(lab, ({ messages }) => {
+    // Check before SessionEnd removes the active receipts.
+    const [thread] = readdirSync(sessions);
+
+    requireOwners(join(sessions, thread ?? ''), lab.cwd,
+      ['ordo', 'memento', 'orchestra', 'contextus', 'autonomia']);
+
+    return steps[messages.length - 1] ?? 'finish';
+  }, {
+    install() {
+      writeFileSync(config, `model_auto_compact_token_limit = 100\n${
+        readFileSync(config, 'utf8') }`);
+      installYapus(lab);
+    },
+  });
+
+  assert.match(probe.messages[2] ?? '', /fixture summary/);
+  assert.match(probe.messages[3] ?? '', /No such job in this session/, probe.log.slice(-800));
+});
 
 function shorten({ messages }: Probe): Step {
   const last = messages.at(-1) ?? '';

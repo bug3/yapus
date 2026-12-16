@@ -31,6 +31,8 @@ export function handleEvent(hook: Hook, handle?: Handler): ReturnType<Handler>;
 export function handleEvent(hook: Hook, handle?: Handler): ReturnType<Handler> {
   const { runtime, initial, plugin, version, event, input, dependencies } = hook;
   const path = join(runtime, plugin, 'active.json');
+  const isRoot = input.agent_id === undefined && input.agent_type === undefined
+    && input.parent_thread_id === undefined;
 
   if (event === 'SessionEnd') {
     rmSync(path, { force: true });
@@ -39,11 +41,18 @@ export function handleEvent(hook: Hook, handle?: Handler): ReturnType<Handler> {
   }
 
   if (event === 'SessionStart') {
-    writeRecord(path, { format: 1, initial, version, epoch: randomUUID() });
+    // Automatic compaction continues a turn without another UserPromptSubmit.
+    // Keep its verified prompt, but invalidate every earlier tool registration.
+    const prior = isRoot && input.source === 'compact' && existsSync(path)
+      ? readRecord(path) : undefined;
+    const turn = prior?.format === 1 && prior.initial === initial && prior.version === version
+      && typeof prior.epoch === 'string' && typeof prior.turn === 'string' && prior.turn !== ''
+      && (input.turn_id === undefined || input.turn_id === prior.turn) ? prior.turn : undefined;
+
+    writeRecord(path, { format: 1, initial, version, epoch: randomUUID(), turn });
   }
 
-  if (event === 'UserPromptSubmit' && input.agent_id === undefined
-    && input.agent_type === undefined && input.parent_thread_id === undefined) {
+  if (event === 'UserPromptSubmit' && isRoot) {
     if (existsSync(path)) {
       const prior = readRecord(path);
 

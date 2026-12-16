@@ -50,6 +50,41 @@ test('requires a matching turn, tool, call, project and arguments from the hook'
   const meta = { ...metadata, [TURN]: { ...turn, workspaces: { [lab.root]: {} } } };
 
   assert.throws(() => invocation({ ...params, [META]: meta }, env), /Mismatched/);
+  const compact = { ...hook, event: 'SessionStart', input: { source: 'compact' } };
+
+  handleEvent(compact);
+  assert.throws(() => invocation(params, env), /Mismatched/);
+  assert.match(JSON.stringify(register({ ...hook, input: { ...input, turn_id: 'b' } })),
+    /Missing Orchestra/);
+  assert.equal(register(hook), undefined);
+  assert.equal(invocation(params, env).mode, 'read-only');
   handleEvent({ ...hook, event: 'SessionStart' });
   assert.throws(() => invocation(params, env), /Mismatched/);
+  assert.match(JSON.stringify(register(hook)), /Missing Orchestra/);
+});
+
+test('never carries a turn from another session start into compact', (t) => {
+  const lab = makeLab(t);
+  const hook: Hook = {
+    runtime: lab.root, env: lab.env, home: lab.root, root: lab.root, initial: lab.cwd,
+    plugin: 'orchestra', version: '1', session: 'test', dependencies: [],
+    event: 'SessionStart', input: { source: 'compact' },
+  };
+  const reject = (start: Hook) => {
+    handleEvent({ ...hook, input: { source: 'startup' } });
+    handleEvent({ ...hook, event: 'UserPromptSubmit', input: { turn_id: 'a' } });
+    handleEvent(start);
+    handleEvent(hook);
+    const denied = register({ ...hook, event: 'PreToolUse', input: {
+      tool_name: 'mcp__yapus_orchestra__status', turn_id: 'a', tool_input: {},
+    } });
+
+    assert.match(JSON.stringify(denied), /Missing Orchestra/);
+  };
+
+  reject({ ...hook, version: '2' });
+  reject({ ...hook, initial: lab.root });
+  reject({ ...hook, input: { source: 'resume' } });
+  reject({ ...hook, input: { source: 'compact', agent_id: 'child' } });
+  reject({ ...hook, input: { source: 'compact', turn_id: 'b' } });
 });
