@@ -12,6 +12,7 @@ import { readPlan } from '../plans/read-plan.ts';
 import { roles } from '../roles/roles.ts';
 import { agentReport } from './agent-report.ts';
 import { runCheck } from './run-check.ts';
+import { consumeRequest } from './setting-request.ts';
 import { setOption } from './set-option.ts';
 
 function main(): string {
@@ -55,6 +56,8 @@ function main(): string {
   if (action === 'write-plan') {
     return JSON.stringify(readPlan(projectIdentity(cwd, env).primary, args[0] ?? ''));
   }
+
+  consumeRequest(directory, action, args);
 
   return setOption({ dataDir, sessionId }, action, args);
 }

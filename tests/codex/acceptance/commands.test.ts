@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
+import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
+import { listWork } from '../../../hooks/shared/history/work-record.ts';
+import { installYapus } from '../fixtures/install-yapus.ts';
+import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
+import { runScenario } from '../fixtures/run-scenario.ts';
+
+function action(lab: Lab, name: string, args: string) {
+  const base = join(lab.codex, 'plugins/cache/yapus', name, plugin(name).version);
+  const command = join(base, 'hooks/codex', name, 'commands/main.ts');
+
+  return { name: 'exec_command', args: { cmd: `node "${ command }" ${ args }` } };
+}
+
+test('installed commands link the typed choice, the real check, and the initial budget',
+  live, async (t) => {
+    const lab = makeLab(t);
+    const probe = await runScenario(lab, [
+      action(lab, 'memento', 'record decide --question TTL --choice 10 --quote "ten minutes"'),
+      action(lab, 'orchestra', 'status run -- node --version'),
+      action(lab, 'memento', 'handoff checkpoint cache 1 checked cleanup'),
+      'finish',
+    ], { install: installYapus, prompt: 'Use ten minutes' });
+    const base = join(lab.root, 'home/.yapus');
+    const project = projectIdentity(lab.cwd, lab.env).id;
+    const [work] = listWork({ base, project });
+
+    assert.equal(work?.point.check?.exit, 0, probe.log.slice(-1400));
+    assert.equal(work.remaining, 60);
+    assert.equal(readDecisionRows(join(base, 'decisions')).rows[0]?.kind, 'typed');
+  });
+
+test('only a typed limit request may raise the current allowance', live, async (t) => {
+  const lab = makeLab(t);
+  const probe = await runScenario(lab, [
+    action(lab, 'orchestra', 'agent-limit 1'),
+    action(lab, 'orchestra', 'agent-limit 90'),
+    'finish',
+  ], { install: installYapus, prompt: '$orchestra:agent-limit 1' });
+  const session = /"thread_id":"([^"]+)"/.exec(probe.log)?.[1];
+
+  assert.ok(session !== undefined);
+  const target = join(lab.root, 'home/.yapus/state/yapus/sessions', `${ session }_launch-limit`);
+
+  assert.equal(readFileSync(target, 'utf8'), '1\n');
+  assert.match(probe.messages.at(-1) ?? '', /explicit user request/);
+});

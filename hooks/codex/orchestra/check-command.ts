@@ -8,11 +8,18 @@ import { settingsRoot } from '../../shared/history/machine-root.ts';
 import { readMode } from '../../shared/settings/read-mode.ts';
 import { stopReview } from './plans/stop-review.ts';
 import { observeTool } from './jobs/observe-tool.ts';
+import { settingRequest } from './commands/setting-request.ts';
 import { register } from './register.ts';
 
 export async function checkCommand(hook: Hook): Promise<Fields | undefined> {
   const { input, home, env } = hook;
   const tool = input.tool_input;
+
+  if (hook.event === 'UserPromptSubmit') {
+    settingRequest(hook);
+
+    return undefined;
+  }
 
   if (hook.event === 'PreToolUse' && input.tool_name === 'Bash' && isRecord(tool)
     && typeof tool.command === 'string' && tool.command.includes('gh')) {
