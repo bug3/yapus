@@ -6,6 +6,7 @@ import type { Hook } from '../session/read-hook.ts';
 import { deny } from '../session/run-hook.ts';
 import { settingsRoot } from '../../shared/history/machine-root.ts';
 import { readMode } from '../../shared/settings/read-mode.ts';
+import { eventRules } from './event-rules.ts';
 import { stopReview } from './plans/stop-review.ts';
 import { observeTool } from './jobs/observe-tool.ts';
 import { settingRequest } from './commands/setting-request.ts';
@@ -40,7 +41,7 @@ export async function checkCommand(hook: Hook): Promise<Fields | undefined> {
   if (hook.event === 'PostToolUse') {
     observeTool(hook);
 
-    return undefined;
+    return eventRules(hook);
   }
 
   if (hook.event === 'Stop' || hook.event === 'SessionStart') {
@@ -51,5 +52,5 @@ export async function checkCommand(hook: Hook): Promise<Fields | undefined> {
     }
   }
 
-  return register(hook);
+  return register(hook) ?? eventRules(hook);
 }
