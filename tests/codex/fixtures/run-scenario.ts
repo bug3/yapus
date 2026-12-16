@@ -18,7 +18,7 @@ export async function runScenario(
   lab: Lab,
   script: Script,
   options: Options = {},
-): Promise<Probe & { events: string[]; log: string }> {
+): Promise<Probe & { events: string[]; log: string; elapsed: number }> {
   const provider = await startProvider(lab, script);
 
   try {
@@ -30,6 +30,7 @@ export async function runScenario(
       ...options.control === true ? [] : ['--dangerously-bypass-hook-trust'],
       options.prompt ?? 'fixture-task',
     ];
+    const start = performance.now();
     const execution = promisify(execFile)(lab.cli, args, {
       cwd: lab.cwd, env: lab.env, timeout: 40000, killSignal: 'SIGKILL',
     });
@@ -37,6 +38,7 @@ export async function runScenario(
     execution.child.stdin?.end();
 
     const { stdout, stderr } = await execution;
+    const elapsed = Math.round(performance.now() - start);
     const path = join(lab.root, 'home/events');
     const events = existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').map((line) => {
       const entry: unknown = JSON.parse(line);
@@ -44,7 +46,7 @@ export async function runScenario(
       return isRecord(entry) ? String(entry.hook_event_name) : '';
     }) : [];
 
-    return { ...provider, events, log: stdout + stderr };
+    return { ...provider, events, elapsed, log: stdout + stderr };
   } finally {
     provider.close();
   }

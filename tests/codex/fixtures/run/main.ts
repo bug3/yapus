@@ -6,8 +6,9 @@ import { join } from 'node:path';
 const ROOT = realpathSync(mkdtempSync(join(tmpdir(), 'yapus-live-')));
 const args = process.argv.slice(2);
 const isClaude = args[0] === '--claude';
+const isComparison = args[0] === '--compare';
 
-if (isClaude) {
+if (isClaude || isComparison) {
   args.shift();
 }
 
@@ -20,6 +21,7 @@ const env = {
   GIT_CONFIG_GLOBAL: join(ROOT, 'gitconfig'),
   GIT_CONFIG_NOSYSTEM: '1',
   YAPUS_CODEX_LIVE: isClaude ? '0' : '1',
+  YAPUS_COMPARISON: isComparison ? '1' : '0',
   YAPUS_CLAUDE_LIVE: isClaude ? '1' : '0',
   YAPUS_VERSIONS_BASE: process.env.YAPUS_VERSIONS_BASE,
   YAPUS_CODEX_BIN: process.env.YAPUS_CODEX_BIN,
