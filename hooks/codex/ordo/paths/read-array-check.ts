@@ -74,11 +74,17 @@ export function readArrayCheck(
     return undefined;
   }
 
-  const fresh = checks.slice(0, 8).filter(({ path, declaration }) => {
+  let remaining = 8;
+  const fresh = checks.filter(({ path, declaration }) => {
+    if (remaining === 0) {
+      return false;
+    }
+
     const key = hashText(JSON.stringify([input.turn_id, standard.version, path, declaration]));
 
     try {
       writeFileSync(join(directory, `${ key }.check`), '', { flag: 'wx', mode: 0o600 });
+      remaining--;
 
       return true;
     } catch {

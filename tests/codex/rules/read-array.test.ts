@@ -66,6 +66,17 @@ test('reminds once for each edited function in the same file and turn', (t) => {
   assert.equal(write(first + second), '{}');
 });
 
+test('applies the display limit after excluding previous reminders', (t) => {
+  const lines = Array.from('012345678', (i) =>
+    `function read${ i }(items: string[]) { return items.slice(); }`);
+  const write = change(t, lines.join('\n+'));
+  const text = lines.join('\n');
+
+  assert.doesNotMatch(write(text), /read8/);
+  assert.match(write(text), /read8/);
+  assert.equal(write(text), '{}');
+});
+
 test('a failed patch or a different on-disk change cannot trigger a reminder', (t) => {
   const write = change(t);
 
