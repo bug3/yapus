@@ -39,6 +39,8 @@ Review the [hook commands](https://learn.chatgpt.com/docs/hooks) in `/hooks` in 
 
 Try asking Codex to read a TypeScript file. Ordo supplies general rules on startup and selects the rest from the file paths. If the first explicit patch needs new rules, Ordo can decline it once with the rules and ask for a retry. For an opaque script, give the paths explicitly and check the resulting diff. Shell writes cannot always be caught in advance.
 
+Ordo leaves your `AGENTS.md` alone. It reads its packaged standards. Project-specific text in `CLAUDE.md` does not automatically become an Ordo rule. After a successful TypeScript patch, Ordo can flag a direct array read whose declaration still looks mutable. Check whether the function actually mutates the input. This reminder covers common single-parameter functions and never changes code on its own.
+
 ### Work in the current chat
 
 Invoke a skill by its qualified name, for example `$ordo:machine`. The CLI reports the following names. Skill availability also depends on the enabled plugins and their current trust state.
@@ -63,13 +65,36 @@ Reader and review roles use named source snapshots. The builder and finisher ret
 
 Request a setting directly, for example `$orchestra:agent-limit 10`, `$orchestra:switch off` or `$orchestra:bug-hunt on --global`. An explicit session setting wins. Switching Orchestra off also quiets prompt recording. Before switching it back on, finish any work already in progress.
 
+Orchestra checks the CLI version recorded by the calling thread. A desktop hook can supply the path of the bundled executable. Optional MCP registrations are disabled in the worker process only. A required server, an unknown model or unverified isolation stops the launch. Reviewers receive up to 32 lines of context on each side of a change. A compact diff with three lines of context is used if necessary to fit 128 KiB. An incomplete diff cannot be approved.
+
 **Project memory.** Memento lists general rules on startup. When both Memento and Orchestra are active for the same turn, a matching `gh` command or managed launch also supplies its project rule to the main chat. Use the same quoted `event` field as Claude Code, such as `event: "launch orchestra:reader"`. A repeated call gets a pointer to a rule already shown. A tool response or a question box without a verified chat line cannot approve a decision.
 
 **Contextus.** Discussion checks the same point kinds and agreement text as Claude Code. It asks at most five open questions per batch. Type the displayed approval line after reviewing the text. The exact line and the agreement digest must match. A correction invalidates the old approval. A dive for a plan with an existing agreement checks that approval and checks it again before writing the findings. Changed sources also require a fresh check. Repository dives take 3 to 12 questions with named files, check each cited claim in a fresh conversation and allow one follow-up round with at most four more questions. The parent writes a new `research_<digest>.md` under the selected plan. A matching source shows support for a claim. It cannot establish that the source itself is correct.
 
+Keep questions distinct and group related files under the same question. A verifier can consult those files together. An exact duplicate claim over the same snapshot reuses its check. A follow-up must name an unresolved question and stay within its paths. A verifier with missing facts and a positive verdict gets one chance to clarify in that conversation. Unresolved evidence stays unverified. A lost launch reply requires reconciliation. `dive-report` lists unknown launches separately.
+
 **Autonomia.** A new unattended run is refused because these clients do not establish the effective writer and descendant boundaries together with billing. Restore and double undo were exercised in disposable repositories. Do not rely on this preview to leave a writer unattended. Undo affects changes made after the handoff, including human edits. A second undo returns to the state that the first replaced.
 
 A restricted shell can prevent changes to Git metadata. A stopped run may still have a Git marker. Review the run status and the permissions of the original checkout before issuing a fresh `$autonomia:afk off`. Undo requires a separate explicit `$autonomia:afk undo RUN` in that checkout. Inspect the recovery report after any interruption.
+
+### Choose role models
+
+The parent sets an upper bound on effort. By default each worker uses the parent's model. Reader, builder, finisher, plan-writer, plan-reviewer, bug-hunter and research-writer cap effort at high. The diff-reviewer caps it at medium. Both plan and diff reviews have a six-minute limit. Runner and MCP operator rely on evidence from the parent. The web role remains disabled.
+
+Use `orchestra:status` for the configured preferences and `orchestra:agent-report` for recorded selections. The optional `codex-roles.json` belongs in your personal Yapus settings directory, normally `~/.yapus/state/yapus/`. Keep it private. It must be a regular file. Replace the example profile with the absolute path to your Codex home.
+
+```json
+{
+  "format": 1,
+  "profile": "/Users/example/.codex",
+  "parent": "gpt-6.3-astra",
+  "roles": {
+    "reader": { "model": "gpt-6.2-sol", "effort": "high" }
+  }
+}
+```
+
+This selection applies only when the profile and parent model match and the caller permits at least high effort. A different worker model requires a verified ChatGPT subscription and a supported model and effort in its catalog. Check the plan's usage limits before switching. A missing selection keeps the parent model within the role's effort cap. An unsupported selection fails explicitly. Remove the file to restore the defaults. This does not change the model in the main chat.
 
 ### Finish a planned change
 
@@ -96,7 +121,7 @@ Memento stores prompts under `.yapus/sessions/`, alongside the project's `.yapus
 3. In the target chat, name the source client and session id, or describe the subject. For example, say "Continue the cache expiry change from Claude." If several tasks match, select the intended source and task before claiming it.
 4. Verify the current branch, worktree, index, local files and plan. Repeat stale or unknown checks. A claim transfers ownership and the remaining allowance. Older instructions supply context only.
 
-The handoff skill can search, show, claim, checkpoint and release work. An explicit history lookup uses only the selected project's local history. It does not resume a prior thread or start a model to read it. A missing transcript or answer stays unknown. The `work` memory folder is for future work.
+The handoff skill can search, show, claim, checkpoint and release work. An explicit history lookup uses only the selected project's local history. It does not resume a prior thread or start a model to read it. Name the source with `session ID` if the message also contains a task UUID. Two conflicting session IDs need clarification. A missing transcript or answer stays unknown. The `work` memory folder is for future work.
 
 ### Optional shared decision archive
 
