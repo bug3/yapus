@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { readPlans } from '../../../../../hooks/claude/shared/recall/read-plans.ts';
+import { readPlans } from '../../../../../hooks/shared/sessions/read-plans.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 test('lists the plan files across months newest first, by path at one time', (t) => {

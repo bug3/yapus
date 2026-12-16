@@ -1,7 +1,7 @@
 import { type Dirent, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { isMonthName } from '../plans/is-month-name.ts';
+import { getFirstLine } from '../get-first-line.ts';
+import { isMonthName } from './is-month-name.ts';
 import { getSessionsDirectory } from './get-session-path.ts';
 
 export type FoundSession =

@@ -8,7 +8,7 @@ import { getRunIndexPath } from '../../../shared/afk/state/get-run-state-path.ts
 import type {
   DecisionRecordRow,
   ModelRow,
-} from '../../../shared/decisions/store/decision-row-kinds.ts';
+} from '../../../../shared/decisions/decision-row-kinds.ts';
 
 // The model row the person's record holds for a decision row of a run, the
 // decision row's time and the name of the run's directory; a rule proposal,

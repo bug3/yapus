@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type {
   DecisionRecordRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/decision-row-kinds.ts';
+} from '../../../../../../hooks/shared/decisions/decision-row-kinds.ts';
 import {
   readDecisionRows,
-} from '../../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
+} from '../../../../../../hooks/shared/decisions/read-decision-rows.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const TIME = '2026-12-01T08:00:00.000Z';

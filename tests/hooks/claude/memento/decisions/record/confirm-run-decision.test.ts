@@ -12,10 +12,10 @@ import {
 } from '../../../../../../hooks/claude/memento/decisions/record/apply-decision-request.ts';
 import {
   readDecisionRows,
-} from '../../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
+} from '../../../../../../hooks/shared/decisions/read-decision-rows.ts';
 import {
   getSessionPath,
-} from '../../../../../../hooks/claude/shared/sessions/get-session-path.ts';
+} from '../../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';

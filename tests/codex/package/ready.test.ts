@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
 import { readHook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent, isActive } from '../../../hooks/codex/session/run-hook.ts';
-import { writeRecord } from '../../../hooks/codex/session/write-record.ts';
+import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 test('keys readiness to the thread and initial project and expires it on exit', (t) => {

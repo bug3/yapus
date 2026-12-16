@@ -1,6 +1,6 @@
 import { isRecord } from '../../../shared/is-record.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
-import { readMode } from '../settings/read-mode.ts';
+import { readMode } from '../../../shared/settings/read-mode.ts';
 
 // Whether the session in the SessionStart payload is switched off. Anything
 // the hook cannot read is not off, so the policy is injected: a guardrail

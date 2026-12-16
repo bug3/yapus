@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { isRecord } from '../../../../shared/is-record.ts';
+import { isRecord } from '../is-record.ts';
 import type { NewDecisionRecordRow } from './decision-row-kinds.ts';
 import { getMonthFile } from './get-month-file.ts';
 

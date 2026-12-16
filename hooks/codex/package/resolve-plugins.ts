@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { field, readRecord } from '../session/read-record.ts';
+import { field, readRecord } from '../../shared/files/read-record.ts';
 
 export const SOURCE = join(import.meta.dirname, '../../..');
 

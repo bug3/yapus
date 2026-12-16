@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readLimit } from '../../../../../hooks/claude/shared/settings/read-limit.ts';
+import { readLimit } from '../../../../../hooks/shared/settings/read-limit.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 

@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { isSafeId } from '../../shared/is-safe-id.ts';
-import { type Fields, field, readRecord } from './read-record.ts';
+import { type Fields, field, readRecord } from '../../shared/files/read-record.ts';
 
 export interface Hook {
   readonly env: NodeJS.ProcessEnv;

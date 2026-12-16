@@ -1,4 +1,6 @@
-import { describeInvalidBugHunt, tryReadBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
+import {
+  describeInvalidBugHunt, tryReadBugHunt,
+} from '../../../../shared/settings/read-bug-hunt.ts';
 import { toAgentType } from '../../../shared/to-agent-type.ts';
 import { countCodeLines, countCodeLinesFromBase } from './count-code-lines.ts';
 

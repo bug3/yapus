@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   getSessionPath,
   getSessionsDirectory,
-} from '../../../../../hooks/claude/shared/sessions/get-session-path.ts';
+} from '../../../../../hooks/shared/sessions/get-session-path.ts';
 
 test('names the sessions directory under .yapus in the project root', () => {
   assert.equal(getSessionsDirectory('/work/app'), '/work/app/.yapus/sessions');

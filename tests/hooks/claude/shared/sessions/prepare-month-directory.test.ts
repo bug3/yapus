@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   prepareMonthDirectory,
-} from '../../../../../hooks/claude/shared/sessions/prepare-month-directory.ts';
+} from '../../../../../hooks/shared/sessions/prepare-month-directory.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const MONTH = '2026-11';

@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import type { DecisionRecordRow } from '../../../shared/decisions/store/decision-row-kinds.ts';
+import type { DecisionRecordRow } from '../../../../shared/decisions/decision-row-kinds.ts';
 import type { ShownDecision, ShownRow } from './classify-decisions.ts';
 
 // The most rows a search prints; the rest are counted.

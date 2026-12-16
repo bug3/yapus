@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isMonthName } from '../../../../../hooks/claude/shared/plans/is-month-name.ts';
+import { isMonthName } from '../../../../../hooks/shared/sessions/is-month-name.ts';
 
 test('accepts a year of four digits and a month from 01 to 12', () => {
   assert.deepEqual(

@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   appendDecisionRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/append-decision-row.ts';
+} from '../../../../../../hooks/shared/decisions/append-decision-row.ts';
 import type {
   RestorePoint,
 } from '../../../../../../hooks/claude/autonomia/afk/report/get-report-facts.ts';

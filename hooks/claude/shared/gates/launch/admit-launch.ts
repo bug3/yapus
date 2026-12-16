@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readFinishList } from '../../afk/record/read-finish-list.ts';
 import { readRunState, type RunState } from '../../afk/state/read-run-state.ts';
-import { DEFAULT_LIMIT, readLimit } from '../../settings/read-limit.ts';
+import { DEFAULT_LIMIT, readLimit } from '../../../../shared/settings/read-limit.ts';
 import { toAgentType } from '../../to-agent-type.ts';
 import type { Launch } from './parse-launch.ts';
 

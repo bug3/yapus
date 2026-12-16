@@ -1,5 +1,5 @@
 import { isRecord } from '../../../shared/is-record.ts';
-import { type Fields, field } from '../../session/read-record.ts';
+import { type Fields, field } from '../../../shared/files/read-record.ts';
 import type { Invocation } from '../register.ts';
 import { openWorker } from './open-worker.ts';
 

@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isRecord } from '../../../../../shared/is-record.ts';
 import type { Target } from '../../../../shared/settings/get-target.ts';
-import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
+import { getSettingPath } from '../../../../../shared/settings/resolve-setting.ts';
 
 // The report heads the stops past the run's deadline were blocked with,
 // beside the run state: the session's afk-stop-heads.json, at the path

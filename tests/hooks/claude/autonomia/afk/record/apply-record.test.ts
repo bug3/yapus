@@ -11,10 +11,10 @@ import {
 import { applyRecord } from '../../../../../../hooks/claude/autonomia/afk/record/apply-record.ts';
 import {
   appendDecisionRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/append-decision-row.ts';
+} from '../../../../../../hooks/shared/decisions/append-decision-row.ts';
 import {
   readDecisionRows,
-} from '../../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
+} from '../../../../../../hooks/shared/decisions/read-decision-rows.ts';
 import {
   getRestoreTreeRef,
 } from '../../../../../../hooks/claude/autonomia/afk/record/get-judge-diff.ts';

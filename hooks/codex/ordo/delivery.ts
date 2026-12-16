@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Hook } from '../session/read-hook.ts';
-import { field, readRecord } from '../session/read-record.ts';
-import { writeRecord } from '../session/write-record.ts';
+import { field, readRecord } from '../../shared/files/read-record.ts';
+import { writeRecord } from '../../shared/files/write-record.ts';
 import type { Rule } from './select-rules.ts';
 
 const CONTEXT_BYTES = 20000;

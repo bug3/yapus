@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isRecord } from '../../shared/is-record.ts';
 import { runtimePath } from '../session/read-hook.ts';
-import { type Fields, readRecord } from '../session/read-record.ts';
+import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { buildMarket } from './build-market.ts';
 import { getDigest } from './get-digest.ts';
 import { plugin, resolvePlugins } from './resolve-plugins.ts';

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { type Fields, field } from '../../session/read-record.ts';
+import { type Fields, field } from '../../../shared/files/read-record.ts';
 import type { Invocation } from '../register.ts';
 import { type Change, readChange } from '../review/read-change.ts';
 import { reviewTask } from '../review/review-task.ts';

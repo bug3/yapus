@@ -1,8 +1,8 @@
 import { type Dirent, existsSync, lstatSync, readdirSync, type Stats } from 'node:fs';
 import { join } from 'node:path';
-import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { isMonthName } from '../plans/is-month-name.ts';
-import { isTopicName } from '../plans/is-topic-name.ts';
+import { getFirstLine } from '../get-first-line.ts';
+import { isMonthName } from './is-month-name.ts';
+import { isTopicName } from './is-topic-name.ts';
 
 // The most plan files the recall names, so a project with many plans does
 // not push out the prompts.

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { isRecord } from '../../../shared/is-record.ts';
-import { type Fields, field } from '../../session/read-record.ts';
+import { type Fields, field } from '../../../shared/files/read-record.ts';
 import { openServer, type Server } from '../../transport/open-server.ts';
 import type { Invocation } from '../register.ts';
 

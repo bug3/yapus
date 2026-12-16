@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { appendDecisionRow } from '../../../shared/decisions/store/append-decision-row.ts';
+import { appendDecisionRow } from '../../../../shared/decisions/append-decision-row.ts';
 import { NO_CONFIG_DIRECTORY } from '../../../shared/decisions/store/get-record-directory.ts';
 import {
   getProposalLine,

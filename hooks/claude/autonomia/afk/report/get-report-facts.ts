@@ -1,8 +1,8 @@
 import { basename, join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
-import type { DecisionRecordRow } from '../../../shared/decisions/store/decision-row-kinds.ts';
-import { readDecisionRows } from '../../../shared/decisions/store/read-decision-rows.ts';
+import type { DecisionRecordRow } from '../../../../shared/decisions/decision-row-kinds.ts';
+import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { isMasterPlan } from '../../plans/find-master-plan.ts';
 import { STATE_TREE } from '../command/start-run.ts';
 import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';

@@ -3,9 +3,9 @@ import { existsSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { isRecord } from '../../shared/is-record.ts';
 import { type Hook, runtimePath } from '../session/read-hook.ts';
-import { type Fields, field, readRecord } from '../session/read-record.ts';
+import { type Fields, field, readRecord } from '../../shared/files/read-record.ts';
 import { context, deny, isActive } from '../session/run-hook.ts';
-import { writeRecord } from '../session/write-record.ts';
+import { writeRecord } from '../../shared/files/write-record.ts';
 
 const PREFIX = 'mcp__yapus_orchestra__';
 const META = '_meta';

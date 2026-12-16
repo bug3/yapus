@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type {
   AgreementRow,
   DecisionRecordRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/decision-row-kinds.ts';
+} from '../../../../../../hooks/shared/decisions/decision-row-kinds.ts';
 import {
   checkAgreement,
   type OkRecord,

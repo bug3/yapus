@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isTopicName } from '../../../../../hooks/claude/shared/plans/is-topic-name.ts';
+import { isTopicName } from '../../../../../hooks/shared/sessions/is-topic-name.ts';
 
 test('accepts lowercase words and digits with a hyphen or an underscore between them', () => {
   assert.deepEqual(

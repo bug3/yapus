@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isRecord } from '../../../../shared/is-record.ts';
+import { isRecord } from '../is-record.ts';
 import {
   BOX_FORMS,
   type BoxOption,

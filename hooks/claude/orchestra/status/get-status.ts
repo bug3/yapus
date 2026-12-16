@@ -4,10 +4,10 @@ import {
   type BugHuntRead,
   describeInvalidBugHunt,
   tryReadBugHunt,
-} from '../../shared/settings/read-bug-hunt.ts';
-import { readLimit } from '../../shared/settings/read-limit.ts';
-import { readMode } from '../../shared/settings/read-mode.ts';
-import type { ResolvedSetting } from '../../shared/settings/resolve-setting.ts';
+} from '../../../shared/settings/read-bug-hunt.ts';
+import { readLimit } from '../../../shared/settings/read-limit.ts';
+import { readMode } from '../../../shared/settings/read-mode.ts';
+import type { ResolvedSetting } from '../../../shared/settings/resolve-setting.ts';
 import { getWaits } from './get-waits.ts';
 
 // The four lines of the status: the mode, the bug hunt switch and the launch

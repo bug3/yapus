@@ -5,19 +5,19 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   appendDecisionRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/append-decision-row.ts';
+} from '../../../../../../hooks/shared/decisions/append-decision-row.ts';
 import type {
   NewDecisionRecordRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/decision-row-kinds.ts';
+} from '../../../../../../hooks/shared/decisions/decision-row-kinds.ts';
 import {
   readDecisionRows,
-} from '../../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
+} from '../../../../../../hooks/shared/decisions/read-decision-rows.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const MODULE = join(
   import.meta.dirname,
   '..', '..', '..', '..', '..', '..',
-  'hooks/claude/shared/decisions/store/append-decision-row.ts',
+  'hooks/shared/decisions/append-decision-row.ts',
 );
 const NOVEMBER = '2026-11-30T12:00:00.000Z';
 const DECEMBER = '2026-12-01T08:00:00.000Z';

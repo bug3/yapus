@@ -3,8 +3,8 @@ import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { getFirstLine } from '../../shared/get-first-line.ts';
 import { type Hook, readHook } from './read-hook.ts';
-import { type Fields, readRecord } from './read-record.ts';
-import { writeRecord } from './write-record.ts';
+import { type Fields, readRecord } from '../../shared/files/read-record.ts';
+import { writeRecord } from '../../shared/files/write-record.ts';
 
 export type Handler = (hook: Hook) => Fields | undefined;
 

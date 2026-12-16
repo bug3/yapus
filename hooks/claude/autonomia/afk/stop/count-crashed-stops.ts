@@ -1,6 +1,6 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { Target } from '../../../shared/settings/get-target.ts';
-import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
+import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
 
 // The count of the session's stops in a row the hook crashed on while its
 // run was active, beside the run state: the session's afk-stop-crashes, at

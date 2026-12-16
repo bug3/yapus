@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { isRecord } from '../../shared/is-record.ts';
+import { isRecord } from '../is-record.ts';
 
 export type Fields = Readonly<Record<string, unknown>>;
 

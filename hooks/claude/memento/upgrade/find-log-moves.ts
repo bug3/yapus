@@ -3,8 +3,10 @@ import { join, relative } from 'node:path';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
-import { findSessionFile } from '../../shared/sessions/find-session-file.ts';
-import { getSessionPath, getSessionsDirectory } from '../../shared/sessions/get-session-path.ts';
+import { findSessionFile } from '../../../shared/sessions/find-session-file.ts';
+import {
+  getSessionPath, getSessionsDirectory,
+} from '../../../shared/sessions/get-session-path.ts';
 import { getStateDirectory } from './get-state-directory.ts';
 import { type Found, mergeFound } from './merge-found.ts';
 

@@ -3,7 +3,7 @@ import type {
   BoxForm,
   ConfirmationRow,
   DecisionRecordRow,
-} from '../../../shared/decisions/store/decision-row-kinds.ts';
+} from '../../../../shared/decisions/decision-row-kinds.ts';
 
 // The classes a search shows, strongest first: the person's corrections;
 // answers that left the shown recommendation or were the person's own words;

@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { isRecord } from '../../../shared/is-record.ts';
-import { readRecord } from '../../session/read-record.ts';
-import { writeRecord } from '../../session/write-record.ts';
-import { withLock } from './with-lock.ts';
+import { readRecord } from '../../../shared/files/read-record.ts';
+import { writeRecord } from '../../../shared/files/write-record.ts';
+import { withLock } from '../../../shared/files/with-lock.ts';
 
 interface Request {
   readonly call: string;

@@ -3,8 +3,10 @@ import { formatRunCommand } from '../../../../shared/shell/format-run-command.ts
 import { MAX_JUDGE_LAUNCHES } from '../../../shared/gates/launch/admit-launch.ts';
 import { getPlansDirectory } from '../../../shared/plans/get-plans-directory.ts';
 import { PLACEHOLDER } from '../../../shared/read-template.ts';
-import { type BugHunt, describeInvalidBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
-import type { ResolvedSetting } from '../../../shared/settings/resolve-setting.ts';
+import {
+  type BugHunt, describeInvalidBugHunt,
+} from '../../../../shared/settings/read-bug-hunt.ts';
+import type { ResolvedSetting } from '../../../../shared/settings/resolve-setting.ts';
 import { formatCode, formatCodeBlock } from '../../../shared/afk/report/format-code.ts';
 import { getNumberWord } from '../report/get-number-word.ts';
 import { finishLimits } from '../../../shared/afk/state/finish-limits.ts';

@@ -26,19 +26,19 @@ import type {
 } from '../../../../../../hooks/claude/memento/decisions/record/parse-decision-args.ts';
 import type {
   DecisionRecordRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/decision-row-kinds.ts';
+} from '../../../../../../hooks/shared/decisions/decision-row-kinds.ts';
 import {
   appendDecisionRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/append-decision-row.ts';
+} from '../../../../../../hooks/shared/decisions/append-decision-row.ts';
 import {
   readDecisionRows,
-} from '../../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
+} from '../../../../../../hooks/shared/decisions/read-decision-rows.ts';
 import type {
   LoggedPrompt,
 } from '../../../../../../hooks/claude/memento/recall/format-recall.ts';
 import {
   getSessionPath,
-} from '../../../../../../hooks/claude/shared/sessions/get-session-path.ts';
+} from '../../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeDecisionRecord } from '../../../shared/decisions/helpers/make-decision-record.ts';
 

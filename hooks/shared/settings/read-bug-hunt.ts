@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { getFirstLine } from '../get-first-line.ts';
 import {
   getSettingPath,
   resolveSetting,

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, matchesGlob, relative, resolve } from 'node:path';
 import { isRecord } from '../../shared/is-record.ts';
 import { renderStandard } from '../../shared/ordo/render-standard.ts';
-import { readRecord } from '../session/read-record.ts';
+import { readRecord } from '../../shared/files/read-record.ts';
 
 export interface Rule {
   readonly id: string;

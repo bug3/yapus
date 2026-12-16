@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { isRecord } from '../../../shared/is-record.ts';
-import type { Fields } from '../../session/read-record.ts';
+import type { Fields } from '../../../shared/files/read-record.ts';
 import { dispatch, type Jobs } from '../jobs/dispatch.ts';
 import { invocation } from '../register.ts';
 import { getTools } from './get-tools.ts';

@@ -13,8 +13,8 @@ import {
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { countLaunches } from '../../../shared/gates/launch/admit-launch.ts';
-import { LIMIT, readLimit } from '../../../shared/settings/read-limit.ts';
-import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
+import { LIMIT, readLimit } from '../../../../shared/settings/read-limit.ts';
+import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
 import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
 import {
   type RestorePoint,

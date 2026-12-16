@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isRecord } from '../../../../../shared/is-record.ts';
-import { LIMIT, readLimit } from '../../../../shared/settings/read-limit.ts';
-import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
+import { LIMIT, readLimit } from '../../../../../shared/settings/read-limit.ts';
+import { getSettingPath } from '../../../../../shared/settings/resolve-setting.ts';
 import { getLimitRecordPath } from '../../../../shared/afk/state/get-run-state-path.ts';
 
 const MISSING = 'ENOENT';

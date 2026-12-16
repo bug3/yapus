@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getExclusion } from '../../../shared/exclusion/get-exclusion.ts';
 import { selectRules } from '../../ordo/select-rules.ts';
-import { field } from '../../session/read-record.ts';
+import { field } from '../../../shared/files/read-record.ts';
 import { isActive } from '../../session/run-hook.ts';
 import type { Invocation } from '../register.ts';
 import type { Change } from './read-change.ts';

@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Target } from '../../shared/settings/get-target.ts';
 import type { SettingChange } from './parse-change.ts';
-import { getSettingPath } from '../../shared/settings/resolve-setting.ts';
+import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
 
 // Writes the change's choice as one line to the session's file, or for a
 // global change to the global one, making its directory, and returns the path

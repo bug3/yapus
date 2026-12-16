@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path';
-import { findSessionFile } from '../../shared/sessions/find-session-file.ts';
-import { readMode } from '../../shared/settings/read-mode.ts';
+import { findSessionFile } from '../../../shared/sessions/find-session-file.ts';
+import { readMode } from '../../../shared/settings/read-mode.ts';
 import { appendPlanLine } from './append-plan-line.ts';
 import { getPlanFile } from '../../shared/link/get-plan-file.ts';
 import { parseWrite } from './parse-write.ts';
