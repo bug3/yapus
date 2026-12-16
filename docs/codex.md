@@ -81,9 +81,9 @@ A restricted shell can prevent changes to Git metadata. A stopped run may still 
 
 ### Choose role models
 
-The parent sets an upper bound on effort. By default each worker uses the parent's model. Reader, builder, finisher, plan-writer, plan-reviewer, bug-hunter and research-writer cap effort at high. The diff-reviewer caps it at medium. Both plan and diff reviews have a six-minute limit. Runner and MCP operator rely on evidence from the parent. The web role remains disabled.
+Workers inherit the parent model and never raise its effort. Model roles cap effort at high except diff-reviewer, which caps it at medium. Plan and diff reviews allow six minutes. Runner and MCP operator use the parent's evidence. Web research stays disabled.
 
-Use `orchestra:status` for the configured preferences and `orchestra:agent-report` for recorded selections. The optional `codex-roles.json` belongs in your personal Yapus settings directory, normally `~/.yapus/state/yapus/`. Keep it private. It must be a regular file. Replace the example profile with the absolute path to your Codex home.
+Check preferences with `orchestra:status` and actual selections with `orchestra:agent-report`. Optional overrides go in a private regular file at `~/.yapus/state/yapus/codex-roles.json`. Use your absolute Codex home path.
 
 ```json
 {
@@ -96,7 +96,7 @@ Use `orchestra:status` for the configured preferences and `orchestra:agent-repor
 }
 ```
 
-This example requires the matching profile and parent at high effort or above. Otherwise the worker inherits the parent model within its effort cap. Switching models requires a verified ChatGPT subscription. Check your usage limits. Unsupported model or effort selections fail. Removing the file restores defaults. Your main chat keeps its model.
+This override requires the matching profile and parent at high effort or above. Switching requires a verified ChatGPT subscription and supported model and effort. Check your usage limits. Remove the file to restore defaults. The main model stays unchanged.
 
 ### Finish a planned change
 
