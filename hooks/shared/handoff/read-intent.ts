@@ -2,7 +2,7 @@ import type { Query } from './search-sessions.ts';
 
 const CONTINUE = /(?:devam|devral|sürdür|kaldığımız|resume|continue|pick up)/iu;
 const SOURCE = /\b(claude|codex)\b/iu;
-const ID = /\b(?:session(?:[- ]id)?|oturum(?:u)?(?:\s+kimliği)?|thread)\s*(?:[:#=]\s*)?([a-zA-Z0-9]+-[a-zA-Z0-9-]+)/giu;
+const ID = /\b(?:(?:session|thread)(?:[- ]id)?|oturum(?:u)?(?:\s+kimliği)?)\s*[:#=]?\s*([a-zA-Z0-9]+-[a-zA-Z0-9-]+)/giu;
 const UUID = /\b[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\b/giu;
 const TASK = /(?:^|[^\p{L}\p{N}])(?:task|[İi]ş|görev|project|proje)(?:[- ]id|\s+kimliği)?\s*[:#=]?\s*$/iu;
 
