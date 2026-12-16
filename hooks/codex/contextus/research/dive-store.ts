@@ -22,6 +22,30 @@ interface Observer {
 
 type Launch = (stage: Stage, observer: Observer) => Promise<Answer>;
 
+function notStarted(row: Fields): boolean {
+  return row.status === 'not-started' && row.thread === undefined && row.startRequested === false;
+}
+
+export function needsReconciliation(directory: string): boolean {
+  const state = join(directory, 'state.json');
+  const stages = join(directory, 'stages');
+
+  if (existsSync(state)) {
+    const prior = readRecord(state);
+
+    if (prior.state !== 'completed' && prior.state !== 'failed') {
+      return true;
+    }
+  }
+
+  return existsSync(stages) && readdirSync(stages).filter((name) => name.endsWith('.json'))
+    .some((file) => {
+      const row = readRecord(join(stages, file));
+
+      return !notStarted(row) && (row.status !== 'done' || typeof row.thread !== 'string');
+    });
+}
+
 export async function cachedStage(directory: string, stage: Stage, ask: Launch): Promise<Answer> {
   const key = hashText(JSON.stringify(stage));
   const path = join(directory, 'stages', `${ key }.json`);
@@ -33,8 +57,7 @@ export async function cachedStage(directory: string, stage: Stage, ask: Launch):
       return { thread: known.thread, reply: known.reply, clarified: known.clarified === true };
     }
 
-    if (known.status !== 'not-started' || known.thread !== undefined
-      || known.startRequested !== false) {
+    if (!notStarted(known)) {
       throw new Error(`Reconcile ${ stage.label } before repeating a pending operation`);
     }
   }

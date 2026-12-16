@@ -3,7 +3,9 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkClaim } from '../../../hooks/codex/contextus/research/check-claim.ts';
-import { cachedStage, diveReport } from '../../../hooks/codex/contextus/research/dive-store.ts';
+import {
+  cachedStage, diveReport, needsReconciliation,
+} from '../../../hooks/codex/contextus/research/dive-store.ts';
 import { research } from '../../../hooks/codex/contextus/research/research.ts';
 import { researchFile } from '../../../hooks/codex/contextus/research/research-file.ts';
 import {
@@ -25,13 +27,17 @@ test('an unavailable client costs no launch and allows a retry after repair', as
   const { root } = makeLab(t);
   const step = { label: 'gather-repo:Q1', mode: 'gather', input: 'one' } as const;
 
-  writeFileSync(join(root, 'state.json'), '{}');
+  writeFileSync(join(root, 'state.json'), '{"state":"failed"}');
   await assert.rejects(cachedStage(root, step, () => Promise.reject(new Error('Missing CLI'))));
   assert.equal(diveReport(root).launches, 0);
+  assert.equal(needsReconciliation(root), false);
   const reply = { thread: 'second', reply: { claims: [] } };
 
   assert.deepEqual(await cachedStage(root, step, () => Promise.resolve(reply)), reply);
   assert.equal(diveReport(root).launches, 1);
+  assert.equal(needsReconciliation(root), false);
+  writeFileSync(join(root, 'state.json'), '{"state":"running"}');
+  assert.equal(needsReconciliation(root), true);
 });
 
 test('a lost thread start response blocks retries and keeps its count unknown', async (t) => {

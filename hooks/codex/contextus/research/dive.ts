@@ -15,7 +15,7 @@ import { type Selection, selectWorker } from '../../orchestra/roles/select-worke
 import { runTurn } from '../../orchestra/worker/run-turn.ts';
 import { requireOwners } from '../../session/require-owners.ts';
 import type { Answer, Stage } from './check-claim.ts';
-import { cachedStage, diveReport, diveStore } from './dive-store.ts';
+import { cachedStage, diveReport, diveStore, needsReconciliation } from './dive-store.ts';
 import { needsClarification } from './judge.ts';
 import { research } from './research.ts';
 import { checkResearch, researchProof } from './research-proof.ts';
@@ -80,8 +80,9 @@ function start(request: Invocation, jobs: Jobs, plan: Scope): Fields {
   const proof = researchProof(request, plan.plan, groups);
   const reader = selectWorker(request, 'reader');
   const synthesis = selectWorker(request, 'research-writer');
-  const settings = [plan.id, proof, request.model, request.effort, reader, synthesis];
-  const id = `dive-${ hashText(JSON.stringify(settings)) }`;
+  const original = [plan.id, proof, request.model, request.effort];
+  const previous = `dive-${ hashText(JSON.stringify(original)) }`;
+  const id = `dive-${ hashText(JSON.stringify([...original, reader, synthesis])) }`;
   const directory = diveStore(request.runtime, id);
   const path = join(directory, 'state.json');
 
@@ -92,10 +93,15 @@ function start(request: Invocation, jobs: Jobs, plan: Scope): Fields {
       if (prior.state === 'completed' || jobs.has(id)) {
         return { id, state: prior.state };
       }
+    }
 
-      if (prior.state === 'running') {
-        return { id, state: 'unknown', detail: 'Check the original controller before resuming' };
-      }
+    // Earlier releases keyed the same work without role settings. Its pending
+    // stages can have different input hashes, so check the entire record.
+    const pending = [previous, id].find((key) =>
+      needsReconciliation(diveStore(request.runtime, key)));
+
+    if (pending !== undefined) {
+      return { id: pending, state: 'unknown', detail: 'Reconcile the original research first' };
     }
 
     const controller = new AbortController();

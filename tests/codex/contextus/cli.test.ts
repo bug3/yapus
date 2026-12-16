@@ -4,7 +4,10 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { diveReport, diveStore } from '../../../hooks/codex/contextus/research/dive-store.ts';
+import { researchProof } from '../../../hooks/codex/contextus/research/research-proof.ts';
+import { scope } from '../../../hooks/codex/contextus/research/scope.ts';
 import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { hashText } from '../../../hooks/shared/files/hash-text.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
@@ -91,6 +94,36 @@ test('installed Contextus runs separate gather and verification threads through 
     ], { cwd: lab.cwd, env: { ...lab.env, CODEX_THREAD_ID: session },
       timeout: 5000, encoding: 'utf8' }).includes('disabled'));
   });
+
+test('an upgrade cannot relaunch a pending stage under the original id', live, async (t) => {
+  const lab = makeLab(t);
+  const args = { plan: PLAN, questions: QUESTIONS };
+  const { id } = scope(lab.cwd, args);
+  const sessions = join(lab.root, 'home/.yapus/runtime/codex');
+
+  mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+  const probe = await runScenario(lab, ({ messages }) => {
+    if (messages.length > 1) {
+      return 'finish';
+    }
+
+    const session = readdirSync(sessions)[0] ?? '';
+    const where = { initial: lab.cwd, env: lab.env, session };
+    const proof = researchProof(where, PLAN, QUESTIONS.map((question) => question.paths));
+    const old = hashText(JSON.stringify([id, proof, 'isolated', 'medium']));
+    const directory = diveStore(join(sessions, session), `dive-${ old }`);
+
+    mkdirSync(join(directory, 'stages'), { recursive: true });
+    writeFileSync(join(directory, 'state.json'), '{"state":"failed"}');
+    writeFileSync(join(directory, 'stages/prior.json'), '{"status":"pending"}');
+
+    return { name: 'dive', namespace: NAMESPACE, args };
+  }, { install: () => installYapus(lab, 'contextus') });
+  const response = toolReplies(probe.messages.at(-1) ?? '[]').at(-1);
+
+  assert.equal(response?.state, 'unknown', probe.log.slice(-600));
+  assert.equal(probe.messages.length, 2);
+});
 
 test('a draft agreement blocks a dive before launching a worker', live, async (t) => {
   const lab = makeLab(t);
