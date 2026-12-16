@@ -1,10 +1,12 @@
 import { sources } from '../../orchestra/roles/sources.ts';
+import { isRecord } from '../../../shared/is-record.ts';
 import { type Ask, checkClaim, citations } from './check-claim.ts';
 import type { Finding } from './research-file.ts';
 import { followUps, type Question, type Scope } from './scope.ts';
 
 export async function research(cwd: string, plan: Scope, ask: Ask): Promise<Finding[]> {
   const checked = new Map<string, Finding>();
+  const complete = new Set<string>();
   const first = await round(plan.questions, 'Q');
   const coverage = plan.questions.map(({ question, paths }, index) => {
     const id = `Q${ String(index + 1) }`;
@@ -14,8 +16,9 @@ export async function research(cwd: string, plan: Scope, ask: Ask): Promise<Find
         reason: entry.evidence.slice(0, 500),
       }));
 
-    return { id, question, paths, outcomes,
-      unresolved: outcomes.some((finding) => finding.outcome !== 'verified') };
+    const isOpen = !complete.has(id) || outcomes.some((entry) => entry.outcome !== 'verified');
+
+    return { id, question, paths, outcomes, unresolved: isOpen };
   });
   const { reply } = await ask({
     label: 'completeness', mode: 'completeness',
@@ -36,6 +39,10 @@ export async function research(cwd: string, plan: Scope, ask: Ask): Promise<Find
         input: JSON.stringify({ question: question.question, sources: selected.text }),
       });
       const claims = citations(response.reply);
+
+      if (isRecord(response.reply) && response.reply.complete === true) {
+        complete.add(id);
+      }
 
       if (claims.length === 0) {
         findings.push({

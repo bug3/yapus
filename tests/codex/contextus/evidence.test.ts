@@ -96,8 +96,8 @@ test('reuses evidence only within the immutable snapshot seen by the gatherer', 
     }
 
     const replies = {
-      gather: { claims: [CLAIM, CLAIM] },
-      verify: { evidence: 'Shown: code\nVerdict: supported' },
+      gather: { complete: true, claims: [CLAIM, CLAIM] },
+      verify: { evidence: 'Shown: src/words.ts:2 code\nVerdict: supported' },
       completeness: { followUps: [{ ...QUESTION, from: 'Q1', question: 'Same export?' }] },
     };
 
@@ -138,10 +138,15 @@ test('the verifier sees only the files allowed for its question', async (t) => {
     assert.doesNotMatch(stage.input, /outside this question/);
 
     return Promise.resolve({ thread: 'independent',
-      reply: { evidence: 'Shown: return words;\nVerdict: supported' } });
+      reply: { evidence: 'Shown: src/words.ts:2 return words;\nVerdict: supported' } });
   });
 
   assert.equal(found.outcome, 'verified');
+  const uncited = await checkClaim(snapshot, check, () => Promise.resolve({
+    thread: 'second', reply: { evidence: 'Shown: ok\nVerdict: supported' },
+  }));
+
+  assert.equal(uncited.outcome, 'undecided');
   const partial = { ...CLAIM, excerpt: 'words' };
   const wrong = await checkClaim(snapshot, { ...check, claim: partial },
     () => Promise.reject(new Error('partial evidence')));

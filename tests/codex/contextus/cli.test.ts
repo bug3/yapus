@@ -46,7 +46,9 @@ function script(probe: Probe, root: string): Step {
   }
 
   if (last.includes('Verify only this claim')) {
-    return { text: JSON.stringify({ evidence: 'Shown: return words;\nVerdict: supported' }) };
+    const evidence = 'Shown: src/words.ts:2 return words;\nVerdict: supported';
+
+    return { text: JSON.stringify({ evidence }) };
   }
 
   if (last.includes('unresolved questions')) {
@@ -185,7 +187,7 @@ test('one clarification per conflicting vote stays in the original verifier', li
     }
 
     if (last.includes('What is the export?')) {
-      return reply('Shown: return words;\nVerdict: supported');
+      return reply('Shown: src/words.ts:2 return words;\nVerdict: supported');
     }
 
     return last.includes('What is the result?')

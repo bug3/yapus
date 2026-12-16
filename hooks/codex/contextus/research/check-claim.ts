@@ -102,5 +102,15 @@ export async function checkClaim(snapshot: Snapshot, check: Check, ask: Ask): Pr
   const evidence = isRecord(reply) && typeof reply.evidence === 'string'
     ? reply.evidence : 'Missing verification';
 
-  return { ...base, outcome: judge('repository', [reply]), evidence };
+  const outcome = judge('repository', [reply]);
+  const facts = evidence.split('\n').map((s) => s.trim()).filter((s) => s.startsWith('Shown:'));
+  const isCited = facts.every((fact) => files.some((file) => {
+    const prefix = `Shown: ${ file.path }:`;
+    const number = /^([1-9]\d*)\s+\S/.exec(fact.slice(prefix.length))?.[1];
+
+    return fact.startsWith(prefix) && Number(number) <= (file.text?.split('\n').length ?? 0);
+  }));
+
+  return { ...base, evidence,
+    outcome: outcome === 'verified' && !isCited ? 'undecided' : outcome };
 }

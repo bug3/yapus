@@ -106,7 +106,7 @@ test('requires bounded repository scope and drops out-of-scope followups', (t) =
 test('an independent checker must see the exact source at the cited lines', async (t) => {
   const { cwd } = makeLab(t);
   const input = { question: QUESTION, claim: CLAIM, label: 'check', gatherer: 'first' };
-  const reply = { evidence: 'Shown: returns words\nVerdict: supported' };
+  const reply = { evidence: 'Shown: src/words.ts:2 returns words\nVerdict: supported' };
   const snapshot = sources(cwd, QUESTION.paths);
   const answer = (thread: string) => Promise.resolve({ thread, reply });
 
@@ -130,10 +130,8 @@ test('one follow-up round, durable stages and a write-once digest leave other fi
       calls.push(stage.label);
 
       const replies = {
-        gather: { claims: [{ ...CLAIM, claim: `Fact ${ stage.label }` }] },
-        verify: { evidence: stage.label === 'verify-repo:Q1.C1'
-          ? 'Not shown: missing\nVerdict: unsupported'
-          : 'Shown: implementation\nVerdict: supported' },
+        gather: { complete: false, claims: [{ ...CLAIM, claim: `Fact ${ stage.label }` }] },
+        verify: { evidence: 'Shown: src/words.ts:2 implementation\nVerdict: supported' },
         completeness: { followUps: [{
           ...QUESTION, lane: 'repository', from: 'Q1', question: 'What is missing?',
         }] },
@@ -147,6 +145,7 @@ test('one follow-up round, durable stages and a write-once digest leave other fi
     const findings = await run();
 
     assert.equal(findings.length, 4);
+    assert.equal(findings[0]?.outcome, 'verified');
     assert.equal(calls.length, 9);
     assert.deepEqual(await run(), findings);
     assert.equal(calls.length, 9);

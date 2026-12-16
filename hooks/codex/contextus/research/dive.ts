@@ -25,10 +25,11 @@ import { type Scope, scope } from './scope.ts';
 const INSTRUCTIONS = {
   gather: 'Answer one question using only its supplied source files. Return JSON '
     + '{"claims":[{"claim":"...","path":"...","line":1,"endLine":1,"excerpt":"..."}]}. '
-    + 'Quote exact lines, numbered from 1. Split compound claims by fact and source. '
+    + 'Add "complete":true only if every requested fact is covered. Quote exact lines from 1. '
+    + 'Split compound claims by fact and source. '
     + 'Report only the decisive evidence. Return an empty array for missing evidence.',
   verify: 'Verify only this claim against the supplied source. Return JSON {"evidence":"..."}. '
-    + 'Use one Shown: or Not shown: line per fact with a path and line number. '
+    + 'Use Shown: path:line fact or Not shown: path:line fact, one per line. '
     + 'Only Shown: lines can support a claim. For a negative claim, use Shown: to state '
     + 'what the complete source explicitly excludes. If any part lacks proof, use Not shown: '
     + 'and Verdict: unsupported. An inaccessible source is unopened. End with exactly one '
