@@ -6,7 +6,7 @@ import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
 import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
 import { type Call, getHandover } from '../../memory/handover/get-handover.ts';
 import { getVerdict, PASS, refuse, type Verdict } from '../../../../shared/gh/get-verdict.ts';
-import { holdsEvent, readGhEvents } from './handover/read-gh-events.ts';
+import { holdsEvent, readGhEvents } from '../../../../shared/gh/read-gh-events.ts';
 import { parsePayload } from './input/parse-payload.ts';
 
 const PROGRAM = 'gh check';

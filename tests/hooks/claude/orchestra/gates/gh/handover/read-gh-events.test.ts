@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   holdsEvent,
   readGhEvents,
-} from '../../../../../../../hooks/claude/orchestra/gates/gh/handover/read-gh-events.ts';
+} from '../../../../../../../hooks/shared/gh/read-gh-events.ts';
 
 test('reads a gh call as the two words after gh', () => {
   assert.deepEqual(
