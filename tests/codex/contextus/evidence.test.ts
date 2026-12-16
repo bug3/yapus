@@ -37,7 +37,8 @@ test('duplicate source questions do not count toward the required three', (t) =>
   const { cwd } = makeLab(t);
 
   assert.throws(() => scope(cwd, { plan: PLAN,
-    questions: [QUESTION, { ...QUESTION, question: ' WHICH    export? ' }, QUESTION] }),
+    questions: [QUESTION, { ...QUESTION, question: ' WHICH    export? ' },
+      { ...QUESTION, question: 'Type?' }] }),
   /distinct/);
   assert.equal(followUps({ followUps: [QUESTION, QUESTION] }, QUESTION.paths).length, 1);
 });
@@ -89,7 +90,7 @@ test('reuses identical evidence only in the same source snapshot', async (t) => 
 test('a completed question cannot be reopened by a paraphrase or a changed source list', () => {
   const allowed = ['src/words.ts', 'other.ts'];
   const coverage = [
-    { ...QUESTION, id: 'Q1', unresolved: false },
+    { ...QUESTION, paths: allowed, id: 'Q1', unresolved: false },
     { ...QUESTION, id: 'Q2', question: 'Which parameter?', unresolved: true },
   ];
   const extra = { ...QUESTION, from: 'Q2', question: 'Which parameter type?' };

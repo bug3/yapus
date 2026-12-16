@@ -21,9 +21,7 @@ export interface Coverage extends Question {
 }
 
 function key(question: Question): string {
-  const text = question.question.normalize('NFC').trim().toLowerCase().replaceAll(/\s+/g, ' ');
-
-  return JSON.stringify([text, [...new Set(question.paths)].sort()]);
+  return question.question.normalize('NFC').trim().toLowerCase().replaceAll(/\s+/g, ' ');
 }
 
 export function scope(cwd: string, input: Fields): Scope {
@@ -50,7 +48,9 @@ export function scope(cwd: string, input: Fields): Scope {
     return { question: text, paths, tree };
   });
 
-  if (new Set(probes.map(key)).size !== probes.length) {
+  const keys = probes.map((q) => JSON.stringify([key(q), [...new Set(q.paths)].sort()]));
+
+  if (new Set(keys).size !== probes.length) {
     throw new Error('Give 3 to 12 distinct questions in their source scopes');
   }
 
