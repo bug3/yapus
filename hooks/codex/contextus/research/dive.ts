@@ -16,6 +16,7 @@ import { requireOwners } from '../../session/require-owners.ts';
 import type { Answer, Stage } from './check-claim.ts';
 import { cachedStage, diveReport, diveStore } from './dive-store.ts';
 import { research } from './research.ts';
+import { checkResearch, researchProof } from './research-proof.ts';
 import { type Scope, scope } from './scope.ts';
 
 const INSTRUCTIONS = {
@@ -67,7 +68,9 @@ export async function dive(request: Invocation, jobs: Jobs): Promise<Fields> {
 }
 
 function start(request: Invocation, jobs: Jobs, plan: Scope): Fields {
-  const id = `dive-${ hashText(JSON.stringify([plan.id, request.model, request.effort])) }`;
+  const groups = plan.questions.map((question) => question.paths);
+  const proof = researchProof(request, plan.plan, groups);
+  const id = `dive-${ hashText(JSON.stringify([plan.id, proof, request.model, request.effort])) }`;
   const directory = diveStore(request.runtime, id);
   const path = join(directory, 'state.json');
 
@@ -86,7 +89,9 @@ function start(request: Invocation, jobs: Jobs, plan: Scope): Fields {
 
     const controller = new AbortController();
     const project = projectIdentity(request.initial, request.env).id;
-    const state = { plan: plan.plan, project, model: request.model, id, started: Date.now() };
+    const state = {
+      plan: plan.plan, project, model: request.model, id, started: Date.now(), proof, groups,
+    };
 
     jobs.set(id, controller);
     writeRecord(path, { ...state, state: 'running' });
@@ -98,9 +103,7 @@ function start(request: Invocation, jobs: Jobs, plan: Scope): Fields {
 
         controller.signal.throwIfAborted();
 
-        if (scope(request.initial, request.args).id !== plan.id) {
-          throw new Error('Sources changed during research. Start with the current files');
-        }
+        checkResearch(request, state);
 
         const counts = {
           supported: findings.filter((finding) => finding.outcome === 'verified').length,

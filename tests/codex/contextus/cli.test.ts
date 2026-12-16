@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { diveReport, diveStore } from '../../../hooks/codex/contextus/research/dive-store.ts';
@@ -88,3 +88,19 @@ test('installed Contextus runs separate gather and verification threads through 
     ], { cwd: lab.cwd, env: { ...lab.env, CODEX_THREAD_ID: session },
       timeout: 5000, encoding: 'utf8' }).includes('disabled'));
   });
+
+test('a draft agreement blocks a dive before launching a worker', live, async (t) => {
+  const lab = makeLab(t);
+  const folder = join(lab.cwd, '.yapus/plans', PLAN);
+
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'agreement.md'), '## Work\nPending\n');
+  const probe = await runScenario(lab, (current) =>
+    current.messages.length === 1 ? script(current, lab.root) : 'finish', {
+    install: () => installYapus(lab, 'contextus'),
+  });
+
+  assert.match(probe.log, /verified agreement/);
+  assert.ok(probe.messages.every((text) => text.includes('fixture-task')));
+  assert.deepEqual(readdirSync(folder), ['agreement.md']);
+});

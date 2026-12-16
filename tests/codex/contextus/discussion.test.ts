@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { discussion } from '../../../hooks/codex/contextus/discussion.ts';
+import { agreementKey } from '../../../hooks/codex/contextus/agreement-key.ts';
 import { recordChoice } from '../../../hooks/codex/memento/record-choice.ts';
 import { remember } from '../../../hooks/codex/memento/remember.ts';
 import { type Hook, runtimePath } from '../../../hooks/codex/session/read-hook.ts';
@@ -39,6 +40,7 @@ test('accepts only the displayed text and a later witnessed chat answer in the s
 
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
+    assert.throws(() => agreementKey(who, PLAN), /agreement/);
     const preview = discussion(who, PLAN, false);
     const expected = String(preview.expected);
     const args = ['agree', '--choice', String(preview.choice), '--quote', expected];
@@ -53,6 +55,15 @@ test('accepts only the displayed text and a later witnessed chat answer in the s
 
     writeFileSync(path, `${ text }\n- Row ${ id }\n`);
     assert.equal(discussion(who, PLAN, false).status, 'agreed');
+    const key = agreementKey(who, PLAN);
+    const separate = '2026-12/other';
+    const other = join(lab.cwd, '.yapus/plans', separate, 'agreement.md');
+
+    mkdirSync(dirname(other), { recursive: true });
+    assert.equal(agreementKey(who, separate), 'none');
+    writeFileSync(other, text.replace('Demo', 'Other'));
+    assert.equal(discussion(who, separate, false).status, 'awaiting-person');
+    assert.equal(agreementKey(who, PLAN), key);
     writeFileSync(path, `${ text.replace('Demo', 'Different') }\n- Row ${ id }\n`);
     assert.equal(discussion(who, PLAN, false).status, 'incomplete');
     writeFileSync(path, `${ text }\n- Row ${ id }\n`);
@@ -61,4 +72,5 @@ test('accepts only the displayed text and a later witnessed chat answer in the s
     recordChoice(source, lab.cwd, ['correct', '--quote', 'cancel', '--choice', 'cancel',
       '--corrects', id]);
     assert.equal(discussion(who, PLAN, false).status, 'incomplete');
+    assert.throws(() => agreementKey(who, PLAN), /agreement/);
   });

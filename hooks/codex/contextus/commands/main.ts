@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { activeRun } from '../../../shared/afk/active-run.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { settingsRoot } from '../../../shared/history/machine-root.ts';
@@ -10,6 +11,7 @@ import { requireOwners } from '../../session/require-owners.ts';
 import { discussion } from '../discussion.ts';
 import { diveReport, diveStore, readFindings } from '../research/dive-store.ts';
 import { researchFile } from '../research/research-file.ts';
+import { checkResearch } from '../research/research-proof.ts';
 
 function main(): string {
   const [command, key, ...extra] = process.argv.slice(2);
@@ -43,7 +45,7 @@ function main(): string {
   }
 
   if (command === 'discussion') {
-    const isAfk = existsSync(join(runtime, 'autonomia/running.json'))
+    const isAfk = activeRun(initial, env)
       || existsSync(join(settings, 'afk-active'));
 
     return JSON.stringify(discussion({ home, session, project: project.primary }, key, isAfk));
@@ -55,6 +57,8 @@ function main(): string {
   if (command !== 'deep-dive' || report.state !== 'completed') {
     throw new Error('Finish the registered research run before writing the report');
   }
+
+  checkResearch({ env, initial, session }, readRecord(join(directory, 'state.json')));
 
   return researchFile(project.primary, field(report, 'plan'), readFindings(directory));
 }

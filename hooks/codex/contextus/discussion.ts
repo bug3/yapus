@@ -5,6 +5,7 @@ import { checkAgreement } from '../../shared/discussion/check-agreement.ts';
 import { getAgreementPath } from '../../shared/discussion/get-agreement-path.ts';
 import { parseAgreement } from '../../shared/discussion/parse-agreement.ts';
 import { readPointKinds } from '../../shared/discussion/read-point-kinds.ts';
+import { hashText } from '../../shared/files/hash-text.ts';
 import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 import { logs } from '../../shared/handoff/session-log.ts';
@@ -14,7 +15,7 @@ import { logId, witnessed } from '../session/prompt-proof.ts';
 import { runtimePath } from '../session/read-hook.ts';
 
 export function discussion(
-  source: { home: string; project: string; session: string },
+  source: { home: string; project: string; session: string; readOnly?: boolean },
   plan: string,
   isAfk: boolean,
 ): Fields {
@@ -44,7 +45,8 @@ export function discussion(
   const checked = checkAgreement(parsed, kinds.kinds, { kind: 'rows', rows: record });
   const row = record.find((entry) => entry.id === parsed.ok?.row);
   const expected = `approve ${ parsed.okChoice }`;
-  const preview = join(runtimePath(home, session), 'contextus', 'agreement.json');
+  const proofPath = (root: string) => join(root, 'contextus/agreements',
+    hashText(JSON.stringify([path, parsed.okChoice])));
 
   if (checked.kind === 'agreed' && checked.ok.kind === 'checked' && unreadable === 0
     && row?.kind === 'agreement') {
@@ -56,7 +58,7 @@ export function discussion(
 
     if (evidence?.client === 'codex') {
       const runtime = runtimePath(home, evidence.session);
-      const shown = join(runtime, 'contextus/agreement.json');
+      const shown = proofPath(runtime);
       const proof = existsSync(shown) ? readRecord(shown) : undefined;
 
       if (proof?.choice === parsed.okChoice && proof.path === path && Number(proof.time) < time
@@ -71,7 +73,11 @@ export function discussion(
 
   if (isPresent && parsed.problems.length === 0 && unanswered.length === 0
     && parsed.ok === undefined && checked.kind === 'problems' && checked.problems.length === 1) {
-    writeRecord(preview, { choice: parsed.okChoice, time: Date.now(), path });
+    if (source.readOnly !== true) {
+      writeRecord(proofPath(runtimePath(home, session)), {
+        choice: parsed.okChoice, time: Date.now(), path,
+      });
+    }
 
     return { status: 'awaiting-person', path, choice: parsed.okChoice, expected };
   }

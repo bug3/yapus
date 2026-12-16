@@ -6,6 +6,9 @@ import { checkClaim } from '../../../hooks/codex/contextus/research/check-claim.
 import { cachedStage } from '../../../hooks/codex/contextus/research/dive-store.ts';
 import { research } from '../../../hooks/codex/contextus/research/research.ts';
 import { researchFile } from '../../../hooks/codex/contextus/research/research-file.ts';
+import {
+  checkResearch, researchProof,
+} from '../../../hooks/codex/contextus/research/research-proof.ts';
 import { followUps, scope } from '../../../hooks/codex/contextus/research/scope.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
@@ -83,3 +86,28 @@ test('one follow-up round, durable stages and a write-once digest leave other fi
     symlinkSync(root, join(cwd, '.yapus/plans/2026-12/elsewhere'));
     assert.throws(() => researchFile(cwd, '2026-12/elsewhere', findings), /linked/);
   });
+
+test('rechecks the plan, agreement and exact sources just before saving research', (t) => {
+  const { cwd, env } = makeLab(t);
+  const where = { env, initial: cwd, session: 'test' };
+  const dir = join(cwd, '.yapus/plans', PLAN);
+  const groups = QUESTIONS.map((entry) => entry.paths);
+
+  assert.throws(() => researchProof(where, PLAN, groups), /existing plan directory/);
+  mkdirSync(dir, { recursive: true });
+
+  const proof = researchProof(where, PLAN, groups);
+  const check = () => {
+    checkResearch(where, { proof, plan: PLAN, groups });
+  };
+  const file = join(cwd, 'src/words.ts');
+  const text = readFileSync(file);
+
+  check();
+  writeFileSync(file, 'modified\n');
+  assert.throws(check, /Sources/);
+  writeFileSync(file, text);
+  check();
+  writeFileSync(join(dir, 'agreement.md'), 'Pending');
+  assert.throws(check, /agreement/);
+});
