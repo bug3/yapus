@@ -11,13 +11,13 @@ import { makeLab } from '../fixtures/make-lab.ts';
 const RETURN = '  return items.map((item) => item.length);';
 const FUNCTION = `export function lengths(items: string[]) {\n${ RETURN }\n}\n`;
 
-function change(t: TestContext) {
+function change(t: TestContext, added = RETURN) {
   const { cwd, env, root } = makeLab(t);
   const home = join(root, 'home');
   const file = 'src/words.ts';
   const command = [
     '*** Begin Patch', `*** Update File: ${ file }`, '@@', '-  return [];',
-    `+${ RETURN }`, '*** End Patch',
+    `+${ added }`, '*** End Patch',
   ].join('\n');
   const hook: Hook = {
     home, env, initial: cwd, runtime: runtimePath(home, 'test'), root: SOURCE, session: 'test',
@@ -51,7 +51,19 @@ test('leaves mutable uses and already readonly parameters alone', (t) => {
   assert.equal(write(FUNCTION.replace('string[]', 'readonly string[]')), '{}');
   assert.equal(write(FUNCTION.replace('string[]', 'ReadonlyArray<string>')), '{}');
   assert.equal(write(FUNCTION.replace(RETURN, `  items.reverse();\n${ RETURN }`)), '{}');
-  assert.equal(write(FUNCTION.replace(RETURN, '  return items.pop();')), '{}');
+  const mutation = '  return items.pop();';
+
+  assert.equal(change(t, mutation)(FUNCTION.replace(RETURN, mutation)), '{}');
+});
+
+test('reminds once for each edited function in the same file and turn', (t) => {
+  const write = change(t);
+  const first = FUNCTION.replace(RETURN, '  return items.slice();');
+  const second = FUNCTION.replace('lengths(', 'sizes(');
+
+  assert.ok(write(FUNCTION).includes(RULE));
+  assert.ok(write(first + second).includes(RULE));
+  assert.equal(write(first + second), '{}');
 });
 
 test('a failed patch or a different on-disk change cannot trigger a reminder', (t) => {

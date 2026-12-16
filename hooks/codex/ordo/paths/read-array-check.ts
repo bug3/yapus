@@ -9,7 +9,7 @@ import { selectRules } from '../select-rules.ts';
 
 // Look for one array parameter and a direct return expression. A callback
 // might still mutate its input, so this is a prompt to check, never a veto.
-const DIRECT = /^(?:export\s+)?function\s+[\w$]+\s*\(\s*([\w$]+)\s*:\s*(?:[\w$.]+\[\]|Array<[\w$.]+>)\s*\)\s*(?::[^;{}\n]{1,160})?\s*\{\s*return\s+\1\.(?:map|filter|find|some|every|slice|join|includes|flatMap|reduce|at|toSorted|toReversed)\s*\([^;{}]{0,1024}\)\s*;?\s*\}/gm;
+const DIRECT = /^(?:export\s+)?function\s+([\w$]+)\s*\(\s*([\w$]+)\s*:\s*(?:[\w$.]+\[\]|Array<[\w$.]+>)\s*\)\s*(?::[^;{}\n]{1,160})?\s*\{\s*return\s+\2\.(?:map|filter|find|some|every|slice|join|includes|flatMap|reduce|at|toSorted|toReversed)\s*\([^;{}]{0,1024}\)\s*;?\s*\}/gm;
 const MAX_BYTES = 256 * 1024;
 
 export function readArrayCheck(
@@ -59,7 +59,7 @@ export function readArrayCheck(
 
     return Array.from(text.matchAll(DIRECT)).flatMap((match) =>
       unique.some((offset) => offset >= match.index && offset < match.index + match[0].length)
-        ? [{ path, name: match[1] }] : []);
+        ? [{ path, declaration: match[1], name: match[2] }] : []);
   });
 
   if (checks.length === 0) {
@@ -74,16 +74,24 @@ export function readArrayCheck(
     return undefined;
   }
 
-  const key = hashText(JSON.stringify([input.turn_id, standard.version, paths]));
+  const fresh = checks.slice(0, 8).filter(({ path, declaration }) => {
+    const key = hashText(JSON.stringify([input.turn_id, standard.version, path, declaration]));
 
-  try {
-    writeFileSync(join(directory, `${ key }.check`), '', { flag: 'wx', mode: 0o600 });
-  } catch {
+    try {
+      writeFileSync(join(directory, `${ key }.check`), '', { flag: 'wx', mode: 0o600 });
+
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+  if (fresh.length === 0) {
     return undefined;
   }
 
   return [rule, 'Review the declaration even if the patch changed only its body. '
     + 'If this array is only read, add readonly to its parameter before finishing. '
     + 'Keep intentional mutations. Check only the edited functions. File and parameter data:',
-  JSON.stringify(checks.slice(0, 8))].join('\n');
+  JSON.stringify(fresh)].join('\n');
 }
