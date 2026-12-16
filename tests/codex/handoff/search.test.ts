@@ -27,6 +27,8 @@ test('does not automatically select between two possible session ids', () => {
   const either = (id: string) => readIntent(`Continue Claude session old-cache or ${ id }`);
 
   assert.equal(either('new-cache'), undefined);
+  assert.equal(readIntent('Continue Claude session old-cache, new-cache'), undefined);
+  assert.equal(readIntent('Continue Claude session identity-cache')?.id, 'identity-cache');
   assert.equal(either('thread ID: new-cache'), undefined);
   assert.equal(either('session new-cache'), undefined);
   assert.deepEqual(readIntent('Continue Claude session old-cache'), {
