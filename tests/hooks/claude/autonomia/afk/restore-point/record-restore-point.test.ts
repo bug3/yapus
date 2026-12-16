@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import {
+  chmodSync, existsSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -130,6 +132,41 @@ test('leaves the repository\'s index, working tree, branch and refs as they are'
   assert.deepEqual(readRepository(root), before);
 });
 
+test('records a staged change without rewriting the index or its permissions', (t) => {
+  const { root } = makeChangedRepo(t);
+  const index = join(root, '.git', 'index');
+
+  chmodSync(index, 0o640);
+  const before = readFileSync(index);
+
+  recordRestorePoint(root, REF);
+
+  assert.deepEqual(readFileSync(index), before);
+  assert.equal(statSync(index).mode & 0o777, 0o640);
+});
+
+test('a temporary index cannot expire the split base of the checkout', (t) => {
+  const { root } = makeChangedRepo(t);
+  const gitDir = join(root, '.git');
+  const bases = () => readdirSync(gitDir).filter((name) => name.startsWith('sharedindex.'));
+
+  runGit(['config', 'core.splitIndex', 'true'], root);
+  runGit(['config', 'splitIndex.sharedIndexExpire', 'now'], root);
+  runGit(['config', 'splitIndex.maxPercentChange', '0'], root);
+  runGit(['update-index', '--split-index'], root);
+  const base = read(root, ['rev-parse', '--path-format=absolute', '--shared-index-path']);
+  const before = readFileSync(base);
+  const index = readFileSync(join(gitDir, 'index'));
+  const initial = bases();
+
+  writeFileSync(join(root, 'new.md'), 'more changes\n');
+  utimesSync(base, 1, 1);
+  recordRestorePoint(root, REF);
+  assert.deepEqual(bases(), initial);
+  assert.deepEqual(readFileSync(base), before);
+  assert.deepEqual(readFileSync(join(gitDir, 'index')), index);
+});
+
 test('leaves the run directory out of the working tree commit', (t) => {
   const run = makeAfkRun(t, { files: FILES });
 
@@ -155,11 +192,14 @@ test('holds no branch when HEAD is detached', (t) => {
 
 test('holds no head and an index commit with no parent before the first commit', (t) => {
   const root = makeTempRepo(t);
+  const index = join(root, '.git', 'index');
 
   writeFileSync(join(root, 'new.md'), 'new\n');
+  assert.equal(existsSync(index), false);
 
   const point = recordRestorePoint(root, REF);
 
+  assert.equal(existsSync(index), false);
   assert.deepEqual(
     [
       point.branch,

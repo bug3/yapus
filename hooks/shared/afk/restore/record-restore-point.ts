@@ -1,6 +1,6 @@
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { getCallerGitEnv } from './get-caller-git-env.ts';
-import { getTreeStamp } from './get-tree-stamp.ts';
+import { getIndexStamp, getTreeStamp } from './get-tree-stamp.ts';
 
 const GIT_TIMEOUT_MS = 60000;
 // One line of for-each-ref is about 100 bytes; this holds hundreds of
@@ -35,6 +35,11 @@ interface Git {
   readonly read: (args: readonly string[]) => string | undefined;
 }
 
+// Keep the original message when the caller saves only the logical Git tree.
+export function indexMessage(digest?: string): string {
+  return digest === undefined ? INDEX_MESSAGE : `${ INDEX_MESSAGE }\n\nIndex-SHA256: ${ digest }`;
+}
+
 // Records the repository's state under ref and returns it: ref/index and
 // ref/working-tree hold the two commits, and ref/heads/<name> and
 // ref/tags/<name> the value of each branch and tag, so git keeps every object
@@ -43,12 +48,18 @@ interface Git {
 // ignore. The repository's index, working tree and own refs are left as they
 // are. A git command that fails throws with git's first line, and the point
 // gets no ref: see createRefs.
-export function recordRestorePoint(projectRoot: string, ref: string): RestorePoint {
+export function recordRestorePoint(
+  projectRoot: string,
+  ref: string,
+  indexDigest?: string,
+): RestorePoint {
   const git = getGit(projectRoot);
   const branch = git.read(['symbolic-ref', '--quiet', 'HEAD']);
   const head = git.read(['rev-parse', '--quiet', '--verify', 'HEAD^{commit}']);
   const refs = readRefs(git);
-  const index = git.run(getCommitArgs(git.run(['write-tree']), head, INDEX_MESSAGE));
+  const index = git.run(
+    getCommitArgs(getIndexStamp(projectRoot), head, indexMessage(indexDigest)),
+  );
   const workingTree = git.run(
     getCommitArgs(getTreeStamp(projectRoot), index, WORKING_TREE_MESSAGE),
   );

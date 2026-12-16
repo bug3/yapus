@@ -1,7 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
-import {
-  chmodSync, existsSync, lstatSync, readFileSync, realpathSync, renameSync, writeFileSync,
-} from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { chmodSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   getPointRefusal, readRestorePoint,
@@ -18,6 +16,7 @@ import { isRecord } from '../../../shared/is-record.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
 import { validPath } from '../../session/valid-path.ts';
 import { copies, type Copy, putCopies, verifyCopies } from './copies.ts';
+import { type Index, indexDigest, loadIndex, restoreIndex, saveIndex } from './index-file.ts';
 import type { Location } from './location.ts';
 
 interface Mode {
@@ -30,7 +29,7 @@ export interface Point {
   readonly point: RestorePoint;
   readonly modes: readonly Mode[];
   readonly files: readonly Copy[];
-  readonly index: Buffer | undefined;
+  readonly index: Index;
 }
 
 function kept(id: string): string {
@@ -41,6 +40,21 @@ function isMode(entry: unknown): entry is Mode {
   return isRecord(entry) && typeof entry.path === 'string' && validPath(entry.path)
     && typeof entry.mode === 'number' && Number.isInteger(entry.mode)
     && entry.mode >= 0 && entry.mode <= 0o777;
+}
+
+function checkModes(where: Location, tree: string, modes: readonly Mode[]): void {
+  const entries = where.git.run(['--no-replace-objects', 'ls-tree', '-r', '-z', tree, '--']);
+  const hasLinksAsFiles = where.git.run([
+    'config', '--type=bool', '--default=true', '--get', 'core.symlinks',
+  ]) === 'false';
+  const regular = new Set(entries.split('\0')
+    .filter((entry) => /^100(?:644|755) blob /.test(entry)
+      || (hasLinksAsFiles && entry.startsWith('120000 blob ')))
+    .map((entry) => entry.slice(entry.indexOf('\t') + 1)));
+
+  if (!modes.every(({ path }) => regular.delete(path))) {
+    throw new Error('Duplicate or unknown file mode in restore point');
+  }
 }
 
 export function point(where: Location, id: string): Point {
@@ -66,12 +80,20 @@ export function point(where: Location, id: string): Point {
     throw new Error(`Unverified restore point. ${ refusal }`);
   }
 
-  const files = verifyCopies(manifest.files, folder, where.root);
-  const index = manifest.index === 'absent' ? undefined : readFileSync(join(folder, 'index'));
+  // A tree can retain a blob ID after the blob is lost. Walk just the two
+  // saved trees before restoreRepository moves a branch or replaces a file.
+  const objects = where.git.run([
+    '--no-replace-objects', 'rev-list', '--verify-objects', '--no-object-names', '--missing=print',
+    `${ stored.index }^{tree}`, `${ stored.workingTree }^{tree}`, '--',
+  ]);
 
-  if (index !== undefined && createHash('sha256').update(index).digest('hex') !== manifest.index) {
-    throw new Error('The saved Git index changed');
+  if (/^\?/m.test(objects)) {
+    throw new Error('Missing objects in the saved Git trees. Check the restore point');
   }
+
+  checkModes(where, stored.workingTree, manifest.modes);
+  const files = verifyCopies(manifest.files, folder, where.root);
+  const index = loadIndex(where, { folder, manifest, commit: stored.index });
 
   return { id, point: stored, modes: manifest.modes, files, index };
 }
@@ -80,7 +102,7 @@ export function capturePoint(where: Location, extra: readonly string[]): Point {
   const id = randomUUID();
   const folder = join(where.directory, id);
   const files = copies(where, folder, extra);
-  const index = existsSync(where.index) ? readFileSync(where.index) : undefined;
+  const index = saveIndex(where, folder);
   const paths = where.git.read(['ls-files', '-z', '--cached', '--others', '--exclude-standard'])
     .stdout.split('\0').filter(Boolean);
   const modes = paths.flatMap((path) => {
@@ -89,11 +111,7 @@ export function capturePoint(where: Location, extra: readonly string[]): Point {
     return stat?.isFile() === true ? [{ path, mode: stat.mode & 0o777 }] : [];
   });
 
-  if (index !== undefined) {
-    writeFileSync(join(folder, 'index'), index, { flag: 'wx', mode: 0o600 });
-  }
-
-  const snapshot = recordRestorePoint(where.root, kept(id));
+  const snapshot = recordRestorePoint(where.root, kept(id), indexDigest(index, { files, modes }));
 
   try {
     const refs = writeRestorePoint(folder, snapshot);
@@ -101,7 +119,7 @@ export function capturePoint(where: Location, extra: readonly string[]): Point {
     writeRecord(join(folder, 'manifest.json'), {
       format: 1, repository: where.repository, root: where.root, files, modes,
       refs: hashText(readFileSync(refs, 'utf8')),
-      index: index === undefined ? 'absent' : createHash('sha256').update(index).digest('hex'),
+      ...index,
     });
 
     return point(where, id);
@@ -127,12 +145,6 @@ export function restorePoint(where: Location, saved: Point): void {
     chmodSync(path, entry.mode);
   }
 
-  if (saved.index !== undefined) {
-    const temp = `${ where.index }.${ randomUUID() }`;
-
-    writeFileSync(temp, saved.index, { mode: 0o600, flag: 'wx' });
-    renameSync(temp, where.index);
-  }
-
+  restoreIndex(where, saved.index);
   putCopies(where.root, folder, saved.files);
 }

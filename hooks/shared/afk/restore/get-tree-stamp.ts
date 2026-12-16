@@ -8,6 +8,12 @@ import { getCallerGitEnv } from './get-caller-git-env.ts';
 // repository takes longer than a reading command.
 const GIT_TIMEOUT_MS = 60000;
 
+// GIT_INDEX_FILE alone still lets Git create and expire sharedindex files in
+// the live Git directory. A scratch copy must never own that cleanup.
+export const PRIVATE_INDEX = [
+  '-c', 'core.splitIndex=false', '-c', 'splitIndex.sharedIndexExpire=never',
+] as const;
+
 // The tree id git write-tree gives for a temporary index filled by git add -A
 // from the project root: equal for equal trees of tracked and untracked files
 // git does not ignore, different after any of them changes. git runs with the
@@ -20,6 +26,15 @@ const GIT_TIMEOUT_MS = 60000;
 // such files, git 2.56). A git command that fails throws with git's first
 // line.
 export function getTreeStamp(projectRoot: string): string {
+  return getStamp(projectRoot, 'working-tree');
+}
+
+// write-tree can create or rewrite the index even without a preceding add.
+export function getIndexStamp(projectRoot: string): string {
+  return getStamp(projectRoot, 'index');
+}
+
+function getStamp(projectRoot: string, source: 'index' | 'working-tree'): string {
   const env = getCallerGitEnv(process.env);
   const indexPath = resolve(
     projectRoot,
@@ -36,9 +51,11 @@ export function getTreeStamp(projectRoot: string): string {
       utimesSync(tempEnv.GIT_INDEX_FILE, index.atime, index.mtime);
     }
 
-    runGit(['add', '-A'], projectRoot, tempEnv);
+    if (source === 'working-tree') {
+      runGit([...PRIVATE_INDEX, 'add', '-A'], projectRoot, tempEnv);
+    }
 
-    return runGit(['write-tree'], projectRoot, tempEnv);
+    return runGit([...PRIVATE_INDEX, 'write-tree'], projectRoot, tempEnv);
   } finally {
     rmSync(tempDirectory, { recursive: true, force: true });
   }
