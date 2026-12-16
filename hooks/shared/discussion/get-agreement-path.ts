@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { getPlansDirectory } from '../../../shared/plan-link/get-plans-directory.ts';
+import { getPlansDirectory } from '../plan-link/get-plans-directory.ts';
 
 // The agreement of a plan, `<month>/<topic>`, beside its plan.md in the
 // project's plans directory.

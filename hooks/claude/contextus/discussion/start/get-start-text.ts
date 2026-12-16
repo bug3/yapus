@@ -5,7 +5,7 @@ import { getSessionRecordPath } from '../../../shared/decisions/store/get-sessio
 import { readSessionRecord } from '../../decisions/store/read-session-record.ts';
 import { PLACEHOLDER, readTemplate } from '../../../shared/read-template.ts';
 import { readMode } from '../../../../shared/settings/read-mode.ts';
-import { readPointKinds } from '../read-point-kinds.ts';
+import { readPointKinds } from '../../../../shared/discussion/read-point-kinds.ts';
 
 export interface StartTarget {
   readonly dataDir: string;

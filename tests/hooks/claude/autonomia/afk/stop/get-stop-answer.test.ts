@@ -7,7 +7,7 @@ import {
   appendRunRow,
   type NewRow,
 } from '../../../../../../hooks/claude/autonomia/afk/record/append-run-row.ts';
-import { hashText } from '../../../../../../hooks/claude/shared/afk/record/hash-text.ts';
+import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
 import {
   readFinishResults,
 } from '../../../../../../hooks/claude/autonomia/afk/report/read-finish-files.ts';

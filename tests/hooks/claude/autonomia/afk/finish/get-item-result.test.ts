@@ -17,7 +17,7 @@ import {
   getJudgeDiff,
   getRestoreTreeRef,
 } from '../../../../../../hooks/claude/autonomia/afk/record/get-judge-diff.ts';
-import { hashText } from '../../../../../../hooks/claude/shared/afk/record/hash-text.ts';
+import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
 import {
   readRunRows,
   type StoredRow,

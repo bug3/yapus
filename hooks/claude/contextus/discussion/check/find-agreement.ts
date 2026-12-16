@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getPlansDirectory } from '../../../../shared/plan-link/get-plans-directory.ts';
 import { isMonthName } from '../../../../shared/sessions/is-month-name.ts';
-import { getAgreementPath } from '../../../shared/discussion/get-agreement-path.ts';
+import { getAgreementPath } from '../../../../shared/discussion/get-agreement-path.ts';
 
 const MONTH_LENGTH = 'YYYY-MM'.length;
 

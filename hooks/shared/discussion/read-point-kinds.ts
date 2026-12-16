@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { isRecord } from '../../../shared/is-record.ts';
+import { getFirstLine } from '../get-first-line.ts';
+import { isRecord } from '../is-record.ts';
 
 const POINT_KINDS_PATH = join(import.meta.dirname, 'point-kinds.json');
 

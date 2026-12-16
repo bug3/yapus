@@ -1,5 +1,5 @@
-import type { DecisionRecordRow } from '../../../../shared/decisions/decision-row-kinds.ts';
-import type { PointKind } from '../read-point-kinds.ts';
+import type { DecisionRecordRow } from '../decisions/decision-row-kinds.ts';
+import type { PointKind } from './read-point-kinds.ts';
 import { type AgreementProblem, OK, type ParsedAgreement, type Point } from './parse-agreement.ts';
 
 // The person's decision record as the check reads it: its rows, or why it

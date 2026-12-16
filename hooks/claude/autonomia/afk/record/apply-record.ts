@@ -23,7 +23,7 @@ import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import { appendRunRow } from './append-run-row.ts';
 import { getRunDiff } from './get-judge-diff.ts';
-import { hashText } from '../../../shared/afk/record/hash-text.ts';
+import { hashText } from '../../../../shared/files/hash-text.ts';
 import type { RecordRequest } from './parse-record-args.ts';
 import { readFinishList } from '../../../shared/afk/record/read-finish-list.ts';
 import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';

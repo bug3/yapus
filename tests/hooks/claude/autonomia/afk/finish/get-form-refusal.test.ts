@@ -4,7 +4,7 @@ import {
   getFormRefusal,
   type PlanCriteria,
 } from '../../../../../../hooks/claude/autonomia/afk/finish/get-form-refusal.ts';
-import { hashText } from '../../../../../../hooks/claude/shared/afk/record/hash-text.ts';
+import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
 import type {
   StoredRow,
 } from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';

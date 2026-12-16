@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hashText } from '../../../../../../hooks/claude/shared/afk/record/hash-text.ts';
+import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
 import type { AfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 
 const TIME = '2026-11-30T12:00:00.000Z';
