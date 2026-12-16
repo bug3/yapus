@@ -8,7 +8,7 @@ import type {
 import {
   getBackupsToRestore,
 } from '../../../../../../hooks/claude/autonomia/afk/undo/get-backups-to-restore.ts';
-import { getGit } from '../../../../../../hooks/claude/autonomia/afk/undo/get-git.ts';
+import { getGit } from '../../../../../../hooks/shared/afk/restore/get-git.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { type AfkRun, makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 

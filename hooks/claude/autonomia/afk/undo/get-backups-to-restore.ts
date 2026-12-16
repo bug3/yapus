@@ -1,9 +1,9 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
-import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
-import type { Git } from './get-git.ts';
-import { getRemovedByRestore } from './restore-repository.ts';
+import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
+import type { Git } from '../../../../shared/afk/restore/get-git.ts';
+import { getRemovedByRestore } from '../../../../shared/afk/restore/restore-repository.ts';
 
 // The directories under backups/ that hold what an undo overwrote start with
 // this; the guard's copies lie outside them.

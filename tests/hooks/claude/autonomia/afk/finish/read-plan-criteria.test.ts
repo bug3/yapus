@@ -8,7 +8,7 @@ import {
 } from '../../../../../../hooks/claude/autonomia/afk/finish/read-plan-criteria.ts';
 import type {
   FinishList,
-} from '../../../../../../hooks/claude/shared/afk/state/finish-limits.ts';
+} from '../../../../../../hooks/shared/afk/finish-limits.ts';
 import type {
   PlanSource,
   RunState,

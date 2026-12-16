@@ -11,7 +11,7 @@ import {
 } from '../../../../../../hooks/claude/autonomia/afk/report/get-fence-changes.ts';
 import {
   getTreeStamp,
-} from '../../../../../../hooks/claude/autonomia/afk/state/get-tree-stamp.ts';
+} from '../../../../../../hooks/shared/afk/restore/get-tree-stamp.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempFiles } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';

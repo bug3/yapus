@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
-import { RUN_FILES } from '../state/get-run-directory.ts';
+import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 
 // A row of record.jsonl as the file holds it: its number, its kind and every
 // field, the two of them included, for the caller to read by name.

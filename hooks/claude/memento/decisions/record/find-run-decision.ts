@@ -3,7 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { readRunIndex, type RunIndexEntry } from '../../../shared/afk/run-index/read-run-index.ts';
-import { getAfkDirectory, RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
+import { getAfkDirectory, RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import { getRunIndexPath } from '../../../shared/afk/state/get-run-state-path.ts';
 import type {
   DecisionRecordRow,

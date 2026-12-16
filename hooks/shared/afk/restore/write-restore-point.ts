@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
+import { RUN_FILES } from '../get-run-directory.ts';
 import type { RestorePoint } from './record-restore-point.ts';
 
 // Writes the restore point as JSON to refs.json in the run directory, which

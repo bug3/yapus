@@ -11,8 +11,8 @@ import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
 import {
   recordRestorePoint,
   type RestorePoint,
-} from '../restore-point/record-restore-point.ts';
-import { getRunId, RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
+} from '../../../../shared/afk/restore/record-restore-point.ts';
+import { getRunId, RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import { getActiveRefusal } from './get-active-refusal.ts';
 import {
   type Backup,
@@ -21,8 +21,10 @@ import {
   type Skipped,
   UNDO_DIRECTORY_PREFIX,
 } from './get-backups-to-restore.ts';
-import { getGit, type Git } from './get-git.ts';
-import { deleteRefs, moveRefs, readRefsUnder, type RefMove } from './move-refs.ts';
+import { getGit, type Git } from '../../../../shared/afk/restore/get-git.ts';
+import {
+  deleteRefs, moveRefs, readRefsUnder, type RefMove,
+} from '../../../../shared/afk/restore/move-refs.ts';
 import { parseRunDirectory } from './parse-run-directory.ts';
 import {
   END_POINT_FILE,
@@ -31,14 +33,18 @@ import {
   readEndPoint,
   writeEndPoint,
 } from './read-end-point.ts';
-import { getPointRefusal, readRestorePoint } from './read-restore-point.ts';
+import {
+  getPointRefusal, readRestorePoint,
+} from '../../../../shared/afk/restore/read-restore-point.ts';
 import {
   getOriginalRefusal,
   type Restored,
   restoreBackups,
   saveOriginals,
 } from './restore-backups.ts';
-import { type Detached, restoreRepository } from './restore-repository.ts';
+import {
+  type Detached, restoreRepository,
+} from '../../../../shared/afk/restore/restore-repository.ts';
 
 // The state an undo under way replaces, kept under this ref name until it
 // replaces the end point.

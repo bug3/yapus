@@ -21,7 +21,7 @@ import {
 } from '../../../../../../hooks/claude/autonomia/afk/restore-point/get-restore-point-ref.ts';
 import {
   getTreeStamp,
-} from '../../../../../../hooks/claude/autonomia/afk/state/get-tree-stamp.ts';
+} from '../../../../../../hooks/shared/afk/restore/get-tree-stamp.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';

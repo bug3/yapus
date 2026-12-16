@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
+import { getCallerGitEnv } from './get-caller-git-env.ts';
 
 // read-tree -u and add -A touch every changed file of the tree, which in a
 // large repository takes longer than a reading command.

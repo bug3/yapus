@@ -7,7 +7,7 @@ import {
   getRunId,
   IGNORE_ALL,
   IGNORE_FILE,
-} from '../../../../../../hooks/claude/shared/afk/state/get-run-directory.ts';
+} from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 import type {
   RunState,
 } from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';

@@ -11,14 +11,14 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import {
   recordRestorePoint,
-} from '../../../../../../hooks/claude/autonomia/afk/restore-point/record-restore-point.ts';
+} from '../../../../../../hooks/shared/afk/restore/record-restore-point.ts';
 import {
   getAfkDirectory,
-} from '../../../../../../hooks/claude/shared/afk/state/get-run-directory.ts';
-import { getGit } from '../../../../../../hooks/claude/autonomia/afk/undo/get-git.ts';
+} from '../../../../../../hooks/shared/afk/get-run-directory.ts';
+import { getGit } from '../../../../../../hooks/shared/afk/restore/get-git.ts';
 import {
   restoreRepository,
-} from '../../../../../../hooks/claude/autonomia/afk/undo/restore-repository.ts';
+} from '../../../../../../hooks/shared/afk/restore/restore-repository.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';

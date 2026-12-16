@@ -3,7 +3,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { isRunIndexed, readRunIndex } from '../../../shared/afk/run-index/read-run-index.ts';
 import { getRunStatePath } from '../../../shared/afk/state/get-run-state-path.ts';
 import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
-import { getGit } from './get-git.ts';
+import { getGit } from '../../../../shared/afk/restore/get-git.ts';
 
 const MISSING = 'ENOENT';
 

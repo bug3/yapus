@@ -8,7 +8,7 @@ import {
   type Split,
   type Word,
 } from '../../../../../shared/gh/shell/split-commands.ts';
-import { getAfkDirectory, RUN_FILES } from '../../../../shared/afk/state/get-run-directory.ts';
+import { getAfkDirectory, RUN_FILES } from '../../../../../shared/afk/get-run-directory.ts';
 import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
 import type { RefuseRow, SkipRow } from '../../state/run-row-kinds.ts';
 import {

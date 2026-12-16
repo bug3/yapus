@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { isRecord } from '../../../../shared/is-record.ts';
-import type { RestorePoint } from '../restore-point/record-restore-point.ts';
+import { isRecord } from '../../is-record.ts';
+import type { RestorePoint } from './record-restore-point.ts';
 import type { Git } from './get-git.ts';
 import { readRefsUnder } from './move-refs.ts';
 

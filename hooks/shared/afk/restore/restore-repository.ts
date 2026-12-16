@@ -11,8 +11,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { RestorePoint } from '../restore-point/record-restore-point.ts';
-import { getAfkDirectory } from '../../../shared/afk/state/get-run-directory.ts';
+import type { RestorePoint } from './record-restore-point.ts';
+import { getAfkDirectory } from '../get-run-directory.ts';
 import { getGit, type Git } from './get-git.ts';
 import { readRefsUnder, type RefCommand, runRefTransaction } from './move-refs.ts';
 

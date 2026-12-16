@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { getGit } from '../../../../../../hooks/claude/autonomia/afk/undo/get-git.ts';
+import { getGit } from '../../../../../../hooks/shared/afk/restore/get-git.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
 

@@ -4,7 +4,7 @@ import {
   getAfkDirectory,
   getRunDirectory,
   getRunId,
-} from '../../../../../../hooks/claude/shared/afk/state/get-run-directory.ts';
+} from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 
 test('names the directory of runs under .yapus in the project root', () => {
   assert.equal(getAfkDirectory('/work/app'), '/work/app/.yapus/afk');

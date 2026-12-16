@@ -9,7 +9,7 @@ import {
   getRunDirectory,
   getRunId,
   RUN_FILES,
-} from '../../../../../../hooks/claude/shared/afk/state/get-run-directory.ts';
+} from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 import {
   getRunIndexPath,
 } from '../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';

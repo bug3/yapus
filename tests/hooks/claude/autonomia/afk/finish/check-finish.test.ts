@@ -15,7 +15,7 @@ import {
 } from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import {
   getTreeStamp,
-} from '../../../../../../hooks/claude/autonomia/afk/state/get-tree-stamp.ts';
+} from '../../../../../../hooks/shared/afk/restore/get-tree-stamp.ts';
 import type {
   RunState,
 } from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';

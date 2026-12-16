@@ -17,9 +17,9 @@ import {
   DONE_OUTCOMES,
   isAfterCheck,
   type ItemResult,
-} from '../../../shared/afk/state/finish-limits.ts';
+} from '../../../../shared/afk/finish-limits.ts';
 import { getHoldRefusal } from '../state/get-hold-refusal.ts';
-import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
+import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import { appendRunRow } from './append-run-row.ts';
 import { getRunDiff } from './get-judge-diff.ts';

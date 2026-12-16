@@ -9,7 +9,7 @@ import {
 } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { appendRunRow } from '../../record/append-run-row.ts';
-import { RUN_FILES } from '../../../../shared/afk/state/get-run-directory.ts';
+import { RUN_FILES } from '../../../../../shared/afk/get-run-directory.ts';
 import type { GuardVerdict } from '../bash/get-bash-verdict.ts';
 import { guardReasons } from '../bash/guard-reasons.ts';
 import { toolReasons } from './tool-reasons.ts';

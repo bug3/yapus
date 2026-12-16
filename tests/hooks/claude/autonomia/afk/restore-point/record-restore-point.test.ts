@@ -9,10 +9,10 @@ import {
 import {
   recordRestorePoint,
   removeRestorePoint,
-} from '../../../../../../hooks/claude/autonomia/afk/restore-point/record-restore-point.ts';
+} from '../../../../../../hooks/shared/afk/restore/record-restore-point.ts';
 import {
   getTreeStamp,
-} from '../../../../../../hooks/claude/autonomia/afk/state/get-tree-stamp.ts';
+} from '../../../../../../hooks/shared/afk/restore/get-tree-stamp.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempFiles, makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
 import { getGitEnv, runGit } from '../../../../../helpers/run-git.ts';

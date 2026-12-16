@@ -9,7 +9,7 @@ import {
 import type {
   FinishItem,
   ItemResult,
-} from '../../../../../../hooks/claude/shared/afk/state/finish-limits.ts';
+} from '../../../../../../hooks/shared/afk/finish-limits.ts';
 
 const ITEMS: readonly FinishItem[] = [
   command('F1', 600),

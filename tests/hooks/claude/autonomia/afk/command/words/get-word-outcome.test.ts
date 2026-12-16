@@ -10,16 +10,16 @@ import {
 } from '../../../../../../../hooks/claude/autonomia/afk/restore-point/get-restore-point-ref.ts';
 import {
   recordRestorePoint,
-} from '../../../../../../../hooks/claude/autonomia/afk/restore-point/record-restore-point.ts';
+} from '../../../../../../../hooks/shared/afk/restore/record-restore-point.ts';
 import {
   writeRestorePoint,
-} from '../../../../../../../hooks/claude/autonomia/afk/restore-point/write-restore-point.ts';
+} from '../../../../../../../hooks/shared/afk/restore/write-restore-point.ts';
 import {
   addRunToIndex,
 } from '../../../../../../../hooks/claude/shared/afk/run-index/read-run-index.ts';
 import {
   getRunDirectory,
-} from '../../../../../../../hooks/claude/shared/afk/state/get-run-directory.ts';
+} from '../../../../../../../hooks/shared/afk/get-run-directory.ts';
 import {
   readRunState,
 } from '../../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';

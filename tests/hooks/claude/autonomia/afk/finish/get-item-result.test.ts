@@ -24,10 +24,10 @@ import {
 } from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import type {
   FinishItem,
-} from '../../../../../../hooks/claude/shared/afk/state/finish-limits.ts';
+} from '../../../../../../hooks/shared/afk/finish-limits.ts';
 import {
   getCallerGitEnv,
-} from '../../../../../../hooks/claude/autonomia/afk/state/get-caller-git-env.ts';
+} from '../../../../../../hooks/shared/afk/restore/get-caller-git-env.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 import { makeLandingRun } from '../helpers/make-landing-run.ts';

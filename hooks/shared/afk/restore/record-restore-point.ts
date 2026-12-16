@@ -1,6 +1,6 @@
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
-import { getTreeStamp } from '../state/get-tree-stamp.ts';
+import { getCallerGitEnv } from './get-caller-git-env.ts';
+import { getTreeStamp } from './get-tree-stamp.ts';
 
 const GIT_TIMEOUT_MS = 60000;
 // One line of for-each-ref is about 100 bytes; this holds hundreds of

@@ -1,7 +1,7 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isRecord } from '../../../../shared/is-record.ts';
-import type { RestorePoint } from '../restore-point/record-restore-point.ts';
-import { parseRestorePoint } from './read-restore-point.ts';
+import type { RestorePoint } from '../../../../shared/afk/restore/record-restore-point.ts';
+import { parseRestorePoint } from '../../../../shared/afk/restore/read-restore-point.ts';
 
 // The files in the run directory, beside refs.json, that hold the state the
 // last undo replaced, and the state an undo under way replaces until it ends.

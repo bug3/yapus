@@ -1,6 +1,6 @@
 import { type Dirent, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { getAfkDirectory } from '../../../../shared/afk/state/get-run-directory.ts';
+import { getAfkDirectory } from '../../../../../shared/afk/get-run-directory.ts';
 import { isRunIndexed, readRunIndex } from '../../../../shared/afk/run-index/read-run-index.ts';
 import { getNotStartedHereRefusal } from '../../undo/get-active-refusal.ts';
 import { parseRunDirectory } from '../../undo/parse-run-directory.ts';

@@ -6,7 +6,7 @@ import type { Target } from '../../../../../shared/settings/get-target.ts';
 import { getHandoverCommit } from '../../landing/get-handover-commit.ts';
 import type { RestorePoint } from '../../report/get-report-facts.ts';
 import { writeReport } from '../../report/write-report.ts';
-import { RUN_FILES } from '../../../../shared/afk/state/get-run-directory.ts';
+import { RUN_FILES } from '../../../../../shared/afk/get-run-directory.ts';
 import { getActiveMarkerPath } from '../../../../shared/afk/state/get-run-state-path.ts';
 import {
   type EndReason,
@@ -15,7 +15,7 @@ import {
 } from '../../../../shared/afk/state/read-run-state.ts';
 import { withMarkerLock } from '../../state/with-marker-lock.ts';
 import { writeRunState } from '../../state/write-run-state.ts';
-import { readRestorePoint } from '../../undo/read-restore-point.ts';
+import { readRestorePoint } from '../../../../../shared/afk/restore/read-restore-point.ts';
 import { listSessionIds } from '../get-run-conflict.ts';
 import { restoreLaunchLimit } from './record-launch-limit.ts';
 

@@ -11,7 +11,7 @@ import type {
 import type {
   FinishItem,
   FinishList,
-} from '../../../../../../hooks/claude/shared/afk/state/finish-limits.ts';
+} from '../../../../../../hooks/shared/afk/finish-limits.ts';
 
 const PLAN: PlanCriteria = { plan: '2026-11/some-topic', criteria: ['A1', 'A2'] };
 

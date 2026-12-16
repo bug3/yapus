@@ -16,7 +16,7 @@ import {
   RUN_TEXT_TEMPLATE_PATH,
 } from './format-run-text.ts';
 import { getRunTextPath } from '../state/get-run-text-path.ts';
-import { type Handover, parseHandover } from './parse-handover.ts';
+import { type Handover, parseHandover } from '../../../../shared/afk/parse-handover.ts';
 import { getRunConflict } from './get-run-conflict.ts';
 import { readBilling } from './read-billing.ts';
 import { readPlanSource } from './read-plan-source.ts';
