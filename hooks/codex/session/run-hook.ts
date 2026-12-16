@@ -6,12 +6,14 @@ import { type Hook, readHook } from './read-hook.ts';
 import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 
-export type Handler = (hook: Hook) => Fields | undefined;
+type Answer = Fields | undefined;
 
-export function runHook(handle?: Handler): void {
+export type Handler = (hook: Hook) => Answer | Promise<Answer>;
+
+export async function runHook(handle?: Handler): Promise<void> {
   try {
     const hook = readHook(readRecord(0), process.env);
-    const output = handleEvent(hook, handle);
+    const output = await handleEvent(hook, handle);
 
     if (output !== undefined) {
       process.stdout.write(`${ JSON.stringify(output) }\n`);
@@ -22,7 +24,11 @@ export function runHook(handle?: Handler): void {
   }
 }
 
-export function handleEvent(hook: Hook, handle?: Handler): Fields | undefined {
+export function handleEvent(hook: Hook, handle?: (input: Hook) => Answer): Answer;
+
+export function handleEvent(hook: Hook, handle?: Handler): ReturnType<Handler>;
+
+export function handleEvent(hook: Hook, handle?: Handler): ReturnType<Handler> {
   const { runtime, initial, plugin, version, event, input, dependencies } = hook;
   const path = join(runtime, plugin, 'active.json');
 

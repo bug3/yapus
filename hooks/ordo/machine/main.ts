@@ -1,6 +1,7 @@
-import { writeSync } from 'node:fs';
+import { existsSync, writeFileSync, writeSync } from 'node:fs';
+import { join } from 'node:path';
 import { getFirstLine } from '../../shared/get-first-line.ts';
-import { getHooksPath } from '../../shared/hooks-path/get-hooks-path.ts';
+import { getHooksPath, portableDirectory } from '../../shared/hooks-path/get-hooks-path.ts';
 import { readGlobalHooksPath } from '../../shared/hooks-path/read-global-hooks-path.ts';
 import { getConflicts } from './get-conflicts.ts';
 import { readPlugin } from './read-plugin.ts';
@@ -43,9 +44,19 @@ function main(): void {
       writeGlobalHooksPath(getHooksPath(home));
     }
 
-    const written = [...rules, ...hooks, writeStamp(home, plugin.version)];
+    const portable = join(portableDirectory(home), 'version');
+    const hasSharedHooks = existsSync(portable);
 
-    stop(0, [`yapus ordo ${ mode }: wrote`, ...written, ...UNDO]);
+    if (hasSharedHooks) {
+      writeFileSync(portable, plugin.version);
+    }
+
+    const written = [...rules, ...hooks, writeStamp(home, plugin.version)];
+    const undo = hasSharedHooks
+      ? ['Keep shared hooks. Remove only ~/.claude/rules/yapus/ordo/ and the Claude stamp.']
+      : UNDO;
+
+    stop(0, [`yapus ordo ${ mode }: wrote`, ...written, ...undo]);
   } catch (error) {
     stop(2, [`yapus ordo ${ mode }: crashed: ${ getFirstLine(error) }`]);
   }

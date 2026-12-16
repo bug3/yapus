@@ -4,6 +4,8 @@ import { copyRuntime } from './copy-runtime.ts';
 import { entries, type Entry } from './entries.ts';
 import { plugin, resolvePlugins } from './resolve-plugins.ts';
 
+import { writeSkills } from './write-skills.ts';
+
 const OPENAI = 'com.openai';
 const SCHEMA = '$schema';
 const SCHEMAS = 'https://agent-plugins.org/schemas/1.0.0';
@@ -62,6 +64,7 @@ function buildPlugin(name: string, root: string, entry: Entry): void {
     sources.push(entry.server);
   }
 
+  writeSkills(name, root, entry.skills ?? []);
   copyRuntime(root, sources);
 }
 

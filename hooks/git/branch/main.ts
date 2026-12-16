@@ -4,6 +4,7 @@ import { getExclusion } from '../../shared/exclusion/get-exclusion.ts';
 import { formatMessage } from '../../shared/format-message.ts';
 import { getFirstLine } from '../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../shared/get-within-limit.ts';
+import { isCodexAgent } from '../is-codex-agent.ts';
 import { type BranchInput, getBranchViolation } from './get-branch-violation.ts';
 
 const PROGRAM = 'branch';
@@ -13,7 +14,8 @@ const NO_STDIN = `no ref lines within ${
 
 async function main(): Promise<void> {
   try {
-    if (isExcluded()) {
+    if (isExcluded() || (process.env.CLAUDECODE !== '1'
+      && process.env.CODEX_THREAD_ID !== undefined && !isCodexAgent(process.cwd(), process.env))) {
       stop(undefined);
     }
 

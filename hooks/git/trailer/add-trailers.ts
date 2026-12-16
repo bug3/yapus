@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { getFirstLine } from '../../shared/get-first-line.ts';
 
 export interface TrailerInput {
+  readonly isCodex?: boolean;
   readonly messagePath: string;
   readonly catalogPath: string;
   readonly env: NodeJS.ProcessEnv;
@@ -25,7 +26,9 @@ export function addTrailers(trailerInput: TrailerInput): string | undefined {
 
   const args = [
     'interpret-trailers', '--in-place', '--if-exists', 'addIfDifferent', '--no-divider',
-    ...trailers.flatMap((trailer) => ['--trailer', trailer]),
+    ...trailers.flatMap((trailer) => ['--trailer',
+      trailerInput.isCodex === true && trailer.startsWith('Assisted-by:')
+        ? 'Assisted-by: Codex' : trailer]),
     trailerInput.messagePath,
   ];
   const run = spawnSync('git', args, {

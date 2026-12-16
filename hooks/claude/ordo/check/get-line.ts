@@ -1,3 +1,4 @@
+import { getExclusionPath } from '../../../shared/exclusion/get-exclusion-path.ts';
 import type { Exclusion } from '../../../shared/exclusion/get-exclusion.ts';
 import { getHooksPath } from '../../../shared/hooks-path/get-hooks-path.ts';
 import { hasInjectedHooksPath } from '../../../shared/hooks-path/has-injected-hooks-path.ts';
@@ -25,7 +26,10 @@ export function getLine(state: State): string | undefined {
   const ownHooksPath = getHooksPath(home);
 
   if (exclusion.kind === 'excluded') {
-    return `yapus ordo is off in this project: ${ exclusion.root }${ EXCLUDED_TAIL }`;
+    const tail = getExclusionPath(home).endsWith('/.yapus/ordo/excluded.json')
+      ? EXCLUDED_TAIL.replace('.claude/yapus/', '.yapus/') : EXCLUDED_TAIL;
+
+    return `yapus ordo is off in this project: ${ exclusion.root }${ tail }`;
   }
 
   if (exclusion.kind === 'invalid') {

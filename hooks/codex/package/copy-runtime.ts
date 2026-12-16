@@ -1,8 +1,7 @@
 import { copyFileSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
+import ts from 'typescript';
 import { SOURCE } from './resolve-plugins.ts';
-
-const IMPORT = /(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g;
 
 // Follow local module imports, including the imports of an imported type.
 // Node runs these files directly. Non-module assets are explicitly selected by the owner.
@@ -22,9 +21,12 @@ export function copyRuntime(destination: string, sources: readonly string[]): vo
     copyFileSync(source, target);
 
     if (source.endsWith('.ts')) {
-      for (const [, dependency] of readFileSync(source, 'utf8').matchAll(IMPORT)) {
-        if (dependency !== undefined) {
-          paths.add(join(dirname(path), dependency));
+      const sourceText = readFileSync(source, 'utf8');
+      const { importedFiles } = ts.preProcessFile(sourceText, true, true);
+
+      for (const { fileName } of importedFiles) {
+        if (fileName.startsWith('.')) {
+          paths.add(join(dirname(path), fileName));
         }
       }
     }

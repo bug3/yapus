@@ -6,7 +6,7 @@ set -u
 # stdin. Only an agent's transaction that may create a branch, at the prepared
 # state, starts Node: the branch check judges it, and a refusal aborts it.
 
-if [ "${1-}" != prepared ] || [ "${CLAUDECODE-}" != 1 ]; then
+if [ "${1-}" != prepared ] || { [ "${CLAUDECODE-}" != 1 ] && [ -z "${CODEX_THREAD_ID-}" ]; }; then
   exit 0
 fi
 

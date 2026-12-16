@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { getExclusion } from '../../shared/exclusion/get-exclusion.ts';
 import { formatMessage } from '../../shared/format-message.ts';
 import { getFirstLine } from '../../shared/get-first-line.ts';
+import { isCodexAgent } from '../is-codex-agent.ts';
 import { addTrailers, type TrailerInput } from './add-trailers.ts';
 
 const PROGRAM = 'trailer';
@@ -14,7 +15,13 @@ function main(): void {
       stop(undefined);
     }
 
-    stop(addTrailers(readTrailerInput()));
+    const isCodex = isCodexAgent(process.cwd(), process.env);
+
+    if (!isCodex && process.env.CLAUDECODE !== '1' && process.env.CODEX_THREAD_ID !== undefined) {
+      stop(undefined);
+    }
+
+    stop(addTrailers({ ...readTrailerInput(), isCodex }));
   } catch (error) {
     stop(`crashed: ${ getFirstLine(error) }; the commit is blocked, fix the hook`);
   }

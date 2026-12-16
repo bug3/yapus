@@ -1,4 +1,4 @@
 import { runHook } from '../session/run-hook.ts';
-import { register } from './register.ts';
+import { checkCommand } from './check-command.ts';
 
-runHook(register);
+await runHook(checkCommand);

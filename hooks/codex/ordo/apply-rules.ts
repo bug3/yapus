@@ -2,6 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { getExclusion } from '../../shared/exclusion/get-exclusion.ts';
 import { runGit } from '../../shared/git/run-git.ts';
+import { getHooksPath, portableDirectory } from '../../shared/hooks-path/get-hooks-path.ts';
+import { getStampPath } from '../../shared/hooks-path/get-stamp-path.ts';
+import { readGlobalHooksPath } from '../../shared/hooks-path/read-global-hooks-path.ts';
 import { getProjectDirectory } from '../../shared/hooks-path/get-project-directory.ts';
 import { isRecord } from '../../shared/is-record.ts';
 import type { Hook } from '../session/read-hook.ts';
@@ -131,7 +134,12 @@ function statusLine(hook: Hook, project: string): string {
   const scopes = join(directory, 'scopes.json');
   const version = join(directory, 'version');
   const installed = existsSync(version) ? readFileSync(version, 'utf8').trim() : 'unset';
-  const lines = [`Yapus Ordo ${ hook.version }. Repository setup ${
+  const portable = join(portableDirectory(hook.home), 'version');
+  const machine = existsSync(portable) ? portable : getStampPath(hook.home);
+  const isCurrent = existsSync(machine) && readFileSync(machine, 'utf8').trim() === hook.version
+    && getHooksPath(hook.home) === readGlobalHooksPath();
+  const lines = [`Yapus Ordo ${ hook.version }. Git hooks ${
+    isCurrent ? 'current' : 'unverified' }. Repository setup ${
     installed === hook.version ? 'current' : 'missing or outdated' }.`];
 
   if (existsSync(scopes)) {

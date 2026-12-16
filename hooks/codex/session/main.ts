@@ -1,3 +1,3 @@
 import { runHook } from './run-hook.ts';
 
-runHook();
+await runHook();
