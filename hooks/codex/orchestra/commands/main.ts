@@ -10,6 +10,7 @@ import { runtimePath } from '../../session/read-hook.ts';
 import { finishSlice } from '../plans/finish-slice.ts';
 import { readPlan } from '../plans/read-plan.ts';
 import { roles } from '../roles/roles.ts';
+import { rolePreferences } from '../roles/select-worker.ts';
 import { agentReport } from './agent-report.ts';
 import { runCheck } from './run-check.ts';
 import { consumeRequest } from './setting-request.ts';
@@ -48,7 +49,8 @@ function main(): string {
     const report = agentReport(directory);
 
     return JSON.stringify(action === 'agent-report' ? report : {
-      sessionId, roles, mode: readMode(dataDir, sessionId), limit: readLimit(dataDir, sessionId),
+      sessionId, roles, preferences: rolePreferences(home),
+      mode: readMode(dataDir, sessionId), limit: readLimit(dataDir, sessionId),
       bugHunt: readBugHunt(dataDir, sessionId), ...report,
     });
   }

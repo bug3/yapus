@@ -1,11 +1,13 @@
 import { isRecord } from '../../../shared/is-record.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
 import type { Invocation } from '../register.ts';
+import type { Selection } from '../roles/select-worker.ts';
 import { limits } from '../../../shared/orchestra/limits.ts';
 import { shouldShorten } from './should-shorten.ts';
 import { openWorker } from './open-worker.ts';
 
 export interface Task {
+  readonly selection: Selection;
   readonly instructions: string;
   readonly input: string;
   readonly timeout: number;
@@ -53,7 +55,7 @@ export async function runTurn(request: Invocation, task: Task): Promise<string> 
       text = '';
 
       const { turn } = await server.call('turn/start', {
-        threadId, effort: request.effort, input: [{ type: 'text', text: input }],
+        threadId, effort: task.selection.effort, input: [{ type: 'text', text: input }],
       });
 
       if (!isRecord(turn)) {

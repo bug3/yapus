@@ -92,7 +92,7 @@ export function diveReport(directory: string): Fields {
     }).sort((a, b) => Number(a.start) - Number(b.start)) : [];
 
   return {
-    project, plan, state, model, effort, counts, detail, calls,
+    project, plan, state, model, effort, synthesis: saved.synthesis, counts, detail, calls,
     launches: calls.filter((call) => call.launched === true).length,
     clarifications: calls.filter((call) => call.clarified).length,
     unknownLaunches: calls.filter((call) => call.launched === 'unknown').length,

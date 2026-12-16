@@ -5,6 +5,7 @@ import { isRecord } from '../../../shared/is-record.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
 import { openServer, type Server } from '../../transport/open-server.ts';
 import { clientVersion } from '../../session/client-version.ts';
+import { type Selection, verifyAccount } from '../roles/select-worker.ts';
 import { matchesProvider, verifySelection } from './matches-provider.ts';
 import { disableServers, verifyServers } from './disable-servers.ts';
 import type { Invocation } from '../register.ts';
@@ -20,6 +21,7 @@ export interface Worker {
 }
 
 interface Opening {
+  readonly selection: Selection;
   readonly instructions: string;
   readonly signal: AbortSignal;
   readonly starting?: () => void;
@@ -51,7 +53,8 @@ export async function openWorker(
   task: Opening,
   notify: (method: string, params: Fields) => void,
 ): Promise<Worker> {
-  const { profile, env, client, session, model, initial, runtime } = request;
+  const { profile, env, client, session, initial, runtime } = request;
+  const { model } = task.selection;
 
   if (!['read-only', 'workspace-write', 'danger-full-access'].includes(request.mode)) {
     throw new Error('Unknown parent permissions');
@@ -91,7 +94,8 @@ export async function openWorker(
     const features = isRecord(config) ? config.features : undefined;
 
     if (!isRecord(parent) || parent.id !== session || parent.cwd !== initial
-      || parent.model !== model || parent.cliVersion !== client || parent.parentThreadId !== null
+      || parent.model !== request.model || parent.cliVersion !== client
+      || parent.parentThreadId !== null
       || !isRecord(config) || !matchesProvider(config.model_provider, parent.modelProvider)
       || !isRecord(features) || DISABLED.some((key) => features[key] !== false)
       || !isRecord(config.agents) || config.agents.enabled !== false
@@ -102,7 +106,13 @@ export async function openWorker(
 
     const provider = field(parent, 'modelProvider');
 
-    await verifySelection(server, provider, request);
+    if (model !== request.model) {
+      const { account } = await server.call('account/read', { refreshToken: false });
+
+      verifyAccount(provider, account);
+    }
+
+    await verifySelection(server, provider, task.selection);
 
     task.signal.throwIfAborted();
     task.starting?.();

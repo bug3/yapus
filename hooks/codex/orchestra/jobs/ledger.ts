@@ -6,8 +6,10 @@ import { isRecord } from '../../../shared/is-record.ts';
 import { readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { withLock } from '../../../shared/files/with-lock.ts';
+import type { Selection } from '../roles/select-worker.ts';
 
 interface Request {
+  readonly selection?: Selection;
   readonly slot?: WorkSlot;
   readonly paths?: readonly string[];
   readonly slice?: string;

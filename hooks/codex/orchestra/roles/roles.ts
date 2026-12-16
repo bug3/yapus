@@ -1,7 +1,7 @@
 import capabilities from './capabilities.json' with { type: 'json' };
 
-// The model and effort always come from the verified calling thread. Each
-// timeout bounds one job, including a single shortening turn where needed.
+// Effort is a ceiling. The parent still sets the permitted upper bound.
+// A timeout covers one job including any single follow-up turn.
 export const roles = capabilities;
 
 export type Role = keyof typeof roles;

@@ -9,6 +9,7 @@ import type { Invocation } from '../register.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
 import { currentSlot } from './current-slot.ts';
 import { prepareTask, type Prepared, validateAnswer } from '../roles/prepare-task.ts';
+import { type Selection, selectWorker } from '../roles/select-worker.ts';
 import { readChange } from '../review/read-change.ts';
 import { runTurn } from '../worker/run-turn.ts';
 import { author } from './observe-proposal.ts';
@@ -65,7 +66,7 @@ export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields>
   }
 
   return {
-    id, state: job.state, role: job.role, verdict: job.verdict,
+    id, state: job.state, role: job.role, verdict: job.verdict, selection: job.selection,
     text: name === 'result' ? job.text : undefined,
   };
 }
@@ -94,10 +95,12 @@ function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
   const limit = setting.value;
   const task = prepareTask(request);
   const { role, change } = task;
+  const selection = selectWorker(request, role);
   const slot = currentSlot(request);
   const generation = slot?.generation ?? 1;
   const admission = reserve(directory, {
-    call, role, limit, capacity: CAPACITY, generation, tree: change.tree, paths: change.paths,
+    call, role, selection, limit, capacity: CAPACITY, generation, tree: change.tree,
+    paths: change.paths,
     ...slot === undefined ? {} : { slot },
     ...role === 'diff-reviewer' ? author(directory, change.paths, request) : {},
     ...change.planDigest === undefined ? {} : { planDigest: change.planDigest },
@@ -111,7 +114,7 @@ function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
 
     jobs.set(id, controller);
 
-    const work = { id, directory, generation, controller };
+    const work = { id, directory, generation, controller, selection };
 
     void execute(request, task, work).catch((error: unknown) => {
       process.stderr.write(`Orchestra job state unresolved. ${ getFirstLine(error) }\n`);
@@ -123,6 +126,7 @@ function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
 
 interface Work {
   readonly id: string;
+  readonly selection: Selection;
   readonly directory: string;
   readonly generation: number;
   readonly controller: AbortController;
@@ -139,7 +143,7 @@ async function execute(
 
   try {
     const text = await runTurn(request, {
-      ...task, signal, onShorten() {
+      ...task, selection: work.selection, signal, onShorten() {
         isShortened = true;
       }, started(thread) {
         if (!settle(directory, id, { generation, state: 'running', thread })) {

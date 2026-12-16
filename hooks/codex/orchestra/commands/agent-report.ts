@@ -20,6 +20,7 @@ export function agentReport(directory: string): Fields {
     check: existsSync(path) ? readRecord(path) : undefined,
     jobs: jobs.map((job) => ({
       id: job.id, work: job.slot?.id, role: job.role, slice: job.slice, status: job.state,
+      selection: job.selection,
       duration: job.updated - job.started, verdict: job.verdict, length: job.text?.length,
     })),
   };
