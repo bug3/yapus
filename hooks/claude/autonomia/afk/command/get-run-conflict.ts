@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
+import { activeRun } from '../../../../shared/afk/active-run.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
 import type { Target } from '../../../../shared/settings/get-target.ts';
@@ -35,6 +36,10 @@ export function getRunConflict(
 
   if (own.kind === 'run' && own.state.endedAt === undefined) {
     return 'this session has an active /afk run; type /afk off to end it before a new one';
+  }
+
+  if (activeRun(workRoot, env)) {
+    return 'A Codex AFK run owns this repository. End or recover it before starting here';
   }
 
   const repository = getRepository(workRoot, env);

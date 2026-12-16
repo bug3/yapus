@@ -1,5 +1,6 @@
 import { readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
+import { activeRun } from '../../../../shared/afk/active-run.ts';
 import { isRunIndexed, readRunIndex } from '../../../shared/afk/run-index/read-run-index.ts';
 import { getRunStatePath } from '../../../shared/afk/state/get-run-state-path.ts';
 import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
@@ -44,6 +45,10 @@ export function getActiveRefusal(dataDir: string, asker: UndoAsker): string | un
 
   if (!isRunIndexed(readRunIndex(dataDir), asker.runDirectory, asker.runId)) {
     return getNotStartedHereRefusal(basename(asker.runDirectory));
+  }
+
+  if (activeRun(asker.projectRoot, process.env)) {
+    return 'A Codex AFK run owns this repository. End or recover it before undoing';
   }
 
   const active = listStateSessions(dataDir).flatMap((sessionId) => {

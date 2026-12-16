@@ -13,6 +13,21 @@ export interface Entry {
 }
 
 export function entries(name: string): Entry {
+  if (name === 'autonomia') {
+    const program = 'hooks/codex/autonomia/commands/main.ts';
+
+    return {
+      hook: 'hooks/codex/autonomia/main.ts', events: [], files: [program],
+      skills: [{
+        name: 'afk', program,
+        description: 'Inspect an Autonomia run. New unattended Codex writers are disabled.',
+        guidance: 'Append status, or the exact user request off or undo [run]. '
+          + 'Undo replaces later human edits too. A second undo restores what it replaced. '
+          + 'Never open a writer or treat an unverified run as successful.',
+      }],
+    };
+  }
+
   if (name === 'contextus') {
     return {
       hook: 'hooks/codex/contextus/main.ts', events: [], skills: contextSkills(),

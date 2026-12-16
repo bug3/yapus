@@ -1,0 +1,57 @@
+import { existsSync, realpathSync } from 'node:fs';
+import { isAbsolute, join, resolve } from 'node:path';
+import { getGit, type Git } from '../../../shared/afk/restore/get-git.ts';
+import { machineRoot } from '../../../shared/history/machine-root.ts';
+import { projectIdentity } from '../../../shared/history/project-identity.ts';
+import { isSafeId } from '../../../shared/is-safe-id.ts';
+
+export interface Target {
+  readonly cwd: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly id: string;
+}
+
+export interface Location {
+  readonly git: Git;
+  readonly root: string;
+  readonly home: string;
+  readonly repository: string;
+  readonly directory: string;
+  readonly common: string;
+  readonly index: string;
+}
+
+const OPERATIONS = [
+  'MERGE_HEAD', 'rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG',
+  'sequencer', 'index.lock',
+] as const;
+
+export function location(target: Target): Location {
+  const { cwd, env, id } = target;
+  const home = env.HOME ?? '';
+  const project = projectIdentity(cwd, env);
+
+  if (!project.git || !isSafeId(id) || !isAbsolute(home) || realpathSync(home) !== home) {
+    throw new Error('AFK requires a Git worktree, a private home and a valid run id');
+  }
+
+  const root = project.directory;
+  const git = getGit(root);
+  const part = (name: string) => resolve(root, git.run(['rev-parse', '--git-path', name]));
+
+  if (OPERATIONS.some((name) => existsSync(part(name))) || git.run(['ls-files', '-u']) !== '') {
+    throw new Error('Finish the current Git operation first');
+  }
+
+  const base = machineRoot(home);
+  const directory = join(base, 'projects', project.id, 'autonomia', id);
+
+  if (directory.startsWith(`${ root }/`)) {
+    throw new Error('AFK state must be outside the worktree');
+  }
+
+  return {
+    git, root, home, directory, repository: project.id, index: part('index'),
+    common: project.common,
+  };
+}
