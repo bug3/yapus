@@ -63,13 +63,33 @@ Reader and review roles use named source snapshots. The builder and finisher ret
 
 Request a setting directly, for example `$orchestra:agent-limit 10`, `$orchestra:switch off` or `$orchestra:bug-hunt on --global`. An explicit session setting wins. Switching Orchestra off also quiets prompt recording. Before switching it back on, finish any work already in progress.
 
-**Contextus.** Discussion checks the same point kinds and agreement text as Claude Code. It asks at most five open questions per batch. Type the displayed approval line after reviewing the text. The exact line and the agreement digest must match. A correction invalidates the old approval. Repository dives take 3 to 12 questions with named files, check each cited claim in a fresh conversation and allow one follow-up round with at most four more questions. The parent writes a new `research_<digest>.md` under the selected plan. A matching source shows support for a claim. It cannot establish that the source itself is correct.
+**Project memory.** Memento lists general rules on startup. When both Memento and Orchestra are active for the same turn, a matching `gh` command or managed launch also supplies its project rule to the main chat. Use the same quoted `event` field as Claude Code, such as `event: "launch orchestra:reader"`. A repeated call gets a pointer to a rule already shown. A tool response or a question box without a verified chat line cannot approve a decision.
+
+**Contextus.** Discussion checks the same point kinds and agreement text as Claude Code. It asks at most five open questions per batch. Type the displayed approval line after reviewing the text. The exact line and the agreement digest must match. A correction invalidates the old approval. A dive for a plan with an existing agreement checks that approval and checks it again before writing the findings. Changed sources also require a fresh check. Repository dives take 3 to 12 questions with named files, check each cited claim in a fresh conversation and allow one follow-up round with at most four more questions. The parent writes a new `research_<digest>.md` under the selected plan. A matching source shows support for a claim. It cannot establish that the source itself is correct.
 
 **Autonomia.** A new unattended run is refused because these clients do not establish the effective writer and descendant boundaries together with billing. Restore and double undo were exercised in disposable repositories. Do not rely on this preview to leave a writer unattended. Undo affects changes made after the handoff, including human edits. A second undo returns to the state that the first replaced.
 
+A restricted shell can prevent changes to Git metadata. A stopped run may still have a Git marker. Review the run status and the permissions of the original checkout before issuing a fresh `$autonomia:afk off`. Undo requires a separate explicit `$autonomia:afk undo RUN` in that checkout. Inspect the recovery report after any interruption.
+
+### Finish a planned change
+
+Keep the main plan under `.yapus/plans/YYYY-MM/topic/plan.md`. Give each slice an id, the files it can change and the other slices it depends on. The following fenced block inside the plan allows two independent checks after the implementation.
+
+````md
+```yapus-slices
+[
+  {"id":"S1","files":["src/cache.ts"],"needs":[]},
+  {"id":"S2","files":["tests/cache.test.ts"],"needs":["S1"]},
+  {"id":"S3","files":["docs/cache.md"],"needs":["S1"]}
+]
+```
+````
+
+Start a thread in a linked worktree for the selected slice. Give the plan reviewer the plan path first when review is required. The finisher needs the plan path, slice id and allowed files. Apply its proposal in the parent with `apply_patch`. Stage only the slice, run its named check through `orchestra:status` and request a fresh diff review with the same slice id. When you have authorized a local commit, use `orchestra:status finish PLAN SLICE SUBJECT`. The operation requires the current plan, the applied proposal, the tested tree and an independent approval. A subsequent edit needs another review.
+
 ### Continue a task
 
-Memento stores prompts under `.yapus/sessions/`, alongside the project's `.yapus/plans/` and `.yapus/memory/`. Project records are scoped to the real common Git directory. Independent clones stay separate. Machine records under `~/.yapus/` include session receipts, review jobs and private checkpoints. They may contain sensitive project information. Keep them out of version control.
+Memento stores prompts under `.yapus/sessions/`, alongside the project's `.yapus/plans/` and `.yapus/memory/`. Project records are scoped to the real common Git directory. Run commands in the worktree where the thread started. Independent clones stay separate. Machine records under `~/.yapus/` include session receipts, review jobs and private checkpoints. They may contain sensitive project information. Keep them out of version control.
 
 1. Ask Memento to save a checkpoint for the task with the prompt line number, completed step, next action and related decision ids. Run a named check first if its result should travel with the checkpoint.
 2. After the writers finish, release that job and generation. In Claude Code, an explicit request to hand work to Codex supplies the checkpoint and release commands.
@@ -101,3 +121,9 @@ Upgrade checks the prior build and keeps the previous marketplace when it change
 ### Verify a checkout
 
 Run `npm test` for type, lint, repository and offline behavior checks. With the pinned CLI available, `npm run test:codex:live` exercises disposable installations and a scripted loopback Responses provider. `npm run test:claude:live` compares Claude Code 2.1.348 on the base and candidate with a local Messages provider. `npm run test:comparison` runs both clients twice on each of three fixed examples, bare, with Ordo and with all five plugins. These tests measure delivery, elapsed time and fixed edits. They do not measure model judgment or the desktop UI.
+
+With both pinned clients on the path, run the cross-client test from a clean checkout. The fixture uses temporary profiles, a synthetic decision archive and local scripted providers. It checks the decision, its correction, two transfers and rollback.
+
+```sh
+YAPUS_CODEX_LIVE=1 YAPUS_CLAUDE_LIVE=1 node --test tests/codex/acceptance/clients.test.ts
+```
