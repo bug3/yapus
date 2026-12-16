@@ -23,7 +23,7 @@ const MAX_LINE = 1200;
 // Sources and model output are untrusted. Escape once, preserving operators
 // and code punctuation when Markdown is rendered.
 function literal(text: string): string {
-  const line = text.replaceAll(/\s+/g, ' ').trim();
+  const line = text.replaceAll(/[\r\n]/g, ' ').trim();
   const shown = line.length > MAX_LINE ? `${ line.slice(0, MAX_LINE) } [cut]` : line;
 
   return shown.replaceAll(/[&<>\x60|\\[\]!*#_~]/gu, (symbol) =>

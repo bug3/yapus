@@ -23,7 +23,7 @@ test('report preserves comparisons, snippets and line boundaries as inert text',
   const path = researchFile(cwd, PLAN, [{
     question: 'Which condition?', claim: 'servers.length > 0 && x < y and `a|b`',
     source: 'src/words.ts:1', outcome: 'undecided',
-    evidence: 'Shown: 1 < 2\n## injected\n<script>close()</script>\n[example](file:///etc/file)',
+    evidence: 'Shown: 1 < 2 "a  b"\n## injected\n<script>close()</script>\n[example](file:///etc/file)',
   }]);
   const text = readFileSync(path, 'utf8');
 
@@ -31,6 +31,7 @@ test('report preserves comparisons, snippets and line boundaries as inert text',
   assert.match(text, /&#96;a&#124;b&#96;/);
   assert.doesNotMatch(text, /<script>|^## injected|\]\(file:/m);
   assert.match(text, /&lt;script&gt;/);
+  assert.match(text, /"a {2}b"/);
 });
 
 test('duplicate source questions do not count toward the required three', (t) => {
