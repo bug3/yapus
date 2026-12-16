@@ -95,7 +95,7 @@ test('installed Contextus runs separate gather and verification threads through 
       timeout: 5000, encoding: 'utf8' }).includes('disabled'));
   });
 
-for (const previous of ['original id', 'different role settings']) {
+for (const previous of ['original id', 'legacy settings', 'different role settings']) {
   test(`no relaunch with a pending stage under ${ previous }`, live, async (t) => {
     const lab = makeLab(t);
     const args = { plan: PLAN, questions: QUESTIONS };
@@ -118,7 +118,9 @@ for (const previous of ['original id', 'different role settings']) {
       const directory = diveStore(join(sessions, session), `dive-${ old }`);
 
       mkdirSync(join(directory, 'stages'), { recursive: true });
-      writeFileSync(join(directory, 'state.json'), JSON.stringify({ state: 'failed', proof }));
+      writeFileSync(join(directory, 'state.json'), JSON.stringify({
+        state: 'failed', proof, scope: previous === 'different role settings' ? id : undefined,
+      }));
       writeFileSync(join(directory, 'stages/prior.json'), '{"status":"pending"}');
 
       return { name: 'dive', namespace: NAMESPACE, args };
