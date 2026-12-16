@@ -60,3 +60,25 @@ test('a model change cannot flow through another provider, API key or missing ac
     verifyAccount('openai', undefined);
   });
 });
+
+test('only a recognized subscription can authorize a different worker model', () => {
+  const check = (planType: string) => {
+    verifyAccount('openai', { type: 'chatgpt', planType });
+  };
+
+  assert.doesNotThrow(() => {
+    check('prolite');
+  });
+  assert.doesNotThrow(() => {
+    check('plus');
+  });
+  assert.throws(() => {
+    check('new-plan');
+  }, /subscription/);
+  assert.throws(() => {
+    check('free');
+  }, /subscription/);
+  assert.throws(() => {
+    check('enterprise_cbp_usage_based');
+  }, /subscription/);
+});

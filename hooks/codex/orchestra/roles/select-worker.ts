@@ -10,6 +10,12 @@ const EFFORTS: readonly string[] = [
   'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent',
 ];
 
+// An unknown or usage-based plan cannot attest subscription access for a model override.
+const SUBSCRIPTIONS: readonly string[] = [
+  'go', 'plus', 'pro', 'prolite', 'promax', 'team', 'business', 'self_serve_business_prolite',
+  'enterprise', 'edu', 'edu_plus', 'edu_pro',
+];
+
 export interface Selection {
   readonly model: string;
   readonly effort: string;
@@ -88,8 +94,7 @@ export function selectWorker(
 
 export function verifyAccount(provider: string, account: unknown): void {
   if (provider !== 'openai' || !isRecord(account) || account.type !== 'chatgpt'
-    || typeof account.planType !== 'string' || account.planType === ''
-    || ['unknown', 'free'].includes(account.planType)) {
+    || typeof account.planType !== 'string' || !SUBSCRIPTIONS.includes(account.planType)) {
     throw new Error('A different role model requires a verified ChatGPT subscription');
   }
 }
