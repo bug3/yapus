@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { findMoves } from '../../../../../hooks/claude/memento/upgrade/find-moves.ts';
+import { findMoves } from '../../../../../hooks/shared/upgrade/find-moves.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const FIRST_LINE = '{"time":"2026-11-15T10:00:00.000Z","prompt":"go"}\n';

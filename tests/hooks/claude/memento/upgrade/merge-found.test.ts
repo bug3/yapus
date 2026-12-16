@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   type Found,
   mergeFound,
-} from '../../../../../hooks/claude/memento/upgrade/merge-found.ts';
+} from '../../../../../hooks/shared/upgrade/merge-found.ts';
 
 const LOGS: Found = {
   moves: [{ kind: 'log', from: 'prompts/s1.jsonl', to: 'sessions/2026-11/15T10-00-00Z_s1.jsonl' }],

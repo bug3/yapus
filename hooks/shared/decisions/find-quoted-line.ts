@@ -1,6 +1,6 @@
-import type { LoggedPrompt } from '../../recall/format-recall.ts';
-import { readPrompts } from '../../recall/read-prompts.ts';
-import { findSessionFile } from '../../../../shared/sessions/find-session-file.ts';
+import type { LoggedPrompt } from '../recall/format-recall.ts';
+import { readPrompts } from '../recall/read-prompts.ts';
+import { findSessionFile } from '../sessions/find-session-file.ts';
 
 // The time of the line that holds the quote, or why none does.
 export type QuotedLine =

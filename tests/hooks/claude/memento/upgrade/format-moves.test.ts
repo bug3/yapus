@@ -4,7 +4,7 @@ import {
   formatLeft,
   formatMove,
   formatMoves,
-} from '../../../../../hooks/claude/memento/upgrade/format-moves.ts';
+} from '../../../../../hooks/shared/upgrade/format-moves.ts';
 
 test('prints a rename as its two paths around an arrow', () => {
   assert.equal(

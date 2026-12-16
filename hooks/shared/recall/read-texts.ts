@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { getFirstLine } from '../get-first-line.ts';
 
 export const TEXTS_PATH = join(import.meta.dirname, 'recall.md');
 

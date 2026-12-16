@@ -1,14 +1,14 @@
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { getPlansDirectory } from '../../shared/plans/get-plans-directory.ts';
+import { getPlansDirectory } from '../../../shared/plan-link/get-plans-directory.ts';
 import { findSessionFile } from '../../../shared/sessions/find-session-file.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
-import { findMoves } from '../upgrade/find-moves.ts';
-import { BUDGET_CHARACTERS, formatRecall } from './format-recall.ts';
+import { findMoves } from '../../../shared/upgrade/find-moves.ts';
+import { BUDGET_CHARACTERS, formatRecall } from '../../../shared/recall/format-recall.ts';
 import { parseStart } from '../../shared/recall/parse-start.ts';
 import { readPlans } from '../../../shared/sessions/read-plans.ts';
-import { readPrompts } from './read-prompts.ts';
-import { readTexts, TEXTS_PATH } from './read-texts.ts';
+import { readPrompts } from '../../../shared/recall/read-prompts.ts';
+import { readTexts, TEXTS_PATH } from '../../../shared/recall/read-texts.ts';
 
 export interface Input {
   readonly stdinText: string;

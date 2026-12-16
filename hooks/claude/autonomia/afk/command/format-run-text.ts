@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { formatRunCommand } from '../../../../shared/shell/format-run-command.ts';
 import { MAX_JUDGE_LAUNCHES } from '../../../shared/gates/launch/admit-launch.ts';
-import { getPlansDirectory } from '../../../shared/plans/get-plans-directory.ts';
+import { getPlansDirectory } from '../../../../shared/plan-link/get-plans-directory.ts';
 import { PLACEHOLDER } from '../../../shared/read-template.ts';
 import {
   type BugHunt, describeInvalidBugHunt,

@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, renameSync, rmdirSync, unlinkSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { prepareMonthDirectory } from '../../../shared/sessions/prepare-month-directory.ts';
+import { getFirstLine } from '../get-first-line.ts';
+import { prepareMonthDirectory } from '../sessions/prepare-month-directory.ts';
 import { formatMove } from './format-moves.ts';
 import { getStateDirectory } from './get-state-directory.ts';
 import type { Move, Rename } from './merge-found.ts';

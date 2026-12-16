@@ -1,7 +1,7 @@
 import { isAbsolute, relative, sep } from 'node:path';
-import { getPlansDirectory } from '../plans/get-plans-directory.ts';
-import { isMonthName } from '../../../shared/sessions/is-month-name.ts';
-import { isTopicName } from '../../../shared/sessions/is-topic-name.ts';
+import { getPlansDirectory } from './get-plans-directory.ts';
+import { isMonthName } from '../sessions/is-month-name.ts';
+import { isTopicName } from '../sessions/is-topic-name.ts';
 
 // A file of a plan: the plan as <YYYY-MM>/<topic>, and the file's path below
 // the plan's directory.

@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path';
-import { findRulesDirectory } from '../../memory/find-rules-directory.ts';
-import { getMemoryDirectory, RULES } from '../../memory/get-memory-directory.ts';
+import { findRulesDirectory } from '../../../../shared/memory/find-rules-directory.ts';
+import { getMemoryDirectory, RULES } from '../../../../shared/memory/get-memory-directory.ts';
 
 // The memory directory beside the record directory: both lie in
 // <config>/.yapus, as a project's memory lies in <project>/.yapus.

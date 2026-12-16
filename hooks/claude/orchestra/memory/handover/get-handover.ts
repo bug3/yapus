@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isSessionOff } from '../../../shared/policy/is-session-off.ts';
-import type { MemoryEvent } from '../../../shared/memory/parse-event.ts';
-import { type Entry, readEntries } from '../../../shared/memory/read-entries.ts';
+import type { MemoryEvent } from '../../../../shared/memory/parse-event.ts';
+import { type Entry, readEntries } from '../../../../shared/memory/read-entries.ts';
 import { getRecordPath, readHanded, recordHanded } from './record-handed.ts';
 
 const TEXTS_PATH = join(import.meta.dirname, 'handover.md');

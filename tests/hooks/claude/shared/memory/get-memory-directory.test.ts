@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   DIRECTORIES,
   getMemoryDirectory,
-} from '../../../../../hooks/claude/shared/memory/get-memory-directory.ts';
+} from '../../../../../hooks/shared/memory/get-memory-directory.ts';
 
 test('names the memory directory under .yapus in the project root', () => {
   assert.equal(getMemoryDirectory('/work/app'), '/work/app/.yapus/memory');

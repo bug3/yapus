@@ -10,9 +10,9 @@ import {
   type RulesDirectories,
 } from '../../../shared/decisions/store/get-rules-directories.ts';
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
-import { findQuotedLine } from './find-quoted-line.ts';
+import { findQuotedLine } from '../../../../shared/decisions/find-quoted-line.ts';
 import { findRunDecision, type RunDecision } from './find-run-decision.ts';
-import type { DecisionRequest } from './parse-decision-args.ts';
+import type { DecisionRequest } from '../../../../shared/decisions/parse-decision-args.ts';
 
 const NO_ROW_NUMBER = 'record the answer with correct and no row number';
 const NOTHING_TO_CONFIRM = 'so there is nothing to confirm';

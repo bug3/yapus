@@ -7,8 +7,8 @@ import {
   DIRECTORIES,
   type Directory,
   getMemoryDirectory,
-} from '../../../shared/memory/get-memory-directory.ts';
-import { isFile } from '../../../shared/memory/is-file.ts';
+} from '../../../../shared/memory/get-memory-directory.ts';
+import { isFile } from '../../../../shared/memory/is-file.ts';
 import { readStoredDescription } from './read-stored-description.ts';
 
 const MOVES_FILE = 'consolidation.json';

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { getPlansDirectory } from '../../../shared/plans/get-plans-directory.ts';
+import { getPlansDirectory } from '../../../../shared/plan-link/get-plans-directory.ts';
 import type { FinishList } from '../../../shared/afk/state/finish-limits.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import type { PlanCriteria } from './get-form-refusal.ts';

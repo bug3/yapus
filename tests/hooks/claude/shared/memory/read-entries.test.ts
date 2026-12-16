@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import {
   readEntries,
   readRuleEntries,
-} from '../../../../../hooks/claude/shared/memory/read-entries.ts';
+} from '../../../../../hooks/shared/memory/read-entries.ts';
 import { makeMemoryProject } from '../../../../helpers/memory/make-memory-project.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 

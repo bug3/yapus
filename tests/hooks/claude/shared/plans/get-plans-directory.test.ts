@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   getPlansDirectory,
-} from '../../../../../hooks/claude/shared/plans/get-plans-directory.ts';
+} from '../../../../../hooks/shared/plan-link/get-plans-directory.ts';
 
 test('names the plans directory under .yapus in the project root', () => {
   assert.equal(getPlansDirectory('/work/app'), '/work/app/.yapus/plans');

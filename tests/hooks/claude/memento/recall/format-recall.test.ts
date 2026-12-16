@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatRecall } from '../../../../../hooks/claude/memento/recall/format-recall.ts';
+import { formatRecall } from '../../../../../hooks/shared/recall/format-recall.ts';
 
 const TEXTS = {
   header: 'H {left-out}',

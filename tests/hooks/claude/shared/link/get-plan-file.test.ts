@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getPlanFile } from '../../../../../hooks/claude/shared/link/get-plan-file.ts';
+import { getPlanFile } from '../../../../../hooks/shared/plan-link/get-plan-file.ts';
 
 const ROOT = '/project';
 const PLANS = '/project/.yapus/plans';

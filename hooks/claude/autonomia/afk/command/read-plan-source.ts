@@ -3,7 +3,7 @@ import { dirname, relative, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { findMasterPlan } from '../../plans/find-master-plan.ts';
-import { getPlansDirectory } from '../../../shared/plans/get-plans-directory.ts';
+import { getPlansDirectory } from '../../../../shared/plan-link/get-plans-directory.ts';
 import { isMonthName } from '../../../../shared/sessions/is-month-name.ts';
 import { isTopicName } from '../../../../shared/sessions/is-topic-name.ts';
 import { readPlans } from '../../../../shared/sessions/read-plans.ts';

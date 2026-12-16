@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { isRecord } from '../../../shared/is-record.ts';
-import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { isRecord } from '../is-record.ts';
+import { getFirstLine } from '../get-first-line.ts';
 import type { LoggedPrompt } from './format-recall.ts';
 
 export type ReadPrompts =

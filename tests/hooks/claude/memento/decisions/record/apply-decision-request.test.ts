@@ -23,7 +23,7 @@ import type {
 } from '../../../../../../hooks/claude/memento/decisions/record/find-run-decision.ts';
 import type {
   DecisionRequest,
-} from '../../../../../../hooks/claude/memento/decisions/record/parse-decision-args.ts';
+} from '../../../../../../hooks/shared/decisions/parse-decision-args.ts';
 import type {
   DecisionRecordRow,
 } from '../../../../../../hooks/shared/decisions/decision-row-kinds.ts';
@@ -35,7 +35,7 @@ import {
 } from '../../../../../../hooks/shared/decisions/read-decision-rows.ts';
 import type {
   LoggedPrompt,
-} from '../../../../../../hooks/claude/memento/recall/format-recall.ts';
+} from '../../../../../../hooks/shared/recall/format-recall.ts';
 import {
   getSessionPath,
 } from '../../../../../../hooks/shared/sessions/get-session-path.ts';
