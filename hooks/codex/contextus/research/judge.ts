@@ -9,7 +9,8 @@ export function needsClarification(text: string): boolean {
   const answer: unknown = JSON.parse(text);
 
   return isRecord(answer) && typeof answer.evidence === 'string'
-    && /^Not shown:/m.test(answer.evidence) && answer.evidence.trim().endsWith('Verdict: supported');
+    && /^\s*Not shown:/m.test(answer.evidence)
+    && answer.evidence.trim().endsWith('Verdict: supported');
 }
 
 export function vote(answer: unknown): Vote {

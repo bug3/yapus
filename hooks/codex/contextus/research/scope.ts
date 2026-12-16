@@ -21,7 +21,7 @@ export interface Coverage extends Question {
 }
 
 function key(question: Question): string {
-  return question.question.normalize('NFC').trim().toLowerCase().replaceAll(/\s+/g, ' ');
+  return question.question.normalize('NFC').trim().replaceAll(/\s+/g, ' ');
 }
 
 export function scope(cwd: string, input: Fields): Scope {

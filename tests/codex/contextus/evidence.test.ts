@@ -37,10 +37,13 @@ test('duplicate source questions do not count toward the required three', (t) =>
   const { cwd } = makeLab(t);
 
   assert.throws(() => scope(cwd, { plan: PLAN,
-    questions: [QUESTION, { ...QUESTION, question: ' WHICH    export? ' },
+    questions: [QUESTION, { ...QUESTION, question: ' Which    export? ' },
       { ...QUESTION, question: 'Type?' }] }),
   /distinct/);
   assert.equal(followUps({ followUps: [QUESTION, QUESTION] }, QUESTION.paths).length, 1);
+  const follow = ['Foo', 'foo'].map((question) => ({ ...QUESTION, question }));
+
+  assert.equal(followUps({ followUps: follow }, QUESTION.paths).length, 2);
 });
 
 test('refuses two incompatible verdicts even when the final line says supported', () => {
@@ -51,7 +54,7 @@ test('refuses two incompatible verdicts even when the final line says supported'
 });
 
 test('a negative finding must be proven and a mixed vote never counts as support', () => {
-  const mixed = { evidence: 'Shown: two arms\nNot shown: cost\nVerdict: supported' };
+  const mixed = { evidence: 'Shown: two arms\n  Not shown: cost\nVerdict: supported' };
   const negative = 'Shown: exhaustive list excludes the option\nVerdict: supported';
 
   assert.equal(needsClarification(JSON.stringify(mixed)), true);
@@ -110,7 +113,7 @@ test('a completed question cannot be reopened by a paraphrase or a changed sourc
 
   assert.deepEqual(followUps({ followUps: [
     { ...QUESTION, from: 'Q1', question: 'Name the export' },
-    { ...extra, paths: ['other.ts'] }, { ...extra, question: ' WHICH EXPORT?' },
+    { ...extra, paths: ['other.ts'] }, { ...extra, question: ' Which export?' },
     extra, { ...extra, question: 'Which parameter type?  ' },
     { ...extra, from: 'Q3', paths: ['other.ts'] },
   ] }, allowed, coverage), allowed.map((path) => ({ question: extra.question, paths: [path] })));
