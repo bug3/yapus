@@ -4,8 +4,8 @@ import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { continueWork } from '../../../shared/handoff/continue-work.ts';
 import { searchSessions } from '../../../shared/handoff/search-sessions.ts';
-import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { jobEvidence } from '../../session/job-evidence.ts';
+import { currentProject } from '../../session/current-project.ts';
 import { runtimePath } from '../../session/read-hook.ts';
 import { oldHistory } from '../history/old-history.ts';
 import { recordChoice } from '../record-choice.ts';
@@ -25,10 +25,9 @@ async function main(): Promise<string> {
 
   const active = readRecord(path);
   const cwd = field(active, 'initial');
-  const project = projectIdentity(cwd, env);
+  const project = currentProject(cwd, env);
 
-  if (active.format !== 1 || typeof active.turn !== 'string'
-    || projectIdentity(process.cwd(), env).id !== project.id) {
+  if (active.format !== 1 || typeof active.turn !== 'string') {
     throw new Error('Verify the initial project and current Memento session');
   }
 

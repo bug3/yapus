@@ -4,8 +4,8 @@ import { parseHandover } from '../../../shared/afk/parse-handover.ts';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { projectBase } from '../../../shared/history/machine-root.ts';
-import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
+import { currentProject } from '../../session/current-project.ts';
 import { runtimePath } from '../../session/read-hook.ts';
 import { requireOwners } from '../../session/require-owners.ts';
 import { UNVERIFIED } from '../check-request.ts';
@@ -21,9 +21,9 @@ function main(): string {
   const runtime = runtimePath(home, env.CODEX_THREAD_ID ?? '');
   const stamp = readRecord(join(runtime, 'autonomia/active.json'));
   const cwd = field(stamp, 'initial');
-  const project = projectIdentity(cwd, env);
+  const project = currentProject(cwd, env);
 
-  if (command !== 'afk' || project.id !== projectIdentity(process.cwd(), env).id) {
+  if (command !== 'afk' || stamp.format !== 1 || typeof stamp.turn !== 'string') {
     throw new Error('Run afk in the current worktree');
   }
 

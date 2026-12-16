@@ -6,6 +6,7 @@ import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { settingsRoot } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
+import { currentProject } from '../../session/current-project.ts';
 import { runtimePath } from '../../session/read-hook.ts';
 import { requireOwners } from '../../session/require-owners.ts';
 import { discussion } from '../discussion.ts';
@@ -33,14 +34,13 @@ function main(): string {
 
   const receipt = readRecord(join(runtime, 'contextus/active.json'));
   const initial = field(receipt, 'initial');
-  const project = projectIdentity(initial, env);
+  const project = currentProject(initial, env);
   const settings = settingsRoot(home);
   const mode = readMode(settings, session);
 
   requireOwners(runtime, initial, ['orchestra', 'memento', 'contextus']);
 
-  if (project.id !== projectIdentity(process.cwd(), env).id || key === undefined
-    || mode.kind !== 'value' || mode.value === 'off' || extra.length > 0) {
+  if (key === undefined || mode.kind !== 'value' || mode.value === 'off' || extra.length > 0) {
     throw new Error('Verify the project and Orchestra. Supply the plan or run id');
   }
 

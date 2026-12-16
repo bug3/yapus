@@ -2,10 +2,10 @@ import { join } from 'node:path';
 import { readRecord, field } from '../../../shared/files/read-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { settingsRoot } from '../../../shared/history/machine-root.ts';
-import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { readBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
 import { readLimit } from '../../../shared/settings/read-limit.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
+import { currentProject } from '../../session/current-project.ts';
 import { runtimePath } from '../../session/read-hook.ts';
 import { finishSlice } from '../plans/finish-slice.ts';
 import { readPlan } from '../plans/read-plan.ts';
@@ -24,9 +24,9 @@ function main(): string {
   const directory = join(runtimePath(home, sessionId), 'orchestra');
   const active = readRecord(join(directory, 'active.json'));
   const cwd = field(active, 'initial');
+  const project = currentProject(cwd, env);
 
-  if (active.format !== 1 || typeof active.turn !== 'string'
-    || projectIdentity(cwd, env).id !== projectIdentity(process.cwd(), env).id) {
+  if (active.format !== 1 || typeof active.turn !== 'string') {
     throw new Error('Check Orchestra hooks and the active project');
   }
 
@@ -54,7 +54,7 @@ function main(): string {
   }
 
   if (action === 'write-plan') {
-    return JSON.stringify(readPlan(projectIdentity(cwd, env).primary, args[0] ?? ''));
+    return JSON.stringify(readPlan(project.primary, args[0] ?? ''));
   }
 
   consumeRequest(directory, action, args);
