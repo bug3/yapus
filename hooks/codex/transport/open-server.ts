@@ -9,6 +9,7 @@ interface Connection {
   readonly env: NodeJS.ProcessEnv;
   readonly cwd: string;
   readonly args?: readonly string[];
+  readonly signal?: AbortSignal;
 }
 
 export interface Server {
@@ -103,7 +104,12 @@ export async function openServer(
       throw new Error('Codex app-server unavailable');
     }
 
+    // Cancellation must still be able to interrupt an already running turn.
+    const signal = method === 'turn/interrupt' ? undefined : connection.signal;
+
+    signal?.throwIfAborted();
     const id = ++serial;
+    const abort = () => pending.get(id)?.reject(new Error('Codex request cancelled'));
     const timer = setTimeout(() => {
       pending.get(id)?.reject(new Error(`Timed out awaiting ${ method }`));
     }, TIMEOUT);
@@ -111,10 +117,12 @@ export async function openServer(
     try {
       return await new Promise<Fields>((resolve, reject) => {
         pending.set(id, { resolve, reject });
+        signal?.addEventListener('abort', abort, { once: true });
         send({ method, id, params });
       });
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
       pending.delete(id);
     }
   }

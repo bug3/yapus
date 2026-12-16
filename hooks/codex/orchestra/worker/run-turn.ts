@@ -20,6 +20,22 @@ export interface Task {
 }
 
 export async function runTurn(request: Invocation, task: Task): Promise<string> {
+  const deadline = AbortSignal.any([task.signal, AbortSignal.timeout(task.timeout)]);
+
+  try {
+    return await execute(request, { ...task, signal: deadline });
+  } catch (error) {
+    if (!deadline.aborted) {
+      throw error;
+    }
+
+    throw new Error(task.signal.aborted ? 'Worker cancelled'
+      : `Worker timed out after ${ String(task.timeout / 1000) } seconds`, { cause: error });
+  }
+}
+
+async function execute(request: Invocation, task: Task): Promise<string> {
+  const { signal: deadline } = task;
   let text: string;
   let owner = '';
   let done = Promise.withResolvers<Fields>();
@@ -44,9 +60,6 @@ export async function runTurn(request: Invocation, task: Task): Promise<string> 
   owner = threadId;
 
   try {
-    task.signal.throwIfAborted();
-
-    const deadline = AbortSignal.any([task.signal, AbortSignal.timeout(task.timeout)]);
     let { input } = task;
 
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -79,8 +92,7 @@ export async function runTurn(request: Invocation, task: Task): Promise<string> 
       if (deadline.aborted) {
         await server.call('turn/interrupt', { threadId, turnId });
 
-        throw new Error(task.signal.aborted ? 'Worker cancelled'
-          : `Worker timed out after ${ String(task.timeout / 1000) } seconds`);
+        deadline.throwIfAborted();
       }
 
       if (completed?.id !== turnId || completed.status !== 'completed' || text.trim() === '') {

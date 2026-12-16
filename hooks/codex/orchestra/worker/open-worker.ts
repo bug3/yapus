@@ -1,6 +1,7 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { isRecord } from '../../../shared/is-record.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
 import { openServer, type Server } from '../../transport/open-server.ts';
@@ -28,19 +29,23 @@ interface Opening {
   readonly started: (thread: string) => void;
 }
 
-function findCli(request: Invocation, cwd: string, env: NodeJS.ProcessEnv): string {
+async function findCli(request: Invocation, host: {
+  readonly cwd: string; readonly env: NodeJS.ProcessEnv; readonly signal: AbortSignal;
+}): Promise<string> {
+  const { cwd, env, signal } = host;
   const candidates = request.desktopCli === undefined ? ['codex'] : [request.desktopCli, 'codex'];
 
   for (const cli of candidates) {
     try {
-      const installed = execFileSync(cli, ['--version'], {
-        cwd, env, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'],
+      const { stdout } = await promisify(execFile)(cli, ['--version'], {
+        cwd, env, encoding: 'utf8', timeout: 5000, signal, killSignal: 'SIGKILL',
       });
 
-      if (clientVersion(installed) === request.client) {
+      if (clientVersion(stdout) === request.client) {
         return cli;
       }
     } catch {
+      signal.throwIfAborted();
       // A CLI on PATH can be missing or belong to a different release.
     }
   }
@@ -71,12 +76,13 @@ export async function openWorker(
   }
 
   try {
-    const cli = findCli(request, cwd, childEnv);
+    const options = { env: childEnv, cwd, signal: task.signal };
+    const cli = await findCli(request, options);
     const args = [
       ...DISABLED.flatMap((feature) => ['--disable', feature]),
       '-c', 'agents.enabled=false', '-c', 'web_search="disabled"', '-c', 'project_doc_max_bytes=0',
     ];
-    const host = { env: childEnv, cli, cwd, args };
+    const host = { ...options, cli, args };
 
     connection = await openServer(host, notify);
     const first = await connection.call('config/read', { cwd });

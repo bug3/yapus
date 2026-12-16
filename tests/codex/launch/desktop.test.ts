@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
+import { runTurn } from '../../../hooks/codex/orchestra/worker/run-turn.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
@@ -27,6 +28,28 @@ function reader({ messages }: Probe): Step {
   return reply?.state === 'reserved' || reply?.state === 'running'
     ? { name: 'result', namespace, args: { id: reply.id } } : 'finish';
 }
+
+test('a slow CLI cannot start a server after the worker deadline', async (t) => {
+  const { root, env, cwd, codex } = makeLab(t);
+  const marker = join(root, 'opened');
+
+  writeFileSync(join(cwd, 'codex'), [
+    '#!/bin/sh', 'if [ "$1" = "--version" ]; then', '  sleep 0.3',
+    '  echo "codex-cli 0.178.0"', 'else', `  touch "${ marker }"`, 'fi',
+  ].join('\n'), { mode: 0o700 });
+  const request = {
+    client: '0.178.0', profile: codex, runtime: root, initial: cwd, session: 'parent',
+    call: 'call', args: {}, name: 'start', model: 'isolated', effort: 'medium',
+    mode: 'read-only', plugin: root,
+    env: { ...env, PATH: `${ cwd }${ delimiter }${ env.PATH ?? '' }` },
+  };
+
+  await assert.rejects(runTurn(request, {
+    selection: request, timeout: 50, input: 'limited', instructions: 'test',
+    signal: new AbortController().signal, started: () => assert.fail(),
+  }), /timed out/i);
+  assert.equal(existsSync(marker), false);
+});
 
 function desktop(lab: Lab): Lab {
   const search = lab.env.PATH ?? '';
