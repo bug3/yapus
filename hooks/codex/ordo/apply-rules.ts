@@ -17,7 +17,7 @@ import { patchFiles } from '../session/patch-files.ts';
 import { promptPaths } from './paths/prompt-paths.ts';
 import { readArrayCheck } from './paths/read-array-check.ts';
 import { shellPaths } from './paths/shell-paths.ts';
-import { selectRules } from './select-rules.ts';
+import { isYapusSource, selectRules } from './select-rules.ts';
 
 const UNKNOWN = 'Ordo could not establish the file list. Give explicit paths and review the diff.';
 
@@ -146,9 +146,10 @@ function statusLine(hook: Hook, project: string): string {
   const machine = existsSync(portable) ? portable : getStampPath(hook.home);
   const isCurrent = existsSync(machine) && readFileSync(machine, 'utf8').trim() === hook.version
     && getHooksPath(hook.home) === readGlobalHooksPath();
+  const adopter = installed === hook.version ? 'current' : 'missing or outdated';
+  const setup = isYapusSource(project) ? 'built-in' : adopter;
   const lines = [`Yapus Ordo ${ hook.version }. Git hooks ${
-    isCurrent ? 'current' : 'unverified' }. Repository setup ${
-    installed === hook.version ? 'current' : 'missing or outdated' }.`];
+    isCurrent ? 'current' : 'unverified' }. Repository setup ${ setup }.`];
 
   if (existsSync(scopes)) {
     const catalog: unknown = JSON.parse(readFileSync(scopes, 'utf8'));

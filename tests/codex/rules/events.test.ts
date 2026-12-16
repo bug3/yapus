@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
 import { applyRules } from '../../../hooks/codex/ordo/apply-rules.ts';
 import { readHook } from '../../../hooks/codex/session/read-hook.ts';
@@ -36,6 +37,31 @@ test('adds only general rules on startup and selects by prompt path or language'
   assert.ok(emit('UserPromptSubmit', '', 'Check src/words.ts').includes(RULE));
   emit('SessionStart');
   assert.ok(emit('UserPromptSubmit', '', 'Check TypeScript code').includes(RULE));
+});
+
+test('the Yapus source checkout uses built-in checks without asking for adopter setup', (t) => {
+  const lab = makeLab(t);
+  const market = join(lab.root, 'market');
+
+  buildMarket(market);
+  const env = { ...lab.env, PLUGIN_ROOT: join(market, 'plugins/ordo') };
+  const start = () => {
+    const hook = readHook({
+      hook_event_name: 'SessionStart', session_id: 'source', cwd: lab.cwd,
+    }, env);
+
+    return JSON.stringify(handleEvent(hook, applyRules));
+  };
+  const add = (file: string) => {
+    mkdirSync(dirname(join(lab.cwd, file)), { recursive: true });
+    writeFileSync(join(lab.cwd, file), '');
+  };
+
+  assert.match(start(), /Repository setup missing/);
+  add('plugins/ordo/paths.json');
+  add('standards/PRINCIPLES.md');
+  add('hooks/ordo/machine/main.ts');
+  assert.match(start(), /Repository setup built-in/);
 });
 
 test('waits for a following request before crediting a read and resets after compact', (t) => {
