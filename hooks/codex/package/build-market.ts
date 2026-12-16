@@ -1,10 +1,13 @@
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { getDigest } from './get-digest.ts';
 import { copyRuntime } from './copy-runtime.ts';
 import { entries, type Entry } from './entries.ts';
 import { plugin, resolvePlugins } from './resolve-plugins.ts';
 
 import { writeSkills } from './write-skills.ts';
+
+export const SEAL = 'yapus-build.json';
 
 const OPENAI = 'com.openai';
 const SCHEMA = '$schema';
@@ -28,6 +31,7 @@ export function buildMarket(directory: string): void {
     });
 
     writeJson(join(staging, '.agents/plugins/marketplace.json'), { name: 'yapus', plugins });
+    writeJson(join(staging, SEAL), { format: 1, digest: getDigest(staging) });
     renameSync(staging, output);
   } finally {
     rmSync(staging, { recursive: true, force: true });

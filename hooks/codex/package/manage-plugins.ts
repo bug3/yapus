@@ -7,6 +7,7 @@ import { runtimePath } from '../session/read-hook.ts';
 import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { buildMarket } from './build-market.ts';
 import { getDigest } from './get-digest.ts';
+import { refreshMarket } from './refresh-market.ts';
 import { plugin, resolvePlugins } from './resolve-plugins.ts';
 
 interface Client {
@@ -26,8 +27,8 @@ export function managePlugins(client: Client, selection: Selection): string[] {
   const { action, name, directory } = selection;
   const names = resolvePlugins(name);
 
-  if (!['install', 'doctor', 'remove'].includes(action)) {
-    throw new Error('Expected install, doctor or remove');
+  if (!['install', 'doctor', 'remove', 'upgrade'].includes(action)) {
+    throw new Error('Expected install, upgrade, doctor or remove');
   }
 
   const invoke = (args: readonly string[]) => execFileSync(client.cli, args, {
@@ -70,22 +71,39 @@ export function managePlugins(client: Client, selection: Selection): string[] {
       });
   }
 
-  return names.map((key) => {
+  const previous = action === 'upgrade' ? refreshMarket(root) : undefined;
+  const changes = names.map((key) => {
     const found = installed.find((pkg) => pkg.name === key);
     const { version: expected } = plugin(key);
 
+    const profile = client.env.CODEX_HOME ?? join(client.env.HOME ?? '', '.codex');
+    const cache = join(profile, 'plugins/cache/yapus', key, expected);
+    const matches = () => existsSync(cache)
+      && getDigest(cache) === getDigest(join(root, 'plugins', key));
+
     if (action === 'doctor') {
+      if (found?.version === expected && !matches()) {
+        return `${ key } cache differs from its local marketplace. Verify before running hooks.`;
+      }
+
       return diagnose(client.env, key, found);
     }
 
-    if (found?.enabled === true && found.version === expected) {
+    if (found?.enabled === true && found.version === expected && matches()) {
       return `${ key } ${ expected } already installed`;
     }
 
     invoke(['plugin', 'add', `${ key }@yapus`]);
 
+    if (!matches()) {
+      throw new Error(`${ key } files differ from the verified package. Check the cache`);
+    }
+
     return `${ key } ${ expected } installed. Review the hooks and restart the session.`;
   });
+
+  return previous === undefined ? changes : [`Previous marketplace kept at ${ previous }`,
+    ...changes];
 }
 
 function records(text: string, key: string): Fields[] {

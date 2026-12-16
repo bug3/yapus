@@ -6,7 +6,7 @@ try {
   const [action, directory, name = 'yapus', ...extra] = process.argv.slice(2);
 
   if (action === undefined || directory === undefined || extra.length > 0) {
-    throw new Error('Use build|install|doctor|remove <market-directory> [plugin|yapus]');
+    throw new Error('Use build|install|upgrade|doctor|remove <market-directory> [plugin|yapus]');
   }
 
   if (action === 'build') {

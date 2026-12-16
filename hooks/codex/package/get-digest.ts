@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-export function getDigest(root: string): string {
+export function getDigest(root: string, omit?: string): string {
   const digest = createHash('sha256');
 
   for (const path of readdirSync(root, { recursive: true, encoding: 'utf8' }).sort()) {
     const file = join(root, path);
     const entry = lstatSync(file);
 
-    if (entry.isDirectory()) {
+    if (entry.isDirectory() || path === omit) {
       continue;
     }
 
