@@ -1,0 +1,51 @@
+import { execFile } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { isRecord } from '../../../hooks/shared/is-record.ts';
+import { installProbe } from './install-probe.ts';
+import type { Lab } from './make-lab.ts';
+import { type Probe, type Script, startProvider } from './start-provider.ts';
+
+interface Options {
+  readonly install?: (lab: Lab) => void;
+  readonly control?: boolean;
+  readonly readOnly?: boolean;
+  readonly prompt?: string;
+}
+
+export async function runScenario(
+  lab: Lab,
+  script: Script,
+  options: Options = {},
+): Promise<Probe & { events: string[]; log: string }> {
+  const provider = await startProvider(lab, script);
+
+  try {
+    (options.install ?? installProbe)(lab);
+
+    // Only our synthetic, freshly built hooks in a disposable home, for one invocation.
+    const args = [
+      'exec', '--json', '--sandbox', options.readOnly === true ? 'read-only' : 'workspace-write',
+      ...options.control === true ? [] : ['--dangerously-bypass-hook-trust'],
+      options.prompt ?? 'fixture-task',
+    ];
+    const execution = promisify(execFile)(lab.cli, args, {
+      cwd: lab.cwd, env: lab.env, timeout: 40000, killSignal: 'SIGKILL',
+    });
+
+    execution.child.stdin?.end();
+
+    const { stdout, stderr } = await execution;
+    const path = join(lab.root, 'home/events');
+    const events = existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').map((line) => {
+      const entry: unknown = JSON.parse(line);
+
+      return isRecord(entry) ? String(entry.hook_event_name) : '';
+    }) : [];
+
+    return { ...provider, events, log: stdout + stderr };
+  } finally {
+    provider.close();
+  }
+}

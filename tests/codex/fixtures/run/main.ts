@@ -1,0 +1,33 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const ROOT = realpathSync(mkdtempSync(join(tmpdir(), 'yapus-live-')));
+const args = process.argv.slice(2);
+const env = {
+  PATH: process.env.PATH,
+  HOME: join(ROOT, 'home'),
+  CODEX_HOME: join(ROOT, 'codex'),
+  CLAUDE_CONFIG_DIR: join(ROOT, 'claude'),
+  TMPDIR: join(ROOT, 'tmp'),
+  GIT_CONFIG_GLOBAL: join(ROOT, 'gitconfig'),
+  GIT_CONFIG_NOSYSTEM: '1',
+  YAPUS_CODEX_LIVE: '1',
+  YAPUS_CODEX_BIN: process.env.YAPUS_CODEX_BIN,
+};
+
+try {
+  for (const path of [env.HOME, env.CODEX_HOME, env.CLAUDE_CONFIG_DIR, env.TMPDIR]) {
+    mkdirSync(path, { mode: 0o700 });
+  }
+
+  const tests = args.length === 0 ? ['tests/codex/**/*.test.ts'] : args;
+  const run = spawnSync(process.execPath, ['--test', '--test-concurrency=2', ...tests], {
+    env, stdio: 'inherit', timeout: 600000,
+  });
+
+  process.exitCode = run.status ?? 2;
+} finally {
+  rmSync(ROOT, { recursive: true, force: true });
+}

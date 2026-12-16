@@ -15,6 +15,7 @@
     "vitepress": "1.6.4"
   },
   "scripts": {
+    "test:codex:live": "node tests/codex/fixtures/run/main.ts",
     "test": "tsc -p . && eslint --max-warnings 0 --flag unstable_native_nodejs_ts_config . && HOME=\"$(mktemp -d)\" CLAUDE_CONFIG_DIR=\"$(mktemp -d)\" NODE_COMPILE_CACHE=\"${TMPDIR:+$TMPDIR/yapus/node}\" node --test 'tests/**/*.test.ts'"
   }
 }

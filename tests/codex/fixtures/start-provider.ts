@@ -1,0 +1,135 @@
+import { once } from 'node:events';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { join } from 'node:path';
+import { isRecord } from '../../../hooks/shared/is-record.ts';
+import { type Lab, PATCH } from './make-lab.ts';
+
+export type Step = 'read' | 'write' | 'patch' | 'finish' | 'spawn' | 'probe'
+  | { readonly name: string; readonly namespace?: string;
+    readonly args: Readonly<Record<string, unknown>> }
+  | { readonly text: string };
+
+export interface Probe {
+  readonly messages: string[];
+  readonly edited: boolean[];
+  readonly tools: string[];
+}
+
+export type Script = readonly Step[] | ((probe: Probe) => Step);
+
+const STEPS = {
+  read: { name: 'exec_command', args: { cmd: 'cat src/words.ts' } },
+  write: { name: 'exec_command', args: { cmd: 'printf test > unexpected' } },
+  spawn: { namespace: 'multi_agent_v1', name: 'spawn_agent',
+    args: { message: 'fixture-child', fork_turns: 'none' } },
+  probe: { namespace: 'mcp__labtool', name: 'probe', args: {} },
+} as const;
+
+export async function startProvider(lab: Lab, script: Script): Promise<Probe & {
+  readonly close: () => void;
+}> {
+  const probe: Probe = { messages: [], edited: [], tools: [] };
+  const server = createServer((req, res) => {
+    const bytes: Buffer[] = [];
+
+    req.on('data', (chunk: Buffer) => bytes.push(chunk));
+    req.on('end', () => {
+      const request = readRequest(req, Buffer.concat(bytes));
+
+      if (request === undefined) {
+        res.writeHead(400).end();
+
+        return;
+      }
+
+      probe.tools.push(JSON.stringify(request.tools));
+      probe.messages.push(JSON.stringify(request.input));
+      probe.edited.push(readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8').includes('readonly'));
+
+      const turn = probe.messages.length;
+      const step = typeof script === 'function' ? script(probe) : script[turn - 1];
+
+      reply(res, turn, turn < 30 ? step ?? 'finish' : 'finish');
+    });
+  });
+
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+
+  const address = server.address();
+
+  if (typeof address !== 'object' || address === null) {
+    throw new Error('Missing loopback port');
+  }
+
+  copyFileSync(join(import.meta.dirname, 'models.json'), join(lab.codex, 'models.json'));
+  writeFileSync(join(lab.codex, 'config.toml'), `model = "isolated"
+model_provider = "lab"
+model_catalog_json = "${ lab.codex }/models.json"
+approval_policy = "never"
+check_for_update_on_startup = false
+[model_providers.lab]
+name = "Local"
+base_url = "http://127.0.0.1:${ String(address.port) }/v1"
+wire_api = "responses"
+request_max_retries = 0
+stream_max_retries = 0
+[features]
+mcp_lazy_stdio_startup = false
+[analytics]
+enabled = false
+`);
+
+  return { ...probe, close() {
+    server.close();
+    server.closeAllConnections();
+  } };
+}
+
+function readRequest(req: IncomingMessage, bytes: Buffer): Record<string, unknown> | undefined {
+  if (req.url !== '/v1/responses') {
+    return undefined;
+  }
+
+  const request: unknown = JSON.parse(bytes.toString('utf8'));
+
+  return isRecord(request) && request.model === 'isolated' ? request : undefined;
+}
+
+function reply(res: ServerResponse, turn: number, step: Step): void {
+  const id = `fixture_${ String(turn) }`;
+  const response = { id, status: 'completed', usage: {
+    input_tokens: 100, output_tokens: 10, total_tokens: 110,
+  } };
+  const events = [
+    { type: 'response.created', response: { id, status: 'in_progress' } },
+    { type: 'response.output_item.done', output_index: 0, item: getOutput(step, id) },
+    { type: 'response.completed', response },
+  ];
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.end(events.map((event) => `event: ${ event.type }\ndata: ${ JSON.stringify(event) }\n\n`)
+    .join(''));
+}
+
+function getOutput(step: Step, id: string): Record<string, unknown> {
+  const call = { id, call_id: `call_${ id }`, status: 'completed' };
+
+  if (step === 'patch') {
+    return { ...call, type: 'custom_tool_call', name: 'apply_patch', input: PATCH };
+  }
+
+  if (step === 'finish' || (typeof step === 'object' && 'text' in step)) {
+    const text = step === 'finish' ? 'fixture-done' : step.text;
+
+    return { id, type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] };
+  }
+
+  const action = typeof step === 'object' ? step : STEPS[step];
+  const { name, args } = action;
+
+  const namespace = 'namespace' in action ? action.namespace : undefined;
+
+  return { ...call, type: 'function_call', namespace, name, arguments: JSON.stringify(args) };
+}
