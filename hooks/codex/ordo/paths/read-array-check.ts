@@ -56,10 +56,17 @@ export function readArrayCheck(
     }
 
     const unique = [...offsets.values()].filter((offset) => offset >= 0);
+    const seen = new Map<string, number>();
 
-    return Array.from(text.matchAll(DIRECT)).flatMap((match) =>
-      unique.some((offset) => offset >= match.index && offset < match.index + match[0].length)
-        ? [{ path, declaration: match[1], at: match.index, name: match[2] }] : []);
+    return Array.from(text.matchAll(DIRECT)).flatMap((match) => {
+      const declaration = match[1] ?? '';
+      const at = seen.get(declaration) ?? 0;
+
+      seen.set(declaration, at + 1);
+
+      return unique.some((pos) => pos >= match.index && pos < match.index + match[0].length)
+        ? [{ path, declaration, at, name: match[2] }] : [];
+    });
   });
 
   if (checks.length === 0) {

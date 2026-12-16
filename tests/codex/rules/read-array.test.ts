@@ -43,6 +43,7 @@ test('checks a read-only array declaration outside the edited hunk once', (t) =>
   assert.match(result, /items/);
   assert.doesNotMatch(result, /permissionDecision/);
   assert.equal(write(FUNCTION), '{}');
+  assert.equal(write(`// shifted\n${ FUNCTION }`), '{}');
 });
 
 test('leaves mutable uses and already readonly parameters alone', (t) => {
