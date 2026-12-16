@@ -46,6 +46,8 @@ test('E10 starts fresh threads with separate permissions and history', live, asy
   const writer = await turn('workspace-write', 'writer-only');
   const reader = await turn('read-only', 'review-only');
 
+  server.close();
+  await server.stopped;
   assert.notEqual(writer, reader);
   assert.deepEqual(provider.edited, [false, true, true, true]);
   assert.doesNotMatch(provider.messages.slice(2).join(''), /writer-only/);

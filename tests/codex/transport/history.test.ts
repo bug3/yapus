@@ -12,7 +12,7 @@ test('E13 reads one local history without loading it or starting a turn', live, 
 
   const server = await openServer(lab);
 
-  t.after(server.close);
+  t.after(server.close); // Also close before the temporary directory is removed.
 
   const list = await server.call('thread/list', { cwd: lab.cwd, sourceKinds: ['exec'] });
   const other = await server.call('thread/list', { cwd: lab.root, sourceKinds: ['exec'] });
@@ -29,5 +29,7 @@ test('E13 reads one local history without loading it or starting a turn', live, 
   assert.match(JSON.stringify(turns), /fixture-task/);
   assert.match(JSON.stringify(turns), /commandExecution/);
   assert.match(JSON.stringify(turns), /fileChange/);
+  server.close();
+  await server.stopped;
   assert.deepEqual(loaded.data, []);
 });

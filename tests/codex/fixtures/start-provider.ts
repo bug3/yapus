@@ -8,7 +8,7 @@ import { type Lab, PATCH } from './make-lab.ts';
 export type Step = 'read' | 'write' | 'patch' | 'finish' | 'spawn' | 'probe'
   | { readonly name: string; readonly namespace?: string;
     readonly args: Readonly<Record<string, unknown>> }
-  | { readonly text: string };
+  | { readonly text: string } | { readonly patch: string };
 
 export interface Probe {
   readonly messages: string[];
@@ -116,8 +116,10 @@ function reply(res: ServerResponse, turn: number, step: Step): void {
 function getOutput(step: Step, id: string): Record<string, unknown> {
   const call = { id, call_id: `call_${ id }`, status: 'completed' };
 
-  if (step === 'patch') {
-    return { ...call, type: 'custom_tool_call', name: 'apply_patch', input: PATCH };
+  if (step === 'patch' || (typeof step === 'object' && 'patch' in step)) {
+    const input = step === 'patch' ? PATCH : step.patch;
+
+    return { ...call, type: 'custom_tool_call', name: 'apply_patch', input };
   }
 
   if (step === 'finish' || (typeof step === 'object' && 'text' in step)) {
