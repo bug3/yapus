@@ -68,7 +68,7 @@ export function followUps(
     return [];
   }
 
-  const seen = new Set(coverage?.map(key));
+  const seen: Question[] = [...coverage ?? []];
 
   return answer.followUps.flatMap((entry: unknown) => {
     if (!isRecord(entry) || entry.lane !== 'repository' || typeof entry.question !== 'string'
@@ -83,14 +83,15 @@ export function followUps(
       question: entry.question.trim(), paths: [...new Set(entry.paths.map(String))],
     };
     const related = coverage?.find((prior) => prior.id === entry.from);
-    const duplicate = key(question);
+    const isDuplicate = seen.some((prior) => key(prior) === key(question)
+      && question.paths.every((path) => prior.paths.includes(path)));
 
-    if (seen.has(duplicate) || (coverage !== undefined && (related?.unresolved !== true
+    if (isDuplicate || (coverage !== undefined && (related?.unresolved !== true
       || !question.paths.every((path) => related.paths.includes(path))))) {
       return [];
     }
 
-    seen.add(duplicate);
+    seen.push(question);
 
     return [question];
   }).slice(0, 4);

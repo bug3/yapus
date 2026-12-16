@@ -104,6 +104,7 @@ test('a completed question cannot be reopened by a paraphrase or a changed sourc
   const coverage = [
     { ...QUESTION, paths: allowed, id: 'Q1', unresolved: false },
     { ...QUESTION, id: 'Q2', question: 'Which parameter?', unresolved: true },
+    { ...QUESTION, paths: ['other.ts'], id: 'Q3', unresolved: true },
   ];
   const extra = { ...QUESTION, from: 'Q2', question: 'Which parameter type?' };
 
@@ -111,7 +112,8 @@ test('a completed question cannot be reopened by a paraphrase or a changed sourc
     { ...QUESTION, from: 'Q1', question: 'Name the export' },
     { ...extra, paths: ['other.ts'] }, { ...extra, question: ' WHICH EXPORT?' },
     extra, { ...extra, question: 'Which parameter type?  ' },
-  ] }, allowed, coverage), [{ question: 'Which parameter type?', paths: ['src/words.ts'] }]);
+    { ...extra, from: 'Q3', paths: ['other.ts'] },
+  ] }, allowed, coverage), allowed.map((path) => ({ question: extra.question, paths: [path] })));
 });
 
 test('the verifier sees only the files allowed for its question', async (t) => {
