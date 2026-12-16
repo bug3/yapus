@@ -19,11 +19,13 @@ export interface Task {
   readonly started: (thread: string) => void;
 }
 
-export async function runTurn(request: Invocation, task: Task): Promise<string> {
+export async function runTurn(
+  request: Invocation, task: Task, open = openWorker,
+): Promise<string> {
   const deadline = AbortSignal.any([task.signal, AbortSignal.timeout(task.timeout)]);
 
   try {
-    return await execute(request, { ...task, signal: deadline });
+    return await execute(request, { ...task, signal: deadline }, open);
   } catch (error) {
     if (!deadline.aborted) {
       throw error;
@@ -34,14 +36,14 @@ export async function runTurn(request: Invocation, task: Task): Promise<string> 
   }
 }
 
-async function execute(request: Invocation, task: Task): Promise<string> {
+async function execute(request: Invocation, task: Task, open: typeof openWorker): Promise<string> {
   const { signal: deadline } = task;
   let text: string;
   let owner = '';
   let done = Promise.withResolvers<Fields>();
 
   task.signal.throwIfAborted();
-  const worker = await openWorker(request, task, (method, params) => {
+  const worker = await open(request, task, (method, params) => {
     if (params.threadId !== owner) {
       return;
     }
@@ -90,8 +92,8 @@ async function execute(request: Invocation, task: Task): Promise<string> {
       const completed = await Promise.race([done.promise, aborted, server.stopped]);
 
       if (deadline.aborted) {
-        await server.call('turn/interrupt', { threadId, turnId });
-
+        // Send the interrupt, then close the isolated process even if it never replies.
+        void server.call('turn/interrupt', { threadId, turnId }).catch(() => undefined);
         deadline.throwIfAborted();
       }
 

@@ -29,26 +29,78 @@ function reader({ messages }: Probe): Step {
     ? { name: 'result', namespace, args: { id: reply.id } } : 'finish';
 }
 
-test('a slow CLI cannot start a server after the worker deadline', async (t) => {
-  const { root, env, cwd, codex } = makeLab(t);
-  const marker = join(root, 'opened');
-
-  writeFileSync(join(cwd, 'codex'), [
-    '#!/bin/sh', 'if [ "$1" = "--version" ]; then', '  sleep 0.3',
-    '  echo "codex-cli 0.178.0"', 'else', `  touch "${ marker }"`, 'fi',
-  ].join('\n'), { mode: 0o700 });
-  const request = {
+function parent({ root, env, cwd, codex }: Lab) {
+  return {
     client: '0.178.0', profile: codex, runtime: root, initial: cwd, session: 'parent',
     call: 'call', args: {}, name: 'start', model: 'isolated', effort: 'medium',
     mode: 'read-only', plugin: root,
     env: { ...env, PATH: `${ cwd }${ delimiter }${ env.PATH ?? '' }` },
   };
+}
+
+test('a slow CLI cannot start a server after the worker deadline', async (t) => {
+  const lab = makeLab(t);
+  const request = parent(lab);
+  const marker = join(lab.root, 'opened');
+
+  writeFileSync(join(lab.cwd, 'codex'), [
+    '#!/bin/sh', 'if [ "$1" = "--version" ]; then', '  sleep 0.3',
+    '  echo "codex-cli 0.178.0"', 'else', `  touch "${ marker }"`, 'fi',
+  ].join('\n'), { mode: 0o700 });
 
   await assert.rejects(runTurn(request, {
     selection: request, timeout: 50, input: 'limited', instructions: 'test',
     signal: new AbortController().signal, started: () => assert.fail(),
   }), /timed out/i);
   assert.equal(existsSync(marker), false);
+});
+
+test('one deadline covers setup and clarification', { timeout: 3000 }, async (t) => {
+  const request = parent(makeLab(t));
+  const limit = new AbortController();
+  const timer = t.mock.method(AbortSignal, 'timeout', () => limit.signal);
+  const stopped = Promise.withResolvers<undefined>();
+  const calls: string[] = [];
+
+  await assert.rejects(runTurn(request, {
+    selection: request, timeout: 50, input: 'q', instructions: 'verify', clarify: () => 'again',
+    signal: new AbortController().signal, started: () => assert.fail(),
+  }, (context, task, notify) => {
+    assert.equal(timer.mock.callCount(), 1);
+    const threadId = context.session;
+    const close = () => {
+      stopped.resolve(undefined);
+    };
+    const call = async (method: string) => {
+      calls.push(method);
+      const turn = { id: 't', status: 'completed' };
+
+      if (method === 'turn/interrupt') {
+        await stopped.promise;
+
+        return {};
+      }
+
+      if (calls.length === 2) {
+        limit.abort();
+        assert.ok(task.signal.aborted);
+      }
+
+      notify('item/completed', { threadId, item: { type: 'agentMessage', text: 'ok' } });
+      notify('turn/completed', { threadId, turn });
+
+      return { turn };
+    };
+
+    return Promise.resolve({ threadId, close() {
+      close();
+
+      return stopped.promise;
+    },
+    server: { call, close, stopped: stopped.promise } });
+  }), /timed out/);
+  assert.equal(timer.mock.callCount(), 1);
+  assert.deepEqual(calls, ['turn/start', 'turn/start', 'turn/interrupt']);
 });
 
 function desktop(lab: Lab): Lab {
