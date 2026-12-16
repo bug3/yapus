@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { hashText } from '../files/hash-text.ts';
 import type { Fields } from '../files/read-record.ts';
 import type { Session } from '../history/work-record.ts';
 import { isRecord } from '../is-record.ts';
@@ -35,8 +36,12 @@ export function parseLines(text: string): Entry[] {
   });
 }
 
+export function entryDigest(entry: Entry): string {
+  return hashText(JSON.stringify([entry.time, entry.line, entry.prompt]));
+}
+
 export function sessionLog(root: string, path: string): SessionLog | undefined {
-  const id = /_([A-Za-z0-9-]+)\.jsonl$/.exec(basename(path))?.[1];
+  const id = /^\d{2}T\d{2}-\d{2}-\d{2}Z_([A-Za-z0-9-]+)\.jsonl$/.exec(basename(path))?.[1];
 
   if (!isSafeId(id) || !lstatSync(path).isFile() || realpathSync(path) !== path) {
     return undefined;
@@ -54,10 +59,20 @@ export function sessionLog(root: string, path: string): SessionLog | undefined {
       return undefined;
     }
 
-    return { root, client: 'codex', session: first.session, records };
+    const own = records.filter((row) => typeof row.prompt !== 'string'
+      || (row.client === 'codex' && row.session === first.session));
+
+    return { root, client: 'codex', session: first.session, records: own };
   }
 
-  return { root, client: 'claude', session: id, records };
+  if (first.client !== undefined && first.client !== 'claude') {
+    return undefined;
+  }
+
+  const own = records.filter((row) => (row.client === undefined || row.client === 'claude')
+    && (row.session === undefined || row.session === id));
+
+  return { root, client: 'claude', session: id, records: own };
 }
 
 export function logs(root: string): SessionLog[] {

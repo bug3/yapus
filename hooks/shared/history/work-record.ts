@@ -15,10 +15,12 @@ export interface Session {
 
 export interface SourceLine extends Session {
   readonly line: number;
+  readonly digest?: string;
 }
 
 export interface Checkpoint {
   readonly source: SourceLine;
+  readonly references?: readonly SourceLine[];
   readonly task: string;
   readonly decisions: readonly string[];
   readonly summary: string;
@@ -69,12 +71,18 @@ function isSession(ref: unknown): ref is Session {
     && isSafeId(ref.session);
 }
 
+function isSource(source: unknown): source is SourceLine {
+  return isRecord(source) && isSession(source) && Number.isSafeInteger(source.line)
+    && (source.digest === undefined || typeof source.digest === 'string');
+}
+
 function isWork(work: unknown): work is Work {
   return isRecord(work) && work.format === 1 && isSafeId(work.id)
     && typeof work.generation === 'number' && Number.isSafeInteger(work.generation)
     && typeof work.released === 'boolean' && isRecord(work.point)
-    && isRecord(work.point.source) && isSession(work.point.source)
-    && typeof work.point.source.line === 'number' && Array.isArray(work.point.decisions)
+    && isSource(work.point.source) && Array.isArray(work.point.decisions)
+    && (work.point.references === undefined || (Array.isArray(work.point.references)
+      && work.point.references.every(isSource)))
     && typeof work.point.task === 'string' && typeof work.point.summary === 'string'
     && typeof work.point.next === 'string' && isRecord(work.stamp)
     && typeof work.stamp.digest === 'string' && typeof work.stamp.worktree === 'string'

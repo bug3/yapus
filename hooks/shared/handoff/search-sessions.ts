@@ -5,7 +5,7 @@ import { runGit } from '../git/run-git.ts';
 import { machineRoot, projectBase } from '../history/machine-root.ts';
 import { projectIdentity, type Project } from '../history/project-identity.ts';
 import { listWork, type Session, type Work } from '../history/work-record.ts';
-import { logs, type Entry, type SessionLog } from './session-log.ts';
+import { entryDigest, logs, type Entry, type SessionLog } from './session-log.ts';
 
 export interface Query {
   readonly client?: Session['client'];
@@ -19,7 +19,7 @@ export interface Query {
 export interface Candidate extends Session {
   readonly time: string;
   readonly quote: string;
-  readonly line: number;
+  readonly line?: number;
   readonly root: string;
   readonly work?: Work;
   readonly score: number;
@@ -90,8 +90,6 @@ export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEn
     const same = work.filter((record) => record.sessions.some((ref) =>
       ref.client === log.client && ref.session === log.session));
     const key = log.client === 'codex' ? `codex-${ log.session }` : log.session;
-    const choices = decisions.filter((row) => row.session === key && 'choice' in row)
-      .map((row) => 'choice' in row ? row.choice : '');
     const relevant = same.length === 0 ? [undefined] : same;
 
     return relevant.flatMap((record) => {
@@ -99,12 +97,15 @@ export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEn
         return [];
       }
 
-      const anchor = record?.point.source;
-      const lines = log.records.filter((row) => typeof row.prompt === 'string'
-        && (anchor?.session !== log.session || anchor.line === row.line));
-      const extra = record === undefined
-        ? [...choices, ...log.records.map((row) => `${ String(row.plan) } ${ String(row.file) }`)]
+      const lines = taskPrompts(log, record);
+      const ids = record?.point.decisions;
+      const choices = decisions.filter((row) => ids === undefined ? row.session === key
+        : ids.includes(row.id) || (row.kind === 'correction' && ids.includes(row.corrects ?? '')))
+        .map((row) => 'choice' in row ? row.choice : '');
+      const context = record === undefined
+        ? log.records.map((row) => [row.plan, row.file].join(' '))
         : [record.point.task, record.point.summary, record.point.plan, record.point.next];
+      const extra = [...choices, ...context];
       const candidates = lines.map((line) => candidate(log, line, {
         words, extra: extra.join(' '), ...record === undefined ? {} : { record },
       })).filter((match) => Date.parse(match.time) >= cutoff
@@ -113,6 +114,28 @@ export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEn
       return candidates.sort(compare).slice(0, 1);
     });
   }).sort(compare).slice(0, 5);
+}
+
+function taskPrompts(log: SessionLog, work?: Work): Entry[] {
+  const prompts = log.records.filter((row) => typeof row.prompt === 'string');
+
+  if (work === undefined) {
+    return prompts;
+  }
+
+  const references = work.point.references ?? [work.point.source];
+  const anchor = references.find((ref) =>
+    ref.client === log.client && ref.session === log.session);
+
+  if (anchor === undefined) {
+    // A claim links the task but does not establish which prompt describes it.
+    const [first] = prompts;
+
+    return first === undefined ? [] : [{ time: first.time, line: 0, prompt: '' }];
+  }
+
+  return prompts.filter((row) => anchor.line === row.line
+    && (anchor.digest === undefined || entryDigest(row) === anchor.digest));
 }
 
 function matches(log: SessionLog, filter: Query): boolean {
@@ -132,7 +155,7 @@ function candidate(log: SessionLog, entry: Entry, input: {
 
   return {
     root: log.root, session: log.session, client: log.client,
-    time: entry.time, quote: excerpt(prompt), line: entry.line, score,
+    time: entry.time, quote: excerpt(prompt), score, ...entry.line > 0 ? { line: entry.line } : {},
     ...input.record === undefined ? {} : { work: input.record },
   };
 }

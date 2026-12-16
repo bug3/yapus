@@ -11,7 +11,7 @@ import {
 import { getPlanFile } from '../plan-link/get-plan-file.ts';
 import { describeSession } from './describe-session.ts';
 import { type Query, searchSessions } from './search-sessions.ts';
-import { logs } from './session-log.ts';
+import { entryDigest, logs } from './session-log.ts';
 
 export interface Current extends Session {
   readonly cwd: string;
@@ -143,13 +143,17 @@ function checkpoint(
     throw new Error('Use only decisions from this project and source session');
   }
 
-  const plan = log?.records.findLast((row) => row.line > line && typeof row.plan === 'string');
+  const following = log?.records.filter((row) => row.line > line) ?? [];
+  const boundary = following.find((row) => typeof row.prompt === 'string');
+  const plan = following.findLast((row) => typeof row.plan === 'string'
+    && (boundary === undefined || row.line < boundary.line));
   const properties = typeof plan?.plan === 'string' ? {
     plan: plan.plan, planDigest: planSignature(project.primary, plan.plan),
   } : {};
   const stamp = treeStamp(project, env);
   const point = {
-    task, source: { session, client, line }, summary, next, decisions: ids, ...properties,
+    task, source: { session, client, line, digest: entryDigest(entry) },
+    summary, next, decisions: ids, ...properties,
     ...current.evidence?.tree === stamp.digest
       ? { check: { command: current.evidence.command, exit: current.evidence.exit } }
       : {},
@@ -161,8 +165,13 @@ function checkpoint(
   });
   const { id, generation } = work;
 
+  const references = work.point.references ?? [work.point.source];
   const latest = {
+    ...work.point.plan === undefined ? {}
+      : { plan: work.point.plan, planDigest: work.point.planDigest },
     ...point, source: work.point.source,
+    references: [...references.filter((ref) => ref.client !== client || ref.session !== session),
+      point.source],
     decisions: [...new Set([...work.point.decisions, ...ids])],
   };
 
@@ -170,6 +179,8 @@ function checkpoint(
     throw new Error('The task was released or another session owns it');
   }
 
-  return JSON.stringify({ id, generation, source: point.source, remaining: workRecord(store, id)
-    .remaining ?? 'unknown' });
+  return JSON.stringify({
+    id, generation, source: work.point.source,
+    remaining: workRecord(store, id).remaining ?? 'unknown',
+  });
 }

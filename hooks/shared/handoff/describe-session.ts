@@ -23,7 +23,8 @@ export function describeSession(
 
   if (second?.score === first.score) {
     const choices = candidates.map(({ time, session, client, quote, work }) => ({
-      time, client, session, quote, task: work?.point.task,
+      time, client, session, quote,
+      task: work === undefined ? undefined : excerpt(work.point.task),
     }));
 
     return `${ intro }\nAsk which source and task before claiming.\n${ JSON.stringify(choices) }`;
@@ -61,6 +62,9 @@ function describeWork(source: Candidate, cwd: string, env: NodeJS.ProcessEnv): o
     work: work.id, generation: work.generation,
     status: work.released ? 'Claim before writing' : 'Read only. Verify writer closure.',
     task: excerpt(point.task), plan: point.plan, slice: point.slice,
+    origin: {
+      session: point.source.session, client: point.source.client, line: point.source.line,
+    },
     summary: excerpt(point.summary),
     baseline: work.baseline, last: stamp.revision, current, decisions,
     check: point.check, retest: hasChanged || point.check?.exit !== 0,
