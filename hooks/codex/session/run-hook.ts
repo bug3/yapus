@@ -42,7 +42,8 @@ export function handleEvent(hook: Hook, handle?: Handler): ReturnType<Handler> {
     writeRecord(path, { format: 1, initial, version, epoch: randomUUID() });
   }
 
-  if (event === 'UserPromptSubmit') {
+  if (event === 'UserPromptSubmit' && input.agent_id === undefined
+    && input.agent_type === undefined && input.parent_thread_id === undefined) {
     if (existsSync(path)) {
       const prior = readRecord(path);
 

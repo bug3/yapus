@@ -101,7 +101,10 @@ test('links a plan only after successful on-disk additions and never twice', (t)
   const { cwd, send, say } = fixture(t);
   const path = '.yapus/plans/2026-12/cache/plan.md';
   const command = `*** Begin Patch\n*** Add File: ${ path }\n+# Cache\n*** End Patch`;
-  const tool = { tool_input: { command }, tool_name: 'apply_patch', tool_response: 'ok' };
+  const tool = {
+    tool_input: { command }, tool_name: 'apply_patch',
+    tool_response: `Exit code: 0\nWall time: 0 seconds\nOutput:\nA ${ path }\n`,
+  };
 
   say('make a plan');
   send('PostToolUse', tool);
@@ -159,4 +162,29 @@ test('upgrade keeps the old session id and takes an independent copy', (t) => {
   assert.match(report, /backup/);
   assert.equal(findSessionFile(cwd, 'prior').kind, 'file');
   assert.equal(existsSync(source), false);
+});
+
+test('a failed patch cannot link a preexisting matching plan', (t) => {
+  const { cwd, send, say } = fixture(t);
+  const path = '.yapus/plans/2026-12/cache/plan.md';
+  const command = `*** Begin Patch\n*** Add File: ${ path }\n+# Cache\n*** End Patch`;
+
+  say('plan');
+  mkdirSync(dirname(join(cwd, path)), { recursive: true });
+  writeFileSync(join(cwd, path), '# Cache\n');
+  send('PostToolUse', {
+    tool_input: { command }, tool_name: 'apply_patch',
+    tool_response: `Exit code: 1\nA ${ path }\n`,
+  });
+  assert.equal(logs(cwd)[0]?.records.length, 1);
+});
+
+test('a child turn cannot renew an authorization in the parent conversation', (t) => {
+  const { send, say, hook } = fixture(t);
+
+  say('set up a plan');
+  send('UserPromptSubmit', { agent_id: 'worker', turn_id: 'child', prompt: 'approve' });
+  const stamp = readFileSync(join(hook.runtime, 'memento/active.json'), 'utf8');
+
+  assert.doesNotMatch(stamp, /child/);
 });

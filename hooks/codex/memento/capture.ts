@@ -84,16 +84,20 @@ function linkPlans(hook: Hook, log: { project: string; path: string }, time: str
   const call = input.tool_input;
 
   if (input.tool_name !== 'apply_patch' || !isRecord(call) || typeof call.command !== 'string'
-    || input.tool_response === undefined || input.error !== undefined) {
+    || typeof input.tool_response !== 'string' || !input.tool_response.startsWith('Exit code: 0\n')
+    || input.error !== undefined) {
     return;
   }
+
+  const changed = new Set(input.tool_response.split('\n')
+    .filter((line) => /^[AM] /.test(line)).map((line) => resolve(String(input.cwd), line.slice(2))));
 
   for (const file of patchFiles(call.command)) {
     const path = resolve(String(input.cwd), file.after);
     const plan = getPlanFile(log.project, path);
 
-    if (plan !== undefined && !file.isDeleted && existsSync(path) && realpathSync(path) === path
-      && file.added.length > 0) {
+    if (plan !== undefined && !file.isDeleted && changed.has(path)
+      && existsSync(path) && realpathSync(path) === path && file.added.length > 0) {
       const stored = readFileSync(path, 'utf8');
 
       if (file.added.every((line) => stored.includes(line))) {
