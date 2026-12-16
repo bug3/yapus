@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { isRecord } from '../../../hooks/shared/is-record.ts';
 import { type Lab, PATCH } from './make-lab.ts';
 
-export type Step = 'read' | 'write' | 'patch' | 'finish' | 'spawn' | 'probe'
+export type Step = Output | { readonly batch: readonly Output[] };
+
+type Output = 'read' | 'write' | 'patch' | 'finish' | 'spawn' | 'probe'
   | { readonly name: string; readonly namespace?: string;
     readonly args: Readonly<Record<string, unknown>> }
   | { readonly text: string } | { readonly patch: string };
@@ -103,9 +105,13 @@ function reply(res: ServerResponse, turn: number, step: Step): void {
   const response = { id, status: 'completed', usage: {
     input_tokens: 100, output_tokens: 10, total_tokens: 110,
   } };
+  const outputs = typeof step === 'object' && 'batch' in step ? step.batch : [step];
   const events = [
     { type: 'response.created', response: { id, status: 'in_progress' } },
-    { type: 'response.output_item.done', output_index: 0, item: getOutput(step, id) },
+    ...outputs.map((part, index) => ({
+      type: 'response.output_item.done', output_index: index,
+      item: getOutput(part, index === 0 ? id : `${ id }_${ String(index) }`),
+    })),
     { type: 'response.completed', response },
   ];
 
@@ -114,7 +120,7 @@ function reply(res: ServerResponse, turn: number, step: Step): void {
     .join(''));
 }
 
-function getOutput(step: Step, id: string): Record<string, unknown> {
+function getOutput(step: Output, id: string): Record<string, unknown> {
   const call = { id, call_id: `call_${ id }`, status: 'completed' };
 
   if (step === 'patch' || (typeof step === 'object' && 'patch' in step)) {
