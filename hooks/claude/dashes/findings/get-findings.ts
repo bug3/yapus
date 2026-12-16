@@ -1,8 +1,8 @@
 import { assertNever } from '../assert-never.ts';
 import type { EditCall, ToolCall } from '../input/parse-payload.ts';
-import { getDashLines } from './get-dash-lines.ts';
-import { isMarkdown } from './is-markdown.ts';
-import { isResearchFile } from './is-research-file.ts';
+import { getDashLines } from '../../../shared/ordo/get-dash-lines.ts';
+import { isMarkdown } from '../../../shared/ordo/is-markdown.ts';
+import { isResearchFile } from '../../../shared/ordo/is-research-file.ts';
 
 export interface FilePlace {
   readonly kind: 'file';

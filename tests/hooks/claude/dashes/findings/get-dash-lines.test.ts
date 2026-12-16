@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   DASHES,
   getDashLines,
-} from '../../../../../hooks/claude/dashes/findings/get-dash-lines.ts';
+} from '../../../../../hooks/shared/ordo/get-dash-lines.ts';
 
 const EN_DASH = String.fromCodePoint(0x2013);
 const EM_DASH = String.fromCodePoint(0x2014);
