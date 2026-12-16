@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { discussion } from '../../../hooks/codex/contextus/discussion.ts';
+import { recordChoice } from '../../../hooks/codex/memento/record-choice.ts';
+import { remember } from '../../../hooks/codex/memento/remember.ts';
+import { type Hook, runtimePath } from '../../../hooks/codex/session/read-hook.ts';
+import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
+import { readPointKinds } from '../../../hooks/shared/discussion/read-point-kinds.ts';
+import { makeLab } from '../fixtures/make-lab.ts';
+
+const PLAN = '2026-12/demo';
+
+test('accepts only the displayed text and a later witnessed chat answer in the same project',
+  (t) => {
+    const lab = makeLab(t);
+    const home = join(lab.root, 'home');
+    const session = 'demo';
+    const runtime = runtimePath(home, session);
+    const who = { home, session, project: lab.cwd };
+    const source: Hook = {
+      home, session, runtime, initial: lab.cwd, plugin: 'memento', root: lab.root, env: lab.env,
+      version: '1', input: {}, dependencies: [], event: 'SessionStart',
+    };
+
+    handleEvent(source, remember);
+    assert.throws(() => discussion(who, PLAN, true), /interactive/);
+    const open = discussion(who, PLAN, false);
+
+    assert.ok(Array.isArray(open.questions) && open.questions.length === 5);
+    const catalog = readPointKinds();
+
+    assert.ok(catalog.kind === 'kinds');
+    const lines = catalog.kinds.map(({ id }, number) =>
+      `- P${ String(number + 1) }. ${ id }, not arising: no such step`);
+    const text = ['## Work', 'Demo', '## Points', ...lines, '## Ok'].join('\n');
+    const path = join(lab.cwd, '.yapus/plans', PLAN, 'agreement.md');
+
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+    const preview = discussion(who, PLAN, false);
+    const expected = String(preview.expected);
+    const args = ['agree', '--choice', String(preview.choice), '--quote', expected];
+
+    assert.equal(preview.status, 'awaiting-person');
+    assert.throws(() => recordChoice(source, lab.cwd, args), /No typed/);
+    const input = { prompt: expected, turn_id: 'turn', cwd: lab.cwd };
+    const prompt = { ...source, input, event: 'UserPromptSubmit' };
+
+    handleEvent(prompt, (hook) => remember(hook, new Date(Date.now() + 1000).toISOString()));
+    const id = recordChoice(source, lab.cwd, args);
+
+    writeFileSync(path, `${ text }\n- Row ${ id }\n`);
+    assert.equal(discussion(who, PLAN, false).status, 'agreed');
+    writeFileSync(path, `${ text.replace('Demo', 'Different') }\n- Row ${ id }\n`);
+    assert.equal(discussion(who, PLAN, false).status, 'incomplete');
+    writeFileSync(path, `${ text }\n- Row ${ id }\n`);
+    handleEvent({ ...prompt, input: { ...input, prompt: 'cancel', turn_id: 'later' } },
+      (hook) => remember(hook, new Date(Date.now() + 2000).toISOString()));
+    recordChoice(source, lab.cwd, ['correct', '--quote', 'cancel', '--choice', 'cancel',
+      '--corrects', id]);
+    assert.equal(discussion(who, PLAN, false).status, 'incomplete');
+  });

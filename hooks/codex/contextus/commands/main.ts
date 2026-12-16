@@ -1,0 +1,67 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { field, readRecord } from '../../../shared/files/read-record.ts';
+import { settingsRoot } from '../../../shared/history/machine-root.ts';
+import { projectIdentity } from '../../../shared/history/project-identity.ts';
+import { readMode } from '../../../shared/settings/read-mode.ts';
+import { runtimePath } from '../../session/read-hook.ts';
+import { requireOwners } from '../../session/require-owners.ts';
+import { discussion } from '../discussion.ts';
+import { diveReport, diveStore, readFindings } from '../research/dive-store.ts';
+import { researchFile } from '../research/research-file.ts';
+
+function main(): string {
+  const [command, key, ...extra] = process.argv.slice(2);
+  const { env } = process;
+  const session = env.CODEX_THREAD_ID ?? '';
+  const home = env.HOME ?? '';
+  const runtime = runtimePath(home, session);
+
+  if (command === 'dive-report' && key !== undefined && extra.length <= 1) {
+    const folder = diveStore(runtimePath(home, extra[0] ?? session), key);
+    const report = diveReport(folder);
+
+    if (projectIdentity(process.cwd(), env).id !== report.project) {
+      throw new Error('No matching research report in this project');
+    }
+
+    return JSON.stringify(report);
+  }
+
+  const receipt = readRecord(join(runtime, 'contextus/active.json'));
+  const initial = field(receipt, 'initial');
+  const project = projectIdentity(initial, env);
+  const settings = settingsRoot(home);
+  const mode = readMode(settings, session);
+
+  requireOwners(runtime, initial, ['orchestra', 'memento', 'contextus']);
+
+  if (project.id !== projectIdentity(process.cwd(), env).id || key === undefined
+    || mode.kind !== 'value' || mode.value === 'off' || extra.length > 0) {
+    throw new Error('Verify the project and Orchestra. Supply the plan or run id');
+  }
+
+  if (command === 'discussion') {
+    const isAfk = existsSync(join(runtime, 'autonomia/running.json'))
+      || existsSync(join(settings, 'afk-active'));
+
+    return JSON.stringify(discussion({ home, session, project: project.primary }, key, isAfk));
+  }
+
+  const directory = diveStore(runtime, key);
+  const report = diveReport(directory);
+
+  if (command !== 'deep-dive' || report.state !== 'completed') {
+    throw new Error('Finish the registered research run before writing the report');
+  }
+
+  return researchFile(project.primary, field(report, 'plan'), readFindings(directory));
+}
+
+try {
+  process.stdout.write(`${ main() }\n`);
+} catch (error) {
+  process.stderr.write(`Contextus failed. ${ getFirstLine(error) }\n`);
+  process.exitCode = 2;
+}

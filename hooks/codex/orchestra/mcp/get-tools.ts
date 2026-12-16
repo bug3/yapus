@@ -3,7 +3,7 @@ import { roles } from '../roles/roles.ts';
 const NAMES = ['start', 'status', 'result', 'cancel', 'reconnect'] as const;
 
 export function getTools(): readonly object[] {
-  return NAMES.map((name) => ({
+  const controls = NAMES.map((name) => ({
     name,
     description: name === 'start'
       ? 'Start a fresh read-only worker. Proposals need the parent to apply and test them.'
@@ -24,4 +24,21 @@ export function getTools(): readonly object[] {
       required: ['id'], additionalProperties: false,
     },
   }));
+
+  return [...controls, {
+    name: 'dive', description: 'Contextus research over 3 to 12 explicit repository questions. '
+      + 'No web lane. Use result to check the returned id.',
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    inputSchema: {
+      type: 'object', required: ['plan', 'questions'], additionalProperties: false,
+      properties: {
+        plan: { type: 'string' },
+        questions: { type: 'array', minItems: 3, maxItems: 12, items: {
+          type: 'object', properties: {
+            question: { type: 'string' }, paths: { type: 'array', items: { type: 'string' } },
+          }, required: ['question', 'paths'], additionalProperties: false,
+        } },
+      },
+    },
+  }];
 }

@@ -1,0 +1,69 @@
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { getPlansDirectory } from '../../../shared/plan-link/get-plans-directory.ts';
+import { validPlan } from '../discussion.ts';
+import type { Outcome } from './judge.ts';
+
+export interface Finding {
+  readonly question: string;
+  readonly claim: string;
+  readonly source: string;
+  readonly outcome: Outcome;
+  readonly evidence: string;
+}
+
+const SECTIONS = [
+  ['verified', 'Supported'], ['not supported', 'Not supported'], ['undecided', 'Unverified'],
+] as const;
+
+function literal(text: string): string {
+  return text.replaceAll(/\s+/g, ' ').replaceAll(/[<>\x60]/g, '').slice(0, 1200);
+}
+
+export function researchFile(
+  project: string,
+  plan: string,
+  findings: readonly Finding[],
+): string {
+  if (!validPlan(plan) || findings.length === 0) {
+    throw new Error('Use a valid plan and at least one checked finding');
+  }
+
+  const directory = join(getPlansDirectory(project), plan);
+
+  if (realpathSync(directory) !== directory) {
+    throw new Error('Refusing a linked research destination');
+  }
+
+  const content = [
+    '# Research', '', 'Source support describes the cited evidence. Verify critical facts.',
+    '', 'Web access was disabled.', '',
+    ...SECTIONS.flatMap(([outcome, heading]) => [
+      `## ${ heading }`, '',
+      ...findings.filter((entry) => entry.outcome === outcome).flatMap((entry) => [
+        `- ${ literal(entry.claim) } (${ literal(entry.source) })`,
+        `  > ${ literal(entry.evidence) }`, '',
+      ]),
+    ]),
+  ].join('\n');
+  const path = join(directory, `research_${ digest(content) }.md`);
+
+  if (existsSync(path)) {
+    if (realpathSync(path) === path && readFileSync(path, 'utf8') === content) {
+      return path;
+    }
+
+    throw new Error('Research destination already contains different content');
+  }
+
+  writeFileSync(path, content, { flag: 'wx', mode: 0o600 });
+
+  return path;
+}
+
+function digest(text: string): string {
+  const hash = text.split('').reduce((state, character) =>
+    Math.imul(state ^ character.charCodeAt(0), 16777619), 2166136261);
+
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}

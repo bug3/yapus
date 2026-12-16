@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { dive } from '../../contextus/research/dive.ts';
 import { settingsRoot } from '../../../shared/history/machine-root.ts';
 import { readLimit } from '../../../shared/settings/read-limit.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
@@ -20,6 +21,10 @@ const CAPACITY = 4;
 export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields> {
   const { args, name, runtime } = request;
   const directory = join(runtime, 'orchestra');
+
+  if (name === 'dive' || (typeof args.id === 'string' && args.id.startsWith('dive-'))) {
+    return dive(request, jobs);
+  }
 
   if (name === 'start') {
     return launch(request, directory, jobs);

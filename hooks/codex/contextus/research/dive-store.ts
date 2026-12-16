@@ -1,0 +1,76 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { hashText } from '../../../shared/files/hash-text.ts';
+import { type Fields, readRecord } from '../../../shared/files/read-record.ts';
+import { writeRecord } from '../../../shared/files/write-record.ts';
+import { isRecord } from '../../../shared/is-record.ts';
+import type { Answer, Ask, Stage } from './check-claim.ts';
+import type { Finding } from './research-file.ts';
+
+export function diveStore(runtime: string, id: string): string {
+  if (!/^dive-[0-9a-f]{64}$/.test(id)) {
+    throw new Error('Unknown dive id');
+  }
+
+  return join(runtime, 'contextus', id);
+}
+
+export async function cachedStage(directory: string, stage: Stage, ask: Ask): Promise<Answer> {
+  const key = hashText(JSON.stringify(stage));
+  const path = join(directory, 'stages', `${ key }.json`);
+
+  if (existsSync(path)) {
+    const known = readRecord(path);
+
+    if (known.status !== 'done' || typeof known.thread !== 'string') {
+      throw new Error(`Reconcile ${ stage.label } before repeating a pending operation`);
+    }
+
+    return { thread: known.thread, reply: known.reply };
+  }
+
+  const start = Date.now();
+
+  writeRecord(path, { label: stage.label, start, status: 'pending' });
+
+  const answer = await ask(stage);
+
+  writeRecord(path, {
+    ...answer, label: stage.label, status: 'done', start, duration: Date.now() - start,
+  });
+
+  return answer;
+}
+
+export function diveReport(directory: string): Fields {
+  const saved = readRecord(join(directory, 'state.json'));
+  const { project, plan, state, model, detail, counts } = saved;
+  const stages = join(directory, 'stages');
+  const calls = existsSync(stages) ? readdirSync(stages).filter((name) => name.endsWith('.json'))
+    .map((file) => {
+      const { label, start, duration, status } = readRecord(join(stages, file));
+
+      return { label, start, duration, status };
+    }).sort((a, b) => Number(a.start) - Number(b.start)) : [];
+
+  return {
+    project, plan, state, model, counts, detail, calls, launches: calls.length,
+    web: 'disabled', tools: 'source snapshots only', tokens: 'not measured', cost: 'not measured',
+  };
+}
+
+export function readFindings(directory: string): Finding[] {
+  const { findings } = readRecord(join(directory, 'state.json'));
+
+  if (!Array.isArray(findings) || !findings.every(isFinding)) {
+    throw new Error('Missing checked research findings');
+  }
+
+  return findings;
+}
+
+function isFinding(entry: unknown): entry is Finding {
+  return isRecord(entry) && typeof entry.question === 'string' && typeof entry.claim === 'string'
+    && typeof entry.source === 'string' && typeof entry.evidence === 'string'
+    && ['verified', 'not supported', 'undecided'].includes(String(entry.outcome));
+}

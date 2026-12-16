@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { checkClaim } from '../../../hooks/codex/contextus/research/check-claim.ts';
+import { cachedStage } from '../../../hooks/codex/contextus/research/dive-store.ts';
+import { research } from '../../../hooks/codex/contextus/research/research.ts';
+import { researchFile } from '../../../hooks/codex/contextus/research/research-file.ts';
+import { followUps, scope } from '../../../hooks/codex/contextus/research/scope.ts';
+import { makeLab } from '../fixtures/make-lab.ts';
+
+const PLAN = '2026-12/demo';
+const QUESTION = { question: 'Which words?', paths: ['src/words.ts'] } as const;
+const CLAIM = {
+  path: 'src/words.ts', line: 2, endLine: 2, claim: 'Returns words', excerpt: 'return words;',
+} as const;
+const QUESTIONS = [QUESTION, QUESTION, QUESTION] as const;
+
+test('requires bounded repository scope and drops out-of-scope followups', (t) => {
+  const { cwd } = makeLab(t);
+  const follow = { ...QUESTION, lane: 'repository' };
+
+  assert.equal(scope(cwd, { plan: PLAN, questions: QUESTIONS }).questions.length, 3);
+  assert.throws(() => scope(cwd, { plan: PLAN, questions: [QUESTION] }));
+  assert.throws(() => scope(cwd, { plan: PLAN, questions: Array(13).fill(QUESTION) }));
+  assert.throws(() => scope(cwd, { plan: '../demo', questions: QUESTIONS }));
+  assert.throws(() => scope(cwd, {
+    plan: PLAN, questions: [QUESTION, QUESTION, { lane: 'web', question: 'where' }],
+  }), /disabled/);
+  assert.deepEqual(followUps({ followUps: [follow] }, ['else.ts']), []);
+  assert.equal(followUps({ followUps: Array(6).fill(follow) }, QUESTION.paths).length, 4);
+});
+
+test('an independent checker must see the exact source at the cited lines', async (t) => {
+  const { cwd } = makeLab(t);
+  const input = { question: QUESTION, claim: CLAIM, label: 'check', gatherer: 'first' };
+  const reply = { evidence: 'Shown: returns words\nVerdict: supported' };
+
+  await assert.rejects(checkClaim(cwd, input, () => Promise.resolve({ thread: 'first', reply })),
+    /fresh/);
+  const valid = await checkClaim(cwd, input, () => Promise.resolve({ thread: 'second', reply }));
+  const wrong = await checkClaim(cwd, { ...input, claim: { ...CLAIM, path: '../data' } },
+    () => Promise.reject(new Error('must not open the path')));
+
+  assert.equal(valid.outcome, 'verified');
+  assert.equal(wrong.outcome, 'undecided');
+});
+
+test('one follow-up round, durable stages and a write-once digest leave other files alone',
+  async (t) => {
+    const { cwd, root } = makeLab(t);
+    const selected = scope(cwd, { plan: PLAN, questions: QUESTIONS });
+    const directory = join(cwd, '.yapus/plans', PLAN);
+    const manual = join(directory, 'research.md');
+    const calls: string[] = [];
+    const run = () => research(cwd, selected, (step) => cachedStage(root, step, (stage) => {
+      calls.push(stage.label);
+
+      const replies = {
+        gather: { claims: [CLAIM] },
+        verify: { evidence: 'Shown: implementation\nVerdict: supported' },
+        completeness: { followUps: [{ ...QUESTION, lane: 'repository' }] },
+      };
+
+      return Promise.resolve({ thread: stage.label, reply: replies[stage.mode] });
+    }));
+
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(manual, 'original');
+    const findings = await run();
+
+    assert.equal(findings.length, 4);
+    assert.equal(calls.length, 9);
+    assert.deepEqual(await run(), findings);
+    assert.equal(calls.length, 9);
+    const path = researchFile(cwd, PLAN, findings);
+
+    assert.match(path, /research_[a-f0-9]{8}\.md$/);
+    assert.equal(readFileSync(manual, 'utf8'), 'original');
+    writeFileSync(path, 'later');
+    assert.throws(() => researchFile(cwd, PLAN, findings), /already/);
+    assert.equal(readFileSync(path, 'utf8'), 'later');
+    symlinkSync(root, join(cwd, '.yapus/plans/2026-12/elsewhere'));
+    assert.throws(() => researchFile(cwd, '2026-12/elsewhere', findings), /linked/);
+  });

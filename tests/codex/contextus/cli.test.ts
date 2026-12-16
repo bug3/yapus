@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { diveReport, diveStore } from '../../../hooks/codex/contextus/research/dive-store.ts';
+import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { installYapus } from '../fixtures/install-yapus.ts';
+import { live, makeLab } from '../fixtures/make-lab.ts';
+import { runScenario } from '../fixtures/run-scenario.ts';
+import type { Probe, Step } from '../fixtures/start-provider.ts';
+import { toolReplies } from '../fixtures/tool-replies.ts';
+
+const NAMESPACE = 'mcp__yapus_orchestra';
+const PLAN = '2026-12/checks';
+const QUESTIONS = ['export', 'result', 'parameter'].map((subject) => ({
+  question: `What is the ${ subject }?`, paths: ['src/words.ts'],
+}));
+
+function script(probe: Probe, root: string): Step {
+  const last = probe.messages.at(-1) ?? '';
+
+  if (probe.messages.length === 1) {
+    return { name: 'dive', namespace: NAMESPACE, args: { plan: PLAN, questions: QUESTIONS } };
+  }
+
+  if (last.includes('fixture-task')) {
+    const reply = toolReplies(last).at(-1);
+
+    if (reply?.state === 'completed' && !last.includes('"name":"exec_command"')) {
+      const tool = join(root, 'hooks/codex/contextus/commands/main.ts');
+
+      return { name: 'exec_command', args: {
+        cmd: `node "${ tool }" deep-dive ${ String(reply.id) }`,
+      } };
+    }
+
+    if (reply?.state !== 'running') {
+      return 'finish';
+    }
+
+    return { name: 'result', namespace: NAMESPACE, args: { id: reply.id } };
+  }
+
+  if (last.includes('Verify only this claim')) {
+    return { text: JSON.stringify({ evidence: 'Shown: return words;\nVerdict: supported' }) };
+  }
+
+  if (last.includes('unresolved questions')) {
+    return { text: JSON.stringify({ followUps: [] }) };
+  }
+
+  return { text: JSON.stringify({ claims: [{
+    path: 'src/words.ts', line: 2, endLine: 2, excerpt: 'return words;', claim: 'Returns words',
+  }] }) };
+}
+
+test('installed Contextus runs separate gather and verification threads through Orchestra',
+  live, async (t) => {
+    const lab = makeLab(t);
+
+    mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+    const root = join(lab.codex, 'plugins/cache/yapus/contextus', plugin('contextus').version);
+    const probe = await runScenario(lab, (current) => script(current, root), {
+      install: () => installYapus(lab, 'contextus'),
+    });
+    const response = toolReplies(probe.messages.at(-1) ?? '[]').at(-1);
+
+    assert.equal(response?.state, 'completed', probe.log.slice(-1200));
+    assert.equal(response.web, 'disabled');
+    assert.equal(response.launches, 7);
+    const runtime = join(lab.root, 'home/.yapus/runtime/codex');
+    const [session] = readdirSync(runtime);
+    const directory = diveStore(join(runtime, session ?? ''), String(response.id));
+    const report = diveReport(directory);
+    const stages = join(directory, 'stages');
+    const threads = readdirSync(stages).map((file) =>
+      /"thread":"([^"]+)"/.exec(readFileSync(join(stages, file), 'utf8'))?.[1]);
+
+    assert.equal(new Set(threads).size, 7);
+    assert.deepEqual(report.counts, { supported: 3, unsupported: 0, unverified: 0 });
+    const files = readdirSync(join(lab.cwd, '.yapus/plans', PLAN));
+
+    assert.equal(files.length, 1, probe.log.slice(-1000));
+    assert.match(files[0] ?? '', /^research_[a-f0-9]{8}\.md$/);
+    assert.ok(execFileSync(process.execPath, [
+      join(root, 'hooks/codex/contextus/commands/main.ts'), 'dive-report', String(response.id),
+    ], { cwd: lab.cwd, env: { ...lab.env, CODEX_THREAD_ID: session },
+      timeout: 5000, encoding: 'utf8' }).includes('disabled'));
+  });
