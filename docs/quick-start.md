@@ -5,6 +5,8 @@ description: What yapus requires, how to install it in a session, in the desktop
 
 ## Quick Start
 
+For a local Codex session, follow the [Codex guide](/codex). The instructions below cover Claude Code.
+
 ### Requirements
 
 <!--@include: ../README.md#requirements-->

@@ -4,7 +4,11 @@
 
 > If an AI writes the code, what keeps it sound?
 
-**Standards and orchestration for coding with an AI agent.** yapus is a set of Claude Code plugins for keeping AI-written software sound and maintainable: standards for the work, an orchestrator that divides it among subagents, and the mechanisms that hold both.
+**Standards and orchestration for coding with an AI agent.** yapus provides five plugins for Claude Code and a local preview for Codex CLI and desktop.
+
+**Using Codex?** Start with the [Codex guide](docs/codex.md). You can install a single plugin or the full set without Claude Code. The preview supports direct edits, managed reviews, project memory and repository research. Web research and unattended Codex writes remain disabled. Desktop UI acceptance is pending.
+
+The commands and features below describe Claude Code.
 
 <!-- #region plugins -->
 | Plugin | What it does | Commands |
@@ -117,7 +121,7 @@ flowchart TD
 
 ## Quick Start
 
-In a Claude Code session:
+For [Codex](docs/codex.md), build the local marketplace from this checkout. In a Claude Code session, install the bundle with the following command.
 
 <!-- #region install -->
 ```text
@@ -132,7 +136,7 @@ The full steps: [yapus.dev/quick-start](https://yapus.dev/quick-start).
 ## Requirements
 
 <!-- #region requirements -->
-Requires Node 24 or newer, bash 3.2 or newer, git 2.42 or newer and Claude Code 2.1.295 or newer.
+The Claude Code plugins require Node 24 or newer, bash 3.2 or newer, git 2.42 or newer and Claude Code 2.1.295 or newer.
 <!-- #endregion requirements -->
 
 ## Security

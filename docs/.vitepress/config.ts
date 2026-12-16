@@ -31,6 +31,7 @@ const NOT_FOUND_PAGE = '404.md';
 // The sections with a page each, in nav and sidebar order.
 const SECTIONS: readonly LinkEntry[] = [
   { text: 'Quick Start', link: '/quick-start' },
+  { text: 'Codex', link: '/codex' },
   { text: 'ordo', link: '/ordo' },
   { text: 'memento', link: '/memento' },
   { text: 'orchestra', link: '/orchestra' },
