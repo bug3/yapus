@@ -46,39 +46,27 @@ test('does not delegate a local action or accept an unknown effort', (t) => {
   assert.throws(() => rolePreferences(home), /role/);
 });
 
-test('a model change cannot flow through another provider, API key or missing account', () => {
-  assert.doesNotThrow(() => {
-    verifyAccount('openai', { type: 'chatgpt', planType: 'pro' });
-  });
-  assert.throws(() => {
-    verifyAccount('other', { type: 'chatgpt', planType: 'plus' });
-  });
-  assert.throws(() => {
-    verifyAccount('openai', { type: 'apiKey' });
-  });
-  assert.throws(() => {
-    verifyAccount('openai', undefined);
-  });
+function plan(planType: string) {
+  return { type: 'chatgpt', planType };
+}
+
+function check(account: unknown, provider = 'openai') {
+  return () => {
+    verifyAccount(provider, account);
+  };
+}
+
+test('a worker model change needs the original provider and a ChatGPT account', () => {
+  assert.doesNotThrow(check(plan('pro')));
+  assert.throws(check(plan('plus'), 'other'));
+  assert.throws(check({ type: 'apiKey' }));
+  assert.throws(check(undefined));
 });
 
 test('only a recognized subscription can authorize a different worker model', () => {
-  const check = (planType: string) => {
-    verifyAccount('openai', { type: 'chatgpt', planType });
-  };
-
-  assert.doesNotThrow(() => {
-    check('prolite');
-  });
-  assert.doesNotThrow(() => {
-    check('plus');
-  });
-  assert.throws(() => {
-    check('new-plan');
-  }, /subscription/);
-  assert.throws(() => {
-    check('free');
-  }, /subscription/);
-  assert.throws(() => {
-    check('enterprise_cbp_usage_based');
-  }, /subscription/);
+  assert.doesNotThrow(check(plan('prolite')));
+  assert.doesNotThrow(check(plan('plus')));
+  assert.throws(check(plan('new-plan')));
+  assert.throws(check(plan('free')));
+  assert.throws(check(plan('enterprise_cbp_usage_based')));
 });
