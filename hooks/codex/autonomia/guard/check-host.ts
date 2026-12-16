@@ -1,5 +1,5 @@
 import { finishLimits } from '../../../shared/afk/finish-limits.ts';
-import { validPath } from '../../orchestra/plans/waves.ts';
+import { validPath } from '../../session/valid-path.ts';
 
 export interface Host {
   readonly root: string;

@@ -9,16 +9,9 @@ import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 import { logs } from '../../shared/handoff/session-log.ts';
 import { machineRoot } from '../../shared/history/machine-root.ts';
-import { isMonthName } from '../../shared/sessions/is-month-name.ts';
-import { isTopicName } from '../../shared/sessions/is-topic-name.ts';
-import { logId, witnessed } from '../memento/capture.ts';
+import { validPlan } from './valid-plan.ts';
+import { logId, witnessed } from '../session/prompt-proof.ts';
 import { runtimePath } from '../session/read-hook.ts';
-
-export function validPlan(plan: string): boolean {
-  const [month = '', topic = '', ...extra] = plan.split('/');
-
-  return extra.length === 0 && isMonthName(month) && isTopicName(topic);
-}
 
 export function discussion(
   source: { home: string; project: string; session: string },

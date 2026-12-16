@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { hashText } from '../../../shared/files/hash-text.ts';
 import { readRecord } from '../../../shared/files/read-record.ts';
 import { withLock } from '../../../shared/files/with-lock.ts';
-import { validPath } from '../../orchestra/plans/waves.ts';
+import { validPath } from '../../session/valid-path.ts';
 import { loadState } from '../run/load-state.ts';
 import { saveState } from '../run/save-state.ts';
 import { location, type Target } from '../undo/location.ts';

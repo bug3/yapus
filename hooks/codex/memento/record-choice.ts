@@ -10,7 +10,7 @@ import { parseLines } from '../../shared/handoff/session-log.ts';
 import { machineRoot } from '../../shared/history/machine-root.ts';
 import { findSessionFile } from '../../shared/sessions/find-session-file.ts';
 import type { Hook } from '../session/read-hook.ts';
-import { logId, witnessed } from './capture.ts';
+import { logId, witnessed } from '../session/prompt-proof.ts';
 
 export type Source = Pick<Hook, 'runtime' | 'home' | 'session' | 'env'>;
 

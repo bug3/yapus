@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { getPlanFile } from '../../../shared/plan-link/get-plan-file.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { policy, type Policy } from './policy.ts';
-import { type Slice, validPath, waves } from './waves.ts';
+import { validPath } from '../../session/valid-path.ts';
+import { type Slice, waves } from './waves.ts';
 
 export interface Plan {
   readonly path: string;

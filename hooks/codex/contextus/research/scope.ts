@@ -2,7 +2,7 @@ import { hashText } from '../../../shared/files/hash-text.ts';
 import { field, type Fields } from '../../../shared/files/read-record.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { sources } from '../../orchestra/roles/sources.ts';
-import { validPlan } from '../discussion.ts';
+import { validPlan } from '../valid-plan.ts';
 
 export interface Question {
   readonly question: string;

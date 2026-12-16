@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getPlansDirectory } from '../../../shared/plan-link/get-plans-directory.ts';
-import { validPlan } from '../discussion.ts';
+import { validPlan } from '../valid-plan.ts';
 import type { Outcome } from './judge.ts';
 
 export interface Finding {

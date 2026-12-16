@@ -9,7 +9,7 @@ import { findSessionFile } from '../../../shared/sessions/find-session-file.ts';
 import { applyMoves } from '../../../shared/upgrade/apply-moves.ts';
 import { findMoves } from '../../../shared/upgrade/find-moves.ts';
 import { getDigest } from '../../package/get-digest.ts';
-import { logId, witnessed } from '../capture.ts';
+import { logId, witnessed } from '../../session/prompt-proof.ts';
 import type { Source } from '../record-choice.ts';
 
 export function prepareLayout(

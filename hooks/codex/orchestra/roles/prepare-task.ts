@@ -6,7 +6,7 @@ import { sliceState } from '../plans/slice-state.ts';
 import { field } from '../../../shared/files/read-record.ts';
 import { getPlanFile } from '../../../shared/plan-link/get-plan-file.ts';
 import { limits } from '../../../shared/orchestra/limits.ts';
-import { patchFiles } from '../../ordo/paths/patch-files.ts';
+import { patchFiles } from '../../session/patch-files.ts';
 import { selectRules } from '../../ordo/select-rules.ts';
 import { isActive } from '../../session/run-hook.ts';
 import type { Invocation } from '../register.ts';

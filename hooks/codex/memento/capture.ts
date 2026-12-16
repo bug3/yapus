@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto';
+import { logId, typed, promptProof } from '../session/prompt-proof.ts';
 import { appendFileSync, existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { type Fields, readRecord } from '../../shared/files/read-record.ts';
+import { readRecord } from '../../shared/files/read-record.ts';
 import { withLock } from '../../shared/files/with-lock.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 import { parseLines } from '../../shared/handoff/session-log.ts';
@@ -11,32 +11,8 @@ import { getPlanFile } from '../../shared/plan-link/get-plan-file.ts';
 import { findSessionFile } from '../../shared/sessions/find-session-file.ts';
 import { getSessionPath } from '../../shared/sessions/get-session-path.ts';
 import { prepareMonthDirectory } from '../../shared/sessions/prepare-month-directory.ts';
-import { patchFiles } from '../ordo/paths/patch-files.ts';
+import { patchFiles } from '../session/patch-files.ts';
 import type { Hook } from '../session/read-hook.ts';
-
-const AUTOMATIC = /^\s*<(?:hook_prompt|task-notification|subagent|environment_context|turn_aborted|system-reminder|send_user_message_question_reply)\b/iu;
-
-export function typed(input: Fields): input is Fields & { prompt: string } {
-  return typeof input.prompt === 'string' && input.prompt.trim() !== ''
-    && typeof input.turn_id === 'string' && input.turn_id !== ''
-    && input.agent_id === undefined && input.agent_type === undefined
-    && input.parent_thread_id === undefined && input.is_automatic !== true
-    && !AUTOMATIC.test(input.prompt);
-}
-
-export function logId(session: string): string {
-  return `codex-${ session }`;
-}
-
-function proof(runtime: string, time: string, text: string): string {
-  const digest = createHash('sha256').update(JSON.stringify([time, text])).digest('hex');
-
-  return join(runtime, 'memento/proof', digest);
-}
-
-export function witnessed(runtime: string, time: string, text: string): boolean {
-  return existsSync(proof(runtime, time, text));
-}
 
 export function capture(hook: Hook, project: string, time: string): string | undefined {
   const { input, session, runtime, event } = hook;
@@ -85,7 +61,7 @@ export function capture(hook: Hook, project: string, time: string): string | und
         const row = { client: 'codex', session, time, turn, prompt };
 
         appendFileSync(path, `${ JSON.stringify(row) }\n`, { mode: 0o600 });
-        writeRecord(proof(runtime, time, prompt), { turn });
+        writeRecord(promptProof(runtime, time, prompt), { turn });
       }
 
       return path;

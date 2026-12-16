@@ -16,7 +16,7 @@ import { readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
-import { validPath } from '../../orchestra/plans/waves.ts';
+import { validPath } from '../../session/valid-path.ts';
 import { copies, type Copy, putCopies, verifyCopies } from './copies.ts';
 import type { Location } from './location.ts';
 

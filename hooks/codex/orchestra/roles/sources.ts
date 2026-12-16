@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { validPath } from '../plans/waves.ts';
+import { validPath } from '../../session/valid-path.ts';
 import type { Change } from '../review/read-change.ts';
 
 export function sources(cwd: string, paths: unknown, canCreate = false): Change {

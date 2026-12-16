@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { parseHandover } from '../../shared/afk/parse-handover.ts';
 import type { Fields } from '../../shared/files/read-record.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
-import { typed } from '../memento/capture.ts';
+import { typed } from '../session/prompt-proof.ts';
 import type { Hook } from '../session/read-hook.ts';
 import { context } from '../session/run-hook.ts';
 

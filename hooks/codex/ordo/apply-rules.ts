@@ -13,7 +13,7 @@ import { context, deny } from '../session/run-hook.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 import { advance, delivery, supply } from './delivery.ts';
 import { dashViolation } from './paths/dash-violation.ts';
-import { patchFiles } from './paths/patch-files.ts';
+import { patchFiles } from '../session/patch-files.ts';
 import { promptPaths } from './paths/prompt-paths.ts';
 import { shellPaths } from './paths/shell-paths.ts';
 import { selectRules } from './select-rules.ts';

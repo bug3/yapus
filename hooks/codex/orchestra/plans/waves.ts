@@ -1,16 +1,10 @@
-import { isAbsolute, normalize } from 'node:path';
+import { validPath } from '../../session/valid-path.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
 
 export interface Slice {
   readonly id: string;
   readonly files: readonly string[];
   readonly needs: readonly string[];
-}
-
-export function validPath(path: string): boolean {
-  return path !== '' && path !== '.' && path !== '..' && !path.startsWith('../')
-    && !isAbsolute(path) && normalize(path) === path
-    && !/(^|\/)\.git(\/|$)|[\0\r\n]/.test(path);
 }
 
 export function waves(slices: readonly Slice[]): string[][] {

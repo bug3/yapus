@@ -6,7 +6,8 @@ import { readMode } from '../../shared/settings/read-mode.ts';
 import type { Fields } from '../../shared/files/read-record.ts';
 import type { Hook } from '../session/read-hook.ts';
 import { context } from '../session/run-hook.ts';
-import { capture, typed } from './capture.ts';
+import { capture } from './capture.ts';
+import { typed } from '../session/prompt-proof.ts';
 import { recall } from './recall.ts';
 
 export function remember(hook: Hook, time = new Date().toISOString()): Fields | undefined {

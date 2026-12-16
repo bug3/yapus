@@ -5,7 +5,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isRecord } from '../../../shared/is-record.ts';
-import { validPath } from '../../orchestra/plans/waves.ts';
+import { validPath } from '../../session/valid-path.ts';
 import type { Location } from './location.ts';
 
 const MAX_BYTES = 100 * 1024 * 1024;
