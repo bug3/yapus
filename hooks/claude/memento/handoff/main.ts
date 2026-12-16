@@ -1,3 +1,10 @@
+import { rmSync } from 'node:fs';
+import { writeRecord } from '../../../shared/files/write-record.ts';
+import { projectBase } from '../../../shared/history/machine-root.ts';
+import { projectIdentity } from '../../../shared/history/project-identity.ts';
+import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
+import { listWork, type Work } from '../../../shared/history/work-record.ts';
+import { verifyClosure } from './verify-closure.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { continueWork } from '../../../shared/handoff/continue-work.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
@@ -9,7 +16,13 @@ try {
   const [session, ...args] = process.argv.slice(2);
   const { env } = process;
   const cwd = env.CLAUDE_PROJECT_DIR ?? process.cwd();
-  const settings = resolveStateDirectory(env.CLAUDE_PLUGIN_DATA, env);
+  const plugin = args[0] === '--plugin-data' ? args[1] : env.CLAUDE_PLUGIN_DATA;
+
+  if (args[0] === '--plugin-data') {
+    args.splice(0, 2);
+  }
+
+  const settings = resolveStateDirectory(plugin, env);
 
   if (!isSafeId(session)) {
     throw new Error('Give the current session id');
@@ -18,7 +31,38 @@ try {
   const limit = settings.kind === 'resolved' ? readLimit(settings.path, session) : undefined;
   const budget = limit?.kind === 'value' && settings.kind === 'resolved'
     ? { remaining: Math.max(0, limit.value - countLaunches(settings.path, session)) } : {};
-  const text = continueWork({ client: 'claude', cwd, session, env, ...budget }, args);
+
+  if (['release', 'claim'].includes(args[0] ?? '')) {
+    if (settings.kind !== 'resolved' || limit?.kind !== 'value') {
+      throw new Error('No verified Claude settings. Use the command supplied by Memento');
+    }
+
+    verifyClosure(settings.path, session);
+  }
+
+  const beforeClaim = (work: Work) => {
+    if (settings.kind !== 'resolved') {
+      throw new Error('No active Claude storage for the task budget');
+    }
+
+    const store = { base: projectBase(env.HOME ?? ''), project: projectIdentity(cwd, env).id };
+    const isBusy = listWork(store).some((entry) => !entry.released
+      && entry.sessions.at(-1)?.client === 'claude'
+      && entry.sessions.at(-1)?.session === session);
+
+    if (isBusy) {
+      throw new Error('Release the current task before claiming another in this session');
+    }
+
+    const path = getSettingPath(settings.path, 'handoff.json', session);
+
+    writeRecord(path, { format: 1, ...store, id: work.id, generation: work.generation });
+  };
+  const text = continueWork({ client: 'claude', cwd, session, env, ...budget, beforeClaim }, args);
+
+  if (settings.kind === 'resolved' && args[0] === 'release') {
+    rmSync(getSettingPath(settings.path, 'handoff.json', session), { force: true });
+  }
 
   process.stdout.write(`${ text }\n`);
 } catch (error) {

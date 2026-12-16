@@ -6,7 +6,7 @@ import { machineRoot, projectBase } from '../history/machine-root.ts';
 import { projectIdentity } from '../history/project-identity.ts';
 import { treeStamp } from '../history/tree-stamp.ts';
 import {
-  claimWork, listWork, openWork, type Session, type Store, updateWork, workRecord,
+  claimWork, listWork, openWork, type Session, type Store, updateWork, type Work, workRecord,
 } from '../history/work-record.ts';
 import { getPlanFile } from '../plan-link/get-plan-file.ts';
 import { describeSession } from './describe-session.ts';
@@ -17,6 +17,7 @@ export interface Current extends Session {
   readonly cwd: string;
   readonly env: NodeJS.ProcessEnv;
   readonly remaining?: number;
+  readonly beforeClaim?: (next: Work) => void;
   readonly evidence?: { readonly command: string; readonly tree: string; readonly exit: number };
 }
 
@@ -67,7 +68,9 @@ export function continueWork(current: Current, args: readonly string[]): string 
       throw new Error('The plan changed. Reconcile before taking ownership');
     }
 
-    const claimed = claimWork(store, work, { session: target, stamp });
+    const claimed = claimWork(store, work, {
+      session: target, stamp, beforeClaim: current.beforeClaim,
+    });
 
     if (claimed === undefined) {
       throw new Error('Read only. Another writer, branch or worktree still owns this task');

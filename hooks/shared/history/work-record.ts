@@ -174,7 +174,11 @@ function isRunning(pid: number): boolean {
 export function claimWork(
   store: Store,
   expected: Pick<Work, 'id' | 'generation'>,
-  target: { readonly session: Session; readonly stamp: Stamp },
+  target: {
+    readonly session: Session;
+    readonly stamp: Stamp;
+    readonly beforeClaim?: ((next: Work) => void) | undefined;
+  },
 ): Work | undefined {
   return withLock(workDirectory(store), () => {
     const current = workRecord(store, expected.id);
@@ -192,6 +196,7 @@ export function claimWork(
       sessions: [...current.sessions, target.session],
     };
 
+    target.beforeClaim?.(next);
     writeRecord(pathFor(store, expected.id), next);
 
     return next;

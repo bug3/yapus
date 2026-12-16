@@ -11,7 +11,7 @@ export interface WorkSlot extends Session {
 
 // Admission is serialised by the session ledger. Debit the transferred
 // right before starting a process. A crash leaves a reservation to reconcile.
-export function workSlot(slot: WorkSlot, action: 'take' | 'finish', pid: number): boolean {
+export function workSlot(slot: WorkSlot, action: 'take' | 'finish', pid?: number): boolean {
   const directory = workDirectory(slot.store);
 
   return withLock(directory, () => {
@@ -32,9 +32,12 @@ export function workSlot(slot: WorkSlot, action: 'take' | 'finish', pid: number)
       }
 
       remaining--;
-      processes.push(pid);
+
+      if (pid !== undefined) {
+        processes.push(pid);
+      }
     } else {
-      const index = processes.indexOf(pid);
+      const index = pid === undefined ? -1 : processes.indexOf(pid);
 
       if (index < 0) {
         return false;

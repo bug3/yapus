@@ -2,6 +2,7 @@ import { writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { describeSession } from '../../../shared/handoff/describe-session.ts';
 import { readIntent } from '../../../shared/handoff/read-intent.ts';
+import { quoteWord } from '../../../shared/shell/quote-word.ts';
 import { parsePrompt } from '../../shared/remember/parse-prompt.ts';
 import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../shared/format-message.ts';
@@ -69,18 +70,27 @@ function showHandoff(raw: string, project: string): void {
 
   const query = readIntent(parsed.prompt.text);
 
-  if (query?.client !== 'codex') {
+  const isOutgoing = /\bcodex\b/iu.test(parsed.prompt.text)
+    && /(?:devret|aktar|handoff|hand off)/iu.test(parsed.prompt.text);
+
+  if (!isOutgoing && query?.client !== 'codex') {
     return;
   }
 
   const session = parsed.prompt.sessionId;
   const exclude = { client: 'claude', session } as const;
-  const data = describeSession(project, { ...query, exclude }, process.env);
+  const data = isOutgoing ? undefined
+    : describeSession(project, { ...query, exclude }, process.env);
   const command = join(import.meta.dirname, '../handoff/main.ts');
-  const additionalContext = [
-    data ?? 'No matching Yapus session. Ask for a local source id.',
-    `For a selected checkpoint use node "${ command }" ${ session } claim codex SESSION [TASK].`,
-  ].join('\n');
+  const plugin = quoteWord(process.env.CLAUDE_PLUGIN_DATA ?? '');
+  const start = `node ${ quoteWord(command) } ${ session } --plugin-data ${ plugin }`;
+  const additionalContext = isOutgoing
+    ? `Save the verified step with ${ start } checkpoint TASK PROMPT_LINE SUMMARY NEXT [IDS]. `
+      + `When writers close, use ${ start } release JOB GENERATION. Report ${ session }.`
+    : [
+      data ?? 'No matching Yapus session. Ask for a local source id.',
+      `For a selected checkpoint use ${ start } claim codex SESSION [TASK].`,
+    ].join('\n');
   const output = { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext } };
 
   writeSync(process.stdout.fd, `${ JSON.stringify(output) }\n`);

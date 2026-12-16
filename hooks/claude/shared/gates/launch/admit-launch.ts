@@ -5,6 +5,7 @@ import { readFinishList } from '../../afk/record/read-finish-list.ts';
 import { readRunState, type RunState } from '../../afk/state/read-run-state.ts';
 import { DEFAULT_LIMIT, readLimit } from '../../../../shared/settings/read-limit.ts';
 import { toAgentType } from '../../to-agent-type.ts';
+import { inheritedBudget } from './inherited-budget.ts';
 import type { Launch } from './parse-launch.ts';
 
 const LAUNCHES_DIR = 'launches';
@@ -54,6 +55,12 @@ export function admitLaunch(dataDir: string, launch: Launch): string | undefined
     }
 
     line = judgeLine;
+  }
+
+  const refusal = inheritedBudget(dataDir, sessionId);
+
+  if (refusal !== undefined) {
+    return refusal;
   }
 
   const logPath = getLogPath(dataDir, sessionId);
