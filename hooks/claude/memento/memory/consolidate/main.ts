@@ -13,7 +13,7 @@ import {
   formatGuide,
   formatSteps,
 } from './format-steps.ts';
-import { prepareMemoryDirectory } from './prepare-memory-directory.ts';
+import { prepareMemoryDirectory } from '../../../../shared/memory/prepare-memory-directory.ts';
 import {
   type ConsolidateTexts,
   readConsolidateTexts,
