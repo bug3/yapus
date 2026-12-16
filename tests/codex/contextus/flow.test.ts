@@ -40,21 +40,6 @@ test('an unavailable client costs no launch and allows a retry after repair', as
   assert.equal(needsReconciliation(root, { state: 'running' }), true);
 });
 
-test('a lost thread start response blocks retries and keeps its count unknown', async (t) => {
-  const { root } = makeLab(t);
-  const step = { label: 'gather-repo:Q1', mode: 'gather', input: 'test' } as const;
-
-  writeFileSync(join(root, 'state.json'), '{}');
-  await assert.rejects(cachedStage(root, step, (stage, { starting }) => {
-    starting();
-
-    return Promise.reject(new Error(stage.label));
-  }), /gather-repo/);
-  assert.equal(diveReport(root).unknownLaunches, 1);
-  await assert.rejects(cachedStage(root, step, () => Promise.reject(new Error('duplicate'))),
-    /Reconcile/);
-});
-
 test('never classifies old pending stages as confirmed non-launches', (t) => {
   const { root } = makeLab(t);
 
@@ -67,25 +52,34 @@ test('never classifies old pending stages as confirmed non-launches', (t) => {
   assert.match(JSON.stringify(report.calls), /"launched":"unknown"/);
 });
 
-for (const fault of ['lost', 'malformed']) {
-  test(`a ${ fault } clarification is counted and blocks relaunch`, async (t) => {
+const FAILURES = [['lost start', 0, 1], ['lost reply', 1, 0], ['invalid JSON', 1, 0]] as const;
+
+for (const [fault, known, unknown] of FAILURES) {
+  test(`${ fault } preserves launch evidence and blocks retry`, async (t) => {
     const { root } = makeLab(t);
     const step = { label: 'verify-repo:Q1.C1', mode: 'verify', input: 'two' } as const;
 
     writeFileSync(join(root, 'state.json'), '{}');
-    await assert.rejects(cachedStage(root, step, (stage, { started, clarifying }) => {
-      started('first');
-      clarifying();
-      assert.equal(diveReport(root).clarifications, 1);
+    await assert.rejects(cachedStage(root, step, (stage, worker) => {
+      worker.starting();
 
-      if (fault === 'malformed') {
+      if (fault !== 'lost start') {
+        worker.started('first');
+        worker.clarifying();
+        assert.equal(diveReport(root).clarifications, 1);
+      }
+
+      if (fault === 'invalid JSON') {
         JSON.parse('{');
       }
 
       return Promise.reject(new Error(stage.label));
     }), /verify-repo|JSON/);
-    assert.equal(diveReport(root).launches, 1);
-    assert.equal(diveReport(root).clarifications, 1);
+    const report = diveReport(root);
+
+    assert.equal(report.launches, known);
+    assert.equal(report.unknownLaunches, unknown);
+    assert.equal(report.clarifications, known);
     await assert.rejects(cachedStage(root, step, () => Promise.reject(new Error('relaunched'))),
       /Reconcile/);
   });
