@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getTarget } from '../../../../../hooks/claude/shared/settings/get-target.ts';
+import { getTarget } from '../../../../../hooks/shared/settings/get-target.ts';
 
 test('returns the data dir and the id when both are usable', () => {
   assert.deepEqual(getTarget('/data', 's-1'), { dataDir: '/data', sessionId: 's-1' });

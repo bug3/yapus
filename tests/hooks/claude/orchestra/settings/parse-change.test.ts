@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseChange } from '../../../../../hooks/claude/orchestra/settings/parse-change.ts';
+import { parseChange } from '../../../../../hooks/shared/settings/parse-change.ts';
 
 test('returns the one value for the session', () => {
   assert.deepEqual(parseChange(['b'], parseLetter), { choice: 'b', isGlobal: false });

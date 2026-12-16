@@ -1,4 +1,4 @@
-import { isSafeId } from '../../../shared/is-safe-id.ts';
+import { isSafeId } from '../is-safe-id.ts';
 
 export interface Target {
   readonly dataDir: string;

@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path';
-import type { SettingChange } from '../../settings/parse-change.ts';
+import type { SettingChange } from '../../../../shared/settings/parse-change.ts';
 import {
   BUG_HUNT,
   type BugHunt,
@@ -7,7 +7,7 @@ import {
   tryReadBugHunt,
 } from '../../../../shared/settings/read-bug-hunt.ts';
 import { readMode } from '../../../../shared/settings/read-mode.ts';
-import { writeSetting } from '../../settings/write-setting.ts';
+import { writeSetting } from '../../../../shared/settings/write-setting.ts';
 import { formatHuntText, type HuntTarget, NOT_GIVEN } from '../format-hunt-text.ts';
 
 const MODE_OFF = 'orchestra is off in this session, so the bug hunt text is not given';

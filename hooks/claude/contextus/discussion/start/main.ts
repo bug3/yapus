@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
-import { getTarget } from '../../../shared/settings/get-target.ts';
+import { getTarget } from '../../../../shared/settings/get-target.ts';
 import { getStartText, type StartText } from './get-start-text.ts';
 
 const PROGRAM = 'contextus discussion start';

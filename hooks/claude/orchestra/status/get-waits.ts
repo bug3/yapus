@@ -9,7 +9,7 @@ import {
   type Row,
 } from '../record-agent-row.ts';
 import { readRows } from '../report/read-rows.ts';
-import type { Target } from '../../shared/settings/get-target.ts';
+import type { Target } from '../../../shared/settings/get-target.ts';
 import { getBlocks } from '../../shared/transcript/get-blocks.ts';
 import {
   readTranscriptLines,

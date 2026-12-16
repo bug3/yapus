@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { POLICY_PATH, readPolicy } from '../policy/get-context.ts';
 import { MODE, readMode } from '../../../shared/settings/read-mode.ts';
-import { writeSetting } from '../settings/write-setting.ts';
+import { writeSetting } from '../../../shared/settings/write-setting.ts';
 import type { ModeChange } from './parse-args.ts';
 
 const OFF_PATH = join(import.meta.dirname, 'off.md');

@@ -3,8 +3,8 @@ import { isAbsolute } from 'node:path';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
-import { getTarget } from '../../../shared/settings/get-target.ts';
-import { parseChange } from '../../settings/parse-change.ts';
+import { getTarget } from '../../../../shared/settings/get-target.ts';
+import { parseChange } from '../../../../shared/settings/parse-change.ts';
 import { BUG_HUNT } from '../../../../shared/settings/read-bug-hunt.ts';
 import { type Applied, applyBugHunt } from './apply-bug-hunt.ts';
 

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
-import type { Target } from '../../../shared/settings/get-target.ts';
+import type { Target } from '../../../../shared/settings/get-target.ts';
 import { getRunStatePath } from '../../../shared/afk/state/get-run-state-path.ts';
 import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 

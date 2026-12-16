@@ -3,7 +3,7 @@ import {
   MAX_JUDGE_LAUNCHES,
   readLaunchLog,
 } from '../../../shared/gates/launch/admit-launch.ts';
-import type { Target } from '../../../shared/settings/get-target.ts';
+import type { Target } from '../../../../shared/settings/get-target.ts';
 import { checkFinish, type FinishCheck } from '../finish/check-finish.ts';
 import { formatFinishCheck } from '../finish/format-finish-check.ts';
 import { LONGEST_CHECK_MS } from '../finish/with-finish-lock.ts';

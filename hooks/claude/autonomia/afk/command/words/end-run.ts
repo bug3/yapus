@@ -2,7 +2,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { getFirstLine } from '../../../../../shared/get-first-line.ts';
 import { countLaunches } from '../../../../shared/gates/launch/admit-launch.ts';
-import type { Target } from '../../../../shared/settings/get-target.ts';
+import type { Target } from '../../../../../shared/settings/get-target.ts';
 import { getHandoverCommit } from '../../landing/get-handover-commit.ts';
 import type { RestorePoint } from '../../report/get-report-facts.ts';
 import { writeReport } from '../../report/write-report.ts';

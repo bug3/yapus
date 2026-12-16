@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getPlansDirectory } from '../../../../shared/plan-link/get-plans-directory.ts';
-import { getTarget, type Target } from '../../../shared/settings/get-target.ts';
+import { getTarget, type Target } from '../../../../shared/settings/get-target.ts';
 import { tryReadBugHunt } from '../../../../shared/settings/read-bug-hunt.ts';
 import { getAgreementPath } from '../../../shared/discussion/get-agreement-path.ts';
 import {
