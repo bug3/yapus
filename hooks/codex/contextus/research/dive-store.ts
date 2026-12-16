@@ -15,9 +15,10 @@ export function diveStore(runtime: string, id: string): string {
   return join(runtime, 'contextus', id);
 }
 
-interface Observer {
+export interface Observer {
   readonly starting: () => void;
   readonly started: (thread: string) => void;
+  readonly clarifying: () => void;
 }
 
 type Launch = (stage: Stage, observer: Observer) => Promise<Answer>;
@@ -74,7 +75,7 @@ export async function cachedStage(directory: string, stage: Stage, ask: Launch):
     const known = readRecord(path);
 
     if (known.status === 'done' && typeof known.thread === 'string') {
-      return { thread: known.thread, reply: known.reply, clarified: known.clarified === true };
+      return { thread: known.thread, reply: known.reply };
     }
 
     if (!notStarted(known)) {
@@ -83,37 +84,43 @@ export async function cachedStage(directory: string, stage: Stage, ask: Launch):
   }
 
   const start = Date.now();
-
-  writeRecord(path, { label: stage.label, start, status: 'pending', startRequested: false });
-
-  const launch: { startRequested: boolean; thread?: string } = { startRequested: false };
+  const launch: { startRequested: boolean; thread?: string; clarified?: boolean } = {
+    startRequested: false,
+  };
+  const record = (status: string, extra?: Fields) => {
+    writeRecord(path, { label: stage.label, start, status, ...launch, ...extra });
+  };
   let answer: Answer;
+
+  record('pending');
 
   try {
     answer = await ask(stage, {
       starting() {
         // A missing reply cannot tell us whether the server opened the thread.
         launch.startRequested = true;
-        writeRecord(path, { label: stage.label, start, status: 'starting', ...launch });
+        record('starting');
       },
       started(id) {
         launch.thread = id;
-        writeRecord(path, { label: stage.label, start, status: 'running', ...launch });
+        record('running');
+      },
+      clarifying() {
+        launch.clarified = true;
+        record('running');
       },
     });
   } catch (error) {
     // Retry only when we know the request was never sent.
-    writeRecord(path, {
-      label: stage.label, start, ...launch, duration: Date.now() - start,
-      status: !launch.startRequested && launch.thread === undefined ? 'not-started' : 'unresolved',
-    });
+    const status = launch.startRequested || launch.thread !== undefined
+      ? 'unresolved' : 'not-started';
+
+    record(status, { duration: Date.now() - start });
 
     throw error;
   }
 
-  writeRecord(path, {
-    ...answer, label: stage.label, status: 'done', start, duration: Date.now() - start,
-  });
+  record('done', { ...answer, duration: Date.now() - start });
 
   return answer;
 }

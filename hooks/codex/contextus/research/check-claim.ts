@@ -13,7 +13,6 @@ export interface Stage {
 export interface Answer {
   readonly thread: string;
   readonly reply: unknown;
-  readonly clarified?: boolean;
 }
 
 export type Ask = (stage: Stage) => Promise<Answer>;

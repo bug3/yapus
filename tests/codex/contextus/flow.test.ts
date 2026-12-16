@@ -67,20 +67,29 @@ test('never classifies old pending stages as confirmed non-launches', (t) => {
   assert.match(JSON.stringify(report.calls), /"launched":"unknown"/);
 });
 
-test('a lost response after a worker starts cannot silently relaunch that stage', async (t) => {
-  const { root } = makeLab(t);
-  const step = { label: 'verify-repo:Q1.C1', mode: 'verify', input: 'two' } as const;
+for (const fault of ['lost', 'malformed']) {
+  test(`a ${ fault } clarification is counted and blocks relaunch`, async (t) => {
+    const { root } = makeLab(t);
+    const step = { label: 'verify-repo:Q1.C1', mode: 'verify', input: 'two' } as const;
 
-  writeFileSync(join(root, 'state.json'), '{}');
-  await assert.rejects(cachedStage(root, step, (stage, { started }) => {
-    started('first');
+    writeFileSync(join(root, 'state.json'), '{}');
+    await assert.rejects(cachedStage(root, step, (stage, { started, clarifying }) => {
+      started('first');
+      clarifying();
+      assert.equal(diveReport(root).clarifications, 1);
 
-    return Promise.reject(new Error(stage.label));
-  }), /verify-repo/);
-  assert.equal(diveReport(root).launches, 1);
-  await assert.rejects(cachedStage(root, step, () => Promise.reject(new Error('relaunched'))),
-    /Reconcile/);
-});
+      if (fault === 'malformed') {
+        JSON.parse('{');
+      }
+
+      return Promise.reject(new Error(stage.label));
+    }), /verify-repo|JSON/);
+    assert.equal(diveReport(root).launches, 1);
+    assert.equal(diveReport(root).clarifications, 1);
+    await assert.rejects(cachedStage(root, step, () => Promise.reject(new Error('relaunched'))),
+      /Reconcile/);
+  });
+}
 
 test('requires bounded repository scope and drops out-of-scope followups', (t) => {
   const { cwd } = makeLab(t);
