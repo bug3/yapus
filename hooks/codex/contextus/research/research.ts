@@ -48,7 +48,7 @@ export async function research(cwd: string, plan: Scope, ask: Ask): Promise<Find
       for (const [position, claim] of claims.entries()) {
         const key = JSON.stringify([selected.tree, claim.claim, claim.path, claim.line,
           claim.endLine, claim.excerpt]);
-        const finding = checked.get(key) ?? await checkClaim(cwd, {
+        const finding = checked.get(key) ?? await checkClaim(selected, {
           question, gatherer: response.thread, claim,
           label: `verify-repo:${ id }.C${ String(position + 1) }`,
         }, ask);

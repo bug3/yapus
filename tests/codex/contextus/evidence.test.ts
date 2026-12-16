@@ -7,6 +7,7 @@ import { researchFile } from '../../../hooks/codex/contextus/research/research-f
 import { followUps, scope } from '../../../hooks/codex/contextus/research/scope.ts';
 import { needsClarification, vote } from '../../../hooks/codex/contextus/research/judge.ts';
 import { research } from '../../../hooks/codex/contextus/research/research.ts';
+import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 const PLAN = '2026-12/facts';
@@ -107,7 +108,8 @@ test('the verifier sees only the files allowed for its question', async (t) => {
   writeFileSync(join(cwd, 'other.ts'), 'export const proof = 1;');
   writeFileSync(join(cwd, 'secret.ts'), 'outside this question');
   const check = { question, claim: CLAIM, label: 'check', gatherer: 'reader' };
-  const found = await checkClaim(cwd, check, (stage) => {
+  const snapshot = sources(cwd, question.paths);
+  const found = await checkClaim(snapshot, check, (stage) => {
     assert.match(stage.input, /export const proof/);
     assert.doesNotMatch(stage.input, /outside this question/);
 
@@ -117,9 +119,39 @@ test('the verifier sees only the files allowed for its question', async (t) => {
 
   assert.equal(found.outcome, 'verified');
   const partial = { ...CLAIM, excerpt: 'words' };
-  const wrong = await checkClaim(cwd, { ...check, claim: partial },
+  const wrong = await checkClaim(snapshot, { ...check, claim: partial },
     () => Promise.reject(new Error('partial evidence')));
 
   assert.equal(wrong.outcome, 'undecided');
   assert.equal(citations({ claims: [CLAIM, CLAIM] }).length, 1);
 });
+
+test('verification uses the gathered snapshot even if a related file changes briefly',
+  async (t) => {
+    const { cwd } = makeLab(t);
+    const path = join(cwd, 'other.ts');
+    const calls: string[] = [];
+    const questions = ['a', 'b', 'c'].map((question) => ({
+      question, paths: ['src/words.ts', 'other.ts'],
+    }));
+
+    writeFileSync(path, 'original');
+    const selected = scope(cwd, { plan: PLAN, questions });
+
+    await research(cwd, selected, (stage) => {
+      if (stage.mode === 'verify') {
+        calls.push(stage.input);
+        writeFileSync(path, 'original');
+      }
+
+      if (stage.label === 'gather-repo:Q1') {
+        writeFileSync(path, 'transient');
+      }
+
+      return Promise.resolve({ thread: stage.label, reply: { claims: [CLAIM] } });
+    });
+
+    assert.equal(calls.length, 1);
+    assert.match(calls[0] ?? '', /original/);
+    assert.doesNotMatch(calls[0] ?? '', /transient/);
+  });

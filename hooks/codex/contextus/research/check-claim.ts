@@ -1,5 +1,5 @@
 import { isRecord } from '../../../shared/is-record.ts';
-import { type Snapshot, sources } from '../../orchestra/roles/sources.ts';
+import type { Snapshot } from '../../orchestra/roles/sources.ts';
 import { judge } from './judge.ts';
 import type { Finding } from './research-file.ts';
 import type { Question } from './scope.ts';
@@ -58,7 +58,7 @@ interface Check {
   readonly label: string;
 }
 
-export async function checkClaim(cwd: string, check: Check, ask: Ask): Promise<Finding> {
+export async function checkClaim(snapshot: Snapshot, check: Check, ask: Ask): Promise<Finding> {
   const { question, gatherer, claim, label } = check;
   const { path, line, endLine } = claim;
   const base = {
@@ -70,15 +70,8 @@ export async function checkClaim(cwd: string, check: Check, ask: Ask): Promise<F
     return unavailable;
   }
 
-  let files: Snapshot['files'];
-
-  try {
-    // Only the files of this question may establish a cross-file claim.
-    ({ files } = sources(cwd, question.paths));
-  } catch {
-    return unavailable;
-  }
-
+  // Verify exactly what the gatherer saw, including the related files in its scope.
+  const files = snapshot.files.filter((file) => question.paths.includes(file.path));
   const source = files.find((file) => file.path === path)?.text;
 
   if (source === undefined) {

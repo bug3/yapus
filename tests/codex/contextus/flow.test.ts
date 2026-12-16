@@ -12,6 +12,7 @@ import {
   checkResearch, researchProof,
 } from '../../../hooks/codex/contextus/research/research-proof.ts';
 import { followUps, scope } from '../../../hooks/codex/contextus/research/scope.ts';
+import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 const PLAN = '2026-12/demo';
@@ -104,11 +105,12 @@ test('an independent checker must see the exact source at the cited lines', asyn
   const { cwd } = makeLab(t);
   const input = { question: QUESTION, claim: CLAIM, label: 'check', gatherer: 'first' };
   const reply = { evidence: 'Shown: returns words\nVerdict: supported' };
+  const snapshot = sources(cwd, QUESTION.paths);
+  const answer = (thread: string) => Promise.resolve({ thread, reply });
 
-  await assert.rejects(checkClaim(cwd, input, () => Promise.resolve({ thread: 'first', reply })),
-    /fresh/);
-  const valid = await checkClaim(cwd, input, () => Promise.resolve({ thread: 'second', reply }));
-  const wrong = await checkClaim(cwd, { ...input, claim: { ...CLAIM, path: '../data' } },
+  await assert.rejects(checkClaim(snapshot, input, () => answer('first')), /fresh/);
+  const valid = await checkClaim(snapshot, input, () => answer('second'));
+  const wrong = await checkClaim(snapshot, { ...input, claim: { ...CLAIM, path: '../data' } },
     () => Promise.reject(new Error('must not open the path')));
 
   assert.equal(valid.outcome, 'verified');
