@@ -95,12 +95,15 @@ test('installed Contextus runs separate gather and verification threads through 
       timeout: 5000, encoding: 'utf8' }).includes('disabled'));
   });
 
-for (const previous of ['original id', 'legacy settings', 'different role settings']) {
-  test(`no relaunch with a pending stage under ${ previous }`, live, async (t) => {
+for (const previous of ['completed', 'old id', 'legacy settings', 'different role settings']) {
+  test(`no relaunch for earlier research under ${ previous }`, live, async (t) => {
     const lab = makeLab(t);
     const args = { plan: PLAN, questions: QUESTIONS };
     const { id } = scope(lab.cwd, args);
     const sessions = join(lab.root, 'home/.yapus/runtime/codex');
+    let file = '';
+    let saved = '';
+    let prior = '';
 
     mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
     const probe = await runScenario(lab, ({ messages }) => {
@@ -113,21 +116,32 @@ for (const previous of ['original id', 'legacy settings', 'different role settin
       const proof = researchProof(where, PLAN, QUESTIONS.map((question) => question.paths));
       const settings = [id, proof, 'isolated', 'medium'];
       const roles = [{ model: 'other', effort: 'low' }, { model: 'isolated', effort: 'medium' }];
-      const old = hashText(JSON.stringify(previous === 'original id'
-        ? settings : [...settings, ...roles]));
-      const directory = diveStore(join(sessions, session), `dive-${ old }`);
+      const old = hashText(JSON.stringify(previous.endsWith('settings')
+        ? [...settings, ...roles] : settings));
+
+      prior = `dive-${ old }`;
+      const directory = diveStore(join(sessions, session), prior);
 
       mkdirSync(join(directory, 'stages'), { recursive: true });
-      writeFileSync(join(directory, 'state.json'), JSON.stringify({
-        state: 'failed', proof, scope: previous === 'different role settings' ? id : undefined,
-      }));
-      writeFileSync(join(directory, 'stages/prior.json'), '{"status":"pending"}');
+      file = join(directory, 'state.json');
+      saved = JSON.stringify({
+        state: previous === 'completed' ? previous : 'failed', proof,
+        scope: previous === 'different role settings' ? id : undefined,
+        findings: [], counts: { supported: 0 },
+      });
+      writeFileSync(file, saved);
+
+      if (previous !== 'completed') {
+        writeFileSync(join(directory, 'stages/prior.json'), '{"status":"pending"}');
+      }
 
       return { name: 'dive', namespace: NAMESPACE, args };
     }, { install: () => installYapus(lab, 'contextus') });
     const response = toolReplies(probe.messages.at(-1) ?? '[]').at(-1);
 
-    assert.equal(response?.state, 'unknown', probe.log.slice(-600));
+    assert.equal(response?.state, previous === 'completed' ? previous : 'unknown');
+    assert.equal(response.id, prior);
+    assert.equal(readFileSync(file, 'utf8'), saved);
     assert.equal(probe.messages.length, 2);
   });
 }

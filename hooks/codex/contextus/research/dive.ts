@@ -89,11 +89,15 @@ function start(request: Invocation, jobs: Jobs, plan: Scope): Fields {
 
   // Serialize admission across settings, while retaining separate result caches.
   return withLock(parent, () => {
-    if (existsSync(path)) {
-      const prior = readRecord(path);
+    const isInherited = [reader, synthesis].every((role) =>
+      role.model === request.model && role.effort === request.effort);
 
-      if (prior.state === 'completed' || jobs.has(id)) {
-        return { id, state: prior.state };
+    for (const key of isInherited ? [id, previous] : [id]) {
+      const file = join(parent, key, 'state.json');
+      const state = existsSync(file) ? readRecord(file).state : undefined;
+
+      if (state === 'completed' || jobs.has(key)) {
+        return { id: key, state };
       }
     }
 
