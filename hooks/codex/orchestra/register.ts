@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { isRecord } from '../../shared/is-record.ts';
 import { type Hook, runtimePath } from '../session/read-hook.ts';
 import { type Fields, field, readRecord } from '../../shared/files/read-record.ts';
@@ -24,6 +24,7 @@ export interface Invocation {
   readonly model: string;
   readonly effort: string;
   readonly client: string;
+  readonly desktopCli?: string;
   readonly mode: string;
   readonly env: NodeJS.ProcessEnv;
 }
@@ -99,6 +100,7 @@ export function register(hook: Hook): Fields | undefined {
     format: 1, call, initial, root, profile, turn, epoch: receipt.epoch,
     name: tool.slice(PREFIX.length), fingerprint: fingerprint(input.tool_input),
     model: field(input, 'model'),
+    desktopCli: hook.env.CODEX_APP_RUNTIME_CLI_PATH,
   };
 
   writeRecord(join(runtime, 'orchestra', 'calls', hash(call)), registered);
@@ -140,8 +142,14 @@ export function invocation(params: Fields, env: NodeJS.ProcessEnv): Invocation {
     throw new Error('Mismatched project, thread, turn, tool or call');
   }
 
+  // The desktop exports its executable to hooks, but not to the stdio server.
+  // Only the matching hook registration can supply it, never tool arguments.
+  const { desktopCli } = request;
+
   return {
     args, name, session, call, initial, runtime, plugin, env,
+    ...typeof desktopCli === 'string' && isAbsolute(desktopCli)
+      && ['codex', 'codex.exe'].includes(basename(desktopCli)) ? { desktopCli } : {},
     profile: field(request, 'profile'), model: field(turn, 'model'),
     effort: field(turn, 'reasoning_effort'), client: field(turn, 'codex_version'),
     mode: field(turn, 'sandbox_mode'),

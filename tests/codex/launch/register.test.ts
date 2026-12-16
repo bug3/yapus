@@ -20,8 +20,10 @@ test('requires a matching turn, tool, call, project and arguments from the hook'
     tool_use_id: 'call_1', turn_id: 'a', transcript_path: join(lab.codex, 'sessions/test'),
   };
   const env = { ...lab.env, PLUGIN_ROOT: root };
+  const host = join(lab.root, 'app/codex');
   const hook: Hook = {
-    input, env, root, runtime, plugin: 'orchestra', initial: lab.cwd, home: lab.root,
+    input, env: { ...env, CODEX_APP_RUNTIME_CLI_PATH: host }, root, runtime,
+    plugin: 'orchestra', initial: lab.cwd, home: lab.root,
     session: 'test', version: '1', dependencies: [], event: 'PreToolUse',
   };
   const turn = {
@@ -42,6 +44,7 @@ test('requires a matching turn, tool, call, project and arguments from the hook'
   handleEvent({ ...hook, event: 'UserPromptSubmit' });
   register(hook);
   assert.equal(invocation(params, env).mode, 'read-only');
+  assert.equal(invocation({ ...params, desktopCli: '/other/codex' }, env).desktopCli, host);
   assert.throws(() => invocation({ ...params, name: 'cancel' }, env), /Mismatched/);
   assert.throws(() => invocation({ ...params, arguments: { ...args, call: 'call_1' } }, env));
   const meta = { ...metadata, [TURN]: { ...turn, workspaces: { [lab.root]: {} } } };
