@@ -24,8 +24,11 @@ test('does not automatically select between two possible session ids', () => {
   assert.equal(readIntent(`Codex oturum ${ SESSION } veya ${ PROJECT } ile devam`), undefined);
   assert.deepEqual(readIntent(`Continue Claude session ${ SESSION } for task ${ PROJECT }`),
     { client: 'claude', id: SESSION });
-  assert.equal(readIntent('Continue Claude session old-cache or thread ID: new-cache'), undefined);
-  assert.equal(readIntent('Continue Claude session old-cache or session new-cache'), undefined);
+  const either = (id: string) => readIntent(`Continue Claude session old-cache or ${ id }`);
+
+  assert.equal(either('new-cache'), undefined);
+  assert.equal(either('thread ID: new-cache'), undefined);
+  assert.equal(either('session new-cache'), undefined);
   assert.deepEqual(readIntent('Continue Claude session old-cache'), {
     client: 'claude', id: 'old-cache',
   });

@@ -16,6 +16,7 @@ export function readIntent(prompt: string): Query | undefined {
   const [id] = candidates;
 
   if (!CONTINUE.test(prompt) || candidates.size > 1
+    || (named.length > 0 && /\b(?:or|veya|ya da)\s+[\w]+-[\w-]+/iu.test(prompt))
     || (source === undefined && id === undefined)) {
     return undefined;
   }
