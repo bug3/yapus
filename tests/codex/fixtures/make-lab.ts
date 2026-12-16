@@ -1,7 +1,7 @@
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import type { TestContext } from 'node:test';
-import { makeTempDir } from '../../helpers/make-temp-dir.ts';
 import { runGit } from '../../helpers/run-git.ts';
 
 export const live = {
@@ -30,7 +30,12 @@ export const PATCH = `*** Begin Patch
 *** End Patch`;
 
 export function makeLab(t: TestContext): Lab {
-  const root = realpathSync(makeTempDir(t));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'yapus-client-')));
+
+  // The CLI may still be closing its local database after exec exits.
+  t.after(() => {
+    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 80 });
+  });
   const cwd = join(root, 'project');
   const codex = join(root, 'codex');
   const cli = process.env.YAPUS_CODEX_BIN ?? 'codex';
@@ -44,6 +49,11 @@ export function makeLab(t: TestContext): Lab {
     SHELL: '/bin/bash',
     LANG: 'en_US.UTF-8',
     GIT_CONFIG_GLOBAL: join(root, 'gitconfig'),
+    // Block background catalog downloads. Only local Git and loopback fixtures are used.
+    GIT_ALLOW_PROTOCOL: 'file',
+    HTTP_PROXY: 'http://127.0.0.1:1',
+    HTTPS_PROXY: 'http://127.0.0.1:1',
+    NO_PROXY: '127.0.0.1,localhost,::1',
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_TERMINAL_PROMPT: '0',
   };

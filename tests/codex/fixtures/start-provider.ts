@@ -77,6 +77,7 @@ request_max_retries = 0
 stream_max_retries = 0
 [features]
 mcp_lazy_stdio_startup = false
+remote_plugin = false
 [analytics]
 enabled = false
 `);
