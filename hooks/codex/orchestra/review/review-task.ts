@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getExclusion } from '../../../shared/exclusion/get-exclusion.ts';
-import { selectRules } from '../../ordo/select-rules.ts';
 import { field } from '../../../shared/files/read-record.ts';
-import { isActive } from '../../session/run-hook.ts';
+import { workerRules } from '../roles/worker-rules.ts';
 import type { Invocation } from '../register.ts';
 import type { Change } from './read-change.ts';
 
@@ -11,14 +9,11 @@ export function reviewTask(request: Invocation, change: Change): {
   instructions: string;
   input: string;
 } {
-  const { plugin, initial, runtime, env, args } = request;
+  const { plugin, args } = request;
   const role = readFileSync(join(plugin, 'plugins/orchestra/agents/diff-reviewer.md'), 'utf8');
   const behavior = role.split('\n')
     .filter((line) => /^- (Judge|Take|Check|Rate) /.test(line)).join('\n');
-  const hasRules = isActive(runtime, 'ordo', initial)
-    && getExclusion(initial, env.HOME ?? '', env).kind === 'included';
-  const rules = hasRules
-    ? [...selectRules(plugin, initial, []), ...selectRules(plugin, initial, change.paths)] : [];
+  const rules = workerRules(request, change.paths);
   const criteria = field(args, 'criteria');
 
   if (criteria.length > 8000 || behavior.length === 0) {

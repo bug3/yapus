@@ -8,6 +8,8 @@ import { prepareTask, validateAnswer } from '../../../hooks/codex/orchestra/role
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
+import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
+import { RULE } from '../fixtures/install-probe.ts';
 import { makeLab, PATCH } from '../fixtures/make-lab.ts';
 
 const PATH = '.yapus/plans/2026-12/cache/plan.md';
@@ -46,6 +48,24 @@ test('builder proposals stay inside named files and never apply themselves', (t)
   assert.throws(() => prepareTask({ ...request, args: { ...request.args, depth: 'quick' } }));
   assert.throws(() => prepareTask({ ...request, args: { role: 'web-researcher' } }), /disabled/);
   assert.equal(task.change.tree, prepareTask(request).change.tree);
+});
+
+test('a stale Ordo receipt cannot add standards to an Orchestra-only turn', (t) => {
+  const lab = makeLab(t);
+  const request: Invocation = {
+    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root, client: 'test',
+    session: 'root', profile: lab.codex, call: 'reader', name: 'start',
+    model: 'current', effort: 'medium', mode: 'read-only',
+    args: { role: 'reader', paths: ['src/words.ts'], criteria: 'Identify the export' },
+  };
+  const stamp = { format: 1, epoch: 'started', turn: 'new', initial: lab.cwd };
+  const ordo = join(lab.root, 'ordo/active.json');
+
+  writeRecord(join(lab.root, 'orchestra/active.json'), stamp);
+  writeRecord(ordo, { ...stamp, turn: 'old' });
+  assert.equal(prepareTask(request).instructions.includes(RULE), false);
+  writeRecord(ordo, stamp);
+  assert.equal(prepareTask(request).instructions.includes(RULE), true);
 });
 
 test('the stop gate fires at 151 changed lines and never loops on a continuation', (t) => {
