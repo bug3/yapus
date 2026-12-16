@@ -19,6 +19,13 @@ export interface Worker {
   readonly close: () => Promise<void>;
 }
 
+interface Opening {
+  readonly instructions: string;
+  readonly signal: AbortSignal;
+  readonly starting?: () => void;
+  readonly started: (thread: string) => void;
+}
+
 function findCli(request: Invocation, cwd: string, env: NodeJS.ProcessEnv): string {
   const candidates = request.desktopCli === undefined ? ['codex'] : [request.desktopCli, 'codex'];
 
@@ -41,7 +48,7 @@ function findCli(request: Invocation, cwd: string, env: NodeJS.ProcessEnv): stri
 
 export async function openWorker(
   request: Invocation,
-  instructions: string,
+  task: Opening,
   notify: (method: string, params: Fields) => void,
 ): Promise<Worker> {
   const { profile, env, client, session, model, initial, runtime } = request;
@@ -97,9 +104,11 @@ export async function openWorker(
 
     await verifySelection(server, provider, request);
 
+    task.signal.throwIfAborted();
+    task.starting?.();
     const started = await server.call('thread/start', {
       cwd, model, modelProvider: provider, approvalPolicy: 'never', sandbox: 'read-only',
-      ephemeral: true, baseInstructions: instructions,
+      ephemeral: true, baseInstructions: task.instructions,
     });
 
     if (started.cwd !== cwd || started.model !== model || started.modelProvider !== provider
@@ -114,6 +123,7 @@ export async function openWorker(
 
     const threadId = field(started.thread, 'id');
 
+    task.started(threadId);
     await verifyServers(server, threadId);
 
     return { server, threadId, close };

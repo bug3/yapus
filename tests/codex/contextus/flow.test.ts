@@ -32,12 +32,39 @@ test('an unavailable client costs no launch and allows a retry after repair', as
   assert.equal(diveReport(root).launches, 1);
 });
 
+test('a lost thread start response blocks retries and keeps its count unknown', async (t) => {
+  const { root } = makeLab(t);
+  const step = { label: 'gather-repo:Q1', mode: 'gather', input: 'test' } as const;
+
+  writeFileSync(join(root, 'state.json'), '{}');
+  await assert.rejects(cachedStage(root, step, (stage, { starting }) => {
+    starting();
+
+    return Promise.reject(new Error(stage.label));
+  }), /gather-repo/);
+  assert.equal(diveReport(root).unknownLaunches, 1);
+  await assert.rejects(cachedStage(root, step, () => Promise.reject(new Error('duplicate'))),
+    /Reconcile/);
+});
+
+test('never classifies old pending stages as confirmed non-launches', (t) => {
+  const { root } = makeLab(t);
+
+  writeFileSync(join(root, 'state.json'), '{}');
+  mkdirSync(join(root, 'stages'));
+  writeFileSync(join(root, 'stages/prior.json'), '{"status":"pending","label":"old"}');
+  const report = diveReport(root);
+
+  assert.equal(report.unknownLaunches, 1);
+  assert.match(JSON.stringify(report.calls), /"launched":"unknown"/);
+});
+
 test('a lost response after a worker starts cannot silently relaunch that stage', async (t) => {
   const { root } = makeLab(t);
   const step = { label: 'verify-repo:Q1.C1', mode: 'verify', input: 'two' } as const;
 
   writeFileSync(join(root, 'state.json'), '{}');
-  await assert.rejects(cachedStage(root, step, (stage, started) => {
+  await assert.rejects(cachedStage(root, step, (stage, { started }) => {
     started('first');
 
     return Promise.reject(new Error(stage.label));

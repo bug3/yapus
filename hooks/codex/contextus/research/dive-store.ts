@@ -15,7 +15,12 @@ export function diveStore(runtime: string, id: string): string {
   return join(runtime, 'contextus', id);
 }
 
-type Launch = (stage: Stage, started: (thread: string) => void) => Promise<Answer>;
+interface Observer {
+  readonly starting: () => void;
+  readonly started: (thread: string) => void;
+}
+
+type Launch = (stage: Stage, observer: Observer) => Promise<Answer>;
 
 export async function cachedStage(directory: string, stage: Stage, ask: Launch): Promise<Answer> {
   const key = hashText(JSON.stringify(stage));
@@ -28,28 +33,36 @@ export async function cachedStage(directory: string, stage: Stage, ask: Launch):
       return { thread: known.thread, reply: known.reply };
     }
 
-    if (known.status !== 'not-started' || known.thread !== undefined) {
+    if (known.status !== 'not-started' || known.thread !== undefined
+      || known.startRequested !== false) {
       throw new Error(`Reconcile ${ stage.label } before repeating a pending operation`);
     }
   }
 
   const start = Date.now();
 
-  writeRecord(path, { label: stage.label, start, status: 'pending' });
+  writeRecord(path, { label: stage.label, start, status: 'pending', startRequested: false });
 
-  let thread: string | undefined;
+  const launch: { startRequested: boolean; thread?: string } = { startRequested: false };
   let answer: Answer;
 
   try {
-    answer = await ask(stage, (id) => {
-      thread = id;
-      writeRecord(path, { label: stage.label, start, thread, status: 'running' });
+    answer = await ask(stage, {
+      starting() {
+        // A missing reply cannot tell us whether the server opened the thread.
+        launch.startRequested = true;
+        writeRecord(path, { label: stage.label, start, status: 'starting', ...launch });
+      },
+      started(id) {
+        launch.thread = id;
+        writeRecord(path, { label: stage.label, start, status: 'running', ...launch });
+      },
     });
   } catch (error) {
-    // Only a failure before the worker opens is safe to repeat automatically.
+    // Retry only when we know the request was never sent.
     writeRecord(path, {
-      label: stage.label, start, thread, duration: Date.now() - start,
-      status: thread === undefined ? 'not-started' : 'unresolved',
+      label: stage.label, start, ...launch, duration: Date.now() - start,
+      status: !launch.startRequested && launch.thread === undefined ? 'not-started' : 'unresolved',
     });
 
     throw error;
@@ -68,14 +81,17 @@ export function diveReport(directory: string): Fields {
   const stages = join(directory, 'stages');
   const calls = existsSync(stages) ? readdirSync(stages).filter((name) => name.endsWith('.json'))
     .map((file) => {
-      const { label, start, duration, status, thread } = readRecord(join(stages, file));
+      const row = readRecord(join(stages, file));
+      const { label, start, duration, status, thread } = row;
+      const absent = row.startRequested === false ? false : 'unknown';
 
-      return { label, start, duration, status, launched: typeof thread === 'string' };
+      return { label, start, duration, status, launched: typeof thread === 'string' || absent };
     }).sort((a, b) => Number(a.start) - Number(b.start)) : [];
 
   return {
     project, plan, state, model, effort, counts, detail, calls,
-    launches: calls.filter((call) => call.launched).length,
+    launches: calls.filter((call) => call.launched === true).length,
+    unknownLaunches: calls.filter((call) => call.launched === 'unknown').length,
     web: 'disabled', tools: 'source snapshots only', tokens: 'not measured', cost: 'not measured',
   };
 }

@@ -12,6 +12,7 @@ export interface Task {
   readonly signal: AbortSignal;
   readonly structured?: boolean;
   readonly onShorten?: () => void;
+  readonly starting?: () => void;
   readonly started: (thread: string) => void;
 }
 
@@ -19,7 +20,9 @@ export async function runTurn(request: Invocation, task: Task): Promise<string> 
   let text: string;
   let owner = '';
   let done = Promise.withResolvers<Fields>();
-  const worker = await openWorker(request, task.instructions, (method, params) => {
+
+  task.signal.throwIfAborted();
+  const worker = await openWorker(request, task, (method, params) => {
     if (params.threadId !== owner) {
       return;
     }
@@ -39,7 +42,6 @@ export async function runTurn(request: Invocation, task: Task): Promise<string> 
 
   try {
     task.signal.throwIfAborted();
-    task.started(threadId);
 
     const deadline = AbortSignal.any([task.signal, AbortSignal.timeout(task.timeout)]);
     let { input } = task;
@@ -74,7 +76,8 @@ export async function runTurn(request: Invocation, task: Task): Promise<string> 
       if (deadline.aborted) {
         await server.call('turn/interrupt', { threadId, turnId });
 
-        throw new Error('Worker cancelled or timed out');
+        throw new Error(task.signal.aborted ? 'Worker cancelled'
+          : `Worker timed out after ${ String(task.timeout / 1000) } seconds`);
       }
 
       if (completed?.id !== turnId || completed.status !== 'completed' || text.trim() === '') {
