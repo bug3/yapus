@@ -182,7 +182,7 @@ Every action of `npm run codex` but `build` first checks that the Codex CLI is a
 | --- | --- |
 | `npm test` | types, lint and every test that needs no client |
 | `npm run test:codex:live` | the Codex CLI in throwaway homes against a scripted provider on the machine |
-| `npm run test:claude:live` | Claude Code 2.1.348 or 2.1.351 against a scripted provider on the machine, this checkout beside its merge base with `main` |
+| `npm run test:claude:live` | Claude Code 2.1.348, 2.1.351 or 2.1.352 against a scripted provider on the machine, this checkout beside its merge base with `main` |
 | `npm run test:comparison` | both clients on three fixed tasks: bare, with ordo, with all five |
 
 One more test moves a decision and a task between the two clients, and needs both on the path: `YAPUS_CODEX_LIVE=1 YAPUS_CLAUDE_LIVE=1 node --test tests/codex/acceptance/clients.test.ts`.
