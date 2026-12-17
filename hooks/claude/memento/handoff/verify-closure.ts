@@ -17,7 +17,14 @@ export function verifyClosure(directory: string, session: string): void {
     return;
   }
 
-  const { rows } = readRows(readFileSync(path, 'utf8'));
+  const { rows, skipped } = readRows(readFileSync(path, 'utf8'));
+
+  // A row that cannot be read may be the session's own resume or launch, so
+  // the rows that can be read no longer show whether its writers closed.
+  if (skipped > 0) {
+    throw new Error(`An agent row is damaged in ${ path }. Reconcile before releasing`);
+  }
+
   const logs = rows.filter((entry) => entry.sessionId === session);
   const words = readReturnWords(RETURN_WORDS_PATH);
 
