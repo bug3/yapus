@@ -69,6 +69,47 @@ test('selects repository globs only in Yapus itself', (t) => {
     .some((rule) => rule.id === 'ACTIONS'));
 });
 
+function ruleIds(project: string, path: string): string[] {
+  return selectRules(SOURCE, project, [path]).map(({ id }) => id);
+}
+
+test('selects rules for dot names in wildcard glob segments', (t) => {
+  const { cwd } = makeLab(t);
+
+  assert.deepEqual(ruleIds(cwd, '.github/workflows/.ci.yml'), ['ACTIONS', 'DATA']);
+  assert.deepEqual(ruleIds(cwd, '.claude/.config/x.md'), ['INSTRUCTIONS', 'MARKDOWN', 'TERMS']);
+  assert.deepEqual(ruleIds(cwd, '.claude/x.md'), ['INSTRUCTIONS', 'MARKDOWN', 'TERMS']);
+  assert.deepEqual(ruleIds(cwd, 'src/.internal/a.ts'),
+    ['CODE', 'ENGINEERING', 'IDENTIFIERS', 'TYPESCRIPT']);
+  assert.deepEqual(ruleIds(cwd, '.golangci.yml'), ['DATA']);
+  assert.deepEqual(ruleIds(cwd, '.x/AGENTS.md'), ['INSTRUCTIONS', 'MARKDOWN', 'TERMS']);
+  assert.deepEqual(ruleIds(cwd, '.x/agents/.a.md'), ['INSTRUCTIONS', 'MARKDOWN', 'TERMS']);
+  assert.deepEqual(ruleIds(cwd, '.x/.a.test.ts'),
+    ['CODE', 'ENGINEERING', 'IDENTIFIERS', 'TESTS', 'TYPESCRIPT']);
+  assert.deepEqual(ruleIds(cwd, '.x/test_a.py'),
+    ['CODE', 'ENGINEERING', 'IDENTIFIERS', 'PYTHON', 'TESTS']);
+  assert.deepEqual(ruleIds(cwd, '.x/.a_test.go'),
+    ['CODE', 'ENGINEERING', 'GO', 'IDENTIFIERS', 'TESTS']);
+  assert.deepEqual(ruleIds(cwd, 'standards/.a.md'), ['INSTRUCTIONS', 'MARKDOWN', 'TERMS']);
+  assert.deepEqual(ruleIds(SOURCE, 'tests/repository/.x.ts'),
+    ['CODE', 'ENGINEERING', 'IDENTIFIERS', 'REPOSITORY', 'TERMS', 'TYPESCRIPT']);
+  assert.deepEqual(ruleIds(SOURCE, 'hooks/.x/a.sh'),
+    ['BASH', 'CODE', 'ENGINEERING', 'IDENTIFIERS', 'TERMS']);
+});
+
+test('selects rules for literal glob segments only on an exact name', (t) => {
+  const { cwd } = makeLab(t);
+
+  assert.deepEqual(ruleIds(cwd, '.package.json'), ['DATA', 'IDENTIFIERS']);
+  assert.deepEqual(ruleIds(cwd, '.AGENTS.md'), ['MARKDOWN']);
+  assert.deepEqual(ruleIds(cwd, '.go.mod'), []);
+  assert.deepEqual(ruleIds(cwd, '.claude/yapus/ordo/.scopes.json'), ['DATA', 'IDENTIFIERS']);
+  assert.deepEqual(ruleIds(cwd, '.github/workflows'), []);
+  assert.deepEqual(ruleIds(cwd, '../a.ts'), []);
+  assert.deepEqual(ruleIds(SOURCE, 'hooks/git/.forward'), ['TERMS']);
+  assert.deepEqual(ruleIds(SOURCE, '.README.md'), ['MARKDOWN']);
+});
+
 test('keeps child reads separate and checks changes after opaque shell commands', (t) => {
   const lab = makeLab(t);
   const hook: Hook = {
