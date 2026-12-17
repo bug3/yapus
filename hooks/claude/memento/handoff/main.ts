@@ -1,4 +1,5 @@
 import { rmSync } from 'node:fs';
+import { readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { projectBase } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
@@ -61,11 +62,27 @@ try {
   const text = continueWork({ client: 'claude', cwd, session, env, ...budget, beforeClaim }, args);
 
   if (settings.kind === 'resolved' && args[0] === 'release') {
-    rmSync(getSettingPath(settings.path, 'handoff.json', session), { force: true });
+    const path = getSettingPath(settings.path, 'handoff.json', session);
+
+    // A marker that names another work, or none that can be read, stays: the
+    // session may still own the work it limits.
+    if (readMarkedWork(path) === args[1]) {
+      rmSync(path, { force: true });
+    }
   }
 
   process.stdout.write(`${ text }\n`);
 } catch (error) {
   process.stderr.write(`Memento handoff failed. ${ getFirstLine(error) }\n`);
   process.exitCode = 2;
+}
+
+// The id of the work the marker of an inherited budget names, or undefined
+// when there is no marker or it cannot be read.
+function readMarkedWork(path: string): unknown {
+  try {
+    return readRecord(path).id;
+  } catch {
+    return undefined;
+  }
 }
