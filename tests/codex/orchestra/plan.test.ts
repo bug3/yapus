@@ -403,6 +403,20 @@ test('the stop gate blocks a tracked change at a stop whose listing fails and na
       + 'Git lists them\\. '));
   });
 
+test('the stop gate lists the tree once at a stop whose listing fails', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+  const calls = join(lab.root, 'status-calls');
+
+  stopReview(start);
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(151));
+  const review = stopReview(failingStatus({ ...start, event: 'Stop' },
+    `echo >> '${ calls }'; kill -9 $$`));
+
+  assert.equal(review?.decision, 'block');
+  assert.equal(readFileSync(calls, 'utf8'), '\n');
+});
+
 test('the stop gate passes a stop whose listing fails with no tracked change and says so once',
   (t) => {
     const lab = makeLab(t);

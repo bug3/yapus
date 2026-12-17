@@ -333,14 +333,17 @@ export function stopReview(hook: Hook): Fields | undefined {
 
   const { jobs } = snapshot(directory);
   const tip = head.stdout.trim();
-  const reviewRead = rules.review ? readTree(hook, base, tip) : NO_TREE;
+  // After a failed listing no review can match, and a second listing could use up the
+  // hook's time, so the tracked change blocks with the gap named.
+  const isListed = omission === '';
+  const reviewRead = rules.review && isListed ? readTree(hook, base, tip) : NO_TREE;
   const latest = jobs.findLast((job) => job.tree === reviewRead.tree
     && job.state === 'completed' && job.role === 'diff-reviewer');
   const isReviewMissing = rules.review && latest?.verdict !== 'APPROVE';
-  // A second read of the change could use up the hook's time, so while the review is
+  // A second read of the change could use up the hook's time too, so while the review is
   // missing the hunts' own range stays unread and the block asks for the hunts as well.
   const isShared = huntBase === base && rules.review;
-  const isHuntRead = hunters > 0 && !isShared && !isReviewMissing;
+  const isHuntRead = hunters > 0 && isListed && !isShared && !isReviewMissing;
   let huntRead = isShared ? reviewRead : NO_TREE;
 
   if (isHuntRead) {
