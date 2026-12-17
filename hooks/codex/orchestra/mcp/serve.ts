@@ -7,6 +7,7 @@ import { invocation } from '../register.ts';
 import { getTools } from './get-tools.ts';
 
 const PARSE_ERROR = -32700;
+const INVALID_REQUEST = -32600;
 
 export async function serve(env: NodeJS.ProcessEnv): Promise<void> {
   const jobs: Jobs = new Map();
@@ -45,7 +46,13 @@ function take(line: string, jobs: Jobs, env: NodeJS.ProcessEnv): void {
     return;
   }
 
-  if (isRecord(message) && message.id !== undefined) {
+  if (!isRecord(message)) {
+    const error = { code: INVALID_REQUEST, message: 'Invalid Request' };
+    // eslint-disable-next-line no-restricted-syntax -- JSON-RPC answers an unread id with null.
+    const reply = { jsonrpc: '2.0', id: null, error };
+
+    process.stdout.write(`${ JSON.stringify(reply) }\n`);
+  } else if (message.id !== undefined) {
     void respond(message, jobs, env);
   }
 }

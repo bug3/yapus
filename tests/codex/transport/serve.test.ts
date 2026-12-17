@@ -32,3 +32,13 @@ test('the MCP server answers a malformed line with a parse error and answers a l
   ]);
   assert.equal(served.status, 0);
 });
+
+test('the MCP server answers a non-object JSON line as invalid and answers a later ping', () => {
+  const served = serveLines(`42\n[]\n${ PING }\n`);
+  // eslint-disable-next-line no-restricted-syntax -- JSON-RPC answers an unread id with null.
+  const invalid = { jsonrpc: '2.0', id: null,
+    error: { code: -32600, message: 'Invalid Request' } };
+
+  assert.deepEqual(served.replies, [invalid, invalid, PONG]);
+  assert.equal(served.status, 0);
+});
