@@ -151,7 +151,7 @@ Upgrade checks the prior build and keeps the previous marketplace when it change
 
 ### Verify a checkout
 
-Run `npm test` for type, lint, repository and offline behavior checks. With the pinned CLI available, `npm run test:codex:live` exercises disposable installations and a scripted loopback Responses provider. `npm run test:claude:live` compares Claude Code 2.1.348 on the base and candidate with a local Messages provider. `npm run test:comparison` runs both clients twice on each of three fixed examples, bare, with Ordo and with all five plugins. These tests measure delivery, elapsed time and fixed edits. They do not measure model judgment or the desktop UI.
+Run `npm test` for type, lint, repository and offline behavior checks. With the pinned CLI available, `npm run test:codex:live` exercises disposable installations and a scripted loopback Responses provider. `npm run test:claude:live` compares Claude Code 2.1.348 or 2.1.351 on the base and candidate with a local Messages provider. `npm run test:comparison` runs both clients twice on each of three fixed examples, bare, with Ordo and with all five plugins. These tests measure delivery, elapsed time and fixed edits. They do not measure model judgment or the desktop UI.
 
 With both pinned clients on the path, run the cross-client test from a clean checkout. The fixture uses temporary profiles, a synthetic decision archive and local scripted providers. It checks the decision, its correction, two transfers and rollback.
 

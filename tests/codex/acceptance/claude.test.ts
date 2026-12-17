@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { resolvePlugins, SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { makeTempDir } from '../../helpers/make-temp-dir.ts';
@@ -19,13 +20,24 @@ const TYPESCRIPT_RULES = [
 test('standalone Ordo records the TypeScript rules delivered on Read', CLAUDE, async (t) => {
   const lab = makeLab(t);
   const step = { name: 'Read', input: { file_path: join(lab.cwd, 'src/words.ts') } };
+  const markers = TYPESCRIPT_RULES.map((rule) => {
+    const name = `${ basename(rule, '.md').toUpperCase() }.md`;
+    const text = readFileSync(join(SOURCE, 'standards', name), 'utf8');
+    const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim();
+
+    assert.notEqual(body, '', name);
+
+    // The local Messages provider matches against the JSON request.
+    return JSON.stringify(body).slice(1, -1);
+  });
   const probe = await claudeSession(lab, SOURCE, {
-    arm: 'ordo', steps: [step], observe: TYPESCRIPT_RULES,
+    arm: 'ordo', steps: [step], observe: TYPESCRIPT_RULES, markers,
   });
 
   assert.equal(probe.requests[0]?.rule, false);
   assert.equal(probe.requests[1]?.read, true);
   assert.equal(probe.requests[1].rule, true);
+  assert.deepEqual(probe.requests[1].matched, markers);
   assert.deepEqual(probe.loaded, TYPESCRIPT_RULES);
 });
 
