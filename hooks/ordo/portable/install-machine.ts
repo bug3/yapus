@@ -44,7 +44,9 @@ export function installMachine(
   }
 
   if (!isShared && existsSync(dirname(target))) {
-    throw new Error('Unstamped hook directory. Check its ownership before installing');
+    throw new Error(`Unstamped hook directory ${ dirname(target) }. `
+      + `An installation stopped before writing ${ stamp }. `
+      + 'Remove the directory, then install again');
   }
 
   if (isShared && mode === 'machine' && readFileSync(stamp, 'utf8').trim() !== version) {

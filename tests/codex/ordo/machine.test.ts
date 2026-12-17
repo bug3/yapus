@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setup } from './setup.ts';
@@ -77,4 +77,25 @@ test('forwards each commit once and attributes only active callers', (t) => {
   assert.equal(existsSync(join(home, '.claude')), false);
   assert.equal(cli('include').status, 0);
   assert.notEqual(agent(env, 'commit', '--allow-empty', '-m', 'bad').status, 0);
+});
+
+test('an interrupted install is refused with what it left and how to go on', (t) => {
+  const { cli, home, root } = setup(t);
+  const lock = join(root, 'gitconfig.lock');
+  const left = join(home, '.yapus/ordo/hooks');
+  const stamp = join(home, '.yapus/ordo/version');
+
+  writeFileSync(lock, '');
+  assert.equal(cli('machine').status, 2);
+  rmSync(lock);
+  const refusal = cli('machine');
+
+  assert.equal(refusal.status, 2);
+  assert.equal(refusal.stderr, `Ordo setup failed. Unstamped hook directory ${ left }. `
+    + `An installation stopped before writing ${ stamp }. `
+    + 'Remove the directory, then install again\n');
+  assert.equal(existsSync(stamp), false);
+  rmSync(left, { recursive: true });
+  assert.equal(cli('machine').status, 0);
+  assert.equal(existsSync(stamp), true);
 });
