@@ -1,4 +1,5 @@
 import { getExclusion } from '../../../shared/exclusion/get-exclusion.ts';
+import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { type Rule, selectRules } from '../../ordo/select-rules.ts';
 import { requireOwners } from '../../session/require-owners.ts';
 import type { Invocation } from '../register.ts';
@@ -17,5 +18,8 @@ export function workerRules(request: Invocation, paths: readonly string[]): Rule
     return [];
   }
 
-  return [...selectRules(plugin, initial, []), ...selectRules(plugin, initial, paths)];
+  // The paths name files from the top of the worktree, and the rule catalog is chosen there.
+  const { directory } = projectIdentity(initial, env);
+
+  return [...selectRules(plugin, directory, []), ...selectRules(plugin, directory, paths)];
 }

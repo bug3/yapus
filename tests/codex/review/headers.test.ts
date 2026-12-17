@@ -61,6 +61,11 @@ function linked(lab: Lab): string {
   return worktree;
 }
 
+function touch(file: string): void {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, '{}\n');
+}
+
 function patch(lab: Lab): string {
   return git(lab, ['diff', '--no-ext-diff', '--no-textconv', '--no-color',
     '--find-renames', '--unified=3', 'HEAD', '--']);
@@ -503,4 +508,21 @@ test('reads a builder source from the repository root in a session started below
   }));
 
   assert.equal(builder.change.text, JSON.stringify([{ path: 'src/words.ts', text: BEFORE }]));
+});
+
+test('selects the Yapus source rules for a session started below its root', (t) => {
+  const lab = makeLab(t);
+  const nested = join(lab.cwd, 'src');
+  const stamp = { format: 1, epoch: 'started', turn: 'new', initial: nested };
+
+  touch(join(lab.cwd, 'plugins/ordo/paths.json'));
+  touch(join(lab.cwd, 'standards/PRINCIPLES.md'));
+  touch(join(lab.cwd, 'hooks/ordo/machine/main.ts'));
+  writeRecord(join(lab.root, 'orchestra/active.json'), stamp);
+  writeRecord(join(lab.root, 'ordo/active.json'), stamp);
+  const builder = prepareTask(task(lab, nested, {
+    role: 'builder', paths: ['hooks/git/forward'], criteria: 'Forward the hook',
+  }));
+
+  assert.match(builder.instructions, /^## BASH-1\./m);
 });
