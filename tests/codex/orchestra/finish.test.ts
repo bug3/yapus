@@ -236,3 +236,14 @@ test('a finish whose index is staged again after its approval was read commits n
   assert.match(runGit(['show', ':src/words.ts'], cwd), /late\n$/);
   assert.equal(existsSync(receipt), false);
 });
+
+test('a finish whose commit hook refuses the commit names the reason the hook wrote', (t) => {
+  const { lab, cwd, where, receipt, head } = approvedSlice(t);
+
+  addHook(lab, 'pre-commit', "echo 'no commit on a Friday' >&2; exit 1");
+
+  assert.match(refusal(where),
+    /^git commit exited 1 \(no commit on a Friday\) and no commit landed\. /);
+  assert.equal(runGit(['rev-parse', 'HEAD'], cwd).trim(), head);
+  assert.equal(existsSync(receipt), false);
+});
