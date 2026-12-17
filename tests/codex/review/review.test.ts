@@ -45,6 +45,24 @@ test('refuses a review of a staged environment file', async (t) => {
   await assert.rejects(dispatch(start(lab, { role: 'diff-reviewer' }), new Map()), PRIVATE);
 });
 
+test('refuses a review of a staged direnv file', async (t) => {
+  const lab = makeLab(t);
+
+  writeFileSync(join(lab.cwd, '.envrc'), 'export TOKEN=fixture\n');
+  runGit(['add', '.envrc'], lab.cwd);
+  await assert.rejects(dispatch(start(lab, { role: 'diff-reviewer' }), new Map()), PRIVATE);
+});
+
+test('lets a review of a source named after direnv past the private path refusal',
+  async (t) => {
+    const lab = makeLab(t);
+
+    writeFileSync(join(lab.cwd, 'src/envrc.ts'), 'export const shell = "zsh";\n');
+    runGit(['add', 'src/envrc.ts'], lab.cwd);
+    await assert.rejects(dispatch(start(lab, { role: 'diff-reviewer' }), new Map()),
+      /Unknown effort/);
+  });
+
 test('refuses a review of a staged certificate', async (t) => {
   const lab = makeLab(t);
 
