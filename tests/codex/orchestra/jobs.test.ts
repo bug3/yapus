@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -6,7 +7,9 @@ import { agentReport } from '../../../hooks/codex/orchestra/commands/agent-repor
 import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
 import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
-import { reserve, settle, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import {
+  ledger, reserve, settle, snapshot,
+} from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
 import { isRole } from '../../../hooks/codex/orchestra/roles/roles.ts';
@@ -87,6 +90,31 @@ test('reads a finished review as stale once a commit empties its diff', async (t
   assert.deepEqual(await dispatch(call(lab, 'result', id), new Map()), {
     id, state: 'stale', detail: 'The reviewed tree changed. Request a new review',
   });
+});
+
+test('writes a job unknown once its controller process is gone and keeps its reservation',
+  async (t) => {
+    const lab = makeLab(t);
+    const dir = join(lab.root, 'orchestra');
+    const { id } = reserve(dir, START);
+    const [job] = snapshot(dir).jobs;
+    const { pid } = spawnSync(process.execPath, ['--version']);
+
+    writeRecord(ledger(dir), { format: 1, denied: 0, repeats: 0, jobs: [{ ...job, pid }] });
+    assert.equal((await dispatch(call(lab, 'status', id), new Map())).state, 'unknown');
+    assert.equal(snapshot(dir).jobs[0]?.state, 'unknown');
+    assert.equal(reserve(dir, { ...START, call: 'overlap' }).kind, 'busy');
+    assert.equal(reserve(dir, { ...START, call: 'spent', limit: 1 }).kind, 'over-limit');
+    assert.equal(agentReport(dir).pending, 1);
+  });
+
+test('leaves a job as written while its controller process is alive', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const { id } = reserve(dir, START);
+
+  assert.equal((await dispatch(call(lab, 'status', id), new Map())).state, 'unknown');
+  assert.equal(snapshot(dir).jobs[0]?.state, 'reserved');
 });
 
 test('reads a finished review as stale once an untracked file joins the tree', async (t) => {

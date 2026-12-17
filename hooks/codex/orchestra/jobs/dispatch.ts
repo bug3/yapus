@@ -15,7 +15,9 @@ import { readChange } from '../review/read-change.ts';
 import { runTurn } from '../worker/run-turn.ts';
 import { author } from './observe-proposal.ts';
 import { localAnswer } from './observe-tool.ts';
-import { isPending, type Job, reserve, settle, snapshot } from './ledger.ts';
+import {
+  isOrphaned, isPending, type Job, reserve, settle, snapshot,
+} from './ledger.ts';
 
 export type Jobs = Map<string, AbortController>;
 
@@ -58,6 +60,12 @@ export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields>
   }
 
   if (isPending(job) && controller === undefined) {
+    // A controller that is gone does not show that its worker ended, so the job stays
+    // pending and keeps its launch, its capacity, its paths and its work slot.
+    if (job.state !== 'unknown' && isOrphaned(job)) {
+      settle(directory, id, { generation: job.generation, state: 'unknown' });
+    }
+
     return { id, state: 'unknown', detail: 'Verify the original controller before recovery' };
   }
 

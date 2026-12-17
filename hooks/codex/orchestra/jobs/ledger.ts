@@ -91,6 +91,17 @@ export function isPending(job: Job): boolean {
   return job.state === 'reserved' || job.state === 'running' || job.state === 'unknown';
 }
 
+// Signal 0 sends nothing. A process of another user answers EPERM and is alive.
+export function isOrphaned(job: Job): boolean {
+  try {
+    process.kill(job.pid, 0);
+
+    return false;
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ESRCH';
+  }
+}
+
 export function reserve(directory: string, request: Request): Admission {
   return withLock(directory, () => {
     const saved = snapshot(directory);
