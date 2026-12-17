@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -25,6 +26,35 @@ test('builds five closed plugin trees twice from the Claude version source', (t)
   assert.throws(() => {
     buildMarket(a);
   }, /exist/);
+});
+
+test('builds the marketplace and its five packages through npm run codex', (t) => {
+  const root = makeTempDir(t);
+  const market = join(root, 'market');
+  // A home and cache of npm's own, and no update notice, keep npm off the network.
+  const result = spawnSync('npm', ['run', 'codex', '--', 'build', market], {
+    cwd: join(import.meta.dirname, '../../..'),
+    env: {
+      PATH: process.env.PATH,
+      HOME: join(root, 'home'),
+      npm_config_cache: join(root, 'cache'),
+      npm_config_update_notifier: 'false',
+    },
+    encoding: 'utf8',
+    timeout: 60_000,
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  const manifest = readFileSync(join(market, '.agents/plugins/marketplace.json'), 'utf8');
+
+  assert.deepEqual(JSON.parse(manifest), {
+    name: 'yapus',
+    plugins: NAMES.map((name) => ({
+      name, source: { source: 'local', path: `./plugins/${ name }` },
+    })),
+  });
+  assert.deepEqual(readdirSync(join(market, 'plugins')).sort(), [...NAMES].sort());
+  assert.ok(NAMES.every((name) => hasVersion(join(market, 'plugins', name), name)));
 });
 
 test('resolves dependencies once for an individual or the whole suite', () => {
