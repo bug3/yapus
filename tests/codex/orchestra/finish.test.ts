@@ -255,7 +255,7 @@ test('a finish whose commit command is cut off after its commit names the commit
     const message = refusal({ ...where, env });
     const commit = runGit(['rev-parse', 'HEAD'], cwd).trim();
 
-    assert.match(message, /^git commit did not end with an exit code within 30 s \(.*SIGTERM\) after /);
+    assert.match(message, /^git commit gave no exit code \(.*SIGTERM; limit 30 s\) after /);
     assert.match(message, new RegExp(` after commit ${ commit } landed with the approved tree, `));
     assert.match(message, new RegExp(` git reset --soft ${ head } and finish again$`));
     assert.equal(runGit(['rev-parse', 'HEAD^'], cwd).trim(), head);
@@ -267,7 +267,7 @@ test('a finish whose commit command is cut off before any commit names that none
   const env = gitWith(lab, 'commit', 'kill -TERM $$');
 
   assert.match(refusal({ ...where, env }),
-    /^git commit did not end with an exit code within 30 s \(.*SIGTERM\) and no commit /);
+    /^git commit gave no exit code \(.*SIGTERM; limit 30 s\) and no commit /);
   assert.equal(runGit(['rev-parse', 'HEAD'], cwd).trim(), head);
   assert.equal(runGit(['write-tree'], cwd).trim(), staged);
   assert.equal(existsSync(receipt), false);
@@ -301,8 +301,8 @@ test('a finish whose commit hook refuses the commit names the reason the hook wr
 
   addHook(lab, 'pre-commit', "echo 'no commit on a Friday' >&2; exit 1");
 
-  assert.match(refusal(where),
-    /^git commit exited 1 \(no commit on a Friday\) and no commit landed\. /);
+  assert.equal(refusal(where),
+    'git commit exited 1 (no commit on a Friday) and no commit landed. The finish resets neither HEAD nor the index. Remove the cause and finish again');
   assert.equal(runGit(['rev-parse', 'HEAD'], cwd).trim(), head);
   assert.equal(existsSync(receipt), false);
 });
@@ -338,8 +338,7 @@ test('a finish passes all that a commit hook wrote to stderr before it cut the c
 
     const stderr = caught(t);
 
-    assert.match(refusal(where),
-      /^git commit did not end with an exit code within 30 s \(.*SIGTERM\) and no /);
+    assert.match(refusal(where), /^git commit gave no exit code \(.*SIGTERM; limit 30 s\) and no /);
     assert.equal(stderr(), 'one\ntwo\nthree\n');
   });
 
@@ -369,7 +368,7 @@ test('a finish whose review covers a file the last observed proposal did not wri
       reviewAuthor(directory, readChange(cwd, env).paths, { initial: cwd, env }), APPROVE);
 
     assert.equal(refusal(where),
-      'The review covers src/letters.ts, src/words.ts, but the last observed proposal wrote src/words.ts, and a review has an author only when one proposal wrote exactly its files. Restore the reviewed files from HEAD, apply one finisher proposal that holds the slice\'s whole change, then stage, check and review it');
+      'The review covers src/letters.ts, src/words.ts, but the last observed proposal wrote src/words.ts, and a review has an author only when one proposal wrote exactly its files. Restore the reviewed files from HEAD, which discards their edits, apply one finisher proposal that holds the slice\'s whole change, then stage, check and review it');
     assert.equal(runGit(['rev-parse', 'HEAD'], cwd).trim(), head);
   });
 

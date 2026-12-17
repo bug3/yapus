@@ -58,9 +58,9 @@ function runCommit(where: Location, subject: string): string | undefined {
   } catch (error) {
     process.stderr.write(stderrOf(error));
 
-    const limit = `within ${ String(COMMIT_TIMEOUT_MS / MS_PER_SECOND) } s`;
+    const limit = `limit ${ String(COMMIT_TIMEOUT_MS / MS_PER_SECOND) } s`;
 
-    return `git commit did not end with an exit code ${ limit } (${ getFirstLine(error) })`;
+    return `git commit gave no exit code (${ getFirstLine(error) }; ${ limit })`;
   }
 }
 
@@ -89,7 +89,7 @@ function refusal(head: Head, approved: Approved, failure?: string): string | und
   const cutOff =
     `${ ended } after commit ${ commit } landed with the approved tree, ${ kept }. ${ undo } and finish again`;
   const unmoved =
-    `${ ended } and no commit landed. HEAD and the index stay. Remove the cause and finish again`;
+    `${ ended } and no commit landed. The finish resets neither HEAD nor the index. Remove the cause and finish again`;
 
   if (commit === parent) {
     return unmoved;
@@ -131,7 +131,7 @@ function unobserved(directory: string, reviewer: Job, reviewed: readonly string[
   }
 
   return (
-    `The review covers ${ reviewed.join(', ') }, but the last observed proposal wrote ${ wrote.join(', ') }, and a review has an author only when one proposal wrote exactly its files. Restore the reviewed files from HEAD, apply one finisher proposal that holds the slice's whole change, then stage, check and review it`
+    `The review covers ${ reviewed.join(', ') }, but the last observed proposal wrote ${ wrote.join(', ') }, and a review has an author only when one proposal wrote exactly its files. Restore the reviewed files from HEAD, which discards their edits, apply one finisher proposal that holds the slice's whole change, then stage, check and review it`
   );
 }
 
