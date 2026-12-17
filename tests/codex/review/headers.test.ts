@@ -476,3 +476,22 @@ test('keeps the shorten turn for a reader answer', (t) => {
 
   assert.equal(shouldShorten(LONG, false, reader.structured), true);
 });
+
+test('gives the plan writer the plan sections without the file and return lines', (t) => {
+  const lab = makeLab(t);
+  const { instructions } = prepareTask(task(lab, lab.cwd, {
+    role: 'plan-writer', paths: [PLAN], criteria: 'Plan the cache',
+  }));
+
+  assert.match(instructions, /^- Give the plan these sections in this order: Goal, Facts/m);
+  assert.match(instructions, /^- Acceptance: criteria numbered `A1` to `An`/m);
+  assert.match(instructions, /^- Slices: a table of id \(`S1` to `Sn`\)/m);
+  assert.match(instructions, /^- When the work holds a long step/m);
+  assert.match(instructions, /^- When the brief names an `agreement.md`/m);
+  assert.ok(instructions.includes('`## Acceptance`'));
+  assert.doesNotMatch(instructions, /Returns the plan's path/);
+  assert.doesNotMatch(instructions, /^- Before you write/m);
+  assert.doesNotMatch(instructions, /^- Write the plan to/m);
+  assert.doesNotMatch(instructions, /^- Return the plan's path/m);
+  assert.doesNotMatch(instructions, /Claude Code refuses/);
+});
