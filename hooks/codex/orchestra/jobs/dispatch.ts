@@ -10,6 +10,7 @@ import { readMode } from '../../../shared/settings/read-mode.ts';
 import { currentSlot } from './current-slot.ts';
 import { prepareTask, type Prepared, validateAnswer } from '../roles/prepare-task.ts';
 import { type Selection, selectWorker } from '../roles/select-worker.ts';
+import { isPrivatePath } from '../review/is-private-path.ts';
 import { readChange } from '../review/read-change.ts';
 import { runTurn } from '../worker/run-turn.ts';
 import { author } from './observe-proposal.ts';
@@ -95,6 +96,12 @@ function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
   const limit = setting.value;
   const task = prepareTask(request);
   const { role, change } = task;
+
+  // The task carries the text of its paths to a worker, both sides of a rename among them.
+  if (change.paths.some(isPrivatePath)) {
+    throw new Error('Do not send private state or credential files to a worker');
+  }
+
   const selection = selectWorker(request, role);
   const slot = currentSlot(request);
   const generation = slot?.generation ?? 1;

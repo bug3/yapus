@@ -2,10 +2,26 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
+import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
 import { verdict } from '../../../hooks/codex/orchestra/review/verdict.ts';
+import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
+import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { runGit } from '../../helpers/run-git.ts';
-import { makeLab } from '../fixtures/make-lab.ts';
+import { type Lab, makeLab } from '../fixtures/make-lab.ts';
+
+const PRIVATE = /private state or credential files/;
+
+// The effort is one no worker accepts, so a start that passes the refusal stops before
+// any launch.
+function start(lab: Lab, args: Fields): Invocation {
+  return {
+    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root, client: 'test',
+    session: 'root', profile: lab.codex, call: 'review', name: 'start', model: 'current',
+    effort: 'none', mode: 'read-only', args: { criteria: 'Check the change.', ...args },
+  };
+}
 
 test('refuses no diff and covers both sides of a real rename', (t) => {
   const lab = makeLab(t);
@@ -18,6 +34,50 @@ test('refuses no diff and covers both sides of a real rename', (t) => {
   assert.deepEqual(before.paths.toSorted(), ['src/renamed.ts', 'src/words.ts']);
   writeFileSync(join(lab.cwd, 'src/renamed.ts'), 'changed\n');
   assert.notEqual(readChange(lab.cwd, lab.env).tree, before.tree);
+});
+
+test('refuses a review of a staged environment file', async (t) => {
+  const lab = makeLab(t);
+
+  writeFileSync(join(lab.cwd, '.env'), 'TOKEN=fixture\n');
+  runGit(['add', '.env'], lab.cwd);
+  await assert.rejects(dispatch(start(lab, { role: 'diff-reviewer' }), new Map()), PRIVATE);
+});
+
+test('refuses a review of a staged certificate', async (t) => {
+  const lab = makeLab(t);
+
+  writeFileSync(join(lab.cwd, 'src/server.pem'), 'fixture certificate\n');
+  runGit(['add', 'src/server.pem'], lab.cwd);
+  await assert.rejects(dispatch(start(lab, { role: 'diff-reviewer' }), new Map()), PRIVATE);
+});
+
+test('refuses a review of a key renamed to another name', async (t) => {
+  const lab = makeLab(t);
+
+  writeFileSync(join(lab.cwd, 'deploy.key'), 'fixture key\n');
+  runGit(['add', 'deploy.key'], lab.cwd);
+  runGit(['commit', '-qm', 'test(project): add a key'], lab.cwd);
+  runGit(['mv', 'deploy.key', 'deploy.txt'], lab.cwd);
+  await assert.rejects(dispatch(start(lab, { role: 'diff-reviewer' }), new Map()), PRIVATE);
+});
+
+test('refuses a hunt over a commit that holds an environment file', async (t) => {
+  const lab = makeLab(t);
+  const base = runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+
+  writeFileSync(join(lab.cwd, '.env.local'), 'TOKEN=fixture\n');
+  runGit(['add', '.env.local'], lab.cwd);
+  runGit(['commit', '-qm', 'test(project): add an environment file'], lab.cwd);
+  await assert.rejects(dispatch(start(lab, { role: 'bug-hunter', base }), new Map()), PRIVATE);
+});
+
+test('lets a review of an ordinary diff past the private path refusal', async (t) => {
+  const lab = makeLab(t);
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'export const count = 1;\n');
+  await assert.rejects(dispatch(start(lab, { role: 'diff-reviewer' }), new Map()),
+    /Unknown effort/);
 });
 
 test('requires an exact verdict and a concrete defect on REWORK', () => {
