@@ -20,16 +20,13 @@ const MIN_SECONDS = 1;
 const WORD_BREAK = /[^A-Za-z0-9]+/u;
 
 // Why finish.json cannot be checked, or undefined when it can: it changed
-// after its last revision row or has none; it has no item; an id is not
-// F<n> or is used twice; a command's limit lies outside 1 to 1800 seconds or
-// the limits add up to more than 1800; or it leaves out a criterion of the
-// plan that no revision row's reason names as removed.
+// after its last revision row or has none, or getListRefusal refuses its
+// list with the reasons of its revision rows.
 export function getFormRefusal(
   read: ReadList,
   rows: readonly StoredRow[],
   plan: PlanCriteria | undefined,
 ): string | undefined {
-  const { items } = read.list;
   const revision = rows.findLast((row) => row.kind === 'revision');
 
   if (revision === undefined) {
@@ -39,6 +36,27 @@ export function getFormRefusal(
   if (revision.fields.hash !== hashText(read.text)) {
     return finishReasons.changed(revision.n);
   }
+
+  return getListRefusal(read.list, getRevisionReasons(rows), plan);
+}
+
+// The reasons of the revision rows, in the rows' order.
+export function getRevisionReasons(rows: readonly StoredRow[]): readonly string[] {
+  return rows.flatMap(({ kind, fields }) => kind === 'revision'
+    && typeof fields.reason === 'string' ? [fields.reason] : []);
+}
+
+// Why a finish list cannot be checked whatever its revision rows hash, or
+// undefined when it can: it has no item; an id is not F<n> or is used twice;
+// a command's limit lies outside 1 to 1800 seconds or the limits add up to
+// more than 1800; or it leaves out a criterion of the plan that none of the
+// revisions' reasons names as removed.
+export function getListRefusal(
+  list: FinishList,
+  reasons: readonly string[],
+  plan: PlanCriteria | undefined,
+): string | undefined {
+  const { items } = list;
 
   if (items.length === 0) {
     return finishReasons.noItem;
@@ -51,7 +69,7 @@ export function getFormRefusal(
     return finishReasons.badId(badId.id);
   }
 
-  return getLimitRefusal(read.list) ?? getCriterionRefusal(read.list, rows, plan);
+  return getLimitRefusal(list) ?? getCriterionRefusal(list, reasons, plan);
 }
 
 function getLimitRefusal(list: FinishList): string | undefined {
@@ -72,13 +90,13 @@ function getLimitRefusal(list: FinishList): string | undefined {
   return total > finishLimits.maxTotalSeconds ? finishReasons.total(total) : undefined;
 }
 
-// A criterion counts as removed once the reason of any revision row names its
-// id as a word, so a removal holds in every later revision and naming one
+// A criterion counts as removed once the reason of any revision names its id
+// as a word, so a removal holds in every later revision and naming one
 // criterion never takes back another. The cost: a reason that named a
 // criterion as added also lets a later list leave it out.
 function getCriterionRefusal(
   list: FinishList,
-  rows: readonly StoredRow[],
+  reasons: readonly string[],
   plan: PlanCriteria | undefined,
 ): string | undefined {
   if (plan === undefined) {
@@ -86,8 +104,7 @@ function getCriterionRefusal(
   }
 
   const covered = new Set(list.items.map(({ criterion }) => criterion));
-  const removed = new Set(rows.flatMap(({ kind, fields }) => kind === 'revision'
-    && typeof fields.reason === 'string' ? fields.reason.split(WORD_BREAK) : []));
+  const removed = new Set(reasons.flatMap((reason) => reason.split(WORD_BREAK)));
   const missing = plan.criteria.find((id) => !covered.has(id) && !removed.has(id));
 
   return missing === undefined ? undefined : finishReasons.missingCriterion(missing, plan.plan);

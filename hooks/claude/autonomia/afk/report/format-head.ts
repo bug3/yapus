@@ -14,7 +14,7 @@ import {
   getUnlockCommand,
   type ReadyCommands,
 } from './get-ready-commands.ts';
-import type { MovedBranches, ReportFacts } from './get-report-facts.ts';
+import type { Commit, MovedBranches, ReportFacts } from './get-report-facts.ts';
 import { OUTCOMES } from './read-finish-files.ts';
 import type { ReportRow } from './read-report-rows.ts';
 import type { SubPlanBranch } from './sub-plans/get-sub-plan-branches.ts';
@@ -143,10 +143,14 @@ export function getSkippedSteps(rows: readonly ReportRow[]): (SkipRow | RefuseRo
 // starts with "-". A run on a master plan gets the lines of its sub-plan
 // branches instead, then those of the checked-out branch when the run left
 // commits on it. A run whose finish.json names a branch outside its work
-// root gets the lines of that branch, or one that says git does not hold it,
-// then those of the checked-out branch when the run left commits of its own on
-// it, which the named branch does not hold. When the named branch could not
-// be read, one line says why, with no command.
+// root gets the lines of the checked-out branch alone, as when the work root
+// has the named branch checked out, when the checked-out branch holds the
+// named branch's tip and is not a default branch, since the run took the named
+// branch's commits into it; else the lines of the named branch, then those of
+// the checked-out branch when the run left commits of its own on it, which the
+// named branch does not hold. A named branch git does not hold gets one line
+// that says so, and one that could not be read one line that says why, with
+// no command.
 function getReadyLines(facts: ReportFacts): string[] {
   if (facts.subPlans.kind === 'master') {
     const { branches, defaultBranch } = facts.subPlans;
@@ -166,6 +170,10 @@ function getReadyLines(facts: ReportFacts): string[] {
           + 'a branch the repository does not hold.',
       ];
     case 'elsewhere':
+      if (getTakenCommits(facts) !== undefined) {
+        break;
+      }
+
       return [
         ...getLandingLines(facts, landing),
         ...(facts.rootCommits.length === 0 ? [] : getRootBranchLines(facts)),
@@ -202,9 +210,15 @@ function getReadyLines(facts: ReportFacts): string[] {
 // The words after "Commits since the handover": the count, after the name of
 // the branch counted when it is not the work root's, then the count of the
 // work root's own commits when that branch does not hold them all, the work
-// root's branch named HEAD when it is detached.
+// root's branch named HEAD when it is detached; HEAD's count alone, as the
+// work root's, when the run took the named branch's commits into it.
 function getCommitCounts(facts: ReportFacts): string {
   const { landing, commits, rootCommits } = facts;
+  const taken = getTakenCommits(facts);
+
+  if (taken !== undefined) {
+    return `: ${ String(taken.length) }`;
+  }
 
   if (landing.kind !== 'elsewhere') {
     return `: ${ String(commits.length) }`;
@@ -216,6 +230,18 @@ function getCommitCounts(facts: ReportFacts): string {
   return rootCommits.length === 0
     ? named
     : `${ named }; on ${ formatCode(rootBranch) }: ${ String(rootCommits.length) }`;
+}
+
+// HEAD's commits since the handover when the run took the named branch's
+// commits into the checked-out branch, which holds its tip and is not a
+// default branch: the head and the report's list of commits then read as a
+// work-root run's. Undefined otherwise.
+export function getTakenCommits(facts: ReportFacts): readonly Commit[] | undefined {
+  const { heldCommits, branch } = facts;
+
+  return branch === '' || isDefaultBranch(facts.defaultBranches, branch)
+    ? undefined
+    : heldCommits;
 }
 
 // The push and merge lines of the named branch outside the work root, its
