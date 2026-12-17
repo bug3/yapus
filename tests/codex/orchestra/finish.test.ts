@@ -27,6 +27,9 @@ const HELD_MS = 2500;
 const PROPOSAL = { verdict: 'PROPOSAL', thread: 'author' } as const;
 const LATER = 'export const answer = 43;\n';
 const UNAPPROVED = 'Stage the slice alone, run its check and obtain APPROVE on that tree';
+// The start of a shell command that writes another writer's commit over HEAD
+// with the tree that follows it, and prints its id.
+const ANOTHER = 'git commit-tree -p HEAD -m "test(tests): add another commit"';
 
 // A linked worktree whose staged slice S1 holds all that a finish asks for: the
 // plan's GO, a passed check, an observed proposal and an independent APPROVE.
@@ -293,6 +296,19 @@ test('a finish whose index is staged again after its approval was read commits n
   assert.match(refusal({ ...where, env }), /^The staged tree changed while its approval was read\. /);
   assert.equal(runGit(['rev-parse', 'HEAD'], cwd).trim(), head);
   assert.match(runGit(['show', ':src/words.ts'], cwd), /late\n$/);
+  assert.equal(existsSync(receipt), false);
+});
+
+test('a finish whose HEAD moved after its check was read commits nothing', (t) => {
+  const { lab, cwd, where, receipt, head, staged } = approvedSlice(t);
+  const env = gitWith(lab, 'diff --quiet', `git update-ref HEAD "$(${ ANOTHER } HEAD^{tree})"`);
+  const message = refusal({ ...where, env });
+  const moved = runGit(['rev-parse', 'HEAD'], cwd).trim();
+
+  assert.equal(message,
+    `HEAD moved from ${ head } to ${ moved } after the check and the review were read, so the finish commits nothing. Run the slice's check again and obtain APPROVE on that tree`);
+  assert.equal(runGit(['rev-parse', 'HEAD^'], cwd).trim(), head);
+  assert.equal(runGit(['write-tree'], cwd).trim(), staged);
   assert.equal(existsSync(receipt), false);
 });
 

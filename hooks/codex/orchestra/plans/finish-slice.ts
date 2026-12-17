@@ -202,6 +202,16 @@ export function finishSlice(where: Location, args: readonly string[]): string {
     }
 
     const approved = { parent: git(['rev-parse', 'HEAD']), tree };
+
+    // The stamp's digest hashes the revision, so with the check's digest equal
+    // to it, the stamp's revision is the one the check saw. HEAD can move with
+    // the index kept after that read, and the commit would land on its new value.
+    if (approved.parent !== stamp.revision) {
+      throw new Error(
+        `HEAD moved from ${ stamp.revision } to ${ approved.parent } after the check and the review were read, so the finish commits nothing. Run the slice's check again and obtain APPROVE on that tree`,
+      );
+    }
+
     const failure = runCommit(where, subject);
     const head = readHead(git);
     const refused = refusal(head, approved, failure);
