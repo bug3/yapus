@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { appendDecisionRow } from '../../../hooks/shared/decisions/append-decision-row.ts';
@@ -26,7 +26,7 @@ test('requires the origin to resolve colliding old row numbers', (t) => {
 });
 
 test('refuses an old installed writer and a live plugin marker even off the main path', (t) => {
-  const home = makeTempDir(t);
+  const home = realpathSync(makeTempDir(t));
   const config = join(home, 'custom');
   const plugins = join(config, 'plugins');
   const target = { home, config, origin: 'inline' };

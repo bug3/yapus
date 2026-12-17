@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
-  chmodSync, existsSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync,
+  chmodSync, existsSync, readdirSync, readFileSync, realpathSync, statSync, utimesSync,
+  writeFileSync,
 } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
@@ -147,7 +148,7 @@ test('records a staged change without rewriting the index or its permissions', (
 
 test('the Claude diagnostic keeps the Git operation name on a working tree failure', (t) => {
   const bin = makeTempDir(t);
-  const root = makeTempRepo(t);
+  const root = realpathSync(makeTempRepo(t));
   const source = new URL('../../../../../../hooks/shared/afk/restore/get-tree-stamp.ts',
     import.meta.url);
   const env = getGitEnv(process.env);

@@ -3,7 +3,9 @@ import { searchSessions } from '../../../hooks/shared/handoff/search-sessions.ts
 import { getSessionPath } from '../../../hooks/shared/sessions/get-session-path.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import {
@@ -22,7 +24,7 @@ const ROW = {
 } as const;
 
 function source(t: TestContext) {
-  const home = makeTempDir(t);
+  const home = realpathSync(makeTempDir(t));
   const config = join(home, 'custom-claude');
   const env = { HOME: home, CLAUDE_CONFIG_DIR: config };
   const legacy = join(config, '.yapus');
