@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { prepareTask } from '../../../hooks/codex/orchestra/roles/prepare-task.ts';
@@ -28,10 +28,142 @@ function git(lab: Lab, args: readonly string[]): string {
   return read.stdout;
 }
 
+function fingerprint(lab: Lab, raw: string): string {
+  return createHash('sha256').update(git(lab, ['rev-parse', 'HEAD'])).update(raw)
+    .update(git(lab, ['ls-files', '--stage', '-z']))
+    .update(git(lab, ['status', '--porcelain=v2', '-z', '--no-renames', '--untracked-files=all',
+      '--ignore-submodules=dirty'])).digest('hex');
+}
+
 function patch(lab: Lab): string {
   return git(lab, ['diff', '--no-ext-diff', '--no-textconv', '--no-color',
     '--find-renames', '--unified=3', 'HEAD', '--']);
 }
+
+for (const [setting, width, start] of [
+  ['diff.ignoreSubmodules', 10, 9], ['submodule.lib.ignore', 5000, 38],
+] as const) {
+  test(`keeps the staged gitlink when ${ setting } hides it`, (t) => {
+    const lab = makeLab(t);
+    const { cwd, env } = lab;
+    const base = runGit(['rev-parse', 'HEAD'], cwd).trim();
+    const file = join(cwd, 'src/words.ts');
+    const context = `${ 'x'.repeat(width) }\n`.repeat(40);
+
+    mkdirSync(join(cwd, 'dep'));
+    writeFileSync(file, context);
+    writeFileSync(join(cwd, '.gitmodules'), '[submodule "lib"]\npath = dep\nurl = ./dep\n');
+    runGit(['add', '.gitmodules', 'src'], cwd);
+    runGit(['update-index', '--add', '--cacheinfo', `160000,${ base },dep`], cwd);
+    runGit(['commit', '-qm', 'test(project): add a gitlink'], cwd);
+    const next = runGit(['rev-parse', 'HEAD'], cwd).trim();
+
+    runGit(['update-index', '--cacheinfo', `160000,${ next },dep`], cwd);
+    writeFileSync(file, `${ context }changed\n`);
+    const visible = readChange(cwd, env);
+
+    runGit(['config', setting, 'all'], cwd);
+    runGit(['config', 'diff.submodule', 'log'], cwd);
+    const reviewed = readChange(cwd, env);
+
+    assert.deepEqual(reviewed.paths, ['dep', 'src/words.ts']);
+    assert.ok(reviewed.text.includes(`-Subproject commit ${ base }\n`));
+    assert.ok(reviewed.text.includes(`+Subproject commit ${ next }\n`));
+    assert.ok(reviewed.text.includes(`@@ -${ String(start) },`));
+    assert.equal(reviewed.tree, fingerprint(lab, reviewed.text));
+    assert.deepEqual(reviewed, visible);
+    runGit(['update-index', '--cacheinfo', `160000,${ base },dep`], cwd);
+    assert.notEqual(readChange(cwd, env).tree, reviewed.tree);
+    writeFileSync(join(cwd, 'dep/local'), 'unreviewed\n');
+    assert.throws(() => readChange(cwd, env), /submodule/i);
+  });
+}
+
+function addModule(cwd: string): string {
+  runGit(['clone', '-q', '--no-local', '.', 'dep'], cwd);
+  writeFileSync(join(cwd, '.gitmodules'), '[submodule "lib"]\npath = dep\nurl = ./dep\n');
+  runGit(['add', '.gitmodules', 'dep'], cwd);
+  runGit(['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+    'commit', '-qm', 'test(project): add a submodule'], cwd);
+
+  return join(cwd, 'dep');
+}
+
+for (const file of ['src/words.ts', 'untracked']) {
+  test(`refuses incomplete review with a dirty submodule path ${ file }`, (t) => {
+    const { cwd, env } = makeLab(t);
+    const child = addModule(cwd);
+    const nested = addModule(child);
+
+    runGit(['add', 'dep'], cwd);
+    runGit(['config', 'diff.ignoreSubmodules', 'all'], cwd);
+    runGit(['config', 'submodule.lib.ignore', 'all'], child);
+    runGit(['config', 'status.showUntrackedFiles', 'no'], nested);
+    writeFileSync(join(cwd, 'src/words.ts'), 'ordinary\n');
+    const clean = readChange(cwd, env);
+    const commit = runGit(['rev-parse', 'HEAD'], child).trim();
+
+    assert.ok(clean.paths.includes('dep'));
+    assert.ok(clean.text.includes(`+Subproject commit ${ commit }\n`));
+    writeFileSync(join(nested, file), 'nested\n');
+    assert.throws(() => readChange(cwd, env), /submodule/i);
+    runGit(['update-index', '--assume-unchanged', 'src/words.ts'], nested);
+    assert.throws(() => readChange(cwd, env), /submodule/i);
+  });
+}
+
+test('checks a populated gitlink removed from the index without module metadata', (t) => {
+  const { cwd, env, root } = makeLab(t);
+
+  runGit(['clone', '-q', '--no-local', '.', 'dep'], cwd);
+  runGit(['add', 'dep'], cwd);
+  runGit(['commit', '-qm', 'test(project): add a gitlink'], cwd);
+  const id = runGit(['rev-parse', 'HEAD:dep'], cwd).trim();
+  const dep = join(cwd, 'dep');
+  const parked = join(root, 'parked');
+
+  const staged = runGit(['rev-parse', 'HEAD'], cwd).trim();
+
+  runGit(['switch', '--orphan', 'empty'], dep);
+  writeFileSync(join(cwd, 'src/words.ts'), 'mixed\n');
+  assert.throws(() => readChange(cwd, env), /HEAD/);
+  runGit(['switch', '--detach', id], dep);
+  runGit(['update-index', '--cacheinfo', `160000,${ staged },dep`], cwd);
+  assert.throws(() => readChange(cwd, env), /gitlink/i);
+  runGit(['restore', '--staged', '--worktree', 'src', 'dep'], cwd);
+  renameSync(dep, parked);
+  assert.ok(readChange(cwd, env).text.includes(`-Subproject commit ${ id }\n`));
+  renameSync(parked, dep);
+  runGit(['rm', '--cached', 'dep'], cwd);
+  writeFileSync(join(cwd, '.git/info/exclude'), 'dep/\n');
+  assert.deepEqual(readChange(cwd, env).paths, ['dep']);
+  writeFileSync(join(cwd, 'dep/local'), 'new\n');
+  assert.throws(() => readChange(cwd, env), /submodule/i);
+  writeFileSync(join(cwd, 'src/words.ts'), 'changed\n');
+  assert.throws(() => readChange(cwd, env, id), /submodule/i);
+
+  mkdirSync(join(cwd, 'moved'));
+  runGit(['update-index', '--add', '--cacheinfo', `160000,${ id },moved`], cwd);
+  assert.throws(() => readChange(cwd, env), /submodule/i);
+  renameSync(dep, parked);
+  symlinkSync('.', dep);
+  runGit(['add', '-f', 'dep'], cwd);
+  assert.match(readChange(cwd, env).text, /120000/);
+  runGit(['update-index', '--force-remove', 'dep'], cwd);
+  execFileSync('git', ['update-index', '--index-info'], {
+    cwd, env, timeout: 5000, input: `160000 ${ id } 2\tdep\n160000 ${ staged } 3\tdep\n`,
+  });
+  assert.throws(() => readChange(cwd, env), /incomplete/i);
+});
+
+test('ordinary sparse checkout omissions do not block a complete review', (t) => {
+  const { cwd, env } = makeLab(t);
+
+  runGit(['sparse-checkout', 'set', '--cone', 'other'], cwd);
+  writeFileSync(join(cwd, 'visible'), 'edit\n');
+  runGit(['add', 'visible'], cwd);
+  assert.deepEqual(readChange(cwd, env).paths, ['visible']);
+});
 
 function pad(lab: Lab, bytes: number): void {
   const file = join(lab.cwd, ADDED);
@@ -63,14 +195,11 @@ test('accepts an encoded diff at the exact byte limit and binds the raw diff', (
   pad(lab, LIMIT + SAVED);
   const raw = patch(lab);
   const change = readChange(lab.cwd, lab.env);
-  const tree = createHash('sha256').update(git(lab, ['rev-parse', 'HEAD'])).update(raw)
-    .update(git(lab, ['ls-files', '--stage', '-z']))
-    .update(git(lab, ['status', '--porcelain=v1', '-z', '--untracked-files=all'])).digest('hex');
 
   assert.equal(Buffer.byteLength(raw), LIMIT + SAVED);
   assert.equal(Buffer.byteLength(change.text), LIMIT);
   assert.equal(change.text, raw.replace(ORIGINAL, SHORT).replace(LABELS, ''));
-  assert.equal(change.tree, tree);
+  assert.equal(change.tree, fingerprint(lab, raw));
 });
 
 test('refuses one byte beyond the encoded limit', (t) => {
