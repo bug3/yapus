@@ -97,6 +97,37 @@ test('the stop gate fires at 151 changed lines and never loops on a continuation
   assert.equal(stopReview({ ...stop, input: { stop_hook_active: true } }), undefined);
 });
 
+test('the stop gate asks for a review by the start tool when the change holds no private path',
+  (t) => {
+    const lab = makeLab(t);
+    const start = gate(lab);
+    const head = runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+
+    stopReview(start);
+    writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(151));
+    assert.equal(stopReview({ ...start, event: 'Stop' })?.reason, 'Orchestra requires an '
+      + `independent diff review. Use the start tool for the current tree (base ${ head }). `
+      + 'If blocked by limits or evidence, report the gap and stop.');
+  });
+
+test('the stop gate names each private path that keeps a review from running', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+
+  writeFileSync(join(lab.cwd, 'deploy.key'), 'a\n'.repeat(100));
+  runGit(['add', 'deploy.key'], lab.cwd);
+  runGit(['commit', '-qm', 'test(project): add a key'], lab.cwd);
+  stopReview(start);
+  runGit(['mv', 'deploy.key', 'deploy.txt'], lab.cwd);
+  writeFileSync(join(lab.cwd, '.env'), 'TOKEN=fixture\n');
+  runGit(['add', '.env'], lab.cwd);
+  const review = stopReview({ ...start, event: 'Stop' });
+
+  assert.equal(review?.decision, 'block');
+  assert.match(String(review.reason),
+    /No review can run while the change holds a private path: \.env, deploy\.key\. /);
+});
+
 test('the stop gate counts a file left untracked after the start, never one from before it',
   (t) => {
     const lab = makeLab(t);

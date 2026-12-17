@@ -11,6 +11,7 @@ import { sumLines } from '../../../shared/orchestra/sum-lines.ts';
 import { readBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
 import type { Hook } from '../../session/read-hook.ts';
 import { snapshot } from '../jobs/ledger.ts';
+import { isPrivatePath } from '../review/is-private-path.ts';
 import { readChange } from '../review/read-change.ts';
 import { policy } from './policy.ts';
 
@@ -187,7 +188,16 @@ export function stopReview(hook: Hook): Fields | undefined {
     return undefined;
   }
 
-  return { decision: 'block', reason: `Orchestra requires ${ missing.join(' and ') }. ${ gap }`
-    + `Use the start tool for the current tree (base ${ base }). `
-    + 'If blocked by limits or evidence, report the gap and stop.' };
+  // The launch refuses a diff that holds a private path, so the block names each one.
+  const held = entries.map((entry) => entry.split('\t').slice(2).join('\t'))
+    .filter(isPrivatePath);
+  const next = held.length === 0
+    ? `Use the start tool for the current tree (base ${ base }). `
+      + 'If blocked by limits or evidence, report the gap and stop.'
+    : `No review can run while the change holds a private path: ${ held.join(', ') }. `
+      + `Take each out of the change and use the start tool (base ${ base }), `
+      + 'or report the gap and stop.';
+
+  return { decision: 'block',
+    reason: `Orchestra requires ${ missing.join(' and ') }. ${ gap }${ next }` };
 }
