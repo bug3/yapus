@@ -1,5 +1,6 @@
 // The lines the finish check gives the model: why it refuses finish.json, why
-// a command it did not run fails, and how each item stands.
+// a command it did not run fails, and how each item stands. record revise
+// gives the lines on a list's items, limits and criteria too.
 export const finishReasons = {
   noRevision: 'finish.json has no revision row; record it with record revise --reason <why>',
   changed: (row: number): string => 'finish.json changed after its last revision row '

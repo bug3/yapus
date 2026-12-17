@@ -41,6 +41,7 @@ const FINISH = {
   ],
   fences: [],
 };
+const QUICK_CHECK = { kind: 'command', command: 'true' } as const;
 const GUARD_ROWS = [
   { kind: 'skip', guard: 'others', command: 'git push', reason: 'leaves the machine' },
   { kind: 'refuse', guard: 'no-backup', cause: 'size', command: 'rm -rf big', reason: 'r' },
@@ -440,6 +441,106 @@ test('refuses a revision of a finish.json that is not of its form', (t) => {
 
   assert.equal(recorded.kind, 'failure');
   assert.equal(readRows(run).length, 6);
+});
+
+test('refuses a revision of a list whose limits add up to more than 1800 seconds', (t) => {
+  const run = makeRun(t);
+  const check = { kind: 'command', command: 'true', limitSeconds: 600 };
+
+  writeList(run, [
+    { id: 'F1', text: 'one', check },
+    { id: 'F2', text: 'two', check },
+    { id: 'F3', text: 'three', check },
+    { id: 'F4', text: 'four', check },
+  ]);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'revise', reason: 'r' }, TIME), {
+    kind: 'failure',
+    detail: 'the limitSeconds of the command items add up to 2400; keep the sum at most 1800 '
+      + 'seconds',
+  });
+  assert.equal(readRows(run).length, 6);
+});
+
+test('refuses a revision of a list with no item', (t) => {
+  const run = makeRun(t);
+
+  writeList(run, []);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'revise', reason: 'r' }, TIME), {
+    kind: 'failure',
+    detail: 'finish.json has no item; add the items that say when the work is done',
+  });
+  assert.equal(readRows(run).length, 6);
+});
+
+test('refuses a revision of a list with an id that is not F<n>', (t) => {
+  const run = makeRun(t);
+
+  writeList(run, [{ id: 'A1', text: 'one', check: QUICK_CHECK }]);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'revise', reason: 'r' }, TIME), {
+    kind: 'failure',
+    detail: 'A1 is not an item id of the form F<n> used once; give each item its own id, F1 to Fn',
+  });
+  assert.equal(readRows(run).length, 6);
+});
+
+test('refuses a revision of a list that uses an id twice', (t) => {
+  const run = makeRun(t);
+
+  writeList(run, [
+    { id: 'F1', text: 'one', check: QUICK_CHECK },
+    { id: 'F1', text: 'two', check: QUICK_CHECK },
+  ]);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'revise', reason: 'r' }, TIME), {
+    kind: 'failure',
+    detail: 'F1 is not an item id of the form F<n> used once; give each item its own id, F1 to Fn',
+  });
+  assert.equal(readRows(run).length, 6);
+});
+
+test('refuses a revision of a list with a limit outside 1 to 1800 seconds', (t) => {
+  const run = makeRun(t);
+
+  writeList(run, [{ id: 'F1', text: 'one', check: { ...QUICK_CHECK, limitSeconds: 1801 } }]);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'revise', reason: 'r' }, TIME), {
+    kind: 'failure',
+    detail: 'F1 has limitSeconds 1801; give a command item 1 to 1800 seconds',
+  });
+  assert.equal(readRows(run).length, 6);
+});
+
+test('refuses a revision of a list that leaves out a criterion of the plan', (t) => {
+  const run = makePlannedRun(t);
+  const recorded = applyRecord(run.state, { kind: 'revise', reason: 'a new plan' }, TIME);
+
+  assert.deepEqual(recorded, {
+    kind: 'failure',
+    detail: `finish.json leaves out criterion A2 of the plan ${ PLAN }; add an item for it, or `
+      + 'remove it with record revise --reason <why> naming A2',
+  });
+  assert.equal(readRows(run).length, 6);
+});
+
+test('records a revision whose reason names the criterion its list leaves out', (t) => {
+  const run = makePlannedRun(t);
+  const recorded = applyRecord(run.state, { kind: 'revise', reason: 'A2 waits for a host' }, TIME);
+
+  assert.equal(recorded.kind, 'text');
+  assert.equal(readRows(run).length, 7);
+});
+
+test('records a revision of a list without a criterion that an earlier revision removed', (t) => {
+  const run = makePlannedRun(t);
+
+  appendRunRow(run.state.runDirectory, { kind: 'revision', hash: 'h', reason: 'drop A2' }, TIME);
+  const recorded = applyRecord(run.state, { kind: 'revise', reason: 'r' }, TIME_AFTER);
+
+  assert.equal(recorded.kind, 'text');
+  assert.equal(readRows(run).length, 8);
 });
 
 test('writes the diff of a review item and a judge row with its hash', (t) => {
@@ -951,6 +1052,30 @@ function makeRun(t: TestContext): AfkRun {
   writeFileSync(join(runDirectory, 'finish-results.json'), `${ JSON.stringify(RESULTS) }\n`);
 
   return run;
+}
+
+// The run of makeRun bound to a plan whose criteria are A1 and A2, with a
+// finish list that covers A1 alone.
+function makePlannedRun(t: TestContext): AfkRun {
+  const run = makeRun(t);
+  const directory = join(run.projectRoot, '.yapus', 'plans', PLAN);
+
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(
+    join(directory, 'plan.md'),
+    '# Plan: work\n\n## Acceptance\n\n- A1. the tests pass\n- A2. the guide reads well\n',
+  );
+  writeList(run, [{ id: 'F1', text: 'the tests pass', criterion: 'A1', check: QUICK_CHECK }]);
+
+  return { ...run, state: { ...run.state, plan: PLAN, planSource: 'prompt-log' } };
+}
+
+// Writes the items as the run's finish.json, with no fence.
+function writeList(run: AfkRun, items: readonly unknown[]): void {
+  writeFileSync(
+    join(run.state.runDirectory, 'finish.json'),
+    JSON.stringify({ items, fences: [] }),
+  );
 }
 
 // The run of makeRun with its work root a linked worktree on a branch of its
