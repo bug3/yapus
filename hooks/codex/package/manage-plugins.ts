@@ -93,7 +93,11 @@ export function managePlugins(client: Client, selection: Selection): string[] {
 
   const previous = action === 'upgrade' ? refreshMarket(root) : undefined;
 
-  return applyAction({ client, action, root, names, installed, invoke }, previous);
+  try {
+    return applyAction({ client, action, root, names, installed, invoke }, previous);
+  } catch (error) {
+    throw kept(error, previous);
+  }
 }
 
 // The install, upgrade or doctor of each selected plugin; an upgrade's result
@@ -121,15 +125,10 @@ function applyAction(work: Work, previous: string | undefined): string[] {
       return `${ key } ${ expected } already installed`;
     }
 
-    try {
-      invoke(['plugin', 'add', `${ key }@yapus`]);
-    } catch (error) {
-      throw kept(error, previous);
-    }
+    invoke(['plugin', 'add', `${ key }@yapus`]);
 
     if (!matches()) {
-      throw kept(new Error(`${ key } files differ from the verified package. Check the cache`),
-        previous);
+      throw new Error(`${ key } files differ from the verified package. Check the cache`);
     }
 
     return `${ key } ${ expected } installed. Review the hooks and restart the session.`;

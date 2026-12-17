@@ -157,3 +157,29 @@ test('names the previous marketplace when an upgrade fails after the swap', live
     action: 'upgrade', directory, name: 'ordo',
   }), /^Error: [^\n]*Previous marketplace kept at \S*\/market\.previous-[0-9a-f-]+$/);
 });
+
+test('names the previous marketplace when the cache check throws after the swap', live, (t) => {
+  const lab = makeLab(t);
+  const directory = join(lab.root, 'market');
+  const manifest = join(directory, 'plugins/ordo/plugin.json');
+  const cache = join(lab.env.CODEX_HOME ?? '', 'plugins/cache/yapus/ordo', plugin('ordo').version);
+  const cli = join(lab.root, 'codex-with-link');
+  const failure = /^Error: Non-file in package at link\. Previous marketplace kept at \S*\/market\./;
+  const invoke = (args: readonly string[]) => execFileSync(lab.cli, args, {
+    env: lab.env, cwd: lab.cwd, timeout: 15000,
+  });
+
+  buildMarket(directory);
+  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace(plugin('ordo').version, '0.1.0'));
+  writeFileSync(join(directory, 'yapus-build.json'),
+    JSON.stringify({ format: 1, digest: getDigest(directory, 'yapus-build.json') }));
+  invoke(['plugin', 'marketplace', 'add', directory]);
+  invoke(['plugin', 'add', 'ordo@yapus']);
+  writeFileSync(cli, `#!/bin/sh\ncase "$1 $2" in "plugin add") '${ lab.cli }' "$@" || exit $?; `
+    + `ln -s missing '${ cache }/link'; exit 0;; esac\nexec '${ lab.cli }' "$@"\n`);
+  chmodSync(cli, 0o755);
+
+  assert.throws(() => managePlugins({ cli, env: lab.env }, {
+    action: 'upgrade', directory, name: 'ordo',
+  }), new RegExp(`${ failure.source }previous-[0-9a-f-]+$`));
+});
