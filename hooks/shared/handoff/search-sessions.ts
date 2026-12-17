@@ -108,17 +108,13 @@ export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEn
     return [];
   }
 
-  return found.flatMap((log) => {
+  const matched = found.flatMap((log) => {
     const same = work.filter((record) => record.sessions.some((ref) =>
       ref.client === log.client && ref.session === log.session));
     const key = log.client === 'codex' ? `codex-${ log.session }` : log.session;
     const relevant = same.length === 0 ? [undefined] : same;
 
     return relevant.flatMap((record) => {
-      if (filter.task !== undefined && record?.point.task !== filter.task) {
-        return [];
-      }
-
       const lines = taskPrompts(log, record);
       const ids = record?.point.decisions;
       const choices = decisions.filter((row) => ids === undefined ? row.session === key
@@ -135,7 +131,26 @@ export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEn
 
       return candidates.sort(compare).slice(0, 1);
     });
-  }).sort(compare).slice(0, 5);
+  });
+
+  refuseAmbiguousTask(filter.task, matched);
+
+  return matched.filter(({ work: record }) => filter.task === undefined
+    || record?.point.task === filter.task).sort(compare).slice(0, 5);
+}
+
+// The choices show a task cut or redacted, so a person may type what they
+// saw: a name that is the full task or the displayed task of more than one
+// work selects none of them.
+function refuseAmbiguousTask(task: string | undefined, matched: readonly Candidate[]): void {
+  const named = matched.flatMap(({ work }) => work !== undefined
+    && (work.point.task === task || excerpt(work.point.task) === task) ? [work.id] : []);
+  const ids = [...new Set(named)].sort();
+
+  if (ids.length > 1) {
+    throw new Error(`Ambiguous task. It matches works ${ ids.join(', ') }; a task name cannot `
+      + 'select one of them, and no claim or show selects a work by its id yet');
+  }
 }
 
 function taskPrompts(log: SessionLog, work?: Work): Entry[] {
