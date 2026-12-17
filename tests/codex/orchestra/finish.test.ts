@@ -1,15 +1,79 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
 import { reserve, settle } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { finishSlice } from '../../../hooks/codex/orchestra/plans/finish-slice.ts';
-import { sliceState } from '../../../hooks/codex/orchestra/plans/slice-state.ts';
+import { type Location, sliceState } from '../../../hooks/codex/orchestra/plans/slice-state.ts';
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
 import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
+import { getFirstLine } from '../../../hooks/shared/get-first-line.ts';
 import { runGit } from '../../helpers/run-git.ts';
-import { makeLab } from '../fixtures/make-lab.ts';
+import { type Lab, makeLab } from '../fixtures/make-lab.ts';
+
+const PLAN = '.yapus/plans/2026-12/cache/plan.md';
+const ARGS = [PLAN, 'S1', 'feat(project): add the first slice'] as const;
+
+// A linked worktree whose staged slice S1 holds all that a finish asks for: the
+// plan's GO, a passed check, an observed proposal and an independent APPROVE.
+function approvedSlice(t: TestContext) {
+  const lab = makeLab(t);
+  const cwd = join(lab.root, 'linked');
+  const directory = join(lab.root, 'controller');
+  const where = { cwd, directory, env: lab.env };
+  const steps = [{ id: 'S1', files: ['src/words.ts'], needs: [] }];
+  const job = { generation: 1, limit: 10, capacity: 2, slice: 'S1' } as const;
+  const done = { state: 'completed', generation: 1 } as const;
+
+  runGit(['worktree', 'add', '-qb', 'feat/linked', cwd], lab.cwd);
+  mkdirSync(join(lab.cwd, dirname(PLAN)), { recursive: true });
+  writeFileSync(join(lab.cwd, PLAN),
+    `# Plan\n\n\`\`\`yapus-slices\n${ JSON.stringify(steps) }\n\`\`\`\n`);
+  settle(directory, reserve(directory, {
+    ...job, role: 'plan-reviewer', call: 'plan', tree: sources(lab.cwd, [PLAN]).tree,
+    paths: [PLAN],
+  }).id, { ...done, verdict: 'GO' });
+  writeFileSync(join(cwd, 'src/words.ts'), 'export const answer = 42;\n');
+  runGit(['add', 'src/words.ts'], cwd);
+  runCheck(directory, [process.execPath, '--version'], where);
+
+  const step = sliceState(where, PLAN, 'S1');
+  const writer = reserve(directory, {
+    ...job, role: 'finisher', call: 'writer', tree: 'inputs', paths: ['src/words.ts'],
+    planDigest: step.digest,
+  });
+  const reviewer = reserve(directory, {
+    ...job, role: 'diff-reviewer', call: 'review', tree: readChange(cwd, lab.env).tree,
+    author: writer.id,
+  });
+
+  settle(directory, writer.id, { ...done, verdict: 'PROPOSAL', thread: 'author' });
+  settle(directory, reviewer.id, { ...done, verdict: 'APPROVE', thread: 'independent' });
+
+  return {
+    lab, cwd, where, receipt: step.path, head: runGit(['rev-parse', 'HEAD'], cwd).trim(),
+    staged: runGit(['write-tree'], cwd).trim(),
+  };
+}
+
+function addHook(lab: Lab, name: string, script: string): void {
+  const hooks = join(lab.cwd, '.git/hooks');
+
+  mkdirSync(hooks, { recursive: true });
+  writeFileSync(join(hooks, name), `#!/bin/sh\n${ script }\n`, { mode: 0o755 });
+}
+
+// The line finishSlice refuses with.
+function refusal(where: Location): string {
+  try {
+    finishSlice(where, ARGS);
+  } catch (error) {
+    return getFirstLine(error);
+  }
+
+  return 'No refusal';
+}
 
 test('the parent verifies the plan, staged scope, test and fresh review before a local commit',
   (t) => {
@@ -70,4 +134,21 @@ test('the parent verifies the plan, staged scope, test and fresh review before a
     assert.notEqual(commit, runGit(['rev-parse', 'HEAD'], lab.cwd).trim());
     assert.equal(sliceState(where, plan, 'S2').slice.id, 'S2');
     assert.throws(() => finishSlice(where, args), /already/);
+  });
+
+test('a finish whose commit hook changes the tree keeps the commit and writes no completion',
+  (t) => {
+    const { lab, cwd, where, receipt, head, staged } = approvedSlice(t);
+
+    addHook(lab, 'pre-commit', "printf 'hooked\\n' >> src/words.ts && git add src/words.ts");
+
+    const message = refusal(where);
+    const commit = runGit(['rev-parse', 'HEAD'], cwd).trim();
+    const tree = runGit(['rev-parse', 'HEAD^{tree}'], cwd).trim();
+
+    assert.match(message, new RegExp(`commit ${ commit } holds ${ tree }, not the approved ${
+      staged }, so the slice has no completion\\. .* git reset --soft ${ head },`));
+    assert.equal(runGit(['rev-parse', 'HEAD^'], cwd).trim(), head);
+    assert.equal(runGit(['status', '--porcelain'], cwd), '');
+    assert.equal(existsSync(receipt), false);
   });

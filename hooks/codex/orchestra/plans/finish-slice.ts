@@ -53,14 +53,20 @@ export function finishSlice(where: Location, args: readonly string[]): string {
     }
 
     const options = { cwd, env, encoding: 'utf8', timeout: 30000 } as const;
+    const parent = execFileSync('git', ['rev-parse', 'HEAD'], options).trim();
     const tree = execFileSync('git', ['write-tree'], options).trim();
 
     execFileSync('git', ['commit', '-m', subject], options);
 
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], options).trim();
+    const landed = execFileSync('git', ['rev-parse', `${ commit }^{tree}`], options).trim();
 
-    if (execFileSync('git', ['rev-parse', 'HEAD^{tree}'], options).trim() !== tree) {
-      throw new Error('A hook changed the tree. Review the resulting commit before landing');
+    // Nothing is reset: HEAD can hold more than this commit by now, and a commit
+    // nobody approved is the person's to judge.
+    if (landed !== tree) {
+      throw new Error(
+        `A commit hook or a later staging changed the tree: commit ${ commit } holds ${ landed }, not the approved ${ tree }, so the slice has no completion. The commit and the index stay. Undo it with git reset --soft ${ parent }, then check, review and finish the staged result`,
+      );
     }
 
     writeRecord(step.path, {
