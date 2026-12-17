@@ -252,6 +252,35 @@ test('writes a notice and keeps delivering rules when Git status fails', (t) => 
   assert.ok(emit('PreToolUse', 'Bash', 'cat src/words.ts').includes(RULE));
 });
 
+// 101 names, one past the cap, with the TypeScript file last.
+const NAMES = [...[...Array(100).keys()].map((index) => `notes/n${ String(index) }.md`),
+  'src/later.ts'];
+
+test('writes a notice when a prompt names more paths than the cap', (t) => {
+  const emit = session(t);
+
+  emit('SessionStart');
+  const reply = emit('UserPromptSubmit', '', NAMES.join(' '));
+
+  assert.match(reply, /first 100 of 101 paths/);
+  assert.ok(!reply.includes(RULE));
+});
+
+test('writes a notice when a shell command changes more paths than the cap', (t) => {
+  const lab = makeLab(t);
+  const emit = session(t, lab);
+
+  mkdirSync(join(lab.cwd, 'notes'));
+  NAMES.forEach((name) => {
+    writeFileSync(join(lab.cwd, name), '');
+  });
+  emit('SessionStart');
+  const reply = emit('PostToolUse', 'Bash', 'node edit.js');
+
+  assert.match(reply, /first 100 of 101 paths/);
+  assert.ok(!reply.includes(RULE));
+});
+
 test('checks only additions including a move and later files with a digest exception', (t) => {
   const emit = session(t);
   const check = (path: string) => emit('PreToolUse', 'apply_patch', `*** Begin Patch

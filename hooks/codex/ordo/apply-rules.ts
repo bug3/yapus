@@ -28,6 +28,8 @@ interface Target {
 }
 
 const UNKNOWN = 'Ordo could not establish the file list. Give explicit paths and review the diff.';
+// The most paths a prompt, a shell command or Git status gives rule selection.
+const MAX_PATHS = 100;
 
 export function applyRules(hook: Hook): Fields | undefined {
   const { event, input, initial, home, env } = hook;
@@ -85,8 +87,10 @@ export function applyRules(hook: Hook): Fields | undefined {
       ? context(event, UNKNOWN) : undefined;
   }
 
+  const isCut = patch.length === 0 && paths.length > MAX_PATHS;
+  const listed = isCut ? paths.slice(0, MAX_PATHS) : paths;
   const shell = shellDirectory(hook);
-  const targets = locate(hook, project, paths.map((path) => resolve(shell, path)));
+  const targets = locate(hook, project, listed.map((path) => resolve(shell, path)));
 
   if (targets.length === 0 && !isStart) {
     return undefined;
@@ -104,11 +108,13 @@ export function applyRules(hook: Hook): Fields | undefined {
     return context(event, `${ statusLine(hook, project) }\n${ text }`);
   }
 
-  if (event === 'PostToolUse' && text !== '') {
-    return context(event, `Review the current diff against these rules.\n${ text }`);
-  }
+  const review = event === 'PostToolUse' && text !== ''
+    ? `Review the current diff against these rules.\n${ text }` : text;
+  const notice = isCut ? `Ordo read the first ${ String(MAX_PATHS) } of ${
+    String(paths.length) } paths. Give the rest explicitly and review the diff.` : '';
+  const reply = [review, notice].filter((part) => part !== '').join('\n');
 
-  return text === '' ? undefined : context(event, text);
+  return reply === '' ? undefined : context(event, reply);
 }
 
 function getPaths(hook: Hook, command: unknown): string[] | Error | undefined {
@@ -157,7 +163,7 @@ function changedPaths(hook: Hook): string[] | Error | undefined {
   }
 
   return changed?.status === 0
-    ? changed.stdout.split('\0').filter(Boolean).slice(0, 100)
+    ? changed.stdout.split('\0').filter(Boolean)
       .map((line) => join(base.stdout.trimEnd(), line.slice(3)))
     : undefined;
 }

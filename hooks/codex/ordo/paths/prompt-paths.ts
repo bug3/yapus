@@ -11,5 +11,5 @@ export function promptPaths(prompt: string): string[] {
     .map(([path]) => path.replace(/[.]+$/, ''));
   const hints = LANGUAGES.flatMap(([pattern, path]) => pattern.test(prompt) ? [path] : []);
 
-  return [...new Set([...paths, ...hints])].slice(0, 100);
+  return [...new Set([...paths, ...hints])];
 }
