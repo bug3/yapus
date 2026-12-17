@@ -205,7 +205,7 @@ test('the Yapus source checkout uses built-in checks without asking for adopter 
   assert.match(start(), /Repository setup built-in/);
 });
 
-test('waits for a following request before crediting a read and resets after compact', (t) => {
+test('waits for a following request before crediting a read', (t) => {
   const emit = session(t);
 
   emit('SessionStart');
@@ -213,7 +213,16 @@ test('waits for a following request before crediting a read and resets after com
   assert.match(emit('PreToolUse', 'apply_patch', PATCH), /"deny"/);
   emit('PreModelRequest');
   assert.equal(emit('PreToolUse', 'apply_patch', PATCH), '{}');
+});
+
+test('asks for a credited read again after a compaction', (t) => {
+  const emit = session(t);
+
   emit('SessionStart');
+  emit('PreToolUse', 'Bash', 'cat src/words.ts');
+  emit('PreModelRequest');
+  assert.equal(emit('PreToolUse', 'apply_patch', PATCH), '{}');
+  emit('PostCompact');
   assert.match(emit('PreToolUse', 'apply_patch', PATCH), /"deny"/);
 });
 
