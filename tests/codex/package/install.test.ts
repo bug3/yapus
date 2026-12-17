@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
@@ -25,12 +27,13 @@ test('installs dependencies once without claiming trust and retains history on r
     assert.equal(report.filter((line) => line.includes('unverified')).length, 4);
     assert.equal(existsSync(join(lab.root, 'claude')), false);
     assert.equal(existsSync(join(lab.root, 'home/.claude')), false);
-    const history = join(lab.root, 'home/history');
+    const store = join(lab.root, 'home/.yapus/state/yapus');
 
-    writeFileSync(history, 'keep');
+    mkdirSync(store, { recursive: true });
+    writeFileSync(join(store, 'launch-limit'), '1');
     assert.deepEqual(managePlugins(lab, { action: 'remove', directory, name }),
       ['autonomia removed. Yapus history retained.']);
-    assert.equal(readFileSync(history, 'utf8'), 'keep');
+    assert.equal(readFileSync(join(store, 'launch-limit'), 'utf8'), '1');
     assert.equal(managePlugins(lab, { action: 'doctor', directory, name })
       .filter((line) => line.includes('missing')).length, 1);
   });
