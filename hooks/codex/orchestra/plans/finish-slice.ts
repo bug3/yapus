@@ -1,14 +1,15 @@
-import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { withLock } from '../../../shared/files/with-lock.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
-import { runGit } from '../../../shared/git/run-git.ts';
+import { runGit, runGitWithin } from '../../../shared/git/run-git.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { treeStamp } from '../../../shared/history/tree-stamp.ts';
 import { snapshot } from '../jobs/ledger.ts';
 import { readChange } from '../review/read-change.ts';
 import { type Location, sliceState } from './slice-state.ts';
+
+const COMMIT_TIMEOUT_MS = 30000;
 
 // Called by the authorized parent only. The worker can only propose a patch.
 export function finishSlice(where: Location, args: readonly string[]): string {
@@ -52,14 +53,31 @@ export function finishSlice(where: Location, args: readonly string[]): string {
       throw new Error('Review the observed finisher proposal for this slice and plan revision');
     }
 
-    const options = { cwd, env, encoding: 'utf8', timeout: 30000 } as const;
-    const parent = execFileSync('git', ['rev-parse', 'HEAD'], options).trim();
-    const tree = execFileSync('git', ['write-tree'], options).trim();
+    // The finish reads and commits through the environment its evidence was read in.
+    const git = (command: readonly string[]) => {
+      const read = runGit(command, cwd, env);
 
-    execFileSync('git', ['commit', '-m', subject], options);
+      if (read.status !== 0) {
+        throw new Error(`Cannot run git ${ command.join(' ') }. Check the index and HEAD`);
+      }
 
-    const commit = execFileSync('git', ['rev-parse', 'HEAD'], options).trim();
-    const landed = execFileSync('git', ['rev-parse', `${ commit }^{tree}`], options).trim();
+      return read.stdout.trim();
+    };
+    const parent = git(['rev-parse', 'HEAD']);
+    const tree = git(['write-tree']);
+    // The shared runner sets literal pathspecs, and Git hands them on to the commit hooks.
+    const { status } = runGitWithin(COMMIT_TIMEOUT_MS)(
+      ['--no-literal-pathspecs', 'commit', '-m', subject], cwd, env,
+    );
+
+    if (status !== 0) {
+      throw new Error(
+        `git commit exited ${ String(status) }. Remove what its hooks or Git refuse and finish again`,
+      );
+    }
+
+    const commit = git(['rev-parse', 'HEAD']);
+    const landed = git(['rev-parse', `${ commit }^{tree}`]);
 
     // Nothing is reset: HEAD can hold more than this commit by now, and a commit
     // nobody approved is the person's to judge.

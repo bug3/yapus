@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
@@ -9,7 +10,7 @@ import { type Location, sliceState } from '../../../hooks/codex/orchestra/plans/
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
 import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
 import { getFirstLine } from '../../../hooks/shared/get-first-line.ts';
-import { runGit } from '../../helpers/run-git.ts';
+import { getGitEnv, runGit } from '../../helpers/run-git.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
 const PLAN = '.yapus/plans/2026-12/cache/plan.md';
@@ -152,3 +153,26 @@ test('a finish whose commit hook changes the tree keeps the commit and writes no
     assert.equal(runGit(['status', '--porcelain'], cwd), '');
     assert.equal(existsSync(receipt), false);
   });
+
+test('a finish commits the approved index when its environment names another index', (t) => {
+  const { lab, cwd, where, receipt, staged } = approvedSlice(t);
+  const other = { GIT_INDEX_FILE: join(lab.root, 'index') };
+  const helper = { ...getGitEnv(process.env), ...other };
+
+  execFileSync('git', ['read-tree', 'HEAD'], { cwd, env: helper });
+
+  const commit = finishSlice({ ...where, env: { ...lab.env, ...other } }, ARGS);
+
+  assert.equal(runGit(['rev-parse', `${ commit }^{tree}`], cwd).trim(), staged);
+  assert.equal(existsSync(receipt), true);
+});
+
+test('a finish leaves the pathspecs of a commit hook their wildcards', (t) => {
+  const { lab, where } = approvedSlice(t);
+  const seen = join(lab.root, 'seen');
+
+  addHook(lab, 'pre-commit', `git diff --cached --name-only -- 'src/*.ts' > '${ seen }'`);
+  finishSlice(where, ARGS);
+
+  assert.equal(readFileSync(seen, 'utf8'), 'src/words.ts\n');
+});
