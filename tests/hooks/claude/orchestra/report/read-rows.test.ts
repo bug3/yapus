@@ -144,10 +144,12 @@ test('reads an empty record as no rows', () => {
   assert.deepEqual(readRows(''), { rows: [], skipped: 0 });
 });
 
-test('reads each line that holds text with its number in the file and its row', () => {
+test('reads each line that holds text with its number in the file, its text and its row', () => {
+  const text = JSON.stringify(RESUME);
+
   assert.deepEqual(readRowLines(`${ toText(RESUME, '', '{', RESUME) }\n`), [
-    { line: 1, row: RESUME },
-    { line: 3, row: undefined },
-    { line: 4, row: RESUME },
+    { line: 1, text, row: RESUME },
+    { line: 3, text: '{', row: undefined },
+    { line: 4, text, row: RESUME },
   ]);
 });

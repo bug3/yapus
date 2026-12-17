@@ -9,9 +9,10 @@ export interface Rows {
 }
 
 // A line of the record file that holds text: its number in the file, from 1,
-// and its row, or undefined when it is not a row the record writes.
+// its text, and its row, or undefined when it is not a row the record writes.
 export interface RowLine {
   readonly line: number;
+  readonly text: string;
   readonly row: Row | undefined;
 }
 
@@ -41,7 +42,7 @@ export function readRowLines(text: string): readonly RowLine[] {
   return text.split('\n')
     .map((line, index) => ({ text: line, line: index + 1 }))
     .filter((entry) => entry.text !== '')
-    .map((entry) => ({ line: entry.line, row: readRow(entry.text) }));
+    .map((entry) => ({ ...entry, row: readRow(entry.text) }));
 }
 
 function readRow(line: string): Row | undefined {
