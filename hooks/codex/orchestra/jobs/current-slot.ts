@@ -20,7 +20,7 @@ export function currentSlot(request: Invocation): WorkSlot | undefined {
     return undefined;
   }
 
-  if (match === undefined || matches.length !== 1 || match.stamp.worktree !== initial) {
+  if (match === undefined || matches.length !== 1 || match.stamp.worktree !== identity.directory) {
     throw new Error('Select one owned work id in its original worktree');
   }
 
