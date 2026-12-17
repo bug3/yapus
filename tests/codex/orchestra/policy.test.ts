@@ -88,8 +88,16 @@ test('answers the result of a shortened return with its mark', async (t) => {
 });
 
 test('refuses a slice id outside the S and digits form when the plan is parsed', () => {
-  assert.throws(() => waves([{ id: 'phase-a', files: ['a.ts'], needs: [] }]), /identity/);
-  assert.throws(() => waves([{ id: 's1', files: ['a.ts'], needs: [] }]), /identity/);
-  assert.throws(() => waves([{ id: 'S1a', files: ['a.ts'], needs: [] }]), /identity/);
+  assert.throws(() => waves([{ id: 'phase-a', files: ['a.ts'], needs: [] }]), {
+    message: 'Slice id "phase-a" is not S and a number. Write each slice id as S<n>, such as S1',
+  });
+  assert.throws(() => waves([{ id: 's1', files: ['a.ts'], needs: [] }]), /"s1" is not S/);
+  assert.throws(() => waves([{ id: 'S1a', files: ['a.ts'], needs: [] }]), /"S1a" is not S/);
   assert.deepEqual(waves([{ id: 'S12', files: ['a.ts'], needs: [] }]), [['S12']]);
+});
+
+test('names a missing dependency, not the id form, when a slice needs an undeclared slice', () => {
+  assert.throws(() => waves([{ id: 'S2', files: ['a.ts'], needs: ['S1'] }]), {
+    message: 'Invalid slice identity or missing dependency',
+  });
 });

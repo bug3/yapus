@@ -15,9 +15,15 @@ export function waves(slices: readonly Slice[]): string[][] {
   const ids = new Set(slices.map((slice) => slice.id));
   const done = new Set<string>();
   const groups: string[][] = [];
+  const stray = slices.find((slice) => !isSliceId(slice.id));
 
-  if (ids.size !== slices.length || !slices.every((slice) => isSliceId(slice.id)
-    && slice.needs.every((need) => ids.has(need)))) {
+  if (stray !== undefined) {
+    throw new Error(`Slice id ${ JSON.stringify(stray.id) } is not S and a number. `
+      + 'Write each slice id as S<n>, such as S1');
+  }
+
+  if (ids.size !== slices.length
+    || !slices.every((slice) => slice.needs.every((need) => ids.has(need)))) {
     throw new Error('Invalid slice identity or missing dependency');
   }
 
