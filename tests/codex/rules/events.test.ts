@@ -1,17 +1,22 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import { dirname, join } from 'node:path';
 import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
 import { applyRules } from '../../../hooks/codex/ordo/apply-rules.ts';
 import { readHook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
+import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { RULE } from '../fixtures/install-probe.ts';
-import { makeLab, PATCH } from '../fixtures/make-lab.ts';
+import { type Lab, makeLab, PATCH } from '../fixtures/make-lab.ts';
+import { runGit } from '../../helpers/run-git.ts';
 
-function session(t: TestContext) {
-  const lab = makeLab(t);
-  const market = join(lab.root, 'market');
+// Root enters a directory whatever its mode.
+const isRoot = process.getuid?.() === 0;
+
+// extra holds the input fields a test changes, such as cwd or turn_id.
+function session(t: TestContext, lab: Lab = makeLab(t), extra: Fields = {}) {
+  const market = join(mkdtempSync(join(lab.root, 'market_')), 'market');
 
   buildMarket(market);
 
@@ -20,11 +25,32 @@ function session(t: TestContext) {
   return (event: string, tool = '', command = '') => {
     const hook = readHook({
       hook_event_name: event, session_id: 'test', turn_id: 'turn', tool_name: tool,
-      tool_input: { command }, prompt: command, cwd: lab.cwd,
+      tool_input: { command }, prompt: command, cwd: lab.cwd, ...extra,
     }, env);
 
     return JSON.stringify(handleEvent(hook, applyRules) ?? {});
   };
+}
+
+// The lab with a git on PATH that kills itself when the shell pattern match
+// fits; a kill by signal throws in the runner as a timeout does.
+function killingGit(lab: Lab, match: string): Lab {
+  const bin = join(lab.root, 'bin');
+
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'git'), [
+    '#!/bin/sh', `case ${ match }) kill -9 $$;; esac`, 'PATH="${PATH#*:}" exec git "$@"', '',
+  ].join('\n'), { mode: 0o755 });
+
+  return { ...lab, env: { ...lab.env, PATH: `${ bin }:${ lab.env.PATH ?? '' }` } };
+}
+
+function worktree(lab: Lab): string {
+  const path = join(lab.root, 'worktree');
+
+  runGit(['worktree', 'add', '--quiet', '-b', 'side', path], lab.cwd);
+
+  return path;
 }
 
 test('adds only general rules on startup and selects by prompt path or language', (t) => {
@@ -37,6 +63,82 @@ test('adds only general rules on startup and selects by prompt path or language'
   assert.ok(emit('UserPromptSubmit', '', 'Check src/words.ts').includes(RULE));
   emit('SessionStart');
   assert.ok(emit('UserPromptSubmit', '', 'Check TypeScript code').includes(RULE));
+});
+
+test('selects rules for a read in a sibling worktree', (t) => {
+  const lab = makeLab(t);
+  const emit = session(t, lab);
+  const path = worktree(lab);
+
+  emit('SessionStart');
+  assert.ok(emit('PreToolUse', 'Bash', `cat ${ path }/src/words.ts`).includes(RULE));
+});
+
+test('selects rules for a read under a symlinked working directory', (t) => {
+  const lab = makeLab(t);
+  const link = join(lab.root, 'link');
+
+  symlinkSync(lab.cwd, link);
+  const emit = session(t, lab, { cwd: link });
+
+  emit('SessionStart');
+  assert.ok(emit('PreToolUse', 'Bash', 'cat src/words.ts').includes(RULE));
+});
+
+test('leaves out a read in an excluded repository', (t) => {
+  const lab = makeLab(t);
+  const emit = session(t, lab);
+  const other = join(lab.root, 'other');
+  const list = join(lab.root, 'home/.claude/yapus/ordo/excluded.json');
+
+  mkdirSync(join(other, 'src'), { recursive: true });
+  runGit(['init', '--quiet'], other);
+  mkdirSync(dirname(list), { recursive: true });
+  writeFileSync(list, JSON.stringify([other]));
+  emit('SessionStart');
+  assert.equal(emit('PreToolUse', 'Bash', `cat ${ other }/src/words.ts`), '{}');
+});
+
+test('checks the changes of the worktree an opaque shell command ran in', (t) => {
+  const lab = makeLab(t);
+  const path = worktree(lab);
+  const emit = session(t, lab);
+  const inside = session(t, lab, { cwd: path });
+
+  emit('SessionStart');
+  writeFileSync(join(path, 'src/words.ts'), '// updated');
+  assert.ok(inside('PostToolUse', 'Bash', 'node edit.js').includes(RULE));
+});
+
+test('answers a read in a directory Git cannot enter', { skip: isRoot }, (t) => {
+  const lab = makeLab(t);
+  const emit = session(t, lab);
+  const locked = join(lab.root, 'locked');
+
+  // Readable for the lab's removal, not searchable for Git's start.
+  mkdirSync(locked, { mode: 0o600 });
+  emit('SessionStart');
+  assert.equal(emit('PreToolUse', 'Bash', `cat ${ locked }/words.ts`), '{}');
+});
+
+test('fails when Git does not finish in the directory of a target', (t) => {
+  const lab = killingGit(makeLab(t), '"$PWD" in */other');
+  const emit = session(t, lab);
+  const other = join(lab.root, 'other');
+
+  mkdirSync(other);
+  emit('SessionStart');
+  assert.throws(() => emit('PreToolUse', 'Bash', `cat ${ other }/words.ts`), /killed by SIGKILL/);
+});
+
+test('checks the session repository after a shell command outside every repository', (t) => {
+  const lab = makeLab(t);
+  const emit = session(t, lab);
+  const outside = session(t, lab, { cwd: join(lab.root, 'home') });
+
+  emit('SessionStart');
+  writeFileSync(join(lab.cwd, 'src/words.ts'), '// updated');
+  assert.ok(outside('PostToolUse', 'Bash', 'node edit.js').includes(RULE));
 });
 
 test('the Yapus source checkout uses built-in checks without asking for adopter setup', (t) => {

@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { applyRules } from '../../../hooks/codex/ordo/apply-rules.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { type Hook, runtimePath } from '../../../hooks/codex/session/read-hook.ts';
 import { RULE } from '../fixtures/install-probe.ts';
-import { makeLab } from '../fixtures/make-lab.ts';
+import { type Lab, makeLab } from '../fixtures/make-lab.ts';
+import { runGit } from '../../helpers/run-git.ts';
 
 const RETURN = '  return items.map((item) => item.length);';
 const FUNCTION = `export function lengths(items: string[]) {\n${ RETURN }\n}\n`;
 
-function change(t: TestContext, added = RETURN) {
-  const { cwd, env, root } = makeLab(t);
+// move gives the directory the patch runs in, the lab's project by default.
+function change(t: TestContext, added = RETURN, move = (lab: Lab) => lab.cwd) {
+  const lab = makeLab(t);
+  const { env, root } = lab;
+  const initial = lab.cwd;
+  const cwd = move(lab);
   const home = join(root, 'home');
   const file = 'src/words.ts';
   const command = [
@@ -20,7 +25,7 @@ function change(t: TestContext, added = RETURN) {
     `+${ added }`, '*** End Patch',
   ].join('\n');
   const hook: Hook = {
-    home, env, initial: cwd, runtime: runtimePath(home, 'test'), root: SOURCE, session: 'test',
+    home, env, initial, runtime: runtimePath(home, 'test'), root: SOURCE, session: 'test',
     event: 'PostToolUse', version: '1', dependencies: [], plugin: 'ordo', input: {},
   };
 
@@ -44,6 +49,46 @@ test('checks a read-only array declaration outside the edited hunk once', (t) =>
   assert.doesNotMatch(result, /permissionDecision/);
   assert.equal(write(FUNCTION), '{}');
   assert.equal(write(`// shifted\n${ FUNCTION }`), '{}');
+});
+
+test('checks a declaration written in a sibling worktree', (t) => {
+  const write = change(t, RETURN, (lab) => {
+    const path = join(lab.root, 'worktree');
+
+    runGit(['worktree', 'add', '--quiet', '-b', 'side', path], lab.cwd);
+
+    return path;
+  });
+
+  assert.ok(write(FUNCTION).includes(RULE));
+});
+
+test('checks a declaration written under a symlinked working directory', (t) => {
+  const write = change(t, RETURN, (lab) => {
+    const link = join(lab.root, 'link');
+
+    symlinkSync(lab.cwd, link);
+
+    return link;
+  });
+
+  assert.ok(write(FUNCTION).includes(RULE));
+});
+
+test('leaves out a declaration written in an excluded repository', (t) => {
+  const write = change(t, RETURN, (lab) => {
+    const other = join(lab.root, 'other');
+    const list = join(lab.root, 'home/.claude/yapus/ordo/excluded.json');
+
+    mkdirSync(join(other, 'src'), { recursive: true });
+    runGit(['init', '--quiet'], other);
+    mkdirSync(dirname(list), { recursive: true });
+    writeFileSync(list, JSON.stringify([other]));
+
+    return other;
+  });
+
+  assert.equal(write(FUNCTION), '{}');
 });
 
 test('leaves mutable uses and already readonly parameters alone', (t) => {

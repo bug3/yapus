@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+import { getExclusion } from '../../../shared/exclusion/get-exclusion.ts';
 import { hashText } from '../../../shared/files/hash-text.ts';
 import { runGit } from '../../../shared/git/run-git.ts';
 import { patchFiles } from '../../session/patch-files.ts';
@@ -11,6 +12,11 @@ import { selectRules } from '../select-rules.ts';
 // might still mutate its input, so this is a prompt to check, never a veto.
 const DIRECT = /^(?:export\s+)?function\s+([\w$]+)\s*\(\s*([\w$]+)\s*:\s*(?:[\w$.]+\[\]|Array<[\w$.]+>)\s*\)\s*(?::[^;{}\n]{1,160})?\s*\{\s*return\s+\2\.(?:map|filter|find|some|every|slice|join|includes|flatMap|reduce|at|toSorted|toReversed)\s*\([^;{}]{0,1024}\)\s*;?\s*\}/gm;
 const MAX_BYTES = 256 * 1024;
+
+interface Written {
+  readonly project: string;
+  readonly full: string;
+}
 
 export function readArrayCheck(
   hook: Hook,
@@ -31,18 +37,26 @@ export function readArrayCheck(
   const written = new Set(response.split('\n').filter((line) => /^[AM] /.test(line))
     .map((line) => resolve(cwd, line.slice(2))));
   const checks = patchFiles(command).flatMap(({ after, added, isDeleted }) => {
-    const full = resolve(cwd, after);
-    const path = relative(project, full);
+    const file = resolve(cwd, after);
+    const stat = lstatSync(file, { throwIfNoEntry: false });
 
-    if (isDeleted || !written.has(full) || !path.endsWith('.ts') || !validPath(path)) {
+    if (isDeleted || !written.has(file) || stat?.isFile() !== true || stat.size > MAX_BYTES) {
       return [];
     }
 
-    const stat = lstatSync(full, { throwIfNoEntry: false });
+    const target = locate(hook, project, file);
 
-    if (stat?.isFile() !== true || stat.size > MAX_BYTES || realpathSync(full) !== full) {
+    if (target === undefined) {
       return [];
     }
+
+    const path = relative(target.project, target.full);
+
+    if (!path.endsWith('.ts') || !validPath(path)) {
+      return [];
+    }
+
+    const { full } = target;
 
     const changes = new Set(added.filter((line) => /\w/.test(line)));
     const text = readFileSync(full, 'utf8').replaceAll('\r\n', '\n');
@@ -65,7 +79,7 @@ export function readArrayCheck(
       seen.set(declaration, at + 1);
 
       return unique.some((pos) => pos >= match.index && pos < match.index + match[0].length)
-        ? [{ path, declaration, at, name: match[2] }] : [];
+        ? [{ project: target.project, path, declaration, at, name: match[2] }] : [];
     });
   });
 
@@ -73,8 +87,10 @@ export function readArrayCheck(
     return undefined;
   }
 
-  const paths = [...new Set(checks.map((check) => check.path))].sort();
-  const standard = selectRules(hook.root, project, paths).find((rule) => rule.id === 'TYPESCRIPT');
+  const groups = [...Map.groupBy(checks, (check) => check.project)];
+  const standard = groups.flatMap(([repository, group]) =>
+    selectRules(hook.root, repository, [...new Set(group.map(({ path }) => path))].sort()))
+    .find((rule) => rule.id === 'TYPESCRIPT');
   const rule = standard?.body.split('\n').find((line) => line.startsWith('## TS-3.'));
 
   if (rule === undefined || standard === undefined) {
@@ -82,12 +98,14 @@ export function readArrayCheck(
   }
 
   let remaining = 8;
-  const fresh = checks.filter(({ path, declaration, at }) => {
+  const fresh = checks.filter(({ project: repository, path, declaration, at }) => {
     if (remaining === 0) {
       return false;
     }
 
-    const key = hashText(JSON.stringify([input.turn_id, standard.version, path, declaration, at]));
+    const key = hashText(JSON.stringify(
+      [input.turn_id, standard.version, repository, path, declaration, at],
+    ));
 
     try {
       writeFileSync(join(directory, `${ key }.check`), '', { flag: 'wx', mode: 0o600 });
@@ -106,5 +124,25 @@ export function readArrayCheck(
   return [rule, 'Review the declaration even if the patch changed only its body. '
     + 'If this array is only read, add readonly to its parameter before finishing. '
     + 'Keep intentional mutations. Check only the edited functions. File and parameter data:',
-  JSON.stringify(fresh)].join('\n');
+  JSON.stringify(fresh.map(({ path, declaration, at, name }) =>
+    ({ path, declaration, at, name })))].join('\n');
+}
+
+// The repository that holds a written file and the file's path under the real
+// path of its directory, so a sibling worktree or a symlinked cwd is read as its
+// own repository; a file outside every repository stays with project, and one in
+// an excluded repository gives undefined.
+function locate(hook: Hook, project: string, file: string): Written | undefined {
+  const directory = realpathSync(dirname(file));
+
+  if (getExclusion(directory, hook.home, hook.env).kind === 'excluded') {
+    return undefined;
+  }
+
+  const top = runGit(['rev-parse', '--show-toplevel'], directory, hook.env);
+
+  return {
+    project: top.status === 0 ? top.stdout.trimEnd() : project,
+    full: join(directory, basename(file)),
+  };
 }

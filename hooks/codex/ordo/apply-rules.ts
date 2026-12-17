@@ -1,7 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import {
+  accessSync, constants, existsSync, readFileSync, realpathSync, statSync,
+} from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { getExclusion } from '../../shared/exclusion/get-exclusion.ts';
-import { runGit } from '../../shared/git/run-git.ts';
+import { type GitRun, runGit } from '../../shared/git/run-git.ts';
 import { getHooksPath, portableDirectory } from '../../shared/hooks-path/get-hooks-path.ts';
 import { getStampPath } from '../../shared/hooks-path/get-stamp-path.ts';
 import { readGlobalHooksPath } from '../../shared/hooks-path/read-global-hooks-path.ts';
@@ -17,7 +19,12 @@ import { patchFiles } from '../session/patch-files.ts';
 import { promptPaths } from './paths/prompt-paths.ts';
 import { readArrayCheck } from './paths/read-array-check.ts';
 import { shellPaths } from './paths/shell-paths.ts';
-import { isYapusSource, selectRules } from './select-rules.ts';
+import { isYapusSource, type Rule, selectRules } from './select-rules.ts';
+
+interface Target {
+  readonly project: string;
+  readonly path: string;
+}
 
 const UNKNOWN = 'Ordo could not establish the file list. Give explicit paths and review the diff.';
 
@@ -67,12 +74,8 @@ export function applyRules(hook: Hook): Fields | undefined {
   const root = runGit(['rev-parse', '--show-toplevel'], initial, env);
   const project = root.status === 0 ? root.stdout.trimEnd() : initial;
   const isStart = event === 'SessionStart' || event === 'SubagentStart';
-  const workdir = isRecord(input.tool_input) && typeof input.tool_input.workdir === 'string'
-    ? input.tool_input.workdir : '.';
-  const targets = paths.map((path) =>
-    relative(project, resolve(String(input.cwd), workdir, path)));
 
-  if (targets.length === 0 && !isStart) {
+  if (paths.length === 0 && !isStart) {
     if (event === 'PreToolUse') {
       writeRecord(join(directory, 'uncertain.json'), { tool, turn: input.turn_id });
 
@@ -82,8 +85,15 @@ export function applyRules(hook: Hook): Fields | undefined {
     return undefined;
   }
 
-  const rules = selectRules(hook.root, project, targets);
-  const request = { paths: targets, patch: isPatch };
+  const shell = shellDirectory(hook);
+  const targets = locate(hook, project, paths.map((path) => resolve(shell, path)));
+
+  if (targets.length === 0 && !isStart) {
+    return undefined;
+  }
+
+  const rules = selectTargetRules(hook.root, project, targets);
+  const request = { paths: targets.map(({ path }) => path), patch: isPatch };
   const { text, block: shouldBlock } = supply(directory, rules, request);
 
   if (shouldBlock) {
@@ -114,13 +124,18 @@ function getPaths(hook: Hook, command: unknown): string[] | undefined {
       return undefined;
     }
 
+    const base = statusBase(hook);
+
+    if (base.status !== 0) {
+      return undefined;
+    }
+
     const changed = runGit(
       ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'],
-      hook.initial, hook.env,
+      base.stdout.trimEnd(), hook.env,
     );
-    const base = runGit(['rev-parse', '--show-toplevel'], hook.initial, hook.env);
 
-    return changed.status === 0 && base.status === 0
+    return changed.status === 0
       ? changed.stdout.split('\0').filter(Boolean).slice(0, 100)
         .map((line) => join(base.stdout.trimEnd(), line.slice(3)))
       : undefined;
@@ -135,6 +150,94 @@ function getPaths(hook: Hook, command: unknown): string[] | undefined {
   }
 
   return [];
+}
+
+// The top level of the repository the shell ran in, or of initial's when the
+// shell ran outside every repository, since it may still have changed that one.
+function statusBase(hook: Hook): GitRun {
+  const shell = existingDirectory(shellDirectory(hook));
+  const top = runGit(['rev-parse', '--show-toplevel'], shell, hook.env);
+
+  return top.status === 0 ? top : runGit(['rev-parse', '--show-toplevel'], hook.initial, hook.env);
+}
+
+// The directory a tool call runs in: the hook's cwd and the call's own workdir.
+function shellDirectory(hook: Hook): string {
+  const { input } = hook;
+  const workdir = isRecord(input.tool_input) && typeof input.tool_input.workdir === 'string'
+    ? input.tool_input.workdir : '.';
+
+  return resolve(String(input.cwd), workdir);
+}
+
+// Each absolute path with the repository that holds it, read through the real
+// path of its nearest existing directory, so a sibling worktree or a symlinked
+// cwd matches rules as its own repository does. A path outside every repository
+// stays relative to project; a path in an excluded repository is left out.
+function locate(hook: Hook, project: string, paths: readonly string[]): Target[] {
+  const repositories = new Map<string, string | undefined>();
+
+  return paths.flatMap((path) => {
+    const directory = existingDirectory(dirname(path));
+    const real = realpathSync(directory);
+
+    if (!repositories.has(real)) {
+      repositories.set(real, repositoryOf(hook, project, real));
+    }
+
+    const repository = repositories.get(real);
+    const full = join(real, relative(directory, path));
+
+    return repository === undefined ? []
+      : [{ project: repository, path: relative(repository, full) }];
+  });
+}
+
+// undefined when the exclusion list turns Ordo off for directory.
+function repositoryOf(hook: Hook, project: string, directory: string): string | undefined {
+  // Git cannot start in a directory it may not search, which holds no
+  // repository the session can read.
+  if (!isSearchable(directory)) {
+    return project;
+  }
+
+  if (getExclusion(directory, hook.home, hook.env).kind === 'excluded') {
+    return undefined;
+  }
+
+  const top = runGit(['rev-parse', '--show-toplevel'], directory, hook.env);
+
+  return top.status === 0 ? top.stdout.trimEnd() : project;
+}
+
+function isSearchable(directory: string): boolean {
+  try {
+    accessSync(directory, constants.X_OK);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function existingDirectory(path: string): string {
+  const isDirectory = existsSync(path) && statSync(path).isDirectory();
+
+  return isDirectory || path === dirname(path) ? path : existingDirectory(dirname(path));
+}
+
+// Each repository's targets select from its own layout; no target selects the
+// general rules of project.
+function selectTargetRules(source: string, project: string, targets: readonly Target[]): Rule[] {
+  if (targets.length === 0) {
+    return selectRules(source, project, []);
+  }
+
+  const groups = [...Map.groupBy(targets, (target) => target.project)];
+  const rules = groups.flatMap(([repository, group]) =>
+    selectRules(source, repository, group.map(({ path }) => path)));
+
+  return [...new Map(rules.map((rule) => [rule.version, rule])).values()];
 }
 
 function statusLine(hook: Hook, project: string): string {
