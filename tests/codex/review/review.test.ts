@@ -63,6 +63,20 @@ test('refuses a review of a key renamed to another name', async (t) => {
   await assert.rejects(dispatch(start(lab, { role: 'diff-reviewer' }), new Map()), PRIVATE);
 });
 
+test('names each private path a refused review holds', async (t) => {
+  const lab = makeLab(t);
+
+  writeFileSync(join(lab.cwd, 'deploy.key'), 'fixture key\n');
+  runGit(['add', 'deploy.key'], lab.cwd);
+  runGit(['commit', '-qm', 'test(project): add a key'], lab.cwd);
+  runGit(['mv', 'deploy.key', 'deploy.txt'], lab.cwd);
+  writeFileSync(join(lab.cwd, '.env'), 'TOKEN=fixture\n');
+  runGit(['add', '.env'], lab.cwd);
+  await assert.rejects(dispatch(start(lab, { role: 'diff-reviewer' }), new Map()), {
+    message: 'Do not send private state or credential files to a worker: .env, deploy.key',
+  });
+});
+
 test('refuses a hunt over a commit that holds an environment file', async (t) => {
   const lab = makeLab(t);
   const base = runGit(['rev-parse', 'HEAD'], lab.cwd).trim();

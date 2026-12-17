@@ -124,8 +124,11 @@ function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
   const { role, change } = task;
 
   // The task carries the text of its paths to a worker, both sides of a rename among them.
-  if (change.paths.some(isPrivatePath)) {
-    throw new Error('Do not send private state or credential files to a worker');
+  const held = change.paths.filter(isPrivatePath);
+
+  if (held.length > 0) {
+    throw new Error(`Do not send private state or credential files to a worker: ${
+      held.join(', ') }`);
   }
 
   const selection = selectWorker(request, role);
