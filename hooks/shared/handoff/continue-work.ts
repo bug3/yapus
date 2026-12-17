@@ -9,7 +9,9 @@ import {
 } from '../history/work-record.ts';
 import { getPlanFile } from '../plan-link/get-plan-file.ts';
 import { describeSession } from './describe-session.ts';
-import { decisionRows, projectRoots, type Query, searchSessions } from './search-sessions.ts';
+import {
+  decisionRows, decisionSession, projectRoots, type Query, searchSessions,
+} from './search-sessions.ts';
 import { entryDigest, logs } from './session-log.ts';
 
 // A release surrenders the task in full, so its last writer takes it back
@@ -170,7 +172,7 @@ function checkpoint(
   }
 
   const decisions = decisionRows(env, [client]);
-  const key = client === 'claude' ? session : `codex-${ session }`;
+  const key = decisionSession({ client, session });
 
   if (ids.some((id) => !decisions.some((row) => row.id === id && row.session === key
     && row.project === log?.root))) {

@@ -55,6 +55,11 @@ export function excerpt(text: string): string {
   return line.replaceAll(/[<>\p{Cc}]/gu, ' ').trim().slice(0, 160);
 }
 
+// The session a decision row names: a Codex row prefixes the thread id.
+export function decisionSession({ client, session }: Session): string {
+  return client === 'codex' ? `codex-${ session }` : session;
+}
+
 // The decision rows each client wrote to its own store: Claude Code under its
 // configuration directory, as its record hook writes them, Codex under HOME.
 // One active shared store is both, and is read once.
@@ -144,7 +149,7 @@ export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEn
   const matched = found.flatMap((log) => {
     const same = work.filter((record) => record.sessions.some((ref) =>
       ref.client === log.client && ref.session === log.session));
-    const key = log.client === 'codex' ? `codex-${ log.session }` : log.session;
+    const key = decisionSession(log);
     const relevant = same.length === 0 ? [undefined] : same;
 
     return relevant.flatMap((record) => {
