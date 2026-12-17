@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { getFirstLine } from '../../shared/get-first-line.ts';
 import { isRecord } from '../../shared/is-record.ts';
 import { clientVersion } from '../session/client-version.ts';
 import { runtimePath } from '../session/read-hook.ts';
@@ -95,10 +96,15 @@ export function managePlugins(client: Client, selection: Selection): string[] {
       return `${ key } ${ expected } already installed`;
     }
 
-    invoke(['plugin', 'add', `${ key }@yapus`]);
+    try {
+      invoke(['plugin', 'add', `${ key }@yapus`]);
+    } catch (error) {
+      throw kept(error, previous);
+    }
 
     if (!matches()) {
-      throw new Error(`${ key } files differ from the verified package. Check the cache`);
+      throw kept(new Error(`${ key } files differ from the verified package. Check the cache`),
+        previous);
     }
 
     return `${ key } ${ expected } installed. Review the hooks and restart the session.`;
@@ -120,6 +126,14 @@ function upgradeList(names: readonly string[], installed: readonly Fields[]): st
       ? [`Not installed, added with their hooks: ${ missing.join(', ') }.`] : [],
     ...disabled.length > 0 ? [`Disabled, added again: ${ disabled.join(', ') }.`] : [],
   ].join(' ');
+}
+
+// After the swap the message is the one record of the saved marketplace.
+function kept(error: unknown, previous: string | undefined): Error {
+  const failure = error instanceof Error ? error : new Error(String(error));
+
+  return previous === undefined ? failure : new Error(
+    `${ getFirstLine(failure) }. Previous marketplace kept at ${ previous }`, { cause: failure });
 }
 
 function records(text: string, key: string): Fields[] {

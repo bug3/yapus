@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
+import { getDigest } from '../../../hooks/codex/package/get-digest.ts';
 import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
+import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
@@ -86,4 +88,28 @@ test('lists what an upgrade installs before it changes anything', live, (t) => {
     + 'contextus, autonomia. Not installed, added with their hooks: memento, orchestra, '
     + 'contextus, autonomia.\nYapus packages. The marketplace was modified. Keep local changes '
     + 'and use a fresh build\n');
+});
+
+test('names the previous marketplace when an upgrade fails after the swap', live, (t) => {
+  const lab = makeLab(t);
+  const directory = join(lab.root, 'market');
+  const manifest = join(directory, 'plugins/ordo/plugin.json');
+  const cli = join(lab.root, 'codex-without-add');
+  const invoke = (args: readonly string[]) => execFileSync(lab.cli, args, {
+    env: lab.env, cwd: lab.cwd, timeout: 15000,
+  });
+
+  buildMarket(directory);
+  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace(plugin('ordo').version, '0.1.0'));
+  writeFileSync(join(directory, 'yapus-build.json'),
+    JSON.stringify({ format: 1, digest: getDigest(directory, 'yapus-build.json') }));
+  invoke(['plugin', 'marketplace', 'add', directory]);
+  invoke(['plugin', 'add', 'ordo@yapus']);
+  writeFileSync(cli, '#!/bin/sh\ncase "$1 $2" in "plugin add") echo refused >&2; exit 3;; esac\n'
+    + `exec '${ lab.cli }' "$@"\n`);
+  chmodSync(cli, 0o755);
+
+  assert.throws(() => managePlugins({ cli, env: lab.env }, {
+    action: 'upgrade', directory, name: 'ordo',
+  }), /^Error: [^\n]*Previous marketplace kept at \S*\/market\.previous-[0-9a-f-]+$/);
 });
