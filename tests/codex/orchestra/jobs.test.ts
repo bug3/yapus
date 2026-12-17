@@ -55,17 +55,25 @@ test('binds a job to its owner and debits the last transferred right exactly onc
 
 test('limits overlap separately from concurrency and total launches', (t) => {
   const { root } = makeLab(t);
+  const start = { ...START, limit: 3 };
+  const first = reserve(root, start);
 
-  assert.equal(reserve(root, START).kind, 'reserved');
-  assert.equal(reserve(root, { ...START, call: 'overlap' }).kind, 'busy');
-  assert.equal(reserve(root, { ...START, paths: ['b'], call: 'free' }).kind, 'reserved');
-  assert.equal(reserve(root, { ...START, paths: ['c'], call: 'full' }).kind, 'busy');
-  assert.equal(reserve(root, START).kind, 'duplicate');
+  assert.equal(first.kind, 'reserved');
+  assert.equal(reserve(root, { ...start, call: 'overlap' }).kind, 'busy');
+  assert.equal(reserve(root, { ...start, paths: ['b'], call: 'free' }).kind, 'reserved');
+  assert.equal(reserve(root, { ...start, paths: ['c'], call: 'full' }).kind, 'busy');
+  assert.equal(reserve(root, start).kind, 'duplicate');
+  assert.equal(settle(root, first.id, { generation: 1, state: 'completed' }), true);
+  const last = reserve(root, { ...start, paths: ['c'], call: 'last' });
+
+  assert.equal(last.kind, 'reserved');
+  assert.equal(settle(root, last.id, { generation: 1, state: 'completed' }), true);
+  assert.equal(reserve(root, { ...start, paths: ['d'], call: 'spent' }).kind, 'over-limit');
   const report = agentReport(root);
 
-  assert.equal(report.denied, 2);
+  assert.equal(report.denied, 3);
   assert.equal(report.repeats, 1);
-  assert.equal(report.pending, 2);
+  assert.equal(report.pending, 1);
 });
 
 function call(lab: Lab, name: string, id: string): Invocation {
