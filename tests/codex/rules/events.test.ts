@@ -244,6 +244,14 @@ test('writes the unknown path note once a turn', (t) => {
   assert.match(next('PreToolUse', 'Bash', 'bash mystery.sh'), /explicit paths/);
 });
 
+test('writes a notice and keeps delivering rules when Git status fails', (t) => {
+  const emit = session(t, killingGit(makeLab(t), '" $* " in *" status "*'));
+
+  emit('SessionStart');
+  assert.match(emit('PostToolUse', 'Bash', 'node edit.js'), /could not list the changed files/);
+  assert.ok(emit('PreToolUse', 'Bash', 'cat src/words.ts').includes(RULE));
+});
+
 test('checks only additions including a move and later files with a digest exception', (t) => {
   const emit = session(t);
   const check = (path: string) => emit('PreToolUse', 'apply_patch', `*** Begin Patch

@@ -72,6 +72,10 @@ export function applyRules(hook: Hook): Fields | undefined {
     return undefined;
   }
 
+  if (paths instanceof Error) {
+    return context(event, paths.message);
+  }
+
   const root = runGit(['rev-parse', '--show-toplevel'], initial, env);
   const project = root.status === 0 ? root.stdout.trimEnd() : initial;
   const isStart = event === 'SessionStart' || event === 'SubagentStart';
@@ -107,7 +111,7 @@ export function applyRules(hook: Hook): Fields | undefined {
   return text === '' ? undefined : context(event, text);
 }
 
-function getPaths(hook: Hook, command: unknown): string[] | undefined {
+function getPaths(hook: Hook, command: unknown): string[] | Error | undefined {
   const { input, event } = hook;
 
   if (event === 'UserPromptSubmit') {
@@ -120,21 +124,7 @@ function getPaths(hook: Hook, command: unknown): string[] | undefined {
       return undefined;
     }
 
-    const base = statusBase(hook);
-
-    if (base.status !== 0) {
-      return undefined;
-    }
-
-    const changed = runGit(
-      ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'],
-      base.stdout.trimEnd(), hook.env,
-    );
-
-    return changed.status === 0
-      ? changed.stdout.split('\0').filter(Boolean).slice(0, 100)
-        .map((line) => join(base.stdout.trimEnd(), line.slice(3)))
-      : undefined;
+    return changedPaths(hook);
   }
 
   if (event === 'PreToolUse') {
@@ -146,6 +136,30 @@ function getPaths(hook: Hook, command: unknown): string[] | undefined {
   }
 
   return [];
+}
+
+// The paths Git status lists in statusBase's repository, undefined outside a
+// repository; an error when Git does not finish, as when it passes the
+// runner's time limit.
+function changedPaths(hook: Hook): string[] | Error | undefined {
+  let base: GitRun;
+  let changed: GitRun | undefined;
+
+  try {
+    base = statusBase(hook);
+    changed = base.status === 0 ? runGit(
+      ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'],
+      base.stdout.trimEnd(), hook.env,
+    ) : undefined;
+  } catch (error) {
+    return new Error(`Ordo could not list the changed files: ${ getFirstLine(error) }. `
+      + 'Review the whole diff against the rules.');
+  }
+
+  return changed?.status === 0
+    ? changed.stdout.split('\0').filter(Boolean).slice(0, 100)
+      .map((line) => join(base.stdout.trimEnd(), line.slice(3)))
+    : undefined;
 }
 
 // Whether no unknown path note went out yet in this turn of this context.
