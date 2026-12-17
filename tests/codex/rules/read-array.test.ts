@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import { applyRules } from '../../../hooks/codex/ordo/apply-rules.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { type Hook, runtimePath } from '../../../hooks/codex/session/read-hook.ts';
@@ -13,8 +13,7 @@ const RETURN = '  return items.map((item) => item.length);';
 const FUNCTION = `export function lengths(items: string[]) {\n${ RETURN }\n}\n`;
 
 // move gives the directory the patch runs in, the lab's project by default.
-function change(t: TestContext, added = RETURN, move = (lab: Lab) => lab.cwd) {
-  const lab = makeLab(t);
+function change(lab: Lab, added = RETURN, move = ({ cwd }: Lab) => cwd) {
   const { env, root } = lab;
   const initial = lab.cwd;
   const cwd = move(lab);
@@ -41,7 +40,7 @@ function change(t: TestContext, added = RETURN, move = (lab: Lab) => lab.cwd) {
 }
 
 test('checks a read-only array declaration outside the edited hunk once', (t) => {
-  const write = change(t);
+  const write = change(makeLab(t));
   const result = write(FUNCTION);
 
   assert.ok(result.includes(RULE));
@@ -52,7 +51,7 @@ test('checks a read-only array declaration outside the edited hunk once', (t) =>
 });
 
 test('checks a declaration written in a sibling worktree', (t) => {
-  const write = change(t, RETURN, (lab) => {
+  const write = change(makeLab(t), RETURN, (lab) => {
     const path = join(lab.root, 'worktree');
 
     runGit(['worktree', 'add', '--quiet', '-b', 'side', path], lab.cwd);
@@ -64,7 +63,7 @@ test('checks a declaration written in a sibling worktree', (t) => {
 });
 
 test('checks a declaration written under a symlinked working directory', (t) => {
-  const write = change(t, RETURN, (lab) => {
+  const write = change(makeLab(t), RETURN, (lab) => {
     const link = join(lab.root, 'link');
 
     symlinkSync(lab.cwd, link);
@@ -76,7 +75,7 @@ test('checks a declaration written under a symlinked working directory', (t) => 
 });
 
 test('leaves out a declaration written in an excluded repository', (t) => {
-  const write = change(t, RETURN, (lab) => {
+  const write = change(makeLab(t), RETURN, (lab) => {
     const other = join(lab.root, 'other');
     const list = join(lab.root, 'home/.claude/yapus/ordo/excluded.json');
 
@@ -92,18 +91,18 @@ test('leaves out a declaration written in an excluded repository', (t) => {
 });
 
 test('leaves mutable uses and already readonly parameters alone', (t) => {
-  const write = change(t);
+  const write = change(makeLab(t));
 
   assert.equal(write(FUNCTION.replace('string[]', 'readonly string[]')), '{}');
   assert.equal(write(FUNCTION.replace('string[]', 'ReadonlyArray<string>')), '{}');
   assert.equal(write(FUNCTION.replace(RETURN, `  items.reverse();\n${ RETURN }`)), '{}');
   const mutation = '  return items.pop();';
 
-  assert.equal(change(t, mutation)(FUNCTION.replace(RETURN, mutation)), '{}');
+  assert.equal(change(makeLab(t), mutation)(FUNCTION.replace(RETURN, mutation)), '{}');
 });
 
 test('reminds once for each edited function in the same file and turn', (t) => {
-  const write = change(t);
+  const write = change(makeLab(t));
   const first = `namespace A {\n${ FUNCTION.replace(RETURN, '  return items.slice();') }}\n`;
   const second = `namespace B {\n${ FUNCTION }}\n`;
 
@@ -115,7 +114,7 @@ test('reminds once for each edited function in the same file and turn', (t) => {
 test('applies the display limit after excluding previous reminders', (t) => {
   const lines = Array.from('012345678', (i) =>
     `function read${ i }(items: string[]) { return items.slice(); }`);
-  const write = change(t, lines.join('\n+'));
+  const write = change(makeLab(t), lines.join('\n+'));
   const text = lines.join('\n');
 
   assert.doesNotMatch(write(text), /read8/);
@@ -124,7 +123,7 @@ test('applies the display limit after excluding previous reminders', (t) => {
 });
 
 test('a failed patch or a different on-disk change cannot trigger a reminder', (t) => {
-  const write = change(t);
+  const write = change(makeLab(t));
 
   assert.equal(write(FUNCTION, 1), '{}');
   assert.equal(write(FUNCTION, 0, 'other.ts'), '{}');
@@ -132,7 +131,7 @@ test('a failed patch or a different on-disk change cannot trigger a reminder', (
 });
 
 test('does not flag a second declaration when the new line also occurs there', (t) => {
-  const write = change(t);
+  const write = change(makeLab(t));
   const changed = FUNCTION.replace('lengths(', 'copy(').replace('string[]', 'readonly string[]');
 
   assert.equal(write(changed + FUNCTION), '{}');
