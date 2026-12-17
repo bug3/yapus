@@ -18,6 +18,9 @@ import { RULE } from '../fixtures/install-probe.ts';
 import { type Lab, makeLab, PATCH } from '../fixtures/make-lab.ts';
 
 const PATH = '.yapus/plans/2026-12/cache/plan.md';
+// The bytes the stop gate reads of one new file and of all new files at one stop.
+const FILE_READ_BYTES = 1024 * 1024;
+const STOP_READ_BYTES = 4 * FILE_READ_BYTES;
 
 function gate(lab: Lab): Hook {
   return {
@@ -209,6 +212,66 @@ test('the stop gate counts a file from before the start once it changes', (t) =>
   writeFileSync(join(lab.cwd, 'notes.txt'), 'a\n'.repeat(151));
   stopReview(start);
   writeFileSync(join(lab.cwd, 'notes.txt'), 'a\n'.repeat(152));
+  assert.equal(stopReview({ ...start, event: 'Stop' })?.decision, 'block');
+});
+
+test('the stop gate asks for a review of a new file past the read bound of one file', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+  const stop = { ...start, event: 'Stop' };
+
+  stopReview(start);
+  writeFileSync(join(lab.cwd, 'src/size.txt'), 'a'.repeat(FILE_READ_BYTES));
+  assert.equal(stopReview(stop), undefined);
+  writeFileSync(join(lab.cwd, 'src/size.txt'), 'a'.repeat(FILE_READ_BYTES + 1));
+  const review = stopReview(stop);
+
+  assert.equal(review?.decision, 'block');
+  assert.match(String(review.reason), new RegExp('New files Orchestra could not read within '
+    + 'its bounds count as a large change: src/size\\.txt\\. '));
+});
+
+test('the stop gate asks for a review of new files past the read bound of one stop', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+  const stop = { ...start, event: 'Stop' };
+  const part = 'a'.repeat(STOP_READ_BYTES / 4);
+
+  stopReview(start);
+  writeFileSync(join(lab.cwd, 'src/a.txt'), part);
+  writeFileSync(join(lab.cwd, 'src/b.txt'), part);
+  writeFileSync(join(lab.cwd, 'src/c.txt'), part);
+  writeFileSync(join(lab.cwd, 'src/d.txt'), part);
+  assert.equal(stopReview(stop), undefined);
+  writeFileSync(join(lab.cwd, 'src/e.txt'), 'a');
+  const review = stopReview(stop);
+
+  assert.equal(review?.decision, 'block');
+  assert.match(String(review.reason), /count as a large change: src\/e\.txt\. /);
+});
+
+test('the stop gate asks for a review of a new file whose listed name it cannot find', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+  // Git writes the bytes of a name that is not UTF-8, which the listing cannot keep.
+  const stop = failingStatus({ ...start, event: 'Stop' },
+    'PATH="${PATH#*:}" git "$@"; printf \'? caf\\377.txt\\000\'; exit 0');
+
+  stopReview(start);
+  const review = stopReview(stop);
+
+  assert.equal(review?.decision, 'block');
+  assert.match(String(review.reason), /count as a large change: caf\uFFFD\.txt\. /u);
+});
+
+test('the stop gate asks for a review of an unread new file in the plans folder', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+  const file = join(lab.cwd, '.yapus/plans/2026-12/cache/size.bin');
+
+  stopReview(start);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, 'a'.repeat(FILE_READ_BYTES + 1));
   assert.equal(stopReview({ ...start, event: 'Stop' })?.decision, 'block');
 });
 

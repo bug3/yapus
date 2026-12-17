@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { readRecord, type Fields } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
@@ -19,6 +19,12 @@ const STATUS = ['status', '--porcelain=v2', '-z', '--no-renames', '--untracked-f
 ] as const;
 const UNTRACKED = '? ';
 const NEWLINE = 10;
+
+// What a stop reads of one new file and of all of them. A file past either bound counts
+// as UNREAD_LINES, past every line threshold of the policy, so it asks for the review.
+const FILE_READ_BYTES = 1024 * 1024;
+const STOP_READ_BYTES = 4 * FILE_READ_BYTES;
+const UNREAD_LINES = Number.MAX_SAFE_INTEGER;
 const UNCOVERED = 'Orchestra stop review is off for this session. The tree held uncommitted '
   + 'changes before Orchestra saw it. Request reviews through the start tool, or commit and '
   + 'start a new session.';
@@ -32,6 +38,20 @@ interface Read {
 }
 
 const NO_TREE: Read = { gap: '' };
+
+// The numstat record of one new file, the bytes read for it and its path when unread.
+interface Counted {
+  readonly row: string;
+  readonly size: number;
+  readonly unread?: string;
+}
+
+// The numstat records of the new files, the paths left unread and the bytes left to read.
+interface Additions {
+  readonly rows: string;
+  readonly unread: readonly string[];
+  readonly left: number;
+}
 
 // The notice for a session whose tree Git could not list or read, with the cause.
 function unread(cause: string): string {
@@ -69,21 +89,58 @@ function stamp(root: string, path: string): string {
   return entry === undefined ? '' : `${ String(entry.size) } ${ String(entry.mtimeMs) }`;
 }
 
-// The numstat record of a new file once Git tracks it: its line count, or dashes for
-// a binary file and for a path that is no regular file.
-function addition(root: string, path: string): string {
-  const file = join(root, path);
-  const bytes = lstatSync(file, { throwIfNoEntry: false })?.isFile() === true
-    ? readFileSync(file) : undefined;
+// The bytes of a file of at most limit bytes, or undefined for a larger one, one that grew
+// past limit while read, or one that cannot be read.
+function readBounded(file: string, limit: number): Buffer | undefined {
+  try {
+    const descriptor = openSync(file, 'r');
 
-  if (bytes === undefined || bytes.includes(0)) {
-    return `-\t-\t${ path }\0`;
+    try {
+      const bytes = Buffer.alloc(limit + 1);
+      let size = 0;
+      let count = -1;
+
+      while (size <= limit && count !== 0) {
+        count = readSync(descriptor, bytes, size, limit + 1 - size, size);
+        size += count;
+      }
+
+      return size > limit ? undefined : bytes.subarray(0, size);
+    } finally {
+      closeSync(descriptor);
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+// The numstat record of a new file once Git tracks it and the bytes read for it: its line
+// count, or dashes for a binary file and for a path that is no regular file. A file Git
+// names that cannot be found, such as a name that is not UTF-8, cannot be read or holds
+// more than limit bytes is unread.
+function addition(root: string, path: string, limit: number): Counted {
+  const file = join(root, path);
+  const entry = lstatSync(file, { throwIfNoEntry: false });
+
+  if (entry !== undefined && !entry.isFile()) {
+    return { row: `-\t-\t${ path }\0`, size: 0 };
+  }
+
+  const bytes = entry === undefined || entry.size > limit
+    ? undefined : readBounded(file, Math.min(limit, entry.size));
+
+  if (bytes === undefined) {
+    return { row: `${ String(UNREAD_LINES) }\t0\t${ path }\0`, size: 0, unread: path };
+  }
+
+  if (bytes.includes(0)) {
+    return { row: `-\t-\t${ path }\0`, size: bytes.length };
   }
 
   const ends = bytes.filter((byte) => byte === NEWLINE).length;
   const lines = bytes.length > 0 && bytes.at(-1) !== NEWLINE ? ends + 1 : ends;
 
-  return `${ String(lines) }\t0\t${ path }\0`;
+  return { row: `${ String(lines) }\t0\t${ path }\0`, size: bytes.length };
 }
 
 // What the session starts from: each untracked file with its stamp and whether the tree
@@ -103,10 +160,21 @@ function baseline(git: Git, initial: string, env: NodeJS.ProcessEnv): Fields {
   }
 }
 
-// The numstat records of the untracked files that are new or changed since the baseline.
-function additions(git: Git, root: string, known: Fields): string {
-  return untrackedPaths(listing(git)).filter((path) => known[path] !== stamp(root, path))
-    .map((path) => addition(root, path)).join('');
+// The numstat records of the untracked files that are new or changed since the baseline,
+// with the files left unread. A file that cannot be found is never taken as unchanged.
+function additions(git: Git, root: string, known: Fields): Additions {
+  return untrackedPaths(listing(git)).filter((path) => {
+    const now = stamp(root, path);
+
+    return now === '' || known[path] !== now;
+  }).reduce<Additions>(({ rows, unread: missed, left }, path) => {
+    const counted = addition(root, path, Math.min(FILE_READ_BYTES, left));
+
+    return {
+      rows: rows + counted.row, left: left - counted.size,
+      unread: counted.unread === undefined ? missed : [...missed, counted.unread],
+    };
+  }, { rows: '', unread: [], left: STOP_READ_BYTES });
 }
 
 // The commits of the project's finished slices, read where sliceState keeps their records.
@@ -169,7 +237,9 @@ function rulesOf(numstat: string, isHunt: boolean): Policy {
   return policy({
     files: entries.length, modules: 1, slices: 1, changed: lines, checks: 1, decided: true,
     code: sumLines(numstat), failures: 0, bugHunt: isHunt,
-    planOnly: entries.every((entry) => /^\d+\t\d+\t\.yapus\/plans\//.test(entry)),
+    // A file left unread is never taken as a plan, since read it may be binary.
+    planOnly: entries.every((entry) => /^\d+\t\d+\t\.yapus\/plans\//.test(entry)
+      && !entry.startsWith(`${ String(UNREAD_LINES) }\t`)),
   });
 }
 
@@ -229,10 +299,12 @@ export function stopReview(hook: Hook): Fields | undefined {
   }
 
   let untrackedRows = '';
+  let unreadPaths: readonly string[] = [];
   let omission = '';
 
   try {
-    untrackedRows = additions(git, project.directory, isRecord(untracked) ? untracked : {});
+    ({ rows: untrackedRows, unread: unreadPaths } = additions(git, project.directory,
+      isRecord(untracked) ? untracked : {}));
   } catch (error) {
     // The tracked diff still counts, and the next stop lists the untracked files again.
     omission = uncounted(getFirstLine(error));
@@ -305,6 +377,9 @@ export function stopReview(hook: Hook): Fields | undefined {
     writeRecord(file, { ...start, uncountedNoticed: true });
   }
 
+  const unreadLine = unreadPaths.length === 0 ? '' : 'New files Orchestra could not read '
+    + `within its bounds count as a large change: ${ unreadPaths.join(', ') }. `;
+
   return { decision: 'block', reason: `Orchestra requires ${ missing.join(' and ') }. ${ gap }${
-    omission === '' ? '' : `${ omission } ` }${ next }` };
+    omission === '' ? '' : `${ omission } ` }${ unreadLine }${ next }` };
 }
