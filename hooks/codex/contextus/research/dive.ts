@@ -24,7 +24,7 @@ import { research } from './research.ts';
 import { checkResearch, researchProof } from './research-proof.ts';
 import { type Scope, scope } from './scope.ts';
 
-const INSTRUCTIONS = {
+export const INSTRUCTIONS = {
   gather: 'Answer one question using only its supplied source files. Return JSON '
     + '{"claims":[{"claim":"...","path":"...","line":1,"endLine":1,"excerpt":"..."}]}. '
     + 'Add "complete":true only if every requested fact is covered. Quote exact lines from 1. '

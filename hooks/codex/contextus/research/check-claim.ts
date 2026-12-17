@@ -4,6 +4,8 @@ import { judge } from './judge.ts';
 import type { Finding } from './research-file.ts';
 import type { Question } from './scope.ts';
 
+export const MAX_CLAIMS = 8;
+
 export interface Stage {
   readonly label: string;
   readonly mode: 'gather' | 'verify' | 'completeness';
@@ -53,7 +55,7 @@ export function citations(answer: unknown): Citations {
 
     return true;
   });
-  const claims = distinct.slice(0, 8);
+  const claims = distinct.slice(0, MAX_CLAIMS);
 
   return { claims,
     omitted: answer.claims.length - valid.length + distinct.length - claims.length };
