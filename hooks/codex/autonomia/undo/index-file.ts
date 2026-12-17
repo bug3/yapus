@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  chmodSync, linkSync, lstatSync, mkdtempSync, readFileSync, renameSync, rmSync,
-  writeFileSync,
+  chmodSync, closeSync, fstatSync, linkSync, lstatSync, mkdtempSync, openSync, readFileSync,
+  renameSync, rmSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { PRIVATE_INDEX, setIndexTime } from '../../../shared/afk/restore/get-tree-stamp.ts';
@@ -205,14 +205,14 @@ function checkCache(where: Location, pathToIndex: string, commit: string): Buffe
   const { git } = where;
   const options = { indexFile: pathToIndex };
   const expected = git.run(['--no-replace-objects', 'rev-parse', `${ commit }^{tree}`]);
-  const write = [...PRIVATE_INDEX, 'write-tree'];
+  const write = ['write-tree'];
   const clock = lstatSync(dirname(pathToIndex), { bigint: true }).mtimeNs;
   // Compare two Git-normalized scratch images. Root IDs alone miss stale or
   // deleted children, and listing UTF-8 paths cannot account for every name.
   const normalized = () => {
     // Keep Git's racy-clean eligibility the same on both sides of the comparison.
     setIndexTime(pathToIndex, clock);
-    git.run([...PRIVATE_INDEX, 'update-index', '--force-write-index'], options);
+    git.run(['update-index', '--force-write-index'], options);
     setIndexTime(pathToIndex, clock);
 
     return readFileSync(pathToIndex);
@@ -348,7 +348,40 @@ function putIndex(path: string, part: Part, action: 'replace' | 'create'): void 
   }
 }
 
-export function restoreIndex(where: Location, { main, shared }: Index): void {
+export type InstallIndex = (index: Index) => void;
+
+// Git writers and the Yapus restore lock are independent. Keep the descriptor open
+// so a removed lock's inode cannot be reused while the backup is being restored.
+export function withIndexLock<T>(where: Location, undo: (install: InstallIndex) => T): T {
+  const lock = `${ where.index }.lock`;
+  const fd = openSync(lock, 'wx', PRIVATE_MODE);
+  const ownsLock = () => {
+    const held = fstatSync(fd, { bigint: true });
+    const current = lstatSync(lock, { bigint: true, throwIfNoEntry: false });
+
+    return current?.dev === held.dev && current.ino === held.ino;
+  };
+
+  try {
+    return undo((index) => {
+      if (!ownsLock()) {
+        throw new Error('Lost the Git index lock. Check the interrupted restore');
+      }
+
+      restoreIndex(where, index);
+    });
+  } finally {
+    try {
+      if (ownsLock()) {
+        unlinkSync(lock);
+      }
+    } finally {
+      closeSync(fd);
+    }
+  }
+}
+
+function restoreIndex(where: Location, { main, shared }: Index): void {
   if (shared !== undefined) {
     const path = sharedPath(where, shared.name);
 

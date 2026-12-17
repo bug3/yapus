@@ -7,7 +7,7 @@ import {
 import {
   recordRestorePoint, removeRestorePoint, type RestorePoint,
 } from '../../../shared/afk/restore/record-restore-point.ts';
-import { restoreRepository } from '../../../shared/afk/restore/restore-repository.ts';
+import { restoreFilesAndRefs } from '../../../shared/afk/restore/restore-repository.ts';
 import { writeRestorePoint } from '../../../shared/afk/restore/write-restore-point.ts';
 import { hashText } from '../../../shared/files/hash-text.ts';
 import { readRecord } from '../../../shared/files/read-record.ts';
@@ -16,7 +16,7 @@ import { isRecord } from '../../../shared/is-record.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
 import { validPath } from '../../session/valid-path.ts';
 import { copies, type Copy, putCopies, verifyCopies } from './copies.ts';
-import { type Index, indexDigest, indexFile, restoreIndex, saveIndex } from './index-file.ts';
+import { type Index, indexDigest, indexFile, type InstallIndex, saveIndex } from './index-file.ts';
 import type { Location } from './location.ts';
 
 interface Mode {
@@ -130,10 +130,10 @@ export function capturePoint(where: Location, extra: readonly string[]): Point {
   }
 }
 
-export function restorePoint(where: Location, saved: Point): void {
+export function restorePoint(where: Location, saved: Point, install: InstallIndex): void {
   const folder = join(where.directory, saved.id);
 
-  restoreRepository(where.git, saved.point);
+  restoreFilesAndRefs(where.git, saved.point);
 
   for (const entry of saved.modes) {
     const path = join(where.root, entry.path);
@@ -145,6 +145,6 @@ export function restorePoint(where: Location, saved: Point): void {
     chmodSync(path, entry.mode);
   }
 
-  restoreIndex(where, saved.index);
+  install(saved.index);
   putCopies(where.root, folder, saved.files);
 }

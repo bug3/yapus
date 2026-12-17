@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
-  chmodSync, existsSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync,
-  writeFileSync,
+  chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync,
+  utimesSync, writeFileSync,
 } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -40,6 +40,56 @@ function split(cwd: string, env: NodeJS.ProcessEnv) {
 
   return { target, index, shared, base, before, later, folder, git, file };
 }
+
+test('a competing git add cannot be lost between undo capture and replacement', (t) => {
+  const { cwd, env, root } = makeLab(t);
+  const target = { cwd, env, id: 'owner' };
+  const source = join(cwd, 'src/words.ts');
+  const hooks = join(root, 'hooks');
+
+  saveHandover(target, []);
+  writeFileSync(source, 'staged\n');
+  runGit(['commit', '-qam', 'test(project): update words'], cwd);
+  writeFileSync(source, 'human\n');
+  mkdirSync(hooks);
+  writeFileSync(join(hooks, 'reference-transaction'), [
+    '#!/bin/sh',
+    'if test "$1" = prepared && grep -q " refs/heads/"; then',
+    '  git add -- src/words.ts 2>.git/contender || exit 0',
+    'fi', '',
+  ].join('\n'), { mode: 0o700 });
+  runGit(['config', 'core.hooksPath', hooks], cwd);
+  undo(target);
+  assert.match(readFileSync(join(cwd, '.git/contender'), 'utf8'), /index\.lock/);
+  assert.equal(existsSync(join(cwd, '.git/index.lock')), false);
+  undo(target);
+  assert.equal(runGit(['show', ':src/words.ts'], cwd), 'staged\n');
+  assert.equal(readFileSync(source, 'utf8'), 'human\n');
+});
+
+test('temporary undo writes cannot expire a live split index base', (t) => {
+  const { cwd, env } = makeLab(t);
+  const target = { cwd, env, id: 'active-split' };
+  const git = (...args: string[]) => runGit(args, cwd).trim();
+
+  git('config', 'core.splitIndex', 'true');
+  git('config', 'splitIndex.sharedIndexExpire', 'now');
+  git('config', 'splitIndex.maxPercentChange', '0');
+  git('update-index', '--split-index');
+  saveHandover(target, []);
+  writeFileSync(join(cwd, 'src/words.ts'), 'stage\n');
+  git('add', 'src');
+  const shared = git('rev-parse', '--path-format=absolute', '--shared-index-path');
+  const base = readFileSync(shared);
+
+  writeFileSync(join(cwd, 'new.txt'), 'human\n');
+  utimesSync(shared, 1, 1);
+  undo(target);
+  assert.deepEqual(readFileSync(shared), base);
+  undo(target);
+  assert.equal(git('show', ':src/words.ts'), 'stage');
+  assert.equal(readFileSync(join(cwd, 'new.txt'), 'utf8'), 'human\n');
+});
 
 test('refuses special mode bits instead of silently stripping them from an index', (t) => {
   const { cwd, env } = makeLab(t);

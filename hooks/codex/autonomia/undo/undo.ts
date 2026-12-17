@@ -5,6 +5,7 @@ import { isAlive, loadState } from '../run/load-state.ts';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { withLock } from '../../../shared/files/with-lock.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
+import { withIndexLock } from './index-file.ts';
 import { location, type Target } from './location.ts';
 import { capturePoint, point, restorePoint } from './point.ts';
 
@@ -37,7 +38,9 @@ export function undo(target: Target): string {
     throw new Error('No verified restore point for this project and run');
   }
 
-  return withLock(join(where.common, 'yapus-restore'), () => {
+  const directory = join(where.common, 'yapus-restore');
+
+  return withLock(directory, () => withIndexLock(where, (install) => {
     checkProject(where, target, true);
 
     if (existsSync(join(where.directory, 'run.json'))) {
@@ -69,12 +72,12 @@ export function undo(target: Target): string {
     const next = interrupted?.id ?? current.id;
 
     writeRecord(marker, { ...state, pending: next });
-    restorePoint(where, saved);
+    restorePoint(where, saved, install);
     writeRecord(marker, {
       format: 1, root: where.root, repository: where.repository, target: next,
       restored: saved.id,
     });
 
     return saved.id;
-  });
+  }));
 }

@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { getCallerGitEnv } from './get-caller-git-env.ts';
+import { PRIVATE_INDEX } from './get-tree-stamp.ts';
 
 // read-tree -u and add -A touch every changed file of the tree, which in a
 // large repository takes longer than a reading command.
@@ -39,7 +40,8 @@ export function getGit(cwd: string): Git {
   const env = getCallerGitEnv(process.env);
   const spawn = (statuses: readonly number[]) =>
     (args: readonly string[], options: GitOptions = {}): GitRun => {
-      const run = spawnSync('git', args, {
+      const invocation = options.indexFile === undefined ? args : [...PRIVATE_INDEX, ...args];
+      const run = spawnSync('git', invocation, {
         cwd,
         encoding: 'utf8',
         env: options.indexFile === undefined ? env : { ...env, GIT_INDEX_FILE: options.indexFile },
