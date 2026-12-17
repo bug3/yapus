@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { isRecord } from '../../../shared/is-record.ts';
@@ -99,7 +99,8 @@ export async function openWorker(
     const { config } = overrides.length > 0 ? await server.call('config/read', { cwd }) : first;
     const features = isRecord(config) ? config.features : undefined;
 
-    if (!isRecord(parent) || parent.id !== session || parent.cwd !== initial
+    if (!isRecord(parent) || parent.id !== session || typeof parent.cwd !== 'string'
+      || !existsSync(parent.cwd) || realpathSync(parent.cwd) !== initial
       || parent.model !== request.model || parent.cliVersion !== client
       || parent.parentThreadId !== null
       || !isRecord(config) || !matchesProvider(config.model_provider, parent.modelProvider)

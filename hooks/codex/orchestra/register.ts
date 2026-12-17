@@ -89,15 +89,17 @@ export function register(hook: Hook): Fields | undefined {
   }
 
   const call = field(input, 'tool_use_id');
-  const profile = resolve(root, '../../../../..');
-  const transcript = field(input, 'transcript_path');
+  const plugin = realpathSync(root);
+  const profile = resolve(plugin, '../../../../..');
+  const reported = field(input, 'transcript_path');
+  const transcript = existsSync(reported) ? realpathSync(reported) : reported;
 
   if (!transcript.startsWith(join(profile, 'sessions') + sep)) {
     return deny('Cannot identify the active Codex profile. Check the local plugin installation.');
   }
 
   const registered = {
-    format: 1, call, initial, root: realpathSync(root), profile, turn, epoch: receipt.epoch,
+    format: 1, call, initial, root: plugin, profile, turn, epoch: receipt.epoch,
     name: tool.slice(PREFIX.length), fingerprint: fingerprint(input.tool_input),
     model: field(input, 'model'),
     desktopCli: hook.env.CODEX_APP_RUNTIME_CLI_PATH,
@@ -131,6 +133,9 @@ export function invocation(params: Fields, env: NodeJS.ProcessEnv): Invocation {
   const initial = field(request, 'initial');
   const receipt = readRecord(join(runtime, 'orchestra', 'active.json'));
   const plugin = realpathSync(env.PLUGIN_ROOT ?? '');
+  const workspaces = isRecord(turn.workspaces) ? Object.keys(turn.workspaces) : [];
+  const hasProject = workspaces.some((workspace) => isAbsolute(workspace)
+    && existsSync(workspace) && realpathSync(workspace) === initial);
 
   if (request.format !== 1 || request.call !== call || request.name !== name
     || request.root !== plugin || request.fingerprint !== fingerprint(args)
@@ -138,7 +143,7 @@ export function invocation(params: Fields, env: NodeJS.ProcessEnv): Invocation {
     || request.turn !== receipt.turn || request.turn !== turn.turn_id
     || meta.plugin_id !== 'orchestra@yapus' || meta.threadId !== session
     || turn.session_id !== session || turn.thread_id !== session || request.model !== turn.model
-    || !isRecord(turn.workspaces) || !Object.hasOwn(turn.workspaces, initial)) {
+    || !hasProject) {
     throw new Error('Mismatched project, thread, turn, tool or call');
   }
 

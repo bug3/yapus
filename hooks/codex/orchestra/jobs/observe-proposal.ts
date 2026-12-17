@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { hashText } from '../../../shared/files/hash-text.ts';
 import { readRecord } from '../../../shared/files/read-record.ts';
@@ -17,7 +17,9 @@ export function observeProposal(hook: Hook): void {
   const { tool_input: args, tool_response: response, tool_use_id: call } = input;
 
   if (input.tool_name !== 'apply_patch' || !isRecord(args) || typeof args.command !== 'string'
-    || input.cwd !== initial || typeof call !== 'string' || input.agent_id !== undefined) {
+    || typeof input.cwd !== 'string' || !existsSync(input.cwd)
+    || realpathSync(input.cwd) !== initial || typeof call !== 'string'
+    || input.agent_id !== undefined) {
     return;
   }
 

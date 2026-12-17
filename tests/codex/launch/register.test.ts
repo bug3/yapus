@@ -114,6 +114,30 @@ test('registers a plugin root reached through a symlink by its real path', (t) =
   assert.equal(call().plugin, join(lab.codex, 'plugins/cache/yapus/orchestra/1'));
 });
 
+test('records the real profile when the root and transcript are spelled apart', (t) => {
+  const lab = makeLab(t);
+  const { denial, call } = registered(lab, {
+    root: join(lab.root, 'linked-codex/plugins/cache/yapus/orchestra/1'),
+    transcript: join(lab.codex, 'sessions/test.jsonl'), workspace: lab.cwd,
+  });
+
+  assert.equal(denial, undefined);
+  assert.equal(call().profile, lab.codex);
+});
+
+test('accepts a client workspace that names the project through a symlink', (t) => {
+  const lab = makeLab(t);
+  const workspace = join(lab.root, 'linked-project');
+
+  symlinkSync(lab.cwd, workspace);
+  const { call } = registered(lab, {
+    root: join(lab.codex, 'plugins/cache/yapus/orchestra/1'),
+    transcript: join(lab.codex, 'sessions/test.jsonl'), workspace,
+  });
+
+  assert.equal(call().initial, lab.cwd);
+});
+
 test('never carries a turn from another session start into compact', (t) => {
   const lab = makeLab(t);
   const hook: Hook = {

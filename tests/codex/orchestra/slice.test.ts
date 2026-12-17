@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
-import { author } from '../../../hooks/codex/orchestra/jobs/observe-proposal.ts';
+import { reserve, settle, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { author, observeProposal } from '../../../hooks/codex/orchestra/jobs/observe-proposal.ts';
 import { sliceState } from '../../../hooks/codex/orchestra/plans/slice-state.ts';
+import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
+import { openWorker } from '../../../hooks/codex/orchestra/worker/open-worker.ts';
+import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab, PATCH } from '../fixtures/make-lab.ts';
@@ -14,6 +17,10 @@ import { toolReplies } from '../fixtures/tool-replies.ts';
 
 const PLAN = '.yapus/plans/2026-12/cache/plan.md';
 const FILE = 'src/words.ts';
+const AFTER = [
+  'export function firstLetters(words: readonly string[]) {',
+  '  return words.map((word) => word.slice(0, 1));', '}', '',
+].join('\n');
 
 function script({ messages, edited }: Probe): Step {
   const last = messages.at(-1) ?? '';
@@ -91,3 +98,74 @@ test('a real plan review, applied finisher proposal and fresh review share one s
     appendFileSync(join(cwd, FILE), '// manual edit\n');
     assert.deepEqual(current(), {});
   });
+
+test('keeps the author of a proposal applied from a cwd that names the project by a symlink',
+  (t) => {
+    const lab = makeLab(t);
+    const link = join(lab.root, 'linked-project');
+    const runtime = join(lab.root, 'runtime');
+    const directory = join(runtime, 'orchestra');
+    const writer = reserve(directory, {
+      role: 'finisher', call: 'writer', tree: sources(lab.cwd, [FILE], true).tree,
+      generation: 1, limit: 10, capacity: 2, paths: [FILE],
+    });
+    const hook: Hook = {
+      env: lab.env, runtime, initial: lab.cwd, root: lab.root, home: lab.root,
+      plugin: 'orchestra', version: '1', dependencies: [], session: 'test', event: 'PreToolUse',
+      input: {
+        tool_name: 'apply_patch', tool_input: { command: PATCH }, tool_use_id: 'call_1', cwd: link,
+      },
+    };
+
+    symlinkSync(lab.cwd, link);
+    settle(directory, writer.id, {
+      state: 'completed', verdict: 'PROPOSAL', generation: 1, text: PATCH,
+    });
+    observeProposal(hook);
+    writeFileSync(join(lab.cwd, FILE), AFTER);
+    observeProposal({ ...hook, event: 'PostToolUse', input: {
+      ...hook.input, tool_response: `Exit code: 0\nOutput:\nSuccess.\nM ${ FILE }\n`,
+    } });
+
+    assert.deepEqual(author(directory, [FILE], { initial: lab.cwd, env: lab.env }),
+      { author: writer.id });
+  });
+
+test('accepts a parent thread whose cwd names the project by a symlink', async (t) => {
+  const lab = makeLab(t);
+  const link = join(lab.root, 'linked-project');
+  const bin = join(lab.root, 'bin');
+  const replies = `{ "initialize": {}, "model/list": { "data": [] },
+    "config/read": { "config": { "features": { "plugins": false, "hooks": false,
+      "apps": false, "multi_agent": false, "multi_agent_v2": false, "memories": false,
+      "shell_tool": false }, "agents": { "enabled": false }, "web_search": "disabled",
+      "mcp_servers": {}, "model_provider": null, "service_tier": null } },
+    "thread/read": { "thread": { "id": "parent", "cwd": ${ JSON.stringify(link) },
+      "model": "isolated", "cliVersion": "0.178.0", "parentThreadId": null,
+      "modelProvider": "openai" } } }`;
+  const request = {
+    client: '0.178.0', profile: lab.codex, runtime: lab.root, initial: lab.cwd,
+    session: 'parent', call: 'call', args: {}, name: 'start', model: 'isolated',
+    effort: 'medium', mode: 'read-only', plugin: lab.root,
+    env: { ...lab.env, PATH: `${ bin }${ delimiter }${ lab.env.PATH ?? '' }` },
+  };
+
+  symlinkSync(lab.cwd, link);
+  mkdirSync(bin);
+  // A stand-in app server: it answers the parent checks and lists no model.
+  writeFileSync(join(bin, 'codex'), [
+    `#!${ process.execPath }`,
+    "if (process.argv[2] === '--version') console.log('codex-cli 0.178.0');",
+    "else require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {",
+    `  const { id, method } = JSON.parse(line); const replies = ${ replies };`,
+    '  console.log(JSON.stringify(replies[method] === undefined',
+    "    ? { id, error: { message: 'unexpected ' + method } } : { id, result: replies[method] }));",
+    '});',
+  ].join('\n'), { mode: 0o700 });
+
+  // Past the parent checks, the stand-in's empty model list is the first refusal.
+  await assert.rejects(openWorker(request, {
+    selection: request, instructions: 'test', signal: new AbortController().signal,
+    started: () => assert.fail(),
+  }, () => undefined), /model and effort are not available/);
+});
