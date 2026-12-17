@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { agentReport } from '../../../hooks/codex/orchestra/commands/agent-report.ts';
 import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
 import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
+import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
 import { reserve, settle, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
+import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
 import { isRole } from '../../../hooks/codex/orchestra/roles/roles.ts';
 import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
 import { jobEvidence } from '../../../hooks/codex/session/job-evidence.ts';
@@ -16,7 +20,8 @@ import {
   openWork, updateWork, workRecord,
 } from '../../../hooks/shared/history/work-record.ts';
 import { readMode } from '../../../hooks/shared/settings/read-mode.ts';
-import { makeLab } from '../fixtures/make-lab.ts';
+import { runGit } from '../../helpers/run-git.ts';
+import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
 const START = {
   role: 'builder', call: 'new', limit: 60, capacity: 2, tree: 'tree', generation: 1,
@@ -58,6 +63,45 @@ test('limits overlap separately from concurrency and total launches', (t) => {
   assert.equal(report.denied, 2);
   assert.equal(report.repeats, 1);
   assert.equal(report.pending, 2);
+});
+
+function call(lab: Lab, name: string, id: string): Invocation {
+  return {
+    call: 'fixture-call', name, args: { id }, session: 'current', initial: lab.cwd,
+    runtime: lab.root, profile: lab.codex, plugin: lab.root, model: '', effort: '', client: 'cli',
+    mode: '', env: lab.env,
+  };
+}
+
+test('reads a finished review as stale once a commit empties its diff', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'export const count = 1;\n');
+  const { tree } = readChange(lab.cwd, lab.env);
+  const { id } = reserve(dir, { ...START, role: 'diff-reviewer', tree });
+
+  settle(dir, id, { generation: 1, state: 'completed', verdict: 'APPROVE', text: 'APPROVE' });
+  assert.equal((await dispatch(call(lab, 'result', id), new Map())).verdict, 'APPROVE');
+  runGit(['commit', '-qam', 'test(project): land the reviewed change'], lab.cwd);
+  assert.deepEqual(await dispatch(call(lab, 'result', id), new Map()), {
+    id, state: 'stale', detail: 'The reviewed tree changed. Request a new review',
+  });
+});
+
+test('reads a finished review as stale once an untracked file joins the tree', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'export const count = 1;\n');
+  const { tree } = readChange(lab.cwd, lab.env);
+  const { id } = reserve(dir, { ...START, role: 'diff-reviewer', tree });
+
+  settle(dir, id, { generation: 1, state: 'completed', verdict: 'APPROVE', text: 'APPROVE' });
+  writeFileSync(join(lab.cwd, 'src/later.ts'), 'export const later = 1;\n');
+  assert.deepEqual(await dispatch(call(lab, 'status', id), new Map()), {
+    id, state: 'stale', detail: 'The reviewed tree changed. Request a new review',
+  });
 });
 
 test('uses original session precedence, verifies checks and keeps command failures', (t) => {

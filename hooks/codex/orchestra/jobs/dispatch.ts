@@ -15,7 +15,7 @@ import { readChange } from '../review/read-change.ts';
 import { runTurn } from '../worker/run-turn.ts';
 import { author } from './observe-proposal.ts';
 import { localAnswer } from './observe-tool.ts';
-import { isPending, reserve, settle, snapshot } from './ledger.ts';
+import { isPending, type Job, reserve, settle, snapshot } from './ledger.ts';
 
 export type Jobs = Map<string, AbortController>;
 
@@ -62,7 +62,7 @@ export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields>
   }
 
   if (job.verdict !== undefined && ['diff-reviewer', 'bug-hunter'].includes(job.role)
-    && readChange(request.initial, request.env, job.base).tree !== job.tree) {
+    && !isCurrent(request, job)) {
     return { id, state: 'stale', detail: 'The reviewed tree changed. Request a new review' };
   }
 
@@ -70,6 +70,15 @@ export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields>
     id, state: job.state, role: job.role, verdict: job.verdict, selection: job.selection,
     text: name === 'result' ? job.text : undefined,
   };
+}
+
+// A diff that can no longer be read, such as one a commit emptied, shows no current tree.
+function isCurrent(request: Invocation, job: Job): boolean {
+  try {
+    return readChange(request.initial, request.env, job.base).tree === job.tree;
+  } catch {
+    return false;
+  }
 }
 
 function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
