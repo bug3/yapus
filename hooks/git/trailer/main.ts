@@ -15,7 +15,7 @@ function main(): void {
       stop(undefined);
     }
 
-    const isCodex = isCodexAgent(process.cwd(), process.env);
+    const isCodex = isCodexAgent(process.cwd(), process.env).kind === 'agent';
 
     if (!isCodex && process.env.CLAUDECODE !== '1' && process.env.CODEX_THREAD_ID !== undefined) {
       stop(undefined);

@@ -15,7 +15,8 @@ const NO_STDIN = `no ref lines within ${
 async function main(): Promise<void> {
   try {
     if (isExcluded() || (process.env.CLAUDECODE !== '1'
-      && process.env.CODEX_THREAD_ID !== undefined && !isCodexAgent(process.cwd(), process.env))) {
+      && process.env.CODEX_THREAD_ID !== undefined
+      && isCodexAgent(process.cwd(), process.env).kind === 'other')) {
       stop(undefined);
     }
 
