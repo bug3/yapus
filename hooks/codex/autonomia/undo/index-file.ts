@@ -89,8 +89,10 @@ function receipt({ main, shared }: Index) {
   return {
     index: main === undefined ? 'absent' : digest(main),
     indexMode: main?.mode,
+    indexMtime: main?.mtime.getTime(),
     sharedName: shared?.name,
     sharedMode: shared?.mode,
+    sharedMtime: shared?.mtime.getTime(),
     sharedHash: shared === undefined ? undefined : digest(shared),
   };
 }
@@ -120,10 +122,10 @@ export function saveIndex(where: Location, folder: string): Fields {
   return receipt({ main, shared });
 }
 
-function readBackup(path: string, mode: unknown): Part | undefined {
+function readBackup(path: string, mode: unknown, modified: unknown): Part | undefined {
   const part = readPart(path);
 
-  if (part === undefined && mode === undefined) {
+  if (part === undefined && mode === undefined && modified === undefined) {
     return undefined;
   }
 
@@ -136,7 +138,15 @@ function readBackup(path: string, mode: unknown): Part | undefined {
     throw new Error('Expected a private Git index backup');
   }
 
-  return { ...part, mode };
+  if (modified === undefined) {
+    return { ...part, mode };
+  }
+
+  if (typeof modified !== 'number' || new Date(modified).getTime() !== modified) {
+    throw new Error('Invalid saved Git index timestamp');
+  }
+
+  return { ...part, mode, mtime: new Date(modified) };
 }
 
 function checkBase(where: Location, shared: Shared): boolean {
@@ -228,8 +238,8 @@ export function indexFile(where: Location, { folder, manifest, commit }: SavedIn
   const isLegacy = message === indexMessage();
   const path = join(folder, 'index');
   const mode = isLegacy && manifest.index !== 'absent' ? PRIVATE_MODE : manifest.indexMode;
-  const main = readBackup(path, mode);
-  const base = readBackup(join(folder, 'shared-index'), manifest.sharedMode);
+  const main = readBackup(path, mode, manifest.indexMtime);
+  const base = readBackup(join(folder, 'shared-index'), manifest.sharedMode, manifest.sharedMtime);
   const { sharedName: name } = manifest;
 
   if ((base === undefined) !== (name === undefined) || (isLegacy && base !== undefined)) {
@@ -242,7 +252,9 @@ export function indexFile(where: Location, { folder, manifest, commit }: SavedIn
   // The retained commit binds the original bytes and modes even if a damaged
   // backup and its local manifest agree. Older checkpoints only stored the digest.
   if (manifest.index !== saved.index || manifest.sharedHash !== saved.sharedHash
-    || saved.sharedName !== name || (isLegacy && manifest.indexMode !== undefined)
+    || saved.sharedName !== name || saved.sharedMtime !== manifest.sharedMtime
+    || (isLegacy && (manifest.indexMode !== undefined || manifest.indexMtime !== undefined))
+    || (!isLegacy && saved.indexMtime !== manifest.indexMtime)
     || (!isLegacy && message !== indexMessage(indexDigest(saved, manifest)))) {
     throw new Error('The saved Git index changed');
   }

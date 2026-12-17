@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync,
@@ -115,6 +116,9 @@ test('keeps the index backup private and restores its bytes, mode and modificati
   assert.deepEqual(readFileSync(index), before);
   assert.equal(statSync(index).mode & 0o777, 0o640);
   assert.equal(statSync(join(folder, 'index')).mode & 0o777, 0o600);
+  const touched = new Date('2026-01-02T00:00:00Z');
+
+  utimesSync(join(folder, 'index'), touched, touched);
   rmSync(index);
   undo(target);
 
@@ -137,6 +141,22 @@ test('rejects a changed or removed mode under the original protected ref', (t) =
   writeRecord(path, manifest);
   assert.throws(() => undo(target), /index/i);
   assert.equal(readFileSync(source, 'utf8'), 'keep\n');
+});
+
+test('rejects changed or missing timestamps in a sealed receipt', (t) => {
+  const { target, source, state } = sample(t);
+  const path = join(saveHandover(target, []), 'manifest.json');
+  const manifest = { ...readRecord(path) };
+
+  writeFileSync(source, 'keep\n');
+  const before = state();
+
+  writeRecord(path, { ...manifest, indexMtime: 1 });
+  assert.throws(() => undo(target), /index/i);
+  Reflect.deleteProperty(manifest, 'indexMtime');
+  writeRecord(path, manifest);
+  assert.throws(() => undo(target), /index/i);
+  assert.deepEqual(state(), before);
 });
 
 test('rejects invalid index modes before restoring any edits', (t) => {
@@ -334,6 +354,46 @@ test('refuses a damaged Git checksum even if the file digest matches', (t) => {
   replaceIndex(folder, bytes);
   assert.throws(() => undo(target), /checksum/i);
   assert.deepEqual(state(), before);
+});
+
+test('a stale subtree at capture cannot supply the working files on undo', (t) => {
+  const { cwd, env } = makeLab(t);
+  const target = { cwd, env, id: 'subtree' };
+  const { index } = location(target);
+  const source = join(cwd, 'src/words.ts');
+  const original = readFileSync(source);
+  const git = (...args: string[]) => runGit(args, cwd).trim();
+  const tree = git('write-tree');
+  const subtree = Buffer.from(git('rev-parse', `${ tree }:src`), 'hex');
+  const bytes = readFileSync(index);
+  const offset = bytes.indexOf(subtree);
+
+  // Keep the real root and staged entries. Only the cached child names a valid
+  // but older tree with the same path. An unrelated edit invalidates the root.
+  writeFileSync(join(cwd, 'other.txt'), 'different contents\n');
+  const blob = git('hash-object', '-w', 'other.txt');
+  const other = execFileSync('git', ['mktree'], {
+    cwd, env, input: `100644 blob ${ blob }\twords.ts\n`, encoding: 'utf8', timeout: 5000,
+  }).trim();
+
+  assert.ok(offset > 0);
+  Buffer.from(other, 'hex').copy(bytes, offset);
+  sealIndex(bytes, git('rev-parse', '--show-object-format'));
+  writeFileSync(index, bytes);
+  const newer = new Date(statSync(source).mtimeMs + 5000);
+
+  utimesSync(index, newer, newer);
+  const folder = saveHandover(target, []);
+  const { workingTree } = readRecord(join(folder, 'refs.json'));
+
+  assert.equal(git('rev-parse', `${ String(workingTree) }:src`), subtree.toString('hex'));
+  writeFileSync(source, 'later\n');
+  git('add', 'src');
+  undo(target);
+  assert.deepEqual(readFileSync(source), original);
+  assert.deepEqual(readFileSync(index), bytes);
+  undo(target);
+  assert.equal(readFileSync(source, 'utf8'), 'later\n');
 });
 
 test('refuses to capture an index whose cached tree disagrees with staged entries', (t) => {

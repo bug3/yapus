@@ -52,10 +52,14 @@ function getStamp(projectRoot: string, source: 'index' | 'working-tree'): string
     }
 
     if (source === 'working-tree') {
-      runGit([...PRIVATE_INDEX, 'add', '-A'], projectRoot, tempEnv);
+      runGit(['add', '-A'], projectRoot, tempEnv);
+
+      // Updating one path can leave a stale cached subtree for a sibling.
+      // Build the snapshot from the entries Git just staged, including unchanged ones.
+      return runGit(['write-tree', '--ignore-cache-tree'], projectRoot, tempEnv);
     }
 
-    return runGit([...PRIVATE_INDEX, 'write-tree'], projectRoot, tempEnv);
+    return runGit(['write-tree'], projectRoot, tempEnv);
   } finally {
     rmSync(tempDirectory, { recursive: true, force: true });
   }
@@ -63,8 +67,12 @@ function getStamp(projectRoot: string, source: 'index' | 'working-tree'): string
 
 // The trimmed stdout of git run with args in cwd.
 function runGit(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv): string {
-  const run = spawnSync('git', args, { cwd, encoding: 'utf8', env, timeout: GIT_TIMEOUT_MS });
-  const command = `git ${ args.join(' ') }`;
+  const invocation = env.GIT_INDEX_FILE === undefined ? args : [...PRIVATE_INDEX, ...args];
+  const run = spawnSync('git', invocation, {
+    cwd, encoding: 'utf8', env, timeout: GIT_TIMEOUT_MS,
+  });
+  // Claude's refusal and report text identify the operation without scratch options.
+  const command = args[0] === 'write-tree' ? 'git write-tree' : `git ${ args.join(' ') }`;
 
   if (run.error !== undefined) {
     throw new Error(`${ command }: ${ run.error.message }`);

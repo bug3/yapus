@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import {
   chmodSync, existsSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   getRestorePointRef,
@@ -143,6 +143,29 @@ test('records a staged change without rewriting the index or its permissions', (
 
   assert.deepEqual(readFileSync(index), before);
   assert.equal(statSync(index).mode & 0o777, 0o640);
+});
+
+test('the Claude diagnostic keeps the Git operation name on a working tree failure', (t) => {
+  const bin = makeTempDir(t);
+  const root = makeTempRepo(t);
+  const source = new URL('../../../../../../hooks/shared/afk/restore/get-tree-stamp.ts',
+    import.meta.url);
+  const env = getGitEnv(process.env);
+
+  writeFileSync(join(bin, 'git'), [
+    '#!/bin/sh', 'case " $* " in *" write-tree "*) echo fixture >&2; exit 2 ;; esac',
+    'PATH="$ACTUAL" exec git "$@"', '',
+  ].join('\n'), { mode: 0o700 });
+
+  const diagnostic = execFileSync(process.execPath, ['--input-type=module', '-e', [
+    `import { getTreeStamp } from ${ JSON.stringify(source.href) };`,
+    'try { getTreeStamp(process.cwd()); } catch (error) { console.log(error.message); }',
+  ].join('\n')], {
+    cwd: root, encoding: 'utf8', timeout: 10000,
+    env: { ...env, ACTUAL: env.PATH, PATH: `${ bin }${ delimiter }${ env.PATH ?? '' }` },
+  });
+
+  assert.equal(diagnostic.trim(), `git write-tree in ${ root }: fixture`);
 });
 
 test('a temporary index cannot expire the split base of the checkout', (t) => {
