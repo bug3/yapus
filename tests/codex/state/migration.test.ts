@@ -4,7 +4,7 @@ import { getSessionPath } from '../../../hooks/shared/sessions/get-session-path.
 import { runGit } from '../../helpers/run-git.ts';
 import assert from 'node:assert/strict';
 import {
-  existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync,
+  existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -86,6 +86,14 @@ test('refuses a changed source, an active AFK or a competing archive without swi
     assert.throws(() => preview(target), /active/);
     assert.equal(appendDecisionRow(records, ROW, '2026-12-17T01:02:03Z'), '2026-12:2');
   });
+
+test('refuses a migration home reached through a symlink', (t) => {
+  const { home, target } = source(t);
+  const link = join(realpathSync(makeTempDir(t)), 'home');
+
+  symlinkSync(home, link);
+  assert.throws(() => preview({ ...target, home: link }), /Check absolute home/);
+});
 
 test('does not replace old writer changes on rollback', (t) => {
   const { state, target } = source(t);
