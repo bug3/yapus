@@ -24,7 +24,7 @@ export function readPlan(cwd: string, name: string): Plan {
   }
 
   const text = readFileSync(path, 'utf8');
-  const block = /\x60{3}yapus-slices\n([\s\S]+?)\n\x60{3}/.exec(text)?.[1];
+  const block = /\x60{3}yapus-slices\r?\n([\s\S]+?)\r?\n\x60{3}/.exec(text)?.[1];
   const parsed: unknown = block === undefined ? [] : JSON.parse(block);
 
   if (!Array.isArray(parsed) || !parsed.every(isSlice)) {

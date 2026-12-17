@@ -30,6 +30,11 @@ export function sliceState(where: Location, path: string, id: string): SliceStat
   const plan = readPlan(project.primary, path);
   const slice = plan.slices.find((step) => step.id === id);
 
+  if (plan.slices.length === 0) {
+    throw new Error('The plan declares no slice. '
+      + `Declare ${ id } in a yapus-slices block of ${ path }`);
+  }
+
   if (slice === undefined || !project.git || project.directory === project.primary) {
     throw new Error('Use one declared slice in a linked worktree of the project');
   }

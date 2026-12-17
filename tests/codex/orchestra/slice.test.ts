@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { reserve, settle, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { author, observeProposal } from '../../../hooks/codex/orchestra/jobs/observe-proposal.ts';
+import { readPlan } from '../../../hooks/codex/orchestra/plans/read-plan.ts';
 import { sliceState } from '../../../hooks/codex/orchestra/plans/slice-state.ts';
 import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
 import { openWorker } from '../../../hooks/codex/orchestra/worker/open-worker.ts';
@@ -21,6 +22,18 @@ const AFTER = [
   'export function firstLetters(words: readonly string[]) {',
   '  return words.map((word) => word.slice(0, 1));', '}', '',
 ].join('\n');
+
+function linkedPlan(t: TestContext, text: string) {
+  const lab = makeLab(t);
+  const cwd = join(lab.root, 'linked');
+  const where = { cwd, directory: join(lab.root, 'controller'), env: lab.env };
+
+  runGit(['worktree', 'add', '-qb', 'feat/linked', cwd], lab.cwd);
+  mkdirSync(join(lab.cwd, dirname(PLAN)), { recursive: true });
+  writeFileSync(join(lab.cwd, PLAN), text);
+
+  return { lab, where };
+}
 
 function script({ messages, edited }: Probe): Step {
   const last = messages.at(-1) ?? '';
@@ -168,4 +181,23 @@ test('accepts a parent thread whose cwd names the project by a symlink', async (
     selection: request, instructions: 'test', signal: new AbortController().signal,
     started: () => assert.fail(),
   }, () => undefined), /model and effort are not available/);
+});
+
+test('reads the schedule of a plan written with CRLF line ends', (t) => {
+  const lab = makeLab(t);
+  const steps = [{ id: 'S1', files: [FILE], needs: [] }];
+
+  mkdirSync(join(lab.cwd, dirname(PLAN)), { recursive: true });
+  writeFileSync(join(lab.cwd, PLAN),
+    `# Plan\r\n\r\n\`\`\`yapus-slices\r\n${ JSON.stringify(steps) }\r\n\`\`\`\r\n`);
+
+  assert.deepEqual(readPlan(lab.cwd, PLAN).groups, [['S1']]);
+});
+
+test('names the missing schedule when a plan declares no slice', (t) => {
+  const { where } = linkedPlan(t, `# Plan\n\nS1 changes ${ FILE }.\n`);
+
+  assert.throws(() => sliceState(where, PLAN, 'S1'), {
+    message: `The plan declares no slice. Declare S1 in a yapus-slices block of ${ PLAN }`,
+  });
 });
