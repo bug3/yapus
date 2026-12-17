@@ -67,6 +67,17 @@ test('a direct Contextus install reports missing components on the first prompt'
     assert.match(probe.messages[0] ?? '', /contextus needs orchestra, memento/, probe.log);
   });
 
+test('a Contextus install with its dependencies reports no missing component', live, async (t) => {
+  const lab = makeLab(t);
+  const probe = await runScenario(lab, ['finish'], {
+    install: () => installYapus(lab, 'contextus'),
+  });
+  const first = probe.messages[0] ?? '';
+
+  assert.match(first, /fixture-task/, probe.log);
+  assert.doesNotMatch(first, /needs/, probe.log);
+});
+
 test('refuses a modified marketplace before registration', live, (t) => {
   const lab = makeLab(t);
   const directory = join(lab.root, 'market');
