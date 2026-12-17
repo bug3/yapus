@@ -8,6 +8,7 @@ const GIT_VARIABLE_PREFIX = 'GIT_';
 export interface GitRun {
   readonly status: number;
   readonly stdout: string;
+  readonly stderr: string;
   readonly invalidUtf8?: true;
 }
 
@@ -42,6 +43,7 @@ export function runGitWithin(timeoutMs: number): GitRunner {
     // Only a byte check distinguishes malformed output from a literal replacement character.
     return {
       status: run.status, stdout: run.stdout.toString('utf8'),
+      stderr: run.stderr.toString('utf8'),
       ...isUtf8(run.stdout) ? {} : { invalidUtf8: true },
     };
   };
