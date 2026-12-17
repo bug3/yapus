@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { isRecord } from '../../../hooks/shared/is-record.ts';
@@ -28,7 +28,11 @@ const STEPS = {
   probe: { namespace: 'mcp__labtool', name: 'probe', args: {} },
 } as const;
 
-export async function startProvider(lab: Lab, script: Script): Promise<Probe & {
+// The installed commands write the client's Yapus store, which lies outside the
+// workspace; only a scenario whose writes must pass names it a writable root.
+export type Store = 'writable';
+
+export async function startProvider(lab: Lab, script: Script, store?: Store): Promise<Probe & {
   readonly close: () => void;
 }> {
   const probe: Probe = { messages: [], edited: [], tools: [] };
@@ -83,12 +87,20 @@ mcp_lazy_stdio_startup = false
 remote_plugin = false
 [analytics]
 enabled = false
-`);
+${ store === undefined ? '' : grantStore(lab) }`);
 
   return { ...probe, close() {
     server.close();
     server.closeAllConnections();
   } };
+}
+
+function grantStore(lab: Lab): string {
+  const directory = join(lab.root, 'home/.yapus');
+
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+
+  return `[sandbox_workspace_write]\nwritable_roots = [${ JSON.stringify(directory) }]\n`;
 }
 
 function readRequest(req: IncomingMessage, bytes: Buffer): Record<string, unknown> | undefined {

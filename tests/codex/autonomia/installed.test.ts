@@ -25,6 +25,7 @@ async function issue(lab: Lab, prompt: string, index: number): Promise<string> {
   mkdirSync(codex);
   const probe = await runScenario(client, [action, action, 'finish'], {
     prompt,
+    store: 'writable',
     install() {
       managePlugins(client, { name: 'autonomia', action: 'install', directory });
     },

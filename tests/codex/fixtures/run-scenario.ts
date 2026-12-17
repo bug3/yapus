@@ -5,13 +5,14 @@ import { promisify } from 'node:util';
 import { isRecord } from '../../../hooks/shared/is-record.ts';
 import { installProbe } from './install-probe.ts';
 import type { Lab } from './make-lab.ts';
-import { type Probe, type Script, startProvider } from './start-provider.ts';
+import { type Probe, type Script, startProvider, type Store } from './start-provider.ts';
 
 interface Options {
   readonly install?: (lab: Lab) => void;
   readonly control?: boolean;
   readonly readOnly?: boolean;
   readonly prompt?: string;
+  readonly store?: Store;
 }
 
 export async function runScenario(
@@ -19,7 +20,7 @@ export async function runScenario(
   script: Script,
   options: Options = {},
 ): Promise<Probe & { events: string[]; log: string; elapsed: number }> {
-  const provider = await startProvider(lab, script);
+  const provider = await startProvider(lab, script, options.store);
 
   try {
     (options.install ?? installProbe)(lab);

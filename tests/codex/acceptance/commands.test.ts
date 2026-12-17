@@ -25,7 +25,9 @@ test('installed commands link the typed choice, the real check, and the initial 
       action(lab, 'orchestra', 'status run -- node --version'),
       action(lab, 'memento', 'handoff checkpoint cache 1 checked cleanup'),
       'finish',
-    ], { install: installYapus, prompt: 'Use ten minutes' });
+    ], {
+      install: installYapus, prompt: 'Use ten minutes', store: 'writable',
+    });
     const base = join(lab.root, 'home/.yapus');
     const project = projectIdentity(lab.cwd, lab.env).id;
     const [work] = listWork({ base, project });
@@ -41,7 +43,9 @@ test('only a typed limit request may raise the current allowance', live, async (
     action(lab, 'orchestra', 'agent-limit 1'),
     action(lab, 'orchestra', 'agent-limit 90'),
     'finish',
-  ], { install: installYapus, prompt: '$orchestra:agent-limit 1' });
+  ], {
+    install: installYapus, prompt: '$orchestra:agent-limit 1', store: 'writable',
+  });
   const session = /"thread_id":"([^"]+)"/.exec(probe.log)?.[1];
 
   assert.ok(session !== undefined);
@@ -63,7 +67,7 @@ test('a selected Orchestra skill binds the limit only to this session and value'
       action(lab, 'orchestra', 'agent-limit 120'),
       action(lab, 'orchestra', 'agent-limit 120'),
       'finish',
-    ], { install: installYapus, prompt });
+    ], { install: installYapus, prompt, store: 'writable' });
     const session = /"thread_id":"([^"]+)"/.exec(probe.log)?.[1];
 
     assert.ok(session !== undefined);

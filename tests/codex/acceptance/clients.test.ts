@@ -77,6 +77,7 @@ test('installed Claude and Codex chats hand one checkpoint back with both origin
       'finish',
     ], {
       install: installYapus,
+      store: 'writable',
       prompt: "Claude'da önbelleği değiştiriyorduk. 20 dakika. Devam edelim",
     });
 
