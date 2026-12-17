@@ -15,6 +15,9 @@ import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
 const PLAN = '.yapus/plans/2026-12/cache/plan.md';
 const ARGS = [PLAN, 'S1', 'feat(project): add the first slice'] as const;
+const JOB = { generation: 1, limit: 10, capacity: 2, slice: 'S1' } as const;
+const DONE = { state: 'completed', generation: 1 } as const;
+const CHECK = [process.execPath, '--version'] as const;
 
 // A linked worktree whose staged slice S1 holds all that a finish asks for: the
 // plan's GO, a passed check, an observed proposal and an independent APPROVE.
@@ -24,33 +27,31 @@ function approvedSlice(t: TestContext) {
   const directory = join(lab.root, 'controller');
   const where = { cwd, directory, env: lab.env };
   const steps = [{ id: 'S1', files: ['src/words.ts'], needs: [] }];
-  const job = { generation: 1, limit: 10, capacity: 2, slice: 'S1' } as const;
-  const done = { state: 'completed', generation: 1 } as const;
 
   runGit(['worktree', 'add', '-qb', 'feat/linked', cwd], lab.cwd);
   mkdirSync(join(lab.cwd, dirname(PLAN)), { recursive: true });
   writeFileSync(join(lab.cwd, PLAN),
     `# Plan\n\n\`\`\`yapus-slices\n${ JSON.stringify(steps) }\n\`\`\`\n`);
   settle(directory, reserve(directory, {
-    ...job, role: 'plan-reviewer', call: 'plan', tree: sources(lab.cwd, [PLAN]).tree,
+    ...JOB, role: 'plan-reviewer', call: 'plan', tree: sources(lab.cwd, [PLAN]).tree,
     paths: [PLAN],
-  }).id, { ...done, verdict: 'GO' });
+  }).id, { ...DONE, verdict: 'GO' });
   writeFileSync(join(cwd, 'src/words.ts'), 'export const answer = 42;\n');
   runGit(['add', 'src/words.ts'], cwd);
-  runCheck(directory, [process.execPath, '--version'], where);
+  runCheck(directory, CHECK, where);
 
   const step = sliceState(where, PLAN, 'S1');
   const writer = reserve(directory, {
-    ...job, role: 'finisher', call: 'writer', tree: 'inputs', paths: ['src/words.ts'],
+    ...JOB, role: 'finisher', call: 'writer', tree: 'inputs', paths: ['src/words.ts'],
     planDigest: step.digest,
   });
   const reviewer = reserve(directory, {
-    ...job, role: 'diff-reviewer', call: 'review', tree: readChange(cwd, lab.env).tree,
+    ...JOB, role: 'diff-reviewer', call: 'review', tree: readChange(cwd, lab.env).tree,
     author: writer.id,
   });
 
-  settle(directory, writer.id, { ...done, verdict: 'PROPOSAL', thread: 'author' });
-  settle(directory, reviewer.id, { ...done, verdict: 'APPROVE', thread: 'independent' });
+  settle(directory, writer.id, { ...DONE, verdict: 'PROPOSAL', thread: 'author' });
+  settle(directory, reviewer.id, { ...DONE, verdict: 'APPROVE', thread: 'independent' });
 
   return {
     lab, cwd, where, receipt: step.path, head: runGit(['rev-parse', 'HEAD'], cwd).trim(),
