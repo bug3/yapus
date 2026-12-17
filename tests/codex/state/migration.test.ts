@@ -277,6 +277,18 @@ test('a rollback repeated after an interruption keeps a row written to the legac
     assert.equal(machineRoot(home), active.root);
   });
 
+test('a rollback lists the files written while active, which the store under home lacks', (t) => {
+  const { home, target } = source(t);
+  const local = join(home, '.yapus', 'decisions');
+
+  appendDecisionRow(local, ROW, '2026-11-15T12:00:00Z');
+  const active = activate(target, preview(target).digest);
+
+  appendDecisionRow(join(active.root, 'decisions'), ROW, '2026-11-16T11:00:00Z');
+  assert.deepEqual(rollback(target, active.id), { stale: ['decisions/2026-11.jsonl'] });
+  assert.equal(readDecisionRows(local).rows.length, 1);
+});
+
 test('moving the decision archive leaves task ids and the remaining budget discoverable', (t) => {
   const { home, env, target } = source(t);
   const cwd = join(home, 'checkout');

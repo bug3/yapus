@@ -34,6 +34,12 @@ interface Activation {
   readonly id: string;
 }
 
+interface Restored {
+  // The files written while the shared store was active: the restored store
+  // holds them, and the store under home keeps what it held at the activation.
+  readonly stale: readonly string[];
+}
+
 // Where a rollback works: the legacy store it replaces, the verified backup of
 // that store, the directory it moves the store's parts out to and the copy it
 // moves in from.
@@ -184,8 +190,8 @@ function reverse({ original, backup, saved, restore }: Staging): void {
 // Prepare and verify all replacements beside the old store. The pointer is
 // removed last, so a failed copy never makes a partial tree authoritative. A
 // failure puts the legacy store back, and a repeat first does so for a run
-// that was interrupted.
-export function rollback(source: Source, id: string): void {
+// that was interrupted. Returns what the store under home lacks afterwards.
+export function rollback(source: Source, id: string): Restored {
   const { home, config, origin } = source;
   const base = join(home, '.yapus');
 
@@ -195,7 +201,7 @@ export function rollback(source: Source, id: string): void {
     throw new Error(UNCHECKED);
   }
 
-  withLock(base, () => {
+  return withLock(base, () => {
     const pointer = join(base, 'active.json');
 
     checkWriters(config, base);
@@ -207,16 +213,17 @@ export function rollback(source: Source, id: string): void {
     // Named by the activation, so a repeat finds the copy of an interrupted run.
     const restore = join(config, `.yapus-restore-${ id }`);
     const staging = { original, backup, saved, restore };
+    const legacy = inventory(backup);
 
     if (active.id !== id || active.config !== config || active.origin !== origin
-      || inventory(backup).digest !== active.before) {
+      || legacy.digest !== active.before) {
       throw new Error(UNVERIFIED);
     }
 
     reverse(staging);
+    const local = inventory(base);
 
-    if (inventory(original).digest !== active.before
-      || inventory(base).digest !== active.local) {
+    if (inventory(original).digest !== active.before || local.digest !== active.local) {
       throw new Error(UNVERIFIED);
     }
 
@@ -259,5 +266,12 @@ export function rollback(source: Source, id: string): void {
     }
 
     rmSync(restore, { recursive: true, force: true });
+
+    // The activation merged both stores, so a file that differs from both
+    // copies of that time was written since.
+    return {
+      stale: [...current.files].filter(([name, hash]) =>
+        (local.files.get(name) ?? legacy.files.get(name)) !== hash).map(([name]) => name),
+    };
   });
 }
