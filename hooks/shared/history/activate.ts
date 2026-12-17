@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync,
+  existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync,
+  writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { readRecord } from '../files/read-record.ts';
 import { withLock } from '../files/with-lock.ts';
 import { writeRecord } from '../files/write-record.ts';
@@ -30,6 +31,19 @@ interface Activation {
   readonly id: string;
 }
 
+// Where a rollback works: the legacy store it replaces, the verified backup of
+// that store, the directory it moves the store's parts out to and the copy it
+// moves in from.
+interface Staging {
+  readonly original: string;
+  readonly backup: string;
+  readonly saved: string;
+  readonly restore: string;
+}
+
+// In the copy a rollback moves in from: the hash of each file it places, which
+// a repeat needs, since the shared store may be written to after the copy.
+const PLACED = 'placed.json';
 const UNCHECKED = 'Check absolute home, configuration directory and installation origin';
 const UNVERIFIED = 'Wrong activation, missing backup or changed legacy store';
 
@@ -125,8 +139,43 @@ export function activate(source: Source, acceptedDigest: string): Activation {
   });
 }
 
+// Put the legacy store back as it was before a rollback's moves, from what is
+// on disk alone, so that a caught failure and a repeat after an interruption
+// take the same steps. The saved directory holds each part that was moved out,
+// and a part the verified backup lacks held no file, so the rollback placed
+// what lies there. A placed part is removed only while each of its files is
+// the one the rollback recorded, so that nothing written to it since is lost.
+function reverse({ original, backup, saved, restore }: Staging): void {
+  if (existsSync(saved)) {
+    const recorded = readRecord(join(restore, PLACED));
+    const placed = PARTS.filter((part) =>
+      existsSync(join(saved, part)) || !existsSync(join(backup, part)));
+
+    if ([...inventory(original).files].some(([name, hash]) =>
+      placed.some((part) => part === name.split(sep)[0]) && recorded[name] !== hash)) {
+      throw new Error(UNVERIFIED);
+    }
+
+    for (const part of placed.toReversed()) {
+      const prior = join(saved, part);
+
+      rmSync(join(original, part), { recursive: true, force: true });
+
+      if (existsSync(prior)) {
+        renameSync(prior, join(original, part));
+      }
+    }
+
+    rmdirSync(saved);
+  }
+
+  rmSync(restore, { recursive: true, force: true });
+}
+
 // Prepare and verify all replacements beside the old store. The pointer is
-// removed last, so a failed copy never makes a partial tree authoritative.
+// removed last, so a failed copy never makes a partial tree authoritative. A
+// failure puts the legacy store back, and a repeat first does so for a run
+// that was interrupted.
 export function rollback(source: Source, id: string): void {
   const { home, config, origin } = source;
   const base = join(home, '.yapus');
@@ -144,28 +193,38 @@ export function rollback(source: Source, id: string): void {
     const active = readRecord(pointer);
     const root = machineRoot(home);
     const original = join(config, '.yapus');
+    const backup = join(base, 'backups', id, 'original');
+    const saved = join(config, `.yapus-before-${ id }`);
+    // Named by the activation, so a repeat finds the copy of an interrupted run.
+    const restore = join(config, `.yapus-restore-${ id }`);
+    const staging = { original, backup, saved, restore };
 
     if (active.id !== id || active.config !== config || active.origin !== origin
-      || inventory(original).digest !== active.before || inventory(base).digest !== active.local
-      || inventory(join(base, 'backups', id, 'original')).digest !== active.before) {
+      || inventory(backup).digest !== active.before) {
+      throw new Error(UNVERIFIED);
+    }
+
+    reverse(staging);
+
+    if (inventory(original).digest !== active.before
+      || inventory(base).digest !== active.local) {
       throw new Error(UNVERIFIED);
     }
 
     const current = inventory(root);
-    const restore = join(config, `.yapus-restore-${ randomUUID() }`);
-    const saved = join(config, `.yapus-before-${ id }`);
-
-    copy(root, restore, current);
-
-    if (inventory(restore).digest !== current.digest
-      || inventory(root).digest !== current.digest) {
-      throw new Error('Restore verification failed. The shared store is still active');
-    }
-
-    mkdirSync(saved, { mode: 0o700 });
-    mkdirSync(original, { recursive: true, mode: 0o700 });
 
     try {
+      copy(root, restore, current);
+
+      if (inventory(restore).digest !== current.digest
+        || inventory(root).digest !== current.digest) {
+        throw new Error('Restore verification failed. The shared store is still active');
+      }
+
+      writeRecord(join(restore, PLACED), Object.fromEntries(current.files));
+      mkdirSync(saved, { mode: 0o700 });
+      mkdirSync(original, { recursive: true, mode: 0o700 });
+
       for (const part of PARTS) {
         const destination = join(original, part);
         const ready = join(restore, part);
@@ -185,21 +244,11 @@ export function rollback(source: Source, id: string): void {
 
       rmSync(pointer);
     } catch (error) {
-      for (const part of PARTS.toReversed()) {
-        const prior = join(saved, part);
-        const replacement = join(original, part);
-        const ready = join(restore, part);
-
-        if (existsSync(prior)) {
-          if (existsSync(replacement)) {
-            renameSync(replacement, ready);
-          }
-
-          renameSync(prior, replacement);
-        }
-      }
+      reverse(staging);
 
       throw error;
     }
+
+    rmSync(restore, { recursive: true, force: true });
   });
 }

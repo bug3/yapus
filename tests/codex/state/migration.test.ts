@@ -3,9 +3,12 @@ import { searchSessions } from '../../../hooks/shared/handoff/search-sessions.ts
 import { getSessionPath } from '../../../hooks/shared/sessions/get-session-path.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import assert from 'node:assert/strict';
-import {
-  existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync,
+import { spawnSync } from 'node:child_process';
+import fs, {
+  existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, statSync,
+  symlinkSync, writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import {
@@ -37,6 +40,62 @@ function source(t: TestContext) {
   appendDecisionRow(records, ROW, '2026-12-15T12:00:00Z');
 
   return { home, env, records, state, target };
+}
+
+const ACTIVATE = join(import.meta.dirname, '../../../hooks/shared/history/activate.ts');
+
+// Rolls back in a process of its own and kills it at the rename that moves the
+// given path, since nothing in a killed process undoes its moves.
+const INTERRUPTED_ROLLBACK = `
+  import fs from 'node:fs';
+  import { syncBuiltinESMExports } from 'node:module';
+
+  const [activate, moved, target, id] = process.argv.slice(1);
+  const rename = fs.renameSync;
+
+  fs.renameSync = (from, to) => {
+    if (from === moved) {
+      process.kill(process.pid, 'SIGKILL');
+    }
+
+    rename(from, to);
+  };
+  syncBuiltinESMExports();
+  (await import(activate)).rollback(JSON.parse(target), id);
+`;
+
+// An active store whose rollback replaces the decisions with a longer file,
+// adds a memory part the legacy store lacks and moves the state part last.
+function activeStore(t: TestContext) {
+  const { home, env, records, target } = source(t);
+  const active = activate(target, preview(target).digest);
+  const legacy = dirname(records);
+
+  appendDecisionRow(join(active.root, 'decisions'), ROW, '2026-12-16T11:00:00Z');
+  mkdirSync(join(active.root, 'memory'));
+  writeFileSync(join(active.root, 'memory', 'note.md'), 'note');
+
+  return { home, env, records, target, active, legacy };
+}
+
+// The same store after a rollback was killed with the decisions replaced, the
+// memory part added and the state part not yet moved.
+function interruptedStore(t: TestContext) {
+  const store = activeStore(t);
+  const { home, env, target, active, legacy } = store;
+  const saved = join(target.config, `.yapus-before-${ active.id }`);
+  const child = spawnSync(process.execPath, [
+    '--input-type=module', '-e', INTERRUPTED_ROLLBACK, ACTIVATE, join(legacy, 'state'),
+    JSON.stringify(target), active.id,
+  ], { env, encoding: 'utf8', timeout: 10_000 });
+
+  assert.equal(child.signal, 'SIGKILL', child.stderr);
+  assert.deepEqual(readdirSync(saved), ['decisions']);
+  assert.equal(existsSync(join(legacy, 'memory')), true);
+  // The person removes an abandoned lock once its writer is shown gone.
+  rmdirSync(join(home, '.yapus', 'write.lock'));
+
+  return { ...store, saved };
 }
 
 test('preview reads only and both clients follow one activated and verified copy', (t) => {
@@ -134,6 +193,77 @@ test('does not replace old writer changes on rollback', (t) => {
   }, /changed/);
   assert.equal(readFileSync(join(state, 'launch-limit'), 'utf8'), '7');
 });
+
+test('a rollback whose move fails puts the legacy store back and its repeat passes', (t) => {
+  const { home, records, target, active, legacy } = activeStore(t);
+  const rename = fs.renameSync;
+
+  t.mock.method(fs, 'renameSync', (...args: Parameters<typeof rename>) => {
+    if (args[0] === join(legacy, 'state')) {
+      throw Object.assign(new Error('EIO: i/o error, rename'), { code: 'EIO' });
+    }
+
+    rename(...args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+
+  assert.throws(() => {
+    rollback(target, active.id);
+  }, /EIO/);
+  assert.equal(machineRoot(home), active.root);
+  assert.equal(readDecisionRows(records).rows.length, 1, 'the replaced decisions stay');
+  assert.equal(existsSync(join(legacy, 'memory')), false, 'the added memory part stays');
+  assert.deepEqual(readdirSync(target.config), ['.yapus'], 'a directory of the rollback stays');
+  t.mock.restoreAll();
+  syncBuiltinESMExports();
+  assert.doesNotThrow(() => {
+    rollback(target, active.id);
+  }, 'the repeat of a failed rollback refuses');
+  assert.equal(readDecisionRows(records).rows.length, 2);
+});
+
+test('a rollback repeated after an interruption puts the legacy store back and then restores',
+  (t) => {
+    const { env, records, target, active, legacy, saved } = interruptedStore(t);
+
+    assert.doesNotThrow(() => {
+      rollback(target, active.id);
+    }, 'the repeat of an interrupted rollback refuses');
+    assert.equal(getRecordDirectory(env), records);
+    assert.equal(readDecisionRows(records).rows.length, 2);
+    assert.equal(readFileSync(join(legacy, 'memory', 'note.md'), 'utf8'), 'note');
+    assert.equal(readDecisionRows(join(saved, 'decisions')).rows.length, 1);
+    assert.deepEqual(readdirSync(saved).sort(), ['decisions', 'state']);
+    assert.deepEqual(readdirSync(target.config).sort(),
+      ['.yapus', `.yapus-before-${ active.id }`]);
+  });
+
+test('a rollback repeated after an interruption restores a row the shared store got since',
+  (t) => {
+    const { records, target, active } = interruptedStore(t);
+
+    appendDecisionRow(join(active.root, 'decisions'), ROW, '2026-12-17T01:02:03Z');
+    assert.doesNotThrow(() => {
+      rollback(target, active.id);
+    }, 'the repeat refuses after a write to the shared store');
+    assert.equal(readDecisionRows(records).rows.length, 3);
+  });
+
+test('a rollback repeated after an interruption keeps a row written to the legacy store since',
+  (t) => {
+    const { home, records, target, active } = interruptedStore(t);
+
+    appendDecisionRow(records, ROW, '2026-12-17T01:02:03Z');
+    assert.throws(() => {
+      rollback(target, active.id);
+    }, /changed legacy store/);
+    assert.equal(readDecisionRows(records).rows.length, 3, 'the row written since is lost');
+    assert.equal(machineRoot(home), active.root);
+  });
 
 test('moving the decision archive leaves task ids and the remaining budget discoverable', (t) => {
   const { home, env, target } = source(t);
