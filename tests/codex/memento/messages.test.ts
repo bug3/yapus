@@ -163,6 +163,15 @@ test('writes a choice after a torn last line of another month file', (t) => {
   assert.equal(readDecisionRows(directory).rows.length, 1);
 });
 
+test('refuses a choice while the decision record of Claude Code exists apart', (t) => {
+  const { say, decide, env } = fixture(t);
+
+  mkdirSync(join(String(env.CLAUDE_CONFIG_DIR), '.yapus/decisions'), { recursive: true });
+  say('ten minutes');
+  assert.throws(() => decide('decide', '--question', 'TTL', '--choice', '10', '--quote',
+    'ten minutes'), { message: 'An existing Claude archive requires a verified migration first' });
+});
+
 test('names the file and line of a decision row it cannot read before writing', (t) => {
   const { say, decide, home } = fixture(t);
 
