@@ -16,7 +16,7 @@ import { runScenario } from '../fixtures/run-scenario.ts';
 const BOTH = {
   timeout: 120000,
   skip: (process.env.YAPUS_CLAUDE_LIVE !== '1' || process.env.YAPUS_CODEX_LIVE !== '1')
-    && 'opt in with both local clients',
+    && 'opt in with YAPUS_CLAUDE_LIVE=1 and YAPUS_CODEX_LIVE=1',
 } as const;
 
 test('installed Claude and Codex chats hand one checkpoint back with both original clients',
