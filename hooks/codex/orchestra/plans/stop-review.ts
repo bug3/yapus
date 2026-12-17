@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { readRecord, type Fields } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { runGit } from '../../../shared/git/run-git.ts';
+import { type GitRun, runGit } from '../../../shared/git/run-git.ts';
 import { projectBase, settingsRoot } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { isRecord } from '../../../shared/is-record.ts';
@@ -22,6 +22,25 @@ const NEWLINE = 10;
 const UNCOVERED = 'Orchestra stop review is off for this session. The tree held uncommitted '
   + 'changes before Orchestra saw it. Request reviews through the start tool, or commit and '
   + 'start a new session.';
+
+type Git = (args: readonly string[]) => GitRun;
+
+// The notice for a session whose tree Git could not list or read, with the cause.
+function unread(cause: string): string {
+  return `Orchestra stop review is off for this session. The tree could not be read: ${ cause
+  }. Request reviews through the start tool.`;
+}
+
+// The status listing. A listing Git ends with an error throws, as a timeout does.
+function listing(git: Git): string {
+  const status = git(STATUS);
+
+  if (status.status !== 0) {
+    throw new Error(`git status: ${ getFirstLine(status.stderr) }`);
+  }
+
+  return status.stdout;
+}
 
 // The untracked paths of a status listing, from the repository root.
 function untrackedPaths(status: string): string[] {
@@ -51,6 +70,29 @@ function addition(root: string, path: string): string {
   const lines = bytes.length > 0 && bytes.at(-1) !== NEWLINE ? ends + 1 : ends;
 
   return `${ String(lines) }\t0\t${ path }\0`;
+}
+
+// What the session starts from: each untracked file with its stamp and whether the tree
+// held nothing else, or the cause that kept Git from listing it.
+function baseline(git: Git, initial: string, env: NodeJS.ProcessEnv): Fields {
+  try {
+    const status = listing(git);
+    const root = projectIdentity(initial, env).directory;
+
+    return {
+      untracked: Object.fromEntries(untrackedPaths(status).map((path) =>
+        [path, stamp(root, path)])),
+      clean: status.split('\0').filter(Boolean).every((row) => row.startsWith(UNTRACKED)),
+    };
+  } catch (error) {
+    return { clean: false, gap: getFirstLine(error) };
+  }
+}
+
+// The numstat records of the untracked files that are new or changed since the baseline.
+function additions(git: Git, root: string, known: Fields): string {
+  return untrackedPaths(listing(git)).filter((path) => known[path] !== stamp(root, path))
+    .map((path) => addition(root, path)).join('');
 }
 
 // The commits of the project's finished slices, read where sliceState keeps their records.
@@ -90,18 +132,9 @@ export function stopReview(hook: Hook): Fields | undefined {
 
   // The first start or stop that reaches here sets the baseline, so a session that started
   // with the switch off gets one at its first stop, and a compaction keeps the first one.
+  // A file that was untracked at the baseline is no work of the session until it changes.
   if (!existsSync(file)) {
-    const status = git(STATUS);
-    const rows = status.stdout.split('\0').filter(Boolean);
-    const root = projectIdentity(initial, env).directory;
-
-    // A file that was untracked at the baseline is no work of the session until it changes.
-    writeRecord(file, {
-      revision: head.stdout.trim(),
-      untracked: Object.fromEntries(untrackedPaths(status.stdout).map((path) =>
-        [path, stamp(root, path)])),
-      clean: status.status === 0 && rows.every((row) => row.startsWith(UNTRACKED)),
-    });
+    writeRecord(file, { revision: head.stdout.trim(), ...baseline(git, initial, env) });
   }
 
   if (event !== 'Stop' || hook.input.stop_hook_active === true) {
@@ -109,7 +142,7 @@ export function stopReview(hook: Hook): Fields | undefined {
   }
 
   const start = readRecord(file);
-  const { revision, clean, untracked } = start;
+  const { revision, clean, untracked, gap: cause } = start;
 
   if (typeof revision !== 'string' || !/^[0-9a-f]{40,64}$/.test(revision)) {
     return undefined;
@@ -123,23 +156,33 @@ export function stopReview(hook: Hook): Fields | undefined {
     // Edits that predate the baseline stay out of the review. The person reads that once.
     writeRecord(file, { ...start, noticed: true });
 
-    return { systemMessage: UNCOVERED };
+    return { systemMessage: typeof cause === 'string' ? unread(cause) : UNCOVERED };
   }
 
   const project = projectIdentity(initial, env);
   const log = git(['log', '--first-parent', '--reverse', '--format=%H %P', `${ revision }..HEAD`]);
   const base = pastSlices(revision, log.stdout, sliceCommits(home, project.id));
   const diff = git(['diff', '--numstat', '-z', '--no-renames', base, '--']);
-  const status = git(STATUS);
 
   if (diff.status !== 0) {
     return undefined;
   }
 
-  const known = isRecord(untracked) ? untracked : {};
-  const numstat = diff.stdout + untrackedPaths(status.stdout)
-    .filter((path) => known[path] !== stamp(project.directory, path))
-    .map((path) => addition(project.directory, path)).join('');
+  let untrackedRows: string;
+
+  try {
+    untrackedRows = additions(git, project.directory, isRecord(untracked) ? untracked : {});
+  } catch (error) {
+    // A count without the untracked files would pass work no review saw, so the session
+    // leaves the stop review as a dirty baseline does.
+    const failure = getFirstLine(error);
+
+    writeRecord(file, { ...start, clean: false, gap: failure, noticed: true });
+
+    return { systemMessage: unread(failure) };
+  }
+
+  const numstat = diff.stdout + untrackedRows;
 
   if (numstat === '') {
     return undefined;

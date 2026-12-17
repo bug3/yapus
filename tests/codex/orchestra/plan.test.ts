@@ -25,6 +25,18 @@ function gate(lab: Lab): Hook {
   };
 }
 
+// The hook with a git ahead of the real one on PATH that runs action in place of each
+// status listing; a kill by signal throws in the runner as a timeout does.
+function failingStatus(hook: Hook, action: string): Hook {
+  const bin = join(hook.runtime, 'bin');
+
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" status "*) ${ action };; esac\n`
+    + 'PATH="${PATH#*:}" exec git "$@"\n', { mode: 0o755 });
+
+  return { ...hook, env: { ...hook.env, PATH: `${ bin }:${ hook.env.PATH ?? '' }` } };
+}
+
 test('reads a runnable slice schedule and flags a plan that needs approval', (t) => {
   const lab = makeLab(t);
   const file = join(lab.cwd, PATH);
@@ -205,6 +217,43 @@ test('the stop gate writes one notice when the tree was dirty at its baseline', 
   stopReview(start);
   assert.match(String(stopReview(stop)?.systemMessage), /Orchestra stop review is off/);
   assert.equal(stopReview(stop), undefined);
+});
+
+test('the stop gate leaves out a session whose start listing fails and names the cause once',
+  (t) => {
+    const lab = makeLab(t);
+    const start = gate(lab);
+    const stop = { ...start, event: 'Stop' };
+
+    assert.equal(stopReview(failingStatus(start, 'kill -9 $$')), undefined);
+    writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(151));
+    assert.equal(stopReview(stop)?.systemMessage, 'Orchestra stop review is off for this '
+      + 'session. The tree could not be read: git status --porcelain=v2 -z --no-renames '
+      + '--untracked-files=all: killed by SIGKILL. Request reviews through the start tool.');
+    assert.equal(stopReview(stop), undefined);
+  });
+
+test('the stop gate leaves out a session whose stop listing fails and never blocks it', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+  const stop = { ...start, event: 'Stop' };
+
+  stopReview(start);
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(151));
+  assert.match(String(stopReview(failingStatus(stop, 'kill -9 $$'))?.systemMessage),
+    /The tree could not be read: git status .*: killed by SIGKILL\./);
+  assert.equal(stopReview(stop), undefined);
+});
+
+test('the stop gate leaves out a session whose stop listing exits with an error', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+
+  stopReview(start);
+  writeFileSync(join(lab.cwd, 'src/new.ts'), 'a\n'.repeat(151));
+  assert.match(String(stopReview(failingStatus({ ...start, event: 'Stop' },
+    'echo "fatal: fixture" >&2; exit 128'))?.systemMessage),
+  /The tree could not be read: git status: fatal: fixture\./);
 });
 
 test('the stop gate sets its baseline at the first stop without one and keeps it', (t) => {
