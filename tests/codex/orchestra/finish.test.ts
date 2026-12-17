@@ -225,3 +225,14 @@ test('a finish that finds a second commit over its own names both ends of the mo
   assert.equal(runGit(['rev-parse', 'HEAD~2'], cwd).trim(), head);
   assert.equal(existsSync(receipt), false);
 });
+
+test('a finish whose index is staged again after its approval was read commits nothing', (t) => {
+  const { lab, cwd, where, receipt, head } = approvedSlice(t);
+  const late = "printf 'late\\n' >> src/words.ts; git add src/words.ts";
+  const env = gitWith(lab, 'diff --quiet', late);
+
+  assert.match(refusal({ ...where, env }), /^The staged tree changed while its approval was read\. /);
+  assert.equal(runGit(['rev-parse', 'HEAD'], cwd).trim(), head);
+  assert.match(runGit(['show', ':src/words.ts'], cwd), /late\n$/);
+  assert.equal(existsSync(receipt), false);
+});

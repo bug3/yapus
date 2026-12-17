@@ -102,6 +102,19 @@ export function finishSlice(where: Location, args: readonly string[]): string {
       throw new Error('The plan changed. Review it again');
     }
 
+    // The finish reads and commits through the environment its evidence was read in.
+    const git = (command: readonly string[]) => {
+      const read = runGit(command, cwd, env);
+
+      if (read.status !== 0) {
+        throw new Error(`Cannot run git ${ command.join(' ') }. Check the index and HEAD`);
+      }
+
+      return read.stdout.trim();
+    };
+    // Written before the approval is read and again after it: an index that is
+    // one tree at both ends is the index the review and the check cover.
+    const tree = git(['write-tree']);
     const check = readRecord(join(directory, 'check.json'));
     const project = projectIdentity(cwd, env);
     const stamp = treeStamp(project, env);
@@ -126,17 +139,13 @@ export function finishSlice(where: Location, args: readonly string[]): string {
       throw new Error('Review the observed finisher proposal for this slice and plan revision');
     }
 
-    // The finish reads and commits through the environment its evidence was read in.
-    const git = (command: readonly string[]) => {
-      const read = runGit(command, cwd, env);
+    if (git(['write-tree']) !== tree) {
+      throw new Error(
+        'The staged tree changed while its approval was read. Stage the slice alone, run its check and obtain APPROVE on that tree',
+      );
+    }
 
-      if (read.status !== 0) {
-        throw new Error(`Cannot run git ${ command.join(' ') }. Check the index and HEAD`);
-      }
-
-      return read.stdout.trim();
-    };
-    const approved = { parent: git(['rev-parse', 'HEAD']), tree: git(['write-tree']) };
+    const approved = { parent: git(['rev-parse', 'HEAD']), tree };
     const failure = runCommit(where, subject);
     const head = readHead(git);
     const refused = refusal(head, approved, failure);
@@ -146,7 +155,7 @@ export function finishSlice(where: Location, args: readonly string[]): string {
     }
 
     writeRecord(step.path, {
-      id, commit: head.commit, tree: approved.tree, writer: writer.id, review: reviewer.id,
+      id, commit: head.commit, tree, writer: writer.id, review: reviewer.id,
       command: field(check, 'command'), worktree: project.directory,
     });
 
