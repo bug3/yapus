@@ -18,6 +18,11 @@ import { toolReplies } from '../fixtures/tool-replies.ts';
 
 const PLAN = '.yapus/plans/2026-12/cache/plan.md';
 const FILE = 'src/words.ts';
+const STEPS = [
+  { id: 'S1', files: [FILE], needs: [] },
+  { id: 'S2', files: ['tests/words.ts'], needs: ['S1'] },
+];
+const SCHEDULE = `# Plan\n\n\`\`\`yapus-slices\n${ JSON.stringify(STEPS) }\n\`\`\`\n`;
 const AFTER = [
   'export function firstLetters(words: readonly string[]) {',
   '  return words.map((word) => word.slice(0, 1));', '}', '',
@@ -33,6 +38,15 @@ function linkedPlan(t: TestContext, text: string) {
   writeFileSync(join(lab.cwd, PLAN), text);
 
   return { lab, where };
+}
+
+function grantGo(directory: string, paths: readonly string[], tree: string) {
+  const job = reserve(directory, {
+    call: `plan-review-${ tree }`, role: 'plan-reviewer', tree, generation: 1, limit: 10,
+    capacity: 2, paths,
+  });
+
+  settle(directory, job.id, { state: 'completed', generation: 1, verdict: 'GO' });
 }
 
 function script({ messages, edited }: Probe): Step {
@@ -199,5 +213,18 @@ test('names the missing schedule when a plan declares no slice', (t) => {
 
   assert.throws(() => sliceState(where, PLAN, 'S1'), {
     message: `The plan declares no slice. Declare S1 in a yapus-slices block of ${ PLAN }`,
+  });
+});
+
+test('names the reviewed inputs when a change to one of them revokes the GO', (t) => {
+  const { lab, where } = linkedPlan(t, SCHEDULE);
+  const paths = [PLAN, FILE];
+
+  grantGo(where.directory, paths, sources(lab.cwd, paths).tree);
+  writeFileSync(join(lab.cwd, FILE), AFTER);
+
+  assert.throws(() => sliceState(where, PLAN, 'S1'), {
+    message: `The plan review's GO covers ${ PLAN }, ${ FILE }, and one of them changed since. `
+      + 'Obtain a fresh GO before the first edit',
   });
 });

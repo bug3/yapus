@@ -52,9 +52,14 @@ export function sliceState(where: Location, path: string, id: string): SliceStat
     const review = snapshot(directory).jobs.findLast((job) =>
       job.role === 'plan-reviewer' && job.paths?.[0] === path);
 
-    if (review?.verdict !== 'GO' || review.paths === undefined
-      || sources(project.primary, review.paths).tree !== review.tree) {
+    if (review?.verdict !== 'GO' || review.paths === undefined) {
       throw new Error('Obtain GO for this revision of the plan before the first edit');
+    }
+
+    // The review keeps one digest over all its inputs, so the message names every input.
+    if (sources(project.primary, review.paths).tree !== review.tree) {
+      throw new Error(`The plan review's GO covers ${ review.paths.join(', ') }, and one of them `
+        + 'changed since. Obtain a fresh GO before the first edit');
     }
   }
 
