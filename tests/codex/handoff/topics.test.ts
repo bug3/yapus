@@ -8,6 +8,7 @@ import { searchSessions } from '../../../hooks/shared/handoff/search-sessions.ts
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { listWork } from '../../../hooks/shared/history/work-record.ts';
 import { getSessionPath } from '../../../hooks/shared/sessions/get-session-path.ts';
+import { runGit } from '../../helpers/run-git.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 const FIRST = '2026-12-01T10:00:00Z';
@@ -67,6 +68,32 @@ test('a checkpoint keeps its own plan, decision and prompt through later topics 
     assert.equal(listWork(store)[0]?.point.plan, plan);
     writeFileSync(target, JSON.stringify({ ...row, time: FIRST, prompt: 'changed in place' }));
     assert.throws(show, /No matching/);
+  });
+
+test('a Claude checkpoint in a linked worktree signs and claims the plan of that worktree',
+  (t) => {
+    const { root, cwd, env } = makeLab(t);
+    const side = join(root, 'side');
+
+    runGit(['worktree', 'add', '-q', '-b', 'side', side], cwd);
+    const store = { base: join(root, 'home/.yapus'), project: projectIdentity(side, env).id };
+    const owner = { client: 'claude', session: 'old', cwd: side, env } as const;
+    const next = { client: 'codex', session: 'recent', cwd: side, env } as const;
+    const plan = join(side, '.yapus/plans/2026-12/cache/plan.md');
+    const log = getSessionPath(side, 'old', FIRST);
+
+    mkdirSync(dirname(plan), { recursive: true });
+    writeFileSync(plan, 'cache plan');
+    mkdirSync(dirname(log), { recursive: true });
+    writeFileSync(log, [
+      { time: FIRST, prompt: 'cache' }, { time: FIRST, plan: '2026-12/cache', file: 'plan.md' },
+    ].map((line) => JSON.stringify(line)).join('\n'));
+    continueWork(owner, ['checkpoint', 'ttl', '1', 'changed', 'test']);
+    const [work] = listWork(store);
+
+    assert.equal(work?.point.plan, '2026-12/cache');
+    continueWork(owner, ['release', work.id, '1']);
+    assert.match(continueWork(next, ['claim', 'claude', 'old']), /"generation":2/);
   });
 
 test('a stray file or a mixed session cannot be mistaken for an original Claude log', (t) => {

@@ -61,7 +61,8 @@ export function continueWork(current: Current, args: readonly string[]): string 
     }
 
     const stamp = treeStamp(project, env);
-    const plan = planSignature(project.primary, work.point.plan);
+    const roots = [...new Set([project.primary, project.directory, cwd])];
+    const plan = planSignature(planRoot(roots, work) ?? project.primary, work.point.plan);
 
     if (work.point.planDigest !== plan) {
       throw new Error('The plan changed. Reconcile before taking ownership');
@@ -115,6 +116,19 @@ function select(
     : { client, id: args[0], exclude, ...args[1] === undefined ? {} : { task: args[1] } };
 }
 
+// Claude Code links a plan under the directory its session logs in, Codex
+// under the primary checkout, where it logs too: the plan lies under the root
+// of the log of the work's session that linked it last.
+function planRoot(roots: readonly string[], work: Work): string | undefined {
+  const links = roots.flatMap(logs)
+    .filter((log) => work.sessions.some((ref) =>
+      ref.client === log.client && ref.session === log.session))
+    .flatMap((log) => log.records.filter((row) => row.plan === work.point.plan)
+      .map((row) => ({ root: log.root, time: Date.parse(row.time) })));
+
+  return links.sort((a, b) => a.time - b.time).at(-1)?.root;
+}
+
 function checkpoint(
   current: Current,
   store: Store,
@@ -146,8 +160,8 @@ function checkpoint(
   const boundary = following.find((row) => typeof row.prompt === 'string');
   const plan = following.findLast((row) => typeof row.plan === 'string'
     && (boundary === undefined || row.line < boundary.line));
-  const properties = typeof plan?.plan === 'string' ? {
-    plan: plan.plan, planDigest: planSignature(project.primary, plan.plan),
+  const properties = typeof plan?.plan === 'string' && log !== undefined ? {
+    plan: plan.plan, planDigest: planSignature(log.root, plan.plan),
   } : {};
   const stamp = treeStamp(project, env);
   const point = {
