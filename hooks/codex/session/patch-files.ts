@@ -6,7 +6,9 @@ export interface PatchFile {
 }
 
 export function patchFiles(command: string): PatchFile[] {
-  const lines = command.replaceAll('\r\n', '\n').trimEnd().split('\n');
+  // The patch tool accepts blank lines before the header; other lines keep their place.
+  const lines = command.replaceAll('\r\n', '\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd()
+    .split('\n');
 
   if (lines[0] !== '*** Begin Patch' || lines.at(-1) !== '*** End Patch') {
     return [];

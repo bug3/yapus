@@ -1,6 +1,30 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { applyRules } from '../../../hooks/codex/ordo/apply-rules.ts';
 import { shellPaths } from '../../../hooks/codex/ordo/paths/shell-paths.ts';
+import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
+import { readHook } from '../../../hooks/codex/session/read-hook.ts';
+import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
+import { makeLab } from '../fixtures/make-lab.ts';
+
+test('denies a Markdown dash in a patch that starts with blank lines', (t) => {
+  const lab = makeLab(t);
+  const market = join(lab.root, 'market');
+  const env = { ...lab.env, PLUGIN_ROOT: join(market, 'plugins/ordo') };
+  const emit = (event: string, command = '') => JSON.stringify(handleEvent(readHook({
+    hook_event_name: event, session_id: 'test', turn_id: 'turn', tool_name: 'apply_patch',
+    tool_input: { command }, cwd: lab.cwd,
+  }, env), applyRules) ?? {});
+  const patch = (line: string) =>
+    `\n \n*** Begin Patch\n*** Add File: notes.md\n+${ line }\n*** End Patch`;
+
+  buildMarket(market);
+  emit('SessionStart');
+
+  assert.match(emit('PreToolUse', patch('a\u2014b')), /notes\.md addition 1 has U\+2014/);
+  assert.doesNotMatch(emit('PreToolUse', patch('a-b')), /U\+2014/);
+});
 
 test('reads only explicit file operands in simple quoted or ranged reads', () => {
   assert.deepEqual(shellPaths('cat "src/a b.ts" src/b.md'), ['src/a b.ts', 'src/b.md']);
