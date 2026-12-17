@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { invocation, register } from '../../../hooks/codex/orchestra/register.ts';
 import { runtimePath, type Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
-import { makeLab } from '../fixtures/make-lab.ts';
+import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
 const META = '_meta';
 const TURN = 'x-codex-turn-metadata';
@@ -61,6 +61,57 @@ test('requires a matching turn, tool, call, project and arguments from the hook'
   handleEvent({ ...hook, event: 'SessionStart' });
   assert.throws(() => invocation(params, env), /Mismatched/);
   assert.match(JSON.stringify(register(hook)), /Missing Orchestra/);
+});
+
+interface Spelling {
+  readonly root: string;
+  readonly transcript: string;
+  readonly workspace: string;
+}
+
+// The plugin root, transcript and workspace are spelled as the client may report them.
+function registered(lab: Lab, spelling: Spelling) {
+  const { root, transcript, workspace } = spelling;
+  const input = {
+    tool_input: {}, tool_name: 'mcp__yapus_orchestra__status', model: 'isolated',
+    tool_use_id: 'call_1', turn_id: 'a', transcript_path: transcript,
+  };
+  const env = { ...lab.env, PLUGIN_ROOT: root };
+  const hook: Hook = {
+    input, env, root, runtime: runtimePath(join(lab.root, 'home'), 'test'),
+    plugin: 'orchestra', initial: lab.cwd, home: lab.root,
+    session: 'test', version: '1', dependencies: [], event: 'PreToolUse',
+  };
+  const turn = {
+    model: 'isolated', thread_id: 'test', session_id: 'test', turn_id: 'a',
+    workspaces: { [workspace]: {} }, reasoning_effort: 'medium', codex_version: '0.178.0',
+    sandbox_mode: 'read-only',
+  };
+  const params = { name: 'status', arguments: {}, [META]: {
+    sessionId: 'test', threadId: 'test', callId: 'call_1', plugin_id: 'orchestra@yapus',
+    [TURN]: turn,
+  } };
+
+  mkdirSync(join(lab.codex, 'plugins/cache/yapus/orchestra/1'), { recursive: true });
+  mkdirSync(join(lab.codex, 'sessions'));
+  writeFileSync(join(lab.codex, 'sessions/test.jsonl'), '');
+  symlinkSync(lab.codex, join(lab.root, 'linked-codex'));
+  handleEvent({ ...hook, event: 'SessionStart' });
+  handleEvent({ ...hook, event: 'UserPromptSubmit' });
+
+  return { denial: register(hook), call: () => invocation(params, env) };
+}
+
+test('registers a plugin root reached through a symlink by its real path', (t) => {
+  const lab = makeLab(t);
+  const linked = join(lab.root, 'linked-codex');
+  const { denial, call } = registered(lab, {
+    root: join(linked, 'plugins/cache/yapus/orchestra/1'),
+    transcript: join(linked, 'sessions/test.jsonl'), workspace: lab.cwd,
+  });
+
+  assert.equal(denial, undefined);
+  assert.equal(call().plugin, join(lab.codex, 'plugins/cache/yapus/orchestra/1'));
 });
 
 test('never carries a turn from another session start into compact', (t) => {

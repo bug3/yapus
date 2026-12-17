@@ -97,7 +97,7 @@ export function register(hook: Hook): Fields | undefined {
   }
 
   const registered = {
-    format: 1, call, initial, root, profile, turn, epoch: receipt.epoch,
+    format: 1, call, initial, root: realpathSync(root), profile, turn, epoch: receipt.epoch,
     name: tool.slice(PREFIX.length), fingerprint: fingerprint(input.tool_input),
     model: field(input, 'model'),
     desktopCli: hook.env.CODEX_APP_RUNTIME_CLI_PATH,
