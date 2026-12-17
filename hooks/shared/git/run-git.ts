@@ -36,6 +36,18 @@ export type GitRunner = (args: readonly string[], cwd: string, env: NodeJS.Proce
 
 export type EnvFilter = (env: NodeJS.ProcessEnv) => NodeJS.ProcessEnv;
 
+// The error of a run that gave no exit code, with what git wrote to stderr
+// before it ended, as execFileSync's errors carry it; a failed start has none.
+function cutOff(message: string, stderr: Buffer | null): Error & { readonly stderr: string } {
+  return Object.assign(new Error(message), { stderr: stderr?.toString('utf8') ?? '' });
+}
+
+// What a run that threw had written to stderr, or '' for any other error.
+export function stderrOf(error: unknown): string {
+  return error instanceof Error && 'stderr' in error && typeof error.stderr === 'string'
+    ? error.stderr : '';
+}
+
 // runGitWithin's runner at its default limit of 5000 ms.
 export function runGit(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv): GitRun {
   return runGitWithin(GIT_TIMEOUT_MS)(args, cwd, env);
@@ -43,9 +55,10 @@ export function runGit(args: readonly string[], cwd: string, env: NodeJS.Process
 
 // The runner of a git command in cwd within timeoutMs. A run that ends with an
 // exit code, zero or not, comes back for the caller to judge; a timeout, a
-// spawn error or a kill by signal throws. env reaches git through clean:
-// withoutGitVariables for a command that reads, withoutLocalGitVariables for
-// one that must keep its caller's identity, such as a commit.
+// spawn error or a kill by signal throws an error that holds stderr. env
+// reaches git through clean: withoutGitVariables for a command that reads,
+// withoutLocalGitVariables for one that must keep its caller's identity, such
+// as a commit.
 export function runGitWithin(
   timeoutMs: number,
   clean: EnvFilter = withoutGitVariables,
@@ -59,11 +72,11 @@ export function runGitWithin(
     });
 
     if (run.error !== undefined) {
-      throw new Error(`git ${ args.join(' ') }: ${ run.error.message }`);
+      throw cutOff(`git ${ args.join(' ') }: ${ run.error.message }`, run.stderr);
     }
 
     if (run.status === null) {
-      throw new Error(`git ${ args.join(' ') }: killed by ${ String(run.signal) }`);
+      throw cutOff(`git ${ args.join(' ') }: killed by ${ String(run.signal) }`, run.stderr);
     }
 
     // Only a byte check distinguishes malformed output from a literal replacement character.
