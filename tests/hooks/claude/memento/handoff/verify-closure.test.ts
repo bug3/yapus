@@ -17,6 +17,16 @@ const CLOSED_WRITER = [
 ].map((row) => JSON.stringify(row)).join('\n');
 // The row of the writer's resume, cut short as by a write that did not end.
 const CUT_RESUME = `{"time":"${ ROW.time }","hook":"resume","sessionId":"${ SESSION }","agen`;
+// A launch row as the record held it before 2026-10-24, with no description,
+// which the row reader no longer reads.
+const OLDER_LAUNCH = JSON.stringify({
+  time: '2026-10-20T10:00:00.000Z',
+  hook: 'launch',
+  sessionId: 's0',
+  subject: 'providens:deacon',
+  allowed: true,
+  reason: '',
+});
 
 test('passes a session whose background writer returned', (t) => {
   const directory = makeAgents(t, `${ CLOSED_WRITER }\n`);
@@ -26,14 +36,31 @@ test('passes a session whose background writer returned', (t) => {
   });
 });
 
-test('refuses a session whose agent record holds a damaged row', (t) => {
-  const directory = makeAgents(t, `${ CLOSED_WRITER }\n${ CUT_RESUME }\n`);
+test('refuses a session with damaged rows after its first row, naming each line', (t) => {
+  const directory = makeAgents(t, `${ CLOSED_WRITER }\n${ CUT_RESUME }\n{\n`);
 
   assert.throws(() => {
     verifyClosure(directory, SESSION);
   }, {
-    message: `An agent row is damaged in ${ join(directory, 'agents.jsonl') }. `
-      + 'Reconcile before releasing',
+    message: 'Damaged agent rows after this session\'s first row in '
+      + `${ join(directory, 'agents.jsonl') }: line 4, line 5. Check that no subagent of this `
+      + 'session still runs, remove those lines and retry',
+  });
+});
+
+test('passes a session whose record holds a damaged line before its first row', (t) => {
+  const directory = makeAgents(t, `${ CUT_RESUME }\n${ CLOSED_WRITER }\n`);
+
+  assert.doesNotThrow(() => {
+    verifyClosure(directory, SESSION);
+  });
+});
+
+test('passes a session whose record holds a row of an older form before its first row', (t) => {
+  const directory = makeAgents(t, `${ OLDER_LAUNCH }\n${ CLOSED_WRITER }\n`);
+
+  assert.doesNotThrow(() => {
+    verifyClosure(directory, SESSION);
   });
 });
 

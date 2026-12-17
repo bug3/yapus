@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { readRunState } from '../../shared/afk/state/read-run-state.ts';
 import { getAgentsPath } from '../../orchestra/record-agent-row.ts';
-import { readRows } from '../../orchestra/report/read-rows.ts';
+import { readRowLines } from '../../orchestra/report/read-rows.ts';
 import { readReturnWords, RETURN_WORDS_PATH } from '../../orchestra/contract/read-return-words.ts';
 
 export function verifyClosure(directory: string, session: string): void {
@@ -17,15 +17,23 @@ export function verifyClosure(directory: string, session: string): void {
     return;
   }
 
-  const { rows, skipped } = readRows(readFileSync(path, 'utf8'));
+  const lines = readRowLines(readFileSync(path, 'utf8'));
+  const first = lines.findIndex(({ row }) => row?.sessionId === session);
+  // The record is appended in time order, so a line that cannot be read
+  // counts only after the session's first row: there it may be the session's
+  // own resume or launch, and the rows that can be read no longer show
+  // whether its writers closed. A line before that row was written before
+  // any row of the session that can be read.
+  const damaged = lines.filter(({ row }, index) => row === undefined && first >= 0
+    && index > first);
 
-  // A row that cannot be read may be the session's own resume or launch, so
-  // the rows that can be read no longer show whether its writers closed.
-  if (skipped > 0) {
-    throw new Error(`An agent row is damaged in ${ path }. Reconcile before releasing`);
+  if (damaged.length > 0) {
+    throw new Error(`Damaged agent rows after this session's first row in ${ path }: ${
+      damaged.map(({ line }) => `line ${ String(line) }`).join(', ')
+    }. Check that no subagent of this session still runs, remove those lines and retry`);
   }
 
-  const logs = rows.filter((entry) => entry.sessionId === session);
+  const logs = lines.flatMap(({ row }) => (row?.sessionId === session ? [row] : []));
   const words = readReturnWords(RETURN_WORDS_PATH);
 
   if ('violation' in words) {
