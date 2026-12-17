@@ -86,3 +86,10 @@ test('answers the result of a shortened return with its mark', async (t) => {
 
   assert.equal(reply.shortened, true);
 });
+
+test('refuses a slice id outside the S and digits form when the plan is parsed', () => {
+  assert.throws(() => waves([{ id: 'phase-a', files: ['a.ts'], needs: [] }]), /identity/);
+  assert.throws(() => waves([{ id: 's1', files: ['a.ts'], needs: [] }]), /identity/);
+  assert.throws(() => waves([{ id: 'S1a', files: ['a.ts'], needs: [] }]), /identity/);
+  assert.deepEqual(waves([{ id: 'S12', files: ['a.ts'], needs: [] }]), [['S12']]);
+});

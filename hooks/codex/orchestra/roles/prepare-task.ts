@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { sliceState } from '../plans/slice-state.ts';
+import { isSliceId } from '../plans/waves.ts';
 import { field } from '../../../shared/files/read-record.ts';
 import { getPlanFile } from '../../../shared/plan-link/get-plan-file.ts';
 import { limits } from '../../../shared/orchestra/limits.ts';
@@ -96,7 +97,7 @@ function readSources(request: Invocation, role: Role): Prepared['change'] {
     return readChange(initial, env, field(args, 'base'));
   }
 
-  if (role === 'finisher' && (typeof args.slice !== 'string' || !/^S\d+$/.test(args.slice))) {
+  if (role === 'finisher' && !isSliceId(args.slice)) {
     throw new Error('A finisher needs one slice id');
   }
 

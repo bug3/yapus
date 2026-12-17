@@ -1,5 +1,4 @@
 import { validPath } from '../../session/valid-path.ts';
-import { isSafeId } from '../../../shared/is-safe-id.ts';
 
 export interface Slice {
   readonly id: string;
@@ -7,12 +6,17 @@ export interface Slice {
   readonly needs: readonly string[];
 }
 
+// A slice id is S and digits, at the plan and at the finisher alike.
+export function isSliceId(id: unknown): id is string {
+  return typeof id === 'string' && /^S\d+$/.test(id);
+}
+
 export function waves(slices: readonly Slice[]): string[][] {
   const ids = new Set(slices.map((slice) => slice.id));
   const done = new Set<string>();
   const groups: string[][] = [];
 
-  if (ids.size !== slices.length || !slices.every((slice) => isSafeId(slice.id)
+  if (ids.size !== slices.length || !slices.every((slice) => isSliceId(slice.id)
     && slice.needs.every((need) => ids.has(need)))) {
     throw new Error('Invalid slice identity or missing dependency');
   }
