@@ -233,6 +233,17 @@ test('requires review for an opaque script and keeps Markdown free of TS rules',
   assert.doesNotMatch(emit('PreToolUse', 'Bash', 'head README.md'), /TS-3\./);
 });
 
+test('writes the unknown path note once a turn', (t) => {
+  const lab = makeLab(t);
+  const emit = session(t, lab);
+  const next = session(t, lab, { turn_id: 'next' });
+
+  emit('SessionStart');
+  assert.match(emit('PreToolUse', 'Bash', 'bash mystery.sh'), /explicit paths/);
+  assert.equal(emit('PreToolUse', 'Bash', 'node mystery.js'), '{}');
+  assert.match(next('PreToolUse', 'Bash', 'bash mystery.sh'), /explicit paths/);
+});
+
 test('checks only additions including a move and later files with a digest exception', (t) => {
   const emit = session(t);
   const check = (path: string) => emit('PreToolUse', 'apply_patch', `*** Begin Patch

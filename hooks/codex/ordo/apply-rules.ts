@@ -1,5 +1,5 @@
 import {
-  accessSync, constants, existsSync, readFileSync, realpathSync, statSync,
+  accessSync, constants, existsSync, readFileSync, realpathSync, statSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { getExclusion } from '../../shared/exclusion/get-exclusion.ts';
@@ -13,7 +13,7 @@ import { isRecord } from '../../shared/is-record.ts';
 import type { Hook } from '../session/read-hook.ts';
 import type { Fields } from '../../shared/files/read-record.ts';
 import { context, deny } from '../session/run-hook.ts';
-import { writeRecord } from '../../shared/files/write-record.ts';
+import { hashText } from '../../shared/files/hash-text.ts';
 import { advance, delivery, supply } from './delivery.ts';
 import { dashViolation } from './paths/dash-violation.ts';
 import { patchFiles } from '../session/patch-files.ts';
@@ -77,13 +77,8 @@ export function applyRules(hook: Hook): Fields | undefined {
   const isStart = event === 'SessionStart' || event === 'SubagentStart';
 
   if (paths.length === 0 && !isStart) {
-    if (event === 'PreToolUse') {
-      writeRecord(join(directory, 'uncertain.json'), { tool, turn: input.turn_id });
-
-      return context(event, UNKNOWN);
-    }
-
-    return undefined;
+    return event === 'PreToolUse' && isFirstNote(directory, input.turn_id)
+      ? context(event, UNKNOWN) : undefined;
   }
 
   const shell = shellDirectory(hook);
@@ -151,6 +146,23 @@ function getPaths(hook: Hook, command: unknown): string[] | undefined {
   }
 
   return [];
+}
+
+// Whether no unknown path note went out yet in this turn of this context.
+function isFirstNote(directory: string, turn: unknown): boolean {
+  const path = join(directory, `${ hashText(JSON.stringify([turn])) }.unknown`);
+
+  try {
+    writeFileSync(path, '', { flag: 'wx', mode: 0o600 });
+
+    return true;
+  } catch (error) {
+    if (!existsSync(path)) {
+      throw error;
+    }
+
+    return false;
+  }
 }
 
 // The top level of the repository the shell ran in, or of initial's when the
