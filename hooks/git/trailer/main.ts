@@ -15,7 +15,13 @@ function main(): void {
       stop(undefined);
     }
 
-    const isCodex = isCodexAgent(process.cwd(), process.env).kind === 'agent';
+    const codex = isCodexAgent(process.cwd(), process.env);
+
+    if (codex.kind === 'refused') {
+      stop(`${ codex.reason }; the commit is blocked, ${ codex.nextStep }`);
+    }
+
+    const isCodex = codex.kind === 'agent';
 
     if (!isCodex && process.env.CLAUDECODE !== '1' && process.env.CODEX_THREAD_ID !== undefined) {
       stop(undefined);

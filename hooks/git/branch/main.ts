@@ -14,10 +14,20 @@ const NO_STDIN = `no ref lines within ${
 
 async function main(): Promise<void> {
   try {
-    if (isExcluded() || (process.env.CLAUDECODE !== '1'
-      && process.env.CODEX_THREAD_ID !== undefined
-      && isCodexAgent(process.cwd(), process.env).kind === 'other')) {
+    if (isExcluded()) {
       stop(undefined);
+    }
+
+    if (process.env.CLAUDECODE !== '1' && process.env.CODEX_THREAD_ID !== undefined) {
+      const codex = isCodexAgent(process.cwd(), process.env);
+
+      if (codex.kind === 'other') {
+        stop(undefined);
+      }
+
+      if (codex.kind === 'refused') {
+        stop(`${ codex.reason }; the branch is refused, ${ codex.nextStep }`);
+      }
     }
 
     const branchInput = await readBranchInput();

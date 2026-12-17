@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { realpathSync, statSync } from 'node:fs';
+import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeLinkedWorktree } from '../../../helpers/exclusion/make-linked-worktree.ts';
@@ -24,6 +24,7 @@ const HUMAN: NodeJS.ProcessEnv = {};
 // A branch name the branch check refuses, so its creation shows the check did not run.
 const UNCHECKED_BRANCH = 'wip';
 const OTHER_ROOT = '/nowhere/other';
+const THREAD = 'thread-1';
 
 interface HookRun {
   readonly state: string;
@@ -84,6 +85,35 @@ test('refuses an agent branch in a repository the list does not hold', (t) => {
 
   assert.notEqual(branchRun.status, 0);
   assert.match(branchRun.stderr, /^yapus branch: branch `wip` is not `<type>\/<slug>` /m);
+  assert.equal(hasRef(repository, `refs/heads/${ UNCHECKED_BRANCH }`), false);
+});
+
+test('refuses a Codex branch whose thread\'s start folder is gone, naming it', (t) => {
+  const repository = makeBranchRepo(t);
+  const home = makeListingHome(t, [OTHER_ROOT]);
+  const vanished = join(home, 'vanished');
+  const stampDir = join(home, '.yapus/runtime/codex', THREAD, 'ordo');
+
+  mkdirSync(stampDir, { recursive: true });
+  writeFileSync(join(stampDir, 'active.json'), JSON.stringify({
+    format: 1, initial: vanished, version: '1.0.0', epoch: 'epoch-1', turn: 'turn-1',
+  }));
+
+  // CLAUDECODE is cleared, since a Claude Code session running the tests sets it.
+  const branchRun = spawnSync('git', ['branch', UNCHECKED_BRANCH], {
+    cwd: repository,
+    encoding: 'utf8',
+    env: {
+      ...getGitEnv(process.env), HOME: home, TMPDIR: home, CODEX_THREAD_ID: THREAD, CLAUDECODE: '',
+    },
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+
+  assert.notEqual(branchRun.status, 0);
+  assert.equal(
+    branchRun.stderr.split('\n')[0],
+    `yapus branch: the start folder ${ vanished } of Codex thread ${ THREAD } is gone; the branch is refused, restore the folder or start a new Codex thread in this repository`,
+  );
   assert.equal(hasRef(repository, `refs/heads/${ UNCHECKED_BRANCH }`), false);
 });
 
