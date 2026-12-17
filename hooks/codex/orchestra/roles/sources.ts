@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { validPath } from '../../session/valid-path.ts';
+import { isPrivatePath } from '../review/is-private-path.ts';
 import type { Change } from '../review/read-change.ts';
 
 export interface Snapshot extends Change {
@@ -18,7 +19,7 @@ export function sources(cwd: string, paths: unknown, canCreate = false): Snapsho
   const files = paths.map((path: string) => {
     const full = join(cwd, path);
 
-    if (/(^|\/)(\.env(?:\.|$)|\.yapus\/(?:sessions|memory|afk)\/)|\.(?:pem|key)$/i.test(path)) {
+    if (isPrivatePath(path)) {
       throw new Error('Do not send private state or credential files to a worker');
     }
 
