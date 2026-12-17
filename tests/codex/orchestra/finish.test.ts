@@ -24,6 +24,9 @@ const APPROVE = { verdict: 'APPROVE', thread: 'independent' } as const;
 const UNOBSERVED = 'Review the observed finisher proposal for this slice and plan revision';
 // Longer than the 2000 ms a lock waits by default in with-lock.ts.
 const HELD_MS = 2500;
+const PROPOSAL = { verdict: 'PROPOSAL', thread: 'author' } as const;
+const LATER = 'export const answer = 43;\n';
+const UNAPPROVED = 'Stage the slice alone, run its check and obtain APPROVE on that tree';
 
 // A linked worktree whose staged slice S1 holds all that a finish asks for: the
 // plan's GO, a passed check, an observed proposal and an independent APPROVE.
@@ -61,7 +64,7 @@ function approvedSlice(t: TestContext) {
 
   return {
     lab, cwd, where, receipt: step.path, head: runGit(['rev-parse', 'HEAD'], cwd).trim(),
-    staged: runGit(['write-tree'], cwd).trim(), writer: writer.id,
+    staged: runGit(['write-tree'], cwd).trim(), writer: writer.id, digest: step.digest,
   };
 }
 
@@ -86,6 +89,24 @@ function reviewAgain(
   });
 
   settle(directory, id, { ...DONE, ...answer });
+}
+
+// One more finisher job of the slice and its plan revision, with the fields and
+// the answer the caller gives. Returns its id for a review to name as its author.
+function proposeAgain(
+  slice: Approved,
+  request: Partial<Parameters<typeof reserve>[1]>,
+  answer: Partial<Parameters<typeof settle>[2]>,
+): string {
+  const { digest, where: { directory } } = slice;
+  const { id } = reserve(directory, {
+    ...JOB, role: 'finisher', call: `job ${ String(snapshot(directory).jobs.length) }`,
+    tree: 'inputs', paths: ['src/words.ts'], planDigest: digest, ...request,
+  });
+
+  settle(directory, id, { ...DONE, ...answer });
+
+  return id;
 }
 
 function addHook(lab: Lab, name: string, script: string): void {
@@ -335,4 +356,177 @@ test('a finish that starts while another holds the lock for its commit waits and
 
   assert.equal(refusal(where), 'No refusal');
   assert.equal(existsSync(receipt), true);
+});
+
+test('a finish whose last review of the staged tree asks for rework asks for an APPROVE', (t) => {
+  const slice = approvedSlice(t);
+
+  reviewAgain(slice, { author: slice.writer }, { ...APPROVE, verdict: 'REWORK' });
+
+  assert.equal(refusal(slice.where), UNAPPROVED);
+});
+
+test('a finish whose last review of the staged tree did not complete asks for an APPROVE', (t) => {
+  const slice = approvedSlice(t);
+
+  reviewAgain(slice, { author: slice.writer }, { ...APPROVE, state: 'failed' });
+
+  assert.equal(refusal(slice.where), UNAPPROVED);
+});
+
+test('a finish whose staged tree changed after its review asks for an APPROVE of it', (t) => {
+  const slice = approvedSlice(t);
+
+  stage(slice, 'src/words.ts', LATER);
+  runCheck(slice.where.directory, CHECK, slice.where);
+
+  assert.equal(refusal(slice.where), UNAPPROVED);
+});
+
+test('a finish whose staged tree has the APPROVE of another slice alone asks for its own', (t) => {
+  const slice = approvedSlice(t);
+
+  stage(slice, 'src/words.ts', LATER);
+  runCheck(slice.where.directory, CHECK, slice.where);
+  reviewAgain(slice, { author: slice.writer, slice: 'S2' }, APPROVE);
+
+  assert.equal(refusal(slice.where), UNAPPROVED);
+});
+
+test('a finish whose staged tree has the APPROVE of a bug hunter alone asks for a diff review',
+  (t) => {
+    const slice = approvedSlice(t);
+
+    stage(slice, 'src/words.ts', LATER);
+    runCheck(slice.where.directory, CHECK, slice.where);
+    reviewAgain(slice, { author: slice.writer, role: 'bug-hunter' }, APPROVE);
+
+    assert.equal(refusal(slice.where), UNAPPROVED);
+  });
+
+test('a finish whose check failed asks for the check', (t) => {
+  const slice = approvedSlice(t);
+
+  runCheck(slice.where.directory, [process.execPath, '-e', 'process.exit(1)'], slice.where);
+
+  assert.equal(refusal(slice.where), UNAPPROVED);
+});
+
+test('a finish whose check ran before the last staging asks for the check on that tree', (t) => {
+  const slice = approvedSlice(t);
+
+  stage(slice, 'src/words.ts', LATER);
+  reviewAgain(slice, { author: slice.writer }, APPROVE);
+
+  assert.equal(refusal(slice.where), UNAPPROVED);
+});
+
+test('a finish on a detached HEAD commits nothing', (t) => {
+  const slice = approvedSlice(t);
+
+  runGit(['checkout', '-q', '--detach'], slice.cwd);
+  runCheck(slice.where.directory, CHECK, slice.where);
+
+  assert.equal(refusal(slice.where), UNAPPROVED);
+  assert.equal(runGit(['rev-parse', 'HEAD'], slice.cwd).trim(), slice.head);
+});
+
+test('a finish whose staged change holds a file outside the slice asks for the slice alone',
+  (t) => {
+    const slice = approvedSlice(t);
+
+    stage(slice, 'src/other.ts', LATER);
+    runCheck(slice.where.directory, CHECK, slice.where);
+    reviewAgain(slice, { author: slice.writer }, APPROVE);
+
+    assert.equal(refusal(slice.where), UNAPPROVED);
+  });
+
+test('a finish beside an unstaged edit of a slice file asks for the slice to be staged', (t) => {
+  const slice = approvedSlice(t);
+
+  writeFileSync(join(slice.cwd, 'src/words.ts'), LATER);
+  runCheck(slice.where.directory, CHECK, slice.where);
+  reviewAgain(slice, { author: slice.writer }, APPROVE);
+
+  assert.equal(refusal(slice.where), UNAPPROVED);
+});
+
+test('a finish whose review names no author while no proposal was observed asks for one', (t) => {
+  const slice = approvedSlice(t);
+
+  reviewAgain(slice, {}, APPROVE);
+
+  assert.equal(refusal(slice.where), UNOBSERVED);
+});
+
+test('a finish whose review names a writer that is no finisher asks for a finisher proposal',
+  (t) => {
+    const slice = approvedSlice(t);
+
+    reviewAgain(slice, { author: proposeAgain(slice, { role: 'builder' }, PROPOSAL) }, APPROVE);
+
+    assert.equal(refusal(slice.where), UNOBSERVED);
+  });
+
+test('a finish whose review names the finisher of another slice asks for a proposal of its own',
+  (t) => {
+    const slice = approvedSlice(t);
+
+    reviewAgain(slice, { author: proposeAgain(slice, { slice: 'S2' }, PROPOSAL) }, APPROVE);
+
+    assert.equal(refusal(slice.where), UNOBSERVED);
+  });
+
+test('a finish whose review names a finisher of an earlier plan revision asks for a new proposal',
+  (t) => {
+    const slice = approvedSlice(t);
+    const earlier = proposeAgain(slice, { planDigest: 'earlier' }, PROPOSAL);
+
+    reviewAgain(slice, { author: earlier }, APPROVE);
+
+    assert.equal(refusal(slice.where), UNOBSERVED);
+  });
+
+test('a finish whose review names a finisher that did not complete asks for a proposal', (t) => {
+  const slice = approvedSlice(t);
+  const failed = proposeAgain(slice, {}, { ...PROPOSAL, state: 'failed' });
+
+  reviewAgain(slice, { author: failed }, APPROVE);
+
+  assert.equal(refusal(slice.where), UNOBSERVED);
+});
+
+test('a finish whose review names a finisher that returned no proposal asks for one', (t) => {
+  const slice = approvedSlice(t);
+  const done = proposeAgain(slice, {}, { ...PROPOSAL, verdict: 'DONE' });
+
+  reviewAgain(slice, { author: done }, APPROVE);
+
+  assert.equal(refusal(slice.where), UNOBSERVED);
+});
+
+test('a finish whose review names a finisher without a thread asks for an observed proposal',
+  (t) => {
+    const slice = approvedSlice(t);
+
+    reviewAgain(slice, { author: proposeAgain(slice, {}, { verdict: 'PROPOSAL' }) }, APPROVE);
+
+    assert.equal(refusal(slice.where), UNOBSERVED);
+  });
+
+test('a finish whose review ran without a thread asks for an observed review', (t) => {
+  const slice = approvedSlice(t);
+
+  reviewAgain(slice, { author: slice.writer }, { verdict: 'APPROVE' });
+
+  assert.equal(refusal(slice.where), UNOBSERVED);
+});
+
+test('a finish whose review ran in its writer\'s thread asks for an independent review', (t) => {
+  const slice = approvedSlice(t);
+
+  reviewAgain(slice, { author: slice.writer }, { ...APPROVE, thread: 'author' });
+
+  assert.equal(refusal(slice.where), UNOBSERVED);
 });
