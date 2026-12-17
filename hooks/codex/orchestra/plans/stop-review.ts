@@ -1,10 +1,10 @@
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readRecord, type Fields } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { runGit } from '../../../shared/git/run-git.ts';
-import { settingsRoot } from '../../../shared/history/machine-root.ts';
+import { projectBase, settingsRoot } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { sumLines } from '../../../shared/orchestra/sum-lines.ts';
@@ -49,6 +49,30 @@ function addition(root: string, path: string): string {
   return `${ String(lines) }\t0\t${ path }\0`;
 }
 
+// The commits of the project's finished slices, read where sliceState keeps their records.
+function sliceCommits(home: string, project: string): unknown[] {
+  const records = join(projectBase(home), 'projects', project, 'slices');
+
+  if (!existsSync(records)) {
+    return [];
+  }
+
+  return readdirSync(records, { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.json'))
+    .map((name) => readRecord(join(records, name)).commit);
+}
+
+// The review starts past the slice commits that follow the start revision one after
+// another. Any other commit ends that run, so no commit without a review leaves the diff.
+function pastSlices(revision: string, log: string, finished: readonly unknown[]): string {
+  return log.split('\n').filter(Boolean).reduce((base, line) => {
+    const [commit, ...parents] = line.split(' ');
+    const isNext = parents.length === 1 && parents[0] === base && finished.includes(commit);
+
+    return isNext && commit !== undefined ? commit : base;
+  }, revision);
+}
+
 export function stopReview(hook: Hook): Fields | undefined {
   const { initial, env, event, runtime, home, session } = hook;
   const directory = join(runtime, 'orchestra');
@@ -88,18 +112,20 @@ export function stopReview(hook: Hook): Fields | undefined {
     return undefined;
   }
 
-  const diff = git(['diff', '--numstat', '-z', '--no-renames', revision, '--']);
+  const project = projectIdentity(initial, env);
+  const log = git(['log', '--first-parent', '--reverse', '--format=%H %P', `${ revision }..HEAD`]);
+  const base = pastSlices(revision, log.stdout, sliceCommits(home, project.id));
+  const diff = git(['diff', '--numstat', '-z', '--no-renames', base, '--']);
   const status = git(STATUS);
 
   if (diff.status !== 0) {
     return undefined;
   }
 
-  const root = projectIdentity(initial, env).directory;
   const known = isRecord(untracked) ? untracked : {};
   const numstat = diff.stdout + untrackedPaths(status.stdout)
-    .filter((path) => known[path] !== stamp(root, path))
-    .map((path) => addition(root, path)).join('');
+    .filter((path) => known[path] !== stamp(project.directory, path))
+    .map((path) => addition(project.directory, path)).join('');
 
   if (numstat === '') {
     return undefined;
@@ -124,8 +150,8 @@ export function stopReview(hook: Hook): Fields | undefined {
   }
 
   const { jobs } = snapshot(directory);
-  const hasCommits = revision !== head.stdout.trim();
-  const range = hasCommits ? revision : undefined;
+  const hasCommits = base !== head.stdout.trim();
+  const range = hasCommits ? base : undefined;
   let tree: string | undefined;
   let gap = '';
 
@@ -149,6 +175,6 @@ export function stopReview(hook: Hook): Fields | undefined {
   }
 
   return { decision: 'block', reason: `Orchestra requires ${ missing.join(' and ') }. ${ gap }`
-    + `Use the start tool for the current tree (base ${ revision }). `
+    + `Use the start tool for the current tree (base ${ base }). `
     + 'If blocked by limits or evidence, report the gap and stop.' };
 }

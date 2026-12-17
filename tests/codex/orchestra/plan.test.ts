@@ -9,6 +9,9 @@ import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
+import { projectBase } from '../../../hooks/shared/history/machine-root.ts';
+import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
+import { runGit } from '../../helpers/run-git.ts';
 import { RULE } from '../fixtures/install-probe.ts';
 import { type Lab, makeLab, PATCH } from '../fixtures/make-lab.ts';
 
@@ -133,4 +136,31 @@ test('the stop gate blocks a change it cannot read whole, once a stop', (t) => {
   assert.equal(review?.decision, 'block');
   assert.match(JSON.stringify(review), /Untracked files are outside the diff/);
   assert.equal(stopReview({ ...stop, input: { stop_hook_active: true } }), undefined);
+});
+
+test('the stop gate leaves out a finished slice commit and never passes another commit', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+  const stop = { ...start, event: 'Stop' };
+  const records = join(projectBase(start.home), 'projects',
+    projectIdentity(lab.cwd, lab.env).id, 'slices/plan');
+  const commit = (line: string) => {
+    writeFileSync(join(lab.cwd, 'src/words.ts'), line.repeat(151));
+    runGit(['commit', '-qam', 'feat(project): add words'], lab.cwd);
+
+    return runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+  };
+
+  stopReview(start);
+  const first = commit('a\n');
+
+  assert.equal(stopReview(stop)?.decision, 'block');
+  writeRecord(join(records, 'S1.json'), { id: 'S1', commit: first });
+  assert.equal(stopReview(stop), undefined);
+  commit('b\n');
+  writeRecord(join(records, 'S2.json'), { id: 'S2', commit: commit('c\n') });
+  const review = stopReview(stop);
+
+  assert.equal(review?.decision, 'block');
+  assert.match(JSON.stringify(review), new RegExp(`base ${ first }`));
 });
