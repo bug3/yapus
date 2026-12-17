@@ -86,8 +86,8 @@ function refusal(head: Head, approved: Approved, failure?: string): string | und
     `HEAD moved from ${ parent } to ${ commit }, which is not one commit over it, so the slice has no completion. The commits and the index stay. Read git log ${ parent }..${ commit } before any undo`;
   const changed =
     `A commit hook or a later staging changed the tree: commit ${ commit } holds ${ head.tree }, not the approved ${ tree }, ${ kept }. ${ undo }; a finish of the staged result then asks for one observed finisher proposal that wrote it exactly, a check and an APPROVE of that tree`;
-  const cutOff =
-    `${ ended } after commit ${ commit } landed with the approved tree, ${ kept }. ${ undo } and finish again`;
+  const unclaimed =
+    `${ ended } and HEAD moved from ${ parent } to ${ commit }, a commit the finish cannot show it made, so the slice has no completion. The finish resets neither HEAD nor the index. Read git show ${ commit } before any undo`;
   const unmoved =
     `${ ended } and no commit landed. The finish resets neither HEAD nor the index. Remove the cause and finish again`;
 
@@ -99,11 +99,14 @@ function refusal(head: Head, approved: Approved, failure?: string): string | und
     return moved;
   }
 
-  if (head.tree !== tree) {
-    return changed;
+  // Only a commit command that exited 0 shows that it made the commit: one with
+  // another exit code can have stopped before or after its commit, one cut off
+  // too, and another writer can have committed meanwhile, with any subject.
+  if (failure !== undefined) {
+    return unclaimed;
   }
 
-  return failure === undefined ? undefined : cutOff;
+  return head.tree === tree ? undefined : changed;
 }
 
 // Why the diff review of the staged tree does not count for slice id: a job

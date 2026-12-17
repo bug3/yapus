@@ -250,6 +250,37 @@ test('a finish after the undo of a hook-changed commit asks for a proposal of th
     assert.equal(refusal(where), UNOBSERVED);
   });
 
+test('a finish whose commit fails while another writer commits names no undo of that commit',
+  (t) => {
+    const { lab, cwd, where, receipt, head } = approvedSlice(t);
+
+    addHook(lab, 'pre-commit',
+      `git update-ref HEAD "$(${ ANOTHER } HEAD^{tree})"; echo 'no commit here' >&2; exit 1`);
+
+    const message = refusal(where);
+    const commit = runGit(['rev-parse', 'HEAD'], cwd).trim();
+
+    assert.equal(message,
+      `git commit exited 1 (no commit here) and HEAD moved from ${ head } to ${ commit }, a commit the finish cannot show it made, so the slice has no completion. The finish resets neither HEAD nor the index. Read git show ${ commit } before any undo`);
+    assert.equal(runGit(['rev-parse', 'HEAD^'], cwd).trim(), head);
+    assert.equal(existsSync(receipt), false);
+  });
+
+test('a finish cut off while another writer commits names no undo of that commit', (t) => {
+  const { lab, cwd, where, receipt, head } = approvedSlice(t);
+  const env = gitWith(lab, 'commit',
+    `git update-ref HEAD "$(${ ANOTHER } "$(git write-tree)")"; kill -TERM $$`);
+  const message = refusal({ ...where, env });
+  const commit = runGit(['rev-parse', 'HEAD'], cwd).trim();
+
+  assert.match(message, /^git commit gave no exit code \(.*SIGTERM; limit 30 s\) and HEAD /);
+  assert.match(message, new RegExp(
+    ` and HEAD moved from ${ head } to ${ commit }, a commit the finish cannot show it made, so the slice has no completion\\. The finish resets neither HEAD nor the index\\. Read git show ${ commit } before any undo$`,
+  ));
+  assert.equal(runGit(['rev-parse', 'HEAD^'], cwd).trim(), head);
+  assert.equal(existsSync(receipt), false);
+});
+
 test('a finish commits the approved index when its environment names another index', (t) => {
   const { lab, cwd, where, receipt, staged } = approvedSlice(t);
   const other = { GIT_INDEX_FILE: join(lab.root, 'index') };
@@ -280,9 +311,10 @@ test('a finish whose commit command is cut off after its commit names the commit
     const message = refusal({ ...where, env });
     const commit = runGit(['rev-parse', 'HEAD'], cwd).trim();
 
-    assert.match(message, /^git commit gave no exit code \(.*SIGTERM; limit 30 s\) after /);
-    assert.match(message, new RegExp(` after commit ${ commit } landed with the approved tree, `));
-    assert.match(message, new RegExp(` git reset --soft ${ head } and finish again$`));
+    assert.match(message, /^git commit gave no exit code \(.*SIGTERM; limit 30 s\) and HEAD /);
+    assert.match(message, new RegExp(
+      ` and HEAD moved from ${ head } to ${ commit }, a commit the finish cannot show it made, so the slice has no completion\\. The finish resets neither HEAD nor the index\\. Read git show ${ commit } before any undo$`,
+    ));
     assert.equal(runGit(['rev-parse', 'HEAD^'], cwd).trim(), head);
     assert.equal(existsSync(receipt), false);
   });
