@@ -77,12 +77,14 @@ export async function checkClaim(snapshot: Snapshot, check: Check, ask: Ask): Pr
     return unavailable;
   }
 
-  const lines = source.split('\n');
+  // Only the comparison folds CRLF into LF: a lone CR stays inside its line, so
+  // line numbers do not move, and the verifier still reads the source as it is.
+  const lines = source.replaceAll('\r\n', '\n').split('\n');
 
   const excerpt = lines.slice(line - 1, endLine).join('\n');
 
   if (endLine > lines.length || claim.excerpt.trim() === ''
-    || excerpt.trim() !== claim.excerpt.trim()) {
+    || excerpt.trim() !== claim.excerpt.replaceAll('\r\n', '\n').trim()) {
     return { ...unavailable, evidence: 'Cited lines or excerpt could not be verified' };
   }
 

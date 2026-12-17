@@ -174,3 +174,55 @@ test('the verifier sees only the files allowed for its question', async (t) => {
   assert.equal(wrong.outcome, 'undecided');
   assert.equal(citations({ claims: [CLAIM, CLAIM] }).length, 1);
 });
+
+test('a CRLF source verifies an excerpt of two lines quoted with LF at its own lines',
+  async (t) => {
+    const { cwd } = makeLab(t);
+    const source = 'export function firstLetters(words: string[]) {\r\n  return words;\r\n}\r\n';
+    const question = { ...QUESTION, paths: ['src/crlf.ts'] };
+    const claim = {
+      ...CLAIM, path: 'src/crlf.ts', line: 1, endLine: 2,
+      excerpt: 'export function firstLetters(words: string[]) {\n  return words;',
+    };
+    const inputs: string[] = [];
+
+    writeFileSync(join(cwd, 'src/crlf.ts'), source);
+    const found = await checkClaim(sources(cwd, question.paths),
+      { question, claim, label: 'check', gatherer: 'reader' }, (stage) => {
+        inputs.push(stage.input);
+
+        return Promise.resolve({ thread: 'independent',
+          reply: { evidence: 'Shown: src/crlf.ts:2 return words;\nVerdict: supported' } });
+      });
+
+    assert.equal(found.outcome, 'verified');
+    assert.equal(found.source, 'src/crlf.ts:1');
+    assert.equal(inputs[0]?.includes(JSON.stringify(source)), true);
+  });
+
+test('an LF source verifies an excerpt of two lines quoted with CRLF', async (t) => {
+  const { cwd } = makeLab(t);
+  const claim = {
+    ...CLAIM, line: 1, endLine: 2,
+    excerpt: 'export function firstLetters(words: string[]) {\r\n  return words;',
+  };
+  const found = await checkClaim(sources(cwd, QUESTION.paths),
+    { question: QUESTION, claim, label: 'check', gatherer: 'reader' },
+    () => Promise.resolve({ thread: 'independent',
+      reply: { evidence: 'Shown: src/words.ts:2 return words;\nVerdict: supported' } }));
+
+  assert.equal(found.outcome, 'verified');
+});
+
+test('a CRLF source refuses an excerpt quoted one line off', async (t) => {
+  const { cwd } = makeLab(t);
+  const question = { ...QUESTION, paths: ['src/crlf.ts'] };
+  const claim = { ...CLAIM, path: 'src/crlf.ts', line: 1, endLine: 1 };
+
+  writeFileSync(join(cwd, 'src/crlf.ts'), 'const a = 1;\r\nreturn words;\r\n');
+  const found = await checkClaim(sources(cwd, question.paths),
+    { question, claim, label: 'check', gatherer: 'reader' },
+    () => Promise.reject(new Error('must not verify a shifted excerpt')));
+
+  assert.equal(found.outcome, 'undecided');
+});
