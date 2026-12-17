@@ -12,6 +12,11 @@ import { describeSession } from './describe-session.ts';
 import { decisionRows, type Query, searchSessions } from './search-sessions.ts';
 import { entryDigest, logs } from './session-log.ts';
 
+// A release surrenders the task in full, so its last writer takes it back
+// only through another session's claim and release.
+const RELEASED_HERE = 'This session released the task. Another session must claim and '
+  + 'release it before this session can claim it back';
+
 export interface Current extends Session {
   readonly cwd: string;
   readonly env: NodeJS.ProcessEnv;
@@ -72,6 +77,10 @@ export function continueWork(current: Current, args: readonly string[]): string 
       session: target, stamp, beforeClaim: current.beforeClaim,
     });
 
+    if (claimed === undefined && isReleasedBy(work, target)) {
+      throw new Error(RELEASED_HERE);
+    }
+
     if (claimed === undefined) {
       throw new Error('Read only. Another writer, branch or worktree still owns this task');
     }
@@ -101,6 +110,12 @@ export function continueWork(current: Current, args: readonly string[]): string 
   }
 
   throw new Error('Use search, show, checkpoint, release or claim with a source and task');
+}
+
+function isReleasedBy(work: Work, { client, session }: Session): boolean {
+  const last = work.sessions.at(-1);
+
+  return work.released && last?.client === client && last.session === session;
 }
 
 function select(
@@ -191,7 +206,8 @@ function checkpoint(
   };
 
   if (!updateWork(store, { client, session, id, generation }, { point: latest, stamp })) {
-    throw new Error('The task was released or another session owns it');
+    throw new Error(isReleasedBy(work, current) ? RELEASED_HERE
+      : 'The task was released or another session owns it');
   }
 
   return JSON.stringify({

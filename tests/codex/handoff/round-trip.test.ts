@@ -133,6 +133,19 @@ test('one job crosses Claude, two Codex threads and Claude without restoring a s
       ['old-cache', 'cli', 'desktop', 'back']);
   });
 
+test('a session that released a task is told another session must claim it first', (t) => {
+  const { lab, work, owner } = scenario(t);
+  const cli = { client: 'codex', session: 'cli', env: lab.env, cwd: lab.cwd } as const;
+  const claim = ['claim', 'claude', 'old-cache', 'ttl'];
+
+  continueWork(owner, ['release', work.id, '1']);
+  assert.throws(() => continueWork(owner, ['checkpoint', 'ttl', '1', 'again', 'cleanup']),
+    /This session released the task/);
+  continueWork(cli, claim);
+  continueWork(cli, ['release', work.id, '2']);
+  assert.throws(() => continueWork(cli, claim), /This session released the task/);
+});
+
 test('the installed CLI finds a Claude hook log and the Claude hook finds its reply',
   live, async (t) => {
     const { lab } = scenario(t);
