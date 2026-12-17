@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,6 +8,8 @@ import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
+
+const MAIN = join(import.meta.dirname, '../../../hooks/codex/package/main.ts');
 
 test('installs dependencies once without claiming trust and retains history on removal',
   live, (t) => {
@@ -69,4 +71,19 @@ test('refuses a modified marketplace before registration', live, (t) => {
 
   assert.throws(() => managePlugins(lab, { action: 'install', name: 'memento', directory }),
     /differs/);
+});
+
+test('lists what an upgrade installs before it changes anything', live, (t) => {
+  const lab = makeLab(t);
+  const directory = installYapus(lab, 'ordo');
+
+  writeFileSync(join(directory, 'notes.md'), 'local');
+  const upgrade = spawnSync(process.execPath, [MAIN, 'upgrade', directory], {
+    env: lab.env, encoding: 'utf8', timeout: 30000,
+  });
+
+  assert.equal(upgrade.stderr, 'Yapus packages. Upgrade selects ordo, memento, orchestra, '
+    + 'contextus, autonomia. Not installed, added with their hooks: memento, orchestra, '
+    + 'contextus, autonomia.\nYapus packages. The marketplace was modified. Keep local changes '
+    + 'and use a fresh build\n');
 });

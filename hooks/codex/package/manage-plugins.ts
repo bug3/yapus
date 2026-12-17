@@ -69,6 +69,10 @@ export function managePlugins(client: Client, selection: Selection): string[] {
       });
   }
 
+  if (action === 'upgrade') {
+    process.stderr.write(`Yapus packages. ${ upgradeList(names, installed) }\n`);
+  }
+
   const previous = action === 'upgrade' ? refreshMarket(root) : undefined;
   const changes = names.map((key) => {
     const found = installed.find((pkg) => pkg.name === key);
@@ -102,6 +106,20 @@ export function managePlugins(client: Client, selection: Selection): string[] {
 
   return previous === undefined ? changes : [`Previous marketplace kept at ${ previous }`,
     ...changes];
+}
+
+// An upgrade keeps its selection, missing plugins among it, and names them before any change.
+function upgradeList(names: readonly string[], installed: readonly Fields[]): string {
+  const missing = names.filter((key) => !installed.some((pkg) => pkg.name === key));
+  const disabled = names.filter((key) =>
+    installed.some((pkg) => pkg.name === key && pkg.enabled !== true));
+
+  return [
+    `Upgrade selects ${ names.join(', ') }.`,
+    ...missing.length > 0
+      ? [`Not installed, added with their hooks: ${ missing.join(', ') }.`] : [],
+    ...disabled.length > 0 ? [`Disabled, added again: ${ disabled.join(', ') }.`] : [],
+  ].join(' ');
 }
 
 function records(text: string, key: string): Fields[] {
