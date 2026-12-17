@@ -53,18 +53,25 @@ export function pendingDive(parent: string, request: {
 }
 
 export function needsReconciliation(directory: string, prior?: Fields): boolean {
-  const stages = join(directory, 'stages');
-
   if (prior !== undefined && prior.state !== 'completed' && prior.state !== 'failed') {
     return true;
   }
 
-  return existsSync(stages) && readdirSync(stages).filter((name) => name.endsWith('.json'))
-    .some((file) => {
-      const row = readRecord(join(stages, file));
+  return unresolvedStages(directory).length > 0;
+}
 
-      return !notStarted(row) && (row.status !== 'done' || typeof row.thread !== 'string');
-    });
+// The stage rows that may have launched a worker with no recorded answer.
+function unresolvedStages(directory: string): Fields[] {
+  const stages = join(directory, 'stages');
+
+  if (!existsSync(stages)) {
+    return [];
+  }
+
+  return readdirSync(stages).filter((name) => name.endsWith('.json'))
+    .map((file) => readRecord(join(stages, file)))
+    .filter((row) => !notStarted(row)
+      && (row.status !== 'done' || typeof row.thread !== 'string'));
 }
 
 export async function cachedStage(directory: string, stage: Stage, ask: Launch): Promise<Answer> {
