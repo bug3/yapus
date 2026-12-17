@@ -28,6 +28,20 @@ test('requires an exact verdict and a concrete defect on REWORK', () => {
   assert.equal(verdict('REWORK\nwords.ts:2 index becomes the radix', ['words.ts']), 'REWORK');
 });
 
+test('reads the defect path of a REWORK line that cites a second location', () => {
+  const paths = ['words.ts'];
+
+  assert.equal(verdict('REWORK\nwords.ts:2 repeats else.ts:9 here', paths), 'REWORK');
+  assert.equal(verdict('REWORK\nelse.ts:9 repeats words.ts:2 here', paths), undefined);
+});
+
+test('reads the defect path of a file whose name holds a colon', () => {
+  const paths = ['notes:2 draft.md'];
+
+  assert.equal(verdict('REWORK\nnotes:2 draft.md:5 see a.ts:3 here', paths), 'REWORK');
+  assert.equal(verdict('REWORK\nnotes:2 wrong heading', paths), undefined);
+});
+
 test('keeps nearby unchanged declarations in a review when the whole patch fits', (t) => {
   const lab = makeLab(t);
   const file = join(lab.cwd, 'src/words.ts');

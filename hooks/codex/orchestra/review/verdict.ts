@@ -1,3 +1,5 @@
+const DEFECT = /^[1-9]\d* \S.{3,}$/;
+
 export function verdict(text: string, paths: readonly string[]): 'APPROVE' | 'REWORK' | undefined {
   const [first, ...lines] = text.trim().split(/\r?\n/);
 
@@ -5,11 +7,9 @@ export function verdict(text: string, paths: readonly string[]): 'APPROVE' | 'RE
     return first;
   }
 
-  if (first !== 'REWORK' || lines.length === 0 || !lines.every((line) => {
-    const match = /^(.+):[1-9]\d* \S.{3,}$/.exec(line);
-
-    return match !== null && paths.includes(match[1] ?? '');
-  })) {
+  // The defect text may cite other locations, so the path is read as a known prefix.
+  if (first !== 'REWORK' || lines.length === 0 || !lines.every((line) => paths.some((path) =>
+    line.startsWith(`${ path }:`) && DEFECT.test(line.slice(path.length + 1))))) {
     return undefined;
   }
 
