@@ -6,6 +6,7 @@ import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
 import { applyRules } from '../../../hooks/codex/ordo/apply-rules.ts';
 import { readHook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
+import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { RULE } from '../fixtures/install-probe.ts';
 import { type Lab, makeLab, PATCH } from '../fixtures/make-lab.ts';
@@ -108,6 +109,44 @@ test('checks the changes of the worktree an opaque shell command ran in', (t) =>
   emit('SessionStart');
   writeFileSync(join(path, 'src/words.ts'), '// updated');
   assert.ok(inside('PostToolUse', 'Bash', 'node edit.js').includes(RULE));
+});
+
+test('keeps the start rules when the commit scope catalog is not JSON', (t) => {
+  const lab = makeLab(t);
+  const emit = session(t, lab);
+  const catalog = join(lab.cwd, '.claude/yapus/ordo/scopes.json');
+
+  mkdirSync(dirname(catalog), { recursive: true });
+  writeFileSync(catalog, '{');
+  const start = emit('SessionStart');
+
+  assert.match(start, /P-1\./);
+  assert.ok(start.includes(`could not read ${ catalog }`));
+});
+
+test('keeps the start rules when the machine stamp cannot be read', (t) => {
+  const lab = makeLab(t);
+  const emit = session(t, lab);
+
+  mkdirSync(join(lab.root, 'home/.yapus/ordo/version'), { recursive: true });
+  const start = emit('SessionStart');
+
+  assert.match(start, /P-1\./);
+  assert.match(start, /Git hooks unverified/);
+  assert.match(start, /could not read [^ ]+version: EISDIR/);
+});
+
+test('keeps the start rules when the Git hook directory cannot be chosen', (t) => {
+  const lab = makeLab(t);
+  const emit = session(t, lab);
+
+  mkdirSync(join(lab.root, 'home/.claude/yapus/ordo/hooks/git'), { recursive: true });
+  mkdirSync(join(lab.root, 'home/.yapus/ordo'), { recursive: true });
+  writeFileSync(join(lab.root, 'home/.yapus/ordo/version'), plugin('ordo').version);
+  const start = emit('SessionStart');
+
+  assert.match(start, /P-1\./);
+  assert.match(start, /could not check the Git hooks: Two Yapus Git hook directories/);
 });
 
 test('answers a read in a directory Git cannot enter', { skip: isRoot }, (t) => {

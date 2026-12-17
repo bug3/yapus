@@ -3,6 +3,7 @@ import {
 } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { getExclusion } from '../../shared/exclusion/get-exclusion.ts';
+import { getFirstLine } from '../../shared/get-first-line.ts';
 import { type GitRun, runGit } from '../../shared/git/run-git.ts';
 import { getHooksPath, portableDirectory } from '../../shared/hooks-path/get-hooks-path.ts';
 import { getStampPath } from '../../shared/hooks-path/get-stamp-path.ts';
@@ -242,27 +243,71 @@ function selectTargetRules(source: string, project: string, targets: readonly Ta
 
 function statusLine(hook: Hook, project: string): string {
   const directory = join(project, getProjectDirectory());
-  const scopes = join(directory, 'scopes.json');
-  const version = join(directory, 'version');
-  const installed = existsSync(version) ? readFileSync(version, 'utf8').trim() : 'unset';
+  const installed = readOptional(join(directory, 'version'));
   const portable = join(portableDirectory(hook.home), 'version');
   const machine = existsSync(portable) ? portable : getStampPath(hook.home);
-  const isCurrent = existsSync(machine) && readFileSync(machine, 'utf8').trim() === hook.version
-    && getHooksPath(hook.home) === readGlobalHooksPath();
-  const adopter = installed === hook.version ? 'current' : 'missing or outdated';
+  const isCurrent = hooksCurrent(hook, machine);
+  const scopes = scopesLine(join(directory, 'scopes.json'));
+  const adopter = typeof installed === 'string' && installed.trim() === hook.version
+    ? 'current' : 'missing or outdated';
   const setup = isYapusSource(project) ? 'built-in' : adopter;
-  const lines = [`Yapus Ordo ${ hook.version }. Git hooks ${
-    isCurrent ? 'current' : 'unverified' }. Repository setup ${ setup }.`];
+  const notes = [installed, isCurrent, scopes]
+    .flatMap((entry) => entry instanceof Error ? [entry.message] : []);
 
-  if (existsSync(scopes)) {
-    const catalog: unknown = JSON.parse(readFileSync(scopes, 'utf8'));
+  return [`Yapus Ordo ${ hook.version }. Git hooks ${
+    isCurrent === true ? 'current' : 'unverified' }. Repository setup ${ setup }.`,
+  ...typeof scopes === 'string' ? [scopes] : [], ...notes].join('\n');
+}
 
-    if (Array.isArray(catalog) && catalog.length <= 200
-      && catalog.every((name: unknown) => typeof name === 'string'
-        && /^[a-z][a-z0-9-]{0,63}$/.test(name))) {
-      lines.push(`Commit scopes (project data): ${ catalog.join(', ') }`);
-    }
+// Whether the machine stamp and the global hooks path match this version; an
+// error when either cannot be read, which leaves the hooks unverified.
+function hooksCurrent(hook: Hook, machine: string): boolean | Error {
+  const stamp = readOptional(machine);
+
+  if (stamp instanceof Error) {
+    return stamp;
   }
 
-  return lines.join('\n');
+  try {
+    return stamp?.trim() === hook.version && getHooksPath(hook.home) === readGlobalHooksPath();
+  } catch (error) {
+    return new Error(`Ordo could not check the Git hooks: ${ getFirstLine(error) }`);
+  }
+}
+
+// The line of the project's commit scopes, undefined when there is none to
+// show, an error when the catalog cannot be read or parsed.
+function scopesLine(path: string): string | Error | undefined {
+  const text = readOptional(path);
+
+  if (typeof text !== 'string') {
+    return text;
+  }
+
+  let catalog: unknown;
+
+  try {
+    catalog = JSON.parse(text);
+  } catch (error) {
+    return new Error(`Ordo could not read ${ path }: ${ getFirstLine(error) }`);
+  }
+
+  return Array.isArray(catalog) && catalog.length <= 200
+    && catalog.every((name: unknown) => typeof name === 'string'
+      && /^[a-z][a-z0-9-]{0,63}$/.test(name))
+    ? `Commit scopes (project data): ${ catalog.join(', ') }` : undefined;
+}
+
+// The text of an optional file, undefined when it is absent, an error that
+// names the file when it cannot be read.
+function readOptional(path: string): string | Error | undefined {
+  if (!existsSync(path)) {
+    return undefined;
+  }
+
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    return new Error(`Ordo could not read ${ path }: ${ getFirstLine(error) }`);
+  }
 }
