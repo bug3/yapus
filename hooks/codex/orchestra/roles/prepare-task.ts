@@ -101,9 +101,10 @@ function readSources(request: Invocation, role: Role): Prepared['change'] {
   }
 
   // Slice files and patch paths name files from the top of the worktree, wherever the session
-  // started in it.
+  // started in it; the plan is the main checkout's, which the review and the finish read.
   const project = projectIdentity(initial, env);
-  const root = role === 'plan-reviewer' ? project.primary : project.directory;
+  const root = role === 'plan-reviewer' || role === 'plan-writer' ? project.primary
+    : project.directory;
   const change = sources(root, args.paths,
     role === 'builder' || role === 'finisher' || role === 'plan-writer');
 

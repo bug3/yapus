@@ -526,3 +526,12 @@ test('selects the Yapus source rules for a session started below its root', (t) 
 
   assert.match(builder.instructions, /^## BASH-1\./m);
 });
+
+test('reads the plan writer plan from the main checkout in a linked worktree', (t) => {
+  const lab = makeLab(t);
+  const writer = prepareTask(task(lab, linked(lab), {
+    role: 'plan-writer', paths: [PLAN], criteria: 'Plan the cache',
+  }));
+
+  assert.match(writer.change.text, /# Primary/);
+});
