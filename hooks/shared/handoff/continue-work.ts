@@ -5,7 +5,8 @@ import { projectBase } from '../history/machine-root.ts';
 import { projectIdentity } from '../history/project-identity.ts';
 import { treeStamp } from '../history/tree-stamp.ts';
 import {
-  claimWork, listWork, openWork, type Session, type Store, updateWork, type Work, workRecord,
+  type Checkpoint, claimWork, listWork, openWork, type Session, type Store, updateWork, type Work,
+  workRecord,
 } from '../history/work-record.ts';
 import { getPlanFile } from '../plan-link/get-plan-file.ts';
 import { describeSession } from './describe-session.ts';
@@ -18,6 +19,7 @@ import { entryDigest, logs } from './session-log.ts';
 // only through another session's claim and release.
 const RELEASED_HERE = 'This session released the task. Another session must claim and '
   + 'release it before this session can claim it back';
+const CHANGED = 'The plan changed. Reconcile before taking ownership';
 
 export interface Current extends Session {
   readonly cwd: string;
@@ -86,11 +88,7 @@ export function continueWork(current: Current, args: readonly string[]): string 
     // shows; a record of that root is the person's decision.
     const recorded = projectRoots(project, decisionRows(env, ['claude', 'codex']), env);
     const roots = [...new Set([project.primary, project.directory, cwd, ...recorded])];
-    const plan = planSignature(planRoot(roots, work) ?? project.primary, work.point.plan);
-
-    if (work.point.planDigest !== plan) {
-      throw new Error('The plan changed. Reconcile before taking ownership');
-    }
+    const plan = signedPlan(planRoots(roots, work, project.primary), work.point);
 
     const claimed = claimWork(store, work, {
       session: target, stamp, beforeClaim: current.beforeClaim,
@@ -107,6 +105,7 @@ export function continueWork(current: Current, args: readonly string[]): string 
     return JSON.stringify({
       work: claimed.id, generation: claimed.generation, retest: stamp.digest !== work.stamp.digest
         || work.point.check?.exit !== 0, remaining: claimed.remaining ?? 'unknown',
+      ...plan === undefined ? {} : { plan },
     });
   }
 
@@ -152,16 +151,47 @@ function select(
 
 // Claude Code links a plan under the directory its session logs in, Codex
 // under the primary checkout, where it logs too: the plan lies under the root
-// of the log of the work's session that linked its plan.md last.
-function planRoot(roots: readonly string[], work: Work): string | undefined {
+// of the log of a work's session that linked its plan.md, the latest first.
+function planRoots(roots: readonly string[], work: Work, primary: string): string[] {
   const links = roots.flatMap(logs)
     .filter((log) => work.sessions.some((ref) =>
       ref.client === log.client && ref.session === log.session))
     .flatMap((log) => log.records
       .filter((row) => row.plan === work.point.plan && row.file === 'plan.md')
       .map((row) => ({ root: log.root, time: Date.parse(row.time) })));
+  const linked = [...new Set(links.sort((a, b) => b.time - a.time).map(({ root }) => root))];
 
-  return links.sort((a, b) => a.time - b.time).at(-1)?.root;
+  return linked.length === 0 ? [primary] : linked;
+}
+
+// A checkpoint signs the plan.md under its own session's root, which the work
+// does not record, and a later session may edit its own copy and release with
+// no checkpoint: the claim takes a copy whose digest the checkpoint signed.
+function signedPlan(roots: readonly string[], point: Checkpoint): string | undefined {
+  const { plan, planDigest } = point;
+
+  if (plan === undefined) {
+    if (planDigest !== undefined) {
+      throw new Error(CHANGED);
+    }
+
+    return undefined;
+  }
+
+  const copies = roots.flatMap((root) => planPath(root, plan) ?? []);
+
+  if (copies.length === 0) {
+    throw new Error('Missing or moved plan. Verify the checkpoint');
+  }
+
+  const signed = copies.find((path) => fileDigest(path) === planDigest);
+
+  if (signed === undefined) {
+    throw new Error(`The plan changed. No copy matches the checkpoint: ${ copies.join(', ') }. `
+      + 'Reconcile before taking ownership');
+  }
+
+  return signed;
 }
 
 function checkpoint(

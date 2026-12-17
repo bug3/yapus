@@ -253,3 +253,65 @@ test('a stray file or a mixed session cannot be mistaken for an original Claude 
   assert.deepEqual(searchSessions(cwd, { query: 'stray' }, env), []);
   assert.equal(searchSessions(cwd, { query: 'safe' }, env).length, 1);
 });
+
+// Session old signs the plan of the linked worktree side and releases it;
+// Codex session recent claims it, links the plan.md of the primary checkout,
+// writes both copies as given and releases with no checkpoint.
+function copiedPlan(t: TestContext, copies: { side: string; primary: string }) {
+  const { root, cwd, env } = makeLab(t);
+  const side = join(root, 'side');
+
+  runGit(['worktree', 'add', '-q', '-b', 'side', side], cwd);
+  const store = { base: join(root, 'home/.yapus'), project: projectIdentity(side, env).id };
+  const owner = { client: 'claude', session: 'old', cwd: side, env } as const;
+  const next = { client: 'codex', session: 'recent', cwd: side, env } as const;
+  const paths = {
+    side: join(side, '.yapus/plans/2026-12/cache/plan.md'),
+    primary: join(cwd, '.yapus/plans/2026-12/cache/plan.md'),
+  };
+  const log = getSessionPath(side, 'old', FIRST);
+  const reply = getSessionPath(cwd, 'codex-recent', LAST);
+
+  mkdirSync(dirname(paths.side), { recursive: true });
+  writeFileSync(paths.side, 'cache plan');
+  mkdirSync(dirname(log), { recursive: true });
+  writeFileSync(log, [
+    { time: FIRST, prompt: 'cache' }, { time: FIRST, plan: '2026-12/cache', file: 'plan.md' },
+  ].map((line) => JSON.stringify(line)).join('\n'));
+  continueWork(owner, ['checkpoint', 'ttl', '1', 'changed', 'test']);
+  const [work] = listWork(store);
+
+  assert.ok(work !== undefined);
+  continueWork(owner, ['release', work.id, '1']);
+  continueWork(next, ['claim', 'claude', 'old']);
+  mkdirSync(dirname(reply), { recursive: true });
+  writeFileSync(reply, [
+    { time: LAST, client: 'codex', session: 'recent', prompt: 'edit the plan' },
+    { time: LAST, plan: '2026-12/cache', file: 'plan.md' },
+  ].map((line) => JSON.stringify(line)).join('\n'));
+  mkdirSync(dirname(paths.primary), { recursive: true });
+  writeFileSync(paths.primary, copies.primary);
+  writeFileSync(paths.side, copies.side);
+  continueWork(next, ['release', work.id, '2']);
+
+  return { paths, work: work.id, third: { ...owner, session: 'third' } };
+}
+
+test('a claim takes the signed copy of a plan a later session edited elsewhere and names it',
+  (t) => {
+    const { paths, work, third } = copiedPlan(t, { side: 'cache plan', primary: 'edited plan' });
+
+    assert.deepEqual(JSON.parse(continueWork(third, ['claim', 'codex', 'recent'])), {
+      work, generation: 3, retest: true, remaining: 'unknown', plan: paths.side,
+    });
+  });
+
+test('a claim whose plan copies all differ from the signed plan is refused and names them',
+  (t) => {
+    const { paths, third } = copiedPlan(t, { side: 'side edit', primary: 'primary edit' });
+
+    assert.throws(() => continueWork(third, ['claim', 'codex', 'recent']), {
+      message: `The plan changed. No copy matches the checkpoint: ${ paths.primary }, `
+        + `${ paths.side }. Reconcile before taking ownership`,
+    });
+  });
