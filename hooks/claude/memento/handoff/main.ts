@@ -4,7 +4,9 @@ import { writeRecord } from '../../../shared/files/write-record.ts';
 import { projectBase } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
-import { listWork, type Work } from '../../../shared/history/work-record.ts';
+import {
+  listWork, type Store, type Work, workRecord,
+} from '../../../shared/history/work-record.ts';
 import { verifyClosure } from './verify-closure.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { continueWork } from '../../../shared/handoff/continue-work.ts';
@@ -41,6 +43,8 @@ try {
     verifyClosure(settings.path, session);
   }
 
+  // The marker beforeClaim wrote for the claim of this call.
+  const written: { marker?: Marker } = {};
   const beforeClaim = (work: Work) => {
     if (settings.kind !== 'resolved') {
       throw new Error('No active Claude storage for the task budget');
@@ -58,8 +62,21 @@ try {
     const path = getSettingPath(settings.path, 'handoff.json', session);
 
     writeRecord(path, { format: 1, ...store, id: work.id, generation: work.generation });
+    written.marker = { path, store, work };
   };
-  const text = continueWork({ client: 'claude', cwd, session, env, ...budget, beforeClaim }, args);
+  let text: string;
+
+  try {
+    text = continueWork({ client: 'claude', cwd, session, env, ...budget, beforeClaim }, args);
+  } catch (error) {
+    // The marker of a claim that never took ownership would refuse every
+    // launch of the session.
+    if (written.marker !== undefined && !isOwner(written.marker, session)) {
+      rmSync(written.marker.path, { force: true });
+    }
+
+    throw error;
+  }
 
   if (settings.kind === 'resolved' && args[0] === 'release') {
     const path = getSettingPath(settings.path, 'handoff.json', session);
@@ -75,6 +92,28 @@ try {
 } catch (error) {
   process.stderr.write(`Memento handoff failed. ${ getFirstLine(error) }\n`);
   process.exitCode = 2;
+}
+
+// The marker of an inherited budget a claim wrote, with the work as claimed.
+interface Marker {
+  readonly path: string;
+  readonly store: Store;
+  readonly work: Work;
+}
+
+// Whether the work record names the session as the writer at the generation
+// of the marker's claim. A record that cannot be read counts as naming it, so
+// the marker stays and the budget holds.
+function isOwner({ store, work }: Marker, session: string): boolean {
+  try {
+    const saved = workRecord(store, work.id);
+    const owner = saved.sessions.at(-1);
+
+    return saved.generation === work.generation && owner?.client === 'claude'
+      && owner.session === session;
+  } catch {
+    return true;
+  }
 }
 
 // The id of the work the marker of an inherited budget names, or undefined

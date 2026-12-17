@@ -5,7 +5,11 @@ import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { continueWork } from '../../../../../hooks/shared/handoff/continue-work.ts';
 import { projectIdentity } from '../../../../../hooks/shared/history/project-identity.ts';
-import { listWork, type Work } from '../../../../../hooks/shared/history/work-record.ts';
+import {
+  listWork,
+  type Work,
+  workDirectory,
+} from '../../../../../hooks/shared/history/work-record.ts';
 import { getSessionPath } from '../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeTempFiles } from '../../../../helpers/make-temp-repo.ts';
@@ -20,6 +24,7 @@ const WRITER = 'first';
 const SESSION = 'second';
 const TASK = 'ttl';
 const MARKER = `${ SESSION }_handoff.json`;
+const IO_ERROR = 'EIO: i/o error';
 
 // A project with the task a Codex session checkpointed and released, and the
 // environment a Claude session's handoff command runs with.
@@ -30,6 +35,8 @@ interface Handoff {
   // the marker of an inherited budget.
   readonly sessions: string;
   readonly task: Work;
+  // The directory of the project's work records.
+  readonly work: string;
 }
 
 test('removes the marker of the inherited budget when its work is released', (t) => {
@@ -78,6 +85,37 @@ test('keeps a marker that cannot be read when another work is released', (t) => 
   assert.deepEqual(readdirSync(handoff.sessions), [MARKER]);
 });
 
+test('removes the marker of a claim whose work record cannot be written', (t) => {
+  const handoff = makeHandoff(t);
+  const record = join(handoff.work, `${ handoff.task.id }.json`);
+  const claimed = runHandoff(
+    handoff,
+    ['claim', 'codex', WRITER, TASK],
+    ['--require', makeFailingCall(t, 'renameSync', record)],
+  );
+
+  assert.deepEqual(
+    [claimed.status, claimed.stdout, claimed.stderr],
+    [2, '', `Memento handoff failed. ${ IO_ERROR }\n`],
+  );
+  assert.deepEqual(readdirSync(handoff.sessions), []);
+});
+
+test('keeps the marker of a claim that fails after its work record is written', (t) => {
+  const handoff = makeHandoff(t);
+  const claimed = runHandoff(
+    handoff,
+    ['claim', 'codex', WRITER, TASK],
+    ['--require', makeFailingCall(t, 'rmdirSync', join(handoff.work, 'write.lock'))],
+  );
+
+  assert.deepEqual(
+    [claimed.status, claimed.stdout, claimed.stderr],
+    [2, '', `Memento handoff failed. ${ IO_ERROR }\n`],
+  );
+  assert.deepEqual(readdirSync(handoff.sessions), [MARKER]);
+});
+
 function makeHandoff(t: TestContext): Handoff {
   const root = realpathSync(makeTempDir(t));
   const cwd = realpathSync(makeTempFiles(t, [{ path: 'a.txt', text: 'a\n' }]));
@@ -97,15 +135,42 @@ function makeHandoff(t: TestContext): Handoff {
   writeLog(cwd, `codex-${ WRITER }`, { client: 'codex', session: WRITER, prompt: 'cache' });
   continueWork(writer, ['checkpoint', TASK, '1', 'changed', 'test']);
 
-  const [task] = listWork({
-    base: join(env.HOME, '.yapus'),
-    project: projectIdentity(cwd, env).id,
-  });
+  const store = { base: join(env.HOME, '.yapus'), project: projectIdentity(cwd, env).id };
+  const [task] = listWork(store);
 
   assert.ok(task !== undefined);
   continueWork(writer, ['release', task.id, '1']);
 
-  return { cwd, env, sessions: join(config, '.yapus', 'state', 'inline', 'sessions'), task };
+  return {
+    cwd,
+    env,
+    sessions: join(config, '.yapus', 'state', 'inline', 'sessions'),
+    task,
+    work: workDirectory(store),
+  };
+}
+
+// A script for Node's --require, in a temporary directory, that makes the
+// fs call whose last argument is the path throw, in the command that loads it:
+// the rename that lands a file there, or the rmdir that removes a lock.
+function makeFailingCall(t: TestContext, name: 'renameSync' | 'rmdirSync', path: string): string {
+  const script = join(makeTempDir(t), 'fail-call.cjs');
+
+  writeFileSync(script, [
+    'const fs = require(\'node:fs\');',
+    'const { syncBuiltinESMExports } = require(\'node:module\');',
+    `const call = fs.${ name };`,
+    `fs.${ name } = (...args) => {`,
+    `  if (args.at(-1) === ${ JSON.stringify(path) }) {`,
+    `    throw new Error(${ JSON.stringify(IO_ERROR) });`,
+    '  }',
+    '  return call(...args);',
+    '};',
+    'syncBuiltinESMExports();',
+    '',
+  ].join('\n'));
+
+  return script;
 }
 
 // The session's log in the project, whose first line is the typed prompt.
@@ -117,9 +182,14 @@ function writeLog(cwd: string, name: string, fields: Readonly<Record<string, str
   writeFileSync(path, `${ JSON.stringify({ ...fields, time }) }\n`);
 }
 
-// The handoff command of the Claude session, as Memento's skill runs it.
-function runHandoff(handoff: Handoff, args: readonly string[]) {
-  return spawnSync(process.execPath, [MAIN, SESSION, ...args], {
+// The handoff command of the Claude session, as Memento's skill runs it, with
+// the options given to Node before it.
+function runHandoff(
+  handoff: Handoff,
+  args: readonly string[],
+  nodeOptions: readonly string[] = [],
+) {
+  return spawnSync(process.execPath, [...nodeOptions, MAIN, SESSION, ...args], {
     cwd: handoff.cwd,
     encoding: 'utf8',
     env: handoff.env,
