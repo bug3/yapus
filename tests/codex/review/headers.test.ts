@@ -14,7 +14,7 @@ import { RULE } from '../fixtures/install-probe.ts';
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
 import { runGit as readGit } from '../../../hooks/shared/git/run-git.ts';
 import { runGit } from '../../helpers/run-git.ts';
-import { type Lab, makeLab } from '../fixtures/make-lab.ts';
+import { BEFORE, type Lab, makeLab } from '../fixtures/make-lab.ts';
 
 const LIMIT = 128 * 1024;
 const PLAN = '.yapus/plans/2026-12/cache/plan.md';
@@ -494,4 +494,13 @@ test('gives the plan writer the plan sections without the file and return lines'
   assert.doesNotMatch(instructions, /^- Write the plan to/m);
   assert.doesNotMatch(instructions, /^- Return the plan's path/m);
   assert.doesNotMatch(instructions, /Claude Code refuses/);
+});
+
+test('reads a builder source from the repository root in a session started below it', (t) => {
+  const lab = makeLab(t);
+  const builder = prepareTask(task(lab, join(lab.cwd, 'src'), {
+    role: 'builder', paths: ['src/words.ts'], criteria: 'Return initials',
+  }));
+
+  assert.equal(builder.change.text, JSON.stringify([{ path: 'src/words.ts', text: BEFORE }]));
 });
