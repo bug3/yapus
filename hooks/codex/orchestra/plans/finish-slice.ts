@@ -3,7 +3,9 @@ import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { withLock } from '../../../shared/files/with-lock.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { runGit, runGitWithin } from '../../../shared/git/run-git.ts';
+import {
+  runGit, runGitWithin, withoutLocalGitVariables,
+} from '../../../shared/git/run-git.ts';
 import { excerpt } from '../../../shared/handoff/search-sessions.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { treeStamp } from '../../../shared/history/tree-stamp.ts';
@@ -34,7 +36,10 @@ function runCommit(where: Location, subject: string): string | undefined {
   const command = ['--no-literal-pathspecs', 'commit', '-m', subject];
 
   try {
-    const { status, stderr } = runGitWithin(COMMIT_TIMEOUT_MS)(command, where.cwd, where.env);
+    // The commit keeps its caller's identity and loses only what would send it
+    // to another index or repository than the evidence was read from.
+    const git = runGitWithin(COMMIT_TIMEOUT_MS, withoutLocalGitVariables);
+    const { status, stderr } = git(command, where.cwd, where.env);
     const exit = `git commit exited ${ String(status) }`;
     const reason = excerpt(stderr);
 
@@ -110,7 +115,7 @@ export function finishSlice(where: Location, args: readonly string[]): string {
       throw new Error('The plan changed. Review it again');
     }
 
-    // The finish reads and commits through the environment its evidence was read in.
+    // The finish reads the index and HEAD through the environment its evidence was read in.
     const git = (command: readonly string[]) => {
       const read = runGit(command, cwd, env);
 

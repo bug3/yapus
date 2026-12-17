@@ -247,3 +247,12 @@ test('a finish whose commit hook refuses the commit names the reason the hook wr
   assert.equal(runGit(['rev-parse', 'HEAD'], cwd).trim(), head);
   assert.equal(existsSync(receipt), false);
 });
+
+test('a finish commits with the author its environment names', (t) => {
+  const { lab, cwd, where } = approvedSlice(t);
+  const author = { GIT_AUTHOR_NAME: 'Env Author', GIT_AUTHOR_EMAIL: 'env@example.invalid' };
+  const commit = finishSlice({ ...where, env: { ...lab.env, ...author } }, ARGS);
+
+  assert.equal(runGit(['log', '-1', '--format=%an <%ae>', commit], cwd),
+    'Env Author <env@example.invalid>\n');
+});
