@@ -27,7 +27,8 @@ export function machineRoot(home: string, config?: string): string {
     throw new Error('Unknown shared state format. Check migration status');
   }
 
-  if (config !== undefined && pointer.config !== config) {
+  if (config !== undefined
+    && pointer.config !== (existsSync(config) ? realpathSync(config) : config)) {
     return fallback;
   }
 

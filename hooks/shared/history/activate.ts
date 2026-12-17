@@ -131,6 +131,12 @@ export function rollback(source: Source, id: string): void {
   const { home, config, origin } = source;
   const base = join(home, '.yapus');
 
+  // The pointer names an activation by real paths, as the preview requires,
+  // and a session finds the store through them.
+  if (realpathSync(home) !== home || realpathSync(config) !== config) {
+    throw new Error(UNCHECKED);
+  }
+
   withLock(base, () => {
     const pointer = join(base, 'active.json');
 

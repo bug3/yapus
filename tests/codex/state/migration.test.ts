@@ -95,6 +95,35 @@ test('refuses a migration home reached through a symlink', (t) => {
   assert.throws(() => preview({ ...target, home: link }), /Check absolute home/);
 });
 
+test('a configuration directory spelled with a trailing slash or a symlink reads the active store',
+  (t) => {
+    const { home, target } = source(t);
+    const active = activate(target, preview(target).digest);
+    const link = join(home, 'linked-claude');
+    const absent = join(home, 'absent-claude');
+
+    symlinkSync(target.config, link);
+    assert.equal(machineRoot(home, `${ target.config }/`), active.root,
+      'a trailing slash reads the legacy store');
+    assert.equal(machineRoot(home, link), active.root, 'a symlink reads the legacy store');
+    assert.equal(machineRoot(home, absent), join(absent, '.yapus'));
+  });
+
+test('a rollback names the path check for a home or configuration that is not its real path',
+  (t) => {
+    const { home, target } = source(t);
+    const active = activate(target, preview(target).digest);
+    const link = join(realpathSync(makeTempDir(t)), 'home');
+
+    symlinkSync(home, link);
+    assert.throws(() => {
+      rollback({ ...target, config: `${ target.config }/` }, active.id);
+    }, /Check absolute home, configuration directory/);
+    assert.throws(() => {
+      rollback({ ...target, home: link }, active.id);
+    }, /Check absolute home, configuration directory/);
+  });
+
 test('does not replace old writer changes on rollback', (t) => {
   const { state, target } = source(t);
   const active = activate(target, preview(target).digest);
