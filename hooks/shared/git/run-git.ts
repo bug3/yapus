@@ -20,15 +20,13 @@ export function runGit(args: readonly string[], cwd: string, env: NodeJS.Process
 
 // The runner of a reading git command in cwd within timeoutMs. A run that ends
 // with an exit code, zero or not, comes back for the caller to judge; a
-// timeout, a spawn error or a kill by signal throws. The GIT_* variables a
-// git hook exports are left out of env, as they would send the call elsewhere.
+// timeout, a spawn error or a kill by signal throws. env reaches git through
+// withoutGitVariables.
 export function runGitWithin(timeoutMs: number): GitRunner {
   return (args, cwd, env) => {
-    const kept = Object.entries(env)
-      .filter(([name]) => !name.startsWith(GIT_VARIABLE_PREFIX));
     const run = spawnSync('git', ['--literal-pathspecs', ...args], {
       cwd,
-      env: Object.fromEntries(kept),
+      env: withoutGitVariables(env),
       timeout: timeoutMs,
       maxBuffer: MAX_OUTPUT_BYTES,
     });
@@ -47,4 +45,11 @@ export function runGitWithin(timeoutMs: number): GitRunner {
       ...isUtf8(run.stdout) ? {} : { invalidUtf8: true },
     };
   };
+}
+
+// A copy of env without the GIT_* variables a git hook exports, as they would
+// send a git call elsewhere.
+export function withoutGitVariables(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env)
+    .filter(([name]) => !name.startsWith(GIT_VARIABLE_PREFIX)));
 }
