@@ -93,6 +93,10 @@ export interface ReportFacts {
   // branch does not, newest first, when that branch is elsewhere; empty
   // otherwise, when commits holds HEAD's.
   readonly rootCommits: readonly Commit[];
+  // The commits since the restore point that HEAD holds, newest first, when
+  // the landing branch is elsewhere and HEAD holds its tip; undefined
+  // otherwise, or when git could not tell whether HEAD holds it.
+  readonly heldCommits: readonly Commit[] | undefined;
   // The checked-out branch, empty when HEAD is detached.
   readonly branch: string;
   // The branch the run's commits land on, as finish.json names it, or why it
@@ -125,6 +129,7 @@ interface LandingFacts {
   readonly fences: readonly FenceChange[];
   readonly commits: readonly Commit[];
   readonly rootCommits: readonly Commit[];
+  readonly heldCommits: readonly Commit[] | undefined;
 }
 
 // The fences of the finish list and where the report looks for their changes
@@ -190,6 +195,7 @@ export function getReportFacts(
     fences: onLanding.fences,
     commits: onLanding.commits,
     rootCommits: onLanding.rootCommits,
+    heldCommits: onLanding.heldCommits,
     branch,
     landing: onLanding.landing,
     moved: readMovedBranches(
@@ -347,8 +353,9 @@ function readRunBranch(
 }
 
 // The fences and the commits read on the landing branch when it is elsewhere,
-// those of the work root, the state root's beside it, otherwise; a git
-// command that fails throws.
+// those of the work root, the state root's beside it, otherwise, with HEAD's
+// commits when HEAD holds that branch's tip; a git command that fails throws,
+// but the one that asks whether HEAD holds the tip.
 function readOnLanding(
   landing: LandingRead,
   restorePoint: RestorePoint,
@@ -369,7 +376,22 @@ function readOnLanding(
         [`${ restorePoint.commit }..HEAD`, '--not', `refs/heads/${ landing.name }`],
       )
       : [],
+    heldCommits: landing.kind === 'elsewhere' && holdsTip(root, landing.name)
+      ? readCommits(root, [`${ restorePoint.commit }..HEAD`])
+      : undefined,
   };
+}
+
+// Whether HEAD in root holds the branch's tip, as HEAD itself or an ancestor
+// of it; a git command that fails or cannot run reads as not held.
+function holdsTip(root: string, name: string): boolean {
+  const args = ['merge-base', '--is-ancestor', `refs/heads/${ name }`, 'HEAD'];
+
+  try {
+    return runGit(args, root, process.env).status === 0;
+  } catch {
+    return false;
+  }
 }
 
 // The revision range of the run's commits: the landing branch's since its

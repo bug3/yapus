@@ -15,6 +15,7 @@ import {
   formatHead,
   getAskSource,
   getSkippedSteps,
+  getTakenCommits,
   isWithoutPrecedent,
   WITHOUT_PRECEDENT,
 } from './format-head.ts';
@@ -71,9 +72,12 @@ export function formatReport(facts: ReportFacts): string {
       ...getUnreadList(facts),
       ...facts.fences.map((change) => formatFence(change)),
     ]),
-    ...formatSection('Commits since the handover', [...facts.commits, ...facts.rootCommits].map(
-      ({ id, subject }) => `- ${ formatCode(id) } ${ toOneLine(subject) }`,
-    )),
+    ...formatSection(
+      'Commits since the handover',
+      (getTakenCommits(facts) ?? [...facts.commits, ...facts.rootCommits]).map(
+        ({ id, subject }) => `- ${ formatCode(id) } ${ toOneLine(subject) }`,
+      ),
+    ),
     ...formatSection('Backups', filterKind(rows, 'backup').map(formatBackup)),
     ...formatSection('Restore point', formatRestoreRefs(facts)),
     '',
