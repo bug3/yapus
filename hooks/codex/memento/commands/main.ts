@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
-import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { writeRefusal } from '../../../shared/files/write-refusal.ts';
 import { continueWork } from '../../../shared/handoff/continue-work.ts';
 import { searchSessions } from '../../../shared/handoff/search-sessions.ts';
 import { jobEvidence } from '../../session/job-evidence.ts';
@@ -11,9 +11,10 @@ import { oldHistory } from '../history/old-history.ts';
 import { recordChoice } from '../record-choice.ts';
 import { prepareLayout } from './prepare-layout.ts';
 
+const { env } = process;
+
 async function main(): Promise<string> {
   const [action, ...args] = process.argv.slice(2);
-  const { env } = process;
   const session = env.CODEX_THREAD_ID ?? '';
   const home = env.HOME ?? '';
   const runtime = runtimePath(home, session);
@@ -68,6 +69,6 @@ async function main(): Promise<string> {
 try {
   process.stdout.write(`${ await main() }\n`);
 } catch (error) {
-  process.stderr.write(`Memento failed. ${ getFirstLine(error) }\n`);
+  process.stderr.write(`Memento failed. ${ writeRefusal(error, env) }\n`);
   process.exitCode = 2;
 }

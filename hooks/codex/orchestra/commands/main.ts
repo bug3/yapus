@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { readRecord, field } from '../../../shared/files/read-record.ts';
-import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { writeRefusal } from '../../../shared/files/write-refusal.ts';
 import { settingsRoot } from '../../../shared/history/machine-root.ts';
 import { readBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
 import { readLimit } from '../../../shared/settings/read-limit.ts';
@@ -16,9 +16,10 @@ import { runCheck } from './run-check.ts';
 import { consumeRequest } from './setting-request.ts';
 import { setOption } from './set-option.ts';
 
+const { env } = process;
+
 function main(): string {
   const [action = 'status', ...args] = process.argv.slice(2);
-  const { env } = process;
   const sessionId = env.CODEX_THREAD_ID ?? '';
   const home = env.HOME ?? '';
   const dataDir = settingsRoot(home);
@@ -67,6 +68,6 @@ function main(): string {
 try {
   process.stdout.write(`${ main() }\n`);
 } catch (error) {
-  process.stderr.write(`Orchestra failed. ${ getFirstLine(error) }\n`);
+  process.stderr.write(`Orchestra failed. ${ writeRefusal(error, env) }\n`);
   process.exitCode = 2;
 }

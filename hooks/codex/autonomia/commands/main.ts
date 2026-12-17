@@ -2,7 +2,7 @@ import { existsSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseHandover } from '../../../shared/afk/parse-handover.ts';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
-import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { writeRefusal } from '../../../shared/files/write-refusal.ts';
 import { projectBase } from '../../../shared/history/machine-root.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
 import { currentProject } from '../../session/current-project.ts';
@@ -14,9 +14,10 @@ import { transition } from '../run/transition.ts';
 import { location } from '../undo/location.ts';
 import { undo } from '../undo/undo.ts';
 
+const { env } = process;
+
 function main(): string {
   const [command, ...args] = process.argv.slice(2);
-  const { env } = process;
   const home = env.HOME ?? '';
   const runtime = runtimePath(home, env.CODEX_THREAD_ID ?? '');
   const stamp = readRecord(join(runtime, 'autonomia/active.json'));
@@ -85,6 +86,6 @@ function main(): string {
 try {
   process.stdout.write(`${ main() }\n`);
 } catch (error) {
-  process.stderr.write(`Yapus AFK. ${ getFirstLine(error) }\n`);
+  process.stderr.write(`Yapus AFK. ${ writeRefusal(error, env) }\n`);
   process.exitCode = 2;
 }
