@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
+import { reserve, settle } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
 import { verdict } from '../../../hooks/codex/orchestra/review/verdict.ts';
@@ -79,6 +80,28 @@ test('lets a review of an ordinary diff past the private path refusal', async (t
   await assert.rejects(dispatch(start(lab, { role: 'diff-reviewer' }), new Map()),
     /Unknown effort/);
 });
+
+test('answers a status call with the cause of a failed diff read, never a stale tree',
+  async (t) => {
+    const lab = makeLab(t);
+    const directory = join(lab.root, 'orchestra');
+    const bin = join(lab.root, 'bin');
+
+    writeFileSync(join(lab.cwd, 'src/words.ts'), 'export const count = 1;\n');
+    const { id } = reserve(directory, {
+      role: 'diff-reviewer', call: 'review', limit: 60, capacity: 2, generation: 1,
+      tree: readChange(lab.cwd, lab.env).tree, paths: ['src/words.ts'],
+    });
+
+    settle(directory, id, { generation: 1, state: 'completed', verdict: 'APPROVE' });
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'git'), '#!/bin/sh\ncase " $* " in *" diff "*) kill -9 $$;; esac\n'
+      + 'PATH="${PATH#*:}" exec git "$@"\n', { mode: 0o755 });
+    const env = { ...lab.env, PATH: `${ bin }:${ lab.env.PATH ?? '' }` };
+
+    await assert.rejects(dispatch({ ...start(lab, { id }), name: 'status', env }, new Map()),
+      /killed by SIGKILL/);
+  });
 
 test('requires an exact verdict and a concrete defect on REWORK', () => {
   assert.equal(verdict('APPROVE', ['words.ts']), 'APPROVE');

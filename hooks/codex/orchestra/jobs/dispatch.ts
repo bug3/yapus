@@ -22,6 +22,10 @@ import {
 export type Jobs = Map<string, AbortController>;
 
 const CAPACITY = 4;
+// The refusals of readChange that describe the tree it read, as `review/read-change.ts`
+// words them.
+const CHANGED = new RegExp('^(?:The diff is empty|Untracked files are outside the diff'
+  + '|Cannot review an incomplete|Resolve the staged and unstaged gitlink)');
 
 export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields> {
   const { args, name, runtime } = request;
@@ -80,12 +84,17 @@ export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields>
   };
 }
 
-// A diff that can no longer be read, such as one a commit emptied, shows no current tree.
+// A diff whose tree can no longer be reviewed, such as one a commit emptied, shows no
+// current tree; a Git run that fails or runs out of time shows nothing and throws on.
 function isCurrent(request: Invocation, job: Job): boolean {
   try {
     return readChange(request.initial, request.env, job.base).tree === job.tree;
-  } catch {
-    return false;
+  } catch (error) {
+    if (CHANGED.test(getFirstLine(error))) {
+      return false;
+    }
+
+    throw error;
   }
 }
 
