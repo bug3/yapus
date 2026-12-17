@@ -87,6 +87,12 @@ test('refuses a modified marketplace before registration', live, (t) => {
 
   assert.throws(() => managePlugins(lab, { action: 'install', name: 'memento', directory }),
     /differs/);
+  const listing = execFileSync(lab.cli, ['plugin', 'marketplace', 'list', '--json'], {
+    env: lab.env, cwd: lab.cwd, encoding: 'utf8', timeout: 10000,
+  });
+
+  assert.match(listing, /"marketplaces"/);
+  assert.doesNotMatch(listing, /"name"\s*:\s*"yapus"/);
 });
 
 test('lists what an upgrade installs before it changes anything', live, (t) => {
