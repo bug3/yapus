@@ -1,8 +1,11 @@
 import { projectIdentity } from '../history/project-identity.ts';
 import { treeStamp } from '../history/tree-stamp.ts';
 import {
-  type Candidate, decisionRows, excerpt, type Query, searchSessions,
+  type Candidate, clientRows, excerpt, projectRoots, type Query, searchSessions, workDecisions,
 } from './search-sessions.ts';
+
+const AMBIGUOUS = 'Ambiguous. Sessions of Claude Code and Codex in this work each recorded '
+  + 'a decision with this id; neither choice is shown';
 
 export function describeSession(
   project: string,
@@ -47,14 +50,16 @@ function describeWork(source: Candidate, cwd: string, env: NodeJS.ProcessEnv): o
   const current = treeStamp(identity, env);
   const { point, stamp } = work;
   const hasChanged = current.digest !== stamp.digest;
-  const saved = decisionRows(env, work.sessions.map(({ client }) => client))
-    .filter((row) => row.project === source.root || row.project === identity.primary);
-  const decisions = saved.filter((row) => point.decisions.includes(row.id)
-    || (row.kind === 'correction' && point.decisions.includes(row.corrects ?? '')))
-    .map((row) => ({
-      id: row.id, kind: row.kind, corrects: row.kind === 'correction' ? row.corrects : undefined,
-      choice: 'choice' in row ? excerpt(row.choice) : undefined,
-    }));
+  const stores = clientRows(env, work.sessions.map(({ client }) => client));
+  const dirs = projectRoots(identity, stores.flatMap(({ rows }) => rows), env);
+  // The rows of every root the search reads, as the search reads them.
+  const { rows, ambiguous } = workDecisions(work, stores.map(({ client, rows: own }) => ({
+    client, rows: own.filter((row) => dirs.includes(row.project)),
+  })));
+  const decisions = [...rows.map((row) => ({
+    id: row.id, kind: row.kind, corrects: row.kind === 'correction' ? row.corrects : undefined,
+    choice: 'choice' in row ? excerpt(row.choice) : undefined,
+  })), ...ambiguous.map((id) => ({ id, status: AMBIGUOUS }))];
 
   return {
     work: work.id, generation: work.generation,

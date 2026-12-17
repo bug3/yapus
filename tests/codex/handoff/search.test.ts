@@ -143,3 +143,126 @@ test('a search reads no unrecorded, outside or nested repository log', (t) => {
   recordDecision(root, nested, 'nested');
   assert.deepEqual(searchSessions(cwd, { client: 'claude', query: 'cache' }, env), []);
 });
+
+// Each client numbers its decisions in its own store, so the Claude Code row
+// of session old and the Codex row of thread next both take the id 2026-12:1.
+function sameId(t: TestContext) {
+  const lab = makeLab(t);
+  const { root, cwd, env } = lab;
+  const fields = { kind: 'typed', project: cwd, question: 'ttl', quoteTime: TIME } as const;
+  const claude = appendDecisionRow(join(root, 'claude/.yapus/decisions'), {
+    ...fields, session: 'old', quote: 'expiration', choice: 'expiration',
+  }, TIME);
+  const codex = appendDecisionRow(join(root, 'home/.yapus/decisions'), {
+    ...fields, session: 'codex-next', quote: 'lifetime', choice: 'lifetime', origin: 'codex',
+  }, TIME);
+  const path = getSessionPath(cwd, 'codex-next', TIME);
+
+  assert.deepEqual([claude, codex], ['2026-12:1', '2026-12:1']);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify({
+    time: TIME, client: 'codex', session: 'next', prompt: 'cache',
+  }));
+
+  return {
+    lab, owner: { client: 'claude', session: 'old', cwd, env } as const,
+    next: { client: 'codex', session: 'next', cwd, env } as const,
+    viewer: { client: 'claude', session: 'viewer', cwd, env } as const,
+  };
+}
+
+test('a search reaches a Codex work through its own decision, not a Claude one', (t) => {
+  const { lab, next } = sameId(t);
+
+  continueWork(next, ['checkpoint', 'ttl', '1', 'changed', 'test', '2026-12:1']);
+  assert.deepEqual(searchSessions(lab.cwd, { query: 'expiration' }, lab.env), []);
+  assert.equal(searchSessions(lab.cwd, { query: 'lifetime' }, lab.env).length, 1);
+});
+
+test('a show of a Codex work lists its own choice and not a Claude one of the same id', (t) => {
+  const { next, viewer } = sameId(t);
+
+  continueWork(next, ['checkpoint', 'ttl', '1', 'changed', 'test', '2026-12:1']);
+  const shown = continueWork(viewer, ['show', 'codex', 'next']);
+
+  assert.match(shown, /"choice":"lifetime"/);
+  assert.doesNotMatch(shown, /expiration/);
+});
+
+test('a show reports an id both clients\' sessions of one work recorded and shows no choice',
+  (t) => {
+    const { lab, owner, next, viewer } = sameId(t);
+
+    writeLog(lab.cwd, 'old', ['cache expiry']);
+    continueWork(owner, ['checkpoint', 'ttl', '1', 'changed', 'test', '2026-12:1']);
+    const [work] = listWork({
+      base: join(lab.root, 'home/.yapus'), project: projectIdentity(lab.cwd, lab.env).id,
+    });
+
+    assert.ok(work !== undefined);
+    continueWork(owner, ['release', work.id, '1']);
+    continueWork(next, ['claim', 'claude', 'old']);
+    continueWork(next, ['checkpoint', 'ttl', '1', 'tested', 'finish']);
+    const shown = continueWork(viewer, ['show', 'codex', 'next']);
+
+    assert.match(shown, /"decisions":\[\{"id":"2026-12:1","status":"Ambiguous\. /);
+    assert.doesNotMatch(shown, /expiration|lifetime/);
+  });
+
+// A Claude Code session in the linked worktree side records 2026-12:1 and
+// checkpoints it; Codex thread next, logging under the primary checkout,
+// claims the work, records the Codex choice when one is given and checkpoints
+// it with no id.
+function linkedWork(t: TestContext, codexChoice?: string): string {
+  const { root, cwd, env } = makeLab(t);
+  const side = join(root, 'side');
+
+  runGit(['worktree', 'add', '-q', '-b', 'side', side], cwd);
+  const fields = { kind: 'typed', question: 'ttl', quoteTime: TIME } as const;
+
+  appendDecisionRow(join(root, 'claude/.yapus/decisions'), {
+    ...fields, project: side, session: 'old', quote: 'expiration', choice: 'expiration',
+  }, TIME);
+
+  if (codexChoice !== undefined) {
+    appendDecisionRow(join(root, 'home/.yapus/decisions'), {
+      ...fields, project: cwd, session: 'codex-next', quote: codexChoice, choice: codexChoice,
+      origin: 'codex',
+    }, TIME);
+  }
+
+  const owner = { client: 'claude', session: 'old', cwd: side, env } as const;
+  // Codex logs under the primary checkout while it works in side.
+  const next = { client: 'codex', session: 'next', cwd: side, env } as const;
+  const path = getSessionPath(cwd, 'codex-next', TIME);
+
+  writeLog(side, 'old', ['cache expiry']);
+  continueWork(owner, ['checkpoint', 'ttl', '1', 'changed', 'test', '2026-12:1']);
+  const [work] = listWork({
+    base: join(root, 'home/.yapus'), project: projectIdentity(cwd, env).id,
+  });
+
+  assert.ok(work !== undefined);
+  continueWork(owner, ['release', work.id, '1']);
+  continueWork(next, ['claim', 'claude', 'old']);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify({
+    time: TIME, client: 'codex', session: 'next', prompt: 'cache',
+  }));
+  continueWork(next, ['checkpoint', 'ttl', '1', 'tested', 'finish']);
+
+  return continueWork({ ...next, session: 'viewer' }, ['show', 'codex', 'next']);
+}
+
+test('a show reports an id a Claude session in a linked worktree shares with a Codex one',
+  (t) => {
+    const shown = linkedWork(t, 'lifetime');
+
+    assert.match(shown, /"decisions":\[\{"id":"2026-12:1","status":"Ambiguous\. /);
+    assert.doesNotMatch(shown, /expiration|lifetime/);
+  });
+
+test('a show of a Codex source lists a decision a Claude session recorded in a worktree', (t) => {
+  assert.match(linkedWork(t),
+    /"decisions":\[\{"id":"2026-12:1","kind":"typed","choice":"expiration"\}\]/);
+});

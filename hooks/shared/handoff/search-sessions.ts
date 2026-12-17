@@ -81,6 +81,49 @@ export function decisionRows(
   return [...new Set(stores)].flatMap((store) => readDecisionRows(join(store, 'decisions')).rows);
 }
 
+export interface ClientRows {
+  readonly client: Session['client'];
+  readonly rows: readonly DecisionRecordRow[];
+}
+
+// The rows of each client's store, read apart, since ids count per store.
+export function clientRows(
+  env: NodeJS.ProcessEnv,
+  clients: readonly Session['client'][],
+): ClientRows[] {
+  return [...new Set(clients)].map((client) => ({ client, rows: decisionRows(env, [client]) }));
+}
+
+export interface WorkDecisions {
+  readonly rows: readonly DecisionRecordRow[];
+  readonly ambiguous: readonly string[];
+}
+
+// An id of a work names the row one of its sessions wrote in its own client's
+// store, with that store's corrections of it. The work keeps its ids but not
+// the session that named each, so an id that sessions of both clients wrote
+// stays unresolved.
+export function workDecisions(work: Work, stores: readonly ClientRows[]): WorkDecisions {
+  const ids = work.point.decisions;
+  const named = stores.map(({ client, rows }) => {
+    const keys = work.sessions.filter((ref) => ref.client === client).map(decisionSession);
+
+    return { rows, own: rows.filter((row) => ids.includes(row.id) && keys.includes(row.session)) };
+  });
+  const ambiguous = ids.filter((id) =>
+    named.filter(({ own }) => own.some((row) => row.id === id)).length > 1);
+
+  return {
+    ambiguous,
+    rows: named.flatMap(({ rows, own }) => {
+      const resolved = own.map(({ id }) => id).filter((id) => !ambiguous.includes(id));
+
+      return rows.filter((row) => (own.includes(row) && resolved.includes(row.id))
+        || (row.kind === 'correction' && resolved.includes(row.corrects ?? '')));
+    }),
+  };
+}
+
 function roots(project: Project, env: NodeJS.ProcessEnv): string[] {
   if (!project.git) {
     return [project.directory];
@@ -134,10 +177,12 @@ export function projectRoots(
 
 export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEnv): Candidate[] {
   const project = projectIdentity(cwd, env);
-  const rows = decisionRows(env, ['claude', 'codex']);
-  const dirs = projectRoots(project, rows, env);
+  const stores = clientRows(env, ['claude', 'codex']);
+  const dirs = projectRoots(project, stores.flatMap(({ rows }) => rows), env);
   const work = listWork({ base: projectBase(env.HOME ?? ''), project: project.id });
-  const decisions = rows.filter((row) => dirs.includes(row.project));
+  const local = stores.map(({ client, rows }) => ({
+    client, rows: rows.filter((row) => dirs.includes(row.project)),
+  }));
   const found = dirs.flatMap(logs).filter((log) => matches(log, filter));
   const words = [...new Set(tokens(filter.query ?? ''))];
   const cutoff = (filter.now ?? Date.now()) - ageLimit(filter.query ?? '');
@@ -154,10 +199,9 @@ export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEn
 
     return relevant.flatMap((record) => {
       const lines = taskPrompts(log, record);
-      const ids = record?.point.decisions;
-      const choices = decisions.filter((row) => ids === undefined ? row.session === key
-        : ids.includes(row.id) || (row.kind === 'correction' && ids.includes(row.corrects ?? '')))
-        .map((row) => 'choice' in row ? row.choice : '');
+      const choices = (record === undefined
+        ? local.flatMap(({ rows }) => rows.filter((row) => row.session === key))
+        : workDecisions(record, local).rows).map((row) => 'choice' in row ? row.choice : '');
       const context = record === undefined
         ? log.records.map((row) => [row.plan, row.file].join(' '))
         : [record.point.task, record.point.summary, record.point.plan, record.point.next];
