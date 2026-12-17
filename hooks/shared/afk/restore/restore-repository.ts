@@ -69,14 +69,26 @@ export function restoreRepository(
   target: RestorePoint,
   runs?: string,
 ): readonly Detached[] {
+  const detached = restoreFilesAndRefs(git, target, runs);
+
+  git.run(['read-tree', '--reset', target.index]);
+  // Exit 1 names a file that differs from the index: an unstaged change.
+  git.read(['update-index', '-q', '--refresh']);
+
+  return detached;
+}
+
+// Leave the live index to the caller when it holds an exact physical backup.
+export function restoreFilesAndRefs(
+  git: Git,
+  target: RestorePoint,
+  runs?: string,
+): readonly Detached[] {
   const kept = getKeptPaths(git, runs);
   const detached = restoreRefs(git, target.refs);
 
   restoreHead(git, target);
   restoreWorkingTree(git, target.workingTree, kept);
-  git.run(['read-tree', '--reset', target.index]);
-  // Exit 1 names a file that differs from the index: an unstaged change.
-  git.read(['update-index', '-q', '--refresh']);
 
   return detached;
 }
