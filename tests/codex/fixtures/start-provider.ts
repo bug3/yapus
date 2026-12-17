@@ -30,7 +30,13 @@ const STEPS = {
 
 // The installed commands write the client's Yapus store, which lies outside the
 // workspace; only a scenario whose writes must pass names it a writable root.
-export type Store = 'writable';
+const STORES = {
+  writable: grantStore,
+  // Without it the store is writable whenever the lab itself lies under /tmp.
+  refused: () => '[sandbox_workspace_write]\nexclude_slash_tmp = true\n',
+} as const;
+
+export type Store = keyof typeof STORES;
 
 export async function startProvider(lab: Lab, script: Script, store?: Store): Promise<Probe & {
   readonly close: () => void;
@@ -87,7 +93,7 @@ mcp_lazy_stdio_startup = false
 remote_plugin = false
 [analytics]
 enabled = false
-${ store === undefined ? '' : grantStore(lab) }`);
+${ store === undefined ? '' : STORES[store](lab) }`);
 
   return { ...probe, close() {
     server.close();

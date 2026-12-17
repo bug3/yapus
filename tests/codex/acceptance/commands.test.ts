@@ -37,6 +37,20 @@ test('installed commands link the typed choice, the real check, and the initial 
     assert.equal(readDecisionRows(join(base, 'decisions')).rows[0]?.kind, 'typed');
   });
 
+test('an installed command refused its store write records no decision', live, async (t) => {
+  const lab = makeLab(t);
+  const probe = await runScenario(lab, [
+    action(lab, 'memento', 'record decide --question TTL --choice 10 --quote "ten minutes"'),
+    'finish',
+  ], { install: installYapus, prompt: 'Use ten minutes', store: 'refused' });
+  const base = join(lab.root, 'home/.yapus');
+  const replies = probe.messages.at(-1) ?? '';
+
+  assert.match(replies, /Process exited with code 2/, probe.log.slice(-1400));
+  assert.ok(replies.includes(base), replies.slice(-1400));
+  assert.deepEqual(readDecisionRows(join(base, 'decisions')).rows, []);
+});
+
 test('only a typed limit request may raise the current allowance', live, async (t) => {
   const lab = makeLab(t);
   const probe = await runScenario(lab, [
