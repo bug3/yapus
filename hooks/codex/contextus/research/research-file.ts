@@ -21,14 +21,17 @@ const ENTITIES = new Map([['&', '&amp;'], ['<', '&lt;'], ['>', '&gt;']]);
 const MAX_LINE = 1200;
 
 // Sources and model output are untrusted. Escape once, preserving operators
-// and code punctuation when Markdown is rendered. The marks of a setext
-// underline, a list item and a bare web or mail address are escaped too, so no
-// quoted line can turn into a heading, a list or a link.
+// and code punctuation when Markdown is rendered. A `-`, `=`, `+`, `.`, `)`,
+// `:` or `@` is escaped only where it makes structure: the marks of a line that
+// is a setext underline, the first mark of a thematic break or of a list item,
+// and the marks GFM reads as a bare web or mail address, so no quoted line can
+// turn into a heading, a list or a link while plain text such as `src/a.ts:2`
+// or `--force` stays as it is.
 function literal(text: string): string {
   const line = text.replaceAll(/[\r\n]/g, ' ').trim();
   const shown = line.length > MAX_LINE ? `${ line.slice(0, MAX_LINE) } [cut]` : line;
 
-  return shown.replaceAll(/[&<>\x60|\\[\]!*#_~=:@+-]|(?<=www)\.|(?<=^\d+)[.)]/giu, (symbol) =>
+  return shown.replaceAll(/[&<>\x60|\\[\]!*#_~]|(?<=^=*)=(?==*$)|(?<=^-*)-(?=-*$)|^-(?=[-\s]*$)|^[-+](?=\s|$)|(?<=^\d+)[.)](?=\s|$)|:(?=\/\/)|(?<=www)\.|(?<=[\w.+-])@(?=[\w-])/giu, (symbol) =>
     ENTITIES.get(symbol) ?? `&#${ String(symbol.charCodeAt(0)) };`);
 }
 

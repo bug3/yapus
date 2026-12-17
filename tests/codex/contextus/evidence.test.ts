@@ -55,6 +55,34 @@ test('report keeps setext underlines, list markers and bare links in evidence as
   assert.match(text, /^ {2}> https&#58;\/\/example\.com www&#46;example\.com$/m);
 });
 
+test('report writes colons and hyphens inside a line of evidence as they are', (t) => {
+  const { cwd } = makeLab(t);
+
+  mkdirSync(join(cwd, '.yapus/plans', PLAN), { recursive: true });
+  const path = researchFile(cwd, PLAN, [{
+    question: 'Which line?', claim: 'Shows a line', source: 'src/a.ts:2', outcome: 'undecided',
+    evidence: 'Shown: src/a.ts:2 - a-b = c + d @types/node',
+  }]);
+  const text = readFileSync(path, 'utf8');
+
+  assert.match(text, /^- Shows a line \(src\/a\.ts:2\)$/m);
+  assert.match(text, /^ {2}> Shown: src\/a\.ts:2 - a-b = c \+ d @types\/node$/m);
+});
+
+test('report writes leading marks that start no heading or list as they are', (t) => {
+  const { cwd } = makeLab(t);
+
+  mkdirSync(join(cwd, '.yapus/plans', PLAN), { recursive: true });
+  const path = researchFile(cwd, PLAN, [{
+    question: 'Which flag?', claim: 'Shows flags', source: 'src/a.ts:2', outcome: 'undecided',
+    evidence: '--force overwrites\n-1 is returned\n== value\n+= 1\n2.5 seconds',
+  }]);
+  const text = readFileSync(path, 'utf8');
+
+  assert.match(text, /^ {2}> --force overwrites\n {2}> -1 is returned\n {2}> == value\n/m);
+  assert.match(text, /^ {2}> \+= 1\n {2}> 2\.5 seconds$/m);
+});
+
 test('duplicate source questions do not count toward the required three', (t) => {
   const { cwd } = makeLab(t);
 
