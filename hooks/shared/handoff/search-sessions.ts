@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, sep } from 'node:path';
 import type { DecisionRecordRow } from '../decisions/decision-row-kinds.ts';
 import { readDecisionRows } from '../decisions/read-decision-rows.ts';
 import { runGit } from '../git/run-git.ts';
@@ -94,12 +94,45 @@ function roots(project: Project, env: NodeJS.ProcessEnv): string[] {
   })])];
 }
 
+// A Claude Code session opened in a subdirectory logs under it, and each of
+// its decision rows names that directory as its project. Such a directory is
+// read when its top level is a worktree of the project; no walk finds it.
+function recordedRoots(
+  worktrees: readonly string[],
+  rows: readonly DecisionRecordRow[],
+  env: NodeJS.ProcessEnv,
+): string[] {
+  const inside = [...new Set(rows.map((row) => row.project))].filter((path) =>
+    !worktrees.includes(path) && worktrees.some((root) => path.startsWith(`${ root }${ sep }`)));
+
+  return inside.filter((path) => {
+    try {
+      return realpathSync(path) === path
+        && worktrees.includes(projectIdentity(path, env).directory);
+    } catch {
+      return false;
+    }
+  });
+}
+
+// Every directory a session of the project logs in: its worktrees and the
+// subdirectories its decision rows record.
+function projectRoots(
+  project: Project,
+  rows: readonly DecisionRecordRow[],
+  env: NodeJS.ProcessEnv,
+): string[] {
+  const worktrees = roots(project, env);
+
+  return [...worktrees, ...recordedRoots(worktrees, rows, env)];
+}
+
 export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEnv): Candidate[] {
   const project = projectIdentity(cwd, env);
-  const dirs = roots(project, env);
+  const rows = decisionRows(env, ['claude', 'codex']);
+  const dirs = projectRoots(project, rows, env);
   const work = listWork({ base: projectBase(env.HOME ?? ''), project: project.id });
-  const decisions = decisionRows(env, ['claude', 'codex'])
-    .filter((row) => dirs.includes(row.project));
+  const decisions = rows.filter((row) => dirs.includes(row.project));
   const found = dirs.flatMap(logs).filter((log) => matches(log, filter));
   const words = [...new Set(tokens(filter.query ?? ''))];
   const cutoff = (filter.now ?? Date.now()) - ageLimit(filter.query ?? '');
