@@ -13,7 +13,7 @@ import type { Hook } from '../../session/read-hook.ts';
 import { snapshot } from '../jobs/ledger.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
 import { readChange } from '../review/read-change.ts';
-import { policy } from './policy.ts';
+import { type Policy, policy } from './policy.ts';
 
 const STATUS = ['status', '--porcelain=v2', '-z', '--no-renames', '--untracked-files=all',
 ] as const;
@@ -125,6 +125,22 @@ function pastSlices(revision: string, log: string, finished: readonly unknown[])
   }, revision);
 }
 
+// The reviews the policy asks for a change of these numstat records.
+function rulesOf(numstat: string, isHunt: boolean): Policy {
+  const entries = numstat.split('\0').filter(Boolean);
+  const lines = entries.reduce((total, entry) => {
+    const [added, deleted] = entry.split('\t');
+
+    return added === '-' ? total : total + Number(added) + Number(deleted);
+  }, 0);
+
+  return policy({
+    files: entries.length, modules: 1, slices: 1, changed: lines, checks: 1, decided: true,
+    code: sumLines(numstat), failures: 0, bugHunt: isHunt,
+    planOnly: entries.every((entry) => /^\d+\t\d+\t\.yapus\/plans\//.test(entry)),
+  });
+}
+
 export function stopReview(hook: Hook): Fields | undefined {
   const { initial, env, event, runtime, home, session } = hook;
   const directory = join(runtime, 'orchestra');
@@ -203,18 +219,8 @@ export function stopReview(hook: Hook): Fields | undefined {
   }
 
   const entries = numstat.split('\0').filter(Boolean);
-  const lines = entries.reduce((total, entry) => {
-    const [added, deleted] = entry.split('\t');
-
-    return added === '-' ? total : total + Number(added) + Number(deleted);
-  }, 0);
   const hunt = readBugHunt(settingsRoot(home), session);
-  const rules = policy({
-    files: entries.length, modules: 1, slices: 1, changed: lines, checks: 1, decided: true,
-    code: sumLines(numstat), failures: 0,
-    bugHunt: hunt.kind === 'value' && hunt.value === 'on',
-    planOnly: entries.every((entry) => /^\d+\t\d+\t\.yapus\/plans\//.test(entry)),
-  });
+  const rules = rulesOf(numstat, hunt.kind === 'value' && hunt.value === 'on');
 
   if (!rules.review && rules.hunters === 0) {
     return pass();
