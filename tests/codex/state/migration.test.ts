@@ -183,6 +183,18 @@ test('a rollback names the path check for a home or configuration that is not it
     }, /Check absolute home, configuration directory/);
   });
 
+test('a preview lists the Codex settings that an origin other than yapus leaves unread', (t) => {
+  const { home, target } = source(t);
+  const settings = join(home, '.yapus', 'state', 'yapus');
+
+  mkdirSync(settings, { recursive: true });
+  writeFileSync(join(settings, 'codex-roles.json'), '{}');
+  writeFileSync(join(settings, 'launch-limit'), '2');
+  assert.deepEqual(preview(target).inactive,
+    ['state/yapus/codex-roles.json', 'state/yapus/launch-limit']);
+  assert.deepEqual(preview({ ...target, origin: 'yapus' }).inactive, []);
+});
+
 test('does not replace old writer changes on rollback', (t) => {
   const { state, target } = source(t);
   const active = activate(target, preview(target).digest);

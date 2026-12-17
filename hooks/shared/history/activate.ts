@@ -23,6 +23,9 @@ interface Plan {
   readonly files: number;
   readonly before: string;
   readonly local: string;
+  // The settings files of the store under home that Codex stops reading once
+  // the activation makes it read the origin's settings instead.
+  readonly inactive: readonly string[];
 }
 
 interface Activation {
@@ -46,6 +49,8 @@ interface Staging {
 const PLACED = 'placed.json';
 const UNCHECKED = 'Check absolute home, configuration directory and installation origin';
 const UNVERIFIED = 'Wrong activation, missing backup or changed legacy store';
+// Where Codex keeps its settings until an activation names another origin.
+const CODEX_ORIGIN = 'yapus';
 
 function inspect(source: Source) {
   const { home, config, origin } = source;
@@ -80,10 +85,14 @@ export function preview(source: Source): Plan {
   const digest = createHash('sha256')
     .update(JSON.stringify([source.home, source.config, source.origin, legacy.digest,
       current.digest])).digest('hex');
+  const settings = join('state', CODEX_ORIGIN, sep);
 
   return {
     digest, files: files.size, decisions: legacy.decisions,
     before: legacy.digest, local: current.digest,
+    inactive: source.origin === CODEX_ORIGIN
+      ? []
+      : [...current.files.keys()].filter((name) => name.startsWith(settings)),
   };
 }
 
