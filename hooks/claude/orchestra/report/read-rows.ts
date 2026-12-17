@@ -8,6 +8,13 @@ export interface Rows {
   readonly skipped: number;
 }
 
+// A line of the record file that holds text: its number in the file, from 1,
+// and its row, or undefined when it is not a row the record writes.
+export interface RowLine {
+  readonly line: number;
+  readonly row: Row | undefined;
+}
+
 type Reader = (fields: Readonly<Record<string, unknown>>) => Row | undefined;
 
 // One reader per hook that writes a row, keyed by the row's hook field.
@@ -20,12 +27,21 @@ const READERS: Readonly<Record<string, Reader>> = {
 
 // The rows in the text of the record file, one JSON line each.
 export function readRows(text: string): Rows {
-  const rows = text.split('\n').filter((line) => line !== '').map(readRow);
+  const rows = readRowLines(text).map(({ row }) => row);
 
   return {
     rows: rows.filter((row) => row !== undefined),
     skipped: rows.filter((row) => row === undefined).length,
   };
+}
+
+// The lines of the record file's text that hold text, in the file's order,
+// for a caller that needs where a row or a damaged line stands.
+export function readRowLines(text: string): readonly RowLine[] {
+  return text.split('\n')
+    .map((line, index) => ({ text: line, line: index + 1 }))
+    .filter((entry) => entry.text !== '')
+    .map((entry) => ({ line: entry.line, row: readRow(entry.text) }));
 }
 
 function readRow(line: string): Row | undefined {

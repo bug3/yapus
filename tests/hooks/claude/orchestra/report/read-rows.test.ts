@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readRows } from '../../../../../hooks/claude/orchestra/report/read-rows.ts';
+import {
+  readRowLines,
+  readRows,
+} from '../../../../../hooks/claude/orchestra/report/read-rows.ts';
 
 const LAUNCH = {
   time: 't1',
@@ -139,4 +142,12 @@ test('skips a line that is not JSON, not a row and a row of an unknown hook', ()
 
 test('reads an empty record as no rows', () => {
   assert.deepEqual(readRows(''), { rows: [], skipped: 0 });
+});
+
+test('reads each line that holds text with its number in the file and its row', () => {
+  assert.deepEqual(readRowLines(`${ toText(RESUME, '', '{', RESUME) }\n`), [
+    { line: 1, row: RESUME },
+    { line: 3, row: undefined },
+    { line: 4, row: RESUME },
+  ]);
 });
