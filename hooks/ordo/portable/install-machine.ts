@@ -49,6 +49,14 @@ export function installMachine(
       + 'Remove the directory, then install again');
   }
 
+  const claudeHooks = join(dirname(legacy), 'hooks');
+
+  if (!isLegacy && existsSync(claudeHooks)) {
+    throw new Error(`Unstamped hook directory ${ claudeHooks }. `
+      + `A Claude Code installation stopped before writing ${ legacy }. `
+      + 'Finish it there or remove the directory, then install again');
+  }
+
   if (isShared && mode === 'machine' && readFileSync(stamp, 'utf8').trim() !== version) {
     throw new Error('An earlier Ordo installation exists. Run upgrade');
   }

@@ -99,3 +99,26 @@ test('an interrupted install is refused with what it left and how to go on', (t)
   assert.equal(cli('machine').status, 0);
   assert.equal(existsSync(stamp), true);
 });
+
+test('an install beside a Claude hook copy without a stamp is refused', (t) => {
+  const { cli, home, root, claude, git } = setup(t);
+  const lock = join(root, 'gitconfig.lock');
+  const left = join(home, '.claude/yapus/ordo/hooks');
+  const stamp = join(home, '.claude/yapus/ordo/version');
+
+  writeFileSync(lock, '');
+  assert.equal(claude().status, 2);
+  rmSync(lock);
+  assert.equal(existsSync(join(left, 'git/commit-msg')), true);
+  const refusal = cli('machine');
+
+  assert.equal(refusal.status, 2);
+  assert.equal(refusal.stderr, `Ordo setup failed. Unstamped hook directory ${ left }. `
+    + `A Claude Code installation stopped before writing ${ stamp }. `
+    + 'Finish it there or remove the directory, then install again\n');
+  assert.equal(existsSync(join(home, '.yapus')), false);
+  assert.equal(existsSync(join(root, 'gitconfig')), false);
+  rmSync(left, { recursive: true });
+  assert.equal(cli('machine').status, 0);
+  assert.equal(git('config', '--global', 'core.hooksPath'), join(home, '.yapus/ordo/hooks/git'));
+});
