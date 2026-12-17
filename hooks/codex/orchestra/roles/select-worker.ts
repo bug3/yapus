@@ -1,4 +1,4 @@
-import { lstatSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { settingsRoot } from '../../../shared/history/machine-root.ts';
@@ -92,7 +92,9 @@ export function selectWorker(
   const preferences = rolePreferences(env.HOME ?? '');
   const choice = preferences?.roles[role];
 
-  if (preferences?.parent !== model || preferences.profile !== profile
+  // The session's profile is recorded by its real path; a missing profile never matches.
+  if (preferences?.parent !== model || !existsSync(preferences.profile)
+    || realpathSync(preferences.profile) !== profile
     || choice === undefined || rank(choice.effort) > rank(effort)) {
     return { model, effort: inherited };
   }

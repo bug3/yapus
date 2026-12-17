@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { chmodSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, mkdirSync, symlinkSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import {
   rolePreferences, selectWorker, verifyAccount,
@@ -36,6 +36,23 @@ test('selects an approved Reader only for its own profile, model and sufficient 
   assert.equal(selectWorker(parent, 'builder').model, 'parent');
   chmodSync(path, 0o644);
   assert.throws(() => selectWorker(parent, 'reader'), /permissions/);
+});
+
+test('applies a Reader whose profile names the session profile through a symlink', (t) => {
+  const { parent, path, preferences } = setup(t);
+  const lab = dirname(parent.profile);
+  const linked = join(lab, 'linked-codex');
+  const linkedOther = join(lab, 'linked-other');
+
+  symlinkSync(parent.profile, linked);
+  mkdirSync(join(lab, 'other-codex'));
+  symlinkSync(join(lab, 'other-codex'), linkedOther);
+  writeRecord(path, { ...preferences, profile: linked });
+  assert.deepEqual(selectWorker(parent, 'reader'), { model: 'reader-model', effort: 'high' });
+  writeRecord(path, { ...preferences, profile: linkedOther });
+  assert.equal(selectWorker(parent, 'reader').model, 'parent');
+  writeRecord(path, { ...preferences, profile: join(lab, 'missing') });
+  assert.equal(selectWorker(parent, 'reader').model, 'parent');
 });
 
 test('does not delegate a local action or accept an unknown effort', (t) => {
