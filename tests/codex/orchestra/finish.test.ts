@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
@@ -221,11 +221,33 @@ test('a finish whose commit hook changes the tree keeps the commit and writes no
     const commit = runGit(['rev-parse', 'HEAD'], cwd).trim();
     const tree = runGit(['rev-parse', 'HEAD^{tree}'], cwd).trim();
 
-    assert.match(message, new RegExp(`commit ${ commit } holds ${ tree }, not the approved ${
-      staged }, so the slice has no completion\\. .* git reset --soft ${ head },`));
+    assert.equal(message,
+      `A commit hook or a later staging changed the tree: commit ${ commit } holds ${ tree }, not the approved ${ staged }, so the slice has no completion. The commit and the index stay. Undo it with git reset --soft ${ head }; a finish of the staged result then asks for one observed finisher proposal that wrote it exactly, a check and an APPROVE of that tree`);
     assert.equal(runGit(['rev-parse', 'HEAD^'], cwd).trim(), head);
     assert.equal(runGit(['status', '--porcelain'], cwd), '');
     assert.equal(existsSync(receipt), false);
+  });
+
+test('a finish after the undo of a hook-changed commit asks for a proposal of the staged result',
+  (t) => {
+    const slice = approvedSlice(t);
+    const { lab, cwd, where, head, writer } = slice;
+    const { directory, env } = where;
+
+    // The record observe-proposal.ts keeps of the slice's proposal, as applied.
+    writeRecord(join(directory, 'author.json'), {
+      id: writer, revision: `${ head }\n`, paths: ['src/words.ts'],
+      result: sources(cwd, ['src/words.ts'], true).tree,
+    });
+    addHook(lab, 'pre-commit', "printf 'hooked\\n' >> src/words.ts && git add src/words.ts");
+    assert.match(refusal(where), /^A commit hook or a later staging changed the tree: /);
+    runGit(['reset', '-q', '--soft', head], cwd);
+    rmSync(join(lab.cwd, '.git/hooks/pre-commit'));
+    runCheck(directory, CHECK, where);
+    reviewAgain(slice,
+      reviewAuthor(directory, readChange(cwd, env).paths, { initial: cwd, env }), APPROVE);
+
+    assert.equal(refusal(where), UNOBSERVED);
   });
 
 test('a finish commits the approved index when its environment names another index', (t) => {

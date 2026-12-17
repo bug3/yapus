@@ -85,7 +85,7 @@ function refusal(head: Head, approved: Approved, failure?: string): string | und
   const moved =
     `HEAD moved from ${ parent } to ${ commit }, which is not one commit over it, so the slice has no completion. The commits and the index stay. Read git log ${ parent }..${ commit } before any undo`;
   const changed =
-    `A commit hook or a later staging changed the tree: commit ${ commit } holds ${ head.tree }, not the approved ${ tree }, ${ kept }. ${ undo }, then check, review and finish the staged result`;
+    `A commit hook or a later staging changed the tree: commit ${ commit } holds ${ head.tree }, not the approved ${ tree }, ${ kept }. ${ undo }; a finish of the staged result then asks for one observed finisher proposal that wrote it exactly, a check and an APPROVE of that tree`;
   const cutOff =
     `${ ended } after commit ${ commit } landed with the approved tree, ${ kept }. ${ undo } and finish again`;
   const unmoved =
