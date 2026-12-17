@@ -60,10 +60,19 @@ test('refuses a runner request whose command differs from the checked one', (t) 
     directory), /Run this exact check/);
 });
 
-test('runs a check without the Git variables of its caller', (t) => {
+test('runs a check without another index of its caller', (t) => {
   const lab = makeLab(t);
   const env = { ...lab.env, GIT_INDEX_FILE: join(lab.root, 'other-index') };
   const probe = 'process.exitCode = process.env.GIT_INDEX_FILE === undefined ? 0 : 1';
+
+  assert.equal(runCheck(join(lab.root, 'orchestra'), [process.execPath, '-e', probe],
+    { cwd: lab.cwd, env }).exit, 0);
+});
+
+test('runs a check with the Git author of its caller', (t) => {
+  const lab = makeLab(t);
+  const env = { ...lab.env, GIT_AUTHOR_NAME: 'Caller Author' };
+  const probe = 'process.exitCode = process.env.GIT_AUTHOR_NAME === "Caller Author" ? 0 : 1';
 
   assert.equal(runCheck(join(lab.root, 'orchestra'), [process.execPath, '-e', probe],
     { cwd: lab.cwd, env }).exit, 0);
