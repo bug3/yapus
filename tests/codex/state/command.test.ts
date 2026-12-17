@@ -37,3 +37,30 @@ test('an offline preview never activates the archive without the matching confir
   assert.equal(run('rollback', 'inline', '--confirm', id).status, 0);
   assert.equal(machineRoot(home), join(home, '.yapus'));
 });
+
+test('the rollback command prints the files written while the shared store was active', (t) => {
+  const lab = makeLab(t);
+  const home = join(lab.root, 'home');
+  const config = join(lab.root, 'claude');
+  const command = join(SOURCE, 'hooks/codex/package/state/main.ts');
+  const old = join(config, '.yapus/state/inline');
+  const run = (...args: string[]) => spawnSync(process.execPath, [command, ...args], {
+    cwd: lab.cwd, env: lab.env, encoding: 'utf8', timeout: 5000,
+  });
+
+  mkdirSync(old, { recursive: true });
+  writeFileSync(join(old, 'launch-limit'), '1\n');
+  const digest = /"digest":"([0-9a-f]+)"/.exec(run('preview', 'inline').stdout)?.[1];
+
+  assert.ok(digest !== undefined);
+  const id = /"id":"([^"]+)"/.exec(run('activate', 'inline', '--confirm', digest).stdout)?.[1];
+
+  assert.ok(id !== undefined);
+  writeFileSync(join(machineRoot(home), 'state/inline/launch-limit'), '2\n');
+  const restored = run('rollback', 'inline', '--confirm', id);
+
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.deepEqual(JSON.parse(restored.stdout), {
+    status: 'restored', config, origin: 'inline', stale: ['state/inline/launch-limit'],
+  });
+});

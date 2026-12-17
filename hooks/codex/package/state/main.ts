@@ -30,9 +30,7 @@ function main(): object {
   }
 
   if (operation === 'rollback') {
-    rollback(source, token);
-
-    return { status: 'restored', config, origin };
+    return { status: 'restored', config, origin, ...rollback(source, token) };
   }
 
   throw new Error('Use preview, activate or rollback');
