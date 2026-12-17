@@ -9,6 +9,12 @@ import type { Rule } from './select-rules.ts';
 const CONTEXT_BYTES = 20000;
 // A tool denial takes a shorter path through the client than additionalContext.
 const REASON_BYTES = 7200;
+const LEFT_NEXT = {
+  denial: 'The retry adds what fits as context.',
+  context: 'Request the explicit paths separately before editing.',
+} as const;
+const RETRY_NOTE = 'Delivery unconfirmed: this patch was written before these rules. '
+  + 'Request an independent review.';
 
 function digest(parts: unknown): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
@@ -59,33 +65,38 @@ export function supply(
     return { text: '', block: false };
   }
 
-  const isPatch = request.patch;
-  const limit = isPatch ? REASON_BYTES : CONTEXT_BYTES;
   const key = digest([paths, rules.map(({ version }) => version)]);
-
-  if (isPatch && !firstAttempt(join(directory, `${ key }.retry`))) {
-    return { text: 'Delivery unconfirmed. Request an independent review.', block: false };
-  }
-
-  let remaining = limit;
-  const bodies = missing.flatMap(({ id, version, body }) => {
+  // One denial per patch and rule set; its retry gets the rules left out as context.
+  const isDenial = request.patch && firstAttempt(join(directory, `${ key }.retry`));
+  let remaining = isDenial ? REASON_BYTES : CONTEXT_BYTES;
+  const sent = missing.filter(({ body }) => {
     const bytes = Buffer.byteLength(body) + 2;
 
     if (bytes > remaining) {
-      return [];
+      return false;
     }
 
     remaining -= bytes;
-    writeRecord(join(directory, `${ version }.pending`), { id, version, paths });
 
-    return [body];
+    return true;
   });
+  const left = missing.filter((rule) => !sent.includes(rule)).map(({ id }) => id);
 
-  if (bodies.length < missing.length) {
-    bodies.push('Some rules did not fit. Request the explicit paths separately before editing.');
+  for (const { id, version } of sent) {
+    writeRecord(join(directory, `${ version }.pending`), { id, version, paths });
   }
 
-  return { text: bodies.join('\n\n'), block: isPatch };
+  const bodies = sent.map(({ body }) => body);
+  const leftOut = left.length > 0 ? `Rules that did not fit: ${ left.join(', ') }. ` : '';
+
+  // A retry passes, so it asks for a review even when every rule fits.
+  if (request.patch && !isDenial) {
+    bodies.push(`${ leftOut }${ RETRY_NOTE }`);
+  } else if (leftOut !== '') {
+    bodies.push(`${ leftOut }${ isDenial ? LEFT_NEXT.denial : LEFT_NEXT.context }`);
+  }
+
+  return { text: bodies.join('\n\n'), block: isDenial };
 }
 
 function firstAttempt(path: string): boolean {
