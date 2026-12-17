@@ -2,6 +2,8 @@ import { existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
+import { parseChange } from '../../../shared/settings/parse-change.ts';
+import { LIMIT } from '../../../shared/settings/read-limit.ts';
 import type { Hook } from '../../session/read-hook.ts';
 import { typed } from '../../session/prompt-proof.ts';
 
@@ -14,13 +16,23 @@ export function settingRequest(hook: Hook): void {
     return;
   }
 
-  const match = COMMAND.exec(input.prompt.trim());
+  // The desktop skill picker sends a link to the selected installed skill.
+  const path = join(hook.root, 'skills/agent-limit/SKILL.md');
+  const link = `[$orchestra:agent-limit](${ path }) `;
+  const { prompt } = input;
+  const isSelected = prompt.startsWith(link) && !/[\r\n\u2028\u2029]/.test(prompt);
+  const command = isSelected ? `agent-limit ${ prompt.slice(link.length) }` : prompt.trim();
+  const match = COMMAND.exec(command);
 
   if (match === null) {
     return;
   }
 
-  const choice = match[2]?.split(/\s+/).sort();
+  const choice = match[2]?.split(/\s+/).sort() ?? [];
+
+  if (isSelected && !Number.isSafeInteger(parseChange(choice, LIMIT.parse)?.choice)) {
+    return;
+  }
 
   writeRecord(join(runtime, 'orchestra/request.json'), {
     action: match[1], turn: field(input, 'turn_id'), choice,
