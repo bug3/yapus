@@ -3,13 +3,19 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { checkCommand } from '../../../hooks/codex/orchestra/check-command.ts';
+import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
 import { reserve } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { type Hook, runtimePath } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
+import { settingsRoot } from '../../../hooks/shared/history/machine-root.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
 import { toolReplies } from '../fixtures/tool-replies.ts';
+
+const META = '_meta';
+const TURN = 'x-codex-turn-metadata';
 
 function addRules(lab: Lab): void {
   const dir = join(lab.cwd, '.yapus/memory/rules');
@@ -83,6 +89,40 @@ test('only a reserved launch hands its matching event rule to the parent', async
   assert.match(output, /review-body/);
   assert.doesNotMatch(output, /unrelated-body|open-body/);
 });
+
+test('registers status, result and cancel calls while the switch is off, never a launch',
+  async (t) => {
+    const { hook, input } = fixture(t);
+    const root = join(hook.home, 'codex/plugins/cache/yapus/orchestra/1');
+    const env = { ...hook.env, PLUGIN_ROOT: root };
+    const turn = {
+      model: 'isolated', thread_id: 's', session_id: 's', turn_id: 'one',
+      workspaces: { [hook.initial]: {} }, reasoning_effort: 'medium', codex_version: '0.178.0',
+      sandbox_mode: 'read-only',
+    };
+    const call = async (name: string, id: string) => {
+      const args = { id };
+      const meta = {
+        sessionId: 's', threadId: 's', callId: name, plugin_id: 'orchestra@yapus', [TURN]: turn,
+      };
+
+      await checkCommand({ ...hook, root, input: {
+        ...input, tool_name: `mcp__yapus_orchestra__${ name }`, tool_use_id: name,
+        tool_input: args, model: 'isolated',
+        transcript_path: join(hook.home, 'codex/sessions/s'),
+      } });
+
+      return invocation({ name, arguments: args, [META]: meta }, env).name;
+    };
+
+    mkdirSync(root, { recursive: true });
+    setOption({ dataDir: settingsRoot(hook.home), sessionId: 's' }, 'switch', ['off']);
+    assert.equal(await call('status', 'job'), 'status');
+    assert.equal(await call('result', 'dive-1'), 'result');
+    assert.equal(await call('cancel', 'dive-1'), 'cancel');
+    await assert.rejects(call('start', 'job'), /No matching PreToolUse registration/);
+    await assert.rejects(call('dive', 'job'), /No matching PreToolUse registration/);
+  });
 
 test('installed hooks deliver event rules to the main thread without leaking to the reader',
   live, async (t) => {

@@ -13,6 +13,9 @@ import { observeTool } from './jobs/observe-tool.ts';
 import { settingRequest } from './commands/setting-request.ts';
 import { register } from './register.ts';
 
+// The calls that read or end a job, a dive among them, and never launch one.
+const CONTROLS: readonly string[] = ['status', 'result', 'cancel'];
+
 export async function checkCommand(hook: Hook): Promise<Fields | undefined> {
   const { input, home, env } = hook;
   const tool = input.tool_input;
@@ -36,7 +39,12 @@ export async function checkCommand(hook: Hook): Promise<Fields | undefined> {
   const mode = readMode(settingsRoot(home), hook.session);
 
   if (mode.kind === 'value' && mode.value === 'off') {
-    return undefined;
+    // A worker that was running when the switch went off stays readable and cancellable.
+    // Registration itself passes a tool of any other server.
+    const isControl = hook.event === 'PreToolUse' && typeof input.tool_name === 'string'
+      && CONTROLS.includes(input.tool_name.split('__').at(-1) ?? '');
+
+    return isControl ? register(hook) : undefined;
   }
 
   if (hook.event === 'PreToolUse' || hook.event === 'PostToolUse') {
