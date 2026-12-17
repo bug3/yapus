@@ -38,7 +38,14 @@ export async function runScenario(
 
     execution.child.stdin?.end();
 
-    const { stdout, stderr } = await execution;
+    // A stalled provider ends the run early, so its line names the cause before the exit.
+    const { stdout, stderr } = await execution.finally(() => {
+      const stall = provider.stalled();
+
+      if (stall !== undefined) {
+        throw new Error(stall);
+      }
+    });
     const elapsed = Math.round(performance.now() - start);
     const path = join(lab.root, 'home/events');
     const events = existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').map((line) => {

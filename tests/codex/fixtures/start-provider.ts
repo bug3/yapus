@@ -38,10 +38,27 @@ const STORES = {
 
 export type Store = keyof typeof STORES;
 
+// Under load the client can send a request before an MCP server has listed its tools,
+// and a call of a tool the request does not hold fails. The lab holds such a step and
+// answers with a call of a tool no client holds, which brings a new request, until one
+// lists the tool or the limit passes.
+const HOLD = { name: 'fixture_hold', args: {} } as const;
+const HOLD_LIMIT = 20000;
+const HOLD_PAUSE = 250;
+
+interface Held {
+  readonly step: Step;
+  readonly index: number;
+  readonly since: number;
+}
+
 export async function startProvider(lab: Lab, script: Script, store?: Store): Promise<Probe & {
   readonly close: () => void;
+  readonly stalled: () => string | undefined;
 }> {
   const probe: Probe = { messages: [], edited: [], tools: [] };
+  const held = new Map<string, Held>();
+  let stall: string | undefined;
   const server = createServer((req, res) => {
     const bytes: Buffer[] = [];
 
@@ -55,15 +72,35 @@ export async function startProvider(lab: Lab, script: Script, store?: Store): Pr
         return;
       }
 
-      probe.tools.push(JSON.stringify(request.tools));
-      probe.messages.push(JSON.stringify(request.input));
-      probe.edited.push(readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8').includes('readonly'));
+      const thread = String(req.headers['thread-id'] ?? '');
+      const hold = held.get(thread);
+      const index = hold?.index ?? probe.messages.length;
+      const words = readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8');
 
-      const turn = probe.messages.length;
-      const step = typeof script === 'function'
-        ? script(probe, String(req.headers['thread-id'] ?? '')) : script[turn - 1];
+      probe.tools[index] = JSON.stringify(request.tools);
+      probe.messages[index] = JSON.stringify(request.input);
+      probe.edited[index] = words.includes('readonly');
 
-      reply(res, turn, turn < 30 ? step ?? 'finish' : 'finish');
+      const turn = index + 1;
+      const step = hold?.step ?? nextStep(script, probe, thread);
+      const since = hold?.since ?? performance.now();
+      const tool = findUnlisted(step, request.tools);
+
+      held.delete(thread);
+
+      if (tool === undefined) {
+        reply(res, `fixture_${ String(turn) }`, step);
+      } else if (performance.now() - since > HOLD_LIMIT) {
+        stall = `lab provider: no model request listed ${ tool } within `
+          + `${ String(HOLD_LIMIT) } ms; rerun with less load on the machine, `
+          + 'or check that its MCP server serves it';
+        reply(res, `fixture_${ String(turn) }`, 'finish');
+      } else {
+        held.set(thread, { step, index, since });
+        setTimeout(() => {
+          reply(res, `fixture_${ String(turn) }_hold`, HOLD);
+        }, HOLD_PAUSE);
+      }
     });
   });
 
@@ -95,7 +132,7 @@ remote_plugin = false
 enabled = false
 ${ store === undefined ? '' : STORES[store](lab) }`);
 
-  return { ...probe, close() {
+  return { ...probe, stalled: () => stall, close() {
     server.close();
     server.closeAllConnections();
   } };
@@ -119,8 +156,37 @@ function readRequest(req: IncomingMessage, bytes: Buffer): Record<string, unknow
   return isRecord(request) && request.model === 'isolated' ? request : undefined;
 }
 
-function reply(res: ServerResponse, turn: number, step: Step): void {
-  const id = `fixture_${ String(turn) }`;
+function nextStep(script: Script, probe: Probe, thread: string): Step {
+  const turn = probe.messages.length;
+  const step = typeof script === 'function' ? script(probe, thread) : script[turn - 1];
+
+  return turn < 30 ? step ?? 'finish' : 'finish';
+}
+
+// The first MCP tool a step calls that the request's tools do not hold.
+function findUnlisted(step: Step, tools: unknown): string | undefined {
+  const listed = new Set((Array.isArray(tools) ? tools : []).filter(isRecord).flatMap((group) =>
+    Array.isArray(group.tools) ? group.tools.filter(isRecord)
+      .map((tool) => `${ String(group.name) }__${ String(tool.name) }`) : []));
+  const outputs = typeof step === 'object' && 'batch' in step ? step.batch : [step];
+
+  return outputs.flatMap((part) => {
+    const action = findAction(part);
+
+    return action !== undefined && 'namespace' in action && action.namespace.startsWith('mcp__')
+      ? [`${ action.namespace }__${ action.name }`] : [];
+  }).find((tool) => !listed.has(tool));
+}
+
+function findAction(part: Output): Exclude<Output, string> | undefined {
+  if (typeof part === 'object') {
+    return part;
+  }
+
+  return part === 'patch' || part === 'finish' ? undefined : STEPS[part];
+}
+
+function reply(res: ServerResponse, id: string, step: Step): void {
   const response = { id, status: 'completed', usage: {
     input_tokens: 100, output_tokens: 10, total_tokens: 110,
   } };
