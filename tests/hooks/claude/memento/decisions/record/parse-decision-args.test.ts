@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   parseDecisionArgs,
-} from '../../../../../../hooks/claude/memento/decisions/record/parse-decision-args.ts';
+} from '../../../../../../hooks/shared/decisions/parse-decision-args.ts';
 
 const QUOTE = ['--quote', 'use JSON'];
 

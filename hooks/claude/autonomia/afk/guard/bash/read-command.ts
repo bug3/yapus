@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import type { Word } from '../../../../shared/gates/gh/shell/split-commands.ts';
+import type { Word } from '../../../../../shared/gh/shell/split-commands.ts';
 
 // A program a simple command runs, named without its directory (`git` for
 // `/usr/bin/git`), with the words after it.

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   parseAgreement,
-} from '../../../../../../hooks/claude/contextus/discussion/check/parse-agreement.ts';
+} from '../../../../../../hooks/shared/discussion/parse-agreement.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');

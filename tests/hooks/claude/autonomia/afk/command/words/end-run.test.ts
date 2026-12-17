@@ -16,10 +16,10 @@ import {
 } from '../../../../../../../hooks/claude/autonomia/afk/restore-point/get-restore-point-ref.ts';
 import {
   recordRestorePoint,
-} from '../../../../../../../hooks/claude/autonomia/afk/restore-point/record-restore-point.ts';
+} from '../../../../../../../hooks/shared/afk/restore/record-restore-point.ts';
 import {
   writeRestorePoint,
-} from '../../../../../../../hooks/claude/autonomia/afk/restore-point/write-restore-point.ts';
+} from '../../../../../../../hooks/shared/afk/restore/write-restore-point.ts';
 import {
   getActiveMarkerPath,
   getRunStatePath,

@@ -2,9 +2,9 @@ import { writeSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { getTarget } from '../../../shared/settings/get-target.ts';
+import { getTarget } from '../../../../shared/settings/get-target.ts';
 import { type Applied, applyDecisionRequest } from './apply-decision-request.ts';
-import { parseDecisionArgs } from './parse-decision-args.ts';
+import { parseDecisionArgs } from '../../../../shared/decisions/parse-decision-args.ts';
 
 const PROGRAM = 'memento decisions record';
 const USAGE = 'usage: memento decisions record <recordDirectory> <dataDir> <sessionId> '

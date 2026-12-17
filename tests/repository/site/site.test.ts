@@ -23,6 +23,7 @@ const META_DESCRIPTION = /(?<=<meta name="description" content=")[^"]*/u;
 const SECTION_PAGES: readonly string[] = [
   HOME_PAGE,
   'quick-start.html',
+  'codex.html',
   'ordo.html',
   'orchestra.html',
   'memento.html',
@@ -110,6 +111,7 @@ test('gives each section page its own section alone', () => {
   assert.deepEqual(sections, [
     ['five-questions-five-plugins', 'features'],
     ['quick-start'],
+    ['codex'],
     ['ordo'],
     ['orchestra'],
     ['memento'],

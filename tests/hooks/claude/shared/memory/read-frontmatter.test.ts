@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   readFrontmatter,
-} from '../../../../../hooks/claude/shared/memory/read-frontmatter.ts';
+} from '../../../../../hooks/shared/memory/read-frontmatter.ts';
 
 test('reads each key: "text" line as a field and the text under them as the body', () => {
   const read = readFrontmatter(

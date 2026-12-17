@@ -13,7 +13,7 @@ import { type TestContext, test } from 'node:test';
 import {
   type Applied,
   applyMoves,
-} from '../../../../../hooks/claude/memento/upgrade/apply-moves.ts';
+} from '../../../../../hooks/shared/upgrade/apply-moves.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const LOG_MOVE = {

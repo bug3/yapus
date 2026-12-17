@@ -6,7 +6,7 @@ import {
   getSettingPath,
   resolveSetting,
   type Setting,
-} from '../../../../../hooks/claude/shared/settings/resolve-setting.ts';
+} from '../../../../../hooks/shared/settings/resolve-setting.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const WORD: Setting<string> = { name: 'word', parse: parseWord, fallback: 'fallback' };

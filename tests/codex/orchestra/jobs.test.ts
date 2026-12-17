@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { agentReport } from '../../../hooks/codex/orchestra/commands/agent-report.ts';
+import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
+import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
+import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
+import {
+  ledger, reserve, settle, snapshot,
+} from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
+import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
+import { isRole } from '../../../hooks/codex/orchestra/roles/roles.ts';
+import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
+import { jobEvidence } from '../../../hooks/codex/session/job-evidence.ts';
+import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
+import { settingsRoot } from '../../../hooks/shared/history/machine-root.ts';
+import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
+import { treeStamp } from '../../../hooks/shared/history/tree-stamp.ts';
+import {
+  openWork, updateWork, workRecord,
+} from '../../../hooks/shared/history/work-record.ts';
+import { readMode } from '../../../hooks/shared/settings/read-mode.ts';
+import { runGit } from '../../helpers/run-git.ts';
+import { type Lab, makeLab } from '../fixtures/make-lab.ts';
+
+const START = {
+  role: 'builder', call: 'new', limit: 60, capacity: 2, tree: 'tree', generation: 1,
+  paths: ['src/words.ts'],
+} as const;
+
+test('binds a job to its owner and debits the last transferred right exactly once', (t) => {
+  const lab = makeLab(t);
+  const project = projectIdentity(lab.cwd, lab.env);
+  const store = { project: project.id, base: lab.root };
+  const session = { client: 'codex', session: 'fresh' } as const;
+  const work = openWork(store, {
+    source: { ...session, line: 1 }, task: 'cache', decisions: [], next: 'check', summary: 'ttl',
+  }, { stamp: treeStamp(project, lab.env), remaining: 1 });
+  const slot = { ...session, store, id: work.id, generation: work.generation };
+  const dir = join(lab.root, 'orchestra');
+  const first = reserve(dir, { ...START, slot });
+
+  assert.equal(first.kind, 'reserved');
+  assert.equal(reserve(dir, { ...START, slot }).kind, 'duplicate');
+  assert.equal(workRecord(store, work.id).remaining, 0);
+  assert.equal(updateWork(store, slot, { released: true }), false);
+  assert.equal(settle(dir, first.id, { generation: 1, state: 'cancelled' }), true);
+  assert.equal(reserve(dir, { ...START, call: 'too-many', slot }).kind, 'over-limit');
+  assert.equal(updateWork(store, slot, { released: true }), true);
+  assert.equal(snapshot(dir).jobs.length, 1);
+});
+
+test('limits overlap separately from concurrency and total launches', (t) => {
+  const { root } = makeLab(t);
+  const start = { ...START, limit: 3 };
+  const first = reserve(root, start);
+
+  assert.equal(first.kind, 'reserved');
+  assert.equal(reserve(root, { ...start, call: 'overlap' }).kind, 'busy');
+  assert.equal(reserve(root, { ...start, paths: ['b'], call: 'free' }).kind, 'reserved');
+  assert.equal(reserve(root, { ...start, paths: ['c'], call: 'full' }).kind, 'busy');
+  assert.equal(reserve(root, start).kind, 'duplicate');
+  assert.equal(settle(root, first.id, { generation: 1, state: 'completed' }), true);
+  const last = reserve(root, { ...start, paths: ['c'], call: 'last' });
+
+  assert.equal(last.kind, 'reserved');
+  assert.equal(settle(root, last.id, { generation: 1, state: 'completed' }), true);
+  assert.equal(reserve(root, { ...start, paths: ['d'], call: 'spent' }).kind, 'over-limit');
+  const report = agentReport(root);
+
+  assert.equal(report.denied, 3);
+  assert.equal(report.repeats, 1);
+  assert.equal(report.pending, 1);
+});
+
+function call(lab: Lab, name: string, id: string): Invocation {
+  return {
+    call: 'fixture-call', name, args: { id }, session: 'current', initial: lab.cwd,
+    runtime: lab.root, profile: lab.codex, plugin: lab.root, model: '', effort: '', client: 'cli',
+    mode: '', env: lab.env,
+  };
+}
+
+test('reads a finished review as stale once a commit empties its diff', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'export const count = 1;\n');
+  const { tree } = readChange(lab.cwd, lab.env);
+  const { id } = reserve(dir, { ...START, role: 'diff-reviewer', tree });
+
+  settle(dir, id, { generation: 1, state: 'completed', verdict: 'APPROVE', text: 'APPROVE' });
+  assert.equal((await dispatch(call(lab, 'result', id), new Map())).verdict, 'APPROVE');
+  runGit(['commit', '-qam', 'test(project): land the reviewed change'], lab.cwd);
+  assert.deepEqual(await dispatch(call(lab, 'result', id), new Map()), {
+    id, state: 'stale', detail: 'The reviewed tree changed. Request a new review',
+  });
+});
+
+test('writes a job unknown once its controller process is gone and keeps its reservation',
+  async (t) => {
+    const lab = makeLab(t);
+    const dir = join(lab.root, 'orchestra');
+    const { id } = reserve(dir, START);
+    const [job] = snapshot(dir).jobs;
+    const { pid } = spawnSync(process.execPath, ['--version']);
+
+    writeRecord(ledger(dir), { format: 1, denied: 0, repeats: 0, jobs: [{ ...job, pid }] });
+    assert.equal((await dispatch(call(lab, 'status', id), new Map())).state, 'unknown');
+    assert.equal(snapshot(dir).jobs[0]?.state, 'unknown');
+    assert.equal(reserve(dir, { ...START, call: 'overlap' }).kind, 'busy');
+    assert.equal(reserve(dir, { ...START, call: 'spent', limit: 1 }).kind, 'over-limit');
+    assert.equal(agentReport(dir).pending, 1);
+  });
+
+test('leaves a job as written while its controller process is alive', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const { id } = reserve(dir, START);
+
+  assert.equal((await dispatch(call(lab, 'status', id), new Map())).state, 'unknown');
+  assert.equal(snapshot(dir).jobs[0]?.state, 'reserved');
+});
+
+test('reads a finished review as stale once an untracked file joins the tree', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'export const count = 1;\n');
+  const { tree } = readChange(lab.cwd, lab.env);
+  const { id } = reserve(dir, { ...START, role: 'diff-reviewer', tree });
+
+  settle(dir, id, { generation: 1, state: 'completed', verdict: 'APPROVE', text: 'APPROVE' });
+  writeFileSync(join(lab.cwd, 'src/later.ts'), 'export const later = 1;\n');
+  assert.deepEqual(await dispatch(call(lab, 'status', id), new Map()), {
+    id, state: 'stale', detail: 'The reviewed tree changed. Request a new review',
+  });
+});
+
+test('uses original session precedence, verifies checks and keeps command failures', (t) => {
+  const lab = makeLab(t);
+  const home = join(lab.root, 'home');
+  const target = { dataDir: settingsRoot(home), sessionId: 'current' };
+  const dir = join(lab.root, 'orchestra');
+
+  setOption(target, 'switch', ['off', '--global']);
+  setOption(target, 'switch', ['on']);
+  setOption(target, 'agent-limit', ['1']);
+  assert.deepEqual(readMode(target.dataDir, 'other').kind, 'value');
+  assert.match(JSON.stringify(readMode(target.dataDir, 'current')), /"value":"on"/);
+  assert.match(JSON.stringify(readMode(target.dataDir, 'other')), /"value":"off"/);
+  assert.throws(() => setOption(target, 'agent-limit', ['-1']));
+  writeRecord(join(dir, 'active.json'), { format: 1 });
+  assert.equal(runCheck(dir, [process.execPath, '-e', 'process.exitCode=1'], lab).exit, 1);
+  assert.equal(runCheck(dir, [process.execPath, '--version'], lab).exit, 0);
+  assert.equal(jobEvidence(lab.root, home, 'current').evidence?.exit, 0);
+  assert.equal(jobEvidence(lab.root, home, 'current').remaining, 1);
+  reserve(dir, START);
+  assert.throws(() => jobEvidence(lab.root, home, 'current'), /Reconcile/);
+});
+
+test('rejects invented role names and sources outside the declared project', (t) => {
+  const lab = makeLab(t);
+
+  assert.equal(isRole('hybrid'), false);
+  assert.equal(isRole('reader'), true);
+  assert.throws(() => sources(lab.cwd, ['../private.ts']));
+  assert.throws(() => sources(lab.cwd, ['.yapus/sessions/private.jsonl']));
+  assert.match(sources(lab.cwd, ['src/words.ts']).text, /firstLetters/);
+});

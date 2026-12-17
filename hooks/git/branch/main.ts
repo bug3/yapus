@@ -4,6 +4,7 @@ import { getExclusion } from '../../shared/exclusion/get-exclusion.ts';
 import { formatMessage } from '../../shared/format-message.ts';
 import { getFirstLine } from '../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../shared/get-within-limit.ts';
+import { isCodexAgent } from '../is-codex-agent.ts';
 import { type BranchInput, getBranchViolation } from './get-branch-violation.ts';
 
 const PROGRAM = 'branch';
@@ -15,6 +16,18 @@ async function main(): Promise<void> {
   try {
     if (isExcluded()) {
       stop(undefined);
+    }
+
+    if (process.env.CLAUDECODE !== '1' && process.env.CODEX_THREAD_ID !== undefined) {
+      const codex = isCodexAgent(process.cwd(), process.env);
+
+      if (codex.kind === 'other') {
+        stop(undefined);
+      }
+
+      if (codex.kind === 'refused') {
+        stop(`${ codex.reason }; the branch is refused, ${ codex.nextStep }`);
+      }
     }
 
     const branchInput = await readBranchInput();

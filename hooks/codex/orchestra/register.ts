@@ -1,0 +1,162 @@
+import { createHash } from 'node:crypto';
+import { existsSync, realpathSync } from 'node:fs';
+import { basename, isAbsolute, join, resolve, sep } from 'node:path';
+import { isRecord } from '../../shared/is-record.ts';
+import { type Hook, runtimePath } from '../session/read-hook.ts';
+import { type Fields, field, readRecord } from '../../shared/files/read-record.ts';
+import { context, deny, isActive } from '../session/run-hook.ts';
+import { writeRecord } from '../../shared/files/write-record.ts';
+
+const PREFIX = 'mcp__yapus_orchestra__';
+const META = '_meta';
+const TURN = 'x-codex-turn-metadata';
+const NATIVE = ['spawn_agent', 'spawn_agents_on_csv', 'resume_agent'] as const;
+
+export interface Invocation {
+  readonly call: string;
+  readonly args: Fields;
+  readonly name: string;
+  readonly session: string;
+  readonly initial: string;
+  readonly runtime: string;
+  readonly profile: string;
+  readonly plugin: string;
+  readonly model: string;
+  readonly effort: string;
+  readonly client: string;
+  readonly desktopCli?: string;
+  readonly mode: string;
+  readonly env: NodeJS.ProcessEnv;
+}
+
+function hash(text: string): string {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+function fingerprint(args: unknown): string {
+  return hash(JSON.stringify(canonical(args)));
+}
+
+function canonical(part: unknown): unknown {
+  if (Array.isArray(part)) {
+    return part.map(canonical);
+  }
+
+  if (isRecord(part)) {
+    return Object.fromEntries(Object.keys(part).sort().map((key) => [key, canonical(part[key])]));
+  }
+
+  return part;
+}
+
+export function register(hook: Hook): Fields | undefined {
+  const { input, runtime, event, initial, root, version } = hook;
+
+  if (event === 'SessionStart') {
+    return context(event, [
+      'Yapus Orchestra is active. Do quick, decided one-file work with one check here.',
+      'For standard work edit known lines directly. Use managed roles for independent work.',
+      'For deep work write a plan, review shared or public changes and schedule disjoint slices.',
+      'Escalate after two failed checks or a REWORK on a repair. Never split to bypass a limit.',
+      'Use the Orchestra MCP start tool and poll result with its job id. No native delegation.',
+      'Builder and finisher produce proposals. Apply them under the current permissions.',
+      'Use the status skill to run a named check. Use original MCP approvals for other tools.',
+      'Only an independent APPROVE on the current diff counts. Do not expose prior conversations.',
+    ].join('\n'));
+  }
+
+  if (event !== 'PreToolUse' || typeof input.tool_name !== 'string') {
+    return undefined;
+  }
+
+  const tool = input.tool_name;
+
+  if (NATIVE.some((name) => name === tool)) {
+    return deny('Use Yapus Orchestra for managed work. Direct agents have no budget reservation.');
+  }
+
+  if (!tool.startsWith(PREFIX)) {
+    return undefined;
+  }
+
+  const active = join(runtime, 'orchestra', 'active.json');
+  const receipt = existsSync(active) ? readRecord(active) : undefined;
+  const turn = field(input, 'turn_id');
+
+  if (receipt?.turn !== turn || receipt.version !== version || receipt.initial !== initial
+    || !isRecord(input.tool_input) || input.agent_id !== undefined) {
+    return deny('Missing Orchestra startup or user turn. Verify hooks and restart.');
+  }
+
+  const call = field(input, 'tool_use_id');
+  const plugin = realpathSync(root);
+  const profile = resolve(plugin, '../../../../..');
+  const reported = field(input, 'transcript_path');
+  const transcript = existsSync(reported) ? realpathSync(reported) : reported;
+
+  if (!transcript.startsWith(join(profile, 'sessions') + sep)) {
+    return deny('Cannot identify the active Codex profile. Check the local plugin installation.');
+  }
+
+  const registered = {
+    format: 1, call, initial, root: plugin, profile, turn, epoch: receipt.epoch,
+    name: tool.slice(PREFIX.length), fingerprint: fingerprint(input.tool_input),
+    model: field(input, 'model'),
+    desktopCli: hook.env.CODEX_APP_RUNTIME_CLI_PATH,
+  };
+
+  writeRecord(join(runtime, 'orchestra', 'calls', hash(call)), registered);
+
+  return undefined;
+}
+
+export function invocation(params: Fields, env: NodeJS.ProcessEnv): Invocation {
+  const meta = params[META];
+  const args = params.arguments;
+
+  if (!isRecord(meta) || !isRecord(args) || !isRecord(meta[TURN])) {
+    throw new Error('Missing Codex call metadata');
+  }
+
+  const turn = meta[TURN];
+  const session = field(meta, 'sessionId');
+  const call = field(meta, 'callId');
+  const name = field(params, 'name');
+  const runtime = runtimePath(env.HOME ?? '', session);
+  const path = join(runtime, 'orchestra', 'calls', hash(call));
+
+  if (!existsSync(path)) {
+    throw new Error('No matching PreToolUse registration. Verify /hooks');
+  }
+
+  const request = readRecord(path);
+  const initial = field(request, 'initial');
+  const receipt = readRecord(join(runtime, 'orchestra', 'active.json'));
+  const plugin = realpathSync(env.PLUGIN_ROOT ?? '');
+  const workspaces = isRecord(turn.workspaces) ? Object.keys(turn.workspaces) : [];
+  const hasProject = workspaces.some((workspace) => isAbsolute(workspace)
+    && existsSync(workspace) && realpathSync(workspace) === initial);
+
+  if (request.format !== 1 || request.call !== call || request.name !== name
+    || request.root !== plugin || request.fingerprint !== fingerprint(args)
+    || !isActive(runtime, 'orchestra', initial) || request.epoch !== receipt.epoch
+    || request.turn !== receipt.turn || request.turn !== turn.turn_id
+    || meta.plugin_id !== 'orchestra@yapus' || meta.threadId !== session
+    || turn.session_id !== session || turn.thread_id !== session || request.model !== turn.model
+    || !hasProject) {
+    throw new Error('Mismatched project, thread, turn, tool or call');
+  }
+
+  // The desktop exports its executable to hooks, but not to the stdio server.
+  // Only the matching hook registration can supply it, never tool arguments.
+  const { desktopCli } = request;
+
+  return {
+    args, name, session, call, initial, runtime, plugin, env,
+    ...typeof desktopCli === 'string' && isAbsolute(desktopCli)
+      && ['codex', 'codex.exe'].includes(basename(desktopCli)) ? { desktopCli } : {},
+    profile: field(request, 'profile'), model: field(turn, 'model'),
+    effort: field(turn, 'reasoning_effort'), client: field(turn, 'codex_version'),
+    mode: field(turn, 'sandbox_mode'),
+  };
+}

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isRecord } from '../../shared/is-record.ts';
 import { readPluginVersion } from '../../shared/read-plugin-version.ts';
-import { renderStandard } from './render-standard.ts';
+import { renderStandard } from '../../shared/ordo/render-standard.ts';
 
 export interface Rule {
   readonly fileName: string;

@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
-import type { Target } from '../../../shared/settings/get-target.ts';
-import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
+import type { Target } from '../../../../shared/settings/get-target.ts';
+import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
 import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { writeRunState } from '../state/write-run-state.ts';
 

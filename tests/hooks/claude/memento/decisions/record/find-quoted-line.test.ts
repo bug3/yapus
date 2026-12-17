@@ -4,13 +4,13 @@ import { dirname } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   findQuotedLine,
-} from '../../../../../../hooks/claude/memento/decisions/record/find-quoted-line.ts';
+} from '../../../../../../hooks/shared/decisions/find-quoted-line.ts';
 import type {
   LoggedPrompt,
-} from '../../../../../../hooks/claude/memento/recall/format-recall.ts';
+} from '../../../../../../hooks/shared/recall/format-recall.ts';
 import {
   getSessionPath,
-} from '../../../../../../hooks/claude/shared/sessions/get-session-path.ts';
+} from '../../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const SESSION = 'person-session';

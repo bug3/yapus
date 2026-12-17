@@ -7,7 +7,7 @@ import {
   type FinishResults,
   isAfterCheck,
   type Outcome,
-} from '../../../shared/afk/state/finish-limits.ts';
+} from '../../../../shared/afk/finish-limits.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import type { RunRowKind } from '../state/run-row-kinds.ts';
 

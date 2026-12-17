@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { chmodSync, mkdirSync, symlinkSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import {
+  rolePreferences, selectWorker, verifyAccount,
+} from '../../../hooks/codex/orchestra/roles/select-worker.ts';
+import { settingsRoot } from '../../../hooks/shared/history/machine-root.ts';
+import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
+import { makeLab } from '../fixtures/make-lab.ts';
+
+function setup(t: TestContext) {
+  const lab = makeLab(t);
+  const home = join(lab.root, 'home');
+  const parent = { model: 'parent', effort: 'persistent', profile: lab.codex, env: lab.env };
+  const path = join(settingsRoot(home), 'codex-roles.json');
+  const preferences = {
+    format: 1, profile: lab.codex, parent: 'parent',
+    roles: { reader: { model: 'reader-model', effort: 'high' } },
+  };
+
+  return { parent, home, path, preferences };
+}
+
+test('selects an approved Reader only for its own profile, model and sufficient effort', (t) => {
+  const { parent, path, preferences } = setup(t);
+
+  assert.deepEqual(selectWorker(parent, 'reader'), { model: 'parent', effort: 'high' });
+  writeRecord(path, preferences);
+  assert.deepEqual(selectWorker(parent, 'reader'), { model: 'reader-model', effort: 'high' });
+  assert.deepEqual(selectWorker(parent, 'diff-reviewer'), { model: 'parent', effort: 'medium' });
+  assert.deepEqual(selectWorker({ ...parent, effort: 'low' }, 'reader'),
+    { model: 'parent', effort: 'low' });
+  assert.equal(selectWorker({ ...parent, profile: '/another' }, 'reader').model, 'parent');
+  assert.equal(selectWorker({ ...parent, model: 'other' }, 'reader').model, 'other');
+  assert.equal(selectWorker(parent, 'builder').model, 'parent');
+  chmodSync(path, 0o644);
+  assert.throws(() => selectWorker(parent, 'reader'), /permissions/);
+});
+
+test('applies a Reader whose profile names the session profile through a symlink', (t) => {
+  const { parent, path, preferences } = setup(t);
+  const lab = dirname(parent.profile);
+  const linked = join(lab, 'linked-codex');
+  const linkedOther = join(lab, 'linked-other');
+
+  symlinkSync(parent.profile, linked);
+  mkdirSync(join(lab, 'other-codex'));
+  symlinkSync(join(lab, 'other-codex'), linkedOther);
+  writeRecord(path, { ...preferences, profile: linked });
+  assert.deepEqual(selectWorker(parent, 'reader'), { model: 'reader-model', effort: 'high' });
+  writeRecord(path, { ...preferences, profile: linkedOther });
+  assert.equal(selectWorker(parent, 'reader').model, 'parent');
+  writeRecord(path, { ...preferences, profile: join(lab, 'missing') });
+  assert.equal(selectWorker(parent, 'reader').model, 'parent');
+});
+
+test('does not delegate a local action or accept an unknown effort', (t) => {
+  const { parent, home, path, preferences } = setup(t);
+
+  assert.throws(() => selectWorker(parent, 'mcp-operator'));
+  assert.throws(() => selectWorker(parent, 'runner'));
+  assert.throws(() => selectWorker(parent, 'web-researcher'));
+  assert.throws(() => selectWorker({ ...parent, effort: 'unknown' }, 'reader'));
+  writeRecord(path, { ...preferences, roles: { reader: { model: 'other', effort: 'ultra' } } });
+  assert.throws(() => rolePreferences(home), /role/);
+});
+
+test('names the unreadable owner of the role settings where the platform has no user id', (t) => {
+  const { home, path, preferences } = setup(t);
+
+  writeRecord(path, preferences);
+  t.mock.property(process, 'getuid', undefined);
+
+  assert.throws(() => rolePreferences(home),
+    /owner of .*codex-roles\.json cannot be read on this platform\. Remove the file/);
+});
+
+function plan(planType: string) {
+  return { type: 'chatgpt', planType };
+}
+
+function check(account: unknown, provider = 'openai') {
+  return () => {
+    verifyAccount(provider, account);
+  };
+}
+
+test('a worker model change needs the original provider and a ChatGPT account', () => {
+  assert.doesNotThrow(check(plan('pro')));
+  assert.throws(check(plan('plus'), 'other'));
+  assert.throws(check({ type: 'apiKey' }));
+  assert.throws(check(undefined));
+});
+
+test('only a recognized subscription can authorize a different worker model', () => {
+  assert.doesNotThrow(check(plan('prolite')));
+  assert.doesNotThrow(check(plan('plus')));
+  assert.throws(check(plan('new-plan')));
+  assert.throws(check(plan('free')));
+  assert.throws(check(plan('enterprise_cbp_usage_based')));
+});

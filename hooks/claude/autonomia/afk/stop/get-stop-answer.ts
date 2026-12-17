@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
+import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
 import { readRunState, type ReadRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { countCrashedStops, resetCrashedStops } from './count-crashed-stops.ts';
 import { isPastDeadline } from './is-past-deadline.ts';

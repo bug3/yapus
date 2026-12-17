@@ -1,4 +1,5 @@
 import { basename, isAbsolute, join } from 'node:path';
+import { machineRoot } from '../history/machine-root.ts';
 import { getConfigDirectory } from './get-config-directory.ts';
 
 // The directory the plugins share their settings and records in, taken from
@@ -67,7 +68,9 @@ export function resolveStateDirectory(
       + `${ String(PLUGINS.at(-1)) }; ${ GIVE_DATA_DIR }`);
   }
 
-  return { kind: 'resolved', path: join(configDirectory, '.yapus', 'state', origin) };
+  const root = machineRoot(env.HOME ?? '', configDirectory);
+
+  return { kind: 'resolved', path: join(root, 'state', origin) };
 }
 
 function invalid(detail: string): StateDirectory {

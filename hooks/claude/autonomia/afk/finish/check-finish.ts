@@ -6,9 +6,9 @@ import {
   type FinishList,
   type FinishResults,
   type ItemResult,
-} from '../../../shared/afk/state/finish-limits.ts';
-import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
-import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
+} from '../../../../shared/afk/finish-limits.ts';
+import { getCallerGitEnv } from '../../../../shared/afk/restore/get-caller-git-env.ts';
+import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import { getItemResult } from './get-item-result.ts';
 import { prepareCheck } from './prepare-check.ts';

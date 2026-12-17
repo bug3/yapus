@@ -1,7 +1,7 @@
 import { join } from 'node:path';
-import type { RestorePoint } from '../restore-point/record-restore-point.ts';
-import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
-import { readRestorePoint } from '../undo/read-restore-point.ts';
+import type { RestorePoint } from '../../../../shared/afk/restore/record-restore-point.ts';
+import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
+import { readRestorePoint } from '../../../../shared/afk/restore/read-restore-point.ts';
 
 // The commit the run was handed over at: the commit HEAD named then, or with
 // no commit then the index commit, a root commit, so a count of the commits

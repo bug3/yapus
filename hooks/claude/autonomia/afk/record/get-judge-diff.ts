@@ -4,7 +4,7 @@ import { runGit } from '../../../../shared/git/run-git.ts';
 import { STATE_TREE } from '../command/start-run.ts';
 import type { RunBranch } from '../landing/get-run-branch.ts';
 import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
-import { getTreeStamp } from '../state/get-tree-stamp.ts';
+import { getTreeStamp } from '../../../../shared/afk/restore/get-tree-stamp.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 
 const GIT_TIMEOUT_MS = 60000;

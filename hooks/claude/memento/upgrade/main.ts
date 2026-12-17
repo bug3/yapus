@@ -2,9 +2,9 @@ import { writeSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { applyMoves } from './apply-moves.ts';
-import { findMoves } from './find-moves.ts';
-import { formatLeft, formatMoves } from './format-moves.ts';
+import { applyMoves } from '../../../shared/upgrade/apply-moves.ts';
+import { findMoves } from '../../../shared/upgrade/find-moves.ts';
+import { formatLeft, formatMoves } from '../../../shared/upgrade/format-moves.ts';
 
 const PROGRAM = 'memento upgrade';
 const USAGE = 'usage: memento upgrade <project dir>; give the absolute path of the project '

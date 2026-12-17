@@ -4,14 +4,14 @@ import {
   getFormRefusal,
   type PlanCriteria,
 } from '../../../../../../hooks/claude/autonomia/afk/finish/get-form-refusal.ts';
-import { hashText } from '../../../../../../hooks/claude/shared/afk/record/hash-text.ts';
+import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
 import type {
   StoredRow,
 } from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import type {
   FinishItem,
   FinishList,
-} from '../../../../../../hooks/claude/shared/afk/state/finish-limits.ts';
+} from '../../../../../../hooks/shared/afk/finish-limits.ts';
 
 const PLAN: PlanCriteria = { plan: '2026-11/some-topic', criteria: ['A1', 'A2'] };
 

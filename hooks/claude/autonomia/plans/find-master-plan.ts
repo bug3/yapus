@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isTopicName } from '../../shared/plans/is-topic-name.ts';
+import { isTopicName } from '../../../shared/sessions/is-topic-name.ts';
 
 // The heading a master plan holds in place of `## Slices`.
 export const MASTER_PLAN_HEADING = '## Sub-plans';

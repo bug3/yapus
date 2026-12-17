@@ -5,6 +5,8 @@ description: What yapus requires, how to install it in a session, in the desktop
 
 ## Quick Start
 
+For the Codex CLI: [Codex](/codex).
+
 ### Requirements
 
 <!--@include: ../README.md#requirements-->

@@ -5,7 +5,7 @@ import { type TestContext, test } from 'node:test';
 import {
   getVerdict,
   type Verdict,
-} from '../../../../../../hooks/claude/orchestra/gates/gh/get-verdict.ts';
+} from '../../../../../../hooks/shared/gh/get-verdict.ts';
 import { makeHomeWithListText } from '../../../../../helpers/exclusion/make-listing-home.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';

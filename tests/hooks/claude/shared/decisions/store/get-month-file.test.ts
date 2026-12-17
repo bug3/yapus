@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   getMonthFile,
   MONTH_FILE_NAME,
-} from '../../../../../../hooks/claude/shared/decisions/store/get-month-file.ts';
+} from '../../../../../../hooks/shared/decisions/get-month-file.ts';
 
 test('names the month of the time and its file in the directory', () => {
   assert.deepEqual(getMonthFile('/record', '2026-12-01T08:28:32.348Z'), {

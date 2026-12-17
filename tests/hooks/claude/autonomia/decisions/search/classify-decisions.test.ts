@@ -6,7 +6,7 @@ import {
 import type {
   BoxForm,
   DecisionRecordRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/decision-row-kinds.ts';
+} from '../../../../../../hooks/shared/decisions/decision-row-kinds.ts';
 
 const BASE = {
   time: '2026-12-01T08:00:00.000Z',

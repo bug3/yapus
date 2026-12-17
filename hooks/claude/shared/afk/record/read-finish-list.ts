@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
-import { RUN_FILES } from '../state/get-run-directory.ts';
+import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import {
   type CommandCheck,
   type Fence,
@@ -9,7 +9,7 @@ import {
   type FinishItem,
   type FinishList,
   type ReviewCheck,
-} from '../state/finish-limits.ts';
+} from '../../../../shared/afk/finish-limits.ts';
 
 export type ReadFinishList =
   | { readonly kind: 'list'; readonly list: FinishList; readonly text: string }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readPrompts } from '../../../../../hooks/claude/memento/recall/read-prompts.ts';
+import { readPrompts } from '../../../../../hooks/shared/recall/read-prompts.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 test('reads the logged prompts in order and skips a line that is not one', (t) => {

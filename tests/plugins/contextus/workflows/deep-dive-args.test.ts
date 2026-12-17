@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isMonthName } from '../../../../hooks/claude/shared/plans/is-month-name.ts';
-import { isTopicName } from '../../../../hooks/claude/shared/plans/is-topic-name.ts';
+import { isMonthName } from '../../../../hooks/shared/sessions/is-month-name.ts';
+import { isTopicName } from '../../../../hooks/shared/sessions/is-topic-name.ts';
 import { FIXED_ARGS, JSON_NULL, SCRIPT_PATH, getFixedAnswer } from './get-fixed-answer.ts';
 import { runWorkflow } from './run-workflow.ts';
 

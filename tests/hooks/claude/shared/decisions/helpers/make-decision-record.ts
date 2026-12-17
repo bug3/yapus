@@ -2,10 +2,10 @@ import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import {
   appendDecisionRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/append-decision-row.ts';
+} from '../../../../../../hooks/shared/decisions/append-decision-row.ts';
 import type {
   NewDecisionRecordRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/decision-row-kinds.ts';
+} from '../../../../../../hooks/shared/decisions/decision-row-kinds.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 // A row to write and the ISO time it is written at, which picks its month

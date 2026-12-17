@@ -7,8 +7,8 @@ import type {
   FinishResults,
   ItemResult,
   Outcome,
-} from '../../../shared/afk/state/finish-limits.ts';
-import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
+} from '../../../../shared/afk/finish-limits.ts';
+import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 
 // The outcomes of an item of finish-results.json in the order the report
 // counts them, asked first, since those wait for the person.

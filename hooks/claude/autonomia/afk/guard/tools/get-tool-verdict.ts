@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
-import { getAfkDirectory, RUN_FILES } from '../../../../shared/afk/state/get-run-directory.ts';
+import { getAfkDirectory, RUN_FILES } from '../../../../../shared/afk/get-run-directory.ts';
 import type { RefuseRow } from '../../state/run-row-kinds.ts';
 import {
   getBashVerdict,

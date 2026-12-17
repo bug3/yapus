@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getGit } from '../../../../../../hooks/claude/autonomia/afk/undo/get-git.ts';
+import { getGit } from '../../../../../../hooks/shared/afk/restore/get-git.ts';
 import {
   deleteRefs,
   moveRefs,
-} from '../../../../../../hooks/claude/autonomia/afk/undo/move-refs.ts';
+} from '../../../../../../hooks/shared/afk/restore/move-refs.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 

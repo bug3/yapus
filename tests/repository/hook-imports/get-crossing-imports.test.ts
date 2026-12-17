@@ -49,6 +49,40 @@ test('names an import from the ordo hooks into the git hooks', (t) => {
   ]);
 });
 
+test('names an import from the codex hooks into the git hooks', (t) => {
+  const root = makeHookTree(t);
+  const modulePath = 'hooks/codex/session/get-f.ts';
+
+  mkdirSync(join(root, 'hooks', 'codex', 'session'), { recursive: true });
+  writeFileSync(join(root, modulePath), "import { getB } from '../../git/push/get-b.ts';\n");
+
+  assert.deepEqual(getCrossingImports(root, [modulePath]), [
+    'hooks/codex/session/get-f.ts imports hooks/git/push/get-b.ts',
+  ]);
+});
+
+test('names an import from the shared modules into the git hooks', (t) => {
+  const root = makeHookTree(t);
+  const modulePath = 'hooks/shared/get-c.ts';
+
+  mkdirSync(join(root, 'hooks', 'shared'), { recursive: true });
+  writeFileSync(join(root, modulePath), "import { getB } from '../git/push/get-b.ts';\n");
+
+  assert.deepEqual(getCrossingImports(root, [modulePath]), [
+    'hooks/shared/get-c.ts imports hooks/git/push/get-b.ts',
+  ]);
+});
+
+test('passes an import from the codex hooks into the shared modules', (t) => {
+  const root = makeHookTree(t);
+  const modulePath = 'hooks/codex/session/get-g.ts';
+
+  mkdirSync(join(root, 'hooks', 'codex', 'session'), { recursive: true });
+  writeFileSync(join(root, modulePath), "import { getC } from '../../shared/get-c.ts';\n");
+
+  assert.deepEqual(getCrossingImports(root, [modulePath]), []);
+});
+
 function makeHookTree(t: TestContext): string {
   const root = makeTempDir(t);
 

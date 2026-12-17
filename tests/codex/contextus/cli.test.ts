@@ -1,0 +1,365 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { diveReport, diveStore } from '../../../hooks/codex/contextus/research/dive-store.ts';
+import { researchProof } from '../../../hooks/codex/contextus/research/research-proof.ts';
+import { scope } from '../../../hooks/codex/contextus/research/scope.ts';
+import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
+import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
+import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
+import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { hashText } from '../../../hooks/shared/files/hash-text.ts';
+import type { Fields } from '../../../hooks/shared/files/read-record.ts';
+import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
+import { settingsRoot } from '../../../hooks/shared/history/machine-root.ts';
+import { installYapus } from '../fixtures/install-yapus.ts';
+import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
+import { runScenario } from '../fixtures/run-scenario.ts';
+import type { Probe, Step } from '../fixtures/start-provider.ts';
+import { toolReplies } from '../fixtures/tool-replies.ts';
+
+const NAMESPACE = 'mcp__yapus_orchestra';
+const PLAN = '2026-12/checks';
+const QUESTIONS = ['export', 'result', 'parameter'].map((subject) => ({
+  question: `What is the ${ subject }?`, paths: ['src/words.ts'],
+}));
+
+function script(probe: Probe, root: string): Step {
+  const last = probe.messages.at(-1) ?? '';
+
+  if (probe.messages.length === 1) {
+    return { name: 'dive', namespace: NAMESPACE, args: { plan: PLAN, questions: QUESTIONS } };
+  }
+
+  if (last.includes('fixture-task')) {
+    const reply = toolReplies(last).at(-1);
+
+    if (reply?.state === 'completed' && !last.includes('"name":"exec_command"')) {
+      const tool = join(root, 'hooks/codex/contextus/commands/main.ts');
+
+      return { name: 'exec_command', args: {
+        cmd: `node "${ tool }" deep-dive ${ String(reply.id) }`,
+      } };
+    }
+
+    if (reply?.state !== 'running') {
+      return 'finish';
+    }
+
+    return { name: 'result', namespace: NAMESPACE, args: { id: reply.id } };
+  }
+
+  if (last.includes('Verify only this claim')) {
+    const evidence = 'Shown: src/words.ts:2 return words;\nVerdict: supported';
+
+    return { text: JSON.stringify({ evidence }) };
+  }
+
+  if (last.includes('unresolved questions')) {
+    return { text: JSON.stringify({ followUps: [] }) };
+  }
+
+  const subject = QUESTIONS.find((item) => last.includes(item.question));
+
+  return { text: JSON.stringify({ claims: [{
+    path: 'src/words.ts', line: 2, endLine: 2, excerpt: 'return words;',
+    claim: `Returns words for ${ subject?.question ?? 'input' }`,
+  }] }) };
+}
+
+test('installed Contextus runs separate gather and verification threads through Orchestra',
+  live, async (t) => {
+    const lab = makeLab(t);
+
+    mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+    const root = join(lab.codex, 'plugins/cache/yapus/contextus', plugin('contextus').version);
+    const probe = await runScenario(lab, (current) => script(current, root), {
+      install: () => installYapus(lab, 'contextus'),
+    });
+    const response = toolReplies(probe.messages.at(-1) ?? '[]').at(-1);
+
+    assert.equal(response?.state, 'completed', probe.log.slice(-1200));
+    assert.equal(response.web, 'disabled');
+    assert.equal(response.launches, 7);
+    const runtime = join(lab.root, 'home/.yapus/runtime/codex');
+    const [session] = readdirSync(runtime);
+    const directory = diveStore(join(runtime, session ?? ''), String(response.id));
+    const report = diveReport(directory);
+    const stages = join(directory, 'stages');
+    const threads = readdirSync(stages).map((file) =>
+      /"thread":"([^"]+)"/.exec(readFileSync(join(stages, file), 'utf8'))?.[1]);
+
+    assert.equal(new Set(threads).size, 7);
+    assert.deepEqual(report.counts, { supported: 3, unsupported: 0, unverified: 0 });
+    const files = readdirSync(join(lab.cwd, '.yapus/plans', PLAN));
+
+    assert.equal(files.length, 1, probe.log.slice(-1000));
+    assert.match(files[0] ?? '', /^research_[a-f0-9]{8}\.md$/);
+    assert.ok(execFileSync(process.execPath, [
+      join(root, 'hooks/codex/contextus/commands/main.ts'), 'dive-report', String(response.id),
+    ], { cwd: lab.cwd, env: { ...lab.env, CODEX_THREAD_ID: session },
+      timeout: 5000, encoding: 'utf8' }).includes('disabled'));
+  });
+
+// The same worker answers, each JSON reply inside a Markdown fence.
+function fenced(probe: Probe, root: string): Step {
+  const step = script(probe, root);
+
+  return typeof step === 'object' && 'text' in step
+    ? { text: `\`\`\`json\n${ step.text }\n\`\`\`` } : step;
+}
+
+test('installed Contextus reads fenced worker replies and finishes the dive', live, async (t) => {
+  const lab = makeLab(t);
+
+  mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+  const root = join(lab.codex, 'plugins/cache/yapus/contextus', plugin('contextus').version);
+  const probe = await runScenario(lab, (current) => fenced(current, root), {
+    install: () => installYapus(lab, 'contextus'),
+  });
+  const response = toolReplies(probe.messages.at(-1) ?? '[]').at(-1);
+
+  assert.equal(response?.state, 'completed', probe.log.slice(-1200));
+  assert.deepEqual(response.counts, { supported: 3, unsupported: 0, unverified: 0 });
+  assert.equal(response.malformedReplies, 0);
+});
+
+for (const previous of ['completed', 'old id', 'legacy settings', 'different role settings']) {
+  test(`no relaunch for earlier research under ${ previous }`, live, async (t) => {
+    const lab = makeLab(t);
+    const args = { plan: PLAN, questions: QUESTIONS };
+    const { id } = scope(lab.cwd, args);
+    const sessions = join(lab.root, 'home/.yapus/runtime/codex');
+    let file = '';
+    let saved = '';
+    let prior = '';
+
+    mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+    const probe = await runScenario(lab, ({ messages }) => {
+      if (messages.length > 1) {
+        return 'finish';
+      }
+
+      const session = readdirSync(sessions)[0] ?? '';
+      const where = { initial: lab.cwd, env: lab.env, session };
+      const proof = researchProof(where, PLAN, QUESTIONS.map((question) => question.paths));
+      const settings = [id, proof, 'isolated', 'medium'];
+      const roles = [{ model: 'other', effort: 'low' }, { model: 'isolated', effort: 'medium' }];
+      const old = hashText(JSON.stringify(previous.endsWith('settings')
+        ? [...settings, ...roles] : settings));
+
+      prior = `dive-${ old }`;
+      const directory = diveStore(join(sessions, session), prior);
+
+      mkdirSync(join(directory, 'stages'), { recursive: true });
+      file = join(directory, 'state.json');
+      saved = JSON.stringify({
+        state: previous === 'completed' ? previous : 'failed', proof,
+        scope: previous === 'different role settings' ? id : undefined,
+        findings: [], counts: { supported: 0 },
+      });
+      writeFileSync(file, saved);
+
+      if (previous !== 'completed') {
+        writeFileSync(join(directory, 'stages/prior.json'), '{"status":"pending"}');
+      }
+
+      return { name: 'dive', namespace: NAMESPACE, args };
+    }, { install: () => installYapus(lab, 'contextus') });
+    const response = toolReplies(probe.messages.at(-1) ?? '[]').at(-1);
+
+    assert.equal(response?.state, previous === 'completed' ? previous : 'unknown');
+    assert.equal(response.id, prior);
+    assert.equal(readFileSync(file, 'utf8'), saved);
+    assert.equal(probe.messages.length, 2);
+  });
+}
+
+test('a draft agreement blocks a dive before launching a worker', live, async (t) => {
+  const lab = makeLab(t);
+  const folder = join(lab.cwd, '.yapus/plans', PLAN);
+
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'agreement.md'), '## Work\nPending\n');
+  const probe = await runScenario(lab, (current) =>
+    current.messages.length === 1 ? script(current, lab.root) : 'finish', {
+    install: () => installYapus(lab, 'contextus'),
+  });
+
+  assert.match(probe.log, /verified agreement/);
+  assert.ok(probe.messages.every((text) => text.includes('fixture-task')));
+  assert.deepEqual(readdirSync(folder), ['agreement.md']);
+});
+
+test('one clarification per conflicting vote stays in the original verifier', live, async (t) => {
+  const lab = makeLab(t);
+  const folder = join(lab.cwd, '.yapus/plans', PLAN);
+  const root = join(lab.codex, 'plugins/cache/yapus/contextus', plugin('contextus').version);
+  const mixed = 'Shown: name\nNot shown: claim\nVerdict: supported';
+  const reply = (evidence: string) => ({ text: JSON.stringify({ evidence }) });
+  const ids: string[] = [];
+
+  mkdirSync(folder, { recursive: true });
+  const probe = await runScenario(lab, (current, thread) => {
+    const last = current.messages.at(-1) ?? '';
+
+    if (!last.includes('Verify only this claim')) {
+      return script(current, root);
+    }
+
+    ids.push(thread);
+
+    if (!last.includes('The evidence reports a missing fact')) {
+      return reply(mixed);
+    }
+
+    if (last.includes('What is the export?')) {
+      return reply('Shown: src/words.ts:2 return words;\nVerdict: supported');
+    }
+
+    return last.includes('What is the result?')
+      ? reply('Not shown: source contradicts claim\nVerdict: unsupported') : reply(mixed);
+  }, { install: () => installYapus(lab, 'contextus') });
+  const response = toolReplies(probe.messages.at(-1) ?? '[]').at(-1);
+
+  assert.equal(response?.state, 'completed', probe.log.slice(-900));
+  assert.equal(response.launches, 7);
+  assert.equal(response.clarifications, 3);
+  assert.deepEqual(response.counts, { supported: 1, unsupported: 1, unverified: 1 });
+  const [a, b, c] = new Set(ids);
+
+  assert.ok(!ids.includes(''));
+  assert.deepEqual(ids, [a, a, b, b, c, c]);
+});
+
+const DIVE = `dive-${ 'a'.repeat(64) }`;
+
+// A call as Orchestra's MCP server hands it on, in a session whose three hooks took this turn.
+function call(lab: Lab, name: string, args: Fields): Invocation {
+  for (const owner of ['orchestra', 'memento', 'contextus']) {
+    writeRecord(join(lab.root, owner, 'active.json'), {
+      format: 1, epoch: 'started', turn: 'current', initial: lab.cwd,
+    });
+  }
+
+  return {
+    call: 'fixture-call', name, args, session: 'current', initial: lab.cwd, runtime: lab.root,
+    profile: lab.codex, plugin: lab.root, model: 'isolated', effort: 'medium', client: 'cli',
+    mode: '', env: lab.env,
+  };
+}
+
+function switchOff(lab: Lab): void {
+  const target = { dataDir: settingsRoot(lab.env.HOME ?? ''), sessionId: 'current' };
+
+  setOption(target, 'switch', ['off']);
+}
+
+test('reads the state of a dive and cancels its worker while Orchestra is off', async (t) => {
+  const lab = makeLab(t);
+  const worker = new AbortController();
+
+  switchOff(lab);
+  writeRecord(join(diveStore(lab.root, DIVE), 'state.json'), { state: 'running' });
+  const status = await dispatch(call(lab, 'status', { id: DIVE }), new Map([[DIVE, worker]]));
+  const cancel = await dispatch(call(lab, 'cancel', { id: DIVE }), new Map([[DIVE, worker]]));
+
+  assert.equal(status.state, 'running');
+  assert.equal(cancel.state, 'running');
+  assert.equal(worker.signal.aborted, true);
+});
+
+test('reads the result of a finished dive while Orchestra is off', async (t) => {
+  const lab = makeLab(t);
+
+  switchOff(lab);
+  writeRecord(join(diveStore(lab.root, DIVE), 'state.json'), {
+    state: 'completed', counts: { supported: 3, unsupported: 0, unverified: 0 },
+  });
+  const reply = await dispatch(call(lab, 'result', { id: DIVE }), new Map());
+
+  assert.equal(reply.state, 'completed');
+  assert.deepEqual(reply.counts, { supported: 3, unsupported: 0, unverified: 0 });
+});
+
+test('refuses a new dive while Orchestra is off', async (t) => {
+  const lab = makeLab(t);
+
+  switchOff(lab);
+  await assert.rejects(dispatch(call(lab, 'dive', { plan: PLAN, questions: QUESTIONS }),
+    new Map()), /Enable Orchestra before a dive/);
+});
+
+test('names each unresolved stage and its thread when a dive refuses a new start',
+  async (t) => {
+    const lab = makeLab(t);
+    const args = { plan: PLAN, questions: QUESTIONS };
+    const where = { initial: lab.cwd, env: lab.env, session: 'current' };
+
+    mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+    const proof = researchProof(where, PLAN, QUESTIONS.map((question) => question.paths));
+    const stages = join(diveStore(lab.root, DIVE), 'stages');
+
+    writeRecord(join(diveStore(lab.root, DIVE), 'state.json'), {
+      state: 'failed', proof, scope: scope(lab.cwd, args).id,
+    });
+    writeRecord(join(stages, 'first.json'), {
+      label: 'gather-repo:Q1', start: 1, status: 'done', thread: 'thread-1', reply: {},
+    });
+    writeRecord(join(stages, 'second.json'), {
+      label: 'verify-repo:Q1.C1', start: 2, status: 'unresolved', startRequested: true,
+      thread: 'thread-2',
+    });
+    writeRecord(join(stages, 'third.json'), {
+      label: 'verify-repo:Q1.C2', start: 3, status: 'starting', startRequested: true,
+    });
+
+    assert.deepEqual(await dispatch(call(lab, 'dive', args), new Map()), {
+      id: DIVE, state: 'unknown',
+      detail: 'Unresolved dive. verify-repo:Q1.C1 ran in thread thread-2 with no answer; '
+        + 'verify-repo:Q1.C2 sent its start with no thread. A worker may have run, so Yapus '
+        + 'starts no stage again. Check the workers with contextus:dive-report',
+    });
+  });
+
+test('names the recorded state when a dive with no unresolved stage refuses a new start',
+  async (t) => {
+    const lab = makeLab(t);
+    const args = { plan: PLAN, questions: QUESTIONS };
+    const where = { initial: lab.cwd, env: lab.env, session: 'current' };
+
+    mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+    const proof = researchProof(where, PLAN, QUESTIONS.map((question) => question.paths));
+
+    writeRecord(join(diveStore(lab.root, DIVE), 'state.json'), {
+      state: 'running', proof, scope: scope(lab.cwd, args).id,
+    });
+
+    assert.deepEqual(await dispatch(call(lab, 'dive', args), new Map()), {
+      id: DIVE, state: 'unknown',
+      detail: 'Unresolved dive. Its research has no recorded end (state running). A worker may '
+        + 'have run, so Yapus starts no stage again. Check the workers with contextus:dive-report',
+    });
+  });
+
+test('keeps no job of a dive whose first state write fails', async (t) => {
+  const lab = makeLab(t);
+  const args = { plan: PLAN, questions: QUESTIONS };
+  const where = { initial: lab.cwd, env: lab.env, session: 'current' };
+  const jobs = new Map<string, AbortController>();
+  const worker = { model: 'isolated', effort: 'medium' };
+
+  mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+  mkdirSync(join(lab.root, 'contextus'));
+  const proof = researchProof(where, PLAN, QUESTIONS.map((question) => question.paths));
+  const id = `dive-${ hashText(JSON.stringify([
+    scope(lab.cwd, args).id, proof, 'isolated', 'medium', worker, worker,
+  ])) }`;
+
+  // A file where the dive's directory belongs makes its first state write fail.
+  writeFileSync(diveStore(lab.root, id), '');
+  await assert.rejects(dispatch(call(lab, 'dive', args), jobs), /EEXIST|ENOTDIR/);
+  assert.equal(jobs.size, 0);
+});

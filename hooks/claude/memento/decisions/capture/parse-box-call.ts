@@ -1,6 +1,6 @@
 import { isRecord } from '../../../../shared/is-record.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
-import type { BoxOption } from '../../../shared/decisions/store/decision-row-kinds.ts';
+import type { BoxOption } from '../../../../shared/decisions/decision-row-kinds.ts';
 
 const TOOL_NAME = 'AskUserQuestion';
 

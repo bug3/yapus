@@ -1,9 +1,11 @@
+import { limits } from '../../../../shared/orchestra/limits.ts';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readFinishList } from '../../afk/record/read-finish-list.ts';
 import { readRunState, type RunState } from '../../afk/state/read-run-state.ts';
-import { DEFAULT_LIMIT, readLimit } from '../../settings/read-limit.ts';
+import { DEFAULT_LIMIT, readLimit } from '../../../../shared/settings/read-limit.ts';
 import { toAgentType } from '../../to-agent-type.ts';
+import { inheritedBudget } from './inherited-budget.ts';
 import type { Launch } from './parse-launch.ts';
 
 const LAUNCHES_DIR = 'launches';
@@ -16,7 +18,7 @@ const JUDGE_TYPE = toAgentType('diff-reviewer');
 const JUDGE_DESCRIPTION = /^\[standard\] judge (F[1-9]\d*)$/u;
 
 // The judge launches an item gets past the limit of its run.
-export const MAX_JUDGE_LAUNCHES = 3;
+export const MAX_JUDGE_LAUNCHES = limits.reviewAllowance;
 
 // Counts the launch against the session's budget and returns undefined, or
 // returns why it does not fit. The person sets the budget for every session
@@ -53,6 +55,12 @@ export function admitLaunch(dataDir: string, launch: Launch): string | undefined
     }
 
     line = judgeLine;
+  }
+
+  const refusal = inheritedBudget(dataDir, sessionId);
+
+  if (refusal !== undefined) {
+    return refusal;
   }
 
   const logPath = getLogPath(dataDir, sessionId);

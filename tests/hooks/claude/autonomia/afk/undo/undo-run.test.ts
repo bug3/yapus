@@ -23,23 +23,23 @@ import {
 } from '../../../../../../hooks/claude/autonomia/afk/restore-point/get-restore-point-ref.ts';
 import {
   recordRestorePoint,
-} from '../../../../../../hooks/claude/autonomia/afk/restore-point/record-restore-point.ts';
+} from '../../../../../../hooks/shared/afk/restore/record-restore-point.ts';
 import {
   writeRestorePoint,
-} from '../../../../../../hooks/claude/autonomia/afk/restore-point/write-restore-point.ts';
+} from '../../../../../../hooks/shared/afk/restore/write-restore-point.ts';
 import {
   addRunToIndex,
 } from '../../../../../../hooks/claude/shared/afk/run-index/read-run-index.ts';
 import {
   getTreeStamp,
-} from '../../../../../../hooks/claude/autonomia/afk/state/get-tree-stamp.ts';
+} from '../../../../../../hooks/shared/afk/restore/get-tree-stamp.ts';
 import {
   readEndPoint,
   writeEndPoint,
 } from '../../../../../../hooks/claude/autonomia/afk/undo/read-end-point.ts';
 import {
   readRestorePoint,
-} from '../../../../../../hooks/claude/autonomia/afk/undo/read-restore-point.ts';
+} from '../../../../../../hooks/shared/afk/restore/read-restore-point.ts';
 import {
   undoRun,
   type UndoOutcome,

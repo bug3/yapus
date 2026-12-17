@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   readDecisionRows,
-} from '../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
+} from '../../../../hooks/shared/decisions/read-decision-rows.ts';
 import {
   readRunState,
   type RunState,

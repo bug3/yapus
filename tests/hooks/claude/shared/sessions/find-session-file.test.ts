@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
   findSessionFile,
-} from '../../../../../hooks/claude/shared/sessions/find-session-file.ts';
+} from '../../../../../hooks/shared/sessions/find-session-file.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const NAME = '15T10-00-00Z_s1.jsonl';

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   getCallerGitEnv,
-} from '../../../../../../hooks/claude/autonomia/afk/state/get-caller-git-env.ts';
+} from '../../../../../../hooks/shared/afk/restore/get-caller-git-env.ts';
 
 const KEPT = {
   PATH: '/usr/bin',

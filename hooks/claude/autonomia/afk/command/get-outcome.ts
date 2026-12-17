@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getPlansDirectory } from '../../../shared/plans/get-plans-directory.ts';
-import { getTarget, type Target } from '../../../shared/settings/get-target.ts';
-import { tryReadBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
-import { getAgreementPath } from '../../../shared/discussion/get-agreement-path.ts';
+import { getPlansDirectory } from '../../../../shared/plan-link/get-plans-directory.ts';
+import { getTarget, type Target } from '../../../../shared/settings/get-target.ts';
+import { tryReadBugHunt } from '../../../../shared/settings/read-bug-hunt.ts';
+import { getAgreementPath } from '../../../../shared/discussion/get-agreement-path.ts';
 import {
   getDefaultBranches,
   isDefaultBranch,
@@ -16,7 +16,7 @@ import {
   RUN_TEXT_TEMPLATE_PATH,
 } from './format-run-text.ts';
 import { getRunTextPath } from '../state/get-run-text-path.ts';
-import { type Handover, parseHandover } from './parse-handover.ts';
+import { type Handover, parseHandover } from '../../../../shared/afk/parse-handover.ts';
 import { getRunConflict } from './get-run-conflict.ts';
 import { readBilling } from './read-billing.ts';
 import { readPlanSource } from './read-plan-source.ts';

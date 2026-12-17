@@ -9,7 +9,7 @@ import {
   getRunDirectory,
   getRunId,
   RUN_FILES,
-} from '../../../../../../hooks/claude/shared/afk/state/get-run-directory.ts';
+} from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 import {
   getRunIndexPath,
 } from '../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
@@ -23,22 +23,22 @@ import type {
 } from '../../../../../../hooks/claude/memento/decisions/record/find-run-decision.ts';
 import type {
   DecisionRequest,
-} from '../../../../../../hooks/claude/memento/decisions/record/parse-decision-args.ts';
+} from '../../../../../../hooks/shared/decisions/parse-decision-args.ts';
 import type {
   DecisionRecordRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/decision-row-kinds.ts';
+} from '../../../../../../hooks/shared/decisions/decision-row-kinds.ts';
 import {
   appendDecisionRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/append-decision-row.ts';
+} from '../../../../../../hooks/shared/decisions/append-decision-row.ts';
 import {
   readDecisionRows,
-} from '../../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
+} from '../../../../../../hooks/shared/decisions/read-decision-rows.ts';
 import type {
   LoggedPrompt,
-} from '../../../../../../hooks/claude/memento/recall/format-recall.ts';
+} from '../../../../../../hooks/shared/recall/format-recall.ts';
 import {
   getSessionPath,
-} from '../../../../../../hooks/claude/shared/sessions/get-session-path.ts';
+} from '../../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeDecisionRecord } from '../../../shared/decisions/helpers/make-decision-record.ts';
 

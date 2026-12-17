@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   readSettingFile,
-} from '../../../../../hooks/claude/shared/settings/read-setting-file.ts';
+} from '../../../../../hooks/shared/settings/read-setting-file.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 test('returns the parsed value of the trimmed text', (t) => {

@@ -2,7 +2,7 @@ import { writeSync } from 'node:fs';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { resolveStateDirectory } from '../../../shared/state/resolve-state-directory.ts';
-import { getTarget } from '../../shared/settings/get-target.ts';
+import { getTarget } from '../../../shared/settings/get-target.ts';
 import { getStatus } from './get-status.ts';
 
 const PROGRAM = 'orchestra status';

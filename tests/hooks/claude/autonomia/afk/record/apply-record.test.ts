@@ -11,14 +11,14 @@ import {
 import { applyRecord } from '../../../../../../hooks/claude/autonomia/afk/record/apply-record.ts';
 import {
   appendDecisionRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/append-decision-row.ts';
+} from '../../../../../../hooks/shared/decisions/append-decision-row.ts';
 import {
   readDecisionRows,
-} from '../../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
+} from '../../../../../../hooks/shared/decisions/read-decision-rows.ts';
 import {
   getRestoreTreeRef,
 } from '../../../../../../hooks/claude/autonomia/afk/record/get-judge-diff.ts';
-import { hashText } from '../../../../../../hooks/claude/shared/afk/record/hash-text.ts';
+import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 import { type LandingRun, makeLandingRun } from '../helpers/make-landing-run.ts';

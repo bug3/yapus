@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { getAutoMemoryFile } from '../../memory/auto/get-auto-memory-file.ts';
-import { findMemoryDirectory } from '../../../shared/memory/find-memory-directory.ts';
-import { readFrontmatter } from '../../../shared/memory/read-frontmatter.ts';
+import { findMemoryDirectory } from '../../../../shared/memory/find-memory-directory.ts';
+import { readFrontmatter } from '../../../../shared/memory/read-frontmatter.ts';
 import { parseWrite } from './parse-write.ts';
 import { readGateText } from './read-gate-text.ts';
 

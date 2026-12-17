@@ -1,3 +1,4 @@
+import { sumLines } from '../../../../shared/orchestra/sum-lines.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import { getDefaultBranches } from '../../../shared/afk/state/get-default-branches.ts';
@@ -6,33 +7,6 @@ export type CodeLineCount =
   | { readonly kind: 'count'; readonly range: string; readonly lines: number }
   | { readonly kind: 'failure'; readonly detail: string };
 
-// The paths whose lines are not counted: tests, snapshots and test data in
-// the forms of several languages, markdown, JSON, the lockfiles a tool writes
-// and the project's .yapus folder. A fixtures folder outside a test folder
-// counts, since it can hold code.
-const LEFT_OUT: readonly RegExp[] = [
-  /(?:^|\/)tests?\//u,
-  /\.test\.[a-z]+$/u,
-  /\.md$/u,
-  /\.json$/u,
-  /^\.yapus\//u,
-  /(?:^|\/)__tests__\//u,
-  /(?:^|\/)spec\//u,
-  /\.spec\.[a-z]+$/u,
-  /_test\.[a-z]+$/u,
-  /(?:^|\/)test_[^/]*\.py$/u,
-  /(?:^|\/)__snapshots__\//u,
-  /(?:^|\/)testdata\//u,
-  /(?:^|\/)[^/]+\.lock$/u,
-  /(?:^|\/)pnpm-lock\.yaml$/u,
-  /(?:^|\/)go\.sum$/u,
-];
-// One record of git diff --numstat -z: "added TAB deleted TAB path NUL", or
-// for a rename "added TAB deleted TAB NUL old NUL new NUL"; the path caught is
-// the new one.
-const NUMSTAT_RECORD = /([\d-]+)\t([\d-]+)\t(?:\0[^\0]*\0)?([^\0]*)\0/gu;
-// The count numstat gives a binary file.
-const BINARY = '-';
 const SUCCESS = 0;
 const NO_MERGE_BASE = 1;
 const NOT_ANCESTOR = 1;
@@ -430,17 +404,6 @@ function readCommit(repository: Repository, name: string): string | undefined {
   const run = runGit(args, repository.projectRoot, repository.env);
 
   return run.status === SUCCESS ? run.stdout.trim() : undefined;
-}
-
-// The sum over the numstat records whose file is counted.
-function sumLines(numstat: string): number {
-  return Array.from(numstat.matchAll(NUMSTAT_RECORD))
-    .filter(([, added, , path = '']) => added !== BINARY && !isLeftOut(path))
-    .reduce((sum, [, added, deleted]) => sum + Number(added) + Number(deleted), 0);
-}
-
-function isLeftOut(path: string): boolean {
-  return LEFT_OUT.some((pattern) => pattern.test(path));
 }
 
 function describeExit(args: readonly string[], projectRoot: string, status: number): string {

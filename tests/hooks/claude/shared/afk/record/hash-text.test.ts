@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hashText } from '../../../../../../hooks/claude/shared/afk/record/hash-text.ts';
+import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
 
 test('gives the SHA-256 of the text in hex', () => {
   assert.equal(

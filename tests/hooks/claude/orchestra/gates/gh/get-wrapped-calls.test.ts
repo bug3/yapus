@@ -3,7 +3,7 @@ import { type TestContext, test } from 'node:test';
 import {
   getVerdict,
   type Verdict,
-} from '../../../../../../hooks/claude/orchestra/gates/gh/get-verdict.ts';
+} from '../../../../../../hooks/shared/gh/get-verdict.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeCatalogRoot } from './make-catalog-root.ts';
 

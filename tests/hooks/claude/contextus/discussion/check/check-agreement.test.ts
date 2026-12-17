@@ -3,18 +3,18 @@ import { test } from 'node:test';
 import type {
   AgreementRow,
   DecisionRecordRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/decision-row-kinds.ts';
+} from '../../../../../../hooks/shared/decisions/decision-row-kinds.ts';
 import {
   checkAgreement,
   type OkRecord,
-} from '../../../../../../hooks/claude/contextus/discussion/check/check-agreement.ts';
+} from '../../../../../../hooks/shared/discussion/check-agreement.ts';
 import {
   type ParsedAgreement,
   parseAgreement,
-} from '../../../../../../hooks/claude/contextus/discussion/check/parse-agreement.ts';
+} from '../../../../../../hooks/shared/discussion/parse-agreement.ts';
 import type {
   PointKind,
-} from '../../../../../../hooks/claude/contextus/discussion/read-point-kinds.ts';
+} from '../../../../../../hooks/shared/discussion/read-point-kinds.ts';
 
 const KINDS: readonly PointKind[] = [
   { id: 'finish', text: 'Where the work ends.', evidence: true },

@@ -1,4 +1,4 @@
-import type { DecisionRecordRow } from '../../../shared/decisions/store/decision-row-kinds.ts';
+import type { DecisionRecordRow } from '../../../../shared/decisions/decision-row-kinds.ts';
 import {
   classifyDecisions,
   SEARCH_CLASSES,

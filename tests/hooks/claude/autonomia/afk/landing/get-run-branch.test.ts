@@ -10,7 +10,7 @@ import {
 } from '../../../../../../hooks/claude/autonomia/afk/landing/get-run-branch.ts';
 import type {
   FinishList,
-} from '../../../../../../hooks/claude/shared/afk/state/finish-limits.ts';
+} from '../../../../../../hooks/shared/afk/finish-limits.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { getRunState, makeAfkRun, SESSION_ID } from '../../../shared/afk/helpers/make-afk-run.ts';

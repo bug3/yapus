@@ -4,7 +4,7 @@ import { maskApiKeys } from '../guard/bash/get-money-skip.ts';
 import type { RunBranch } from '../landing/get-run-branch.ts';
 import { getRunDiff } from '../record/get-judge-diff.ts';
 import { getLiveAsks } from '../record/get-live-asks.ts';
-import { hashText } from '../../../shared/afk/record/hash-text.ts';
+import { hashText } from '../../../../shared/files/hash-text.ts';
 import type { StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import type {
   AskedFrom,
@@ -12,7 +12,7 @@ import type {
   FinishItem,
   ItemResult,
   ReviewCheck,
-} from '../../../shared/afk/state/finish-limits.ts';
+} from '../../../../shared/afk/finish-limits.ts';
 import { getHoldRefusal, type HeldItem } from '../state/get-hold-refusal.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import { finishReasons } from './finish-reasons.ts';

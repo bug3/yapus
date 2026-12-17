@@ -3,12 +3,12 @@ import { basename, dirname, join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { readRunIndex, type RunIndexEntry } from '../../../shared/afk/run-index/read-run-index.ts';
-import { getAfkDirectory, RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
+import { getAfkDirectory, RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import { getRunIndexPath } from '../../../shared/afk/state/get-run-state-path.ts';
 import type {
   DecisionRecordRow,
   ModelRow,
-} from '../../../shared/decisions/store/decision-row-kinds.ts';
+} from '../../../../shared/decisions/decision-row-kinds.ts';
 
 // The model row the person's record holds for a decision row of a run, the
 // decision row's time and the name of the run's directory; a rule proposal,

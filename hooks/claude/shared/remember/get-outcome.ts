@@ -1,10 +1,10 @@
 import { appendFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute } from 'node:path';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { findSessionFile } from '../sessions/find-session-file.ts';
-import { getSessionPath } from '../sessions/get-session-path.ts';
-import { prepareMonthDirectory } from '../sessions/prepare-month-directory.ts';
-import { readMode } from '../settings/read-mode.ts';
+import { findSessionFile } from '../../../shared/sessions/find-session-file.ts';
+import { getSessionPath } from '../../../shared/sessions/get-session-path.ts';
+import { prepareMonthDirectory } from '../../../shared/sessions/prepare-month-directory.ts';
+import { readMode } from '../../../shared/settings/read-mode.ts';
 import { parsePrompt } from './parse-prompt.ts';
 import {
   NO_STATE_DIRECTORY,

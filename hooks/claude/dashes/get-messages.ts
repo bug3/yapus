@@ -1,5 +1,5 @@
 import { getFindings } from './findings/get-findings.ts';
-import { isMarkdown } from './findings/is-markdown.ts';
+import { isMarkdown } from '../../shared/ordo/is-markdown.ts';
 import { parsePayload } from './input/parse-payload.ts';
 import { readText } from './input/read-text.ts';
 import { formatFinding } from './output/format-finding.ts';

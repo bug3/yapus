@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { readLimit } from '../../../../../hooks/claude/shared/settings/read-limit.ts';
+import { readLimit } from '../../../../../hooks/shared/settings/read-limit.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 test('returns 60 by default when no limit file exists', (t) => {

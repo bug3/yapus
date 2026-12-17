@@ -1,4 +1,4 @@
-import { getSettingPath } from '../../settings/resolve-setting.ts';
+import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
 
 const STATE_NAME = 'afk.json';
 const PROMPT_NAME = 'afk-prompt.json';

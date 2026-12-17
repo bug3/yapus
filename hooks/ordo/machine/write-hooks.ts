@@ -15,6 +15,11 @@ const SOURCE_EXTENSIONS = ['.ts', '.json'];
 export function writeHooks(home: string, root: string): string[] {
   const source = join(root, 'runtime');
   const target = dirname(getHooksPath(home));
+
+  return copyHooks(source, target);
+}
+
+export function copyHooks(source: string, target: string): string[] {
   const staging = `${ target }.new`;
   const files = readNameList(join(source, 'ordo', 'machine', 'hook-files.json'));
   const names = readNameList(join(source, 'git', 'forward-names.json'));

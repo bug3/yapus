@@ -1,5 +1,5 @@
-import { parseChange, type SettingChange } from '../settings/parse-change.ts';
-import { MODE, type Mode } from '../../shared/settings/read-mode.ts';
+import { parseChange, type SettingChange } from '../../../shared/settings/parse-change.ts';
+import { MODE, type Mode } from '../../../shared/settings/read-mode.ts';
 
 export type ModeChange = SettingChange<Mode>;
 

@@ -8,6 +8,9 @@ const ROOT = join(import.meta.dirname, '..', '..', '..');
 
 // Every TypeScript file, entry files included: an entry is where a stray
 // import is most likely.
-test('keeps the claude hooks and the git hooks from importing each other', () => {
-  assert.deepEqual(getCrossingImports(ROOT, listFiles(ROOT, '.ts')), []);
-});
+test(
+  'finds no import between the claude, codex, git and ordo hooks or from hooks/shared into them',
+  () => {
+    assert.deepEqual(getCrossingImports(ROOT, listFiles(ROOT, '.ts')), []);
+  },
+);

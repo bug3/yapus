@@ -1,6 +1,7 @@
-import { writeSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
+import { join } from 'node:path';
 import { getFirstLine } from '../../shared/get-first-line.ts';
-import { getHooksPath } from '../../shared/hooks-path/get-hooks-path.ts';
+import { getHooksPath, portableDirectory } from '../../shared/hooks-path/get-hooks-path.ts';
 import { readGlobalHooksPath } from '../../shared/hooks-path/read-global-hooks-path.ts';
 import { getConflicts } from './get-conflicts.ts';
 import { readPlugin } from './read-plugin.ts';
@@ -36,6 +37,18 @@ function main(): void {
     }
 
     const plugin = readPlugin(root);
+    const portable = join(portableDirectory(home), 'version');
+    const hasSharedHooks = existsSync(portable);
+    const sharedVersion = hasSharedHooks ? readFileSync(portable, 'utf8').trim() : undefined;
+
+    if (sharedVersion !== undefined && isNewer(sharedVersion, plugin.version)) {
+      stop(2, [
+        `yapus ordo ${ mode }: refused, nothing written`,
+        `${ portable } is at ${ sharedVersion }, newer than this plugin's ${ plugin.version }; `
+        + 'update the ordo plugin first',
+      ]);
+    }
+
     const hooks = writeHooks(home, root);
     const rules = writeRules(home, plugin);
 
@@ -43,12 +56,28 @@ function main(): void {
       writeGlobalHooksPath(getHooksPath(home));
     }
 
-    const written = [...rules, ...hooks, writeStamp(home, plugin.version)];
+    if (hasSharedHooks) {
+      writeFileSync(portable, plugin.version);
+    }
 
-    stop(0, [`yapus ordo ${ mode }: wrote`, ...written, ...UNDO]);
+    const written = [...rules, ...hooks, writeStamp(home, plugin.version)];
+    const undo = hasSharedHooks
+      ? ['Keep shared hooks. Remove only ~/.claude/rules/yapus/ordo/ and the Claude stamp.']
+      : UNDO;
+
+    stop(0, [`yapus ordo ${ mode }: wrote`, ...written, ...undo]);
   } catch (error) {
     stop(2, [`yapus ordo ${ mode }: crashed: ${ getFirstLine(error) }`]);
   }
+}
+
+// Whether the version a stamp holds is later than own, part by part as numbers.
+function isNewer(stamped: string, own: string): boolean {
+  const parts = stamped.split('.').map((part) => Number(part));
+  const ownParts = own.split('.').map((part) => Number(part));
+  const first = parts.findIndex((part, index) => part !== ownParts[index]);
+
+  return first !== -1 && (parts[first] ?? 0) > (ownParts[first] ?? 0);
 }
 
 // writeSync, because process.exit can drop a pending write to a pipe.

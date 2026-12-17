@@ -9,7 +9,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { findPlanMoves } from '../../../../../hooks/claude/memento/upgrade/find-plan-moves.ts';
+import { findPlanMoves } from '../../../../../hooks/shared/upgrade/find-plan-moves.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const SEPTEMBER = new Date('2026-09-30T23:59:59.000Z');

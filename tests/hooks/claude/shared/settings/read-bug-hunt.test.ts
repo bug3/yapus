@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { readBugHunt } from '../../../../../hooks/claude/shared/settings/read-bug-hunt.ts';
+import { readBugHunt } from '../../../../../hooks/shared/settings/read-bug-hunt.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 test('returns off by default when no bug hunt file exists', (t) => {

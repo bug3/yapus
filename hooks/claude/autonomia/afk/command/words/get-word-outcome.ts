@@ -1,12 +1,12 @@
 import { realpathSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { getFirstLine } from '../../../../../shared/get-first-line.ts';
-import type { Target } from '../../../../shared/settings/get-target.ts';
+import type { Target } from '../../../../../shared/settings/get-target.ts';
 import { getRunWorkRoot, readRunIndex } from '../../../../shared/afk/run-index/read-run-index.ts';
-import { getGit } from '../../undo/get-git.ts';
+import { getGit } from '../../../../../shared/afk/restore/get-git.ts';
 import { undoRun } from '../../undo/undo-run.ts';
 import type { Outcome } from '../get-outcome.ts';
-import type { Word } from '../parse-handover.ts';
+import type { Word } from '../../../../../shared/afk/parse-handover.ts';
 import { endRun } from './end-run.ts';
 import { findRunDirectory, type FoundRunDirectory } from './find-run-directory.ts';
 import { formatUndone } from './format-undone.ts';

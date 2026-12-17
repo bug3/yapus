@@ -1,14 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-// The hook groups that import nothing from each other; both may import
-// hooks/shared/.
-const GROUPS: readonly string[] = ['hooks/claude/', 'hooks/git/', 'hooks/ordo/'];
+// The hook groups that import nothing from each other; each may import
+// hooks/shared/, which imports none of them.
+const GROUPS: readonly string[] = [
+  'hooks/claude/', 'hooks/codex/', 'hooks/git/', 'hooks/ordo/',
+];
 // `from '...'`, a side-effect `import '...'` and a dynamic `import('...')`.
 const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*'(\.{1,2}\/[^']+)'/g;
 
 // Every relative import of a module under root that leads from one hook group
-// into another, as "<module> imports <target>", both relative to root.
+// into another or from hooks/shared/ into a hook group, as
+// "<module> imports <target>", both relative to root.
 export function getCrossingImports(root: string, modulePaths: readonly string[]): string[] {
   return modulePaths.flatMap((modulePath) =>
     getImportTargets(root, modulePath)
@@ -27,7 +30,8 @@ function isCrossing(modulePath: string, target: string): boolean {
   const moduleGroup = getGroup(modulePath);
   const targetGroup = getGroup(target);
 
-  return moduleGroup !== undefined && targetGroup !== undefined && moduleGroup !== targetGroup;
+  return targetGroup !== undefined && moduleGroup !== targetGroup
+    && (moduleGroup !== undefined || modulePath.startsWith('hooks/shared/'));
 }
 
 function getGroup(path: string): string | undefined {

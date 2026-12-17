@@ -1,14 +1,14 @@
 import { lstatSync, realpathSync, statSync, type Stats } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { runGit } from '../../../../../shared/git/run-git.ts';
-import { readCd, UNKNOWN_CD, type Cd } from '../../../../shared/gates/gh/calls/read-cd.ts';
+import { readCd, UNKNOWN_CD, type Cd } from '../../../../../shared/gh/calls/read-cd.ts';
 import {
   splitCommands,
   type RedirectionTarget,
   type Split,
   type Word,
-} from '../../../../shared/gates/gh/shell/split-commands.ts';
-import { getAfkDirectory, RUN_FILES } from '../../../../shared/afk/state/get-run-directory.ts';
+} from '../../../../../shared/gh/shell/split-commands.ts';
+import { getAfkDirectory, RUN_FILES } from '../../../../../shared/afk/get-run-directory.ts';
 import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
 import type { RefuseRow, SkipRow } from '../../state/run-row-kinds.ts';
 import {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseEvent } from '../../../../../hooks/claude/shared/memory/parse-event.ts';
+import { parseEvent } from '../../../../../hooks/shared/memory/parse-event.ts';
 
 test('reads a gh event as the two words after gh', () => {
   assert.deepEqual(parseEvent('gh pr merge'), { kind: 'gh', group: 'pr', action: 'merge' });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { readMode } from '../../../../../hooks/claude/shared/settings/read-mode.ts';
+import { readMode } from '../../../../../hooks/shared/settings/read-mode.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 test('returns on by default when no mode file exists', (t) => {

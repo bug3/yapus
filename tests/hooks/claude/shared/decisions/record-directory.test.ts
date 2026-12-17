@@ -8,7 +8,7 @@ import {
 } from '../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import {
   readDecisionRows,
-} from '../../../../../hooks/claude/shared/decisions/store/read-decision-rows.ts';
+} from '../../../../../hooks/shared/decisions/read-decision-rows.ts';
 import { isRecord } from '../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../helpers/make-temp-repo.ts';

@@ -73,6 +73,10 @@ test('makes the workflow equal to test.yml without its ShellCheck step and versi
   assert.equal(findText('.github/workflows/yapus.yml'), expected);
 });
 
+test('keeps Codex out of the workflow', () => {
+  assert.doesNotMatch(findText('.github/workflows/yapus.yml') ?? '', /codex/i);
+});
+
 test('keeps the ShellCheck step out of the workflow', () => {
   assert.doesNotMatch(findText('.github/workflows/yapus.yml') ?? '', /shellcheck/i);
 });

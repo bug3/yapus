@@ -1,6 +1,6 @@
 import { appendFileSync, closeSync, openSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { RUN_FILES } from '../../../shared/afk/state/get-run-directory.ts';
+import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import type { RunRow } from '../state/run-row-kinds.ts';
 import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 

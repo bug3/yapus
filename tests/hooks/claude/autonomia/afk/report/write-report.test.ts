@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   appendDecisionRow,
-} from '../../../../../../hooks/claude/shared/decisions/store/append-decision-row.ts';
+} from '../../../../../../hooks/shared/decisions/append-decision-row.ts';
 import type {
   RestorePoint,
 } from '../../../../../../hooks/claude/autonomia/afk/report/get-report-facts.ts';
@@ -16,7 +16,7 @@ import {
 } from '../../../../../../hooks/claude/autonomia/afk/command/start-run.ts';
 import {
   getTreeStamp,
-} from '../../../../../../hooks/claude/autonomia/afk/state/get-tree-stamp.ts';
+} from '../../../../../../hooks/shared/afk/restore/get-tree-stamp.ts';
 import type {
   RunState,
 } from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';

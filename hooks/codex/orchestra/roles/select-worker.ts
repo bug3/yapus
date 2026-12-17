@@ -1,0 +1,110 @@
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import { field, readRecord } from '../../../shared/files/read-record.ts';
+import { settingsRoot } from '../../../shared/history/machine-root.ts';
+import { isRecord } from '../../../shared/is-record.ts';
+import type { Invocation } from '../register.ts';
+import { isRole, type Role, roles } from './roles.ts';
+
+const EFFORTS: readonly string[] = [
+  'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent',
+];
+
+// An unknown or usage-based plan cannot attest subscription access for a model override.
+const SUBSCRIPTIONS: readonly string[] = [
+  'go', 'plus', 'pro', 'prolite', 'promax', 'team', 'business', 'self_serve_business_prolite',
+  'enterprise', 'edu', 'edu_plus', 'edu_pro',
+];
+
+export interface Selection {
+  readonly model: string;
+  readonly effort: string;
+}
+
+interface Preferences {
+  readonly profile: string;
+  readonly parent: string;
+  readonly roles: Readonly<Partial<Record<Role, Selection>>>;
+}
+
+function rank(effort: string): number {
+  const position = EFFORTS.indexOf(effort);
+
+  if (position < 0) {
+    throw new Error('Unknown effort or a role without a managed worker');
+  }
+
+  return position;
+}
+
+// Only the personal settings store can change a worker's model. Neither
+// repository data nor MCP tool arguments can select a different provider.
+export function rolePreferences(home: string): Preferences | undefined {
+  const path = join(settingsRoot(home), 'codex-roles.json');
+  const info = lstatSync(path, { throwIfNoEntry: false });
+
+  if (info === undefined) {
+    return undefined;
+  }
+
+  const owner = process.getuid?.();
+
+  if (owner === undefined) {
+    throw new Error(`The owner of ${ path } cannot be read on this platform. `
+      + 'Remove the file to use the inherited worker models');
+  }
+
+  if (!info.isFile() || realpathSync(path) !== path
+    || info.uid !== owner || (info.mode & 0o077) !== 0) {
+    throw new Error('Check the path and permissions of the Codex role settings');
+  }
+
+  const saved = readRecord(path);
+  const profile = field(saved, 'profile');
+  const parent = field(saved, 'parent');
+
+  if (saved.format !== 1 || !isAbsolute(profile) || !isRecord(saved.roles)) {
+    throw new Error('Check the Codex role settings format');
+  }
+
+  const choices: Partial<Record<Role, Selection>> = {};
+
+  for (const [role, entry] of Object.entries(saved.roles)) {
+    if (!isRole(role) || !isRecord(entry) || typeof entry.model !== 'string'
+      || !/^[a-zA-Z0-9][-a-zA-Z0-9._]{0,99}$/.test(entry.model)
+      || typeof entry.effort !== 'string' || rank(entry.effort) > rank(roles[role].maxEffort)) {
+      throw new Error('Check the model and effort selected for each worker role');
+    }
+
+    choices[role] = { model: entry.model, effort: entry.effort };
+  }
+
+  return { parent, profile, roles: choices };
+}
+
+export function selectWorker(
+  parent: Pick<Invocation, 'model' | 'effort' | 'profile' | 'env'>,
+  role: Role,
+): Selection {
+  const { model, effort, profile, env } = parent;
+  const ceiling = roles[role].maxEffort;
+  const inherited = rank(effort) <= rank(ceiling) ? effort : ceiling;
+  const preferences = rolePreferences(env.HOME ?? '');
+  const choice = preferences?.roles[role];
+
+  // The session's profile is recorded by its real path; a missing profile never matches.
+  if (preferences?.parent !== model || !existsSync(preferences.profile)
+    || realpathSync(preferences.profile) !== profile
+    || choice === undefined || rank(choice.effort) > rank(effort)) {
+    return { model, effort: inherited };
+  }
+
+  return choice;
+}
+
+export function verifyAccount(provider: string, account: unknown): void {
+  if (provider !== 'openai' || !isRecord(account) || account.type !== 'chatgpt'
+    || typeof account.planType !== 'string' || !SUBSCRIPTIONS.includes(account.planType)) {
+    throw new Error('A different role model requires a verified ChatGPT subscription');
+  }
+}

@@ -4,14 +4,14 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   getIssueRefusal,
-} from '../../../../../../../hooks/claude/orchestra/gates/gh/rules/get-issue-refusal.ts';
+} from '../../../../../../../hooks/shared/gh/rules/get-issue-refusal.ts';
 import {
   CATALOGS_DIRECTORY,
   readGhCatalogs,
-} from '../../../../../../../hooks/claude/orchestra/gates/gh/rules/read-gh-catalogs.ts';
+} from '../../../../../../../hooks/shared/gh/rules/read-gh-catalogs.ts';
 import type {
   Word,
-} from '../../../../../../../hooks/claude/shared/gates/gh/shell/split-commands.ts';
+} from '../../../../../../../hooks/shared/gh/shell/split-commands.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 
 const read = await readGhCatalogs(CATALOGS_DIRECTORY);

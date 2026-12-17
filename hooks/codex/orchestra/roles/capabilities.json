@@ -1,0 +1,57 @@
+{
+  "reader": {
+    "mode": "read",
+    "maxEffort": "high",
+    "timeout": 120000
+  },
+  "runner": {
+    "mode": "parent-command",
+    "maxEffort": "none",
+    "timeout": 600000
+  },
+  "builder": {
+    "mode": "proposal",
+    "maxEffort": "high",
+    "timeout": 300000
+  },
+  "web-researcher": {
+    "mode": "disabled",
+    "maxEffort": "none",
+    "timeout": 0
+  },
+  "mcp-operator": {
+    "mode": "parent-tool",
+    "maxEffort": "none",
+    "timeout": 120000
+  },
+  "plan-writer": {
+    "mode": "plan",
+    "maxEffort": "high",
+    "timeout": 300000
+  },
+  "plan-reviewer": {
+    "mode": "plan-review",
+    "maxEffort": "high",
+    "timeout": 360000
+  },
+  "finisher": {
+    "mode": "proposal",
+    "maxEffort": "high",
+    "timeout": 300000
+  },
+  "diff-reviewer": {
+    "mode": "review",
+    "maxEffort": "medium",
+    "timeout": 360000
+  },
+  "bug-hunter": {
+    "mode": "hunt",
+    "maxEffort": "high",
+    "timeout": 300000
+  },
+  "research-writer": {
+    "mode": "structured",
+    "maxEffort": "high",
+    "timeout": 180000
+  }
+}

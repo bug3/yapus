@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { appendPlanLine } from '../../../../../hooks/claude/memento/link/append-plan-line.ts';
+import { appendPlanLine } from '../../../../../hooks/shared/plan-link/append-plan-line.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const SLICE = { plan: '2026-11/topic', file: 'S1.md' };

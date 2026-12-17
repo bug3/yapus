@@ -13,15 +13,15 @@ import {
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { countLaunches } from '../../../shared/gates/launch/admit-launch.ts';
-import { LIMIT, readLimit } from '../../../shared/settings/read-limit.ts';
-import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
+import { LIMIT, readLimit } from '../../../../shared/settings/read-limit.ts';
+import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
 import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
 import {
   type RestorePoint,
   recordRestorePoint,
   removeRestorePoint,
-} from '../restore-point/record-restore-point.ts';
-import { writeRestorePoint } from '../restore-point/write-restore-point.ts';
+} from '../../../../shared/afk/restore/record-restore-point.ts';
+import { writeRestorePoint } from '../../../../shared/afk/restore/write-restore-point.ts';
 import {
   addRunToIndex,
   removeRunFromIndex,
@@ -32,13 +32,13 @@ import {
   getRunId,
   IGNORE_ALL,
   IGNORE_FILE,
-} from '../../../shared/afk/state/get-run-directory.ts';
-import { getCallerGitEnv } from '../state/get-caller-git-env.ts';
+} from '../../../../shared/afk/get-run-directory.ts';
+import { getCallerGitEnv } from '../../../../shared/afk/restore/get-caller-git-env.ts';
 import { parseMarker } from '../state/get-run-state-directory.ts';
 import { withMarkerLock } from '../state/with-marker-lock.ts';
 import { getActiveMarkerPath } from '../../../shared/afk/state/get-run-state-path.ts';
 import type { Billing, RunState } from '../../../shared/afk/state/read-run-state.ts';
-import { getTreeStamp } from '../state/get-tree-stamp.ts';
+import { getTreeStamp } from '../../../../shared/afk/restore/get-tree-stamp.ts';
 import { writeRunState } from '../state/write-run-state.ts';
 import type { PlanChoice } from './read-plan-source.ts';
 import { recordLaunchLimit, restoreLaunchLimit } from './words/record-launch-limit.ts';

@@ -1,6 +1,8 @@
 import { isAbsolute } from 'node:path';
 import { parseStart } from '../../../shared/recall/parse-start.ts';
-import { describeInvalidBugHunt, tryReadBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
+import {
+  describeInvalidBugHunt, tryReadBugHunt,
+} from '../../../../shared/settings/read-bug-hunt.ts';
 import { formatHuntText, NOT_GIVEN } from '../format-hunt-text.ts';
 import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
 

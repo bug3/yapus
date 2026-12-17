@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { DASHES } from '../../../../hooks/claude/dashes/findings/get-dash-lines.ts';
+import { DASHES } from '../../../../hooks/shared/ordo/get-dash-lines.ts';
 import {
   getEnvWithoutCompileCache,
 } from '../../../helpers/compile-cache/get-env-without-compile-cache.ts';

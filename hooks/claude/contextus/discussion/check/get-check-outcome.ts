@@ -1,11 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { getPrintableText } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { readDecisionRows } from '../../../shared/decisions/store/read-decision-rows.ts';
-import { readPointKinds } from '../read-point-kinds.ts';
-import { type AgreementCheck, checkAgreement, type OkRecord } from './check-agreement.ts';
+import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
+import { readPointKinds } from '../../../../shared/discussion/read-point-kinds.ts';
+import {
+  type AgreementCheck, checkAgreement, type OkRecord,
+} from '../../../../shared/discussion/check-agreement.ts';
 import { findAgreement } from './find-agreement.ts';
-import { type AgreementProblem, parseAgreement } from './parse-agreement.ts';
+import {
+  type AgreementProblem, parseAgreement,
+} from '../../../../shared/discussion/parse-agreement.ts';
 
 const MISSING = 'ENOENT';
 const NO_RECORD = 'this session has no decision record directory';

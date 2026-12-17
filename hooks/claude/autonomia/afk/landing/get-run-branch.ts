@@ -2,7 +2,7 @@ import { runGit } from '../../../../shared/git/run-git.ts';
 import { isMasterPlan } from '../../plans/find-master-plan.ts';
 import type { BoundPlan } from '../finish/read-plan-criteria.ts';
 import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
-import type { FinishList } from '../../../shared/afk/state/finish-limits.ts';
+import type { FinishList } from '../../../../shared/afk/finish-limits.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import { type BranchPlace, readPlaces } from './read-places.ts';
 

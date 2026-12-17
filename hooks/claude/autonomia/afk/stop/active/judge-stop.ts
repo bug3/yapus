@@ -1,4 +1,4 @@
-import type { Target } from '../../../../shared/settings/get-target.ts';
+import type { Target } from '../../../../../shared/settings/get-target.ts';
 import { endRun } from '../../command/words/end-run.ts';
 import type { EndReason, RunState } from '../../../../shared/afk/state/read-run-state.ts';
 import { resetUnchangedStops } from '../count-unchanged-stops.ts';

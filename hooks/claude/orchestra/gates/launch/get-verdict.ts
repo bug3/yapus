@@ -2,7 +2,7 @@ import { admitLaunch } from '../../../shared/gates/launch/admit-launch.ts';
 import { getRefusal } from './get-refusal.ts';
 import { recordAgentRow } from '../../record-agent-row.ts';
 import { type Launch, parseLaunch } from '../../../shared/gates/launch/parse-launch.ts';
-import { readMode } from '../../../shared/settings/read-mode.ts';
+import { readMode } from '../../../../shared/settings/read-mode.ts';
 import {
   NO_STATE_DIRECTORY,
   SET_STATE_DIRECTORY,

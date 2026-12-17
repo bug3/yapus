@@ -11,7 +11,7 @@ import {
 } from '../../../../../../../hooks/claude/autonomia/afk/guard/bash/read-command.ts';
 import type {
   Word,
-} from '../../../../../../../hooks/claude/shared/gates/gh/shell/split-commands.ts';
+} from '../../../../../../../hooks/shared/gh/shell/split-commands.ts';
 import { readLineCommand } from './read-line-command.ts';
 
 function texts(words: readonly { text: string }[]): string[] {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { readTexts, TEXTS_PATH } from '../../../../../hooks/claude/memento/recall/read-texts.ts';
+import { readTexts, TEXTS_PATH } from '../../../../../hooks/shared/recall/read-texts.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 test('reads the five approved lines from the shipped file', () => {

@@ -1,10 +1,13 @@
-import { describeInvalidBugHunt, tryReadBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
+import { limits } from '../../../../shared/orchestra/limits.ts';
+import {
+  describeInvalidBugHunt, tryReadBugHunt,
+} from '../../../../shared/settings/read-bug-hunt.ts';
 import { toAgentType } from '../../../shared/to-agent-type.ts';
 import { countCodeLines, countCodeLinesFromBase } from './count-code-lines.ts';
 
 // The most changed non-test code lines a change holds with no bug hunt, and
 // the bug-hunters a larger one gets; the one place of both numbers.
-const MOST_LINES = 333;
+const MOST_LINES = limits.huntLines;
 const BUG_HUNTERS = 'two';
 
 export interface Change {

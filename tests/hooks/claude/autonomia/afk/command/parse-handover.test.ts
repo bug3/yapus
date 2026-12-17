@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   parseHandover,
-} from '../../../../../../hooks/claude/autonomia/afk/command/parse-handover.ts';
+} from '../../../../../../hooks/shared/afk/parse-handover.ts';
 
 const API_STEPS_REFUSAL = '--api-steps takes a whole number of steps from 0 to '
   + '9007199254740991, such as --api-steps 2; got ';
