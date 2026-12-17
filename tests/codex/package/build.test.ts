@@ -31,7 +31,8 @@ test('builds five closed plugin trees twice from the Claude version source', (t)
 test('builds the marketplace and its five packages through npm run codex', (t) => {
   const root = makeTempDir(t);
   const market = join(root, 'market');
-  // A home and cache of npm's own, and no update notice, keep npm off the network.
+  // The update notice off keeps npm off the network; a home and cache of its own keep npm's
+  // files inside the test's directory.
   const result = spawnSync('npm', ['run', 'codex', '--', 'build', market], {
     cwd: join(import.meta.dirname, '../../..'),
     env: {
