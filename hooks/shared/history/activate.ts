@@ -30,6 +30,9 @@ interface Activation {
   readonly id: string;
 }
 
+const UNCHECKED = 'Check absolute home, configuration directory and installation origin';
+const UNVERIFIED = 'Wrong activation, missing backup or changed legacy store';
+
 function inspect(source: Source) {
   const { home, config, origin } = source;
   const old = join(config, '.yapus');
@@ -37,7 +40,7 @@ function inspect(source: Source) {
 
   if (realpathSync(home) !== home || realpathSync(config) !== config || home === config
     || !/^[A-Za-z0-9_][\w-]*$/.test(origin)) {
-    throw new Error('Check absolute home, configuration directory and installation origin');
+    throw new Error(UNCHECKED);
   }
 
   if (existsSync(join(local, 'active.json'))) {
@@ -139,7 +142,7 @@ export function rollback(source: Source, id: string): void {
     if (active.id !== id || active.config !== config || active.origin !== origin
       || inventory(original).digest !== active.before || inventory(base).digest !== active.local
       || inventory(join(base, 'backups', id, 'original')).digest !== active.before) {
-      throw new Error('Wrong activation, missing backup or changed legacy store');
+      throw new Error(UNVERIFIED);
     }
 
     const current = inventory(root);
