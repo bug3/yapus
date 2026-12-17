@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { discussion } from '../../../hooks/codex/contextus/discussion.ts';
 import { agreementKey } from '../../../hooks/codex/contextus/agreement-key.ts';
 import { recordChoice } from '../../../hooks/codex/memento/record-choice.ts';
@@ -12,6 +12,46 @@ import { readPointKinds } from '../../../hooks/shared/discussion/read-point-kind
 import { makeLab } from '../fixtures/make-lab.ts';
 
 const PLAN = '2026-12/demo';
+
+// A shown agreement of every point kind, with steps for the person's typed
+// answer and for the Ok line that cites a row.
+function fixture(t: TestContext) {
+  const lab = makeLab(t);
+  const home = join(lab.root, 'home');
+  const session = 'demo';
+  const who = { home, session, project: lab.cwd };
+  const source: Hook = {
+    home, session, runtime: runtimePath(home, session), initial: lab.cwd, plugin: 'memento',
+    root: lab.root, env: lab.env, version: '1', input: {}, dependencies: [], event: 'SessionStart',
+  };
+  const catalog = readPointKinds();
+
+  assert.ok(catalog.kind === 'kinds');
+  const lines = catalog.kinds.map(({ id }, number) =>
+    `- P${ String(number + 1) }. ${ id }, not arising: no such step`);
+  const text = ['## Work', 'Demo', '## Points', ...lines, '## Ok'].join('\n');
+  const path = join(lab.cwd, '.yapus/plans', PLAN, 'agreement.md');
+
+  handleEvent(source, remember);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+  const shown = discussion(who, PLAN, false);
+  const expected = String(shown.expected);
+  const answer = () => {
+    const input = { prompt: expected, turn_id: 'turn', cwd: lab.cwd };
+
+    handleEvent({ ...source, input, event: 'UserPromptSubmit' },
+      (hook) => remember(hook, new Date(Date.now() + 1000).toISOString()));
+
+    return recordChoice(source, lab.cwd, ['agree', '--choice', String(shown.choice), '--quote',
+      expected]);
+  };
+  const cite = (id: string) => {
+    writeFileSync(path, `${ text }\n- Row ${ id }\n`);
+  };
+
+  return { who, home, answer, cite };
+}
 
 test('accepts only the displayed text and a later witnessed chat answer in the same project',
   (t) => {
@@ -73,4 +113,16 @@ test('accepts only the displayed text and a later witnessed chat answer in the s
       '--corrects', id]);
     assert.equal(discussion(who, PLAN, false).status, 'incomplete');
     assert.throws(() => agreementKey(who, PLAN), /agreement/);
+  });
+
+test('keeps the first display time when the discussion is checked again after the answer',
+  (t) => {
+    const { who, answer, cite } = fixture(t);
+    const id = answer();
+
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 5000 });
+    assert.equal(discussion(who, PLAN, false).status, 'awaiting-person');
+    t.mock.timers.reset();
+    cite(id);
+    assert.equal(discussion(who, PLAN, false).status, 'agreed');
   });

@@ -73,10 +73,15 @@ export function discussion(
 
   if (isPresent && parsed.problems.length === 0 && unanswered.length === 0
     && parsed.ok === undefined && checked.kind === 'problems' && checked.problems.length === 1) {
-    if (source.readOnly !== true) {
-      writeRecord(proofPath(runtimePath(home, session)), {
-        choice: parsed.okChoice, time: Date.now(), path,
-      });
+    const shown = proofPath(runtimePath(home, session));
+    const first = existsSync(shown) ? readRecord(shown) : undefined;
+    // A check between the answer and the Ok line must not move the display
+    // time past the answer, so the earliest proof of this text stays.
+    const isShown = first?.choice === parsed.okChoice && first.path === path
+      && typeof first.time === 'number';
+
+    if (source.readOnly !== true && !isShown) {
+      writeRecord(shown, { choice: parsed.okChoice, time: Date.now(), path });
     }
 
     return { status: 'awaiting-person', path, choice: parsed.okChoice, expected };
