@@ -60,6 +60,30 @@ export function needsReconciliation(directory: string, prior?: Fields): boolean 
   return unresolvedStages(directory).length > 0;
 }
 
+// Why a dive refuses a new start: what each unresolved stage recorded, else its own state.
+export function unresolvedDetail(directory: string): string {
+  const path = join(directory, 'state.json');
+  const state = existsSync(path) ? readRecord(path).state : undefined;
+  const stages = unresolvedStages(directory).sort((a, b) => Number(a.start) - Number(b.start))
+    .map(stageFact);
+  const facts = stages.length > 0 ? stages.join('; ')
+    : `Its research has no recorded end (state ${ String(state) })`;
+
+  return `Unresolved dive. ${ facts }. A worker may have run, so Yapus starts no stage again. `
+    + 'Check the workers with contextus:dive-report';
+}
+
+function stageFact(row: Fields): string {
+  const label = typeof row.label === 'string' ? row.label : 'An unlabelled stage';
+
+  if (typeof row.thread === 'string') {
+    return `${ label } ran in thread ${ row.thread } with no answer`;
+  }
+
+  return row.startRequested === true ? `${ label } sent its start with no thread`
+    : `${ label } left no record of its start (${ String(row.status) })`;
+}
+
 // The stage rows that may have launched a worker with no recorded answer.
 function unresolvedStages(directory: string): Fields[] {
   const stages = join(directory, 'stages');

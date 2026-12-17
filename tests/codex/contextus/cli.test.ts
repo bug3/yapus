@@ -268,3 +268,55 @@ test('refuses a new dive while Orchestra is off', async (t) => {
   await assert.rejects(dispatch(call(lab, 'dive', { plan: PLAN, questions: QUESTIONS }),
     new Map()), /Enable Orchestra before a dive/);
 });
+
+test('names each unresolved stage and its thread when a dive refuses a new start',
+  async (t) => {
+    const lab = makeLab(t);
+    const args = { plan: PLAN, questions: QUESTIONS };
+    const where = { initial: lab.cwd, env: lab.env, session: 'current' };
+
+    mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+    const proof = researchProof(where, PLAN, QUESTIONS.map((question) => question.paths));
+    const stages = join(diveStore(lab.root, DIVE), 'stages');
+
+    writeRecord(join(diveStore(lab.root, DIVE), 'state.json'), {
+      state: 'failed', proof, scope: scope(lab.cwd, args).id,
+    });
+    writeRecord(join(stages, 'first.json'), {
+      label: 'gather-repo:Q1', start: 1, status: 'done', thread: 'thread-1', reply: {},
+    });
+    writeRecord(join(stages, 'second.json'), {
+      label: 'verify-repo:Q1.C1', start: 2, status: 'unresolved', startRequested: true,
+      thread: 'thread-2',
+    });
+    writeRecord(join(stages, 'third.json'), {
+      label: 'verify-repo:Q1.C2', start: 3, status: 'starting', startRequested: true,
+    });
+
+    assert.deepEqual(await dispatch(call(lab, 'dive', args), new Map()), {
+      id: DIVE, state: 'unknown',
+      detail: 'Unresolved dive. verify-repo:Q1.C1 ran in thread thread-2 with no answer; '
+        + 'verify-repo:Q1.C2 sent its start with no thread. A worker may have run, so Yapus '
+        + 'starts no stage again. Check the workers with contextus:dive-report',
+    });
+  });
+
+test('names the recorded state when a dive with no unresolved stage refuses a new start',
+  async (t) => {
+    const lab = makeLab(t);
+    const args = { plan: PLAN, questions: QUESTIONS };
+    const where = { initial: lab.cwd, env: lab.env, session: 'current' };
+
+    mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+    const proof = researchProof(where, PLAN, QUESTIONS.map((question) => question.paths));
+
+    writeRecord(join(diveStore(lab.root, DIVE), 'state.json'), {
+      state: 'running', proof, scope: scope(lab.cwd, args).id,
+    });
+
+    assert.deepEqual(await dispatch(call(lab, 'dive', args), new Map()), {
+      id: DIVE, state: 'unknown',
+      detail: 'Unresolved dive. Its research has no recorded end (state running). A worker may '
+        + 'have run, so Yapus starts no stage again. Check the workers with contextus:dive-report',
+    });
+  });

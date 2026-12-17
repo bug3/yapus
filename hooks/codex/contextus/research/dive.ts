@@ -16,7 +16,9 @@ import { type Selection, selectWorker } from '../../orchestra/roles/select-worke
 import { runTurn } from '../../orchestra/worker/run-turn.ts';
 import { requireOwners } from '../../session/require-owners.ts';
 import type { Answer, Stage } from './check-claim.ts';
-import { cachedStage, diveReport, diveStore, type Observer, pendingDive } from './dive-store.ts';
+import {
+  cachedStage, diveReport, diveStore, type Observer, pendingDive, unresolvedDetail,
+} from './dive-store.ts';
 import { needsClarification } from './judge.ts';
 import { research } from './research.ts';
 import { checkResearch, researchProof } from './research-proof.ts';
@@ -108,7 +110,7 @@ function start(request: Invocation, jobs: Jobs, plan: Scope): Fields {
     const pending = pendingDive(parent, { ids: [previous, id], proof, scope: plan.id });
 
     if (pending !== undefined) {
-      return { id: pending, state: 'unknown', detail: 'Reconcile the original research first' };
+      return { id: pending, state: 'unknown', detail: unresolvedDetail(join(parent, pending)) };
     }
 
     const controller = new AbortController();
