@@ -60,10 +60,9 @@ test('workspace protections never look like a successful off or undo', live, asy
   const marker = join(where.common, 'yapus-codex-afk');
 
   assert.equal(loadState(where).phase, 'cancelled', stopped.slice(-1000));
-
-  if (existsSync(marker)) {
-    assert.match(stopped, /AFK stopped.*Git marker/);
-  }
+  // The client may protect Git metadata; off says the marker remains exactly when it does.
+  assert.equal(stopped.includes('AFK stopped but its Git marker remains'), existsSync(marker),
+    stopped.slice(-1000));
 
   writeFileSync(file, 'later edit\n');
   const rejected = await issue(lab, 'describe recovery', 2);
