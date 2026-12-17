@@ -5,7 +5,7 @@ import {
   chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync,
   symlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { location, type Target } from '../../../hooks/codex/autonomia/undo/location.ts';
 import { capturePoint } from '../../../hooks/codex/autonomia/undo/point.ts';
@@ -250,6 +250,47 @@ function replaceIndex(folder: string, bytes: Buffer): void {
   writeRecord(manifest, { ...readRecord(manifest), index });
 }
 
+test('reads a digest sealed with numeric timestamps for a split index', (t) => {
+  const { target, git, source } = sample(t);
+  const { root, directory, index, repository } = location(target);
+
+  git('update-index', '--split-index');
+  const shared = git('rev-parse', '--path-format=absolute', '--shared-index-path').trim();
+  const bytes = readFileSync(index);
+  const base = readFileSync(shared);
+  const id = randomUUID();
+  const folder = join(directory, id);
+  const stamp = {
+    index: createHash('sha256').update(bytes).digest('hex'),
+    indexMode: 0o640, indexMtime: 1735776000000,
+    sharedName: basename(shared), sharedMode: 0o600, sharedMtime: 1735776001000,
+    sharedHash: createHash('sha256').update(base).digest('hex'),
+  };
+
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'index'), bytes, { mode: 0o600 });
+  writeFileSync(join(folder, 'shared-index'), base, { mode: 0o600 });
+  const digest = hashText(JSON.stringify([stamp, [], []]));
+  const point = recordRestorePoint(root, `refs/yapus/afk/codex/${ id }`, digest);
+  const refs = writeRestorePoint(folder, point);
+
+  writeRecord(join(folder, 'manifest.json'), {
+    format: 1, root, repository, files: [], modes: [], refs: hashText(readFileSync(refs, 'utf8')),
+    ...stamp,
+  });
+  writeRecord(join(directory, 'restore.json'), { format: 1, root, repository, target: id });
+  git('update-index', '--no-split-index');
+  rmSync(shared, { force: true });
+  writeFileSync(source, 'later\n');
+  undo(target);
+  assert.deepEqual(readFileSync(index), bytes);
+  assert.deepEqual(readFileSync(shared), base);
+  assert.equal(statSync(index).mtimeMs, 1735776000000);
+  assert.equal(statSync(shared).mtimeMs, 1735776001000);
+  undo(target);
+  assert.equal(readFileSync(source, 'utf8'), 'later\n');
+});
+
 test('rejects duplicate mode records before restoring a legacy working tree', (t) => {
   const { target, source, state } = sample(t);
   const path = join(legacy(target), 'manifest.json');
@@ -356,7 +397,7 @@ test('refuses a damaged Git checksum even if the file digest matches', (t) => {
   assert.deepEqual(state(), before);
 });
 
-test('a stale subtree at capture cannot supply the working files on undo', (t) => {
+function staleSubtree(t: TestContext) {
   const { cwd, env } = makeLab(t);
   const target = { cwd, env, id: 'subtree' };
   const { index } = location(target);
@@ -383,6 +424,109 @@ test('a stale subtree at capture cannot supply the working files on undo', (t) =
   const newer = new Date(statSync(source).mtimeMs + 5000);
 
   utimesSync(index, newer, newer);
+
+  return { target, source, original, index, bytes, git, subtree };
+}
+
+// Add a vanished child to an otherwise valid cache. The live tree cannot
+// enumerate it. Its name need not be representable as a UTF-8 path.
+function extraChild(index: Buffer, tree: Buffer, name: Buffer): Buffer {
+  const at = index.indexOf('TREE');
+  const start = at + 8;
+  const size = index.readUInt32BE(at + 4);
+  const header = Buffer.from(index.subarray(0, start));
+  const entries = Buffer.from(index.subarray(start, start + size));
+  const extra = Buffer.concat([name, Buffer.from('\0' + '1 0\n'), tree]);
+
+  assert.equal(entries.subarray(0, 5).toString('utf8'), '\0' + '1 1\n');
+  entries.write('2', 3);
+  header.writeUInt32BE(size + extra.length, at + 4);
+
+  return Buffer.concat([header, entries, extra, index.subarray(start + size)]);
+}
+
+for (const name of [Buffer.from('removed'), Buffer.alloc(7, 255)]) {
+  test(`undo removes an untracked cache-tree child named ${ name.toString('hex') }`, (t) => {
+    const { cwd, env } = makeLab(t);
+    const target = { cwd, env, id: 'extra' };
+    const index = join(cwd, '.git/index');
+    const git = (...args: string[]) => runGit(args, cwd).trim();
+    const tree = git('write-tree');
+    const bytes = extraChild(readFileSync(index), Buffer.from(tree, 'hex'), name);
+
+    sealIndex(bytes, git('rev-parse', '--show-object-format'));
+    writeFileSync(index, bytes);
+    const folder = saveHandover(target, []);
+
+    writeFileSync(join(cwd, 'src/words.ts'), 'changed\n');
+    git('add', 'src');
+    undo(target);
+    assert.deepEqual(readFileSync(join(folder, 'index')), bytes);
+    assert.equal(readFileSync(index).includes(name), false);
+    assert.equal(git('write-tree'), tree);
+    undo(target);
+    assert.equal(git('show', ':src/words.ts'), 'changed');
+  });
+}
+
+test('recovers a stale split cache without replacing the protected original', (t) => {
+  const { cwd, env } = makeLab(t);
+  const target = { cwd, env, id: 'stale-split' };
+  const index = join(cwd, '.git/index');
+  const git = (...args: string[]) => runGit(args, cwd).trim();
+
+  git('update-index', '--split-index');
+  const tree = git('write-tree');
+  const bytes = extraChild(readFileSync(index), Buffer.from(tree, 'hex'), Buffer.from('removed'));
+
+  sealIndex(bytes, git('rev-parse', '--show-object-format'));
+  writeFileSync(index, bytes);
+  const folder = saveHandover(target, []);
+
+  git('update-index', '--no-split-index');
+  writeFileSync(join(cwd, 'src/words.ts'), 'later\n');
+  git('add', 'src');
+  undo(target);
+  assert.deepEqual(readFileSync(join(folder, 'index')), bytes);
+  assert.ok(existsSync(join(folder, 'shared-index')));
+  assert.equal(git('write-tree'), tree);
+  assert.equal(readFileSync(index).includes('removed'), false);
+  assert.match(git('show', ':src/words.ts'), /firstLetters/);
+  undo(target);
+  assert.equal(git('show', ':src/words.ts'), 'later');
+});
+
+test('a stale subtree cannot supply the staged files in a shared restore point', (t) => {
+  const { target, git, subtree, index } = staleSubtree(t);
+
+  git('add', 'other.txt');
+  const before = readFileSync(index);
+  const point = recordRestorePoint(target.cwd, 'refs/yapus/test/staged');
+
+  assert.equal(git('rev-parse', `${ point.index }:src`), subtree.toString('hex'));
+  assert.deepEqual(readFileSync(index), before);
+});
+
+test('ordinary Git writes the recorded entries after undo with a stale sibling', (t) => {
+  const { target, git, source, subtree } = staleSubtree(t);
+
+  git('add', 'other.txt');
+  const folder = saveHandover(target, []);
+  const { index } = readRecord(join(folder, 'refs.json'));
+
+  assert.equal(git('rev-parse', `${ String(index) }:src`), subtree.toString('hex'));
+  writeFileSync(source, 'later\n');
+  git('add', 'src');
+  undo(target);
+  assert.equal(git('show', ':other.txt'), 'different contents');
+  assert.match(git('show', ':src/words.ts'), /firstLetters/);
+  assert.equal(git('write-tree'), git('rev-parse', `${ String(index) }^{tree}`));
+  undo(target);
+  assert.equal(git('show', ':src/words.ts'), 'later');
+});
+
+test('a stale subtree at capture cannot supply the working files on undo', (t) => {
+  const { target, source, original, bytes, git, subtree } = staleSubtree(t);
   const folder = saveHandover(target, []);
   const { workingTree } = readRecord(join(folder, 'refs.json'));
 
@@ -391,14 +535,17 @@ test('a stale subtree at capture cannot supply the working files on undo', (t) =
   git('add', 'src');
   undo(target);
   assert.deepEqual(readFileSync(source), original);
-  assert.deepEqual(readFileSync(index), bytes);
+  assert.deepEqual(readFileSync(join(folder, 'index')), bytes);
+  assert.equal(git('write-tree', '--prefix=src/'), subtree.toString('hex'));
+  git('add', 'other.txt');
+  assert.equal(git('rev-parse', `${ git('write-tree') }:src`), subtree.toString('hex'));
   undo(target);
   assert.equal(readFileSync(source, 'utf8'), 'later\n');
 });
 
-test('refuses to capture an index whose cached tree disagrees with staged entries', (t) => {
+test('captures actual staged entries even when the cached root disagrees', (t) => {
   const { target, source, git } = sample(t);
-  const { index, directory } = location(target);
+  const { index } = location(target);
 
   git('write-tree');
   const bytes = readFileSync(index);
@@ -412,10 +559,21 @@ test('refuses to capture an index whose cached tree disagrees with staged entrie
   replacement.copy(bytes, offset);
   sealIndex(bytes, git('rev-parse', '--show-object-format').trim());
   writeFileSync(index, bytes);
-  assert.throws(() => saveHandover(target, []), /staged entries/i);
+  const folder = saveHandover(target, []);
+  const stored = readRecord(join(folder, 'refs.json'));
+
+  assert.equal(git('show', `${ String(stored.index) }:src/words.ts`), 'another stage\n');
   assert.deepEqual(readFileSync(index), bytes);
-  assert.equal(existsSync(join(directory, 'restore.json')), false);
-  assert.equal(git('for-each-ref', 'refs/yapus'), '');
+  writeFileSync(source, 'later\n');
+  git('add', 'src');
+  undo(target);
+  assert.deepEqual(readFileSync(join(folder, 'index')), bytes);
+  assert.equal(git('show', ':src/words.ts'), 'another stage\n');
+  const expected = git('rev-parse', `${ String(stored.index) }^{tree}`).trim();
+
+  assert.equal(git('write-tree').trim(), expected);
+  undo(target);
+  assert.equal(git('show', ':src/words.ts'), 'later\n');
 });
 
 test('checks staged entries even when the cached tree still matches', (t) => {

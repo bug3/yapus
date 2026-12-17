@@ -1,23 +1,24 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  chmodSync, linkSync, lstatSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync,
+  chmodSync, linkSync, lstatSync, mkdtempSync, readFileSync, renameSync, rmSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { PRIVATE_INDEX } from '../../../shared/afk/restore/get-tree-stamp.ts';
+import { PRIVATE_INDEX, setIndexTime } from '../../../shared/afk/restore/get-tree-stamp.ts';
 import { indexMessage } from '../../../shared/afk/restore/record-restore-point.ts';
 import { hashText } from '../../../shared/files/hash-text.ts';
 import type { Fields } from '../../../shared/files/read-record.ts';
-import type { Location } from './location.ts';
+import { type Location, SHARED_INDEX } from './location.ts';
 
 const PRIVATE_MODE = 0o600;
 const PERMISSIONS = 0o777;
 const SPECIAL_BITS = 0o7000;
+const NANOS_PER_MILLISECOND = 1_000_000n;
 
 interface Part {
   readonly bytes: Buffer;
   readonly mode: number;
-  readonly mtime: Date;
+  readonly mtimeNs: bigint;
 }
 
 interface Shared extends Part {
@@ -30,7 +31,7 @@ export interface Index {
 }
 
 function readPart(path: string): Part | undefined {
-  const stat = lstatSync(path, { throwIfNoEntry: false });
+  const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
 
   if (stat === undefined) {
     return undefined;
@@ -40,11 +41,13 @@ function readPart(path: string): Part | undefined {
     throw new Error('Expected a regular Git index file');
   }
 
-  if ((stat.mode & SPECIAL_BITS) !== 0) {
+  const mode = Number(stat.mode);
+
+  if ((mode & SPECIAL_BITS) !== 0) {
     throw new Error('Unsupported Git index mode. Check its special permission bits');
   }
 
-  return { bytes: readFileSync(path), mode: stat.mode & PERMISSIONS, mtime: stat.mtime };
+  return { bytes: readFileSync(path), mode: mode & PERMISSIONS, mtimeNs: stat.mtimeNs };
 }
 
 function sharedName(where: Location, pathToIndex: string): string | undefined {
@@ -60,7 +63,7 @@ function sharedName(where: Location, pathToIndex: string): string | undefined {
 }
 
 function sharedPath(where: Location, name: string): string {
-  if (!/^sharedindex\.(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(name)) {
+  if (!SHARED_INDEX.test(name)) {
     throw new Error('Invalid shared Git index name');
   }
 
@@ -78,7 +81,7 @@ function readShared(where: Location, name: string | undefined): Shared | undefin
     throw new Error('Missing shared Git index file');
   }
 
-  return { ...base, name };
+  return { ...base, name, mtimeNs: where.sharedTimes.get(name) ?? base.mtimeNs };
 }
 
 function digest(part: Part): string {
@@ -89,10 +92,10 @@ function receipt({ main, shared }: Index) {
   return {
     index: main === undefined ? 'absent' : digest(main),
     indexMode: main?.mode,
-    indexMtime: main?.mtime.getTime(),
+    indexMtime: main === undefined ? undefined : String(main.mtimeNs),
     sharedName: shared?.name,
     sharedMode: shared?.mode,
-    sharedMtime: shared?.mtime.getTime(),
+    sharedMtime: shared === undefined ? undefined : String(shared.mtimeNs),
     sharedHash: shared === undefined ? undefined : digest(shared),
   };
 }
@@ -104,7 +107,7 @@ export function indexDigest(index: Fields, inventory: Fields): string {
 function writePrivate(path: string, part: Part): void {
   writeFileSync(path, part.bytes, { flag: 'wx', mode: PRIVATE_MODE });
   // A newer index timestamp can hide same-size edits from Git's racy-clean check.
-  utimesSync(path, part.mtime, part.mtime);
+  setIndexTime(path, part.mtimeNs);
 }
 
 export function saveIndex(where: Location, folder: string): Fields {
@@ -142,11 +145,15 @@ function readBackup(path: string, mode: unknown, modified: unknown): Part | unde
     return { ...part, mode };
   }
 
-  if (typeof modified !== 'number' || new Date(modified).getTime() !== modified) {
+  if (typeof modified === 'number' && new Date(modified).getTime() === modified) {
+    return { ...part, mode, mtimeNs: BigInt(modified) * NANOS_PER_MILLISECOND };
+  }
+
+  if (typeof modified !== 'string' || !/^-?\d{1,20}$/.test(modified)) {
     throw new Error('Invalid saved Git index timestamp');
   }
 
-  return { ...part, mode, mtime: new Date(modified) };
+  return { ...part, mode, mtimeNs: BigInt(modified) };
 }
 
 function checkBase(where: Location, shared: Shared): boolean {
@@ -182,9 +189,9 @@ function verifyChecksum(bytes: Buffer, commit: string): void {
 function verifyEntries(where: Location, pathToIndex: string, commit: string): void {
   const { git } = where;
   const empty = git.run(['hash-object', '-t', 'tree', '--stdin'], { input: '' });
-  const diff = ['--no-replace-objects', '-c', 'core.quotePath=true', 'diff', '--raw',
-    '--no-abbrev', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames',
-    '--ignore-submodules=none'];
+  const diff = [...PRIVATE_INDEX, '--no-replace-objects', '-c', 'core.quotePath=true',
+    'diff', '--raw', '--no-abbrev', '--no-color', '--no-ext-diff', '--no-textconv',
+    '--no-renames', '--ignore-submodules=none'];
   const staged = git.read([...diff, '--cached', '--ita-invisible-in-index', empty, '--'],
     { indexFile: pathToIndex });
   const recorded = git.read([...diff, empty, commit, '--']);
@@ -194,8 +201,48 @@ function verifyEntries(where: Location, pathToIndex: string, commit: string): vo
   }
 }
 
-function verifyTree(where: Location, { main, shared }: Index, commit: string): void {
+function checkCache(where: Location, pathToIndex: string, commit: string): Buffer | undefined {
   const { git } = where;
+  const options = { indexFile: pathToIndex };
+  const expected = git.run(['--no-replace-objects', 'rev-parse', `${ commit }^{tree}`]);
+  const write = [...PRIVATE_INDEX, 'write-tree'];
+  const clock = lstatSync(dirname(pathToIndex), { bigint: true }).mtimeNs;
+  // Compare two Git-normalized scratch images. Root IDs alone miss stale or
+  // deleted children, and listing UTF-8 paths cannot account for every name.
+  const normalized = () => {
+    // Keep Git's racy-clean eligibility the same on both sides of the comparison.
+    setIndexTime(pathToIndex, clock);
+    git.run([...PRIVATE_INDEX, 'update-index', '--force-write-index'], options);
+    setIndexTime(pathToIndex, clock);
+
+    return readFileSync(pathToIndex);
+  };
+  const rebuilt = () => {
+    if (git.run([...write, '--ignore-cache-tree'], options) !== expected) {
+      throw new Error('The saved Git index has different staged entries');
+    }
+
+    return normalized();
+  };
+  const ordinary = git.run(write, options);
+  const cached = normalized();
+  const fresh = rebuilt();
+
+  if (ordinary === expected && cached.equals(fresh)) {
+    return undefined;
+  }
+
+  verifyEntries(where, pathToIndex, commit);
+
+  if (git.run(write, options) !== expected || !fresh.equals(rebuilt())) {
+    throw new Error('Cannot recover the cached Git index tree');
+  }
+
+  return fresh;
+}
+
+function verifyTree(where: Location, index: Index, commit: string): Index {
+  const { main, shared } = index;
   const scratch = mkdtempSync(join(where.directory, 'verify-'));
   const pathToIndex = join(scratch, 'index');
 
@@ -213,13 +260,28 @@ function verifyTree(where: Location, { main, shared }: Index, commit: string): v
 
     verifyEntries(where, pathToIndex, commit);
 
-    // Git may refresh the TREE extension, so write-tree only sees a scratch copy.
-    const expected = git.run(['--no-replace-objects', 'rev-parse', `${ commit }^{tree}`]);
-
-    if (sharedName(where, pathToIndex) !== shared?.name
-      || git.run([...PRIVATE_INDEX, 'write-tree'], { indexFile: pathToIndex }) !== expected) {
-      throw new Error('The saved Git index does not match its restore point');
+    if (sharedName(where, pathToIndex) !== shared?.name) {
+      throw new Error('The saved Git index has a different shared base');
     }
+
+    const repaired = checkCache(where, pathToIndex, commit);
+
+    if (repaired === undefined) {
+      return index;
+    }
+
+    const base = sharedName(where, pathToIndex);
+
+    if (main === undefined || (base !== undefined && base !== shared?.name)) {
+      throw new Error('Cannot verify the rebuilt Git index or its shared base');
+    }
+
+    // Keep the exact original backup. Reinstall a rebuilt cache only when
+    // ordinary Git would otherwise commit contents different from the entries.
+    return {
+      main: { ...main, bytes: repaired },
+      shared: base === undefined ? undefined : shared,
+    };
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -247,23 +309,26 @@ export function indexFile(where: Location, { folder, manifest, commit }: SavedIn
   }
 
   const shared = base === undefined || typeof name !== 'string' ? undefined : { ...base, name };
-  const saved = receipt({ main, shared });
+  // Retain the exact sealed representation: earlier timestamps were omitted
+  // or expressed as millisecond numbers. Convert only the in-memory time.
+  const saved = {
+    ...receipt({ main, shared }),
+    indexMtime: manifest.indexMtime,
+    sharedMtime: manifest.sharedMtime,
+  };
 
   // The retained commit binds the original bytes and modes even if a damaged
   // backup and its local manifest agree. Older checkpoints only stored the digest.
   if (manifest.index !== saved.index || manifest.sharedHash !== saved.sharedHash
-    || saved.sharedName !== name || saved.sharedMtime !== manifest.sharedMtime
+    || saved.sharedName !== name
     || (isLegacy && (manifest.indexMode !== undefined || manifest.indexMtime !== undefined))
-    || (!isLegacy && saved.indexMtime !== manifest.indexMtime)
     || (!isLegacy && message !== indexMessage(indexDigest(saved, manifest)))) {
     throw new Error('The saved Git index changed');
   }
 
   const index = { main, shared: isLegacy ? readShared(where, sharedName(where, path)) : shared };
 
-  verifyTree(where, index, commit);
-
-  return index;
+  return verifyTree(where, index, commit);
 }
 
 function putIndex(path: string, part: Part, action: 'replace' | 'create'): void {
@@ -284,8 +349,14 @@ function putIndex(path: string, part: Part, action: 'replace' | 'create'): void 
 }
 
 export function restoreIndex(where: Location, { main, shared }: Index): void {
-  if (shared !== undefined && !checkBase(where, shared)) {
-    putIndex(sharedPath(where, shared.name), shared, 'create');
+  if (shared !== undefined) {
+    const path = sharedPath(where, shared.name);
+
+    if (checkBase(where, shared)) {
+      setIndexTime(path, shared.mtimeNs);
+    } else {
+      putIndex(path, shared, 'create');
+    }
   }
 
   if (main === undefined) {

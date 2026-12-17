@@ -1,5 +1,5 @@
-import { existsSync, realpathSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { getGit, type Git } from '../../../shared/afk/restore/get-git.ts';
 import { projectBase } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
@@ -19,7 +19,10 @@ export interface Location {
   readonly directory: string;
   readonly common: string;
   readonly index: string;
+  readonly sharedTimes: ReadonlyMap<string, bigint>;
 }
+
+export const SHARED_INDEX = /^sharedindex\.(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 
 const OPERATIONS = [
   'MERGE_HEAD', 'rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG',
@@ -38,6 +41,16 @@ export function location(target: Target): Location {
   const root = project.directory;
   const git = getGit(root);
   const part = (name: string) => resolve(root, git.run(['rev-parse', '--git-path', name]));
+  const index = part('index');
+  const parent = dirname(index);
+  // Even ls-files -u refreshes the shared base. Remember times before the first
+  // index read, then use only the entry Git identifies for this worktree.
+  const sharedTimes = new Map(readdirSync(parent).filter((name) => SHARED_INDEX.test(name))
+    .flatMap((name) => {
+      const stat = lstatSync(join(parent, name), { bigint: true, throwIfNoEntry: false });
+
+      return stat?.isFile() === true ? [[name, stat.mtimeNs] as const] : [];
+    }));
 
   if (OPERATIONS.some((name) => existsSync(part(name))) || git.run(['ls-files', '-u']) !== '') {
     throw new Error('Finish the current Git operation first');
@@ -51,7 +64,6 @@ export function location(target: Target): Location {
   }
 
   return {
-    git, root, home, directory, repository: project.id, index: part('index'),
-    common: project.common,
+    git, root, home, directory, repository: project.id, index, sharedTimes, common: project.common,
   };
 }

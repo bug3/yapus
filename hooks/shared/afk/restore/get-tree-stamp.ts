@@ -7,12 +7,37 @@ import { getCallerGitEnv } from './get-caller-git-env.ts';
 // git add -A hashes every changed file of the tree, which in a large
 // repository takes longer than a reading command.
 const GIT_TIMEOUT_MS = 60000;
+const MICROS_PER_SECOND = 1_000_000;
+const NANOS_PER_MICRO = 1000n;
 
 // GIT_INDEX_FILE alone still lets Git create and expire sharedindex files in
-// the live Git directory. A scratch copy must never own that cleanup.
+// the live Git directory. Scratch commands must neither expire those files
+// nor introduce volatile filesystem-monitor tokens into a cache comparison.
 export const PRIVATE_INDEX = [
   '-c', 'core.splitIndex=false', '-c', 'splitIndex.sharedIndexExpire=never',
+  '-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-c', 'index.threads=1',
 ] as const;
+
+// Dates round to milliseconds. Keep the exact nanoseconds in the receipt and
+// round down on filesystems where utimes cannot reproduce the original value.
+export function setIndexTime(path: string, nanoseconds: bigint): void {
+  const micros = Number(nanoseconds / NANOS_PER_MICRO);
+  const stamp = nanoseconds < 0n
+    ? new Date(Math.floor(Number(nanoseconds) / 1e6)) : micros / MICROS_PER_SECOND;
+
+  utimesSync(path, stamp, stamp);
+
+  if (statSync(path, { bigint: true }).mtimeNs > nanoseconds) {
+    const earlier = micros > 0 ? (micros - 1) / MICROS_PER_SECOND
+      : new Date(Math.floor(Number(nanoseconds) / 1e6) - 1);
+
+    utimesSync(path, earlier, earlier);
+
+    if (statSync(path, { bigint: true }).mtimeNs > nanoseconds) {
+      throw new Error('Cannot preserve the Git index time. Check the filesystem');
+    }
+  }
+}
 
 // The tree id git write-tree gives for a temporary index filled by git add -A
 // from the project root: equal for equal trees of tracked and untracked files
@@ -21,7 +46,7 @@ export const PRIVATE_INDEX = [
 // temporary index starts as a copy of the repository's, so a tracked file
 // stays in the tree even where an ignore rule matches it and unchanged files
 // are not hashed again; the repository's index is left as it is. The copy
-// keeps the index's times: with a later time, git takes a file rewritten at
+// is no newer than the source or the capture: with a later time, git takes a file rewritten at
 // the same size in the second the index was written as unchanged (20 of 20
 // such files, git 2.56). A git command that fails throws with git's first
 // line.
@@ -44,22 +69,22 @@ function getStamp(projectRoot: string, source: 'index' | 'working-tree'): string
   const tempEnv = { ...env, GIT_INDEX_FILE: join(tempDirectory, 'index') };
 
   try {
-    const index = statSync(indexPath, { throwIfNoEntry: false });
+    const index = statSync(indexPath, { bigint: true, throwIfNoEntry: false });
 
     if (index !== undefined) {
       copyFileSync(indexPath, tempEnv.GIT_INDEX_FILE);
-      utimesSync(tempEnv.GIT_INDEX_FILE, index.atime, index.mtime);
+      const now = statSync(tempDirectory, { bigint: true }).mtimeNs;
+
+      setIndexTime(tempEnv.GIT_INDEX_FILE, index.mtimeNs < now ? index.mtimeNs : now);
     }
 
     if (source === 'working-tree') {
       runGit(['add', '-A'], projectRoot, tempEnv);
-
-      // Updating one path can leave a stale cached subtree for a sibling.
-      // Build the snapshot from the entries Git just staged, including unchanged ones.
-      return runGit(['write-tree', '--ignore-cache-tree'], projectRoot, tempEnv);
     }
 
-    return runGit(['write-tree'], projectRoot, tempEnv);
+    // Updating one path can leave a stale cached subtree for a sibling in
+    // either the staged index or the working copy.
+    return runGit(['write-tree', '--ignore-cache-tree'], projectRoot, tempEnv);
   } finally {
     rmSync(tempDirectory, { recursive: true, force: true });
   }

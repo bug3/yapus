@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {
-  chmodSync, existsSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync,
+  chmodSync, existsSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync,
+  writeFileSync,
 } from 'node:fs';
 import { basename, join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { location } from '../../../hooks/codex/autonomia/undo/location.ts';
 import { saveHandover, undo } from '../../../hooks/codex/autonomia/undo/undo.ts';
 import { readRecord } from '../../../hooks/shared/files/read-record.ts';
@@ -97,6 +98,126 @@ for (const layout of ['main', 'linked']) {
     assert.equal(pair.git('show', ':src/words.ts'), 'later');
   });
 }
+
+test('an index timestamp with a fractional millisecond cannot move forward on undo', (t) => {
+  const { cwd, env } = makeLab(t);
+  const target = { cwd, env, id: 'precision' };
+  const { index } = location(target);
+  const stamp = 1735776000.0008;
+
+  utimesSync(index, stamp, stamp);
+  const before = statSync(index, { bigint: true }).mtimeNs;
+  const folder = saveHandover(target, []);
+
+  writeFileSync(join(cwd, 'src/words.ts'), 'changed\n');
+  undo(target);
+  const after = statSync(index, { bigint: true }).mtimeNs;
+
+  assert.ok(after <= before);
+  assert.ok(before - after <= 2000n);
+  assert.equal(readRecord(join(folder, 'manifest.json')).indexMtime, String(before));
+});
+
+function futureIndex(t: TestContext) {
+  const { cwd, env } = makeLab(t);
+  const target = { cwd, env, id: 'clock' };
+  const git = (...args: string[]) => runGit(args, cwd).trim();
+  const source = join(cwd, 'src/words.ts');
+  const index = join(cwd, '.git/index');
+  const future = Math.ceil(Date.now() / 1000) + 3600;
+
+  git('config', 'core.trustctime', 'false');
+  git('config', 'core.checkStat', 'minimal');
+  writeFileSync(source, 'initial stage\n');
+  utimesSync(source, future, future);
+  git('add', 'src');
+  git('write-tree');
+  utimesSync(index, future + 60, future + 60);
+  writeFileSync(source, 'other content\n');
+  utimesSync(source, future, future);
+
+  return { source, index, target, git };
+}
+
+test('normalizing a future index cannot turn a stat-only change into a cache repair', (t) => {
+  const { source, index, target } = futureIndex(t);
+  const before = readFileSync(index);
+
+  saveHandover(target, []);
+  undo(target);
+  assert.deepEqual(readFileSync(index), before);
+  assert.equal(readFileSync(source, 'utf8'), 'other content\n');
+});
+
+test('a future index cannot hide same-size working changes on either undo', (t) => {
+  const { source, index, target, git } = futureIndex(t);
+  const before = readFileSync(index);
+
+  saveHandover(target, []);
+  writeFileSync(source, 'after handoff\n');
+  git('add', 'src');
+  undo(target);
+  assert.deepEqual(readFileSync(index), before);
+  assert.equal(git('show', ':src/words.ts'), 'initial stage');
+  assert.equal(readFileSync(source, 'utf8'), 'other content\n');
+  undo(target);
+  assert.equal(readFileSync(source, 'utf8'), 'after handoff\n');
+});
+
+test('changing fsmonitor tokens do not replace an intact saved index', (t) => {
+  const { cwd, env, root } = makeLab(t);
+  const target = { cwd, env, id: 'monitor' };
+  const hook = join(root, 'monitor');
+  const index = join(cwd, '.git/index');
+  const log = join(root, 'tokens');
+
+  writeFileSync(hook, [
+    '#!/bin/sh', `echo "$$" >> "${ log }"`, 'printf "%s\\000/\\000" "$$"', '',
+  ].join('\n'), { mode: 0o755 });
+  runGit(['config', 'core.fsmonitor', hook], cwd);
+  runGit(['config', 'core.fsmonitorHookVersion', '2'], cwd);
+  runGit(['config', 'core.untrackedCache', 'true'], cwd);
+  runGit(['update-index', '--force-write-index'], cwd);
+  const before = readFileSync(index);
+
+  assert.ok(before.includes('FSMN'));
+  saveHandover(target, []);
+  assert.deepEqual(readFileSync(index), before);
+  writeFileSync(join(cwd, 'src/words.ts'), 'new contents\n');
+  runGit(['add', 'src/words.ts'], cwd);
+  const later = readFileSync(index);
+
+  undo(target);
+  assert.deepEqual(readFileSync(index), before);
+  undo(target);
+  assert.deepEqual(readFileSync(index), later);
+  assert.ok(new Set(readFileSync(log, 'utf8').trim().split('\n')).size > 1);
+  assert.equal(runGit(['config', 'core.fsmonitor'], cwd).trim(), hook);
+});
+
+test('resets the saved time on an existing split base after Git refreshes it', (t) => {
+  const { cwd, env } = makeLab(t);
+  const target = { cwd, env, id: 'existing' };
+
+  runGit(['update-index', '--split-index'], cwd);
+  const base = runGit(['rev-parse', '--path-format=absolute', '--shared-index-path'], cwd).trim();
+  const stamp = 1735776000.0008;
+
+  utimesSync(base, stamp, stamp);
+  const original = statSync(base, { bigint: true }).mtimeNs;
+  const folder = saveHandover(target, []);
+  const bytes = readFileSync(base);
+
+  assert.equal(readRecord(join(folder, 'manifest.json')).sharedMtime, String(original));
+  utimesSync(base, 1, 1);
+  writeFileSync(join(cwd, 'src/words.ts'), 'changed\n');
+  undo(target);
+  assert.deepEqual(readFileSync(base), bytes);
+  const restored = statSync(base, { bigint: true }).mtimeNs;
+
+  assert.ok(restored <= original);
+  assert.ok(original - restored <= 2000n);
+});
 
 test('refuses a missing shared backup before restoring files', (t) => {
   const { cwd, env } = makeLab(t);
