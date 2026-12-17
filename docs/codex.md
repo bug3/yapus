@@ -67,7 +67,11 @@ Reader and review roles use named source snapshots. The builder and finisher ret
 
 Request a setting directly, for example `$orchestra:agent-limit 10`, `$orchestra:switch off` or `$orchestra:bug-hunt on --global`. An explicit session setting wins. Switching Orchestra off also quiets prompt recording. Before switching it back on, finish any work already in progress.
 
-Orchestra matches the caller's CLI version, including the bundled desktop CLI. Only workers disable optional MCP servers. Required servers, unknown models or unverified isolation block launch. Reviews use 32 lines of context per side, falling back to three to fit 128 KiB. Incomplete diffs cannot be approved.
+Orchestra matches the caller's CLI version, including the bundled desktop CLI. Only workers disable optional MCP servers. Required servers, unknown models or unverified isolation block launch.
+
+Reviews start with 32 lines of context on each side of a change. If the diff exceeds 128 KiB, Orchestra asks Git for three lines of context. If that still exceeds the limit, Orchestra can write a repeated file path once in the header. `diff same PATH` covers the old and new names of a modified file. `diff new PATH` marks a new file. Every hunk stays intact. Orchestra checks that expanding the headers recovers the original three-line diff byte for byte before sending one review request.
+
+Binary files, invalid UTF-8, untracked project files and diffs that still exceed 128 KiB prevent review. Stage intended new files first. Git ignore rules apply to local files under `.yapus/` as well. Keep private records out of Git. A refusal leaves the change unapproved.
 
 **Project memory.** Memento lists general rules on startup. When both Memento and Orchestra are active for the same turn, a matching `gh` command or managed launch also supplies its project rule to the main chat. Use the same quoted `event` field as Claude Code, such as `event: "launch orchestra:reader"`. A repeated call gets a pointer to a rule already shown. A tool response or a question box without a verified chat line cannot approve a decision.
 

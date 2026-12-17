@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { runGit } from '../../helpers/run-git.ts';
 import { RULE } from '../fixtures/install-probe.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
@@ -104,6 +105,28 @@ test('E14 a fresh review of the repair approves the independently checked result
 
     check(probe, 'APPROVE');
     assert.equal(oracle(lab), '12,8,10');
+  });
+
+test('a live reviewer receives the complete encoded diff and its header notation',
+  live, async (t) => {
+    const lab = makeLab(t);
+    const path = `src/${ 'wide'.repeat(55) }.txt`;
+    const line = 'x'.repeat(130300);
+
+    prepare(lab, true);
+    writeFileSync(join(lab.cwd, path), `${ line }\nlast review line\n`);
+    runGit(['add', path], lab.cwd);
+    const probe = await runScenario(lab, script, { install: installYapus });
+
+    check(probe, 'REWORK');
+    const child = probe.messages.find((body) => !body.includes('fixture-task')) ?? '';
+
+    assert.ok(child.includes('diff same PATH'));
+    assert.ok(child.includes('diff new PATH'));
+    assert.ok(child.includes(`diff new ${ path }`));
+    assert.ok(child.includes('diff same src/words.ts'));
+    assert.ok(child.includes(`+${ line }`));
+    assert.ok(child.includes('+last review line'));
   });
 
 test('a disabled hook cannot launch through the MCP tool', live, async (t) => {
