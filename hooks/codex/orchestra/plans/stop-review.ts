@@ -25,6 +25,14 @@ const UNCOVERED = 'Orchestra stop review is off for this session. The tree held 
 
 type Git = (args: readonly string[]) => GitRun;
 
+// The tree a review must match, absent when the change cannot be read whole, with the gap.
+interface Read {
+  readonly tree?: string;
+  readonly gap: string;
+}
+
+const NO_TREE: Read = { gap: '' };
+
 // The notice for a session whose tree Git could not list or read, with the cause.
 function unread(cause: string): string {
   return `Orchestra stop review is off for this session. The tree could not be read: ${ cause
@@ -125,6 +133,30 @@ function pastSlices(revision: string, log: string, finished: readonly unknown[])
   }, revision);
 }
 
+// The numstat records of the tracked change from base, or undefined when Git fails.
+function numstatFrom(git: Git, base: string): string | undefined {
+  const diff = git(['diff', '--numstat', '-z', '--no-renames', base, '--']);
+
+  return diff.status === 0 ? diff.stdout : undefined;
+}
+
+// The paths of numstat records.
+function paths(numstat: string): string[] {
+  return numstat.split('\0').filter(Boolean).map((entry) => entry.split('\t').slice(2).join('\t'));
+}
+
+// The tree a review of the change from base matches, or the gap that keeps Git from
+// reading the change whole.
+function readTree(hook: Hook, base: string, tip: string): Read {
+  try {
+    return { tree: readChange(hook.initial, hook.env, base === tip ? undefined : base).tree,
+      gap: '' };
+  } catch (error) {
+    // No review can match a diff that cannot be read whole, so the block names its gap.
+    return { gap: `${ getFirstLine(error) }. ` };
+  }
+}
+
 // The reviews the policy asks for a change of these numstat records.
 function rulesOf(numstat: string, isHunt: boolean): Policy {
   const entries = numstat.split('\0').filter(Boolean);
@@ -184,9 +216,15 @@ export function stopReview(hook: Hook): Fields | undefined {
   const project = projectIdentity(initial, env);
   const log = git(['log', '--first-parent', '--reverse', '--format=%H %P', `${ revision }..HEAD`]);
   const base = pastSlices(revision, log.stdout, sliceCommits(home, project.id));
-  const diff = git(['diff', '--numstat', '-z', '--no-renames', base, '--']);
+  const hunt = readBugHunt(settingsRoot(home), session);
+  const isHunt = hunt.kind === 'value' && hunt.value === 'on';
+  // The diff review starts past the finished slices. The bug hunts count the whole change
+  // from the start revision, as Claude Code's hunt counts every slice of a plan.
+  const huntBase = isHunt ? revision : base;
+  const diff = numstatFrom(git, base);
+  const huntDiff = huntBase === base ? diff : numstatFrom(git, huntBase);
 
-  if (diff.status !== 0) {
+  if (diff === undefined || huntDiff === undefined) {
     return undefined;
   }
 
@@ -212,53 +250,55 @@ export function stopReview(hook: Hook): Fields | undefined {
 
     return { systemMessage: omission };
   };
-  const numstat = diff.stdout + untrackedRows;
+  const numstat = diff + untrackedRows;
+  const huntNumstat = huntDiff + untrackedRows;
+  const rules = rulesOf(numstat, isHunt);
+  const hunters = huntBase === base ? rules.hunters : rulesOf(huntNumstat, isHunt).hunters;
 
-  if (numstat === '') {
-    return pass();
-  }
-
-  const entries = numstat.split('\0').filter(Boolean);
-  const hunt = readBugHunt(settingsRoot(home), session);
-  const rules = rulesOf(numstat, hunt.kind === 'value' && hunt.value === 'on');
-
-  if (!rules.review && rules.hunters === 0) {
+  if (!rules.review && hunters === 0) {
     return pass();
   }
 
   const { jobs } = snapshot(directory);
-  const hasCommits = base !== head.stdout.trim();
-  const range = hasCommits ? base : undefined;
-  let tree: string | undefined;
-  let gap = '';
+  const tip = head.stdout.trim();
+  const reviewRead = rules.review ? readTree(hook, base, tip) : NO_TREE;
+  const latest = jobs.findLast((job) => job.tree === reviewRead.tree
+    && job.state === 'completed' && job.role === 'diff-reviewer');
+  const isReviewMissing = rules.review && latest?.verdict !== 'APPROVE';
+  // A second read of the change could use up the hook's time, so while the review is
+  // missing the hunts' own range stays unread and the block asks for the hunts as well.
+  const isShared = huntBase === base && rules.review;
+  const isHuntRead = hunters > 0 && !isShared && !isReviewMissing;
+  let huntRead = isShared ? reviewRead : NO_TREE;
 
-  try {
-    ({ tree } = readChange(initial, env, range));
-  } catch (error) {
-    // No review can match a diff that cannot be read whole, so the block names its gap.
-    gap = `${ getFirstLine(error) }. `;
+  if (isHuntRead) {
+    huntRead = readTree(hook, huntBase, tip);
   }
 
-  const matching = jobs.filter((job) => job.tree === tree && job.state === 'completed');
-  const latest = matching.findLast((job) => job.role === 'diff-reviewer');
-  const hunters = matching.filter((job) => job.role === 'bug-hunter' && job.verdict === 'DONE');
-  const missing = [
-    ...rules.review && latest?.verdict !== 'APPROVE' ? ['an independent diff review'] : [],
-    ...hunters.length < rules.hunters ? ['two independent bug hunts'] : [],
-  ];
+  const hunts = jobs.filter((job) => job.tree === huntRead.tree && job.state === 'completed'
+    && job.role === 'bug-hunter' && job.verdict === 'DONE');
+  const isHuntMissing = hunts.length < hunters;
 
-  if (missing.length === 0) {
+  if (!isReviewMissing && !isHuntMissing) {
     return pass();
   }
 
+  const missing = [
+    ...isReviewMissing ? ['an independent diff review'] : [],
+    ...isHuntMissing ? ['two independent bug hunts'] : [],
+  ];
+  const gap = [...new Set([reviewRead.gap, huntRead.gap])].join('');
+  const bases = isReviewMissing && isHuntMissing && huntBase !== base
+    ? `base ${ base } for the diff review, base ${ huntBase } for the bug hunts`
+    : `base ${ isReviewMissing ? base : huntBase }`;
   // The launch refuses a diff that holds a private path, so the block names each one.
-  const held = entries.map((entry) => entry.split('\t').slice(2).join('\t'))
-    .filter(isPrivatePath);
+  const held = [...new Set([...isReviewMissing ? paths(numstat) : [],
+    ...isHuntMissing ? paths(huntNumstat) : []])].filter(isPrivatePath);
   const next = held.length === 0
-    ? `Use the start tool for the current tree (base ${ base }). `
+    ? `Use the start tool for the current tree (${ bases }). `
       + 'If blocked by limits or evidence, report the gap and stop.'
     : `No review can run while the change holds a private path: ${ held.join(', ') }. `
-      + `Take each out of the change and use the start tool (base ${ base }), `
+      + `Take each out of the change and use the start tool (${ bases }), `
       + 'or report the gap and stop.';
 
   if (isUntold) {

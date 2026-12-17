@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { ledger } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { readPlan } from '../../../hooks/codex/orchestra/plans/read-plan.ts';
 import { stopReview } from '../../../hooks/codex/orchestra/plans/stop-review.ts';
+import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
 import { prepareTask, validateAnswer } from '../../../hooks/codex/orchestra/roles/prepare-task.ts';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
-import { projectBase } from '../../../hooks/shared/history/machine-root.ts';
+import { projectBase, settingsRoot } from '../../../hooks/shared/history/machine-root.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { RULE } from '../fixtures/install-probe.ts';
@@ -35,6 +37,37 @@ function failingStatus(hook: Hook, action: string): Hook {
     + 'PATH="${PATH#*:}" exec git "$@"\n', { mode: 0o755 });
 
   return { ...hook, env: { ...hook.env, PATH: `${ bin }:${ hook.env.PATH ?? '' }` } };
+}
+
+// The bug hunt switched on, the baseline set and a finished slice of 334 code lines
+// committed past it; returns the slice's commit.
+function huntSlice(lab: Lab, start: Hook): string {
+  const records = join(projectBase(start.home), 'projects',
+    projectIdentity(lab.cwd, lab.env).id, 'slices/plan');
+  const hunt = join(settingsRoot(start.home), 'bug-hunt');
+
+  mkdirSync(dirname(hunt), { recursive: true });
+  writeFileSync(hunt, 'on');
+  stopReview(start);
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(334));
+  runGit(['commit', '-qam', 'feat(project): add words'], lab.cwd);
+  const commit = runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+
+  writeRecord(join(records, 'S1.json'), { id: 'S1', commit });
+
+  return commit;
+}
+
+// Two bug hunts finished with DONE on tree in the session's ledger.
+function finishedHunts(lab: Lab, tree: string): void {
+  const job = {
+    call: 'bug-hunter', role: 'bug-hunter', tree, state: 'completed', verdict: 'DONE',
+    generation: 1, pid: 1, started: 1, updated: 1, capacity: 1, limit: 1,
+  };
+
+  writeRecord(ledger(join(lab.root, 'orchestra')), {
+    format: 1, denied: 0, repeats: 0, jobs: [{ ...job, id: 'a' }, { ...job, id: 'b' }],
+  });
 }
 
 test('reads a runnable slice schedule and flags a plan that needs approval', (t) => {
@@ -220,6 +253,52 @@ test('the stop gate leaves out a finished slice commit and never passes another 
   assert.equal(review?.decision, 'block');
   assert.match(JSON.stringify(review), new RegExp(`base ${ first }`));
 });
+
+test('the stop gate asks for bug hunts over a finished slice it leaves out of the diff review',
+  (t) => {
+    const lab = makeLab(t);
+    const start = gate(lab);
+    const stop = { ...start, event: 'Stop' };
+    const revision = runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+
+    huntSlice(lab, start);
+    assert.equal(stopReview(stop)?.reason, 'Orchestra requires two independent bug hunts. Use '
+      + `the start tool for the current tree (base ${ revision }). If blocked by limits or `
+      + 'evidence, report the gap and stop.');
+    finishedHunts(lab, readChange(lab.cwd, lab.env, revision).tree);
+    assert.equal(stopReview(stop), undefined);
+  });
+
+test('the stop gate names the base of each review a finished slice sets apart', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+  const revision = runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+  const slice = huntSlice(lab, start);
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'b\n'.repeat(334));
+  assert.equal(stopReview({ ...start, event: 'Stop' })?.reason, 'Orchestra requires an '
+    + 'independent diff review and two independent bug hunts. Use the start tool for the '
+    + `current tree (base ${ slice } for the diff review, base ${ revision } for the bug `
+    + 'hunts). If blocked by limits or evidence, report the gap and stop.');
+});
+
+test('the stop gate reads the change once while a finished slice keeps its diff review apart',
+  (t) => {
+    const lab = makeLab(t);
+    const start = gate(lab);
+    const calls = join(lab.root, 'status-calls');
+    const revision = runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+    const slice = huntSlice(lab, start);
+
+    writeFileSync(join(lab.cwd, 'src/words.ts'), 'b\n'.repeat(334));
+    finishedHunts(lab, 'other');
+    assert.equal(stopReview(failingStatus({ ...start, event: 'Stop' },
+      `echo >> '${ calls }'`))?.reason, 'Orchestra requires an independent diff review and two '
+      + 'independent bug hunts. Use the start tool for the current tree (base '
+      + `${ slice } for the diff review, base ${ revision } for the bug hunts). If blocked by `
+      + 'limits or evidence, report the gap and stop.');
+    assert.equal(readFileSync(calls, 'utf8'), '\n\n');
+  });
 
 test('the stop gate writes one notice when the tree was dirty at its baseline', (t) => {
   const lab = makeLab(t);
