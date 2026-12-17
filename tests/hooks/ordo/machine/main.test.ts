@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { readNameList } from '../../../../hooks/ordo/machine/read-name-list.ts';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
+import { readPluginVersion } from '../../../../hooks/shared/read-plugin-version.ts';
 import { makeEnv, runInstall, spawnInstall } from './run-install.ts';
 
 const PLUGIN = join(import.meta.dirname, '..', '..', '..', '..', 'plugins', 'ordo');
@@ -124,4 +125,37 @@ test('leaves no rule, stamp or git config when hooks fail, and a re-run installs
 
   assert.equal(rerun.status, 0, rerun.stderr);
   assert.equal(readdirSync(join(home, '.claude', 'rules', 'yapus', 'ordo')).length, 17);
+});
+
+test('refuses a newer portable stamp and writes nothing', (t) => {
+  const { home, installRun } = runInstall(t, 'machine', { arrange: (homeDir) => {
+    mkdirSync(join(homeDir, '.yapus', 'ordo', 'hooks', 'git'), { recursive: true });
+    writeFileSync(join(homeDir, '.yapus', 'ordo', 'hooks', 'git', 'newer'), 'x');
+    writeFileSync(join(homeDir, '.yapus', 'ordo', 'version'), '99.0.0');
+  } });
+  const shared = join(home, '.yapus', 'ordo');
+
+  assert.equal(installRun.status, 2);
+  assert.match(installRun.stderr, /^yapus ordo machine: refused, nothing written\n/);
+  assert.match(
+    installRun.stderr,
+    /version is at 99\.0\.0, newer than this plugin's \S+; update the ordo plugin first\n/,
+  );
+  assert.equal(readFileSync(join(shared, 'version'), 'utf8'), '99.0.0');
+  assert.equal(existsSync(join(shared, 'hooks', 'git', 'newer')), true);
+  assert.equal(existsSync(join(home, '.claude')), false);
+  assert.equal(existsSync(join(home, '.gitconfig')), false);
+});
+
+test('writes its hooks and version over an older portable stamp', (t) => {
+  const { home, installRun } = runInstall(t, 'machine', { arrange: (homeDir) => {
+    mkdirSync(join(homeDir, '.yapus', 'ordo'), { recursive: true });
+    writeFileSync(join(homeDir, '.yapus', 'ordo', 'version'), '0.0.1');
+  } });
+  const shared = join(home, '.yapus', 'ordo');
+
+  assert.equal(installRun.status, 0, installRun.stderr);
+  assert.equal(readFileSync(join(shared, 'version'), 'utf8'), readPluginVersion(PLUGIN));
+  assert.equal(existsSync(join(shared, 'hooks', 'git', 'commit-msg')), true);
+  assert.equal(existsSync(join(home, '.claude', 'yapus', 'ordo', 'hooks')), false);
 });

@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync, writeSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { getFirstLine } from '../../shared/get-first-line.ts';
 import { getHooksPath, portableDirectory } from '../../shared/hooks-path/get-hooks-path.ts';
@@ -37,15 +37,24 @@ function main(): void {
     }
 
     const plugin = readPlugin(root);
+    const portable = join(portableDirectory(home), 'version');
+    const hasSharedHooks = existsSync(portable);
+    const sharedVersion = hasSharedHooks ? readFileSync(portable, 'utf8').trim() : undefined;
+
+    if (sharedVersion !== undefined && isNewer(sharedVersion, plugin.version)) {
+      stop(2, [
+        `yapus ordo ${ mode }: refused, nothing written`,
+        `${ portable } is at ${ sharedVersion }, newer than this plugin's ${ plugin.version }; `
+        + 'update the ordo plugin first',
+      ]);
+    }
+
     const hooks = writeHooks(home, root);
     const rules = writeRules(home, plugin);
 
     if (hooksPath === undefined) {
       writeGlobalHooksPath(getHooksPath(home));
     }
-
-    const portable = join(portableDirectory(home), 'version');
-    const hasSharedHooks = existsSync(portable);
 
     if (hasSharedHooks) {
       writeFileSync(portable, plugin.version);
@@ -60,6 +69,15 @@ function main(): void {
   } catch (error) {
     stop(2, [`yapus ordo ${ mode }: crashed: ${ getFirstLine(error) }`]);
   }
+}
+
+// Whether the version a stamp holds is later than own, part by part as numbers.
+function isNewer(stamped: string, own: string): boolean {
+  const parts = stamped.split('.').map((part) => Number(part));
+  const ownParts = own.split('.').map((part) => Number(part));
+  const first = parts.findIndex((part, index) => part !== ownParts[index]);
+
+  return first !== -1 && (parts[first] ?? 0) > (ownParts[first] ?? 0);
 }
 
 // writeSync, because process.exit can drop a pending write to a pipe.
