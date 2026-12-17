@@ -434,8 +434,27 @@ test('a finish whose staged tree has the APPROVE of another slice alone asks for
   runCheck(slice.where.directory, CHECK, slice.where);
   reviewAgain(slice, { author: slice.writer, slice: 'S2' }, APPROVE);
 
-  assert.equal(refusal(slice.where), UNAPPROVED);
+  assert.equal(refusal(slice.where),
+    'The diff review of the staged tree names slice S2, not S1. Start the diff reviewer with the argument slice S1 and obtain APPROVE on that tree');
 });
+
+test('a finish whose staged tree has the APPROVE of a review without a slice asks for one with it',
+  (t) => {
+    const slice = approvedSlice(t);
+    const { lab, cwd, writer, where: { directory } } = slice;
+    const { generation, limit, capacity } = JOB;
+
+    stage(slice, 'src/words.ts', LATER);
+    runCheck(directory, CHECK, slice.where);
+    // As dispatch.ts records a diff review started without the argument slice.
+    settle(directory, reserve(directory, {
+      generation, limit, capacity, role: 'diff-reviewer', call: 'unsliced',
+      tree: readChange(cwd, lab.env).tree, author: writer,
+    }).id, { ...DONE, ...APPROVE });
+
+    assert.equal(refusal(slice.where),
+      'The diff review of the staged tree names no slice, not S1. Start the diff reviewer with the argument slice S1 and obtain APPROVE on that tree');
+  });
 
 test('a finish whose staged tree has the APPROVE of a bug hunter alone asks for a diff review',
   (t) => {

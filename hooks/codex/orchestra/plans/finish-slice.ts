@@ -106,6 +106,16 @@ function refusal(head: Head, approved: Approved, failure?: string): string | und
   return failure === undefined ? undefined : cutOff;
 }
 
+// Why the diff review of the staged tree does not count for slice id: a job
+// holds a slice only when the diff reviewer was started with the argument slice.
+function unsliced(id: string, slice: string | undefined): string {
+  const named = slice === undefined ? 'names no slice' : `names slice ${ slice }`;
+
+  return (
+    `The diff review of the staged tree ${ named }, not ${ id }. Start the diff reviewer with the argument slice ${ id } and obtain APPROVE on that tree`
+  );
+}
+
 // Why the approved review has no finisher proposal behind it. A review that
 // names no author is judged by its files: observe-proposal.ts keeps the last
 // observed proposal alone, of whatever role, and names it only for exactly the
@@ -161,8 +171,13 @@ export function finishSlice(where: Location, args: readonly string[]): string {
     const stamp = treeStamp(project, env);
     const change = readChange(cwd, env);
     const { jobs } = snapshot(directory);
-    const reviewer = jobs.findLast((job) => job.role === 'diff-reviewer'
-      && job.tree === change.tree && job.slice === id);
+    const reviews = jobs.filter((job) => job.role === 'diff-reviewer' && job.tree === change.tree);
+    const reviewer = reviews.findLast((job) => job.slice === id);
+    const last = reviews.at(-1);
+
+    if (reviewer === undefined && last !== undefined) {
+      throw new Error(unsliced(id, last.slice));
+    }
 
     if (reviewer?.verdict !== 'APPROVE' || reviewer.state !== 'completed'
       || check.exit !== 0 || check.tree !== stamp.digest || stamp.branch === 'HEAD'
