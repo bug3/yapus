@@ -18,7 +18,7 @@ hero:
 
 Which rules do we follow (**ordo**), and how will we do the work (**orchestra**)? What do we know from before (**memento**), what must we know for this work (**contextus**), and how do we go on while you are away (**autonomia**)?
 
-In the Codex CLI the five run as a preview, without web research and without unattended runs: [Codex](/codex).
+<!--@include: ../README.md#codex-->
 
 <!--@include: ../README.md#plugins-->
 
