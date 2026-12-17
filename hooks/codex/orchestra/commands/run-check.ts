@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { writeRecord } from '../../../shared/files/write-record.ts';
+import { withoutGitVariables } from '../../../shared/git/run-git.ts';
 import { excerpt } from '../../../shared/handoff/search-sessions.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { treeStamp } from '../../../shared/history/tree-stamp.ts';
@@ -23,8 +24,9 @@ export function commandDigest(command: string): string {
   return createHash('sha256').update(command).digest('hex');
 }
 
-// This command runs in the caller's shell with its original permissions.
-// The MCP server never executes an arbitrary project command.
+// This command runs in the caller's shell with its original permissions and
+// its environment without the GIT_* variables. The MCP server never executes
+// an arbitrary project command.
 export function runCheck(
   directory: string,
   command: readonly string[],
@@ -41,8 +43,9 @@ export function runCheck(
   const before = treeStamp(project, env);
   const start = performance.now();
   const run = spawnSync(file, args, {
-    cwd, env, encoding: 'utf8', timeout: roles.runner.timeout, maxBuffer: 8 * 1024 * 1024,
-    killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'pipe'],
+    // The check reads the index and repository the tree stamp hashes.
+    cwd, env: withoutGitVariables(env), encoding: 'utf8', timeout: roles.runner.timeout,
+    maxBuffer: 8 * 1024 * 1024, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'pipe'],
   });
   const duration = Math.round(performance.now() - start);
   const after = treeStamp(project, env);
