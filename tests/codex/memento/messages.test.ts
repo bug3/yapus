@@ -118,6 +118,24 @@ test('links a correction once and rejects the same line as a later choice', (t) 
   assert.equal(rows[1]?.kind === 'correction' && rows[1].corrects, id);
 });
 
+test('links a correction of each decision once', (t) => {
+  const { say, decide, home } = fixture(t);
+  const decision = ['--choice', '10', '--quote', 'ten minutes'];
+
+  say('ten minutes');
+  const ttl = decide('decide', '--question', 'TTL', ...decision);
+  const size = decide('decide', '--question', 'Size', ...decision);
+
+  say('twenty', JAN);
+  const correct = (id: string) =>
+    decide('correct', '--corrects', id, '--choice', '20', '--quote', 'twenty');
+  const linked = correct(ttl);
+
+  assert.notEqual(correct(size), linked);
+  assert.equal(correct(ttl), linked);
+  assert.equal(readDecisionRows(join(home, '.yapus/decisions')).rows.length, 4);
+});
+
 test('writes a choice after a torn last line of the decision record', (t) => {
   const { say, decide, home } = fixture(t);
   const directory = join(home, '.yapus/decisions');
