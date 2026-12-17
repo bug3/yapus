@@ -1,3 +1,4 @@
+import { existsSync, realpathSync } from 'node:fs';
 import { field, type Fields } from '../../../shared/files/read-record.ts';
 import { excerpt } from '../../../shared/handoff/search-sessions.ts';
 import { isRecord } from '../../../shared/is-record.ts';
@@ -51,7 +52,8 @@ export async function codexHistory(
     ...session === undefined ? {} : { includedThreadIds: [session] },
   });
 
-  return rows.filter((row) => row.cwd === project && KINDS.some((kind) => kind === row.source)
+  return rows.filter((row) => typeof row.cwd === 'string' && existsSync(row.cwd)
+    && realpathSync(row.cwd) === project && KINDS.some((kind) => kind === row.source)
     && row.forkedFromId === null && row.parentThreadId === null
     && (session === undefined || row.id === session))
     .map((row) => ({
@@ -73,7 +75,8 @@ export async function selectedTurns(
 
   const { thread } = await server.call('thread/read', { threadId: session, includeTurns: false });
 
-  if (!isRecord(thread) || thread.cwd !== project || thread.id !== session
+  if (!isRecord(thread) || typeof thread.cwd !== 'string' || !existsSync(thread.cwd)
+    || realpathSync(thread.cwd) !== project || thread.id !== session
     || thread.forkedFromId !== null || thread.parentThreadId !== null) {
     return [];
   }

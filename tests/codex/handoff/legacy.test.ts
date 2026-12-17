@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { claudeHistory } from '../../../hooks/codex/memento/history/claude-history.ts';
@@ -8,7 +8,8 @@ import {
 } from '../../../hooks/codex/memento/history/codex-history.ts';
 import { oldHistory } from '../../../hooks/codex/memento/history/old-history.ts';
 import { openServer } from '../../../hooks/codex/transport/open-server.ts';
-import { live, makeLab } from '../fixtures/make-lab.ts';
+import type { Fields } from '../../../hooks/shared/files/read-record.ts';
+import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
 
 test('Claude fallback checks paths inside each file and skips tools and damaged lines', (t) => {
@@ -82,3 +83,68 @@ test('Codex history pages by exact cwd and reads the selected turns without resu
       await server.stopped;
     }
   });
+
+test('Codex history lists a thread whose cwd names the project through a symlink', async (t) => {
+  const lab = makeLab(t);
+  const link = join(lab.root, 'linked-project');
+  const elsewhere = join(lab.root, 'elsewhere');
+  const other = join(lab.root, 'other-link');
+  const none: unknown = JSON.parse('null');
+  const thread = { source: 'vscode', forkedFromId: none, parentThreadId: none, preview: 'p' };
+  // Codex 0.178.0 lists an app-server thread with the cwd spelling its client gave.
+  const rows = [
+    { ...thread, id: 'linked', cwd: link, updatedAt: 3 },
+    { ...thread, id: 'missing', cwd: join(lab.root, 'gone'), updatedAt: 2 },
+    { ...thread, id: 'other', cwd: other, updatedAt: 1 },
+  ];
+  const server = {
+    call: () => Promise.resolve({ data: rows }),
+    close: () => undefined, stopped: Promise.resolve(),
+  };
+
+  symlinkSync(lab.cwd, link);
+  mkdirSync(elsewhere);
+  symlinkSync(elsewhere, other);
+
+  assert.deepEqual((await codexHistory(server, lab.cwd)).map((row) => row.session), ['linked']);
+});
+
+function movedThread(lab: Lab, cwd: string) {
+  const none: unknown = JSON.parse('null');
+  const thread = { id: 'moved', cwd, forkedFromId: none, parentThreadId: none };
+  const replies = new Map<string, Fields>([
+    ['thread/list', { data: [{
+      ...thread, cwd: lab.cwd, source: 'cli', preview: 'p', updatedAt: 1,
+    }] }],
+    ['thread/read', { thread }],
+    ['thread/turns/list', { data: [{ id: 'turn', status: 'completed', items: [] }] }],
+  ]);
+  const server = {
+    call: (method: string) => Promise.resolve(replies.get(method) ?? {}),
+    close: () => undefined, stopped: Promise.resolve(),
+  };
+
+  return selectedTurns(server, lab.cwd, 'moved');
+}
+
+test('Codex history reads the turns of a thread recorded under a symlink of the project',
+  async (t) => {
+    const lab = makeLab(t);
+    const link = join(lab.root, 'old-place');
+
+    // A project moved after its thread began, with a symlink left at the recorded path.
+    symlinkSync(lab.cwd, link);
+
+    assert.deepEqual(await movedThread(lab, link),
+      [{ id: 'turn', status: 'completed', commands: [], files: [] }]);
+  });
+
+test('Codex history reads no turns of a thread recorded under another directory', async (t) => {
+  const lab = makeLab(t);
+  const other = join(lab.root, 'other-link');
+
+  mkdirSync(join(lab.root, 'elsewhere'));
+  symlinkSync(join(lab.root, 'elsewhere'), other);
+
+  assert.deepEqual(await movedThread(lab, other), []);
+});
