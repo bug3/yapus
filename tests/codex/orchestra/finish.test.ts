@@ -4,11 +4,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
-import { reserve, settle } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { reserve, settle, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { author as reviewAuthor } from '../../../hooks/codex/orchestra/jobs/observe-proposal.ts';
 import { finishSlice } from '../../../hooks/codex/orchestra/plans/finish-slice.ts';
 import { type Location, sliceState } from '../../../hooks/codex/orchestra/plans/slice-state.ts';
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
 import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
+import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { getFirstLine } from '../../../hooks/shared/get-first-line.ts';
 import { getGitEnv, runGit } from '../../helpers/run-git.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
@@ -18,6 +20,8 @@ const ARGS = [PLAN, 'S1', 'feat(project): add the first slice'] as const;
 const JOB = { generation: 1, limit: 10, capacity: 2, slice: 'S1' } as const;
 const DONE = { state: 'completed', generation: 1 } as const;
 const CHECK = [process.execPath, '--version'] as const;
+const APPROVE = { verdict: 'APPROVE', thread: 'independent' } as const;
+const UNOBSERVED = 'Review the observed finisher proposal for this slice and plan revision';
 
 // A linked worktree whose staged slice S1 holds all that a finish asks for: the
 // plan's GO, a passed check, an observed proposal and an independent APPROVE.
@@ -26,7 +30,7 @@ function approvedSlice(t: TestContext) {
   const cwd = join(lab.root, 'linked');
   const directory = join(lab.root, 'controller');
   const where = { cwd, directory, env: lab.env };
-  const steps = [{ id: 'S1', files: ['src/words.ts'], needs: [] }];
+  const steps = [{ id: 'S1', files: ['src/letters.ts', 'src/words.ts'], needs: [] }];
 
   runGit(['worktree', 'add', '-qb', 'feat/linked', cwd], lab.cwd);
   mkdirSync(join(lab.cwd, dirname(PLAN)), { recursive: true });
@@ -55,8 +59,31 @@ function approvedSlice(t: TestContext) {
 
   return {
     lab, cwd, where, receipt: step.path, head: runGit(['rev-parse', 'HEAD'], cwd).trim(),
-    staged: runGit(['write-tree'], cwd).trim(),
+    staged: runGit(['write-tree'], cwd).trim(), writer: writer.id,
   };
+}
+
+type Approved = ReturnType<typeof approvedSlice>;
+
+function stage(slice: Approved, file: string, text: string): void {
+  writeFileSync(join(slice.cwd, file), text);
+  runGit(['add', file], slice.cwd);
+}
+
+// One more review of the change as it stands now, later in the ledger than the
+// slice's APPROVE, with the fields and the answer the caller gives.
+function reviewAgain(
+  slice: Approved,
+  request: Partial<Parameters<typeof reserve>[1]>,
+  answer: Partial<Parameters<typeof settle>[2]>,
+): void {
+  const { lab, cwd, where: { directory } } = slice;
+  const { id } = reserve(directory, {
+    ...JOB, role: 'diff-reviewer', call: `job ${ String(snapshot(directory).jobs.length) }`,
+    tree: readChange(cwd, lab.env).tree, ...request,
+  });
+
+  settle(directory, id, { ...DONE, ...answer });
 }
 
 function addHook(lab: Lab, name: string, script: string): void {
@@ -257,3 +284,39 @@ test('a finish commits with the author its environment names', (t) => {
   assert.equal(runGit(['log', '-1', '--format=%an <%ae>', commit], cwd),
     'Env Author <env@example.invalid>\n');
 });
+
+test('a finish whose review covers a file the last observed proposal did not write says why',
+  (t) => {
+    const slice = approvedSlice(t);
+    const { cwd, where, head, writer } = slice;
+    const { directory, env } = where;
+
+    stage(slice, 'src/letters.ts', "export const first = 'a';\n");
+    runCheck(directory, CHECK, where);
+    // The record observe-proposal.ts keeps: the proposal applied last, with its files alone.
+    writeRecord(join(directory, 'author.json'), {
+      id: writer, revision: `${ head }\n`, paths: ['src/words.ts'],
+      result: sources(cwd, ['src/words.ts'], true).tree,
+    });
+    reviewAgain(slice,
+      reviewAuthor(directory, readChange(cwd, env).paths, { initial: cwd, env }), APPROVE);
+
+    assert.equal(refusal(where),
+      'The review covers src/letters.ts, src/words.ts, but the last observed proposal wrote src/words.ts, and a review has an author only when one proposal wrote exactly its files. Restore the reviewed files from HEAD, apply one finisher proposal that holds the slice\'s whole change, then stage, check and review it');
+    assert.equal(runGit(['rev-parse', 'HEAD'], cwd).trim(), head);
+  });
+
+test('a finish whose reviewed files changed after their observed proposal asks for that proposal',
+  (t) => {
+    const slice = approvedSlice(t);
+    const { cwd, where, head, writer } = slice;
+    const { directory, env } = where;
+
+    writeRecord(join(directory, 'author.json'), {
+      id: writer, revision: `${ head }\n`, paths: ['src/words.ts'], result: 'as proposed',
+    });
+    reviewAgain(slice,
+      reviewAuthor(directory, readChange(cwd, env).paths, { initial: cwd, env }), APPROVE);
+
+    assert.equal(refusal(where), UNOBSERVED);
+  });

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { withLock } from '../../../shared/files/with-lock.ts';
@@ -9,7 +10,7 @@ import {
 import { excerpt } from '../../../shared/handoff/search-sessions.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { treeStamp } from '../../../shared/history/tree-stamp.ts';
-import { snapshot } from '../jobs/ledger.ts';
+import { type Job, snapshot } from '../jobs/ledger.ts';
 import { readChange } from '../review/read-change.ts';
 import { type Location, sliceState } from './slice-state.ts';
 
@@ -97,6 +98,25 @@ function refusal(head: Head, approved: Approved, failure?: string): string | und
   return failure === undefined ? undefined : cutOff;
 }
 
+// Why the approved review has no finisher proposal behind it. A review that
+// names no author is judged by its files: observe-proposal.ts keeps the last
+// observed proposal alone, of whatever role, and names it only for exactly the
+// files it wrote, so a review over other files, those of more than one
+// proposal among them, has no author.
+function unobserved(directory: string, reviewer: Job, reviewed: readonly string[]): string {
+  const file = join(directory, 'author.json');
+  const wrote = reviewer.author === undefined && existsSync(file)
+    ? readRecord(file).paths : undefined;
+
+  if (!Array.isArray(wrote) || JSON.stringify(wrote) === JSON.stringify(reviewed)) {
+    return 'Review the observed finisher proposal for this slice and plan revision';
+  }
+
+  return (
+    `The review covers ${ reviewed.join(', ') }, but the last observed proposal wrote ${ wrote.join(', ') }, and a review has an author only when one proposal wrote exactly its files. Restore the reviewed files from HEAD, apply one finisher proposal that holds the slice's whole change, then stage, check and review it`
+  );
+}
+
 // Called by the authorized parent only. The worker can only propose a patch.
 export function finishSlice(where: Location, args: readonly string[]): string {
   const [path, id, subject, ...extra] = args;
@@ -149,7 +169,7 @@ export function finishSlice(where: Location, args: readonly string[]): string {
       || writer.state !== 'completed' || writer.verdict !== 'PROPOSAL'
       || writer.thread === undefined || reviewer.thread === undefined
       || writer.thread === reviewer.thread) {
-      throw new Error('Review the observed finisher proposal for this slice and plan revision');
+      throw new Error(unobserved(directory, reviewer, change.paths));
     }
 
     if (git(['write-tree']) !== tree) {
