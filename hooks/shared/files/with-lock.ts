@@ -1,10 +1,13 @@
 import { mkdirSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+const LOCK_WAIT_MS = 2000;
+
 // Only synchronous disk work belongs here. Never infer a dead owner from mtime.
-export function withLock<T>(directory: string, change: () => T): T {
+// Waits up to waitMs for a held lock, then throws.
+export function withLock<T>(directory: string, change: () => T, waitMs = LOCK_WAIT_MS): T {
   const lock = join(directory, 'write.lock');
-  const deadline = performance.now() + 2000;
+  const deadline = performance.now() + waitMs;
   const signal = new Int32Array(new SharedArrayBuffer(4));
 
   mkdirSync(directory, { recursive: true, mode: 0o700 });
