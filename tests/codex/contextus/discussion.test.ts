@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { discussion } from '../../../hooks/codex/contextus/discussion.ts';
@@ -12,6 +12,13 @@ import { readPointKinds } from '../../../hooks/shared/discussion/read-point-kind
 import { makeLab } from '../fixtures/make-lab.ts';
 
 const PLAN = '2026-12/demo';
+const TORN = '{"id":"2026-12:9","n":9,"ti';
+const FUTURE = '{"id":"2026-12:9","n":9,"kind":"future"}\n';
+
+// The month file of the decision record that holds the row of the id.
+function monthFile(home: string, id: string): string {
+  return join(home, '.yapus/decisions', `${ id.slice(0, 'YYYY-MM'.length) }.jsonl`);
+}
 
 // A shown agreement of every point kind, with steps for the person's typed
 // answer and for the Ok line that cites a row.
@@ -126,3 +133,36 @@ test('keeps the first display time when the discussion is checked again after th
     cite(id);
     assert.equal(discussion(who, PLAN, false).status, 'agreed');
   });
+
+test('reads a torn last line of the decision record as its writer does', (t) => {
+  const { who, home, answer, cite } = fixture(t);
+  const id = answer();
+
+  cite(id);
+  appendFileSync(monthFile(home, id), TORN);
+  assert.equal(discussion(who, PLAN, false).status, 'agreed');
+});
+
+test('names the file and line of a decision row it cannot read', (t) => {
+  const { who, home, answer, cite } = fixture(t);
+  const id = answer();
+
+  cite(id);
+  appendFileSync(monthFile(home, id), FUTURE);
+  const checked = discussion(who, PLAN, false);
+
+  assert.equal(checked.status, 'incomplete');
+  assert.ok(JSON.stringify(checked.problems).includes(`${ monthFile(home, id) }:2`));
+});
+
+test('stops waiting for the answer while a decision row cannot be read', (t) => {
+  const { who, home } = fixture(t);
+  const file = monthFile(home, new Date().toISOString());
+
+  mkdirSync(dirname(file), { recursive: true });
+  appendFileSync(file, FUTURE);
+  const checked = discussion(who, PLAN, false);
+
+  assert.equal(checked.status, 'incomplete');
+  assert.ok(JSON.stringify(checked.problems).includes(`${ file }:1`));
+});

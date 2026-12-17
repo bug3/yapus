@@ -17,6 +17,8 @@ import { makeLab } from '../fixtures/make-lab.ts';
 
 const DEC = '2026-12-31T23:59:55Z';
 const JAN = '2027-01-01T00:00:02Z';
+const TORN = '{"id":"2026-12:9","n":9,"ti';
+const FUTURE = '{"id":"2026-12:9","n":9,"kind":"future"}\n';
 
 function fixture(t: TestContext) {
   const lab = makeLab(t);
@@ -113,6 +115,30 @@ test('links a correction once and rejects the same line as a later choice', (t) 
 
   assert.deepEqual(rows.map((row) => row.kind), ['typed', 'correction']);
   assert.equal(rows[1]?.kind === 'correction' && rows[1].corrects, id);
+});
+
+test('writes a choice after a torn last line of the decision record', (t) => {
+  const { say, decide, home } = fixture(t);
+  const directory = join(home, '.yapus/decisions');
+
+  say('ten minutes');
+  const id = decide('decide', '--question', 'TTL', '--choice', '10', '--quote', 'ten minutes');
+
+  appendFileSync(join(directory, `${ id.slice(0, 'YYYY-MM'.length) }.jsonl`), TORN);
+  decide('decide', '--question', 'Size', '--choice', '10', '--quote', 'ten minutes');
+  assert.equal(readDecisionRows(directory).rows.length, 2);
+});
+
+test('names the file and line of a decision row it cannot read before writing', (t) => {
+  const { say, decide, home } = fixture(t);
+
+  say('ten minutes');
+  const id = decide('decide', '--question', 'TTL', '--choice', '10', '--quote', 'ten minutes');
+  const file = join(home, '.yapus/decisions', `${ id.slice(0, 'YYYY-MM'.length) }.jsonl`);
+
+  appendFileSync(file, FUTURE);
+  assert.throws(() => decide('decide', '--question', 'Size', '--choice', '10', '--quote',
+    'ten minutes'), (error: Error) => error.message.includes(`${ file }:2`));
 });
 
 test('links a plan only after successful on-disk additions and never twice', (t) => {

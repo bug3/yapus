@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { readDecisionRows } from '../../shared/decisions/read-decision-rows.ts';
 import { checkAgreement } from '../../shared/discussion/check-agreement.ts';
 import { getAgreementPath } from '../../shared/discussion/get-agreement-path.ts';
 import { parseAgreement } from '../../shared/discussion/parse-agreement.ts';
@@ -10,6 +9,7 @@ import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 import { logs } from '../../shared/handoff/session-log.ts';
 import { machineRoot } from '../../shared/history/machine-root.ts';
+import { readDecisionRecord } from '../memento/record-choice.ts';
 import { validPlan } from './valid-plan.ts';
 import { logId, witnessed } from '../session/prompt-proof.ts';
 import { runtimePath } from '../session/read-hook.ts';
@@ -40,7 +40,7 @@ export function discussion(
   const parsed = parseAgreement(isPresent ? readFileSync(path, 'utf8') : '');
   const unanswered = kinds.kinds.filter((kind) =>
     !parsed.points.some((point) => point.kind === kind.id));
-  const { rows, unreadable } = readDecisionRows(join(machineRoot(home), 'decisions'));
+  const { rows, unreadable } = readDecisionRecord(join(machineRoot(home), 'decisions'));
   const record = rows.filter((row) => row.project === project);
   const checked = checkAgreement(parsed, kinds.kinds, { kind: 'rows', rows: record });
   const row = record.find((entry) => entry.id === parsed.ok?.row);
@@ -48,7 +48,7 @@ export function discussion(
   const proofPath = (root: string) => join(root, 'contextus/agreements',
     hashText(JSON.stringify([path, parsed.okChoice])));
 
-  if (checked.kind === 'agreed' && checked.ok.kind === 'checked' && unreadable === 0
+  if (checked.kind === 'agreed' && checked.ok.kind === 'checked' && unreadable.length === 0
     && row?.kind === 'agreement') {
     const evidence = logs(project).find((log) => (log.client === 'codex'
       ? logId(log.session) : log.session) === row.session);
@@ -72,7 +72,8 @@ export function discussion(
   }
 
   if (isPresent && parsed.problems.length === 0 && unanswered.length === 0
-    && parsed.ok === undefined && checked.kind === 'problems' && checked.problems.length === 1) {
+    && parsed.ok === undefined && checked.kind === 'problems' && checked.problems.length === 1
+    && unreadable.length === 0) {
     const shown = proofPath(runtimePath(home, session));
     const first = existsSync(shown) ? readRecord(shown) : undefined;
     // A check between the answer and the Ok line must not move the display
@@ -87,8 +88,11 @@ export function discussion(
     return { status: 'awaiting-person', path, choice: parsed.okChoice, expected };
   }
 
+  const unread = unreadable.map((line) => `Check the unreadable decision row at ${ line }`);
+
   return {
     status: 'incomplete', path, questions: unanswered.slice(0, 5),
-    problems: checked.kind === 'problems' ? checked.problems : ['Missing verified human evidence'],
+    problems: checked.kind === 'problems' ? [...unread, ...checked.problems]
+      : [...unread, 'Missing verified human evidence'],
   };
 }

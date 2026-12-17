@@ -1,10 +1,14 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { appendDecisionRow } from '../../shared/decisions/append-decision-row.ts';
-import type { NewDecisionRecordRow } from '../../shared/decisions/decision-row-kinds.ts';
+import type {
+  DecisionRecordRow, NewDecisionRecordRow,
+} from '../../shared/decisions/decision-row-kinds.ts';
 import { findQuotedLine } from '../../shared/decisions/find-quoted-line.ts';
+import { MONTH_FILE_NAME } from '../../shared/decisions/get-month-file.ts';
 import { parseDecisionArgs } from '../../shared/decisions/parse-decision-args.ts';
 import { readDecisionRows } from '../../shared/decisions/read-decision-rows.ts';
+import { isRecord } from '../../shared/is-record.ts';
 import { withLock } from '../../shared/files/with-lock.ts';
 import { parseLines } from '../../shared/handoff/session-log.ts';
 import { machineRoot } from '../../shared/history/machine-root.ts';
@@ -13,6 +17,51 @@ import type { Hook } from '../session/read-hook.ts';
 import { logId, witnessed } from '../session/prompt-proof.ts';
 
 export type Source = Pick<Hook, 'runtime' | 'home' | 'session' | 'env'>;
+
+const MISSING = 'ENOENT';
+
+// The rows of the decision record directory and each line no row comes from,
+// as <file>:<line>. A last line with no newline after it and no JSON text in
+// it shows a row its writer died writing, and appendDecisionRow gives it no
+// number, so it is left out here. Every other line no row comes from is
+// listed, a row of a kind this version cannot read among them, since it may
+// correct an older row. Limit: once appendDecisionRow starts its next row on
+// a new line after a torn line, nothing shows that line torn any more, so it
+// is listed. Throws when a directory or a month file exists but cannot be
+// read.
+export function readDecisionRecord(directory: string): {
+  readonly rows: readonly DecisionRecordRow[];
+  readonly unreadable: readonly string[];
+} {
+  // Read before the rows: a row appended in between then has no line here,
+  // and every line here has its row there when it has one.
+  const files = monthFiles(directory).map((path) => ({
+    path, lines: readFileSync(path, 'utf8').split('\n'),
+  }));
+  const { rows } = readDecisionRows(directory);
+  const left = new Map<string, number>();
+
+  for (const { id, n } of rows) {
+    const key = JSON.stringify([id, n]);
+
+    left.set(key, (left.get(key) ?? 0) + 1);
+  }
+
+  const unreadable = files.flatMap(({ path, lines }) => lines.flatMap((line, index) => {
+    const key = line === '' ? undefined : rowKey(line);
+    const count = key === undefined ? 0 : left.get(key) ?? 0;
+
+    if (key !== undefined && count > 0) {
+      left.set(key, count - 1);
+    }
+
+    const isTorn = index === lines.length - 1 && key === undefined;
+
+    return line === '' || count > 0 || isTorn ? [] : [`${ path }:${ String(index + 1) }`];
+  }));
+
+  return { rows, unreadable };
+}
 
 export function recordChoice(
   source: Source,
@@ -58,10 +107,11 @@ export function recordChoice(
   };
 
   return withLock(directory, () => {
-    const { rows, unreadable } = readDecisionRows(directory);
+    const { rows, unreadable } = readDecisionRecord(directory);
 
-    if (unreadable > 0) {
-      throw new Error('Check the unreadable decision rows before writing');
+    if (unreadable.length > 0) {
+      throw new Error(`Check the unreadable decision rows at ${ unreadable.join(', ') } `
+        + 'before writing');
     }
 
     let row: NewDecisionRecordRow;
@@ -94,4 +144,31 @@ export function recordChoice(
 
     return prior?.id ?? appendDecisionRow(directory, row, new Date().toISOString());
   });
+}
+
+function monthFiles(directory: string): readonly string[] {
+  try {
+    return readdirSync(directory).filter((name) => MONTH_FILE_NAME.test(name)).sort()
+      .map((name) => join(directory, name));
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === MISSING) {
+      return [];
+    }
+
+    throw error;
+  }
+}
+
+// The id and number of the line's row as one key; none when the line holds
+// no JSON text, and one no row has when it holds no object.
+function rowKey(line: string): string | undefined {
+  let fields: unknown;
+
+  try {
+    fields = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+
+  return isRecord(fields) ? JSON.stringify([fields.id, fields.n]) : '';
 }
