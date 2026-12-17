@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { treeStamp } from '../../../hooks/shared/history/tree-stamp.ts';
-import { runGit } from '../../helpers/run-git.ts';
+import { getGitEnv, runGit } from '../../helpers/run-git.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 // Sparse, so it takes no disk space, and too large to hash within the limit.
@@ -22,6 +23,16 @@ function slowStatus(root: string, seconds: number): string {
     + `PATH='${ path.replaceAll("'", "'\\''") }' exec git "$@"\n`, { mode: 0o755 });
 
   return `${ bin }:${ path }`;
+}
+
+// Adds to the index alone, since some file systems refuse a name that is not UTF-8.
+function stageName(cwd: string, name: Buffer): void {
+  const [entry = ''] = runGit(['ls-files', '--stage', 'src/words.ts'], cwd).split('\t');
+
+  execFileSync('git', ['update-index', '-z', '--index-info'], {
+    cwd, env: getGitEnv(process.env),
+    input: Buffer.concat([Buffer.from(`${ entry }\t`), name, Buffer.from([0])]),
+  });
 }
 
 test('uses the common Git directory for history and the worktree for checks', (t) => {
@@ -114,6 +125,32 @@ test('names the file being hashed when the stamp passes its limit', (t) => {
     message: `Tree stamp incomplete after 8 s, at ${ big }. `
       + 'Ignore or commit large or generated files, then retry',
   });
+});
+
+test('tells apart changed paths that are not UTF-8', (t) => {
+  const { cwd, env } = makeLab(t);
+  const identity = projectIdentity(cwd, env);
+
+  stageName(cwd, Buffer.from([0x62, 0xff]));
+  const first = treeStamp(identity, env).digest;
+
+  runGit(['reset', '-q'], cwd);
+  stageName(cwd, Buffer.from([0x62, 0xfe]));
+
+  assert.notEqual(treeStamp(identity, env).digest, first);
+});
+
+test('invalidates checks on edits of a file whose name Git quotes', (t) => {
+  const { cwd, env } = makeLab(t);
+  const file = join(cwd, 'a "b\\c\té');
+  const capture = () => treeStamp(projectIdentity(cwd, env), env).digest;
+
+  writeFileSync(file, 'first');
+  const first = capture();
+
+  writeFileSync(file, 'other');
+
+  assert.notEqual(capture(), first);
 });
 
 test('keeps a registered worktree inside the checkout out of its stamp', (t) => {
