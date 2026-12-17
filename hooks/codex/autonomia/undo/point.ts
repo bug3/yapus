@@ -16,7 +16,7 @@ import { isRecord } from '../../../shared/is-record.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
 import { validPath } from '../../session/valid-path.ts';
 import { copies, type Copy, putCopies, verifyCopies } from './copies.ts';
-import { type Index, indexDigest, loadIndex, restoreIndex, saveIndex } from './index-file.ts';
+import { type Index, indexDigest, indexFile, restoreIndex, saveIndex } from './index-file.ts';
 import type { Location } from './location.ts';
 
 interface Mode {
@@ -93,7 +93,7 @@ export function point(where: Location, id: string): Point {
 
   checkModes(where, stored.workingTree, manifest.modes);
   const files = verifyCopies(manifest.files, folder, where.root);
-  const index = loadIndex(where, { folder, manifest, commit: stored.index });
+  const index = indexFile(where, { folder, manifest, commit: stored.index });
 
   return { id, point: stored, modes: manifest.modes, files, index };
 }

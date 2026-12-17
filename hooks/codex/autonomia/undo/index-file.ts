@@ -47,13 +47,13 @@ function readPart(path: string): Part | undefined {
   return { bytes: readFileSync(path), mode: stat.mode & PERMISSIONS, mtime: stat.mtime };
 }
 
-function sharedName(where: Location, indexFile: string): string | undefined {
+function sharedName(where: Location, pathToIndex: string): string | undefined {
   // A disabled splitIndex hides the on-disk link. A read-only probe with it
   // enabled returns an all-zero base for an index that has no link yet.
   const path = where.git.run([
     '-c', 'core.splitIndex=true', '-c', 'index.sparse=false', '-c', 'core.sparseCheckout=false',
     'rev-parse', '--shared-index-path',
-  ], { indexFile });
+  ], { indexFile: pathToIndex });
   const name = basename(path);
 
   return name === '' || /^sharedindex\.0+$/.test(name) ? undefined : name;
@@ -169,14 +169,14 @@ function verifyChecksum(bytes: Buffer, commit: string): void {
 
 // Compare from an empty tree so Git cannot skip entries using the cached TREE extension,
 // including a stale cache already present at capture time.
-function verifyEntries(where: Location, indexFile: string, commit: string): void {
+function verifyEntries(where: Location, pathToIndex: string, commit: string): void {
   const { git } = where;
   const empty = git.run(['hash-object', '-t', 'tree', '--stdin'], { input: '' });
   const diff = ['--no-replace-objects', '-c', 'core.quotePath=true', 'diff', '--raw',
     '--no-abbrev', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames',
     '--ignore-submodules=none'];
   const staged = git.read([...diff, '--cached', '--ita-invisible-in-index', empty, '--'],
-    { indexFile });
+    { indexFile: pathToIndex });
   const recorded = git.read([...diff, empty, commit, '--']);
 
   if (staged.status !== 0 || recorded.status !== 0 || staged.stdout !== recorded.stdout) {
@@ -187,7 +187,7 @@ function verifyEntries(where: Location, indexFile: string, commit: string): void
 function verifyTree(where: Location, { main, shared }: Index, commit: string): void {
   const { git } = where;
   const scratch = mkdtempSync(join(where.directory, 'verify-'));
-  const indexFile = join(scratch, 'index');
+  const pathToIndex = join(scratch, 'index');
 
   try {
     if (shared !== undefined) {
@@ -198,16 +198,16 @@ function verifyTree(where: Location, { main, shared }: Index, commit: string): v
 
     if (main !== undefined) {
       verifyChecksum(main.bytes, commit);
-      writePrivate(indexFile, main);
+      writePrivate(pathToIndex, main);
     }
 
-    verifyEntries(where, indexFile, commit);
+    verifyEntries(where, pathToIndex, commit);
 
     // Git may refresh the TREE extension, so write-tree only sees a scratch copy.
     const expected = git.run(['--no-replace-objects', 'rev-parse', `${ commit }^{tree}`]);
 
-    if (sharedName(where, indexFile) !== shared?.name
-      || git.run([...PRIVATE_INDEX, 'write-tree'], { indexFile }) !== expected) {
+    if (sharedName(where, pathToIndex) !== shared?.name
+      || git.run([...PRIVATE_INDEX, 'write-tree'], { indexFile: pathToIndex }) !== expected) {
       throw new Error('The saved Git index does not match its restore point');
     }
   } finally {
@@ -221,7 +221,7 @@ interface SavedIndex {
   readonly commit: string;
 }
 
-export function loadIndex(where: Location, { folder, manifest, commit }: SavedIndex): Index {
+export function indexFile(where: Location, { folder, manifest, commit }: SavedIndex): Index {
   // Inspect the stored message independently of log encoding and display options.
   const raw = where.git.run(['--no-replace-objects', 'cat-file', 'commit', commit]);
   const message = raw.split('\n\n').slice(1).join('\n\n');
