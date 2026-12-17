@@ -5,7 +5,7 @@ import { withLock } from '../../../shared/files/with-lock.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import {
-  runGit, runGitWithin, withoutLocalGitVariables,
+  runGit, runGitWithin, stderrOf, withoutLocalGitVariables,
 } from '../../../shared/git/run-git.ts';
 import { excerpt } from '../../../shared/handoff/search-sessions.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
@@ -32,9 +32,10 @@ interface Head {
   readonly parents: string;
 }
 
-// Runs git commit on the index. Returns how it ended when not with exit 0: its
-// exit code with the first line Git or a commit hook wrote to stderr, or the
-// runner's error for a passed limit, a kill or a failed start.
+// Runs git commit on the index and passes all it wrote to stderr, a commit
+// hook's lines among them, to this process's stderr however it ended. Returns
+// how it ended when not with exit 0: its exit code with the first line of that
+// stderr, or the runner's error for a passed limit, a kill or a failed start.
 function runCommit(where: Location, subject: string): string | undefined {
   // The shared runner sets literal pathspecs, and Git hands them on to the commit hooks.
   const command = ['--no-literal-pathspecs', 'commit', '-m', subject];
@@ -47,12 +48,16 @@ function runCommit(where: Location, subject: string): string | undefined {
     const exit = `git commit exited ${ String(status) }`;
     const reason = excerpt(stderr);
 
+    process.stderr.write(stderr);
+
     if (status === 0) {
       return undefined;
     }
 
     return reason === '' ? exit : `${ exit } (${ reason })`;
   } catch (error) {
+    process.stderr.write(stderrOf(error));
+
     const limit = `within ${ String(COMMIT_TIMEOUT_MS / MS_PER_SECOND) } s`;
 
     return `git commit did not end with an exit code ${ limit } (${ getFirstLine(error) })`;

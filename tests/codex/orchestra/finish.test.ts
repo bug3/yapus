@@ -128,6 +128,14 @@ function gitWith(lab: Lab, word: string, script: string): NodeJS.ProcessEnv {
   return { ...lab.env, PATH: `${ bin }:${ lab.env.PATH ?? '' }` };
 }
 
+// Holds what this process writes to stderr until the test ends; the function
+// returned gives what was written so far.
+function caught(t: TestContext): () => string {
+  const write = t.mock.method(process.stderr, 'write', () => true);
+
+  return () => write.mock.calls.map((call) => String(call.arguments[0])).join('');
+}
+
 // The line finishSlice refuses with.
 function refusal(where: Location): string {
   try {
@@ -298,6 +306,42 @@ test('a finish whose commit hook refuses the commit names the reason the hook wr
   assert.equal(runGit(['rev-parse', 'HEAD'], cwd).trim(), head);
   assert.equal(existsSync(receipt), false);
 });
+
+test('a finish passes all that a passing commit hook wrote to stderr', (t) => {
+  const { lab, where, receipt } = approvedSlice(t);
+
+  addHook(lab, 'pre-commit', "printf 'one\\ntwo\\nthree\\n' >&2");
+
+  const stderr = caught(t);
+
+  assert.equal(refusal(where), 'No refusal');
+  assert.equal(stderr(), 'one\ntwo\nthree\n');
+  assert.equal(existsSync(receipt), true);
+});
+
+test('a finish passes all that a refusing commit hook wrote to stderr', (t) => {
+  const { lab, where } = approvedSlice(t);
+
+  addHook(lab, 'pre-commit', "printf 'one\\ntwo\\nthree\\n' >&2; exit 1");
+
+  const stderr = caught(t);
+
+  assert.match(refusal(where), /^git commit exited 1 \(one\) and no commit landed\. /);
+  assert.equal(stderr(), 'one\ntwo\nthree\n');
+});
+
+test('a finish passes all that a commit hook wrote to stderr before it cut the commit off',
+  (t) => {
+    const { lab, where } = approvedSlice(t);
+
+    addHook(lab, 'pre-commit', "printf 'one\\ntwo\\nthree\\n' >&2; kill -TERM $PPID");
+
+    const stderr = caught(t);
+
+    assert.match(refusal(where),
+      /^git commit did not end with an exit code within 30 s \(.*SIGTERM\) and no /);
+    assert.equal(stderr(), 'one\ntwo\nthree\n');
+  });
 
 test('a finish commits with the author its environment names', (t) => {
   const { lab, cwd, where } = approvedSlice(t);
