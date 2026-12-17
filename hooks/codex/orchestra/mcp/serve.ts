@@ -6,6 +6,8 @@ import { dispatch, type Jobs } from '../jobs/dispatch.ts';
 import { invocation } from '../register.ts';
 import { getTools } from './get-tools.ts';
 
+const PARSE_ERROR = -32700;
+
 export async function serve(env: NodeJS.ProcessEnv): Promise<void> {
   const jobs: Jobs = new Map();
   const input = createInterface({ input: process.stdin });
@@ -22,11 +24,29 @@ export async function serve(env: NodeJS.ProcessEnv): Promise<void> {
   input.once('close', stop);
 
   for await (const line of input) {
-    const message: unknown = JSON.parse(line);
-
-    if (isRecord(message) && message.id !== undefined) {
-      void respond(message, jobs, env);
+    if (line.trim() !== '') {
+      take(line, jobs, env);
     }
+  }
+}
+
+function take(line: string, jobs: Jobs, env: NodeJS.ProcessEnv): void {
+  let message: unknown;
+
+  try {
+    message = JSON.parse(line);
+  } catch {
+    const error = { code: PARSE_ERROR, message: 'Parse error' };
+    // eslint-disable-next-line no-restricted-syntax -- JSON-RPC answers an unread id with null.
+    const reply = { jsonrpc: '2.0', id: null, error };
+
+    process.stdout.write(`${ JSON.stringify(reply) }\n`);
+
+    return;
+  }
+
+  if (isRecord(message) && message.id !== undefined) {
+    void respond(message, jobs, env);
   }
 }
 

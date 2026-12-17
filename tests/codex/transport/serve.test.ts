@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+const SERVER = join(import.meta.dirname, '../../../hooks/codex/orchestra/mcp/main.ts');
+const PING = '{"jsonrpc":"2.0","id":1,"method":"ping"}';
+const PONG = { jsonrpc: '2.0', id: 1, result: {} };
+
+function serveLines(input: string): { replies: unknown[]; status: number | null } {
+  const run = spawnSync(process.execPath, [SERVER], { input, encoding: 'utf8', timeout: 10_000 });
+  const replies = run.stdout.split('\n').filter((line) => line !== '')
+    .map((line): unknown => JSON.parse(line));
+
+  return { replies, status: run.status };
+}
+
+test('the MCP server skips blank and whitespace lines and answers a later ping', () => {
+  const served = serveLines(`\n   \t\n${ PING }\n`);
+
+  assert.deepEqual(served.replies, [PONG]);
+  assert.equal(served.status, 0);
+});
+
+test('the MCP server answers a malformed line with a parse error and answers a later ping', () => {
+  const served = serveLines(`{"jsonrpc":\n${ PING }\n`);
+
+  assert.deepEqual(served.replies, [
+    // eslint-disable-next-line no-restricted-syntax -- JSON-RPC answers an unread id with null.
+    { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } },
+    PONG,
+  ]);
+  assert.equal(served.status, 0);
+});
