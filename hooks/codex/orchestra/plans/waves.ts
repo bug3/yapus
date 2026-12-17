@@ -1,4 +1,5 @@
 import { validPath } from '../../session/valid-path.ts';
+import { isSafeId } from '../../../shared/is-safe-id.ts';
 
 export interface Slice {
   readonly id: string;
@@ -6,9 +7,10 @@ export interface Slice {
   readonly needs: readonly string[];
 }
 
-// A slice id is S and digits, at the plan and at the finisher alike.
+// A slice id is S and digits, at the plan and at the finisher alike, and a safe id, whose
+// bound keeps the name of its receipt within a file name.
 export function isSliceId(id: unknown): id is string {
-  return typeof id === 'string' && /^S\d+$/.test(id);
+  return isSafeId(id) && /^S\d+$/.test(id);
 }
 
 export function waves(slices: readonly Slice[]): string[][] {

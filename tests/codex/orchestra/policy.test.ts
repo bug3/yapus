@@ -96,6 +96,13 @@ test('refuses a slice id outside the S and digits form when the plan is parsed',
   assert.deepEqual(waves([{ id: 'S12', files: ['a.ts'], needs: [] }]), [['S12']]);
 });
 
+test('refuses a slice id longer than 128 characters when the plan is parsed', () => {
+  const longest = `S${ '1'.repeat(127) }`;
+
+  assert.throws(() => waves([{ id: `${ longest }1`, files: ['a.ts'], needs: [] }]), /is not S/);
+  assert.deepEqual(waves([{ id: longest, files: ['a.ts'], needs: [] }]), [[longest]]);
+});
+
 test('names a missing dependency, not the id form, when a slice needs an undeclared slice', () => {
   assert.throws(() => waves([{ id: 'S2', files: ['a.ts'], needs: ['S1'] }]), {
     message: 'Invalid slice identity or missing dependency',
