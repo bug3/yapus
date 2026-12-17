@@ -6,15 +6,15 @@ set -u
 # the stdin and exits 0 alone when the data directory is an absolute
 # autonomia-<origin> that holds no marker, the configuration directory is
 # absolute with no .. segment, the call opens with a session id, a prompt
-# holds no afk, and the nearest of the session's run state and its
-# directories that exists is a directory that can be searched; else it hands
-# the call on to Node.
+# holds no afk, HOME when it is absolute holds no pointer to a shared store,
+# and the nearest of the session's run state and its directories that exists
+# is a directory that can be searched; else it hands the call on to Node.
 #
-# Each path it tests stays within 255 bytes, so it holds no name past 255
-# bytes and stays within 1023, the longest path macOS takes; a longer path is
-# handed on. It counts the bytes of the data directory and of the run state's
-# path in the C locale and gives back the LC_ALL it was given, with no line
-# on stderr for a locale that is not installed.
+# Each path it tests but the pointer's stays within 255 bytes, so it holds no
+# name past 255 bytes and stays within 1023, the longest path macOS takes; a
+# longer path is handed on. It counts the bytes of the data directory and of
+# the run state's path in the C locale and gives back the LC_ALL it was given,
+# with no line on stderr for a locale that is not installed.
 #
 # A limit: on macOS, a configuration directory that is a link to a path near
 # 1023 bytes makes the run state's path too long once the link is followed,
@@ -60,10 +60,15 @@ if [ -n "$afk_k" ] && [ -d "$afk_d" ] && [ -x "$afk_d" ] \
   [ ${#afk_f} -le 240 ] || afk_k=
   { case $afk_x in .*) LC_ALL=${afk_x#.} ;; *) unset -v LC_ALL ;; esac; } 2>/dev/null
 
-  # A prompt that holds no afk can be no /afk prompt.
+  # A prompt that holds no afk can be no /afk prompt. While the pointer
+  # $HOME/.yapus/active.json exists a shared store may be active, and the run
+  # state then lies where the pointer sends Node, not below the configuration
+  # directory, so the call is handed on; the test reads the pointer's path as
+  # Node does, through links and as absent when it cannot be reached.
   if [ -n "$afk_k" ] && [ ${#afk_i} -le 128 ] \
     && ! [ -e "$afk_d/afk-active" ] && ! [ -L "$afk_d/afk-active" ] \
-    && case $name in */prompt) case $afk_p in *afk*) false ;; esac ;; esac; then
+    && case $name in */prompt) case $afk_p in *afk*) false ;; esac ;; esac \
+    && case ${HOME-} in /*) ! [ -e "$HOME/.yapus/active.json" ] ;; esac; then
     for afk_x in "$afk_f" "$afk_s" "${afk_s%/*}" "$afk_c/.yapus/state" "$afk_c/.yapus" "$afk_c"; do
       if [ -e "$afk_x" ] || [ -L "$afk_x" ]; then
         [ "$afk_x" != "$afk_f" ] && [ -d "$afk_x" ] && [ -x "$afk_x" ] && exit 0
