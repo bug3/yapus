@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { readRecord } from '../../../shared/files/read-record.ts';
 import { projectBase } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
@@ -63,6 +63,14 @@ export function sliceState(where: Location, path: string, id: string): SliceStat
     }
   }
 
+  const hidden = slice.needs.find((dependency) => isHidden(records, dependency));
+
+  if (hidden !== undefined) {
+    throw new Error(`Land and verify dependency ${ hidden } before starting ${ id }. A completion `
+      + `named ${ hidden } is recorded under another digest of plan.md, from an earlier revision `
+      + 'of this plan or from another plan: an edit of plan.md hides earlier completions');
+  }
+
   for (const dependency of slice.needs) {
     const receipt = join(records, `${ dependency }.json`);
     const commit = existsSync(receipt) ? readRecord(receipt).commit : undefined;
@@ -74,4 +82,13 @@ export function sliceState(where: Location, path: string, id: string): SliceStat
   }
 
   return { plan, slice, records, path: file, digest };
+}
+
+// Receipts sit in a folder named by the digest of plan.md, so an edit leaves earlier ones
+// in a sibling folder; the receipt does not name its plan, so the sibling may be another plan's.
+function isHidden(records: string, id: string): boolean {
+  const digests = dirname(records);
+
+  return !existsSync(join(records, `${ id }.json`)) && existsSync(digests)
+    && readdirSync(digests).some((digest) => existsSync(join(digests, digest, `${ id }.json`)));
 }

@@ -228,3 +228,31 @@ test('names the reviewed inputs when a change to one of them revokes the GO', (t
       + 'Obtain a fresh GO before the first edit',
   });
 });
+
+test('names a completion that an edit of the plan hides from a dependent slice', (t) => {
+  const { lab, where } = linkedPlan(t, SCHEDULE);
+
+  grantGo(where.directory, [PLAN], sources(lab.cwd, [PLAN]).tree);
+  const { records } = sliceState(where, PLAN, 'S1');
+
+  mkdirSync(records, { recursive: true });
+  writeFileSync(join(records, 'S1.json'), '{}\n');
+  appendFileSync(join(lab.cwd, PLAN), '\nS1 landed.\n');
+  grantGo(where.directory, [PLAN], sources(lab.cwd, [PLAN]).tree);
+
+  assert.throws(() => sliceState(where, PLAN, 'S2'), {
+    message: 'Land and verify dependency S1 before starting S2. A completion named S1 is '
+      + 'recorded under another digest of plan.md, from an earlier revision of this plan or from '
+      + 'another plan: an edit of plan.md hides earlier completions',
+  });
+});
+
+test('names no hidden completion when no digest of the plan records the dependency', (t) => {
+  const { lab, where } = linkedPlan(t, SCHEDULE);
+
+  grantGo(where.directory, [PLAN], sources(lab.cwd, [PLAN]).tree);
+
+  assert.throws(() => sliceState(where, PLAN, 'S2'), {
+    message: 'Land and verify dependency S1 before starting S2',
+  });
+});
