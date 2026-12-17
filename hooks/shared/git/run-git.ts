@@ -4,6 +4,26 @@ import { spawnSync } from 'node:child_process';
 const GIT_TIMEOUT_MS = 5000;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const GIT_VARIABLE_PREFIX = 'GIT_';
+// The variables Git itself names as local to a repository, as git rev-parse
+// --local-env-vars lists them: each sends a git call to another repository,
+// index, work tree or object store, or carries config that can.
+const LOCAL_GIT_VARIABLES: ReadonlySet<string> = new Set([
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_COMMON_DIR',
+  'GIT_CONFIG',
+  'GIT_CONFIG_COUNT',
+  'GIT_CONFIG_PARAMETERS',
+  'GIT_DIR',
+  'GIT_GRAFT_FILE',
+  'GIT_IMPLICIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_NO_REPLACE_OBJECTS',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_PREFIX',
+  'GIT_REPLACE_REF_BASE',
+  'GIT_SHALLOW_FILE',
+  'GIT_WORK_TREE',
+]);
 
 export interface GitRun {
   readonly status: number;
@@ -14,20 +34,26 @@ export interface GitRun {
 
 export type GitRunner = (args: readonly string[], cwd: string, env: NodeJS.ProcessEnv) => GitRun;
 
+export type EnvFilter = (env: NodeJS.ProcessEnv) => NodeJS.ProcessEnv;
+
 // runGitWithin's runner at its default limit of 5000 ms.
 export function runGit(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv): GitRun {
   return runGitWithin(GIT_TIMEOUT_MS)(args, cwd, env);
 }
 
-// The runner of a reading git command in cwd within timeoutMs. A run that ends
-// with an exit code, zero or not, comes back for the caller to judge; a
-// timeout, a spawn error or a kill by signal throws. env reaches git through
-// withoutGitVariables.
-export function runGitWithin(timeoutMs: number): GitRunner {
+// The runner of a git command in cwd within timeoutMs. A run that ends with an
+// exit code, zero or not, comes back for the caller to judge; a timeout, a
+// spawn error or a kill by signal throws. env reaches git through clean:
+// withoutGitVariables for a command that reads, withoutLocalGitVariables for
+// one that must keep its caller's identity, such as a commit.
+export function runGitWithin(
+  timeoutMs: number,
+  clean: EnvFilter = withoutGitVariables,
+): GitRunner {
   return (args, cwd, env) => {
     const run = spawnSync('git', ['--literal-pathspecs', ...args], {
       cwd,
-      env: withoutGitVariables(env),
+      env: clean(env),
       timeout: timeoutMs,
       maxBuffer: MAX_OUTPUT_BYTES,
     });
@@ -54,4 +80,13 @@ export function runGitWithin(timeoutMs: number): GitRunner {
 export function withoutGitVariables(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(env)
     .filter(([name]) => !name.startsWith(GIT_VARIABLE_PREFIX)));
+}
+
+// A copy of env without the variables that send a git call to another
+// repository, index or work tree. The caller's identity (GIT_AUTHOR_*,
+// GIT_COMMITTER_*) and its config files (GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM,
+// GIT_CONFIG_NOSYSTEM) stay.
+export function withoutLocalGitVariables(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env)
+    .filter(([name]) => !LOCAL_GIT_VARIABLES.has(name)));
 }
