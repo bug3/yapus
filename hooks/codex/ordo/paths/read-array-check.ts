@@ -13,22 +13,32 @@ import { selectRules } from '../select-rules.ts';
 const DIRECT = /^(?:export\s+)?function\s+([\w$]+)\s*\(\s*([\w$]+)\s*:\s*(?:[\w$.]+\[\]|Array<[\w$.]+>)\s*\)\s*(?::[^;{}\n]{1,160})?\s*\{\s*return\s+\2\.(?:map|filter|find|some|every|slice|join|includes|flatMap|reduce|at|toSorted|toReversed)\s*\([^;{}]{0,1024}\)\s*;?\s*\}/gm;
 const MAX_BYTES = 256 * 1024;
 
+// A directory where Git did not finish, with what the runner threw.
+export interface Silence {
+  readonly directory: string;
+  readonly error: unknown;
+}
+
+// The reminder of TS-3 for the written declarations, undefined when none is
+// due, and the first directory of a written file where Git did not finish.
+export interface ArrayCheck {
+  readonly note: string | undefined;
+  readonly silence: Silence | undefined;
+}
+
 interface Written {
   readonly project: string;
   readonly full: string;
+  readonly silence?: Silence;
 }
 
-export function readArrayCheck(
-  hook: Hook,
-  command: string,
-  directory: string,
-): string | undefined {
+export function readArrayCheck(hook: Hook, command: string, directory: string): ArrayCheck {
   const { input } = hook;
   const response = input.tool_response;
 
   if (typeof response !== 'string' || !response.startsWith('Exit code: 0\n')
     || input.error !== undefined || typeof input.cwd !== 'string') {
-    return undefined;
+    return { note: undefined, silence: undefined };
   }
 
   const { cwd } = input;
@@ -36,7 +46,7 @@ export function readArrayCheck(
   const project = root.status === 0 ? root.stdout.trimEnd() : hook.initial;
   const written = new Set(response.split('\n').filter((line) => /^[AM] /.test(line))
     .map((line) => resolve(cwd, line.slice(2))));
-  const checks = patchFiles(command).flatMap(({ after, added, isDeleted }) => {
+  const targets = patchFiles(command).flatMap(({ after, added, isDeleted }) => {
     const file = resolve(cwd, after);
     const stat = lstatSync(file, { throwIfNoEntry: false });
 
@@ -46,10 +56,21 @@ export function readArrayCheck(
 
     const target = locate(hook, project, file);
 
-    if (target === undefined) {
-      return [];
-    }
+    return target === undefined ? [] : [{ ...target, added }];
+  });
+  const silence = targets.find((target) => target.silence !== undefined)?.silence;
 
+  return { note: reminder(hook, directory, targets), silence };
+}
+
+function reminder(
+  hook: Hook,
+  directory: string,
+  targets: readonly (Written & { readonly added: readonly string[] })[],
+): string | undefined {
+  const { input } = hook;
+  const checks = targets.flatMap((target) => {
+    const { added } = target;
     const path = relative(target.project, target.full);
 
     if (!path.endsWith('.ts') || !validPath(path)) {
@@ -131,18 +152,23 @@ export function readArrayCheck(
 // The repository that holds a written file and the file's path under the real
 // path of its directory, so a sibling worktree or a symlinked cwd is read as its
 // own repository; a file outside every repository stays with project, and one in
-// an excluded repository gives undefined.
+// an excluded repository gives undefined. Where Git does not finish, as when it
+// passes the runner's time limit, for the exclusion list's lookup or for the
+// repository's, the file stands alone in its directory, so only the rules its
+// name selects apply, and silence holds the failure.
 function locate(hook: Hook, project: string, file: string): Written | undefined {
   const directory = realpathSync(dirname(file));
+  const full = join(directory, basename(file));
 
-  if (getExclusion(directory, hook.home, hook.env).kind === 'excluded') {
-    return undefined;
+  try {
+    if (getExclusion(directory, hook.home, hook.env).kind === 'excluded') {
+      return undefined;
+    }
+
+    const top = runGit(['rev-parse', '--show-toplevel'], directory, hook.env);
+
+    return { project: top.status === 0 ? top.stdout.trimEnd() : project, full };
+  } catch (error) {
+    return { project: directory, full, silence: { directory, error } };
   }
-
-  const top = runGit(['rev-parse', '--show-toplevel'], directory, hook.env);
-
-  return {
-    project: top.status === 0 ? top.stdout.trimEnd() : project,
-    full: join(directory, basename(file)),
-  };
 }

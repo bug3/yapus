@@ -160,14 +160,46 @@ test('answers a read in a directory Git cannot enter', { skip: isRoot }, (t) => 
   assert.equal(emit('PreToolUse', 'Bash', `cat ${ locked }/words.ts`), '{}');
 });
 
-test('fails when Git does not finish in the directory of a target', (t) => {
+test('selects rules by file name when Git does not finish in the directory of a target', (t) => {
   const lab = killingGit(makeLab(t), '"$PWD" in */other');
   const emit = session(t, lab);
   const other = join(lab.root, 'other');
 
   mkdirSync(other);
   emit('SessionStart');
-  assert.throws(() => emit('PreToolUse', 'Bash', `cat ${ other }/words.ts`), /killed by SIGKILL/);
+  const reply = emit('PreToolUse', 'Bash', `cat ${ other }/words.ts`);
+
+  assert.ok(reply.includes(RULE));
+  assert.match(reply, /no answer from Git in [^ ]+other: git rev-parse [^:]+: killed by SIGKILL/);
+});
+
+test('selects rules by file name when Git does not finish for the exclusion list', (t) => {
+  const lab = killingGit(makeLab(t), '"$PWD" in */other');
+  const emit = session(t, lab);
+  const other = join(lab.root, 'other');
+  const list = join(lab.root, 'home/.claude/yapus/ordo/excluded.json');
+
+  mkdirSync(other);
+  mkdirSync(dirname(list), { recursive: true });
+  writeFileSync(list, JSON.stringify([join(lab.root, 'elsewhere')]));
+  emit('SessionStart');
+  const reply = emit('PreToolUse', 'Bash', `cat ${ other }/words.ts`);
+
+  assert.ok(reply.includes(RULE));
+  assert.match(reply, /no answer from Git in [^ ]+other: git rev-parse [^:]+--git-common-dir: killed/);
+});
+
+test('writes the notice of an unanswered Git once a turn', (t) => {
+  const lab = killingGit(makeLab(t), '"$PWD" in */other');
+  const emit = session(t, lab);
+  const next = session(t, lab, { turn_id: 'next' });
+  const other = join(lab.root, 'other');
+
+  mkdirSync(other);
+  emit('SessionStart');
+  assert.match(emit('PreToolUse', 'Bash', `cat ${ other }/words.ts`), /no answer from Git/);
+  assert.doesNotMatch(emit('PreToolUse', 'Bash', `cat ${ other }/notes.md`), /no answer from Git/);
+  assert.match(next('PreToolUse', 'Bash', `cat ${ other }/notes.md`), /no answer from Git/);
 });
 
 test('checks the session repository after a shell command outside every repository', (t) => {

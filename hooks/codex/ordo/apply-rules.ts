@@ -1,7 +1,7 @@
 import {
   accessSync, constants, existsSync, readFileSync, realpathSync, statSync, writeFileSync,
 } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { getExclusion } from '../../shared/exclusion/get-exclusion.ts';
 import { getFirstLine } from '../../shared/get-first-line.ts';
 import { type GitRun, runGit } from '../../shared/git/run-git.ts';
@@ -18,13 +18,18 @@ import { advance, delivery, supply } from './delivery.ts';
 import { dashViolation } from './paths/dash-violation.ts';
 import { patchFiles } from '../session/patch-files.ts';
 import { promptPaths } from './paths/prompt-paths.ts';
-import { readArrayCheck } from './paths/read-array-check.ts';
+import { readArrayCheck, type Silence } from './paths/read-array-check.ts';
 import { shellPaths } from './paths/shell-paths.ts';
 import { isYapusSource, type Rule, selectRules } from './select-rules.ts';
 
 interface Target {
   readonly project: string;
   readonly path: string;
+}
+
+interface Located {
+  readonly targets: Target[];
+  readonly silence: Silence | undefined;
 }
 
 const UNKNOWN = 'Ordo could not establish the file list. Give explicit paths and review the diff.';
@@ -55,9 +60,11 @@ export function applyRules(hook: Hook): Fields | undefined {
   const command = isRecord(input.tool_input) ? input.tool_input.command : undefined;
 
   if (event === 'PostToolUse' && tool === 'apply_patch' && typeof command === 'string') {
-    const note = readArrayCheck(hook, command, directory);
+    const { note, silence } = readArrayCheck(hook, command, directory);
+    const reply = [note ?? '', silenceNotice(directory, input.turn_id, silence)]
+      .filter((part) => part !== '').join('\n');
 
-    return note === undefined ? undefined : context(event, note);
+    return reply === '' ? undefined : context(event, reply);
   }
 
   const patch = isPatch && typeof command === 'string' ? patchFiles(command) : [];
@@ -83,14 +90,14 @@ export function applyRules(hook: Hook): Fields | undefined {
   const isStart = event === 'SessionStart' || event === 'SubagentStart';
 
   if (paths.length === 0 && !isStart) {
-    return event === 'PreToolUse' && isFirstNote(directory, input.turn_id)
+    return event === 'PreToolUse' && isFirstNote(directory, input.turn_id, 'unknown')
       ? context(event, UNKNOWN) : undefined;
   }
 
   const isCut = patch.length === 0 && paths.length > MAX_PATHS;
   const listed = isCut ? paths.slice(0, MAX_PATHS) : paths;
   const shell = shellDirectory(hook);
-  const targets = locate(hook, project, listed.map((path) => resolve(shell, path)));
+  const { targets, silence } = locate(hook, project, listed.map((path) => resolve(shell, path)));
 
   if (targets.length === 0 && !isStart) {
     return undefined;
@@ -112,7 +119,8 @@ export function applyRules(hook: Hook): Fields | undefined {
     ? `Review the current diff against these rules.\n${ text }` : text;
   const notice = isCut ? `Ordo read the first ${ String(MAX_PATHS) } of ${
     String(paths.length) } paths. Give the rest explicitly and review the diff.` : '';
-  const reply = [review, notice].filter((part) => part !== '').join('\n');
+  const reply = [review, notice, silenceNotice(directory, input.turn_id, silence)]
+    .filter((part) => part !== '').join('\n');
 
   return reply === '' ? undefined : context(event, reply);
 }
@@ -168,9 +176,17 @@ function changedPaths(hook: Hook): string[] | Error | undefined {
     : undefined;
 }
 
-// Whether no unknown path note went out yet in this turn of this context.
-function isFirstNote(directory: string, turn: unknown): boolean {
-  const path = join(directory, `${ hashText(JSON.stringify([turn])) }.unknown`);
+// The notice that Git did not finish where a target lies, once a turn of this
+// context; empty without silence or after the turn's first.
+function silenceNotice(directory: string, turn: unknown, silence: Silence | undefined): string {
+  return silence !== undefined && isFirstNote(directory, turn, 'silent')
+    ? `Ordo got no answer from Git in ${ silence.directory }: ${ getFirstLine(silence.error) }. `
+      + 'Rules there follow file names alone; review those files against the rules.' : '';
+}
+
+// Whether no note of kind went out yet in this turn of this context.
+function isFirstNote(directory: string, turn: unknown, kind: string): boolean {
+  const path = join(directory, `${ hashText(JSON.stringify([turn])) }.${ kind }`);
 
   try {
     writeFileSync(path, '', { flag: 'wx', mode: 0o600 });
@@ -206,11 +222,12 @@ function shellDirectory(hook: Hook): string {
 // Each absolute path with the repository that holds it, read through the real
 // path of its nearest existing directory, so a sibling worktree or a symlinked
 // cwd matches rules as its own repository does. A path outside every repository
-// stays relative to project; a path in an excluded repository is left out.
-function locate(hook: Hook, project: string, paths: readonly string[]): Target[] {
-  const repositories = new Map<string, string | undefined>();
-
-  return paths.flatMap((path) => {
+// stays relative to project; a path in an excluded repository is left out. A
+// path whose directory Git does not finish in stands alone in its directory, so
+// only the rules its name selects apply, and silence holds the first failure.
+function locate(hook: Hook, project: string, paths: readonly string[]): Located {
+  const repositories = new Map<string, string | Silence | undefined>();
+  const targets = paths.flatMap((path) => {
     const directory = existingDirectory(dirname(path));
     const real = realpathSync(directory);
 
@@ -221,26 +238,44 @@ function locate(hook: Hook, project: string, paths: readonly string[]): Target[]
     const repository = repositories.get(real);
     const full = join(real, relative(directory, path));
 
+    if (typeof repository === 'object') {
+      return [{ project: dirname(full), path: basename(full) }];
+    }
+
     return repository === undefined ? []
       : [{ project: repository, path: relative(repository, full) }];
   });
+  const silence = [...repositories.values()]
+    .find((entry): entry is Silence => typeof entry === 'object');
+
+  return { targets, silence };
 }
 
-// undefined when the exclusion list turns Ordo off for directory.
-function repositoryOf(hook: Hook, project: string, directory: string): string | undefined {
+// undefined when the exclusion list turns Ordo off for directory; a silence
+// when Git does not finish there, as when it passes the runner's time limit,
+// for the exclusion list's lookup or for the repository's.
+function repositoryOf(
+  hook: Hook,
+  project: string,
+  directory: string,
+): string | Silence | undefined {
   // Git cannot start in a directory it may not search, which holds no
   // repository the session can read.
   if (!isSearchable(directory)) {
     return project;
   }
 
-  if (getExclusion(directory, hook.home, hook.env).kind === 'excluded') {
-    return undefined;
+  try {
+    if (getExclusion(directory, hook.home, hook.env).kind === 'excluded') {
+      return undefined;
+    }
+
+    const top = runGit(['rev-parse', '--show-toplevel'], directory, hook.env);
+
+    return top.status === 0 ? top.stdout.trimEnd() : project;
+  } catch (error) {
+    return { directory, error };
   }
-
-  const top = runGit(['rev-parse', '--show-toplevel'], directory, hook.env);
-
-  return top.status === 0 ? top.stdout.trimEnd() : project;
 }
 
 function isSearchable(directory: string): boolean {

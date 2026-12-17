@@ -12,6 +12,19 @@ import { runGit } from '../../helpers/run-git.ts';
 const RETURN = '  return items.map((item) => item.length);';
 const FUNCTION = `export function lengths(items: string[]) {\n${ RETURN }\n}\n`;
 
+// The lab with a git on PATH that kills itself when the shell pattern match
+// fits; a kill by signal throws in the runner as a timeout does.
+function killingGit(lab: Lab, match: string): Lab {
+  const bin = join(lab.root, 'bin');
+
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'git'), [
+    '#!/bin/sh', `case ${ match }) kill -9 $$;; esac`, 'PATH="${PATH#*:}" exec git "$@"', '',
+  ].join('\n'), { mode: 0o755 });
+
+  return { ...lab, env: { ...lab.env, PATH: `${ bin }:${ lab.env.PATH ?? '' }` } };
+}
+
 // move gives the directory the patch runs in, the lab's project by default.
 function change(lab: Lab, added = RETURN, move = ({ cwd }: Lab) => cwd) {
   const { env, root } = lab;
@@ -88,6 +101,37 @@ test('leaves out a declaration written in an excluded repository', (t) => {
   });
 
   assert.equal(write(FUNCTION), '{}');
+});
+
+test('checks a declaration by its file name when Git does not finish in its directory', (t) => {
+  const write = change(killingGit(makeLab(t), '"$PWD" in */other/src'), RETURN, (lab) => {
+    const other = join(lab.root, 'other');
+
+    mkdirSync(join(other, 'src'), { recursive: true });
+
+    return other;
+  });
+  const result = write(FUNCTION);
+
+  assert.ok(result.includes(RULE));
+  assert.match(result, /no answer from Git in [^ ]+other\/src: git rev-parse [^:]+: killed by SIGKILL/);
+});
+
+test('checks a declaration by its file name when Git fails for the exclusion list', (t) => {
+  const write = change(killingGit(makeLab(t), '"$PWD" in */other/src'), RETURN, (lab) => {
+    const other = join(lab.root, 'other');
+    const list = join(lab.root, 'home/.claude/yapus/ordo/excluded.json');
+
+    mkdirSync(join(other, 'src'), { recursive: true });
+    mkdirSync(dirname(list), { recursive: true });
+    writeFileSync(list, JSON.stringify([join(lab.root, 'elsewhere')]));
+
+    return other;
+  });
+  const result = write(FUNCTION);
+
+  assert.ok(result.includes(RULE));
+  assert.match(result, /no answer from Git in [^ ]+other\/src: git rev-parse [^:]+--git-common-dir: killed/);
 });
 
 test('leaves mutable uses and already readonly parameters alone', (t) => {
