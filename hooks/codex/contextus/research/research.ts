@@ -38,9 +38,9 @@ export async function research(cwd: string, plan: Scope, ask: Ask): Promise<Find
         mode: 'gather', label: `gather-repo:${ id }`,
         input: JSON.stringify({ question: question.question, sources: selected.text }),
       });
-      const claims = citations(response.reply);
+      const { claims, omitted } = citations(response.reply);
 
-      if (isRecord(response.reply) && response.reply.complete === true) {
+      if (omitted === 0 && isRecord(response.reply) && response.reply.complete === true) {
         complete.add(id);
       }
 

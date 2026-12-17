@@ -128,6 +128,33 @@ test('reuses evidence only within the immutable snapshot seen by the gatherer', 
     'gather-repo:Q3', 'verify-repo:Q3.C1', 'completeness']);
 });
 
+test('a question marked complete stays unresolved when claims were dropped or cut',
+  async (t) => {
+    const { cwd } = makeLab(t);
+    const chosen = scope(cwd, { plan: PLAN, questions: [QUESTION,
+      { ...QUESTION, question: 'Which return?' }, { ...QUESTION, question: 'What else?' }] });
+    const nine = [...Array(9).keys()].map((index) =>
+      ({ ...CLAIM, claim: `Fact ${ String(index) }` }));
+    const gathered = new Map<string, unknown[]>([
+      ['gather-repo:Q1', [CLAIM]], ['gather-repo:Q2', nine],
+      ['gather-repo:Q3', [CLAIM, { ...CLAIM, line: 'two' }]],
+    ]);
+    const inputs = new Map<string, string>();
+
+    await research(cwd, chosen, (stage) => {
+      inputs.set(stage.mode, stage.input);
+      const replies = {
+        gather: { complete: true, claims: gathered.get(stage.label) },
+        verify: { evidence: 'Shown: src/words.ts:2 code\nVerdict: supported' },
+        completeness: { followUps: [] },
+      };
+
+      return Promise.resolve({ thread: stage.label, reply: replies[stage.mode] });
+    });
+    assert.deepEqual(inputs.get('completeness')?.match(/"unresolved":\w+/g),
+      ['"unresolved":false', '"unresolved":true', '"unresolved":true']);
+  });
+
 test('a completed question cannot be reopened by a paraphrase or a changed source list', () => {
   const allowed = ['src/words.ts', 'other.ts'];
   const coverage = [
@@ -172,7 +199,7 @@ test('the verifier sees only the files allowed for its question', async (t) => {
     () => Promise.reject(new Error('partial evidence')));
 
   assert.equal(wrong.outcome, 'undecided');
-  assert.equal(citations({ claims: [CLAIM, CLAIM] }).length, 1);
+  assert.equal(citations({ claims: [CLAIM, CLAIM] }).claims.length, 1);
 });
 
 test('a CRLF source verifies an excerpt of two lines quoted with LF at its own lines',

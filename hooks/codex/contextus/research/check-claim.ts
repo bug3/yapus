@@ -25,29 +25,38 @@ export interface Citation {
   readonly excerpt: string;
 }
 
-export function citations(answer: unknown): Citation[] {
+export interface Citations {
+  readonly claims: readonly Citation[];
+  // Malformed claims and claims past the cap; a repeat is not omitted, its kept copy says it all.
+  readonly omitted: number;
+}
+
+export function citations(answer: unknown): Citations {
   if (!isRecord(answer) || !Array.isArray(answer.claims)) {
-    return [];
+    return { claims: [], omitted: 0 };
   }
 
   const seen = new Set<string>();
-
-  return answer.claims.filter((claim: unknown): claim is Citation =>
+  const valid = answer.claims.filter((claim: unknown): claim is Citation =>
     isRecord(claim) && typeof claim.claim === 'string' && claim.claim.trim() !== ''
     && typeof claim.path === 'string'
     && typeof claim.excerpt === 'string' && claim.excerpt.trim() !== ''
-    && Number.isSafeInteger(claim.line) && Number.isSafeInteger(claim.endLine))
-    .filter(({ claim, path, line, endLine, excerpt }) => {
-      const key = JSON.stringify([claim, path, line, endLine, excerpt]);
+    && Number.isSafeInteger(claim.line) && Number.isSafeInteger(claim.endLine));
+  const distinct = valid.filter(({ claim, path, line, endLine, excerpt }) => {
+    const key = JSON.stringify([claim, path, line, endLine, excerpt]);
 
-      if (seen.has(key)) {
-        return false;
-      }
+    if (seen.has(key)) {
+      return false;
+    }
 
-      seen.add(key);
+    seen.add(key);
 
-      return true;
-    }).slice(0, 8);
+    return true;
+  });
+  const claims = distinct.slice(0, 8);
+
+  return { claims,
+    omitted: answer.claims.length - valid.length + distinct.length - claims.length };
 }
 
 interface Check {
