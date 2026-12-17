@@ -34,6 +34,26 @@ test('report preserves comparisons, snippets and line boundaries as inert text',
   assert.match(text, /"a {2}b"/);
 });
 
+test('report keeps setext underlines, list markers and bare links in evidence as text', (t) => {
+  const { cwd } = makeLab(t);
+
+  mkdirSync(join(cwd, '.yapus/plans', PLAN), { recursive: true });
+  const path = researchFile(cwd, PLAN, [{
+    question: 'Which link?', claim: 'Links https://example.com', source: 'src/words.ts:1',
+    outcome: 'undecided',
+    evidence: 'Title\n===\nSubtitle\n---\n+ added\n1. first\nhttps://example.com www.example.com\n'
+      + 'me@example.com',
+  }]);
+  const text = readFileSync(path, 'utf8');
+
+  assert.doesNotMatch(text, /^ {2}> (=+|-+)$/m);
+  assert.doesNotMatch(text, /^ {2}> ([-+*]|\d+[.)]) /m);
+  assert.doesNotMatch(text, /https:\/\/|www\.|me@/);
+  assert.match(text, /^ {2}> &#61;&#61;&#61;$/m);
+  assert.match(text, /^ {2}> 1&#46; first$/m);
+  assert.match(text, /^ {2}> https&#58;\/\/example\.com www&#46;example\.com$/m);
+});
+
 test('duplicate source questions do not count toward the required three', (t) => {
   const { cwd } = makeLab(t);
 

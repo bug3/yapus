@@ -21,12 +21,14 @@ const ENTITIES = new Map([['&', '&amp;'], ['<', '&lt;'], ['>', '&gt;']]);
 const MAX_LINE = 1200;
 
 // Sources and model output are untrusted. Escape once, preserving operators
-// and code punctuation when Markdown is rendered.
+// and code punctuation when Markdown is rendered. The marks of a setext
+// underline, a list item and a bare web or mail address are escaped too, so no
+// quoted line can turn into a heading, a list or a link.
 function literal(text: string): string {
   const line = text.replaceAll(/[\r\n]/g, ' ').trim();
   const shown = line.length > MAX_LINE ? `${ line.slice(0, MAX_LINE) } [cut]` : line;
 
-  return shown.replaceAll(/[&<>\x60|\\[\]!*#_~]/gu, (symbol) =>
+  return shown.replaceAll(/[&<>\x60|\\[\]!*#_~=:@+-]|(?<=www)\.|(?<=^\d+)[.)]/giu, (symbol) =>
     ENTITIES.get(symbol) ?? `&#${ String(symbol.charCodeAt(0)) };`);
 }
 
