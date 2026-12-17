@@ -15,8 +15,29 @@ const CLOSED_WRITER = [
   { ...ROW, hook: 'end', toolUseId: 't1', agentId: 'a1', status: 'async_launched', capped: false },
   { ...ROW, hook: 'return', allowed: true, reason: '', agentId: 'a1', status: 'DONE', length: 4 },
 ].map((row) => JSON.stringify(row)).join('\n');
-// The row of the writer's resume, cut short as by a write that did not end.
+// A row cut short, as by a write that did not end, has no line break, so the
+// row appended after it stands on its line; only the last line of a record is
+// a cut row alone. The head of this session's resume row:
 const CUT_RESUME = `{"time":"${ ROW.time }","hook":"resume","sessionId":"${ SESSION }","agen`;
+// The head of a resume row of another session, cut in the same place.
+const CUT_OTHER = `{"time":"${ ROW.time }","hook":"resume","sessionId":"s2","agen`;
+// The head of a resume row of a session whose id starts with this session's.
+const CUT_LONGER = `{"time":"${ ROW.time }","hook":"resume","sessionId":"${ SESSION }0","agen`;
+// The head of this session's resume row, cut inside its session id.
+const CUT_ID = `{"time":"${ ROW.time }","hook":"resume","sessionId":"${ SESSION.slice(0, 1) }`;
+// The head of a return row of another session whose status is a brace, as
+// of a return that opens with a JSON block, cut after that value.
+const CUT_BRACE = `{"time":"${ ROW.time }","hook":"return","sessionId":"s2","status":"{","ver`;
+// A resume row a session wrote whole, whose id this session's id starts with.
+const SHORTER_RESUME = JSON.stringify({
+  time: ROW.time, hook: 'resume', sessionId: SESSION.slice(0, 1), agentId: 'a3', toolUseId: 't3',
+});
+// A row cut before the key of its session.
+const CUT_HEAD = '{"time":"2026-12-17T10';
+// A resume row another session wrote whole.
+const OTHER_RESUME = JSON.stringify({
+  time: ROW.time, hook: 'resume', sessionId: 's2', agentId: 'a2', toolUseId: 't2',
+});
 // A launch row as the record held it before 2026-10-24, with no description,
 // which the row reader no longer reads.
 const OLDER_LAUNCH = JSON.stringify({
@@ -37,19 +58,93 @@ test('passes a session whose background writer returned', (t) => {
 });
 
 test('refuses a session with damaged rows after its first row, naming each line', (t) => {
-  const directory = makeAgents(t, `${ CLOSED_WRITER }\n${ CUT_RESUME }\n{\n`);
+  const directory = makeAgents(
+    t,
+    `${ CLOSED_WRITER }\n${ CUT_RESUME }${ OTHER_RESUME }\n${ CUT_HEAD }`,
+  );
 
   assert.throws(() => {
     verifyClosure(directory, SESSION);
-  }, {
-    message: 'Damaged agent rows after this session\'s first row in '
-      + `${ join(directory, 'agents.jsonl') }: line 4, line 5. Check that no subagent of this `
-      + 'session still runs, remove those lines and retry',
+  }, { message: getRefusal(directory, 'line 4, line 5') });
+});
+
+test('refuses a session whose cut row stands before its first row that can be read', (t) => {
+  const directory = makeAgents(t, `${ OTHER_RESUME }\n${ CUT_RESUME }${ CLOSED_WRITER }\n`);
+
+  assert.throws(() => {
+    verifyClosure(directory, SESSION);
+  }, { message: getRefusal(directory, 'line 2') });
+});
+
+test('refuses a session whose cut row is its only row', (t) => {
+  const directory = makeAgents(t, `${ OTHER_RESUME }\n${ CUT_RESUME }`);
+
+  assert.throws(() => {
+    verifyClosure(directory, SESSION);
+  }, { message: getRefusal(directory, 'line 2') });
+});
+
+test('refuses a session whose only row was cut inside its session id', (t) => {
+  const directory = makeAgents(t, `${ CUT_ID }${ OTHER_RESUME }\n`);
+
+  assert.throws(() => {
+    verifyClosure(directory, SESSION);
+  }, { message: getRefusal(directory, 'line 1') });
+});
+
+test('refuses a session after whose first row a row was cut before its session key', (t) => {
+  const directory = makeAgents(t, `${ CLOSED_WRITER }\n${ CUT_HEAD }${ OTHER_RESUME }\n`);
+
+  assert.throws(() => {
+    verifyClosure(directory, SESSION);
+  }, { message: getRefusal(directory, 'line 4') });
+});
+
+test('passes a session after whose first row a cut row of another session stands', (t) => {
+  const directory = makeAgents(t, `${ CLOSED_WRITER }\n${ CUT_OTHER }${ OTHER_RESUME }\n`);
+
+  assert.doesNotThrow(() => {
+    verifyClosure(directory, SESSION);
   });
 });
 
-test('passes a session whose record holds a damaged line before its first row', (t) => {
-  const directory = makeAgents(t, `${ CUT_RESUME }\n${ CLOSED_WRITER }\n`);
+test('passes a session beside the cut row of a session whose id starts with its own', (t) => {
+  const directory = makeAgents(t, `${ CLOSED_WRITER }\n${ CUT_LONGER }${ OTHER_RESUME }\n`);
+
+  assert.doesNotThrow(() => {
+    verifyClosure(directory, SESSION);
+  });
+});
+
+test('passes a session beside another\'s cut row that holds a value ending in a brace', (t) => {
+  const directory = makeAgents(t, `${ CLOSED_WRITER }\n${ CUT_BRACE }${ OTHER_RESUME }\n`);
+
+  assert.doesNotThrow(() => {
+    verifyClosure(directory, SESSION);
+  });
+});
+
+test('passes a session beside the whole row of a session whose id its own starts with', (t) => {
+  const directory = makeAgents(t, `${ CLOSED_WRITER }\n${ CUT_OTHER }${ SHORTER_RESUME }\n`);
+
+  assert.doesNotThrow(() => {
+    verifyClosure(directory, SESSION);
+  });
+});
+
+test('passes a session with no row in a record that holds damaged lines of others', (t) => {
+  const directory = makeAgents(
+    t,
+    `${ OTHER_RESUME }\n${ CUT_OTHER }${ OTHER_RESUME }\n${ CUT_HEAD }`,
+  );
+
+  assert.doesNotThrow(() => {
+    verifyClosure(directory, SESSION);
+  });
+});
+
+test('passes a session before whose first row a row was cut before its session key', (t) => {
+  const directory = makeAgents(t, `${ CUT_HEAD }${ OTHER_RESUME }\n${ CLOSED_WRITER }\n`);
 
   assert.doesNotThrow(() => {
     verifyClosure(directory, SESSION);
@@ -71,4 +166,11 @@ function makeAgents(t: TestContext, text: string): string {
   writeFileSync(join(directory, 'agents.jsonl'), text);
 
   return directory;
+}
+
+// The refusal that names the lines of the directory's agent record.
+function getRefusal(directory: string, lines: string): string {
+  return `Damaged agent rows that may be this session's in ${ join(directory, 'agents.jsonl') }: ${
+    lines }. Check that no subagent of this session still runs, remove those lines while no `
+    + 'other session of that directory runs, and retry';
 }
