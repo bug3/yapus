@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { excerpt } from '../../../shared/handoff/search-sessions.ts';
@@ -8,11 +9,18 @@ import { roles } from '../roles/roles.ts';
 
 export interface Evidence {
   readonly command: string;
+  readonly commandDigest: string;
   readonly exit: number;
   readonly duration: number;
   readonly error: string;
   readonly tree: string;
   readonly time: number;
+}
+
+// The identity of a check command as the runner role names it: one string,
+// while command holds a redacted excerpt for display.
+export function commandDigest(command: string): string {
+  return createHash('sha256').update(command).digest('hex');
 }
 
 // This command runs in the caller's shell with its original permissions.
@@ -41,8 +49,10 @@ export function runCheck(
   const isSame = before.digest === after.digest;
   const line = run.error?.message ?? (run.stderr !== '' ? run.stderr : run.stdout);
   const exit = run.status === 0 && !isSame ? 2 : run.status ?? 2;
+  const text = command.join(' ');
   const evidence = {
-    command: excerpt(command.join(' ')), duration, exit, tree: after.digest, time: Date.now(),
+    command: excerpt(text), commandDigest: commandDigest(text), duration, exit,
+    tree: after.digest, time: Date.now(),
     error: !isSame ? 'The checked tree changed. Run again.' : excerpt(exit === 0 ? '' : line),
   };
 

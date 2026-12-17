@@ -6,6 +6,7 @@ import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { treeStamp } from '../../../shared/history/tree-stamp.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import type { Hook } from '../../session/read-hook.ts';
+import { commandDigest } from '../commands/run-check.ts';
 import type { Invocation } from '../register.ts';
 
 function reference(directory: string, call: string): string {
@@ -46,7 +47,9 @@ export function localAnswer(request: Invocation, directory: string): Fields | un
     const proof = readRecord(join(directory, 'check.json'));
     const stamp = treeStamp(projectIdentity(initial, env), env);
 
-    if (proof.command !== field(args, 'command') || proof.tree !== stamp.digest) {
+    // A record without commandDigest predates it and asks for a fresh check.
+    if (proof.commandDigest !== commandDigest(field(args, 'command'))
+      || proof.tree !== stamp.digest) {
       throw new Error('Run this exact check in the parent with status run -- and recheck');
     }
 
