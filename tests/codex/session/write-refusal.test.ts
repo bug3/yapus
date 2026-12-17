@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { runtimePath } from '../../../hooks/codex/session/read-hook.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { readPointKinds } from '../../../hooks/shared/discussion/read-point-kinds.ts';
 import { writeRefusal } from '../../../hooks/shared/files/write-refusal.ts';
 import { projectBase } from '../../../hooks/shared/history/machine-root.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
@@ -123,6 +124,26 @@ test('names the refused path and the approval when Autonomia cannot write its st
 
   assert.match(output.stderr, /^Yapus AFK\. /, output.stderr);
   assertRefusal(output, join(directory, 'request.json'));
+});
+
+test('names the refused path and the approval when Contextus cannot write its store', (t) => {
+  const state = setup(t);
+  const plan = '2026-12/demo';
+  const agreement = join(state.lab.cwd, '.yapus/plans', plan, 'agreement.md');
+  const catalog = readPointKinds();
+  const directory = join(state.runtime, 'contextus');
+
+  assert.ok(catalog.kind === 'kinds');
+  const points = catalog.kinds.map(({ id }, number) =>
+    `- P${ String(number + 1) }. ${ id }, not arising: no such step`);
+
+  mkdirSync(dirname(agreement), { recursive: true });
+  writeFileSync(agreement, ['## Work', 'Demo', '## Points', ...points, '## Ok'].join('\n'));
+  const output = run(state, ['hooks/codex/contextus/commands/main.ts', 'discussion', plan],
+    directory);
+
+  assert.match(output.stderr, /^Contextus failed\. /, output.stderr);
+  assertRefusal(output, join(directory, 'agreements/'));
 });
 
 test('keeps the first line of an error that is no refused write', (t) => {
