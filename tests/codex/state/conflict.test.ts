@@ -41,3 +41,16 @@ test('refuses an old installed writer and a live plugin marker even off the main
   writeFileSync(join(directory, 'afk-active'), '');
   assert.throws(() => preview(target), /active AFK/);
 });
+
+test('accepts an installed writer of a compatible version in the migration check', (t) => {
+  const home = realpathSync(makeTempDir(t));
+  const config = join(home, 'custom');
+  const plugins = join(config, 'plugins');
+  const name = 'memento@local';
+
+  mkdirSync(plugins, { recursive: true });
+  writeFileSync(join(plugins, 'installed_plugins.json'), JSON.stringify({
+    plugins: { [name]: [{ version: '1.1.3' }] },
+  }));
+  assert.equal(preview({ home, config, origin: 'inline' }).files, 0);
+});
