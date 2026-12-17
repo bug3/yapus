@@ -233,28 +233,46 @@ test('the stop gate leaves out a session whose start listing fails and names the
     assert.equal(stopReview(stop), undefined);
   });
 
-test('the stop gate leaves out a session whose stop listing fails and never blocks it', (t) => {
-  const lab = makeLab(t);
-  const start = gate(lab);
-  const stop = { ...start, event: 'Stop' };
+test('the stop gate blocks a tracked change at a stop whose listing fails and names the gap',
+  (t) => {
+    const lab = makeLab(t);
+    const start = gate(lab);
 
-  stopReview(start);
-  writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(151));
-  assert.match(String(stopReview(failingStatus(stop, 'kill -9 $$'))?.systemMessage),
-    /The tree could not be read: git status .*: killed by SIGKILL\./);
-  assert.equal(stopReview(stop), undefined);
-});
+    stopReview(start);
+    writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(151));
+    const review = stopReview(failingStatus({ ...start, event: 'Stop' }, 'kill -9 $$'));
 
-test('the stop gate leaves out a session whose stop listing exits with an error', (t) => {
-  const lab = makeLab(t);
-  const start = gate(lab);
+    assert.equal(review?.decision, 'block');
+    assert.match(String(review.reason), new RegExp('Orchestra did not count new files: git '
+      + 'status .*: killed by SIGKILL\\. New files do not count toward the stop review until '
+      + 'Git lists them\\. '));
+  });
 
-  stopReview(start);
-  writeFileSync(join(lab.cwd, 'src/new.ts'), 'a\n'.repeat(151));
-  assert.match(String(stopReview(failingStatus({ ...start, event: 'Stop' },
-    'echo "fatal: fixture" >&2; exit 128'))?.systemMessage),
-  /The tree could not be read: git status: fatal: fixture\./);
-});
+test('the stop gate passes a stop whose listing fails with no tracked change and says so once',
+  (t) => {
+    const lab = makeLab(t);
+    const start = gate(lab);
+    const failing = failingStatus({ ...start, event: 'Stop' },
+      'echo "fatal: fixture" >&2; exit 128');
+
+    stopReview(start);
+    assert.equal(stopReview(failing)?.systemMessage, 'Orchestra did not count new files: git '
+      + 'status: fatal: fixture. New files do not count toward the stop review until Git lists '
+      + 'them.');
+    assert.equal(stopReview(failing), undefined);
+  });
+
+test('the stop gate counts a new file at a stop whose listing works after one that failed',
+  (t) => {
+    const lab = makeLab(t);
+    const start = gate(lab);
+    const stop = { ...start, event: 'Stop' };
+
+    stopReview(start);
+    writeFileSync(join(lab.cwd, 'src/new.ts'), 'a\n'.repeat(151));
+    stopReview(failingStatus(stop, 'kill -9 $$'));
+    assert.equal(stopReview(stop)?.decision, 'block');
+  });
 
 test('the stop gate sets its baseline at the first stop without one and keeps it', (t) => {
   const lab = makeLab(t);

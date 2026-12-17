@@ -31,6 +31,12 @@ function unread(cause: string): string {
   }. Request reviews through the start tool.`;
 }
 
+// The line for a stop whose listing of untracked files failed, with the cause.
+function uncounted(cause: string): string {
+  return `Orchestra did not count new files: ${ cause }. New files do not count toward the `
+    + 'stop review until Git lists them.';
+}
+
 // The status listing. A listing Git ends with an error throws, as a timeout does.
 function listing(git: Git): string {
   const status = git(STATUS);
@@ -168,24 +174,32 @@ export function stopReview(hook: Hook): Fields | undefined {
     return undefined;
   }
 
-  let untrackedRows: string;
+  let untrackedRows = '';
+  let omission = '';
 
   try {
     untrackedRows = additions(git, project.directory, isRecord(untracked) ? untracked : {});
   } catch (error) {
-    // A count without the untracked files would pass work no review saw, so the session
-    // leaves the stop review as a dirty baseline does.
-    const failure = getFirstLine(error);
-
-    writeRecord(file, { ...start, clean: false, gap: failure, noticed: true });
-
-    return { systemMessage: unread(failure) };
+    // The tracked diff still counts, and the next stop lists the untracked files again.
+    omission = uncounted(getFirstLine(error));
   }
 
+  // The person reads once a session that new files went uncounted; the record of it
+  // changes nothing in the gate.
+  const isUntold = omission !== '' && start.uncountedNoticed !== true;
+  const pass = (): Fields | undefined => {
+    if (!isUntold) {
+      return undefined;
+    }
+
+    writeRecord(file, { ...start, uncountedNoticed: true });
+
+    return { systemMessage: omission };
+  };
   const numstat = diff.stdout + untrackedRows;
 
   if (numstat === '') {
-    return undefined;
+    return pass();
   }
 
   const entries = numstat.split('\0').filter(Boolean);
@@ -203,7 +217,7 @@ export function stopReview(hook: Hook): Fields | undefined {
   });
 
   if (!rules.review && rules.hunters === 0) {
-    return undefined;
+    return pass();
   }
 
   const { jobs } = snapshot(directory);
@@ -228,7 +242,7 @@ export function stopReview(hook: Hook): Fields | undefined {
   ];
 
   if (missing.length === 0) {
-    return undefined;
+    return pass();
   }
 
   // The launch refuses a diff that holds a private path, so the block names each one.
@@ -241,6 +255,10 @@ export function stopReview(hook: Hook): Fields | undefined {
       + `Take each out of the change and use the start tool (base ${ base }), `
       + 'or report the gap and stop.';
 
-  return { decision: 'block',
-    reason: `Orchestra requires ${ missing.join(' and ') }. ${ gap }${ next }` };
+  if (isUntold) {
+    writeRecord(file, { ...start, uncountedNoticed: true });
+  }
+
+  return { decision: 'block', reason: `Orchestra requires ${ missing.join(' and ') }. ${ gap }${
+    omission === '' ? '' : `${ omission } ` }${ next }` };
 }
