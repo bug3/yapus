@@ -343,3 +343,23 @@ test('names the recorded state when a dive with no unresolved stage refuses a ne
         + 'have run, so Yapus starts no stage again. Check the workers with contextus:dive-report',
     });
   });
+
+test('keeps no job of a dive whose first state write fails', async (t) => {
+  const lab = makeLab(t);
+  const args = { plan: PLAN, questions: QUESTIONS };
+  const where = { initial: lab.cwd, env: lab.env, session: 'current' };
+  const jobs = new Map<string, AbortController>();
+  const worker = { model: 'isolated', effort: 'medium' };
+
+  mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+  mkdirSync(join(lab.root, 'contextus'));
+  const proof = researchProof(where, PLAN, QUESTIONS.map((question) => question.paths));
+  const id = `dive-${ hashText(JSON.stringify([
+    scope(lab.cwd, args).id, proof, 'isolated', 'medium', worker, worker,
+  ])) }`;
+
+  // A file where the dive's directory belongs makes its first state write fail.
+  writeFileSync(diveStore(lab.root, id), '');
+  await assert.rejects(dispatch(call(lab, 'dive', args), jobs), /EEXIST|ENOTDIR/);
+  assert.equal(jobs.size, 0);
+});

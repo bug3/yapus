@@ -120,8 +120,9 @@ function start(request: Invocation, jobs: Jobs, plan: Scope): Fields {
       id, started: Date.now(), proof, scope: plan.id, groups,
     };
 
-    jobs.set(id, controller);
+    // A job enters the map only once its state is on disk, so a failed write leaves none.
     writeRecord(path, { ...state, state: 'running' });
+    jobs.set(id, controller);
 
     async function execute(): Promise<void> {
       try {
