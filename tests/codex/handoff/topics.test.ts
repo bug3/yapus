@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { appendDecisionRow } from '../../../hooks/shared/decisions/append-decision-row.ts';
 import { continueWork } from '../../../hooks/shared/handoff/continue-work.ts';
 import { searchSessions } from '../../../hooks/shared/handoff/search-sessions.ts';
@@ -95,6 +95,93 @@ test('a Claude checkpoint in a linked worktree signs and claims the plan of that
     continueWork(owner, ['release', work.id, '1']);
     assert.match(continueWork(next, ['claim', 'claude', 'old']), /"generation":2/);
   });
+
+test('a claim from the top level takes a plan a session in a subdirectory signed', (t) => {
+  const { root, cwd, env } = makeLab(t);
+  const sub = join(cwd, 'pkg');
+  const store = { base: join(root, 'home/.yapus'), project: projectIdentity(cwd, env).id };
+  const owner = { client: 'claude', session: 'old', cwd: sub, env } as const;
+  const next = { client: 'codex', session: 'recent', cwd, env } as const;
+  const plan = join(sub, '.yapus/plans/2026-12/cache/plan.md');
+  const log = getSessionPath(sub, 'old', FIRST);
+  const id = appendDecisionRow(join(root, 'claude/.yapus/decisions'), {
+    kind: 'typed', session: 'old', project: sub, question: 'method', quote: 'cache',
+    choice: 'expiration', quoteTime: FIRST,
+  }, FIRST);
+
+  mkdirSync(dirname(plan), { recursive: true });
+  writeFileSync(plan, 'cache plan');
+  mkdirSync(dirname(log), { recursive: true });
+  writeFileSync(log, [
+    { time: FIRST, prompt: 'cache' }, { time: FIRST, plan: '2026-12/cache', file: 'plan.md' },
+  ].map((line) => JSON.stringify(line)).join('\n'));
+  continueWork(owner, ['checkpoint', 'ttl', '1', 'changed', 'test', id]);
+  const [work] = listWork(store);
+
+  assert.equal(work?.point.plan, '2026-12/cache');
+  continueWork(owner, ['release', work.id, '1']);
+  assert.match(continueWork(next, ['claim', 'claude', 'old']), /"generation":2/);
+});
+
+// Session old at the top level checkpoints ttl with no plan and releases it;
+// session later, opened in pkg, holds a log that links a plan signed there.
+function laterPlan(t: TestContext) {
+  const { root, cwd, env } = makeLab(t);
+  const sub = join(cwd, 'pkg');
+  const store = { base: join(root, 'home/.yapus'), project: projectIdentity(cwd, env).id };
+  const owner = { client: 'claude', session: 'old', cwd, env } as const;
+  const plan = join(sub, '.yapus/plans/2026-12/cache/plan.md');
+  const source = getSessionPath(cwd, 'old', FIRST);
+  const log = getSessionPath(sub, 'later', LAST);
+
+  mkdirSync(dirname(source), { recursive: true });
+  writeFileSync(source, JSON.stringify({ time: FIRST, prompt: 'cache' }));
+  mkdirSync(dirname(plan), { recursive: true });
+  writeFileSync(plan, 'cache plan');
+  mkdirSync(dirname(log), { recursive: true });
+  writeFileSync(log, [
+    { time: LAST, prompt: 'plan it' }, { time: LAST, plan: '2026-12/cache', file: 'plan.md' },
+  ].map((line) => JSON.stringify(line)).join('\n'));
+  continueWork(owner, ['checkpoint', 'ttl', '1', 'changed', 'plan']);
+  const [work] = listWork(store);
+
+  assert.ok(work !== undefined);
+  continueWork(owner, ['release', work.id, '1']);
+
+  return {
+    root, sub, store, work, later: { client: 'claude', session: 'later', cwd: sub, env } as const,
+    next: { client: 'codex', session: 'recent', cwd, env } as const,
+  };
+}
+
+test('a claim through the first session takes a plan a later session signed in a subdirectory',
+  (t) => {
+    const { root, sub, store, work, later, next } = laterPlan(t);
+    const id = appendDecisionRow(join(root, 'claude/.yapus/decisions'), {
+      kind: 'typed', session: 'later', project: sub, question: 'method', quote: 'cache',
+      choice: 'expiration', quoteTime: LAST,
+    }, LAST);
+
+    continueWork(later, ['claim', 'claude', 'old']);
+    continueWork(later, ['checkpoint', 'ttl', '1', 'planned', 'build', id]);
+    continueWork(later, ['release', work.id, '2']);
+    assert.equal(listWork(store)[0]?.point.plan, '2026-12/cache');
+    assert.match(continueWork(next, ['claim', 'claude', 'old']), /"generation":3/);
+  });
+
+// A limit the person keeps until a record names such a root: no record names
+// a subdirectory whose session wrote no decision row, so no root holds its plan.
+test('a claim from the top level refuses a plan signed in an unrecorded subdirectory', (t) => {
+  const { store, work, later, next } = laterPlan(t);
+
+  continueWork(later, ['claim', 'claude', 'old']);
+  continueWork(later, ['checkpoint', 'ttl', '1', 'planned', 'build']);
+  continueWork(later, ['release', work.id, '2']);
+  assert.equal(listWork(store)[0]?.point.plan, '2026-12/cache');
+  assert.match(continueWork(next, ['show', 'claude', 'old']), new RegExp(`"work":"${ work.id }"`));
+  assert.throws(() => continueWork(next, ['claim', 'claude', 'old']),
+    /^Error: Missing or moved plan\. Verify the checkpoint$/);
+});
 
 test('a claim verifies the signed plan.md where it was linked past a later topic file', (t) => {
   const { root, cwd, env } = makeLab(t);

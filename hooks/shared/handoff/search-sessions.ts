@@ -117,7 +117,7 @@ function recordedRoots(
 
 // Every directory a session of the project logs in: its worktrees and the
 // subdirectories its decision rows record.
-function projectRoots(
+export function projectRoots(
   project: Project,
   rows: readonly DecisionRecordRow[],
   env: NodeJS.ProcessEnv,

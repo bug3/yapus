@@ -9,7 +9,7 @@ import {
 } from '../history/work-record.ts';
 import { getPlanFile } from '../plan-link/get-plan-file.ts';
 import { describeSession } from './describe-session.ts';
-import { decisionRows, type Query, searchSessions } from './search-sessions.ts';
+import { decisionRows, projectRoots, type Query, searchSessions } from './search-sessions.ts';
 import { entryDigest, logs } from './session-log.ts';
 
 // A release surrenders the task in full, so its last writer takes it back
@@ -66,7 +66,12 @@ export function continueWork(current: Current, args: readonly string[]): string 
     }
 
     const stamp = treeStamp(project, env);
-    const roots = [...new Set([project.primary, project.directory, cwd])];
+    // The plan is looked for in every root the search reads. A later session
+    // opened in a subdirectory that no decision row records signs its plan
+    // under no such root, so a claim from elsewhere refuses a work the search
+    // shows; a record of that root is the person's decision.
+    const recorded = projectRoots(project, decisionRows(env, ['claude', 'codex']), env);
+    const roots = [...new Set([project.primary, project.directory, cwd, ...recorded])];
     const plan = planSignature(planRoot(roots, work) ?? project.primary, work.point.plan);
 
     if (work.point.planDigest !== plan) {
