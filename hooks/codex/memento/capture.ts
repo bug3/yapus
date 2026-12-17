@@ -90,14 +90,14 @@ function linkPlans(hook: Hook, log: { project: string; path: string }, time: str
   }
 
   const changed = new Set(input.tool_response.split('\n')
-    .filter((line) => /^[AM] /.test(line)).map((line) => resolve(String(input.cwd), line.slice(2))));
+    .filter((line) => /^[AM] /.test(line)).map((line) => realPath(String(input.cwd), line.slice(2))));
 
   for (const file of patchFiles(call.command)) {
-    const path = resolve(String(input.cwd), file.after);
-    const plan = getPlanFile(log.project, path);
+    const path = realPath(String(input.cwd), file.after);
+    const plan = path === undefined ? undefined : getPlanFile(log.project, path);
 
-    if (plan !== undefined && !file.isDeleted && changed.has(path)
-      && existsSync(path) && realpathSync(path) === path && file.added.length > 0) {
+    if (path !== undefined && plan !== undefined && !file.isDeleted && changed.has(path)
+      && file.added.length > 0) {
       const stored = readFileSync(path, 'utf8');
 
       if (file.added.every((line) => stored.includes(line))) {
@@ -105,4 +105,12 @@ function linkPlans(hook: Hook, log: { project: string; path: string }, time: str
       }
     }
   }
+}
+
+// The real path of an existing file, so a cwd spelled through a link still
+// names the project's plan and a plan path a link leads out of names none.
+function realPath(cwd: string, file: string): string | undefined {
+  const path = resolve(cwd, file);
+
+  return existsSync(path) ? realpathSync(path) : undefined;
 }
