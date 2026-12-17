@@ -11,6 +11,7 @@ import type { Launch } from '../../../../../../hooks/claude/shared/gates/launch/
 import {
   writeRunState,
 } from '../../../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
+import { openWork } from '../../../../../../hooks/shared/history/work-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import {
   type AfkRun,
@@ -31,6 +32,15 @@ const FINISH_LIST = {
   ],
   fences: [],
 };
+// The checkpoint of a task that session s1 writes.
+const POINT = {
+  source: { client: 'claude', session: 's1', line: 1 },
+  task: 'ttl',
+  decisions: [],
+  summary: 'changed',
+  next: 'test',
+} as const;
+const STAMP = { revision: 'r1', branch: 'main', worktree: '/project', digest: 'd1', changed: 0 };
 
 test('admits a launch and counts it in the session log', (t) => {
   const dataDir = makeTempDir(t);
@@ -340,6 +350,44 @@ test('in a run below its limit admits the review of an item absent from the fini
   assert.equal(judge(run, 'F4'), undefined);
   assert.deepEqual(readLaunchLog(run.dataDir, run.sessionId), ['+', '+']);
 });
+
+test('refuses a launch on inherited work with no allowance as unknown, not exhausted', (t) => {
+  const dataDir = makeInheritedWork(t, {});
+
+  assert.equal(
+    admitLaunch(dataDir, makeLaunch('s1')),
+    'The inherited budget is unknown, not exhausted: the previous writer recorded no allowance. '
+      + 'Go on without new subagents',
+  );
+  assert.equal(countLaunches(dataDir, 's1'), 0);
+});
+
+test('refuses a launch on inherited work with a spent allowance as exhausted', (t) => {
+  const dataDir = makeInheritedWork(t, { remaining: 0 });
+
+  assert.equal(
+    admitLaunch(dataDir, makeLaunch('s1')),
+    'The inherited budget is exhausted or the previous writer no longer owns this work',
+  );
+  assert.equal(countLaunches(dataDir, 's1'), 0);
+});
+
+// A data directory whose session s1 holds the marker of an inherited budget,
+// naming a work it writes in a store of its own that starts with the
+// allowance given, or with none.
+function makeInheritedWork(t: TestContext, start: { readonly remaining?: number }): string {
+  const dataDir = makeTempDir(t);
+  const store = { base: join(makeTempDir(t), '.yapus'), project: 'a'.repeat(64) };
+  const { id, generation } = openWork(store, POINT, { stamp: STAMP, ...start });
+
+  mkdirSync(join(dataDir, 'sessions'));
+  writeFileSync(
+    join(dataDir, 'sessions', 's1_handoff.json'),
+    JSON.stringify({ format: 1, ...store, id, generation }),
+  );
+
+  return dataDir;
+}
 
 // A run of the session whose launch limit file holds 2, with the launches
 // already admitted, and whose finish list checks F1, F2 and F12 by a review

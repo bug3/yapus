@@ -51,3 +51,14 @@ export function workSlot(slot: WorkSlot, action: 'take' | 'finish', pid?: number
     return true;
   });
 }
+
+// Whether the slot's session still writes the work while its record holds no
+// allowance, as after a checkpoint whose client stored none. workSlot takes
+// nothing from such a slot, as from a spent one; this tells the two apart.
+export function lacksAllowance(slot: WorkSlot): boolean {
+  const work = workRecord(slot.store, slot.id);
+  const owner = work.sessions.at(-1);
+
+  return !work.released && work.generation === slot.generation && owner?.session === slot.session
+    && owner.client === slot.client && work.remaining === undefined;
+}
