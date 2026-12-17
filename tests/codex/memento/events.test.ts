@@ -90,7 +90,7 @@ test('only a reserved launch hands its matching event rule to the parent', async
   assert.doesNotMatch(output, /unrelated-body|open-body/);
 });
 
-test('registers status, result and cancel calls while the switch is off, never a launch',
+test('registers status, result, cancel and reconnect calls with the switch off, never a launch',
   async (t) => {
     const { hook, input } = fixture(t);
     const root = join(hook.home, 'codex/plugins/cache/yapus/orchestra/1');
@@ -120,6 +120,7 @@ test('registers status, result and cancel calls while the switch is off, never a
     assert.equal(await call('status', 'job'), 'status');
     assert.equal(await call('result', 'dive-1'), 'result');
     assert.equal(await call('cancel', 'dive-1'), 'cancel');
+    assert.equal(await call('reconnect', 'job'), 'reconnect');
     await assert.rejects(call('start', 'job'), /No matching PreToolUse registration/);
     await assert.rejects(call('dive', 'job'), /No matching PreToolUse registration/);
   });

@@ -14,7 +14,7 @@ import { settingRequest } from './commands/setting-request.ts';
 import { register } from './register.ts';
 
 // The calls that read or end a job, a dive among them, and never launch one.
-const CONTROLS: readonly string[] = ['status', 'result', 'cancel'];
+const CONTROLS: readonly string[] = ['status', 'result', 'cancel', 'reconnect'];
 
 export async function checkCommand(hook: Hook): Promise<Fields | undefined> {
   const { input, home, env } = hook;
