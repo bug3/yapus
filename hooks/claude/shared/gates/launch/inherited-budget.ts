@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { field, readRecord } from '../../../../shared/files/read-record.ts';
-import { lacksAllowance, workSlot } from '../../../../shared/history/work-slot.ts';
+import {
+  lacksAllowance, workSlot, type WorkSlot,
+} from '../../../../shared/history/work-slot.ts';
 import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
 
 export function inheritedBudget(directory: string, session: string): string | undefined {
@@ -11,18 +13,19 @@ export function inheritedBudget(directory: string, session: string): string | un
     return undefined;
   }
 
-  const saved = readRecord(path);
-  const { generation } = saved;
-  const base = field(saved, 'base');
+  let slot: WorkSlot | undefined;
 
-  if (saved.format !== 1 || !isAbsolute(base) || typeof generation !== 'number') {
-    return 'Unknown inherited budget. Verify the Memento handoff before launching';
+  try {
+    slot = readSlot(path, session);
+  } catch {
+    // The marker names no work to debit, so only its removal ends the refusal.
+    return `The marker of the inherited budget ${ path } cannot be read. Remove the file to `
+      + 'clear this refusal';
   }
 
-  const slot = {
-    store: { base, project: field(saved, 'project') }, client: 'claude', session,
-    id: field(saved, 'id'), generation,
-  } as const;
+  if (slot === undefined) {
+    return 'Unknown inherited budget. Verify the Memento handoff before launching';
+  }
 
   if (workSlot(slot, 'take')) {
     return undefined;
@@ -33,4 +36,21 @@ export function inheritedBudget(directory: string, session: string): string | un
     ? 'The inherited budget is unknown, not exhausted: the previous writer recorded no '
       + 'allowance. Go on without new subagents'
     : 'The inherited budget is exhausted or the previous writer no longer owns this work';
+}
+
+// The work the marker names for the session, or undefined for a marker of
+// another format. Throws when the file is no JSON object or lacks a field.
+function readSlot(path: string, session: string): WorkSlot | undefined {
+  const saved = readRecord(path);
+  const { generation } = saved;
+  const base = field(saved, 'base');
+
+  if (saved.format !== 1 || !isAbsolute(base) || typeof generation !== 'number') {
+    return undefined;
+  }
+
+  return {
+    store: { base, project: field(saved, 'project') }, client: 'claude', session,
+    id: field(saved, 'id'), generation,
+  };
 }

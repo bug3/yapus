@@ -393,6 +393,31 @@ test('reads the marker of an inherited budget once for a refused launch', (t) =>
   );
 });
 
+test('refuses a launch on an unreadable marker until the file it names is removed', (t) => {
+  const dataDir = makeTempDir(t);
+  const marker = writeMarker(dataDir, '{');
+  const refusal = admitLaunch(dataDir, makeLaunch('s1'));
+
+  rmSync(marker);
+
+  assert.deepEqual([refusal, admitLaunch(dataDir, makeLaunch('s1'))], [
+    `The marker of the inherited budget ${ marker } cannot be read. Remove the file to clear `
+      + 'this refusal',
+    undefined,
+  ]);
+});
+
+test('refuses a launch on a marker that lacks a field, naming the file to remove', (t) => {
+  const dataDir = makeTempDir(t);
+  const marker = writeMarker(dataDir, '{"format":1}');
+
+  assert.equal(
+    admitLaunch(dataDir, makeLaunch('s1')),
+    `The marker of the inherited budget ${ marker } cannot be read. Remove the file to clear `
+      + 'this refusal',
+  );
+});
+
 // A data directory whose session s1 holds the marker of an inherited budget,
 // naming a work it writes in a store of its own that starts with the
 // allowance given, or with none.
@@ -401,13 +426,20 @@ function makeInheritedWork(t: TestContext, start: { readonly remaining?: number 
   const store = { base: join(makeTempDir(t), '.yapus'), project: 'a'.repeat(64) };
   const { id, generation } = openWork(store, POINT, { stamp: STAMP, ...start });
 
-  mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(
-    join(dataDir, 'sessions', 's1_handoff.json'),
-    JSON.stringify({ format: 1, ...store, id, generation }),
-  );
+  writeMarker(dataDir, JSON.stringify({ format: 1, ...store, id, generation }));
 
   return dataDir;
+}
+
+// Writes the text as session s1's marker of an inherited budget in the data
+// directory and returns the marker's path.
+function writeMarker(dataDir: string, text: string): string {
+  const marker = join(dataDir, 'sessions', 's1_handoff.json');
+
+  mkdirSync(join(dataDir, 'sessions'));
+  writeFileSync(marker, text);
+
+  return marker;
 }
 
 // A run of the session whose launch limit file holds 2, with the launches
