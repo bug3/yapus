@@ -19,8 +19,11 @@ export function inheritedBudget(directory: string, session: string): string | un
     slot = readSlot(path, session);
   } catch {
     // The marker names no work to debit, so only its removal ends the refusal.
-    return `The marker of the inherited budget ${ path } cannot be read. Remove the file to `
-      + 'clear this refusal';
+    // While the session holds a task, no command writes it anew: a claim
+    // refuses then, and a release keeps the task's limit in its work record.
+    return `The marker of the inherited budget ${ path } cannot be read. Removing the file `
+      + 'lifts the launch limit of any task this session holds; to keep that limit with the '
+      + 'task, release the task through the Memento handoff before removing the file';
   }
 
   if (slot === undefined) {

@@ -401,8 +401,7 @@ test('refuses a launch on an unreadable marker until the file it names is remove
   rmSync(marker);
 
   assert.deepEqual([refusal, admitLaunch(dataDir, makeLaunch('s1'))], [
-    `The marker of the inherited budget ${ marker } cannot be read. Remove the file to clear `
-      + 'this refusal',
+    unreadableRefusal(marker),
     undefined,
   ]);
 });
@@ -413,10 +412,32 @@ test('refuses a launch on a marker that lacks a field, naming the file to remove
 
   assert.equal(
     admitLaunch(dataDir, makeLaunch('s1')),
-    `The marker of the inherited budget ${ marker } cannot be read. Remove the file to clear `
-      + 'this refusal',
+    unreadableRefusal(marker),
   );
 });
+
+test('says that removing an unreadable marker lifts the limit of a task with no launch left',
+  (t) => {
+    const dataDir = makeInheritedWork(t, { remaining: 0 });
+    const marker = join(dataDir, 'sessions', 's1_handoff.json');
+
+    writeFileSync(marker, '{');
+    const refusal = admitLaunch(dataDir, makeLaunch('s1'));
+
+    rmSync(marker);
+
+    assert.deepEqual([refusal, admitLaunch(dataDir, makeLaunch('s1'))], [
+      unreadableRefusal(marker),
+      undefined,
+    ]);
+  });
+
+// The refusal of a launch on the marker at the path that cannot be read.
+function unreadableRefusal(marker: string): string {
+  return `The marker of the inherited budget ${ marker } cannot be read. Removing the file `
+    + 'lifts the launch limit of any task this session holds; to keep that limit with the task, '
+    + 'release the task through the Memento handoff before removing the file';
+}
 
 // A data directory whose session s1 holds the marker of an inherited budget,
 // naming a work it writes in a store of its own that starts with the
