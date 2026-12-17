@@ -15,7 +15,7 @@ import { roles } from '../../orchestra/roles/roles.ts';
 import { type Selection, selectWorker } from '../../orchestra/roles/select-worker.ts';
 import { runTurn } from '../../orchestra/worker/run-turn.ts';
 import { requireOwners } from '../../session/require-owners.ts';
-import type { Answer, Stage } from './check-claim.ts';
+import { type Answer, MAX_CLAIMS, type Stage } from './check-claim.ts';
 import {
   cachedStage, diveReport, diveStore, type Observer, pendingDive, unresolvedDetail,
 } from './dive-store.ts';
@@ -29,7 +29,8 @@ export const INSTRUCTIONS = {
     + '{"claims":[{"claim":"...","path":"...","line":1,"endLine":1,"excerpt":"..."}]}. '
     + 'Add "complete":true only if every requested fact is covered. Quote exact lines from 1. '
     + 'Split compound claims by fact and source. '
-    + 'Report only the decisive evidence. Return an empty array for missing evidence.',
+    + `Report only the decisive evidence, at most ${ String(MAX_CLAIMS) } claims. `
+    + 'Return an empty array for missing evidence.',
   verify: 'Verify only this claim against the supplied source. Return JSON {"evidence":"..."}. '
     + 'Use Shown: path:line fact or Not shown: path:line fact, one per line. '
     + 'Only Shown: lines can support a claim. For a negative claim, use Shown: to state '

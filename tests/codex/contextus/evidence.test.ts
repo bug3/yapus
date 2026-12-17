@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkClaim, citations } from '../../../hooks/codex/contextus/research/check-claim.ts';
+import { INSTRUCTIONS } from '../../../hooks/codex/contextus/research/dive.ts';
 import { researchFile } from '../../../hooks/codex/contextus/research/research-file.ts';
 import { followUps, scope } from '../../../hooks/codex/contextus/research/scope.ts';
 import { needsClarification, vote } from '../../../hooks/codex/contextus/research/judge.ts';
@@ -154,6 +155,10 @@ test('a question marked complete stays unresolved when claims were dropped or cu
     assert.deepEqual(inputs.get('completeness')?.match(/"unresolved":\w+/g),
       ['"unresolved":false', '"unresolved":true', '"unresolved":true']);
   });
+
+test('a dive asks its gatherer for no more claims than a question keeps', () => {
+  assert.match(INSTRUCTIONS.gather, /at most 8 claims/);
+});
 
 test('a completed question cannot be reopened by a paraphrase or a changed source list', () => {
   const allowed = ['src/words.ts', 'other.ts'];
