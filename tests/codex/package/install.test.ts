@@ -50,6 +50,30 @@ test('restarts with only installed copies after the market goes away', live, asy
   assert.ok(existsSync(join(lab.root, 'home/.yapus/runtime/codex')), probe.log);
 });
 
+test('remove and doctor name a missing marketplace and its rebuild', live, (t) => {
+  const lab = makeLab(t);
+  const directory = installYapus(lab, 'ordo');
+  const place = /^Error: Local yapus marketplace missing at [^\n]*\/local market\. /;
+  const step = /Run build at that path to bring back remove and doctor$/;
+  const missing = new RegExp(`${ place.source }${ step.source }`);
+
+  renameSync(directory, join(lab.root, 'offline'));
+  assert.throws(() => managePlugins(lab, { action: 'remove', directory, name: 'ordo' }), missing);
+  assert.throws(() => managePlugins(lab, { action: 'doctor', directory, name: 'ordo' }), missing);
+});
+
+test('doctor and remove work again after a build at the missing marketplace path', live, (t) => {
+  const lab = makeLab(t);
+  const directory = installYapus(lab, 'ordo');
+
+  renameSync(directory, join(lab.root, 'offline'));
+  buildMarket(directory);
+  assert.match(managePlugins(lab, { action: 'doctor', directory, name: 'ordo' }).join('\n'),
+    /^ordo [\d.]+ installed\. Hook unverified\./);
+  assert.deepEqual(managePlugins(lab, { action: 'remove', directory, name: 'ordo' }),
+    ['ordo removed. Yapus history retained.']);
+});
+
 test('a direct Contextus install reports missing components on the first prompt',
   live, async (t) => {
     const lab = makeLab(t);
