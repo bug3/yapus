@@ -25,6 +25,7 @@ interface Provider {
 export async function messages(
   steps: readonly Tool[],
   markers?: readonly string[],
+  beforeFinish?: () => Promise<void>,
 ): Promise<Provider> {
   const requests: Request[] = [];
   const server = createServer((input, response) => {
@@ -60,6 +61,12 @@ export async function messages(
         });
       }
 
+      if (isUser && step === undefined && beforeFinish !== undefined) {
+        void finish(response, requests.length, beforeFinish);
+
+        return;
+      }
+
       respond(response, requests.length, step);
     });
   });
@@ -79,6 +86,22 @@ export async function messages(
       server.closeAllConnections();
     },
   };
+}
+
+async function finish(
+  response: ServerResponse,
+  index: number,
+  beforeFinish: () => Promise<void>,
+): Promise<void> {
+  try {
+    await beforeFinish();
+  } catch (error) {
+    response.destroy(error instanceof Error ? error : new Error(String(error)));
+
+    return;
+  }
+
+  respond(response, index);
 }
 
 function respond(response: ServerResponse, index: number, step?: Tool): void {

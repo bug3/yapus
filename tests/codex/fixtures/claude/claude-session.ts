@@ -1,11 +1,15 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
 import type { Lab } from '../make-lab.ts';
 import { type Selection, installClaude } from './install-claude.ts';
 import { messages, type Request, type Tool } from './messages.ts';
+
+const OBSERVER_TIMEOUT_MS = 3000;
+const POLL_MS = 20;
 
 export interface Observation {
   readonly requests: readonly Request[];
@@ -22,6 +26,27 @@ interface Options {
   readonly prompt?: string;
   readonly installed?: boolean;
   readonly markers?: readonly string[];
+  readonly observe?: readonly string[];
+}
+
+function loadedRules(path: string): string[] {
+  return existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').sort() : [];
+}
+
+// A fast final answer can end Claude before the InstructionsLoaded commands exit.
+// On timeout the test still gets the actual, incomplete list for its assertion.
+async function waitForRules(path: string, expected: readonly string[]): Promise<void> {
+  const deadline = performance.now() + OBSERVER_TIMEOUT_MS;
+
+  while (performance.now() < deadline) {
+    const loaded = loadedRules(path);
+
+    if (expected.every((name) => loaded.includes(name))) {
+      return;
+    }
+
+    await wait(POLL_MS);
+  }
 }
 
 export async function claudeSession(
@@ -29,10 +54,13 @@ export async function claudeSession(
   source: string,
   options: Options,
 ): Promise<Observation> {
-  const provider = await messages(options.steps, options.markers);
+  const home = join(lab.root, 'home');
+  const path = join(home, 'loaded');
+  const expected = options.observe ?? [];
+  const beforeFinish = expected.length === 0 ? undefined : () => waitForRules(path, expected);
+  const provider = await messages(options.steps, options.markers, beforeFinish);
 
   try {
-    const home = join(lab.root, 'home');
     const env = {
       ...lab.env,
       CLAUDE_CONFIG_DIR: options.custom === true ? join(lab.root, 'claude')
@@ -70,8 +98,7 @@ export async function claudeSession(
     const elapsed = Math.round(performance.now() - start);
     const rows: unknown[] = stdout.trim().split('\n').map((line): unknown => JSON.parse(line));
     const init = rows.filter(isRecord).find((packet) => packet.subtype === 'init');
-    const path = join(home, 'loaded');
-    const loaded = existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').sort() : [];
+    const loaded = loadedRules(path);
     const names = (list: unknown) => Array.isArray(list) ? list.map(String).filter((name) =>
       /^(?:ordo|orchestra|contextus|memento|autonomia):/.test(name)).sort() : [];
 

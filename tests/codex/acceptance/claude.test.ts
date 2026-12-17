@@ -12,6 +12,23 @@ const CLAUDE = {
   timeout: 120000, skip: process.env.YAPUS_CLAUDE_LIVE !== '1' && 'opt in with test:claude:live',
 } as const;
 
+const TYPESCRIPT_RULES = [
+  'code.md', 'engineering.md', 'identifiers.md', 'names.md', 'principles.md', 'typescript.md',
+] as const;
+
+test('standalone Ordo records the TypeScript rules delivered on Read', CLAUDE, async (t) => {
+  const lab = makeLab(t);
+  const step = { name: 'Read', input: { file_path: join(lab.cwd, 'src/words.ts') } };
+  const probe = await claudeSession(lab, SOURCE, {
+    arm: 'ordo', steps: [step], observe: TYPESCRIPT_RULES,
+  });
+
+  assert.equal(probe.requests[0]?.rule, false);
+  assert.equal(probe.requests[1]?.read, true);
+  assert.equal(probe.requests[1].rule, true);
+  assert.deepEqual(probe.loaded, TYPESCRIPT_RULES);
+});
+
 test('Claude Code Read receives TS-3 at baseline and with Codex support', CLAUDE, async (t) => {
   await compare(t, 'Read');
 });
@@ -61,7 +78,9 @@ async function compare(t: TestContext, command: string, isCustom = false): Promi
       ? { name: command, input: { file_path: join(lab.cwd, 'src/words.ts') } }
       : { name: 'Bash', input: { command } };
 
-    return claudeSession(lab, source, { arm: 'yapus', steps: [step], custom: isCustom });
+    return claudeSession(lab, source, {
+      arm: 'yapus', steps: [step], custom: isCustom, observe: isCustom ? [] : TYPESCRIPT_RULES,
+    });
   };
   const before = await probe(base);
   const after = await probe(SOURCE);
@@ -83,6 +102,6 @@ async function compare(t: TestContext, command: string, isCustom = false): Promi
 
   if (!isCustom) {
     assert.equal(after.requests[1].rule, true);
-    assert.ok(after.loaded.includes('typescript.md'));
+    assert.deepEqual(after.loaded, TYPESCRIPT_RULES);
   }
 }
