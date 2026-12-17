@@ -182,22 +182,7 @@ test('invalidates checks on edits inside a nested repository', (t) => {
   assert.notEqual(capture(), first);
 });
 
-test('runs no file system monitor a nested repository configures', (t) => {
-  const { cwd, root, env } = makeLab(t);
-  const nested = join(cwd, 'nested');
-  const monitor = join(root, 'monitor');
-  const marker = join(root, 'marker');
-
-  writeFileSync(monitor, `#!/bin/sh\ntouch '${ marker }'\n`, { mode: 0o755 });
-  runGit(['init', '-q', nested], cwd);
-  runGit(['config', 'core.fsmonitor', monitor], nested);
-  writeFileSync(join(nested, 'more'), 'first');
-  treeStamp(projectIdentity(cwd, env), env);
-
-  assert.equal(existsSync(marker), false);
-});
-
-test('runs no index hook of a nested repository', (t) => {
+test('runs no clean filter an untracked nested repository configures', (t) => {
   const { cwd, root, env } = makeLab(t);
   const nested = join(cwd, 'nested');
   const marker = join(root, 'marker');
@@ -207,9 +192,82 @@ test('runs no index hook of a nested repository', (t) => {
   runGit(['add', 'more'], nested);
   runGit(['-c', 'user.name=Lab', '-c', 'user.email=test@example.invalid',
     'commit', '-qm', 'test(tests): add a nested commit'], nested);
-  writeFileSync(join(nested, '.git/hooks/post-index-change'), `#!/bin/sh\ntouch '${ marker }'\n`,
-    { mode: 0o755 });
+  runGit(['config', 'filter.mark.clean', `touch '${ marker }'; cat`], nested);
+  writeFileSync(join(nested, '.git/info/attributes'), '* filter=mark\n');
+  // The same size makes Git read the file through its filter to judge it.
   writeFileSync(join(nested, 'more'), 'other');
+  treeStamp(projectIdentity(cwd, env), env);
+
+  assert.equal(existsSync(marker), false);
+});
+
+test('invalidates checks on edits of a file an untracked nested repository ignores', (t) => {
+  const { cwd, env } = makeLab(t);
+  const nested = join(cwd, 'nested');
+  const capture = () => treeStamp(projectIdentity(cwd, env), env).digest;
+
+  runGit(['init', '-q', nested], cwd);
+  writeFileSync(join(nested, '.gitignore'), 'build\n');
+  writeFileSync(join(nested, 'build'), 'first');
+  const first = capture();
+
+  writeFileSync(join(nested, 'build'), 'other');
+
+  assert.notEqual(capture(), first);
+});
+
+test('stamps an untracked nested repository that holds a named pipe', (t) => {
+  const { cwd, env } = makeLab(t);
+  const nested = join(cwd, 'nested');
+
+  runGit(['init', '-q', nested], cwd);
+  writeFileSync(join(nested, 'more'), 'first');
+  execFileSync('mkfifo', [join(nested, 'pipe')]);
+
+  assert.equal(treeStamp(projectIdentity(cwd, env), env).changed, 1);
+});
+
+test('names the untracked nested repository when its hashing passes the limit', (t) => {
+  const { cwd, env } = makeLab(t);
+  const nested = join(cwd, 'nested');
+  const big = join(nested, 'big');
+
+  runGit(['init', '-q', nested], cwd);
+  writeFileSync(big, '');
+  truncateSync(big, SPARSE_BYTES);
+
+  assert.throws(() => treeStamp(projectIdentity(cwd, env), env), {
+    message: `Tree stamp incomplete after 8 s in the untracked repository ${ nested }. `
+      + 'Ignore it, add it as a submodule or move it out of the checkout, then retry',
+  });
+});
+
+test('runs no monitor or index hook of a submodule whose dirt the status ignores', (t) => {
+  const { cwd, root, env } = makeLab(t);
+  const source = join(root, 'source');
+  const sub = join(cwd, 'sub');
+  const marker = join(root, 'marker');
+  const script = `#!/bin/sh\ntouch '${ marker }'\n`;
+  const commit = ['-c', 'user.name=Lab', '-c', 'user.email=test@example.invalid', 'commit'];
+
+  runGit(['init', '-q', source], root);
+  writeFileSync(join(source, 'more'), 'first');
+  runGit(['add', 'more'], source);
+  runGit([...commit, '-qm', 'test(tests): add a submodule'], source);
+  runGit(['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'sub'], cwd);
+  runGit(['config', '-f', '.gitmodules', 'submodule.sub.ignore', 'dirty'], cwd);
+  runGit(['add', '.gitmodules'], cwd);
+  runGit(['commit', '-qm', 'test(tests): add a submodule'], cwd);
+  writeFileSync(join(source, 'more'), 'third');
+  runGit([...commit, '-qam', 'test(tests): move the submodule'], source);
+  runGit(['-c', 'protocol.file.allow=always', 'fetch', '-q'], sub);
+  runGit(['checkout', '-q', 'FETCH_HEAD'], sub);
+  const hooks = runGit(['rev-parse', '--path-format=absolute', '--git-path', 'hooks'], sub);
+
+  writeFileSync(join(root, 'monitor'), script, { mode: 0o755 });
+  runGit(['config', 'core.fsmonitor', join(root, 'monitor')], sub);
+  writeFileSync(join(hooks.trim(), 'post-index-change'), script, { mode: 0o755 });
+  writeFileSync(join(sub, 'more'), 'other');
   treeStamp(projectIdentity(cwd, env), env);
 
   assert.equal(existsSync(marker), false);

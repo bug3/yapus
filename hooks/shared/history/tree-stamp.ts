@@ -1,7 +1,7 @@
 import { isUtf8 } from 'node:buffer';
 import { createHash, type Hash } from 'node:crypto';
 import {
-  closeSync, lstatSync, openSync, readlinkSync, readSync, realpathSync,
+  closeSync, existsSync, lstatSync, openSync, readdirSync, readlinkSync, readSync, realpathSync,
 } from 'node:fs';
 import { type GitRun, runGitWithin } from '../git/run-git.ts';
 import type { Project } from './project-identity.ts';
@@ -20,6 +20,10 @@ interface Walk {
   readonly hash: Hash;
   readonly deadline: number;
   readonly config: readonly string[];
+  // The real paths of this repository's worktrees, read once when first needed.
+  readonly worktrees: { real?: ReadonlySet<string> };
+  // The untracked repository whose files are being read, for the refusal.
+  readonly repository?: string;
 }
 
 interface Entry {
@@ -34,12 +38,14 @@ const CHUNK_BYTES = 1024 * 1024;
 // style any path with a byte that is not printable ASCII, so no byte is lost.
 const STATUS = ['status', '--porcelain=v1', '--no-renames', '-uall'] as const;
 const QUOTED_PATHS = ['-c', 'core.quotePath=true'] as const;
-// Git runs the monitor command a repository's own config names, and the index
-// hook of its own hooks directory when a status rewrites the index; a nested
-// repository's config and hooks are not the project's.
-const NESTED_CONFIG = [
+// A status of this repository that ignores a submodule's dirty state runs no Git
+// inside it, so the stamp's own calls there run neither the monitor command its
+// config names nor, when a status rewrites its index, its index hook.
+const SUBMODULE_CONFIG = [
   ...QUOTED_PATHS, '-c', 'core.fsmonitor=false', '--no-optional-locks',
 ] as const;
+const GIT_NAME = Buffer.from('.git');
+const SLASH = Buffer.from('/');
 const ESCAPES: ReadonlyMap<string, number> = new Map([
   ['a', 7], ['b', 8], ['t', 9], ['n', 10], ['v', 11], ['f', 12], ['r', 13], ['"', 34], ['\\', 92],
 ]);
@@ -54,7 +60,7 @@ export function treeStamp(project: Project, env: NodeJS.ProcessEnv): Stamp {
 
   const walk = {
     project, env, hash: createHash('sha256'), deadline: performance.now() + STAMP_LIMIT_MS,
-    config: QUOTED_PATHS,
+    config: QUOTED_PATHS, worktrees: {},
   };
   const revision = head(walk, directory);
 
@@ -94,7 +100,7 @@ function runIn(walk: Walk, directory: string, args: readonly string[]): GitRun {
   const step = `git ${ args[0] ?? '' } in ${ directory }`;
 
   if (left <= 0) {
-    throw overLimit(step);
+    throw overLimit(walk, step);
   }
 
   try {
@@ -102,7 +108,7 @@ function runIn(walk: Walk, directory: string, args: readonly string[]): GitRun {
   } catch (error) {
     // The shared runner reports a timeout as it reports any failure to run.
     if (error instanceof Error && error.message.endsWith('ETIMEDOUT')) {
-      throw overLimit(step);
+      throw overLimit(walk, step);
     }
 
     throw error;
@@ -163,6 +169,8 @@ function hashChanged(walk: Walk, directory: string, changed: readonly Entry[]): 
     } else if (stat.isFile()) {
       walk.hash.update(JSON.stringify([stat.mode, stat.size]));
       hashFile(walk, path);
+    } else if (stat.isDirectory() && entry.state === '?? ') {
+      hashUntracked(walk, path);
     } else if (stat.isDirectory()) {
       hashRepository(walk, path);
     } else {
@@ -171,8 +179,74 @@ function hashChanged(walk: Walk, directory: string, changed: readonly Entry[]): 
   }
 }
 
-// Git lists a nested repository, a submodule or a worktree inside the checkout
-// as one directory and never reads into it.
+// Git lists an untracked repository or worktree inside the checkout as one
+// directory and never reads into it. A repository the person did not make part
+// of this one gets no Git run inside it, where its own config could run a
+// command, a clean filter among them; its files are read as they are.
+function hashUntracked(walk: Walk, listed: Buffer): void {
+  const root = listed.subarray(0, listed.at(-1) === SLASH[0] ? -1 : undefined);
+
+  // A worktree of this repository shares its config and holds checks of its own.
+  if (isWorktree(walk, root)) {
+    walk.hash.update('worktree');
+
+    return;
+  }
+
+  walk.hash.update('untracked\0');
+  hashFiles({ ...walk, repository: String(root) }, root);
+}
+
+function isWorktree(walk: Walk, root: Buffer): boolean {
+  // Git writes worktree paths as strings, so one that is not UTF-8 matches none.
+  if (!isUtf8(root)) {
+    return false;
+  }
+
+  walk.worktrees.real ??= new Set(git(walk, walk.project.directory, [
+    'worktree', 'list', '--porcelain',
+  ]).split('\n').filter((line) => line.startsWith('worktree '))
+    .map((line) => line.slice('worktree '.length))
+    .filter((path) => existsSync(path))
+    .map((path) => realpathSync(path)));
+
+  return walk.worktrees.real.has(realpathSync(String(root)));
+}
+
+// Each path, its kind and its contents, in byte order, with every .git left out.
+// A socket or a pipe counts by its mode alone, as Git leaves it out.
+function hashFiles(walk: Walk, directory: Buffer): void {
+  const names = readdirSync(directory, { encoding: 'buffer' })
+    .filter((name) => !name.equals(GIT_NAME))
+    .sort((left, right) => Buffer.compare(left, right));
+
+  for (const name of names) {
+    const path = Buffer.concat([directory, SLASH, name]);
+
+    checkTime(walk, String(path));
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+
+    walk.hash.update(path).update('\0');
+
+    if (stat === undefined) {
+      walk.hash.update('deleted\0');
+    } else if (stat.isDirectory()) {
+      walk.hash.update('directory\0');
+      hashFiles(walk, path);
+    } else if (stat.isSymbolicLink()) {
+      walk.hash.update('link\0').update(readlinkSync(path, { encoding: 'buffer' })).update('\0');
+    } else if (stat.isFile()) {
+      walk.hash.update(`file\0${ JSON.stringify([stat.mode, stat.size]) }`);
+      hashFile(walk, path);
+    } else {
+      walk.hash.update(`other\0${ String(stat.mode) }\0`);
+    }
+  }
+}
+
+// Git lists a tracked submodule or embedded repository as one directory and
+// never reads into it. The person made it part of this repository, so Git runs
+// inside it.
 function hashRepository(walk: Walk, bytes: Buffer): void {
   const path = String(bytes);
 
@@ -181,27 +255,20 @@ function hashRepository(walk: Walk, bytes: Buffer): void {
     throw new Error(`Nested repository path is not UTF-8 at ${ path }. Rename it`);
   }
 
-  const nested = { ...walk, config: NESTED_CONFIG };
-  const [top = '', common = ''] = git(nested, path, [
-    'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir',
+  const submodule = { ...walk, config: SUBMODULE_CONFIG };
+  const [top = ''] = git(submodule, path, [
+    'rev-parse', '--path-format=absolute', '--show-toplevel',
   ]).trimEnd().split('\n');
 
   if (top === '' || realpathSync(top) !== realpathSync(path)) {
     throw new Error(`Unknown changed directory at ${ path }. Recheck nested repositories`);
   }
 
-  // A worktree of the same repository holds checks of its own.
-  if (realpathSync(common) === walk.project.common) {
-    walk.hash.update('worktree');
+  // A repository on an unborn branch holds only untracked files.
+  const { index, changed, lines } = readTree(submodule, path);
 
-    return;
-  }
-
-  // A nested repository on an unborn branch holds only untracked files.
-  const { index, changed, lines } = readTree(nested, path);
-
-  walk.hash.update(JSON.stringify([head(nested, path), index, lines]));
-  hashChanged(nested, path, changed);
+  walk.hash.update(JSON.stringify([head(submodule, path), index, lines]));
+  hashChanged(submodule, path, changed);
 }
 
 function hashFile(walk: Walk, path: Buffer): void {
@@ -220,11 +287,19 @@ function hashFile(walk: Walk, path: Buffer): void {
 
 function checkTime(walk: Walk, at: string): void {
   if (performance.now() >= walk.deadline) {
-    throw overLimit(at);
+    throw overLimit(walk, at);
   }
 }
 
-function overLimit(at: string): Error {
-  return new Error(`Tree stamp incomplete after ${ String(STAMP_LIMIT_MS / 1000) } s, at ${ at }. `
+function overLimit(walk: Walk, at: string): Error {
+  const seconds = String(STAMP_LIMIT_MS / 1000);
+
+  if (walk.repository !== undefined) {
+    return new Error(`Tree stamp incomplete after ${ seconds } s in the untracked repository `
+      + `${ walk.repository }. `
+      + 'Ignore it, add it as a submodule or move it out of the checkout, then retry');
+  }
+
+  return new Error(`Tree stamp incomplete after ${ seconds } s, at ${ at }. `
     + 'Ignore or commit large or generated files, then retry');
 }
