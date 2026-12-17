@@ -118,12 +118,13 @@ function select(
 
 // Claude Code links a plan under the directory its session logs in, Codex
 // under the primary checkout, where it logs too: the plan lies under the root
-// of the log of the work's session that linked it last.
+// of the log of the work's session that linked its plan.md last.
 function planRoot(roots: readonly string[], work: Work): string | undefined {
   const links = roots.flatMap(logs)
     .filter((log) => work.sessions.some((ref) =>
       ref.client === log.client && ref.session === log.session))
-    .flatMap((log) => log.records.filter((row) => row.plan === work.point.plan)
+    .flatMap((log) => log.records
+      .filter((row) => row.plan === work.point.plan && row.file === 'plan.md')
       .map((row) => ({ root: log.root, time: Date.parse(row.time) })));
 
   return links.sort((a, b) => a.time - b.time).at(-1)?.root;
@@ -158,7 +159,8 @@ function checkpoint(
 
   const following = log?.records.filter((row) => row.line > line) ?? [];
   const boundary = following.find((row) => typeof row.prompt === 'string');
-  const plan = following.findLast((row) => typeof row.plan === 'string'
+  // The link hooks log every file of a topic; only a linked plan.md is signed.
+  const plan = following.findLast((row) => typeof row.plan === 'string' && row.file === 'plan.md'
     && (boundary === undefined || row.line < boundary.line));
   const properties = typeof plan?.plan === 'string' && log !== undefined ? {
     plan: plan.plan, planDigest: planSignature(log.root, plan.plan),
