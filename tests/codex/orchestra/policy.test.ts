@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
+import { reserve, settle } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { policy } from '../../../hooks/codex/orchestra/plans/policy.ts';
 import { waves } from '../../../hooks/codex/orchestra/plans/waves.ts';
 import { roles } from '../../../hooks/codex/orchestra/roles/roles.ts';
 import { shouldShorten } from '../../../hooks/codex/orchestra/worker/should-shorten.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { makeLab } from '../fixtures/make-lab.ts';
 
 const TASK = {
   modules: 1, slices: 1, changed: 150, code: 333, failures: 0, files: 1, checks: 1, decided: true,
@@ -62,4 +65,24 @@ test('asks once for shorter text and exempts structured workflow answers', () =>
   assert.equal(shouldShorten('a'.repeat(12001), false, false), true);
   assert.equal(shouldShorten('a'.repeat(12001), true, false), false);
   assert.equal(shouldShorten('a'.repeat(12001), false, true), false);
+});
+
+test('answers the result of a shortened return with its mark', async (t) => {
+  const lab = makeLab(t);
+  const directory = join(lab.root, 'orchestra');
+  const { id } = reserve(directory, {
+    role: 'reader', call: 'new', limit: 60, capacity: 2, tree: 'tree', generation: 1,
+    paths: ['src/words.ts'],
+  });
+
+  settle(directory, id, {
+    generation: 1, state: 'completed', verdict: 'DONE', text: 'DONE', shortened: true,
+  });
+  const reply = await dispatch({
+    call: 'result-call', name: 'result', args: { id }, session: 'current', initial: lab.cwd,
+    runtime: lab.root, profile: lab.codex, plugin: lab.root, model: '', effort: '',
+    client: 'cli', mode: '', env: lab.env,
+  }, new Map());
+
+  assert.equal(reply.shortened, true);
 });

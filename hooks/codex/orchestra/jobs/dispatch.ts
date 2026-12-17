@@ -76,7 +76,7 @@ export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields>
 
   return {
     id, state: job.state, role: job.role, verdict: job.verdict, selection: job.selection,
-    text: name === 'result' ? job.text : undefined,
+    text: name === 'result' ? job.text : undefined, shortened: job.shortened,
   };
 }
 

@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { prepareTask } from '../../../hooks/codex/orchestra/roles/prepare-task.ts';
+import { shouldShorten } from '../../../hooks/codex/orchestra/worker/should-shorten.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
+import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { RULE } from '../fixtures/install-probe.ts';
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
@@ -14,6 +17,8 @@ import { runGit } from '../../helpers/run-git.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
 const LIMIT = 128 * 1024;
+const PLAN = '.yapus/plans/2026-12/cache/plan.md';
+const LONG = 'a'.repeat(12001);
 const ADDED = 'src/large.txt';
 const ORIGINAL = `diff --git a/${ ADDED } b/${ ADDED }\n`;
 const LABELS = `--- /dev/null\n+++ b/${ ADDED }\n`;
@@ -33,6 +38,27 @@ function fingerprint(lab: Lab, raw: string): string {
     .update(git(lab, ['ls-files', '--stage', '-z']))
     .update(git(lab, ['status', '--porcelain=v2', '-z', '--no-renames', '--untracked-files=all',
       '--ignore-submodules=dirty'])).digest('hex');
+}
+
+function task(lab: Lab, initial: string, args: Fields): Invocation {
+  return {
+    env: lab.env, plugin: SOURCE, initial, runtime: lab.root, client: 'test',
+    session: 'root', profile: lab.codex, call: 'example', name: 'start',
+    model: 'current', effort: 'medium', mode: 'read-only', args,
+  };
+}
+
+// A linked worktree of the lab, with a one-slice plan in the main checkout alone.
+function linked(lab: Lab): string {
+  const worktree = join(lab.root, 'linked');
+  const plan = join(lab.cwd, PLAN);
+  const steps = [{ id: 'S1', files: ['src/words.ts'], needs: [] }];
+
+  runGit(['worktree', 'add', '-q', worktree], lab.cwd);
+  mkdirSync(dirname(plan), { recursive: true });
+  writeFileSync(plan, `# Primary\n\n\`\`\`yapus-slices\n${ JSON.stringify(steps) }\n\`\`\`\n`);
+
+  return worktree;
 }
 
 function patch(lab: Lab): string {
@@ -412,4 +438,41 @@ test('only Git ignore rules exempt local Yapus files from the untracked check', 
 
   assert.deepEqual(change.paths, ['src/words.ts']);
   assert.doesNotMatch(change.text, /local helper/);
+});
+
+test('exempts a builder patch from the shorten turn', (t) => {
+  const lab = makeLab(t);
+  const builder = prepareTask(task(lab, lab.cwd, {
+    role: 'builder', paths: ['src/words.ts'], criteria: 'Return initials',
+  }));
+
+  assert.equal(shouldShorten(LONG, false, builder.structured), false);
+});
+
+test('exempts a finisher patch from the shorten turn', (t) => {
+  const lab = makeLab(t);
+  const finisher = prepareTask(task(lab, linked(lab), {
+    role: 'finisher', plan: PLAN, slice: 'S1', paths: ['src/words.ts'],
+    criteria: 'Return initials',
+  }));
+
+  assert.equal(shouldShorten(LONG, false, finisher.structured), false);
+});
+
+test('exempts a plan draft from the shorten turn', (t) => {
+  const lab = makeLab(t);
+  const writer = prepareTask(task(lab, lab.cwd, {
+    role: 'plan-writer', paths: [PLAN], criteria: 'Plan the cache',
+  }));
+
+  assert.equal(shouldShorten(LONG, false, writer.structured), false);
+});
+
+test('keeps the shorten turn for a reader answer', (t) => {
+  const lab = makeLab(t);
+  const reader = prepareTask(task(lab, lab.cwd, {
+    role: 'reader', paths: ['src/words.ts'], criteria: 'Identify the export',
+  }));
+
+  assert.equal(shouldShorten(LONG, false, reader.structured), true);
 });

@@ -79,7 +79,10 @@ export function prepareTask(request: Invocation): Prepared {
   ].join('\n\n');
   const input = JSON.stringify({ criteria, sources: change.text });
 
-  return { role, timeout, change, instructions, input, structured: role === 'research-writer' };
+  // A patch, a plan draft or a JSON object loses its use when a worker shortens it.
+  const isStructured = ['builder', 'finisher', 'plan-writer', 'research-writer'].includes(role);
+
+  return { role, timeout, change, instructions, input, structured: isStructured };
 }
 
 function readSources(request: Invocation, role: Role): Prepared['change'] {
