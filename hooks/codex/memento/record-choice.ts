@@ -5,7 +5,7 @@ import type {
   DecisionRecordRow, NewDecisionRecordRow,
 } from '../../shared/decisions/decision-row-kinds.ts';
 import { findQuotedLine } from '../../shared/decisions/find-quoted-line.ts';
-import { MONTH_FILE_NAME } from '../../shared/decisions/get-month-file.ts';
+import { getMonthFile, MONTH_FILE_NAME } from '../../shared/decisions/get-month-file.ts';
 import { parseDecisionArgs } from '../../shared/decisions/parse-decision-args.ts';
 import { readDecisionRows } from '../../shared/decisions/read-decision-rows.ts';
 import { isRecord } from '../../shared/is-record.ts';
@@ -20,18 +20,19 @@ export type Source = Pick<Hook, 'runtime' | 'home' | 'session' | 'env'>;
 
 const MISSING = 'ENOENT';
 
-// The rows of the decision record directory and each line no row comes from,
-// as <file>:<line>. A last line with no newline after it and no JSON text in
-// it shows a row its writer died writing, and appendDecisionRow gives it no
-// number, so it is left out here. Every other line no row comes from is
-// listed, a row of a kind this version cannot read among them, since it may
-// correct an older row. Limit: once appendDecisionRow starts its next row on
-// a new line after a torn line, nothing shows that line torn any more, so it
-// is listed. Throws when a directory or a month file exists but cannot be
-// read.
+// The rows of the decision record directory, each line no row comes from, as
+// <file>:<line>, and each torn line with its number. A last line with no newline after it and
+// no JSON text in it shows a row its writer died writing, and
+// appendDecisionRow gives it no number, so it is torn and not unreadable.
+// Every other line no row comes from is listed, a row of a kind this version
+// cannot read among them, since it may correct an older row. Limit: once
+// appendDecisionRow starts its next row on a new line after a torn line,
+// nothing shows that line torn any more, so it is listed. Throws when a
+// directory or a month file exists but cannot be read.
 export function readDecisionRecord(directory: string): {
   readonly rows: readonly DecisionRecordRow[];
   readonly unreadable: readonly string[];
+  readonly torn: readonly { readonly path: string; readonly line: number }[];
 } {
   // Read before the rows: a row appended in between then has no line here,
   // and every line here has its row there when it has one.
@@ -59,8 +60,13 @@ export function readDecisionRecord(directory: string): {
 
     return line === '' || count > 0 || isTorn ? [] : [`${ path }:${ String(index + 1) }`];
   }));
+  const torn = files.flatMap(({ path, lines }) => {
+    const last = lines.at(-1) ?? '';
 
-  return { rows, unreadable };
+    return last !== '' && rowKey(last) === undefined ? [{ path, line: lines.length }] : [];
+  });
+
+  return { rows, unreadable, torn };
 }
 
 export function recordChoice(
@@ -107,7 +113,7 @@ export function recordChoice(
   };
 
   return withLock(directory, () => {
-    const { rows, unreadable } = readDecisionRecord(directory);
+    const { rows, unreadable, torn } = readDecisionRecord(directory);
 
     if (unreadable.length > 0) {
       throw new Error(`Check the unreadable decision rows at ${ unreadable.join(', ') } `
@@ -142,7 +148,22 @@ export function recordChoice(
       && (known.kind !== 'typed' || (request.kind === 'decide'
         && known.question === request.question)));
 
-    return prior?.id ?? appendDecisionRow(directory, row, new Date().toISOString());
+    if (prior !== undefined) {
+      return prior.id;
+    }
+
+    const time = new Date().toISOString();
+    const { path } = getMonthFile(directory, time);
+    const last = torn.find((entry) => entry.path === path);
+
+    // The appender starts the row on a new line, after which the torn line
+    // reads as an unreadable row that refuses every later write.
+    if (last !== undefined) {
+      throw new Error(`Remove the torn last line ${ path }:${ String(last.line) } of the `
+        + 'decision record before writing');
+    }
+
+    return appendDecisionRow(directory, row, time);
   });
 }
 

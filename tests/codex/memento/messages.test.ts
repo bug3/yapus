@@ -136,16 +136,31 @@ test('links a correction of each decision once', (t) => {
   assert.equal(readDecisionRows(join(home, '.yapus/decisions')).rows.length, 4);
 });
 
-test('writes a choice after a torn last line of the decision record', (t) => {
+test('refuses a choice while the month file it goes to ends in a torn line', (t) => {
   const { say, decide, home } = fixture(t);
   const directory = join(home, '.yapus/decisions');
 
   say('ten minutes');
   const id = decide('decide', '--question', 'TTL', '--choice', '10', '--quote', 'ten minutes');
+  const file = join(directory, `${ id.slice(0, 'YYYY-MM'.length) }.jsonl`);
 
-  appendFileSync(join(directory, `${ id.slice(0, 'YYYY-MM'.length) }.jsonl`), TORN);
-  decide('decide', '--question', 'Size', '--choice', '10', '--quote', 'ten minutes');
-  assert.equal(readDecisionRows(directory).rows.length, 2);
+  appendFileSync(file, TORN);
+  assert.throws(() => decide('decide', '--question', 'Size', '--choice', '10', '--quote',
+    'ten minutes'), {
+    message: `Remove the torn last line ${ file }:2 of the decision record before writing`,
+  });
+  assert.ok(readFileSync(file, 'utf8').endsWith(`\n${ TORN }`));
+});
+
+test('writes a choice after a torn last line of another month file', (t) => {
+  const { say, decide, home } = fixture(t);
+  const directory = join(home, '.yapus/decisions');
+
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, '2020-01.jsonl'), TORN);
+  say('ten minutes');
+  decide('decide', '--question', 'TTL', '--choice', '10', '--quote', 'ten minutes');
+  assert.equal(readDecisionRows(directory).rows.length, 1);
 });
 
 test('names the file and line of a decision row it cannot read before writing', (t) => {
