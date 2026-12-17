@@ -178,12 +178,14 @@ export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEn
 }
 
 // The choices show a task cut or redacted, so a person may type what they
-// saw: a name that is the full task or the displayed task of more than one
-// work selects none of them.
+// saw. The full task decides first; only when no work has it, a name that is
+// the displayed task of more than one work selects none of them.
 function refuseAmbiguousTask(task: string | undefined, matched: readonly Candidate[]): void {
-  const named = matched.flatMap(({ work }) => work !== undefined
-    && (work.point.task === task || excerpt(work.point.task) === task) ? [work.id] : []);
-  const ids = [...new Set(named)].sort();
+  const works = matched.flatMap(({ work }) => work === undefined ? [] : [work]);
+  const full = works.filter(({ point }) => point.task === task);
+  const named = full.length > 0 ? full
+    : works.filter(({ point }) => excerpt(point.task) === task);
+  const ids = [...new Set(named.map(({ id }) => id))].sort();
 
   if (ids.length > 1) {
     throw new Error(`Ambiguous task. It matches works ${ ids.join(', ') }; a task name cannot `

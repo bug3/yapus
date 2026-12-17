@@ -68,46 +68,55 @@ test('does not turn the future work list into a suspended conversation', (t) => 
   assert.deepEqual(searchSessions(lab.cwd, { client: 'claude', query: 'planned' }, lab.env), []);
 });
 
-// One session checkpoints the task ttl, releases it and checkpoints the
-// second task, so two works carry ttl and the second task.
-function twoWorks(t: TestContext, second: string): { next: Current; ids: string[] } {
+// One session checkpoints the first task, releases it and checkpoints the
+// second task, so two works carry the two tasks.
+function twoWorks(t: TestContext, first: string, second: string): {
+  next: Current; ids: string[]; opened: string;
+} {
   const { root, cwd, env } = makeLab(t);
   const store = { base: join(root, 'home/.yapus'), project: projectIdentity(cwd, env).id };
   const owner = { client: 'claude', session: 'old', cwd, env } as const;
 
   writeLog(cwd, 'old', ['cache expiry', 'cache expiry again']);
-  continueWork(owner, ['checkpoint', 'ttl', '1', 'changed', 'test']);
-  const [first] = listWork(store);
+  continueWork(owner, ['checkpoint', first, '1', 'changed', 'test']);
+  const [opened] = listWork(store);
 
-  assert.ok(first !== undefined);
-  continueWork(owner, ['release', first.id, '1']);
+  assert.ok(opened !== undefined);
+  continueWork(owner, ['release', opened.id, '1']);
   continueWork(owner, ['checkpoint', second, '2', 'changed again', 'test']);
   const ids = listWork(store).map(({ id }) => id);
 
   assert.equal(ids.length, 2);
 
-  return { next: { client: 'codex', session: 'next', cwd, env }, ids };
+  return { next: { client: 'codex', session: 'next', cwd, env }, ids, opened: opened.id };
 }
 
 test('a claim whose task matches two works is refused and lists both work ids', (t) => {
-  const { next, ids } = twoWorks(t, 'ttl');
+  const { next, ids } = twoWorks(t, 'ttl', 'ttl');
 
   assert.throws(() => continueWork(next, ['claim', 'claude', 'old', 'ttl']),
     new RegExp(`works ${ ids.join(', ') }`));
 });
 
 test('a show whose task matches two works is refused and lists both work ids', (t) => {
-  const { next, ids } = twoWorks(t, 'ttl');
+  const { next, ids } = twoWorks(t, 'ttl', 'ttl');
 
   assert.throws(() => continueWork(next, ['show', 'claude', 'old', 'ttl']),
     new RegExp(`works ${ ids.join(', ') }`));
 });
 
-test('a claim whose task is the display of another work is refused and lists both ids', (t) => {
-  const { next, ids } = twoWorks(t, 'ttl\nin pkg');
+test('a claim whose task is the display of two works and the task of none is refused', (t) => {
+  const { next, ids } = twoWorks(t, 'ttl\nin src', 'ttl\nin pkg');
 
   assert.throws(() => continueWork(next, ['claim', 'claude', 'old', 'ttl']),
     new RegExp(`works ${ ids.join(', ') }`));
+});
+
+test('a claim whose task is one work\'s task and another\'s display claims the first', (t) => {
+  const { next, opened } = twoWorks(t, 'ttl', 'ttl<');
+
+  assert.match(continueWork(next, ['claim', 'claude', 'old', 'ttl']),
+    new RegExp(`"work":"${ opened }","generation":2`));
 });
 
 test('a search finds a session logged in a project subdirectory a decision row names', (t) => {
