@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
 import { readHook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent, isActive } from '../../../hooks/codex/session/run-hook.ts';
+import { readRecord } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
@@ -37,7 +38,10 @@ test('rejects incompatible receipts without replacing them', (t) => {
   const input = { cwd: lab.cwd, session_id: 'old', hook_event_name: 'SessionStart' };
   const start = readHook(input, env);
 
-  writeRecord(join(start.runtime, 'ordo/active.json'), { format: 2 });
+  const stamp = join(start.runtime, 'ordo/active.json');
+
+  writeRecord(stamp, { format: 2 });
   assert.throws(() => readHook(input, env), /incompatible/);
+  assert.deepEqual(readRecord(stamp), { format: 2 });
   assert.throws(() => readHook({ ...input, session_id: '../old' }, env), /session id/);
 });
