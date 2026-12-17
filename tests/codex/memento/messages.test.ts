@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import {
+import fs, {
   appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { prepareLayout } from '../../../hooks/codex/memento/commands/prepare-layout.ts';
@@ -206,6 +207,40 @@ test('upgrade keeps the old session id and takes an independent copy', (t) => {
   assert.match(report, /backup/);
   assert.equal(findSessionFile(cwd, 'prior').kind, 'file');
   assert.equal(existsSync(source), false);
+});
+
+test('upgrade stops a log move the approval did not list', (t) => {
+  const { hook, cwd, say } = fixture(t);
+  const folder = join(cwd, '.yapus/prompts');
+  const late = join(folder, 'late.jsonl');
+  const copy = fs.cpSync;
+  const line = (prompt: string) => `${ JSON.stringify({ time: DEC, prompt }) }\n`;
+
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'prior.jsonl'), line('old'));
+  say('upgrade');
+  const preview = prepareLayout(hook, cwd, { action: 'upgrade' });
+  const digest = /"digest":"([a-f0-9]+)"/.exec(preview)?.[1];
+
+  assert.ok(digest !== undefined);
+  say(`approve ${ digest }`, new Date(Date.now() + 1000).toISOString());
+  // A log that arrives once its folder is backed up.
+  const backup = t.mock.method(fs, 'cpSync', (...args: Parameters<typeof fs.cpSync>) => {
+    copy(...args);
+    writeFileSync(late, line('late'));
+  });
+
+  syncBuiltinESMExports();
+
+  try {
+    assert.throws(() => prepareLayout(hook, cwd, { action: 'upgrade', accepted: digest }),
+      /Moves differ/);
+  } finally {
+    backup.mock.restore();
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(existsSync(late), true);
 });
 
 test('a failed patch cannot link a preexisting matching plan', (t) => {

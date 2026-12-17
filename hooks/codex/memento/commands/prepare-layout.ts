@@ -20,7 +20,8 @@ export function prepareLayout(
   const { action, accepted } = request;
   const root = join(project, '.yapus');
   const folders = action === 'upgrade' ? ['prompts', 'plans', 'sessions'] : ['memory'];
-  const proposal = action === 'upgrade' ? findMoves(project) : {
+  const found = action === 'upgrade' ? findMoves(project) : undefined;
+  const proposal = found ?? {
     moves: ['Create missing work, rules and reference directories'], left: [],
   };
   const before = folders.filter((name) => existsSync(join(root, name))).map((name) => {
@@ -72,8 +73,14 @@ export function prepareLayout(
     }
   }
 
-  const applied = action === 'upgrade' ? applyMoves(project, findMoves(project).moves)
-    : prepareMemoryDirectory(project);
+  // A log or plan that arrived after its folder was backed up has no
+  // approval and no backup, so only the approved moves run.
+  if (found !== undefined && JSON.stringify(findMoves(project)) !== JSON.stringify(found)) {
+    throw new Error(`Moves differ from the approved preview. Backup ${ backup }. Preview again`);
+  }
+
+  const applied = found === undefined ? prepareMemoryDirectory(project)
+    : applyMoves(project, found.moves);
 
   if (applied.kind === 'failure') {
     throw new Error(`${ applied.detail }. Backup ${ backup }`);
