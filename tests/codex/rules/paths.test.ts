@@ -32,6 +32,13 @@ test('never treats a zsh directory stack position as a literal cd path', () => {
   assert.deepEqual(shellPaths('cat +1/words.ts'), ['+1/words.ts']);
 });
 
+test('rejects zsh command path expansion but preserves literal equals signs', () => {
+  assert.equal(shellPaths('cat =ls'), undefined);
+  assert.equal(shellPaths('cat a.ts && head =node'), undefined);
+  assert.equal(shellPaths('cd =ls && cat words.ts'), undefined);
+  assert.deepEqual(shellPaths('cat "=ls" ./=ls x=y.ts'), ['=ls', './=ls', 'x=y.ts']);
+});
+
 test('rejects the whole chain when a command is unknown, dynamic or incomplete', () => {
   assert.equal(shellPaths('cat a.ts && node change.ts'), undefined);
   assert.equal(shellPaths('cat a.ts && echo $(pwd)'), undefined);

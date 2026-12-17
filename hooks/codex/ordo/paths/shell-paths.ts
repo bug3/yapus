@@ -57,8 +57,8 @@ function readPaths([name, ...args]: readonly string[]): readonly string[] | unde
 function commands(command: string): string[][] | undefined {
   const tokens = command.match(TOKEN);
 
-  // A sticky match can return a valid prefix before an unsupported character.
-  if (tokens?.join('') !== command) {
+  // Sticky matches can stop early. A leading unquoted '=' invokes zsh path lookup.
+  if (tokens?.join('') !== command || tokens.some((token) => token.startsWith('='))) {
     return undefined;
   }
 
