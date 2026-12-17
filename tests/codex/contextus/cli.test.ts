@@ -6,10 +6,16 @@ import { test } from 'node:test';
 import { diveReport, diveStore } from '../../../hooks/codex/contextus/research/dive-store.ts';
 import { researchProof } from '../../../hooks/codex/contextus/research/research-proof.ts';
 import { scope } from '../../../hooks/codex/contextus/research/scope.ts';
+import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
+import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
+import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { hashText } from '../../../hooks/shared/files/hash-text.ts';
+import type { Fields } from '../../../hooks/shared/files/read-record.ts';
+import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
+import { settingsRoot } from '../../../hooks/shared/history/machine-root.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
-import { live, makeLab } from '../fixtures/make-lab.ts';
+import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
 import type { Probe, Step } from '../fixtures/start-provider.ts';
 import { toolReplies } from '../fixtures/tool-replies.ts';
@@ -203,4 +209,62 @@ test('one clarification per conflicting vote stays in the original verifier', li
 
   assert.ok(!ids.includes(''));
   assert.deepEqual(ids, [a, a, b, b, c, c]);
+});
+
+const DIVE = `dive-${ 'a'.repeat(64) }`;
+
+// A call as Orchestra's MCP server hands it on, in a session whose three hooks took this turn.
+function call(lab: Lab, name: string, args: Fields): Invocation {
+  for (const owner of ['orchestra', 'memento', 'contextus']) {
+    writeRecord(join(lab.root, owner, 'active.json'), {
+      format: 1, epoch: 'started', turn: 'current', initial: lab.cwd,
+    });
+  }
+
+  return {
+    call: 'fixture-call', name, args, session: 'current', initial: lab.cwd, runtime: lab.root,
+    profile: lab.codex, plugin: lab.root, model: 'isolated', effort: 'medium', client: 'cli',
+    mode: '', env: lab.env,
+  };
+}
+
+function switchOff(lab: Lab): void {
+  const target = { dataDir: settingsRoot(lab.env.HOME ?? ''), sessionId: 'current' };
+
+  setOption(target, 'switch', ['off']);
+}
+
+test('reads the state of a dive and cancels its worker while Orchestra is off', async (t) => {
+  const lab = makeLab(t);
+  const worker = new AbortController();
+
+  switchOff(lab);
+  writeRecord(join(diveStore(lab.root, DIVE), 'state.json'), { state: 'running' });
+  const status = await dispatch(call(lab, 'status', { id: DIVE }), new Map([[DIVE, worker]]));
+  const cancel = await dispatch(call(lab, 'cancel', { id: DIVE }), new Map([[DIVE, worker]]));
+
+  assert.equal(status.state, 'running');
+  assert.equal(cancel.state, 'running');
+  assert.equal(worker.signal.aborted, true);
+});
+
+test('reads the result of a finished dive while Orchestra is off', async (t) => {
+  const lab = makeLab(t);
+
+  switchOff(lab);
+  writeRecord(join(diveStore(lab.root, DIVE), 'state.json'), {
+    state: 'completed', counts: { supported: 3, unsupported: 0, unverified: 0 },
+  });
+  const reply = await dispatch(call(lab, 'result', { id: DIVE }), new Map());
+
+  assert.equal(reply.state, 'completed');
+  assert.deepEqual(reply.counts, { supported: 3, unsupported: 0, unverified: 0 });
+});
+
+test('refuses a new dive while Orchestra is off', async (t) => {
+  const lab = makeLab(t);
+
+  switchOff(lab);
+  await assert.rejects(dispatch(call(lab, 'dive', { plan: PLAN, questions: QUESTIONS }),
+    new Map()), /Enable Orchestra before a dive/);
 });

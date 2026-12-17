@@ -43,15 +43,17 @@ const INSTRUCTIONS = {
 
 export async function dive(request: Invocation, jobs: Jobs): Promise<Fields> {
   const { runtime, initial, name, args, session, env } = request;
-  const mode = readMode(settingsRoot(env.HOME ?? ''), session);
 
   requireOwners(runtime, initial, ['orchestra', 'memento', 'contextus']);
 
-  if (mode.kind !== 'value' || mode.value !== 'on') {
-    throw new Error('Enable Orchestra before a dive');
-  }
-
+  // A dive that was running when the switch went off stays readable and cancellable.
   if (name === 'dive') {
+    const mode = readMode(settingsRoot(env.HOME ?? ''), session);
+
+    if (mode.kind !== 'value' || mode.value !== 'on') {
+      throw new Error('Enable Orchestra before a dive');
+    }
+
     return start(request, jobs, scope(initial, args));
   }
 
