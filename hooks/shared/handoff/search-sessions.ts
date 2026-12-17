@@ -1,10 +1,12 @@
 import { realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
+import type { DecisionRecordRow } from '../decisions/decision-row-kinds.ts';
 import { readDecisionRows } from '../decisions/read-decision-rows.ts';
 import { runGit } from '../git/run-git.ts';
 import { machineRoot, projectBase } from '../history/machine-root.ts';
 import { projectIdentity, type Project } from '../history/project-identity.ts';
 import { listWork, type Session, type Work } from '../history/work-record.ts';
+import { getConfigDirectory } from '../state/get-config-directory.ts';
 import { entryDigest, logs, type Entry, type SessionLog } from './session-log.ts';
 
 export interface Query {
@@ -53,6 +55,27 @@ export function excerpt(text: string): string {
   return line.replaceAll(/[<>\p{Cc}]/gu, ' ').trim().slice(0, 160);
 }
 
+// The decision rows each client wrote to its own store: Claude Code under its
+// configuration directory, as its record hook writes them, Codex under HOME.
+// One active shared store is both, and is read once.
+export function decisionRows(
+  env: NodeJS.ProcessEnv,
+  clients: readonly Session['client'][],
+): DecisionRecordRow[] {
+  const home = env.HOME ?? '';
+  const config = getConfigDirectory(env);
+  const stores = clients.flatMap((client) => {
+    if (client === 'codex') {
+      return [machineRoot(home)];
+    }
+
+    // A relative directory would resolve against the working directory.
+    return config === undefined || !isAbsolute(config) ? [] : [machineRoot(home, config)];
+  });
+
+  return [...new Set(stores)].flatMap((store) => readDecisionRows(join(store, 'decisions')).rows);
+}
+
 function roots(project: Project, env: NodeJS.ProcessEnv): string[] {
   if (!project.git) {
     return [project.directory];
@@ -74,9 +97,8 @@ function roots(project: Project, env: NodeJS.ProcessEnv): string[] {
 export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEnv): Candidate[] {
   const project = projectIdentity(cwd, env);
   const dirs = roots(project, env);
-  const base = machineRoot(env.HOME ?? '');
   const work = listWork({ base: projectBase(env.HOME ?? ''), project: project.id });
-  const decisions = readDecisionRows(join(base, 'decisions')).rows
+  const decisions = decisionRows(env, ['claude', 'codex'])
     .filter((row) => dirs.includes(row.project));
   const found = dirs.flatMap(logs).filter((log) => matches(log, filter));
   const words = [...new Set(tokens(filter.query ?? ''))];

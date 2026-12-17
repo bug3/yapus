@@ -1,9 +1,8 @@
-import { join } from 'node:path';
-import { readDecisionRows } from '../decisions/read-decision-rows.ts';
-import { machineRoot } from '../history/machine-root.ts';
 import { projectIdentity } from '../history/project-identity.ts';
 import { treeStamp } from '../history/tree-stamp.ts';
-import { type Candidate, excerpt, type Query, searchSessions } from './search-sessions.ts';
+import {
+  type Candidate, decisionRows, excerpt, type Query, searchSessions,
+} from './search-sessions.ts';
 
 export function describeSession(
   project: string,
@@ -48,8 +47,7 @@ function describeWork(source: Candidate, cwd: string, env: NodeJS.ProcessEnv): o
   const current = treeStamp(identity, env);
   const { point, stamp } = work;
   const hasChanged = current.digest !== stamp.digest;
-  const base = machineRoot(env.HOME ?? '');
-  const saved = readDecisionRows(join(base, 'decisions')).rows
+  const saved = decisionRows(env, work.sessions.map(({ client }) => client))
     .filter((row) => row.project === source.root || row.project === identity.primary);
   const decisions = saved.filter((row) => point.decisions.includes(row.id)
     || (row.kind === 'correction' && point.decisions.includes(row.corrects ?? '')))

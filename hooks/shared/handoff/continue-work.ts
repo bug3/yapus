@@ -1,8 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { readDecisionRows } from '../decisions/read-decision-rows.ts';
-import { machineRoot, projectBase } from '../history/machine-root.ts';
+import { projectBase } from '../history/machine-root.ts';
 import { projectIdentity } from '../history/project-identity.ts';
 import { treeStamp } from '../history/tree-stamp.ts';
 import {
@@ -10,7 +9,7 @@ import {
 } from '../history/work-record.ts';
 import { getPlanFile } from '../plan-link/get-plan-file.ts';
 import { describeSession } from './describe-session.ts';
-import { type Query, searchSessions } from './search-sessions.ts';
+import { decisionRows, type Query, searchSessions } from './search-sessions.ts';
 import { entryDigest, logs } from './session-log.ts';
 
 export interface Current extends Session {
@@ -135,7 +134,7 @@ function checkpoint(
     throw new Error('Give task, typed prompt line number, summary, next action and decision ids');
   }
 
-  const decisions = readDecisionRows(join(machineRoot(env.HOME ?? ''), 'decisions')).rows;
+  const decisions = decisionRows(env, [client]);
   const key = client === 'claude' ? session : `codex-${ session }`;
 
   if (ids.some((id) => !decisions.some((row) => row.id === id && row.session === key

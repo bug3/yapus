@@ -33,7 +33,8 @@ function scenario(t: TestContext) {
   const base = machineRoot(join(lab.root, 'home'));
   const store = { base, project: projectIdentity(cwd, env).id };
   const owner = { cwd, env, client: 'claude', session: 'old-cache', remaining: 1 } as const;
-  const record = join(base, 'decisions');
+  // Claude Code records decisions under its configuration directory, not HOME.
+  const record = join(lab.root, 'claude/.yapus/decisions');
   const id = appendDecisionRow(record, {
     kind: 'typed', project: cwd, session: 'old-cache', choice: '10', quote: '10',
     question: 'TTL', quoteTime: TIME,
@@ -72,6 +73,14 @@ test('a descriptive search and an exact id return only the selected task and its
     assert.equal(describeSession(lab.cwd, exact, lab.env), first);
     assert.deepEqual(searchSessions(lab.cwd, { client: 'codex', id: owner.session }, lab.env), []);
   });
+
+test('a Claude checkpoint names a decision from Claude Code\'s own store', (t) => {
+  const { lab, work } = scenario(t);
+
+  assert.deepEqual(work.point.decisions, ['2026-12:1']);
+  assert.match(describeSession(lab.cwd, { client: 'claude', id: 'old-cache' }, lab.env) ?? '',
+    /"choice":"10"/);
+});
 
 test('equal matches never choose the newest session or write anything', (t) => {
   const { lab, store } = scenario(t);

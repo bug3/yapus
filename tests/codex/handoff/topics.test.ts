@@ -22,7 +22,7 @@ test('a checkpoint keeps its own plan, decision and prompt through later topics 
     const next = { ...owner, client: 'codex', session: 'recent' } as const;
     const source = getSessionPath(cwd, 'old', FIRST);
     const target = getSessionPath(cwd, 'codex-recent', FIRST);
-    const id = appendDecisionRow(join(base, 'decisions'), {
+    const id = appendDecisionRow(join(root, 'claude/.yapus/decisions'), {
       kind: 'typed', session: 'old', project: cwd, question: 'method', quote: 'cache',
       choice: 'expiration', quoteTime: FIRST,
     }, FIRST);
