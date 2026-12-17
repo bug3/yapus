@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
@@ -44,6 +44,29 @@ test('invalidates checks on index changes, unstaged changes and untracked conten
   writeFileSync(file, 'third');
 
   assert.equal(new Set([clean, extra, edited, staged, capture()]).size, 5);
+});
+
+test('names a directory outside Git as the cause of a refused stamp', (t) => {
+  const { root, env } = makeLab(t);
+  const plain = join(root, 'plain');
+
+  mkdirSync(plain);
+
+  assert.throws(() => treeStamp(projectIdentity(plain, env), env), {
+    message: `No Git repository at ${ plain }. `
+      + 'Run checks and handoffs in a repository with a commit',
+  });
+});
+
+test('names a branch with no commit as the cause of a refused stamp', (t) => {
+  const { root, env } = makeLab(t);
+  const fresh = join(root, 'fresh');
+
+  runGit(['init', '-q', fresh], root);
+
+  assert.throws(() => treeStamp(projectIdentity(fresh, env), env), {
+    message: `HEAD names no commit at ${ fresh }. Make the first commit, then retry`,
+  });
 });
 
 test('keeps a registered worktree inside the checkout out of its stamp', (t) => {

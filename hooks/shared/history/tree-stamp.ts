@@ -27,8 +27,19 @@ const NESTED_CONFIG = ['-c', 'core.fsmonitor=false', '--no-optional-locks'] as c
 
 export function treeStamp(project: Project, env: NodeJS.ProcessEnv): Stamp {
   const { directory } = project;
+
+  if (!project.git) {
+    throw new Error(`No Git repository at ${ directory }. `
+      + 'Run checks and handoffs in a repository with a commit');
+  }
+
   const walk = { project, env, hash: createHash('sha256'), config: [] };
-  const revision = git(walk, directory, ['rev-parse', '--verify', 'HEAD']).trimEnd();
+  const revision = head(walk, directory);
+
+  if (revision === '') {
+    throw new Error(`HEAD names no commit at ${ directory }. Make the first commit, then retry`);
+  }
+
   const branch = git(walk, directory, ['rev-parse', '--abbrev-ref', 'HEAD']).trimEnd();
   const { index, changed } = readTree(walk, directory);
 
