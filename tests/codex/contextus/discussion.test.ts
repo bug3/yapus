@@ -8,6 +8,8 @@ import { recordChoice } from '../../../hooks/codex/memento/record-choice.ts';
 import { remember } from '../../../hooks/codex/memento/remember.ts';
 import { type Hook, runtimePath } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
+import { appendDecisionRow } from '../../../hooks/shared/decisions/append-decision-row.ts';
+import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import { readPointKinds } from '../../../hooks/shared/discussion/read-point-kinds.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
@@ -165,4 +167,21 @@ test('stops waiting for the answer while a decision row cannot be read', (t) => 
 
   assert.equal(checked.status, 'incomplete');
   assert.ok(JSON.stringify(checked.problems).includes(`${ file }:1`));
+});
+
+test('ignores an agreement row of another project', (t) => {
+  const { who, home, answer, cite } = fixture(t);
+  const directory = join(home, '.yapus/decisions');
+  const id = answer();
+  const row = readDecisionRows(directory).rows.find((entry) => entry.id === id);
+
+  assert.ok(row?.kind === 'agreement');
+  const { session, quote, quoteTime, choice } = row;
+  const elsewhere = appendDecisionRow(directory, {
+    kind: 'agreement', project: join(who.project, 'other'), session, quote, quoteTime, choice,
+    origin: 'codex',
+  }, row.time);
+
+  cite(elsewhere);
+  assert.equal(discussion(who, PLAN, false).status, 'incomplete');
 });
