@@ -190,7 +190,7 @@ export function validateAnswer(task: Prepared, text: string): string {
     }
 
     case 'plan-writer':
-      return /^# .+/m.test(text) && text.split('\n').includes(ACCEPTANCE) ? 'DRAFT' : '';
+      return /^# .+/m.test(text) && text.split(/\r?\n/).includes(ACCEPTANCE) ? 'DRAFT' : '';
     case 'research-writer':
       return text.startsWith('{') && JSON.parse(text) !== null ? 'STRUCTURED' : '';
     case 'bug-hunter':

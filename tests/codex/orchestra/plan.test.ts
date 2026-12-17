@@ -73,6 +73,19 @@ test('builder proposals stay inside named files and never apply themselves', (t)
   assert.equal(task.change.tree, prepareTask(request).change.tree);
 });
 
+test('reads a plan draft written with CRLF line ends as a draft', (t) => {
+  const lab = makeLab(t);
+  const task = prepareTask({
+    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root, client: 'test',
+    session: 'root', profile: lab.codex, call: 'plan-writer', name: 'start',
+    model: 'current', effort: 'medium', mode: 'read-only',
+    args: { role: 'plan-writer', paths: [PATH], criteria: 'Plan the initials function' },
+  });
+
+  assert.equal(validateAnswer(task, '# Plan\r\n\r\n## Acceptance\r\n\r\n- A1. Tests pass\r\n'),
+    'DRAFT');
+});
+
 test('a stale Ordo receipt cannot add standards to an Orchestra-only turn', (t) => {
   const lab = makeLab(t);
   const request: Invocation = {
