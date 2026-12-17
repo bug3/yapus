@@ -103,6 +103,29 @@ test('installed Contextus runs separate gather and verification threads through 
       timeout: 5000, encoding: 'utf8' }).includes('disabled'));
   });
 
+// The same worker answers, each JSON reply inside a Markdown fence.
+function fenced(probe: Probe, root: string): Step {
+  const step = script(probe, root);
+
+  return typeof step === 'object' && 'text' in step
+    ? { text: `\`\`\`json\n${ step.text }\n\`\`\`` } : step;
+}
+
+test('installed Contextus reads fenced worker replies and finishes the dive', live, async (t) => {
+  const lab = makeLab(t);
+
+  mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+  const root = join(lab.codex, 'plugins/cache/yapus/contextus', plugin('contextus').version);
+  const probe = await runScenario(lab, (current) => fenced(current, root), {
+    install: () => installYapus(lab, 'contextus'),
+  });
+  const response = toolReplies(probe.messages.at(-1) ?? '[]').at(-1);
+
+  assert.equal(response?.state, 'completed', probe.log.slice(-1200));
+  assert.deepEqual(response.counts, { supported: 3, unsupported: 0, unverified: 0 });
+  assert.equal(response.malformedReplies, 0);
+});
+
 for (const previous of ['completed', 'old id', 'legacy settings', 'different role settings']) {
   test(`no relaunch for earlier research under ${ previous }`, live, async (t) => {
     const lab = makeLab(t);

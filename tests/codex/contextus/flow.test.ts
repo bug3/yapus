@@ -52,7 +52,7 @@ test('never classifies old pending stages as confirmed non-launches', (t) => {
   assert.match(JSON.stringify(report.calls), /"launched":"unknown"/);
 });
 
-const FAILURES = [['lost start', 0, 1], ['lost reply', 1, 0], ['invalid JSON', 1, 0]] as const;
+const FAILURES = [['lost start', 0, 1], ['lost reply', 1, 0], ['throwing reader', 1, 0]] as const;
 
 for (const [fault, known, unknown] of FAILURES) {
   test(`${ fault } preserves launch evidence and blocks retry`, async (t) => {
@@ -69,7 +69,7 @@ for (const [fault, known, unknown] of FAILURES) {
         assert.equal(diveReport(root).clarifications, 1);
       }
 
-      if (fault === 'invalid JSON') {
+      if (fault === 'throwing reader') {
         JSON.parse('{');
       }
 
@@ -84,6 +84,33 @@ for (const [fault, known, unknown] of FAILURES) {
       /Reconcile/);
   });
 }
+
+test('counts a finished reply with no usable shape apart and never launches it again',
+  async (t) => {
+    const { root } = makeLab(t);
+    const step = { label: 'verify-repo:Q1.C1', mode: 'verify', input: 'three' } as const;
+    const answer = { thread: 'first', reply: 'The claim holds.' };
+
+    writeFileSync(join(root, 'state.json'), '{"state":"failed"}');
+    assert.deepEqual(await cachedStage(root, step, () => Promise.resolve(answer)), answer);
+    const report = diveReport(root);
+
+    assert.equal(report.malformedReplies, 1);
+    assert.equal(report.launches, 1);
+    assert.equal(report.unknownLaunches, 0);
+    assert.equal(needsReconciliation(root), false);
+    assert.deepEqual(await cachedStage(root, step,
+      () => Promise.reject(new Error('relaunched'))), answer);
+  });
+
+test('counts a finished reply of its stage shape as well formed', async (t) => {
+  const { root } = makeLab(t);
+  const step = { label: 'gather-repo:Q1', mode: 'gather', input: 'four' } as const;
+
+  writeFileSync(join(root, 'state.json'), '{"state":"failed"}');
+  await cachedStage(root, step, () => Promise.resolve({ thread: 'first', reply: { claims: [] } }));
+  assert.equal(diveReport(root).malformedReplies, 0);
+});
 
 test('requires bounded repository scope and drops out-of-scope followups', (t) => {
   const { cwd } = makeLab(t);

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judge, type Outcome, vote } from '../../../hooks/codex/contextus/research/judge.ts';
+import {
+  judge, needsClarification, type Outcome, vote,
+} from '../../../hooks/codex/contextus/research/judge.ts';
 import { isRecord } from '../../../hooks/shared/is-record.ts';
 import { findCall } from '../../plugins/contextus/workflows/find-call.ts';
 import {
@@ -105,4 +107,14 @@ test('never counts missing evidence, variant labels or an unreachable source as 
   assert.equal(vote({ evidence: 'Not shown: contradiction\nVerdict: supported' }), 'unopened');
   assert.equal(vote({ evidence: 'Shown: a\n**Not shown**: b\nVerdict: supported' }), 'unopened');
   assert.equal(vote({ evidence: 'Not shown: no file\nVerdict: unopened' }), 'unopened');
+});
+
+test('asks a fenced verifier reply with a missing fact and a positive verdict to clarify', () => {
+  const evidence = 'Shown: a\nNot shown: b\nVerdict: supported';
+
+  assert.equal(needsClarification(`\`\`\`json\n${ JSON.stringify({ evidence }) }\n\`\`\``), true);
+});
+
+test('reads a verifier reply that is not JSON as one with nothing to clarify', () => {
+  assert.equal(needsClarification('The claim holds.'), false);
 });

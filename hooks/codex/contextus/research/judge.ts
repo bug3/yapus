@@ -1,12 +1,39 @@
 import { isRecord } from '../../../shared/is-record.ts';
+import type { Stage } from './check-claim.ts';
 
 export type Vote = 'supported' | 'unsupported' | 'unopened';
 
 export type Outcome = 'verified' | 'not supported' | 'undecided';
 
+const FENCE = /^```(?:json)?\n([\s\S]*)\n```$/;
+
+type Reply = Readonly<Record<string, unknown>>;
+
+const SHAPES: Readonly<Record<Stage['mode'], (reply: Reply) => boolean>> = {
+  gather: (reply) => Array.isArray(reply.claims),
+  verify: (reply) => typeof reply.evidence === 'string',
+  completeness: (reply) => Array.isArray(reply.followUps),
+};
+
+// A worker turn carries no output schema, so its JSON may come inside one Markdown fence.
+// A reply that is not JSON stays its text: a finished answer with no usable shape.
+export function readReply(text: string): unknown {
+  const body = FENCE.exec(text.trim())?.[1] ?? text;
+
+  try {
+    return JSON.parse(body);
+  } catch {
+    return text;
+  }
+}
+
+export function hasShape(mode: Stage['mode'], reply: unknown): boolean {
+  return isRecord(reply) && SHAPES[mode](reply);
+}
+
 // Keep the original evidence and ask the same verifier to resolve a contradiction once.
 export function needsClarification(text: string): boolean {
-  const answer: unknown = JSON.parse(text);
+  const answer = readReply(text);
 
   return isRecord(answer) && typeof answer.evidence === 'string'
     && /^\s*Not shown:/m.test(answer.evidence)

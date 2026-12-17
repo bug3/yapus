@@ -19,7 +19,7 @@ import type { Answer, Stage } from './check-claim.ts';
 import {
   cachedStage, diveReport, diveStore, type Observer, pendingDive, unresolvedDetail,
 } from './dive-store.ts';
-import { needsClarification } from './judge.ts';
+import { needsClarification, readReply } from './judge.ts';
 import { research } from './research.ts';
 import { checkResearch, researchProof } from './research-proof.ts';
 import { type Scope, scope } from './scope.ts';
@@ -187,7 +187,6 @@ async function answer(
       worker.started(thread);
     },
   });
-  const reply: unknown = JSON.parse(text);
 
-  return { thread: identity, reply };
+  return { thread: identity, reply: readReply(text) };
 }

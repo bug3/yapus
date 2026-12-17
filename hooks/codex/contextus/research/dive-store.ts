@@ -5,6 +5,7 @@ import { type Fields, readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import type { Answer, Stage } from './check-claim.ts';
+import { hasShape } from './judge.ts';
 import type { Finding } from './research-file.ts';
 
 export function diveStore(runtime: string, id: string): string {
@@ -151,7 +152,11 @@ export async function cachedStage(directory: string, stage: Stage, ask: Launch):
     throw error;
   }
 
-  record('done', { ...answer, duration: Date.now() - start });
+  // A finished reply is a resolved launch, whatever its shape; the report counts it apart.
+  record('done', {
+    ...answer, duration: Date.now() - start,
+    ...hasShape(stage.mode, answer.reply) ? {} : { malformed: true },
+  });
 
   return answer;
 }
@@ -168,7 +173,7 @@ export function diveReport(directory: string): Fields {
 
       return {
         label, start, duration, status, launched: typeof thread === 'string' || absent,
-        clarified: row.clarified === true,
+        clarified: row.clarified === true, malformed: row.malformed === true,
       };
     }).sort((a, b) => Number(a.start) - Number(b.start)) : [];
 
@@ -177,6 +182,7 @@ export function diveReport(directory: string): Fields {
     launches: calls.filter((call) => call.launched === true).length,
     clarifications: calls.filter((call) => call.clarified).length,
     unknownLaunches: calls.filter((call) => call.launched === 'unknown').length,
+    malformedReplies: calls.filter((call) => call.malformed).length,
     web: 'disabled', tools: 'source snapshots only', tokens: 'not measured', cost: 'not measured',
   };
 }
