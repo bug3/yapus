@@ -1,15 +1,53 @@
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readRecord, type Fields } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
+import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { runGit } from '../../../shared/git/run-git.ts';
 import { settingsRoot } from '../../../shared/history/machine-root.ts';
+import { projectIdentity } from '../../../shared/history/project-identity.ts';
+import { isRecord } from '../../../shared/is-record.ts';
 import { sumLines } from '../../../shared/orchestra/sum-lines.ts';
 import { readBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
 import type { Hook } from '../../session/read-hook.ts';
 import { snapshot } from '../jobs/ledger.ts';
 import { readChange } from '../review/read-change.ts';
 import { policy } from './policy.ts';
+
+const STATUS = ['status', '--porcelain=v2', '-z', '--no-renames', '--untracked-files=all',
+] as const;
+const UNTRACKED = '? ';
+const NEWLINE = 10;
+
+// The untracked paths of a status listing, from the repository root.
+function untrackedPaths(status: string): string[] {
+  return status.split('\0').filter((row) => row.startsWith(UNTRACKED))
+    .map((row) => row.slice(UNTRACKED.length));
+}
+
+// What tells an untracked file from its state at the baseline, with no read of the file.
+function stamp(root: string, path: string): string {
+  const entry = lstatSync(join(root, path), { throwIfNoEntry: false });
+
+  return entry === undefined ? '' : `${ String(entry.size) } ${ String(entry.mtimeMs) }`;
+}
+
+// The numstat record of a new file once Git tracks it: its line count, or dashes for
+// a binary file and for a path that is no regular file.
+function addition(root: string, path: string): string {
+  const file = join(root, path);
+  const bytes = lstatSync(file, { throwIfNoEntry: false })?.isFile() === true
+    ? readFileSync(file) : undefined;
+
+  if (bytes === undefined || bytes.includes(0)) {
+    return `-\t-\t${ path }\0`;
+  }
+
+  const ends = bytes.filter((byte) => byte === NEWLINE).length;
+  const lines = bytes.length > 0 && bytes.at(-1) !== NEWLINE ? ends + 1 : ends;
+
+  return `${ String(lines) }\t0\t${ path }\0`;
+}
 
 export function stopReview(hook: Hook): Fields | undefined {
   const { initial, env, event, runtime, home, session } = hook;
@@ -24,10 +62,16 @@ export function stopReview(hook: Hook): Fields | undefined {
 
   if (event === 'SessionStart') {
     if (!existsSync(file)) {
-      const status = git(['status', '--porcelain', '--untracked-files=no']);
+      const status = git(STATUS);
+      const rows = status.stdout.split('\0').filter(Boolean);
+      const root = projectIdentity(initial, env).directory;
 
+      // A file that was untracked at the start is no work of the session until it changes.
       writeRecord(file, {
-        revision: head.stdout.trim(), clean: status.status === 0 && status.stdout === '',
+        revision: head.stdout.trim(),
+        untracked: Object.fromEntries(untrackedPaths(status.stdout).map((path) =>
+          [path, stamp(root, path)])),
+        clean: status.status === 0 && rows.every((row) => row.startsWith(UNTRACKED)),
       });
     }
 
@@ -38,19 +82,30 @@ export function stopReview(hook: Hook): Fields | undefined {
     return undefined;
   }
 
-  const { revision, clean } = readRecord(file);
+  const { revision, clean, untracked } = readRecord(file);
 
   if (clean !== true || typeof revision !== 'string' || !/^[0-9a-f]{40,64}$/.test(revision)) {
     return undefined;
   }
 
   const diff = git(['diff', '--numstat', '-z', '--no-renames', revision, '--']);
+  const status = git(STATUS);
 
-  if (diff.status !== 0 || diff.stdout === '') {
+  if (diff.status !== 0) {
     return undefined;
   }
 
-  const entries = diff.stdout.split('\0').filter(Boolean);
+  const root = projectIdentity(initial, env).directory;
+  const known = isRecord(untracked) ? untracked : {};
+  const numstat = diff.stdout + untrackedPaths(status.stdout)
+    .filter((path) => known[path] !== stamp(root, path))
+    .map((path) => addition(root, path)).join('');
+
+  if (numstat === '') {
+    return undefined;
+  }
+
+  const entries = numstat.split('\0').filter(Boolean);
   const lines = entries.reduce((total, entry) => {
     const [added, deleted] = entry.split('\t');
 
@@ -59,7 +114,7 @@ export function stopReview(hook: Hook): Fields | undefined {
   const hunt = readBugHunt(settingsRoot(home), session);
   const rules = policy({
     files: entries.length, modules: 1, slices: 1, changed: lines, checks: 1, decided: true,
-    code: sumLines(diff.stdout), failures: 0,
+    code: sumLines(numstat), failures: 0,
     bugHunt: hunt.kind === 'value' && hunt.value === 'on',
     planOnly: entries.every((entry) => /^\d+\t\d+\t\.yapus\/plans\//.test(entry)),
   });
@@ -71,12 +126,14 @@ export function stopReview(hook: Hook): Fields | undefined {
   const { jobs } = snapshot(directory);
   const hasCommits = revision !== head.stdout.trim();
   const range = hasCommits ? revision : undefined;
-  let tree: string;
+  let tree: string | undefined;
+  let gap = '';
 
   try {
     ({ tree } = readChange(initial, env, range));
-  } catch {
-    return { systemMessage: 'Incomplete diff. Verify the change before finishing.' };
+  } catch (error) {
+    // No review can match a diff that cannot be read whole, so the block names its gap.
+    gap = `${ getFirstLine(error) }. `;
   }
 
   const matching = jobs.filter((job) => job.tree === tree && job.state === 'completed');
@@ -91,7 +148,7 @@ export function stopReview(hook: Hook): Fields | undefined {
     return undefined;
   }
 
-  return { decision: 'block', reason: `Orchestra requires ${ missing.join(' and ') }. `
+  return { decision: 'block', reason: `Orchestra requires ${ missing.join(' and ') }. ${ gap }`
     + `Use the start tool for the current tree (base ${ revision }). `
     + 'If blocked by limits or evidence, report the gap and stop.' };
 }

@@ -10,9 +10,17 @@ import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { RULE } from '../fixtures/install-probe.ts';
-import { makeLab, PATCH } from '../fixtures/make-lab.ts';
+import { type Lab, makeLab, PATCH } from '../fixtures/make-lab.ts';
 
 const PATH = '.yapus/plans/2026-12/cache/plan.md';
+
+function gate(lab: Lab): Hook {
+  return {
+    initial: lab.cwd, runtime: lab.root, event: 'SessionStart', home: join(lab.root, 'home'),
+    env: lab.env, plugin: 'orchestra', root: SOURCE, input: {}, version: '1', session: 'a',
+    dependencies: [],
+  };
+}
 
 test('reads a runnable slice schedule and flags a plan that needs approval', (t) => {
   const lab = makeLab(t);
@@ -83,5 +91,46 @@ test('the stop gate fires at 151 changed lines and never loops on a continuation
   assert.equal(stopReview(stop), undefined);
   writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(148));
   assert.equal(stopReview(stop)?.decision, 'block');
+  assert.equal(stopReview({ ...stop, input: { stop_hook_active: true } }), undefined);
+});
+
+test('the stop gate counts a file left untracked after the start, never one from before it',
+  (t) => {
+    const lab = makeLab(t);
+    const start = gate(lab);
+    const stop = { ...start, event: 'Stop' };
+
+    writeFileSync(join(lab.cwd, 'notes.txt'), 'a\n'.repeat(151));
+    stopReview(start);
+    assert.equal(stopReview(stop), undefined);
+    writeFileSync(join(lab.cwd, 'src/new.ts'), 'a\n'.repeat(151));
+    const review = stopReview(stop);
+
+    assert.equal(review?.decision, 'block');
+    assert.match(JSON.stringify(review), /Stage new files/);
+  });
+
+test('the stop gate counts a file from before the start once it changes', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+
+  writeFileSync(join(lab.cwd, 'notes.txt'), 'a\n'.repeat(151));
+  stopReview(start);
+  writeFileSync(join(lab.cwd, 'notes.txt'), 'a\n'.repeat(152));
+  assert.equal(stopReview({ ...start, event: 'Stop' })?.decision, 'block');
+});
+
+test('the stop gate blocks a change it cannot read whole, once a stop', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+  const stop = { ...start, event: 'Stop' };
+
+  stopReview(start);
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(148));
+  writeFileSync(join(lab.cwd, 'src/new.ts'), 'a\n');
+  const review = stopReview(stop);
+
+  assert.equal(review?.decision, 'block');
+  assert.match(JSON.stringify(review), /Untracked files are outside the diff/);
   assert.equal(stopReview({ ...stop, input: { stop_hook_active: true } }), undefined);
 });
