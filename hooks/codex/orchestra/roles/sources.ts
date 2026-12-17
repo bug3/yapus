@@ -1,12 +1,41 @@
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, lstatSync, readFileSync, realpathSync, type Stats } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { validPath } from '../../session/valid-path.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
 import type { Change } from '../review/read-change.ts';
 
+const NO_ENTRY: readonly string[] = ['ENOENT', 'ENOTDIR'];
+
 export interface Snapshot extends Change {
   readonly files: readonly { readonly path: string; readonly text?: string }[];
+}
+
+function entry(path: string): Stats | undefined {
+  try {
+    return lstatSync(path);
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && NO_ENTRY.includes(String(error.code))) {
+      return undefined;
+    }
+
+    throw error;
+  }
+}
+
+// A source may be created only inside real project directories. The nearest
+// existing entry, the destination's own dangling symlink among them, must be a
+// directory whose real path is itself, which judges every existing ancestor.
+function creatable(full: string): boolean {
+  let path = full;
+  let info = entry(path);
+
+  while (info === undefined) {
+    path = dirname(path);
+    info = entry(path);
+  }
+
+  return path !== full && info.isDirectory() && realpathSync(path) === path;
 }
 
 export function sources(cwd: string, paths: unknown, canCreate = false): Snapshot {
@@ -24,6 +53,10 @@ export function sources(cwd: string, paths: unknown, canCreate = false): Snapsho
     }
 
     if (canCreate && !existsSync(full)) {
+      if (!creatable(full)) {
+        throw new Error('Send regular project files only');
+      }
+
       return { path, missing: true };
     }
 
