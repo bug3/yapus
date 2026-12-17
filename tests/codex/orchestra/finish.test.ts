@@ -65,6 +65,18 @@ function addHook(lab: Lab, name: string, script: string): void {
   writeFileSync(join(hooks, name), `#!/bin/sh\n${ script }\n`, { mode: 0o755 });
 }
 
+// The lab's environment with a git ahead of the real one on PATH, which runs
+// script, the real git on its PATH, before each command that holds the word.
+function gitWith(lab: Lab, word: string, script: string): NodeJS.ProcessEnv {
+  const bin = join(lab.root, 'bin');
+
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\nPATH=\${PATH#*:}\ncase " $* " in *" ${ word } "*) ${
+    script } ;; esac\nexec git "$@"\n`, { mode: 0o755 });
+
+  return { ...lab.env, PATH: `${ bin }:${ lab.env.PATH ?? '' }` };
+}
+
 // The line finishSlice refuses with.
 function refusal(where: Location): string {
   try {
@@ -175,4 +187,41 @@ test('a finish leaves the pathspecs of a commit hook their wildcards', (t) => {
   finishSlice(where, ARGS);
 
   assert.equal(readFileSync(seen, 'utf8'), 'src/words.ts\n');
+});
+
+test('a finish whose commit command is cut off after its commit names the commit that landed',
+  (t) => {
+    const { lab, cwd, where, receipt, head } = approvedSlice(t);
+    const env = gitWith(lab, 'commit', 'git "$@"; kill -TERM $$');
+    const message = refusal({ ...where, env });
+    const commit = runGit(['rev-parse', 'HEAD'], cwd).trim();
+
+    assert.match(message, /^git commit did not end with an exit code within 30 s \(.*SIGTERM\) after /);
+    assert.match(message, new RegExp(` after commit ${ commit } landed with the approved tree, `));
+    assert.match(message, new RegExp(` git reset --soft ${ head } and finish again$`));
+    assert.equal(runGit(['rev-parse', 'HEAD^'], cwd).trim(), head);
+    assert.equal(existsSync(receipt), false);
+  });
+
+test('a finish whose commit command is cut off before any commit names that none landed', (t) => {
+  const { lab, cwd, where, receipt, head, staged } = approvedSlice(t);
+  const env = gitWith(lab, 'commit', 'kill -TERM $$');
+
+  assert.match(refusal({ ...where, env }),
+    /^git commit did not end with an exit code within 30 s \(.*SIGTERM\) and no commit /);
+  assert.equal(runGit(['rev-parse', 'HEAD'], cwd).trim(), head);
+  assert.equal(runGit(['write-tree'], cwd).trim(), staged);
+  assert.equal(existsSync(receipt), false);
+});
+
+test('a finish that finds a second commit over its own names both ends of the move', (t) => {
+  const { lab, cwd, where, receipt, head } = approvedSlice(t);
+  const second = 'git commit -q --allow-empty -m "test(tests): add a second commit"';
+  const env = gitWith(lab, 'commit', `git "$@"; exec ${ second }`);
+  const message = refusal({ ...where, env });
+  const commit = runGit(['rev-parse', 'HEAD'], cwd).trim();
+
+  assert.match(message, new RegExp(`^HEAD moved from ${ head } to ${ commit }, which is not`));
+  assert.equal(runGit(['rev-parse', 'HEAD~2'], cwd).trim(), head);
+  assert.equal(existsSync(receipt), false);
 });
