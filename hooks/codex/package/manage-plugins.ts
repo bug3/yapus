@@ -23,6 +23,17 @@ export interface Selection {
   readonly directory: string;
 }
 
+// What applyAction needs of managePlugins: the client, the selection and the
+// marketplace as Codex lists it.
+interface Work {
+  readonly client: Client;
+  readonly action: string;
+  readonly root: string;
+  readonly names: readonly string[];
+  readonly installed: readonly Fields[];
+  readonly invoke: (args: readonly string[]) => string;
+}
+
 const TIMEOUT = 20000;
 
 export function managePlugins(client: Client, selection: Selection): string[] {
@@ -81,6 +92,14 @@ export function managePlugins(client: Client, selection: Selection): string[] {
   }
 
   const previous = action === 'upgrade' ? refreshMarket(root) : undefined;
+
+  return applyAction({ client, action, root, names, installed, invoke }, previous);
+}
+
+// The install, upgrade or doctor of each selected plugin; an upgrade's result
+// names the marketplace it kept.
+function applyAction(work: Work, previous: string | undefined): string[] {
+  const { client, action, root, names, installed, invoke } = work;
   const changes = names.map((key) => {
     const found = installed.find((pkg) => pkg.name === key);
     const { version: expected } = plugin(key);
