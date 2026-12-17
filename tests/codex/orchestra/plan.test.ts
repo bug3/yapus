@@ -164,3 +164,27 @@ test('the stop gate leaves out a finished slice commit and never passes another 
   assert.equal(review?.decision, 'block');
   assert.match(JSON.stringify(review), new RegExp(`base ${ first }`));
 });
+
+test('the stop gate writes one notice when the tree was dirty at its baseline', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+  const stop = { ...start, event: 'Stop' };
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(148));
+  stopReview(start);
+  assert.match(String(stopReview(stop)?.systemMessage), /Orchestra stop review is off/);
+  assert.equal(stopReview(stop), undefined);
+});
+
+test('the stop gate sets its baseline at the first stop without one and keeps it', (t) => {
+  const lab = makeLab(t);
+  const start = gate(lab);
+  const stop = { ...start, event: 'Stop' };
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(151));
+  runGit(['commit', '-qam', 'feat(project): add words'], lab.cwd);
+  assert.equal(stopReview(stop), undefined);
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'b\n'.repeat(151));
+  stopReview({ ...start, input: { source: 'compact' } });
+  assert.equal(stopReview(stop)?.decision, 'block');
+});

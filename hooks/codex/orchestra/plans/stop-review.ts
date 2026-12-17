@@ -18,6 +18,9 @@ const STATUS = ['status', '--porcelain=v2', '-z', '--no-renames', '--untracked-f
 ] as const;
 const UNTRACKED = '? ';
 const NEWLINE = 10;
+const UNCOVERED = 'Orchestra stop review is off for this session. The tree held uncommitted '
+  + 'changes before Orchestra saw it. Request reviews through the start tool, or commit and '
+  + 'start a new session.';
 
 // The untracked paths of a status listing, from the repository root.
 function untrackedPaths(status: string): string[] {
@@ -84,32 +87,42 @@ export function stopReview(hook: Hook): Fields | undefined {
     return undefined;
   }
 
-  if (event === 'SessionStart') {
-    if (!existsSync(file)) {
-      const status = git(STATUS);
-      const rows = status.stdout.split('\0').filter(Boolean);
-      const root = projectIdentity(initial, env).directory;
+  // The first start or stop that reaches here sets the baseline, so a session that started
+  // with the switch off gets one at its first stop, and a compaction keeps the first one.
+  if (!existsSync(file)) {
+    const status = git(STATUS);
+    const rows = status.stdout.split('\0').filter(Boolean);
+    const root = projectIdentity(initial, env).directory;
 
-      // A file that was untracked at the start is no work of the session until it changes.
-      writeRecord(file, {
-        revision: head.stdout.trim(),
-        untracked: Object.fromEntries(untrackedPaths(status.stdout).map((path) =>
-          [path, stamp(root, path)])),
-        clean: status.status === 0 && rows.every((row) => row.startsWith(UNTRACKED)),
-      });
+    // A file that was untracked at the baseline is no work of the session until it changes.
+    writeRecord(file, {
+      revision: head.stdout.trim(),
+      untracked: Object.fromEntries(untrackedPaths(status.stdout).map((path) =>
+        [path, stamp(root, path)])),
+      clean: status.status === 0 && rows.every((row) => row.startsWith(UNTRACKED)),
+    });
+  }
+
+  if (event !== 'Stop' || hook.input.stop_hook_active === true) {
+    return undefined;
+  }
+
+  const start = readRecord(file);
+  const { revision, clean, untracked } = start;
+
+  if (typeof revision !== 'string' || !/^[0-9a-f]{40,64}$/.test(revision)) {
+    return undefined;
+  }
+
+  if (clean !== true) {
+    if (start.noticed === true) {
+      return undefined;
     }
 
-    return undefined;
-  }
+    // Edits that predate the baseline stay out of the review. The person reads that once.
+    writeRecord(file, { ...start, noticed: true });
 
-  if (!existsSync(file) || hook.input.stop_hook_active === true) {
-    return undefined;
-  }
-
-  const { revision, clean, untracked } = readRecord(file);
-
-  if (clean !== true || typeof revision !== 'string' || !/^[0-9a-f]{40,64}$/.test(revision)) {
-    return undefined;
+    return { systemMessage: UNCOVERED };
   }
 
   const project = projectIdentity(initial, env);
