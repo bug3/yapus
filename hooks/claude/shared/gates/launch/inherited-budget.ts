@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { field, readRecord } from '../../../../shared/files/read-record.ts';
-import { workSlot } from '../../../../shared/history/work-slot.ts';
+import { lacksAllowance, workSlot } from '../../../../shared/history/work-slot.ts';
 import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
 
 export function inheritedBudget(directory: string, session: string): string | undefined {
@@ -24,6 +24,13 @@ export function inheritedBudget(directory: string, session: string): string | un
     id: field(saved, 'id'), generation,
   } as const;
 
-  return workSlot(slot, 'take') ? undefined
+  if (workSlot(slot, 'take')) {
+    return undefined;
+  }
+
+  // No allowance on record is not a spent one, and admits no launch either.
+  return lacksAllowance(slot)
+    ? 'The inherited budget is unknown, not exhausted: the previous writer recorded no '
+      + 'allowance. Go on without new subagents'
     : 'The inherited budget is exhausted or the previous writer no longer owns this work';
 }

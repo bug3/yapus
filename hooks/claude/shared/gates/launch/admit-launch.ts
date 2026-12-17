@@ -1,9 +1,6 @@
 import { limits } from '../../../../shared/orchestra/limits.ts';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname, isAbsolute, join } from 'node:path';
-import { field, readRecord } from '../../../../shared/files/read-record.ts';
-import { lacksAllowance } from '../../../../shared/history/work-slot.ts';
-import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
+import { dirname, join } from 'node:path';
 import { readFinishList } from '../../afk/record/read-finish-list.ts';
 import { readRunState, type RunState } from '../../afk/state/read-run-state.ts';
 import { DEFAULT_LIMIT, readLimit } from '../../../../shared/settings/read-limit.ts';
@@ -14,8 +11,6 @@ import type { Launch } from './parse-launch.ts';
 const LAUNCHES_DIR = 'launches';
 const RUN_REFUSAL = "the run's launch limit is used up; "
   + 'go on in this session without new subagents';
-const UNKNOWN_ALLOWANCE = 'The inherited budget is unknown, not exhausted: the previous writer '
-  + 'recorded no allowance. Go on without new subagents';
 
 // The review of a finish item, which an /afk run launches past its limit
 // MAX_JUDGE_LAUNCHES times for each item, whether or not a verdict follows.
@@ -65,7 +60,7 @@ export function admitLaunch(dataDir: string, launch: Launch): string | undefined
   const refusal = inheritedBudget(dataDir, sessionId);
 
   if (refusal !== undefined) {
-    return hasUnknownAllowance(dataDir, sessionId) ? UNKNOWN_ALLOWANCE : refusal;
+    return refusal;
   }
 
   const logPath = getLogPath(dataDir, sessionId);
@@ -74,24 +69,6 @@ export function admitLaunch(dataDir: string, launch: Launch): string | undefined
   appendFileSync(logPath, `${ line }\n`);
 
   return undefined;
-}
-
-// Whether the work the session's marker of an inherited budget names holds no
-// allowance, which inheritedBudget refuses in the words of a spent one. It
-// reads the marker as inheritedBudget does, after that has refused.
-function hasUnknownAllowance(dataDir: string, sessionId: string): boolean {
-  const saved = readRecord(getSettingPath(dataDir, 'handoff.json', sessionId));
-  const { generation } = saved;
-  const base = field(saved, 'base');
-
-  return saved.format === 1 && isAbsolute(base) && typeof generation === 'number'
-    && lacksAllowance({
-      store: { base, project: field(saved, 'project') },
-      client: 'claude',
-      session: sessionId,
-      id: field(saved, 'id'),
-      generation,
-    });
 }
 
 // Counts the launches admitted for the session.

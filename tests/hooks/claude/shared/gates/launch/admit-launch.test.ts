@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -370,6 +371,26 @@ test('refuses a launch on inherited work with a spent allowance as exhausted', (
     'The inherited budget is exhausted or the previous writer no longer owns this work',
   );
   assert.equal(countLaunches(dataDir, 's1'), 0);
+});
+
+test('reads the marker of an inherited budget once for a refused launch', (t) => {
+  const dataDir = makeInheritedWork(t, {});
+  const marker = join(dataDir, 'sessions', 's1_handoff.json');
+  const read = fs.readFileSync;
+  const reads = t.mock.method(fs, 'readFileSync', (...args: Parameters<typeof read>) => (
+    read(...args)));
+
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  admitLaunch(dataDir, makeLaunch('s1'));
+
+  assert.deepEqual(
+    reads.mock.calls.map((call) => call.arguments[0]).filter((path) => path === marker),
+    [marker],
+  );
 });
 
 // A data directory whose session s1 holds the marker of an inherited budget,
