@@ -20,6 +20,18 @@ test('collects reads across literal && commands and skips echo operands', () => 
   assert.deepEqual(shellPaths('cat a\\ b.ts&&echo done'), ['a b.ts']);
 });
 
+test('never treats a zsh directory stack position as a literal cd path', () => {
+  assert.equal(shellPaths('cd +1 && cat words.ts'), undefined);
+  assert.equal(shellPaths('cd +0&&cat words.ts&&echo done'), undefined);
+  assert.equal(shellPaths('cd "+012" && cat words.ts'), undefined);
+  assert.equal(shellPaths("cd +'01' && cat words.ts"), undefined);
+  assert.equal(shellPaths('cd -1 && cat words.ts'), undefined);
+  assert.deepEqual(shellPaths('cd ./+1 && cat words.ts'), ['+1/words.ts']);
+  assert.deepEqual(shellPaths('cd +1/ && cat words.ts'), ['+1/words.ts']);
+  assert.deepEqual(shellPaths('cd +1x && cat words.ts'), ['+1x/words.ts']);
+  assert.deepEqual(shellPaths('cat +1/words.ts'), ['+1/words.ts']);
+});
+
 test('rejects the whole chain when a command is unknown, dynamic or incomplete', () => {
   assert.equal(shellPaths('cat a.ts && node change.ts'), undefined);
   assert.equal(shellPaths('cat a.ts && echo $(pwd)'), undefined);

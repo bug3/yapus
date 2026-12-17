@@ -18,7 +18,9 @@ export function shellPaths(command: string): string[] | undefined {
   const cd = chain[0]?.[0] === 'cd' ? chain.shift() : undefined;
   const prefix = cd?.[1] ?? '';
 
-  if (cd !== undefined && (cd.length !== 2 || prefix === '' || prefix.startsWith('-'))) {
+  // zsh resolves +N through its directory stack even when the operand was quoted.
+  if (cd !== undefined && (cd.length !== 2 || prefix === '' || prefix.startsWith('-')
+    || /^\+\d+$/.test(prefix))) {
     return undefined;
   }
 
