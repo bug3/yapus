@@ -15,6 +15,9 @@ import { readChange } from '../review/read-change.ts';
 import { type Location, sliceState } from './slice-state.ts';
 
 const COMMIT_TIMEOUT_MS = 30000;
+// The lock's usual wait, for the reads of a finish ahead, and the limit of its
+// commit: that finish holds the lock across both.
+const LOCK_WAIT_MS = 2000 + COMMIT_TIMEOUT_MS;
 const MS_PER_SECOND = 1000;
 
 // HEAD before the commit and the staged tree the approval covers.
@@ -193,5 +196,5 @@ export function finishSlice(where: Location, args: readonly string[]): string {
     });
 
     return head.commit;
-  });
+  }, LOCK_WAIT_MS);
 }

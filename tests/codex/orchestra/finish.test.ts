@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -22,6 +22,8 @@ const DONE = { state: 'completed', generation: 1 } as const;
 const CHECK = [process.execPath, '--version'] as const;
 const APPROVE = { verdict: 'APPROVE', thread: 'independent' } as const;
 const UNOBSERVED = 'Review the observed finisher proposal for this slice and plan revision';
+// Longer than the 2000 ms a lock waits by default in with-lock.ts.
+const HELD_MS = 2500;
 
 // A linked worktree whose staged slice S1 holds all that a finish asks for: the
 // plan's GO, a passed check, an observed proposal and an independent APPROVE.
@@ -320,3 +322,17 @@ test('a finish whose reviewed files changed after their observed proposal asks f
 
     assert.equal(refusal(where), UNOBSERVED);
   });
+
+test('a finish that starts while another holds the lock for its commit waits and commits', (t) => {
+  const { where, receipt } = approvedSlice(t);
+  const lock = join(dirname(receipt), 'write.lock');
+  const release =
+    `setTimeout(() => require('node:fs').rmdirSync(${ JSON.stringify(lock) }), ${ String(HELD_MS) })`;
+
+  // The lock of a finish ahead, which another process holds and then releases.
+  mkdirSync(lock, { recursive: true });
+  spawn(process.execPath, ['-e', release], { stdio: 'ignore' });
+
+  assert.equal(refusal(where), 'No refusal');
+  assert.equal(existsSync(receipt), true);
+});
