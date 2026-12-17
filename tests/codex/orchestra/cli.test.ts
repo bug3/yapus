@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { settingRequest } from '../../../hooks/codex/orchestra/commands/setting-request.ts';
 import { currentSlot } from '../../../hooks/codex/orchestra/jobs/current-slot.ts';
 import { snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
+import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { requireOwners } from '../../../hooks/codex/session/require-owners.ts';
+import { readRecord } from '../../../hooks/shared/files/read-record.ts';
 import { projectBase } from '../../../hooks/shared/history/machine-root.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { treeStamp } from '../../../hooks/shared/history/tree-stamp.ts';
@@ -51,6 +54,58 @@ test('refuses the work slot from another worktree of the project', (t) => {
   runGit(['worktree', 'add', '-qb', 'feat/linked', linked], lab.cwd);
 
   assert.throws(() => currentSlot(request(lab, linked)), /original worktree/);
+});
+
+function selected(root: string, prompt: string): Hook {
+  return {
+    env: {}, input: { prompt, turn_id: 'turn' }, plugin: 'orchestra', version: '', root,
+    dependencies: [], home: root, session: 'session', event: 'UserPromptSubmit',
+    initial: root, runtime: root,
+  };
+}
+
+test('registers the picker link of the switch skill as its request', (t) => {
+  const { root } = makeLab(t);
+
+  settingRequest(selected(root, `[$orchestra:switch](${ root }/skills/switch/SKILL.md) off`));
+
+  assert.deepEqual(readRecord(join(root, 'orchestra/request.json')),
+    { action: 'switch', turn: 'turn', choice: ['off'] });
+});
+
+test('registers the picker link of the bug-hunt skill as its request', (t) => {
+  const { root } = makeLab(t);
+  const link = `[$orchestra:bug-hunt](${ root }/skills/bug-hunt/SKILL.md)`;
+
+  settingRequest(selected(root, `${ link } on --global`));
+
+  assert.deepEqual(readRecord(join(root, 'orchestra/request.json')),
+    { action: 'bug-hunt', turn: 'turn', choice: ['--global', 'on'] });
+});
+
+test('ignores a switch link to a skill file outside the plugin root', (t) => {
+  const { root } = makeLab(t);
+
+  settingRequest(selected(root, '[$orchestra:switch](/elsewhere/skills/switch/SKILL.md) off'));
+
+  assert.equal(existsSync(join(root, 'orchestra/request.json')), false);
+});
+
+test('ignores a switch link to the file of another skill', (t) => {
+  const { root } = makeLab(t);
+
+  settingRequest(selected(root,
+    `[$orchestra:switch](${ root }/skills/agent-limit/SKILL.md) off`));
+
+  assert.equal(existsSync(join(root, 'orchestra/request.json')), false);
+});
+
+test('ignores the picker link of the switch skill with a number', (t) => {
+  const { root } = makeLab(t);
+
+  settingRequest(selected(root, `[$orchestra:switch](${ root }/skills/switch/SKILL.md) 5`));
+
+  assert.equal(existsSync(join(root, 'orchestra/request.json')), false);
 });
 
 test('keeps the same user turn for all owners after automatic compaction', live, async (t) => {
