@@ -47,8 +47,15 @@ export function rolePreferences(home: string): Preferences | undefined {
     return undefined;
   }
 
+  const owner = process.getuid?.();
+
+  if (owner === undefined) {
+    throw new Error(`The owner of ${ path } cannot be read on this platform. `
+      + 'Remove the file to use the inherited worker models');
+  }
+
   if (!info.isFile() || realpathSync(path) !== path
-    || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0) {
+    || info.uid !== owner || (info.mode & 0o077) !== 0) {
     throw new Error('Check the path and permissions of the Codex role settings');
   }
 

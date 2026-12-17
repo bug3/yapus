@@ -49,6 +49,16 @@ test('does not delegate a local action or accept an unknown effort', (t) => {
   assert.throws(() => rolePreferences(home), /role/);
 });
 
+test('names the unreadable owner of the role settings where the platform has no user id', (t) => {
+  const { home, path, preferences } = setup(t);
+
+  writeRecord(path, preferences);
+  t.mock.property(process, 'getuid', undefined);
+
+  assert.throws(() => rolePreferences(home),
+    /owner of .*codex-roles\.json cannot be read on this platform\. Remove the file/);
+});
+
 function plan(planType: string) {
   return { type: 'chatgpt', planType };
 }
