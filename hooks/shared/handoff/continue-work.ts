@@ -27,18 +27,30 @@ export interface Current extends Session {
   readonly evidence?: { readonly command: string; readonly tree: string; readonly exit: number };
 }
 
+// The plan.md of the plan under the root, when it lies there as itself.
+function planPath(root: string, plan: string): string | undefined {
+  const path = join(root, '.yapus/plans', plan, 'plan.md');
+
+  return getPlanFile(root, path)?.plan === plan && existsSync(path) && realpathSync(path) === path
+    ? path : undefined;
+}
+
+function fileDigest(path: string): string {
+  return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+
 export function planSignature(root: string, plan?: string): string | undefined {
   if (plan === undefined) {
     return undefined;
   }
 
-  const path = join(root, '.yapus/plans', plan, 'plan.md');
+  const path = planPath(root, plan);
 
-  if (getPlanFile(root, path)?.plan !== plan || !existsSync(path) || realpathSync(path) !== path) {
+  if (path === undefined) {
     throw new Error('Missing or moved plan. Verify the checkpoint');
   }
 
-  return createHash('sha256').update(readFileSync(path)).digest('hex');
+  return fileDigest(path);
 }
 
 export function continueWork(current: Current, args: readonly string[]): string {
