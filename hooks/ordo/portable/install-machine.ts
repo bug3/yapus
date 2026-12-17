@@ -57,7 +57,14 @@ export function installMachine(
       + 'Finish it there or remove the directory, then install again');
   }
 
-  if (isShared && mode === 'machine' && readFileSync(stamp, 'utf8').trim() !== version) {
+  const stamped = isShared ? readFileSync(stamp, 'utf8').trim() : undefined;
+
+  if (stamped !== undefined && isNewer(stamped, version)) {
+    throw new Error(`Ordo ${ stamped } hooks at ${ target } are newer than this package's `
+      + `${ version }. Update the package first`);
+  }
+
+  if (stamped !== undefined && mode === 'machine' && stamped !== version) {
     throw new Error('An earlier Ordo installation exists. Run upgrade');
   }
 
@@ -72,4 +79,13 @@ export function installMachine(
   return [`Installed Ordo ${ version } at ${ target }`,
     'To undo, unset the global core.hooksPath only while it points here.',
     'Keep this directory while the other client uses it.'];
+}
+
+// Whether the version a stamp holds is later than own, part by part as numbers.
+function isNewer(stamped: string, own: string): boolean {
+  const parts = stamped.split('.').map((part) => Number(part));
+  const ownParts = own.split('.').map((part) => Number(part));
+  const first = parts.findIndex((part, index) => part !== ownParts[index]);
+
+  return first !== -1 && (parts[first] ?? 0) > (ownParts[first] ?? 0);
 }

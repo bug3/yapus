@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { readPluginVersion } from '../../../hooks/shared/read-plugin-version.ts';
 import { setup } from './setup.ts';
 
 test('Codex followed by Claude shares one installed hook directory', (t) => {
@@ -121,4 +122,37 @@ test('an install beside a Claude hook copy without a stamp is refused', (t) => {
   rmSync(left, { recursive: true });
   assert.equal(cli('machine').status, 0);
   assert.equal(git('config', '--global', 'core.hooksPath'), join(home, '.yapus/ordo/hooks/git'));
+});
+
+test('an older package refuses to upgrade or install over newer hooks', (t) => {
+  const { cli, home } = setup(t);
+  const stamp = join(home, '.yapus/ordo/version');
+  const newer = join(home, '.yapus/ordo/hooks/git/newer');
+
+  assert.equal(cli('machine').status, 0);
+  writeFileSync(stamp, '99.0.0');
+  writeFileSync(newer, 'x');
+  const upgrade = cli('upgrade');
+
+  assert.equal(upgrade.status, 2);
+  assert.match(
+    upgrade.stderr,
+    /Ordo 99\.0\.0 hooks at \S+ are newer than this package's \S+\. Update the package first\n$/,
+  );
+  assert.equal(cli('machine').stderr, upgrade.stderr);
+  assert.equal(readFileSync(stamp, 'utf8'), '99.0.0');
+  assert.equal(existsSync(newer), true);
+});
+
+test('upgrade writes its hooks and version over an older stamp', (t) => {
+  const { cli, home, plugin } = setup(t);
+  const stamp = join(home, '.yapus/ordo/version');
+  const older = join(home, '.yapus/ordo/hooks/git/older');
+
+  assert.equal(cli('machine').status, 0);
+  writeFileSync(stamp, '0.0.1');
+  writeFileSync(older, 'x');
+  assert.equal(cli('upgrade').status, 0);
+  assert.equal(readFileSync(stamp, 'utf8'), readPluginVersion(plugin));
+  assert.equal(existsSync(older), false);
 });
