@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
@@ -90,4 +91,16 @@ test('asks for a fresh check when the check record holds no command digest', (t)
 
   assert.throws(() => localAnswer(runnerRequest(lab, command), directory),
     /Run this exact check/);
+});
+
+test('runs no check command when its record cannot be written', (t) => {
+  const lab = makeLab(t);
+  const directory = join(lab.root, 'orchestra');
+  const marker = join(lab.root, 'ran');
+
+  mkdirSync(directory, { mode: 0o500 });
+
+  assert.throws(() => runCheck(directory, [process.execPath, '-e',
+    `require('node:fs').writeFileSync(${ JSON.stringify(marker) }, '')`], lab), /EACCES/);
+  assert.equal(existsSync(marker), false);
 });

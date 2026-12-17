@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { withoutLocalGitVariables } from '../../../shared/git/run-git.ts';
@@ -39,6 +40,14 @@ export function runCheck(
     throw new Error('Give a named check after --');
   }
 
+  const record = join(directory, 'check.json');
+  const probe = `${ record }.probe`;
+
+  // A sandbox that refuses the record refuses this write before the command runs, so the
+  // refusal's request to run the command again never repeats a command that ran.
+  writeRecord(probe, {});
+  rmSync(probe, { force: true });
+
   const { cwd, env } = caller;
   const project = projectIdentity(cwd, env);
   const before = treeStamp(project, env);
@@ -60,7 +69,7 @@ export function runCheck(
     error: !isSame ? 'The checked tree changed. Run again.' : excerpt(exit === 0 ? '' : line),
   };
 
-  writeRecord(join(directory, 'check.json'), evidence);
+  writeRecord(record, evidence);
 
   return evidence;
 }
