@@ -36,13 +36,6 @@ test('exits 0 with no output on a failure of an ended run', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
 });
 
-test('exits 0 with no output on a failure in plan mode', (t) => {
-  const run = makeStopRun(t);
-  const hookRun = runWake(run, { permission_mode: 'plan' });
-
-  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
-});
-
 test('exits 0 with the cause on stderr when the run state cannot be read', (t) => {
   const run = makeStopRun(t);
   const path = getRunStatePath(run.dataDir, run.sessionId);
@@ -73,15 +66,12 @@ test('exits 0 with no output on stdin that is not JSON', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
 });
 
-// The wake program run through run.sh on a StopFailure of the run's session,
-// with the input's fields replaced by the given ones.
-function runWake(run: AfkRun, fields: object = {}) {
+// The wake program run through run.sh on a StopFailure of the run's session.
+function runWake(run: AfkRun) {
   const failure = {
     session_id: run.sessionId,
     hook_event_name: 'StopFailure',
-    permission_mode: 'default',
     error: 'server_error',
-    ...fields,
   };
 
   return spawnSync('bash', [RUN_SH, 'claude/autonomia/afk/wake'], {

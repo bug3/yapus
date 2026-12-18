@@ -148,15 +148,6 @@ test('lets the run rest when /afk off ends it during the delay', async (t) => {
   assert.equal((await judgeWake(getInput(run, FAILED_AT), clock)).kind, 'rest');
 });
 
-test('lets the session rest in plan mode', async (t) => {
-  const run = makeWakeRun(t);
-  const clock = makeClock(FAILED_AT);
-  const input = getInput(run, FAILED_AT, { permission_mode: 'plan' });
-
-  assert.equal((await judgeWake(input, clock)).kind, 'rest');
-  assert.deepEqual([clock.slept, readStopFailures(run)], [[], undefined]);
-});
-
 test('lets the session rest on a Stop input', async (t) => {
   const run = makeWakeRun(t);
   const input = getInput(run, FAILED_AT, { hook_event_name: 'Stop' });
@@ -279,7 +270,6 @@ function getInput(run: AfkRun, time: string, fields: object = {}): Input {
   const failure = {
     session_id: run.sessionId,
     hook_event_name: 'StopFailure',
-    permission_mode: 'default',
     error: 'server_error',
     ...fields,
   };

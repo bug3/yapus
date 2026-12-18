@@ -38,13 +38,12 @@ const MINUTE_MS = 60 * 1000;
 const FIRST_DELAY_MINUTES: readonly number[] = [1, 5, 15];
 // The delay at the fourth failed turn in a row and every later one.
 const LATER_DELAY_MINUTES = 60;
-const PLAN_MODE = 'plan';
 const REST: Wake = { kind: 'rest', detail: undefined };
 
 // Whether the turn a StopFailure ended is started again, and when. The wake
 // counts the failure (countStopFailures) and waits its delay only when the
-// session's run is active, not past its deadline, not in plan mode and not
-// waiting for the person (getWaiting), and when the failure's time plus the
+// session's run is active, not past its deadline and not waiting for the
+// person (getWaiting), and when the failure's time plus the
 // delay is not past the deadline. After the delay it reads the run and the
 // count again, and wakes only when the run is the same, still active, before
 // its deadline and not waiting, and the count still holds this failure's
@@ -55,8 +54,7 @@ export async function judgeWake(input: Input, clock: Clock): Promise<Wake> {
   const { dataDir, time } = input;
   const failure = parseStopInput(input.stdinText);
 
-  if (dataDir === undefined || dataDir === '' || failure?.event !== 'StopFailure'
-    || failure.permissionMode === PLAN_MODE) {
+  if (dataDir === undefined || dataDir === '' || failure?.event !== 'StopFailure') {
     return REST;
   }
 
