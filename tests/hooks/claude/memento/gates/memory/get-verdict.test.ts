@@ -20,7 +20,17 @@ test('denies a new topic file and names the file and the memory directory', (t) 
   assert.ok(verdict.kind === 'deny');
   assert.match(verdict.reason, /^yapus memento memory: x\.md is new in auto memory,/u);
   assert.ok(verdict.reason.includes(
-    `\n6. Anything else: ${ input.projectRoot ?? '' }/.yapus/memory/reference/<name>.md.\n`,
+    `\n8. Anything else: ${ input.projectRoot ?? '' }/.yapus/memory/reference/<name>.md.\n`,
+  ));
+});
+
+test('denies a new topic file and names the person\'s rules directory', (t) => {
+  const input = makeNewTopicInput(t, UNDECLARED);
+  const verdict = getVerdict(input);
+
+  assert.ok(verdict.kind === 'deny');
+  assert.ok(verdict.reason.includes(
+    ` <name>.md in ${ input.configDirectory ?? '' }/.yapus/memory/rules. Not for `,
   ));
 });
 

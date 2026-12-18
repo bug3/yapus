@@ -1,9 +1,9 @@
 import { writeSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
-import { getMemoryDirectory } from '../../../../shared/memory/get-memory-directory.ts';
+import { getMemoryDirectory, RULES } from '../../../../shared/memory/get-memory-directory.ts';
 import { readSorting } from '../sorting/read-sorting.ts';
 import { applySteps, findBackup } from './apply-steps.ts';
 import {
@@ -72,7 +72,12 @@ function consolidate(input: Input): readonly string[] {
   const { projectRoot, mode, configDirectory } = input;
   const memoryDirectory = getMemoryDirectory(projectRoot);
   const read = readConsolidateTexts(TEXTS_PATH);
-  const sorting = readSorting(memoryDirectory);
+  const sorting = readSorting({
+    memory: memoryDirectory,
+    personRules: configDirectory === undefined
+      ? undefined
+      : join(getMemoryDirectory(configDirectory), RULES),
+  });
 
   if (read.kind === 'failure') {
     return [`${ read.detail }; ${ REINSTALL }`];

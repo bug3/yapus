@@ -66,7 +66,7 @@ test('creates the memory directory, says so and prints the guide with the order'
     [
       0,
       '',
-      `created ${ memoryDirectory }, kept out of git by its .gitignore\n${ getGuide(memoryDirectory) }`,
+      `created ${ memoryDirectory }, kept out of git by its .gitignore\n${ getGuide(memoryDirectory, getPersonRules(migration)) }`,
     ],
   );
   assert.deepEqual(
@@ -85,9 +85,25 @@ test('prints the guide alone and changes nothing where the directory is there', 
 
   assert.deepEqual(
     [run.status, run.stderr, run.stdout],
-    [0, '', getGuide(join(migration.projectRoot, '.yapus', 'memory'))],
+    [0, '', getGuide(join(migration.projectRoot, '.yapus', 'memory'), getPersonRules(migration))],
   );
   assert.deepEqual(readTrees(migration), before);
+});
+
+test('names an unknown directory for the person\'s rules where no configuration is set', (t) => {
+  const migration = makeBareProject(t);
+  const run = spawnSync('bash', [RUN_SH, HOOK_NAME, migration.projectRoot], {
+    cwd: makeTempDir(t),
+    encoding: 'utf8',
+    env: { ...makeEnv(t, migration), HOME: '', CLAUDE_CONFIG_DIR: '' },
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+
+  assert.deepEqual([run.status, run.stderr], [0, '']);
+  assert.match(
+    run.stdout,
+    / <name>\.md in an unknown directory: leave the source in place until CLAUDE_CONFIG_DIR or HOME is set\. Not for /u,
+  );
 });
 
 test('leaves an ignore file with other content as it is', (t) => {
@@ -191,7 +207,7 @@ test('prints the guide on a second apply and changes nothing', (t) => {
 
   assert.deepEqual(
     [run.status, run.stderr, run.stdout],
-    [0, '', getGuide(join(migration.projectRoot, '.yapus', 'memory'))],
+    [0, '', getGuide(join(migration.projectRoot, '.yapus', 'memory'), getPersonRules(migration))],
   );
   assert.deepEqual(readTrees(migration), before);
 });
@@ -610,22 +626,30 @@ function readTrees({ projectRoot, configDirectory }: Migration): unknown[] {
   return [readTree(projectRoot), readTree(configDirectory)];
 }
 
+// The person's rules directory under the configuration directory.
+function getPersonRules({ configDirectory }: Migration): string {
+  return join(configDirectory, '.yapus', 'memory', 'rules');
+}
+
 // What a run prints when the project has no moves file: the approved guide,
 // then the order a fact is sorted by.
-function getGuide(memoryDirectory: string): string {
+function getGuide(memoryDirectory: string, personRules: string): string {
   const movesPath = join(memoryDirectory, 'consolidation.json');
-  const sorting = readSorting(memoryDirectory);
+  const sorting = readSorting({ memory: memoryDirectory, personRules });
 
   assert.ok(sorting.kind === 'text');
 
   return `${ PROGRAM }: no moves file at ${ movesPath }. With no auto memory to sort, nothing `
     + 'more is needed. Otherwise read MEMORY.md and every file of the auto memory directory whole '
-    + 'and sort each by the order below. Change no file of the auto memory directory yourself: '
+    + 'and sort each fact in it by the order below. Change no file of the auto memory directory '
+    + 'yourself: '
     + 'the backup is taken when the steps are made, and they drop the MEMORY.md lines of the '
     + 'files they move or remove. Write the parts of a file that holds more than one fact, or a '
     + `file with no one-line description, as new files under ${ memoryDirectory } and give that `
-    + 'file a remove step. Show the person one line per file, where '
-    + 'it goes and why, and the candidates for the repository on their own. Then write '
+    + 'file a remove step. Show the person one line per file, where it goes and why, and on '
+    + 'their own the files whose lesson goes to a check, the repository\'s own text or the '
+    + 'person\'s rules: give each a remove step, and after the person\'s ok make its change '
+    + 'yourself before the steps are applied; until then the file stays. Then write '
     + `${ movesPath } as { "memoryDirectory": "<absolute path>", "steps": [ { "move": "<file>", `
     + '"to": "<directory>/<name>.md" }, { "remove": "<file>" } ] }; a file no step names stays.\n'
     + `${ sorting.text }\n`;
