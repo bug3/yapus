@@ -42,7 +42,7 @@ function fingerprint(lab: Lab, raw: string): string {
 
 function task(lab: Lab, initial: string, args: Fields): Invocation {
   return {
-    env: lab.env, plugin: SOURCE, initial, runtime: lab.root, client: 'test',
+    env: lab.env, plugin: SOURCE, initial, runtime: lab.root,
     session: 'root', profile: lab.codex, call: 'example', name: 'start',
     model: 'current', effort: 'medium', mode: 'read-only', args,
   };
@@ -320,7 +320,7 @@ test('both roles select rules from both original paths of an encoded rename', (t
   runGit(['mv', 'src/words.ts', 'src/words.md'], lab.cwd);
   pad(lab, LIMIT + 1);
   const request = {
-    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root, client: 'test',
+    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root,
     session: 'root', profile: lab.codex, call: 'example', name: 'start',
     model: 'current', effort: 'medium', mode: 'read-only',
     args: { role: 'diff-reviewer', base, criteria: 'Check the change.' },

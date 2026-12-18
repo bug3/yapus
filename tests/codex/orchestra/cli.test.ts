@@ -25,7 +25,7 @@ const NAMESPACE = 'mcp__yapus_orchestra';
 function request(lab: Lab, initial: string): Invocation {
   return {
     call: 'call', args: {}, name: 'start', session: 'owner', initial, runtime: lab.root,
-    profile: '', plugin: '', model: '', effort: '', client: 'codex', mode: 'on', env: lab.env,
+    profile: '', plugin: '', model: '', effort: '', mode: 'on', env: lab.env,
   };
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import { claudeHistory } from '../../../hooks/codex/memento/history/claude-history.ts';
 import {
   codexHistory, selectedTurns,
@@ -34,30 +34,22 @@ test('Claude fallback checks paths inside each file and skips tools and damaged 
   assert.deepEqual(claudeHistory(config, project, 'deleted'), []);
 });
 
-// A codex on PATH that prints the version and starts an app-server that closes
-// after it reads the first request, so the request is written before it goes.
-function fakeCli(t: TestContext, version: string) {
+test('Codex fallback history reports a missing CLI', async (t) => {
   const lab = makeLab(t);
-  const bin = join(lab.root, 'bin');
+  const env = { ...lab.env, PATH: lab.cwd };
 
-  mkdirSync(bin);
-  writeFileSync(join(bin, 'codex'), '#!/bin/sh\n'
-    + `if [ "$1" = --version ]; then echo "codex-cli ${ version }"; else read -r line; fi\n`,
-  { mode: 0o755 });
-
-  return { cwd: lab.cwd, env: { ...lab.env, PATH: `${ bin }:${ lab.env.PATH ?? '' }` } };
-}
-
-test('Codex fallback history refuses a Codex CLI of an untested version', async (t) => {
-  const { cwd, env } = fakeCli(t, '0.1.0');
-
-  await assert.rejects(oldHistory(cwd, env, { client: 'codex' }), /incompatible Codex CLI/);
+  await assert.rejects(oldHistory(lab.cwd, env, { client: 'codex' }), { code: 'ENOENT' });
 });
 
-test('Codex fallback history starts the app-server of a tested Codex CLI', async (t) => {
-  const { cwd, env } = fakeCli(t, '0.178.0');
+test('Codex fallback history checks the app-server reply without a version probe', async (t) => {
+  const lab = makeLab(t);
+  const env = { ...lab.env, PATH: lab.cwd };
 
-  await assert.rejects(oldHistory(cwd, env, { client: 'codex' }), /app-server closed/);
+  writeFileSync(join(lab.cwd, 'codex'), [
+    '#!/bin/sh', '[ "$1" = app-server ] || exit 1', 'read -r line', 'echo invalid',
+  ].join('\n'), { mode: 0o700 });
+
+  await assert.rejects(oldHistory(lab.cwd, env, { client: 'codex' }), /Invalid Codex app-server/);
 });
 
 test('Codex history pages by exact cwd and reads the selected turns without resuming',

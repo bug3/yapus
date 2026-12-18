@@ -18,7 +18,7 @@ function runnerRequest(lab: Lab, command: string): Invocation {
   return {
     call: 'call', args: { role: 'runner', command }, name: 'start', session: 'session',
     initial: lab.cwd, runtime: lab.root, profile: '', plugin: '', model: '', effort: '',
-    client: 'codex', mode: 'on', env: lab.env,
+    mode: 'on', env: lab.env,
   };
 }
 

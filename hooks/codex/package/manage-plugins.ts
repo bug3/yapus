@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { getFirstLine } from '../../shared/get-first-line.ts';
 import { isRecord } from '../../shared/is-record.ts';
-import { clientVersion } from '../session/client-version.ts';
 import { runtimePath } from '../session/read-hook.ts';
 import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { buildMarket } from './build-market.ts';
@@ -47,8 +46,6 @@ export function managePlugins(client: Client, selection: Selection): string[] {
   const invoke = (args: readonly string[]) => execFileSync(client.cli, args, {
     env: client.env, encoding: 'utf8', timeout: TIMEOUT, stdio: ['ignore', 'pipe', 'pipe'],
   });
-
-  clientVersion(invoke(['--version']));
 
   // Codex cannot list a marketplace whose folder is gone; a build at the same path restores it.
   if ((action === 'remove' || action === 'doctor') && !existsSync(directory)) {

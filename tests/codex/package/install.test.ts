@@ -15,6 +15,20 @@ import { runScenario } from '../fixtures/run-scenario.ts';
 
 const MAIN = join(import.meta.dirname, '../../../hooks/codex/package/main.ts');
 
+test('checks the plugin listing without probing the CLI version', (t) => {
+  const { cwd, env } = makeLab(t);
+  const cli = join(cwd, 'codex');
+
+  writeFileSync(cli, [
+    '#!/bin/sh', '[ "$1 $2 $3" = "plugin marketplace list" ] || exit 1',
+    'echo \'{"marketplaces":{}}\'',
+  ].join('\n'), { mode: 0o700 });
+
+  assert.throws(() => managePlugins({ cli, env }, {
+    action: 'doctor', directory: cwd, name: 'orchestra',
+  }), /Unexpected Codex plugin listing/);
+});
+
 test('installs dependencies once without claiming trust and retains history on removal',
   live, (t) => {
     const lab = makeLab(t);
