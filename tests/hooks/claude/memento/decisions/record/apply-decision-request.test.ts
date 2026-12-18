@@ -47,6 +47,8 @@ import {
   getSessionPath,
 } from '../../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import type { TempFile } from '../../../../../helpers/make-temp-repo.ts';
+import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
 import { makeDecisionRecord } from '../../../shared/decisions/helpers/make-decision-record.ts';
 
 const PERSON_SESSION = 'person-session';
@@ -968,6 +970,115 @@ test('lesson of a box answer that left the recommendation goes to the person\'s 
     kind: 'text',
     text: 'recorded lesson row 2026-12:3 for row 2026-12:2\nShow the person this line:\nLesson '
       + `for every project: When a config is written: use YAML (${ rule })\n`,
+  });
+});
+
+// A project whose memory holds the project's files, and whose person's record
+// lies in <config>/.yapus/decisions, as the hook gives it, beside the memory
+// holding the person's files, so the memory start reads the person's rules
+// there; and that configuration directory.
+function makeConfigProject(
+  t: TestContext,
+  files: { readonly project: readonly TempFile[]; readonly person: readonly TempFile[] },
+): { project: Project; config: string } {
+  const project = makeProject(t, []);
+  const projectRoot = makeMemoryProject(t, files.project);
+  const config = makeMemoryProject(t, files.person);
+  const recordDirectory = join(config, '.yapus', 'decisions');
+
+  return {
+    project: { ...project, target: { ...project.target, projectRoot, recordDirectory } },
+    config,
+  };
+}
+
+// A rule file whose description holds the characters.
+function getRuleText(description: string): string {
+  return `---\ndescription: "${ description }"\n---\n`;
+}
+
+// Fifty-nine rules whose lines take 99 characters each in the list.
+const LISTED_RULES: readonly TempFile[] = [...Array.from({ length: 59 }).keys()].map((index) => ({
+  path: `rules/rule-${ String(index + 10) }.md`,
+  text: getRuleText('d'.repeat(80)),
+}));
+const CONFIG_RULE = 'config-format.md';
+
+test('lesson in the project\'s rules lists the rules their group\'s share cuts', (t) => {
+  // Twelve of the sixty rules fit in the project's share, the saved rule's line being short.
+  const { project } = makeConfigProject(t, {
+    project: [...LISTED_RULES, { path: `rules/${ CONFIG_RULE }`, text: RULE_TEXT }],
+    person: [],
+  });
+  const correction = appendCorrection(project);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'project',
+    path: RULE,
+    reason: 'every config of this project',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded lesson row 2026-12:2 for row 2026-12:1\nShow the person this line:\nLesson '
+      + `for this project: When a config is written: use YAML (${ RULE })\n`
+      + 'After this save the list at the session\'s start would hold the lines below; merge, '
+      + 'shorten or remove rules until the lines this save caused are gone:\n'
+      + '.yapus/memory/rules/: 48 rules cut from this list by their group\'s share; read them all'
+      + ' with grep "^description:" \'.yapus/memory/rules/\'*.md, then merge, shorten or remove'
+      + ' rules until none is cut.\n',
+  });
+});
+
+test('lesson in the person\'s rules lists a description past the limit by its path', (t) => {
+  const description = `When a config is written: ${ 'y'.repeat(130) }`;
+  const { project, config } = makeConfigProject(t, {
+    project: [],
+    person: [{ path: `rules/${ CONFIG_RULE }`, text: getRuleText(description) }],
+  });
+  const correction = appendCorrection(project);
+  const rule = join(config, '.yapus', 'memory', 'rules', CONFIG_RULE);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'person',
+    path: rule,
+    reason: 'every project',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded lesson row 2026-12:2 for row 2026-12:1\nShow the person this line:\nLesson '
+      + `for every project: ${ description } (${ rule })\n`
+      + 'After this save the list at the session\'s start would hold the lines below; merge, '
+      + 'shorten or remove rules until the lines this save caused are gone:\n'
+      + `1 rule descriptions pass 150 characters, the longest in ${ rule }; shorten each to its `
+      + 'situation and action, and move the rest into its file\'s body.\n',
+  });
+});
+
+test('lesson kept as work lists no finding of the rules', (t) => {
+  const { project } = makeConfigProject(t, {
+    project: [
+      { path: `rules/${ CONFIG_RULE }`, text: getRuleText('d'.repeat(151)) },
+      { path: `work/${ CONFIG_RULE }`, text: WORK_TEXT },
+    ],
+    person: [],
+  });
+  const correction = appendCorrection(project);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'work',
+    path: WORK,
+    reason: 'the person decides the standard',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded lesson row 2026-12:2 for row 2026-12:1\nShow the person this line:\nLesson '
+      + `kept as work: ${ WORK }\n`,
   });
 });
 

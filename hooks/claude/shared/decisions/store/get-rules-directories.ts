@@ -9,11 +9,13 @@ const MEMORY = 'memory';
 // Where an accepted rule goes: the project's memory rules, and whether the
 // project keeps its rules there, since a rule for the project alone is
 // proposed only there; and the person's rules for every project, of the same
-// form under the configuration directory.
+// form under the configuration directory, with that directory, the root the
+// memory start reads the person's rules from.
 export interface RulesDirectories {
   readonly project: string;
   readonly projectExists: boolean;
   readonly person: string;
+  readonly personRoot: string;
 }
 
 // The rules directories of the project and of the person, the person's
@@ -27,6 +29,7 @@ export function getRulesDirectories(
   return {
     ...getProjectRules(projectRoot),
     person: join(dirname(recordDirectory), MEMORY, RULES),
+    personRoot: dirname(dirname(recordDirectory)),
   };
 }
 
@@ -34,7 +37,9 @@ export function getRulesDirectories(
 // there, as the memory start that lists them decides it: not where a file
 // or a link stands in its place, nor where the memory directory cannot be
 // searched, since the memory start then lists none of them either.
-export function getProjectRules(projectRoot: string): Omit<RulesDirectories, 'person'> {
+export function getProjectRules(
+  projectRoot: string,
+): Omit<RulesDirectories, 'person' | 'personRoot'> {
   const project = join(getMemoryDirectory(projectRoot), RULES);
 
   try {

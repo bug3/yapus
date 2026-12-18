@@ -17,6 +17,7 @@ import {
   type RulesDirectories,
 } from '../../../shared/decisions/store/get-rules-directories.ts';
 import { readSorting, type Sorting } from '../../memory/sorting/read-sorting.ts';
+import { getListCuts } from '../../memory/start/get-list-cuts.ts';
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { findQuotedLine } from '../../../../shared/decisions/find-quoted-line.ts';
 import { findRunDecision, type RunDecision } from './find-run-decision.ts';
@@ -29,6 +30,8 @@ const GO_ON = 'record nothing for this answer and go on';
 const LESSON_ONLY = 'record a lesson only for a correction or a box answer that left your '
   + 'recommendation';
 const SHOW_LINE = 'Show the person this line:';
+const CUTS_LINE = 'After this save the list at the session\'s start would hold the lines below; '
+  + 'merge, shorten or remove rules until the lines this save caused are gone:';
 const REINSTALL = 'reinstall the plugin';
 // The description a memory file of a work item and of a rule starts with, as
 // the memory start lists it.
@@ -243,11 +246,14 @@ function getLessonLine(id: string): string {
 // recommendation, went: nowhere, or a file its home takes, as FileHome
 // states. A lesson in the project's memory first gives the memory directory
 // what it lacks, its ignore file among them, so the file stays out of git.
-// Reads the person's record and the file; writes one row. Returns the lines
-// the person is shown, then the reminder of the session's other rows with no
-// lesson and the sorting text, or why nothing was written.
+// Reads the person's record, the file and, for a rule, the rules the memory
+// start lists; writes one row. Returns the lines the person is shown, then for
+// a rule the findings the start would list after the save, then the reminder
+// of the session's other rows with no lesson and the sorting text, or why
+// nothing was written.
 function applyLesson(target: DecisionTarget, request: LessonRequest, time: string): Applied {
   const { recordDirectory, sessionId, projectRoot } = target;
+  const rules = getRulesDirectories(recordDirectory, projectRoot);
   const read = readRecord(recordDirectory);
 
   if (read.kind === 'failure') {
@@ -262,7 +268,7 @@ function applyLesson(target: DecisionTarget, request: LessonRequest, time: strin
 
   const unsorted = getUnsorted(read.rows, sessionId).filter((id) => id !== request.row);
   const sorting = unsorted.length > 0
-    ? readLessonSorting(projectRoot, getRulesDirectories(recordDirectory, projectRoot))
+    ? readLessonSorting(projectRoot, rules)
     : undefined;
 
   if (sorting?.kind === 'failure') {
@@ -298,11 +304,36 @@ function applyLesson(target: DecisionTarget, request: LessonRequest, time: strin
   const lines = [
     `recorded lesson row ${ id } for row ${ request.row }`,
     ...placed.report === undefined ? [] : [SHOW_LINE, placed.report],
+    ...getCutLines(home, projectRoot, rules),
     ...getReminder(unsorted),
     ...sorting === undefined ? [] : [sorting.text],
   ];
 
   return { kind: 'text', text: lines.map((line) => `${ line }\n`).join('') };
+}
+
+// The findings the memory start would list after a rule of the project or
+// of the person is saved, under the line asking to clear those the save
+// caused; none for another home or where the start would list none.
+function getCutLines(
+  home: LessonHome,
+  projectRoot: string,
+  rules: RulesDirectories,
+): readonly string[] {
+  switch (home) {
+    case 'nothing':
+    case 'check':
+    case 'repository':
+    case 'work':
+      return [];
+    case 'project':
+    case 'person':
+      return leadCuts(getListCuts(projectRoot, rules.personRoot));
+  }
+}
+
+function leadCuts(cuts: readonly string[]): readonly string[] {
+  return cuts.length === 0 ? [] : [CUTS_LINE, ...cuts];
 }
 
 // Why the row named by the id teaches no lesson, or undefined when it does.
