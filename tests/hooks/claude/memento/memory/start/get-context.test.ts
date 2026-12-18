@@ -26,7 +26,7 @@ const PAID_RUNS: TempFile = {
   path: 'rules/paid-runs.md',
   text: '---\ndescription: "Ask before a paid run"\n---\n',
 };
-const UPKEEP_START = /^When a rule replaces another, /u;
+const UPKEEP_START = /^When a lesson changes a rule of the same situation, /u;
 const TIDY = 'Tidy these when the task allows: ask the person about a work item that may be'
   + ' finished, and sort what MEMORY.md holds beyond every session\'s need; an edit to an open'
   + ' entry restarts its count.';
@@ -107,7 +107,7 @@ test('leaves out every finding once a rule is left out, each group with its coun
       findings.split('\n').length,
       findings.split('\n')[0],
     ],
-    [2902, 'and 39 more', 2, 'and 2 more'],
+    [2941, 'and 39 more', 2, 'and 2 more'],
   );
 });
 
@@ -126,7 +126,7 @@ test('keeps every rule and leaves out the findings past the cap with their count
       findings.split('\n').length,
       findings.split('\n').at(-2),
     ],
-    [2989, 'rules/briefs.md: Keep a brief short', 44, 'and 38 more'],
+    [2977, 'rules/briefs.md: Keep a brief short', 43, 'and 39 more'],
   );
 });
 

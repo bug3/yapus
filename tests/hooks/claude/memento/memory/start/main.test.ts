@@ -23,9 +23,10 @@ const READ_INDEX = 'Read a directory\'s index with Bash, grep "^description:"'
   + ' them; the Grep tool skips these files, which a .gitignore keeps out of git.';
 const ONE_WORK_ITEM = 'Project memory is in .yapus/memory: work 1 (open items), rules 0,'
   + ` reference 0. ${ READ_INDEX }`;
-const UPKEEP = 'When a rule replaces another, keep the old file and give it superseded-by:'
-  + ' "<new name>". When a work item is finished, write its lesson under rules/ or reference/'
-  + ' first and delete its entry after, since a deleted file cannot be restored.';
+const UPKEEP = 'When a lesson changes a rule of the same situation, rewrite that rule\'s file.'
+  + ' When a work item is finished, move what it settled out first, a lesson already found to'
+  + ' its one place and the rest to reference/, and delete its entry after, since a deleted file'
+  + ' cannot be restored.';
 const TIDY = 'Tidy these when the task allows: ask the person about a work item that may be'
   + ' finished, and sort what MEMORY.md holds beyond every session\'s need; an edit to an open'
   + ' entry restarts its count.';
@@ -202,7 +203,7 @@ test('leaves out the index lines and keeps the rest with an index it cannot read
   );
 });
 
-// A rule's line takes 99 characters here, so a 25th would pass 3,000.
+// A rule's line takes 99 characters here, so a 24th would pass 3,000.
 test('keeps the context of 60 rules within 3,000 characters and counts the ones left out', (t) => {
   const rules = [...Array.from({ length: 60 }).keys()].map((index) => ({
     path: `rules/rule-${ String(index + 10) }.md`,
@@ -214,7 +215,7 @@ test('keeps the context of 60 rules within 3,000 characters and counts the ones 
 
   assert.deepEqual(
     [blocks.join('\n\n').length, signpostLines.length, signpostLines.at(-1)],
-    [2995, 26, 'and 36 more'],
+    [2935, 25, 'and 37 more'],
   );
 });
 
