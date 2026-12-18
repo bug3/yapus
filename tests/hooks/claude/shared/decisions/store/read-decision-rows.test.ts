@@ -78,19 +78,29 @@ const AGREEMENT: DecisionRecordRow = {
   quote: 'ok, go ahead',
   quoteTime: TIME,
 };
+const LESSON: DecisionRecordRow = {
+  ...BASE,
+  id: '2026-12:7',
+  n: 7,
+  kind: 'lesson',
+  lessonOf: '2026-12:3',
+  home: 'project',
+  path: '.yapus/memory/rules/agents-folder.md',
+  reason: 'a project noun',
+};
 
 test('reads a row of each kind back as written', (t) => {
   const directory = makeTempDir(t);
 
   writeFileSync(
     join(directory, '2026-12.jsonl'),
-    [BOX, TYPED, CORRECTION, CONFIRMATION, MODEL, AGREEMENT]
+    [BOX, TYPED, CORRECTION, CONFIRMATION, MODEL, AGREEMENT, LESSON]
       .map((row) => `${ JSON.stringify(row) }\n`)
       .join(''),
   );
 
   assert.deepEqual(readDecisionRows(directory), {
-    rows: [BOX, TYPED, CORRECTION, CONFIRMATION, MODEL, AGREEMENT],
+    rows: [BOX, TYPED, CORRECTION, CONFIRMATION, MODEL, AGREEMENT, LESSON],
     unreadable: 0,
   });
 });
@@ -128,6 +138,35 @@ test('skips a box row of an unknown form', (t) => {
   );
 
   assert.deepEqual(readDecisionRows(directory), { rows: [], unreadable: 1 });
+});
+
+test('reads a lesson row with no path, as a lesson of no home holds', (t) => {
+  const directory = makeTempDir(t);
+  const lesson: DecisionRecordRow = {
+    ...BASE,
+    id: '2026-12:8',
+    n: 8,
+    kind: 'lesson',
+    lessonOf: '2026-12:3',
+    home: 'nothing',
+    reason: 'it will not recur',
+  };
+
+  writeFileSync(join(directory, '2026-12.jsonl'), `${ JSON.stringify(lesson) }\n`);
+
+  assert.deepEqual(readDecisionRows(directory), { rows: [lesson], unreadable: 0 });
+});
+
+test('skips a lesson row of an unknown home or with no reason', (t) => {
+  const directory = makeTempDir(t);
+
+  writeFileSync(
+    join(directory, '2026-12.jsonl'),
+    `${ JSON.stringify({ ...LESSON, home: 'rules' }) }\n`
+      + `${ JSON.stringify({ ...LESSON, reason: undefined }) }\n`,
+  );
+
+  assert.deepEqual(readDecisionRows(directory), { rows: [], unreadable: 2 });
 });
 
 test('reads no rows from a directory that does not exist', (t) => {

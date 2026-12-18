@@ -73,6 +73,22 @@ test('shows a confirmed model row', (t) => {
   assert.deepEqual(found, [ids[0]]);
 });
 
+test('never shows a lesson row, even one whose reason holds the words', (t) => {
+  const { ids, found } = search(t, [
+    given('2026-11-20', correction(HERE, 'Which port?')),
+    given('2026-11-21', {
+      kind: 'lesson',
+      project: HERE,
+      session: SESSION,
+      lessonOf: '2026-11:1',
+      home: 'nothing',
+      reason: 'the port is fixed by the server',
+    }),
+  ], ['port']);
+
+  assert.deepEqual(found, [ids[0]]);
+});
+
 test('shows a corrected row as its correction, found by the corrected row words', (t) => {
   const { ids, found } = search(t, [
     given('2026-11-20', box(HERE, 'took-recommended', 'Which port?')),

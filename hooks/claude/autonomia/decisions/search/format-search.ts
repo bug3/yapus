@@ -66,6 +66,7 @@ function getOwnQuestion(row: DecisionRecordRow): string | undefined {
       return row.question;
     case 'confirmation':
     case 'agreement':
+    case 'lesson':
       return undefined;
     case 'model':
       return row.question ?? row.subject;

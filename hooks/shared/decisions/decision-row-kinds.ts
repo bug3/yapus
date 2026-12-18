@@ -7,6 +7,7 @@ export const decisionRowKinds = [
   'confirmation',
   'model',
   'agreement',
+  'lesson',
 ] as const;
 
 export type DecisionRowKind = (typeof decisionRowKinds)[number];
@@ -23,6 +24,19 @@ export const BOX_FORMS = [
 ] as const;
 
 export type BoxForm = (typeof BOX_FORMS)[number];
+
+// Where a lesson went: nowhere, a check, the repository's text, a work item,
+// the project's memory or the person's rules.
+export const lessonHomes = [
+  'nothing',
+  'check',
+  'repository',
+  'work',
+  'project',
+  'person',
+] as const;
+
+export type LessonHome = (typeof lessonHomes)[number];
 
 // What every row carries: its id, <YYYY-MM>:<n>, which names its month file
 // and its number in it; that number, from 1; its ISO time; the absolute path
@@ -110,13 +124,25 @@ export interface AgreementRow extends Base {
   readonly quoteTime: string;
 }
 
+// The disposition of the lesson a row taught, named by that row's id: the
+// home it went to, the path written there, which a lesson of no home lacks,
+// and why.
+export interface LessonRow extends Base {
+  readonly kind: 'lesson';
+  readonly lessonOf: string;
+  readonly home: LessonHome;
+  readonly path?: string;
+  readonly reason: string;
+}
+
 export type DecisionRecordRow =
   | BoxRow
   | TypedRow
   | CorrectionRow
   | ConfirmationRow
   | ModelRow
-  | AgreementRow;
+  | AgreementRow
+  | LessonRow;
 
 // A row of each kind before it is numbered and timed.
 type Unnumbered<Row> = Row extends DecisionRecordRow ? Omit<Row, 'id' | 'n' | 'time'> : never;

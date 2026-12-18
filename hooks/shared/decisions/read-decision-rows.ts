@@ -7,6 +7,7 @@ import {
   type DecisionRecordRow,
   type DecisionRowKind,
   decisionRowKinds,
+  lessonHomes,
 } from './decision-row-kinds.ts';
 import { MONTH_FILE_NAME } from './get-month-file.ts';
 
@@ -97,6 +98,10 @@ function parseKind(
 
     case 'agreement': {
       return parseAgreement(base, fields);
+    }
+
+    case 'lesson': {
+      return parseLesson(base, fields);
     }
   }
 }
@@ -207,6 +212,27 @@ function parseAgreement(base: Base, fields: Fields): DecisionRecordRow | undefin
   return isString(choice) && isString(quote) && isTime(quoteTime)
     ? { ...base, kind: 'agreement', choice, quote, quoteTime }
     : undefined;
+}
+
+function parseLesson(base: Base, fields: Fields): DecisionRecordRow | undefined {
+  const { lessonOf, path, reason } = fields;
+  const home = lessonHomes.find((known) => known === fields.home);
+
+  if (
+    !isString(lessonOf) || home === undefined || !isOptional(path, isString)
+    || !isString(reason)
+  ) {
+    return undefined;
+  }
+
+  return {
+    ...base,
+    kind: 'lesson',
+    lessonOf,
+    home,
+    ...(path === undefined ? {} : { path }),
+    reason,
+  };
 }
 
 function isOptions(value: unknown): value is readonly BoxOption[] {
