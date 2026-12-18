@@ -8,6 +8,7 @@ import {
   RUN_TEXT_TEMPLATE_PATH,
 } from '../../../../../../hooks/claude/autonomia/afk/command/format-run-text.ts';
 import type {
+  PlanSource,
   RunState,
 } from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import { getRunState } from '../../../shared/afk/helpers/make-afk-run.ts';
@@ -228,8 +229,8 @@ test('names the master plan of the sub-plan this session wrote last', () => {
     formatRunText('{plan}\n{agreement}', { ...FACTS, state, hasPlanFile: true, agreement }),
     '`/work/app/.yapus/plans/2026-11/the-work/plan.md`, the master plan of the sub-plan this '
       + 'session wrote last.\n'
-      + '`/work/app/.yapus/plans/2026-11/the-work/agreement.md`, agreed with the person before '
-      + 'the plan.',
+      + '`/work/app/.yapus/plans/2026-11/the-work/agreement.md`, the agreement written with the '
+      + 'person before the plan.',
   );
 });
 
@@ -255,8 +256,8 @@ test('names the agreement beside the plan', () => {
 
   assert.equal(
     formatRunText('{agreement}', { ...FACTS, state, agreement }),
-    '`/work/app/.yapus/plans/2026-11/the-plan/agreement.md`, agreed with the person before the '
-      + 'plan.',
+    '`/work/app/.yapus/plans/2026-11/the-plan/agreement.md`, the agreement written with the '
+      + 'person before the plan.',
   );
 });
 
@@ -266,14 +267,34 @@ test('names the agreement beside a candidate plan for the main agent to take wit
 
   assert.equal(
     formatRunText('{agreement}', { ...FACTS, state, agreement }),
-    '`/work/app/.yapus/plans/2026-11/the-plan/agreement.md`, beside the newest plan and agreed '
-      + 'with the person before it. Read it only when you take that plan as the run\'s plan; '
-      + 'otherwise the run has no agreement.',
+    '`/work/app/.yapus/plans/2026-11/the-plan/agreement.md`, the agreement written with the '
+      + 'person before the newest plan, beside it. Read it only when you take that plan as the '
+      + 'run\'s plan; otherwise the run has no agreement.',
   );
 });
 
 test('says the run has no agreement', () => {
   assert.equal(formatRunText('{agreement}', FACTS), 'none.');
+});
+
+test('claims in no case of the run text that the person agreed', () => {
+  const template = readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8');
+  const agreement = '/work/app/.yapus/plans/2026-11/the-plan/agreement.md';
+  const formatWithAgreement = (planSource: PlanSource): string => formatRunText(template, {
+    ...FACTS,
+    state: { ...STATE, plan: '2026-11/the-plan', planSource },
+    hasPlanFile: true,
+    agreement,
+  });
+  const text = [
+    formatWithAgreement('prompt-log'),
+    formatWithAgreement('master'),
+    formatWithAgreement('candidate'),
+    formatWithAgreement('none'),
+    formatRunText(template, FACTS),
+  ].join('\n');
+
+  assert.doesNotMatch(text, /agreed with the person/u);
 });
 
 test('asks for a branch of the project\'s convention on the default branch', () => {

@@ -135,11 +135,11 @@ function describeAgreement(agreement: string | undefined, state: RunState): stri
   switch (state.planSource) {
     case 'prompt-log':
     case 'master':
-      return `${ formatCode(agreement) }, agreed with the person before the plan.`;
+      return `${ formatCode(agreement) }, the agreement written with the person before the plan.`;
     case 'candidate':
-      return `${ formatCode(agreement) }, beside the newest plan and agreed with the person `
-        + 'before it. Read it only when you take that plan as the run\'s plan; otherwise the '
-        + 'run has no agreement.';
+      return `${ formatCode(agreement) }, the agreement written with the person before the `
+        + 'newest plan, beside it. Read it only when you take that plan as the run\'s plan; '
+        + 'otherwise the run has no agreement.';
     case 'none':
       return 'none.';
   }
