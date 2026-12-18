@@ -2,6 +2,7 @@ import { rmSync } from 'node:fs';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
 import { readRunState, type ReadRunState } from '../../../shared/afk/state/read-run-state.ts';
+import { resetStopFailures } from '../wake/count-stop-failures.ts';
 import { countCrashedStops, resetCrashedStops } from './count-crashed-stops.ts';
 import { isPastDeadline } from './is-past-deadline.ts';
 import type { RunStop, StopAnswer } from './active/judge-stop.ts';
@@ -68,6 +69,8 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // and before its deadline, at most CRASH_BLOCKS stops in a row, and passes
 // otherwise, so no crash loops past the deadline or for hours before it; a
 // stop answered with no crash sets the count of crashes to 0 when it can.
+// Every Stop of the session, a StopFailure never, removes the count of
+// turns in a row an API error ended (resetStopFailures).
 export async function getStopAnswer(input: Input): Promise<StopAnswer> {
   const { pluginDataDir, dataDir, env, time } = input;
 
@@ -76,6 +79,12 @@ export async function getStopAnswer(input: Input): Promise<StopAnswer> {
   }
 
   const stop = parseStopInput(input.stdinText);
+
+  // Before any answer, so a Stop that crashes or finds no run removes it too.
+  if (stop?.event === 'Stop') {
+    resetStopFailures({ dataDir, sessionId: stop.sessionId });
+  }
+
   const read = stop === undefined ? undefined : readStopState(dataDir, stop.sessionId);
 
   if (stop === undefined || read?.kind !== 'run' || read.state.endedAt !== undefined) {

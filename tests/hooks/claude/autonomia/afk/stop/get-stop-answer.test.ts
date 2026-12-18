@@ -24,6 +24,10 @@ import {
 import {
   getStopAnswer,
 } from '../../../../../../hooks/claude/autonomia/afk/stop/get-stop-answer.ts';
+import {
+  countStopFailures,
+  readStopFailures,
+} from '../../../../../../hooks/claude/autonomia/afk/wake/count-stop-failures.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { writeFinish } from '../finish/write-finish.ts';
 import type { AfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
@@ -697,6 +701,60 @@ test('sets the count of crashes to 0 at a stop of a session with no active run',
   });
 
   assert.equal(existsSync(crashes), false);
+});
+
+test('removes the count of failed turns at a Stop of the run', async (t) => {
+  const run = makeStopRun(t);
+  const target = { dataDir: run.dataDir, sessionId: run.sessionId };
+
+  countStopFailures(target, run.state.runId, run.state.startedAt);
+  await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.equal(readStopFailures(target), undefined);
+});
+
+test('removes the count of failed turns at a Stop of a session with no run', async (t) => {
+  const dataDir = makeTempDir(t);
+  const target = { dataDir, sessionId: 's1' };
+  const stop = { session_id: 's1', hook_event_name: 'Stop' };
+
+  countStopFailures(target, 'r1', ENDED_AT);
+  await getStopAnswer({
+    stdinText: JSON.stringify(stop),
+    pluginDataDir: dataDir,
+    dataDir,
+    env: process.env,
+    time: ENDED_AT,
+  });
+
+  assert.equal(readStopFailures(target), undefined);
+});
+
+test('removes the count of failed turns at a Stop the hook crashes on', async (t) => {
+  const run = makeStopRun(t);
+  const target = { dataDir: run.dataDir, sessionId: run.sessionId };
+
+  writeFinish(run, PASSING);
+  renameSync(join(run.projectRoot, '.git'), join(run.projectRoot, 'git-moved'));
+  countStopFailures(target, run.state.runId, run.state.startedAt);
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.equal(answer.kind, 'block');
+  assert.equal(readStopFailures(target), undefined);
+});
+
+test('keeps the count of failed turns on a StopFailure', async (t) => {
+  const run = makeStopRun(t);
+  const target = { dataDir: run.dataDir, sessionId: run.sessionId };
+  const fields = { hook_event_name: 'StopFailure', error: 'server_error' };
+
+  countStopFailures(target, run.state.runId, run.state.startedAt);
+  await getStopAnswer(getStopInput(run, run.state.startedAt, fields));
+
+  assert.deepEqual(
+    readStopFailures(target),
+    { runId: run.state.runId, failures: 1, failedAt: run.state.startedAt },
+  );
 });
 
 test('keeps the judged answer when the count of crashes cannot be removed', async (t) => {

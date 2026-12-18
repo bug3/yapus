@@ -4,6 +4,10 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import {
+  countStopFailures,
+  readStopFailures,
+} from '../../../../../../hooks/claude/autonomia/afk/wake/count-stop-failures.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import { writeFinish } from '../finish/write-finish.ts';
@@ -90,6 +94,25 @@ test('shows no end on a StopFailure past the deadline', (t) => {
   );
 
   assert.deepEqual([hookRun.status, hookRun.stdout], [0, '']);
+});
+
+test('keeps the count of failed turns on a StopFailure and removes it at the next Stop', (t) => {
+  const run = makeStopRun(t);
+  const target = { dataDir: run.dataDir, sessionId: run.sessionId };
+
+  countStopFailures(target, run.state.runId, run.state.startedAt);
+  runHook(
+    run.env,
+    { session_id: run.sessionId, hook_event_name: 'StopFailure', error: 'server_error' },
+  );
+  const afterFailure = readStopFailures(target);
+
+  runHook(run.env, { session_id: run.sessionId, hook_event_name: 'Stop' });
+
+  assert.deepEqual(
+    [afterFailure, readStopFailures(target)],
+    [{ runId: run.state.runId, failures: 1, failedAt: run.state.startedAt }, undefined],
+  );
 });
 
 test('blocks a stop of the run the marker names under another configuration directory', (t) => {
