@@ -49,6 +49,12 @@ const AFK_STOP_FALLBACK = '{ [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] || exit 0
 const AFK_STOP_COMMAND = `${ AFK_STOP_FAILURE_COMMAND } || ${ AFK_STOP_FALLBACK }`;
 const AFK_VERDICT_COMMAND =
   'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/autonomia/afk/verdict || exit 0';
+// The wake's text on stdout becomes the exit 2 that wakes the session; no
+// text, or any failure of run.sh, exits 0.
+const AFK_WAKE_COMMAND = 'out=$(bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" '
+  + 'claude/autonomia/afk/wake 2>>"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log") '
+  + '&& [ -n "$out" ] && { printf \'%s\\n\' "$out"; exit 2; }; exit 0';
+const WAKE_LINE = 'afk wake: the run goes on.';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 // Room for what a command traces of a call past the limit of arguments.
 const MAX_BUFFER_BYTES = 8 * 1024 * 1024;
@@ -409,6 +415,14 @@ test('registers every autonomia hook', () => {
               command: AFK_STOP_FAILURE_COMMAND,
               timeout: 3600,
             },
+            // Past the Stop hook's 3600 s, so the wake's longest delay, 60
+            // minutes, ends within it, as M1 measured at 3650 s.
+            {
+              type: 'command',
+              command: AFK_WAKE_COMMAND,
+              asyncRewake: true,
+              timeout: 3700,
+            },
           ],
         },
       ],
@@ -663,6 +677,71 @@ test('appends the stderr of run.sh to the log from the afk stop failure command 
   assert.equal(readFileSync(join(dataDir, 'afk-stop-errors.log'), 'utf8'), 'hook failed\n');
 });
 
+// The wake command under bash, zsh and sh: a run.sh that prints the wake
+// text wakes the session with it, and one that prints nothing, fails or is
+// missing never does.
+test('exits 2 with the wake text from the afk wake command when run.sh prints it', (t) => {
+  const plugin = makeFailingPlugin(t, makeTempDir(t), `echo '${ WAKE_LINE }'\nexit 0\n`);
+  const commandRun = runRegistered(AFK_WAKE_COMMAND, plugin);
+
+  assert.deepEqual([commandRun.status, commandRun.stdout], [2, `${ WAKE_LINE }\n`]);
+});
+
+test('exits 0 with no output from the afk wake command when run.sh prints nothing', (t) => {
+  const plugin = makeFailingPlugin(t, makeTempDir(t), 'exit 0\n');
+  const commandRun = runRegistered(AFK_WAKE_COMMAND, plugin);
+
+  assert.deepEqual([commandRun.status, commandRun.stdout], [0, '']);
+});
+
+test('exits 0 from the afk wake command when run.sh prints and exits 2', (t) => {
+  const plugin = makeFailingPlugin(t, makeTempDir(t), `echo '${ WAKE_LINE }'\nexit 2\n`);
+  const commandRun = runRegistered(AFK_WAKE_COMMAND, plugin);
+
+  assert.deepEqual([commandRun.status, commandRun.stdout], [0, '']);
+});
+
+test('appends the stderr of run.sh to the error log from the afk wake command', (t) => {
+  const dataDir = makeTempDir(t);
+  const plugin = makeFailingPlugin(t, dataDir, 'echo "hook failed" >&2\nexit 0\n');
+  const commandRun = runRegistered(AFK_WAKE_COMMAND, plugin);
+  const log = readFileSync(join(dataDir, 'afk-stop-errors.log'), 'utf8');
+
+  assert.deepEqual([commandRun.status, commandRun.stderr, log], [0, '', 'hook failed\n']);
+});
+
+test('exits 2 with the wake text from the afk wake command under zsh', {
+  skip: !hasZsh,
+}, (t) => {
+  const plugin = makeFailingPlugin(t, makeTempDir(t), `echo '${ WAKE_LINE }'\nexit 0\n`);
+  const commandRun = runRegistered(AFK_WAKE_COMMAND, plugin, ZSH);
+
+  assert.deepEqual([commandRun.status, commandRun.stdout], [2, `${ WAKE_LINE }\n`]);
+});
+
+test('exits 0 from the afk wake command under zsh when run.sh exits 2', {
+  skip: !hasZsh,
+}, (t) => {
+  const plugin = makeFailingPlugin(t, makeTempDir(t), `echo '${ WAKE_LINE }'\nexit 2\n`);
+  const commandRun = runRegistered(AFK_WAKE_COMMAND, plugin, ZSH);
+
+  assert.deepEqual([commandRun.status, commandRun.stdout], [0, '']);
+});
+
+test('exits 2 with the wake text from the afk wake command under sh', (t) => {
+  const plugin = makeFailingPlugin(t, makeTempDir(t), `echo '${ WAKE_LINE }'\nexit 0\n`);
+  const commandRun = runRegistered(AFK_WAKE_COMMAND, plugin, SH);
+
+  assert.deepEqual([commandRun.status, commandRun.stdout], [2, `${ WAKE_LINE }\n`]);
+});
+
+test('exits 0 from the afk wake command under sh when run.sh exits 2', (t) => {
+  const plugin = makeFailingPlugin(t, makeTempDir(t), `echo '${ WAKE_LINE }'\nexit 2\n`);
+  const commandRun = runRegistered(AFK_WAKE_COMMAND, plugin, SH);
+
+  assert.deepEqual([commandRun.status, commandRun.stdout], [0, '']);
+});
+
 testStepCommand({
   hook: 'afk door',
   program: DOOR_PROGRAM,
@@ -889,6 +968,15 @@ for (const broken of BROKEN_RUNTIMES) {
       assert.match(commandRun.stderr, /^[^\n]*bash: [^\n]+\n$/u);
     });
   }
+
+  test(`exits 0 with no output from the afk wake command with ${ broken.name }`, {
+    skip: broken.skip === true,
+  }, (t) => {
+    const dataDir = makeTempDir(t);
+    const commandRun = runBroken(t, broken, { command: AFK_WAKE_COMMAND, dataDir });
+
+    assert.deepEqual([commandRun.status, commandRun.stdout], [0, '']);
+  });
 
   test(`blocks the afk door call during a run with ${ broken.name }`, {
     skip: broken.skip === true,

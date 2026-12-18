@@ -37,8 +37,9 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // The stop hook's answer, on Stop and StopFailure alike. Each run sets
 // the registered command's fallback count to 0. With no data dir, no run, an
 // ended run or a state that cannot be read the stop passes. StopFailure,
-// which no hook can continue, writes the report as it stands and changes
-// nothing else.
+// which no Stop answer can continue, writes the report as it stands and
+// changes nothing else; the wake hook (afk/wake) starts the next turn after
+// its delay.
 // In a run, in this order: while the person has switched the session to
 // plan mode the report is written as it stands and the stop passes;
 // past the deadline, compared strictly as the door compares it, the run
