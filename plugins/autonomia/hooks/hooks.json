@@ -79,6 +79,12 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/autonomia/afk/stop 2>>\"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log\"",
             "timeout": 3600
+          },
+          {
+            "type": "command",
+            "command": "out=$(bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/autonomia/afk/wake 2>>\"${CLAUDE_PLUGIN_DATA}/afk-stop-errors.log\") && [ -n \"$out\" ] && { printf '%s\\n' \"$out\"; exit 2; }; exit 0",
+            "asyncRewake": true,
+            "timeout": 3700
           }
         ]
       }

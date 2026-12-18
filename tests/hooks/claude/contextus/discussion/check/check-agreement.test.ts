@@ -23,7 +23,8 @@ const KINDS: readonly PointKind[] = [
 const OK_ROW = '2026-12:21';
 const OK = ['## Ok', '', `- Row ${ OK_ROW }`];
 const FINISH = '- P1. finish, agreed: the check passes; evidence: npm test; source: the person';
-const OUT = '- P2. out, deferred: the README; rule: the person names it on return';
+const OUT = '- P2. out, deferred: the README; rule: the person names it on return'
+  + '; decides: the person';
 const BASE = {
   n: 21,
   time: '2026-12-03T05:00:00.000Z',
@@ -128,7 +129,7 @@ test('fails on an agreed finish point without evidence', () => {
 
 test('needs no evidence of a finish point that is deferred or not arising', () => {
   const parsed = agreement([
-    '- P1. finish, deferred: the last line; rule: the review names it',
+    '- P1. finish, deferred: the last line; rule: the review names it; decides: the main agent',
     '- P3. finish, not arising: none',
     OUT,
   ]);

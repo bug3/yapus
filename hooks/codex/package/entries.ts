@@ -159,9 +159,10 @@ function contextSkills(): Skill[] {
       guidance: 'Append YYYY-MM/topic. Ask at most five unresolved questions at a time. '
         + 'Keep agreement.md under that plan with ## Work, ## Points and ## Ok. '
         + 'Use one "- P1. KIND, agreed: TEXT; evidence: CHECK; source: SOURCE" per kind, '
-        + 'or "deferred: TEXT; rule: WHEN" or "not arising: WHY". Recheck before consent. '
-        + 'Show the text and ask for the exact expected chat line. Use memento:record agree '
-        + 'with --choice and --quote. Put "- Row ID" under ## Ok and recheck for agreed.' },
+        + 'or "deferred: TEXT; rule: WHEN; decides: WHO" or "not arising: WHY". '
+        + 'Recheck before consent. Show the text and ask for the exact expected chat line. '
+        + 'Use memento:record agree with --choice and --quote. '
+        + 'Put "- Row ID" under ## Ok and recheck for agreed.' },
     { name: 'deep-dive', program,
       description: 'Check repository claims in independent conversations. Web is disabled.',
       guidance: 'Verify any existing agreement with contextus:discussion first. '

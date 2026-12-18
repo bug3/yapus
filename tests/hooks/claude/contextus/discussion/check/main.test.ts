@@ -24,7 +24,8 @@ const FINISH = '- P1. finish, agreed: the check passes; evidence: npm test; sour
 const OTHER_POINTS: readonly string[] = [
   '- P2. out, agreed: the README stays; source: the person',
   '- P3. landing, agreed: on this machine; source: the person',
-  '- P4. reviews, deferred: a review of the whole change; rule: the person on return',
+  '- P4. reviews, deferred: a review of the whole change; rule: the person on return'
+    + '; decides: the person',
   '- P5. texts, not arising: the work adds no text people read',
   '- P6. names, agreed: the command discussion; source: record row 2026-12:3',
   '- P7. money, not arising: no paid step',

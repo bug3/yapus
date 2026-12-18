@@ -7,7 +7,8 @@ import {
 const WORK = ['## Work', '', 'Add a check.', ''];
 const AGREED = '- P1. finish, agreed: the check passes; evidence: npm test; source: the person';
 const PLAIN = '- P2. out, agreed: the README; source: the person';
-const DEFERRED = '- P3. texts, deferred: the README text; rule: the person approves it on return';
+const DEFERRED = '- P3. texts, deferred: the README text; rule: the person approves it on return'
+  + '; decides: the person';
 const NOT_ARISING = '- P4. money, not arising: the work runs no paid step';
 const OK = ['## Ok', '', '- Row 2026-12:21'];
 
@@ -146,12 +147,36 @@ test('gives a problem for a deferred point without a rule', () => {
   assert.deepEqual(parsed.problems, [{
     line: 7,
     detail: 'deferred point P3 names no rule: end it in '
-      + '; rule: <the rule or the moment that decides it>',
+      + '; rule: <the rule or the moment that decides it>; decides: <who decides it then>',
+  }]);
+});
+
+test('gives a problem for a deferred point without a decider', () => {
+  const parsed = parseAgreement(agreement([
+    '- P3. texts, deferred: the README text; rule: the person approves it on return',
+  ]));
+
+  assert.deepEqual(parsed.problems, [{
+    line: 7,
+    detail: 'deferred point P3 names no decider: end it in ; decides: <who decides it then>',
+  }]);
+});
+
+test('gives a problem for a deferred point with an empty decider', () => {
+  const parsed = parseAgreement(agreement([
+    '- P3. texts, deferred: the README text; rule: on return; decides:  ',
+  ]));
+
+  assert.deepEqual(parsed.problems, [{
+    line: 7,
+    detail: 'deferred point P3 names no decider: end it in ; decides: <who decides it then>',
   }]);
 });
 
 test('gives a problem for a deferred point without text before its rule', () => {
-  const parsed = parseAgreement(agreement(['- P3. texts, deferred:  ; rule: on return']));
+  const parsed = parseAgreement(agreement([
+    '- P3. texts, deferred:  ; rule: on return; decides: the person',
+  ]));
 
   assert.deepEqual(parsed.problems, [{
     line: 7,

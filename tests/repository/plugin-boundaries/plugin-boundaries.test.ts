@@ -22,6 +22,8 @@ const STOP_FALLBACK = ' || { [ -e "${CLAUDE_PLUGIN_DATA}/afk-active" ] || exit 0
   + '%s/afk-stop-errors.log. The run goes on: run the finish check of the run text as your next '
   + 'step and go on with the work."}\\n\' "${CLAUDE_PLUGIN_DATA}"; }';
 const PASS = ' || exit 0';
+const WAKE_STEP = 'out=$(';
+const WAKE_REST = `${ STOP_LOG }) && [ -n "$out" ] && { printf '%s\\n' "$out"; exit 2; }; exit 0`;
 // The plugin with no code of its own that depends on every other plugin.
 const BUNDLE = 'yapus';
 
@@ -42,6 +44,8 @@ const REGISTRATIONS: readonly Registration[] = [
   ['autonomia', 'Stop', '', '', 'claude/autonomia/afk/stop', '3600', '',
     `${ STOP_LOG }${ STOP_FALLBACK }`],
   ['autonomia', 'StopFailure', '', '', 'claude/autonomia/afk/stop', '3600', '', STOP_LOG],
+  ['autonomia', 'StopFailure', '', '', 'claude/autonomia/afk/wake', '3700', '', WAKE_REST,
+    WAKE_STEP],
   ['autonomia', 'SubagentStop', '^orchestra:diff-reviewer$', '', 'claude/autonomia/afk/verdict',
     '10', '', PASS],
   ['autonomia', 'UserPromptSubmit', '', '', 'claude/autonomia/afk/prompt', '10', '', PASS],

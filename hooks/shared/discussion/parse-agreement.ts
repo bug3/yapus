@@ -59,13 +59,15 @@ const OK_LINE = /^- Row (\d{4}-\d{2}:[1-9]\d*)$/u;
 const SOURCE = '; source: ';
 const EVIDENCE = '; evidence: ';
 const RULE = '; rule: ';
+const DECIDES = '; decides: ';
 const CHOICE_PREFIX = 'agreement ';
 // The ok's choice names the text by the first 12 hex digits of its hash.
 const CHOICE_HASH_LENGTH = 12;
 const POINT_FORM = '- P<n>. <kind>, agreed|deferred|not arising: <text>';
 const OK_FORM = '- Row <YYYY-MM>:<n>';
 const SOURCE_FORM = `${ SOURCE }<where the answer comes from>`;
-const RULE_FORM = `${ RULE }<the rule or the moment that decides it>`;
+const DECIDES_FORM = `${ DECIDES }<who decides it then>`;
+const RULE_FORM = `${ RULE }<the rule or the moment that decides it>${ DECIDES_FORM }`;
 
 // Reads the form of agreement.md: a Work section with a line, a Points
 // section of point lines with distinct ids and the fields their states need,
@@ -198,13 +200,23 @@ function readAgreed(id: string, body: string): BodyReading {
     : { kind: 'fields', evidence: evidence !== undefined };
 }
 
+// The decider is the last field and the rule the one before it, so a line
+// with neither gets the hint of the whole form.
 function readDeferred(id: string, body: string): BodyReading {
-  const [rest, rule] = splitLast(body, RULE);
+  const [ruled, decider] = splitLast(body, DECIDES);
+  const [rest, rule] = splitLast(ruled, RULE);
 
   if (rule === undefined || rule.trim() === '') {
     return {
       kind: 'problem',
       detail: `deferred point ${ id } names no rule: end it in ${ RULE_FORM }`,
+    };
+  }
+
+  if (decider === undefined || decider.trim() === '') {
+    return {
+      kind: 'problem',
+      detail: `deferred point ${ id } names no decider: end it in ${ DECIDES_FORM }`,
     };
   }
 

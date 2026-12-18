@@ -88,6 +88,7 @@ test('blocks a failing item with its lines and the reminder that a failure is wo
       WORK,
     ].join('\n'),
     detail: undefined,
+    notice: undefined,
   });
 });
 
@@ -155,6 +156,7 @@ test('blocks a finish.json the check refuses with its cause', async (t) => {
     reason: 'the afk run goes on, and the finish check refuses finish.json: finish.json has no '
       + `revision row; record it with record revise --reason <why>.\n${ WORK }`,
     detail: undefined,
+    notice: undefined,
   });
 });
 
@@ -167,7 +169,7 @@ test('blocks with the busy line while another check runs past the wait', BOUNDED
   writeFileSync(lock, String(process.pid));
   const answer = await getStopAnswer(getStopInput(run, time));
 
-  assert.deepEqual(answer, { kind: 'block', reason: BUSY, detail: undefined });
+  assert.deepEqual(answer, { kind: 'block', reason: BUSY, detail: undefined, notice: undefined });
   assert.deepEqual(
     [
       existsSync(join(run.state.runDirectory, 'finish-results.json')),

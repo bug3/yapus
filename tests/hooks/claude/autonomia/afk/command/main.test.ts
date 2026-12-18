@@ -197,7 +197,8 @@ test('names the agreement beside the plan the prompt log names', (t) => {
 
   assert.equal(commandRun.status, 0);
   assert.ok(commandRun.stdout.includes(`\n- Agreement: \`${
-    join(planDirectory, 'agreement.md') }\`, agreed with the person before the plan.\n`));
+    join(planDirectory, 'agreement.md') }\`, the agreement written with the person before the `
+    + 'plan.\n'));
 });
 
 test('names a logged topic with only its agreement as a plan not written yet', (t) => {
@@ -214,7 +215,8 @@ test('names a logged topic with only its agreement as a plan not written yet', (
     + 'last; its plan.md is not written yet, so the finish list comes from the agreement, the '
     + 'conversation and the handover text.\n'));
   assert.ok(stdout.includes(`\n- Agreement: \`${
-    join(planDirectory, 'agreement.md') }\`, agreed with the person before the plan.\n`));
+    join(planDirectory, 'agreement.md') }\`, the agreement written with the person before the `
+    + 'plan.\n'));
 });
 
 test('names no agreement in the plan line of a logged topic with neither file', (t) => {
@@ -247,7 +249,8 @@ test('names the logged plan and its agreement when its plan.md is written', (t) 
   assert.ok(stdout.includes(`\n- Plan: \`${
     join(planDirectory, 'plan.md') }\`, the plan this session wrote last.\n`));
   assert.ok(stdout.includes(`\n- Agreement: \`${
-    join(planDirectory, 'agreement.md') }\`, agreed with the person before the plan.\n`));
+    join(planDirectory, 'agreement.md') }\`, the agreement written with the person before the `
+    + 'plan.\n'));
 });
 
 test('names no agreement when the plan\'s directory holds none', (t) => {
@@ -276,9 +279,9 @@ test('names the agreement beside a candidate plan for the main agent to take wit
 
   assert.equal(readState(start).planSource, 'candidate');
   assert.ok(commandRun.stdout.includes(`\n- Agreement: \`${
-    join(planDirectory, 'agreement.md') }\`, beside the newest plan and agreed with the person `
-    + 'before it. Read it only when you take that plan as the run\'s plan; otherwise the run has '
-    + 'no agreement.\n'));
+    join(planDirectory, 'agreement.md') }\`, the agreement written with the person before the `
+    + 'newest plan, beside it. Read it only when you take that plan as the run\'s plan; '
+    + 'otherwise the run has no agreement.\n'));
 });
 
 test('records the newest plan as a candidate in a session orchestra is off in', (t) => {
@@ -606,7 +609,8 @@ test('starts a run in the linked worktree of its cwd, its plan in the main check
   assert.ok(stdout.includes(`\n- Plan: \`${
     join(planDirectory, 'plan.md') }\`, the plan this session wrote last.\n`));
   assert.ok(stdout.includes(`\n- Agreement: \`${
-    join(planDirectory, 'agreement.md') }\`, agreed with the person before the plan.\n`));
+    join(planDirectory, 'agreement.md') }\`, the agreement written with the person before the `
+    + 'plan.\n'));
   assert.match(stdout, /^- Branch: `side`; commit on it\./mu);
 });
 
