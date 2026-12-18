@@ -130,7 +130,7 @@ test('keeps every rule and leaves out the findings past the cap with their count
   );
 });
 
-test('lists the person\'s rules after the project\'s, also those of a call', (t) => {
+test('lists the person\'s rules after the project\'s, none of a call', (t) => {
   const projectRoot = makeMemoryProject(t, [BRIEFS]);
   const configDirectory = makeMemoryProject(t, [
     PAID_RUNS,
@@ -145,7 +145,7 @@ test('lists the person\'s rules after the project\'s, also those of a call', (t)
     'Rules for a situation; read the file when its situation comes up:\n'
     + 'rules/briefs.md: Keep a brief short',
     `Rules for every project, in ${ configDirectory }/.yapus/memory/rules/; read the file when`
-    + ' its situation comes up:\nmerge.md: Squash\npaid-runs.md: Ask before a paid run',
+    + ' its situation comes up:\npaid-runs.md: Ask before a paid run',
   ]);
   assert.match(blocks[3] ?? '', UPKEEP_START);
 });
@@ -225,8 +225,9 @@ test('gives the tidy line after the person\'s finding when the project has one',
   );
 });
 
-test('is silent in a project with no memory directory where the person has no rule', (t) => {
+test('is silent in a project with no memory where the person has no rule to list', (t) => {
   const configDirectory = makeMemoryProject(t, [
+    { path: 'rules/merge.md', text: '---\ndescription: "Squash"\nevent: "gh pr merge"\n---\n' },
     { path: 'rules/old.md', text: '---\ndescription: "d"\nsuperseded-by: "old"\n---\n' },
     { path: 'reference/dns.md', text: '---\ndescription: "The DNS rows"\n---\n' },
   ]);

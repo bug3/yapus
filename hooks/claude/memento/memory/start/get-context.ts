@@ -73,16 +73,16 @@ interface Listed {
 
 // The SessionStart output that lists the project's memory: its directories
 // with their counts, the rules that belong to no hooked call and are not
-// replaced, the person's rules for every project, the upkeep rules and what
-// needs tidying, or why it cannot. The person's rules are those of the
-// configuration directory's memory, listed also in a project with no memory
-// directory and left to the project's list when the project is the
-// configuration directory itself; a file of the person's rules that cannot be
-// used is a finding, by its absolute path, and so is a rules directory that
-// cannot be read, so the project's list is still given. Nothing of the
-// person's memory outside its rules is read. A session switched off, and a
-// project with no memory directory where the person has no rule and no such
-// finding, are silence. Writes nothing to disk.
+// replaced, the person's rules for every project that belong to no hooked
+// call, the upkeep rules and what needs tidying, or why it cannot. The
+// person's rules are those of the configuration directory's memory, listed
+// also in a project with no memory directory and left to the project's list
+// when the project is the configuration directory itself; a file of the
+// person's rules that cannot be used is a finding, by its absolute path, and
+// so is a rules directory that cannot be read, so the project's list is still
+// given. Nothing of the person's memory outside its rules is read. A session
+// switched off, and a project with no memory directory where the person has
+// no rule to list and no such finding, are silence. Writes nothing to disk.
 export function getContext(input: Input): Context {
   if (input.isOff) {
     return { kind: 'silence' };
@@ -165,9 +165,9 @@ function isSameDirectory(first: string, second: string): boolean {
   }
 }
 
-// Every rule of the person's that is not replaced, also one that belongs to
-// a hooked call, since no hook hands the person's rules over at a call, and
-// each problem of a file under the rules directory by its absolute path; a
+// Every rule of the person's that is not replaced and belongs to no hooked
+// call, since orchestra's hand-over gives those at their call, and each
+// problem of a file under the rules directory by its absolute path; a
 // directory that cannot be read gives no rule and the one line of why.
 function readPersonRules(configDirectory: string): PersonRules {
   const directory = `${ join(getMemoryDirectory(configDirectory), RULES) }/`;
@@ -185,7 +185,8 @@ function readPersonRules(configDirectory: string): PersonRules {
 
   return {
     directory,
-    rules: read.entries.filter(({ supersededBy }) => supersededBy === undefined),
+    rules: read.entries.filter(({ event, supersededBy }) =>
+      event === undefined && supersededBy === undefined),
     problems: read.problems.map(({ path, reason }) =>
       `${ join(configDirectory, path) }: ${ reason }`),
   };
