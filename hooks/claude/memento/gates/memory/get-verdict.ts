@@ -49,8 +49,14 @@ export function getVerdict(input: Input): Verdict {
   }
 
   const { filePath, content, newString } = parsed.write;
+  const { configDirectory } = input;
 
-  if (!isNewTopicFile(filePath, input.configDirectory) || declaresNeed(content ?? newString)) {
+  // Without a configuration directory no auto memory is known.
+  if (
+    configDirectory === undefined
+    || !isNewTopicFile(filePath, configDirectory)
+    || declaresNeed(content ?? newString)
+  ) {
     return ALLOW;
   }
 
@@ -62,12 +68,8 @@ export function getVerdict(input: Input): Verdict {
 }
 
 // Whether the path is a topic file of an auto memory that is not on disk
-// yet. Without a configuration directory no auto memory is known.
-function isNewTopicFile(filePath: string, configDirectory: string | undefined): boolean {
-  if (configDirectory === undefined) {
-    return false;
-  }
-
+// yet.
+function isNewTopicFile(filePath: string, configDirectory: string): boolean {
   return getAutoMemoryFile(filePath, configDirectory)?.kind === 'topic' && !existsSync(filePath);
 }
 
