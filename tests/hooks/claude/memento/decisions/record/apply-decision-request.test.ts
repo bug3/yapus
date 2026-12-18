@@ -218,9 +218,29 @@ function getPersonRules(project: Project): string {
 }
 
 // The line asking for the lesson of the correction row id and the sorting
-// text with the project's memory and the person's rules in its placeholders,
-// each ending in a newline.
+// text, each ending in a newline.
 function getLessonAsk(project: Project, id: string): string {
+  return `${ getLessonLine(id) }\n${ readSortingText(project) }\n`;
+}
+
+function getLessonLine(id: string): string {
+  return `Row ${ id } is a correction: find its lesson by the steps below, put it in its one `
+    + `place, and record where with this command's \`lesson ${ id } --home `
+    + 'nothing|check|repository|work|project|person --reason <why> [--path <file>]`: the homes '
+    + 'of steps 1 to 5 in that order, work for a repository lesson kept as a work item, --path '
+    + 'for every home but nothing.';
+}
+
+// The line naming the session's rows with no lesson and the sorting text,
+// each ending in a newline.
+function getReminder(project: Project, ids: string): string {
+  return `Rows of this session with no lesson recorded: ${ ids }; sort each by the steps printed `
+    + `after it and record it with lesson <id>.\n${ readSortingText(project) }\n`;
+}
+
+// The sorting text with the project's memory and the person's rules in its
+// placeholders.
+function readSortingText(project: Project): string {
   const sorting = readSorting({
     memory: join(project.target.projectRoot, '.yapus', 'memory'),
     personRules: getPersonRules(project),
@@ -228,11 +248,7 @@ function getLessonAsk(project: Project, id: string): string {
 
   assert.ok(sorting.kind === 'text');
 
-  return `Row ${ id } is a correction: find its lesson by the steps below, put it in its one `
-    + `place, and record where with this command's \`lesson ${ id } --home `
-    + 'nothing|check|repository|work|project|person --reason <why> [--path <file>]`: the homes '
-    + 'of steps 1 to 5 in that order, work for a repository lesson kept as a work item, --path '
-    + `for every home but nothing.\n${ sorting.text }\n`;
+  return sorting.text;
 }
 
 function getQuoted(project: Project, quote: string, quoteTime: string): object {
@@ -1393,5 +1409,99 @@ test('lesson for the person refuses a rule with no description', (t) => {
     kind: 'failure',
     detail: `${ rule } holds no description line; start it with frontmatter description: "When `
       + '<situation>: <action>"',
+  });
+});
+
+test('decide after rows of the session with no lesson names them and gives the sorting '
+  + 'text', (t) => {
+  const project = makeProject(t, [EARLIER]);
+
+  appendCorrection(project);
+  appendRow(project, { ...BOX, answer: 'YAML', form: 'other-option' });
+  const applied = apply(project, {
+    kind: 'decide',
+    question: 'Which format?',
+    choice: 'JSON',
+    quote: 'config in JSON',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: `recorded typed row 2026-12:4\n${ getReminder(project, '2026-12:2, 2026-12:3') }`,
+  });
+});
+
+test('agree after a correction with a lesson prints the recorded line alone', (t) => {
+  const project = makeProject(t, [EARLIER]);
+  const correction = appendCorrection(project);
+
+  appendRow(project, {
+    kind: 'lesson',
+    session: PERSON_SESSION,
+    lessonOf: correction,
+    home: 'nothing',
+    reason: 'it will not recur',
+  });
+  const applied = apply(project, {
+    kind: 'agree',
+    choice: 'agreement 0123456789ab',
+    quote: 'config in JSON',
+  });
+
+  assert.deepEqual(applied, { kind: 'text', text: 'recorded agreement row 2026-12:4\n' });
+});
+
+test('decide names no correction of another session and no box answer that took the '
+  + 'recommendation', (t) => {
+  const project = makeProject(t, [EARLIER]);
+
+  appendRow(project, {
+    kind: 'correction',
+    session: 'other-session',
+    choice: 'YAML',
+    quote: 'YAML instead',
+    quoteTime: ANSWER.time,
+  });
+  appendRow(project, { ...BOX, answer: 'JSON (Recommended)', form: 'took-recommended' });
+  const applied = apply(project, {
+    kind: 'decide',
+    question: 'Which format?',
+    choice: 'JSON',
+    quote: 'config in JSON',
+  });
+
+  assert.deepEqual(applied, { kind: 'text', text: 'recorded typed row 2026-12:4\n' });
+});
+
+test('correct after a box answer with no lesson asks for its own lesson, names the box row and '
+  + 'gives the sorting text once', (t) => {
+  const project = makeProject(t, [ANSWER]);
+
+  appendRow(project, { ...BOX, answer: 'YAML', form: 'other-option' });
+  const applied = apply(project, { kind: 'correct', choice: 'YAML', quote: 'YAML instead' });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: `recorded correction row 2026-12:3\n${ getLessonLine('2026-12:3') }\n${
+      getReminder(project, '2026-12:2') }`,
+  });
+});
+
+test('lesson of one of two corrections names the other', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+
+  appendCorrection(project);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'nothing',
+    reason: 'it will not recur',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: `recorded lesson row 2026-12:4 for row 2026-12:2\n${
+      getReminder(project, '2026-12:3') }`,
   });
 });

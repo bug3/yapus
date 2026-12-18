@@ -16,7 +16,7 @@ import {
   getRulesDirectories,
   type RulesDirectories,
 } from '../../../shared/decisions/store/get-rules-directories.ts';
-import { readSorting } from '../../memory/sorting/read-sorting.ts';
+import { readSorting, type Sorting } from '../../memory/sorting/read-sorting.ts';
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { findQuotedLine } from '../../../../shared/decisions/find-quoted-line.ts';
 import { findRunDecision, type RunDecision } from './find-run-decision.ts';
@@ -68,6 +68,7 @@ interface Context {
   readonly target: DecisionTarget;
   readonly base: QuotedBase;
   readonly rules: RulesDirectories;
+  readonly rows: readonly DecisionRecordRow[];
 }
 
 // The row to write and, for an answer to a run's decision row, the words
@@ -119,10 +120,12 @@ type Placed =
 // the person typed in the session and keeps that line's time; a confirmation
 // of a run's decision row, and a correction that names a row by its id or a
 // run's decision row by its number, quote a line typed after that row. A
-// correction adds the line asking for its lesson and the sorting text, read
-// before the row is written, so a text it cannot read writes nothing. Reads
-// the prompt log, the person's record and, for a run's row, the run index and
-// the run's record.jsonl; writes one row.
+// correction adds the line asking for its lesson. Every write then names the
+// session's earlier rows that teach a lesson and have none recorded, and
+// either ask is followed by the sorting text, read before the row is written,
+// so a text it cannot read writes nothing. Reads the prompt log, the person's
+// record and, for a run's row, the run index and the run's record.jsonl;
+// writes one row.
 export function applyDecisionRequest(
   target: DecisionTarget,
   request: DecisionRequest,
@@ -141,6 +144,12 @@ function applyQuoted(target: DecisionTarget, request: QuotedRequest, time: strin
     return quoted;
   }
 
+  const read = readRecord(recordDirectory);
+
+  if (read.kind === 'failure') {
+    return read;
+  }
+
   const base = {
     project: projectRoot,
     session: sessionId,
@@ -148,19 +157,20 @@ function applyQuoted(target: DecisionTarget, request: QuotedRequest, time: strin
     quoteTime: quoted.time,
   };
   const rules = getRulesDirectories(recordDirectory, projectRoot);
-  const built = getRow({ target, base, rules }, request);
+  const built = getRow({ target, base, rules, rows: read.rows }, request);
 
   if (built.kind === 'failure') {
     return built;
   }
 
   const { kind } = built.row;
-  const sorting = kind === 'correction'
-    ? readSorting({ memory: getMemoryDirectory(projectRoot), personRules: rules.person })
+  const unsorted = getUnsorted(read.rows, sessionId);
+  const sorting = kind === 'correction' || unsorted.length > 0
+    ? readLessonSorting(projectRoot, rules)
     : undefined;
 
   if (sorting?.kind === 'failure') {
-    return { kind: 'failure', detail: `${ sorting.detail }; ${ REINSTALL }` };
+    return sorting;
   }
 
   let id: string;
@@ -177,10 +187,46 @@ function applyQuoted(target: DecisionTarget, request: QuotedRequest, time: strin
   const answers = built.answers === undefined ? '' : ` ${ built.answers }`;
   const lines = [
     `recorded ${ kind } row ${ id }${ answers }`,
-    ...sorting === undefined ? [] : [getLessonLine(id), sorting.text],
+    ...kind === 'correction' ? [getLessonLine(id)] : [],
+    ...getReminder(unsorted),
+    ...sorting === undefined ? [] : [sorting.text],
   ];
 
   return { kind: 'text', text: lines.map((line) => `${ line }\n`).join('') };
+}
+
+// The ids of the session's rows that teach a lesson, a correction or a box
+// answer that left the recommendation, and have no lesson row.
+function getUnsorted(rows: readonly DecisionRecordRow[], sessionId: string): readonly string[] {
+  const sorted = new Set(rows.flatMap((row) => (row.kind === 'lesson' ? [row.lessonOf] : [])));
+
+  return rows
+    .filter((row) => row.session === sessionId && !sorted.has(row.id)
+      && checkTaught(row, row.id) === undefined)
+    .map(({ id }) => id);
+}
+
+// The line naming the session's rows with no lesson, none when there are
+// none; the sorting text follows it, since the text printed after each row
+// is gone after a compaction.
+function getReminder(unsorted: readonly string[]): readonly string[] {
+  return unsorted.length === 0 ? [] : [
+    `Rows of this session with no lesson recorded: ${ unsorted.join(', ') }; sort each by the `
+      + 'steps printed after it and record it with lesson <id>.',
+  ];
+}
+
+// The sorting text with the project's memory and the person's rules in its
+// placeholders, or why the plugin's text cannot be read.
+function readLessonSorting(projectRoot: string, rules: RulesDirectories): Sorting {
+  const sorting = readSorting({
+    memory: getMemoryDirectory(projectRoot),
+    personRules: rules.person,
+  });
+
+  return sorting.kind === 'failure'
+    ? { kind: 'failure', detail: `${ sorting.detail }; ${ REINSTALL }` }
+    : sorting;
 }
 
 // The line that asks for the lesson of the correction row id by the sorting
@@ -198,8 +244,8 @@ function getLessonLine(id: string): string {
 // states. A lesson in the project's memory first gives the memory directory
 // what it lacks, its ignore file among them, so the file stays out of git.
 // Reads the person's record and the file; writes one row. Returns the lines
-// the person is shown, or why nothing was written. Throws when a memory file
-// that exists cannot be read.
+// the person is shown, then the reminder of the session's other rows with no
+// lesson and the sorting text, or why nothing was written.
 function applyLesson(target: DecisionTarget, request: LessonRequest, time: string): Applied {
   const { recordDirectory, sessionId, projectRoot } = target;
   const read = readRecord(recordDirectory);
@@ -212,6 +258,15 @@ function applyLesson(target: DecisionTarget, request: LessonRequest, time: strin
 
   if (unfit !== undefined) {
     return unfit;
+  }
+
+  const unsorted = getUnsorted(read.rows, sessionId).filter((id) => id !== request.row);
+  const sorting = unsorted.length > 0
+    ? readLessonSorting(projectRoot, getRulesDirectories(recordDirectory, projectRoot))
+    : undefined;
+
+  if (sorting?.kind === 'failure') {
+    return sorting;
   }
 
   const placed = placeLesson(target, request);
@@ -243,6 +298,8 @@ function applyLesson(target: DecisionTarget, request: LessonRequest, time: strin
   const lines = [
     `recorded lesson row ${ id } for row ${ request.row }`,
     ...placed.report === undefined ? [] : [SHOW_LINE, placed.report],
+    ...getReminder(unsorted),
+    ...sorting === undefined ? [] : [sorting.text],
   ];
 
   return { kind: 'text', text: lines.map((line) => `${ line }\n`).join('') };
@@ -462,13 +519,7 @@ function getCorrection(
   const { corrects, question, choice } = request;
 
   if (corrects !== undefined) {
-    const read = readRecord(context.target.recordDirectory);
-
-    if (read.kind === 'failure') {
-      return read;
-    }
-
-    const corrected = read.rows.find((row) => row.id === corrects);
+    const corrected = context.rows.find((row) => row.id === corrects);
 
     if (corrected === undefined) {
       return {
@@ -505,14 +556,8 @@ function getRunAnswer(
   context: Context,
   request: Extract<DecisionRequest, { kind: 'correct-run' | 'confirm-run' }>,
 ): NewRow {
-  const { target, base, rules } = context;
-  const read = readRecord(target.recordDirectory);
-
-  if (read.kind === 'failure') {
-    return read;
-  }
-
-  const found = findRunDecision(target, request, read.rows);
+  const { target, base, rules, rows } = context;
+  const found = findRunDecision(target, request, rows);
 
   switch (found.kind) {
     case 'failure':
