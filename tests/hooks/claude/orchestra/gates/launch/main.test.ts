@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { closeSync, mkdirSync, openSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
@@ -84,6 +84,45 @@ test('hands an allowed launch the rule that names its agent type', (t) => {
   assert.deepEqual(
     [hookRun.status, hookRun.stdout, hookRun.stderr],
     [0, makeOutput(`${ HEADING_A }\nSay a.`), ''],
+  );
+});
+
+test('hands an allowed launch the person\'s rule that names its agent type', (t) => {
+  const env = makeProjectEnv(t, []);
+  const rulesDirectory = join(env.CLAUDE_CONFIG_DIR ?? '', '.yapus', 'memory', 'rules');
+
+  mkdirSync(rulesDirectory, { recursive: true });
+  writeFileSync(join(rulesDirectory, 'a.md'), `${ FINISHER_RULE }\nSay a.\n`);
+
+  const hookRun = runHook(env, JSON.stringify(FINISHER_CALL));
+
+  assert.deepEqual(
+    [hookRun.status, hookRun.stdout, hookRun.stderr],
+    [0, makeOutput(`Project memory, ${ rulesDirectory }/a.md applies to this call:\nSay a.`), ''],
+  );
+});
+
+test('hands an allowed launch the person\'s rule of the active store, not the old one', (t) => {
+  const projectEnv = makeProjectEnv(t, []);
+  const home = realpathSync(makeTempDir(t));
+  const oldRules = join(projectEnv.CLAUDE_CONFIG_DIR ?? '', '.yapus', 'memory', 'rules');
+  const activeRules = join(home, '.yapus', 'profiles', 'p1', '.yapus', 'memory', 'rules');
+  const config = realpathSync(projectEnv.CLAUDE_CONFIG_DIR ?? '');
+
+  mkdirSync(oldRules, { recursive: true });
+  mkdirSync(activeRules, { recursive: true });
+  writeFileSync(join(oldRules, 'a.md'), `${ FINISHER_RULE }\nSay old.\n`);
+  writeFileSync(join(activeRules, 'a.md'), `${ FINISHER_RULE }\nSay a.\n`);
+  writeFileSync(
+    join(home, '.yapus', 'active.json'),
+    JSON.stringify({ format: 1, id: 'p1', config, origin: 'inline' }),
+  );
+
+  const hookRun = runHook({ ...projectEnv, HOME: home }, JSON.stringify(FINISHER_CALL));
+
+  assert.deepEqual(
+    [hookRun.status, hookRun.stdout, hookRun.stderr],
+    [0, makeOutput(`Project memory, ${ activeRules }/a.md applies to this call:\nSay a.`), ''],
   );
 });
 

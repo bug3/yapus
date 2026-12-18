@@ -4,7 +4,11 @@ import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
 import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
-import { type Call, getHandover } from '../../memory/handover/get-handover.ts';
+import {
+  type Call,
+  findConfigDirectory,
+  getHandover,
+} from '../../memory/handover/get-handover.ts';
 import { getVerdict, PASS, refuse, type Verdict } from '../../../../shared/gh/get-verdict.ts';
 import { holdsEvent, readGhEvents } from '../../../../shared/gh/read-gh-events.ts';
 import { parsePayload } from './input/parse-payload.ts';
@@ -47,10 +51,11 @@ async function judge(stdinText: string, home: string, env: NodeJS.ProcessEnv): P
   }
 }
 
-// Writes the rules of the project's memory that name a gh command a passed
-// Bash call runs. An error in the reading or in the write leaves the verdict
-// as it is, so the hand-over adds no way to block a call. An invalid state
-// directory is written to stderr and read as an unconfigured one.
+// Writes the rules of the project's and the person's memory that name a gh
+// command a passed Bash call runs. An error in the reading or in the write
+// leaves the verdict as it is, so the hand-over adds no way to block a call.
+// An invalid state directory is written to stderr and read as an unconfigured
+// one.
 function handOver(stdinText: string): void {
   try {
     const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
@@ -63,6 +68,7 @@ function handOver(stdinText: string): void {
       stdinText,
       dataDir: state.kind === 'resolved' ? state.path : undefined,
       projectDir: process.env.CLAUDE_PROJECT_DIR,
+      configDirectory: findConfigDirectory(process.env),
     };
     const payload = parsePayload(stdinText);
     const ghEvents = payload.kind === 'call' ? readGhEvents(payload.command) : [];

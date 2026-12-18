@@ -7,7 +7,11 @@ import {
   type InvalidState,
   resolveStateDirectory,
 } from '../../../../shared/state/resolve-state-directory.ts';
-import { type Call, getHandover } from '../../memory/handover/get-handover.ts';
+import {
+  type Call,
+  findConfigDirectory,
+  getHandover,
+} from '../../memory/handover/get-handover.ts';
 import { getVerdict, type Input, type Verdict } from './get-verdict.ts';
 import { parseLaunch } from '../../../shared/gates/launch/parse-launch.ts';
 
@@ -50,13 +54,14 @@ async function readInput(): Promise<(Input & Call) | InvalidState> {
     stdinText,
     dataDir: state.kind === 'resolved' ? state.path : undefined,
     projectDir: process.env.CLAUDE_PROJECT_DIR,
+    configDirectory: findConfigDirectory(process.env),
     time: new Date().toISOString(),
   };
 }
 
-// Writes the rules of the project's memory that name the agent type of an
-// allowed launch. An error in the reading or in the write leaves the verdict
-// as it is, so the hand-over adds no way to block a launch.
+// Writes the rules of the project's and the person's memory that name the
+// agent type of an allowed launch. An error in the reading or in the write
+// leaves the verdict as it is, so the hand-over adds no way to block a launch.
 function handOver(input: Input & Call): void {
   try {
     const parsed = parseLaunch(input.stdinText);
