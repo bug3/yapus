@@ -1,9 +1,17 @@
+import { lstatSync, readFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { appendDecisionRow } from '../../../../shared/decisions/append-decision-row.ts';
 import type {
   DecisionRecordRow,
+  LessonHome,
   NewDecisionRecordRow,
 } from '../../../../shared/decisions/decision-row-kinds.ts';
+import { isLeft } from '../../../../shared/decisions/is-left.ts';
+import { getMemoryDirectory } from '../../../../shared/memory/get-memory-directory.ts';
+import { isFile } from '../../../../shared/memory/is-file.ts';
+import { prepareMemoryDirectory } from '../../../../shared/memory/prepare-memory-directory.ts';
+import { readFrontmatter } from '../../../../shared/memory/read-frontmatter.ts';
 import {
   getProposalLine,
   getRulesDirectories,
@@ -18,6 +26,19 @@ const NO_ROW_NUMBER = 'record the answer with correct and no row number';
 const NOTHING_TO_CONFIRM = 'so there is nothing to confirm';
 const CANNOT_CONFIRM = 'so it cannot be confirmed';
 const GO_ON = 'record nothing for this answer and go on';
+const LESSON_ONLY = 'record a lesson only for a correction or a box answer that left your '
+  + 'recommendation';
+const SHOW_LINE = 'Show the person this line:';
+// The description a memory file of a work item and of a rule starts with, as
+// the memory start lists it.
+const WORK_DESCRIPTION = '<what it holds and when to read it>';
+const RULE_DESCRIPTION = 'When <situation>: <action>';
+const DESCRIPTION = 'description';
+const PARENT = '..';
+// The ending of a memory file and the start of a name it skips, as
+// read-entries.ts reads them.
+const ENDING = '.md';
+const HIDDEN = '.';
 
 // Where the command writes and reads, every path filled in by the hook that
 // named the command: the person's record directory, the plugin's data dir
@@ -58,20 +79,60 @@ type ReadRecord =
   | { readonly kind: 'rows'; readonly rows: readonly DecisionRecordRow[] }
   | { readonly kind: 'failure'; readonly detail: string };
 
+type QuotedRequest = Exclude<DecisionRequest, { kind: 'lesson' }>;
+
+type LessonRequest = Extract<DecisionRequest, { kind: 'lesson' }>;
+
+interface Failure {
+  readonly kind: 'failure';
+  readonly detail: string;
+}
+
+// How a lesson of a home with a file is checked and shown: the directory it
+// lies under and the line the person is shown. A file of the repository may
+// lie at any depth. A memory file is one the memory start lists, as
+// read-entries.ts and find-rules-directory.ts read it: a Markdown file
+// directly in its directory, its name starting with no dot, neither it nor
+// the directory a link, that starts with a description of the form.
+type FileHome =
+  | {
+    readonly kind: 'repository';
+    readonly directory: string;
+    readonly report: (path: string) => string;
+  }
+  | {
+    readonly kind: 'memory';
+    readonly directory: string;
+    readonly form: string;
+    readonly report: (path: string, description: string) => string;
+  };
+
+// The line the person is shown of where the lesson went, none for nothing.
+type Placed =
+  | { readonly kind: 'placed'; readonly report: string | undefined }
+  | Failure;
+
 // Writes the request's row to the person's record at the ISO time and returns
-// the lines the main agent reads, or why nothing was written. Every row
-// quotes a line the person typed in the session and keeps that line's time;
-// a confirmation of a run's decision row, and a correction that names a row
-// by its id or a run's decision row by its number, quote a line typed after
-// that row. A typed decision and a correction add the line asking for a
-// rule; the person's ok to an agreement asks for none. Reads the prompt log,
-// the person's record and, for a run's row, the run index and the run's
+// the lines the main agent reads, or why nothing was written. A lesson row
+// is checked and written as applyLesson does. Every other row quotes a line
+// the person typed in the session and keeps that line's time; a confirmation
+// of a run's decision row, and a correction that names a row by its id or a
+// run's decision row by its number, quote a line typed after that row. A
+// typed decision and a correction add the line asking for a rule; the
+// person's ok to an agreement asks for none. Reads the prompt log, the
+// person's record and, for a run's row, the run index and the run's
 // record.jsonl; writes one row.
 export function applyDecisionRequest(
   target: DecisionTarget,
   request: DecisionRequest,
   time: string,
 ): Applied {
+  return request.kind === 'lesson'
+    ? applyLesson(target, request, time)
+    : applyQuoted(target, request, time);
+}
+
+function applyQuoted(target: DecisionTarget, request: QuotedRequest, time: string): Applied {
   const { recordDirectory, sessionId, projectRoot } = target;
   const quoted = findQuotedLine(projectRoot, sessionId, request.quote);
 
@@ -113,7 +174,250 @@ export function applyDecisionRequest(
   return { kind: 'text', text: `recorded ${ kind } row ${ id }${ answers }\n${ proposal }` };
 }
 
-function getRow(context: Context, request: DecisionRequest): NewRow {
+// Writes where the lesson of a correction, or of a box answer that left the
+// recommendation, went: nowhere, or a file its home takes, as FileHome
+// states. A lesson in the project's memory first gives the memory directory
+// what it lacks, its ignore file among them, so the file stays out of git.
+// Reads the person's record and the file; writes one row. Returns the lines
+// the person is shown, or why nothing was written. Throws when a memory file
+// that exists cannot be read.
+function applyLesson(target: DecisionTarget, request: LessonRequest, time: string): Applied {
+  const { recordDirectory, sessionId, projectRoot } = target;
+  const read = readRecord(recordDirectory);
+
+  if (read.kind === 'failure') {
+    return read;
+  }
+
+  const unfit = checkTaught(read.rows.find((row) => row.id === request.row), request.row);
+
+  if (unfit !== undefined) {
+    return unfit;
+  }
+
+  const placed = placeLesson(target, request);
+
+  if (placed.kind === 'failure') {
+    return placed;
+  }
+
+  const { home, path, reason } = request;
+  let id: string;
+
+  try {
+    id = appendDecisionRow(recordDirectory, {
+      project: projectRoot,
+      session: sessionId,
+      kind: 'lesson',
+      lessonOf: request.row,
+      home,
+      ...(path === undefined ? {} : { path }),
+      reason,
+    }, time);
+  } catch (error) {
+    return {
+      kind: 'failure',
+      detail: `cannot write the decision record: ${ getFirstLine(error) }`,
+    };
+  }
+
+  const lines = [
+    `recorded lesson row ${ id } for row ${ request.row }`,
+    ...placed.report === undefined ? [] : [SHOW_LINE, placed.report],
+  ];
+
+  return { kind: 'text', text: lines.map((line) => `${ line }\n`).join('') };
+}
+
+// Why the row named by the id teaches no lesson, or undefined when it does.
+function checkTaught(row: DecisionRecordRow | undefined, id: string): Failure | undefined {
+  if (row === undefined) {
+    return {
+      kind: 'failure',
+      detail: `the decision record holds no row ${ id }; give the id of a correction or of a box `
+        + 'answer that left your recommendation',
+    };
+  }
+
+  switch (row.kind) {
+    case 'correction':
+      return undefined;
+    case 'box':
+      return isLeft(row) ? undefined : {
+        kind: 'failure',
+        detail: `row ${ id } is a box answer that took your recommendation or had none to `
+          + `leave; ${ LESSON_ONLY }`,
+      };
+    case 'typed':
+    case 'confirmation':
+    case 'model':
+    case 'agreement':
+    case 'lesson':
+      return {
+        kind: 'failure',
+        detail: `row ${ id } is of kind ${ row.kind }, which teaches no lesson; ${ LESSON_ONLY }`,
+      };
+  }
+}
+
+// The line the person is shown of the lesson's file, or why the file is not
+// one its home takes. A path is read from the project root.
+function placeLesson(target: DecisionTarget, request: LessonRequest): Placed {
+  const { home, path } = request;
+
+  if (home === 'nothing') {
+    return path === undefined ? { kind: 'placed', report: undefined } : {
+      kind: 'failure',
+      detail: '--home nothing takes no --path; the reason says why the lesson goes nowhere',
+    };
+  }
+
+  if (path === undefined) {
+    return {
+      kind: 'failure',
+      detail: `--home ${ home } needs --path, the file the lesson went to`,
+    };
+  }
+
+  const fileHome = getFileHome(home, target);
+  const file = resolve(target.projectRoot, path);
+
+  if (!isUnder(file, fileHome.directory)) {
+    return {
+      kind: 'failure',
+      detail: `${ path } is not under ${ fileHome.directory }, where a lesson of home ${ home } `
+        + 'goes; give a path there',
+    };
+  }
+
+  if (fileHome.kind === 'memory' && !isListedName(file, fileHome.directory)) {
+    return getUnlisted(path, fileHome.directory);
+  }
+
+  if (!isFile(file)) {
+    return {
+      kind: 'failure',
+      detail: `${ path } is not a file; write the lesson there first, then record it`,
+    };
+  }
+
+  return fileHome.kind === 'repository'
+    ? { kind: 'placed', report: fileHome.report(path) }
+    : placeMemoryFile(target.projectRoot, { file, path }, fileHome);
+}
+
+// The line of a memory file the start lists that starts with a description,
+// or why it is not one; a file in the project's memory first gives that
+// memory what it lacks.
+function placeMemoryFile(
+  projectRoot: string,
+  lesson: { readonly file: string; readonly path: string },
+  fileHome: Extract<FileHome, { kind: 'memory' }>,
+): Placed {
+  const { file, path } = lesson;
+
+  if (lstatSync(file).isSymbolicLink() || lstatSync(fileHome.directory).isSymbolicLink()) {
+    return getUnlisted(path, fileHome.directory);
+  }
+
+  let text: string;
+
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (error) {
+    return {
+      kind: 'failure',
+      detail: `cannot read ${ path }: ${ getFirstLine(error) }; make the file readable, then run `
+        + 'the command again',
+    };
+  }
+
+  const description = readFrontmatter(text).fields.get(DESCRIPTION) ?? '';
+
+  if (description === '') {
+    return {
+      kind: 'failure',
+      detail: `${ path } holds no description line; start it with frontmatter description: `
+        + `"${ fileHome.form }"`,
+    };
+  }
+
+  if (isUnder(file, getMemoryDirectory(projectRoot))) {
+    const prepared = prepareMemoryDirectory(projectRoot);
+
+    if (prepared.kind === 'failure') {
+      return prepared;
+    }
+  }
+
+  return { kind: 'placed', report: fileHome.report(path, description) };
+}
+
+function getFileHome(home: Exclude<LessonHome, 'nothing'>, target: DecisionTarget): FileHome {
+  const { recordDirectory, projectRoot } = target;
+  const rules = getRulesDirectories(recordDirectory, projectRoot);
+
+  switch (home) {
+    case 'check':
+      return {
+        kind: 'repository',
+        directory: projectRoot,
+        report: (path) => `Lesson as a check: ${ path }`,
+      };
+    case 'repository':
+      return {
+        kind: 'repository',
+        directory: projectRoot,
+        report: (path) => `Lesson in the repository: ${ path }, its own commit in this work`,
+      };
+    case 'work':
+      return {
+        kind: 'memory',
+        directory: join(getMemoryDirectory(projectRoot), 'work'),
+        form: WORK_DESCRIPTION,
+        report: (path) => `Lesson kept as work: ${ path }`,
+      };
+    case 'project':
+      return {
+        kind: 'memory',
+        directory: rules.project,
+        form: RULE_DESCRIPTION,
+        report: (path, description) => `Lesson for this project: ${ description } (${ path })`,
+      };
+    case 'person':
+      return {
+        kind: 'memory',
+        directory: rules.person,
+        form: RULE_DESCRIPTION,
+        report: (path, description) => `Lesson for every project: ${ description } (${ path })`,
+      };
+  }
+}
+
+// Whether the path lies below the directory, not at it.
+function isUnder(path: string, directory: string): boolean {
+  const fromDirectory = relative(directory, path);
+
+  return fromDirectory !== '' && !isAbsolute(fromDirectory) && fromDirectory !== PARENT
+    && !fromDirectory.startsWith(`${ PARENT }${ sep }`);
+}
+
+// Whether the path names a memory file directly in the directory.
+function isListedName(path: string, directory: string): boolean {
+  const name = basename(path);
+
+  return dirname(path) === directory && name.endsWith(ENDING) && !name.startsWith(HIDDEN);
+}
+
+function getUnlisted(path: string, directory: string): Failure {
+  return {
+    kind: 'failure',
+    detail: `${ path } is not a file the start list reads; give a Markdown file directly in `
+      + `${ directory }, its name not starting with a dot`,
+  };
+}
+
+function getRow(context: Context, request: QuotedRequest): NewRow {
   switch (request.kind) {
     case 'decide': {
       const { question, choice } = request;

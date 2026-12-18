@@ -77,7 +77,7 @@ export function recordChoice(
   const parsed = parseDecisionArgs(args);
 
   if (parsed.kind !== 'request' || parsed.request.kind === 'confirm-run'
-    || parsed.request.kind === 'correct-run') {
+    || parsed.request.kind === 'correct-run' || parsed.request.kind === 'lesson') {
     throw new Error('Use decide, agree or correct with an exact --quote from this session');
   }
 

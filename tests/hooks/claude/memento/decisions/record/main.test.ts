@@ -116,6 +116,23 @@ test('exits 2 with the usage for a record directory that is not absolute', (t) =
   assert.match(recordRun.stderr, /^yapus memento decisions record: usage: /u);
 });
 
+test('exits 2 with the usage that names the lesson word for a lesson with no reason', (t) => {
+  const session = makeSession(t);
+  const recordRun = runRecord(session, ['lesson', '2026-12:1', '--home', 'nothing']);
+
+  assert.deepEqual([recordRun.status, recordRun.stdout], [2, '']);
+  assert.equal(
+    recordRun.stderr,
+    'yapus memento decisions record: usage: memento decisions record <recordDirectory> '
+      + '<dataDir> <sessionId> <projectRoot> followed by one of: decide --question <text> '
+      + '--choice <text> --quote <text>; agree --choice <text> --quote <text>; correct --choice '
+      + '<text> --quote <text> [--question <text>] [--corrects <id>]; correct <n> --choice <text> '
+      + '--quote <text> [--run <run directory name>]; confirm <n> --quote <text> [--run <run '
+      + 'directory name>]; lesson <id> --home nothing|check|repository|work|project|person '
+      + '--reason <text> [--path <path>]\n',
+  );
+});
+
 test('exits 2 naming the cause for a quote the session\'s prompt log does not hold', (t) => {
   const session = makeSession(t);
   const recordRun = runRecord(session, [...DECIDE.slice(0, -1), 'in YAML']);
