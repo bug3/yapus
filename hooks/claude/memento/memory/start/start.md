@@ -9,3 +9,5 @@ MEMORY.md: <n> lines, over <limit>
 MEMORY.md line <n>: <target> is not in the auto memory directory
 Tidy these when the task allows: ask the person about a work item that may be finished, and sort what MEMORY.md holds beyond every session's need; an edit to an open entry restarts its count.
 and <n> more
+<path>: <n> rules cut from this list by their group's share; read them all with grep "^description:" '<path>'*.md, then merge, shorten or remove rules until none is cut.
+<n> rule descriptions pass <limit> characters, the longest in <path>; shorten each to its situation and action, and move the rest into its file's body.

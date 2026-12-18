@@ -7,10 +7,10 @@ import {
 } from '../../../../../../hooks/claude/memento/memory/start/read-start-texts.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
-test('reads the eleven lines of a file as the texts, in their order', (t) => {
+test('reads the thirteen lines of a file as the texts, in their order', (t) => {
   const path = join(makeTempDir(t), 'start.md');
 
-  writeFileSync(path, 'a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\n');
+  writeFileSync(path, 'a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm\n');
 
   assert.deepEqual(readStartTexts(path), {
     kind: 'texts',
@@ -26,6 +26,8 @@ test('reads the eleven lines of a file as the texts, in their order', (t) => {
       missingTarget: 'i',
       tidy: 'j',
       more: 'k',
+      cutGroup: 'l',
+      longDescriptions: 'm',
     },
   });
 });

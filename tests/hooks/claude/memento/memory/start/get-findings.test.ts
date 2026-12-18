@@ -27,6 +27,8 @@ const TEXTS: StartTexts = {
   missingTarget: 'index line <n>: no <target>',
   tidy: '',
   more: '',
+  cutGroup: '',
+  longDescriptions: '',
 };
 const NOW = new Date('2026-11-23T12:00:00Z');
 const NO_MEMORY = { entries: [], problems: [] };

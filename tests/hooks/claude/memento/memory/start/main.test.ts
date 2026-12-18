@@ -203,8 +203,9 @@ test('leaves out the index lines and keeps the rest with an index it cannot read
   );
 });
 
-// A rule's line takes 99 characters here, so a 24th would pass 3,000.
-test('keeps the context of 60 rules within 3,000 characters and counts the ones left out', (t) => {
+// A rule's line takes 99 characters here, so a 12th would pass half the room
+// the fixed lines leave under 3,000.
+test('keeps 60 rules within their share of 3,000 characters and counts the ones left out', (t) => {
   const rules = [...Array.from({ length: 60 }).keys()].map((index) => ({
     path: `rules/rule-${ String(index + 10) }.md`,
     text: `---\ndescription: "${ 'd'.repeat(80) }"\n---\n`,
@@ -215,7 +216,7 @@ test('keeps the context of 60 rules within 3,000 characters and counts the ones 
 
   assert.deepEqual(
     [blocks.join('\n\n').length, signpostLines.length, signpostLines.at(-1)],
-    [2935, 25, 'and 37 more'],
+    [1945, 13, 'and 49 more'],
   );
 });
 
