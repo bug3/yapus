@@ -13,10 +13,10 @@ import { isFile } from '../../../../shared/memory/is-file.ts';
 import { prepareMemoryDirectory } from '../../../../shared/memory/prepare-memory-directory.ts';
 import { readFrontmatter } from '../../../../shared/memory/read-frontmatter.ts';
 import {
-  getProposalLine,
   getRulesDirectories,
   type RulesDirectories,
 } from '../../../shared/decisions/store/get-rules-directories.ts';
+import { readSorting } from '../../memory/sorting/read-sorting.ts';
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { findQuotedLine } from '../../../../shared/decisions/find-quoted-line.ts';
 import { findRunDecision, type RunDecision } from './find-run-decision.ts';
@@ -29,6 +29,7 @@ const GO_ON = 'record nothing for this answer and go on';
 const LESSON_ONLY = 'record a lesson only for a correction or a box answer that left your '
   + 'recommendation';
 const SHOW_LINE = 'Show the person this line:';
+const REINSTALL = 'reinstall the plugin';
 // The description a memory file of a work item and of a rule starts with, as
 // the memory start lists it.
 const WORK_DESCRIPTION = '<what it holds and when to read it>';
@@ -118,10 +119,10 @@ type Placed =
 // the person typed in the session and keeps that line's time; a confirmation
 // of a run's decision row, and a correction that names a row by its id or a
 // run's decision row by its number, quote a line typed after that row. A
-// typed decision and a correction add the line asking for a rule; the
-// person's ok to an agreement asks for none. Reads the prompt log, the
-// person's record and, for a run's row, the run index and the run's
-// record.jsonl; writes one row.
+// correction adds the line asking for its lesson and the sorting text, read
+// before the row is written, so a text it cannot read writes nothing. Reads
+// the prompt log, the person's record and, for a run's row, the run index and
+// the run's record.jsonl; writes one row.
 export function applyDecisionRequest(
   target: DecisionTarget,
   request: DecisionRequest,
@@ -153,6 +154,15 @@ function applyQuoted(target: DecisionTarget, request: QuotedRequest, time: strin
     return built;
   }
 
+  const { kind } = built.row;
+  const sorting = kind === 'correction'
+    ? readSorting({ memory: getMemoryDirectory(projectRoot), personRules: rules.person })
+    : undefined;
+
+  if (sorting?.kind === 'failure') {
+    return { kind: 'failure', detail: `${ sorting.detail }; ${ REINSTALL }` };
+  }
+
   let id: string;
 
   try {
@@ -164,14 +174,23 @@ function applyQuoted(target: DecisionTarget, request: QuotedRequest, time: strin
     };
   }
 
-  const { kind } = built.row;
-  const proposal = kind === 'typed' || kind === 'correction'
-    ? `${ getProposalLine(rules) }\n`
-    : '';
-
   const answers = built.answers === undefined ? '' : ` ${ built.answers }`;
+  const lines = [
+    `recorded ${ kind } row ${ id }${ answers }`,
+    ...sorting === undefined ? [] : [getLessonLine(id), sorting.text],
+  ];
 
-  return { kind: 'text', text: `recorded ${ kind } row ${ id }${ answers }\n${ proposal }` };
+  return { kind: 'text', text: lines.map((line) => `${ line }\n`).join('') };
+}
+
+// The line that asks for the lesson of the correction row id by the sorting
+// text printed under it.
+function getLessonLine(id: string): string {
+  return `Row ${ id } is a correction: find its lesson by the steps below, put it in its one `
+    + `place, and record where with this command's \`lesson ${ id } --home `
+    + 'nothing|check|repository|work|project|person --reason <why> [--path <file>]`: the homes '
+    + 'of steps 1 to 5 in that order, work for a repository lesson kept as a work item, --path '
+    + 'for every home but nothing.';
 }
 
 // Writes where the lesson of a correction, or of a box answer that left the

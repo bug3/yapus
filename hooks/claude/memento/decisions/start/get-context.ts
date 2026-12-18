@@ -4,10 +4,6 @@ import { formatCode, LINE_BREAK } from '../../../shared/afk/report/format-code.t
 import { parseStart } from '../../../shared/recall/parse-start.ts';
 import { PLACEHOLDER, readTemplate } from '../../../shared/read-template.ts';
 import { NO_CONFIG_DIRECTORY } from '../../../shared/decisions/store/get-record-directory.ts';
-import {
-  formatRulesOffer,
-  getRulesDirectories,
-} from '../../../shared/decisions/store/get-rules-directories.ts';
 import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
 
 export interface Input {
@@ -18,7 +14,7 @@ export interface Input {
   readonly dataDir: string | undefined;
   // CLAUDE_PROJECT_DIR, the directory the session was opened in.
   readonly projectRoot: string | undefined;
-  // Claude Code's configuration directory, which holds the person's rules.
+  // Claude Code's configuration directory, which holds the person's record.
   readonly configDirectory: string | undefined;
   // The person's record of decisions, which the command writes.
   readonly recordDirectory: string | undefined;
@@ -42,10 +38,10 @@ const RECORD = 'claude/memento/decisions/record';
 
 // The SessionStart output that names the person's command of the decision
 // record with this session's directories and id, the marker of a recommended
-// option, the answers to an /afk report and the rules directories a proposed
-// rule may go to, or why it cannot. A session switched off is silence, since
-// its prompts are not logged and the command cannot check a quote. Reads the
-// start text and whether the project has a rules directory; writes nothing.
+// option, the answers to an /afk report and the word that records a lesson,
+// or why it cannot. A session switched off is silence, since its prompts are
+// not logged and the command cannot check a quote. Reads the start text;
+// writes nothing.
 export function getContext(input: Input): Context {
   if (input.isOff) {
     return { kind: 'silence' };
@@ -73,10 +69,7 @@ export function getContext(input: Input): Context {
   const command = formatRunCommand(
     RECORD, [recordDirectory, dataDir, parsed.start.sessionId, projectRoot],
   );
-  const values: ReadonlyMap<string, string> = new Map([
-    ['{command}', formatCode(command)],
-    ['{rules}', formatRulesOffer(getRulesDirectories(recordDirectory, projectRoot))],
-  ]);
+  const values: ReadonlyMap<string, string> = new Map([['{command}', formatCode(command)]]);
   // One pass, so a path that holds a placeholder's name is left as it is.
   const additionalContext = template.text.trimEnd()
     .replace(PLACEHOLDER, (placeholder) => values.get(placeholder) ?? placeholder);

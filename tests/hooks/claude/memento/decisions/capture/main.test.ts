@@ -17,6 +17,7 @@ import {
   MULTI_SELECT,
   OTHER,
   RECOMMENDED,
+  SESSION_ID,
   SIZES,
 } from './make-box-input.ts';
 
@@ -63,18 +64,39 @@ test('writes under CLAUDE_CONFIG_DIR before HOME', (t) => {
   assert.equal(existsSync(join(hookEnv.home, '.claude')), false);
 });
 
-test('exits 0 with the proposal line as PostToolUse context after another option', (t) => {
+test('exits 0 with the lesson ask naming the record command as PostToolUse context after '
+  + 'another option', (t) => {
   const hookEnv = makeHookEnv(t);
-  const hookRun = runHook(hookEnv.env, makeBoxInput(OTHER));
+  const configDirectory = join(hookEnv.home, '.claude');
+  const pluginDataDir = join(configDirectory, 'plugins', 'data', 'memento-inline');
+  const hookRun = runHook(
+    { ...hookEnv.env, CLAUDE_PLUGIN_DATA: pluginDataDir },
+    makeBoxInput(OTHER),
+  );
   const output: unknown = JSON.parse(hookRun.stdout);
 
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
   assert.ok(isRecord(output) && isRecord(output.hookSpecificOutput));
   assert.equal(output.hookSpecificOutput.hookEventName, 'PostToolUse');
-  assert.match(
-    String(output.hookSpecificOutput.additionalContext),
-    /^The person's answer to "Which color should the probe use\?" left your recommendation; .*\nPropose a rule /u,
-  );
+  assert.ok(String(output.hookSpecificOutput.additionalContext).includes(
+    '\nFind the lesson of each such row by the steps below, put it in its one place, and record '
+      + `where with \`bash ${ RUN_SH } claude/memento/decisions/record ${
+        join(configDirectory, '.yapus', 'decisions') } ${
+        join(configDirectory, '.yapus', 'state', 'inline') } ${ SESSION_ID } ${
+        hookEnv.projectRoot }\` \`lesson <id> --home `,
+  ));
+});
+
+test('exits 0 with no output after another option without a plugin data directory', (t) => {
+  const hookEnv = makeHookEnv(t);
+  const hookRun = runHook(hookEnv.env, makeBoxInput(OTHER));
+  const recordDirectory = join(hookEnv.home, '.claude', '.yapus', 'decisions');
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
+  assert.deepEqual(readForms(recordDirectory, hookEnv.projectRoot), [
+    ['Blue', 'other-option'],
+    [['Small'], 'no-recommendation'],
+  ]);
 });
 
 test('exits 0 with the cause as a systemMessage and writes nothing for stdin it cannot '
@@ -210,8 +232,8 @@ function getLineCount(text: string): number {
 }
 
 // The caller's environment with HOME, TMPDIR and the project root in the
-// test's own directories, and CLAUDE_CONFIG_DIR empty, which reads as not
-// set, so no test writes the person's own record.
+// test's own directories, and CLAUDE_CONFIG_DIR and CLAUDE_PLUGIN_DATA
+// empty, which read as not set, so no test writes the person's own record.
 function makeHookEnv(t: TestContext): HookEnv {
   const home = makeTempDir(t);
   const projectRoot = makeTempDir(t);
@@ -220,6 +242,7 @@ function makeHookEnv(t: TestContext): HookEnv {
     env: {
       ...process.env,
       CLAUDE_CONFIG_DIR: '',
+      CLAUDE_PLUGIN_DATA: '',
       HOME: home,
       TMPDIR: home,
       CLAUDE_PROJECT_DIR: projectRoot,

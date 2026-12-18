@@ -43,19 +43,3 @@ export function getProjectRules(projectRoot: string): Omit<RulesDirectories, 'pe
     return { project, projectExists: false };
   }
 }
-
-// Where a proposed rule may go: for the project alone only where the project
-// keeps memory rules, else for every project.
-export function formatRulesOffer(rules: RulesDirectories): string {
-  return rules.projectExists
-    ? `for this project in ${ rules.project } or for every project in ${ rules.person }; `
-      + 'say which you propose'
-    : `for every project in ${ rules.person }, since this project has no ${ rules.project }`;
-}
-
-// The line that asks the main agent to propose a rule while the person is
-// present.
-export function getProposalLine(rules: RulesDirectories): string {
-  return `Propose a rule from this to the person now, ${ formatRulesOffer(rules) }, and write `
-    + 'it there when the person accepts.';
-}

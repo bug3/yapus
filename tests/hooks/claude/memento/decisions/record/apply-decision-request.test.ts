@@ -24,6 +24,9 @@ import {
 import type {
   RunPlace,
 } from '../../../../../../hooks/claude/memento/decisions/record/find-run-decision.ts';
+import {
+  readSorting,
+} from '../../../../../../hooks/claude/memento/memory/sorting/read-sorting.ts';
 import type {
   DecisionRequest,
 } from '../../../../../../hooks/shared/decisions/parse-decision-args.ts';
@@ -214,9 +217,22 @@ function getPersonRules(project: Project): string {
   return join(dirname(project.target.recordDirectory), 'memory', 'rules');
 }
 
-function getNoProjectRules(project: Project): string {
-  return `since this project has no ${
-    join(project.target.projectRoot, '.yapus', 'memory', 'rules') }`;
+// The line asking for the lesson of the correction row id and the sorting
+// text with the project's memory and the person's rules in its placeholders,
+// each ending in a newline.
+function getLessonAsk(project: Project, id: string): string {
+  const sorting = readSorting({
+    memory: join(project.target.projectRoot, '.yapus', 'memory'),
+    personRules: getPersonRules(project),
+  });
+
+  assert.ok(sorting.kind === 'text');
+
+  return `Row ${ id } is a correction: find its lesson by the steps below, put it in its one `
+    + `place, and record where with this command's \`lesson ${ id } --home `
+    + 'nothing|check|repository|work|project|person --reason <why> [--path <file>]`: the homes '
+    + 'of steps 1 to 5 in that order, work for a repository lesson kept as a work item, --path '
+    + `for every home but nothing.\n${ sorting.text }\n`;
 }
 
 function getQuoted(project: Project, quote: string, quoteTime: string): object {
@@ -230,7 +246,7 @@ function getQuoted(project: Project, quote: string, quoteTime: string): object {
   };
 }
 
-test('decide writes a typed row with the quoted line\'s time and asks for a rule', (t) => {
+test('decide writes a typed row with the quoted line\'s time and asks for no lesson', (t) => {
   const project = makeProject(t, [EARLIER, ANSWER]);
   const applied = apply(project, {
     kind: 'decide',
@@ -239,12 +255,7 @@ test('decide writes a typed row with the quoted line\'s time and asks for a rule
     quote: 'config in JSON',
   });
 
-  assert.deepEqual(applied, {
-    kind: 'text',
-    text: 'recorded typed row 2026-12:2\nPropose a rule from this to the person now, for every '
-      + `project in ${ getPersonRules(project) }, ${ getNoProjectRules(project) }, and write it `
-      + 'there when the person accepts.\n',
-  });
+  assert.deepEqual(applied, { kind: 'text', text: 'recorded typed row 2026-12:2\n' });
   assert.deepEqual(readRows(project)[1], {
     id: '2026-12:2',
     ...getQuoted(project, 'config in JSON', EARLIER.time),
@@ -374,18 +385,13 @@ test('decide refuses in a session with no prompt log', (t) => {
   assert.equal(readRows(project).length, 1);
 });
 
-test('correct offers the project\'s rules beside the person\'s where it has some', (t) => {
+test('correct writes a correction row and asks for its lesson by the sorting text', (t) => {
   const project = makeProject(t, [EARLIER, ANSWER]);
-  const projectRules = join(project.target.projectRoot, '.yapus', 'memory', 'rules');
-
-  mkdirSync(projectRules, { recursive: true });
   const applied = apply(project, { kind: 'correct', choice: 'YAML', quote: 'YAML instead' });
 
   assert.deepEqual(applied, {
     kind: 'text',
-    text: 'recorded correction row 2026-12:2\nPropose a rule from this to the person now, for '
-      + `this project in ${ projectRules } or for every project in ${ getPersonRules(project) }; `
-      + 'say which you propose, and write it there when the person accepts.\n',
+    text: `recorded correction row 2026-12:2\n${ getLessonAsk(project, '2026-12:2') }`,
   });
   assert.deepEqual(readRows(project)[1], {
     id: '2026-12:2',
@@ -587,7 +593,8 @@ test('confirm refuses a quote only a line older than the decision row holds', (t
   assert.equal(readRows(project).length, 1);
 });
 
-test('correct of a row number writes a correction of its model row and asks for a rule', (t) => {
+test('correct of a row number writes a correction of its model row and asks for its '
+  + 'lesson', (t) => {
   const project = makeProject(t, [ANSWER]);
   const applied = apply(project, {
     kind: 'correct-run',
@@ -599,9 +606,7 @@ test('correct of a row number writes a correction of its model row and asks for 
   assert.deepEqual(applied, {
     kind: 'text',
     text: 'recorded correction row 2026-12:2 for decision 2 "the config format" of run '
-      + `${ project.run }\nPropose a rule from this to the person now, for every project in `
-      + `${ getPersonRules(project) }, ${ getNoProjectRules(project) }, and write it there when `
-      + 'the person accepts.\n',
+      + `${ project.run }\n${ getLessonAsk(project, '2026-12:2') }`,
   });
   assert.deepEqual(readRows(project)[1], {
     id: '2026-12:2',

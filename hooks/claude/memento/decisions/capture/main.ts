@@ -3,6 +3,7 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
+import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
 import { getRecordDirectory } from '../../../shared/decisions/store/get-record-directory.ts';
 import { getOutcome, type Input, NOT_WRITTEN, type Outcome } from './get-outcome.ts';
 
@@ -20,11 +21,16 @@ async function main(): Promise<void> {
   }
 }
 
+// A state directory that cannot be taken only keeps the record command from
+// being named, so it is read as none and the box is still written.
 async function readInput(): Promise<Input> {
+  const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
+
   return {
     stdinText: await text(process.stdin),
     projectRoot: process.env.CLAUDE_PROJECT_DIR,
     recordDirectory: getRecordDirectory(process.env),
+    dataDir: state.kind === 'resolved' ? state.path : undefined,
     time: new Date().toISOString(),
   };
 }
