@@ -79,7 +79,7 @@ test('limits overlap separately from concurrency and total launches', (t) => {
 function call(lab: Lab, name: string, id: string): Invocation {
   return {
     call: 'fixture-call', name, args: { id }, session: 'current', initial: lab.cwd,
-    runtime: lab.root, profile: lab.codex, plugin: lab.root, model: '', effort: '', client: 'cli',
+    runtime: lab.root, profile: lab.codex, plugin: lab.root, model: '', effort: '',
     mode: '', env: lab.env,
   };
 }

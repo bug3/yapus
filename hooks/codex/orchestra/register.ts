@@ -23,7 +23,6 @@ export interface Invocation {
   readonly plugin: string;
   readonly model: string;
   readonly effort: string;
-  readonly client: string;
   readonly desktopCli?: string;
   readonly mode: string;
   readonly env: NodeJS.ProcessEnv;
@@ -156,7 +155,6 @@ export function invocation(params: Fields, env: NodeJS.ProcessEnv): Invocation {
     ...typeof desktopCli === 'string' && isAbsolute(desktopCli)
       && ['codex', 'codex.exe'].includes(basename(desktopCli)) ? { desktopCli } : {},
     profile: field(request, 'profile'), model: field(turn, 'model'),
-    effort: field(turn, 'reasoning_effort'), client: field(turn, 'codex_version'),
-    mode: field(turn, 'sandbox_mode'),
+    effort: field(turn, 'reasoning_effort'), mode: field(turn, 'sandbox_mode'),
   };
 }

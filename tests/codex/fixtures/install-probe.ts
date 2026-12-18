@@ -55,7 +55,6 @@ export function installProbe(lab: Lab): void {
     cwd: lab.cwd, env: lab.env, timeout: 10000, encoding: 'utf8',
   });
 
-  assert.match(invoke(['--version']), /^codex-cli 0\.178\.0(?:-alpha\.5)?\s*$/);
   invoke(['plugin', 'marketplace', 'add', market]);
   invoke(['plugin', 'add', 'beta@lab']);
 

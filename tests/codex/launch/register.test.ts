@@ -28,7 +28,7 @@ test('requires a matching turn, tool, call, project and arguments from the hook'
   };
   const turn = {
     model: 'isolated', thread_id: 'test', session_id: 'test', turn_id: 'a',
-    workspaces: { [lab.cwd]: {} }, reasoning_effort: 'medium', codex_version: '0.178.0',
+    workspaces: { [lab.cwd]: {} }, reasoning_effort: 'medium',
     sandbox_mode: 'read-only',
   };
   const metadata = {
@@ -84,7 +84,7 @@ function registered(lab: Lab, spelling: Spelling) {
   };
   const turn = {
     model: 'isolated', thread_id: 'test', session_id: 'test', turn_id: 'a',
-    workspaces: { [workspace]: {} }, reasoning_effort: 'medium', codex_version: '0.178.0',
+    workspaces: { [workspace]: {} }, reasoning_effort: 'medium',
     sandbox_mode: 'read-only',
   };
   const params = { name: 'status', arguments: {}, [META]: {

@@ -95,7 +95,7 @@ test('reads a runnable slice schedule and flags a plan that needs approval', (t)
 test('builder proposals stay inside named files and never apply themselves', (t) => {
   const lab = makeLab(t);
   const request: Invocation = {
-    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root, client: 'test',
+    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root,
     session: 'root', profile: lab.codex, call: 'builder', name: 'start',
     model: 'current', effort: 'medium', mode: 'read-only',
     args: { role: 'builder', paths: ['src/words.ts'], criteria: 'Return initials' },
@@ -112,7 +112,7 @@ test('builder proposals stay inside named files and never apply themselves', (t)
 test('reads a plan draft written with CRLF line ends as a draft', (t) => {
   const lab = makeLab(t);
   const task = prepareTask({
-    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root, client: 'test',
+    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root,
     session: 'root', profile: lab.codex, call: 'plan-writer', name: 'start',
     model: 'current', effort: 'medium', mode: 'read-only',
     args: { role: 'plan-writer', paths: [PATH], criteria: 'Plan the initials function' },
@@ -125,7 +125,7 @@ test('reads a plan draft written with CRLF line ends as a draft', (t) => {
 test('a stale Ordo receipt cannot add standards to an Orchestra-only turn', (t) => {
   const lab = makeLab(t);
   const request: Invocation = {
-    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root, client: 'test',
+    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root,
     session: 'root', profile: lab.codex, call: 'reader', name: 'start',
     model: 'current', effort: 'medium', mode: 'read-only',
     args: { role: 'reader', paths: ['src/words.ts'], criteria: 'Identify the export' },

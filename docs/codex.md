@@ -7,7 +7,7 @@ description: Install the five yapus plugins for the Codex CLI from a checkout, s
 
 The five plugins also run in the Codex CLI, as a preview that you build and install from a checkout of this repository. The standards, the reviews of a change, the project memory and the research of a repository work there. Web research and unattended runs do not. Each plugin is described for Claude Code on its own page: [ordo](/ordo), [memento](/memento), [orchestra](/orchestra), [contextus](/contextus), [autonomia](/autonomia).
 
-The preview needs Node 24 or newer, bash 3.2 or newer, git 2.42 or newer and Codex CLI `0.178.0`; the installer also accepts `0.178.0-alpha.5`. The windows of the Codex desktop app, such as its plugin and hook settings, were not tried. Claude Code is not needed.
+The preview needs Node 24 or newer, bash 3.2 or newer, git 2.42 or newer and a Codex CLI with plugin and app-server support. You can update the CLI without waiting for a new yapus release. The windows of the Codex desktop app, such as its plugin and hook settings, were not tried. Claude Code is not needed.
 
 ### What Works
 
@@ -91,7 +91,7 @@ memento starts these by itself only on fixed words. On Codex, a session looks fo
 
 ### orchestra
 
-orchestra has the session rate a task `quick`, `standard` or `deep`, as in Claude Code. A change is `quick` when its approach is decided, it touches one file with one check, carries no risk and changes at most 150 lines; the session makes it itself. Beyond that the session may still edit lines it has read, and independent work goes to managed workers, each a separate Codex conversation that orchestra starts and follows through its tools `start`, `status`, `result`, `cancel` and `reconnect`. A worker starts only from a session whose Codex it can verify: the same CLI version, the session's provider and no service tier set. While orchestra is on, Codex's own `spawn_agent`, `spawn_agents_on_csv` and `resume_agent` are denied.
+orchestra has the session rate a task `quick`, `standard` or `deep`, as in Claude Code. A change is `quick` when its approach is decided, it touches one file with one check, carries no risk and changes at most 150 lines; the session makes it itself. Beyond that the session may still edit lines it has read, and independent work goes to managed workers, each a separate Codex conversation that orchestra starts and follows through its tools `start`, `status`, `result`, `cancel` and `reconnect`. You can update the CLI during a session. Before sending work, orchestra verifies the parent session, the provider, the absence of a service tier and the worker's read-only permissions. While orchestra is on, Codex's own `spawn_agent`, `spawn_agents_on_csv` and `resume_agent` are denied.
 
 | Worker | Returns |
 | --- | --- |
@@ -174,7 +174,7 @@ npm run codex -- upgrade "$market" yapus
 npm run codex -- remove "$market" ordo
 ```
 
-Every action of `npm run codex` but `build` first checks that the Codex CLI is at the version named above. `upgrade` rebuilds the market from the checkout and, when the rebuild differs, keeps the earlier one beside it as `<market>.previous-<id>`, which you may delete once the upgrade works; an upgrade that fails after that names the one it kept and may leave the new market in place with some plugins already updated, so run `doctor` before you try again. It refuses a market that was edited by hand. Before it changes anything it prints what it selects: any plugin of the name you give that is missing is installed with its hooks, and one you disabled is enabled again. `remove` checks no dependency: remove a plugin that needs another before the one it needs. It leaves the records, the git hooks and the repository setup. With the market directory gone, `remove` and `doctor` say so, and `build` at the same path brings them back. After the last plugin, `codex plugin marketplace remove yapus` takes the market out of Codex.
+`upgrade` rebuilds the market from the checkout and, when the rebuild differs, keeps the earlier one beside it as `<market>.previous-<id>`, which you may delete once the upgrade works; an upgrade that fails after that names the one it kept and may leave the new market in place with some plugins already updated, so run `doctor` before you try again. It refuses a market that was edited by hand. Before it changes anything it prints what it selects: any plugin of the name you give that is missing is installed with its hooks, and one you disabled is enabled again. `remove` checks no dependency: remove a plugin that needs another before the one it needs. It leaves the records, the git hooks and the repository setup. With the market directory gone, `remove` and `doctor` say so, and `build` at the same path brings them back. After the last plugin, `codex plugin marketplace remove yapus` takes the market out of Codex.
 
 ### Tests of a Checkout
 

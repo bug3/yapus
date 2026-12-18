@@ -18,7 +18,7 @@ const PRIVATE = /private state or credential files/;
 // any launch.
 function start(lab: Lab, args: Fields): Invocation {
   return {
-    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root, client: 'test',
+    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root,
     session: 'root', profile: lab.codex, call: 'review', name: 'start', model: 'current',
     effort: 'none', mode: 'read-only', args: { criteria: 'Check the change.', ...args },
   };
