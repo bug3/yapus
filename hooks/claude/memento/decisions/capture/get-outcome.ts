@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { appendDecisionRow } from '../../../../shared/decisions/append-decision-row.ts';
+import { isLeft } from '../../../../shared/decisions/is-left.ts';
 import { NO_CONFIG_DIRECTORY } from '../../../shared/decisions/store/get-record-directory.ts';
 import {
   getProposalLine,
@@ -121,19 +122,6 @@ function getWrittenPart(written: readonly WrittenRow[]): string {
       return `of the box answer only row ${ ids } is written to the decision record`;
     default:
       return `of the box answer only rows ${ ids } are written to the decision record`;
-  }
-}
-
-// Own text with no recommendation shown left none.
-function isLeft(row: BoxAnswerFields): boolean {
-  switch (row.form) {
-    case 'other-option':
-      return true;
-    case 'own-text':
-      return row.recommended.length > 0;
-    case 'took-recommended':
-    case 'no-recommendation':
-      return false;
   }
 }
 
