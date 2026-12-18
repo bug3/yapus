@@ -27,8 +27,8 @@ const FINISHER_CALL = {
   tool_input: { subagent_type: 'orchestra:finisher', description: '[deep] Finish S1' },
 };
 const FINISHER_RULE = '---\ndescription: "About a."\nevent: "launch orchestra:finisher"\n---\n';
-const HEADING_A = 'Project memory, .yapus/memory/rules/a.md applies to this call:';
-const HEADING_B = 'Project memory, .yapus/memory/rules/b.md applies to this call:';
+const HEADING_A = 'Memory rule .yapus/memory/rules/a.md applies to this call:';
+const HEADING_B = 'Memory rule .yapus/memory/rules/b.md applies to this call:';
 
 test('exits 0 with no output for a roster launch', (t) => {
   const hookRun = runHook(makeHook(t).env, JSON.stringify(CALL));
@@ -98,7 +98,7 @@ test('hands an allowed launch the person\'s rule that names its agent type', (t)
 
   assert.deepEqual(
     [hookRun.status, hookRun.stdout, hookRun.stderr],
-    [0, makeOutput(`Project memory, ${ rulesDirectory }/a.md applies to this call:\nSay a.`), ''],
+    [0, makeOutput(`Memory rule ${ rulesDirectory }/a.md applies to this call:\nSay a.`), ''],
   );
 });
 
@@ -122,7 +122,7 @@ test('hands an allowed launch the person\'s rule of the active store, not the ol
 
   assert.deepEqual(
     [hookRun.status, hookRun.stdout, hookRun.stderr],
-    [0, makeOutput(`Project memory, ${ activeRules }/a.md applies to this call:\nSay a.`), ''],
+    [0, makeOutput(`Memory rule ${ activeRules }/a.md applies to this call:\nSay a.`), ''],
   );
 });
 
@@ -198,7 +198,7 @@ test('hands the third of three rules as its line when their bodies pass 8,000 ch
       0,
       makeOutput(
         `${ HEADING_A }\n${ 'a'.repeat(3000) }\n\n${ HEADING_B }\n${ 'b'.repeat(3000) }\n\n`
-        + 'Project memory, .yapus/memory/rules/c.md applies to this call: About a. Read the file.',
+        + 'Memory rule .yapus/memory/rules/c.md applies to this call: About a. Read the file.',
       ),
       '',
     ],

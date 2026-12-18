@@ -12,9 +12,9 @@ import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-pro
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const FINISHER_EVENT = 'launch orchestra:finisher';
-const HEADING_A = 'Project memory, .yapus/memory/rules/a.md applies to this call:';
-const HEADING_B = 'Project memory, .yapus/memory/rules/b.md applies to this call:';
-const HEADING_C = 'Project memory, .yapus/memory/rules/c.md applies to this call:';
+const HEADING_A = 'Memory rule .yapus/memory/rules/a.md applies to this call:';
+const HEADING_B = 'Memory rule .yapus/memory/rules/b.md applies to this call:';
+const HEADING_C = 'Memory rule .yapus/memory/rules/c.md applies to this call:';
 
 // A call of session s1 in the project, with a plugin data directory of its own
 // and no configuration directory.
@@ -133,7 +133,7 @@ test('hands the first rules whole and the next as its line once the sum passes t
     getHandover(makeCall(t, projectDir), isFinisherLaunch),
     makeOutput(
       `${ HEADING_A }\n${ 'a'.repeat(3000) }\n\n${ HEADING_B }\n${ 'b'.repeat(3000) }\n\n`
-      + 'Project memory, .yapus/memory/rules/c.md applies to this call: About c. Read the file.',
+      + 'Memory rule .yapus/memory/rules/c.md applies to this call: About c. Read the file.',
     ),
   );
 });
@@ -366,7 +366,7 @@ test('hands the person\'s rule of the call whole under its absolute path', (t) =
 
   assert.equal(
     getHandover(call, isFinisherLaunch),
-    makeOutput(`Project memory, ${ configDirectory }/.yapus/memory/rules/a.md applies to this`
+    makeOutput(`Memory rule ${ configDirectory }/.yapus/memory/rules/a.md applies to this`
       + ' call:\nSay a.'),
   );
 });
@@ -382,7 +382,7 @@ test('hands a project rule and a person\'s rule of one name apart, the project\'
 
   assert.equal(
     getHandover(call, isFinisherLaunch),
-    makeOutput(`${ HEADING_A }\nSay a.\n\nProject memory, ${ configDirectory }`
+    makeOutput(`${ HEADING_A }\nSay a.\n\nMemory rule ${ configDirectory }`
       + '/.yapus/memory/rules/a.md applies to this call:\nSay mine.'),
   );
 });
@@ -401,7 +401,7 @@ test('hands the person\'s rule as its line to a later call of the session', (t) 
       readFileSync(join(call.dataDir ?? '', 'handovers', 's1.log'), 'utf8'),
     ],
     [
-      makeOutput(`Project memory, ${ configDirectory }/.yapus/memory/rules/a.md applies to this`
+      makeOutput(`Memory rule ${ configDirectory }/.yapus/memory/rules/a.md applies to this`
         + ' call: About a. Read the file.'),
       `${ configDirectory }/.yapus/memory/rules/a.md\n`,
     ],

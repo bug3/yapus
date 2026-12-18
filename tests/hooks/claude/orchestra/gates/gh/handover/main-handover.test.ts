@@ -17,8 +17,8 @@ const SUBPROCESS_TIMEOUT_MS = 10000;
 const BODY = '## Summary\na\n\n## Test plan\nb\n\nBuilt with [yapus](https://yapus.dev)\n';
 const MERGE_RULE = '---\ndescription: "About merging."\nevent: "gh pr merge"\n---\n';
 const CREATE_RULE = '---\ndescription: "About creating."\nevent: "gh pr create"\n---\n';
-const HEADING_A = 'Project memory, .yapus/memory/rules/a.md applies to this call:';
-const HEADING_B = 'Project memory, .yapus/memory/rules/b.md applies to this call:';
+const HEADING_A = 'Memory rule .yapus/memory/rules/a.md applies to this call:';
+const HEADING_B = 'Memory rule .yapus/memory/rules/b.md applies to this call:';
 
 interface HookRun {
   readonly status: number | null;
@@ -90,7 +90,7 @@ test('hands a passed gh call the person\'s rule that names its command, by its p
 
   assert.deepEqual(runHook(dir, makeCall('gh pr merge 5', dir), env), {
     status: 0,
-    stdout: makeOutput(`Project memory, ${ rulesDirectory }/a.md applies to this call:\nSay a.`),
+    stdout: makeOutput(`Memory rule ${ rulesDirectory }/a.md applies to this call:\nSay a.`),
     stderr: '',
   });
 });
@@ -114,7 +114,7 @@ test('hands a passed gh call the person\'s rule of the active store, not the old
 
   assert.deepEqual(runHook(dir, makeCall('gh pr merge 5', dir), { ...hookEnv, HOME: home }), {
     status: 0,
-    stdout: makeOutput(`Project memory, ${ activeRules }/a.md applies to this call:\nSay a.`),
+    stdout: makeOutput(`Memory rule ${ activeRules }/a.md applies to this call:\nSay a.`),
     stderr: '',
   });
 });

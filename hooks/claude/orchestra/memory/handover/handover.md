@@ -1,2 +1,2 @@
-Project memory, <path> applies to this call:
-Project memory, <path> applies to this call: <description> Read the file.
+Memory rule <path> applies to this call:
+Memory rule <path> applies to this call: <description> Read the file.
