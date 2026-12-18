@@ -6,7 +6,9 @@ import type {
 } from '../../shared/decisions/decision-row-kinds.ts';
 import { findQuotedLine } from '../../shared/decisions/find-quoted-line.ts';
 import { getMonthFile, MONTH_FILE_NAME } from '../../shared/decisions/get-month-file.ts';
-import { parseDecisionArgs } from '../../shared/decisions/parse-decision-args.ts';
+import {
+  type DecisionRequest, parseDecisionArgs,
+} from '../../shared/decisions/parse-decision-args.ts';
 import { readDecisionRows } from '../../shared/decisions/read-decision-rows.ts';
 import { isRecord } from '../../shared/is-record.ts';
 import { withLock } from '../../shared/files/with-lock.ts';
@@ -19,6 +21,9 @@ import { logId, witnessed } from '../session/prompt-proof.ts';
 export type Source = Pick<Hook, 'runtime' | 'home' | 'session' | 'env'>;
 
 const MISSING = 'ENOENT';
+const WORDS = 'decide, agree or correct with an exact --quote from this session';
+
+type CheckedRequest = Extract<DecisionRequest, { kind: 'decide' | 'agree' | 'correct' }>;
 
 // The rows of the decision record directory, each line no row comes from, as
 // <file>:<line>, and each torn line with its number. A last line with no newline after it and
@@ -74,14 +79,7 @@ export function recordChoice(
   project: string,
   args: readonly string[],
 ): string {
-  const parsed = parseDecisionArgs(args);
-
-  if (parsed.kind !== 'request' || parsed.request.kind === 'confirm-run'
-    || parsed.request.kind === 'correct-run' || parsed.request.kind === 'lesson') {
-    throw new Error('Use decide, agree or correct with an exact --quote from this session');
-  }
-
-  const { request } = parsed;
+  const request = readRequest(args);
   const session = logId(source.session);
   const { quote } = request;
   const quoted = findQuotedLine(project, session, quote);
@@ -165,6 +163,30 @@ export function recordChoice(
 
     return appendDecisionRow(directory, row, time);
   });
+}
+
+// The words this record checks: decide, agree and correct with no row
+// number. A lesson is refused by name, since the Codex side sorts none.
+function readRequest(args: readonly string[]): CheckedRequest {
+  const parsed = parseDecisionArgs(args);
+
+  if (parsed.kind !== 'request') {
+    throw new Error(`Use ${ WORDS }`);
+  }
+
+  const { request } = parsed;
+
+  switch (request.kind) {
+    case 'decide':
+    case 'agree':
+    case 'correct':
+      return request;
+    case 'lesson':
+      throw new Error(`Codex records no lesson; use ${ WORDS }`);
+    case 'correct-run':
+    case 'confirm-run':
+      throw new Error(`Use ${ WORDS }`);
+  }
 }
 
 function monthFiles(directory: string): readonly string[] {

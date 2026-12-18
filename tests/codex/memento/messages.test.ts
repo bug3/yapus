@@ -136,6 +136,24 @@ test('links a correction of each decision once', (t) => {
   assert.equal(readDecisionRows(join(home, '.yapus/decisions')).rows.length, 4);
 });
 
+test('refuses a lesson by name and writes nothing', (t) => {
+  const { decide, home } = fixture(t);
+
+  assert.throws(() => decide('lesson', '2026-12:1', '--home', 'nothing', '--reason', 'once'), {
+    message: 'Codex records no lesson; use decide, agree or correct with an exact --quote from '
+      + 'this session',
+  });
+  assert.equal(existsSync(join(home, '.yapus/decisions')), false);
+});
+
+test('refuses a confirmation of a run\'s row with the words it records', (t) => {
+  const { decide } = fixture(t);
+
+  assert.throws(() => decide('confirm', '2', '--quote', 'ok'), {
+    message: 'Use decide, agree or correct with an exact --quote from this session',
+  });
+});
+
 test('refuses a choice while the month file it goes to ends in a torn line', (t) => {
   const { say, decide, home } = fixture(t);
   const directory = join(home, '.yapus/decisions');
