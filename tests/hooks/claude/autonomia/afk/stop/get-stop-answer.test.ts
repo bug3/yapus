@@ -24,6 +24,10 @@ import {
 import {
   getStopAnswer,
 } from '../../../../../../hooks/claude/autonomia/afk/stop/get-stop-answer.ts';
+import {
+  countStopFailures,
+  readStopFailures,
+} from '../../../../../../hooks/claude/autonomia/afk/wake/count-stop-failures.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { writeFinish } from '../finish/write-finish.ts';
 import type { AfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
@@ -85,6 +89,8 @@ const HOLD_ROWS = [
   { kind: 'hold', item: 'F1', row: 1 },
 ];
 const SECOND_MS = 1000;
+const TIME_LIMIT_NOTICE = 'The /afk run has ended (time limit); this session is no longer in afk '
+  + 'mode.';
 const ASK_ROW: NewRow = {
   kind: 'ask',
   items: ['F1'],
@@ -143,6 +149,7 @@ test('ends the run as time-limit past the deadline and blocks with the head', as
   assert.match(answer.reason, new RegExp('^the afk run has ended and its report is written\\. '
     + `End your turn now with this head as your last message:\n\nafk run ${
       run.state.runId }: time limit, `, 'u'));
+  assert.equal(answer.notice, TIME_LIMIT_NOTICE);
   assert.deepEqual(
     [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
     [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } }, false],
@@ -159,6 +166,7 @@ test('keeps the run active past the deadline while a background subagent runs', 
     + 'is written; the run ends at the first stop with no background subagent running\\. End '
     + `your turn now with this head as your last message:\n\nafk run ${
       run.state.runId }: time limit, `, 'u'));
+  assert.equal(answer.notice, undefined);
   assert.match(report, new RegExp(`afk run ${ run.state.runId }: time limit, `, 'u'));
   assert.deepEqual(
     [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
@@ -196,6 +204,7 @@ test('ends the run as time-limit at the first stop after the subagent ends', asy
 
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, /^the afk run has ended and its report is written\. /u);
+  assert.equal(answer.notice, TIME_LIMIT_NOTICE);
   assert.deepEqual(after, { kind: 'pass', detail: undefined });
   assert.deepEqual(
     [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
@@ -366,6 +375,10 @@ test('ends the run as finished when every item passes and blocks with the head',
 
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
+  assert.equal(
+    answer.notice,
+    'The /afk run has ended (finished); this session is no longer in afk mode.',
+  );
   assert.deepEqual(
     [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
     [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false],
@@ -381,6 +394,10 @@ test('ends the run as held when every failing item is held', async (t) => {
 
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: held, `, 'u'));
+  assert.equal(
+    answer.notice,
+    'The /afk run has ended (held); this session is no longer in afk mode.',
+  );
   assert.deepEqual(
     readRunState(run.dataDir, run.sessionId),
     { kind: 'run', state: { ...run.state, endedAt: time, endReason: 'held' } },
@@ -590,6 +607,7 @@ test('ends the run and blocks with the cause when its report cannot be written',
 
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, /^the afk run has ended, but its report cannot be written: .*refs\.json/u);
+  assert.equal(answer.notice, TIME_LIMIT_NOTICE);
   assert.deepEqual(
     readRunState(run.dataDir, run.sessionId),
     { kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } },
@@ -619,6 +637,7 @@ test('blocks with the cause when the hook crashes before the deadline', async (t
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, /^the afk stop hook crashed: .+\. The run goes on: /u);
   assert.match(answer.detail ?? '', /^crashed: .+; fix the hook$/u);
+  assert.equal(answer.notice, undefined);
 });
 
 test('passes the fourth crash in a row, naming the count, and keeps the run active', async (t) => {
@@ -682,6 +701,60 @@ test('sets the count of crashes to 0 at a stop of a session with no active run',
   });
 
   assert.equal(existsSync(crashes), false);
+});
+
+test('removes the count of failed turns at a Stop of the run', async (t) => {
+  const run = makeStopRun(t);
+  const target = { dataDir: run.dataDir, sessionId: run.sessionId };
+
+  countStopFailures(target, run.state.runId, run.state.startedAt);
+  await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.equal(readStopFailures(target), undefined);
+});
+
+test('removes the count of failed turns at a Stop of a session with no run', async (t) => {
+  const dataDir = makeTempDir(t);
+  const target = { dataDir, sessionId: 's1' };
+  const stop = { session_id: 's1', hook_event_name: 'Stop' };
+
+  countStopFailures(target, 'r1', ENDED_AT);
+  await getStopAnswer({
+    stdinText: JSON.stringify(stop),
+    pluginDataDir: dataDir,
+    dataDir,
+    env: process.env,
+    time: ENDED_AT,
+  });
+
+  assert.equal(readStopFailures(target), undefined);
+});
+
+test('removes the count of failed turns at a Stop the hook crashes on', async (t) => {
+  const run = makeStopRun(t);
+  const target = { dataDir: run.dataDir, sessionId: run.sessionId };
+
+  writeFinish(run, PASSING);
+  renameSync(join(run.projectRoot, '.git'), join(run.projectRoot, 'git-moved'));
+  countStopFailures(target, run.state.runId, run.state.startedAt);
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.equal(answer.kind, 'block');
+  assert.equal(readStopFailures(target), undefined);
+});
+
+test('keeps the count of failed turns on a StopFailure', async (t) => {
+  const run = makeStopRun(t);
+  const target = { dataDir: run.dataDir, sessionId: run.sessionId };
+  const fields = { hook_event_name: 'StopFailure', error: 'server_error' };
+
+  countStopFailures(target, run.state.runId, run.state.startedAt);
+  await getStopAnswer(getStopInput(run, run.state.startedAt, fields));
+
+  assert.deepEqual(
+    readStopFailures(target),
+    { runId: run.state.runId, failures: 1, failedAt: run.state.startedAt },
+  );
 });
 
 test('keeps the judged answer when the count of crashes cannot be removed', async (t) => {

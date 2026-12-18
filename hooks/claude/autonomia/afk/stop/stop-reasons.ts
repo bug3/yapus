@@ -1,5 +1,9 @@
 import { DECISION_ORDER_STEPS } from '../door/door-reasons.ts';
 import { getNumberWord } from '../report/get-number-word.ts';
+import type { EndReason } from '../../../shared/afk/state/read-run-state.ts';
+
+// An end the Stop hook makes; off comes from /afk off and /afk undo alone.
+export type StopEndReason = Exclude<EndReason, 'off'>;
 
 // The reasons the stop hook gives the run's model when it blocks a stop:
 // the run goes on with the finish check's lines or while another finish
@@ -34,3 +38,22 @@ export const stopReasons = {
   unreported: (cause: string): string => 'the afk run has ended, but its report cannot be '
     + `written: ${ cause }. End your turn now and name that cause in your last message.`,
 };
+
+// The line the person sees once on screen when the Stop hook ends the run,
+// beside the block that gives the model the head or the cause.
+export function getEndNotice(endReason: StopEndReason): string {
+  return `The /afk run has ended (${ getEndWords(endReason) }); this session is no longer in `
+    + 'afk mode.';
+}
+
+// How the person reads each end the Stop hook makes.
+function getEndWords(endReason: StopEndReason): string {
+  switch (endReason) {
+    case 'finished':
+      return 'finished';
+    case 'held':
+      return 'held';
+    case 'time-limit':
+      return 'time limit';
+  }
+}

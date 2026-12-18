@@ -2,6 +2,7 @@ import { rmSync } from 'node:fs';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
 import { readRunState, type ReadRunState } from '../../../shared/afk/state/read-run-state.ts';
+import { resetStopFailures } from '../wake/count-stop-failures.ts';
 import { countCrashedStops, resetCrashedStops } from './count-crashed-stops.ts';
 import { isPastDeadline } from './is-past-deadline.ts';
 import type { RunStop, StopAnswer } from './active/judge-stop.ts';
@@ -36,8 +37,9 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // The stop hook's answer, on Stop and StopFailure alike. Each run sets
 // the registered command's fallback count to 0. With no data dir, no run, an
 // ended run or a state that cannot be read the stop passes. StopFailure,
-// which no hook can continue, writes the report as it stands and changes
-// nothing else.
+// which no Stop answer can continue, writes the report as it stands and
+// changes nothing else; the wake hook (afk/wake) starts the next turn after
+// its delay.
 // In a run, in this order: while the person has switched the session to
 // plan mode the report is written as it stands and the stop passes;
 // past the deadline, compared strictly as the door compares it, the run
@@ -62,11 +64,14 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // deadline, such as the person's next message, ends it as time-limit, or
 // the person types /afk off. Every end goes through
 // endRun, which puts the launch limit back and takes the marker away, and
-// blocks once with the report's head; the next stop finds the run ended and
-// passes. A crash blocks with its cause while the run is active
+// blocks once with the report's head and the notice on screen that the run
+// has ended; the next stop finds the run ended and passes. A crash blocks
+// with its cause while the run is active
 // and before its deadline, at most CRASH_BLOCKS stops in a row, and passes
 // otherwise, so no crash loops past the deadline or for hours before it; a
 // stop answered with no crash sets the count of crashes to 0 when it can.
+// Every Stop of the session, a StopFailure never, removes the count of
+// turns in a row an API error ended (resetStopFailures).
 export async function getStopAnswer(input: Input): Promise<StopAnswer> {
   const { pluginDataDir, dataDir, env, time } = input;
 
@@ -75,6 +80,12 @@ export async function getStopAnswer(input: Input): Promise<StopAnswer> {
   }
 
   const stop = parseStopInput(input.stdinText);
+
+  // Before any answer, so a Stop that crashes or finds no run removes it too.
+  if (stop?.event === 'Stop') {
+    resetStopFailures({ dataDir, sessionId: stop.sessionId });
+  }
+
   const read = stop === undefined ? undefined : readStopState(dataDir, stop.sessionId);
 
   if (stop === undefined || read?.kind !== 'run' || read.state.endedAt !== undefined) {
@@ -183,5 +194,5 @@ function getCrashAnswer({ stop, target, time }: RunStop, cause: string): StopAns
       detail: `crashed: ${ cause }; ${ String(crashes) } crashes in a row, so the stop is let `
         + 'through and the run stays active; fix the hook',
     }
-    : { kind: 'block', reason: stopReasons.crashed(cause), detail };
+    : { kind: 'block', reason: stopReasons.crashed(cause), detail, notice: undefined };
 }

@@ -22,6 +22,14 @@ import type { SubPlanBranch } from './sub-plans/get-sub-plan-branches.ts';
 // A run not yet ended, as the person reads it.
 const RUNNING = 'running';
 
+// What the first line says at a time limit, where the stop ends the run
+// before any check.
+const NO_FINAL_CHECK = 'no final check ran';
+
+// The fraction of a second at the end of an ISO time, which the first line
+// leaves out.
+const FRACTION_OF_SECOND = /\.\d+Z$/u;
+
 // A decision that followed no plan, project or past decision of the person,
 // as the person reads it.
 export const WITHOUT_PRECEDENT = 'without precedent';
@@ -444,8 +452,29 @@ function getFenceCounts(facts: ReportFacts): string {
 function getOutcomeLine(facts: ReportFacts): string {
   const end = facts.endReason === undefined ? RUNNING : getEndWords(facts.endReason);
   const { results } = facts.finish;
+  const counts = facts.endReason === 'time-limit'
+    ? getTimeLimitCounts(results)
+    : getCounts(results);
 
-  return `afk run ${ facts.runId }: ${ end }, ${ getCounts(results) }.`;
+  return `afk run ${ facts.runId }: ${ end }, ${ counts }.`;
+}
+
+// The counts at a time limit, which runs no final check: the line says so and
+// dates the last check by its start, without milliseconds; a run that never
+// checked says only that.
+function getTimeLimitCounts(results: ReportFacts['finish']['results']): string {
+  switch (results.kind) {
+    case 'absent':
+      return getCounts(results);
+    case 'invalid':
+      return `${ NO_FINAL_CHECK }; ${ getCounts(results) }`;
+
+    case 'read': {
+      const time = toOneLine(results.value.checkedAt).replace(FRACTION_OF_SECOND, 'Z');
+
+      return `${ NO_FINAL_CHECK }; the last check, at ${ time }, found ${ getCounts(results) }`;
+    }
+  }
 }
 
 // How the person reads the end of a run.

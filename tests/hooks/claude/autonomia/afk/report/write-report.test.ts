@@ -439,7 +439,8 @@ test('gives a head of at most 12 lines that opens the report, outcome and counts
       true,
       true,
       [
-        `afk run ${ state.runId }: time limit, 1 pass, 1 held, 1 fail of 3 finish items.`,
+        `afk run ${ state.runId }: time limit, no final check ran; the last check, at `
+          + '2026-11-30T20:00:00Z, found 1 pass, 1 held, 1 fail of 3 finish items.',
         '- Finish list revisions after the first: 1.',
         '- Decisions taken in your place: 2, 1 changing a public interface, 1 without precedent. '
           + 'Proposed rules: 2.',
@@ -612,7 +613,8 @@ test(
       [report.head.split('\n').slice(0, 3), getSection(text, 'Asked items')],
       [
         [
-          `afk run ${ state.runId }: time limit, 1 asked, 1 pass, 1 held of 3 finish items.`,
+          `afk run ${ state.runId }: time limit, no final check ran; the last check, at `
+            + '2026-11-30T20:00:00Z, found 1 asked, 1 pass, 1 held of 3 finish items.',
           '- Asked, F2, F3: which README sentence? (row 2, plan)',
           '- Finish list revisions after the first: 0.',
         ],
@@ -728,6 +730,43 @@ test('lists no ask whose items are all held, at a held end', (t) => {
       ],
       false,
     ],
+  );
+});
+
+test('says no final check ran when its results cannot be read, at a time-limit end', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const state: RunState = {
+    ...run.state,
+    endedAt: new Date().toISOString(),
+    endReason: 'time-limit',
+  };
+
+  writeFileSync(join(state.runDirectory, 'finish.json'), JSON.stringify(FINISH));
+  writeFileSync(join(state.runDirectory, 'finish-results.json'), '{');
+
+  const report = writeReport(state, restorePoint, process.env);
+
+  assert.equal(
+    report.head.split('\n')[0],
+    `afk run ${ state.runId }: time limit, no final check ran; `
+      + 'finish-results.json could not be read.',
+  );
+});
+
+test('says only that no check has run when none ran, at a time-limit end', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const state: RunState = {
+    ...run.state,
+    endedAt: new Date().toISOString(),
+    endReason: 'time-limit',
+  };
+  const report = writeReport(state, restorePoint, process.env);
+
+  assert.equal(
+    report.head.split('\n')[0],
+    `afk run ${ state.runId }: time limit, no finish check has run.`,
   );
 });
 
