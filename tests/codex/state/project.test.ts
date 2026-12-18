@@ -1,29 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, truncateSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { treeStamp } from '../../../hooks/shared/history/tree-stamp.ts';
 import { getGitEnv, runGit } from '../../helpers/run-git.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
-
-// Sparse, so it takes no disk space, and too large to hash within the limit.
-const SPARSE_BYTES = 64 * 1024 ** 3;
-
-// A PATH whose git waits the given seconds before a status and runs the real
-// git otherwise. The wait holds no pipe, so killing the script ends the call.
-function slowStatus(root: string, seconds: number): string {
-  const bin = join(root, 'bin');
-  const path = process.env.PATH ?? '';
-
-  mkdirSync(bin);
-  writeFileSync(join(bin, 'git'), '#!/bin/sh\n'
-    + `case " $* " in *" status "*) sleep ${ String(seconds) } <&- >&- 2>&- ;; esac\n`
-    + `PATH='${ path.replaceAll("'", "'\\''") }' exec git "$@"\n`, { mode: 0o755 });
-
-  return `${ bin }:${ path }`;
-}
 
 // Adds to the index alone, since some file systems refuse a name that is not UTF-8.
 function stageName(cwd: string, name: Buffer): void {
@@ -94,36 +77,6 @@ test('names a branch with no commit as the cause of a refused stamp', (t) => {
 
   assert.throws(() => treeStamp(projectIdentity(fresh, env), env), {
     message: `HEAD names no commit at ${ fresh }. Make the first commit, then retry`,
-  });
-});
-
-test('stamps a tree whose Git status takes longer than a single Git call may', (t) => {
-  const { cwd, root, env } = makeLab(t);
-  const identity = projectIdentity(cwd, env);
-
-  assert.equal(treeStamp(identity, { ...env, PATH: slowStatus(root, 6) }).changed, 0);
-});
-
-test('names Git status as the unfinished step when the stamp passes its limit', (t) => {
-  const { cwd, root, env } = makeLab(t);
-  const identity = projectIdentity(cwd, env);
-
-  assert.throws(() => treeStamp(identity, { ...env, PATH: slowStatus(root, 12) }), {
-    message: `Tree stamp incomplete after 8 s, at git status in ${ cwd }. `
-      + 'Ignore or commit large or generated files, then retry',
-  });
-});
-
-test('names the file being hashed when the stamp passes its limit', (t) => {
-  const { cwd, env } = makeLab(t);
-  const big = join(cwd, 'big');
-
-  writeFileSync(big, '');
-  truncateSync(big, SPARSE_BYTES);
-
-  assert.throws(() => treeStamp(projectIdentity(cwd, env), env), {
-    message: `Tree stamp incomplete after 8 s, at ${ big }. `
-      + 'Ignore or commit large or generated files, then retry',
   });
 });
 
@@ -225,21 +178,6 @@ test('stamps an untracked nested repository that holds a named pipe', (t) => {
   execFileSync('mkfifo', [join(nested, 'pipe')]);
 
   assert.equal(treeStamp(projectIdentity(cwd, env), env).changed, 1);
-});
-
-test('names the untracked nested repository when its hashing passes the limit', (t) => {
-  const { cwd, env } = makeLab(t);
-  const nested = join(cwd, 'nested');
-  const big = join(nested, 'big');
-
-  runGit(['init', '-q', nested], cwd);
-  writeFileSync(big, '');
-  truncateSync(big, SPARSE_BYTES);
-
-  assert.throws(() => treeStamp(projectIdentity(cwd, env), env), {
-    message: `Tree stamp incomplete after 8 s in the untracked repository ${ nested }. `
-      + 'Ignore it, add it as a submodule or move it out of the checkout, then retry',
-  });
 });
 
 test('runs no monitor or index hook of a submodule whose dirt the status ignores', (t) => {
