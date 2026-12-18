@@ -85,6 +85,8 @@ const HOLD_ROWS = [
   { kind: 'hold', item: 'F1', row: 1 },
 ];
 const SECOND_MS = 1000;
+const TIME_LIMIT_NOTICE = 'The /afk run has ended (time limit); this session is no longer in afk '
+  + 'mode.';
 const ASK_ROW: NewRow = {
   kind: 'ask',
   items: ['F1'],
@@ -143,6 +145,7 @@ test('ends the run as time-limit past the deadline and blocks with the head', as
   assert.match(answer.reason, new RegExp('^the afk run has ended and its report is written\\. '
     + `End your turn now with this head as your last message:\n\nafk run ${
       run.state.runId }: time limit, `, 'u'));
+  assert.equal(answer.notice, TIME_LIMIT_NOTICE);
   assert.deepEqual(
     [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
     [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } }, false],
@@ -159,6 +162,7 @@ test('keeps the run active past the deadline while a background subagent runs', 
     + 'is written; the run ends at the first stop with no background subagent running\\. End '
     + `your turn now with this head as your last message:\n\nafk run ${
       run.state.runId }: time limit, `, 'u'));
+  assert.equal(answer.notice, undefined);
   assert.match(report, new RegExp(`afk run ${ run.state.runId }: time limit, `, 'u'));
   assert.deepEqual(
     [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
@@ -196,6 +200,7 @@ test('ends the run as time-limit at the first stop after the subagent ends', asy
 
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, /^the afk run has ended and its report is written\. /u);
+  assert.equal(answer.notice, TIME_LIMIT_NOTICE);
   assert.deepEqual(after, { kind: 'pass', detail: undefined });
   assert.deepEqual(
     [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
@@ -366,6 +371,10 @@ test('ends the run as finished when every item passes and blocks with the head',
 
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
+  assert.equal(
+    answer.notice,
+    'The /afk run has ended (finished); this session is no longer in afk mode.',
+  );
   assert.deepEqual(
     [readRunState(run.dataDir, run.sessionId), existsSync(getActiveMarkerPath(run.pluginDataDir))],
     [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false],
@@ -381,6 +390,10 @@ test('ends the run as held when every failing item is held', async (t) => {
 
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: held, `, 'u'));
+  assert.equal(
+    answer.notice,
+    'The /afk run has ended (held); this session is no longer in afk mode.',
+  );
   assert.deepEqual(
     readRunState(run.dataDir, run.sessionId),
     { kind: 'run', state: { ...run.state, endedAt: time, endReason: 'held' } },
@@ -590,6 +603,7 @@ test('ends the run and blocks with the cause when its report cannot be written',
 
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, /^the afk run has ended, but its report cannot be written: .*refs\.json/u);
+  assert.equal(answer.notice, TIME_LIMIT_NOTICE);
   assert.deepEqual(
     readRunState(run.dataDir, run.sessionId),
     { kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } },
@@ -619,6 +633,7 @@ test('blocks with the cause when the hook crashes before the deadline', async (t
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, /^the afk stop hook crashed: .+\. The run goes on: /u);
   assert.match(answer.detail ?? '', /^crashed: .+; fix the hook$/u);
+  assert.equal(answer.notice, undefined);
 });
 
 test('passes the fourth crash in a row, naming the count, and keeps the run active', async (t) => {

@@ -71,12 +71,16 @@ function stop(answer: StopAnswer): never {
 
 // Every answer leaves at exit 0, a block as JSON on stdout, never exit 2,
 // which Claude Code takes as a non-blocking error when the script is
-// missing. The detail goes to stderr, which the registered command
+// missing; a block's notice goes beside it as systemMessage, which the screen
+// shows. The detail goes to stderr, which the registered command
 // sends to the hook's error log. writeSync, because process.exit can drop a
 // pending write to a pipe.
 function write(answer: StopAnswer): void {
   if (answer.kind === 'block') {
-    const block = { decision: BLOCK, reason: answer.reason };
+    const { reason, notice } = answer;
+    const block = notice === undefined
+      ? { decision: BLOCK, reason }
+      : { decision: BLOCK, reason, systemMessage: notice };
 
     writeSync(process.stdout.fd, `${ JSON.stringify(block) }\n`);
   }

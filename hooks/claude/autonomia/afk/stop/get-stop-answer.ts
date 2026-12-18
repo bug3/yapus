@@ -62,8 +62,9 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // deadline, such as the person's next message, ends it as time-limit, or
 // the person types /afk off. Every end goes through
 // endRun, which puts the launch limit back and takes the marker away, and
-// blocks once with the report's head; the next stop finds the run ended and
-// passes. A crash blocks with its cause while the run is active
+// blocks once with the report's head and the notice on screen that the run
+// has ended; the next stop finds the run ended and passes. A crash blocks
+// with its cause while the run is active
 // and before its deadline, at most CRASH_BLOCKS stops in a row, and passes
 // otherwise, so no crash loops past the deadline or for hours before it; a
 // stop answered with no crash sets the count of crashes to 0 when it can.
@@ -183,5 +184,5 @@ function getCrashAnswer({ stop, target, time }: RunStop, cause: string): StopAns
       detail: `crashed: ${ cause }; ${ String(crashes) } crashes in a row, so the stop is let `
         + 'through and the run stays active; fix the hook',
     }
-    : { kind: 'block', reason: stopReasons.crashed(cause), detail };
+    : { kind: 'block', reason: stopReasons.crashed(cause), detail, notice: undefined };
 }

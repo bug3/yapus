@@ -1,20 +1,27 @@
 import type { Target } from '../../../../../shared/settings/get-target.ts';
 import { endRun } from '../../command/words/end-run.ts';
-import type { EndReason, RunState } from '../../../../shared/afk/state/read-run-state.ts';
+import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
 import { resetUnchangedStops } from '../count-unchanged-stops.ts';
 import { getCheckAnswer, getEndReasonWithoutWait } from '../get-check-answer.ts';
 import { getWaiting } from '../get-waiting.ts';
 import { isPastDeadline } from '../is-past-deadline.ts';
 import { markHeadGiven } from './mark-head-given.ts';
 import type { StopInput } from '../parse-stop-input.ts';
-import { stopReasons } from '../stop-reasons.ts';
+import { getEndNotice, type StopEndReason, stopReasons } from '../stop-reasons.ts';
 import { writeCurrentReport } from '../write-current-report.ts';
 
 // The stop is let through or blocked with the reason the model reads; the
-// detail is a line for the hook's error log, which the model never reads.
+// detail is a line for the hook's error log, which the model never reads, and
+// the notice a line the person sees once on screen, set only on the block of
+// the stop that ends the run.
 export type StopAnswer =
   | { readonly kind: 'pass'; readonly detail: string | undefined }
-  | { readonly kind: 'block'; readonly reason: string; readonly detail: string | undefined };
+  | {
+    readonly kind: 'block';
+    readonly reason: string;
+    readonly detail: string | undefined;
+    readonly notice: string | undefined;
+  };
 
 // A stop of the session's run: what the input says, where the run's state
 // lives, the plugin's data directory, the environment the report reads the
@@ -82,7 +89,7 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
     case 'block': {
       const { reason, unreported } = answer;
 
-      return { kind: 'block', reason, detail: describeUnreported(unreported) };
+      return { kind: 'block', reason, detail: describeUnreported(unreported), notice: undefined };
     }
   }
 }
@@ -109,7 +116,12 @@ function waitForSubagent(target: Target, state: RunState, env: NodeJS.ProcessEnv
   switch (report.kind) {
     case 'written':
       return markHeadGiven(target, state.runId, report.head)
-        ? { kind: 'block', reason: stopReasons.waiting(report.head), detail: undefined }
+        ? {
+          kind: 'block',
+          reason: stopReasons.waiting(report.head),
+          detail: undefined,
+          notice: undefined,
+        }
         : PASS;
     case 'unreported':
       return { kind: 'pass', detail: describeUnreported(report.cause) };
@@ -119,19 +131,25 @@ function waitForSubagent(target: Target, state: RunState, env: NodeJS.ProcessEnv
 }
 
 // Ends the run for the reason and blocks once with the report's head, or
-// with the cause when the report cannot be written; a run another hook
-// ended meanwhile passes.
-function end({ target, pluginDataDir, env, time }: RunStop, endReason: EndReason): StopAnswer {
+// with the cause when the report cannot be written, each with the notice that
+// the run has ended; a run another hook ended meanwhile passes.
+function end({ target, pluginDataDir, env, time }: RunStop, endReason: StopEndReason): StopAnswer {
   const ended = endRun(target, { pluginDataDir, time, endReason, env });
 
   switch (ended.kind) {
     case 'ended':
-      return { kind: 'block', reason: stopReasons.ended(ended.head), detail: undefined };
+      return {
+        kind: 'block',
+        reason: stopReasons.ended(ended.head),
+        detail: undefined,
+        notice: getEndNotice(endReason),
+      };
     case 'unreported':
       return {
         kind: 'block',
         reason: stopReasons.unreported(ended.cause),
         detail: describeUnreported(ended.cause),
+        notice: getEndNotice(endReason),
       };
     case 'none':
       return PASS;

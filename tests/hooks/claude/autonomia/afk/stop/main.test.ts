@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -8,6 +8,7 @@ import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import { writeFinish } from '../finish/write-finish.ts';
 import { makeStopRun } from './make-stop-run.ts';
+import type { AfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
@@ -17,6 +18,16 @@ const PLUGIN = { plugin: 'autonomia', origin: 'inline' } as const;
 // Well below the 30 s the command sleeps, so a command left running fails.
 const WAIT_MS = 10000;
 const POLL_MS = 50;
+const SECOND_MS = 1000;
+const PASSING = {
+  items: [{ id: 'F1', text: 'passes', check: { kind: 'command', command: 'true' } }],
+  fences: [],
+};
+const SUBAGENT = {
+  background_tasks: [
+    { id: 'a1', type: 'subagent', status: 'running', description: 'work' },
+  ],
+};
 
 test('blocks a stop of a run as JSON on stdout at exit 0', (t) => {
   const run = makeStopRun(t);
@@ -25,6 +36,60 @@ test('blocks a stop of a run as JSON on stdout at exit 0', (t) => {
 
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
   assert.partialDeepStrictEqual(output, { decision: 'block' });
+  assert.equal(getSystemMessage(hookRun.stdout), undefined);
+});
+
+test('shows the end once as systemMessage beside the block when the run finishes', (t) => {
+  const run = makeStopRun(t);
+
+  writeFinish(run, PASSING);
+
+  assert.deepEqual(getScreenLines(run), [
+    'The /afk run has ended (finished); this session is no longer in afk mode.',
+    undefined,
+  ]);
+});
+
+test('shows the end once as systemMessage when the run ends at its time limit', (t) => {
+  const run = makeStopRun(t, { state: getPastState() });
+
+  assert.deepEqual(getScreenLines(run), [
+    'The /afk run has ended (time limit); this session is no longer in afk mode.',
+    undefined,
+  ]);
+});
+
+test('shows the end once as systemMessage when the ended run\'s report cannot be written', (t) => {
+  const run = makeStopRun(t, { state: getPastState() });
+
+  writeFileSync(join(run.state.runDirectory, 'refs.json'), '{');
+
+  assert.deepEqual(getScreenLines(run), [
+    'The /afk run has ended (time limit); this session is no longer in afk mode.',
+    undefined,
+  ]);
+});
+
+test('shows no end past the deadline while a background subagent runs', (t) => {
+  const run = makeStopRun(t, { state: getPastState() });
+  const hookRun = runHook(
+    run.env,
+    { session_id: run.sessionId, hook_event_name: 'Stop', ...SUBAGENT },
+  );
+  const output: unknown = JSON.parse(hookRun.stdout);
+
+  assert.partialDeepStrictEqual(output, { decision: 'block' });
+  assert.equal(getSystemMessage(hookRun.stdout), undefined);
+});
+
+test('shows no end on a StopFailure past the deadline', (t) => {
+  const run = makeStopRun(t, { state: getPastState() });
+  const hookRun = runHook(
+    run.env,
+    { session_id: run.sessionId, hook_event_name: 'StopFailure', error: 'server_error' },
+  );
+
+  assert.deepEqual([hookRun.status, hookRun.stdout], [0, '']);
 });
 
 test('blocks a stop of the run the marker names under another configuration directory', (t) => {
@@ -77,6 +142,33 @@ test('exits 0 naming a data dir that names no plugin', (t) => {
     /^yapus autonomia afk stop: the plugin data directory [^\n]* is not named /u,
   );
 });
+
+// The systemMessage of the hook's answer to two stops of the run in a row,
+// each undefined when the answer holds none.
+function getScreenLines(run: AfkRun): unknown[] {
+  return [0, 1].map(() => {
+    const hookRun = runHook(run.env, { session_id: run.sessionId, hook_event_name: 'Stop' });
+
+    assert.equal(hookRun.status, 0);
+
+    return getSystemMessage(hookRun.stdout);
+  });
+}
+
+// The systemMessage of the hook's stdout, undefined when it holds none or is
+// empty.
+function getSystemMessage(stdout: string): unknown {
+  const output: unknown = stdout === '' ? undefined : JSON.parse(stdout);
+
+  return typeof output === 'object' && output !== null && 'systemMessage' in output
+    ? output.systemMessage
+    : undefined;
+}
+
+// A deadline a second before now, so the run's stop is past it.
+function getPastState(): { deadline: string } {
+  return { deadline: new Date(Date.now() - SECOND_MS).toISOString() };
+}
 
 function runHook(env: NodeJS.ProcessEnv, fields: object) {
   return spawnSync('bash', [RUN_SH, 'claude/autonomia/afk/stop'], {
