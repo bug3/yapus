@@ -49,7 +49,7 @@ import { getGitEnv, runGit } from '../../../../../helpers/run-git.ts';
 
 const SESSION_ID = 's1';
 const STARTED_AT = '2026-11-30T11:23:04.539Z';
-const RUN_DIRECTORY = '.yapus/afk/2026-11/30T11-23-04Z_s1';
+const RUN_DIRECTORY = '.yapus/afk/claude/2026-11/s1/30T11-23-04Z';
 const BILLING = { authMethod: 'claude.ai', apiProvider: 'firstParty' };
 const LAUNCHES_BEFORE = 141;
 const LONG_TAGS = 2700;
@@ -563,7 +563,7 @@ test('leaves an earlier run as the one undo takes after a start whose marker fai
   assert.equal(failed.kind, 'failure');
   assert.deepEqual(
     findRunDirectory(earlier.dataDir, earlier.projectRoot, undefined),
-    { kind: 'found', runDirectory: first.state.runDirectory, name: '30T11-23-04Z_s1' },
+    { kind: 'found', runDirectory: first.state.runDirectory, name: 's1/30T11-23-04Z' },
   );
 });
 

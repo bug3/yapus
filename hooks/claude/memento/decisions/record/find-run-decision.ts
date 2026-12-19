@@ -3,7 +3,12 @@ import { basename, dirname, join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { readRunIndex, type RunIndexEntry } from '../../../shared/afk/run-index/read-run-index.ts';
-import { getAfkDirectory, RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
+import {
+  getAfkDirectory,
+  getRunName,
+  getRunsDirectory,
+  RUN_FILES,
+} from '../../../../shared/afk/get-run-directory.ts';
 import { getRunIndexPath } from '../../../shared/afk/state/get-run-state-path.ts';
 import type {
   DecisionRecordRow,
@@ -35,7 +40,7 @@ export interface RunPlace {
 }
 
 // A run of the project, the name of its run directory,
-// <DD>T<HH-MM-SS>Z_<sessionId>, and that session id.
+// <sessionId>/<DD>T<HH-MM-SS>Z, and that session id.
 interface ProjectRun {
   readonly entry: RunIndexEntry;
   readonly name: string;
@@ -53,12 +58,12 @@ type RunRows =
   | Failure;
 
 const DECISION = 'decision';
-const SESSION_SEPARATOR = '_';
 
 // Binds row n to the model row of that decision row: in the run whose
-// directory's name is given, or else in the last run of the session the
-// command was given in, or else in the project's last run, each as the run
-// index of the data dir lists the project's runs, ended or not. The session's
+// directory's name, <session>/<DD>T<HH-MM-SS>Z, is given, or else in the
+// last run of the session the command was given in, or else in the project's
+// last run, each as the run index of the data dir lists the project's runs,
+// ended or not. The session's
 // own run comes first since the report the person answers in a session is
 // that session's run's, while a newer run of another session may exist. A
 // run of the project is one whose directory lies in the project's directory
@@ -147,12 +152,12 @@ function listProjectRuns(dataDir: string, projectRoot: string): ProjectRuns {
   }
 
   const runs = entries
-    .filter((entry) => dirname(dirname(entry.runDirectory)) === afkDirectory)
-    .map((entry) => {
-      const name = basename(entry.runDirectory);
-
-      return { entry, name, session: name.slice(name.indexOf(SESSION_SEPARATOR) + 1) };
-    });
+    .filter((entry) => getRunsDirectory(entry.runDirectory) === afkDirectory)
+    .map((entry) => ({
+      entry,
+      name: getRunName(entry.runDirectory),
+      session: basename(dirname(entry.runDirectory)),
+    }));
 
   return { kind: 'runs', runs };
 }

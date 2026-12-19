@@ -28,8 +28,8 @@ test('exits 0 and writes the pointer as SessionStart context at compact in a run
 
   const hookRun = runHook(env, COMPACT);
   const pointer = 'An /afk run is active in this session. Read its run text again before your'
-    + ' next step: `.yapus/afk/2026-11/30T11-23-04Z_s1/run.md`. Its files are in'
-    + ' `.yapus/afk/2026-11/30T11-23-04Z_s1` under the project root.';
+    + ' next step: `.yapus/afk/claude/2026-11/s1/30T11-23-04Z/run.md`. Its files are in'
+    + ' `.yapus/afk/claude/2026-11/s1/30T11-23-04Z` under the project root.';
 
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
   assert.deepEqual(JSON.parse(hookRun.stdout), {

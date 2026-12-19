@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   endRun,
@@ -37,6 +37,7 @@ import {
   getRunState,
   makeAfkRun,
 } from '../../../../shared/afk/helpers/make-afk-run.ts';
+import { getRunName } from '../../../../../../../hooks/shared/afk/get-run-directory.ts';
 
 const ENDED_AT = '2026-11-30T23:00:00.000Z';
 const OTHER_START = '2026-11-30T11:23:04.539Z';
@@ -57,7 +58,7 @@ test('ends the run as off, writes the report and gives its head', (t) => {
   assert.deepEqual(
     [ended.runName, read],
     [
-      basename(run.state.runDirectory),
+      getRunName(run.state.runDirectory),
       { kind: 'run', state: { ...run.state, endedAt: ENDED_AT, endReason: 'off' } },
     ],
   );

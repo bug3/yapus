@@ -25,8 +25,8 @@ const COMPACT = makeStart('compact');
 test('adds the pointer to the run text and the run directory at compact in a run', (t) => {
   const dataDir = writeState(t, STATE);
   const pointer = 'An /afk run is active in this session. Read its run text again before your'
-    + ' next step: `.yapus/afk/2026-11/30T11-23-04Z_s1/run.md`. Its files are in'
-    + ' `.yapus/afk/2026-11/30T11-23-04Z_s1` under the project root.';
+    + ' next step: `.yapus/afk/claude/2026-11/s1/30T11-23-04Z/run.md`. Its files are in'
+    + ' `.yapus/afk/claude/2026-11/s1/30T11-23-04Z` under the project root.';
 
   assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir }), {
     kind: 'output',
@@ -47,8 +47,9 @@ test('adds the pointer within 400 characters under a project root of 300', (t) =
   writeRunState(dataDir, sessionId, state);
 
   const pointer = 'An /afk run is active in this session. Read its run text again before your'
-    + ` next step: \`.yapus/afk/2026-11/30T11-23-04Z_${ sessionId }/run.md\`. Its files are in`
-    + ` \`.yapus/afk/2026-11/30T11-23-04Z_${ sessionId }\` under the project root.`;
+    + ` next step: \`.yapus/afk/claude/2026-11/${ sessionId }/30T11-23-04Z/run.md\`.`
+    + ` Its files are in \`.yapus/afk/claude/2026-11/${ sessionId }/30T11-23-04Z\` under the`
+    + ' project root.';
 
   const stdinText = JSON.stringify({ session_id: sessionId, source: 'compact' });
 
@@ -64,8 +65,8 @@ test('adds the pointer within 400 characters under a project root of 300', (t) =
 test('adds the pointer by absolute paths in a run whose work root is another directory', (t) => {
   const dataDir = writeState(t, { ...STATE, workRoot: '/work/app-worktree' });
   const pointer = 'An /afk run is active in this session. Read its run text again before your'
-    + ' next step: `/work/app/.yapus/afk/2026-11/30T11-23-04Z_s1/run.md`. Its files are in'
-    + ' `/work/app/.yapus/afk/2026-11/30T11-23-04Z_s1` under the project root.';
+    + ' next step: `/work/app/.yapus/afk/claude/2026-11/s1/30T11-23-04Z/run.md`. Its files are in'
+    + ' `/work/app/.yapus/afk/claude/2026-11/s1/30T11-23-04Z` under the project root.';
 
   assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir }), {
     kind: 'output',
@@ -86,8 +87,9 @@ test('adds the pointer under the project root in a two-root run of a long root',
   writeRunState(dataDir, sessionId, { ...state, workRoot: `${ projectRoot }-worktree` });
 
   const pointer = 'An /afk run is active in this session. Read its run text again before your'
-    + ` next step: \`.yapus/afk/2026-11/30T11-23-04Z_${ sessionId }/run.md\`. Its files are in`
-    + ` \`.yapus/afk/2026-11/30T11-23-04Z_${ sessionId }\` under the project root.`;
+    + ` next step: \`.yapus/afk/claude/2026-11/${ sessionId }/30T11-23-04Z/run.md\`.`
+    + ` Its files are in \`.yapus/afk/claude/2026-11/${ sessionId }/30T11-23-04Z\` under the`
+    + ' project root.';
 
   const stdinText = JSON.stringify({ session_id: sessionId, source: 'compact' });
 

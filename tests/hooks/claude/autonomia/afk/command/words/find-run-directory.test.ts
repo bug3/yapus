@@ -10,10 +10,10 @@ import {
 } from '../../../../../../../hooks/claude/shared/afk/run-index/read-run-index.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 
-const OLDER = '30T11-23-04Z_s1';
-const NEWER = '01T08-00-00Z_s2';
-const NEWEST_IN_OLDER_MONTH = '30T23-59-59Z_s3';
-const PLANTED = '31T00-00-00Z_planted';
+const OLDER = 's1/30T11-23-04Z';
+const NEWER = 's2/01T08-00-00Z';
+const NEWEST_IN_OLDER_MONTH = 's3/30T23-59-59Z';
+const PLANTED = 'planted/31T00-00-00Z';
 
 interface Runs {
   readonly dataDir: string;
@@ -25,7 +25,7 @@ test('takes the newest run directory with no name, across months', (t) => {
 
   assert.deepEqual(findRunDirectory(dataDir, projectRoot, undefined), {
     kind: 'found',
-    runDirectory: join(projectRoot, '.yapus', 'afk', '2026-12', NEWER),
+    runDirectory: join(projectRoot, '.yapus', 'afk', 'claude', '2026-12', NEWER),
     name: NEWER,
   });
 });
@@ -35,7 +35,7 @@ test('takes the run directory the name gives', (t) => {
 
   assert.deepEqual(findRunDirectory(dataDir, projectRoot, OLDER), {
     kind: 'found',
-    runDirectory: join(projectRoot, '.yapus', 'afk', '2026-11', OLDER),
+    runDirectory: join(projectRoot, '.yapus', 'afk', 'claude', '2026-11', OLDER),
     name: OLDER,
   });
 });
@@ -53,7 +53,7 @@ test('refuses a name no run directory has, naming those that exist, newest first
 test('takes and lists only runs of the index, past a newer planted directory', (t) => {
   const { dataDir, projectRoot } = makeRuns(t);
 
-  mkdirSync(join(projectRoot, '.yapus', 'afk', '2026-12', PLANTED));
+  mkdirSync(join(projectRoot, '.yapus', 'afk', 'claude', '2026-12', PLANTED), { recursive: true });
 
   assert.deepEqual(
     [
@@ -63,7 +63,7 @@ test('takes and lists only runs of the index, past a newer planted directory', (
     [
       {
         kind: 'found',
-        runDirectory: join(projectRoot, '.yapus', 'afk', '2026-12', NEWER),
+        runDirectory: join(projectRoot, '.yapus', 'afk', 'claude', '2026-12', NEWER),
         name: NEWER,
       },
       {
@@ -78,7 +78,7 @@ test('takes and lists only runs of the index, past a newer planted directory', (
 test('refuses a run directory the index does not name with the undo\'s refusal', (t) => {
   const { dataDir, projectRoot } = makeRuns(t);
 
-  mkdirSync(join(projectRoot, '.yapus', 'afk', '2026-12', PLANTED));
+  mkdirSync(join(projectRoot, '.yapus', 'afk', 'claude', '2026-12', PLANTED), { recursive: true });
 
   assert.deepEqual(findRunDirectory(dataDir, projectRoot, PLANTED), {
     kind: 'failure',
@@ -109,20 +109,23 @@ test('refuses a name no directory has in a project with no run of the index', (t
 
 test('counts no file, no link and no directory of another form as a run', (t) => {
   const { dataDir, projectRoot } = makeRuns(t);
-  const month = join(projectRoot, '.yapus', 'afk', '2026-12');
+  const month = join(projectRoot, '.yapus', 'afk', 'claude', '2026-12');
   const elsewhere = makeTempDir(t);
 
-  writeFileSync(join(month, '02T00-00-00Z_file'), '');
-  mkdirSync(join(month, 'notes'));
-  mkdirSync(join(projectRoot, '.yapus', 'afk', 'drafts', '03T00-00-00Z_s4'), { recursive: true });
-  symlinkSync(elsewhere, join(month, '04T00-00-00Z_link'));
+  writeFileSync(join(month, 's2', '02T00-00-00Z'), '');
+  mkdirSync(join(month, 's2', 'notes'));
+  mkdirSync(join(projectRoot, '.yapus', 'afk', 'claude', 'drafts', 's4', '03T00-00-00Z'), {
+    recursive: true,
+  });
+  mkdirSync(join(month, 'link'));
+  symlinkSync(elsewhere, join(month, 'link', '04T00-00-00Z'));
   addRunToIndex(dataDir, { runDirectory: elsewhere, runId: '2026-12-04T00-00-00Z' });
 
   assert.deepEqual(
     [
       findRunDirectory(dataDir, projectRoot, undefined),
-      findRunDirectory(dataDir, projectRoot, '04T00-00-00Z_link').kind,
-      findRunDirectory(dataDir, projectRoot, 'notes').kind,
+      findRunDirectory(dataDir, projectRoot, 'link/04T00-00-00Z').kind,
+      findRunDirectory(dataDir, projectRoot, 's2/notes').kind,
     ],
     [
       { kind: 'found', runDirectory: join(month, NEWER), name: NEWER },
@@ -155,8 +158,8 @@ function makeRuns(t: TestContext): Runs {
   ];
 
   for (const { month, name, runId } of runs) {
-    mkdirSync(join(afk, month, name), { recursive: true });
-    addRunToIndex(dataDir, { runDirectory: join(afk, month, name), runId });
+    mkdirSync(join(afk, 'claude', month, name), { recursive: true });
+    addRunToIndex(dataDir, { runDirectory: join(afk, 'claude', month, name), runId });
   }
 
   writeFileSync(join(afk, '.gitignore'), '*\n');

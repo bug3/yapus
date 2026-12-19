@@ -1,6 +1,10 @@
 import { type Dirent, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { getAfkDirectory } from '../../../../../shared/afk/get-run-directory.ts';
+import {
+  getAfkDirectory,
+  getRunName,
+  RUN_HARNESS,
+} from '../../../../../shared/afk/get-run-directory.ts';
 import { isRunIndexed, readRunIndex } from '../../../../shared/afk/run-index/read-run-index.ts';
 import { getNotStartedHereRefusal } from '../../undo/get-active-refusal.ts';
 import { parseRunDirectory } from '../../undo/parse-run-directory.ts';
@@ -18,9 +22,9 @@ interface RunDirectory {
 }
 
 // The project's run directory /afk undo takes: the one whose name, the last
-// part <DD>T<HH-MM-SS>Z_<id>, is the name given, or with no name the newest.
-// Only directories of the form <YYYY-MM>/<DD>T<HH-MM-SS>Z_<id> under
-// .yapus/afk are run directories, links not followed, and of those only one
+// two parts <id>/<DD>T<HH-MM-SS>Z, is the name given, or with no name the
+// newest. Only directories of the form claude/<YYYY-MM>/<id>/<DD>T<HH-MM-SS>Z
+// under .yapus/afk are run directories, links not followed, and of those only one
 // an entry of the machine's run index names is taken or listed, so a planted
 // directory never stands in front of a run started here. A run directory no
 // entry names gets the undo's own refusal; the names sort by the run's start.
@@ -65,15 +69,18 @@ export function findRunDirectory(
 
 // Every run directory of the project with its run id, by the run's start.
 function listRunDirectories(afkDirectory: string): RunDirectory[] {
-  return listDirectories(afkDirectory)
-    .flatMap((month) => listDirectories(join(afkDirectory, month))
-      .flatMap((name) => {
-        const path = join(afkDirectory, month, name);
-        const runId = parseRunDirectory(path)?.runId;
+  const runs = join(afkDirectory, RUN_HARNESS);
 
-        return runId === undefined ? [] : [{ path, name, runId }];
-      }))
-    .sort((first, second) => compare(first.path, second.path));
+  return listDirectories(runs)
+    .flatMap((month) => listDirectories(join(runs, month))
+      .flatMap((session) => listDirectories(join(runs, month, session))
+        .flatMap((stamp) => {
+          const path = join(runs, month, session, stamp);
+          const runId = parseRunDirectory(path)?.runId;
+
+          return runId === undefined ? [] : [{ path, name: getRunName(path), runId }];
+        })))
+    .sort((first, second) => compare(first.runId + first.path, second.runId + second.path));
 }
 
 // The names of the directories in the directory, none when it is missing.

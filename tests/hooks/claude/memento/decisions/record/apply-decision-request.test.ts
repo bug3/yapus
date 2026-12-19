@@ -3,7 +3,7 @@ import {
   appendFileSync, chmodSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   addRunToIndex,
@@ -11,6 +11,7 @@ import {
 import {
   getRunDirectory,
   getRunId,
+  getRunName,
   RUN_FILES,
 } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 import {
@@ -133,7 +134,7 @@ function makeProject(t: TestContext, prompts: readonly LoggedPrompt[]): Project 
 
   return {
     target: { recordDirectory: record.directory, dataDir, sessionId: PERSON_SESSION, projectRoot },
-    run: basename(runDirectory),
+    run: getRunName(runDirectory),
     modelId: record.ids[0] ?? '',
   };
 }
@@ -705,7 +706,7 @@ test('confirm with no run named refuses a row the project\'s last run does not h
 
   assert.deepEqual(applied, {
     kind: 'failure',
-    detail: `there is no row 2 of run ${ basename(later) }; give the number the report shows`,
+    detail: `there is no row 2 of run ${ getRunName(later) }; give the number the report shows`,
   });
 });
 
@@ -715,12 +716,12 @@ test('confirm refuses a run directory name the run index does not hold', (t) => 
     kind: 'confirm-run',
     row: 2,
     quote: '2 ok',
-    run: '01T09-00-00Z_gone',
+    run: 'gone/01T09-00-00Z',
   });
 
   assert.deepEqual(applied, {
     kind: 'failure',
-    detail: 'the run index holds no afk run 01T09-00-00Z_gone of this project; name the run by '
+    detail: 'the run index holds no afk run gone/01T09-00-00Z of this project; name the run by '
       + `its directory under ${ join(project.target.projectRoot, '.yapus', 'afk') }`,
   });
 });

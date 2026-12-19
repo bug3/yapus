@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { startRun } from '../../../../../../hooks/claude/autonomia/afk/command/start-run.ts';
 import { applyRecord } from '../../../../../../hooks/claude/autonomia/afk/record/apply-record.ts';
@@ -20,6 +20,7 @@ import {
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
+import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 
 const SESSION_ID = 'afk-session';
 const STARTED = '2026-12-01T09:00:00.000Z';
@@ -76,7 +77,7 @@ test('confirms by number the model row an afk run\'s decide wrote', (t) => {
   assert.deepEqual(confirmed, {
     kind: 'text',
     text: 'recorded confirmation row 2026-12:2 for decision 1 "the config format" of run '
-      + `${ basename(run.state.runDirectory) }\n`,
+      + `${ getRunName(run.state.runDirectory) }\n`,
   });
 });
 

@@ -1,5 +1,6 @@
 import { realpathSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
+import { getRunName } from '../../../../shared/afk/get-run-directory.ts';
 import { activeRun } from '../../../../shared/afk/active-run.ts';
 import { isRunIndexed, readRunIndex } from '../../../shared/afk/run-index/read-run-index.ts';
 import { getRunStatePath } from '../../../shared/afk/state/get-run-state-path.ts';
@@ -43,12 +44,12 @@ export function getActiveRefusal(dataDir: string, asker: UndoAsker): string | un
 
   if (own.kind === 'invalid') {
     return `the run state ${ own.path } of the session that started `
-      + `${ basename(asker.runDirectory) } cannot be read; `
+      + `${ getRunName(asker.runDirectory) } cannot be read; `
       + 'fix or remove it before undoing the run';
   }
 
   if (!isRunIndexed(readRunIndex(dataDir), asker.runDirectory, asker.runId)) {
-    return getNotStartedHereRefusal(basename(asker.runDirectory));
+    return getNotStartedHereRefusal(getRunName(asker.runDirectory));
   }
 
   if (activeRun(asker.projectRoot, process.env)) {
@@ -68,7 +69,7 @@ export function getActiveRefusal(dataDir: string, asker: UndoAsker): string | un
 
   for (const { sessionId, state } of active) {
     if (findRepository(state.workRoot) === repository) {
-      const name = basename(state.runDirectory);
+      const name = getRunName(state.runDirectory);
 
       return sessionId === asker.sessionId
         ? `the run ${ name } is still active in this session; `

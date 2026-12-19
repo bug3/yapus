@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   addRunToIndex,
@@ -23,6 +23,7 @@ import {
   makeAfkRun,
   SESSION_ID,
 } from '../../../shared/afk/helpers/make-afk-run.ts';
+import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 
 const ASKING = 'asking-session';
 const OTHER = 'other-session';
@@ -54,9 +55,9 @@ test('passes when the only active run is of another repository', (t) => {
 
 test('refuses a planted run directory no entry of the run index names', (t) => {
   const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
-  const planted = join(dirname(run.state.runDirectory), '30T11-23-04Z_planted');
+  const planted = join(dirname(dirname(run.state.runDirectory)), 'planted', '30T11-23-04Z');
 
-  mkdirSync(planted);
+  mkdirSync(planted, { recursive: true });
 
   assert.equal(
     getActiveRefusal(run.dataDir, {
@@ -67,14 +68,14 @@ test('refuses a planted run directory no entry of the run index names', (t) => {
       runId: '2026-11-30T11-23-04Z',
       time: ASKED_AT,
     }),
-    'no run state of this machine names the run 30T11-23-04Z_planted; '
+    'no run state of this machine names the run planted/30T11-23-04Z; '
       + 'only a run started here can be undone',
   );
 });
 
 test('refuses a link named for another run id that leads to the run directory', (t) => {
   const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
-  const link = join(dirname(run.state.runDirectory), `01T00-00-00Z_${ SESSION_ID }`);
+  const link = join(dirname(run.state.runDirectory), '01T00-00-00Z');
 
   symlinkSync(run.state.runDirectory, link);
 
@@ -84,7 +85,7 @@ test('refuses a link named for another run id that leads to the run directory', 
       runDirectory: link,
       runId: `${ run.state.runId.slice(0, 8) }01T00-00-00Z`,
     }),
-    `no run state of this machine names the run 01T00-00-00Z_${ SESSION_ID }; `
+    `no run state of this machine names the run ${ SESSION_ID }/01T00-00-00Z; `
       + 'only a run started here can be undone',
   );
 });
@@ -94,7 +95,7 @@ test('refuses the asking session\'s active run', (t) => {
 
   assert.equal(
     getActiveRefusal(run.dataDir, getAsker(run, SESSION_ID)),
-    `the run ${ basename(run.state.runDirectory) } is still active in this session; `
+    `the run ${ getRunName(run.state.runDirectory) } is still active in this session; `
       + 'end it with /afk off before undoing a run',
   );
 });
@@ -104,7 +105,7 @@ test('refuses the asking session\'s active run past its deadline', (t) => {
 
   assert.equal(
     getActiveRefusal(run.dataDir, getAsker(run, SESSION_ID)),
-    `the run ${ basename(run.state.runDirectory) } is still active in this session; `
+    `the run ${ getRunName(run.state.runDirectory) } is still active in this session; `
       + 'end it with /afk off before undoing a run',
   );
 });
@@ -137,7 +138,7 @@ test('refuses an active run of a project root below the top of the repository', 
 
   assert.equal(
     getActiveRefusal(run.dataDir, getAsker(run, ASKING)),
-    `the run ${ basename(below.runDirectory) } of this repository is active in session `
+    `the run ${ getRunName(below.runDirectory) } of this repository is active in session `
       + `${ OTHER }; end it there with /afk off before undoing a run`,
   );
 });
@@ -153,7 +154,7 @@ test('refuses an active run of the project named through a link', (t) => {
 
   assert.equal(
     getActiveRefusal(run.dataDir, getAsker(run, ASKING)),
-    `the run ${ basename(linked.runDirectory) } of this repository is active in session `
+    `the run ${ getRunName(linked.runDirectory) } of this repository is active in session `
       + `${ OTHER }; end it there with /afk off before undoing a run`,
   );
 });
@@ -167,7 +168,7 @@ test('refuses when the state of the session that started the run cannot be read'
   assert.equal(
     getActiveRefusal(run.dataDir, getAsker(run, ASKING)),
     `the run state ${ path } of the session that started `
-      + `${ basename(run.state.runDirectory) } cannot be read; `
+      + `${ getRunName(run.state.runDirectory) } cannot be read; `
       + 'fix or remove it before undoing the run',
   );
 });
@@ -182,7 +183,7 @@ test('refuses an active run whose state file name holds a second underscore', (t
 
   assert.equal(
     getActiveRefusal(run.dataDir, getAsker(run, ASKING)),
-    `the run ${ basename(active.runDirectory) } of this repository is active in session `
+    `the run ${ getRunName(active.runDirectory) } of this repository is active in session `
       + `${ OTHER }_x; end it there with /afk off before undoing a run`,
   );
 });
@@ -208,7 +209,7 @@ test('names the first session in name order when two active runs share the repos
 
   assert.equal(
     getActiveRefusal(run.dataDir, getAsker(run, ASKING)),
-    `the run ${ basename(states[1]?.runDirectory ?? '') } of this repository is active in `
+    `the run ${ getRunName(states[1]?.runDirectory ?? '') } of this repository is active in `
       + 'session session-a; end it there with /afk off before undoing a run',
   );
 });
@@ -224,7 +225,7 @@ test('refuses an undo from the main checkout while a run in a linked worktree is
 
   assert.equal(
     getActiveRefusal(run.dataDir, getAsker(run, ASKING)),
-    `the run ${ basename(active.runDirectory) } of this repository is active in session `
+    `the run ${ getRunName(active.runDirectory) } of this repository is active in session `
       + `${ OTHER }; end it there with /afk off before undoing a run`,
   );
 });
@@ -240,7 +241,7 @@ test('refuses an undo in a linked worktree while a run in the main checkout is a
 
   assert.equal(
     getActiveRefusal(run.dataDir, { ...getAsker(run, ASKING), projectRoot: run.workRoot }),
-    `the run ${ basename(active.runDirectory) } of this repository is active in session `
+    `the run ${ getRunName(active.runDirectory) } of this repository is active in session `
       + `${ OTHER }; end it there with /afk off before undoing a run`,
   );
 });

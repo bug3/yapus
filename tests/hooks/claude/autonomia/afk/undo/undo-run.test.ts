@@ -11,7 +11,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   appendRunRow,
@@ -48,6 +48,7 @@ import {
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun, SESSION_ID } from '../../../shared/afk/helpers/make-afk-run.ts';
+import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 
 const FIRST_UNDO = '2026-11-30T22:00:00.000Z';
 const SECOND_UNDO = '2026-11-30T22:00:01.000Z';
@@ -355,7 +356,7 @@ test('refuses a run active in another session and changes nothing', (t) => {
     [
       {
         kind: 'refused',
-        reason: `the run ${ basename(handover.run.state.runDirectory) } of this repository is `
+        reason: `the run ${ getRunName(handover.run.state.runDirectory) } of this repository is `
           + `active in session ${ SESSION_ID }; end it there with /afk off before undoing a run`,
       },
       during,
@@ -406,7 +407,7 @@ test('refuses a planted run directory no run state names and changes nothing', (
 
   const during = readSnapshot(handover);
   const { runDirectory } = handover.run.state;
-  const planted = join(dirname(runDirectory), '30T11-23-04Z_planted');
+  const planted = join(dirname(dirname(runDirectory)), 'planted', '30T11-23-04Z');
 
   cpSync(runDirectory, planted, { recursive: true });
 
@@ -421,7 +422,7 @@ test('refuses a planted run directory no run state names and changes nothing', (
   assert.deepEqual([outcome, readSnapshot(handover)], [
     {
       kind: 'refused',
-      reason: 'no run state of this machine names the run 30T11-23-04Z_planted; '
+      reason: 'no run state of this machine names the run planted/30T11-23-04Z; '
         + 'only a run started here can be undone',
     },
     during,

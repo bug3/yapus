@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { startRun } from '../../../../../../hooks/claude/autonomia/afk/command/start-run.ts';
 import {
@@ -22,6 +22,7 @@ import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import { makeTempFiles } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { getRunState } from '../../../shared/afk/helpers/make-afk-run.ts';
+import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
@@ -510,7 +511,7 @@ test('undoes the newest run on a bare /afk undo', (t) => {
   runCommand(start, '/afk off');
 
   const commandRun = runCommand(start, '/afk undo');
-  const name = basename(runDirectory);
+  const name = getRunName(runDirectory);
 
   assert.deepEqual([commandRun.status, commandRun.stderr], [0, '']);
   assert.ok(commandRun.stdout.startsWith(`afk undo of \`${ name }\`: back at the handover.\n`));
@@ -547,7 +548,7 @@ test('undoes an older run of the session /afk undo names and not the newest', (t
   runCommand(start, '/afk off');
 
   const newer = startLaterRun(start);
-  const commandRun = runCommand(start, `/afk undo ${ basename(older) }`);
+  const commandRun = runCommand(start, `/afk undo ${ getRunName(older) }`);
 
   assert.deepEqual([commandRun.status, commandRun.stderr], [0, '']);
   assert.deepEqual(
@@ -562,13 +563,13 @@ test('refuses /afk undo of a name no run directory has, naming those that exist'
   runCommand(start, '/afk');
   runCommand(start, '/afk off');
 
-  const name = basename(readState(start).runDirectory);
-  const commandRun = runCommand(start, '/afk undo 01T00-00-00Z_nope');
+  const name = getRunName(readState(start).runDirectory);
+  const commandRun = runCommand(start, '/afk undo nope/01T00-00-00Z');
 
   assert.deepEqual([commandRun.status, commandRun.stdout, commandRun.stderr], [
     2,
     '',
-    'yapus autonomia afk command: no run directory is named 01T00-00-00Z_nope; the runs of this '
+    'yapus autonomia afk command: no run directory is named nope/01T00-00-00Z; the runs of this '
       + `project, newest first: ${ name }\n`,
   ]);
 });

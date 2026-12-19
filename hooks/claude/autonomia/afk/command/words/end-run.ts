@@ -1,12 +1,12 @@
 import { existsSync, rmSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { getFirstLine } from '../../../../../shared/get-first-line.ts';
 import { countLaunches } from '../../../../shared/gates/launch/admit-launch.ts';
 import type { Target } from '../../../../../shared/settings/get-target.ts';
 import { getHandoverCommit } from '../../landing/get-handover-commit.ts';
 import type { RestorePoint } from '../../report/get-report-facts.ts';
 import { writeReport } from '../../report/write-report.ts';
-import { RUN_FILES } from '../../../../../shared/afk/get-run-directory.ts';
+import { getRunName, RUN_FILES } from '../../../../../shared/afk/get-run-directory.ts';
 import { getActiveMarkerPath } from '../../../../shared/afk/state/get-run-state-path.ts';
 import {
   type EndReason,
@@ -63,7 +63,7 @@ export function endRun(target: Target, ending: RunEnding): EndedRun {
   }
 
   const state: RunState = { ...read.state, endedAt: time, endReason };
-  const runName = basename(state.runDirectory);
+  const runName = getRunName(state.runDirectory);
   const runLaunches = countLaunches(dataDir, sessionId) - state.launchesBefore;
 
   writeRunState(dataDir, sessionId, state);
