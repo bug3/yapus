@@ -43,6 +43,14 @@ test('prefers an explicitly named source session over an earlier task UUID', () 
   assert.deepEqual(readIntent(`Continue ${ SESSION }`), { id: SESSION });
 });
 
+test('reads no harness from the codex- of a session id', () => {
+  const id = '1f9566f2-9045-423c-8326-07e67b8aa5df';
+
+  assert.deepEqual(readIntent(`continue codex-${ id }`), { id });
+  assert.deepEqual(readIntent(`continue codex session ${ id }`),
+    { client: 'codex', id });
+});
+
 test('does not automatically select between two possible session ids', () => {
   assert.equal(readIntent(`Continue ${ PROJECT } or ${ SESSION }`), undefined);
   assert.equal(readIntent(`Continue Claude session ${ SESSION } or ${ PROJECT }`), undefined);
