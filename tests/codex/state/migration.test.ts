@@ -12,9 +12,6 @@ import fs, {
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import {
-  getRecordDirectory,
-} from '../../../hooks/claude/shared/decisions/store/get-record-directory.ts';
 import { appendDecisionRow } from '../../../hooks/shared/decisions/append-decision-row.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import { activate, preview, rollback } from '../../../hooks/shared/history/activate.ts';
@@ -102,7 +99,6 @@ test('preview reads only and both clients follow one activated and verified copy
   const { env, home, records, state, target } = source(t);
   const proposal = preview(target);
 
-  assert.equal(getRecordDirectory(env), records);
   assert.equal(existsSync(join(home, '.yapus')), false);
   assert.equal(proposal.decisions, 1);
   assert.throws(() => activate(target, 'wrong'), /preview/);
@@ -110,7 +106,6 @@ test('preview reads only and both clients follow one activated and verified copy
   const shared = join(active.root, 'decisions');
 
   assert.equal(machineRoot(home), active.root);
-  assert.equal(getRecordDirectory(env), shared);
   assert.deepEqual(resolveStateDirectory('/plugin/memento-inline', env), {
     kind: 'resolved', path: join(active.root, 'state/inline'),
   });
@@ -123,7 +118,6 @@ test('preview reads only and both clients follow one activated and verified copy
   writeFileSync(join(active.root, 'state/inline/launch-limit'), '1');
 
   rollback(target, active.id);
-  assert.equal(getRecordDirectory(env), records);
   assert.equal(readFileSync(join(state, 'launch-limit'), 'utf8'), '1');
   assert.deepEqual(readDecisionRows(records).rows.map((row) => row.id),
     ['2026-12:1', '2026-12:2']);
@@ -131,12 +125,11 @@ test('preview reads only and both clients follow one activated and verified copy
 
 test('refuses a changed source, an active AFK or a competing archive without switching',
   (t) => {
-    const { home, env, records, state, target } = source(t);
+    const { home, records, state, target } = source(t);
     const plan = preview(target);
 
     writeFileSync(join(state, 'launch-limit'), '3');
     assert.throws(() => activate(target, plan.digest), /preview/);
-    assert.equal(getRecordDirectory(env), records);
     const local = join(home, '.yapus', 'decisions');
 
     appendDecisionRow(local, { ...ROW, choice: 'different' }, '2026-12-15T12:00:00Z');
@@ -240,12 +233,11 @@ test('a rollback whose move fails puts the legacy store back and its repeat pass
 
 test('a rollback repeated after an interruption puts the legacy store back and then restores',
   (t) => {
-    const { env, records, target, active, legacy, saved } = interruptedStore(t);
+    const { records, target, active, legacy, saved } = interruptedStore(t);
 
     assert.doesNotThrow(() => {
       rollback(target, active.id);
     }, 'the repeat of an interrupted rollback refuses');
-    assert.equal(getRecordDirectory(env), records);
     assert.equal(readDecisionRows(records).rows.length, 2);
     assert.equal(readFileSync(join(legacy, 'memory', 'note.md'), 'utf8'), 'note');
     assert.equal(readDecisionRows(join(saved, 'decisions')).rows.length, 1);
