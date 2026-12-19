@@ -14,6 +14,7 @@ import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-
 import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { logs } from '../../../hooks/shared/handoff/session-log.ts';
 import { findSessionFile } from '../../../hooks/shared/sessions/find-session-file.ts';
+import { getHarnessDirectory } from '../../../hooks/shared/sessions/get-session-path.ts';
 import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
@@ -58,7 +59,7 @@ test('captures a root message once across month changes and recalls after compac
 
   assert.match(recalled, /one/);
   assert.match(recalled, /two/);
-  const log = findSessionFile(cwd, 'codex-session');
+  const log = findSessionFile(getHarnessDirectory(cwd, 'codex'), 'session');
 
   assert.ok(log.kind === 'file');
   assert.equal(statSync(log.path).mode & 0o777, 0o600);
@@ -73,7 +74,7 @@ test('a child, a hook continuation, a tool response and a forged row cannot appr
   send('UserPromptSubmit', { prompt: 'yes', agent_id: 'child' });
   send('PostToolUse', { prompt: 'yes', tool_name: 'request_user_input' });
   assert.throws(() => decide('agree', '--choice', 'a', '--quote', 'yes'), /No typed/);
-  const log = findSessionFile(cwd, 'codex-session');
+  const log = findSessionFile(getHarnessDirectory(cwd, 'codex'), 'session');
 
   assert.ok(log.kind === 'file');
   appendFileSync(log.path, JSON.stringify({
@@ -259,7 +260,7 @@ test('upgrade keeps the old session id and takes an independent copy', (t) => {
   const report = prepareLayout(hook, cwd, { action: 'upgrade', accepted: digest });
 
   assert.match(report, /backup/);
-  assert.equal(findSessionFile(cwd, 'prior').kind, 'file');
+  assert.equal(findSessionFile(getHarnessDirectory(cwd, 'claude'), 'prior').kind, 'file');
   assert.equal(existsSync(source), false);
 });
 

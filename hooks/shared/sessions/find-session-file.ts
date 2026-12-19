@@ -2,7 +2,6 @@ import { type Dirent, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { getFirstLine } from '../get-first-line.ts';
 import { isMonthName } from './is-month-name.ts';
-import { getSessionsDirectory } from './get-session-path.ts';
 
 export type FoundSession =
   | { readonly kind: 'file'; readonly path: string }
@@ -13,19 +12,17 @@ type ReadDirectory =
   | { readonly kind: 'entries'; readonly entries: readonly Dirent[] }
   | { readonly kind: 'failure'; readonly detail: string };
 
-// The file of the session, wherever its first logged prompt put it: the month
-// directories are read newest first, up to the first name ending in
-// _<id>.jsonl. Any other entry of the sessions directory, the ignore file
-// among them, holds no session file. An id holds no '_', so that ending
-// belongs to one session alone, and no index keeps the path in a second place.
-export function findSessionFile(projectRoot: string, sessionId: string): FoundSession {
-  const sessionsDirectory = getSessionsDirectory(projectRoot);
-
-  if (!existsSync(sessionsDirectory)) {
+// The file of the session in a harness directory, wherever its first logged
+// prompt put it: the month directories are read newest first, up to the first
+// name ending in _<id>.jsonl. Any other entry of the harness directory holds
+// no session file. An id holds no '_', so that ending belongs to one session
+// alone, and no index keeps the path in a second place.
+export function findSessionFile(harnessDirectory: string, sessionId: string): FoundSession {
+  if (!existsSync(harnessDirectory)) {
     return { kind: 'missing' };
   }
 
-  const read = readDirectory(sessionsDirectory);
+  const read = readDirectory(harnessDirectory);
 
   if (read.kind === 'failure') {
     return read;
@@ -39,7 +36,7 @@ export function findSessionFile(projectRoot: string, sessionId: string): FoundSe
   const ending = `_${ sessionId }.jsonl`;
 
   for (const month of months) {
-    const monthDirectory = join(sessionsDirectory, month);
+    const monthDirectory = join(harnessDirectory, month);
     const monthRead = readDirectory(monthDirectory);
 
     if (monthRead.kind === 'failure') {

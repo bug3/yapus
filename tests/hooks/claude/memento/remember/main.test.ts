@@ -12,7 +12,7 @@ const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const PLUGIN = { plugin: 'memento', origin: 'inline' } as const;
 const ISO_LINE = /^\{"time":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z","prompt":"go"\}\n$/u;
-const LOG_NAME = /^\d{4}-\d\d\/\d\dT\d\d-\d\d-\d\dZ_s1\.jsonl$/u;
+const LOG_NAME = /^claude\/\d{4}-\d\d\/\d\dT\d\d-\d\d-\d\dZ_s1\.jsonl$/u;
 
 test('exits 0 with no output and appends the typed prompt to the log', (t) => {
   const { env } = makeHook(t);

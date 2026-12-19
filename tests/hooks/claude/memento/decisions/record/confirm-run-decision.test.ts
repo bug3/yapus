@@ -14,6 +14,7 @@ import {
   readDecisionRows,
 } from '../../../../../../hooks/shared/decisions/read-decision-rows.ts';
 import {
+  getHarnessDirectory,
   getSessionPath,
 } from '../../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
@@ -113,7 +114,7 @@ function startAfkRun(t: TestContext): Run {
 // A line the person typed in the session at the ISO time, as the prompt log
 // holds it.
 function logPrompt(projectRoot: string, time: string, prompt: string): void {
-  const path = getSessionPath(projectRoot, SESSION_ID, time);
+  const path = getSessionPath(getHarnessDirectory(projectRoot, 'claude'), SESSION_ID, time);
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${ JSON.stringify({ time, prompt }) }\n`);

@@ -7,6 +7,7 @@ import {
   readDecisionRows,
 } from '../../../../../../hooks/shared/decisions/read-decision-rows.ts';
 import {
+  getHarnessDirectory,
   getSessionPath,
 } from '../../../../../../hooks/shared/sessions/get-session-path.ts';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
@@ -106,7 +107,7 @@ function makeSession(t: TestContext): Session {
     configDirectory: join(root, 'the person\'s config'),
   });
   const projectRoot = join(root, 'the person\'s project');
-  const path = getSessionPath(projectRoot, SESSION_ID, PROMPT.time);
+  const path = getSessionPath(getHarnessDirectory(projectRoot, 'claude'), SESSION_ID, PROMPT.time);
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${ JSON.stringify(PROMPT) }\n`);

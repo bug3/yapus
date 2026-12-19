@@ -2,7 +2,7 @@ import { appendFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute } from 'node:path';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { findSessionFile } from '../../../shared/sessions/find-session-file.ts';
-import { getSessionPath } from '../../../shared/sessions/get-session-path.ts';
+import { getHarnessDirectory, getSessionPath } from '../../../shared/sessions/get-session-path.ts';
 import { prepareMonthDirectory } from '../../../shared/sessions/prepare-month-directory.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
 import { parsePrompt } from './parse-prompt.ts';
@@ -64,7 +64,8 @@ export function getOutcome(input: Input): Outcome {
     return makeFailure(`CLAUDE_PROJECT_DIR is not an absolute directory; ${ NOT_WRITTEN }`);
   }
 
-  const found = findSessionFile(projectRoot, sessionId);
+  const logs = getHarnessDirectory(projectRoot, 'claude');
+  const found = findSessionFile(logs, sessionId);
 
   if (found.kind === 'failure') {
     return makeFailure(`${ found.detail }; ${ NOT_WRITTEN }`);
@@ -72,7 +73,7 @@ export function getOutcome(input: Input): Outcome {
 
   const path = found.kind === 'file'
     ? found.path
-    : getSessionPath(projectRoot, sessionId, input.time);
+    : getSessionPath(logs, sessionId, input.time);
 
   return append(projectRoot, path, { time: input.time, prompt: text });
 }
@@ -91,7 +92,7 @@ function append(
   line: { readonly time: string; readonly prompt: string },
 ): Outcome {
   try {
-    prepareMonthDirectory(projectRoot, basename(dirname(path)));
+    prepareMonthDirectory(projectRoot, 'claude', basename(dirname(path)));
     appendFileSync(path, `${ JSON.stringify(line) }\n`, { mode: PRIVATE_FILE_MODE });
   } catch (error) {
     return makeFailure(`cannot write ${ path }: ${ getFirstLine(error) }; ${ NOT_WRITTEN }`);

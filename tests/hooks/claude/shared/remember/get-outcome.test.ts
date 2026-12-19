@@ -35,7 +35,7 @@ test('appends the typed prompt as one line with its time, newlines kept', (t) =>
     kind: 'written',
   });
   assert.equal(
-    readFileSync(join(projectRoot, '.yapus', 'sessions', '2026-11', LOG_NAME), 'utf8'),
+    readFileSync(join(projectRoot, '.yapus', 'sessions', 'claude', '2026-11', LOG_NAME), 'utf8'),
     '{"time":"2026-11-15T10:00:00.000Z","prompt":"one"}\n'
       + '{"time":"2026-11-15T10:00:00.000Z","prompt":"two\\nlines"}\n',
   );
@@ -53,12 +53,14 @@ test('keeps a later prompt in another month in the file of the first prompt', (t
     [
       readFileSync(getLogPath(projectRoot), 'utf8'),
       readdirSync(sessionsDirectory).sort(),
-      readdirSync(join(sessionsDirectory, '2026-11')),
+      readdirSync(join(sessionsDirectory, 'claude')),
+      readdirSync(join(sessionsDirectory, 'claude', '2026-11')),
     ],
     [
       '{"time":"2026-11-15T10:00:00.000Z","prompt":"one"}\n'
         + '{"time":"2026-12-01T09:30:00.000Z","prompt":"two"}\n',
-      ['.gitignore', '2026-11'],
+      ['.gitignore', 'claude'],
+      ['2026-11'],
       [LOG_NAME],
     ],
   );
@@ -139,21 +141,21 @@ test('fails with the path when the prompt log cannot be written', (t) => {
 
   assert.match(
     JSON.stringify(outcome),
-    /^\{"kind":"failure","detail":"cannot write .*\/sessions\/2026-11\/15T10-00-00Z_s1\.jsonl: .*; the prompt is not remembered"\}$/u,
+    /^\{"kind":"failure","detail":"cannot write .*\/sessions\/claude\/2026-11\/15T10-00-00Z_s1\.jsonl: .*; the prompt is not remembered"\}$/u,
   );
 });
 
-test('fails with the path when the sessions directory cannot be read', (t) => {
+test('fails with the path when the harness directory cannot be read', (t) => {
   const { projectRoot, dataDir } = makeDirs(t);
 
-  mkdirSync(join(projectRoot, '.yapus'));
-  writeFileSync(join(projectRoot, '.yapus', 'sessions'), 'a file where the directory goes');
+  mkdirSync(join(projectRoot, '.yapus', 'sessions'), { recursive: true });
+  writeFileSync(join(projectRoot, '.yapus', 'sessions', 'claude'), 'a file where it goes');
 
   const outcome = getOutcome({ stdinText: PROMPT, dataDir, projectRoot, time: TIME });
 
   assert.match(
     JSON.stringify(outcome),
-    /^\{"kind":"failure","detail":"cannot read .*\/\.yapus\/sessions: ENOTDIR.*; the prompt is not remembered"\}$/u,
+    /^\{"kind":"failure","detail":"cannot read .*\/\.yapus\/sessions\/claude: ENOTDIR.*; the prompt is not remembered"\}$/u,
   );
 });
 
@@ -179,10 +181,11 @@ test('creates the session directories and the log private, .yapus with the defau
     [
       getMode(join(projectRoot, '.yapus')),
       getMode(join(projectRoot, '.yapus', 'sessions')),
-      getMode(join(projectRoot, '.yapus', 'sessions', '2026-11')),
+      getMode(join(projectRoot, '.yapus', 'sessions', 'claude')),
+      getMode(join(projectRoot, '.yapus', 'sessions', 'claude', '2026-11')),
       getMode(getLogPath(projectRoot)),
     ],
-    [getMode(defaultDirectory), 0o700, 0o700, 0o600],
+    [getMode(defaultDirectory), 0o700, 0o700, 0o700, 0o600],
   );
 });
 
@@ -242,7 +245,7 @@ test('writes a deleted ignore file again', (t) => {
 });
 
 function getLogPath(projectRoot: string): string {
-  return join(projectRoot, '.yapus', 'sessions', '2026-11', LOG_NAME);
+  return join(projectRoot, '.yapus', 'sessions', 'claude', '2026-11', LOG_NAME);
 }
 
 function getMode(path: string): number {

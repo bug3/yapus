@@ -10,7 +10,10 @@ import {
   type Work,
   workDirectory,
 } from '../../../../../hooks/shared/history/work-record.ts';
-import { getSessionPath } from '../../../../../hooks/shared/sessions/get-session-path.ts';
+import {
+  getHarnessDirectory,
+  getSessionPath,
+} from '../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeTempFiles } from '../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../helpers/run-git.ts';
@@ -53,7 +56,7 @@ test('keeps the marker of the inherited budget when another work is released', (
   const handoff = makeHandoff(t);
   const claimed = runHandoff(handoff, ['claim', 'codex', WRITER, TASK]);
 
-  writeLog(handoff.cwd, SESSION, { prompt: 'own' });
+  writeLog(getHarnessDirectory(handoff.cwd, 'claude'), SESSION, { prompt: 'own' });
 
   const opened = runHandoff(handoff, ['checkpoint', 'own', '1', 'changed', 'test']);
   const own: unknown = JSON.parse(opened.stdout);
@@ -72,7 +75,7 @@ test('keeps a marker that cannot be read when another work is released', (t) => 
 
   mkdirSync(handoff.sessions, { recursive: true });
   writeFileSync(join(handoff.sessions, MARKER), '{');
-  writeLog(handoff.cwd, SESSION, { prompt: 'own' });
+  writeLog(getHarnessDirectory(handoff.cwd, 'claude'), SESSION, { prompt: 'own' });
 
   const opened = runHandoff(handoff, ['checkpoint', 'own', '1', 'changed', 'test']);
   const own: unknown = JSON.parse(opened.stdout);
@@ -132,7 +135,8 @@ function makeHandoff(t: TestContext): Handoff {
   runGit(['add', '--all'], cwd);
   runGit(['commit', '--quiet', '--message', 'start'], cwd);
   mkdirSync(env.HOME);
-  writeLog(cwd, `codex-${ WRITER }`, { client: 'codex', session: WRITER, prompt: 'cache' });
+  writeLog(getHarnessDirectory(cwd, 'codex'), WRITER,
+    { client: 'codex', session: WRITER, prompt: 'cache' });
   continueWork(writer, ['checkpoint', TASK, '1', 'changed', 'test']);
 
   const store = { base: join(env.HOME, '.yapus'), project: projectIdentity(cwd, env).id };
@@ -173,10 +177,10 @@ function makeFailingCall(t: TestContext, name: 'renameSync' | 'rmdirSync', path:
   return script;
 }
 
-// The session's log in the project, whose first line is the typed prompt.
-function writeLog(cwd: string, name: string, fields: Readonly<Record<string, string>>): void {
+// The session's log in a harness directory, whose first line is the typed prompt.
+function writeLog(logs: string, name: string, fields: Readonly<Record<string, string>>): void {
   const time = new Date().toISOString();
-  const path = getSessionPath(cwd, name, time);
+  const path = getSessionPath(logs, name, time);
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${ JSON.stringify({ ...fields, time }) }\n`);

@@ -49,7 +49,7 @@ test('prints every move in the order it is made and moves the logs and the plans
       0,
       '',
       'prompts/.gitignore -> sessions/.gitignore\n'
-      + 'prompts/s1.jsonl -> sessions/2026-11/15T10-00-00Z_s1.jsonl\n'
+      + 'prompts/s1.jsonl -> sessions/claude/2026-11/15T10-00-00Z_s1.jsonl\n'
       + 'prompts removed\n'
       + 'plans/topic -> plans/2026-11/topic\n'
       + 'plans/topic.md -> plans/2026-11/topic/plan.md\n',
@@ -63,8 +63,9 @@ test('prints every move in the order it is made and moves the logs and the plans
     'plans/2026-11/topic/plan.md',
     'sessions',
     'sessions/.gitignore',
-    'sessions/2026-11',
-    'sessions/2026-11/15T10-00-00Z_s1.jsonl',
+    'sessions/claude',
+    'sessions/claude/2026-11',
+    'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
   ]);
 });
 
@@ -115,7 +116,7 @@ test('moves a log to the stamp of its first time with its lines as they were', (
   runUpgrade([projectRoot]);
 
   assert.equal(
-    readFileSync(join(projectRoot, '.yapus', 'sessions', '2026-11', MOVED_LOG), 'utf8'),
+    readFileSync(join(projectRoot, '.yapus', 'sessions', 'claude', '2026-11', MOVED_LOG), 'utf8'),
     FIRST_LINE + LATER_LINE,
   );
 });
@@ -198,7 +199,7 @@ test('creates the sessions directory and its month private, a month of plans not
   assert.deepEqual(
     [
       getMode(join(stateDirectory, 'sessions')),
-      getMode(join(stateDirectory, 'sessions', '2026-11')),
+      getMode(join(stateDirectory, 'sessions', 'claude', '2026-11')),
       getMode(join(stateDirectory, 'plans', '2026-11')),
     ],
     [0o700, 0o700, getMode(join(stateDirectory, 'plans'))],
@@ -211,7 +212,7 @@ test('writes an ignore file holding * when the older directory has none', (t) =>
 
   assert.deepEqual(
     [run.status, run.stdout],
-    [0, 'prompts/s1.jsonl -> sessions/2026-11/15T10-00-00Z_s1.jsonl\nprompts removed\n'],
+    [0, 'prompts/s1.jsonl -> sessions/claude/2026-11/15T10-00-00Z_s1.jsonl\nprompts removed\n'],
   );
   assert.equal(readFileSync(join(projectRoot, '.yapus', 'sessions', '.gitignore'), 'utf8'), '*\n');
 });
@@ -228,7 +229,7 @@ test('moves an edited ignore file when the sessions directory has none', (t) => 
     [
       0,
       'prompts/.gitignore -> sessions/.gitignore\n'
-      + 'prompts/s1.jsonl -> sessions/2026-11/15T10-00-00Z_s1.jsonl\n'
+      + 'prompts/s1.jsonl -> sessions/claude/2026-11/15T10-00-00Z_s1.jsonl\n'
       + 'prompts removed\n',
     ],
   );
@@ -245,7 +246,10 @@ test('leaves the moved logs out of git status', (t) => {
   runUpgrade([projectRoot]);
 
   assert.deepEqual(
-    [listTree(projectRoot).includes(`sessions/2026-11/${ MOVED_LOG }`), getStatus(projectRoot)],
+    [
+      listTree(projectRoot).includes(`sessions/claude/2026-11/${ MOVED_LOG }`),
+      getStatus(projectRoot),
+    ],
     [true, ''],
   );
 });
@@ -255,7 +259,7 @@ test('finishes a run that stopped before the ignore file', (t) => {
   const projectRoot = makeProject(t, [
     ['prompts/.gitignore', '*\n'],
     ['sessions/.gitignore', '*\n'],
-    ['sessions/2026-11/15T10-00-00Z_s1.jsonl', FIRST_LINE],
+    ['sessions/claude/2026-11/15T10-00-00Z_s1.jsonl', FIRST_LINE],
   ]);
   const run = runUpgrade([projectRoot]);
 
@@ -266,8 +270,9 @@ test('finishes a run that stopped before the ignore file', (t) => {
   assert.deepEqual(listTree(projectRoot), [
     'sessions',
     'sessions/.gitignore',
-    'sessions/2026-11',
-    'sessions/2026-11/15T10-00-00Z_s1.jsonl',
+    'sessions/claude',
+    'sessions/claude/2026-11',
+    'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
   ]);
 });
 
@@ -285,9 +290,9 @@ for (const [name, files, left] of [
     [
       ['prompts/s1.jsonl', FIRST_LINE],
       ['sessions/.gitignore', '*\n'],
-      ['sessions/2026-12/02T08-30-00Z_s1.jsonl', LATER_LINE],
+      ['sessions/claude/2026-12/02T08-30-00Z_s1.jsonl', LATER_LINE],
     ],
-    'prompts/s1.jsonl is left: the session already has sessions/2026-12/02T08-30-00Z_s1.jsonl; '
+    'prompts/s1.jsonl is left: the session already has sessions/claude/2026-12/02T08-30-00Z_s1.jsonl; '
     + 'merge or remove one by hand',
   ],
   [
@@ -370,7 +375,7 @@ test('moves the other logs and keeps the older directory when a log is left', (t
     [run.status, run.stdout, run.stderr],
     [
       2,
-      'prompts/s1.jsonl -> sessions/2026-11/15T10-00-00Z_s1.jsonl\n',
+      'prompts/s1.jsonl -> sessions/claude/2026-11/15T10-00-00Z_s1.jsonl\n',
       `${ PROGRAM }: prompts/s2.jsonl is left: no line carries a time; `
       + 'move or remove it by hand\n',
     ],
@@ -380,8 +385,9 @@ test('moves the other logs and keeps the older directory when a log is left', (t
     'prompts/s2.jsonl',
     'sessions',
     'sessions/.gitignore',
-    'sessions/2026-11',
-    'sessions/2026-11/15T10-00-00Z_s1.jsonl',
+    'sessions/claude',
+    'sessions/claude/2026-11',
+    'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
   ]);
 });
 
@@ -394,14 +400,14 @@ test('keeps a left log out of git status under the older ignore file', (t) => {
     ['prompts/s1.jsonl', FIRST_LINE],
     ['prompts/s2.jsonl', FIRST_LINE],
     ['sessions/.gitignore', '*\n'],
-    ['sessions/2026-12/02T08-30-00Z_s1.jsonl', LATER_LINE],
+    ['sessions/claude/2026-12/02T08-30-00Z_s1.jsonl', LATER_LINE],
   ]);
 
   const run = runUpgrade([projectRoot]);
 
   assert.deepEqual(
     [run.status, run.stdout, getStatus(projectRoot)],
-    [2, 'prompts/s2.jsonl -> sessions/2026-11/15T10-00-00Z_s2.jsonl\n', ''],
+    [2, 'prompts/s2.jsonl -> sessions/claude/2026-11/15T10-00-00Z_s2.jsonl\n', ''],
   );
 });
 

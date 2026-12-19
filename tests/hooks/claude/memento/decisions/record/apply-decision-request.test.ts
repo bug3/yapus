@@ -44,6 +44,7 @@ import type {
   LoggedPrompt,
 } from '../../../../../../hooks/shared/recall/format-recall.ts';
 import {
+  getHarnessDirectory,
   getSessionPath,
 } from '../../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
@@ -188,7 +189,7 @@ function writePromptLog(
   sessionId: string,
   prompts: readonly LoggedPrompt[],
 ): void {
-  const path = getSessionPath(projectRoot, sessionId, EARLIER.time);
+  const path = getSessionPath(getHarnessDirectory(projectRoot, 'claude'), sessionId, EARLIER.time);
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, toLines(prompts));

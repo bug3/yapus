@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, rmdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { getSessionsDirectory } from './get-session-path.ts';
+import type { Harness } from '../store/layout/machine-store.ts';
+import { getHarnessDirectory, getSessionsDirectory } from './get-session-path.ts';
 
 // A prompt can hold a pasted secret: the session files stay the person's
 // alone and out of git, while .yapus/ above them keeps the default mode for
@@ -9,13 +10,17 @@ const PRIVATE_DIRECTORY_MODE = 0o700;
 const IGNORE_FILE = '.gitignore';
 const IGNORE_ALL = '*\n';
 
-// Creates the sessions directory and the month directory in it private when
-// they are missing, and writes the ignore file of the sessions directory
-// whenever it is missing, so a directory a repository ships gets one too.
-// Nothing that exists is changed: the person edits the ignore file to keep the
-// prompts in git. Without it a sessions directory this run created is
-// removed again.
-export function prepareMonthDirectory(projectRoot: string, month: string): void {
+// Creates the sessions directory, the harness directory in it and the month
+// directory in that private when they are missing, and writes the ignore file
+// of the sessions directory whenever it is missing, so a directory a
+// repository ships gets one too. Nothing that exists is changed: the person
+// edits the ignore file to keep the prompts in git. Without it a sessions
+// directory this run created is removed again.
+export function prepareMonthDirectory(
+  projectRoot: string,
+  harness: Harness,
+  month: string,
+): void {
   const sessionsDirectory = getSessionsDirectory(projectRoot);
   const isCreated = !existsSync(sessionsDirectory);
 
@@ -36,7 +41,13 @@ export function prepareMonthDirectory(projectRoot: string, month: string): void 
     }
   }
 
-  const monthDirectory = join(sessionsDirectory, month);
+  const harnessDirectory = getHarnessDirectory(projectRoot, harness);
+
+  if (!existsSync(harnessDirectory)) {
+    mkdirSync(harnessDirectory, { mode: PRIVATE_DIRECTORY_MODE });
+  }
+
+  const monthDirectory = join(harnessDirectory, month);
 
   if (!existsSync(monthDirectory)) {
     mkdirSync(monthDirectory, { mode: PRIVATE_DIRECTORY_MODE });

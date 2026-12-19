@@ -9,6 +9,7 @@ import { isMonthName } from '../../../../shared/sessions/is-month-name.ts';
 import { isTopicName } from '../../../../shared/sessions/is-topic-name.ts';
 import { readPlans } from '../../../../shared/sessions/read-plans.ts';
 import { findSessionFile } from '../../../../shared/sessions/find-session-file.ts';
+import { getHarnessDirectory } from '../../../../shared/sessions/get-session-path.ts';
 import { readMode } from '../../../../shared/settings/read-mode.ts';
 import type { PlanSource } from '../../../shared/afk/state/read-run-state.ts';
 
@@ -40,7 +41,7 @@ export function readPlanSource(
   dataDir: string,
   sessionId: string,
 ): ReadPlanSource {
-  const found = findSessionFile(projectRoot, sessionId);
+  const found = findSessionFile(getHarnessDirectory(projectRoot, 'claude'), sessionId);
 
   if (found.kind === 'failure') {
     return found;

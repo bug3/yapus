@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path';
 import { findSessionFile } from '../../../shared/sessions/find-session-file.ts';
+import { getHarnessDirectory } from '../../../shared/sessions/get-session-path.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
 import { appendPlanLine } from '../../../shared/plan-link/append-plan-line.ts';
 import { getPlanFile } from '../../../shared/plan-link/get-plan-file.ts';
@@ -64,7 +65,7 @@ export function getOutcome(input: Input): Outcome {
     return { kind: 'silence' };
   }
 
-  const found = findSessionFile(projectRoot, sessionId);
+  const found = findSessionFile(getHarnessDirectory(projectRoot, 'claude'), sessionId);
 
   if (found.kind === 'failure') {
     return makeFailure(`${ found.detail }; ${ NOT_WRITTEN }`);

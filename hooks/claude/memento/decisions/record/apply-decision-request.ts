@@ -20,6 +20,7 @@ import { readSorting, type Sorting } from '../../memory/sorting/read-sorting.ts'
 import { getListCuts } from '../../memory/start/get-list-cuts.ts';
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { findQuotedLine } from '../../../../shared/decisions/find-quoted-line.ts';
+import { getHarnessDirectory } from '../../../../shared/sessions/get-session-path.ts';
 import { findRunDecision, type RunDecision } from './find-run-decision.ts';
 import type { DecisionRequest } from '../../../../shared/decisions/parse-decision-args.ts';
 
@@ -140,7 +141,8 @@ export function applyDecisionRequest(
 
 function applyQuoted(target: DecisionTarget, request: QuotedRequest, time: string): Applied {
   const { recordDirectory, sessionId, projectRoot } = target;
-  const quoted = findQuotedLine(projectRoot, sessionId, request.quote);
+  const logs = getHarnessDirectory(projectRoot, 'claude');
+  const quoted = findQuotedLine(logs, sessionId, request.quote);
 
   if (quoted.kind === 'failure') {
     return quoted;

@@ -1,4 +1,4 @@
-import { logId, typed, promptProof } from '../session/prompt-proof.ts';
+import { typed, promptProof } from '../session/prompt-proof.ts';
 import { appendFileSync, existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { readRecord } from '../../shared/files/read-record.ts';
@@ -9,14 +9,13 @@ import { isRecord } from '../../shared/is-record.ts';
 import { appendPlanLine } from '../../shared/plan-link/append-plan-line.ts';
 import { getPlanFile } from '../../shared/plan-link/get-plan-file.ts';
 import { findSessionFile } from '../../shared/sessions/find-session-file.ts';
-import { getSessionPath } from '../../shared/sessions/get-session-path.ts';
+import { getHarnessDirectory, getSessionPath } from '../../shared/sessions/get-session-path.ts';
 import { prepareMonthDirectory } from '../../shared/sessions/prepare-month-directory.ts';
 import { patchFiles } from '../session/patch-files.ts';
 import type { Hook } from '../session/read-hook.ts';
 
 export function capture(hook: Hook, project: string, time: string): string | undefined {
   const { input, session, runtime, event } = hook;
-  const id = logId(session);
   const active = join(runtime, 'memento/active.json');
 
   if (!existsSync(active) || readRecord(active).initial !== hook.initial) {
@@ -25,28 +24,29 @@ export function capture(hook: Hook, project: string, time: string): string | und
 
   const base = join(project, '.yapus');
   const sessions = join(base, 'sessions');
+  const logs = getHarnessDirectory(project, 'codex');
 
-  if ([base, sessions].some((file) => lstatSync(file,
+  if ([base, sessions, logs].some((file) => lstatSync(file,
     { throwIfNoEntry: false })?.isSymbolicLink() === true)) {
     throw new Error('Refusing a linked log directory');
   }
 
   return withLock(join(runtime, 'memento'), () => {
-    const known = findSessionFile(project, id);
+    const known = findSessionFile(logs, session);
 
     if (known.kind === 'failure') {
       throw new Error(known.detail);
     }
 
     if (event === 'UserPromptSubmit' && typed(input)) {
-      const path = known.kind === 'file' ? known.path : getSessionPath(project, id, time);
+      const path = known.kind === 'file' ? known.path : getSessionPath(logs, session, time);
       const owner = dirname(dirname(path));
 
       if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true) {
         throw new Error('Refusing a linked session file');
       }
 
-      prepareMonthDirectory(project, dirname(path).split('/').at(-1) ?? '');
+      prepareMonthDirectory(project, 'codex', dirname(path).split('/').at(-1) ?? '');
 
       if (realpathSync(owner) !== owner || realpathSync(dirname(path)) !== dirname(path)
         || (existsSync(path) && realpathSync(path) !== path)) {

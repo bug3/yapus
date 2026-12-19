@@ -14,6 +14,7 @@ import { isRecord } from '../../shared/is-record.ts';
 import { withLock } from '../../shared/files/with-lock.ts';
 import { parseLines } from '../../shared/handoff/session-log.ts';
 import { findSessionFile } from '../../shared/sessions/find-session-file.ts';
+import { getHarnessDirectory } from '../../shared/sessions/get-session-path.ts';
 import { decisionsDirectory } from '../../shared/store/layout/machine-store.ts';
 import type { Hook } from '../session/read-hook.ts';
 import { logId, witnessed } from '../session/prompt-proof.ts';
@@ -82,8 +83,8 @@ export function recordChoice(
   const request = readRequest(args);
   const session = logId(source.session);
   const { quote } = request;
-  const quoted = findQuotedLine(project, session, quote);
-  const found = findSessionFile(project, session);
+  const quoted = findQuotedLine(getHarnessDirectory(project, 'codex'), source.session, quote);
+  const found = findSessionFile(getHarnessDirectory(project, 'codex'), source.session);
 
   if (quoted.kind !== 'line' || found.kind !== 'file') {
     throw new Error('No typed line in this session matches the quote');

@@ -284,16 +284,16 @@ test('fails without a line when the project root is unset or relative', (t) => {
   );
 });
 
-test('fails with the path when the sessions directory cannot be read', (t) => {
+test('fails with the path when the harness directory cannot be read', (t) => {
   const { projectRoot, dataDir } = makeDirs(t);
   const stdinText = makeWrite(getPlansPath(projectRoot, '2026-11/topic/S1.md'));
 
-  mkdirSync(join(projectRoot, '.yapus'));
-  writeFileSync(join(projectRoot, '.yapus', 'sessions'), 'a file where the directory goes');
+  mkdirSync(join(projectRoot, '.yapus', 'sessions'), { recursive: true });
+  writeFileSync(join(projectRoot, '.yapus', 'sessions', 'claude'), 'a file where it goes');
 
   assert.match(
     JSON.stringify(getOutcome({ stdinText, dataDir, projectRoot, time: TIME })),
-    /^\{"kind":"failure","detail":"cannot read .*\/\.yapus\/sessions: ENOTDIR.*; the plan line is not written"\}$/u,
+    /^\{"kind":"failure","detail":"cannot read .*\/\.yapus\/sessions\/claude: ENOTDIR.*; the plan line is not written"\}$/u,
   );
 });
 
@@ -305,7 +305,7 @@ test('fails with the path when the session file cannot be written', (t) => {
 
   assert.match(
     JSON.stringify(getOutcome({ stdinText, dataDir, projectRoot, time: TIME })),
-    /^\{"kind":"failure","detail":"cannot write .*\/sessions\/2026-11\/15T10-00-00Z_s1\.jsonl: EISDIR.*; the plan line is not written"\}$/u,
+    /^\{"kind":"failure","detail":"cannot write .*\/sessions\/claude\/2026-11\/15T10-00-00Z_s1\.jsonl: EISDIR.*; the plan line is not written"\}$/u,
   );
 });
 
@@ -320,7 +320,7 @@ function writeLog(projectRoot: string): string {
 }
 
 function getLogPath(projectRoot: string): string {
-  return join(projectRoot, '.yapus', 'sessions', '2026-11', '15T10-00-00Z_s1.jsonl');
+  return join(projectRoot, '.yapus', 'sessions', 'claude', '2026-11', '15T10-00-00Z_s1.jsonl');
 }
 
 function getPlansPath(projectRoot: string, below: string): string {

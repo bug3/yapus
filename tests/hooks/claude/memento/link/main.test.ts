@@ -173,7 +173,7 @@ function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
 
 // The file the first logged prompt of session s1 created, with that prompt.
 function writeLog(env: NodeJS.ProcessEnv): string {
-  const monthDirectory = join(String(env.TMPDIR), '.yapus', 'sessions', '2026-11');
+  const monthDirectory = join(String(env.TMPDIR), '.yapus', 'sessions', 'claude', '2026-11');
   const logPath = join(monthDirectory, '15T10-00-00Z_s1.jsonl');
 
   mkdirSync(monthDirectory, { recursive: true });

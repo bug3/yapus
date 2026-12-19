@@ -8,7 +8,10 @@ import { readIntent } from '../../../hooks/shared/handoff/read-intent.ts';
 import { decisionRows, searchSessions } from '../../../hooks/shared/handoff/search-sessions.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { listWork } from '../../../hooks/shared/history/work-record.ts';
-import { getSessionPath } from '../../../hooks/shared/sessions/get-session-path.ts';
+import {
+  getHarnessDirectory,
+  getSessionPath,
+} from '../../../hooks/shared/sessions/get-session-path.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
@@ -25,7 +28,7 @@ function recordDecision(root: string, project: string, session: string): void {
 }
 
 function writeLog(root: string, session: string, prompts: readonly string[]): void {
-  const path = getSessionPath(root, session, TIME);
+  const path = getSessionPath(getHarnessDirectory(root, 'claude'), session, TIME);
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, prompts.map((prompt) => JSON.stringify({ time: TIME, prompt })).join('\n'));
@@ -157,7 +160,7 @@ function sameId(t: TestContext) {
   const codex = appendDecisionRow(join(root, 'home/.yapus/user-data/decisions'), {
     ...fields, session: 'codex-next', quote: 'lifetime', choice: 'lifetime', origin: 'codex',
   }, TIME);
-  const path = getSessionPath(cwd, 'codex-next', TIME);
+  const path = getSessionPath(getHarnessDirectory(cwd, 'codex'), 'next', TIME);
 
   assert.deepEqual([claude, codex], ['2026-12:1', '2026-12:2']);
   mkdirSync(dirname(path), { recursive: true });
@@ -226,7 +229,7 @@ function linkedWork(t: TestContext): string {
   const owner = { client: 'claude', session: 'old', cwd: side, env } as const;
   // Codex logs under the primary checkout while it works in side.
   const next = { client: 'codex', session: 'next', cwd: side, env } as const;
-  const path = getSessionPath(cwd, 'codex-next', TIME);
+  const path = getSessionPath(getHarnessDirectory(cwd, 'codex'), 'next', TIME);
 
   writeLog(side, 'old', ['cache expiry']);
   continueWork(owner, ['checkpoint', 'ttl', '1', 'changed', 'test', '2026-12:1']);

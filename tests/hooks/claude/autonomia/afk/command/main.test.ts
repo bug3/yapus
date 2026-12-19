@@ -733,7 +733,7 @@ function runCommandArgs(start: Start, args: readonly string[]): SpawnSyncReturns
 
 // A prompt log line of this session naming `2026-11/the-plan` as its plan.
 function writePlanLine(start: Start): void {
-  const log = join(start.projectRoot, '.yapus', 'sessions', '2026-11');
+  const log = join(start.projectRoot, '.yapus', 'sessions', 'claude', '2026-11');
 
   mkdirSync(log, { recursive: true });
   writeFileSync(

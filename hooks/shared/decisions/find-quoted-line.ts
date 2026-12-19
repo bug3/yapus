@@ -17,11 +17,11 @@ const NO_LOG = 'this session has no prompt log, which a session switched off doe
 // A line is one logged prompt, its line breaks included. Reads the prompt
 // log; writes nothing.
 export function findQuotedLine(
-  projectRoot: string,
+  harnessDirectory: string,
   sessionId: string,
   quote: string,
 ): QuotedLine {
-  const found = findSessionFile(projectRoot, sessionId);
+  const found = findSessionFile(harnessDirectory, sessionId);
 
   if (found.kind === 'failure') {
     return found;

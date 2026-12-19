@@ -8,7 +8,7 @@ import {
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const SESSION_ID = 's1';
-const LOG = `.yapus/sessions/2026-11/30T11-23-04Z_${ SESSION_ID }.jsonl`;
+const LOG = `.yapus/sessions/claude/2026-11/30T11-23-04Z_${ SESSION_ID }.jsonl`;
 const PROMPT_LINE = '{"time":"2026-11-30T11:23:04.539Z","prompt":"plan it"}';
 const OLD_SECONDS = 1000;
 const NEW_SECONDS = 2000;

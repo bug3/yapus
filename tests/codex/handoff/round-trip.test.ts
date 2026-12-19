@@ -109,12 +109,12 @@ test('one job crosses Claude, two Codex threads and Claude without restoring a s
     continueWork(owner, ['release', work.id, '1']);
     writeFileSync(join(cwd, 'dirty'), 'manual');
     assert.match(continueWork(cli, claim), /"retest":true/);
-    const dir = join(cwd, '.yapus/sessions/2026-12');
+    const dir = join(cwd, '.yapus/sessions/codex/2026-12');
 
     mkdirSync(dir, { recursive: true });
 
     const log = (session: string) => {
-      writeFileSync(join(dir, `15T12-00-00Z_codex-${ session }.jsonl`),
+      writeFileSync(join(dir, `15T12-00-00Z_${ session }.jsonl`),
         JSON.stringify({ time: TIME, client: 'codex', session, prompt: 'cache task' }));
     };
 

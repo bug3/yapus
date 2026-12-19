@@ -183,7 +183,7 @@ test('says nothing when the sessions directory holds no file for the session', (
 
 test('recalls the prompts of a file in an earlier month than the newest', (t) => {
   const { projectRoot, dataDir } = makeDirs(t, LOG);
-  const newerMonth = join(projectRoot, '.yapus', 'sessions', '2026-12');
+  const newerMonth = join(projectRoot, '.yapus', 'sessions', 'claude', '2026-12');
 
   mkdirSync(newerMonth);
   writeFileSync(join(newerMonth, '01T09-00-00Z_s2.jsonl'), '{"time":"t9","prompt":"other"}\n');
@@ -201,15 +201,15 @@ test('recalls the prompts of a file in an earlier month than the newest', (t) =>
   );
 });
 
-test('fails with the path when the sessions directory cannot be read', (t) => {
+test('fails with the path when the harness directory cannot be read', (t) => {
   const projectRoot = makeTempDir(t);
 
-  mkdirSync(join(projectRoot, '.yapus'));
-  writeFileSync(join(projectRoot, '.yapus', 'sessions'), 'a file where the directory goes');
+  mkdirSync(join(projectRoot, '.yapus', 'sessions'), { recursive: true });
+  writeFileSync(join(projectRoot, '.yapus', 'sessions', 'claude'), 'a file where it goes');
 
   assert.match(
     JSON.stringify(getOutcome({ stdinText: COMPACT, dataDir: makeTempDir(t), projectRoot })),
-    /^\{"kind":"failure","detail":"cannot read .*\/sessions: ENOTDIR.*; the prompts are not recalled"\}$/u,
+    /^\{"kind":"failure","detail":"cannot read .*\/sessions\/claude: ENOTDIR.*; the prompts are not recalled"\}$/u,
   );
 });
 
@@ -252,7 +252,7 @@ function makeStart(source: string, sessionId = 's1'): string {
 }
 
 function getLogPath(projectRoot: string): string {
-  return join(projectRoot, '.yapus', 'sessions', '2026-11', '15T10-00-00Z_s1.jsonl');
+  return join(projectRoot, '.yapus', 'sessions', 'claude', '2026-11', '15T10-00-00Z_s1.jsonl');
 }
 
 // The log of session s1 where the older layout kept it.

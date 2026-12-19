@@ -70,7 +70,7 @@ function prepareDirectory(projectRoot: string, kind: Rename['kind'], directory: 
 
       break;
     case 'log':
-      prepareMonthDirectory(projectRoot, basename(directory));
+      prepareMonthDirectory(projectRoot, 'claude', basename(directory));
 
       break;
     case 'plan':

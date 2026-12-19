@@ -18,7 +18,11 @@ test('gives the moves of the logs before the moves of the plans', (t) => {
 
   assert.deepEqual(findMoves(projectRoot), {
     moves: [
-      { kind: 'log', from: 'prompts/s1.jsonl', to: 'sessions/2026-11/15T10-00-00Z_s1.jsonl' },
+      {
+        kind: 'log',
+        from: 'prompts/s1.jsonl',
+        to: 'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
+      },
       { kind: 'removal', path: 'prompts' },
       { kind: 'plan', from: 'plans/topic.md', to: 'plans/2026-11/topic/plan.md' },
     ],
@@ -42,7 +46,7 @@ test('gives no move and no left file for a project in the present layout', (t) =
   const projectRoot = makeProject(t, [
     ['plans/2026-11/topic/plan.md', 'the plan\n'],
     ['sessions/.gitignore', '*\n'],
-    ['sessions/2026-11/15T10-00-00Z_s1.jsonl', FIRST_LINE],
+    ['sessions/claude/2026-11/15T10-00-00Z_s1.jsonl', FIRST_LINE],
   ]);
 
   assert.deepEqual(findMoves(projectRoot), { moves: [], left: [] });

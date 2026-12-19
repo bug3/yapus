@@ -12,7 +12,9 @@ const NO_LOG = 'it is no prompt log; move or remove it by hand';
 type Files = readonly (readonly [name: string, text: string])[];
 
 test('finds no move in a project without the older directory', (t) => {
-  const projectRoot = makeProject(t, [['sessions/2026-11/15T10-00-00Z_s1.jsonl', FIRST_LINE]]);
+  const projectRoot = makeProject(
+    t, [['sessions/claude/2026-11/15T10-00-00Z_s1.jsonl', FIRST_LINE]],
+  );
 
   assert.deepEqual(findLogMoves(projectRoot), { moves: [], left: [] });
 });
@@ -31,8 +33,16 @@ test('moves each log to the file its first time names, then removes the director
 
   assert.deepEqual(findLogMoves(projectRoot), {
     moves: [
-      { kind: 'log', from: 'prompts/s1.jsonl', to: 'sessions/2026-11/15T10-00-00Z_s1.jsonl' },
-      { kind: 'log', from: 'prompts/s2.jsonl', to: 'sessions/2026-12/02T08-30-00Z_s2.jsonl' },
+      {
+        kind: 'log',
+        from: 'prompts/s1.jsonl',
+        to: 'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
+      },
+      {
+        kind: 'log',
+        from: 'prompts/s2.jsonl',
+        to: 'sessions/claude/2026-12/02T08-30-00Z_s2.jsonl',
+      },
       { kind: 'removal', path: 'prompts' },
     ],
     left: [],
@@ -69,7 +79,7 @@ test('passes the lines without a time in the ISO form on the way to the first ti
   assert.deepEqual(findLogMoves(projectRoot).moves.at(0), {
     kind: 'log',
     from: 'prompts/s1.jsonl',
-    to: 'sessions/2026-11/15T10-00-00Z_s1.jsonl',
+    to: 'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
   });
 });
 
@@ -80,7 +90,7 @@ test('takes the time of a plan line for the first time as well', (t) => {
   assert.deepEqual(findLogMoves(projectRoot).moves.at(0), {
     kind: 'log',
     from: 'prompts/s1.jsonl',
-    to: 'sessions/2026-10/31T23-59-59Z_s1.jsonl',
+    to: 'sessions/claude/2026-10/31T23-59-59Z_s1.jsonl',
   });
 });
 
@@ -92,7 +102,11 @@ test('leaves a log without a time and keeps the directory', (t) => {
 
   assert.deepEqual(findLogMoves(projectRoot), {
     moves: [
-      { kind: 'log', from: 'prompts/s1.jsonl', to: 'sessions/2026-11/15T10-00-00Z_s1.jsonl' },
+      {
+        kind: 'log',
+        from: 'prompts/s1.jsonl',
+        to: 'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
+      },
     ],
     left: [
       {
@@ -107,7 +121,7 @@ test('leaves a log whose session has a file in any month and names that file', (
   const projectRoot = makeProject(t, [
     ['prompts/s1.jsonl', FIRST_LINE],
     ['sessions/.gitignore', '*\n'],
-    ['sessions/2026-12/02T08-30-00Z_s1.jsonl', LATER_LINE],
+    ['sessions/claude/2026-12/02T08-30-00Z_s1.jsonl', LATER_LINE],
   ]);
 
   assert.deepEqual(findLogMoves(projectRoot), {
@@ -115,7 +129,7 @@ test('leaves a log whose session has a file in any month and names that file', (
     left: [
       {
         path: 'prompts/s1.jsonl',
-        reason: 'the session already has sessions/2026-12/02T08-30-00Z_s1.jsonl; '
+        reason: 'the session already has sessions/claude/2026-12/02T08-30-00Z_s1.jsonl; '
           + 'merge or remove one by hand',
       },
     ],
@@ -126,12 +140,16 @@ test('moves a log beside the file of another session', (t) => {
   const projectRoot = makeProject(t, [
     ['prompts/s1.jsonl', FIRST_LINE],
     ['sessions/.gitignore', '*\n'],
-    ['sessions/2026-11/15T10-00-00Z_xs1.jsonl', FIRST_LINE],
+    ['sessions/claude/2026-11/15T10-00-00Z_xs1.jsonl', FIRST_LINE],
   ]);
 
   assert.deepEqual(findLogMoves(projectRoot), {
     moves: [
-      { kind: 'log', from: 'prompts/s1.jsonl', to: 'sessions/2026-11/15T10-00-00Z_s1.jsonl' },
+      {
+        kind: 'log',
+        from: 'prompts/s1.jsonl',
+        to: 'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
+      },
       { kind: 'removal', path: 'prompts' },
     ],
     left: [],
@@ -159,13 +177,17 @@ test('moves the ignore file before the logs when the sessions directory has none
   const projectRoot = makeProject(t, [
     ['prompts/.gitignore', '!*.jsonl\n'],
     ['prompts/s1.jsonl', FIRST_LINE],
-    ['sessions/2026-10/', ''],
+    ['sessions/claude/2026-10/', ''],
   ]);
 
   assert.deepEqual(findLogMoves(projectRoot), {
     moves: [
       { kind: 'ignore', from: 'prompts/.gitignore', to: 'sessions/.gitignore' },
-      { kind: 'log', from: 'prompts/s1.jsonl', to: 'sessions/2026-11/15T10-00-00Z_s1.jsonl' },
+      {
+        kind: 'log',
+        from: 'prompts/s1.jsonl',
+        to: 'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
+      },
       { kind: 'removal', path: 'prompts' },
     ],
     left: [],
@@ -180,7 +202,7 @@ test('keeps an ignore file the sessions directory lacks in place while a log is 
   ]);
 
   assert.deepEqual(findLogMoves(projectRoot).moves, [
-    { kind: 'log', from: 'prompts/s1.jsonl', to: 'sessions/2026-11/15T10-00-00Z_s1.jsonl' },
+    { kind: 'log', from: 'prompts/s1.jsonl', to: 'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl' },
   ]);
 });
 
@@ -216,7 +238,11 @@ test('removes the ignore file after the logs when the present one holds its byte
 
   assert.deepEqual(findLogMoves(projectRoot), {
     moves: [
-      { kind: 'log', from: 'prompts/s1.jsonl', to: 'sessions/2026-11/15T10-00-00Z_s1.jsonl' },
+      {
+        kind: 'log',
+        from: 'prompts/s1.jsonl',
+        to: 'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
+      },
       { kind: 'removal', path: 'prompts/.gitignore' },
       { kind: 'removal', path: 'prompts' },
     ],
@@ -233,7 +259,11 @@ test('leaves an ignore file that differs from the present one and keeps the dire
 
   assert.deepEqual(findLogMoves(projectRoot), {
     moves: [
-      { kind: 'log', from: 'prompts/s1.jsonl', to: 'sessions/2026-11/15T10-00-00Z_s1.jsonl' },
+      {
+        kind: 'log',
+        from: 'prompts/s1.jsonl',
+        to: 'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
+      },
     ],
     left: [
       {
@@ -296,9 +326,9 @@ test('leaves a log when a month of the sessions directory cannot be read', (t) =
   const projectRoot = makeProject(t, [
     ['prompts/s1.jsonl', FIRST_LINE],
     ['sessions/.gitignore', '*\n'],
-    ['sessions/2026-11/', ''],
+    ['sessions/claude/2026-11/', ''],
   ]);
-  const monthDirectory = join(projectRoot, '.yapus', 'sessions', '2026-11');
+  const monthDirectory = join(projectRoot, '.yapus', 'sessions', 'claude', '2026-11');
 
   chmodSync(monthDirectory, 0o000);
 

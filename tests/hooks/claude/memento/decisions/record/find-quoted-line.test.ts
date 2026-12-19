@@ -9,6 +9,7 @@ import type {
   LoggedPrompt,
 } from '../../../../../../hooks/shared/recall/format-recall.ts';
 import {
+  getHarnessDirectory,
   getSessionPath,
 } from '../../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
@@ -24,7 +25,7 @@ const TYPED: LoggedPrompt = {
 // A project whose session logged the prompts, and its root.
 function makeProject(t: TestContext, prompts: readonly LoggedPrompt[]): string {
   const projectRoot = makeTempDir(t);
-  const path = getSessionPath(projectRoot, SESSION, TYPED_AT);
+  const path = getSessionPath(getHarnessDirectory(projectRoot, 'claude'), SESSION, TYPED_AT);
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, prompts.map((logged) => `${ JSON.stringify(logged) }\n`).join(''));
@@ -35,7 +36,7 @@ function makeProject(t: TestContext, prompts: readonly LoggedPrompt[]): string {
 test('a quote with a plain space matches a line typed with a no-break space', (t) => {
   const projectRoot = makeProject(t, [TYPED]);
 
-  assert.deepEqual(findQuotedLine(projectRoot, SESSION, 'iki işi de yapmak'), {
+  assert.deepEqual(findQuotedLine(claudeLogs(projectRoot), SESSION, 'iki işi de yapmak'), {
     kind: 'line',
     time: TYPED_AT,
   });
@@ -44,7 +45,7 @@ test('a quote with a plain space matches a line typed with a no-break space', (t
 test('a quote with a no-break space matches a line typed with a plain space', (t) => {
   const projectRoot = makeProject(t, [{ time: TYPED_AT, prompt: 'Ama iki işi de yapmak.' }]);
 
-  assert.deepEqual(findQuotedLine(projectRoot, SESSION, 'iki\u00A0işi'), {
+  assert.deepEqual(findQuotedLine(claudeLogs(projectRoot), SESSION, 'iki\u00A0işi'), {
     kind: 'line',
     time: TYPED_AT,
   });
@@ -55,7 +56,7 @@ test('other Unicode space separators read as plain spaces', (t) => {
     { time: TYPED_AT, prompt: 'a\u2009b\u202Fc\u3000d' },
   ]);
 
-  assert.deepEqual(findQuotedLine(projectRoot, SESSION, 'a b c d'), {
+  assert.deepEqual(findQuotedLine(claudeLogs(projectRoot), SESSION, 'a b c d'), {
     kind: 'line',
     time: TYPED_AT,
   });
@@ -64,9 +65,13 @@ test('other Unicode space separators read as plain spaces', (t) => {
 test('a quote that differs from the typed line in a letter matches no line', (t) => {
   const projectRoot = makeProject(t, [TYPED]);
 
-  assert.deepEqual(findQuotedLine(projectRoot, SESSION, 'iki isi de yapmak'), {
+  assert.deepEqual(findQuotedLine(claudeLogs(projectRoot), SESSION, 'iki isi de yapmak'), {
     kind: 'failure',
     detail: 'no line the person typed in this session holds the quote "iki isi de yapmak"; '
       + 'quote the person\'s words as typed',
   });
 });
+
+function claudeLogs(projectRoot: string): string {
+  return getHarnessDirectory(projectRoot, 'claude');
+}
