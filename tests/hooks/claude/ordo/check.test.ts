@@ -344,7 +344,7 @@ test('names the repair by hand in an excluded project whose settings are not JSO
 // The line the check shows in a project whose main root is on the list.
 function getOffLine(root: string): string {
   const line =
-    `yapus ordo is off in this project: ${ root } is in ~/.claude/yapus/ordo/excluded.json, so the ordo standards, the git checks, the dashes check and orchestra's gh form checks do not apply here; run /ordo:include when the person asks.`;
+    `yapus ordo is off in this project: ${ root } is in ~/.yapus/ordo/excluded.json, so the ordo standards, the git checks, the dashes check and orchestra's gh form checks do not apply here; run /ordo:include when the person asks.`;
 
   return line;
 }
@@ -390,9 +390,9 @@ function runCheck(
   const rulesDirectory = join(configDirectory, RULES_PATH);
   const root = join(tempDir, 'plugin');
   const gitConfig = join(tempDir, 'gitconfig');
-  const ownHooksPath = join(home, '.claude', 'yapus', 'ordo', 'hooks', 'git');
+  const ownHooksPath = join(home, '.yapus', 'ordo', 'hooks', 'git');
   const hooksPath = arrangement.hooksPath === 'own' ? ownHooksPath : arrangement.hooksPath;
-  const listPath = join(home, '.claude', 'yapus', 'ordo', 'excluded.json');
+  const listPath = join(home, '.yapus', 'ordo', 'excluded.json');
 
   mkdirSync(home);
   copyPlugin(root);
@@ -402,12 +402,12 @@ function runCheck(
   );
 
   if (arrangement.stamp !== undefined) {
-    mkdirSync(join(home, '.claude', 'yapus', 'ordo'), { recursive: true });
-    writeFileSync(join(home, '.claude', 'yapus', 'ordo', 'version'), arrangement.stamp);
+    mkdirSync(join(home, '.yapus', 'ordo'), { recursive: true });
+    writeFileSync(join(home, '.yapus', 'ordo', 'version'), arrangement.stamp);
   }
 
   if (arrangement.listText !== undefined) {
-    mkdirSync(join(home, '.claude', 'yapus', 'ordo'), { recursive: true });
+    mkdirSync(join(home, '.yapus', 'ordo'), { recursive: true });
     writeFileSync(listPath, arrangement.listText);
   }
 

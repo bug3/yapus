@@ -140,7 +140,7 @@ test('includes a directory that does not exist with no git call', (t) => {
 // The path of the exclusion list under home, written out rather than taken
 // from the code under test.
 function getListPath(home: string): string {
-  return join(home, '.claude', 'yapus', 'ordo', 'excluded.json');
+  return join(home, '.yapus', 'ordo', 'excluded.json');
 }
 
 // An environment whose PATH is an empty directory, so a git call throws.

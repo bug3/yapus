@@ -13,7 +13,7 @@ export function makeListingHome(t: TestContext, roots: readonly string[]): strin
 // valid or not, removed when the test ends.
 export function makeHomeWithListText(t: TestContext, listText: string): string {
   const home = makeTempDir(t);
-  const directory = join(home, '.claude', 'yapus', 'ordo');
+  const directory = join(home, '.yapus', 'ordo');
 
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, 'excluded.json'), listText);

@@ -1,4 +1,3 @@
-import { getExclusionPath } from '../../../shared/exclusion/get-exclusion-path.ts';
 import type { Exclusion } from '../../../shared/exclusion/get-exclusion.ts';
 import { getHooksPath } from '../../../shared/hooks-path/get-hooks-path.ts';
 import { hasInjectedHooksPath } from '../../../shared/hooks-path/has-injected-hooks-path.ts';
@@ -7,7 +6,7 @@ import type { Plugin } from '../../../shared/ordo/read-plugin.ts';
 
 // The exclusion lines after their placeholder, each on one line to be found whole.
 const EXCLUDED_TAIL =
-  " is in ~/.claude/yapus/ordo/excluded.json, so the ordo standards, the git checks, the dashes check and orchestra's gh form checks do not apply here; run /ordo:include when the person asks.";
+  " is in ~/.yapus/ordo/excluded.json, so the ordo standards, the git checks, the dashes check and orchestra's gh form checks do not apply here; run /ordo:include when the person asks.";
 const INVALID_TAIL =
   '; ordo stays on in every project until the person fixes the file by hand.';
 const EXCLUDES_KEY = 'claudeMdExcludes';
@@ -56,10 +55,7 @@ export function getLine(state: State): string | undefined {
       return settingsLine;
     }
 
-    const tail = getExclusionPath(home).endsWith('/.yapus/ordo/excluded.json')
-      ? EXCLUDED_TAIL.replace('.claude/yapus/', '.yapus/') : EXCLUDED_TAIL;
-
-    return `yapus ordo is off in this project: ${ exclusion.root }${ tail }`;
+    return `yapus ordo is off in this project: ${ exclusion.root }${ EXCLUDED_TAIL }`;
   }
 
   if (exclusion.kind === 'invalid') {

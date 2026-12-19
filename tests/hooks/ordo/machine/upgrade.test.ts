@@ -61,7 +61,7 @@ function linkThenUpgrade(
   arrange: (rulesDirectory: string) => void,
 ): Upgraded {
   const { home } = runInstall(t, 'machine');
-  const ordo = join(home, '.claude', 'yapus', 'ordo');
+  const ordo = join(home, '.yapus', 'ordo');
   const standard = join(getRoot(home), 'standards', 'GIT.md');
   const hook = join(getRoot(home), 'runtime', 'shared', 'read-catalog.ts');
 
@@ -122,7 +122,7 @@ test('upgrade after a plugin change rewrites the rule file and the stamp', (t) =
 
   assert.equal(upgradeRun.status, 0, upgradeRun.stderr);
   assert.equal(
-    readFileSync(join(home, '.claude', 'yapus', 'ordo', 'version'), 'utf8'),
+    readFileSync(join(home, '.yapus', 'ordo', 'version'), 'utf8'),
     NEXT_VERSION,
   );
   assert.match(rule, /Added line\./);
@@ -180,14 +180,14 @@ test('upgrade after a change to a hook file rewrites that installed hook file', 
 
   assert.equal(upgradeRun.status, 0, upgradeRun.stderr);
   assert.match(
-    readFileSync(join(home, '.claude', 'yapus', 'ordo', 'hooks', hook), 'utf8'),
+    readFileSync(join(home, '.yapus', 'ordo', 'hooks', hook), 'utf8'),
     /\/\/ Changed\.\n$/,
   );
 });
 
 test('upgrade removes the hooks.new and hooks.old a killed run left', (t) => {
   const { home } = runInstall(t, 'machine');
-  const ordo = join(home, '.claude', 'yapus', 'ordo');
+  const ordo = join(home, '.yapus', 'ordo');
   const leftovers = [join(ordo, 'hooks.new'), join(ordo, 'hooks.old')];
 
   leftovers.forEach((leftover) => {
@@ -216,7 +216,7 @@ test('upgrade that fails in the hooks copy keeps the old hooks and the old stamp
   assert.match(upgradeRun.stderr, /crashed/);
   assert.equal(snapshot(home), before);
   assert.equal(
-    readFileSync(join(home, '.claude', 'yapus', 'ordo', 'version'), 'utf8'),
+    readFileSync(join(home, '.yapus', 'ordo', 'version'), 'utf8'),
     PLUGIN_VERSION,
   );
   assert.match(checkRun.stdout, /run \/ordo:upgrade/);
@@ -225,7 +225,7 @@ test('upgrade that fails in the hooks copy keeps the old hooks and the old stamp
 test('upgrade without a stamp is refused and writes nothing', (t) => {
   const { home } = runInstall(t, 'machine');
 
-  rmSync(join(home, '.claude', 'yapus', 'ordo', 'version'));
+  rmSync(join(home, '.yapus', 'ordo', 'version'));
   rmSync(join(home, '.claude', 'rules', 'yapus', 'ordo', 'git.md'));
 
   const upgradeRun = runUpgrade(home);
@@ -233,7 +233,7 @@ test('upgrade without a stamp is refused and writes nothing', (t) => {
   assert.equal(upgradeRun.status, 2);
   assert.match(upgradeRun.stderr, /is absent; the person can run \/ordo:machine or ask for it/);
   assert.equal(existsSync(join(home, '.claude', 'rules', 'yapus', 'ordo', 'git.md')), false);
-  assert.equal(existsSync(join(home, '.claude', 'yapus', 'ordo', 'version')), false);
+  assert.equal(existsSync(join(home, '.yapus', 'ordo', 'version')), false);
 });
 
 test('upgrade sets the global hooks path when it is unset', (t) => {
@@ -246,7 +246,7 @@ test('upgrade sets the global hooks path when it is unset', (t) => {
   assert.equal(upgradeRun.status, 0, upgradeRun.stderr);
   assert.equal(
     gitConfig(home, ['--get', 'core.hooksPath']),
-    join(home, '.claude', 'yapus', 'ordo', 'hooks', 'git'),
+    join(home, '.yapus', 'ordo', 'hooks', 'git'),
   );
 });
 
@@ -298,7 +298,7 @@ test('upgrade refuses a rules directory that is a link before any hook', (t) => 
 
   assert.equal(upgradeRun.status, 2);
   assert.equal(upgradeRun.stderr, `yapus ordo upgrade: ${ rules } ${ LINK_REFUSAL }\n`);
-  assert.equal(snapshot(join(home, '.claude', 'yapus', 'ordo')), before);
+  assert.equal(snapshot(join(home, '.yapus', 'ordo')), before);
   assert.equal(readdirSync(elsewhere).length, 17);
   assert.doesNotMatch(readFileSync(join(elsewhere, 'git.md'), 'utf8'), /Added line\./);
 });
@@ -323,7 +323,7 @@ for (const { parent, levels, below } of LINKED_PARENTS) {
     assert.equal(upgradeRun.status, 0, upgradeRun.stderr);
     assert.match(readFileSync(join(elsewhere, ...below, 'git.md'), 'utf8'), /Added line\./);
     assert.equal(
-      readFileSync(join(home, '.claude', 'yapus', 'ordo', 'version'), 'utf8'),
+      readFileSync(join(home, '.yapus', 'ordo', 'version'), 'utf8'),
       NEXT_VERSION,
     );
   });
@@ -340,7 +340,7 @@ test('upgrade refuses a standard that is a link before any hook', (t) => {
 
   assert.equal(upgradeRun.status, 2);
   assert.equal(upgradeRun.stderr, `yapus ordo upgrade: ${ standard } ${ LINK_REFUSAL }\n`);
-  assert.equal(snapshot(join(home, '.claude', 'yapus', 'ordo')), before);
+  assert.equal(snapshot(join(home, '.yapus', 'ordo')), before);
   assert.equal(readFileSync(outside, 'utf8'), 'mine');
 });
 
@@ -355,6 +355,6 @@ test('upgrade refuses a standard with another hard link before any hook', (t) =>
 
   assert.equal(upgradeRun.status, 2);
   assert.equal(upgradeRun.stderr, `yapus ordo upgrade: ${ standard } ${ LINK_REFUSAL }\n`);
-  assert.equal(snapshot(join(home, '.claude', 'yapus', 'ordo')), before);
+  assert.equal(snapshot(join(home, '.yapus', 'ordo')), before);
   assert.equal(readFileSync(outside, 'utf8'), 'mine');
 });

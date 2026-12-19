@@ -91,7 +91,7 @@ test('checks a declaration written under a symlinked working directory', (t) => 
 test('leaves out a declaration written in an excluded repository', (t) => {
   const write = change(makeLab(t), RETURN, (lab) => {
     const other = join(lab.root, 'other');
-    const list = join(lab.root, 'home/.claude/yapus/ordo/excluded.json');
+    const list = join(lab.root, 'home/.yapus/ordo/excluded.json');
 
     mkdirSync(join(other, 'src'), { recursive: true });
     runGit(['init', '--quiet'], other);
@@ -121,7 +121,7 @@ test('checks a declaration by its file name when Git does not finish in its dire
 test('checks a declaration by its file name when Git fails for the exclusion list', (t) => {
   const write = change(killingGit(makeLab(t), '"$PWD" in */other/src'), RETURN, (lab) => {
     const other = join(lab.root, 'other');
-    const list = join(lab.root, 'home/.claude/yapus/ordo/excluded.json');
+    const list = join(lab.root, 'home/.yapus/ordo/excluded.json');
 
     mkdirSync(join(other, 'src'), { recursive: true });
     mkdirSync(dirname(list), { recursive: true });

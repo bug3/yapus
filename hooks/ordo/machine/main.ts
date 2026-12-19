@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync, writeSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { getExclusionPath } from '../../shared/exclusion/get-exclusion-path.ts';
 import { getFirstLine } from '../../shared/get-first-line.ts';
-import { getHooksPath, portableDirectory } from '../../shared/hooks-path/get-hooks-path.ts';
+import { getHooksPath } from '../../shared/hooks-path/get-hooks-path.ts';
 import { getRulesDirectory } from '../../shared/hooks-path/get-rules-directory.ts';
 import { getStampPath } from '../../shared/hooks-path/get-stamp-path.ts';
 import { readGlobalHooksPath } from '../../shared/hooks-path/read-global-hooks-path.ts';
@@ -52,14 +52,13 @@ function main(): void {
     }
 
     const plugin = readPlugin(root);
-    const portable = join(portableDirectory(home), 'version');
-    const hasSharedHooks = existsSync(portable);
-    const sharedVersion = hasSharedHooks ? readFileSync(portable, 'utf8').trim() : undefined;
+    const stamp = getStampPath(home);
+    const stampedVersion = existsSync(stamp) ? readFileSync(stamp, 'utf8').trim() : undefined;
 
-    if (sharedVersion !== undefined && isNewer(sharedVersion, plugin.version)) {
+    if (stampedVersion !== undefined && isNewer(stampedVersion, plugin.version)) {
       stop(2, [
         `yapus ordo ${ mode }: refused, nothing written`,
-        `${ portable } is at ${ sharedVersion }, newer than this plugin's ${ plugin.version }; `
+        `${ stamp } is at ${ stampedVersion }, newer than this plugin's ${ plugin.version }; `
         + 'update the ordo plugin first',
       ]);
     }
@@ -71,7 +70,6 @@ function main(): void {
         + 'ordo writes its standards only into a folder of its own, nothing written'));
     }
 
-    // Read before any write, so conflicting exclusion lists stop with nothing written.
     const exclusionList = getExclusionPath(home);
     const hooks = writeHooks(home, root);
     const rules = writeRules(rulesDirectory, plugin);
@@ -81,14 +79,8 @@ function main(): void {
       writeGlobalHooksPath(hooksDirectory);
     }
 
-    if (hasSharedHooks) {
-      writeFileSync(portable, plugin.version);
-    }
-
     const written = [...rules, ...hooks, writeStamp(home, plugin.version)];
-    const undo = getUndo({
-      rulesDirectory, stamp: getStampPath(home), hooksDirectory, exclusionList, hasSharedHooks,
-    });
+    const undo = getUndo({ rulesDirectory, stamp, hooksDirectory, exclusionList });
 
     stop(0, [`yapus ordo ${ mode }: wrote`, ...written, ...undo]);
   } catch (error) {
@@ -96,26 +88,17 @@ function main(): void {
   }
 }
 
-// The steps that undo the install, naming only ordo's own folders; shared
-// hooks stay, since Codex's install uses them, and the exclusion list stays,
-// so excluded projects stay excluded. hooksDirectory is the value
-// core.hooksPath holds; ordo's hooks are its parent folder.
+// The steps that undo the install, naming only ordo's own folders; the
+// exclusion list stays, so excluded projects stay excluded. hooksDirectory is
+// the value core.hooksPath holds; ordo's hooks are its parent folder.
 function getUndo(
-  { rulesDirectory, stamp, hooksDirectory, exclusionList, hasSharedHooks }: {
+  { rulesDirectory, stamp, hooksDirectory, exclusionList }: {
     readonly rulesDirectory: string;
     readonly stamp: string;
     readonly hooksDirectory: string;
     readonly exclusionList: string;
-    readonly hasSharedHooks: boolean;
   },
 ): string[] {
-  if (hasSharedHooks) {
-    return [
-      `Keep the shared hooks in ${ hooksDirectory }. To undo the standards, `
-      + `remove ${ rulesDirectory }/, ordo's own folder, and ${ stamp }.`,
-    ];
-  }
-
   return [
     'To undo:',
     `  remove ${ rulesDirectory }/, ordo's own folder`,

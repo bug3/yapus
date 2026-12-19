@@ -6,7 +6,6 @@ import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
 import { applyRules } from '../../../hooks/codex/ordo/apply-rules.ts';
 import { readHook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
-import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { RULE } from '../fixtures/install-probe.ts';
 import { type Lab, makeLab, PATCH } from '../fixtures/make-lab.ts';
@@ -90,7 +89,7 @@ test('leaves out a read in an excluded repository', (t) => {
   const lab = makeLab(t);
   const emit = session(t, lab);
   const other = join(lab.root, 'other');
-  const list = join(lab.root, 'home/.claude/yapus/ordo/excluded.json');
+  const list = join(lab.root, 'home/.yapus/ordo/excluded.json');
 
   mkdirSync(join(other, 'src'), { recursive: true });
   runGit(['init', '--quiet'], other);
@@ -136,19 +135,6 @@ test('keeps the start rules when the machine stamp cannot be read', (t) => {
   assert.match(start, /could not read [^ ]+version: EISDIR/);
 });
 
-test('keeps the start rules when the Git hook directory cannot be chosen', (t) => {
-  const lab = makeLab(t);
-  const emit = session(t, lab);
-
-  mkdirSync(join(lab.root, 'home/.claude/yapus/ordo/hooks/git'), { recursive: true });
-  mkdirSync(join(lab.root, 'home/.yapus/ordo'), { recursive: true });
-  writeFileSync(join(lab.root, 'home/.yapus/ordo/version'), plugin('ordo').version);
-  const start = emit('SessionStart');
-
-  assert.match(start, /P-1\./);
-  assert.match(start, /could not check the Git hooks: Two Yapus Git hook directories/);
-});
-
 test('answers a read in a directory Git cannot enter', { skip: isRoot }, (t) => {
   const lab = makeLab(t);
   const emit = session(t, lab);
@@ -177,7 +163,7 @@ test('selects rules by file name when Git does not finish for the exclusion list
   const lab = killingGit(makeLab(t), '"$PWD" in */other');
   const emit = session(t, lab);
   const other = join(lab.root, 'other');
-  const list = join(lab.root, 'home/.claude/yapus/ordo/excluded.json');
+  const list = join(lab.root, 'home/.yapus/ordo/excluded.json');
 
   mkdirSync(other);
   mkdirSync(dirname(list), { recursive: true });

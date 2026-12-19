@@ -375,7 +375,7 @@ test('exclude warns when git does not ignore the settings file', (t) => {
 test('exclude outside git writes the directory itself without a warning', (t) => {
   const directory = realpathSync(makeTempDir(t));
   const home = makeTempDir(t);
-  const listPath = join(home, '.claude', 'yapus', 'ordo', 'excluded.json');
+  const listPath = join(home, '.yapus', 'ordo', 'excluded.json');
   const { status, stdout } = runExclusion(directory, 'exclude', { home });
 
   assert.equal(status, 0);
@@ -426,11 +426,11 @@ function makeProject(
 ): Project {
   const root = realpathSync(makeTempRepo(t));
   const home = makeTempDir(t);
-  const listPath = join(home, '.claude', 'yapus', 'ordo', 'excluded.json');
+  const listPath = join(home, '.yapus', 'ordo', 'excluded.json');
   const settingsPath = join(root, SETTINGS);
 
   writeFileSync(join(root, '.gitignore'), '.claude/settings.local.json\n');
-  mkdirSync(join(home, '.claude', 'yapus', 'ordo'), { recursive: true });
+  mkdirSync(join(home, '.yapus', 'ordo'), { recursive: true });
 
   if (roots !== undefined) {
     writeList(listPath, roots);

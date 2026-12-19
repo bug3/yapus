@@ -8,7 +8,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { readNameList } from '../../../../hooks/ordo/machine/read-name-list.ts';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
-import { readPluginVersion } from '../../../../hooks/shared/read-plugin-version.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 import { makeEnv, runInstall, spawnInstall } from './run-install.ts';
 
@@ -19,7 +18,7 @@ const LINK_REFUSAL = 'is a link; ordo writes its standards only into a folder of
 
 // The undo lines of an install whose hooks are its own.
 function getUndo(home: string, rulesDirectory: string): string {
-  const ordo = join(home, '.claude', 'yapus', 'ordo');
+  const ordo = join(home, '.yapus', 'ordo');
   const hooks = join(ordo, 'hooks');
 
   return [
@@ -48,7 +47,7 @@ test('writes 17 rendered rule files and the version stamp', (t) => {
   assert.ok(!gitRule.includes('hooks/shared/'));
   assert.ok(gitRule.includes('.claude/yapus/ordo/scopes.json'));
   assert.equal(
-    readFileSync(join(home, '.claude', 'yapus', 'ordo', 'version'), 'utf8'),
+    readFileSync(join(home, '.yapus', 'ordo', 'version'), 'utf8'),
     isRecord(manifest) ? manifest.version : undefined,
   );
   assert.ok(installRun.stdout.endsWith(getUndo(home, rules)));
@@ -64,7 +63,7 @@ test('writes the standards into CLAUDE_CONFIG_DIR and none under the home', (t) 
   assert.equal(installRun.status, 0, installRun.stderr);
   assert.equal(readdirSync(rules).length, 17);
   assert.equal(existsSync(join(home, '.claude', 'rules')), false);
-  assert.equal(existsSync(join(home, '.claude', 'yapus', 'ordo', 'version')), true);
+  assert.equal(existsSync(join(home, '.yapus', 'ordo', 'version')), true);
   assert.ok(installRun.stdout.endsWith(getUndo(home, rules)));
 });
 
@@ -97,7 +96,7 @@ test('refuses the home\'s rules directory with CLAUDE_CONFIG_DIR set and writes 
     installRun.stderr.includes(`\n${ join(home, '.claude', RULES) } exists; remove it first\n`),
   );
   assert.deepEqual(readdirSync(config), []);
-  assert.equal(existsSync(join(home, '.claude', 'yapus')), false);
+  assert.equal(existsSync(join(home, '.yapus')), false);
   assert.equal(existsSync(join(home, '.gitconfig')), false);
 });
 
@@ -158,8 +157,8 @@ test('refuses a rules directory that is a link before any hook', (t) => {
 
 test('refuses an existing stamp and writes nothing', (t) => {
   const { home, installRun } = runInstall(t, 'machine', { arrange: (homeDir) => {
-    mkdirSync(join(homeDir, '.claude', 'yapus', 'ordo'), { recursive: true });
-    writeFileSync(join(homeDir, '.claude', 'yapus', 'ordo', 'version'), '0.0.1');
+    mkdirSync(join(homeDir, '.yapus', 'ordo'), { recursive: true });
+    writeFileSync(join(homeDir, '.yapus', 'ordo', 'version'), '0.0.1');
   } });
 
   assert.equal(installRun.status, 2);
@@ -177,7 +176,7 @@ test('refuses an existing rules directory and writes nothing', (t) => {
   assert.equal(installRun.status, 2);
   assert.ok(installRun.stderr.includes(`\n${ rulesDirectory } exists; remove it first\n`));
   assert.deepEqual(readdirSync(rulesDirectory), []);
-  assert.equal(existsSync(join(home, '.claude', 'yapus', 'ordo')), false);
+  assert.equal(existsSync(join(home, '.yapus', 'ordo')), false);
   assert.equal(existsSync(join(home, '.gitconfig')), false);
 });
 
@@ -196,7 +195,7 @@ test('sets the global hooks path to the installed directory and prints its undo'
 
   assert.equal(
     hooksPath.stdout.trim(),
-    join(home, '.claude', 'yapus', 'ordo', 'hooks', 'git'),
+    join(home, '.yapus', 'ordo', 'hooks', 'git'),
   );
   assert.match(installRun.stdout, /git config --global --unset core\.hooksPath/);
 });
@@ -238,7 +237,7 @@ test('leaves no rule, stamp or git config when hooks fail, and a re-run installs
 
   assert.equal(installRun.status, 2);
   assert.equal(existsSync(join(home, '.claude', 'rules')), false);
-  assert.equal(existsSync(join(home, '.claude', 'yapus', 'ordo', 'version')), false);
+  assert.equal(existsSync(join(home, '.yapus', 'ordo', 'version')), false);
   assert.equal(existsSync(join(home, '.gitconfig')), false);
 
   copyFileSync(join(PLUGIN, 'runtime', listed), join(root, 'runtime', listed));
@@ -249,8 +248,8 @@ test('leaves no rule, stamp or git config when hooks fail, and a re-run installs
   assert.equal(readdirSync(join(home, '.claude', 'rules', 'yapus', 'ordo')).length, 17);
 });
 
-test('refuses a newer portable stamp and writes nothing', (t) => {
-  const { home, installRun } = runInstall(t, 'machine', { arrange: (homeDir) => {
+test('refuses an upgrade over a newer stamp and writes nothing', (t) => {
+  const { home, installRun } = runInstall(t, 'upgrade', { arrange: (homeDir) => {
     mkdirSync(join(homeDir, '.yapus', 'ordo', 'hooks', 'git'), { recursive: true });
     writeFileSync(join(homeDir, '.yapus', 'ordo', 'hooks', 'git', 'newer'), 'x');
     writeFileSync(join(homeDir, '.yapus', 'ordo', 'version'), '99.0.0');
@@ -258,7 +257,7 @@ test('refuses a newer portable stamp and writes nothing', (t) => {
   const shared = join(home, '.yapus', 'ordo');
 
   assert.equal(installRun.status, 2);
-  assert.match(installRun.stderr, /^yapus ordo machine: refused, nothing written\n/);
+  assert.match(installRun.stderr, /^yapus ordo upgrade: refused, nothing written\n/);
   assert.match(
     installRun.stderr,
     /version is at 99\.0\.0, newer than this plugin's \S+; update the ordo plugin first\n/,
@@ -267,22 +266,4 @@ test('refuses a newer portable stamp and writes nothing', (t) => {
   assert.equal(existsSync(join(shared, 'hooks', 'git', 'newer')), true);
   assert.equal(existsSync(join(home, '.claude')), false);
   assert.equal(existsSync(join(home, '.gitconfig')), false);
-});
-
-test('writes its hooks and version over an older portable stamp', (t) => {
-  const { home, installRun } = runInstall(t, 'machine', { arrange: (homeDir) => {
-    mkdirSync(join(homeDir, '.yapus', 'ordo'), { recursive: true });
-    writeFileSync(join(homeDir, '.yapus', 'ordo', 'version'), '0.0.1');
-  } });
-  const shared = join(home, '.yapus', 'ordo');
-
-  assert.equal(installRun.status, 0, installRun.stderr);
-  assert.equal(readFileSync(join(shared, 'version'), 'utf8'), readPluginVersion(PLUGIN));
-  assert.equal(existsSync(join(shared, 'hooks', 'git', 'commit-msg')), true);
-  assert.equal(existsSync(join(home, '.claude', 'yapus', 'ordo', 'hooks')), false);
-  assert.ok(installRun.stdout.endsWith(
-    `Keep the shared hooks in ${ join(shared, 'hooks', 'git') }. To undo the standards, `
-    + `remove ${ join(home, '.claude', RULES) }/, ordo's own folder, `
-    + `and ${ join(home, '.claude', 'yapus', 'ordo', 'version') }.\n`,
-  ));
 });
