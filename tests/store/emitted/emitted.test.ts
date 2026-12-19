@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { type SpawnSyncReturns, spawnSync } from 'node:child_process';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -34,11 +34,14 @@ interface Place {
 }
 
 // What a case's writer left: its exit, the collections its new entries
-// reach, in declaration order, and the judgments on the whole tree at the
-// end.
+// reach and those its new files alone reach, each in declaration order,
+// and the judgments on the whole tree at the end. A directory can match a
+// collection whose name is a free file, so only the files tell that each
+// write happened.
 interface Outcome {
   readonly status: number | null;
   readonly reached: readonly string[];
+  readonly reachedByFiles: readonly string[];
   readonly judgments: readonly string[];
 }
 
@@ -53,6 +56,7 @@ test('claude/memento/remember leaves the session log and its ignore file', (t) =
   assert.deepEqual(outcome, {
     status: 0,
     reached: ['session-ignore', 'session-logs-claude'],
+    reachedByFiles: ['session-ignore', 'session-logs-claude'],
     judgments: [],
   });
 });
@@ -75,6 +79,7 @@ test('claude/orchestra/mode leaves the global and the session setting', (t) => {
   assert.deepEqual(outcome, {
     status: 0,
     reached: ['claude-settings', 'claude-session-settings'],
+    reachedByFiles: ['claude-settings', 'claude-session-settings'],
     judgments: [],
   });
 });
@@ -108,6 +113,7 @@ test('claude/memento/decisions/record leaves a decision row and the ignore file'
   assert.deepEqual(outcome, {
     status: 0,
     reached: ['claude-decisions', 'claude-decisions-ignore'],
+    reachedByFiles: ['claude-decisions', 'claude-decisions-ignore'],
     judgments: [],
   });
 });
@@ -126,6 +132,7 @@ test('ordo/exclusion exclude leaves the project settings and the exclusion list'
   assert.deepEqual(outcome, {
     status: 0,
     reached: ['claude-ordo', 'settings-local'],
+    reachedByFiles: ['claude-ordo', 'settings-local'],
     judgments: [],
   });
 });
@@ -166,6 +173,10 @@ function runCase(
   return {
     status,
     reached: findReached(layout, { roots, entries: added }),
+    reachedByFiles: findReached(layout, {
+      roots,
+      entries: added.filter((entry) => lstatSync(entry).isFile()),
+    }),
     judgments: judgeTree(layout, { roots, entries }, operation),
   };
 }
