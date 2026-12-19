@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { findRootSpellings } from './find-root-spellings.ts';
 import { getLayoutViolations, parseLayout } from './get-layout-violations.ts';
 import { LAYOUT_DIRECTORY, type PlaceName, readLayout } from './read-layout.ts';
 
+const ROOT = join(import.meta.dirname, '..', '..', '..');
 const FILES = readLayout(LAYOUT_DIRECTORY);
 const { layout } = parseLayout(FILES);
 
@@ -196,4 +199,9 @@ test('declares the legacy shapes and the operations allowed to write them', () =
       { collection: 'claude-settings', root: 'home-store', writers: ['codex:state'] },
     ],
   );
+});
+
+// CI gives the base: a pull request's base commit, or a push's previous commit.
+test('spells the store and harness root names only where the allowlist holds them', () => {
+  assert.deepEqual(findRootSpellings(ROOT, process.env.YAPUS_VERSIONS_BASE), []);
 });

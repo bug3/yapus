@@ -20,5 +20,11 @@
     "machine-store",
     "session-logs",
     "afk-runs"
+  ],
+  "rootNames": [
+    ".yapus",
+    ".claude",
+    ".codex",
+    ".config/yapus"
   ]
 }

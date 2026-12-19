@@ -1,0 +1,360 @@
+[
+  {
+    "file": "hooks/claude/autonomia/afk/door/shell-step.sh",
+    "root": ".claude",
+    "count": 1,
+    "reason": "other-file",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/claude/autonomia/afk/door/shell-step.sh",
+    "root": ".yapus",
+    "count": 5,
+    "reason": "other-file",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/claude/autonomia/afk/guard/bash/get-credentials-skip.ts",
+    "root": ".codex",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/claude/orchestra/gates/research/get-verdict.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "text",
+    "part": "plan-folders"
+  },
+  {
+    "file": "hooks/claude/orchestra/report/main.ts",
+    "root": ".claude",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/claude/ordo/check/get-line.ts",
+    "root": ".claude",
+    "count": 2,
+    "reason": "text",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/claude/ordo/check/get-line.ts",
+    "root": ".yapus",
+    "count": 2,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/claude/shared/decisions/store/get-record-directory.ts",
+    "root": ".claude",
+    "count": 1,
+    "reason": "text",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/codex/autonomia/guard/check-host.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "afk-runs"
+  },
+  {
+    "file": "hooks/codex/autonomia/guard/check-project.ts",
+    "root": ".claude",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/codex/autonomia/guard/check-project.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/codex/autonomia/undo/copies.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "afk-runs"
+  },
+  {
+    "file": "hooks/codex/memento/capture.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "session-logs"
+  },
+  {
+    "file": "hooks/codex/memento/commands/prepare-layout.ts",
+    "root": ".yapus",
+    "count": 2,
+    "reason": "path",
+    "part": "session-logs"
+  },
+  {
+    "file": "hooks/codex/memento/history/old-history.ts",
+    "root": ".claude",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/codex/memento/record-choice.ts",
+    "root": ".claude",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/codex/memento/record-choice.ts",
+    "root": ".yapus",
+    "count": 2,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/codex/orchestra/plans/read-plan.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "text",
+    "part": "plan-folders"
+  },
+  {
+    "file": "hooks/codex/orchestra/plans/stop-review.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "regex",
+    "part": "plan-folders"
+  },
+  {
+    "file": "hooks/codex/orchestra/review/is-private-path.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "regex",
+    "part": "afk-runs"
+  },
+  {
+    "file": "hooks/codex/orchestra/roles/prepare-task.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "text",
+    "part": "plan-folders"
+  },
+  {
+    "file": "hooks/codex/package/manage-plugins.ts",
+    "root": ".codex",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/codex/session/read-hook.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/git/is-codex-agent.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/ordo/exclusion/main.ts",
+    "root": ".claude",
+    "count": 1,
+    "reason": "path",
+    "part": "none",
+    "stays": "a harness-fixed name of a project's Claude folder: the project's .claude/settings.local.json"
+  },
+  {
+    "file": "hooks/ordo/exclusion/merge-settings.ts",
+    "root": ".claude",
+    "count": 1,
+    "reason": "path",
+    "part": "none",
+    "stays": "the old exclusion pattern stays spelled so that exclude can drop it from, and include can remove it from, a project's settings written by an earlier version"
+  },
+  {
+    "file": "hooks/ordo/machine/main.ts",
+    "root": ".claude",
+    "count": 3,
+    "reason": "text",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/ordo/portable/main.ts",
+    "root": ".config/yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/ordo/repo/files/typescript/eslint.config.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "template",
+    "part": "none",
+    "stays": "a template delivered to other repositories: their ESLint config leaves the project store out"
+  },
+  {
+    "file": "hooks/shared/afk/get-run-directory.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "afk-runs"
+  },
+  {
+    "file": "hooks/shared/exclusion/get-exclusion-path.ts",
+    "root": ".claude",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/shared/files/write-refusal.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/shared/handoff/continue-work.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "plan-folders"
+  },
+  {
+    "file": "hooks/shared/history/activate.ts",
+    "root": ".yapus",
+    "count": 6,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/shared/history/machine-root.ts",
+    "root": ".yapus",
+    "count": 6,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/shared/history/tree-stamp.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "regex",
+    "part": "session-logs"
+  },
+  {
+    "file": "hooks/shared/hooks-path/get-hooks-path.ts",
+    "root": ".claude",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/shared/hooks-path/get-hooks-path.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/shared/hooks-path/get-project-directory.ts",
+    "root": ".claude",
+    "count": 1,
+    "reason": "path",
+    "part": "none",
+    "stays": "a harness-fixed name of a project's Claude folder: the repository's ordo files under .claude/yapus/ordo"
+  },
+  {
+    "file": "hooks/shared/hooks-path/get-rules-directory.ts",
+    "root": ".claude",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/shared/hooks-path/get-stamp-path.ts",
+    "root": ".claude",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "hooks/shared/memory/get-memory-directory.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "none",
+    "stays": "a path function no part changes: project memory stays at .yapus/memory"
+  },
+  {
+    "file": "hooks/shared/orchestra/sum-lines.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "regex",
+    "part": "none",
+    "stays": "a path pattern no part changes: orchestra's line count leaves the project store out"
+  },
+  {
+    "file": "hooks/shared/plan-link/get-plans-directory.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "plan-folders"
+  },
+  {
+    "file": "hooks/shared/sessions/get-session-path.ts",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "path",
+    "part": "session-logs"
+  },
+  {
+    "file": "hooks/shared/state/get-config-directory.ts",
+    "root": ".claude",
+    "count": 1,
+    "reason": "path",
+    "part": "machine-store"
+  },
+  {
+    "file": "plugins/contextus/workflows/deep-dive.js",
+    "root": ".yapus",
+    "count": 3,
+    "reason": "other-file",
+    "part": "plan-folders"
+  },
+  {
+    "file": "plugins/memento/.claude-plugin/plugin.json",
+    "root": ".yapus",
+    "count": 1,
+    "reason": "other-file",
+    "part": "none",
+    "stays": "prose: memento's description names where auto memory is sorted"
+  },
+  {
+    "file": "plugins/memento/hooks/hooks.json",
+    "root": ".yapus",
+    "count": 2,
+    "reason": "other-file",
+    "part": "plan-folders"
+  },
+  {
+    "file": "plugins/ordo/paths.json",
+    "root": ".claude",
+    "count": 2,
+    "reason": "other-file",
+    "part": "none",
+    "stays": "a harness-fixed name of a project's Claude folder: path patterns of the standards that ordo keeps when it renders them for a project"
+  }
+]
