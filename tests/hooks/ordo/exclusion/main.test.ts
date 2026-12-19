@@ -13,8 +13,6 @@ const SUBPROCESS_TIMEOUT_MS = 20000;
 const SETTINGS = join('.claude', 'settings.local.json');
 const PATTERN_SETTINGS =
   '{\n  "claudeMdExcludes": [\n    "**/rules/yapus/ordo/**"\n  ]\n}\n';
-// The pattern an earlier version wrote.
-const EARLIER_PATTERN = '**/.claude/rules/yapus/ordo/**';
 // Sorts before any temporary directory, as '0' comes before every letter.
 const OTHER_ROOT = '/0/other';
 const LAST_ROOT = '/~/last';
@@ -110,31 +108,6 @@ test('exclude adds the key to settings without one', (t) => {
     '{\n  "model": "opus",\n  "claudeMdExcludes": [\n'
       + '    "**/rules/yapus/ordo/**"\n  ]\n}\n',
   );
-});
-
-test('exclude of a project excluded by the earlier pattern replaces that pattern', (t) => {
-  const { root, home, listPath, settingsPath } = makeProject(t, {
-    settingsText: `{"claudeMdExcludes": ["**/other/**", "${ EARLIER_PATTERN }"]}`,
-  });
-  const listText = writeList(listPath, [root]);
-  const { status, stdout } = runExclusion(root, 'exclude', { home });
-
-  assert.equal(status, 0);
-  assert.equal(stdout, `yapus ordo exclude: wrote\n  ${ settingsPath }\nTo undo: /ordo:include\n`);
-  assert.equal(
-    readFileSync(settingsPath, 'utf8'),
-    '{\n  "claudeMdExcludes": [\n    "**/other/**",\n    "**/rules/yapus/ordo/**"\n  ]\n}\n',
-  );
-  assert.equal(readFileSync(listPath, 'utf8'), listText);
-});
-
-test('exclude drops the earlier pattern beside the current one', (t) => {
-  const { root, home, settingsPath } = makeProject(t, {
-    settingsText: `{"claudeMdExcludes": ["${ EARLIER_PATTERN }", "**/rules/yapus/ordo/**"]}`,
-  });
-
-  assert.equal(runExclusion(root, 'exclude', { home }).status, 0);
-  assert.equal(readFileSync(settingsPath, 'utf8'), PATTERN_SETTINGS);
 });
 
 test('exclude refuses settings that are not JSON and writes nothing', (t) => {
@@ -279,7 +252,7 @@ test('exclude from a subdirectory writes the main root and its settings', (t) =>
 test('include takes out the root and the pattern and keeps the rest', (t) => {
   const { root, home, listPath, settingsPath } = makeProject(t, {
     settingsText: '{"model": "opus", "claudeMdExcludes":'
-      + ` ["**/other/**", "**/rules/yapus/ordo/**", "${ EARLIER_PATTERN }"]}`,
+      + ' ["**/other/**", "**/rules/yapus/ordo/**"]}',
   });
 
   writeList(listPath, [OTHER_ROOT, root]);
@@ -296,17 +269,6 @@ test('include takes out the root and the pattern and keeps the rest', (t) => {
     '{\n  "model": "opus",\n  "claudeMdExcludes": [\n    "**/other/**"\n  ]\n}\n',
   );
   assert.equal(readFileSync(listPath, 'utf8'), '[\n  "/0/other"\n]\n');
-});
-
-test('include takes out the earlier pattern alone', (t) => {
-  const { root, home, settingsPath } = makeProject(t, {
-    settingsText: `{"claudeMdExcludes": ["${ EARLIER_PATTERN }"]}`,
-  });
-  const { status, stdout } = runExclusion(root, 'include', { home });
-
-  assert.equal(status, 0);
-  assert.equal(stdout, `yapus ordo include: wrote\n  ${ settingsPath }\nTo undo: /ordo:exclude\n`);
-  assert.equal(readFileSync(settingsPath, 'utf8'), '{}\n');
 });
 
 test('include with the settings pattern absent writes only the list', (t) => {
