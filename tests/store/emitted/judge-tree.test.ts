@@ -120,7 +120,7 @@ const OLD_LOGS = {
   root: 'project-store',
   levels: [[{ literal: 'prompts' }]],
   name: [{ identity: 'session', form: 'safe-id' }, { literal: '.jsonl' }],
-  writers: ['memento:upgrade'],
+  writers: ['claude/memento/upgrade'],
 };
 
 const UUID = '0b6e2b4c-6a52-4f39-9d2e-7d0f3c1a9b88';
@@ -235,7 +235,7 @@ test('passes a legacy shape from an operation it names', () => {
   const layout = makeLayout([LOGS], [OLD_LOGS]);
   const entries = ['/p/.yapus/prompts', '/p/.yapus/prompts/s1.jsonl'];
 
-  assert.deepEqual(judgeTree(layout, { roots: ROOTS, entries }, 'memento:upgrade'), []);
+  assert.deepEqual(judgeTree(layout, { roots: ROOTS, entries }, 'claude/memento/upgrade'), []);
 });
 
 test('names a transient entry left behind', () => {

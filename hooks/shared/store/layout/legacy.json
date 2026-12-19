@@ -83,7 +83,7 @@
       }
     ],
     "writers": [
-      "codex:state"
+      "codex/package/state"
     ]
   },
   {
@@ -127,7 +127,7 @@
       }
     ],
     "writers": [
-      "codex:state"
+      "codex/package/state"
     ]
   },
   {
@@ -169,7 +169,7 @@
       }
     ],
     "writers": [
-      "codex:state"
+      "codex/package/state"
     ]
   }
 ]

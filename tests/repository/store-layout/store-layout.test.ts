@@ -194,9 +194,9 @@ test('declares the legacy shapes and the operations allowed to write them', () =
     [
       { collection: 'session-logs-claude', root: 'project-store', writers: [] },
       { collection: 'plan', root: 'project-store', writers: [] },
-      { collection: 'claude-decisions', root: 'home-store', writers: ['codex:state'] },
-      { collection: 'claude-person-rules', root: 'home-store', writers: ['codex:state'] },
-      { collection: 'claude-settings', root: 'home-store', writers: ['codex:state'] },
+      { collection: 'claude-decisions', root: 'home-store', writers: ['codex/package/state'] },
+      { collection: 'claude-person-rules', root: 'home-store', writers: ['codex/package/state'] },
+      { collection: 'claude-settings', root: 'home-store', writers: ['codex/package/state'] },
     ],
   );
 });
