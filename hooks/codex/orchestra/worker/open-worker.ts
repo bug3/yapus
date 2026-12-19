@@ -1,11 +1,8 @@
-import { execFile } from 'node:child_process';
 import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import { isRecord } from '../../../shared/is-record.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
 import { openServer, type Server } from '../../transport/open-server.ts';
-import { clientVersion } from '../../session/client-version.ts';
 import { type Selection, verifyAccount } from '../roles/select-worker.ts';
 import { matchesProvider, verifySelection } from './matches-provider.ts';
 import { disableServers, verifyServers } from './disable-servers.ts';
@@ -29,36 +26,12 @@ interface Opening {
   readonly started: (thread: string) => void;
 }
 
-async function findCli(request: Invocation, host: {
-  readonly cwd: string; readonly env: NodeJS.ProcessEnv; readonly signal: AbortSignal;
-}): Promise<string> {
-  const { cwd, env, signal } = host;
-  const candidates = request.desktopCli === undefined ? ['codex'] : [request.desktopCli, 'codex'];
-
-  for (const cli of candidates) {
-    try {
-      const { stdout } = await promisify(execFile)(cli, ['--version'], {
-        cwd, env, encoding: 'utf8', timeout: 5000, signal, killSignal: 'SIGKILL',
-      });
-
-      if (clientVersion(stdout) === request.client) {
-        return cli;
-      }
-    } catch {
-      signal.throwIfAborted();
-      // A CLI on PATH can be missing or belong to a different release.
-    }
-  }
-
-  throw new Error('Unavailable or incompatible Codex CLI. Verify its version and PATH');
-}
-
 export async function openWorker(
   request: Invocation,
   task: Opening,
   notify: (method: string, params: Fields) => void,
 ): Promise<Worker> {
-  const { profile, env, client, session, initial, runtime } = request;
+  const { profile, env, desktopCli, session, initial, runtime } = request;
   const { model } = task.selection;
 
   if (!['read-only', 'workspace-write', 'danger-full-access'].includes(request.mode)) {
@@ -76,15 +49,25 @@ export async function openWorker(
   }
 
   try {
-    const options = { env: childEnv, cwd, signal: task.signal };
-    const cli = await findCli(request, options);
     const args = [
       ...DISABLED.flatMap((feature) => ['--disable', feature]),
       '-c', 'agents.enabled=false', '-c', 'web_search="disabled"', '-c', 'project_doc_max_bytes=0',
     ];
-    const host = { ...options, cli, args };
+    const host = { env: childEnv, cwd, signal: task.signal, cli: desktopCli ?? 'codex', args };
 
-    connection = await openServer(host, notify);
+    // An update can replace the desktop executable while the session is open.
+    // Try PATH only if initialization failed, never after an isolation check.
+    connection = await openServer(host, notify).catch((error: unknown) => {
+      if (desktopCli === undefined) {
+        throw error;
+      }
+
+      task.signal.throwIfAborted();
+      host.cli = 'codex';
+
+      return openServer(host, notify);
+    });
+
     const first = await connection.call('config/read', { cwd });
     const overrides = disableServers(first.config);
 
@@ -101,8 +84,7 @@ export async function openWorker(
 
     if (!isRecord(parent) || parent.id !== session || typeof parent.cwd !== 'string'
       || !existsSync(parent.cwd) || realpathSync(parent.cwd) !== initial
-      || parent.model !== request.model || parent.cliVersion !== client
-      || parent.parentThreadId !== null
+      || parent.model !== request.model || parent.parentThreadId !== null
       || !isRecord(config) || !matchesProvider(config.model_provider, parent.modelProvider)
       || !isRecord(features) || DISABLED.some((key) => features[key] !== false)
       || !isRecord(config.agents) || config.agents.enabled !== false

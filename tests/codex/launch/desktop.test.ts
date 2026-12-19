@@ -31,22 +31,36 @@ function reader({ messages }: Probe): Step {
 
 function parent({ root, env, cwd, codex }: Lab) {
   return {
-    client: '0.178.0', profile: codex, runtime: root, initial: cwd, session: 'parent',
+    profile: codex, runtime: root, initial: cwd, session: 'parent',
     call: 'call', args: {}, name: 'start', model: 'isolated', effort: 'medium',
     mode: 'read-only', plugin: root,
     env: { ...env, PATH: `${ cwd }${ delimiter }${ env.PATH ?? '' }` },
   };
 }
 
-test('a slow CLI cannot start a server after the worker deadline', async (t) => {
+test('a missing desktop CLI falls back to the app-server on PATH without a version probe',
+  async (t) => {
+    const lab = makeLab(t);
+    const request = { ...parent(lab), desktopCli: join(lab.root, 'gone/codex') };
+
+    writeFileSync(join(lab.cwd, 'codex'), [
+      '#!/bin/sh', '[ "$1" = app-server ] || exit 1', 'read -r line',
+      'echo \'{"id":1,"error":{"message":"PATH server reached"}}\'',
+    ].join('\n'), { mode: 0o700 });
+
+    await assert.rejects(runTurn(request, {
+      selection: request, timeout: 5000, input: 'check', instructions: 'test',
+      signal: new AbortController().signal, started: () => assert.fail(),
+    }), /PATH server reached/);
+  });
+
+test('a slow desktop CLI cannot trigger a fallback after the worker deadline', async (t) => {
   const lab = makeLab(t);
-  const request = parent(lab);
+  const request = { ...parent(lab), desktopCli: join(lab.root, 'desktop-cli') };
   const marker = join(lab.root, 'opened');
 
-  writeFileSync(join(lab.cwd, 'codex'), [
-    '#!/bin/sh', 'if [ "$1" = "--version" ]; then', '  sleep 0.3',
-    '  echo "codex-cli 0.178.0"', 'else', `  touch "${ marker }"`, 'fi',
-  ].join('\n'), { mode: 0o700 });
+  writeFileSync(request.desktopCli, '#!/bin/sh\nread -r line\nsleep 0.3\n', { mode: 0o700 });
+  writeFileSync(join(lab.cwd, 'codex'), `#!/bin/sh\ntouch "${ marker }"\n`, { mode: 0o700 });
 
   await assert.rejects(runTurn(request, {
     selection: request, timeout: 50, input: 'limited', instructions: 'test',
@@ -119,7 +133,7 @@ function desktop(lab: Lab): Lab {
   } };
 }
 
-test('a desktop hook supplies the matching CLI when PATH names a different version',
+test('a desktop hook takes priority over the CLI on PATH',
   live, async (t) => {
     const lab = desktop(makeLab(t));
     const probe = await runScenario(lab, reader, { install: (profile) => {

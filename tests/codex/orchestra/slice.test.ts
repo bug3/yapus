@@ -204,7 +204,7 @@ test('accepts a parent thread whose cwd names the project by a symlink', async (
       "model": "isolated", "cliVersion": "0.178.0", "parentThreadId": null,
       "modelProvider": "openai" } } }`;
   const request = {
-    client: '0.178.0', profile: lab.codex, runtime: lab.root, initial: lab.cwd,
+    profile: lab.codex, runtime: lab.root, initial: lab.cwd,
     session: 'parent', call: 'call', args: {}, name: 'start', model: 'isolated',
     effort: 'medium', mode: 'read-only', plugin: lab.root,
     env: { ...lab.env, PATH: `${ bin }${ delimiter }${ lab.env.PATH ?? '' }` },
@@ -215,8 +215,8 @@ test('accepts a parent thread whose cwd names the project by a symlink', async (
   // A stand-in app server: it answers the parent checks and lists no model.
   writeFileSync(join(bin, 'codex'), [
     `#!${ process.execPath }`,
-    "if (process.argv[2] === '--version') console.log('codex-cli 0.178.0');",
-    "else require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {",
+    "if (process.argv[2] !== 'app-server') process.exit(1);",
+    "require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {",
     `  const { id, method } = JSON.parse(line); const replies = ${ replies };`,
     '  console.log(JSON.stringify(replies[method] === undefined',
     "    ? { id, error: { message: 'unexpected ' + method } } : { id, result: replies[method] }));",

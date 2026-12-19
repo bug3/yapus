@@ -246,7 +246,7 @@ function call(lab: Lab, name: string, args: Fields): Invocation {
 
   return {
     call: 'fixture-call', name, args, session: 'current', initial: lab.cwd, runtime: lab.root,
-    profile: lab.codex, plugin: lab.root, model: 'isolated', effort: 'medium', client: 'cli',
+    profile: lab.codex, plugin: lab.root, model: 'isolated', effort: 'medium',
     mode: '', env: lab.env,
   };
 }

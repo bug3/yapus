@@ -81,7 +81,7 @@ test('answers the result of a shortened return with its mark', async (t) => {
   const reply = await dispatch({
     call: 'result-call', name: 'result', args: { id }, session: 'current', initial: lab.cwd,
     runtime: lab.root, profile: lab.codex, plugin: lab.root, model: '', effort: '',
-    client: 'cli', mode: '', env: lab.env,
+    mode: '', env: lab.env,
   }, new Map());
 
   assert.equal(reply.shortened, true);
