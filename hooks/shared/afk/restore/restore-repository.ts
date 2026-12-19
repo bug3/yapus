@@ -56,9 +56,10 @@ interface Checkout {
 // and the index. Each step sets values, so taking it again changes nothing. The
 // working tree gets target's working tree commit: of the files it lacks,
 // those getRemovedByRestore names are removed and the rest stay, and so does
-// every file under the directory of runs of git's cwd, the work root, and
-// under runs, the directory of runs the run directory lies in, when it lies
-// inside the work tree, even when an ignore rule no longer covers it. The
+// every file under the directory of runs of git's cwd, the work root, as
+// written and at its real path, and under runs, the directory of runs the run
+// directory lies in, at its real path, each real path when it lies inside the
+// work tree, even when an ignore rule no longer covers it. The
 // index gets target's index commit. target's names and values must have
 // passed getPointRefusal. Another work tree that has a branch checked out
 // whose ref is moved or deleted is first detached at its commit, as
@@ -93,23 +94,32 @@ export function restoreFilesAndRefs(
   return detached;
 }
 
-// The directories of runs the restore keeps, relative to git's cwd: its own,
-// and runs when its real path lies inside the work tree, since git refuses a
-// pathspec outside it once refs and HEAD are already restored.
+// The directories of runs the restore keeps, relative to git's cwd: its own
+// as written and by its real path, and runs by its real path, each real path
+// only when it lies inside the work tree, since git refuses a pathspec outside
+// it once refs and HEAD are already restored. A directory of runs that is a
+// link inside the work tree has its files kept at its target, which no ignore
+// rule may cover.
 function getKeptPaths(git: Git, runs: string | undefined): readonly string[] {
   const own = getAfkDirectory(git.cwd);
   const ownPath = relative(git.cwd, own);
+  const directories = runs === undefined || resolve(runs) === resolve(own) ? [own] : [own, runs];
+  const top = realpathSync(getTopGit(git).cwd);
+  const cwd = realpathSync(git.cwd);
+  const real = directories
+    .filter((directory) => existsSync(directory))
+    .map((directory) => realpathSync(directory))
+    .filter((directory) => isInside(top, directory))
+    .map((directory) => relative(cwd, directory));
 
-  if (runs === undefined || resolve(runs) === resolve(own)) {
-    return [ownPath];
-  }
+  return [...new Set([ownPath, ...real])];
+}
 
-  const real = realpathSync(runs);
-  const inTree = relative(realpathSync(getTopGit(git).cwd), real);
-  const isInside = inTree !== PARENT && !inTree.startsWith(`${ PARENT }${ sep }`)
-    && !isAbsolute(inTree);
+// Whether path lies at or below directory, both real.
+function isInside(directory: string, path: string): boolean {
+  const below = relative(directory, path);
 
-  return isInside ? [ownPath, relative(realpathSync(git.cwd), real)] : [ownPath];
+  return below !== PARENT && !below.startsWith(`${ PARENT }${ sep }`) && !isAbsolute(below);
 }
 
 // Of the paths, relative to the repository's top, that the commit lacks,

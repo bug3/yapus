@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -107,6 +108,40 @@ test('brings back the refs, the branch, the index, the tree and the backed-up fi
         detached: [],
       },
       before,
+    ],
+  );
+});
+
+test('keeps every copy when the directory of runs links inside the project', (t) => {
+  const handover = makeHandover(t);
+  const { dataDir, state } = handover.run;
+  const root = handover.run.projectRoot;
+  const afk = join(root, '.yapus', 'afk');
+  const store = join(root, 'store');
+
+  rmSync(join(afk, '.gitignore'));
+  mkdirSync(store);
+  renameSync(afk, join(store, 'afk'));
+  symlinkSync(join(store, 'afk'), afk);
+  addRunToIndex(dataDir, { runDirectory: state.runDirectory, runId: state.runId });
+  workAsTheRun(handover);
+
+  const outcome = undo(handover, FIRST_UNDO);
+
+  assert.deepEqual(
+    [
+      outcome.kind === 'undone' ? outcome.restored : outcome.reason,
+      readBackupRows(state.runDirectory).filter(({ copy }) => !existsSync(copy)),
+      readFileSync(handover.ignored, 'utf8'),
+      readFileSync(handover.outside, 'utf8'),
+      readFileSync(join(root, 'draft.md'), 'utf8'),
+    ],
+    [
+      [handover.ignored, handover.outside],
+      [],
+      'handover log\n',
+      'outside handover\n',
+      'draft\n',
     ],
   );
 });
