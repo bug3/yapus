@@ -1,0 +1,24 @@
+{
+  "forms": [
+    "month",
+    "day-clock",
+    "uuid",
+    "safe-id",
+    "hex",
+    "word",
+    "number",
+    "free",
+    "version"
+  ],
+  "breaches": [
+    "key-in-name",
+    "top-name-shared",
+    "missing-level"
+  ],
+  "parts": [
+    "plan-folders",
+    "machine-store",
+    "session-logs",
+    "afk-runs"
+  ]
+}
