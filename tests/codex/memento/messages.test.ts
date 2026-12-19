@@ -12,9 +12,12 @@ import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import type { Fields } from '../../../hooks/shared/files/read-record.ts';
+import { continueWork } from '../../../hooks/shared/handoff/continue-work.ts';
 import { logs } from '../../../hooks/shared/handoff/session-log.ts';
 import { findSessionFile } from '../../../hooks/shared/sessions/find-session-file.ts';
-import { getHarnessDirectory } from '../../../hooks/shared/sessions/get-session-path.ts';
+import {
+  getHarnessDirectory, getSessionPath,
+} from '../../../hooks/shared/sessions/get-session-path.ts';
 import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
@@ -321,4 +324,28 @@ test('a child turn cannot renew an authorization in the parent conversation', (t
   const stamp = readFileSync(join(hook.runtime, 'memento/active.json'), 'utf8');
 
   assert.doesNotMatch(stamp, /child/);
+});
+
+test('recalls no next step of a Claude Code work whose session has the thread id', (t) => {
+  const { send, cwd, env } = fixture(t);
+  const log = getSessionPath(getHarnessDirectory(cwd, 'claude'), 'session', DEC);
+  const owner = { client: 'claude', session: 'session', remaining: 1, cwd, env } as const;
+
+  mkdirSync(dirname(log), { recursive: true });
+  writeFileSync(log, `${ JSON.stringify({ time: DEC, prompt: 'cache' }) }\n`);
+  continueWork(owner, ['checkpoint', 'ttl', '1', 'changed', 'test the cache']);
+
+  assert.equal(JSON.stringify(send('SessionStart', { source: 'compact' }))
+    .includes('Next steps (data)'), false);
+});
+
+test('recalls the next step of a Codex work of the thread', (t) => {
+  const { say, send, cwd, env } = fixture(t);
+  const owner = { client: 'codex', session: 'session', remaining: 1, cwd, env } as const;
+
+  say('cache');
+  continueWork(owner, ['checkpoint', 'ttl', '1', 'changed', 'test the cache']);
+
+  assert.equal(JSON.stringify(send('SessionStart', { source: 'compact' }))
+    .includes('Next steps (data)'), true);
 });

@@ -40,7 +40,8 @@ export function recall(hook: Hook, project: Project, path?: string): string {
 
   if (hook.input.source === 'compact' || hook.input.source === 'resume') {
     const work = listWork({ base: machineStore(hook.home), project: project.id })
-      .filter((entry) => entry.sessions.at(-1)?.session === hook.session && !entry.released);
+      .filter((entry) => entry.sessions.at(-1)?.client === 'codex'
+        && entry.sessions.at(-1)?.session === hook.session && !entry.released);
     const plans = readPlans(getPlansDirectory(project.primary));
     const read = path === undefined ? undefined : readPrompts(path);
     const prompts = read?.kind === 'prompts' ? read.prompts : [];
