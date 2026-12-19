@@ -4,7 +4,7 @@ import {
   existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { readPluginVersion } from '../../../../hooks/shared/read-plugin-version.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
@@ -302,6 +302,32 @@ test('upgrade refuses a rules directory that is a link before any hook', (t) => 
   assert.equal(readdirSync(elsewhere).length, 17);
   assert.doesNotMatch(readFileSync(join(elsewhere, 'git.md'), 'utf8'), /Added line\./);
 });
+
+// Each folder above ordo's own that may be a link: its name, its distance
+// above the rules directory and the path below it.
+const LINKED_PARENTS = [
+  { parent: 'rules/yapus', levels: 1, below: ['ordo'] },
+  { parent: 'rules', levels: 2, below: ['yapus', 'ordo'] },
+] as const;
+
+for (const { parent, levels, below } of LINKED_PARENTS) {
+  test(`upgrade writes the standards through a linked ${ parent } above ordo's folder`, (t) => {
+    const elsewhere = join(makeTempDir(t), 'linked');
+    const { home, upgradeRun } = linkThenUpgrade(t, (rulesDirectory) => {
+      const folder = levels === 1 ? dirname(rulesDirectory) : dirname(dirname(rulesDirectory));
+
+      renameSync(folder, elsewhere);
+      symlinkSync(elsewhere, folder);
+    });
+
+    assert.equal(upgradeRun.status, 0, upgradeRun.stderr);
+    assert.match(readFileSync(join(elsewhere, ...below, 'git.md'), 'utf8'), /Added line\./);
+    assert.equal(
+      readFileSync(join(home, '.claude', 'yapus', 'ordo', 'version'), 'utf8'),
+      NEXT_VERSION,
+    );
+  });
+}
 
 test('upgrade refuses a standard that is a link before any hook', (t) => {
   const outside = join(makeTempDir(t), 'git.md');

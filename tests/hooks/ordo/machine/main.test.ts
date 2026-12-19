@@ -116,21 +116,41 @@ test('refuses the rules directory of CLAUDE_CONFIG_DIR and writes nothing', (t) 
   assert.equal(existsSync(join(home, '.gitconfig')), false);
 });
 
-test('refuses a link among the parents of the rules directory before any hook', (t) => {
-  const config = makeTempDir(t);
-  const elsewhere = makeTempDir(t);
-  const parent = join(config, 'rules', 'yapus');
+// Each folder above ordo's own that may be a link, and the path below it.
+const LINKED_PARENTS = [
+  { parent: 'rules', below: join('yapus', 'ordo') },
+  { parent: join('rules', 'yapus'), below: 'ordo' },
+] as const;
 
-  mkdirSync(join(config, 'rules'));
-  symlinkSync(elsewhere, parent);
+for (const { parent, below } of LINKED_PARENTS) {
+  test(`writes the standards through a linked ${ parent } above ordo's folder`, (t) => {
+    const config = makeTempDir(t);
+    const elsewhere = makeTempDir(t);
+    const link = join(config, parent);
+
+    mkdirSync(join(link, '..'), { recursive: true });
+    symlinkSync(elsewhere, link);
+
+    const { installRun } = runInstall(t, 'machine', { extraEnv: { CLAUDE_CONFIG_DIR: config } });
+
+    assert.equal(installRun.status, 0, installRun.stderr);
+    assert.equal(readdirSync(join(elsewhere, below)).length, 17);
+  });
+}
+
+test('refuses a rules directory that is a link before any hook', (t) => {
+  const config = makeTempDir(t);
+  const rules = join(config, RULES);
+
+  mkdirSync(join(config, 'rules', 'yapus'), { recursive: true });
+  symlinkSync(join(makeTempDir(t), 'missing'), rules);
 
   const { home, installRun } = runInstall(t, 'machine', {
     extraEnv: { CLAUDE_CONFIG_DIR: config },
   });
 
   assert.equal(installRun.status, 2);
-  assert.equal(installRun.stderr, `yapus ordo machine: ${ parent } ${ LINK_REFUSAL }\n`);
-  assert.deepEqual(readdirSync(elsewhere), []);
+  assert.equal(installRun.stderr, `yapus ordo machine: ${ rules } ${ LINK_REFUSAL }\n`);
   assert.equal(existsSync(join(home, '.claude')), false);
   assert.equal(existsSync(join(home, '.gitconfig')), false);
 });

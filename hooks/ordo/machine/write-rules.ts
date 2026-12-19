@@ -1,5 +1,5 @@
 import { lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { Plugin } from '../../shared/ordo/read-plugin.ts';
 
 // Writes the rule files into the rules directory and removes every other
@@ -26,16 +26,17 @@ export function writeRules(rulesDirectory: string, plugin: Plugin): string[] {
 }
 
 // The paths through which writeRules would write outside a folder of ordo's
-// own: the rules directory or one of its two parents below the configuration
-// directory when it is a link, and a rule file it would overwrite when that
-// is a link or a file with another hard link.
+// own: the rules directory when it is a link, and a rule file it would
+// overwrite when that is a link or a file with another hard link. A linked
+// folder above the rules directory, such as rules/ in a dotfiles checkout,
+// is accepted, as before.
 export function getLinkedPaths(rulesDirectory: string, plugin: Plugin): string[] {
-  const folders = [dirname(dirname(rulesDirectory)), dirname(rulesDirectory), rulesDirectory];
   const files = plugin.rules.map(({ fileName }) => join(rulesDirectory, fileName));
 
   return [
-    ...folders.filter((path) =>
-      lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true),
+    ...lstatSync(rulesDirectory, { throwIfNoEntry: false })?.isSymbolicLink() === true
+      ? [rulesDirectory]
+      : [],
     ...files.filter((path) => {
       const stats = lstatSync(path, { throwIfNoEntry: false });
 
