@@ -8,26 +8,41 @@ import {
 } from '../../../../hooks/shared/settings/list-session-records.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 
-test('lists each entry with its name, the id before its first underscore and its path', (t) => {
+test('lists each file of a session\'s plugin folder with its id, plugin, name and path', (t) => {
   const dataDir = makeTempDir(t);
   const sessions = join(dataDir, 'sessions');
-  const names = ['s1_afk.json', 'a_b_afk.json', '_afk.json', 'notes'];
+  const files = [
+    ['s1', 'autonomia', 'afk.json'],
+    ['s1', 'orchestra', 'mode'],
+    ['s2', 'memento', 'record.json'],
+  ];
 
-  mkdirSync(sessions);
-  names.forEach((name) => {
-    writeFileSync(join(sessions, name), '');
+  files.forEach(([id = '', plugin = '', name = '']) => {
+    mkdirSync(join(sessions, id, plugin), { recursive: true });
+    writeFileSync(join(sessions, id, plugin, name), '');
   });
 
   assert.equal(getSessionsDirectory(dataDir), sessions);
   assert.deepEqual(
-    listSessionRecords(dataDir).sort((a, b) => (a.name < b.name ? -1 : 1)),
-    [
-      { name: '_afk.json', id: '', path: join(sessions, '_afk.json') },
-      { name: 'a_b_afk.json', id: 'a', path: join(sessions, 'a_b_afk.json') },
-      { name: 'notes', id: 'notes', path: join(sessions, 'notes') },
-      { name: 's1_afk.json', id: 's1', path: join(sessions, 's1_afk.json') },
-    ],
+    listSessionRecords(dataDir).sort((a, b) => (a.path < b.path ? -1 : 1)),
+    files.map(([id = '', plugin = '', name = '']) => ({
+      name,
+      id,
+      plugin,
+      path: join(sessions, id, plugin, name),
+    })),
   );
+});
+
+test('skips a file where a session or a plugin folder lies', (t) => {
+  const dataDir = makeTempDir(t);
+  const sessions = join(dataDir, 'sessions');
+
+  mkdirSync(join(sessions, 's1'), { recursive: true });
+  writeFileSync(join(sessions, 'notes'), '');
+  writeFileSync(join(sessions, 's1', 'mode'), '');
+
+  assert.deepEqual(listSessionRecords(dataDir), []);
 });
 
 test('throws for a state directory with no sessions directory', (t) => {

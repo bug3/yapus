@@ -1,6 +1,6 @@
 import { limits } from '../../../../shared/orchestra/limits.ts';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { readFinishList } from '../../afk/record/read-finish-list.ts';
 import { readRunState, type RunState } from '../../afk/state/read-run-state.ts';
 import { DEFAULT_LIMIT, readLimit } from '../../../../shared/settings/read-limit.ts';
@@ -24,7 +24,7 @@ export const MAX_JUDGE_LAUNCHES = limits.reviewAllowance;
 
 // Counts the launch against the session's budget and returns undefined, or
 // returns why it does not fit. The person sets the budget for every session
-// in <dataDir>/launch-limit and for one session in the session's file
+// in the global launch-limit and for one session in the session's file
 // launch-limit, at the path getSettingPath gives, which wins; a file that holds
 // no whole number refuses. In an active /afk run the refusal names no person,
 // and the review of an item the run's finish list checks by a review passes
@@ -92,7 +92,7 @@ export function formatJudgeLine(runId: string, item: string): string {
 }
 
 function getLogPath(dataDir: string, sessionId: string): string {
-  return join(getSettingPath(dataDir, LAUNCHES), `${ sessionId }.log`);
+  return `${ getSettingPath(dataDir, LAUNCHES, sessionId) }.log`;
 }
 
 // The session's run while it has not ended; an invalid state counts as no

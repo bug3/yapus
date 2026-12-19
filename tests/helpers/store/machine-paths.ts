@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 
 // Where today's layout keeps a machine's records, spelled here apart from the
@@ -9,12 +11,22 @@ export interface MachinePaths {
 }
 
 interface Machine {
+  readonly home: string;
   readonly configDirectory: string;
   readonly origin: string;
 }
 
+// The profile is default for <home>/.claude, else the sha256 of the
+// configuration directory's real path.
 export function machinePaths(machine: Machine): MachinePaths {
+  const { home, configDirectory, origin } = machine;
+  const realPath = (path: string): string => (existsSync(path) ? realpathSync(path) : path);
+  const config = realPath(configDirectory);
+  const profile = config === realPath(join(home, '.claude'))
+    ? 'default'
+    : createHash('sha256').update(config).digest('hex');
+
   return {
-    claudeState: join(machine.configDirectory, '.yapus', 'state', machine.origin),
+    claudeState: join(home, '.yapus', 'user-data', 'state', 'claude', profile, origin),
   };
 }

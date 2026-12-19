@@ -13,9 +13,9 @@ test('writes the session file and makes its directory', (t) => {
   const change = { choice: 'on', isGlobal: false };
   const path = writeSetting({ dataDir, sessionId: 's1' }, WORD, change);
 
-  assert.equal(path, join(dataDir, 'sessions', 's1_word'));
+  assert.equal(path, join(dataDir, 'sessions', 's1', 'orchestra', 'word'));
   assert.equal(readFileSync(path, 'utf8'), 'on\n');
-  assert.equal(existsSync(join(dataDir, 'word')), false);
+  assert.equal(existsSync(join(dataDir, 'global', 'orchestra', 'word')), false);
 });
 
 test('writes the global file for a global change', (t) => {
@@ -23,7 +23,7 @@ test('writes the global file for a global change', (t) => {
   const change = { choice: 42, isGlobal: true };
   const path = writeSetting({ dataDir, sessionId: 's1' }, WORD, change);
 
-  assert.equal(path, join(dataDir, 'word'));
+  assert.equal(path, join(dataDir, 'global', 'orchestra', 'word'));
   assert.equal(readFileSync(path, 'utf8'), '42\n');
   assert.equal(existsSync(join(dataDir, 'sessions')), false);
 });

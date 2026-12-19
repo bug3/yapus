@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { getSettingPath, type Leaf } from '../../../../shared/settings/resolve-setting.ts';
+import type { Leaf } from '../../../../shared/settings/resolve-setting.ts';
 import { readRunState, type ReadRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { resetStopFailures } from '../wake/count-stop-failures.ts';
 import { countCrashedStops, resetCrashedStops } from './count-crashed-stops.ts';
@@ -155,7 +156,7 @@ function getIdleAnswer(read: StopState | undefined): StopAnswer {
 }
 
 function resetFallbacks(pluginDataDir: string): void {
-  rmSync(getSettingPath(pluginDataDir, FALLBACKS), { force: true });
+  rmSync(join(pluginDataDir, FALLBACKS.name), { force: true });
 }
 
 // A crash blocks only a Stop of a run still active before its deadline, as

@@ -13,6 +13,7 @@ import {
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
+import { machinePaths } from '../../../../../helpers/store/machine-paths.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
@@ -101,11 +102,8 @@ function runStart(session: Session): SpawnSyncReturns<string> {
 // project's prompt log holding one line of the session.
 function makeSession(t: TestContext): Session {
   const root = makeTempDir(t);
-  const { stateDirectory, env } = makeStateDirs(t, {
-    plugin: 'memento',
-    origin: 'inline',
-    configDirectory: join(root, 'the person\'s config'),
-  });
+  const configDirectory = join(root, 'the person\'s config');
+  const { env } = makeStateDirs(t, { plugin: 'memento', origin: 'inline', configDirectory });
   const projectRoot = join(root, 'the person\'s project');
   const path = getSessionPath(getHarnessDirectory(projectRoot, 'claude'), SESSION_ID, PROMPT.time);
 
@@ -115,7 +113,7 @@ function makeSession(t: TestContext): Session {
   return {
     env: { ...env, HOME: root, CLAUDE_PROJECT_DIR: projectRoot },
     recordDirectory: join(root, '.yapus', 'user-data', 'decisions'),
-    dataDir: stateDirectory,
+    dataDir: machinePaths({ home: root, configDirectory, origin: 'inline' }).claudeState,
     projectRoot,
   };
 }

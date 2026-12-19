@@ -157,7 +157,8 @@ test('passes both denied files in a session the mode file switches off', (t) => 
   const topicPath = join(gate.memoryDirectory, 'x.md');
 
   mkdirSync(gate.dataDir, { recursive: true });
-  writeFileSync(join(gate.dataDir, 'mode'), 'off\n');
+  mkdirSync(join(gate.dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(gate.dataDir, 'global', 'orchestra', 'mode'), 'off\n');
 
   const undeclaredRun = runGate(gate, makeWrite(topicPath, UNDECLARED));
   const emptyRun = runGate(gate, makeWrite(topicPath, EMPTY_DECLARATION));
@@ -246,7 +247,7 @@ function makeGate(t: TestContext, projectRoot: string, files: readonly TempFile[
   const home = makeTempDir(t);
 
   return {
-    env: { ...env, HOME: home, CLAUDE_PROJECT_DIR: projectRoot },
+    env: { ...env, CLAUDE_PROJECT_DIR: projectRoot },
     projectRoot,
     configDirectory,
     memoryDirectory,

@@ -27,7 +27,7 @@ test('records a completed launch as one end row, leaving absent fields out', (t)
 
   assert.deepEqual(getOutcome({ stdinText: END, dataDir, time: 't' }), { kind: 'recorded' });
   assert.equal(
-    readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
+    readFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), 'utf8'),
     '{"time":"t","hook":"end","sessionId":"s1","subject":"orchestra:runner","toolUseId":"toolu_1",'
       + '"agentId":"a1","status":"completed","durationMs":40,"word":"DONE","length":7,'
       + '"capped":false}\n',
@@ -49,7 +49,7 @@ test('records the output file of a background launch, and none that is no string
   }
 
   assert.equal(
-    readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
+    readFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), 'utf8'),
     '{"time":"t","hook":"end","sessionId":"s1","subject":"orchestra:runner","agentId":"a2",'
       + '"status":"async_launched","outputFile":"/tasks/a2.output","capped":false}\n'
       + '{"time":"t","hook":"end","sessionId":"s1","subject":"orchestra:runner","agentId":"a2",'
@@ -77,5 +77,5 @@ test('fails without a row on stdin it cannot read', (t) => {
     kind: 'failure',
     detail: 'stdin is not JSON; the end is not recorded',
   });
-  assert.equal(existsSync(join(dataDir, 'agents.jsonl')), false);
+  assert.equal(existsSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl')), false);
 });

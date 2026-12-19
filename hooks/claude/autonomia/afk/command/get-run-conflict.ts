@@ -1,5 +1,5 @@
 import { existsSync, realpathSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { activeRun } from '../../../../shared/afk/active-run.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
@@ -84,14 +84,13 @@ function getRepository(workRoot: string, env: NodeJS.ProcessEnv): string | undef
 }
 
 // The ids of the sessions with a run state file in the state directory, none
-// when its sessions directory does not exist. A file whose name holds more
-// than the id and the run state's name is no session's.
+// when its sessions directory does not exist.
 export function listSessionIds(dataDir: string): string[] {
   if (!existsSync(getSessionsDirectory(dataDir))) {
     return [];
   }
 
   return listSessionRecords(dataDir)
-    .filter(({ name, id }) => isSafeId(id) && basename(getRunStatePath(dataDir, id)) === name)
+    .filter(({ id, path }) => isSafeId(id) && getRunStatePath(dataDir, id) === path)
     .map(({ id }) => id);
 }

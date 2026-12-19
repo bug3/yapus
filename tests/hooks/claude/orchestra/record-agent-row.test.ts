@@ -40,7 +40,7 @@ test('appends each row as one JSON line, creating the directory', (t) => {
   recordAgentRow(dataDir, { ...RETURN, allowed: false, reason: 'r' });
 
   assert.equal(
-    readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
+    readFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), 'utf8'),
     '{"time":"t","hook":"return","sessionId":"s","subject":"orchestra:reader","allowed":true,'
       + '"reason":"","agentId":"a1","status":"DONE","length":4}\n'
       + '{"time":"t","hook":"return","sessionId":"s","subject":"orchestra:reader","allowed":false,'
@@ -61,7 +61,7 @@ test('appends a resume row as one JSON line', (t) => {
   recordAgentRow(dataDir, resume);
 
   assert.equal(
-    readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
+    readFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), 'utf8'),
     '{"time":"t","hook":"resume","sessionId":"s","agentId":"a1","toolUseId":"toolu_1"}\n',
   );
 });
@@ -69,13 +69,14 @@ test('appends a resume row as one JSON line', (t) => {
 test('renames a record under its old name byte for byte before the first write', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'decisions.jsonl'), OLD_ROWS);
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'decisions.jsonl'), OLD_ROWS);
   recordAgentRow(dataDir, RETURN);
 
   assert.deepEqual(
     [
-      readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
-      existsSync(join(dataDir, 'decisions.jsonl')),
+      readFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), 'utf8'),
+      existsSync(join(dataDir, 'global', 'orchestra', 'decisions.jsonl')),
     ],
     [`${ OLD_ROWS }${ RETURN_LINE }`, false],
   );
@@ -84,13 +85,14 @@ test('renames a record under its old name byte for byte before the first write',
 test('renames a record under its old name byte for byte when its path is read', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'decisions.jsonl'), OLD_ROWS);
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'decisions.jsonl'), OLD_ROWS);
 
-  assert.equal(getAgentsPath(dataDir), join(dataDir, 'agents.jsonl'));
+  assert.equal(getAgentsPath(dataDir), join(dataDir, 'global', 'orchestra', 'agents.jsonl'));
   assert.deepEqual(
     [
-      readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
-      existsSync(join(dataDir, 'decisions.jsonl')),
+      readFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), 'utf8'),
+      existsSync(join(dataDir, 'global', 'orchestra', 'decisions.jsonl')),
     ],
     [OLD_ROWS, false],
   );
@@ -99,14 +101,16 @@ test('renames a record under its old name byte for byte when its path is read', 
 test('moves neither file when the record is under both names', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'decisions.jsonl'), OLD_ROWS);
-  writeFileSync(join(dataDir, 'agents.jsonl'), RETURN_LINE);
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'decisions.jsonl'), OLD_ROWS);
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), RETURN_LINE);
   recordAgentRow(dataDir, RETURN);
 
   assert.deepEqual(
     [
-      readFileSync(join(dataDir, 'decisions.jsonl'), 'utf8'),
-      readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
+      readFileSync(join(dataDir, 'global', 'orchestra', 'decisions.jsonl'), 'utf8'),
+      readFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), 'utf8'),
     ],
     [OLD_ROWS, `${ RETURN_LINE }${ RETURN_LINE }`],
   );
@@ -115,9 +119,12 @@ test('moves neither file when the record is under both names', (t) => {
 test('creates no file when the path of a missing record is read', (t) => {
   const dataDir = makeTempDir(t);
 
-  assert.equal(getAgentsPath(dataDir), join(dataDir, 'agents.jsonl'));
+  assert.equal(getAgentsPath(dataDir), join(dataDir, 'global', 'orchestra', 'agents.jsonl'));
   assert.deepEqual(
-    [existsSync(join(dataDir, 'agents.jsonl')), existsSync(join(dataDir, 'decisions.jsonl'))],
+    [
+      existsSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl')),
+      existsSync(join(dataDir, 'global', 'orchestra', 'decisions.jsonl')),
+    ],
     [false, false],
   );
 });
@@ -125,13 +132,13 @@ test('creates no file when the path of a missing record is read', (t) => {
 test('writes to the new name and leaves an old record the link refuses', (t) => {
   const dataDir = makeTempDir(t);
 
-  mkdirSync(join(dataDir, 'decisions.jsonl'));
+  mkdirSync(join(dataDir, 'global', 'orchestra', 'decisions.jsonl'), { recursive: true });
   recordAgentRow(dataDir, RETURN);
 
   assert.deepEqual(
     [
-      readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
-      statSync(join(dataDir, 'decisions.jsonl')).isDirectory(),
+      readFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), 'utf8'),
+      statSync(join(dataDir, 'global', 'orchestra', 'decisions.jsonl')).isDirectory(),
     ],
     [RETURN_LINE, true],
   );

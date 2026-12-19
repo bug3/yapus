@@ -148,8 +148,8 @@ test('says nothing at every source but compact', (t) => {
 test('says nothing when the session is switched off', (t) => {
   const { projectRoot, dataDir } = makeDirs(t, LOG);
 
-  mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off');
+  mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', 's1', 'orchestra', 'mode'), 'off');
 
   assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir, projectRoot }), { kind: 'silence' });
 });

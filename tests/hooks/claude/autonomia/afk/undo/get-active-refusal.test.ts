@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   addRunToIndex,
 } from '../../../../../../hooks/claude/shared/afk/run-index/read-run-index.ts';
 import {
-  getRunStatePath,
 } from '../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
 import {
   writeRunState,
@@ -161,8 +160,9 @@ test('refuses an active run of the project named through a link', (t) => {
 
 test('refuses when the state of the session that started the run cannot be read', (t) => {
   const run = makeIndexedRun(t);
-  const path = join(run.dataDir, 'sessions', `${ SESSION_ID }_afk.json`);
+  const path = join(run.dataDir, 'sessions', SESSION_ID, 'autonomia', 'afk.json');
 
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, 'not json');
 
   assert.equal(
@@ -171,31 +171,6 @@ test('refuses when the state of the session that started the run cannot be read'
       + `${ getRunName(run.state.runDirectory) } cannot be read; `
       + 'fix or remove it before undoing the run',
   );
-});
-
-test('refuses an active run whose state file name holds a second underscore', (t) => {
-  const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
-  const active = getRunState(run.projectRoot, OTHER, STARTED_AT);
-  const path = getRunStatePath(run.dataDir, OTHER);
-
-  writeRunState(run.dataDir, OTHER, active);
-  renameSync(path, join(dirname(path), `${ OTHER }_x_afk.json`));
-
-  assert.equal(
-    getActiveRefusal(run.dataDir, getAsker(run, ASKING)),
-    `the run ${ getRunName(active.runDirectory) } of this repository is active in session `
-      + `${ OTHER }_x; end it there with /afk off before undoing a run`,
-  );
-});
-
-test('passes an active run state named with no id', (t) => {
-  const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
-  const path = getRunStatePath(run.dataDir, OTHER);
-
-  writeRunState(run.dataDir, OTHER, getRunState(run.projectRoot, OTHER, STARTED_AT));
-  renameSync(path, join(dirname(path), '_afk.json'));
-
-  assert.equal(getActiveRefusal(run.dataDir, getAsker(run, ASKING)), undefined);
 });
 
 test('names the first session in name order when two active runs share the repository', (t) => {

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { appendFileSync, chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -128,7 +135,10 @@ test('orchestra\'s mode program switches off a session memento\'s memory start r
   assert.deepEqual([before.status, before.stdout === ''], [0, false]);
   assert.deepEqual([switched.status, switched.stderr], [0, '']);
   assert.equal(
-    readFileSync(join(memento.stateDirectory, 'sessions', `${ SESSION_ID }_mode`), 'utf8'),
+    readFileSync(
+      join(memento.stateDirectory, 'sessions', SESSION_ID, 'orchestra', 'mode'),
+      'utf8',
+    ),
     'off\n',
   );
   assert.deepEqual([after.status, after.stdout, after.stderr], SILENT);
@@ -221,7 +231,11 @@ test('an afk run sets its limit, admits the judge past it and gives the allowanc
   const during = launch(session, READER, '[deep] Find z');
 
   // The rest of the run's launches, used up as its subagents would.
-  appendFileSync(join(dataDir, 'launches', `${ SESSION_ID }.log`), '+\n'.repeat(RUN_LAUNCHES - 1));
+  mkdirSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra'), { recursive: true });
+  appendFileSync(
+    join(dataDir, 'sessions', SESSION_ID, 'orchestra', 'launches.log'),
+    '+\n'.repeat(RUN_LAUNCHES - 1),
+  );
 
   const pastLimit = launch(session, READER, '[deep] Find w');
   const judge = runProgram(session, 'claude/autonomia/afk/record', {
@@ -419,7 +433,7 @@ function readStatusLimit(session: Session): string | undefined {
 }
 
 function readLaunchLog(session: Session): string[] {
-  const path = join(session.dataDir, 'launches', `${ SESSION_ID }.log`);
+  const path = join(session.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launches.log');
 
   return readFileSync(path, 'utf8').split('\n').slice(0, -1);
 }
@@ -474,7 +488,7 @@ function makeSession(t: TestContext, projectRoot: string): Session {
     dataDir: stateDirectory,
     configDirectory,
     memoryDirectory,
-    env: { ...env, HOME: home, TMPDIR: home, CLAUDE_PROJECT_DIR: projectRoot },
+    env: { ...env, TMPDIR: home, CLAUDE_PROJECT_DIR: projectRoot },
   };
 }
 

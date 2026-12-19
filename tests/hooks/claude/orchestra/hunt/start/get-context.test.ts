@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
   type Context,
@@ -32,7 +32,8 @@ test('gives the session text with this session\'s count command while its switch
 test('gives the session text while the global switch is on', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'bug-hunt'), 'on\n');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'bug-hunt'), 'on\n');
 
   assert.deepEqual(
     getContext(makeInput(dataDir, { stdinText: makeStart('compact') })),
@@ -47,7 +48,8 @@ test('is silent with no switch file', (t) => {
 test('is silent while the session\'s switch is off and the global one on', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'bug-hunt'), 'on\n');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'bug-hunt'), 'on\n');
   writeSessionSwitch(dataDir, 'off');
 
   assert.deepEqual(getContext(makeInput(dataDir)), { kind: 'silence' });
@@ -84,9 +86,9 @@ test('fails naming a switch file that holds neither on nor off', (t) => {
 
 test('fails when the switch file cannot be read', (t) => {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'bug-hunt');
+  const path = join(dataDir, 'global', 'orchestra', 'bug-hunt');
 
-  mkdirSync(path);
+  mkdirSync(path, { recursive: true });
 
   const context = getContext(makeInput(dataDir));
 
@@ -132,9 +134,9 @@ test('fails with a project root that holds a line break while the switch is on',
 });
 
 function writeSessionSwitch(dataDir: string, text: string): string {
-  const path = join(dataDir, 'sessions', `${ SESSION_ID }_bug-hunt`);
+  const path = join(dataDir, 'sessions', SESSION_ID, 'orchestra', 'bug-hunt');
 
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${ text }\n`);
 
   return path;

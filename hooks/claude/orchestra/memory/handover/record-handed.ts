@@ -1,5 +1,5 @@
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
 import { getSettingPath, type Leaf } from '../../../../shared/settings/resolve-setting.ts';
@@ -7,15 +7,15 @@ import { getSettingPath, type Leaf } from '../../../../shared/settings/resolve-s
 export const HANDOVERS: Leaf = { plugin: 'orchestra', name: 'handovers' };
 
 // The file that holds the rules whose bodies the session of the payload was
-// handed, <dataDir>/handovers/<sessionId>.log with one rule path a line,
-// beside the session's launch record; undefined when the data directory is
+// handed, the session's handovers.log at the path getSettingPath gives with
+// one rule path a line, beside the session's launch record; undefined when the data directory is
 // not set or the payload names no session whose id is safe as a file name.
 export function getRecordPath(stdinText: string, dataDir: string | undefined): string | undefined {
   const sessionId = getSessionId(stdinText);
 
   return dataDir === undefined || dataDir === '' || sessionId === undefined
     ? undefined
-    : join(getSettingPath(dataDir, HANDOVERS), `${ sessionId }.log`);
+    : `${ getSettingPath(dataDir, HANDOVERS, sessionId) }.log`;
 }
 
 // The paths in the record; none for a record that is not there or cannot be

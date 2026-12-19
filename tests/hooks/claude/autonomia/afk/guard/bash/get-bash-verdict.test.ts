@@ -908,7 +908,7 @@ test('refuses writes, deletes and links into the plugin data dir and state dir',
     getBashVerdict(`echo x > ${ join('data-link', 'afk-active') }`, apart),
     getBashVerdict(`echo x > ${ marker }`, asLink),
     getBashVerdict(`rm -rf ${ outside }`, asLink),
-    getBashVerdict(`echo x > ${ join(dataDir, 'mode') }`, apart),
+    getBashVerdict(`echo x > ${ join(dataDir, 'global', 'orchestra', 'mode') }`, apart),
     getBashVerdict(`rm -rf ${ dataDir }`, apart),
     getBashVerdict(`echo x > ${ join(outside, 'a.txt') }`, apart),
   ], [
@@ -919,7 +919,7 @@ test('refuses writes, deletes and links into the plugin data dir and state dir',
     refuseRunFile(marker),
     refuseRunFile(marker),
     refuseRunFile(outside),
-    refuseRunFile(join(dataDir, 'mode')),
+    refuseRunFile(join(dataDir, 'global', 'orchestra', 'mode')),
     refuseRunFile(dataDir),
     { kind: 'backup', paths: [join(outside, 'a.txt')] },
   ]);
@@ -929,7 +929,7 @@ test('refuses a touch or a mkdir in the state directory and the plugin data dir'
   const { context, dataDir, outside, root } = makeFixture(t);
   const pluginDataDir = join(outside, 'plugins', 'data', 'autonomia-inline');
   const apart = { ...context, pluginDataDir };
-  const limit = join(dataDir, 'launch-limit');
+  const limit = join(dataDir, 'global', 'orchestra', 'launch-limit');
   const fallbacks = join(pluginDataDir, 'afk-stop-fallbacks');
 
   mkdirSync(pluginDataDir, { recursive: true });
@@ -1167,10 +1167,11 @@ test('refuses touch and mkdir in a run directory by path, .. or link, not finish
 
 test('refuses a touch or a mkdir in the state directory by path, .. or link', (t) => {
   const { context, dataDir, outside } = makeFixture(t);
-  const limit = join(dataDir, 'launch-limit');
+  const limit = join(dataDir, 'global', 'orchestra', 'launch-limit');
   const linked = join(outside, 'state-link');
   const limitLink = join(outside, 'limit-link');
 
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '');
   symlinkSync(dataDir, linked);
   symlinkSync(limit, limitLink);
@@ -1180,7 +1181,7 @@ test('refuses a touch or a mkdir in the state directory by path, .. or link', (t
     getBashVerdict(`mkdir ${ join(dataDir, 'x') }`, context),
     getBashVerdict(`touch ${ throughParent(outside, limit) }`, context),
     getBashVerdict(`mkdir ${ throughParent(outside, join(dataDir, 'x')) }`, context),
-    getBashVerdict(`touch ${ join(linked, 'launch-limit') }`, context),
+    getBashVerdict(`touch ${ join(linked, 'global', 'orchestra', 'launch-limit') }`, context),
     getBashVerdict(`mkdir -p ${ join(linked, 'x', 'y') }`, context),
     getBashVerdict(`touch ${ limitLink }`, context),
   ], [

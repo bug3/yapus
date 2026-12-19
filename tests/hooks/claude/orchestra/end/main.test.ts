@@ -23,7 +23,7 @@ test('exits 0 with no output and writes the row for an ended launch', (t) => {
   const hookRun = runHook(env, END);
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
-  assert.equal(existsSync(join(dataDir, 'agents.jsonl')), true);
+  assert.equal(existsSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl')), true);
 });
 
 test('exits 2 and names the reason for stdin it cannot read', (t) => {
@@ -78,7 +78,7 @@ function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly d
   const { env, stateDirectory } = makeStateDirs(t, PLUGIN);
 
   return {
-    env: { ...env, HOME: tempDir, TMPDIR: tempDir },
+    env: { ...env, TMPDIR: tempDir },
     dataDir: stateDirectory,
   };
 }

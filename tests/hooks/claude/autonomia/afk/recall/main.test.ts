@@ -115,5 +115,5 @@ function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly d
   const tempDir = makeTempDir(t);
   const { env, stateDirectory } = makeStateDirs(t, { plugin: 'autonomia', origin: 'inline' });
 
-  return { env: { ...env, HOME: tempDir, TMPDIR: tempDir }, dataDir: stateDirectory };
+  return { env: { ...env, TMPDIR: tempDir }, dataDir: stateDirectory };
 }

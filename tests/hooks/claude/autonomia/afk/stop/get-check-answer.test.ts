@@ -7,7 +7,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
@@ -99,7 +99,7 @@ test('runs no item that writes, deletes or links into the plugin or state dir', 
   const dataDir = join(states, 'inline');
   const run = makeStopRun(t, { state: { pluginDataDir } });
   const marker = join(pluginDataDir, 'afk-active');
-  const mode = join(dataDir, 'mode');
+  const mode = join(dataDir, 'global', 'orchestra', 'mode');
   const commands = [
     `echo x > ${ marker }`,
     `rm ${ marker }`,
@@ -112,6 +112,7 @@ test('runs no item that writes, deletes or links into the plugin or state dir', 
   ];
 
   writeRunState(dataDir, run.sessionId, run.state);
+  mkdirSync(dirname(mode), { recursive: true });
   writeFileSync(mode, 'off\n');
   symlinkSync(pluginDataDir, join(run.projectRoot, 'data-link'));
   symlinkSync(dataDir, join(run.projectRoot, 'state-link'));
@@ -265,7 +266,7 @@ test('counts the stops again from 0 after the tree changes', async (t) => {
 test('starts the count of unchanged stops again at a stop that waits', async (t) => {
   const run = makeStopRun(t);
   const input = getStopInput(run, run.state.startedAt);
-  const lastStop = join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop.json`);
+  const lastStop = join(run.dataDir, 'sessions', run.sessionId, 'autonomia', 'afk-stop.json');
   const ask = { kind: 'ask', items: ['F2'], question: 'Is F2 approved?', reason: 'r' } as const;
 
   writeFinish(run, FAILING);
@@ -289,7 +290,7 @@ test('starts the count of unchanged stops again at a stop that waits', async (t)
 test('starts the count of unchanged stops again at a check that finds a wait', async (t) => {
   const run = makeStopRun(t);
   const input = getStopInput(run, run.state.startedAt);
-  const lastStop = join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop.json`);
+  const lastStop = join(run.dataDir, 'sessions', run.sessionId, 'autonomia', 'afk-stop.json');
   const ask = { kind: 'ask', items: ['F2'], question: 'Is F2 approved?', reason: 'r' } as const;
 
   writeFinish(run, FAILING);
@@ -346,5 +347,6 @@ function getUnchangedStops(dataDir: string, sessionId: string): number {
 
 function writeLaunchLog(dataDir: string, sessionId: string, text: string): void {
   mkdirSync(join(dataDir, 'launches'), { recursive: true });
-  writeFileSync(join(dataDir, 'launches', `${ sessionId }.log`), text);
+  mkdirSync(join(dataDir, 'sessions', sessionId, 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', sessionId, 'orchestra', 'launches.log'), text);
 }

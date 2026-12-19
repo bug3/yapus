@@ -207,7 +207,7 @@ test('lets the session rest with the cause when the count cannot be read after t
   t,
 ) => {
   const run = makeWakeRun(t);
-  const path = join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop-failures.json`);
+  const path = join(run.dataDir, 'sessions', run.sessionId, 'autonomia', 'afk-stop-failures.json');
   const clock = makeClock(FAILED_AT, () => {
     rmSync(path);
     mkdirSync(path);
@@ -248,7 +248,7 @@ test('lets the session rest with the cause when the count cannot be written', as
   const run = makeWakeRun(t);
 
   // A directory in place of the count makes its read throw EISDIR.
-  mkdirSync(join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop-failures.json`));
+  mkdirSync(join(run.dataDir, 'sessions', run.sessionId, 'autonomia', 'afk-stop-failures.json'));
 
   assert.deepEqual(await judgeWake(getInput(run, FAILED_AT), makeClock(FAILED_AT)), {
     kind: 'rest',

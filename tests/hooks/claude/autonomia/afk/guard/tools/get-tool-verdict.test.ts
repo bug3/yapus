@@ -598,7 +598,7 @@ test('passes a Write of a new file beside ~/.ssh where case is ignored', (t) => 
 
 test('refuses an Edit of the run state in the state directory', (t) => {
   const { context, dataDir } = makeFixture(t);
-  const path = join(dataDir, 'sessions', 'afk-session_afk.json');
+  const path = join(dataDir, 'sessions', 'afk-session', 'autonomia', 'afk.json');
   const input = { file_path: path, old_string: 'a', new_string: 'b' };
 
   assert.deepEqual(getToolVerdict('Edit', input, context), {
@@ -641,10 +641,16 @@ test('refuses a Write into the plugin data dir and state dir, through a link too
     write(join(pluginDataDir, 'afk-stop-fallbacks'), apart),
     write(join(root, 'data-link', 'afk-active'), apart),
     write(marker, asLink),
-    write(join(dataDir, 'mode'), apart),
+    write(join(dataDir, 'global', 'orchestra', 'mode'), apart),
     write(`${ pluginDataDir }-notes.txt`, apart),
   ], [
-    ...[marker, join(pluginDataDir, 'afk-stop-fallbacks'), marker, marker, join(dataDir, 'mode')]
+    ...[
+      marker,
+      join(pluginDataDir, 'afk-stop-fallbacks'),
+      marker,
+      marker,
+      join(dataDir, 'global', 'orchestra', 'mode'),
+    ]
       .map((path) => ({
         kind: 'refuse',
         guard: 'no-backup',

@@ -56,8 +56,8 @@ test('creates the sessions directory and returns the path, leaving no other file
   const path = writeRunState(dataDir, 's1', ACTIVE);
 
   assert.deepEqual(
-    [path, readdirSync(join(dataDir, 'sessions'))],
-    [join(dataDir, 'sessions', 's1_afk.json'), ['s1_afk.json']],
+    [path, readdirSync(join(dataDir, 'sessions', 's1', 'autonomia'))],
+    [join(dataDir, 'sessions', 's1', 'autonomia', 'afk.json'), ['afk.json']],
   );
 });
 

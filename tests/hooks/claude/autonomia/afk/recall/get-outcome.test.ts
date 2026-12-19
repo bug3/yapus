@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { getOutcome } from '../../../../../../hooks/claude/autonomia/afk/recall/get-outcome.ts';
 import {
@@ -105,7 +105,8 @@ test('adds the pointer under the project root in a two-root run of a long root',
 test('adds the pointer while orchestra is off in the session', (t) => {
   const dataDir = writeState(t, STATE);
 
-  writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
+  mkdirSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra', 'mode'), 'off\n');
 
   assert.equal(getOutcome({ stdinText: COMPACT, dataDir }).kind, 'output');
 });
@@ -142,7 +143,7 @@ test('fails naming the state file when it is not a run state', (t) => {
   const dataDir = makeTempDir(t);
   const path = getRunStatePath(dataDir, SESSION_ID);
 
-  mkdirSync(join(dataDir, 'sessions'));
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, '{"runId":');
 
   assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir }), {

@@ -27,17 +27,19 @@ export interface Setting<T> extends Leaf {
 }
 
 // The file a setting is written in: the session's <dataDir>/sessions/
-// <sessionId>_<name>, or with no session id the global <dataDir>/<name>.
+// <sessionId>/<plugin>/<name>, or with no session id the global
+// <dataDir>/global/<plugin>/<name>.
 export function getSettingPath(dataDir: string, leaf: Leaf, sessionId?: string): string {
-  const { name } = leaf;
+  const { plugin, name } = leaf;
 
   return sessionId === undefined
-    ? join(dataDir, name)
-    : join(dataDir, 'sessions', `${ sessionId }_${ name }`);
+    ? join(dataDir, 'global', plugin, name)
+    : join(dataDir, 'sessions', sessionId, plugin, name);
 }
 
 // Resolves a setting the person wrote: the session's file <dataDir>/sessions/
-// <sessionId>_<name>, else the global file <dataDir>/<name>, else the fallback.
+// <sessionId>/<plugin>/<name>, else the global file <dataDir>/global/<plugin>/
+// <name>, else the fallback.
 // The first file that exists decides; an invalid one is returned, never skipped.
 // A value carries the path that decided, or for the fallback the global path.
 export function resolveSetting<T>(

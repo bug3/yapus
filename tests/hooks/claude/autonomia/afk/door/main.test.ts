@@ -72,10 +72,9 @@ test('exits 2 naming the cause on stderr when the hook crashes', (t) => {
   const tempDir = makeTempDir(t);
   const file = join(tempDir, 'file');
 
-  // A configuration directory below a file makes the state's read throw
-  // ENOTDIR.
+  // A home below a file makes the state's read throw ENOTDIR.
   writeFileSync(file, '');
-  const hookRun = runHook({ ...makeStateDirs(t, PLUGIN).env, CLAUDE_CONFIG_DIR: file }, {
+  const hookRun = runHook({ ...makeStateDirs(t, PLUGIN).env, HOME: file }, {
     hook_event_name: 'PreToolUse',
     session_id: 's1',
     ...PUSH,

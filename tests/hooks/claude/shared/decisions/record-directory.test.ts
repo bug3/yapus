@@ -19,6 +19,7 @@ import {
   RECOMMENDED,
   SESSION_ID,
 } from '../../memento/decisions/capture/make-box-input.ts';
+import { machinePaths } from '../../../../helpers/store/machine-paths.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
@@ -141,11 +142,12 @@ function makeHookEnv(
   config: Readonly<Record<string, string>>,
   configDirectory: string,
 ): HookEnv {
-  const { pluginDataDir, stateDirectory, env } = makeStateDirs(t, {
+  const { pluginDataDir, env } = makeStateDirs(t, {
     plugin: 'memento',
     origin: 'inline',
     configDirectory,
   });
+  const home = config.HOME ?? '';
   const projectRoot = makeTempRepo(t);
   const bin = makeTempDir(t);
   const claude = join(bin, 'claude');
@@ -162,7 +164,7 @@ function makeHookEnv(
       CLAUDE_PROJECT_DIR: projectRoot,
     },
     pluginDataDir,
-    dataDir: stateDirectory,
+    dataDir: machinePaths({ home, configDirectory, origin: 'inline' }).claudeState,
   };
 }
 

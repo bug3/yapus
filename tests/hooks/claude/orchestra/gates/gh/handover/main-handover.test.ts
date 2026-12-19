@@ -14,6 +14,7 @@ import { makeMemoryProject } from '../../../../../../helpers/memory/make-memory-
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../../helpers/state/make-state-dirs.ts';
 import type { TempFile } from '../../../../../../helpers/make-temp-repo.ts';
+import { machinePaths } from '../../../../../../helpers/store/machine-paths.ts';
 
 const MAIN = join(
   import.meta.dirname,
@@ -198,10 +199,15 @@ test('hands nothing in a session switched off', (t) => {
   const dir = makeTempDir(t);
   const env = makeHookEnv(t, [{ path: 'rules/a.md', text: `${ MERGE_RULE }\nSay a.\n` }]);
 
-  const stateDirectory = join(String(env.CLAUDE_CONFIG_DIR), '.yapus', 'state', 'inline');
+  const stateDirectory = machinePaths({
+    home: String(env.HOME),
+    configDirectory: String(env.CLAUDE_CONFIG_DIR),
+    origin: 'inline',
+  }).claudeState;
 
   mkdirSync(stateDirectory, { recursive: true });
-  writeFileSync(join(stateDirectory, 'mode'), 'off');
+  mkdirSync(join(stateDirectory, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(stateDirectory, 'global', 'orchestra', 'mode'), 'off');
 
   assert.deepEqual(
     runHook(dir, makeCall('gh pr merge 5', dir), env),

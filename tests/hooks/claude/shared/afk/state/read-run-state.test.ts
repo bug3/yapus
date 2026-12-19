@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import {
   readRunState,
@@ -129,9 +129,9 @@ test('reads invalid when the API steps are the text 2', (t) => {
 
 function writeStateText(t: TestContext, text: string): { dataDir: string; path: string } {
   const dataDir = makeTempDir(t);
-  const path = join(dataDir, 'sessions', 's1_afk.json');
+  const path = join(dataDir, 'sessions', 's1', 'autonomia', 'afk.json');
 
-  mkdirSync(join(dataDir, 'sessions'));
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
 
   return { dataDir, path };

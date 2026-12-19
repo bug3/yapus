@@ -33,7 +33,7 @@ test('exits 0 with no output and writes the row for a resume', (t) => {
   const hookRun = runHook(env, RESUMED);
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
-  assert.equal(existsSync(join(dataDir, 'agents.jsonl')), true);
+  assert.equal(existsSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl')), true);
 });
 
 test('exits 0 with no output and no row for a queued message', (t) => {
@@ -41,7 +41,7 @@ test('exits 0 with no output and no row for a queued message', (t) => {
   const hookRun = runHook(env, QUEUED);
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
-  assert.equal(existsSync(join(dataDir, 'agents.jsonl')), false);
+  assert.equal(existsSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl')), false);
 });
 
 test('exits 2 and names the reason for stdin it cannot read', (t) => {
@@ -52,7 +52,7 @@ test('exits 2 and names the reason for stdin it cannot read', (t) => {
     [hookRun.status, hookRun.stderr],
     [2, 'yapus orchestra resume: stdin is not JSON; the resume is not recorded\n'],
   );
-  assert.equal(existsSync(join(dataDir, 'agents.jsonl')), false);
+  assert.equal(existsSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl')), false);
 });
 
 test('exits 2 with one line on stderr when CLAUDE_PLUGIN_DATA is empty', (t) => {
@@ -108,7 +108,7 @@ function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly d
   const { env, stateDirectory } = makeStateDirs(t, PLUGIN);
 
   return {
-    env: { ...env, HOME: tempDir, TMPDIR: tempDir },
+    env: { ...env, TMPDIR: tempDir },
     dataDir: stateDirectory,
   };
 }

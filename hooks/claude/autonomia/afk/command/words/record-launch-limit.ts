@@ -57,6 +57,10 @@ export function restoreLaunchLimit(dataDir: string, sessionId: string, launches:
     return;
   }
 
+  // The session's limit lies in orchestra's folder, which the run state's
+  // folder does not make.
+  mkdirSync(dirname(limitPath), { recursive: true });
+
   if (record.text === undefined) {
     rmSync(limitPath, { force: true });
   } else {

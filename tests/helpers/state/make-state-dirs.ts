@@ -42,7 +42,7 @@ export function makeStateDirs(t: TestContext, plugin: Plugin): StateDirs {
     home,
     configDirectory,
     pluginDataDir,
-    stateDirectory: machinePaths({ configDirectory, origin: plugin.origin }).claudeState,
+    stateDirectory: machinePaths({ home, configDirectory, origin: plugin.origin }).claudeState,
     env: {
       ...process.env,
       HOME: home,

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -163,14 +163,17 @@ test('passes a session whose record holds a row of an older form before its firs
 function makeAgents(t: TestContext, text: string): string {
   const directory = makeTempDir(t);
 
-  writeFileSync(join(directory, 'agents.jsonl'), text);
+  mkdirSync(join(directory, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(directory, 'global', 'orchestra', 'agents.jsonl'), text);
 
   return directory;
 }
 
 // The refusal that names the lines of the directory's agent record.
 function getRefusal(directory: string, lines: string): string {
-  return `Damaged agent rows that may be this session's in ${ join(directory, 'agents.jsonl') }: ${
+  const path = join(directory, 'global', 'orchestra', 'agents.jsonl');
+
+  return `Damaged agent rows that may be this session's in ${ path }: ${
     lines }. Check that no subagent of this session still runs, remove those lines while no `
     + 'other session of that directory runs, and retry';
 }

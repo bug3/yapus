@@ -90,6 +90,7 @@ test('appends nothing for the same file after a prompt in between', (t) => {
   const stdinText = makeWrite(getPlansPath(projectRoot, '2026-11/topic/S1.md'));
 
   getOutcome({ stdinText, dataDir, projectRoot, time: TIME });
+  mkdirSync(dirname(logPath), { recursive: true });
   appendFileSync(logPath, PROMPT_LINE);
   getOutcome({ stdinText, dataDir, projectRoot, time: TIME });
 
@@ -228,8 +229,8 @@ test('appends nothing and says nothing when the session is switched off', (t) =>
   const logPath = writeLog(projectRoot);
   const stdinText = makeWrite(getPlansPath(projectRoot, '2026-11/topic/S1.md'));
 
-  mkdirSync(join(dataDir, 'sessions'));
-  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off');
+  mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', 's1', 'orchestra', 'mode'), 'off');
 
   assert.deepEqual(
     [getOutcome({ stdinText, dataDir, projectRoot, time: TIME }), readFileSync(logPath, 'utf8')],

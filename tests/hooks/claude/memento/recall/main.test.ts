@@ -54,7 +54,7 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
 test('exits 2 with one line on stderr when the program crashes', (t) => {
   const { env, dataDir } = makeHook(t);
 
-  mkdirSync(join(dataDir, 'sessions', 's1_mode'), { recursive: true });
+  mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra', 'mode'), { recursive: true });
 
   const hookRun = runHook(env, COMPACT);
 
@@ -109,7 +109,6 @@ function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly d
   return {
     env: {
       ...env,
-      HOME: tempDir,
       TMPDIR: tempDir,
       CLAUDE_PROJECT_DIR: tempDir,
     },

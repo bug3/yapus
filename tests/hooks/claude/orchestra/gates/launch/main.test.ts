@@ -156,7 +156,8 @@ test('hands nothing in a session switched off', (t) => {
   ]);
 
   mkdirSync(dataDir, { recursive: true });
-  writeFileSync(join(dataDir, 'mode'), 'off');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'mode'), 'off');
 
   const projectEnv = { ...env, CLAUDE_PROJECT_DIR: projectRoot };
   const hookRun = runHook(projectEnv, JSON.stringify(FINISHER_CALL));
@@ -272,7 +273,6 @@ function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly d
   return {
     env: {
       ...env,
-      HOME: tempDir,
       TMPDIR: tempDir,
       CLAUDE_PROJECT_DIR: tempDir,
     },

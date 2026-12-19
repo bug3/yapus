@@ -91,7 +91,6 @@ export function getNotStartedHereRefusal(runDirectoryName: string): string {
 
 // The ids of the sessions with a run state file, in name order.
 function listStateSessions(dataDir: string): readonly string[] {
-  const suffix = basename(getRunStatePath(dataDir, ''));
   let records: SessionRecord[];
 
   try {
@@ -105,9 +104,8 @@ function listStateSessions(dataDir: string): readonly string[] {
   }
 
   return records
-    .map(({ name }) => name)
-    .filter((name) => name.endsWith(suffix) && name.length > suffix.length)
-    .map((name) => name.slice(0, -suffix.length))
+    .filter(({ id, path }) => getRunStatePath(dataDir, id) === path)
+    .map(({ id }) => id)
     .sort();
 }
 

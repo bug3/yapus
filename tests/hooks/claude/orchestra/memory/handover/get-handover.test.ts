@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   type Call,
@@ -121,7 +121,8 @@ test('hands nothing in a session switched off', (t) => {
   ]);
   const call = makeCall(t, projectDir);
 
-  writeFileSync(join(call.dataDir ?? '', 'mode'), 'off');
+  mkdirSync(join(call.dataDir ?? '', 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(call.dataDir ?? '', 'global', 'orchestra', 'mode'), 'off');
 
   assert.equal(getHandover(call, isFinisherLaunch), undefined);
 });
@@ -290,7 +291,7 @@ test('keeps the record of a session in the plugin data directory, a rule path a 
   getHandover(call, isFinisherLaunch);
 
   assert.equal(
-    readFileSync(join(call.dataDir ?? '', 'handovers', 's1.log'), 'utf8'),
+    readFileSync(join(call.dataDir ?? '', 'sessions', 's1', 'orchestra', 'handovers.log'), 'utf8'),
     '.yapus/memory/rules/a.md\n',
   );
 });
@@ -302,7 +303,11 @@ test('hands the body at every call when the record cannot be written', (t) => {
   const call = makeCall(t, projectDir);
   const whole = makeOutput(`${ HEADING_A }\nSay a.`);
 
-  writeFileSync(join(call.dataDir ?? '', 'handovers'), 'a file in the place of the records\n');
+  mkdirSync(join(call.dataDir ?? '', 'sessions', 's1'), { recursive: true });
+  writeFileSync(
+    join(call.dataDir ?? '', 'sessions', 's1', 'orchestra'),
+    'a file in the place of the records\n',
+  );
 
   assert.deepEqual(
     [getHandover(call, isFinisherLaunch), getHandover(call, isFinisherLaunch)],
@@ -317,7 +322,10 @@ test('hands the body at every call when the record cannot be read', (t) => {
   const call = makeCall(t, projectDir);
   const whole = makeOutput(`${ HEADING_A }\nSay a.`);
 
-  mkdirSync(join(call.dataDir ?? '', 'handovers', 's1.log'), { recursive: true });
+  mkdirSync(
+    join(call.dataDir ?? '', 'sessions', 's1', 'orchestra', 'handovers.log'),
+    { recursive: true },
+  );
 
   assert.deepEqual(
     [getHandover(call, isFinisherLaunch), getHandover(call, isFinisherLaunch)],
@@ -353,8 +361,9 @@ test('records no rule in a session switched off', (t) => {
     { path: 'rules/a.md', text: makeRule('About a.', FINISHER_EVENT, 'Say a.') },
   ]);
   const call = makeCall(t, projectDir);
-  const modePath = join(call.dataDir ?? '', 'mode');
+  const modePath = join(call.dataDir ?? '', 'global', 'orchestra', 'mode');
 
+  mkdirSync(dirname(modePath), { recursive: true });
   writeFileSync(modePath, 'off');
   getHandover(call, isFinisherLaunch);
   writeFileSync(modePath, 'on');
@@ -402,7 +411,10 @@ test('hands the person\'s rule as its line to a later call of the session', (t) 
   assert.deepEqual(
     [
       getHandover(call, isFinisherLaunch),
-      readFileSync(join(call.dataDir ?? '', 'handovers', 's1.log'), 'utf8'),
+      readFileSync(
+        join(call.dataDir ?? '', 'sessions', 's1', 'orchestra', 'handovers.log'),
+        'utf8',
+      ),
     ],
     [
       makeOutput(`Memory rule ${ configDirectory }/.yapus/memory/rules/a.md applies to this`

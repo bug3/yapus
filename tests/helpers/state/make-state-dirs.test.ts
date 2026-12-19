@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { makeTempDir } from '../make-temp-dir.ts';
+import { machinePaths } from '../store/machine-paths.ts';
 import { makeStateDirs } from './make-state-dirs.ts';
 
 test('makes a data directory named <plugin>-<origin> under a temporary configuration', (t) => {
@@ -24,7 +25,7 @@ test('names the state directory of the origin and leaves it unmade', (t) => {
 
   assert.deepEqual(
     [dirs.stateDirectory, existsSync(dirs.stateDirectory)],
-    [join(dirs.configDirectory, '.yapus', 'state', 'yapus'), false],
+    [machinePaths({ ...dirs, origin: 'yapus' }).claudeState, false],
   );
 });
 
@@ -75,8 +76,8 @@ test('gives two plugins of one configuration one state directory', (t) => {
   assert.deepEqual(
     [orchestra.stateDirectory, memento.stateDirectory, memento.pluginDataDir],
     [
-      join(configDirectory, '.yapus', 'state', 'inline'),
-      join(configDirectory, '.yapus', 'state', 'inline'),
+      machinePaths({ home: orchestra.home, configDirectory, origin: 'inline' }).claudeState,
+      machinePaths({ home: orchestra.home, configDirectory, origin: 'inline' }).claudeState,
       join(configDirectory, 'plugins', 'data', 'memento-inline'),
     ],
   );

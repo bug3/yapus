@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync, linkSync, mkdirSync, unlinkSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { getSettingPath, type Leaf } from '../../shared/settings/resolve-setting.ts';
 
 // What every row of the record carries: the time, the session and the
@@ -91,11 +92,13 @@ export const OLD_AGENTS: Leaf = { plugin: 'orchestra', name: 'decisions.jsonl' }
 // plugin's numbers are tuned from, creating the directory. Throws when the
 // record cannot be written.
 export function recordAgentRow(dataDir: string, row: Row): void {
-  mkdirSync(dataDir, { recursive: true });
-  appendFileSync(getAgentsPath(dataDir), `${ JSON.stringify(row) }\n`);
+  const path = getAgentsPath(dataDir);
+
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, `${ JSON.stringify(row) }\n`);
 }
 
-// The path of the agent record, <dataDir>/agents.jsonl. A data directory that
+// The path of the agent record, the global agents.jsonl of getSettingPath. A data directory that
 // holds the record under OLD_AGENTS alone has it moved first, so the
 // rows written before the upgrade stay in the record; with both files present
 // neither moves. A move that fails leaves the old file where it is and

@@ -20,6 +20,7 @@ import {
   SESSION_ID,
   SIZES,
 } from './make-box-input.ts';
+import { machinePaths } from '../../../../../helpers/store/machine-paths.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const PROGRAM = 'claude/memento/decisions/capture';
@@ -84,7 +85,7 @@ test('exits 0 with the lesson ask naming the record command as PostToolUse conte
     '\nFind the lesson of each such row by the steps below, put it in its one place, and record '
       + `where with \`bash ${ RUN_SH } claude/memento/decisions/record ${
         join(hookEnv.home, '.yapus', 'user-data', 'decisions') } ${
-        join(configDirectory, '.yapus', 'state', 'inline') } ${ SESSION_ID } ${
+        getStateDirectory(hookEnv.env, configDirectory) } ${ SESSION_ID } ${
         hookEnv.projectRoot }\` \`lesson <id> --home `,
   ));
 });
@@ -252,4 +253,9 @@ function makeHookEnv(t: TestContext): HookEnv {
     home,
     projectRoot,
   };
+}
+
+// The state directory of the inline origin under the configuration given.
+function getStateDirectory(env: NodeJS.ProcessEnv, configDirectory: string): string {
+  return machinePaths({ home: String(env.HOME), configDirectory, origin: 'inline' }).claudeState;
 }

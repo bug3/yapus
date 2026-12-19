@@ -14,7 +14,7 @@ export const LIMIT: Setting<number> = {
 };
 
 // The launch limit in force for the session: the person's session file
-// launch-limit, at the path getSettingPath gives, else <dataDir>/launch-limit,
+// launch-limit, at the path getSettingPath gives, else the global one,
 // else DEFAULT_LIMIT. A file that holds no whole number is returned invalid.
 export function readLimit(dataDir: string, sessionId: string): ResolvedSetting<number> {
   return resolveSetting(dataDir, sessionId, LIMIT);
