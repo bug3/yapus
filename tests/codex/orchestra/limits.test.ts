@@ -49,8 +49,8 @@ test("counts Claude's bug hunt lines against the shared hunt limit", (t) => {
   writeFileSync(join(projectRoot, 'tests', 'a.test.ts'), 'line\n'.repeat(400));
   runGit(['add', '--all'], projectRoot);
   runGit(['commit', '--quiet', '--message', 'change'], projectRoot);
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }_bug-hunt`), 'on');
+  mkdirSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra', 'bug-hunt'), 'on');
 
   const line = getBugHuntLine({
     dataDir, sessionId: SESSION_ID, projectRoot, tip: BRANCH, base: undefined, env: process.env,

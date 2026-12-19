@@ -17,7 +17,10 @@ test('preserves existing month ids and the defaults of a Claude only installatio
 
   assert.equal(readMode(root, 's').kind, 'value');
   assert.deepEqual(readLimit(root, 's'), {
-    kind: 'value', value: 60, source: 'default', path: join(root, 'launch-limit'),
+    kind: 'value',
+    value: 60,
+    source: 'default',
+    path: join(root, 'global', 'orchestra', 'launch-limit'),
   });
   assert.equal(appendDecisionRow(record, row, '2026-12-31T23:59:59Z'), '2026-12:1');
   assert.equal(appendDecisionRow(record, row, '2027-01-01T00:00:00Z'), '2027-01:1');
