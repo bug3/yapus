@@ -64,14 +64,25 @@ export function recordRestorePoint(
     getCommitArgs(getTreeStamp(projectRoot), index, WORKING_TREE_MESSAGE),
   );
 
-  createRefs(git, [
-    `${ ref }/index ${ index }`,
-    `${ ref }/working-tree ${ workingTree }`,
-    ...Object.entries(refs).map(([name, value]) =>
-      `${ ref }/${ name.slice(REFS_PREFIX.length) } ${ value }`),
-  ]);
+  const point = { branch, head, refs, index, workingTree };
 
-  return { branch, head, refs, index, workingTree };
+  createRefs(git, getPointPairs(ref, point));
+
+  return point;
+}
+
+// Deletes the refs recordRestorePoint created under ref for point in the
+// repository of projectRoot, in transactions of REFS_PER_TRANSACTION, each
+// only while it still names the object point gives it, so a ref another
+// writer created under ref stays. A git command that fails throws with git's
+// first line, and the transactions before it stay done.
+export function removePointRefs(projectRoot: string, ref: string, point: RestorePoint): void {
+  const git = getGit(projectRoot);
+  const pairs = getPointPairs(ref, point);
+
+  for (let start = 0; start < pairs.length; start += REFS_PER_TRANSACTION) {
+    runTransaction(git, DELETE, pairs.slice(start, start + REFS_PER_TRANSACTION));
+  }
 }
 
 // Deletes every ref under ref/ in the repository of projectRoot, the refs a
@@ -116,6 +127,16 @@ function createRefs(git: Git, pairs: readonly string[]): void {
 
     throw error;
   }
+}
+
+// The "<ref> <object>" pair of each ref the point holds under ref.
+function getPointPairs(ref: string, point: RestorePoint): string[] {
+  return [
+    `${ ref }/index ${ point.index }`,
+    `${ ref }/working-tree ${ point.workingTree }`,
+    ...Object.entries(point.refs).map(([name, value]) =>
+      `${ ref }/${ name.slice(REFS_PREFIX.length) } ${ value }`),
+  ];
 }
 
 // Runs one update-ref transaction of the verb on each "<ref> <object>" pair;

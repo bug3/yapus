@@ -19,7 +19,7 @@ import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
 import {
   type RestorePoint,
   recordRestorePoint,
-  removeRestorePoint,
+  removePointRefs,
 } from '../../../../shared/afk/restore/record-restore-point.ts';
 import { writeRestorePoint } from '../../../../shared/afk/restore/write-restore-point.ts';
 import {
@@ -59,8 +59,10 @@ const EXISTING = 'EEXIST';
 const STAGING_SUFFIX = '.new';
 const GIT_TIMEOUT_MS = 60000;
 
+// The point, and the tree stamp the start recorded under STATE_TREE, absent
+// when it recorded none.
 type RecordedPoint =
-  | { readonly kind: 'point'; readonly point: RestorePoint }
+  | { readonly kind: 'point'; readonly point: RestorePoint; readonly stamp: string | undefined }
   | { readonly kind: 'failure'; readonly detail: string };
 
 export interface RunStart {
@@ -96,14 +98,19 @@ export type StartedRun =
 // directory, which the start creates when it is absent. The marker names the
 // state directory, so the run's programs find it whatever their environment
 // says; a marker another run left stands when it names the same directory.
-// Nothing is written when a link leads the run directory out of the project.
+// Nothing is written when a link leads the run directory out of the project,
+// nor when something stands at the run directory's path already, such as the
+// directory of a run of the session that started in the same second: the
+// start creates it only where nothing stands, so it never writes into or takes
+// back another start's directory.
 // When the restore point cannot be recorded the run directory is removed and
 // only the ignore file stays. When the marker cannot be written, or names
 // another state directory, the start fails and takes back what it wrote: the
 // run state, so an active run state never lacks its marker, the session's
-// launch limit, the run's index entry, its run directory and the refs of its
-// restore point, so neither an undo nor a report takes a run that did not
-// start; a step of that take-back that fails throws with its cause.
+// launch limit, the run's index entry, its run directory and the refs its
+// restore point and its state tree created, so neither an undo nor a report takes a
+// run that did not start; a step of that take-back that fails throws with its
+// cause.
 export function startRun(start: RunStart): StartedRun {
   const { pluginDataDir, dataDir, sessionId, projectRoot, workRoot, startedAt } = start;
   const runId = getRunId(startedAt);
@@ -114,8 +121,15 @@ export function startRun(start: RunStart): StartedRun {
     return { kind: 'failure', detail: outside };
   }
 
+  if (!reserveRunDirectory(runDirectory)) {
+    return {
+      kind: 'failure',
+      detail: `the run directory ${ runDirectory } stands already; the run did not start; `
+        + 'type /afk again',
+    };
+  }
+
   writeIgnoreFile(projectRoot);
-  mkdirSync(runDirectory, { recursive: true });
 
   const point = recordPoint(start, runId, runDirectory);
 
@@ -162,7 +176,7 @@ export function startRun(start: RunStart): StartedRun {
     rmSync(statePath, { force: true });
     restoreLaunchLimit(dataDir, sessionId, 0);
 
-    takeBackStart(start, { runDirectory, runId });
+    takeBackStart(start, { runDirectory, runId, point: point.point, stamp: point.stamp });
 
     return { kind: 'failure', detail: refusal };
   }
@@ -260,6 +274,24 @@ function findExisting(path: string): string {
   return existsSync(path) ? path : findExisting(dirname(path));
 }
 
+// Creates the run directory, its parents as needed, and tells whether it did:
+// false when the directory stands already.
+function reserveRunDirectory(runDirectory: string): boolean {
+  mkdirSync(dirname(runDirectory), { recursive: true });
+
+  try {
+    mkdirSync(runDirectory);
+
+    return true;
+  } catch (error) {
+    if (isExisting(error)) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
 // The ignore file is written only when nothing stands at its path, so the
 // person's own edit of it stays and a link there is never followed; it
 // ignores itself too, so the restore point holds no run.
@@ -288,20 +320,22 @@ function isExisting(error: unknown): boolean {
 function recordPoint(start: RunStart, runId: string, runDirectory: string): RecordedPoint {
   const ref = getRestorePointRef(runId);
   const stateTree = start.workRoot === start.projectRoot ? undefined : `${ ref }/${ STATE_TREE }`;
-  let created: string | undefined;
+  let stamp: string | undefined;
 
   try {
     if (stateTree !== undefined) {
-      runGit(start.projectRoot, ['update-ref', stateTree, getTreeStamp(start.projectRoot), '']);
-      created = stateTree;
+      const tree = getTreeStamp(start.projectRoot);
+
+      runGit(start.projectRoot, ['update-ref', stateTree, tree, '']);
+      stamp = tree;
     }
 
-    return { kind: 'point', point: recordRestorePoint(start.workRoot, ref) };
+    return { kind: 'point', point: recordRestorePoint(start.workRoot, ref), stamp };
   } catch (error) {
     rmSync(runDirectory, { recursive: true, force: true });
 
-    if (created !== undefined) {
-      spawnSync('git', ['update-ref', '-d', created], {
+    if (stateTree !== undefined && stamp !== undefined) {
+      spawnSync('git', ['update-ref', '-d', stateTree], {
         cwd: start.projectRoot,
         env: getCallerGitEnv(process.env),
         timeout: GIT_TIMEOUT_MS,
@@ -316,21 +350,30 @@ function recordPoint(start: RunStart, runId: string, runDirectory: string): Reco
 }
 
 // Takes back what a start wrote after its run directory, once its run state
-// and launch limit are back: the run's index entry, its run directory and the
-// refs under its restore point's ref in the work root and the project root.
-// A step that fails throws, naming its cause, after the steps before it.
+// and launch limit are back: the run's index entry, its run directory, the
+// refs its restore point created in the work root and the state tree's ref it
+// created in the project root, each only while it names what the start
+// recorded, so another run's refs under the same ref stay. A step that fails
+// throws, naming its cause, after the steps before it.
 function takeBackStart(
   start: RunStart,
-  run: { readonly runDirectory: string; readonly runId: string },
+  run: {
+    readonly runDirectory: string;
+    readonly runId: string;
+    readonly point: RestorePoint;
+    readonly stamp: string | undefined;
+  },
 ): void {
-  const { runDirectory, runId } = run;
+  const { runDirectory, runId, point, stamp } = run;
   const ref = getRestorePointRef(runId);
 
   removeRunFromIndex(start.dataDir, { runDirectory: realpathSync(runDirectory), runId });
   rmSync(runDirectory, { recursive: true, force: true });
 
-  for (const root of new Set([start.workRoot, start.projectRoot])) {
-    removeRestorePoint(root, ref);
+  removePointRefs(start.workRoot, ref, point);
+
+  if (stamp !== undefined) {
+    runGit(start.projectRoot, ['update-ref', '-d', `${ ref }/${ STATE_TREE }`, stamp]);
   }
 }
 
