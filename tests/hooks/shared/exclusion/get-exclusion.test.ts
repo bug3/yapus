@@ -14,6 +14,15 @@ import { getGitEnv, runGit } from '../../../helpers/run-git.ts';
 const GIT_ENV = getGitEnv(process.env);
 const OTHER_ROOT = '/nowhere/other';
 
+test('includes every directory when the home is no absolute path', (t) => {
+  const repo = makeTempRepo(t);
+
+  assert.deepEqual(
+    ['', 'relative'].map((home) => getExclusion(repo, home, GIT_ENV)),
+    [{ kind: 'included' }, { kind: 'included' }],
+  );
+});
+
 test('excludes a listed main root', (t) => {
   const repo = makeTempRepo(t);
   const home = makeListingHome(t, [realpathSync(repo)]);
