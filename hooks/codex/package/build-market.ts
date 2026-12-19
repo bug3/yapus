@@ -14,6 +14,18 @@ const SCHEMA = '$schema';
 const SCHEMAS = 'https://agent-plugins.org/schemas/1.0.0';
 const SESSION = ['SessionStart', 'UserPromptSubmit', 'SessionEnd'] as const;
 
+// The market Codex registers in a market directory; next/<uuid>/ and
+// previous/<uuid>/ beside it are the program's own.
+export function currentMarket(directory: string): string {
+  return join(resolve(directory), 'current');
+}
+
+// Builds the market a market directory registers, refusing one that stands.
+export function buildCurrent(directory: string): void {
+  mkdirSync(resolve(directory), { recursive: true });
+  buildMarket(currentMarket(directory));
+}
+
 export function buildMarket(directory: string): void {
   const output = resolve(directory);
 

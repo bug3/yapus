@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { beginRun } from '../../../hooks/codex/autonomia/run/begin-run.ts';
 import { loadState } from '../../../hooks/codex/autonomia/run/load-state.ts';
 import { location } from '../../../hooks/codex/autonomia/undo/location.ts';
-import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
+import { buildCurrent } from '../../../hooks/codex/package/build-market.ts';
 import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
 import { plugin, resolvePlugins } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { BEFORE, type Lab, live, makeLab } from '../fixtures/make-lab.ts';
@@ -40,7 +40,7 @@ function seed(t: TestContext) {
   const where = location(target);
   const file = join(lab.cwd, 'src/words.ts');
 
-  buildMarket(join(lab.root, 'market'));
+  buildCurrent(join(lab.root, 'market'));
   // Seed a restore point under a disposable test controller. The client
   // receives no writer permission and no way to start such a controller.
   beginRun(target, {
@@ -90,7 +90,7 @@ function seededCommand(lab: Lab, prompt: string, args: readonly string[]) {
   const { cwd } = lab;
   const turn = randomUUID();
   const env = { ...lab.env, CODEX_THREAD_ID: turn };
-  const market = join(lab.root, 'market/plugins');
+  const market = join(lab.root, 'market/current/plugins');
 
   for (const pluginName of resolvePlugins('autonomia')) {
     const root = join(market, pluginName);

@@ -30,7 +30,7 @@ test('builds five closed plugin trees twice from the Claude version source', (t)
 
 test('builds the marketplace and its five packages through npm run codex', (t) => {
   const root = makeTempDir(t);
-  const market = join(root, 'market');
+  const market = join(root, 'marketplaces/codex');
   // The update notice off keeps npm off the network; a home and cache of its own keep npm's
   // files inside the test's directory.
   const result = spawnSync('npm', ['run', 'codex', '--', 'build', market], {
@@ -46,7 +46,9 @@ test('builds the marketplace and its five packages through npm run codex', (t) =
   });
 
   assert.equal(result.status, 0, result.stderr);
-  const manifest = readFileSync(join(market, '.agents/plugins/marketplace.json'), 'utf8');
+  assert.deepEqual(readdirSync(market), ['current']);
+  const current = join(market, 'current');
+  const manifest = readFileSync(join(current, '.agents/plugins/marketplace.json'), 'utf8');
 
   assert.deepEqual(JSON.parse(manifest), {
     name: 'yapus',
@@ -54,8 +56,8 @@ test('builds the marketplace and its five packages through npm run codex', (t) =
       name, source: { source: 'local', path: `./plugins/${ name }` },
     })),
   });
-  assert.deepEqual(readdirSync(join(market, 'plugins')).sort(), [...NAMES].sort());
-  assert.ok(NAMES.every((name) => hasVersion(join(market, 'plugins', name), name)));
+  assert.deepEqual(readdirSync(join(current, 'plugins')).sort(), [...NAMES].sort());
+  assert.ok(NAMES.every((name) => hasVersion(join(current, 'plugins', name), name)));
 });
 
 test('resolves dependencies once for an individual or the whole suite', () => {

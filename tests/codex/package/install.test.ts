@@ -5,7 +5,9 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
+import {
+  buildCurrent, buildMarket, currentMarket,
+} from '../../../hooks/codex/package/build-market.ts';
 import { getDigest } from '../../../hooks/codex/package/get-digest.ts';
 import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
 import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
@@ -23,6 +25,7 @@ test('checks the plugin listing without probing the CLI version', (t) => {
     '#!/bin/sh', '[ "$1 $2 $3" = "plugin marketplace list" ] || exit 1',
     'echo \'{"marketplaces":{}}\'',
   ].join('\n'), { mode: 0o700 });
+  mkdirSync(currentMarket(cwd));
 
   assert.throws(() => managePlugins({ cli, env }, {
     action: 'doctor', directory: cwd, name: 'orchestra',
@@ -81,7 +84,7 @@ test('doctor and remove work again after a build at the missing marketplace path
   const directory = installYapus(lab, 'ordo');
 
   renameSync(directory, join(lab.root, 'offline'));
-  buildMarket(directory);
+  buildCurrent(directory);
   assert.match(managePlugins(lab, { action: 'doctor', directory, name: 'ordo' }).join('\n'),
     /^ordo [\d.]+ installed\. Hook unverified\./);
   assert.deepEqual(managePlugins(lab, { action: 'remove', directory, name: 'ordo' }),
@@ -120,8 +123,8 @@ test('refuses a modified marketplace before registration', live, (t) => {
   const lab = makeLab(t);
   const directory = join(lab.root, 'market');
 
-  buildMarket(directory);
-  writeFileSync(join(directory, 'plugins/memento/hooks.json'), '{}');
+  buildCurrent(directory);
+  writeFileSync(join(currentMarket(directory), 'plugins/memento/hooks.json'), '{}');
 
   assert.throws(() => managePlugins(lab, { action: 'install', name: 'memento', directory }),
     /differs/);
@@ -137,7 +140,7 @@ test('lists what an upgrade installs before it changes anything', live, (t) => {
   const lab = makeLab(t);
   const directory = installYapus(lab, 'ordo');
 
-  writeFileSync(join(directory, 'notes.md'), 'local');
+  writeFileSync(join(currentMarket(directory), 'notes.md'), 'local');
   const upgrade = spawnSync(process.execPath, [MAIN, 'upgrade', directory], {
     env: lab.env, encoding: 'utf8', timeout: 30000,
   });
@@ -151,17 +154,18 @@ test('lists what an upgrade installs before it changes anything', live, (t) => {
 test('names the previous marketplace when an upgrade fails after the swap', live, (t) => {
   const lab = makeLab(t);
   const directory = join(lab.root, 'market');
-  const manifest = join(directory, 'plugins/ordo/plugin.json');
+  const market = currentMarket(directory);
+  const manifest = join(market, 'plugins/ordo/plugin.json');
   const cli = join(lab.root, 'codex-without-add');
   const invoke = (args: readonly string[]) => execFileSync(lab.cli, args, {
     env: lab.env, cwd: lab.cwd, timeout: 15000,
   });
 
-  buildMarket(directory);
+  buildCurrent(directory);
   writeFileSync(manifest, readFileSync(manifest, 'utf8').replace(plugin('ordo').version, '0.1.0'));
-  writeFileSync(join(directory, 'yapus-build.json'),
-    JSON.stringify({ format: 1, digest: getDigest(directory, 'yapus-build.json') }));
-  invoke(['plugin', 'marketplace', 'add', directory]);
+  writeFileSync(join(market, 'yapus-build.json'),
+    JSON.stringify({ format: 1, digest: getDigest(market, 'yapus-build.json') }));
+  invoke(['plugin', 'marketplace', 'add', market]);
   invoke(['plugin', 'add', 'ordo@yapus']);
   writeFileSync(cli, '#!/bin/sh\ncase "$1 $2" in "plugin add") echo refused >&2; exit 3;; esac\n'
     + `exec '${ lab.cli }' "$@"\n`);
@@ -169,25 +173,26 @@ test('names the previous marketplace when an upgrade fails after the swap', live
 
   assert.throws(() => managePlugins({ cli, env: lab.env }, {
     action: 'upgrade', directory, name: 'ordo',
-  }), /^Error: [^\n]*Previous marketplace kept at \S*\/market\.previous-[0-9a-f-]+$/);
+  }), /^Error: [^\n]*Previous marketplace kept at \S*\/market\/previous\/[0-9a-f-]+$/);
 });
 
 test('names the previous marketplace when the cache check throws after the swap', live, (t) => {
   const lab = makeLab(t);
   const directory = join(lab.root, 'market');
-  const manifest = join(directory, 'plugins/ordo/plugin.json');
+  const market = currentMarket(directory);
+  const manifest = join(market, 'plugins/ordo/plugin.json');
   const cache = join(lab.env.CODEX_HOME ?? '', 'plugins/cache/yapus/ordo', plugin('ordo').version);
   const cli = join(lab.root, 'codex-with-link');
-  const failure = /^Error: Non-file in package at link\. Previous marketplace kept at \S*\/market\./;
+  const failure = /^Error: Non-file in package at link\. Previous marketplace kept at \S*\/market\//;
   const invoke = (args: readonly string[]) => execFileSync(lab.cli, args, {
     env: lab.env, cwd: lab.cwd, timeout: 15000,
   });
 
-  buildMarket(directory);
+  buildCurrent(directory);
   writeFileSync(manifest, readFileSync(manifest, 'utf8').replace(plugin('ordo').version, '0.1.0'));
-  writeFileSync(join(directory, 'yapus-build.json'),
-    JSON.stringify({ format: 1, digest: getDigest(directory, 'yapus-build.json') }));
-  invoke(['plugin', 'marketplace', 'add', directory]);
+  writeFileSync(join(market, 'yapus-build.json'),
+    JSON.stringify({ format: 1, digest: getDigest(market, 'yapus-build.json') }));
+  invoke(['plugin', 'marketplace', 'add', market]);
   invoke(['plugin', 'add', 'ordo@yapus']);
   writeFileSync(cli, `#!/bin/sh\ncase "$1 $2" in "plugin add") '${ lab.cli }' "$@" || exit $?; `
     + `ln -s missing '${ cache }/link'; exit 0;; esac\nexec '${ lab.cli }' "$@"\n`);
@@ -195,5 +200,5 @@ test('names the previous marketplace when the cache check throws after the swap'
 
   assert.throws(() => managePlugins({ cli, env: lab.env }, {
     action: 'upgrade', directory, name: 'ordo',
-  }), new RegExp(`${ failure.source }previous-[0-9a-f-]+$`));
+  }), new RegExp(`${ failure.source }previous\\/[0-9a-f-]+$`));
 });

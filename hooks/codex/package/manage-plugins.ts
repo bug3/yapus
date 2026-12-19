@@ -7,7 +7,7 @@ import { isRecord } from '../../shared/is-record.ts';
 import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { harnessHomes } from '../../shared/store/layout/harness-homes.ts';
 import { runtimePath } from '../../shared/store/layout/machine-store.ts';
-import { buildMarket } from './build-market.ts';
+import { buildMarket, currentMarket } from './build-market.ts';
 import { getDigest } from './get-digest.ts';
 import { refreshMarket } from './refresh-market.ts';
 import { plugin, resolvePlugins } from './resolve-plugins.ts';
@@ -49,12 +49,12 @@ export function managePlugins(client: Client, selection: Selection): string[] {
   });
 
   // Codex cannot list a marketplace whose folder is gone; a build at the same path restores it.
-  if ((action === 'remove' || action === 'doctor') && !existsSync(directory)) {
+  if ((action === 'remove' || action === 'doctor') && !existsSync(currentMarket(directory))) {
     throw new Error(`Local yapus marketplace missing at ${ resolve(directory) }. `
       + 'Run build at that path to bring back remove and doctor');
   }
 
-  const root = realpathSync(directory);
+  const root = realpathSync(currentMarket(directory));
   const listing = invoke(['plugin', 'marketplace', 'list', '--json']);
   const marketplaces = records(listing, 'marketplaces');
   const current = marketplaces.find((source) => source.name === 'yapus');
@@ -89,7 +89,7 @@ export function managePlugins(client: Client, selection: Selection): string[] {
     process.stderr.write(`Yapus packages. ${ upgradeList(names, installed) }\n`);
   }
 
-  const previous = action === 'upgrade' ? refreshMarket(root) : undefined;
+  const previous = action === 'upgrade' ? refreshMarket(directory) : undefined;
 
   try {
     return applyAction({ client, action, root, names, installed, invoke }, previous);

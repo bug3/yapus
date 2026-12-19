@@ -14,7 +14,9 @@ export interface Build {
 }
 
 // Both inputs come from commit objects. A tree predating the Codex builder
-// supplies the original version and no Codex package content.
+// supplies the original version and no Codex package content. A tree before
+// the machine store builds the market into the directory it is given, a later
+// one into current/ in it.
 export function packageVersions(temp: string, ref: string): Build[] {
   const checkout = unpackTree(temp, ref);
   const entry = join(checkout, 'hooks/codex/package/main.ts');
@@ -35,8 +37,9 @@ export function packageVersions(temp: string, ref: string): Build[] {
       return [];
     }
 
-    const directory = join(market, 'plugins', name);
-    const digest = existsSync(directory) ? getDigest(directory) : '';
+    const directory = [join(market, 'current/plugins', name), join(market, 'plugins', name)]
+      .find((path) => existsSync(path)) ?? '';
+    const digest = directory === '' ? '' : getDigest(directory);
     const version = field(readRecord(old), 'version');
 
     return [{ name, version, digest }];
