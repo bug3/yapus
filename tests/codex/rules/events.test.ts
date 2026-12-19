@@ -324,6 +324,26 @@ test('checks only additions including a move and later files with a digest excep
 
   emit('SessionStart');
   assert.match(check('new.md'), /U\+2014/);
-  assert.doesNotMatch(check('research_0123abcd.md'), /U\+2014/);
-  assert.match(check('research_0123ABCD.md'), /U\+2014/);
+  assert.doesNotMatch(check('.yapus/plans/2026-12/t/research/0123abcd.md'), /U\+2014/);
+  assert.match(check('.yapus/plans/2026-12/t/research/0123ABCD.md'), /U\+2014/);
+  assert.match(check('docs/.yapus/plans/2026-12/t/research/0123abcd.md'), /U\+2014/);
+});
+
+test('exempts a main checkout\'s research file from a linked worktree and a subfolder', (t) => {
+  const file = '.yapus/plans/2026-12/t/research/0123abcd.md';
+  const add = (path: string) =>
+    `*** Begin Patch\n*** Add File: ${ path }\n+new\u2014\n*** End Patch`;
+  const lab = makeLab(t);
+  const fromWorktree = session(t, lab, { cwd: worktree(lab) });
+  const other = makeLab(t);
+
+  mkdirSync(join(other.cwd, 'notes'));
+
+  const fromSubfolder = session(t, other, { cwd: join(other.cwd, 'notes') });
+
+  fromWorktree('SessionStart');
+  fromSubfolder('SessionStart');
+  assert.doesNotMatch(fromWorktree('PreToolUse', 'apply_patch', add(join(lab.cwd, file))),
+    /U\+2014/);
+  assert.doesNotMatch(fromSubfolder('PreToolUse', 'apply_patch', add(`../${ file }`)), /U\+2014/);
 });

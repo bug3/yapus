@@ -16,7 +16,12 @@ async function main(): Promise<void> {
     const { env } = process;
     const isProjectExcluded = () => isExcluded(projectDir, home, env);
 
-    stop(await getMessagesWithinLimit(process.stdin, LIMIT_SECONDS, isProjectExcluded));
+    stop(await getMessagesWithinLimit({
+      stdin: process.stdin,
+      limitSeconds: LIMIT_SECONDS,
+      isExcluded: isProjectExcluded,
+      projectRoot: projectDir,
+    }));
   } catch (error) {
     stop([formatMessage(`crashed: ${ getFirstLine(error) }; the call is blocked, fix the hook`)]);
   }

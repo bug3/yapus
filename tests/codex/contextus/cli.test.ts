@@ -93,10 +93,13 @@ test('installed Contextus runs separate gather and verification threads through 
 
     assert.equal(new Set(threads).size, 7);
     assert.deepEqual(report.counts, { supported: 3, unsupported: 0, unverified: 0 });
-    const files = readdirSync(join(lab.cwd, '.yapus/plans', PLAN));
+    const planDirectory = join(lab.cwd, '.yapus/plans', PLAN);
+
+    assert.deepEqual(readdirSync(planDirectory), ['research'], probe.log.slice(-1000));
+    const files = readdirSync(join(planDirectory, 'research'));
 
     assert.equal(files.length, 1, probe.log.slice(-1000));
-    assert.match(files[0] ?? '', /^research_[a-f0-9]{8}\.md$/);
+    assert.match(files[0] ?? '', /^[a-f0-9]{8}\.md$/);
     assert.ok(execFileSync(process.execPath, [
       join(root, 'hooks/codex/contextus/commands/main.ts'), 'dive-report', String(response.id),
     ], { cwd: lab.cwd, env: { ...lab.env, CODEX_THREAD_ID: session },

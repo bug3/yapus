@@ -24,7 +24,9 @@ test('gives the finding message for a stream that ends with a dash', async () =>
     }),
   );
 
-  assert.deepEqual(await getMessagesWithinLimit(stdin, LIMIT_SECONDS, isIncluded), [
+  assert.deepEqual(await getMessagesWithinLimit({
+    stdin, limitSeconds: LIMIT_SECONDS, isExcluded: isIncluded, projectRoot: '/r',
+  }), [
     'yapus dashes: /r/a.md:1: U+2014; use the ASCII hyphen',
   ]);
 });
@@ -36,7 +38,9 @@ test('gives the limit message for a stream that never ends', async (t) => {
     stdin.destroy();
   });
 
-  const messages = await getMessagesWithinLimit(stdin, LIMIT_SECONDS, isIncluded);
+  const messages = await getMessagesWithinLimit({
+    stdin, limitSeconds: LIMIT_SECONDS, isExcluded: isIncluded, projectRoot: '/r',
+  });
 
   assert.deepEqual(messages, [LIMIT_MESSAGE]);
 });
@@ -51,7 +55,9 @@ test('gives no message for an excluded call once its stream ends', async () => {
     }),
   );
 
-  assert.deepEqual(await getMessagesWithinLimit(stdin, LIMIT_SECONDS, isExcluded), []);
+  assert.deepEqual(await getMessagesWithinLimit({
+    stdin, limitSeconds: LIMIT_SECONDS, isExcluded, projectRoot: '/r',
+  }), []);
 });
 
 test('gives the limit message for an excluded call whose stream never ends', async (t) => {
@@ -61,7 +67,9 @@ test('gives the limit message for an excluded call whose stream never ends', asy
     stdin.destroy();
   });
 
-  const messages = await getMessagesWithinLimit(stdin, LIMIT_SECONDS, isExcluded);
+  const messages = await getMessagesWithinLimit({
+    stdin, limitSeconds: LIMIT_SECONDS, isExcluded, projectRoot: '/r',
+  });
 
   assert.deepEqual(messages, [LIMIT_MESSAGE]);
 });
@@ -87,7 +95,9 @@ test('gives the limit message when the file read of an Edit stalls', async (t) =
     }),
   );
 
-  const messages = await getMessagesWithinLimit(stdin, LIMIT_SECONDS, isIncluded);
+  const messages = await getMessagesWithinLimit({
+    stdin, limitSeconds: LIMIT_SECONDS, isExcluded: isIncluded, projectRoot: '/r',
+  });
 
   assert.deepEqual(messages, [LIMIT_MESSAGE]);
 });

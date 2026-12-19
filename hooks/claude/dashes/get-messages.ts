@@ -5,7 +5,7 @@ import { readText } from './input/read-text.ts';
 import { formatFinding } from './output/format-finding.ts';
 import { formatMessage } from './output/format-message.ts';
 
-export async function getMessages(stdinText: string): Promise<string[]> {
+export async function getMessages(stdinText: string, projectRoot: string): Promise<string[]> {
   const parsed = parsePayload(stdinText);
 
   if (parsed.kind === 'failure') {
@@ -21,5 +21,5 @@ export async function getMessages(stdinText: string): Promise<string[]> {
 
   const fileText = shouldReadFile ? await readText(call.filePath) : undefined;
 
-  return getFindings(call, fileText).map(formatFinding);
+  return getFindings(call, fileText, projectRoot).map(formatFinding);
 }

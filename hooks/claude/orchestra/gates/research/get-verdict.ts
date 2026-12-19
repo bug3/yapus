@@ -19,12 +19,12 @@ export type Verdict =
 // type the gate judges.
 export const WRITER_TYPE = toAgentType('research-writer');
 
-// The name of a research file directly in a plan's directory: the digest is
-// 8 lowercase hex digits.
-const RESEARCH_FILE = /^research_[0-9a-f]{8}\.md$/u;
+// The path of a research file below a plan's directory: the digest is 8
+// lowercase hex digits.
+const RESEARCH_FILE = /^research\/[0-9a-f]{8}\.md$/u;
 
 const OUTSIDE_FORM = 'the research-writer writes only '
-  + '`.yapus/plans/<YYYY-MM>/<topic>/research_<digest>.md` under the project\'s root: '
+  + '`.yapus/plans/<YYYY-MM>/<topic>/research/<digest>.md` under the project\'s root: '
   + 'this write is refused; return that the file was not written';
 const ALREADY_STANDS = 'a file already stands at this path, and the research-writer writes '
   + 'only a new research file: this write is refused; return that the file was not written';
@@ -56,7 +56,7 @@ export function getVerdict(input: Input): Verdict {
 }
 
 // Why the research writer may not write filePath, or undefined when it may:
-// the path is a research file directly in a plan's directory under
+// the path is a research file in the research folder of a plan under
 // projectRoot, no directory between the root and the file is a link, and
 // nothing stands at the path yet, a link included. A path the file system
 // cannot judge, such as one through a link that leads nowhere, a looping link
@@ -91,10 +91,10 @@ function isResearchPath(projectRoot: string, filePath: string): boolean {
 
 // Whether the file's directory lies where its path names it below the
 // project's root, which may itself be reached through a link: a link at
-// .yapus, plans, the month or the topic would send the write elsewhere. The
-// deepest entry on disk is compared, since the month or the topic may not be
-// made yet. Throws where the file system cannot resolve the root or the
-// path.
+// .yapus, plans, the month, the topic or its research folder would send the
+// write elsewhere. The deepest entry on disk is compared, since the month,
+// the topic or the research folder may not be made yet. Throws where the
+// file system cannot resolve the root or the path.
 function isReachedAsNamed(projectRoot: string, filePath: string): boolean {
   const entry = findDeepestEntry(dirname(filePath));
 

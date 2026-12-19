@@ -877,7 +877,7 @@ const content = formatContent(bothRounds, unmeasuredLines, stats);
 
 // The file is named from what it holds: a run of other content writes
 // another file, and a file a run replaces held the same content.
-const researchPath = `${ input.directory }/research_${ getDigest(content) }.md`;
+const researchPath = `${ input.directory }/research/${ getDigest(content) }.md`;
 
 phase(STAGES.synthesize.phase);
 
