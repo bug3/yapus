@@ -70,7 +70,6 @@ interface QuotedBase {
 interface Context {
   readonly target: DecisionTarget;
   readonly base: QuotedBase;
-  readonly rules: RulesDirectories;
   readonly rows: readonly DecisionRecordRow[];
 }
 
@@ -160,7 +159,7 @@ function applyQuoted(target: DecisionTarget, request: QuotedRequest, time: strin
     quoteTime: quoted.time,
   };
   const rules = getRulesDirectories(recordDirectory, projectRoot);
-  const built = getRow({ target, base, rules, rows: read.rows }, request);
+  const built = getRow({ target, base, rows: read.rows }, request);
 
   if (built.kind === 'failure') {
     return built;
@@ -587,7 +586,7 @@ function getRunAnswer(
   context: Context,
   request: Extract<DecisionRequest, { kind: 'correct-run' | 'confirm-run' }>,
 ): NewRow {
-  const { target, base, rules, rows } = context;
+  const { target, base, rows } = context;
   const found = findRunDecision(target, request, rows);
 
   switch (found.kind) {
@@ -596,12 +595,6 @@ function getRunAnswer(
     case 'unrecorded':
     case 'untimed':
       return { kind: 'failure', detail: getUnboundDetail(found, request.kind) };
-    case 'proposal':
-      return {
-        kind: 'failure',
-        detail: `${ found.label } is a rule proposal; when the person accepts it, write the rule `
-          + `as a file in ${ found.scope === 'all' ? rules.person : rules.project }`,
-      };
     case 'decision':
       break;
   }

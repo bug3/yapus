@@ -78,8 +78,8 @@ const MODEL_ROW = {
   question: 'Which format?',
 } as const;
 // The rows of the run's record.jsonl: a question, the decision answering it,
-// a proposal for every project, one for the project, a revision and a
-// decision the person's record holds no model row of.
+// two proposal rows an older run wrote, a revision and a decision the
+// person's record holds no model row of.
 const RUN_ROWS = [
   { n: 1, time: '2026-12-01T10:01:00.000Z', kind: 'question', text: 'Which format?' },
   { n: 2, time: '2026-12-01T10:02:00.000Z', kind: 'decision', choice: 'JSON' },
@@ -724,27 +724,15 @@ test('confirm refuses a run directory name the run index does not hold', (t) => 
   });
 });
 
-test('confirm of a proposal for every project names the person\'s rules directory', (t) => {
+test('confirm refuses a proposal row of an older run as a row of another kind', (t) => {
   const project = makeProject(t, [ANSWER]);
   const applied = apply(project, { kind: 'confirm-run', row: 3, quote: '2 ok' });
 
   assert.deepEqual(applied, {
     kind: 'failure',
-    detail: `row 3 of run ${ project.run } is a rule proposal; when the person accepts it, write `
-      + `the rule as a file in ${ getPersonRules(project) }`,
+    detail: `row 3 of run ${ project.run } is a proposal row; confirm or correct a decision row`,
   });
   assert.equal(readRows(project).length, 1);
-});
-
-test('confirm of a proposal for the project names the project\'s rules directory', (t) => {
-  const project = makeProject(t, [ANSWER]);
-  const applied = apply(project, { kind: 'confirm-run', row: 4, quote: '2 ok' });
-
-  assert.deepEqual(applied, {
-    kind: 'failure',
-    detail: `row 4 of run ${ project.run } is a rule proposal; when the person accepts it, write `
-      + `the rule as a file in ${ join(project.target.projectRoot, '.yapus', 'memory', 'rules') }`,
-  });
 });
 
 test('confirm refuses a run row of another kind', (t) => {

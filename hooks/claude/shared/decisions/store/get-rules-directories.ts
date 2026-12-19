@@ -6,11 +6,10 @@ import { getMemoryDirectory, RULES } from '../../../../shared/memory/get-memory-
 // <config>/.yapus, as a project's memory lies in <project>/.yapus.
 const MEMORY = 'memory';
 
-// Where an accepted rule goes: the project's memory rules, and whether the
-// project keeps its rules there, since a rule for the project alone is
-// proposed only there; and the person's rules for every project, of the same
-// form under the configuration directory, with that directory, the root the
-// memory start reads the person's rules from.
+// Where a lesson's rule goes: the project's memory rules, and whether the
+// project keeps its rules there; and the person's rules for every project, of
+// the same form under the configuration directory, with that directory, the
+// root the memory start reads the person's rules from.
 export interface RulesDirectories {
   readonly project: string;
   readonly projectExists: boolean;
