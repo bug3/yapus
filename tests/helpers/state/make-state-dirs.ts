@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { makeTempDir } from '../make-temp-dir.ts';
+import { machinePaths } from '../store/machine-paths.ts';
 
 // One plugin's directories as Claude Code lays them out: its data directory
 // under the configuration directory, the state directory its origin shares
@@ -33,7 +34,7 @@ export function makeStateDirs(t: TestContext, plugin: Plugin): StateDirs {
   return {
     configDirectory,
     pluginDataDir,
-    stateDirectory: join(configDirectory, '.yapus', 'state', plugin.origin),
+    stateDirectory: machinePaths({ configDirectory, origin: plugin.origin }).claudeState,
     env: { ...process.env, CLAUDE_CONFIG_DIR: configDirectory, CLAUDE_PLUGIN_DATA: pluginDataDir },
   };
 }
