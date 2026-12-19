@@ -13,7 +13,8 @@ import { readMode } from '../../../../shared/settings/read-mode.ts';
 import type { PlanSource } from '../../../shared/afk/state/read-run-state.ts';
 
 export interface PlanChoice {
-  // <YYYY-MM>/<topic> under .yapus/plans, absent with no plan.
+  // <YYYY-MM>/<topic> or <YYYY-MM>/<topic>/sub-plans/<part> under
+  // .yapus/plans, absent with no plan.
   readonly plan: string | undefined;
   readonly planSource: PlanSource;
 }

@@ -33,18 +33,31 @@ test('finds the master plan whose Sub-plans section names the part', (t) => {
   mkdirSync(join(plans, '2026-11', 'big-work'), { recursive: true });
   writeFileSync(
     join(plans, '2026-11', 'big-work', 'plan.md'),
-    '## Sub-plans\n\n| SP1 | `sub-plans/afk/plan.md` |\n| SP2 | sub-plans/run/ |\n',
+    '## Sub-plans\n\n| SP1 | `sub-plans/afk/plan.md` |\n| SP2 | sub-plans/run/ |\n'
+      + '| SP3 | `.yapus/plans/2026-11/big-work/sub-plans/full/` |\n| SP4 | ./sub-plans/dot |\n'
+      + 'See sub-plans/end.\n| SP5 | `evidence/sub-plans/other` |\n'
+      + '| SP6 | `.yapus/plans/2026-10/big-work/sub-plans/month/` |\n',
   );
 
   assert.deepEqual(
     [
       findMasterPlan(plans, '2026-11/big-work/sub-plans/afk'),
       findMasterPlan(plans, '2026-11/big-work/sub-plans/run'),
+      findMasterPlan(plans, '2026-11/big-work/sub-plans/full'),
+      findMasterPlan(plans, '2026-11/big-work/sub-plans/dot'),
+      findMasterPlan(plans, '2026-11/big-work/sub-plans/end'),
       findMasterPlan(plans, '2026-11/big-work/sub-plans/af'),
+      findMasterPlan(plans, '2026-11/big-work/sub-plans/other'),
+      findMasterPlan(plans, '2026-11/big-work/sub-plans/month'),
     ],
     [
       { kind: 'master', plan: '2026-11/big-work' },
       { kind: 'master', plan: '2026-11/big-work' },
+      { kind: 'master', plan: '2026-11/big-work' },
+      { kind: 'master', plan: '2026-11/big-work' },
+      { kind: 'master', plan: '2026-11/big-work' },
+      { kind: 'none' },
+      { kind: 'none' },
       { kind: 'none' },
     ],
   );

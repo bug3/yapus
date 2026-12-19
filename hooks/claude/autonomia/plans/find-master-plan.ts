@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SUB_PLANS } from '../../../shared/plan-link/get-plan-file.ts';
+import { getPlansDirectory } from '../../../shared/plan-link/get-plans-directory.ts';
 import { isTopicName } from '../../../shared/sessions/is-topic-name.ts';
 
 // The heading a master plan holds in place of `## Slices`.
@@ -18,8 +19,9 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
 // A reference: a run of the characters a path to a plan's directory is
 // written in, so `sub-plans/a` is not named by `sub-plans/a-b`.
 const REFERENCE = /[a-z0-9./-]+/gu;
-// The ending a reference may carry after the directory it names.
-const ENDING = /\/(?:plan\.md)?$/u;
+// The ending a reference may carry after the directory it names: a trailing
+// / or /plan.md, then the dots that end a sentence.
+const ENDING = /(?:\/(?:plan\.md)?)?\.*$/u;
 
 interface PlanLine {
   readonly text: string;
@@ -32,7 +34,8 @@ export function isMasterPlan(planText: string): boolean {
 
 // The master plan of the sub-plan <YYYY-MM>/<topic>/sub-plans/<part>: the
 // plan <YYYY-MM>/<topic>, when its plan.md is a master plan whose Sub-plans
-// section names sub-plans/<part>, alone or with a trailing / or /plan.md.
+// section names sub-plans/<part>, as ./sub-plans/<part> or as the path from
+// the month or from .yapus/plans, alone or with a trailing / or /plan.md.
 // None for any other plan, or when that plan.md cannot be read, is no master
 // plan or does not name the part: a path that cannot be read is no master
 // plan, so the logged plan stays. Reads one file and writes none.
@@ -51,10 +54,12 @@ export function findMasterPlan(plansDirectory: string, plan: string): MasterPlan
     return { kind: 'none' };
   }
 
-  const reference = `${ SUB_PLANS }/${ part }`;
+  const local = `${ SUB_PLANS }/${ part }`;
+  const forms = [local, `./${ local }`, `${ month }/${ masterTopic }/${ local }`,
+    `${ getPlansDirectory('') }/${ month }/${ masterTopic }/${ local }`];
   const references = readSubPlansSection(text).join('\n').match(REFERENCE) ?? [];
   const isNamed = isMasterPlan(text)
-    && references.some((written) => written.replace(ENDING, '') === reference);
+    && references.some((written) => forms.includes(written.replace(ENDING, '')));
 
   return isNamed ? { kind: 'master', plan: `${ month }/${ masterTopic }` } : { kind: 'none' };
 }
