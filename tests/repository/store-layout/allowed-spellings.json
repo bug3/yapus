@@ -168,14 +168,6 @@
     "part": "machine-store"
   },
   {
-    "file": "hooks/ordo/exclusion/main.ts",
-    "root": ".claude",
-    "count": 1,
-    "reason": "path",
-    "part": "none",
-    "stays": "a harness-fixed name of a project's Claude folder: the project's .claude/settings.local.json"
-  },
-  {
     "file": "hooks/ordo/exclusion/merge-settings.ts",
     "root": ".claude",
     "count": 1,
@@ -274,7 +266,7 @@
     "count": 1,
     "reason": "path",
     "part": "none",
-    "stays": "a harness-fixed name of a project's Claude folder: the repository's ordo files under .claude/yapus/ordo"
+    "stays": "a harness-fixed name of a project's Claude folder: the repository's ordo files under .claude/yapus/ordo and the project's .claude/settings.local.json"
   },
   {
     "file": "hooks/shared/hooks-path/get-rules-directory.ts",

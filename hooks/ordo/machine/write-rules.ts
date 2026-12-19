@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getRulesDirectory } from '../../shared/hooks-path/get-rules-directory.ts';
-import type { Plugin } from './read-plugin.ts';
+import type { Plugin } from '../../shared/ordo/read-plugin.ts';
 
 // Writes the rule files under home and removes every other regular .md file of
 // the directory, so the rule of a dropped standard leaves; returns the paths.
