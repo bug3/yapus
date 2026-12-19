@@ -15,6 +15,9 @@ export interface Input {
   readonly projectRoot: string | undefined;
   // Claude Code's configuration directory, which holds every auto memory.
   readonly configDirectory: string | undefined;
+  // The directory whose memory holds the person's rules for every project, as
+  // the start list reads it, undefined when none is known.
+  readonly personConfigDirectory: string | undefined;
 }
 
 export type Verdict =
@@ -50,7 +53,7 @@ export function getVerdict(input: Input): Verdict {
   }
 
   const { filePath, content, newString } = parsed.write;
-  const { configDirectory } = input;
+  const { configDirectory, personConfigDirectory } = input;
 
   // Without a configuration directory no auto memory is known.
   if (
@@ -63,7 +66,9 @@ export function getVerdict(input: Input): Verdict {
 
   const gateText = readGateText(basename(filePath), {
     memory: memoryDirectory,
-    personRules: join(getMemoryDirectory(configDirectory), RULES),
+    personRules: personConfigDirectory === undefined
+      ? undefined
+      : join(getMemoryDirectory(personConfigDirectory), RULES),
   });
 
   return gateText.kind === 'failure'

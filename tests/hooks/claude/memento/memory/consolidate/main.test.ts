@@ -8,6 +8,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -96,6 +97,54 @@ test('names an unknown directory for the person\'s rules where no configuration 
     cwd: makeTempDir(t),
     encoding: 'utf8',
     env: { ...makeEnv(t, migration), HOME: '', CLAUDE_CONFIG_DIR: '' },
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+
+  assert.deepEqual([run.status, run.stderr], [0, '']);
+  assert.match(
+    run.stdout,
+    / <name>\.md in an unknown directory: leave the source in place until CLAUDE_CONFIG_DIR or HOME is set\. Not for /u,
+  );
+});
+
+test('names the person\'s rules of the active store when a profile is active', (t) => {
+  const migration = makeBareProject(t);
+  const home = realpathSync(makeTempDir(t));
+  const activeRules = join(home, '.yapus', 'profiles', 'p1', '.yapus', 'memory', 'rules');
+
+  mkdirSync(activeRules, { recursive: true });
+  writeFileSync(
+    join(home, '.yapus', 'active.json'),
+    JSON.stringify({
+      format: 1,
+      id: 'p1',
+      config: realpathSync(migration.configDirectory),
+      origin: 'inline',
+    }),
+  );
+
+  const run = spawnSync('bash', [RUN_SH, HOOK_NAME, migration.projectRoot], {
+    cwd: makeTempDir(t),
+    encoding: 'utf8',
+    env: { ...makeEnv(t, migration), HOME: home },
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+
+  assert.deepEqual([run.status, run.stderr], [0, '']);
+  assert.ok(run.stdout.includes(` <name>.md in ${ activeRules }. Not for `));
+});
+
+test('names an unknown directory for the person\'s rules where the store is broken', (t) => {
+  const migration = makeBareProject(t);
+  const home = makeTempDir(t);
+
+  mkdirSync(join(home, '.yapus'));
+  writeFileSync(join(home, '.yapus', 'active.json'), JSON.stringify({ format: 2, id: 'p1' }));
+
+  const run = spawnSync('bash', [RUN_SH, HOOK_NAME, migration.projectRoot], {
+    cwd: makeTempDir(t),
+    encoding: 'utf8',
+    env: { ...makeEnv(t, migration), HOME: home },
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
 
