@@ -74,7 +74,7 @@ On request, `/contextus:deep-dive` gathers and checks the context of a large tas
 - **Parallel work** - independent tasks launch together in the background, each subagent on its own files, while the main agent goes on with the work independent of them.
 - **Return cap** - a subagent's return past 12,000 characters is sent back once to be shortened.
 - **Survives compaction** - after a compaction, the newest prompts you typed come back with the paths of the newest plans, within 5,400 characters. [More](https://yapus.dev/memento#prompt-log)
-- **Sorted memory** - Claude Code keeps notes across sessions, its auto memory, and loads them in every session. With `.yapus/memory` in a project, memento keeps auto memory for what every session needs and sorts every other fact into that directory: `work` for open items, `rules` for how to act in a named situation, `reference` for the rest. A new auto memory file is refused unless it says why every session needs it. [More](https://yapus.dev/memento#memory)
+- **Sorted memory** - Claude Code keeps notes across sessions, its auto memory, and loads them in every session. With `.yapus/memory` in a project, memento keeps auto memory for what every session needs and sorts every other fact into that directory: `work` for open items, `rules` for how to act in a named situation, `reference` for the rest. When you correct the agent or pass over its recommendation, it keeps the lesson in one place, a check, the repository's text, the project's memory or your rules for every project. [More](https://yapus.dev/memento#memory)
 - **Project memory** - `/memento:organize` creates `.yapus/memory` and sorts auto memory into it, after your ok.
 
 ### Independent Review
