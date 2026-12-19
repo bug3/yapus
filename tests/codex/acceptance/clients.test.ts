@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { plugin, SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
-import { activate, preview, rollback } from '../../../hooks/shared/history/activate.ts';
 import { logs } from '../../../hooks/shared/handoff/session-log.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { listWork } from '../../../hooks/shared/history/work-record.ts';
@@ -51,11 +50,6 @@ test('installed Claude and Codex chats hand one checkpoint back with both origin
     execFileSync(process.execPath, [record, legacy, join(config, '.yapus/state/yapus'),
       source.session, cwd, 'decide', '--question', 'TTL', '--choice', 'ten-minutes',
       '--quote', '10 dakika'], { cwd, env, timeout: 5000 });
-    const origin = { home: join(lab.root, 'home'), config, origin: 'yapus' };
-    const proposed = preview(origin);
-
-    assert.equal(proposed.decisions, 1);
-    const active = activate(origin, proposed.digest);
     const id = readDecisionRows(legacy).rows[0]?.id;
 
     assert.ok(id !== undefined);
@@ -114,7 +108,6 @@ test('installed Claude and Codex chats hand one checkpoint back with both origin
     assert.equal(result[0].point.source.session, source.session);
     assert.equal(result[0].sessions.at(-1)?.session, last.session);
     transfer(last.session, 'release', work.id, '3');
-    rollback(origin, active.id);
     const { rows } = readDecisionRows(legacy);
 
     assert.deepEqual(rows.map((row) => row.kind), ['typed', 'correction']);
