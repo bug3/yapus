@@ -515,6 +515,37 @@ test('passes a Write of the finish list of the run', (t) => {
   assert.deepEqual(getToolVerdict('Write', { file_path: path, content: '{}' }, context), PASS);
 });
 
+test('passes a Write or an Edit of the run\'s finish list, another run\'s refused', (t) => {
+  const { context, root, runDirectory } = makeFixture(t);
+  const finish = join(runDirectory, 'finish.json');
+  const other = join(
+    getRunDirectory(root, 'other-session', '2026-12-01T09:00:00.000Z'),
+    'finish.json',
+  );
+  const edit = { old_string: '{}', new_string: '[]' };
+
+  for (const path of [finish, other]) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, '{}\n');
+  }
+
+  assert.deepEqual([
+    getToolVerdict('Write', { file_path: finish, content: '{}' }, context),
+    getToolVerdict('Edit', { file_path: finish, ...edit }, context),
+    getToolVerdict('Write', { file_path: other, content: '{}' }, context),
+    getToolVerdict('Edit', { file_path: other, ...edit }, context),
+  ], [
+    { kind: 'backup', paths: [finish] },
+    { kind: 'backup', paths: [finish] },
+    ...[other, other].map((path) => ({
+      kind: 'refuse',
+      guard: 'no-backup',
+      cause: 'critical-path',
+      reason: guardReasons.runFile(path),
+    })),
+  ]);
+});
+
 test('refuses a Write to a file of the run in another case where case is ignored', (t) => {
   const { context, runDirectory } = makeFixture(t, 'darwin');
   const path = join(runDirectory.replace('/.yapus/', '/.YAPUS/'), 'record.jsonl');

@@ -23,6 +23,9 @@ import {
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 import { getGitEnv, runGit as runTestGit } from '../../../../../../helpers/run-git.ts';
 import { makeAfkRun, SESSION_ID } from '../../../../shared/afk/helpers/make-afk-run.ts';
+import {
+  getRunDirectory,
+} from '../../../../../../../hooks/shared/afk/get-run-directory.ts';
 
 interface Fixture {
   readonly root: string;
@@ -1014,6 +1017,71 @@ test('passes a touch or mkdir whose literal start is an ancestor or may name fin
   ], [PASS, PASS, PASS, PASS]);
 });
 
+// Another session, and a start time for a run the fixture did not start.
+const OTHER_SESSION = 'other-session';
+const STARTED_AT = '2026-12-01T09:00:00.000Z';
+
+// The verdicts on an append to, an overwrite, a delete, a move away and a git
+// clean of a finish list, which each command finds present.
+function judgeFinishWrites(finish: string, outside: string, context: GuardContext): unknown[] {
+  return [
+    `echo x >> ${ finish }`,
+    `echo {} > ${ finish }`,
+    `rm ${ finish }`,
+    `mv ${ finish } ${ join(outside, 'moved.json') }`,
+    `git clean -fx ${ finish }`,
+  ].map((line) => {
+    mkdirSync(dirname(finish), { recursive: true });
+    writeFileSync(finish, '{}\n');
+
+    return getBashVerdict(line, context);
+  });
+}
+
+test('passes the writes of the active run\'s finish list', (t) => {
+  const { context, outside, runDirectory } = makeFixture(t);
+  const finish = join(runDirectory, 'finish.json');
+
+  assert.deepEqual([
+    judgeFinishWrites(finish, outside, context),
+    getBashVerdict(`touch ${ runDirectory }/"$f"`, context),
+    getBashVerdict(`touch ${ runDirectory }/fin*`, context),
+  ], [
+    [PASS, ...Array.from({ length: 4 }, () => ({ kind: 'backup', paths: [finish] }))],
+    PASS,
+    PASS,
+  ]);
+});
+
+test('refuses the writes of a finish list of no active run, at any depth', (t) => {
+  const { context, outside, root, runDirectory } = makeFixture(t);
+  const other = getRunDirectory(root, OTHER_SESSION, STARTED_AT);
+  const others = [
+    other,
+    getRunDirectory(root, SESSION_ID, STARTED_AT),
+    join(root, '.yapus', 'afk', 'x', 'y'),
+  ];
+
+  assert.deepEqual(
+    others.map((each) => judgeFinishWrites(join(each, 'finish.json'), outside, context)),
+    others.map((each) => Array.from(
+      { length: 5 },
+      () => refuseRunFile(join(each, 'finish.json')),
+    )),
+  );
+  assert.deepEqual([
+    getBashVerdict(`touch ${ other }/"$f"`, context),
+    getBashVerdict(`touch ${ other }/fin*`, context),
+    getBashVerdict(`touch ${ dirname(runDirectory) }/"$f"`, context),
+    getBashVerdict(`echo {} > ${ runDirectory }/"$f"`, context),
+  ], [
+    refuseRunFile(other),
+    refuseRunFile(join(other, 'fin')),
+    refuseRunFile(dirname(runDirectory)),
+    refuseNotLiteral(guardReasons.notLiteral(`${ runDirectory }/$f`)),
+  ]);
+});
+
 test('refuses a touch or a mkdir of a find whose text before {} lies in run files', (t) => {
   const { context, dataDir, outside, root, runDirectory } = makeFixture(t);
   const pluginDataDir = join(outside, 'plugins', 'data', 'autonomia-inline');
@@ -1445,6 +1513,18 @@ test('refuses a write or a delete of run files under either root of a two-root r
     refuseRunFile(join(workRoot, '.yapus')),
     refuseRunFile(stateRecord),
   ]);
+});
+
+test('refuses a write of the finish list in the other root of a two-root run', (t) => {
+  const { context, runDirectory, stateRoot, workRoot } = makeTwoRoots(t);
+  const workFinish = join(workRoot, relative(stateRoot, runDirectory), 'finish.json');
+
+  mkdirSync(dirname(workFinish), { recursive: true });
+
+  assert.deepEqual([
+    getBashVerdict(`echo {} > ${ workFinish }`, context),
+    getBashVerdict(`echo {} > ${ join(runDirectory, 'finish.json') }`, context),
+  ], [refuseRunFile(workFinish), PASS]);
 });
 
 test('refuses an extraction into the state root of a two-root run, not the work root', (t) => {

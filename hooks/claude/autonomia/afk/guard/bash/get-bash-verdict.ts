@@ -1,5 +1,5 @@
 import { lstatSync, realpathSync, statSync, type Stats } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { runGit } from '../../../../../shared/git/run-git.ts';
 import { readCd, UNKNOWN_CD, type Cd } from '../../../../../shared/gh/calls/read-cd.ts';
 import {
@@ -76,12 +76,16 @@ export type GuardVerdict =
   };
 
 // Where a Bash command runs: the absolute directory it starts in, the home
-// directory, the environment for git, and the run it runs in.
+// directory, the environment for git, and the run it runs in, whose
+// directory holds the one finish list a command may write.
 export interface GuardContext {
   readonly cwd: string;
   readonly home: string;
   readonly env: NodeJS.ProcessEnv;
-  readonly run: Pick<RunState, 'projectRoot' | 'workRoot' | 'billing' | 'nestedSessions'>;
+  readonly run: Pick<
+    RunState,
+    'projectRoot' | 'workRoot' | 'runDirectory' | 'billing' | 'nestedSessions'
+  >;
   // The state directory, absolute, which holds the run's state, its launch
   // limit and its launch log, and the plugin's data directory, absolute,
   // which holds the marker that a run is active.
@@ -162,9 +166,6 @@ const FOUND_FILES = '{}';
 const FOUND_AS_GLOB = '*';
 // The writer a pipedPaths refusal names for a redirection.
 const SHELL_REDIRECTION = 'a redirection';
-// The depth of the finish list under the directory of runs:
-// <YYYY-MM>/<run directory>/finish.json.
-const FINISH_DEPTH = 3;
 // The operands xargs adds to its command, read from a pipe.
 const PIPED_OPERANDS: Word = { text: FOUND_FILES, isLiteral: false };
 const GIT = 'git';
@@ -949,24 +950,22 @@ function findTreeTop(directory: string): string {
 }
 
 // A path a run keeps from the model: one in the directory of runs of the
-// state root or of the work root, which the run's own programs write, a
-// run's finish list aside, which the main agent writes, or one in the state
-// directory or the plugin's data directory, which the plugins' programs and
-// hooks write and where an edit would end the run or move its deadline; for
-// a delete, also a directory that holds any of them. Each directory counts as
-// written and with its links resolved, as the path was.
+// state root or of the work root, which the run's own programs write, the
+// active run's finish list in its run directory aside, which the main agent
+// writes, or one in the state directory or the plugin's data directory, which
+// the plugins' programs and hooks write and where an edit would end the run
+// or move its deadline; for a delete, also a directory that holds any of
+// them. Each directory counts as written and with its links resolved, as the
+// path was.
 function isRunFile(path: string, place: Place, isDelete: boolean): boolean {
   const folded = foldCase(path);
   const isUnder = (directory: string): boolean => isSelfOrInside(folded, directory)
     || (isDelete && isSelfOrAncestor(folded, directory));
   const runDirectories = [place.stateRoot, place.workRoot]
     .flatMap((root) => withLinks(getAfkDirectory(root)));
-  const isRunsFile = runDirectories.some((runs) => {
-    const names = relative(runs, folded).split(sep);
-    const isFinish = names.length === FINISH_DEPTH && names.at(-1) === RUN_FILES.finish;
-
-    return isUnder(runs) && !(isFinish && isSelfOrInside(folded, runs));
-  });
+  const isFinish = withLinks(place.run.runDirectory)
+    .some((directory) => folded === join(directory, RUN_FILES.finish));
+  const isRunsFile = !isFinish && runDirectories.some(isUnder);
 
   return isRunsFile
     || [place.dataDir, place.pluginDataDir].flatMap((each) => withLinks(each)).some(isUnder);
@@ -989,8 +988,8 @@ function findRunPrefix(word: Word, scope: Scope, place: Place): string | undefin
 // itself included, so that the word names a path there whatever the
 // expansion gives; undefined where it does not, where no text stands before
 // the expansion, where the guard cannot resolve it, and where it may still
-// name a finish list: a run directory itself, or a name in it that starts
-// `finish.json`. A text such as `<dir>$x` that the expansion could carry to a
+// name the active run's finish list: its run directory itself, or a name in
+// it that starts `finish.json`. A text such as `<dir>$x` that the expansion could carry to a
 // sibling of the directory is read as inside it.
 function findRunStart(word: Word, cwd: string | undefined, place: Place): string | undefined {
   const prefix = resolvePathPrefix(word, cwd, place.home);
@@ -1004,15 +1003,8 @@ function findRunStart(word: Word, cwd: string | undefined, place: Place): string
 function mayNameFinish(path: string, place: Place): boolean {
   const folded = foldCase(path);
 
-  return [place.stateRoot, place.workRoot]
-    .flatMap((root) => withLinks(getAfkDirectory(root)))
-    .some((runs) => {
-      const names = relative(runs, folded).split(sep);
-      const last = names.at(-1) ?? '';
-
-      return isSelfOrInside(folded, runs) && (names.length === FINISH_DEPTH - 1
-        || (names.length === FINISH_DEPTH && RUN_FILES.finish.startsWith(last)));
-    });
+  return withLinks(place.run.runDirectory).some((directory) => folded === directory
+    || (dirname(folded) === directory && RUN_FILES.finish.startsWith(basename(folded))));
 }
 
 // A directory as written and with its links resolved, each folded for
