@@ -28,12 +28,42 @@ test('names the state directory of the origin and leaves it unmade', (t) => {
   );
 });
 
-test('gives an environment naming the configuration and the data directory', (t) => {
+test('gives an environment naming the home, the configuration and the data directory', (t) => {
   const dirs = makeStateDirs(t, { plugin: 'orchestra', origin: 'inline' });
 
   assert.deepEqual(
-    [dirs.env.CLAUDE_CONFIG_DIR, dirs.env.CLAUDE_PLUGIN_DATA, dirs.env.PATH],
-    [dirs.configDirectory, dirs.pluginDataDir, process.env.PATH],
+    [dirs.env.HOME, dirs.env.CLAUDE_CONFIG_DIR, dirs.env.CLAUDE_PLUGIN_DATA, dirs.env.PATH],
+    [dirs.home, dirs.configDirectory, dirs.pluginDataDir, process.env.PATH],
+  );
+});
+
+test('gives each test a home of its own, apart from the home of the run', async (t) => {
+  const homes: string[] = [];
+
+  for (const name of ['first', 'second']) {
+    await t.test(name, (subtest) => {
+      const { home } = makeStateDirs(subtest, { plugin: 'memento', origin: 'inline' });
+
+      homes.push(home);
+      assert.deepEqual([home.startsWith(tmpdir()), existsSync(home)], [true, true]);
+    });
+  }
+
+  assert.deepEqual(
+    [homes.length, new Set(homes).size, homes.includes(process.env.HOME ?? '')],
+    [2, 2, false],
+  );
+});
+
+test('gives the plugins of one test one home', (t) => {
+  const configDirectory = makeTempDir(t);
+  const orchestra = makeStateDirs(t, { plugin: 'orchestra', origin: 'inline', configDirectory });
+  const memento = makeStateDirs(t, { plugin: 'memento', origin: 'inline', configDirectory });
+  const other = makeStateDirs(t, { plugin: 'memento', origin: 'yapus' });
+
+  assert.deepEqual(
+    [memento.home, other.home, memento.env.HOME, other.env.HOME],
+    [orchestra.home, orchestra.home, orchestra.home, orchestra.home],
   );
 });
 
@@ -52,12 +82,13 @@ test('gives two plugins of one configuration one state directory', (t) => {
   );
 });
 
-test('removes the configuration directory it made when the test ends', async (t) => {
+test('removes the home and the configuration directory it made when the test ends', async (t) => {
+  let home = '';
   let configDirectory = '';
 
   await t.test('makes the directories', (subtest) => {
-    ({ configDirectory } = makeStateDirs(subtest, { plugin: 'memento', origin: 'inline' }));
+    ({ home, configDirectory } = makeStateDirs(subtest, { plugin: 'memento', origin: 'inline' }));
   });
 
-  assert.equal(existsSync(configDirectory), false);
+  assert.deepEqual([existsSync(home), existsSync(configDirectory)], [false, false]);
 });
