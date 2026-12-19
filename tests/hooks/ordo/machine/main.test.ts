@@ -20,14 +20,15 @@ const LINK_REFUSAL = 'is a link; ordo writes its standards only into a folder of
 // The undo lines of an install whose hooks are its own.
 function getUndo(home: string, rulesDirectory: string): string {
   const ordo = join(home, '.claude', 'yapus', 'ordo');
-  const hooks = join(ordo, 'hooks', 'git');
+  const hooks = join(ordo, 'hooks');
 
   return [
     'To undo:',
     `  remove ${ rulesDirectory }/, ordo's own folder`,
     `  remove ${ join(ordo, 'version') }`,
-    `  git config --global --unset core.hooksPath, while it is ${ hooks }, `
-    + `and remove ${ hooks }/, when Codex does not use these hooks`,
+    `  git config --global --unset core.hooksPath, while it is ${ join(hooks, 'git') }, `
+    + `and remove ${ hooks }/, when Codex does not use these hooks; the exclusion list `
+    + `${ join(ordo, 'excluded.json') } stays, so excluded projects stay excluded`,
     '',
   ].join('\n');
 }

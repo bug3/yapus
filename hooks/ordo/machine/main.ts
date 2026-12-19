@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
+import { getExclusionPath } from '../../shared/exclusion/get-exclusion-path.ts';
 import { getFirstLine } from '../../shared/get-first-line.ts';
 import { getHooksPath, portableDirectory } from '../../shared/hooks-path/get-hooks-path.ts';
 import { getRulesDirectory } from '../../shared/hooks-path/get-rules-directory.ts';
@@ -73,6 +74,8 @@ function main(): void {
         + 'ordo writes its standards only into a folder of its own, nothing written'));
     }
 
+    // Read before any write, so conflicting exclusion lists stop with nothing written.
+    const exclusionList = getExclusionPath(home);
     const hooks = writeHooks(home, root);
     const rules = writeRules(rulesDirectory, plugin);
     const hooksDirectory = getHooksPath(home);
@@ -87,7 +90,7 @@ function main(): void {
 
     const written = [...rules, ...hooks, writeStamp(home, plugin.version)];
     const undo = getUndo({
-      rulesDirectory, stamp: getStampPath(home), hooksDirectory, hasSharedHooks,
+      rulesDirectory, stamp: getStampPath(home), hooksDirectory, exclusionList, hasSharedHooks,
     });
 
     stop(0, [`yapus ordo ${ mode }: wrote`, ...written, ...undo]);
@@ -97,12 +100,15 @@ function main(): void {
 }
 
 // The steps that undo the install, naming only ordo's own folders; shared
-// hooks stay, since Codex's install uses them.
+// hooks stay, since Codex's install uses them, and the exclusion list stays,
+// so excluded projects stay excluded. hooksDirectory is the value
+// core.hooksPath holds; ordo's hooks are its parent folder.
 function getUndo(
-  { rulesDirectory, stamp, hooksDirectory, hasSharedHooks }: {
+  { rulesDirectory, stamp, hooksDirectory, exclusionList, hasSharedHooks }: {
     readonly rulesDirectory: string;
     readonly stamp: string;
     readonly hooksDirectory: string;
+    readonly exclusionList: string;
     readonly hasSharedHooks: boolean;
   },
 ): string[] {
@@ -118,7 +124,8 @@ function getUndo(
     `  remove ${ rulesDirectory }/, ordo's own folder`,
     `  remove ${ stamp }`,
     `  git config --global --unset core.hooksPath, while it is ${ hooksDirectory }, `
-    + `and remove ${ hooksDirectory }/, when Codex does not use these hooks`,
+    + `and remove ${ dirname(hooksDirectory) }/, when Codex does not use these hooks; `
+    + `the exclusion list ${ exclusionList } stays, so excluded projects stay excluded`,
   ];
 }
 
