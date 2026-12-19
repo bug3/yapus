@@ -145,7 +145,7 @@ test('asks for a finish item for each finish point no criterion covers', () => {
 test('asks for fences from the agreement\'s agreed out points', () => {
   const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
 
-  assert.match(text, /^3\. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone,/mu);
+  assert.match(text, /^4\. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone,/mu);
 });
 
 test('asks finish.json to name the branch the run\'s commits land on', () => {
