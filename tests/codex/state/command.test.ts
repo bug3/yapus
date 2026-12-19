@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
-import { machineRoot } from '../../../hooks/shared/history/machine-root.ts';
+import { machineRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 test('an offline preview never activates the archive without the matching confirmation', (t) => {

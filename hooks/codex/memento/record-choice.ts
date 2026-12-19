@@ -13,8 +13,8 @@ import { readDecisionRows } from '../../shared/decisions/read-decision-rows.ts';
 import { isRecord } from '../../shared/is-record.ts';
 import { withLock } from '../../shared/files/with-lock.ts';
 import { parseLines } from '../../shared/handoff/session-log.ts';
-import { machineRoot } from '../../shared/history/machine-root.ts';
 import { findSessionFile } from '../../shared/sessions/find-session-file.ts';
+import { machineRoot } from '../../shared/store/layout/machine-store.ts';
 import type { Hook } from '../session/read-hook.ts';
 import { logId, witnessed } from '../session/prompt-proof.ts';
 

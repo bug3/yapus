@@ -1,12 +1,12 @@
 import { dirname, join } from 'node:path';
 import { excerpt } from '../../shared/handoff/search-sessions.ts';
-import { machineRoot, projectBase } from '../../shared/history/machine-root.ts';
 import { listWork } from '../../shared/history/work-record.ts';
 import { readRuleEntries } from '../../shared/memory/read-entries.ts';
 import { getPlansDirectory } from '../../shared/plan-link/get-plans-directory.ts';
 import { formatRecall } from '../../shared/recall/format-recall.ts';
 import { readPrompts } from '../../shared/recall/read-prompts.ts';
 import { readPlans } from '../../shared/sessions/read-plans.ts';
+import { machineRoot, machineStore } from '../../shared/store/layout/machine-store.ts';
 import { findMoves } from '../../shared/upgrade/find-moves.ts';
 import type { Hook } from '../session/read-hook.ts';
 import type { Project } from '../../shared/history/project-identity.ts';
@@ -37,7 +37,7 @@ export function recall(hook: Hook, project: Project, path?: string): string {
   }
 
   if (hook.input.source === 'compact' || hook.input.source === 'resume') {
-    const work = listWork({ base: projectBase(hook.home), project: project.id })
+    const work = listWork({ base: machineStore(hook.home), project: project.id })
       .filter((entry) => entry.sessions.at(-1)?.session === hook.session && !entry.released);
     const plans = readPlans(getPlansDirectory(project.primary));
     const read = path === undefined ? undefined : readPrompts(path);

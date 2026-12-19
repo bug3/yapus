@@ -1,10 +1,10 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { field, readRecord } from '../files/read-record.ts';
-import { isSafeId } from '../is-safe-id.ts';
+import { field, readRecord } from '../../files/read-record.ts';
+import { isSafeId } from '../../is-safe-id.ts';
 
 // The durable project store is independent of which decision archive is active.
-export function projectBase(home: string): string {
+export function machineStore(home: string): string {
   if (!isAbsolute(home)) {
     throw new Error('Project history requires an absolute home');
   }
@@ -50,4 +50,12 @@ export function settingsRoot(home: string): string {
   }
 
   return join(machineRoot(home), 'state', origin);
+}
+
+export function runtimePath(home: string, session: string): string {
+  if (!isAbsolute(home) || !isSafeId(session)) {
+    throw new Error('Invalid home or session id');
+  }
+
+  return join(home, '.yapus', 'runtime', 'codex', session);
 }

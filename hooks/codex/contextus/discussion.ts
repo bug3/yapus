@@ -8,11 +8,10 @@ import { hashText } from '../../shared/files/hash-text.ts';
 import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 import { logs } from '../../shared/handoff/session-log.ts';
-import { machineRoot } from '../../shared/history/machine-root.ts';
+import { machineRoot, runtimePath } from '../../shared/store/layout/machine-store.ts';
 import { readDecisionRecord } from '../memento/record-choice.ts';
 import { validPlan } from './valid-plan.ts';
 import { logId, witnessed } from '../session/prompt-proof.ts';
-import { runtimePath } from '../session/read-hook.ts';
 
 export function discussion(
   source: { home: string; project: string; session: string; readOnly?: boolean },

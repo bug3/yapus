@@ -4,11 +4,11 @@ import { readRecord, type Fields } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { type GitRun, runGit } from '../../../shared/git/run-git.ts';
-import { projectBase, settingsRoot } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { sumLines } from '../../../shared/orchestra/sum-lines.ts';
 import { readBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
+import { machineStore, settingsRoot } from '../../../shared/store/layout/machine-store.ts';
 import type { Hook } from '../../session/read-hook.ts';
 import { snapshot } from '../jobs/ledger.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
@@ -179,7 +179,7 @@ function additions(git: Git, root: string, known: Fields): Additions {
 
 // The commits of the project's finished slices, read where sliceState keeps their records.
 function sliceCommits(home: string, project: string): unknown[] {
-  const records = join(projectBase(home), 'projects', project, 'slices');
+  const records = join(machineStore(home), 'projects', project, 'slices');
 
   if (!existsSync(records)) {
     return [];

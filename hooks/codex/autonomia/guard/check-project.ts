@@ -2,8 +2,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { activeRun } from '../../../shared/afk/active-run.ts';
 import { readRecord } from '../../../shared/files/read-record.ts';
-import { machineRoot } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
+import { machineRoot } from '../../../shared/store/layout/machine-store.ts';
 import type { Location, Target } from '../undo/location.ts';
 
 export function checkProject(where: Location, target: Target, isUndo = false): void {

@@ -7,9 +7,9 @@ import { dirname, join, sep } from 'node:path';
 import { readRecord } from '../files/read-record.ts';
 import { withLock } from '../files/with-lock.ts';
 import { writeRecord } from '../files/write-record.ts';
+import { machineRoot } from '../store/layout/machine-store.ts';
 import { checkWriters } from './check-writers.ts';
 import { inventory, type Inventory, PARTS } from './inventory.ts';
-import { machineRoot } from './machine-root.ts';
 
 export interface Source {
   readonly home: string;

@@ -1,12 +1,11 @@
 import { join } from 'node:path';
 import { readRecord, field } from '../../../shared/files/read-record.ts';
 import { writeRefusal } from '../../../shared/files/write-refusal.ts';
-import { settingsRoot } from '../../../shared/history/machine-root.ts';
 import { readBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
 import { readLimit } from '../../../shared/settings/read-limit.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
+import { runtimePath, settingsRoot } from '../../../shared/store/layout/machine-store.ts';
 import { currentProject } from '../../session/current-project.ts';
-import { runtimePath } from '../../session/read-hook.ts';
 import { finishSlice } from '../plans/finish-slice.ts';
 import { readPlan } from '../plans/read-plan.ts';
 import { roles } from '../roles/roles.ts';

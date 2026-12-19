@@ -5,8 +5,8 @@ import { test, type TestContext } from 'node:test';
 import {
   rolePreferences, selectWorker, verifyAccount,
 } from '../../../hooks/codex/orchestra/roles/select-worker.ts';
-import { settingsRoot } from '../../../hooks/shared/history/machine-root.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
+import { settingsRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 function setup(t: TestContext) {

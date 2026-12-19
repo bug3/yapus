@@ -154,13 +154,6 @@
     "part": "machine-store"
   },
   {
-    "file": "hooks/codex/session/read-hook.ts",
-    "root": ".yapus",
-    "count": 1,
-    "reason": "path",
-    "part": "machine-store"
-  },
-  {
     "file": "hooks/git/is-codex-agent.ts",
     "root": ".yapus",
     "count": 1,
@@ -220,13 +213,6 @@
   },
   {
     "file": "hooks/shared/history/activate.ts",
-    "root": ".yapus",
-    "count": 6,
-    "reason": "path",
-    "part": "machine-store"
-  },
-  {
-    "file": "hooks/shared/history/machine-root.ts",
     "root": ".yapus",
     "count": 6,
     "reason": "path",

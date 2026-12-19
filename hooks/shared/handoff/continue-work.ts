@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { projectBase } from '../history/machine-root.ts';
 import { projectIdentity } from '../history/project-identity.ts';
 import { treeStamp } from '../history/tree-stamp.ts';
 import {
@@ -9,6 +8,7 @@ import {
   workRecord,
 } from '../history/work-record.ts';
 import { getPlanFile } from '../plan-link/get-plan-file.ts';
+import { machineStore } from '../store/layout/machine-store.ts';
 import { describeSession } from './describe-session.ts';
 import {
   decisionRows, decisionSession, projectRoots, type Query, searchSessions,
@@ -59,7 +59,7 @@ export function continueWork(current: Current, args: readonly string[]): string 
   const [operation, key, ...rest] = args;
   const { cwd, env, session, client } = current;
   const project = projectIdentity(cwd, env);
-  const store = { base: projectBase(env.HOME ?? ''), project: project.id };
+  const store = { base: machineStore(env.HOME ?? ''), project: project.id };
   const target = { client, session };
 
   if (operation === 'search' || operation === 'show' || operation === 'claim') {

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { settingsRoot } from '../../../shared/store/layout/machine-store.ts';
 import { dive } from '../../contextus/research/dive.ts';
-import { settingsRoot } from '../../../shared/history/machine-root.ts';
 import { readLimit } from '../../../shared/settings/read-limit.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';

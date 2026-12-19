@@ -1,6 +1,7 @@
 import { continueWork } from '../../../hooks/shared/handoff/continue-work.ts';
 import { searchSessions } from '../../../hooks/shared/handoff/search-sessions.ts';
 import { getSessionPath } from '../../../hooks/shared/sessions/get-session-path.ts';
+import { machineRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -16,7 +17,6 @@ import {
 } from '../../../hooks/claude/shared/decisions/store/get-record-directory.ts';
 import { appendDecisionRow } from '../../../hooks/shared/decisions/append-decision-row.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
-import { machineRoot } from '../../../hooks/shared/history/machine-root.ts';
 import { activate, preview, rollback } from '../../../hooks/shared/history/activate.ts';
 import { resolveStateDirectory } from '../../../hooks/shared/state/resolve-state-directory.ts';
 import { makeTempDir } from '../../helpers/make-temp-dir.ts';

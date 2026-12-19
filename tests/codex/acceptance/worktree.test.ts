@@ -3,8 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
-import { runtimePath } from '../../../hooks/codex/session/read-hook.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
+import { runtimePath } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 

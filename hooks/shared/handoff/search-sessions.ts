@@ -3,10 +3,10 @@ import { isAbsolute, join, sep } from 'node:path';
 import type { DecisionRecordRow } from '../decisions/decision-row-kinds.ts';
 import { readDecisionRows } from '../decisions/read-decision-rows.ts';
 import { runGit } from '../git/run-git.ts';
-import { machineRoot, projectBase } from '../history/machine-root.ts';
 import { projectIdentity, type Project } from '../history/project-identity.ts';
 import { listWork, type Session, type Work } from '../history/work-record.ts';
 import { getConfigDirectory } from '../state/get-config-directory.ts';
+import { machineRoot, machineStore } from '../store/layout/machine-store.ts';
 import { entryDigest, logs, type Entry, type SessionLog } from './session-log.ts';
 
 export interface Query {
@@ -179,7 +179,7 @@ export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEn
   const project = projectIdentity(cwd, env);
   const stores = clientRows(env, ['claude', 'codex']);
   const dirs = projectRoots(project, stores.flatMap(({ rows }) => rows), env);
-  const work = listWork({ base: projectBase(env.HOME ?? ''), project: project.id });
+  const work = listWork({ base: machineStore(env.HOME ?? ''), project: project.id });
   const local = stores.map(({ client, rows }) => ({
     client, rows: rows.filter((row) => dirs.includes(row.project)),
   }));

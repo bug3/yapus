@@ -3,8 +3,9 @@ import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { invocation, register } from '../../../hooks/codex/orchestra/register.ts';
-import { runtimePath, type Hook } from '../../../hooks/codex/session/read-hook.ts';
+import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
+import { runtimePath } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
 const META = '_meta';

@@ -1,12 +1,12 @@
 import { rmSync } from 'node:fs';
 import { readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
-import { projectBase } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
 import {
   listWork, type Store, type Work, workRecord,
 } from '../../../shared/history/work-record.ts';
+import { machineStore } from '../../../shared/store/layout/machine-store.ts';
 import { verifyClosure } from './verify-closure.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { continueWork } from '../../../shared/handoff/continue-work.ts';
@@ -50,7 +50,7 @@ try {
       throw new Error('No active Claude storage for the task budget');
     }
 
-    const store = { base: projectBase(env.HOME ?? ''), project: projectIdentity(cwd, env).id };
+    const store = { base: machineStore(env.HOME ?? ''), project: projectIdentity(cwd, env).id };
     const isBusy = listWork(store).some((entry) => !entry.released
       && entry.sessions.at(-1)?.client === 'claude'
       && entry.sessions.at(-1)?.session === session);

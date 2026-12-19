@@ -6,11 +6,12 @@ import { discussion } from '../../../hooks/codex/contextus/discussion.ts';
 import { agreementKey } from '../../../hooks/codex/contextus/agreement-key.ts';
 import { recordChoice } from '../../../hooks/codex/memento/record-choice.ts';
 import { remember } from '../../../hooks/codex/memento/remember.ts';
-import { type Hook, runtimePath } from '../../../hooks/codex/session/read-hook.ts';
+import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
 import { appendDecisionRow } from '../../../hooks/shared/decisions/append-decision-row.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import { readPointKinds } from '../../../hooks/shared/discussion/read-point-kinds.ts';
+import { runtimePath } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 const PLAN = '2026-12/demo';

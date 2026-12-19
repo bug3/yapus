@@ -1,9 +1,9 @@
 import { describeSession } from '../../shared/handoff/describe-session.ts';
 import { readIntent } from '../../shared/handoff/read-intent.ts';
-import { settingsRoot } from '../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../shared/history/project-identity.ts';
 import { readMode } from '../../shared/settings/read-mode.ts';
 import type { Fields } from '../../shared/files/read-record.ts';
+import { settingsRoot } from '../../shared/store/layout/machine-store.ts';
 import type { Hook } from '../session/read-hook.ts';
 import { context } from '../session/run-hook.ts';
 import { capture } from './capture.ts';

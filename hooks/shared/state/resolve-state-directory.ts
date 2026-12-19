@@ -1,5 +1,5 @@
 import { basename, isAbsolute, join } from 'node:path';
-import { machineRoot } from '../history/machine-root.ts';
+import { machineRoot } from '../store/layout/machine-store.ts';
 import { getConfigDirectory } from './get-config-directory.ts';
 
 // The directory the plugins share their settings and records in, taken from

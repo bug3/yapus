@@ -1,6 +1,6 @@
 import { dirname, isAbsolute, join } from 'node:path';
-import { machineRoot } from '../../../../shared/history/machine-root.ts';
 import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
+import { machineRoot } from '../../../../shared/store/layout/machine-store.ts';
 
 // Why getRecordDirectory gives none, as each caller's failure names it.
 export const NO_CONFIG_DIRECTORY = 'the configuration directory, CLAUDE_CONFIG_DIR or else '

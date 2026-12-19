@@ -8,12 +8,13 @@ import { test, type TestContext } from 'node:test';
 import { prepareLayout } from '../../../hooks/codex/memento/commands/prepare-layout.ts';
 import { recordChoice } from '../../../hooks/codex/memento/record-choice.ts';
 import { remember } from '../../../hooks/codex/memento/remember.ts';
-import { type Hook, runtimePath } from '../../../hooks/codex/session/read-hook.ts';
+import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { logs } from '../../../hooks/shared/handoff/session-log.ts';
 import { findSessionFile } from '../../../hooks/shared/sessions/find-session-file.ts';
+import { runtimePath } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 const DEC = '2026-12-31T23:59:55Z';

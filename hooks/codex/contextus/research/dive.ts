@@ -6,9 +6,9 @@ import { readRecord, type Fields, field } from '../../../shared/files/read-recor
 import { withLock } from '../../../shared/files/with-lock.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { settingsRoot } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
+import { settingsRoot } from '../../../shared/store/layout/machine-store.ts';
 import type { Jobs } from '../../orchestra/jobs/dispatch.ts';
 import type { Invocation } from '../../orchestra/register.ts';
 import { roles } from '../../orchestra/roles/roles.ts';

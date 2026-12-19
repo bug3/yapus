@@ -3,12 +3,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { runtimePath } from '../../../hooks/codex/session/read-hook.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { readPointKinds } from '../../../hooks/shared/discussion/read-point-kinds.ts';
 import { writeRefusal } from '../../../hooks/shared/files/write-refusal.ts';
-import { projectBase } from '../../../hooks/shared/history/machine-root.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
+import { machineStore, runtimePath } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
 const SESSION = 'session';
@@ -107,7 +106,7 @@ test('names the refused path and the approval when Autonomia cannot write its st
   const { lab } = state;
   const project = projectIdentity(lab.cwd, lab.env);
   const id = 'run';
-  const runDirectory = join(projectBase(lab.env.HOME ?? ''), 'projects', project.id,
+  const runDirectory = join(machineStore(lab.env.HOME ?? ''), 'projects', project.id,
     'autonomia', id);
   const directory = join(state.runtime, 'autonomia');
 

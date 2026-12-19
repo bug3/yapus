@@ -16,13 +16,13 @@ import { isRole } from '../../../hooks/codex/orchestra/roles/roles.ts';
 import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
 import { jobEvidence } from '../../../hooks/codex/session/job-evidence.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
-import { settingsRoot } from '../../../hooks/shared/history/machine-root.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { treeStamp } from '../../../hooks/shared/history/tree-stamp.ts';
 import {
   openWork, updateWork, workRecord,
 } from '../../../hooks/shared/history/work-record.ts';
 import { readMode } from '../../../hooks/shared/settings/read-mode.ts';
+import { settingsRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 

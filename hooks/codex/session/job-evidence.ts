@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readRecord } from '../../shared/files/read-record.ts';
-import { settingsRoot } from '../../shared/history/machine-root.ts';
 import { isRecord } from '../../shared/is-record.ts';
 import { readLimit } from '../../shared/settings/read-limit.ts';
+import { settingsRoot } from '../../shared/store/layout/machine-store.ts';
 
 interface History {
   readonly remaining?: number;

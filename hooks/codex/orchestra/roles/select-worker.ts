@@ -1,8 +1,8 @@
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
-import { settingsRoot } from '../../../shared/history/machine-root.ts';
 import { isRecord } from '../../../shared/is-record.ts';
+import { settingsRoot } from '../../../shared/store/layout/machine-store.ts';
 import type { Invocation } from '../register.ts';
 import { isRole, type Role, roles } from './roles.ts';
 
