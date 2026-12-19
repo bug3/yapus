@@ -17,19 +17,24 @@ const TYPESCRIPT_RULES = [
   'code.md', 'engineering.md', 'identifiers.md', 'names.md', 'principles.md', 'typescript.md',
 ] as const;
 
-test('standalone Ordo records the TypeScript rules delivered on Read', CLAUDE, async (t) => {
-  const lab = makeLab(t);
-  const step = { name: 'Read', input: { file_path: join(lab.cwd, 'src/words.ts') } };
-  const markers = TYPESCRIPT_RULES.map((rule) => {
+// The body of each TypeScript rule as the local Messages provider matches it
+// against the JSON request.
+function getMarkers(): string[] {
+  return TYPESCRIPT_RULES.map((rule) => {
     const name = `${ basename(rule, '.md').toUpperCase() }.md`;
     const text = readFileSync(join(SOURCE, 'standards', name), 'utf8');
     const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim();
 
     assert.notEqual(body, '', name);
 
-    // The local Messages provider matches against the JSON request.
     return JSON.stringify(body).slice(1, -1);
   });
+}
+
+test('standalone Ordo records the TypeScript rules delivered on Read', CLAUDE, async (t) => {
+  const lab = makeLab(t);
+  const step = { name: 'Read', input: { file_path: join(lab.cwd, 'src/words.ts') } };
+  const markers = getMarkers();
   const probe = await claudeSession(lab, SOURCE, {
     arm: 'ordo', steps: [step], observe: TYPESCRIPT_RULES, markers,
   });
