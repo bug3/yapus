@@ -151,9 +151,9 @@ test('holds the approved meta', async () => {
   assert.deepEqual(run.meta, {
     name: 'deep-dive',
     description:
-      'Gather and verify the context of a task before its plan is written: questions, claims from the repository and the web, each checked against its source, and a research file beside the plan.',
+      'Gather and verify the context of a task before its plan is written: questions, claims from the repository and the web, each checked against its source, and a research file in the plan\'s directory.',
     whenToUse:
-      'When the person asks for a deep dive before a plan is written. Pass args as an object: task (the task in the person\'s words), directory (the plan\'s directory, .yapus/plans/<YYYY-MM>/<topic>, under the month that already holds the topic or else the current month, UTC), and optionally questions (a list the research must answer), paths (repository paths to start from) and lanes (a list: ["repository"], ["web"] or ["repository", "web"]; both lanes when absent).',
+      'When the person asks for a deep dive before a plan is written. Pass args as an object: task (the task in the person\'s words), directory (the plan\'s directory, .yapus/plans/<YYYY-MM>/<topic>, a topic in lowercase words joined by hyphens, under the month that already holds the topic or else the current month, UTC), and optionally questions (a list the research must answer), paths (repository paths to start from) and lanes (a list: ["repository"], ["web"] or ["repository", "web"]; both lanes when absent).',
     phases: [
       { title: 'Scope', detail: '3 to 12 questions, each for the repository or the web' },
       {
@@ -166,7 +166,7 @@ test('holds the approved meta', async () => {
         detail:
           'unread areas, unanswered questions and up to 4 follow-up questions for one more round',
       },
-      { title: 'Synthesize', detail: 'research_<digest>.md written beside the plan' },
+      { title: 'Synthesize', detail: 'research/<digest>.md written in the plan\'s directory' },
     ],
   });
 });
