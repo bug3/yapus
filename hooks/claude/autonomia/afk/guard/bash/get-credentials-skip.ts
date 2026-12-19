@@ -1,4 +1,5 @@
 import { join, matchesGlob, sep } from 'node:path';
+import { CODEX_FOLDER } from '../../../../../shared/store/layout/harness-homes.ts';
 import { guardReasons } from './guard-reasons.ts';
 import {
   DOCKER_VALUED_OPTIONS,
@@ -41,7 +42,7 @@ const BRACE_COMMA = ',';
 const MAX_PATTERNS = 64;
 // The directories and files under the home directory that hold credentials.
 const CREDENTIAL_DIRECTORIES: readonly string[] = [
-  '.ssh', '.aws', '.codex', join('.config', 'gh'),
+  '.ssh', '.aws', CODEX_FOLDER, join('.config', 'gh'),
 ];
 const CREDENTIAL_FILES: readonly string[] = ['.netrc', '.npmrc'];
 

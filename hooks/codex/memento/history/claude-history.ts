@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { excerpt } from '../../../shared/handoff/search-sessions.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
+import { CLAUDE_HISTORY_FOLDER } from '../../../shared/store/layout/harness-homes.ts';
 
 interface Legacy {
   readonly session: string;
@@ -15,7 +16,7 @@ export function claudeHistory(
   project: string,
   session?: string,
 ): Legacy[] {
-  const projects = join(config, 'projects');
+  const projects = join(config, CLAUDE_HISTORY_FOLDER);
 
   if (!existsSync(projects) || realpathSync(projects) !== projects) {
     return [];

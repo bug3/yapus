@@ -14,6 +14,7 @@ import { isRecord } from '../../shared/is-record.ts';
 import { withLock } from '../../shared/files/with-lock.ts';
 import { parseLines } from '../../shared/handoff/session-log.ts';
 import { findSessionFile } from '../../shared/sessions/find-session-file.ts';
+import { harnessHomes } from '../../shared/store/layout/harness-homes.ts';
 import { machineRoot } from '../../shared/store/layout/machine-store.ts';
 import type { Hook } from '../session/read-hook.ts';
 import { logId, witnessed } from '../session/prompt-proof.ts';
@@ -99,7 +100,7 @@ export function recordChoice(
   }
 
   const store = machineRoot(source.home);
-  const config = source.env.CLAUDE_CONFIG_DIR ?? join(source.home, '.claude');
+  const config = harnessHomes(source.env, source.home).claude;
 
   if (store === join(source.home, '.yapus') && existsSync(join(config, '.yapus/decisions'))) {
     throw new Error('An existing Claude archive requires a verified migration first');

@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { getFirstLine } from '../../shared/get-first-line.ts';
 import { isRecord } from '../../shared/is-record.ts';
 import { type Fields, readRecord } from '../../shared/files/read-record.ts';
+import { harnessHomes } from '../../shared/store/layout/harness-homes.ts';
 import { runtimePath } from '../../shared/store/layout/machine-store.ts';
 import { buildMarket } from './build-market.ts';
 import { getDigest } from './get-digest.ts';
@@ -105,7 +106,7 @@ function applyAction(work: Work, previous: string | undefined): string[] {
     const found = installed.find((pkg) => pkg.name === key);
     const { version: expected } = plugin(key);
 
-    const profile = client.env.CODEX_HOME ?? join(client.env.HOME ?? '', '.codex');
+    const profile = harnessHomes(client.env).codex;
     const cache = join(profile, 'plugins/cache/yapus', key, expected);
     const matches = () => existsSync(cache)
       && getDigest(cache) === getDigest(join(root, 'plugins', key));

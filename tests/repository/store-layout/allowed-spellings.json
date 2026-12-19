@@ -14,25 +14,11 @@
     "part": "machine-store"
   },
   {
-    "file": "hooks/claude/autonomia/afk/guard/bash/get-credentials-skip.ts",
-    "root": ".codex",
-    "count": 1,
-    "reason": "path",
-    "part": "machine-store"
-  },
-  {
     "file": "hooks/claude/orchestra/gates/research/get-verdict.ts",
     "root": ".yapus",
     "count": 1,
     "reason": "text",
     "part": "plan-folders"
-  },
-  {
-    "file": "hooks/claude/orchestra/report/main.ts",
-    "root": ".claude",
-    "count": 1,
-    "reason": "path",
-    "part": "machine-store"
   },
   {
     "file": "hooks/claude/ordo/check/get-line.ts",
@@ -64,13 +50,6 @@
   },
   {
     "file": "hooks/codex/autonomia/guard/check-project.ts",
-    "root": ".claude",
-    "count": 1,
-    "reason": "path",
-    "part": "machine-store"
-  },
-  {
-    "file": "hooks/codex/autonomia/guard/check-project.ts",
     "root": ".yapus",
     "count": 1,
     "reason": "path",
@@ -96,20 +75,6 @@
     "count": 2,
     "reason": "path",
     "part": "session-logs"
-  },
-  {
-    "file": "hooks/codex/memento/history/old-history.ts",
-    "root": ".claude",
-    "count": 1,
-    "reason": "path",
-    "part": "machine-store"
-  },
-  {
-    "file": "hooks/codex/memento/record-choice.ts",
-    "root": ".claude",
-    "count": 1,
-    "reason": "path",
-    "part": "machine-store"
   },
   {
     "file": "hooks/codex/memento/record-choice.ts",
@@ -145,13 +110,6 @@
     "count": 1,
     "reason": "text",
     "part": "plan-folders"
-  },
-  {
-    "file": "hooks/codex/package/manage-plugins.ts",
-    "root": ".codex",
-    "count": 1,
-    "reason": "path",
-    "part": "machine-store"
   },
   {
     "file": "hooks/git/is-codex-agent.ts",
@@ -283,13 +241,6 @@
     "count": 1,
     "reason": "path",
     "part": "session-logs"
-  },
-  {
-    "file": "hooks/shared/state/get-config-directory.ts",
-    "root": ".claude",
-    "count": 1,
-    "reason": "path",
-    "part": "machine-store"
   },
   {
     "file": "plugins/contextus/workflows/deep-dive.js",

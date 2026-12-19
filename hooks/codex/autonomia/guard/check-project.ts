@@ -7,13 +7,14 @@ import {
   getSessionsDirectory,
   listSessionRecords,
 } from '../../../shared/settings/list-session-records.ts';
+import { harnessHomes } from '../../../shared/store/layout/harness-homes.ts';
 import { machineRoot } from '../../../shared/store/layout/machine-store.ts';
 import type { Location, Target } from '../undo/location.ts';
 
 export function checkProject(where: Location, target: Target, isUndo = false): void {
   const { root, home } = where;
   const { env } = target;
-  const config = env.CLAUDE_CONFIG_DIR ?? join(home, '.claude');
+  const config = harnessHomes(env, home).claude;
   const stores = new Set([machineRoot(home), join(config, '.yapus')]);
 
   if (activeRun(root, env) || existsSync(join(where.common, 'yapus-afk-undo.lock'))
