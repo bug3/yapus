@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { getSettingPath, type Leaf } from '../../../shared/settings/resolve-setting.ts';
-import { settingsRoot } from '../../../shared/store/layout/machine-store.ts';
+import { codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import type { Invocation } from '../register.ts';
 import { isRole, type Role, roles } from './roles.ts';
 
@@ -43,8 +43,8 @@ function rank(effort: string): number {
 
 // Only the personal settings store can change a worker's model. Neither
 // repository data nor MCP tool arguments can select a different provider.
-export function rolePreferences(home: string): Preferences | undefined {
-  const path = getSettingPath(settingsRoot(home), ROLES);
+export function rolePreferences(env: NodeJS.ProcessEnv): Preferences | undefined {
+  const path = getSettingPath(codexStateRoot(env), ROLES);
   const info = lstatSync(path, { throwIfNoEntry: false });
 
   if (info === undefined) {
@@ -93,7 +93,7 @@ export function selectWorker(
   const { model, effort, profile, env } = parent;
   const ceiling = roles[role].maxEffort;
   const inherited = rank(effort) <= rank(ceiling) ? effort : ceiling;
-  const preferences = rolePreferences(env.HOME ?? '');
+  const preferences = rolePreferences(env);
   const choice = preferences?.roles[role];
 
   // The session's profile is recorded by its real path; a missing profile never matches.

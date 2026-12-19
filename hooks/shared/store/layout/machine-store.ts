@@ -1,5 +1,7 @@
 import { isAbsolute, join } from 'node:path';
 import { isSafeId } from '../../is-safe-id.ts';
+import { getProfileKey } from './get-profile-key.ts';
+import { CODEX_FOLDER, harnessHomes } from './harness-homes.ts';
 
 // The durable project store is independent of which decision archive is active.
 export function machineStore(home: string): string {
@@ -12,18 +14,6 @@ export function machineStore(home: string): string {
 
 export function machineRoot(home: string, config?: string): string {
   return join(config ?? home, '.yapus');
-}
-
-export function settingsRoot(home: string): string {
-  return join(machineRoot(home), 'state', 'yapus');
-}
-
-export function runtimePath(home: string, session: string): string {
-  if (!isAbsolute(home) || !isSafeId(session)) {
-    throw new Error('Invalid home or session id');
-  }
-
-  return join(home, '.yapus', 'runtime', 'codex', session);
 }
 
 // A harness that keeps state in the machine store.
@@ -76,4 +66,30 @@ export function marketDirectory(home: string): string {
 // Ordo's hooks, version and exclusion list, shared by both harnesses.
 export function ordoDirectory(home: string): string {
   return join(machineStore(home), 'ordo');
+}
+
+// The origin of Codex's installation, the one marketplace it is installed from.
+const CODEX_ORIGIN = 'yapus';
+
+// The keys of Codex's state and runtime: the profile of CODEX_HOME, else of
+// .codex under HOME, and Codex's origin.
+export function codexKeys(env: NodeJS.ProcessEnv): StateKeys {
+  const home = env.HOME ?? '';
+  const profile = getProfileKey(harnessHomes(env, home).codex, join(home, CODEX_FOLDER));
+
+  return { harness: 'codex', profile, origin: CODEX_ORIGIN };
+}
+
+// Codex's settings and records.
+export function codexStateRoot(env: NodeJS.ProcessEnv): string {
+  return stateRoot(env.HOME ?? '', codexKeys(env));
+}
+
+// What one Codex session may lose: <plugin>/... lies below it.
+export function codexRuntime(env: NodeJS.ProcessEnv, session: string): string {
+  if (!isSafeId(session)) {
+    throw new Error('Invalid home or session id');
+  }
+
+  return join(runtimeRoot(env.HOME ?? '', codexKeys(env)), session);
 }

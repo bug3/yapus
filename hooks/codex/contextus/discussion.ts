@@ -8,13 +8,15 @@ import { hashText } from '../../shared/files/hash-text.ts';
 import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 import { logs } from '../../shared/handoff/session-log.ts';
-import { decisionsDirectory, runtimePath } from '../../shared/store/layout/machine-store.ts';
+import { codexRuntime, decisionsDirectory } from '../../shared/store/layout/machine-store.ts';
 import { readDecisionRecord } from '../memento/record-choice.ts';
 import { validPlan } from './valid-plan.ts';
 import { logId, witnessed } from '../session/prompt-proof.ts';
 
 export function discussion(
-  source: { home: string; project: string; session: string; readOnly?: boolean },
+  source: {
+    home: string; env: NodeJS.ProcessEnv; project: string; session: string; readOnly?: boolean;
+  },
   plan: string,
   isAfk: boolean,
 ): Fields {
@@ -22,7 +24,7 @@ export function discussion(
     throw new Error('Use an interactive session and a YYYY-MM/topic plan');
   }
 
-  const { home, project, session } = source;
+  const { home, env, project, session } = source;
   const kinds = readPointKinds();
 
   if (kinds.kind === 'failure') {
@@ -57,7 +59,7 @@ export function discussion(
     const time = Date.parse(row.quoteTime);
 
     if (evidence?.client === 'codex') {
-      const runtime = runtimePath(home, evidence.session);
+      const runtime = codexRuntime(env, evidence.session);
       const shown = proofPath(runtime);
       const proof = existsSync(shown) ? readRecord(shown) : undefined;
 
@@ -74,7 +76,7 @@ export function discussion(
   if (isPresent && parsed.problems.length === 0 && unanswered.length === 0
     && parsed.ok === undefined && checked.kind === 'problems' && checked.problems.length === 1
     && unreadable.length === 0) {
-    const shown = proofPath(runtimePath(home, session));
+    const shown = proofPath(codexRuntime(env, session));
     const first = existsSync(shown) ? readRecord(shown) : undefined;
     // A check between the answer and the Ok line must not move the display
     // time past the answer, so the earliest proof of this text stays.

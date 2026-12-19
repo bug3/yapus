@@ -6,7 +6,7 @@ import { getFirstLine } from '../../shared/get-first-line.ts';
 import { isRecord } from '../../shared/is-record.ts';
 import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { harnessHomes } from '../../shared/store/layout/harness-homes.ts';
-import { runtimePath } from '../../shared/store/layout/machine-store.ts';
+import { codexRuntime } from '../../shared/store/layout/machine-store.ts';
 import { buildMarket, currentMarket } from './build-market.ts';
 import { getDigest } from './get-digest.ts';
 import { refreshMarket } from './refresh-market.ts';
@@ -194,7 +194,7 @@ function diagnose(env: NodeJS.ProcessEnv, key: string, installed?: Fields): stri
   const id = env.CODEX_THREAD_ID;
 
   if (id !== undefined) {
-    const stamp = join(runtimePath(env.HOME ?? '', id), key, 'active.json');
+    const stamp = join(codexRuntime(env, id), key, 'active.json');
 
     if (existsSync(stamp)) {
       const active = readRecord(stamp);

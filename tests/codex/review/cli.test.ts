@@ -10,6 +10,7 @@ import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
 import { toolReplies } from '../fixtures/tool-replies.ts';
 import type { Probe, Step } from '../fixtures/start-provider.ts';
+import { codexStateRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
 
 const NAMESPACE = 'mcp__yapus_orchestra';
 const START = {
@@ -22,7 +23,7 @@ function prepare(lab: Lab, isBroken: boolean): void {
   const source = `export function decimal(words: readonly string[]) {
   return words.map(${ implementation });
 }\n`;
-  const state = join(lab.root, 'home/.yapus/state/yapus');
+  const state = codexStateRoot(lab.env);
 
   mkdirSync(state, { recursive: true });
   writeFileSync(join(state, 'launch-limit'), '1\n');

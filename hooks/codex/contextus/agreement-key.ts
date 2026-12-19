@@ -8,7 +8,7 @@ import { validPlan } from './valid-plan.ts';
 // A standalone lookup needs no new decision. Once a discussion exists its
 // binding must still hold, including when the parent later writes the report.
 export function agreementKey(
-  source: { home: string; project: string; session: string },
+  source: { home: string; env: NodeJS.ProcessEnv; project: string; session: string },
   plan: string,
 ): string {
   if (!validPlan(plan)) {

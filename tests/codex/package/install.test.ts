@@ -14,6 +14,11 @@ import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
+import {
+  codexKeys,
+  codexStateRoot,
+  runtimeRoot,
+} from '../../../hooks/shared/store/layout/machine-store.ts';
 
 const MAIN = join(import.meta.dirname, '../../../hooks/codex/package/main.ts');
 
@@ -44,7 +49,7 @@ test('installs dependencies once without claiming trust and retains history on r
     assert.equal(report.filter((line) => line.includes('unverified')).length, 4);
     assert.equal(existsSync(join(lab.root, 'claude')), false);
     assert.equal(existsSync(join(lab.root, 'home/.claude')), false);
-    const store = join(lab.root, 'home/.yapus/state/yapus');
+    const store = codexStateRoot(lab.env);
 
     mkdirSync(store, { recursive: true });
     writeFileSync(join(store, 'launch-limit'), '1');
@@ -64,7 +69,7 @@ test('restarts with only installed copies after the market goes away', live, asy
   } });
 
   assert.doesNotMatch(probe.log, /MODULE_NOT_FOUND|hook failed/i);
-  assert.ok(existsSync(join(lab.root, 'home/.yapus/runtime/codex')), probe.log);
+  assert.ok(existsSync(runtimeRoot(lab.env.HOME ?? '', codexKeys(lab.env))), probe.log);
 });
 
 test('remove and doctor name a missing marketplace and its rebuild', live, (t) => {

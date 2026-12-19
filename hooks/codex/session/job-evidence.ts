@@ -3,14 +3,14 @@ import { join } from 'node:path';
 import { readRecord } from '../../shared/files/read-record.ts';
 import { isRecord } from '../../shared/is-record.ts';
 import { readLimit } from '../../shared/settings/read-limit.ts';
-import { settingsRoot } from '../../shared/store/layout/machine-store.ts';
+import { codexStateRoot } from '../../shared/store/layout/machine-store.ts';
 
 interface History {
   readonly remaining?: number;
   readonly evidence?: { readonly command: string; readonly exit: number; readonly tree: string };
 }
 
-export function jobEvidence(runtime: string, home: string, session: string): History {
+export function jobEvidence(runtime: string, env: NodeJS.ProcessEnv, session: string): History {
   const directory = join(runtime, 'orchestra');
   const stamp = join(directory, 'active.json');
   const ledger = join(directory, 'jobs.json');
@@ -20,7 +20,7 @@ export function jobEvidence(runtime: string, home: string, session: string): His
     return {};
   }
 
-  const limit = readLimit(settingsRoot(home), session);
+  const limit = readLimit(codexStateRoot(env), session);
   const saved = existsSync(ledger) ? readRecord(ledger) : { format: 1, jobs: [] };
 
   if (limit.kind !== 'value' || saved.format !== 1 || !Array.isArray(saved.jobs)

@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import type { Fields } from '../../shared/files/read-record.ts';
 import { getVerdict } from '../../shared/gh/get-verdict.ts';
 import { isRecord } from '../../shared/is-record.ts';
-import { settingsRoot } from '../../shared/store/layout/machine-store.ts';
+import { codexStateRoot } from '../../shared/store/layout/machine-store.ts';
 import type { Hook } from '../session/read-hook.ts';
 import { deny } from '../session/run-hook.ts';
 import { readMode } from '../../shared/settings/read-mode.ts';
@@ -36,7 +36,7 @@ export async function checkCommand(hook: Hook): Promise<Fields | undefined> {
     }
   }
 
-  const mode = readMode(settingsRoot(home), hook.session);
+  const mode = readMode(codexStateRoot(env), hook.session);
 
   if (mode.kind === 'value' && mode.value === 'off') {
     // A worker that was running when the switch went off stays readable and cancellable.

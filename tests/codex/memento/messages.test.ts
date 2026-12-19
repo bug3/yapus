@@ -14,7 +14,7 @@ import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-
 import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { logs } from '../../../hooks/shared/handoff/session-log.ts';
 import { findSessionFile } from '../../../hooks/shared/sessions/find-session-file.ts';
-import { runtimePath } from '../../../hooks/shared/store/layout/machine-store.ts';
+import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 const DEC = '2026-12-31T23:59:55Z';
@@ -25,7 +25,7 @@ const FUTURE = '{"id":"2026-12:9","n":9,"kind":"future"}\n';
 function fixture(t: TestContext) {
   const lab = makeLab(t);
   const home = join(lab.root, 'home');
-  const runtime = runtimePath(home, 'session');
+  const runtime = codexRuntime(lab.env, 'session');
   const hook: Hook = {
     runtime, home, env: lab.env, root: lab.root, version: '1', session: 'session',
     plugin: 'memento', dependencies: [], initial: lab.cwd, event: 'SessionStart', input: {},

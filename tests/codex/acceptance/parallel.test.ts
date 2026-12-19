@@ -11,11 +11,12 @@ import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
 import { toolReplies } from '../fixtures/tool-replies.ts';
+import { codexStateRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
 
 test('two requests in one model response spend one right and create one clean reviewer',
   live, async (t) => {
     const lab = makeLab(t);
-    const settings = join(lab.root, 'home/.yapus/state/yapus');
+    const settings = codexStateRoot(lab.env);
     const namespace = 'mcp__yapus_orchestra';
     const start = {
       name: 'start', namespace, args: { role: 'diff-reviewer', criteria: 'Check the export.' },

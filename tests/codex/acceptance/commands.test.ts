@@ -9,6 +9,7 @@ import { listWork } from '../../../hooks/shared/history/work-record.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
+import { codexStateRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
 
 // A tool reply as the client hands it back, its newlines escaped in the request text.
 const DECISION_ID = /Output:\\n(\d{4}-\d{2}:\d+)/;
@@ -69,7 +70,7 @@ test('only a typed limit request may raise the current allowance', live, async (
   const session = /"thread_id":"([^"]+)"/.exec(probe.log)?.[1];
 
   assert.ok(session !== undefined);
-  const target = join(lab.root, 'home/.yapus/state/yapus/sessions', `${ session }_launch-limit`);
+  const target = join(codexStateRoot(lab.env), 'sessions', `${ session }_launch-limit`);
 
   assert.equal(readFileSync(target, 'utf8'), '1\n');
   assert.match(probe.messages.at(-1) ?? '', /explicit user request/);
@@ -91,7 +92,7 @@ test('a selected Orchestra skill binds the limit only to this session and value'
     const session = /"thread_id":"([^"]+)"/.exec(probe.log)?.[1];
 
     assert.ok(session !== undefined);
-    const directory = join(lab.root, 'home/.yapus/state/yapus');
+    const directory = codexStateRoot(lab.env);
 
     assert.equal(existsSync(join(directory, 'launch-limit')), false);
     assert.equal(readFileSync(join(directory, 'sessions', `${ session }_launch-limit`), 'utf8'),

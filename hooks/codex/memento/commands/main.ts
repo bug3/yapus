@@ -4,7 +4,7 @@ import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { writeRefusal } from '../../../shared/files/write-refusal.ts';
 import { continueWork } from '../../../shared/handoff/continue-work.ts';
 import { searchSessions } from '../../../shared/handoff/search-sessions.ts';
-import { runtimePath } from '../../../shared/store/layout/machine-store.ts';
+import { codexRuntime } from '../../../shared/store/layout/machine-store.ts';
 import { jobEvidence } from '../../session/job-evidence.ts';
 import { currentProject } from '../../session/current-project.ts';
 import { oldHistory } from '../history/old-history.ts';
@@ -17,7 +17,7 @@ async function main(): Promise<string> {
   const [action, ...args] = process.argv.slice(2);
   const session = env.CODEX_THREAD_ID ?? '';
   const home = env.HOME ?? '';
-  const runtime = runtimePath(home, session);
+  const runtime = codexRuntime(env, session);
   const path = join(runtime, 'memento/active.json');
 
   if (!existsSync(path)) {
@@ -58,7 +58,7 @@ async function main(): Promise<string> {
     }
 
     const job = ['checkpoint', 'release'].includes(operation ?? '')
-      ? jobEvidence(runtime, home, session) : {};
+      ? jobEvidence(runtime, env, session) : {};
 
     return continueWork({ session, env, cwd, client: 'codex', ...job }, args);
   }

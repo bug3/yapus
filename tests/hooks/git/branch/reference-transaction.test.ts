@@ -8,6 +8,7 @@ import { makeListingHome } from '../../../helpers/exclusion/make-listing-home.ts
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 import { getGitEnv } from '../../../helpers/run-git.ts';
 import { hasRef, makeBranchRepo } from './make-branch-repo.ts';
+import { codexRuntime } from '../../../../hooks/shared/store/layout/machine-store.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const HOOK = join(ROOT, 'hooks', 'git', 'reference-transaction');
@@ -92,7 +93,7 @@ test('refuses a Codex branch whose thread\'s start folder is gone, naming it', (
   const repository = makeBranchRepo(t);
   const home = makeListingHome(t, [OTHER_ROOT]);
   const vanished = join(home, 'vanished');
-  const stampDir = join(home, '.yapus/runtime/codex', THREAD, 'ordo');
+  const stampDir = join(codexRuntime({ ...process.env, HOME: home }, THREAD), 'ordo');
 
   mkdirSync(stampDir, { recursive: true });
   writeFileSync(join(stampDir, 'active.json'), JSON.stringify({

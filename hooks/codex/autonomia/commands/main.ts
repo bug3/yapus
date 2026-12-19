@@ -4,7 +4,7 @@ import { parseHandover } from '../../../shared/afk/parse-handover.ts';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { writeRefusal } from '../../../shared/files/write-refusal.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
-import { machineStore, runtimePath } from '../../../shared/store/layout/machine-store.ts';
+import { projectDirectory, codexRuntime } from '../../../shared/store/layout/machine-store.ts';
 import { currentProject } from '../../session/current-project.ts';
 import { requireOwners } from '../../session/require-owners.ts';
 import { UNVERIFIED } from '../check-request.ts';
@@ -18,7 +18,7 @@ const { env } = process;
 function main(): string {
   const [command, ...args] = process.argv.slice(2);
   const home = env.HOME ?? '';
-  const runtime = runtimePath(home, env.CODEX_THREAD_ID ?? '');
+  const runtime = codexRuntime(env, env.CODEX_THREAD_ID ?? '');
   const stamp = readRecord(join(runtime, 'autonomia/active.json'));
   const cwd = field(stamp, 'initial');
   const project = currentProject(cwd, env);
@@ -27,7 +27,7 @@ function main(): string {
     throw new Error('Run afk in the current worktree');
   }
 
-  const directory = join(machineStore(home), 'projects', project.id, 'autonomia');
+  const directory = join(projectDirectory(home, project.id), 'autonomia');
   const runs = existsSync(directory) ? readdirSync(directory)
     .filter((id) => isSafeId(id) && existsSync(join(directory, id, 'run.json')))
     .map((id) => ({ id, state: readRecord(join(directory, id, 'run.json')) }))

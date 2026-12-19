@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { applyRules } from '../../../hooks/codex/ordo/apply-rules.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
-import { runtimePath } from '../../../hooks/shared/store/layout/machine-store.ts';
+import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { RULE } from '../fixtures/install-probe.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 import { runGit } from '../../helpers/run-git.ts';
@@ -38,7 +38,7 @@ function change(lab: Lab, added = RETURN, move = ({ cwd }: Lab) => cwd) {
     `+${ added }`, '*** End Patch',
   ].join('\n');
   const hook: Hook = {
-    home, env, initial, runtime: runtimePath(home, 'test'), root: SOURCE, session: 'test',
+    home, env, initial, runtime: codexRuntime(env, 'test'), root: SOURCE, session: 'test',
     event: 'PostToolUse', version: '1', dependencies: [], plugin: 'ordo', input: {},
   };
 

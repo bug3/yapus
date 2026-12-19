@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { readRecord } from '../../../shared/files/read-record.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { runGit } from '../../../shared/git/run-git.ts';
-import { machineStore } from '../../../shared/store/layout/machine-store.ts';
+import { projectDirectory } from '../../../shared/store/layout/machine-store.ts';
 import { snapshot } from '../jobs/ledger.ts';
 import { sources } from '../roles/sources.ts';
 import { readPlan, type Plan } from './read-plan.ts';
@@ -41,7 +41,7 @@ export function sliceState(where: Location, path: string, id: string): SliceStat
 
   const digest = createHash('sha256').update(readFileSync(join(project.primary, path)))
     .digest('hex');
-  const records = join(machineStore(env.HOME ?? ''), 'projects', project.id, 'slices', digest);
+  const records = join(projectDirectory(env.HOME ?? '', project.id), 'slices', digest);
   const file = join(records, `${ id }.json`);
 
   if (existsSync(file)) {

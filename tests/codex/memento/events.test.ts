@@ -8,7 +8,7 @@ import { reserve } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { invocation } from '../../../hooks/codex/orchestra/register.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
-import { runtimePath, settingsRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
+import { codexRuntime, codexStateRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
@@ -34,7 +34,7 @@ function addRules(lab: Lab): void {
 function fixture(t: TestContext) {
   const lab = makeLab(t);
   const home = join(lab.root, 'home');
-  const runtime = runtimePath(home, 's');
+  const runtime = codexRuntime(lab.env, 's');
   const input = { cwd: lab.cwd, turn_id: 'one' };
   const hook: Hook = {
     runtime, home, env: lab.env, root: lab.root, version: '1', session: 's',
@@ -116,7 +116,7 @@ test('registers status, result, cancel and reconnect calls with the switch off, 
     };
 
     mkdirSync(root, { recursive: true });
-    setOption({ dataDir: settingsRoot(hook.home), sessionId: 's' }, 'switch', ['off']);
+    setOption({ dataDir: codexStateRoot(hook.env), sessionId: 's' }, 'switch', ['off']);
     assert.equal(await call('status', 'job'), 'status');
     assert.equal(await call('result', 'dive-1'), 'result');
     assert.equal(await call('cancel', 'dive-1'), 'cancel');

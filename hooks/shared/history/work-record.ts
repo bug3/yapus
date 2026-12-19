@@ -55,7 +55,7 @@ export function workDirectory(store: Store): string {
     throw new Error('Unknown project');
   }
 
-  return join(store.base, 'projects', store.project, 'work');
+  return join(store.base, 'user-data', 'projects', store.project, 'work');
 }
 
 function pathFor(store: Store, id: string): string {

@@ -7,7 +7,7 @@ import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
 import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { logs } from '../../../hooks/shared/handoff/session-log.ts';
-import { runtimePath } from '../../../hooks/shared/store/layout/machine-store.ts';
+import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
@@ -18,7 +18,7 @@ function captured(t: TestContext) {
   const lab = makeLab(t);
   const home = join(lab.root, 'home');
   const hook: Hook = {
-    runtime: runtimePath(home, 'session'), home, env: lab.env, root: lab.root, version: '1',
+    runtime: codexRuntime(lab.env, 'session'), home, env: lab.env, root: lab.root, version: '1',
     session: 'session', plugin: 'memento', dependencies: [], initial: lab.cwd,
     event: 'SessionStart', input: {},
   };

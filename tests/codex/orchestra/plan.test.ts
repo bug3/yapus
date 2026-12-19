@@ -12,7 +12,10 @@ import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
-import { machineStore, settingsRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
+import {
+  codexStateRoot,
+  projectDirectory,
+} from '../../../hooks/shared/store/layout/machine-store.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { RULE } from '../fixtures/install-probe.ts';
 import { type Lab, makeLab, PATCH } from '../fixtures/make-lab.ts';
@@ -45,9 +48,9 @@ function failingStatus(hook: Hook, action: string): Hook {
 // The bug hunt switched on, the baseline set and a finished slice of 334 code lines
 // committed past it; returns the slice's commit.
 function huntSlice(lab: Lab, start: Hook): string {
-  const records = join(machineStore(start.home), 'projects',
-    projectIdentity(lab.cwd, lab.env).id, 'slices/plan');
-  const hunt = join(settingsRoot(start.home), 'bug-hunt');
+  const project = projectIdentity(lab.cwd, lab.env).id;
+  const records = join(projectDirectory(start.home, project), 'slices/plan');
+  const hunt = join(codexStateRoot(start.env), 'bug-hunt');
 
   mkdirSync(dirname(hunt), { recursive: true });
   writeFileSync(hunt, 'on');
@@ -294,8 +297,8 @@ test('the stop gate leaves out a finished slice commit and never passes another 
   const lab = makeLab(t);
   const start = gate(lab);
   const stop = { ...start, event: 'Stop' };
-  const records = join(machineStore(start.home), 'projects',
-    projectIdentity(lab.cwd, lab.env).id, 'slices/plan');
+  const project = projectIdentity(lab.cwd, lab.env).id;
+  const records = join(projectDirectory(start.home, project), 'slices/plan');
   const commit = (line: string) => {
     writeFileSync(join(lab.cwd, 'src/words.ts'), line.repeat(151));
     runGit(['commit', '-qam', 'feat(project): add words'], lab.cwd);

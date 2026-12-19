@@ -22,7 +22,7 @@ import {
   openWork, updateWork, workRecord,
 } from '../../../hooks/shared/history/work-record.ts';
 import { readMode } from '../../../hooks/shared/settings/read-mode.ts';
-import { settingsRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
+import { codexStateRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
@@ -142,8 +142,7 @@ test('reads a finished review as stale once an untracked file joins the tree', a
 
 test('uses original session precedence, verifies checks and keeps command failures', (t) => {
   const lab = makeLab(t);
-  const home = join(lab.root, 'home');
-  const target = { dataDir: settingsRoot(home), sessionId: 'current' };
+  const target = { dataDir: codexStateRoot(lab.env), sessionId: 'current' };
   const dir = join(lab.root, 'orchestra');
 
   setOption(target, 'switch', ['off', '--global']);
@@ -156,10 +155,10 @@ test('uses original session precedence, verifies checks and keeps command failur
   writeRecord(join(dir, 'active.json'), { format: 1 });
   assert.equal(runCheck(dir, [process.execPath, '-e', 'process.exitCode=1'], lab).exit, 1);
   assert.equal(runCheck(dir, [process.execPath, '--version'], lab).exit, 0);
-  assert.equal(jobEvidence(lab.root, home, 'current').evidence?.exit, 0);
-  assert.equal(jobEvidence(lab.root, home, 'current').remaining, 1);
+  assert.equal(jobEvidence(lab.root, lab.env, 'current').evidence?.exit, 0);
+  assert.equal(jobEvidence(lab.root, lab.env, 'current').remaining, 1);
   reserve(dir, START);
-  assert.throws(() => jobEvidence(lab.root, home, 'current'), /Reconcile/);
+  assert.throws(() => jobEvidence(lab.root, lab.env, 'current'), /Reconcile/);
 });
 
 test('rejects invented role names and sources outside the declared project', (t) => {

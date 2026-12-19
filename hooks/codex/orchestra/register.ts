@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { isRecord } from '../../shared/is-record.ts';
-import { runtimePath } from '../../shared/store/layout/machine-store.ts';
+import { codexRuntime } from '../../shared/store/layout/machine-store.ts';
 import type { Hook } from '../session/read-hook.ts';
 import { type Fields, field, readRecord } from '../../shared/files/read-record.ts';
 import { context, deny, isActive } from '../session/run-hook.ts';
@@ -122,7 +122,7 @@ export function invocation(params: Fields, env: NodeJS.ProcessEnv): Invocation {
   const session = field(meta, 'sessionId');
   const call = field(meta, 'callId');
   const name = field(params, 'name');
-  const runtime = runtimePath(env.HOME ?? '', session);
+  const runtime = codexRuntime(env, session);
   const path = join(runtime, 'orchestra', 'calls', hash(call));
 
   if (!existsSync(path)) {
