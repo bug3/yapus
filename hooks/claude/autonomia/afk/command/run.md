@@ -55,8 +55,6 @@ The question box is refused, and nobody answers a question you would put to the 
 
 Record the decision with `{record} decide --subject <text> --choice <text> --reason <text> --way-back <text>` and its step's `--source`; add `--question <row>` when it answers a refused question, and `--public-interface` when it changes an interface other people use.
 
-When a precedent you take is a correction of the person's or an answer that left a shown recommendation, and no rule of the project or of the person holds it yet, propose that rule: `{record} propose --rule <text> --scope project|all --reason <text> [--decisions <row>,<row>]`, with the decision rows `decide` printed that the rule comes from. Give `--scope project` only when the project has `.yapus/memory/rules/`, and `--scope all` for a rule of the person's in every project. The report lists it for the person to accept.
-
 ## While the run lasts
 
 - This run comes before every line that asks the person: P-11's decisions, write-plan's open decisions, the memory start question, ORCH-1's "leave lowering it to the person" and ORCH-6's "tell the person". Decide by the decision order above, record it and go on; ask the person only on finish items, in the three cases of its step 2.

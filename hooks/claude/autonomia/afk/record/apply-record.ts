@@ -6,7 +6,6 @@ import { formatSearch } from '../../decisions/search/format-search.ts';
 import { searchDecisions } from '../../decisions/search/search-decisions.ts';
 import type { DecisionRecordRow } from '../../../../shared/decisions/decision-row-kinds.ts';
 import { NO_CONFIG_DIRECTORY } from '../../../shared/decisions/store/get-record-directory.ts';
-import { getProjectRules } from '../../../shared/decisions/store/get-rules-directories.ts';
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { toAgentType } from '../../../shared/to-agent-type.ts';
 import { getListRefusal, getRevisionReasons } from '../finish/get-form-refusal.ts';
@@ -52,8 +51,6 @@ export function applyRecord(state: RunState, request: RecordRequest, time: strin
   switch (request.kind) {
     case 'decide':
       return decide(state, request, time);
-    case 'propose':
-      return propose(state, request, time);
     case 'hold':
       return hold(state, request, time);
     case 'revise':
@@ -132,37 +129,6 @@ function getPrecedentRefusal(
     ? undefined
     : `the search of the decision record shows no row ${ unshown.join(', ') }; give as `
       + 'precedents only ids that record search printed';
-}
-
-// Writes a rule proposal row for the person to accept on return, when every
-// row it names is a decision row of the run's record and, for a rule of the
-// project alone, the project keeps its rules.
-function propose(
-  state: RunState,
-  request: Extract<RecordRequest, { kind: 'propose' }>,
-  time: string,
-): Recorded {
-  const { runDirectory, projectRoot } = state;
-  const rules = getProjectRules(projectRoot);
-
-  if (request.scope === 'project' && !rules.projectExists) {
-    return fail(`this project has no ${ rules.project } for a rule of its own; propose the rule `
-      + 'with --scope all, for every project');
-  }
-
-  const decisionRows = new Set(readRunRows(runDirectory)
-    .filter(({ kind }) => kind === 'decision')
-    .map(({ n }) => n));
-  const others = (request.decisions ?? []).filter((row) => !decisionRows.has(row));
-
-  if (others.length > 0) {
-    return fail(`rows that are not decision rows of the run: ${ others.join(', ') }; name the `
-      + 'decision rows the rule comes from');
-  }
-
-  const n = appendRunRow(runDirectory, { ...request, kind: 'proposal' }, time);
-
-  return { kind: 'text', text: `recorded proposal row ${ String(n) }\n` };
 }
 
 // An item is held only on a row the finish check counts (getHoldRefusal).

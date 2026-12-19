@@ -59,9 +59,7 @@ test('gives the decision order as five steps with the record lines they write', 
     + 'no `--source`; the report marks it as without precedent. Go on with the work.'));
   assert.ok(text.includes(`Record the decision with \`${ record } decide --subject <text> `
     + '--choice <text> --reason <text> --way-back <text>` and its step\'s `--source`;'));
-  assert.ok(text.includes(`propose that rule: \`${ record } propose --rule <text> --scope `
-    + 'project|all --reason <text> [--decisions <row>,<row>]`, with the decision rows `decide` '
-    + 'printed that the rule comes from.'));
+  assert.doesNotMatch(text, /propose/iu);
   assert.doesNotMatch(text, /take your own recommendation/iu);
 });
 
