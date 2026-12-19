@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import { isRecord } from '../../shared/is-record.ts';
 
 const EXCLUDES_KEY = 'claudeMdExcludes';
-const STANDARDS_PATTERN = '**/.claude/rules/yapus/ordo/**';
+const STANDARDS_PATTERN = '**/rules/yapus/ordo/**';
+// The pattern an earlier version wrote, which matched the standards under a
+// .claude folder alone: exclude replaces it, include takes it out.
+const EARLIER_PATTERN = '**/.claude/rules/yapus/ordo/**';
 const MISSING_FILE_CODE = 'ENOENT';
 
 export type ExclusionMode = 'exclude' | 'include';
@@ -17,7 +20,8 @@ type Settings = Readonly<Record<string, unknown>>;
 const UNCHANGED: SettingsMerge = { kind: 'unchanged' };
 
 // The settings file at path once mode is applied to the pattern that keeps
-// the ordo standards from loading: exclude adds it once, include takes it out.
+// the ordo standards from loading: exclude adds it once and drops the earlier
+// pattern, include takes both out.
 // Other keys and entries stay; a file that is not a JSON object, or whose
 // excludes are not an array of strings, is refused, as the person wrote it.
 export function mergeSettings(path: string, mode: ExclusionMode): SettingsMerge {
@@ -62,19 +66,29 @@ function readSettingsText(path: string): string | undefined {
 }
 
 function addPattern(settings: Settings, excludes: readonly string[]): SettingsMerge {
-  return excludes.includes(STANDARDS_PATTERN)
-    ? UNCHANGED
-    : toChanged({ ...settings, [EXCLUDES_KEY]: [...excludes, STANDARDS_PATTERN] });
+  const kept = excludes.filter((pattern) => pattern !== EARLIER_PATTERN);
+  const hasPattern = kept.includes(STANDARDS_PATTERN);
+
+  if (hasPattern && kept.length === excludes.length) {
+    return UNCHANGED;
+  }
+
+  return toChanged({
+    ...settings,
+    [EXCLUDES_KEY]: hasPattern ? kept : [...kept, STANDARDS_PATTERN],
+  });
 }
 
 // An array left empty leaves the settings; an object left empty stays as {},
 // so no file of the person's is deleted.
 function removePattern(settings: Settings, excludes: readonly string[]): SettingsMerge {
-  if (!excludes.includes(STANDARDS_PATTERN)) {
+  const kept = excludes.filter((pattern) =>
+    pattern !== STANDARDS_PATTERN && pattern !== EARLIER_PATTERN);
+
+  if (kept.length === excludes.length) {
     return UNCHANGED;
   }
 
-  const kept = excludes.filter((pattern) => pattern !== STANDARDS_PATTERN);
   const rest = Object.entries(settings).filter(([key]) => key !== EXCLUDES_KEY);
 
   return toChanged(

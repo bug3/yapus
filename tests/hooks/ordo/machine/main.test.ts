@@ -1,16 +1,36 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-  copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync,
+  copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readNameList } from '../../../../hooks/ordo/machine/read-name-list.ts';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
 import { readPluginVersion } from '../../../../hooks/shared/read-plugin-version.ts';
+import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 import { makeEnv, runInstall, spawnInstall } from './run-install.ts';
 
 const PLUGIN = join(import.meta.dirname, '..', '..', '..', '..', 'plugins', 'ordo');
+const RULES = join('rules', 'yapus', 'ordo');
+const LINK_REFUSAL = 'is a link; ordo writes its standards only into a folder of its own, '
+  + 'nothing written';
+
+// The undo lines of an install whose hooks are its own.
+function getUndo(home: string, rulesDirectory: string): string {
+  const ordo = join(home, '.claude', 'yapus', 'ordo');
+  const hooks = join(ordo, 'hooks', 'git');
+
+  return [
+    'To undo:',
+    `  remove ${ rulesDirectory }/, ordo's own folder`,
+    `  remove ${ join(ordo, 'version') }`,
+    `  git config --global --unset core.hooksPath, while it is ${ hooks }, `
+    + `and remove ${ hooks }/, when Codex does not use these hooks`,
+    '',
+  ].join('\n');
+}
 
 test('writes 17 rendered rule files and the version stamp', (t) => {
   const { home, installRun } = runInstall(t, 'machine');
@@ -30,8 +50,89 @@ test('writes 17 rendered rule files and the version stamp', (t) => {
     readFileSync(join(home, '.claude', 'yapus', 'ordo', 'version'), 'utf8'),
     isRecord(manifest) ? manifest.version : undefined,
   );
-  assert.match(installRun.stdout, /remove ~\/\.claude\/yapus\/ordo\//);
-  assert.ok(installRun.stdout.includes('  remove ~/.claude/rules/yapus/ordo/\n'));
+  assert.ok(installRun.stdout.endsWith(getUndo(home, rules)));
+});
+
+test('writes the standards into CLAUDE_CONFIG_DIR and none under the home', (t) => {
+  const config = makeTempDir(t);
+  const { home, installRun } = runInstall(t, 'machine', {
+    extraEnv: { CLAUDE_CONFIG_DIR: config },
+  });
+  const rules = join(config, RULES);
+
+  assert.equal(installRun.status, 0, installRun.stderr);
+  assert.equal(readdirSync(rules).length, 17);
+  assert.equal(existsSync(join(home, '.claude', 'rules')), false);
+  assert.equal(existsSync(join(home, '.claude', 'yapus', 'ordo', 'version')), true);
+  assert.ok(installRun.stdout.endsWith(getUndo(home, rules)));
+});
+
+test('refuses a relative CLAUDE_CONFIG_DIR and writes nothing', (t) => {
+  const { home, installRun } = runInstall(t, 'machine', {
+    extraEnv: { CLAUDE_CONFIG_DIR: 'profile' },
+  });
+
+  assert.equal(installRun.status, 2);
+  assert.equal(
+    installRun.stderr,
+    'yapus ordo machine: CLAUDE_CONFIG_DIR is profile, not an absolute path; '
+    + 'set it to an absolute path, nothing written\n',
+  );
+  assert.equal(existsSync(join(home, '.claude')), false);
+  assert.equal(existsSync(join(home, '.gitconfig')), false);
+});
+
+test('refuses the home\'s rules directory with CLAUDE_CONFIG_DIR set and writes nothing', (t) => {
+  const config = makeTempDir(t);
+  const { home, installRun } = runInstall(t, 'machine', {
+    arrange: (homeDir) => {
+      mkdirSync(join(homeDir, '.claude', RULES), { recursive: true });
+    },
+    extraEnv: { CLAUDE_CONFIG_DIR: config },
+  });
+
+  assert.equal(installRun.status, 2);
+  assert.ok(
+    installRun.stderr.includes(`\n${ join(home, '.claude', RULES) } exists; remove it first\n`),
+  );
+  assert.deepEqual(readdirSync(config), []);
+  assert.equal(existsSync(join(home, '.claude', 'yapus')), false);
+  assert.equal(existsSync(join(home, '.gitconfig')), false);
+});
+
+test('refuses the rules directory of CLAUDE_CONFIG_DIR and writes nothing', (t) => {
+  const config = makeTempDir(t);
+
+  mkdirSync(join(config, RULES), { recursive: true });
+
+  const { home, installRun } = runInstall(t, 'machine', {
+    extraEnv: { CLAUDE_CONFIG_DIR: config },
+  });
+
+  assert.equal(installRun.status, 2);
+  assert.ok(installRun.stderr.includes(`\n${ join(config, RULES) } exists; remove it first\n`));
+  assert.deepEqual(readdirSync(join(config, RULES)), []);
+  assert.equal(existsSync(join(home, '.claude')), false);
+  assert.equal(existsSync(join(home, '.gitconfig')), false);
+});
+
+test('refuses a link among the parents of the rules directory before any hook', (t) => {
+  const config = makeTempDir(t);
+  const elsewhere = makeTempDir(t);
+  const parent = join(config, 'rules', 'yapus');
+
+  mkdirSync(join(config, 'rules'));
+  symlinkSync(elsewhere, parent);
+
+  const { home, installRun } = runInstall(t, 'machine', {
+    extraEnv: { CLAUDE_CONFIG_DIR: config },
+  });
+
+  assert.equal(installRun.status, 2);
+  assert.equal(installRun.stderr, `yapus ordo machine: ${ parent } ${ LINK_REFUSAL }\n`);
+  assert.deepEqual(readdirSync(elsewhere), []);
+  assert.equal(existsSync(join(home, '.claude')), false);
+  assert.equal(existsSync(join(home, '.gitconfig')), false);
 });
 
 test('refuses an existing stamp and writes nothing', (t) => {
@@ -158,4 +259,9 @@ test('writes its hooks and version over an older portable stamp', (t) => {
   assert.equal(readFileSync(join(shared, 'version'), 'utf8'), readPluginVersion(PLUGIN));
   assert.equal(existsSync(join(shared, 'hooks', 'git', 'commit-msg')), true);
   assert.equal(existsSync(join(home, '.claude', 'yapus', 'ordo', 'hooks')), false);
+  assert.ok(installRun.stdout.endsWith(
+    `Keep the shared hooks in ${ join(shared, 'hooks', 'git') }. To undo the standards, `
+    + `remove ${ join(home, '.claude', RULES) }/, ordo's own folder, `
+    + `and ${ join(home, '.claude', 'yapus', 'ordo', 'version') }.\n`,
+  ));
 });

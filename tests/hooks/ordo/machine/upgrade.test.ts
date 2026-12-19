@@ -1,15 +1,22 @@
 import assert from 'node:assert/strict';
 import { type SpawnSyncReturns, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { readPluginVersion } from '../../../../hooks/shared/read-plugin-version.ts';
+import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 import { makeEnv, runInstall } from './run-install.ts';
 
 const UPGRADE_TIMEOUT_MS = 20000;
 const PLUGIN = join(import.meta.dirname, '..', '..', '..', '..', 'plugins', 'ordo');
 const PLUGIN_VERSION = readPluginVersion(PLUGIN);
 const NEXT_VERSION = '99.0.0';
+const ADDED_LINE = 'Added line.';
+const LINK_REFUSAL = 'is a link; ordo writes its standards only into a folder of its own, '
+  + 'nothing written';
 
 interface Upgraded {
   readonly home: string;
@@ -43,6 +50,29 @@ function runUpgrade(home: string, extraEnv: NodeJS.ProcessEnv = {}): SpawnSyncRe
   return spawnSync('bash', [entry, 'ordo/machine', root, 'upgrade'], {
     encoding: 'utf8', env: makeEnv(home, extraEnv), timeout: UPGRADE_TIMEOUT_MS,
   });
+}
+
+// Installs, lets arrange change the rules directory, then upgrades from a
+// plugin copy whose git standard and one hook file each end in an added line,
+// so a rule or a hook written shows; returns the home, ordo's folder under it
+// before the upgrade, and the upgrade run.
+function linkThenUpgrade(
+  t: TestContext,
+  arrange: (rulesDirectory: string) => void,
+): Upgraded {
+  const { home } = runInstall(t, 'machine');
+  const ordo = join(home, '.claude', 'yapus', 'ordo');
+  const standard = join(getRoot(home), 'standards', 'GIT.md');
+  const hook = join(getRoot(home), 'runtime', 'shared', 'read-catalog.ts');
+
+  arrange(join(home, '.claude', 'rules', 'yapus', 'ordo'));
+  writeFileSync(standard, `${ readFileSync(standard, 'utf8') }\n${ ADDED_LINE }\n`);
+  writeFileSync(hook, `${ readFileSync(hook, 'utf8') }\n// ${ ADDED_LINE }\n`);
+  bumpVersion(getRoot(home));
+
+  const before = snapshot(ordo);
+
+  return { home, before, upgradeRun: runUpgrade(home) };
 }
 
 function bumpVersion(root: string): void {
@@ -245,4 +275,60 @@ test('upgrade refuses a hooks path injected through the environment', (t) => {
   assert.equal(upgradeRun.status, 2);
   assert.match(upgradeRun.stderr, /retire it first/);
   assert.equal(existsSync(join(home, '.claude', 'rules', 'yapus', 'ordo', 'git.md')), false);
+});
+
+test('upgrade with the stamp writes the standards into CLAUDE_CONFIG_DIR', (t) => {
+  const config = makeTempDir(t);
+  const { home, upgradeRun } = installThenUpgrade(t, () => undefined, {
+    CLAUDE_CONFIG_DIR: config,
+  });
+
+  assert.equal(upgradeRun.status, 0, upgradeRun.stderr);
+  assert.equal(readdirSync(join(config, 'rules', 'yapus', 'ordo')).length, 17);
+  assert.equal(readdirSync(join(home, '.claude', 'rules', 'yapus', 'ordo')).length, 17);
+});
+
+test('upgrade refuses a rules directory that is a link before any hook', (t) => {
+  const elsewhere = join(makeTempDir(t), 'standards');
+  const { home, before, upgradeRun } = linkThenUpgrade(t, (rulesDirectory) => {
+    renameSync(rulesDirectory, elsewhere);
+    symlinkSync(elsewhere, rulesDirectory);
+  });
+  const rules = join(home, '.claude', 'rules', 'yapus', 'ordo');
+
+  assert.equal(upgradeRun.status, 2);
+  assert.equal(upgradeRun.stderr, `yapus ordo upgrade: ${ rules } ${ LINK_REFUSAL }\n`);
+  assert.equal(snapshot(join(home, '.claude', 'yapus', 'ordo')), before);
+  assert.equal(readdirSync(elsewhere).length, 17);
+  assert.doesNotMatch(readFileSync(join(elsewhere, 'git.md'), 'utf8'), /Added line\./);
+});
+
+test('upgrade refuses a standard that is a link before any hook', (t) => {
+  const outside = join(makeTempDir(t), 'git.md');
+  const { home, before, upgradeRun } = linkThenUpgrade(t, (rulesDirectory) => {
+    writeFileSync(outside, 'mine');
+    rmSync(join(rulesDirectory, 'git.md'));
+    symlinkSync(outside, join(rulesDirectory, 'git.md'));
+  });
+  const standard = join(home, '.claude', 'rules', 'yapus', 'ordo', 'git.md');
+
+  assert.equal(upgradeRun.status, 2);
+  assert.equal(upgradeRun.stderr, `yapus ordo upgrade: ${ standard } ${ LINK_REFUSAL }\n`);
+  assert.equal(snapshot(join(home, '.claude', 'yapus', 'ordo')), before);
+  assert.equal(readFileSync(outside, 'utf8'), 'mine');
+});
+
+test('upgrade refuses a standard with another hard link before any hook', (t) => {
+  const outside = join(makeTempDir(t), 'git.md');
+  const { home, before, upgradeRun } = linkThenUpgrade(t, (rulesDirectory) => {
+    writeFileSync(outside, 'mine');
+    rmSync(join(rulesDirectory, 'git.md'));
+    linkSync(outside, join(rulesDirectory, 'git.md'));
+  });
+  const standard = join(home, '.claude', 'rules', 'yapus', 'ordo', 'git.md');
+
+  assert.equal(upgradeRun.status, 2);
+  assert.equal(upgradeRun.stderr, `yapus ordo upgrade: ${ standard } ${ LINK_REFUSAL }\n`);
+  assert.equal(snapshot(join(home, '.claude', 'yapus', 'ordo')), before);
+  assert.equal(readFileSync(outside, 'utf8'), 'mine');
 });

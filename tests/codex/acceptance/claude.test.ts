@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { resolvePlugins, SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
@@ -58,9 +58,23 @@ test('Claude Code compound shell keeps its actual baseline behavior', CLAUDE, as
   await compare(t, 'cat src/words.ts && echo done');
 });
 
-test('an alternate Claude config directory retains its baseline behavior', CLAUDE, async (t) => {
-  await compare(t, 'Read', true);
-});
+test('Ordo delivers the TypeScript rules from an alternate Claude config directory', CLAUDE,
+  async (t) => {
+    const lab = makeLab(t);
+    const rules = join(lab.root, 'claude', 'rules', 'yapus', 'ordo');
+    const step = { name: 'Read', input: { file_path: join(lab.cwd, 'src/words.ts') } };
+    const markers = getMarkers();
+    const probe = await claudeSession(lab, SOURCE, {
+      arm: 'ordo', custom: true, steps: [step], observe: TYPESCRIPT_RULES, markers,
+    });
+
+    assert.deepEqual(TYPESCRIPT_RULES.filter((rule) => !existsSync(join(rules, rule))), []);
+    assert.equal(existsSync(join(lab.root, 'home', '.claude', 'rules')), false);
+    assert.equal(probe.requests[1]?.read, true);
+    assert.equal(probe.requests[1].rule, true);
+    assert.deepEqual(probe.requests[1].matched, markers);
+    assert.deepEqual(probe.loaded, TYPESCRIPT_RULES);
+  });
 
 const SINGLE = ['ordo', 'memento', 'orchestra', 'contextus', 'autonomia'] as const;
 
@@ -85,7 +99,7 @@ for (const name of SINGLE) {
     });
 }
 
-async function compare(t: TestContext, command: string, isCustom = false): Promise<void> {
+async function compare(t: TestContext, command: string): Promise<void> {
   const ref = process.env.YAPUS_VERSIONS_BASE ?? runGit(['merge-base', 'main', 'HEAD'], SOURCE)
     .trim();
   const base = unpackTree(makeTempDir(t), ref);
@@ -95,9 +109,7 @@ async function compare(t: TestContext, command: string, isCustom = false): Promi
       ? { name: command, input: { file_path: join(lab.cwd, 'src/words.ts') } }
       : { name: 'Bash', input: { command } };
 
-    return claudeSession(lab, source, {
-      arm: 'yapus', steps: [step], custom: isCustom, observe: isCustom ? [] : TYPESCRIPT_RULES,
-    });
+    return claudeSession(lab, source, { arm: 'yapus', steps: [step], observe: TYPESCRIPT_RULES });
   };
   const before = await probe(base);
   const after = await probe(SOURCE);
@@ -116,9 +128,6 @@ async function compare(t: TestContext, command: string, isCustom = false): Promi
   assert.equal(after.requests[0]?.orchestra, true);
   assert.equal(after.requests[0].rule, false);
   assert.equal(after.requests[1]?.read, true);
-
-  if (!isCustom) {
-    assert.equal(after.requests[1].rule, true);
-    assert.deepEqual(after.loaded, TYPESCRIPT_RULES);
-  }
+  assert.equal(after.requests[1].rule, true);
+  assert.deepEqual(after.loaded, TYPESCRIPT_RULES);
 }

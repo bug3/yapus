@@ -17,6 +17,7 @@ import { type BasePaths, findReached, judgeTree } from './judge-tree.ts';
 import { listTree } from './list-tree.ts';
 
 const RUN_SH = join(import.meta.dirname, '..', '..', '..', 'hooks', 'run.sh');
+const ORDO_PLUGIN = join(import.meta.dirname, '..', '..', '..', 'plugins', 'ordo');
 const SUBPROCESS_TIMEOUT_MS = 20000;
 const { layout } = parseLayout(readLayout(LAYOUT_DIRECTORY));
 const SESSION_ID = 's1';
@@ -137,19 +138,61 @@ test('ordo/exclusion exclude leaves the project settings and the exclusion list'
   });
 });
 
+test('ordo/machine leaves the standards in the home\'s configuration and its own folder', (t) => {
+  assert.deepEqual(runOrdoMachine(t, undefined), {
+    status: 0,
+    reached: ['claude-ordo', 'claude-rules'],
+    reachedByFiles: ['claude-ordo', 'claude-rules'],
+    judgments: [],
+  });
+});
+
+test('ordo/machine leaves the standards in the configuration of CLAUDE_CONFIG_DIR', (t) => {
+  assert.deepEqual(runOrdoMachine(t, makeTempDir(t)), {
+    status: 0,
+    reached: ['claude-ordo', 'claude-rules'],
+    reachedByFiles: ['claude-ordo', 'claude-rules'],
+    judgments: [],
+  });
+});
+
+// The install of ordo from the repository's plugin, with config as
+// CLAUDE_CONFIG_DIR, or unset when undefined, and a global git config of its
+// own outside the judged roots.
+function runOrdoMachine(t: TestContext, config: string | undefined): Outcome {
+  const operation = 'ordo/machine';
+  const place = makePlace(t, {
+    config,
+    env: { ...getGitEnv(process.env), GIT_CONFIG_GLOBAL: join(makeTempDir(t), 'gitconfig') },
+  });
+
+  return runCase(place, operation, () =>
+    runProgram(place, [operation, ORDO_PLUGIN, 'machine']));
+}
+
 // The case's place: a HOME, a TMPDIR and, unless given, a project of their
-// own beside the given configuration and environment.
+// own beside the given configuration and environment. With no configuration
+// given, CLAUDE_CONFIG_DIR is unset and the configuration is .claude in HOME.
 function makePlace(
   t: TestContext,
-  given: { readonly config: string; readonly env: NodeJS.ProcessEnv; readonly project?: string },
+  given: {
+    readonly config: string | undefined;
+    readonly env: NodeJS.ProcessEnv;
+    readonly project?: string;
+  },
 ): Place {
   const home = makeTempDir(t);
   const project = given.project ?? makeTempDir(t);
-  const { config } = given;
+  const config = given.config ?? join(home, '.claude');
+  const env = Object.entries({ ...given.env, HOME: home, TMPDIR: makeTempDir(t) })
+    .filter(([name]) => name !== 'CLAUDE_CONFIG_DIR');
 
   return {
     project,
-    env: { ...given.env, HOME: home, TMPDIR: makeTempDir(t), CLAUDE_CONFIG_DIR: config },
+    env: {
+      ...Object.fromEntries(env),
+      ...given.config === undefined ? {} : { CLAUDE_CONFIG_DIR: given.config },
+    },
     roots: { home, [CLAUDE_CONFIG]: config, project },
   };
 }

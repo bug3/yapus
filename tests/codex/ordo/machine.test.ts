@@ -6,7 +6,7 @@ import { readPluginVersion } from '../../../hooks/shared/read-plugin-version.ts'
 import { setup } from './setup.ts';
 
 test('Codex followed by Claude shares one installed hook directory', (t) => {
-  const { cli, home, claude, git } = setup(t);
+  const { cli, home, claude, git, env } = setup(t);
 
   const install = cli('machine');
 
@@ -17,16 +17,21 @@ test('Codex followed by Claude shares one installed hook directory', (t) => {
   assert.equal(first, join(home, '.yapus/ordo/hooks/git'));
   assert.equal(claude().status, 0);
   assert.equal(git('config', '--global', 'core.hooksPath'), first);
-  assert.equal(existsSync(join(home, '.claude/rules/yapus/ordo/typescript.md')), true);
+  assert.equal(existsSync(join(env.CLAUDE_CONFIG_DIR ?? '', 'rules/yapus/ordo/typescript.md')),
+    true);
+  assert.equal(existsSync(join(home, '.claude/rules')), false);
   assert.equal(existsSync(join(home, '.claude/yapus/ordo/hooks')), false);
   assert.equal(cli('upgrade').status, 0);
   assert.equal(claude('upgrade').status, 0);
 });
 
 test('Claude followed by Codex preserves the existing directory', (t) => {
-  const { cli, home, claude, git } = setup(t);
+  const { cli, home, claude, git, env } = setup(t);
 
   assert.equal(claude().status, 0);
+  assert.equal(existsSync(join(env.CLAUDE_CONFIG_DIR ?? '', 'rules/yapus/ordo/typescript.md')),
+    true);
+  assert.equal(existsSync(join(home, '.claude/rules')), false);
   assert.equal(cli('machine').status, 0);
   assert.equal(git('config', '--global', 'core.hooksPath'),
     join(home, '.claude/yapus/ordo/hooks/git'));

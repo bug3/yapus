@@ -176,13 +176,6 @@
     "stays": "the old exclusion pattern stays spelled so that exclude can drop it from, and include can remove it from, a project's settings written by an earlier version"
   },
   {
-    "file": "hooks/ordo/machine/main.ts",
-    "root": ".claude",
-    "count": 3,
-    "reason": "text",
-    "part": "machine-store"
-  },
-  {
     "file": "hooks/ordo/portable/main.ts",
     "root": ".config/yapus",
     "count": 1,
@@ -267,13 +260,6 @@
     "reason": "path",
     "part": "none",
     "stays": "a harness-fixed name of a project's Claude folder: the repository's ordo files under .claude/yapus/ordo and the project's .claude/settings.local.json"
-  },
-  {
-    "file": "hooks/shared/hooks-path/get-rules-directory.ts",
-    "root": ".claude",
-    "count": 1,
-    "reason": "path",
-    "part": "machine-store"
   },
   {
     "file": "hooks/shared/hooks-path/get-stamp-path.ts",

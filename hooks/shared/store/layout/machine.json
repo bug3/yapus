@@ -951,7 +951,7 @@
     },
     {
       "id": "claude-rules",
-      "root": "home-claude",
+      "root": "claude-config",
       "keys": [],
       "levels": [
         [
