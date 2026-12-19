@@ -53,6 +53,18 @@ test('lists no topic without a plan file and no plan.md that is a directory or a
   assert.deepEqual(readPlans(plansDir), { kind: 'plans', paths: [plan] });
 });
 
+test('lists the plan file of a sub-plan in its topic\'s sub-plans folder', (t) => {
+  const plansDir = makeTempDir(t);
+  const master = writePlan(plansDir, '2026-11/big-work', 1000);
+  const part = writePlan(plansDir, '2026-11/big-work/sub-plans/afk', 2000);
+
+  writePlan(plansDir, '2026-11/big-work/sub-plans/API', 9000);
+  writePlan(plansDir, '2026-11/big-work/sub-plans/afk/sub-plans/deeper', 9000);
+  writeFile(join(plansDir, '2026-11/big-work/sub-plans/afk'), 'S1.md', 9000);
+
+  assert.deepEqual(readPlans(plansDir), { kind: 'plans', paths: [part, master] });
+});
+
 test('lists no plan under a name that is not a month', (t) => {
   const plansDir = makeTempDir(t);
   const plan = writePlan(plansDir, '2026-11/topic', 1000);

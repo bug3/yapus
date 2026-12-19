@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { SUB_PLANS } from '../../../shared/plan-link/get-plan-file.ts';
 import { isTopicName } from '../../../shared/sessions/is-topic-name.ts';
 
 // The heading a master plan holds in place of `## Slices`.
@@ -10,14 +11,15 @@ export type MasterPlan =
   | { readonly kind: 'none' };
 
 const PLAN_FILE = 'plan.md';
-const FIELD = '_';
 const SECTION = '## ';
 // The run of three or more backticks or tildes that opens or closes a code
 // fence, after at most three spaces.
 const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
-// The characters of a topic name; a topic is named where it stands between
-// two characters outside them, so `x_y` is not named by `x_y-z`.
-const NOT_TOPIC = /[^a-z0-9_-]+/u;
+// A reference: a run of the characters a path to a plan's directory is
+// written in, so `sub-plans/a` is not named by `sub-plans/a-b`.
+const REFERENCE = /[a-z0-9./-]+/gu;
+// The ending a reference may carry after the directory it names.
+const ENDING = /\/(?:plan\.md)?$/u;
 
 interface PlanLine {
   readonly text: string;
@@ -28,18 +30,16 @@ export function isMasterPlan(planText: string): boolean {
   return findHeading(readPlanLines(planText)) !== -1;
 }
 
-// The master plan of the plan <YYYY-MM>/<topic>: the topic with its last
-// _<part> field removed, in the same month, when its plan.md is a master plan
-// whose Sub-plans section names the topic. None when the topic has no shorter
-// topic, or its plan.md cannot be read, is no master plan or does not name
-// the topic: a guessed path that cannot be read is no master plan, so the
-// logged plan stays. Reads one file and writes none.
+// The master plan of the sub-plan <YYYY-MM>/<topic>/sub-plans/<part>: the
+// plan <YYYY-MM>/<topic>, when its plan.md is a master plan whose Sub-plans
+// section names sub-plans/<part>, alone or with a trailing / or /plan.md.
+// None for any other plan, or when that plan.md cannot be read, is no master
+// plan or does not name the part: a path that cannot be read is no master
+// plan, so the logged plan stays. Reads one file and writes none.
 export function findMasterPlan(plansDirectory: string, plan: string): MasterPlan {
-  const [month = '', topic = ''] = plan.split('/');
-  const fieldStart = topic.lastIndexOf(FIELD);
-  const masterTopic = topic.slice(0, fieldStart);
+  const [month = '', masterTopic = '', level, part = '', ...rest] = plan.split('/');
 
-  if (fieldStart === -1 || !isTopicName(masterTopic)) {
+  if (level !== SUB_PLANS || !isTopicName(masterTopic) || !isTopicName(part) || rest.length > 0) {
     return { kind: 'none' };
   }
 
@@ -51,8 +51,10 @@ export function findMasterPlan(plansDirectory: string, plan: string): MasterPlan
     return { kind: 'none' };
   }
 
+  const reference = `${ SUB_PLANS }/${ part }`;
+  const references = readSubPlansSection(text).join('\n').match(REFERENCE) ?? [];
   const isNamed = isMasterPlan(text)
-    && readSubPlansSection(text).join('\n').split(NOT_TOPIC).includes(topic);
+    && references.some((written) => written.replace(ENDING, '') === reference);
 
   return isNamed ? { kind: 'master', plan: `${ month }/${ masterTopic }` } : { kind: 'none' };
 }

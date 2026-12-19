@@ -13,7 +13,7 @@ const PROMPT_LINE = '{"time":"2026-11-30T11:23:04.539Z","prompt":"plan it"}';
 const OLD_SECONDS = 1000;
 const NEW_SECONDS = 2000;
 const MASTER = '2026-11/big-work';
-const SUB_PLAN = '2026-11/big-work_afk';
+const SUB_PLAN = '2026-11/big-work/sub-plans/afk';
 const SUB_PLAN_LINE = `{"time":"2026-11-30T11:30:00.000Z","plan":"${ SUB_PLAN }",`
   + '"file":"plan.md"}';
 
@@ -107,7 +107,7 @@ test('binds a sub-plan to its master plan', (t) => {
   const project = makeProject(t);
 
   writeLog(project, [SUB_PLAN_LINE]);
-  writePlanText(project, MASTER, masterPlanText('`.yapus/plans/2026-11/big-work_afk/`'));
+  writePlanText(project, MASTER, masterPlanText('`sub-plans/afk/`'));
 
   assert.deepEqual(readSource(project), {
     kind: 'plan',
@@ -115,11 +115,11 @@ test('binds a sub-plan to its master plan', (t) => {
   });
 });
 
-test('keeps a topic its master plan does not name', (t) => {
+test('keeps a sub-plan its master plan does not name', (t) => {
   const project = makeProject(t);
 
   writeLog(project, [SUB_PLAN_LINE]);
-  writePlanText(project, MASTER, masterPlanText('`.yapus/plans/2026-11/big-work_afk-two/`'));
+  writePlanText(project, MASTER, masterPlanText('`sub-plans/afk-two/`'));
 
   assert.deepEqual(readSource(project), {
     kind: 'plan',
@@ -127,13 +127,13 @@ test('keeps a topic its master plan does not name', (t) => {
   });
 });
 
-test('keeps a topic whose shorter topic holds no master plan', (t) => {
+test('keeps a sub-plan whose topic holds no master plan', (t) => {
   const project = makeProject(t);
 
   writeLog(project, [SUB_PLAN_LINE]);
   const missing = readSource(project);
 
-  writePlanText(project, MASTER, '## Goal\n\nbig-work_afk\n\n## Slices\n\n| big-work_afk |\n');
+  writePlanText(project, MASTER, '## Goal\n\nsub-plans/afk\n\n## Slices\n\n| sub-plans/afk |\n');
   const sliced = readSource(project);
 
   writeLog(project, ['{"time":"2026-11-30T11:30:00.000Z","plan":"2026-11/big","file":"plan.md"}']);
@@ -187,7 +187,7 @@ function writePlanText(project: Project, plan: string, text: string): void {
 
 function masterPlanText(directory: string): string {
   return '## Goal\n\nAll.\n\n## Sub-plans\n\n| Id | Directory |\n|---|---|\n'
-    + `| SP1 | ${ directory } |\n\n## Risks\n\nbig-work_afk\n`;
+    + `| SP1 | ${ directory } |\n\n## Risks\n\nsub-plans/afk\n`;
 }
 
 function writeAt(path: string, text: string): void {

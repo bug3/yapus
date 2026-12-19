@@ -86,7 +86,10 @@ function isResearchPath(projectRoot: string, filePath: string): boolean {
     return false;
   }
 
-  return RESEARCH_FILE.test(getPlanFile(projectRoot, filePath)?.file ?? '');
+  const planFile = getPlanFile(projectRoot, filePath);
+
+  // A topic plan's research file; a sub-plan's plan holds a slash more.
+  return planFile?.plan.split('/').length === 2 && RESEARCH_FILE.test(planFile.file);
 }
 
 // Whether the file's directory lies where its path names it below the

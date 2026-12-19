@@ -3,6 +3,7 @@ import { dirname, relative, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { findMasterPlan } from '../../plans/find-master-plan.ts';
+import { SUB_PLANS } from '../../../../shared/plan-link/get-plan-file.ts';
 import { getPlansDirectory } from '../../../../shared/plan-link/get-plans-directory.ts';
 import { isMonthName } from '../../../../shared/sessions/is-month-name.ts';
 import { isTopicName } from '../../../../shared/sessions/is-topic-name.ts';
@@ -82,7 +83,8 @@ export function readPlanSource(
 }
 
 // The plan of the last plan line in the prompt log; a prompt line, a damaged
-// line and a plan that is no <YYYY-MM>/<topic> name none.
+// line and a plan that is no <YYYY-MM>/<topic> or
+// <YYYY-MM>/<topic>/sub-plans/<part> name none.
 function readLastPlan(path: string): LastPlan {
   let text: string;
 
@@ -109,8 +111,11 @@ function readPlanName(line: string): string[] {
   }
 
   const [month = '', topic = '', ...rest] = fields.plan.split('/');
+  const [level, part = '', ...below] = rest;
+  const isPart = rest.length === 0
+    || (level === SUB_PLANS && isTopicName(part) && below.length === 0);
 
-  return isMonthName(month) && isTopicName(topic) && rest.length === 0 ? [fields.plan] : [];
+  return isMonthName(month) && isTopicName(topic) && isPart ? [fields.plan] : [];
 }
 
 function choose(plan: string | undefined, planSource: PlanSource): ReadPlanSource {
