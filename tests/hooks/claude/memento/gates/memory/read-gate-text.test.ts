@@ -9,51 +9,51 @@ import {
 } from '../../../../../../hooks/claude/memento/gates/memory/read-gate-text.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
-const MEMORY_PATH = '/p/.yapus/memory';
+const PATHS = { memory: '/p/.yapus/memory', personRules: '/h/.claude/.yapus/memory/rules' };
 
-test('reads the approved line with the file name and the order with the memory path', () => {
-  const sorting = readSorting(MEMORY_PATH);
+test('reads the approved line with the file name and the order with both paths', () => {
+  const sorting = readSorting(PATHS);
 
   assert.ok(sorting.kind === 'text');
-  assert.deepEqual(readGateText('x.md', MEMORY_PATH), {
+  assert.deepEqual(readGateText('x.md', PATHS), {
     kind: 'text',
     text: [
-      'yapus memento memory: x.md is new in auto memory, which loads in every session; sort the fact first, and write no MEMORY.md line for it unless line 3 fits.',
+      'yapus memento memory: x.md is new in auto memory, which loads in every session; sort the fact first, and write no MEMORY.md line for it unless step 6 fits.',
       sorting.text,
     ].join('\n'),
   });
 });
 
-test('names by its number the line of the order for what every session needs', () => {
-  const gateText = readGateText('x.md', MEMORY_PATH);
+test('names by its number the step of the order for what every session needs', () => {
+  const gateText = readGateText('x.md', PATHS);
 
   assert.ok(gateText.kind === 'text');
 
   const [firstLine = '', ...order] = gateText.text.split('\n');
-  const [, lineNumber = ''] = /unless line (\d+) fits\.$/u.exec(firstLine) ?? [];
+  const [, stepNumber = ''] = /unless step (\d+) fits\.$/u.exec(firstLine) ?? [];
 
   assert.match(
-    order.find((line) => line.startsWith(`${ lineNumber }. `)) ?? '',
+    order.find((line) => line.startsWith(`${ stepNumber }. `)) ?? '',
     /^\d+\. Every session needs it: /u,
   );
 });
 
-test('leaves no placeholder of the file or of the memory path in the text', () => {
-  const gateText = readGateText('x.md', MEMORY_PATH);
+test('leaves no placeholder of the file or of either path in the text', () => {
+  const gateText = readGateText('x.md', PATHS);
 
   assert.ok(gateText.kind === 'text');
-  assert.doesNotMatch(gateText.text, /<file>|<mem path>/u);
+  assert.doesNotMatch(gateText.text, /<file>|<mem path>|<person rules>/u);
 });
 
 test('keeps a dollar sign of the file name as it is', () => {
-  const gateText = readGateText('x$&.md', MEMORY_PATH);
+  const gateText = readGateText('x$&.md', PATHS);
 
   assert.ok(gateText.kind === 'text');
   assert.match(gateText.text, /^yapus memento memory: x\$&\.md is new in auto memory,/u);
 });
 
 test('fails on a text file that is not on disk', (t) => {
-  const gateText = readGateText('x.md', MEMORY_PATH, join(makeTempDir(t), 'gone.md'));
+  const gateText = readGateText('x.md', PATHS, join(makeTempDir(t), 'gone.md'));
 
   assert.ok(gateText.kind === 'failure');
   assert.match(gateText.detail, /^cannot read .*gone\.md: ENOENT/u);

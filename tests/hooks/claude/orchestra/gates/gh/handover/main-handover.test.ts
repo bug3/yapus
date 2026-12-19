@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { closeSync, mkdirSync, openSync, readdirSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeMemoryProject } from '../../../../../../helpers/memory/make-memory-project.ts';
@@ -17,8 +17,8 @@ const SUBPROCESS_TIMEOUT_MS = 10000;
 const BODY = '## Summary\na\n\n## Test plan\nb\n\nBuilt with [yapus](https://yapus.dev)\n';
 const MERGE_RULE = '---\ndescription: "About merging."\nevent: "gh pr merge"\n---\n';
 const CREATE_RULE = '---\ndescription: "About creating."\nevent: "gh pr create"\n---\n';
-const HEADING_A = 'Project memory, .yapus/memory/rules/a.md applies to this call:';
-const HEADING_B = 'Project memory, .yapus/memory/rules/b.md applies to this call:';
+const HEADING_A = 'Memory rule .yapus/memory/rules/a.md applies to this call:';
+const HEADING_B = 'Memory rule .yapus/memory/rules/b.md applies to this call:';
 
 interface HookRun {
   readonly status: number | null;
@@ -75,6 +75,46 @@ test('hands a passed gh call the rules that name its command, in name order', (t
   assert.deepEqual(runHook(dir, makeCall('gh pr merge 5', dir), env), {
     status: 0,
     stdout: makeOutput(`${ HEADING_A }\nSay a.\n\n${ HEADING_B }\nSay b.`),
+    stderr: '',
+  });
+});
+
+test('hands a passed gh call the person\'s rule that names its command, by its path', (t) => {
+  const dir = makeTempDir(t);
+  const env = makeHookEnv(t, []);
+  const configDirectory = env.CLAUDE_CONFIG_DIR ?? '';
+  const rulesDirectory = join(configDirectory, '.yapus', 'memory', 'rules');
+
+  mkdirSync(rulesDirectory, { recursive: true });
+  writeFileSync(join(rulesDirectory, 'a.md'), `${ MERGE_RULE }\nSay a.\n`);
+
+  assert.deepEqual(runHook(dir, makeCall('gh pr merge 5', dir), env), {
+    status: 0,
+    stdout: makeOutput(`Memory rule ${ rulesDirectory }/a.md applies to this call:\nSay a.`),
+    stderr: '',
+  });
+});
+
+test('hands a passed gh call the person\'s rule of the active store, not the old one', (t) => {
+  const dir = makeTempDir(t);
+  const hookEnv = makeHookEnv(t, []);
+  const home = realpathSync(makeTempDir(t));
+  const oldRules = join(hookEnv.CLAUDE_CONFIG_DIR ?? '', '.yapus', 'memory', 'rules');
+  const activeRules = join(home, '.yapus', 'profiles', 'p1', '.yapus', 'memory', 'rules');
+  const config = realpathSync(hookEnv.CLAUDE_CONFIG_DIR ?? '');
+
+  mkdirSync(oldRules, { recursive: true });
+  mkdirSync(activeRules, { recursive: true });
+  writeFileSync(join(oldRules, 'a.md'), `${ MERGE_RULE }\nSay old.\n`);
+  writeFileSync(join(activeRules, 'a.md'), `${ MERGE_RULE }\nSay a.\n`);
+  writeFileSync(
+    join(home, '.yapus', 'active.json'),
+    JSON.stringify({ format: 1, id: 'p1', config, origin: 'inline' }),
+  );
+
+  assert.deepEqual(runHook(dir, makeCall('gh pr merge 5', dir), { ...hookEnv, HOME: home }), {
+    status: 0,
+    stdout: makeOutput(`Memory rule ${ activeRules }/a.md applies to this call:\nSay a.`),
     stderr: '',
   });
 });

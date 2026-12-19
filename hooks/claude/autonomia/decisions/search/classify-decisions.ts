@@ -3,6 +3,7 @@ import type {
   BoxForm,
   ConfirmationRow,
   DecisionRecordRow,
+  LessonRow,
 } from '../../../../shared/decisions/decision-row-kinds.ts';
 
 // The classes a search shows, strongest first: the person's corrections;
@@ -14,9 +15,9 @@ export const SEARCH_CLASSES = ['correction', 'dissent', 'pick', 'weak'] as const
 export type SearchClass = (typeof SEARCH_CLASSES)[number];
 
 // A row a search may show: a confirmation is shown through the model row it
-// confirms, and the person's ok to an agreement, which approves one text, is
-// no precedent.
-export type ShownRow = Exclude<DecisionRecordRow, ConfirmationRow | AgreementRow>;
+// confirms, and neither the person's ok to an agreement, which approves one
+// text, nor a lesson, the disposition of another row, is a precedent.
+export type ShownRow = Exclude<DecisionRecordRow, ConfirmationRow | AgreementRow | LessonRow>;
 
 // A row a search may show, its class, and, for a correction, the rows it
 // stands in place of: the row it names first and the rows on from it, a
@@ -47,7 +48,10 @@ export function classifyDecisions(rows: readonly DecisionRecordRow[]): ShownDeci
     (row.kind === 'confirmation' ? [row.confirms] : [])));
 
   return rows.flatMap((row) => {
-    if (row.kind === 'confirmation' || row.kind === 'agreement' || correctedIds.has(row.id)) {
+    if (
+      row.kind === 'confirmation' || row.kind === 'agreement' || row.kind === 'lesson'
+      || correctedIds.has(row.id)
+    ) {
       return [];
     }
 

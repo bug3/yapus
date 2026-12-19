@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { type TestContext, test } from 'node:test';
+import { test } from 'node:test';
 import {
   type Context,
   getContext,
@@ -20,76 +20,41 @@ const SESSION_ID = '0f3c2a9e-6b1d-4c7a-9e2f-5d8b1a7c3e40';
 const CONFIG_DIRECTORY = '/home/person/.claude';
 const RECORD_DIRECTORY = '/home/person/.claude/.yapus/decisions';
 const DATA_DIR = '/home/person/.claude/plugins/data/memento-yapus';
-const PERSON_RULES = '/home/person/.claude/.yapus/memory/rules';
 const TEXT_HEAD = 'Decision record: a hook writes each question box the person answers to'
-  + ' their record. When you recommend an option, end its label with "(Recommended)" in any'
-  + ' language.';
+  + ' their record. When you recommend an option, end its label with the English "(Recommended)",'
+  + ' whatever the language of the box.';
 const TEXT_TAIL = [
-  '- `decide --question <q> --choice <c> --quote <line>`: a decision the person typed;',
+  '- `decide --question <q> --choice <c> --quote <line>`: a decision the person typed, unless it'
+  + ' left your recommendation;',
   '- `correct --choice <c> --quote <line> [--question <q>] [--corrects <id>]`: a correction'
-  + ' of you or of an earlier decision;',
+  + ' of you or of an earlier decision, or a typed answer that left your recommendation;',
   '- `confirm <n> --quote <line>`: "<n> ok" to an /afk report;',
   '- `correct <n> --choice <c> --quote <line>`: "<n> -> <c>" to it.',
   '<n> is a row of this session\'s last run, else of the project\'s; for the report of another'
-  + ' run, add `--run <the report\'s run directory name>`. "<n> ok" to a proposed rule: write'
-  + ' the rule file.',
+  + ' run, add `--run <the report\'s run directory name>`.',
+  'After a correction or a box answer that left your recommendation, the command or the hook'
+  + ' prints how to sort its lesson and record it with `lesson`.',
 ];
 const NOT_ABSOLUTE = 'CLAUDE_PROJECT_DIR is not an absolute path';
-const RULE_FORM = 'A rule file holds `description: "<the rule and its situation>"` in its'
-  + ' front matter.';
 
 for (const source of ['startup', 'resume', 'clear', 'compact']) {
-  test(`names the command, the marker and both rule directories at ${ source }`, (t) => {
-    const projectRoot = makeRulesProject(t);
+  test(`names the command, the marker and the lesson word at ${ source }`, (t) => {
+    const projectRoot = makeTempDir(t);
 
     assert.deepEqual(
       getContext(makeInput({ projectRoot, stdinText: makeStart(source) })),
-      makeOutput(projectRoot, getBothRules(projectRoot)),
+      makeOutput(projectRoot),
     );
   });
 }
 
-test('names the person\'s rules alone in a project with no .yapus/memory', (t) => {
-  const projectRoot = makeTempDir(t);
-
-  assert.deepEqual(
-    getContext(makeInput({ projectRoot })),
-    makeOutput(projectRoot, getPersonRulesOnly(projectRoot)),
-  );
-});
-
-test('names the person\'s rules alone where .yapus/memory holds no rules directory', (t) => {
-  const projectRoot = makeMemoryProject(t, []);
-
-  assert.deepEqual(
-    getContext(makeInput({ projectRoot })),
-    makeOutput(projectRoot, getPersonRulesOnly(projectRoot)),
-  );
-});
-
-test('reads a rules path that is a file as no rules directory', (t) => {
-  const projectRoot = makeMemoryProject(t, []);
-
-  writeFileSync(join(projectRoot, '.yapus', 'memory', 'rules'), '');
-
-  assert.deepEqual(
-    getContext(makeInput({ projectRoot })),
-    makeOutput(projectRoot, getPersonRulesOnly(projectRoot)),
-  );
-});
-
-test('reads a rules path that is a link to a directory as no rules directory', (t) => {
-  const projectRoot = makeMemoryProject(t, []);
-
-  symlinkSync(
-    join(makeRulesProject(t), '.yapus', 'memory', 'rules'),
-    join(projectRoot, '.yapus', 'memory', 'rules'),
+test('gives the same text in a project that keeps memory rules', (t) => {
+  const projectRoot = makeMemoryProject(
+    t,
+    [{ path: 'rules/briefs.md', text: '---\ndescription: "d"\n---\n' }],
   );
 
-  assert.deepEqual(
-    getContext(makeInput({ projectRoot })),
-    makeOutput(projectRoot, getPersonRulesOnly(projectRoot)),
-  );
+  assert.deepEqual(getContext(makeInput({ projectRoot })), makeOutput(projectRoot));
 });
 
 test('quotes a directory the shell would split', (t) => {
@@ -106,7 +71,7 @@ test('quotes a directory the shell would split', (t) => {
 // The cap counts the template alone, so directories that fill in past it
 // still give the whole text.
 test('gives the whole text when the directories fill it past its cap', (t) => {
-  const projectRoot = join(makeRulesProject(t), 'p'.repeat(200));
+  const projectRoot = join(makeTempDir(t), 'p'.repeat(200));
   const dataDir = `/${ 'd'.repeat(MAX_CHARACTERS) }`;
 
   mkdirSync(projectRoot);
@@ -115,7 +80,7 @@ test('gives the whole text when the directories fill it past its cap', (t) => {
 
   assert.ok(additionalContext.length > MAX_CHARACTERS, String(additionalContext.length));
   assert.ok(additionalContext.includes(` ${ dataDir } `));
-  assert.ok(additionalContext.endsWith(RULE_FORM));
+  assert.ok(additionalContext.endsWith(String(TEXT_TAIL.at(-1))));
 });
 
 test('is silent in a session switched off', (t) => {
@@ -163,24 +128,6 @@ for (const [name, change, detail] of failures) {
   });
 }
 
-function getBothRules(projectRoot: string): string {
-  return `for this project in ${ getProjectRules(projectRoot) } or for every project in ${
-    PERSON_RULES }; say which you propose`;
-}
-
-function getPersonRulesOnly(projectRoot: string): string {
-  return `for every project in ${ PERSON_RULES }, since this project has no ${
-    getProjectRules(projectRoot) }`;
-}
-
-function getProjectRules(projectRoot: string): string {
-  return join(projectRoot, '.yapus', 'memory', 'rules');
-}
-
-function makeRulesProject(t: TestContext): string {
-  return makeMemoryProject(t, [{ path: 'rules/briefs.md', text: '---\ndescription: "d"\n---\n' }]);
-}
-
 function makeInput(change: Partial<Input> & { readonly projectRoot: string }): Input {
   return {
     stdinText: makeStart('startup'),
@@ -196,7 +143,7 @@ function makeStart(source: string): string {
   return JSON.stringify({ session_id: SESSION_ID, source });
 }
 
-function makeOutput(projectRoot: string, rules: string): Context {
+function makeOutput(projectRoot: string): Context {
   const command = `\`bash ${ RUN_SH } claude/memento/decisions/record ${ RECORD_DIRECTORY } ${
     DATA_DIR } ${ SESSION_ID } ${ projectRoot }\``;
   const additionalContext = [
@@ -204,8 +151,6 @@ function makeOutput(projectRoot: string, rules: string): Context {
     `Record the rest at once: ${ command } plus one of these, each value quoted, each quote`
     + ' copied from a line the person typed in this session:',
     ...TEXT_TAIL,
-    `After a typed decision or a correction, propose a rule in one line, ${ rules }. ${
-      RULE_FORM }`,
   ].join('\n');
 
   return {

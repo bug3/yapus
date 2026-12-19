@@ -41,16 +41,14 @@ test('names the record directory under CLAUDE_CONFIG_DIR before HOME', (t) => {
   ));
 });
 
-test('names the record directory and the person\'s rules under HOME/.claude', (t) => {
+test('names the record directory under HOME/.claude and asks for no rule', (t) => {
   const hookEnv = makeHookEnv(t);
   const additionalContext = getAdditionalContext(runHook(hookEnv.env, STARTUP).stdout);
 
   assert.ok(additionalContext.includes(
     ` ${ join(hookEnv.home, '.claude', '.yapus', 'decisions') } ${ hookEnv.dataDir } `,
   ));
-  assert.ok(additionalContext.includes(
-    ` for every project in ${ join(hookEnv.home, '.claude', '.yapus', 'memory', 'rules') }, `,
-  ));
+  assert.doesNotMatch(additionalContext, /propose a rule|proposed rule/iu);
 });
 
 test('writes only the session\'s record file in the directories it names', (t) => {

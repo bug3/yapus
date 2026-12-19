@@ -20,8 +20,27 @@ test('denies a new topic file and names the file and the memory directory', (t) 
   assert.ok(verdict.kind === 'deny');
   assert.match(verdict.reason, /^yapus memento memory: x\.md is new in auto memory,/u);
   assert.ok(verdict.reason.includes(
-    `\n6. Anything else: ${ input.projectRoot ?? '' }/.yapus/memory/reference/<name>.md.\n`,
+    `\n8. Anything else: ${ input.projectRoot ?? '' }/.yapus/memory/reference/<name>.md.\n`,
   ));
+});
+
+test('denies a new topic file and names the person\'s rules directory', (t) => {
+  const input = makeNewTopicInput(t, UNDECLARED);
+  const verdict = getVerdict(input);
+
+  assert.ok(verdict.kind === 'deny');
+  assert.ok(verdict.reason.includes(
+    ` <name>.md in ${ input.personConfigDirectory ?? '' }/.yapus/memory/rules. Not for `,
+  ));
+});
+
+test('denies a new topic file and names an unknown directory for the person\'s rules', (t) => {
+  const input = makeNewTopicInput(t, UNDECLARED);
+  const verdict = getVerdict({ ...input, personConfigDirectory: undefined });
+
+  assert.ok(verdict.kind === 'deny');
+  assert.ok(verdict.reason.includes(' <name>.md in an unknown directory: leave the source in '
+    + 'place until CLAUDE_CONFIG_DIR or HOME is set. Not for '));
 });
 
 test('allows a new topic file that says at the top level why every session needs it', (t) => {
@@ -57,6 +76,7 @@ test('denies an Edit call that names a topic file that is not on disk', (t) => {
     isOff: false,
     projectRoot: makeMemoryProject(t, []),
     configDirectory,
+    personConfigDirectory: configDirectory,
   });
 
   assert.equal(verdict.kind, 'deny');
@@ -74,6 +94,7 @@ test('allows an Edit call that creates a topic file whose text says why it is ne
     isOff: false,
     projectRoot: makeMemoryProject(t, []),
     configDirectory,
+    personConfigDirectory: configDirectory,
   });
 
   assert.deepEqual(verdict, ALLOW);
@@ -87,6 +108,7 @@ test('allows a new file a level below the auto memory directory', (t) => {
     isOff: false,
     projectRoot: makeMemoryProject(t, []),
     configDirectory,
+    personConfigDirectory: configDirectory,
   });
 
   assert.deepEqual(verdict, ALLOW);
@@ -157,6 +179,7 @@ function makeNewTopicInput(t: TestContext, content: string): Input {
     isOff: false,
     projectRoot: makeMemoryProject(t, []),
     configDirectory,
+    personConfigDirectory: makeTempDir(t),
   };
 }
 

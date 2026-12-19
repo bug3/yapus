@@ -78,30 +78,17 @@ test('prints a search through the bash entry point', (t) => {
   );
 });
 
-test('appends a rule proposal through the bash entry point and names it', (t) => {
+test('exits 2 with the usage for the propose word and writes no row', (t) => {
   const run = makeAfkRun(t);
-  const recordRun = spawnSync(
-    'bash',
-    [
-      RUN_SH, 'claude/autonomia/afk/record', run.dataDir, run.sessionId,
-      'propose', '--rule', 'Write configuration as JSON.', '--scope', 'all', '--reason', 'why',
-    ],
-    { cwd: run.projectRoot, encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
-  );
-  const [row] = readRows(run);
+  const recordRun = runRecord([
+    run.dataDir, run.sessionId,
+    'propose', '--rule', 'Write configuration as JSON.', '--scope', 'all', '--reason', 'why',
+  ]);
 
-  assert.deepEqual(
-    [recordRun.status, recordRun.stdout, recordRun.stderr],
-    [0, 'recorded proposal row 1\n', ''],
-  );
-  assert.deepEqual(row, {
-    n: 1,
-    time: getTime(row),
-    kind: 'proposal',
-    rule: 'Write configuration as JSON.',
-    scope: 'all',
-    reason: 'why',
-  });
+  assert.equal(recordRun.status, 2);
+  assert.match(recordRun.stderr, /^yapus autonomia afk record: usage: /u);
+  assert.doesNotMatch(recordRun.stderr, /propose/u);
+  assert.equal(existsSync(join(run.state.runDirectory, 'record.jsonl')), false);
 });
 
 test('exits 2 naming the cause for a hold on no guard row', (t) => {

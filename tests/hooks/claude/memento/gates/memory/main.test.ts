@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -41,7 +41,10 @@ test('passes a new file outside auto memory', (t) => {
 test('denies a new topic file on stdout at exit 0 with the whole reason', (t) => {
   const gate = makeGate(t, makeMemoryProject(t, []), []);
   const gateRun = runGate(gate, makeWrite(join(gate.memoryDirectory, 'x.md'), UNDECLARED));
-  const sorting = readSorting(join(gate.projectRoot, '.yapus', 'memory'));
+  const sorting = readSorting({
+    memory: join(gate.projectRoot, '.yapus', 'memory'),
+    personRules: join(gate.configDirectory, '.yapus', 'memory', 'rules'),
+  });
 
   assert.ok(sorting.kind === 'text');
   assert.deepEqual([gateRun.status, gateRun.stderr], [0, '']);
@@ -50,11 +53,36 @@ test('denies a new topic file on stdout at exit 0 with the whole reason', (t) =>
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
       permissionDecisionReason: [
-        'yapus memento memory: x.md is new in auto memory, which loads in every session; sort the fact first, and write no MEMORY.md line for it unless line 3 fits.',
+        'yapus memento memory: x.md is new in auto memory, which loads in every session; sort the fact first, and write no MEMORY.md line for it unless step 6 fits.',
         sorting.text,
       ].join('\n'),
     },
   });
+});
+
+test('names the person\'s rules of the active store when a profile is active', (t) => {
+  const gate = makeGate(t, makeMemoryProject(t, []), []);
+  const home = realpathSync(makeTempDir(t));
+  const activeRules = join(home, '.yapus', 'profiles', 'p1', '.yapus', 'memory', 'rules');
+
+  mkdirSync(activeRules, { recursive: true });
+  writeFileSync(
+    join(home, '.yapus', 'active.json'),
+    JSON.stringify({
+      format: 1,
+      id: 'p1',
+      config: realpathSync(gate.configDirectory),
+      origin: 'inline',
+    }),
+  );
+
+  const gateRun = runGate(
+    { ...gate, env: { ...gate.env, HOME: home } },
+    makeWrite(join(gate.memoryDirectory, 'x.md'), UNDECLARED),
+  );
+
+  assert.deepEqual([gateRun.status, gateRun.stderr], [0, '']);
+  assert.ok(gateRun.stdout.includes(` <name>.md in ${ activeRules }. Not for `));
 });
 
 test('passes a new topic file that says why every session needs it', (t) => {
@@ -208,6 +236,7 @@ interface Gate {
   // directory.
   readonly env: NodeJS.ProcessEnv;
   readonly projectRoot: string;
+  readonly configDirectory: string;
   // The auto memory directory under the configuration directory.
   readonly memoryDirectory: string;
   // The state directory the plugin data directory resolves to.
@@ -230,6 +259,7 @@ function makeGate(t: TestContext, projectRoot: string, files: readonly TempFile[
   return {
     env: { ...env, HOME: home, CLAUDE_PROJECT_DIR: projectRoot },
     projectRoot,
+    configDirectory,
     memoryDirectory,
     dataDir: stateDirectory,
     directories: [home, configDirectory, projectRoot],

@@ -56,6 +56,27 @@ test('reads correct and confirm of a row number, with and without the run', () =
   });
 });
 
+test('reads lesson with and without its path, with no quote', () => {
+  assert.deepEqual(
+    parseDecisionArgs(['lesson', '2026-12:4', '--reason', 'will not recur', '--home', 'nothing']),
+    {
+      kind: 'request',
+      request: { kind: 'lesson', row: '2026-12:4', home: 'nothing', reason: 'will not recur' },
+    },
+  );
+  assert.deepEqual(
+    parseDecisionArgs([
+      'lesson', '2026-12:4', '--home', 'project', '--path', 'a.md', '--reason', 'here only',
+    ]),
+    {
+      kind: 'request',
+      request: {
+        kind: 'lesson', row: '2026-12:4', home: 'project', path: 'a.md', reason: 'here only',
+      },
+    },
+  );
+});
+
 test('names a missing quote apart from the usage', () => {
   assert.deepEqual(
     parseDecisionArgs(['decide', '--question', 'Which?', '--choice', 'JSON']),
@@ -83,6 +104,13 @@ test('is the usage for anything else', () => {
     ['confirm', ...QUOTE],
     ['confirm', '0', ...QUOTE],
     ['confirm', '2', '--choice', 'YAML', ...QUOTE],
+    ['lesson', '2026-12:4', '--home', 'nothing'],
+    ['lesson', '2026-12:4', '--home', 'nothing', '--reason', ' '],
+    ['lesson', '2026-12:4', '--home', 'rules', '--reason', 'r'],
+    ['lesson', '2026-12:4', '--reason', 'r'],
+    ['lesson', '--home', 'nothing', '--reason', 'r'],
+    ['lesson', ' ', '--home', 'nothing', '--reason', 'r'],
+    ['lesson', '2026-12:4', '--home', 'nothing', '--reason', 'r', ...QUOTE],
   ];
 
   assert.deepEqual(

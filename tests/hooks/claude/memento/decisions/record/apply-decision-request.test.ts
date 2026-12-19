@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync, chmodSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -21,11 +24,15 @@ import {
 import type {
   RunPlace,
 } from '../../../../../../hooks/claude/memento/decisions/record/find-run-decision.ts';
+import {
+  readSorting,
+} from '../../../../../../hooks/claude/memento/memory/sorting/read-sorting.ts';
 import type {
   DecisionRequest,
 } from '../../../../../../hooks/shared/decisions/parse-decision-args.ts';
 import type {
   DecisionRecordRow,
+  NewDecisionRecordRow,
 } from '../../../../../../hooks/shared/decisions/decision-row-kinds.ts';
 import {
   appendDecisionRow,
@@ -40,6 +47,8 @@ import {
   getSessionPath,
 } from '../../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import type { TempFile } from '../../../../../helpers/make-temp-repo.ts';
+import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
 import { makeDecisionRecord } from '../../../shared/decisions/helpers/make-decision-record.ts';
 
 const PERSON_SESSION = 'person-session';
@@ -69,8 +78,8 @@ const MODEL_ROW = {
   question: 'Which format?',
 } as const;
 // The rows of the run's record.jsonl: a question, the decision answering it,
-// a proposal for every project, one for the project, a revision and a
-// decision the person's record holds no model row of.
+// two proposal rows an older run wrote, a revision and a decision the
+// person's record holds no model row of.
 const RUN_ROWS = [
   { n: 1, time: '2026-12-01T10:01:00.000Z', kind: 'question', text: 'Which format?' },
   { n: 2, time: '2026-12-01T10:02:00.000Z', kind: 'decision', choice: 'JSON' },
@@ -79,6 +88,26 @@ const RUN_ROWS = [
   { n: 5, time: '2026-12-01T10:05:00.000Z', kind: 'revision', hash: 'h', reason: 'r' },
   { n: 6, time: '2026-12-01T10:06:00.000Z', kind: 'decision', choice: 'tabs' },
 ] as const;
+
+// A box question with a recommended option, as the capture writes it.
+const BOX = {
+  kind: 'box',
+  session: PERSON_SESSION,
+  question: 'Which format?',
+  header: 'Format',
+  options: [
+    { label: 'JSON (Recommended)', description: 'the project reads JSON' },
+    { label: 'YAML', description: 'easier to read' },
+  ],
+  multiSelect: false,
+  recommended: ['JSON (Recommended)'],
+} as const;
+const RULE = '.yapus/memory/rules/config-format.md';
+const RULE_TEXT = '---\ndescription: "When a config is written: use YAML"\n---\n\nUse YAML.\n';
+const WORK = '.yapus/memory/work/config-format.md';
+const WORK_TEXT = '---\ndescription: "Where the config format is decided"\n---\n';
+const NO_LESSON = 'record a lesson only for a correction or a box answer that left your '
+  + 'recommendation';
 
 interface Project {
   readonly target: DecisionTarget;
@@ -190,9 +219,38 @@ function getPersonRules(project: Project): string {
   return join(dirname(project.target.recordDirectory), 'memory', 'rules');
 }
 
-function getNoProjectRules(project: Project): string {
-  return `since this project has no ${
-    join(project.target.projectRoot, '.yapus', 'memory', 'rules') }`;
+// The line asking for the lesson of the correction row id and the sorting
+// text, each ending in a newline.
+function getLessonAsk(project: Project, id: string): string {
+  return `${ getLessonLine(id) }\n${ readSortingText(project) }\n`;
+}
+
+function getLessonLine(id: string): string {
+  return `Row ${ id } is a correction: find its lesson by the steps below, put it in its one `
+    + `place, and record where with this command's \`lesson ${ id } --home `
+    + 'nothing|check|repository|work|project|person --reason <why> [--path <file>]`: the homes '
+    + 'of steps 1 to 5 in that order, work for a repository lesson kept as a work item, --path '
+    + 'for every home but nothing.';
+}
+
+// The line naming the session's rows with no lesson and the sorting text,
+// each ending in a newline.
+function getReminder(project: Project, ids: string): string {
+  return `Rows of this session with no lesson recorded: ${ ids }; sort each by the steps printed `
+    + `after it and record it with lesson <id>.\n${ readSortingText(project) }\n`;
+}
+
+// The sorting text with the project's memory and the person's rules in its
+// placeholders.
+function readSortingText(project: Project): string {
+  const sorting = readSorting({
+    memory: join(project.target.projectRoot, '.yapus', 'memory'),
+    personRules: getPersonRules(project),
+  });
+
+  assert.ok(sorting.kind === 'text');
+
+  return sorting.text;
 }
 
 function getQuoted(project: Project, quote: string, quoteTime: string): object {
@@ -206,7 +264,7 @@ function getQuoted(project: Project, quote: string, quoteTime: string): object {
   };
 }
 
-test('decide writes a typed row with the quoted line\'s time and asks for a rule', (t) => {
+test('decide writes a typed row with the quoted line\'s time and asks for no lesson', (t) => {
   const project = makeProject(t, [EARLIER, ANSWER]);
   const applied = apply(project, {
     kind: 'decide',
@@ -215,12 +273,7 @@ test('decide writes a typed row with the quoted line\'s time and asks for a rule
     quote: 'config in JSON',
   });
 
-  assert.deepEqual(applied, {
-    kind: 'text',
-    text: 'recorded typed row 2026-12:2\nPropose a rule from this to the person now, for every '
-      + `project in ${ getPersonRules(project) }, ${ getNoProjectRules(project) }, and write it `
-      + 'there when the person accepts.\n',
-  });
+  assert.deepEqual(applied, { kind: 'text', text: 'recorded typed row 2026-12:2\n' });
   assert.deepEqual(readRows(project)[1], {
     id: '2026-12:2',
     ...getQuoted(project, 'config in JSON', EARLIER.time),
@@ -350,18 +403,13 @@ test('decide refuses in a session with no prompt log', (t) => {
   assert.equal(readRows(project).length, 1);
 });
 
-test('correct offers the project\'s rules beside the person\'s where it has some', (t) => {
+test('correct writes a correction row and asks for its lesson by the sorting text', (t) => {
   const project = makeProject(t, [EARLIER, ANSWER]);
-  const projectRules = join(project.target.projectRoot, '.yapus', 'memory', 'rules');
-
-  mkdirSync(projectRules, { recursive: true });
   const applied = apply(project, { kind: 'correct', choice: 'YAML', quote: 'YAML instead' });
 
   assert.deepEqual(applied, {
     kind: 'text',
-    text: 'recorded correction row 2026-12:2\nPropose a rule from this to the person now, for '
-      + `this project in ${ projectRules } or for every project in ${ getPersonRules(project) }; `
-      + 'say which you propose, and write it there when the person accepts.\n',
+    text: `recorded correction row 2026-12:2\n${ getLessonAsk(project, '2026-12:2') }`,
   });
   assert.deepEqual(readRows(project)[1], {
     id: '2026-12:2',
@@ -563,7 +611,8 @@ test('confirm refuses a quote only a line older than the decision row holds', (t
   assert.equal(readRows(project).length, 1);
 });
 
-test('correct of a row number writes a correction of its model row and asks for a rule', (t) => {
+test('correct of a row number writes a correction of its model row and asks for its '
+  + 'lesson', (t) => {
   const project = makeProject(t, [ANSWER]);
   const applied = apply(project, {
     kind: 'correct-run',
@@ -575,9 +624,7 @@ test('correct of a row number writes a correction of its model row and asks for 
   assert.deepEqual(applied, {
     kind: 'text',
     text: 'recorded correction row 2026-12:2 for decision 2 "the config format" of run '
-      + `${ project.run }\nPropose a rule from this to the person now, for every project in `
-      + `${ getPersonRules(project) }, ${ getNoProjectRules(project) }, and write it there when `
-      + 'the person accepts.\n',
+      + `${ project.run }\n${ getLessonAsk(project, '2026-12:2') }`,
   });
   assert.deepEqual(readRows(project)[1], {
     id: '2026-12:2',
@@ -677,27 +724,15 @@ test('confirm refuses a run directory name the run index does not hold', (t) => 
   });
 });
 
-test('confirm of a proposal for every project names the person\'s rules directory', (t) => {
+test('confirm refuses a proposal row of an older run as a row of another kind', (t) => {
   const project = makeProject(t, [ANSWER]);
   const applied = apply(project, { kind: 'confirm-run', row: 3, quote: '2 ok' });
 
   assert.deepEqual(applied, {
     kind: 'failure',
-    detail: `row 3 of run ${ project.run } is a rule proposal; when the person accepts it, write `
-      + `the rule as a file in ${ getPersonRules(project) }`,
+    detail: `row 3 of run ${ project.run } is a proposal row; confirm or correct a decision row`,
   });
   assert.equal(readRows(project).length, 1);
-});
-
-test('confirm of a proposal for the project names the project\'s rules directory', (t) => {
-  const project = makeProject(t, [ANSWER]);
-  const applied = apply(project, { kind: 'confirm-run', row: 4, quote: '2 ok' });
-
-  assert.deepEqual(applied, {
-    kind: 'failure',
-    detail: `row 4 of run ${ project.run } is a rule proposal; when the person accepts it, write `
-      + `the rule as a file in ${ join(project.target.projectRoot, '.yapus', 'memory', 'rules') }`,
-  });
 });
 
 test('confirm refuses a run row of another kind', (t) => {
@@ -803,4 +838,769 @@ test('confirm with no run named records nothing in a project with no run', (t) =
       + 'record nothing for this answer and go on',
   });
   assert.equal(readRows(project).length, 1);
+});
+
+// A row of each kind with no project, which the project fills in.
+type Unplaced<Row> = Row extends NewDecisionRecordRow ? Omit<Row, 'project'> : never;
+
+// A row the person's record holds after the model row, written at RECORDED,
+// and its id.
+function appendRow(project: Project, row: Unplaced<NewDecisionRecordRow>): string {
+  const { recordDirectory, projectRoot } = project.target;
+
+  return appendDecisionRow(recordDirectory, { ...row, project: projectRoot }, RECORDED);
+}
+
+function appendCorrection(project: Project): string {
+  return appendRow(project, {
+    kind: 'correction',
+    session: PERSON_SESSION,
+    choice: 'YAML',
+    quote: 'YAML instead',
+    quoteTime: ANSWER.time,
+  });
+}
+
+// The text written to the path, read from the root, its directories made.
+function writeText(root: string, path: string, text: string): void {
+  const file = join(root, path);
+
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+}
+
+function getLessonRow(project: Project, lessonOf: string, fields: object): object {
+  return {
+    id: '2026-12:3',
+    n: 3,
+    time: NOW,
+    project: project.target.projectRoot,
+    session: PERSON_SESSION,
+    kind: 'lesson',
+    lessonOf,
+    ...fields,
+  };
+}
+
+test('lesson of a correction in the project\'s rules writes its row and the line to show', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+
+  writeText(project.target.projectRoot, RULE, RULE_TEXT);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'project',
+    path: RULE,
+    reason: 'every config of this project',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded lesson row 2026-12:3 for row 2026-12:2\nShow the person this line:\nLesson '
+      + `for this project: When a config is written: use YAML (${ RULE })\n`,
+  });
+  assert.deepEqual(readRows(project)[2], getLessonRow(project, correction, {
+    home: 'project',
+    path: RULE,
+    reason: 'every config of this project',
+  }));
+});
+
+test('lesson in the project\'s memory gives it the ignore file it lacks', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const memory = join(project.target.projectRoot, '.yapus', 'memory');
+
+  writeText(project.target.projectRoot, RULE, RULE_TEXT);
+  apply(project, { kind: 'lesson', row: correction, home: 'project', path: RULE, reason: 'r' });
+
+  assert.equal(readFileSync(join(memory, '.gitignore'), 'utf8'), '*\n');
+});
+
+test('lesson kept as work gives the project\'s memory the ignore file it lacks', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const memory = join(project.target.projectRoot, '.yapus', 'memory');
+
+  writeText(project.target.projectRoot, WORK, WORK_TEXT);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'work',
+    path: WORK,
+    reason: 'the person decides the standard',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded lesson row 2026-12:3 for row 2026-12:2\nShow the person this line:\nLesson '
+      + `kept as work: ${ WORK }\n`,
+  });
+  assert.equal(readFileSync(join(memory, '.gitignore'), 'utf8'), '*\n');
+});
+
+test('lesson of a box answer that left the recommendation goes to the person\'s rules', (t) => {
+  const project = makeProject(t, []);
+  const box = appendRow(project, { ...BOX, answer: 'YAML', form: 'other-option' });
+  const rule = join(getPersonRules(project), 'config-format.md');
+
+  writeText(getPersonRules(project), 'config-format.md', RULE_TEXT);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: box,
+    home: 'person',
+    path: rule,
+    reason: 'every project',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded lesson row 2026-12:3 for row 2026-12:2\nShow the person this line:\nLesson '
+      + `for every project: When a config is written: use YAML (${ rule })\n`,
+  });
+});
+
+// A project whose memory holds the project's files, and whose person's record
+// lies in <config>/.yapus/decisions, as the hook gives it, beside the memory
+// holding the person's files, so the memory start reads the person's rules
+// there; and that configuration directory.
+function makeConfigProject(
+  t: TestContext,
+  files: { readonly project: readonly TempFile[]; readonly person: readonly TempFile[] },
+): { project: Project; config: string } {
+  const project = makeProject(t, []);
+  const projectRoot = makeMemoryProject(t, files.project);
+  const config = makeMemoryProject(t, files.person);
+  const recordDirectory = join(config, '.yapus', 'decisions');
+
+  return {
+    project: { ...project, target: { ...project.target, projectRoot, recordDirectory } },
+    config,
+  };
+}
+
+// A rule file whose description holds the characters.
+function getRuleText(description: string): string {
+  return `---\ndescription: "${ description }"\n---\n`;
+}
+
+// Fifty-nine rules whose lines take 99 characters each in the list.
+const LISTED_RULES: readonly TempFile[] = [...Array.from({ length: 59 }).keys()].map((index) => ({
+  path: `rules/rule-${ String(index + 10) }.md`,
+  text: getRuleText('d'.repeat(80)),
+}));
+const CONFIG_RULE = 'config-format.md';
+
+test('lesson in the project\'s rules lists the rules their group\'s share cuts', (t) => {
+  // Twelve of the sixty rules fit in the project's share, the saved rule's line being short.
+  const { project } = makeConfigProject(t, {
+    project: [...LISTED_RULES, { path: `rules/${ CONFIG_RULE }`, text: RULE_TEXT }],
+    person: [],
+  });
+  const correction = appendCorrection(project);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'project',
+    path: RULE,
+    reason: 'every config of this project',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded lesson row 2026-12:2 for row 2026-12:1\nShow the person this line:\nLesson '
+      + `for this project: When a config is written: use YAML (${ RULE })\n`
+      + 'After this save the list at the session\'s start would hold the lines below; merge, '
+      + 'shorten or remove rules until the lines this save caused are gone:\n'
+      + '.yapus/memory/rules/: 48 rules cut from this list by their group\'s share; read them all'
+      + ' with grep "^description:" \'.yapus/memory/rules/\'*.md, then merge, shorten or remove'
+      + ' rules until none is cut.\n',
+  });
+});
+
+test('lesson in the person\'s rules lists a description past the limit by its path', (t) => {
+  const description = `When a config is written: ${ 'y'.repeat(130) }`;
+  const { project, config } = makeConfigProject(t, {
+    project: [],
+    person: [{ path: `rules/${ CONFIG_RULE }`, text: getRuleText(description) }],
+  });
+  const correction = appendCorrection(project);
+  const rule = join(config, '.yapus', 'memory', 'rules', CONFIG_RULE);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'person',
+    path: rule,
+    reason: 'every project',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded lesson row 2026-12:2 for row 2026-12:1\nShow the person this line:\nLesson '
+      + `for every project: ${ description } (${ rule })\n`
+      + 'After this save the list at the session\'s start would hold the lines below; merge, '
+      + 'shorten or remove rules until the lines this save caused are gone:\n'
+      + `1 rule descriptions pass 150 characters, the longest in ${ rule }; shorten each to its `
+      + 'situation and action, and move the rest into its file\'s body.\n',
+  });
+});
+
+test('lesson kept as work lists no finding of the rules', (t) => {
+  const { project } = makeConfigProject(t, {
+    project: [
+      { path: `rules/${ CONFIG_RULE }`, text: getRuleText('d'.repeat(151)) },
+      { path: `work/${ CONFIG_RULE }`, text: WORK_TEXT },
+    ],
+    person: [],
+  });
+  const correction = appendCorrection(project);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'work',
+    path: WORK,
+    reason: 'the person decides the standard',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded lesson row 2026-12:2 for row 2026-12:1\nShow the person this line:\nLesson '
+      + `kept as work: ${ WORK }\n`,
+  });
+});
+
+test('lesson of a box answer in own text while a recommendation was shown is written', (t) => {
+  const project = makeProject(t, []);
+  const box = appendRow(project, { ...BOX, answer: 'TOML', form: 'own-text' });
+
+  writeText(project.target.projectRoot, 'tests/config.test.ts', 'test');
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: box,
+    home: 'check',
+    path: 'tests/config.test.ts',
+    reason: 'a test tells a JSON config apart',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded lesson row 2026-12:3 for row 2026-12:2\nShow the person this line:\nLesson '
+      + 'as a check: tests/config.test.ts\n',
+  });
+});
+
+test('lesson in the repository names its own commit', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+
+  writeText(project.target.projectRoot, 'CLAUDE.md', '# Project\n');
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'repository',
+    path: 'CLAUDE.md',
+    reason: 'every contributor writes configs',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded lesson row 2026-12:3 for row 2026-12:2\nShow the person this line:\nLesson '
+      + 'in the repository: CLAUDE.md, its own commit in this work\n',
+  });
+});
+
+test('lesson of nothing prints the recorded line alone and keeps the reason', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'nothing',
+    reason: 'it will not recur',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: 'recorded lesson row 2026-12:3 for row 2026-12:2\n',
+  });
+  assert.deepEqual(readRows(project)[2], getLessonRow(project, correction, {
+    home: 'nothing',
+    reason: 'it will not recur',
+  }));
+});
+
+test('lesson refuses an id the record does not hold', (t) => {
+  const project = makeProject(t, []);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: '2026-12:9',
+    home: 'nothing',
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: 'the decision record holds no row 2026-12:9; give the id of a correction or of a box '
+      + 'answer that left your recommendation',
+  });
+  assert.equal(readRows(project).length, 1);
+});
+
+test('lesson refuses a model row', (t) => {
+  const project = makeProject(t, []);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: project.modelId,
+    home: 'nothing',
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `row 2026-12:1 is of kind model, which teaches no lesson; ${ NO_LESSON }`,
+  });
+  assert.equal(readRows(project).length, 1);
+});
+
+test('lesson refuses a typed row', (t) => {
+  const project = makeProject(t, []);
+  const typed = appendTyped(project, 'config in JSON', EARLIER.time);
+  const applied = apply(project, { kind: 'lesson', row: typed, home: 'nothing', reason: 'r' });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `row 2026-12:2 is of kind typed, which teaches no lesson; ${ NO_LESSON }`,
+  });
+  assert.equal(readRows(project).length, 2);
+});
+
+test('lesson refuses an agreement row', (t) => {
+  const project = makeProject(t, []);
+  const agreement = appendRow(project, {
+    kind: 'agreement',
+    session: PERSON_SESSION,
+    choice: 'agreement 0123456789ab',
+    quote: 'ok',
+    quoteTime: ANSWER.time,
+  });
+  const applied = apply(project, { kind: 'lesson', row: agreement, home: 'nothing', reason: 'r' });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `row 2026-12:2 is of kind agreement, which teaches no lesson; ${ NO_LESSON }`,
+  });
+});
+
+test('lesson refuses a confirmation row', (t) => {
+  const project = makeProject(t, []);
+  const confirmation = appendRow(project, {
+    kind: 'confirmation',
+    session: PERSON_SESSION,
+    confirms: project.modelId,
+    quote: '2 ok',
+    quoteTime: ANSWER.time,
+  });
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: confirmation,
+    home: 'nothing',
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `row 2026-12:2 is of kind confirmation, which teaches no lesson; ${ NO_LESSON }`,
+  });
+});
+
+test('lesson refuses a box answer that took the recommendation', (t) => {
+  const project = makeProject(t, []);
+  const box = appendRow(project, {
+    ...BOX, answer: 'JSON (Recommended)', form: 'took-recommended',
+  });
+  const applied = apply(project, { kind: 'lesson', row: box, home: 'nothing', reason: 'r' });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: 'row 2026-12:2 is a box answer that took your recommendation or had none to '
+      + `leave; ${ NO_LESSON }`,
+  });
+  assert.equal(readRows(project).length, 2);
+});
+
+test('lesson refuses a box answer in own text with no recommendation shown', (t) => {
+  const project = makeProject(t, []);
+  const box = appendRow(project, { ...BOX, recommended: [], answer: 'TOML', form: 'own-text' });
+  const applied = apply(project, { kind: 'lesson', row: box, home: 'nothing', reason: 'r' });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: 'row 2026-12:2 is a box answer that took your recommendation or had none to '
+      + `leave; ${ NO_LESSON }`,
+  });
+  assert.equal(readRows(project).length, 2);
+});
+
+test('lesson of nothing refuses a path', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'nothing',
+    path: 'CLAUDE.md',
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: '--home nothing takes no --path; the reason says why the lesson goes nowhere',
+  });
+  assert.equal(readRows(project).length, 2);
+});
+
+test('lesson as a check refuses a missing path', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const applied = apply(project, { kind: 'lesson', row: correction, home: 'check', reason: 'r' });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: '--home check needs --path, the file the lesson went to',
+  });
+  assert.equal(readRows(project).length, 2);
+});
+
+test('lesson for the project refuses a path outside the project\'s rules', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+
+  writeText(project.target.projectRoot, WORK, RULE_TEXT);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'project',
+    path: WORK,
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `${ WORK } is not under ${ join(project.target.projectRoot, '.yapus', 'memory',
+      'rules') }, where a lesson of home project goes; give a path there`,
+  });
+  assert.equal(readRows(project).length, 2);
+});
+
+test('lesson for the project refuses a rule in a directory below the rules', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const nested = '.yapus/memory/rules/config/format.md';
+
+  writeText(project.target.projectRoot, nested, RULE_TEXT);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'project',
+    path: nested,
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `${ nested } is not a file the start list reads; give a Markdown file directly in ${
+      join(project.target.projectRoot, '.yapus', 'memory', 'rules') }, its name not starting `
+      + 'with a dot',
+  });
+  assert.equal(readRows(project).length, 2);
+});
+
+test('lesson for the person refuses a rule that is no Markdown file', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const rule = join(getPersonRules(project), 'config-format.txt');
+
+  writeText(getPersonRules(project), 'config-format.txt', RULE_TEXT);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'person',
+    path: rule,
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `${ rule } is not a file the start list reads; give a Markdown file directly in ${
+      getPersonRules(project) }, its name not starting with a dot`,
+  });
+  assert.equal(readRows(project).length, 2);
+});
+
+test('lesson kept as work refuses a file whose name starts with a dot', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const hidden = '.yapus/memory/work/.config-format.md';
+
+  writeText(project.target.projectRoot, hidden, WORK_TEXT);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'work',
+    path: hidden,
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `${ hidden } is not a file the start list reads; give a Markdown file directly in ${
+      join(project.target.projectRoot, '.yapus', 'memory', 'work') }, its name not starting `
+      + 'with a dot',
+  });
+  assert.equal(readRows(project).length, 2);
+});
+
+test('lesson for the project refuses a rule that is a link', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const { projectRoot } = project.target;
+
+  writeText(projectRoot, 'docs/config-format.md', RULE_TEXT);
+  mkdirSync(join(projectRoot, '.yapus', 'memory', 'rules'), { recursive: true });
+  symlinkSync(join(projectRoot, 'docs/config-format.md'), join(projectRoot, RULE));
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'project',
+    path: RULE,
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `${ RULE } is not a file the start list reads; give a Markdown file directly in ${
+      join(projectRoot, '.yapus', 'memory', 'rules') }, its name not starting with a dot`,
+  });
+  assert.equal(readRows(project).length, 2);
+});
+
+test('lesson for the person refuses a rule in a rules directory that is a link', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const linked = makeTempDir(t);
+  const rule = join(getPersonRules(project), 'config-format.md');
+
+  writeText(linked, 'config-format.md', RULE_TEXT);
+  mkdirSync(dirname(getPersonRules(project)), { recursive: true });
+  symlinkSync(linked, getPersonRules(project));
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'person',
+    path: rule,
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `${ rule } is not a file the start list reads; give a Markdown file directly in ${
+      getPersonRules(project) }, its name not starting with a dot`,
+  });
+});
+
+test('lesson for the project names a rule it cannot read', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const file = join(project.target.projectRoot, RULE);
+
+  writeText(project.target.projectRoot, RULE, RULE_TEXT);
+  chmodSync(file, 0o000);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'project',
+    path: RULE,
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `cannot read ${ RULE }: EACCES: permission denied, open '${ file }'; make the file `
+      + 'readable, then run the command again',
+  });
+  assert.equal(readRows(project).length, 2);
+});
+
+test('lesson in the repository refuses a path above the project root', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'repository',
+    path: '../CLAUDE.md',
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `../CLAUDE.md is not under ${ project.target.projectRoot }, where a lesson of home `
+      + 'repository goes; give a path there',
+  });
+});
+
+test('lesson refuses a path that is not a file and creates no memory', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'project',
+    path: RULE,
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `${ RULE } is not a file; write the lesson there first, then record it`,
+  });
+  assert.throws(() => readFileSync(join(project.target.projectRoot, '.yapus', 'memory',
+    '.gitignore')), { code: 'ENOENT' });
+});
+
+test('lesson kept as work refuses a file with no description', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+
+  writeText(project.target.projectRoot, WORK, '# Config format\n');
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'work',
+    path: WORK,
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `${ WORK } holds no description line; start it with frontmatter description: "<what `
+      + 'it holds and when to read it>"',
+  });
+  assert.equal(readRows(project).length, 2);
+});
+
+test('lesson for the person refuses a rule with no description', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const rule = join(getPersonRules(project), 'config-format.md');
+
+  writeText(getPersonRules(project), 'config-format.md', '---\ndescription: ""\n---\n');
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'person',
+    path: rule,
+    reason: 'r',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'failure',
+    detail: `${ rule } holds no description line; start it with frontmatter description: "When `
+      + '<situation>: <action>"',
+  });
+});
+
+test('decide after rows of the session with no lesson names them and gives the sorting '
+  + 'text', (t) => {
+  const project = makeProject(t, [EARLIER]);
+
+  appendCorrection(project);
+  appendRow(project, { ...BOX, answer: 'YAML', form: 'other-option' });
+  const applied = apply(project, {
+    kind: 'decide',
+    question: 'Which format?',
+    choice: 'JSON',
+    quote: 'config in JSON',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: `recorded typed row 2026-12:4\n${ getReminder(project, '2026-12:2, 2026-12:3') }`,
+  });
+});
+
+test('agree after a correction with a lesson prints the recorded line alone', (t) => {
+  const project = makeProject(t, [EARLIER]);
+  const correction = appendCorrection(project);
+
+  appendRow(project, {
+    kind: 'lesson',
+    session: PERSON_SESSION,
+    lessonOf: correction,
+    home: 'nothing',
+    reason: 'it will not recur',
+  });
+  const applied = apply(project, {
+    kind: 'agree',
+    choice: 'agreement 0123456789ab',
+    quote: 'config in JSON',
+  });
+
+  assert.deepEqual(applied, { kind: 'text', text: 'recorded agreement row 2026-12:4\n' });
+});
+
+test('decide names no correction of another session and no box answer that took the '
+  + 'recommendation', (t) => {
+  const project = makeProject(t, [EARLIER]);
+
+  appendRow(project, {
+    kind: 'correction',
+    session: 'other-session',
+    choice: 'YAML',
+    quote: 'YAML instead',
+    quoteTime: ANSWER.time,
+  });
+  appendRow(project, { ...BOX, answer: 'JSON (Recommended)', form: 'took-recommended' });
+  const applied = apply(project, {
+    kind: 'decide',
+    question: 'Which format?',
+    choice: 'JSON',
+    quote: 'config in JSON',
+  });
+
+  assert.deepEqual(applied, { kind: 'text', text: 'recorded typed row 2026-12:4\n' });
+});
+
+test('correct after a box answer with no lesson asks for its own lesson, names the box row and '
+  + 'gives the sorting text once', (t) => {
+  const project = makeProject(t, [ANSWER]);
+
+  appendRow(project, { ...BOX, answer: 'YAML', form: 'other-option' });
+  const applied = apply(project, { kind: 'correct', choice: 'YAML', quote: 'YAML instead' });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: `recorded correction row 2026-12:3\n${ getLessonLine('2026-12:3') }\n${
+      getReminder(project, '2026-12:2') }`,
+  });
+});
+
+test('lesson of one of two corrections names the other', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+
+  appendCorrection(project);
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'nothing',
+    reason: 'it will not recur',
+  });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: `recorded lesson row 2026-12:4 for row 2026-12:2\n${
+      getReminder(project, '2026-12:3') }`,
+  });
 });

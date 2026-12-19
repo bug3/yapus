@@ -26,7 +26,10 @@ const PAID_RUNS: TempFile = {
   path: 'rules/paid-runs.md',
   text: '---\ndescription: "Ask before a paid run"\n---\n',
 };
-const UPKEEP_START = /^When a rule replaces another, /u;
+const PROJECT_CUT = '.yapus/memory/rules/: 49 rules cut from this list by their group\'s share;'
+  + ' read them all with grep "^description:" \'.yapus/memory/rules/\'*.md, then merge, shorten or'
+  + ' remove rules until none is cut.';
+const UPKEEP_START = /^When a lesson changes a rule of the same situation, /u;
 const TIDY = 'Tidy these when the task allows: ask the person about a work item that may be'
   + ' finished, and sort what MEMORY.md holds beyond every session\'s need; an edit to an open'
   + ' entry restarts its count.';
@@ -91,23 +94,36 @@ test('writes no rules header with no rule to list', (t) => {
   );
 });
 
-test('leaves out every finding once a rule is left out, each group with its count', (t) => {
+// A rule's line takes 99 characters here, so a 12th would pass half the room
+// the fixed lines leave.
+test('keeps the project\'s rules within half the room and lists their cut first', (t) => {
   const projectRoot = makeMemoryProject(t, [
     ...SIXTY_RULES,
     { path: 'reference/bare-1.md', text: 'No frontmatter.\n' },
     { path: 'reference/bare-2.md', text: 'No frontmatter.\n' },
   ]);
-  const blocks = getBlocks(getContext(makeInput({ projectRoot })));
-  const [, signposts = '', , findings = ''] = blocks;
+  const [, signposts = '', , findings = ''] = getBlocks(getContext(makeInput({ projectRoot })));
 
-  assert.deepEqual(
-    [
-      blocks.join('\n\n').length,
-      signposts.split('\n').at(-1),
-      findings.split('\n').length,
-      findings.split('\n')[0],
-    ],
-    [2902, 'and 39 more', 2, 'and 2 more'],
+  assert.deepEqual([signposts.split('\n').length, signposts.split('\n').at(-1), findings], [
+    13,
+    'and 49 more',
+    `${ PROJECT_CUT }\n.yapus/memory/reference/bare-1.md: no description\n`
+    + `.yapus/memory/reference/bare-2.md: no description\n${ TIDY }`,
+  ]);
+});
+
+test('lists one finding for the descriptions past 150 characters, by the longest', (t) => {
+  const projectRoot = makeMemoryProject(t, [
+    BRIEFS,
+    { path: 'rules/long.md', text: `---\ndescription: "${ 'l'.repeat(151) }"\n---\n` },
+    { path: 'rules/longer.md', text: `---\ndescription: "${ 'l'.repeat(152) }"\n---\n` },
+    { path: 'rules/limit.md', text: `---\ndescription: "${ 'l'.repeat(150) }"\n---\n` },
+  ]);
+
+  assert.equal(
+    getBlocks(getContext(makeInput({ projectRoot }))).at(-1),
+    '2 rule descriptions pass 150 characters, the longest in .yapus/memory/rules/longer.md;'
+    + ' shorten each to its situation and action, and move the rest into its file\'s body.',
   );
 });
 
@@ -126,11 +142,11 @@ test('keeps every rule and leaves out the findings past the cap with their count
       findings.split('\n').length,
       findings.split('\n').at(-2),
     ],
-    [2989, 'rules/briefs.md: Keep a brief short', 44, 'and 38 more'],
+    [2977, 'rules/briefs.md: Keep a brief short', 43, 'and 39 more'],
   );
 });
 
-test('lists the person\'s rules after the project\'s, also those of a call', (t) => {
+test('lists the person\'s rules after the project\'s, none of a call', (t) => {
   const projectRoot = makeMemoryProject(t, [BRIEFS]);
   const configDirectory = makeMemoryProject(t, [
     PAID_RUNS,
@@ -145,7 +161,7 @@ test('lists the person\'s rules after the project\'s, also those of a call', (t)
     'Rules for a situation; read the file when its situation comes up:\n'
     + 'rules/briefs.md: Keep a brief short',
     `Rules for every project, in ${ configDirectory }/.yapus/memory/rules/; read the file when`
-    + ' its situation comes up:\nmerge.md: Squash\npaid-runs.md: Ask before a paid run',
+    + ' its situation comes up:\npaid-runs.md: Ask before a paid run',
   ]);
   assert.match(blocks[3] ?? '', UPKEEP_START);
 });
@@ -225,8 +241,9 @@ test('gives the tidy line after the person\'s finding when the project has one',
   );
 });
 
-test('is silent in a project with no memory directory where the person has no rule', (t) => {
+test('is silent in a project with no memory where the person has no rule to list', (t) => {
   const configDirectory = makeMemoryProject(t, [
+    { path: 'rules/merge.md', text: '---\ndescription: "Squash"\nevent: "gh pr merge"\n---\n' },
     { path: 'rules/old.md', text: '---\ndescription: "d"\nsuperseded-by: "old"\n---\n' },
     { path: 'reference/dns.md', text: '---\ndescription: "The DNS rows"\n---\n' },
   ]);
@@ -246,16 +263,42 @@ test('is silent for a configuration directory that is not absolute', (t) => {
   );
 });
 
-test('lists the project\'s rules before the person\'s when the cap cuts them', (t) => {
+// The person's header holds a temporary path, so the count cut is not fixed.
+test('keeps the person\'s rules within their share when the project\'s rules are cut', (t) => {
   const projectRoot = makeMemoryProject(t, SIXTY_RULES);
   const configDirectory = makeMemoryProject(t, [PAID_RUNS]);
+  const [, signposts = '', personRules = '', , findings = ''] = getBlocks(
+    getContext(makeInput({ projectRoot, configDirectory })),
+  );
+
+  assert.deepEqual(personRules.split('\n').slice(1), ['paid-runs.md: Ask before a paid run']);
+  assert.match(signposts, /\nand \d+ more$/u);
+  assert.match(findings, /^\.yapus\/memory\/rules\/: \d+ rules cut from this list /u);
+});
+
+// The configuration directory is a link of 200 characters, so the room the
+// fixed lines leave is 2,059 on every machine. The project's half, 1,029,
+// holds 10 lines of 99 characters and their count, 1,002, and leaves 27; the
+// person's 30 percent, 617, and those 27 hold 6 lines of 93 characters and
+// their count, 570, and not 7, 663.
+test('keeps the person\'s rules within 30 percent of the room after the project\'s', (t) => {
+  const projectRoot = makeMemoryProject(t, SIXTY_RULES);
+  const parent = makeTempDir(t);
+  const configDirectory = join(parent, 'c'.repeat(199 - parent.length));
+
+  symlinkSync(makeMemoryProject(t, SIXTY_RULES), configDirectory);
+
   const [, signposts = '', personRules = ''] = getBlocks(
     getContext(makeInput({ projectRoot, configDirectory })),
   );
 
   assert.deepEqual(
-    [signposts.split('\n')[1], personRules.split('\n').slice(1)],
-    [`rules/rule-10.md: ${ 'd'.repeat(80) }`, ['and 1 more']],
+    [signposts.split('\n').length, signposts.split('\n').at(-1)],
+    [12, 'and 50 more'],
+  );
+  assert.deepEqual(
+    [personRules.split('\n').length, personRules.split('\n').at(-1)],
+    [8, 'and 54 more'],
   );
 });
 

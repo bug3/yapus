@@ -1,8 +1,11 @@
+import { type LessonHome, lessonHomes } from './decision-row-kinds.ts';
+
 // What the person's command asks to write: a decision the person typed; the
 // person's ok to an agreement; a correction, of a row the record holds or of
 // none; a correction or a confirmation of a decision row of an afk run, the
 // run named by its directory's name or else the session's last run of the
-// project, or the project's last run when the session has none.
+// project, or the project's last run when the session has none; or where the
+// lesson of a row went, which quotes no line the person typed.
 export type DecisionRequest =
   | {
     readonly kind: 'decide';
@@ -34,10 +37,17 @@ export type DecisionRequest =
     readonly row: number;
     readonly quote: string;
     readonly run?: string;
+  }
+  | {
+    readonly kind: 'lesson';
+    readonly row: string;
+    readonly home: LessonHome;
+    readonly path?: string;
+    readonly reason: string;
   };
 
 // The request, or why the arguments are none: the usage, or a missing quote,
-// which is named apart since every row needs the person's words.
+// which is named apart since every row but a lesson needs the person's words.
 export type ParsedDecision =
   | { readonly kind: 'request'; readonly request: DecisionRequest }
   | { readonly kind: 'usage' }
@@ -50,6 +60,7 @@ const AGREE_VALUES = new Set(['--choice', QUOTE]);
 const CORRECT_VALUES = new Set(['--choice', QUOTE, '--question', '--corrects']);
 const CORRECT_RUN_VALUES = new Set(['--choice', QUOTE, '--run']);
 const CONFIRM_RUN_VALUES = new Set([QUOTE, '--run']);
+const LESSON_VALUES = new Set(['--home', '--reason', '--path']);
 const USAGE: ParsedDecision = { kind: 'usage' };
 const NO_QUOTE: ParsedDecision = { kind: 'no-quote' };
 
@@ -59,6 +70,7 @@ const NO_QUOTE: ParsedDecision = { kind: 'no-quote' };
 //   correct --choice <text> --quote <text> [--question <text>] [--corrects <id>]
 //   correct <n> --choice <text> --quote <text> [--run <run directory name>]
 //   confirm <n> --quote <text> [--run <run directory name>]
+//   lesson <id> --home <home> --reason <text> [--path <path>]
 // Each option at most once, in any order, and every text not blank.
 export function parseDecisionArgs(args: readonly string[]): ParsedDecision {
   const [word, ...rest] = args;
@@ -74,6 +86,8 @@ export function parseDecisionArgs(args: readonly string[]): ParsedDecision {
       return row === undefined ? parseCorrect(rest) : parseCorrectRun(row, afterFirst);
     case 'confirm':
       return row === undefined ? USAGE : parseConfirmRun(row, afterFirst);
+    case 'lesson':
+      return isRowId(first) ? parseLesson(first, afterFirst) : USAGE;
     case undefined:
     default:
       return USAGE;
@@ -163,6 +177,20 @@ function parseConfirmRun(row: number, args: readonly string[]): ParsedDecision {
   };
 }
 
+// Whether the home's file exists, lies in its directory and the row teaches a
+// lesson is the record's to check; the words alone are checked here.
+function parseLesson(row: string, args: readonly string[]): ParsedDecision {
+  const values = readOptions(args, LESSON_VALUES);
+  const home = lessonHomes.find((known) => known === values?.get('--home'));
+  const reason = values?.get('--reason');
+  const path = values?.get('--path');
+
+  return home === undefined || reason === undefined ? USAGE : {
+    kind: 'request',
+    request: { kind: 'lesson', row, home, reason, ...(path === undefined ? {} : { path }) },
+  };
+}
+
 // The options by name, each followed by a value that is not blank; undefined
 // for any other argument or an option given twice. A copy of the afk
 // record's in afk/record/parse-record-args.ts without its flag, which no word
@@ -185,6 +213,12 @@ function readOptions(
   }
 
   return values;
+}
+
+// An id is the record's to find; one that is blank or reads as an option is
+// a word left out.
+function isRowId(text: string | undefined): text is string {
+  return text !== undefined && text.trim() !== '' && !text.startsWith('-');
 }
 
 function parseRow(text: string): number | undefined {

@@ -49,6 +49,12 @@ test('never shows an agreement row, the person\'s ok to one text', () => {
   assert.deepEqual(classifyDecisions(rows).map(({ row }) => row.id), ['2026-12:1']);
 });
 
+test('never shows a lesson row, the disposition of another row', () => {
+  const rows = [correction(1), lesson(2, '2026-12:1')];
+
+  assert.deepEqual(classifyDecisions(rows).map(({ row }) => row.id), ['2026-12:1']);
+});
+
 test('shows a corrected row as its correction, with the rows it stands for', () => {
   const rows = [
     model(1),
@@ -278,6 +284,18 @@ function agreement(n: number): DecisionRecordRow {
     choice: 'agreement 0123456789ab',
     quote: 'ok',
     quoteTime: BASE.time,
+  };
+}
+
+function lesson(n: number, lessonOf: string): DecisionRecordRow {
+  return {
+    ...BASE,
+    id: `2026-12:${ String(n) }`,
+    n,
+    kind: 'lesson',
+    lessonOf,
+    home: 'nothing',
+    reason: 'it will not recur',
   };
 }
 

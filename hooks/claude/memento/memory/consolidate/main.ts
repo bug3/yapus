@@ -1,9 +1,10 @@
 import { writeSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
-import { getMemoryDirectory } from '../../../../shared/memory/get-memory-directory.ts';
+import { getRecordConfig } from '../../../shared/decisions/store/get-record-directory.ts';
+import { getMemoryDirectory, RULES } from '../../../../shared/memory/get-memory-directory.ts';
 import { readSorting } from '../sorting/read-sorting.ts';
 import { applySteps, findBackup } from './apply-steps.ts';
 import {
@@ -31,6 +32,9 @@ interface Input {
   readonly projectRoot: string;
   readonly mode: 'list' | 'apply';
   readonly configDirectory: string | undefined;
+  // The directory whose memory holds the person's rules for every project, as
+  // the start list reads it, undefined when none is known.
+  readonly personConfigDirectory: string | undefined;
   readonly time: Date;
 }
 
@@ -46,8 +50,8 @@ function main(): void {
 
 // The project comes from the first argument, never from the environment or
 // the working directory, so the command names what it changes. The
-// environment says only where Claude Code keeps the auto memory, and the
-// clock gives the backup its name.
+// environment says only where Claude Code keeps the auto memory and where the
+// person's rules lie, and the clock gives the backup its name.
 function readInput(): Input | undefined {
   const [projectRoot, word, ...extra] = process.argv.slice(2);
   const isKnown = (word === undefined || word === APPLY) && extra.length === 0;
@@ -60,8 +64,20 @@ function readInput(): Input | undefined {
     projectRoot,
     mode: word === undefined ? 'list' : 'apply',
     configDirectory: getConfigDirectory(process.env),
+    personConfigDirectory: findPersonConfigDirectory(process.env),
     time: new Date(),
   };
+}
+
+// The directory whose memory holds the person's rules, or undefined when the
+// active store cannot be found, so that the guide still comes with the
+// person's rules named as unknown.
+function findPersonConfigDirectory(env: NodeJS.ProcessEnv): string | undefined {
+  try {
+    return getRecordConfig(env);
+  } catch {
+    return undefined;
+  }
 }
 
 // Creates what the project's memory directory lacks, then prints the guide
@@ -69,10 +85,15 @@ function readInput(): Input | undefined {
 // makes them only in apply mode. Gives the failures. The program's own texts
 // are read before the first change, so a broken install changes nothing.
 function consolidate(input: Input): readonly string[] {
-  const { projectRoot, mode, configDirectory } = input;
+  const { projectRoot, mode, configDirectory, personConfigDirectory } = input;
   const memoryDirectory = getMemoryDirectory(projectRoot);
   const read = readConsolidateTexts(TEXTS_PATH);
-  const sorting = readSorting(memoryDirectory);
+  const sorting = readSorting({
+    memory: memoryDirectory,
+    personRules: personConfigDirectory === undefined
+      ? undefined
+      : join(getMemoryDirectory(personConfigDirectory), RULES),
+  });
 
   if (read.kind === 'failure') {
     return [`${ read.detail }; ${ REINSTALL }`];

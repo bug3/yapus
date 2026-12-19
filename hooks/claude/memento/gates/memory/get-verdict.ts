@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import { getAutoMemoryFile } from '../../memory/auto/get-auto-memory-file.ts';
 import { findMemoryDirectory } from '../../../../shared/memory/find-memory-directory.ts';
+import { getMemoryDirectory, RULES } from '../../../../shared/memory/get-memory-directory.ts';
 import { readFrontmatter } from '../../../../shared/memory/read-frontmatter.ts';
 import { parseWrite } from './parse-write.ts';
 import { readGateText } from './read-gate-text.ts';
@@ -14,6 +15,9 @@ export interface Input {
   readonly projectRoot: string | undefined;
   // Claude Code's configuration directory, which holds every auto memory.
   readonly configDirectory: string | undefined;
+  // The directory whose memory holds the person's rules for every project, as
+  // the start list reads it, undefined when none is known.
+  readonly personConfigDirectory: string | undefined;
 }
 
 export type Verdict =
@@ -49,12 +53,23 @@ export function getVerdict(input: Input): Verdict {
   }
 
   const { filePath, content, newString } = parsed.write;
+  const { configDirectory, personConfigDirectory } = input;
 
-  if (!isNewTopicFile(filePath, input.configDirectory) || declaresNeed(content ?? newString)) {
+  // Without a configuration directory no auto memory is known.
+  if (
+    configDirectory === undefined
+    || !isNewTopicFile(filePath, configDirectory)
+    || declaresNeed(content ?? newString)
+  ) {
     return ALLOW;
   }
 
-  const gateText = readGateText(basename(filePath), memoryDirectory);
+  const gateText = readGateText(basename(filePath), {
+    memory: memoryDirectory,
+    personRules: personConfigDirectory === undefined
+      ? undefined
+      : join(getMemoryDirectory(personConfigDirectory), RULES),
+  });
 
   return gateText.kind === 'failure'
     ? { kind: 'failure', detail: `${ gateText.detail }; reinstall the plugin` }
@@ -62,12 +77,8 @@ export function getVerdict(input: Input): Verdict {
 }
 
 // Whether the path is a topic file of an auto memory that is not on disk
-// yet. Without a configuration directory no auto memory is known.
-function isNewTopicFile(filePath: string, configDirectory: string | undefined): boolean {
-  if (configDirectory === undefined) {
-    return false;
-  }
-
+// yet.
+function isNewTopicFile(filePath: string, configDirectory: string): boolean {
   return getAutoMemoryFile(filePath, configDirectory)?.kind === 'topic' && !existsSync(filePath);
 }
 

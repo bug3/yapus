@@ -17,16 +17,17 @@ The person handed this session over and is away until the run ends. Work on your
 
 ## First steps
 
-1. Write `finish.json` in the run directory, in the form below:
+1. Read the account's weekly limit with `claude -p /usage --no-session-persistence`, run as written: its lines that open with `Current week (` hold it. Plan the run by the reading; when nested Claude sessions are off or no such line comes back, the limit is not read, and you say so in place of a guess.
+2. Write `finish.json` in the run directory, in the form below:
    - with a plan, one item for each acceptance criterion, its id in `criterion` and its oracle as the command, and one item that every slice reads done in the plan's Status;
    - with a master plan, which holds `## Sub-plans` in place of slices, read each sub-plan where this text reads a slice: one item for each Sub-plans row, its check command run in that sub-plan's worktree, and one item that every sub-plan reads done in the master plan's Status in place of the slices' item;
    - with an agreement beside the plan, one item for each finish point it decides that no acceptance criterion covers, its id, such as `P1`, in `criterion` and its evidence as the check;
    - with no plan, one item for each piece of work the conversation left open;
    - with handover text, items for what the text asks.
-2. Check each item with a command where one can check it; otherwise with a review of the paths its work changes.
-3. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone, each with the globs it covers, or none when it names no path.
-4. Record the list as revision 0: `{record} revise --reason "the finish list at the handover"`.
-5. Open your next message with the finish list, the fences and the branch, then start the work without waiting for an answer.
+3. Check each item with a command where one can check it; otherwise with a review of the paths its work changes.
+4. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone, each with the globs it covers, or none when it names no path.
+5. Record the list as revision 0: `{record} revise --reason "the finish list at the handover"`.
+6. Open your next message with the finish list, the fences, the branch and the weekly limit's reading with its time, then start the work without waiting for an answer.
 
 Item ids run `F1` to `Fn`; `limitSeconds` runs from 1 to {max-seconds}, is {default-seconds} when left out, and adds up to at most {max-total-seconds} over all items:
 
@@ -54,8 +55,6 @@ The question box is refused, and nobody answers a question you would put to the 
 5. Your own recommendation: when no step above answers it, or the search finds no row or fails, take your recommendation, with no `--source`; the report marks it as without precedent. Go on with the work.
 
 Record the decision with `{record} decide --subject <text> --choice <text> --reason <text> --way-back <text>` and its step's `--source`; add `--question <row>` when it answers a refused question, and `--public-interface` when it changes an interface other people use.
-
-When a precedent you take is a correction of the person's or an answer that left a shown recommendation, and no rule of the project or of the person holds it yet, propose that rule: `{record} propose --rule <text> --scope project|all --reason <text> [--decisions <row>,<row>]`, with the decision rows `decide` printed that the rule comes from. Give `--scope project` only when the project has `.yapus/memory/rules/`, and `--scope all` for a rule of the person's in every project. The report lists it for the person to accept.
 
 ## While the run lasts
 

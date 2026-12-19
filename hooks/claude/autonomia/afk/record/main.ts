@@ -11,7 +11,6 @@ const USAGE = 'usage: autonomia afk record <dataDir> <sessionId> followed by one
   + 'decide --subject <text> --choice <text> --reason <text> --way-back <text> '
   + '[--source recommendation|agreement|plan|project | --source precedent --precedents <id>,<id>] '
   + '[--question <row>] [--public-interface]; '
-  + 'propose --rule <text> --scope project|all --reason <text> [--decisions <row>,<row>]; '
   + 'hold F<n> <row>; revise --reason <text>; judge F<n>; '
   + 'ask F<n> [F<n> ...] --question <text> --reason <text> [--source agreement|plan]; '
   + 'search <group> [<group> ...]';

@@ -4,11 +4,24 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   getProjectRules,
+  getRulesDirectories,
 } from '../../../../../../hooks/claude/shared/decisions/store/get-rules-directories.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
 
 const RULE = { path: 'rules/briefs.md', text: '---\ndescription: "d"\n---\n' };
+
+test('finds the person\'s rules and configuration directory from the record directory', (t) => {
+  const projectRoot = makeMemoryProject(t, [RULE]);
+  const config = makeTempDir(t);
+
+  assert.deepEqual(getRulesDirectories(join(config, '.yapus', 'decisions'), projectRoot), {
+    project: join(projectRoot, '.yapus', 'memory', 'rules'),
+    projectExists: true,
+    person: join(config, '.yapus', 'memory', 'rules'),
+    personRoot: config,
+  });
+});
 
 test('finds the rules directory of a project that keeps one', (t) => {
   const projectRoot = makeMemoryProject(t, [RULE]);

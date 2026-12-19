@@ -3,7 +3,6 @@ export const runRowKinds = [
   'revision',
   'question',
   'decision',
-  'proposal',
   'skip',
   'refuse',
   'hold',
@@ -71,20 +70,6 @@ export interface DecisionTerms {
 // A decision taken in the person's place, with the number of the question
 // row it answers, when it answers one.
 export type DecisionRow = Base & { readonly kind: 'decision' } & DecisionTerms & DecisionSource;
-
-// Where a proposed rule goes: the project's memory rules, or the person's
-// rules of every project.
-export const proposalScopes = ['project', 'all'] as const;
-
-// A rule proposed to the person, with its scope, why, and the numbers of the
-// decision rows it comes from, when it names them.
-export interface ProposalRow extends Base {
-  readonly kind: 'proposal';
-  readonly rule: string;
-  readonly scope: (typeof proposalScopes)[number];
-  readonly reason: string;
-  readonly decisions?: readonly number[];
-}
 
 // A step the guard skipped, with the command that takes it later.
 export interface SkipRow extends Base {
@@ -175,7 +160,6 @@ export type RunRow =
   | RevisionRow
   | QuestionRow
   | DecisionRow
-  | ProposalRow
   | SkipRow
   | RefuseRow
   | HoldRow

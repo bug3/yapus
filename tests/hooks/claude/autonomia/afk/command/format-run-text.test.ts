@@ -59,9 +59,7 @@ test('gives the decision order as five steps with the record lines they write', 
     + 'no `--source`; the report marks it as without precedent. Go on with the work.'));
   assert.ok(text.includes(`Record the decision with \`${ record } decide --subject <text> `
     + '--choice <text> --reason <text> --way-back <text>` and its step\'s `--source`;'));
-  assert.ok(text.includes(`propose that rule: \`${ record } propose --rule <text> --scope `
-    + 'project|all --reason <text> [--decisions <row>,<row>]`, with the decision rows `decide` '
-    + 'printed that the rule comes from.'));
+  assert.doesNotMatch(text, /propose/iu);
   assert.doesNotMatch(text, /take your own recommendation/iu);
 });
 
@@ -147,7 +145,7 @@ test('asks for a finish item for each finish point no criterion covers', () => {
 test('asks for fences from the agreement\'s agreed out points', () => {
   const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
 
-  assert.match(text, /^3\. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone,/mu);
+  assert.match(text, /^4\. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone,/mu);
 });
 
 test('asks finish.json to name the branch the run\'s commits land on', () => {

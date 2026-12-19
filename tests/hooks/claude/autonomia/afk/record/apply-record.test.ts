@@ -234,68 +234,6 @@ test('refuses a decision by precedents when a month file of the record cannot be
   assert.equal(readRows(run).length, 6);
 });
 
-test('appends a proposal row with the decision rows it comes from and names its number', (t) => {
-  const run = makeRun(t);
-  const proposal = {
-    rule: 'Write configuration as JSON.',
-    scope: 'all',
-    reason: 'the person took JSON twice',
-    decisions: [7],
-  } as const;
-
-  applyRecord(run.state, { kind: 'decide', ...DECISION }, TIME);
-  const recorded = applyRecord(run.state, { kind: 'propose', ...proposal }, TIME);
-
-  assert.deepEqual(recorded, { kind: 'text', text: 'recorded proposal row 8\n' });
-  assert.deepEqual(readRows(run).at(-1), { n: 8, time: TIME, kind: 'proposal', ...proposal });
-});
-
-test('appends a proposal row of the project that names no decision row', (t) => {
-  const run = makeRun(t);
-  const proposal = { rule: 'r', scope: 'project', reason: 'why' } as const;
-
-  mkdirSync(join(run.state.projectRoot, '.yapus', 'memory', 'rules'), { recursive: true });
-
-  assert.deepEqual(applyRecord(run.state, { kind: 'propose', ...proposal }, TIME), {
-    kind: 'text',
-    text: 'recorded proposal row 7\n',
-  });
-  assert.deepEqual(readRows(run).at(-1), { n: 7, time: TIME, kind: 'proposal', ...proposal });
-});
-
-test('refuses a proposal of the project where it keeps no rules and writes no row', (t) => {
-  const run = makeRun(t);
-  const rules = join(run.state.projectRoot, '.yapus', 'memory', 'rules');
-
-  assert.deepEqual(
-    applyRecord(run.state, { kind: 'propose', rule: 'r', scope: 'project', reason: 'why' }, TIME),
-    {
-      kind: 'failure',
-      detail: `this project has no ${ rules } for a rule of its own; propose the rule with `
-        + '--scope all, for every project',
-    },
-  );
-  assert.equal(readRows(run).length, 6);
-});
-
-test('refuses a proposal that names rows that are not decision rows and writes no row', (t) => {
-  const run = makeRun(t);
-
-  applyRecord(run.state, { kind: 'decide', ...DECISION }, TIME);
-  const recorded = applyRecord(
-    run.state,
-    { kind: 'propose', rule: 'r', scope: 'all', reason: 'why', decisions: [7, 6, 9] },
-    TIME,
-  );
-
-  assert.deepEqual(recorded, {
-    kind: 'failure',
-    detail: 'rows that are not decision rows of the run: 6, 9; name the decision rows the rule '
-      + 'comes from',
-  });
-  assert.equal(readRows(run).length, 7);
-});
-
 test('refuses a decision whose question row is not a question', (t) => {
   const run = makeRun(t);
 

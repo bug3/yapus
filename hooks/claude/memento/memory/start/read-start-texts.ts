@@ -40,13 +40,18 @@ export interface StartTexts {
   readonly tidy: string;
   // What stands for the lines left out, with their count.
   readonly more: string;
+  // A group of rules cut by its share, with its directory and the count cut.
+  readonly cutGroup: string;
+  // The rules whose description passes the limit, with their count, the
+  // limit and the path of the longest.
+  readonly longDescriptions: string;
 }
 
 export type ReadStartTexts =
   | { readonly kind: 'texts'; readonly texts: StartTexts }
   | { readonly kind: 'failure'; readonly detail: string };
 
-// The eleven lines of the file at path, in the order of StartTexts, or why the
+// The thirteen lines of the file at path, in the order of StartTexts, or why the
 // file cannot be read.
 export function readStartTexts(path: string): ReadStartTexts {
   let text: string;
@@ -69,6 +74,8 @@ export function readStartTexts(path: string): ReadStartTexts {
     missingTarget = '',
     tidy = '',
     more = '',
+    cutGroup = '',
+    longDescriptions = '',
   ] = text.split('\n');
 
   return {
@@ -85,6 +92,8 @@ export function readStartTexts(path: string): ReadStartTexts {
       missingTarget,
       tidy,
       more,
+      cutGroup,
+      longDescriptions,
     },
   };
 }
