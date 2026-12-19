@@ -1,19 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { cpSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import {
   RETURN_WORDS_PATH,
 } from '../../../../../hooks/claude/orchestra/contract/read-return-words.ts';
-import { OLD_AGENTS } from '../../../../../hooks/claude/orchestra/record-agent-row.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
@@ -72,24 +64,6 @@ test('exits 2 saying there is no state directory for an empty CLAUDE_PLUGIN_DATA
     '',
     `yapus orchestra report: ${ NO_STATE }; give the state directory as the argument\n`,
   ]);
-});
-
-test('renames a record under its old name and reports its rows', (t) => {
-  const dataDir = makeTempDir(t);
-
-  mkdirSync(dirname(join(dataDir, 'global', 'orchestra', OLD_AGENTS.name)), { recursive: true });
-  writeFileSync(join(dataDir, 'global', 'orchestra', OLD_AGENTS.name), ROW);
-
-  const run = runReport([dataDir], {});
-
-  assert.match(run.stdout, /\n\| orchestra:reader \| 1 \|/u);
-  assert.deepEqual(
-    [
-      readFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), 'utf8'),
-      existsSync(join(dataDir, 'global', 'orchestra', OLD_AGENTS.name)),
-    ],
-    [ROW, false],
-  );
 });
 
 test('names no unused bug-hunter without a global bug hunt file', (t) => {

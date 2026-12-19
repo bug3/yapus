@@ -72,7 +72,7 @@ The budget is 60 by default, above the 53 launches of the busiest measured sessi
 
 The launch check also refuses a `quick` launch and a finisher outside `deep`. After a refusal the main agent tells the person what was refused and why, and does not split the work into smaller launches.
 
-orchestra records every launch and return verdict in `agents.jsonl` in the [shared state directory](#shared-state), which never leaves the machine; `/orchestra:agent-report` prints the record's counts per agent type. Its first write or read renames an older `decisions.jsonl` there when `agents.jsonl` does not exist yet.
+orchestra records every launch and return verdict in `agents.jsonl` in the [shared state directory](#shared-state), which never leaves the machine; `/orchestra:agent-report` prints the record's counts per agent type.
 
 ### Commands
 

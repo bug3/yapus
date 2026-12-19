@@ -6,7 +6,7 @@ import { FALLBACKS } from '../../../../hooks/claude/autonomia/afk/stop/get-stop-
 import { HEADS } from '../../../../hooks/claude/autonomia/afk/stop/active/mark-head-given.ts';
 import { FAILURES } from '../../../../hooks/claude/autonomia/afk/wake/count-stop-failures.ts';
 import { HANDOVERS } from '../../../../hooks/claude/orchestra/memory/handover/record-handed.ts';
-import { AGENTS, OLD_AGENTS } from '../../../../hooks/claude/orchestra/record-agent-row.ts';
+import { AGENTS } from '../../../../hooks/claude/orchestra/record-agent-row.ts';
 import {
   ACTIVE_MARKER,
   LIMIT_RECORD,
@@ -29,7 +29,7 @@ import type { Leaf } from '../../../../hooks/shared/settings/resolve-setting.ts'
 // also the one autonomia's run start writes, and ROLES the one Codex's worker
 // selection reads.
 const LEAVES: readonly Leaf[] = [
-  MODE, LIMIT, BUG_HUNT, AGENTS, OLD_AGENTS, HANDOVERS, LAUNCHES, ROLES,
+  MODE, LIMIT, BUG_HUNT, AGENTS, HANDOVERS, LAUNCHES, ROLES,
   STATE, PROMPT, LIMIT_RECORD, ACTIVE_MARKER, RUN_INDEX,
   HEADS, CRASHES, LAST_STOP, FALLBACKS, FAILURES,
   SESSION_RECORD, HANDOFF,
@@ -41,7 +41,6 @@ test('names the plugin that owns each setting and state leaf', () => {
     'orchestra launch-limit',
     'orchestra bug-hunt',
     'orchestra agents.jsonl',
-    'orchestra decisions.jsonl',
     'orchestra handovers',
     'orchestra launches',
     'orchestra codex-roles.json',

@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, linkSync, mkdirSync, unlinkSync } from 'node:fs';
+import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { getSettingPath, type Leaf } from '../../shared/settings/resolve-setting.ts';
 
@@ -85,9 +85,6 @@ export type Row = LaunchRow | ReturnRow | EndRow | ResumeRow;
 
 export const AGENTS: Leaf = { plugin: 'orchestra', name: 'agents.jsonl' };
 
-// The record's name before it was renamed to AGENTS.
-export const OLD_AGENTS: Leaf = { plugin: 'orchestra', name: 'decisions.jsonl' };
-
 // Appends the row as one JSON line to the agent record, the record the
 // plugin's numbers are tuned from, creating the directory. Throws when the
 // record cannot be written.
@@ -98,33 +95,7 @@ export function recordAgentRow(dataDir: string, row: Row): void {
   appendFileSync(path, `${ JSON.stringify(row) }\n`);
 }
 
-// The path of the agent record, the global agents.jsonl of getSettingPath. A data directory that
-// holds the record under OLD_AGENTS alone has it moved first, so the
-// rows written before the upgrade stay in the record; with both files present
-// neither moves. A move that fails leaves the old file where it is and
-// throws nothing: the launch and return gates write through this path.
+// The path of the agent record, the global agents.jsonl of getSettingPath.
 export function getAgentsPath(dataDir: string): string {
-  const path = getSettingPath(dataDir, AGENTS);
-  const oldPath = getSettingPath(dataDir, OLD_AGENTS);
-
-  if (existsSync(oldPath) && !existsSync(path)) {
-    moveOldRecord(oldPath, path);
-  }
-
-  return path;
-}
-
-// A link and an unlink, not a rename: a rename replaces a target that exists,
-// and the hooks of launches made at once can reach the move together, while
-// a session on an older version writes the old file again, so a rename could
-// replace the record another hook has just moved. A link that fails, overtaken
-// by another hook's move or refused by the filesystem, leaves both files as
-// they are; an unlink that fails leaves two names of one file.
-function moveOldRecord(oldPath: string, path: string): void {
-  try {
-    linkSync(oldPath, path);
-    unlinkSync(oldPath);
-  } catch {
-    // The record goes on under AGENTS; the old file keeps its rows.
-  }
+  return getSettingPath(dataDir, AGENTS);
 }

@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import {
-  AGENTS,
-  OLD_AGENTS,
-} from '../../../../../hooks/claude/orchestra/record-agent-row.ts';
+import { AGENTS } from '../../../../../hooks/claude/orchestra/record-agent-row.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
@@ -209,28 +206,6 @@ test('names a background launch with no transcript after the four lines', (t) =>
   assert.match(
     runStatus([pluginDataDir, 's1'], makeTempDir(t), env).stdout,
     /\nlaunches this session: 0\nno transcript to read: orchestra:finisher\n$/u,
-  );
-});
-
-test('renames a record under its old name and reads its rows', (t) => {
-  const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
-
-  mkdirSync(dataDir, { recursive: true });
-  const rows = `${ JSON.stringify(BACKGROUND_END) }\n`;
-
-  mkdirSync(dirname(join(dataDir, 'global', 'orchestra', OLD_AGENTS.name)), { recursive: true });
-  writeFileSync(join(dataDir, 'global', 'orchestra', OLD_AGENTS.name), rows);
-
-  assert.match(
-    runStatus([pluginDataDir, 's1'], makeTempDir(t), env).stdout,
-    /\nno transcript to read: orchestra:finisher\n$/u,
-  );
-  assert.deepEqual(
-    [
-      readFileSync(join(dataDir, 'global', 'orchestra', AGENTS.name), 'utf8'),
-      existsSync(join(dataDir, 'global', 'orchestra', OLD_AGENTS.name)),
-    ],
-    [rows, false],
   );
 });
 
