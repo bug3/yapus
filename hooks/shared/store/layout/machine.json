@@ -1,0 +1,1368 @@
+{
+  "roots": [
+    {
+      "id": "claude-machine",
+      "base": "claude-config",
+      "segments": [
+        [
+          {
+            "literal": ".yapus"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "home-store",
+      "base": "home",
+      "segments": [
+        [
+          {
+            "literal": ".yapus"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "claude-config",
+      "base": "claude-config",
+      "segments": []
+    },
+    {
+      "id": "codex-home",
+      "base": "codex-home",
+      "segments": []
+    },
+    {
+      "id": "home-claude",
+      "base": "home",
+      "segments": [
+        [
+          {
+            "literal": ".claude"
+          }
+        ]
+      ]
+    }
+  ],
+  "collections": [
+    {
+      "id": "claude-decisions",
+      "root": "claude-machine",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "decisions"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "month",
+          "form": "month"
+        },
+        {
+          "literal": ".jsonl"
+        }
+      ],
+      "identity": [
+        "month"
+      ],
+      "writer": "code"
+    },
+    {
+      "id": "claude-decisions-ignore",
+      "root": "claude-machine",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "decisions"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "literal": ".gitignore"
+        }
+      ],
+      "identity": [],
+      "writer": "code"
+    },
+    {
+      "id": "codex-decisions",
+      "root": "home-store",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "decisions"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "month",
+          "form": "month"
+        },
+        {
+          "literal": ".jsonl"
+        }
+      ],
+      "identity": [
+        "month"
+      ],
+      "writer": "code"
+    },
+    {
+      "id": "claude-person-rules",
+      "root": "claude-machine",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "memory"
+          }
+        ],
+        [
+          {
+            "literal": "rules"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "title",
+          "form": "free"
+        },
+        {
+          "literal": ".md"
+        }
+      ],
+      "identity": [
+        "title"
+      ],
+      "writer": "agent",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "top-name-shared"
+        }
+      ]
+    },
+    {
+      "id": "codex-person-rules",
+      "root": "home-store",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "memory"
+          }
+        ],
+        [
+          {
+            "literal": "rules"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "title",
+          "form": "free"
+        },
+        {
+          "literal": ".md"
+        }
+      ],
+      "identity": [
+        "title"
+      ],
+      "writer": "agent",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "top-name-shared"
+        }
+      ]
+    },
+    {
+      "id": "claude-settings",
+      "root": "claude-machine",
+      "keys": [
+        "origin"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "state"
+          }
+        ],
+        [
+          {
+            "key": "origin",
+            "form": "free"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "file",
+          "form": "free"
+        }
+      ],
+      "identity": [
+        "file"
+      ],
+      "writer": "code",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "missing-level",
+          "key": "harness"
+        },
+        {
+          "kind": "missing-level",
+          "key": "profile"
+        },
+        {
+          "kind": "missing-level",
+          "key": "plugin"
+        }
+      ]
+    },
+    {
+      "id": "claude-session-settings",
+      "root": "claude-machine",
+      "keys": [
+        "origin",
+        "session"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "state"
+          }
+        ],
+        [
+          {
+            "key": "origin",
+            "form": "free"
+          }
+        ],
+        [
+          {
+            "literal": "sessions"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "key": "session",
+          "form": "safe-id"
+        },
+        {
+          "literal": "_"
+        },
+        {
+          "identity": "file",
+          "form": "free"
+        }
+      ],
+      "identity": [
+        "file"
+      ],
+      "writer": "code",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "key-in-name",
+          "key": "session"
+        },
+        {
+          "kind": "missing-level",
+          "key": "harness"
+        },
+        {
+          "kind": "missing-level",
+          "key": "profile"
+        },
+        {
+          "kind": "missing-level",
+          "key": "plugin"
+        }
+      ]
+    },
+    {
+      "id": "codex-settings",
+      "root": "home-store",
+      "keys": [
+        "origin"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "state"
+          }
+        ],
+        [
+          {
+            "key": "origin",
+            "form": "free"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "file",
+          "form": "free"
+        }
+      ],
+      "identity": [
+        "file"
+      ],
+      "writer": "code",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "missing-level",
+          "key": "harness"
+        },
+        {
+          "kind": "missing-level",
+          "key": "profile"
+        },
+        {
+          "kind": "missing-level",
+          "key": "plugin"
+        }
+      ]
+    },
+    {
+      "id": "codex-roles",
+      "root": "home-store",
+      "keys": [
+        "origin",
+        "harness"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "state"
+          }
+        ],
+        [
+          {
+            "key": "origin",
+            "form": "free"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "key": "harness",
+          "value": "codex"
+        },
+        {
+          "literal": "-roles.json"
+        }
+      ],
+      "identity": [],
+      "writer": "agent",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "key-in-name",
+          "key": "harness"
+        },
+        {
+          "kind": "missing-level",
+          "key": "profile"
+        }
+      ]
+    },
+    {
+      "id": "work-records",
+      "root": "home-store",
+      "keys": [
+        "project"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "projects"
+          }
+        ],
+        [
+          {
+            "key": "project",
+            "form": "hex"
+          }
+        ],
+        [
+          {
+            "literal": "work"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "work",
+          "form": "safe-id"
+        },
+        {
+          "literal": ".json"
+        }
+      ],
+      "identity": [
+        "work"
+      ],
+      "writer": "code"
+    },
+    {
+      "id": "slice-receipts",
+      "root": "home-store",
+      "keys": [
+        "project",
+        "plan-digest"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "projects"
+          }
+        ],
+        [
+          {
+            "key": "project",
+            "form": "hex"
+          }
+        ],
+        [
+          {
+            "literal": "slices"
+          }
+        ],
+        [
+          {
+            "key": "plan-digest",
+            "form": "hex"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "slice",
+          "form": "free"
+        },
+        {
+          "literal": ".json"
+        }
+      ],
+      "identity": [
+        "slice"
+      ],
+      "writer": "code"
+    },
+    {
+      "id": "codex-runs",
+      "root": "home-store",
+      "keys": [
+        "project"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "projects"
+          }
+        ],
+        [
+          {
+            "key": "project",
+            "form": "hex"
+          }
+        ],
+        [
+          {
+            "literal": "autonomia"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "run",
+          "form": "safe-id"
+        }
+      ],
+      "identity": [
+        "run"
+      ],
+      "writer": "code",
+      "below": "any",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "missing-level",
+          "key": "harness"
+        }
+      ]
+    },
+    {
+      "id": "runtime-stamps",
+      "root": "home-store",
+      "keys": [
+        "harness",
+        "session",
+        "plugin"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "runtime"
+          }
+        ],
+        [
+          {
+            "key": "harness",
+            "value": "codex"
+          }
+        ],
+        [
+          {
+            "key": "session",
+            "form": "safe-id"
+          }
+        ],
+        [
+          {
+            "key": "plugin",
+            "form": "word"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "literal": "active.json"
+        }
+      ],
+      "identity": [],
+      "writer": "code",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "missing-level",
+          "key": "profile"
+        },
+        {
+          "kind": "missing-level",
+          "key": "origin"
+        }
+      ]
+    },
+    {
+      "id": "prompt-proofs",
+      "root": "home-store",
+      "keys": [
+        "harness",
+        "session",
+        "plugin"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "runtime"
+          }
+        ],
+        [
+          {
+            "key": "harness",
+            "value": "codex"
+          }
+        ],
+        [
+          {
+            "key": "session",
+            "form": "safe-id"
+          }
+        ],
+        [
+          {
+            "key": "plugin",
+            "value": "memento"
+          }
+        ],
+        [
+          {
+            "literal": "proof"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "digest",
+          "form": "hex"
+        }
+      ],
+      "identity": [
+        "digest"
+      ],
+      "writer": "code",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "missing-level",
+          "key": "profile"
+        },
+        {
+          "kind": "missing-level",
+          "key": "origin"
+        }
+      ]
+    },
+    {
+      "id": "agreement-proofs",
+      "root": "home-store",
+      "keys": [
+        "harness",
+        "session",
+        "plugin"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "runtime"
+          }
+        ],
+        [
+          {
+            "key": "harness",
+            "value": "codex"
+          }
+        ],
+        [
+          {
+            "key": "session",
+            "form": "safe-id"
+          }
+        ],
+        [
+          {
+            "key": "plugin",
+            "value": "contextus"
+          }
+        ],
+        [
+          {
+            "literal": "agreements"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "digest",
+          "form": "hex"
+        }
+      ],
+      "identity": [
+        "digest"
+      ],
+      "writer": "code",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "missing-level",
+          "key": "profile"
+        },
+        {
+          "kind": "missing-level",
+          "key": "origin"
+        }
+      ]
+    },
+    {
+      "id": "dive-stores",
+      "root": "home-store",
+      "keys": [
+        "harness",
+        "session",
+        "plugin",
+        "kind"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "runtime"
+          }
+        ],
+        [
+          {
+            "key": "harness",
+            "value": "codex"
+          }
+        ],
+        [
+          {
+            "key": "session",
+            "form": "safe-id"
+          }
+        ],
+        [
+          {
+            "key": "plugin",
+            "value": "contextus"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "key": "kind",
+          "value": "dive"
+        },
+        {
+          "literal": "-"
+        },
+        {
+          "identity": "digest",
+          "form": "hex"
+        }
+      ],
+      "identity": [
+        "digest"
+      ],
+      "writer": "code",
+      "below": "any",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "key-in-name",
+          "key": "kind"
+        },
+        {
+          "kind": "missing-level",
+          "key": "profile"
+        },
+        {
+          "kind": "missing-level",
+          "key": "origin"
+        }
+      ]
+    },
+    {
+      "id": "market",
+      "root": "home-store",
+      "keys": [],
+      "levels": [],
+      "name": [
+        {
+          "literal": "market"
+        }
+      ],
+      "identity": [],
+      "writer": "code",
+      "below": "any",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "missing-level",
+          "key": "harness"
+        }
+      ]
+    },
+    {
+      "id": "market-previous",
+      "root": "home-store",
+      "keys": [
+        "kind"
+      ],
+      "levels": [],
+      "name": [
+        {
+          "literal": "market."
+        },
+        {
+          "key": "kind",
+          "value": "previous"
+        },
+        {
+          "literal": "-"
+        },
+        {
+          "identity": "id",
+          "form": "uuid"
+        }
+      ],
+      "identity": [
+        "id"
+      ],
+      "writer": "code",
+      "below": "any",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "key-in-name",
+          "key": "kind"
+        },
+        {
+          "kind": "missing-level",
+          "key": "harness"
+        }
+      ]
+    },
+    {
+      "id": "layout-backups",
+      "root": "home-store",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "backups"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "id",
+          "form": "uuid"
+        }
+      ],
+      "identity": [
+        "id"
+      ],
+      "writer": "code",
+      "below": "any",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "missing-level",
+          "key": "project"
+        }
+      ]
+    },
+    {
+      "id": "ordo-backups",
+      "root": "home-store",
+      "keys": [
+        "what"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "backups"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "key": "what",
+          "value": "ordo"
+        },
+        {
+          "literal": "-before-"
+        },
+        {
+          "identity": "version",
+          "form": "version"
+        },
+        {
+          "literal": "-"
+        },
+        {
+          "identity": "id",
+          "form": "safe-id"
+        }
+      ],
+      "identity": [
+        "version",
+        "id"
+      ],
+      "writer": "agent",
+      "below": "any",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "key-in-name",
+          "key": "what"
+        }
+      ]
+    },
+    {
+      "id": "pointer",
+      "root": "home-store",
+      "keys": [],
+      "levels": [],
+      "name": [
+        {
+          "literal": "active.json"
+        }
+      ],
+      "identity": [],
+      "writer": "code"
+    },
+    {
+      "id": "portable-ordo",
+      "root": "home-store",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "ordo"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "file",
+          "form": "free"
+        }
+      ],
+      "identity": [
+        "file"
+      ],
+      "writer": "code",
+      "below": "any"
+    },
+    {
+      "id": "claude-ordo",
+      "root": "home-claude",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "yapus"
+          }
+        ],
+        [
+          {
+            "literal": "ordo"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "file",
+          "form": "free"
+        }
+      ],
+      "identity": [
+        "file"
+      ],
+      "writer": "code",
+      "below": "any"
+    },
+    {
+      "id": "claude-rules",
+      "root": "home-claude",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "rules"
+          }
+        ],
+        [
+          {
+            "literal": "yapus"
+          }
+        ],
+        [
+          {
+            "literal": "ordo"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "rule",
+          "form": "free"
+        },
+        {
+          "literal": ".md"
+        }
+      ],
+      "identity": [
+        "rule"
+      ],
+      "writer": "code"
+    },
+    {
+      "id": "plugin-data",
+      "root": "claude-config",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "plugins"
+          }
+        ],
+        [
+          {
+            "literal": "data"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "harness": "free"
+        }
+      ],
+      "identity": [],
+      "writer": "harness",
+      "below": "any"
+    },
+    {
+      "id": "afk-prompts",
+      "root": "claude-config",
+      "keys": [
+        "session"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "plugins"
+          }
+        ],
+        [
+          {
+            "literal": "data"
+          }
+        ],
+        [
+          {
+            "literal": "autonomia-"
+          },
+          {
+            "harness": "free"
+          }
+        ],
+        [
+          {
+            "literal": "sessions"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "key": "session",
+          "form": "safe-id"
+        },
+        {
+          "literal": "_afk-prompt.json"
+        }
+      ],
+      "identity": [],
+      "writer": "code",
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "key-in-name",
+          "key": "session"
+        }
+      ]
+    },
+    {
+      "id": "auto-memory",
+      "root": "claude-config",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "projects"
+          }
+        ],
+        [
+          {
+            "harness": "free"
+          }
+        ],
+        [
+          {
+            "literal": "memory"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "file",
+          "form": "free"
+        }
+      ],
+      "identity": [
+        "file"
+      ],
+      "writer": "agent"
+    },
+    {
+      "id": "installed-plugins",
+      "root": "claude-config",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "plugins"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "literal": "installed_plugins.json"
+        }
+      ],
+      "identity": [],
+      "writer": "harness"
+    },
+    {
+      "id": "claude-transcripts",
+      "root": "claude-config",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "projects"
+          }
+        ],
+        [
+          {
+            "harness": "free"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "harness": "free"
+        }
+      ],
+      "identity": [],
+      "writer": "harness",
+      "below": "any"
+    },
+    {
+      "id": "codex-sessions",
+      "root": "codex-home",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "sessions"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "harness": "free"
+        }
+      ],
+      "identity": [],
+      "writer": "harness",
+      "below": "any"
+    },
+    {
+      "id": "plugin-caches",
+      "root": "codex-home",
+      "keys": [
+        "plugin"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "plugins"
+          }
+        ],
+        [
+          {
+            "literal": "cache"
+          }
+        ],
+        [
+          {
+            "literal": "yapus"
+          }
+        ],
+        [
+          {
+            "key": "plugin",
+            "form": "word"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "identity": "version",
+          "form": "version"
+        }
+      ],
+      "identity": [
+        "version"
+      ],
+      "writer": "harness",
+      "below": "any"
+    },
+    {
+      "id": "record-temporaries",
+      "root": "home-store",
+      "keys": [],
+      "levels": "any",
+      "name": [
+        {
+          "identity": "file",
+          "form": "free"
+        },
+        {
+          "literal": "."
+        },
+        {
+          "identity": "id",
+          "form": "uuid"
+        }
+      ],
+      "identity": [
+        "file",
+        "id"
+      ],
+      "writer": "code",
+      "transient": true
+    },
+    {
+      "id": "locks",
+      "root": "home-store",
+      "keys": [],
+      "levels": "any",
+      "name": [
+        {
+          "identity": "file",
+          "form": "free"
+        },
+        {
+          "literal": ".lock"
+        }
+      ],
+      "identity": [
+        "file"
+      ],
+      "writer": "code",
+      "transient": true
+    },
+    {
+      "id": "hooks-staging",
+      "root": "home-claude",
+      "keys": [],
+      "levels": [
+        [
+          {
+            "literal": "yapus"
+          }
+        ],
+        [
+          {
+            "literal": "ordo"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "literal": "hooks."
+        },
+        {
+          "identity": "stage",
+          "form": "word"
+        }
+      ],
+      "identity": [
+        "stage"
+      ],
+      "writer": "code",
+      "below": "any",
+      "transient": true
+    },
+    {
+      "id": "market-next",
+      "root": "home-store",
+      "keys": [
+        "kind"
+      ],
+      "levels": [],
+      "name": [
+        {
+          "literal": "market."
+        },
+        {
+          "key": "kind",
+          "value": "next"
+        },
+        {
+          "literal": "-"
+        },
+        {
+          "identity": "id",
+          "form": "uuid"
+        }
+      ],
+      "identity": [
+        "id"
+      ],
+      "writer": "code",
+      "below": "any",
+      "transient": true,
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "key-in-name",
+          "key": "kind"
+        }
+      ]
+    },
+    {
+      "id": "worker-folders",
+      "root": "home-store",
+      "keys": [
+        "harness",
+        "session",
+        "kind"
+      ],
+      "levels": [
+        [
+          {
+            "literal": "runtime"
+          }
+        ],
+        [
+          {
+            "key": "harness",
+            "value": "codex"
+          }
+        ],
+        [
+          {
+            "key": "session",
+            "form": "safe-id"
+          }
+        ]
+      ],
+      "name": [
+        {
+          "key": "kind",
+          "value": "worker"
+        },
+        {
+          "literal": "-"
+        },
+        {
+          "identity": "id",
+          "form": "safe-id"
+        }
+      ],
+      "identity": [
+        "id"
+      ],
+      "writer": "code",
+      "below": "any",
+      "transient": true,
+      "exemptUntil": "machine-store",
+      "breaches": [
+        {
+          "kind": "key-in-name",
+          "key": "kind"
+        }
+      ]
+    }
+  ]
+}

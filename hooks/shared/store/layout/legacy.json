@@ -46,5 +46,130 @@
       }
     ],
     "writers": []
+  },
+  {
+    "collection": "claude-decisions",
+    "root": "home-store",
+    "levels": [
+      [
+        {
+          "literal": "profiles"
+        }
+      ],
+      [
+        {
+          "key": "profile",
+          "form": "uuid"
+        }
+      ],
+      [
+        {
+          "literal": ".yapus"
+        }
+      ],
+      [
+        {
+          "literal": "decisions"
+        }
+      ]
+    ],
+    "name": [
+      {
+        "identity": "month",
+        "form": "month"
+      },
+      {
+        "literal": ".jsonl"
+      }
+    ],
+    "writers": [
+      "codex:state"
+    ]
+  },
+  {
+    "collection": "claude-person-rules",
+    "root": "home-store",
+    "levels": [
+      [
+        {
+          "literal": "profiles"
+        }
+      ],
+      [
+        {
+          "key": "profile",
+          "form": "uuid"
+        }
+      ],
+      [
+        {
+          "literal": ".yapus"
+        }
+      ],
+      [
+        {
+          "literal": "memory"
+        }
+      ],
+      [
+        {
+          "literal": "rules"
+        }
+      ]
+    ],
+    "name": [
+      {
+        "identity": "title",
+        "form": "free"
+      },
+      {
+        "literal": ".md"
+      }
+    ],
+    "writers": [
+      "codex:state"
+    ]
+  },
+  {
+    "collection": "claude-settings",
+    "root": "home-store",
+    "levels": [
+      [
+        {
+          "literal": "profiles"
+        }
+      ],
+      [
+        {
+          "key": "profile",
+          "form": "uuid"
+        }
+      ],
+      [
+        {
+          "literal": ".yapus"
+        }
+      ],
+      [
+        {
+          "literal": "state"
+        }
+      ],
+      [
+        {
+          "key": "origin",
+          "form": "free"
+        }
+      ]
+    ],
+    "name": [
+      {
+        "identity": "file",
+        "form": "free"
+      }
+    ],
+    "writers": [
+      "codex:state"
+    ]
   }
 ]

@@ -103,3 +103,97 @@ test('exempts the plan folder collections whose written shape breaks the rule', 
     },
   ]);
 });
+
+test('declares each collection of the machine store and the harness folders', () => {
+  assert.deepEqual(getIds('machine'), [
+    'claude-decisions',
+    'claude-decisions-ignore',
+    'codex-decisions',
+    'claude-person-rules',
+    'codex-person-rules',
+    'claude-settings',
+    'claude-session-settings',
+    'codex-settings',
+    'codex-roles',
+    'work-records',
+    'slice-receipts',
+    'codex-runs',
+    'runtime-stamps',
+    'prompt-proofs',
+    'agreement-proofs',
+    'dive-stores',
+    'market',
+    'market-previous',
+    'layout-backups',
+    'ordo-backups',
+    'pointer',
+    'portable-ordo',
+    'claude-ordo',
+    'claude-rules',
+    'plugin-data',
+    'afk-prompts',
+    'auto-memory',
+    'installed-plugins',
+    'claude-transcripts',
+    'codex-sessions',
+    'plugin-caches',
+    'record-temporaries',
+    'locks',
+    'hooks-staging',
+    'market-next',
+    'worker-folders',
+  ]);
+});
+
+test('marks the machine store collections that a writer removes when it ends', () => {
+  assert.deepEqual(
+    layout.collections
+      .filter((collection) => collection.place === 'machine' && collection.isTransient)
+      .map(({ id }) => id),
+    ['record-temporaries', 'locks', 'hooks-staging', 'market-next', 'worker-folders'],
+  );
+});
+
+test('exempts the machine store collections whose written shape breaks the rule', () => {
+  const missing = (...keys: string[]): object[] =>
+    keys.map((key) => ({ kind: 'missing-level', key }));
+  const keyInName = (key: string): object => ({ kind: 'key-in-name', key });
+  const until = (id: string, breaches: object[]): object =>
+    ({ id, exemptUntil: 'machine-store', breaches });
+
+  assert.deepEqual(getExemptions('machine'), [
+    until('claude-person-rules', [{ kind: 'top-name-shared', key: undefined }]),
+    until('codex-person-rules', [{ kind: 'top-name-shared', key: undefined }]),
+    until('claude-settings', missing('harness', 'profile', 'plugin')),
+    until('claude-session-settings', [
+      keyInName('session'), ...missing('harness', 'profile', 'plugin'),
+    ]),
+    until('codex-settings', missing('harness', 'profile', 'plugin')),
+    until('codex-roles', [keyInName('harness'), ...missing('profile')]),
+    until('codex-runs', missing('harness')),
+    until('runtime-stamps', missing('profile', 'origin')),
+    until('prompt-proofs', missing('profile', 'origin')),
+    until('agreement-proofs', missing('profile', 'origin')),
+    until('dive-stores', [keyInName('kind'), ...missing('profile', 'origin')]),
+    until('market', missing('harness')),
+    until('market-previous', [keyInName('kind'), ...missing('harness')]),
+    until('layout-backups', missing('project')),
+    until('ordo-backups', [keyInName('what')]),
+    until('afk-prompts', [keyInName('session')]),
+    until('market-next', [keyInName('kind')]),
+    until('worker-folders', [keyInName('kind')]),
+  ]);
+});
+
+test('declares the legacy shapes and the operations allowed to write them', () => {
+  assert.deepEqual(
+    layout.legacy.map(({ collection, root, writers }) => ({ collection, root, writers })),
+    [
+      { collection: 'session-logs-claude', root: 'project-store', writers: [] },
+      { collection: 'plan', root: 'project-store', writers: [] },
+      { collection: 'claude-decisions', root: 'home-store', writers: ['codex:state'] },
+      { collection: 'claude-person-rules', root: 'home-store', writers: ['codex:state'] },
+      { collection: 'claude-settings', root: 'home-store', writers: ['codex:state'] },
+    ],
+  );
+});
