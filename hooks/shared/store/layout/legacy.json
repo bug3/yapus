@@ -1,0 +1,50 @@
+[
+  {
+    "collection": "session-logs-claude",
+    "root": "project-store",
+    "levels": [
+      [
+        {
+          "literal": "prompts"
+        }
+      ]
+    ],
+    "name": [
+      {
+        "identity": "session",
+        "form": "safe-id"
+      },
+      {
+        "literal": ".jsonl"
+      }
+    ],
+    "writers": []
+  },
+  {
+    "collection": "plan",
+    "root": "project-store",
+    "levels": [
+      [
+        {
+          "literal": "plans"
+        }
+      ],
+      [
+        {
+          "key": "month",
+          "form": "month"
+        }
+      ]
+    ],
+    "name": [
+      {
+        "key": "topic",
+        "form": "word"
+      },
+      {
+        "literal": ".md"
+      }
+    ],
+    "writers": []
+  }
+]
