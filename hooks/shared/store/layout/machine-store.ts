@@ -3,17 +3,13 @@ import { isSafeId } from '../../is-safe-id.ts';
 import { getProfileKey } from './get-profile-key.ts';
 import { CODEX_FOLDER, harnessHomes } from './harness-homes.ts';
 
-// The durable project store is independent of which decision archive is active.
+// The one machine store, .yapus under the home.
 export function machineStore(home: string): string {
   if (!isAbsolute(home)) {
     throw new Error('Project history requires an absolute home');
   }
 
   return join(home, '.yapus');
-}
-
-export function machineRoot(home: string, config?: string): string {
-  return join(config ?? home, '.yapus');
 }
 
 // A harness that keeps state in the machine store.

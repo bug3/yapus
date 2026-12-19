@@ -11,7 +11,7 @@ import { readIntent } from '../../../hooks/shared/handoff/read-intent.ts';
 import { searchSessions } from '../../../hooks/shared/handoff/search-sessions.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { listWork } from '../../../hooks/shared/history/work-record.ts';
-import { machineRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
+import { machineStore } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
@@ -30,7 +30,7 @@ function claude(lab: Lab, session: string, prompt: string): string {
 function scenario(t: TestContext) {
   const lab = makeLab(t);
   const { cwd, env } = lab;
-  const base = machineRoot(join(lab.root, 'home'));
+  const base = machineStore(join(lab.root, 'home'));
   const store = { base, project: projectIdentity(cwd, env).id };
   const owner = { cwd, env, client: 'claude', session: 'old-cache', remaining: 1 } as const;
   // Claude Code and Codex record decisions in the one machine store under HOME.
