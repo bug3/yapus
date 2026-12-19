@@ -365,6 +365,114 @@ test('starts nothing and keeps only the ignore file when the point cannot be rec
   );
 });
 
+test('refuses a second start in the same second and keeps the ended first run', (t) => {
+  const start = makeStart(t);
+  const first = startRun(start);
+
+  assert.ok(first.kind === 'started');
+
+  const { runDirectory } = first.state;
+  const ended = { ...first.state, endedAt: STARTED_AT, endReason: 'off' as const };
+
+  writeFileSync(join(runDirectory, 'return.md'), 'report\n');
+  writeFileSync(join(runDirectory, 'record.jsonl'), '{}\n');
+  mkdirSync(join(runDirectory, 'backups'));
+  writeFileSync(join(runDirectory, 'backups', 'copy.txt'), 'copy\n');
+  mkdirSync(join(runDirectory, 'judge'));
+  writeFileSync(join(runDirectory, 'judge', 'slice.diff'), 'diff\n');
+  writeRunState(start.dataDir, SESSION_ID, ended);
+
+  const refsFile = readFileSync(join(runDirectory, 'refs.json'), 'utf8');
+  const refs = runGit(['for-each-ref', 'refs/yapus/'], start.projectRoot);
+  const second = startRun(start);
+
+  assert.deepEqual(second, {
+    kind: 'failure',
+    detail: `the run directory ${ join(start.projectRoot, RUN_DIRECTORY) } stands already; `
+      + 'the run did not start; type /afk again',
+  });
+  assert.deepEqual(
+    [
+      readFileSync(join(runDirectory, 'refs.json'), 'utf8'),
+      readFileSync(join(runDirectory, 'return.md'), 'utf8'),
+      readFileSync(join(runDirectory, 'record.jsonl'), 'utf8'),
+      readFileSync(join(runDirectory, 'backups', 'copy.txt'), 'utf8'),
+      readFileSync(join(runDirectory, 'judge', 'slice.diff'), 'utf8'),
+      runGit(['for-each-ref', 'refs/yapus/'], start.projectRoot),
+      readRunState(start.dataDir, SESSION_ID),
+      readRunIndex(start.dataDir).length,
+    ],
+    [refsFile, 'report\n', '{}\n', 'copy\n', 'diff\n', refs, { kind: 'run', state: ended }, 1],
+  );
+});
+
+test('keeps a directory that stands at the run directory when the point would fail', (t) => {
+  const start = makeStart(t);
+  const kept = join(start.projectRoot, RUN_DIRECTORY, 'kept.txt');
+
+  mkdirSync(dirname(kept), { recursive: true });
+  writeFileSync(kept, 'kept\n');
+  runGit(['switch', '--quiet', '--create', 'side'], start.projectRoot);
+  writeFileSync(join(start.projectRoot, 'tracked.txt'), 'side\n');
+  runGit(['commit', '--quiet', '--all', '--message', 'side'], start.projectRoot);
+  runGit(['switch', '--quiet', '-'], start.projectRoot);
+  writeFileSync(join(start.projectRoot, 'tracked.txt'), 'main\n');
+  runGit(['commit', '--quiet', '--all', '--message', 'main'], start.projectRoot);
+  assert.throws(() => runGit(['merge', '--quiet', 'side'], start.projectRoot));
+
+  assert.deepEqual(startRun(start), {
+    kind: 'failure',
+    detail: `the run directory ${ join(start.projectRoot, RUN_DIRECTORY) } stands already; `
+      + 'the run did not start; type /afk again',
+  });
+  assert.equal(readFileSync(kept, 'utf8'), 'kept\n');
+});
+
+test('keeps the refs of another session\'s run when a start in another repository fails', (t) => {
+  const file = join(makeTempDir(t), 'file');
+  const other = makeStart(t, { sessionId: 'other' });
+  const workRoot = makeStart(t).projectRoot;
+
+  writeFileSync(file, '');
+  assert.equal(startRun(other).kind, 'started');
+
+  const refs = runGit(['for-each-ref', 'refs/yapus/'], other.projectRoot);
+  const failed = startRun({
+    ...other,
+    sessionId: SESSION_ID,
+    workRoot,
+    pluginDataDir: join(file, 'autonomia-inline'),
+  });
+
+  assert.equal(failed.kind, 'failure');
+  assert.deepEqual(
+    [
+      runGit(['for-each-ref', 'refs/yapus/'], other.projectRoot),
+      runGit(['for-each-ref', 'refs/yapus/'], workRoot),
+    ],
+    [refs, ''],
+  );
+});
+
+test('keeps the state-tree ref of another session\'s run when a start\'s marker fails', (t) => {
+  const file = join(makeTempDir(t), 'file');
+  const start = makeStart(t, { pluginDataDir: join(file, 'autonomia-inline') });
+  const other = startRun({
+    ...start,
+    sessionId: 'other',
+    pluginDataDir: makeTempDir(t),
+    workRoot: makeStart(t).projectRoot,
+  });
+
+  writeFileSync(file, '');
+  assert.equal(other.kind, 'started');
+
+  const refs = runGit(['for-each-ref', 'refs/yapus/'], start.projectRoot);
+
+  assert.equal(startRun(start).kind, 'failure');
+  assert.equal(runGit(['for-each-ref', 'refs/yapus/'], start.projectRoot), refs);
+});
+
 test('creates an absent plugin data directory and writes the marker in it', (t) => {
   const pluginDataDir = join(makeTempDir(t), 'absent', 'autonomia-inline');
   const start = makeStart(t, { pluginDataDir });
