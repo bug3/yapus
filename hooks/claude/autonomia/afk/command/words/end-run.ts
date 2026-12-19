@@ -107,9 +107,9 @@ function removeActiveMarker(target: Target, pluginDataDir: string, time: string)
 // an end whose deadline the time is not past, compared strictly as the door
 // compares it; a state that cannot be read or parsed names none.
 function hasActiveRun(target: Target, time: string): boolean {
-  const { dataDir, sessionId } = target;
+  const { dataDir } = target;
 
-  return listSessionIds(dataDir, sessionId).some((id) => {
+  return listSessionIds(dataDir).some((id) => {
     try {
       const read = readRunState(dataDir, id);
 

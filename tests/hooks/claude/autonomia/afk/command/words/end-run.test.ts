@@ -155,6 +155,19 @@ test('removes the marker past another session\'s state beyond its deadline', (t)
   assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), false);
 });
 
+test('removes the marker past a run state named with a second underscore or no id', (t) => {
+  const run = makeRunWithPoint(t);
+  const sessions = dirname(getRunStatePath(run.dataDir, 'other'));
+
+  writeRunState(run.dataDir, 'other', getRunState('/work/other', 'other', OTHER_START));
+  renameSync(getRunStatePath(run.dataDir, 'other'), join(sessions, 'other_x_afk.json'));
+  writeRunState(run.dataDir, 'third', getRunState('/work/third', 'third', OTHER_START));
+  renameSync(getRunStatePath(run.dataDir, 'third'), join(sessions, '_afk.json'));
+  endRun(run, getEnding(run, 'off'));
+
+  assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), false);
+});
+
 test('keeps the marker of a run whose start held the marker\'s lock', async (t) => {
   const run = makeRunWithPoint(t);
   const marker = getActiveMarkerPath(run.pluginDataDir);

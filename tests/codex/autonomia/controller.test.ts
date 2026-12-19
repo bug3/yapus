@@ -139,6 +139,17 @@ test('Codex refuses a live Claude checkout even through a custom configuration',
   assert.throws(() => beginRun(target, host, HANDOVER), /Claude AFK/);
 });
 
+test('Codex refuses a live Claude run named with a second underscore or with no id', (t) => {
+  for (const name of ['old_x_afk.json', '_afk.json']) {
+    const { lab, target, host } = fixture(t);
+    const sessions = join(lab.root, 'claude/.yapus/state/inline/sessions');
+
+    mkdirSync(sessions, { recursive: true });
+    writeRecord(join(sessions, name), { workRoot: lab.cwd });
+    assert.throws(() => beginRun(target, host, HANDOVER), /Claude AFK/, name);
+  }
+});
+
 test('resolves decisions in guard, person, agreement, plan, precedent and model order', () => {
   const facts = { outside: false, needsPerson: false, recommendation: 'local' };
 

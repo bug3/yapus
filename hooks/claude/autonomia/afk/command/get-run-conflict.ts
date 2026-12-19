@@ -1,9 +1,13 @@
-import { existsSync, readdirSync, realpathSync } from 'node:fs';
-import { basename, dirname, resolve } from 'node:path';
+import { existsSync, realpathSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
 import { activeRun } from '../../../../shared/afk/active-run.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
 import type { Target } from '../../../../shared/settings/get-target.ts';
+import {
+  getSessionsDirectory,
+  listSessionRecords,
+} from '../../../../shared/settings/list-session-records.ts';
 import { getRunStatePath } from '../../../shared/afk/state/get-run-state-path.ts';
 import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 
@@ -43,7 +47,7 @@ export function getRunConflict(
   }
 
   const repository = getRepository(workRoot, env);
-  const other = listSessionIds(dataDir, sessionId)
+  const other = listSessionIds(dataDir)
     .filter((id) => id !== sessionId)
     .find((id) => {
       const read = readRunState(dataDir, id);
@@ -79,18 +83,15 @@ function getRepository(workRoot: string, env: NodeJS.ProcessEnv): string | undef
   return run.status === 0 ? realpathSync(resolve(workRoot, run.stdout.trim())) : undefined;
 }
 
-// The ids of the sessions with a run state file in the directory that holds
-// the session's own. An id holds no underscore, so the part of a file name
-// before the first underscore is its session.
-export function listSessionIds(dataDir: string, sessionId: string): string[] {
-  const directory = dirname(getRunStatePath(dataDir, sessionId));
-
-  if (!existsSync(directory)) {
+// The ids of the sessions with a run state file in the state directory, none
+// when its sessions directory does not exist. A file whose name holds more
+// than the id and the run state's name is no session's.
+export function listSessionIds(dataDir: string): string[] {
+  if (!existsSync(getSessionsDirectory(dataDir))) {
     return [];
   }
 
-  return readdirSync(directory)
-    .map((name) => ({ name, id: name.split('_')[0] ?? '' }))
+  return listSessionRecords(dataDir)
     .filter(({ name, id }) => isSafeId(id) && basename(getRunStatePath(dataDir, id)) === name)
     .map(({ id }) => id);
 }

@@ -1,10 +1,14 @@
-import { readdirSync, realpathSync } from 'node:fs';
-import { basename, dirname, resolve } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
 import { activeRun } from '../../../../shared/afk/active-run.ts';
 import { isRunIndexed, readRunIndex } from '../../../shared/afk/run-index/read-run-index.ts';
 import { getRunStatePath } from '../../../shared/afk/state/get-run-state-path.ts';
 import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { getGit } from '../../../../shared/afk/restore/get-git.ts';
+import {
+  listSessionRecords,
+  type SessionRecord,
+} from '../../../../shared/settings/list-session-records.ts';
 
 const MISSING = 'ENOENT';
 
@@ -86,12 +90,11 @@ export function getNotStartedHereRefusal(runDirectoryName: string): string {
 
 // The ids of the sessions with a run state file, in name order.
 function listStateSessions(dataDir: string): readonly string[] {
-  const probe = getRunStatePath(dataDir, '');
-  const suffix = basename(probe);
-  let names: string[];
+  const suffix = basename(getRunStatePath(dataDir, ''));
+  let records: SessionRecord[];
 
   try {
-    names = readdirSync(dirname(probe));
+    records = listSessionRecords(dataDir);
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === MISSING) {
       return [];
@@ -100,7 +103,8 @@ function listStateSessions(dataDir: string): readonly string[] {
     throw error;
   }
 
-  return names
+  return records
+    .map(({ name }) => name)
     .filter((name) => name.endsWith(suffix) && name.length > suffix.length)
     .map((name) => name.slice(0, -suffix.length))
     .sort();

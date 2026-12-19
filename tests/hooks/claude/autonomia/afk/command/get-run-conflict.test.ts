@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -107,6 +107,18 @@ test('passes beside the session settings and another session\'s unreadable state
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, '{');
   writeFileSync(`${ dirname(path) }/s2_launch-limit`, '200\n');
+
+  assert.equal(getConflict(dataDir, ROOT), undefined);
+});
+
+test('passes beside a run state named with a second underscore or with no id', (t) => {
+  const dataDir = makeTempDir(t);
+  const sessions = dirname(getRunStatePath(dataDir, 's2'));
+
+  writeRunState(dataDir, 's2', getRunState(ROOT, 's2', STARTED_AT));
+  renameSync(getRunStatePath(dataDir, 's2'), join(sessions, 's2_x_afk.json'));
+  writeRunState(dataDir, 's3', getRunState(ROOT, 's3', STARTED_AT));
+  renameSync(getRunStatePath(dataDir, 's3'), join(sessions, '_afk.json'));
 
   assert.equal(getConflict(dataDir, ROOT), undefined);
 });

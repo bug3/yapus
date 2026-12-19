@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   addRunToIndex,
 } from '../../../../../../hooks/claude/shared/afk/run-index/read-run-index.ts';
+import {
+  getRunStatePath,
+} from '../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
 import {
   writeRunState,
 } from '../../../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
@@ -166,6 +169,47 @@ test('refuses when the state of the session that started the run cannot be read'
     `the run state ${ path } of the session that started `
       + `${ basename(run.state.runDirectory) } cannot be read; `
       + 'fix or remove it before undoing the run',
+  );
+});
+
+test('refuses an active run whose state file name holds a second underscore', (t) => {
+  const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
+  const active = getRunState(run.projectRoot, OTHER, STARTED_AT);
+  const path = getRunStatePath(run.dataDir, OTHER);
+
+  writeRunState(run.dataDir, OTHER, active);
+  renameSync(path, join(dirname(path), `${ OTHER }_x_afk.json`));
+
+  assert.equal(
+    getActiveRefusal(run.dataDir, getAsker(run, ASKING)),
+    `the run ${ basename(active.runDirectory) } of this repository is active in session `
+      + `${ OTHER }_x; end it there with /afk off before undoing a run`,
+  );
+});
+
+test('passes an active run state named with no id', (t) => {
+  const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
+  const path = getRunStatePath(run.dataDir, OTHER);
+
+  writeRunState(run.dataDir, OTHER, getRunState(run.projectRoot, OTHER, STARTED_AT));
+  renameSync(path, join(dirname(path), '_afk.json'));
+
+  assert.equal(getActiveRefusal(run.dataDir, getAsker(run, ASKING)), undefined);
+});
+
+test('names the first session in name order when two active runs share the repository', (t) => {
+  const run = makeIndexedRun(t, { state: { endedAt: LATER, endReason: 'off' } });
+  const sessions = ['session-c', 'session-a', 'session-b'];
+  const states = sessions.map((id) => getRunState(run.projectRoot, id, STARTED_AT));
+
+  states.forEach((state, index) => {
+    writeRunState(run.dataDir, sessions[index] ?? '', state);
+  });
+
+  assert.equal(
+    getActiveRefusal(run.dataDir, getAsker(run, ASKING)),
+    `the run ${ basename(states[1]?.runDirectory ?? '') } of this repository is active in `
+      + 'session session-a; end it there with /afk off before undoing a run',
   );
 });
 

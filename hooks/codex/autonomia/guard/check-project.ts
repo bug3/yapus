@@ -3,6 +3,10 @@ import { join } from 'node:path';
 import { activeRun } from '../../../shared/afk/active-run.ts';
 import { readRecord } from '../../../shared/files/read-record.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
+import {
+  getSessionsDirectory,
+  listSessionRecords,
+} from '../../../shared/settings/list-session-records.ts';
 import { machineRoot } from '../../../shared/store/layout/machine-store.ts';
 import type { Location, Target } from '../undo/location.ts';
 
@@ -25,14 +29,15 @@ export function checkProject(where: Location, target: Target, isUndo = false): v
     }
 
     for (const name of readdirSync(state)) {
-      const sessions = join(state, name, 'sessions');
+      const dataDir = join(state, name);
 
-      if (!existsSync(sessions)) {
+      if (!existsSync(getSessionsDirectory(dataDir))) {
         continue;
       }
 
-      for (const file of readdirSync(sessions).filter((entry) => entry.endsWith('_afk.json'))) {
-        const record = readRecord(join(sessions, file));
+      for (const { path } of listSessionRecords(dataDir)
+        .filter((entry) => entry.name.endsWith('_afk.json'))) {
+        const record = readRecord(path);
         const checkout = record.workRoot ?? record.projectRoot;
 
         if (record.endedAt === undefined && (typeof checkout !== 'string'
