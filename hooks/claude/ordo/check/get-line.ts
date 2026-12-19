@@ -30,6 +30,9 @@ export interface State {
   readonly home: string;
   readonly globalHooksPath: string | undefined;
   readonly env: NodeJS.ProcessEnv;
+  // The install's refusal of the configuration directory, which every command
+  // this hook names would print, or undefined when it is accepted.
+  readonly configLine: string | undefined;
   readonly rulesDirectory: string;
   // Each regular .md file of the rules directory by name with its text, or
   // undefined when the directory is missing.
@@ -40,7 +43,9 @@ export interface State {
 // order. The exclusion list comes before the state of the machine: in a
 // listed project ordo does nothing, and this hook is where a broken list shows.
 export function getLine(state: State): string | undefined {
-  const { exclusion, settings, plugin, stamp, home, globalHooksPath, env } = state;
+  const {
+    exclusion, settings, plugin, stamp, home, globalHooksPath, env, configLine,
+  } = state;
   const pluginVersion = plugin.version;
   const ownHooksPath = getHooksPath(home);
 
@@ -59,6 +64,10 @@ export function getLine(state: State): string | undefined {
 
   if (exclusion.kind === 'invalid') {
     return `yapus ordo: ${ exclusion.violation }${ INVALID_TAIL }`;
+  }
+
+  if (configLine !== undefined) {
+    return configLine;
   }
 
   if (stamp === undefined) {

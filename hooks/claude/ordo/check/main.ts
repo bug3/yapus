@@ -7,8 +7,8 @@ import { getProjectSettingsPath } from '../../../shared/hooks-path/get-project-d
 import { getRulesDirectory } from '../../../shared/hooks-path/get-rules-directory.ts';
 import { getStampPath } from '../../../shared/hooks-path/get-stamp-path.ts';
 import { readGlobalHooksPath } from '../../../shared/hooks-path/read-global-hooks-path.ts';
+import { getOrdoConfigDirectory } from '../../../shared/ordo/get-ordo-config-directory.ts';
 import { readPlugin } from '../../../shared/ordo/read-plugin.ts';
-import { getConfigDirectory } from '../../../shared/state/get-config-directory.ts';
 import { getLine, type ProjectSettings } from './get-line.ts';
 
 const PROGRAM = 'ordo check';
@@ -23,8 +23,9 @@ function main(): void {
     const home = process.env.HOME ?? '';
     const projectDir = process.env.CLAUDE_PROJECT_DIR ?? '';
     const exclusion = getExclusion(projectDir, home, process.env);
+    const config = getOrdoConfigDirectory(process.env, 'yapus ordo');
     // The active profile's folder; HOME is set wherever a session starts.
-    const rulesDirectory = getRulesDirectory(getConfigDirectory(process.env) ?? '');
+    const rulesDirectory = getRulesDirectory(config.kind === 'found' ? config.path : '');
     const line = getLine({
       exclusion,
       settings: exclusion.kind === 'excluded'
@@ -35,6 +36,7 @@ function main(): void {
       home,
       globalHooksPath: readGlobalHooksPath(),
       env: process.env,
+      configLine: config.kind === 'refused' ? config.line : undefined,
       rulesDirectory,
       rules: readRules(rulesDirectory),
     });

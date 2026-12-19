@@ -1,11 +1,12 @@
 import { existsSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { getExclusionPath } from '../../shared/exclusion/get-exclusion-path.ts';
 import { getFirstLine } from '../../shared/get-first-line.ts';
 import { getHooksPath, portableDirectory } from '../../shared/hooks-path/get-hooks-path.ts';
 import { getRulesDirectory } from '../../shared/hooks-path/get-rules-directory.ts';
 import { getStampPath } from '../../shared/hooks-path/get-stamp-path.ts';
 import { readGlobalHooksPath } from '../../shared/hooks-path/read-global-hooks-path.ts';
+import { getOrdoConfigDirectory } from '../../shared/ordo/get-ordo-config-directory.ts';
 import { readPlugin } from '../../shared/ordo/read-plugin.ts';
 import { getConfigDirectory } from '../../shared/state/get-config-directory.ts';
 import { getConflicts } from './get-conflicts.ts';
@@ -17,7 +18,7 @@ import { writeStamp } from './write-stamp.ts';
 function main(): void {
   const [root, mode, ...extra] = process.argv.slice(2);
   const home = process.env.HOME;
-  const configDirectory = getConfigDirectory(process.env);
+  const config = getOrdoConfigDirectory(process.env, `yapus ordo ${ mode ?? '' }`);
   // The default home's configuration directory, as Claude Code reads it with
   // CLAUDE_CONFIG_DIR unset.
   const homeConfigDirectory = getConfigDirectory({ HOME: home });
@@ -27,21 +28,17 @@ function main(): void {
 
   if (
     root === undefined || !isMode || extra.length > 0 || !hasHome
-    || configDirectory === undefined || homeConfigDirectory === undefined
+    || config.kind === 'missing' || homeConfigDirectory === undefined
   ) {
     stop(2, ['usage: ordo/machine <plugin root> machine|upgrade, with HOME set']);
   }
 
-  // Only a set CLAUDE_CONFIG_DIR is the configuration directory itself.
-  if (configDirectory === process.env.CLAUDE_CONFIG_DIR && !isAbsolute(configDirectory)) {
-    stop(2, [
-      `yapus ordo ${ mode }: CLAUDE_CONFIG_DIR is ${ configDirectory }, not an absolute path; `
-      + 'set it to an absolute path, nothing written',
-    ]);
+  if (config.kind === 'refused') {
+    stop(2, [config.line]);
   }
 
   try {
-    const rulesDirectory = getRulesDirectory(configDirectory);
+    const rulesDirectory = getRulesDirectory(config.path);
     const hooksPath = readGlobalHooksPath();
     const conflicts = getConflicts(mode, {
       home,

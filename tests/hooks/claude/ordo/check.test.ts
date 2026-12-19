@@ -192,6 +192,19 @@ test('judges the profile CLAUDE_CONFIG_DIR names after a switch', (t) => {
   );
 });
 
+test('names the install\'s refusal when CLAUDE_CONFIG_DIR is relative', (t) => {
+  const { stdout } = runCheck(t, {
+    stamp: '0.0.1',
+    hooksPath: 'own',
+    env: { CLAUDE_CONFIG_DIR: 'profile' },
+  });
+
+  assert.equal(
+    getContext(stdout),
+    'yapus ordo: CLAUDE_CONFIG_DIR is profile, not an absolute path; set it to an absolute path, nothing written',
+  );
+});
+
 test('exits 2 with a one-line error on stderr when the plugin manifest is unreadable', (t) => {
   const { status, stdout, stderr } = runCheck(t, {
     stamp: PLUGIN_VERSION,
