@@ -14,7 +14,7 @@ The preview needs Node 24 or newer, bash 3.2 or newer, git 2.42 or newer and a C
 | Plugin | On Codex | Not on Codex |
 | --- | --- | --- |
 | **ordo** | the standards at the start and for the files a patch names, the git hooks of the machine, the repository setup | catching every write a shell command makes |
-| **memento** | the record of what you typed and decided, the project memory, the handoff of a task between Codex and Claude Code | a handoff found from any wording; a decision record on a machine where Claude Code keeps one |
+| **memento** | the record of what you typed and decided, the project memory, the handoff of a task between Codex and Claude Code | a handoff found from any wording |
 | **orchestra** | the size class of a task, managed workers that read, review and propose a change, the plan of deep work, the review before a turn ends | the web researcher; Codex's own subagent tools while orchestra is on |
 | **contextus** | the discussion before a plan, the research of a repository with each claim checked | research on the web |
 | **autonomia** | the refusal of a start, with its reason | an unattended run |
@@ -25,8 +25,7 @@ Run these in the root of a checkout you have read. The build needs the checkout'
 
 ```sh
 npm ci
-market="$HOME/.yapus/market"
-mkdir -p "$HOME/.yapus"
+market="$HOME/.yapus/marketplaces/codex"
 npm run codex -- build "$market"
 npm run codex -- install "$market" yapus
 npm run codex -- doctor "$market" yapus
@@ -43,7 +42,7 @@ npm run codex -- doctor "$market" yapus
 | `autonomia` | orchestra, memento, contextus, autonomia |
 | `yapus` | all five |
 
-`build` writes a directory that does not exist yet, under a parent that does. Keep the market directory: `upgrade` rebuilds it from the checkout. An install leaves a plugin as it is when it is enabled at the same version with the same files.
+Every market command takes this directory. `build` writes `current/` in it, which must not exist yet. Keep the market directory: `upgrade` rebuilds it from the checkout. An install leaves a plugin as it is when it is enabled at the same version with the same files.
 
 After an install the hooks wait for your review: `/hooks` in the CLI lists the hook commands of each plugin. Read them, allow the ones of the yapus plugins, start a new session and send one message. `doctor`, run from that session, says for each plugin whether a hook of it left its mark in the session; run from another terminal, it can say only what is installed.
 
@@ -70,7 +69,7 @@ writable_roots = ["/Users/example/.yapus"]
 
 ### ordo
 
-ordo gives the general standards at the start of a session and picks the others by the files a patch names. When a patch arrives before the standards for its files, ordo declines it once with them and asks for the patch again; standards that do not fit the denial come with the retry, and any still left out are named. A patch that adds an em dash, an en dash or another Unicode dash to a Markdown file is declined every time, a `research_<digest>.md` file aside; in a project you turned off with `$ordo:exclude`, ordo checks nothing. A write that a shell command makes is not always seen: name the files, and read the diff.
+ordo gives the general standards at the start of a session and picks the others by the files a patch names. When a patch arrives before the standards for its files, ordo declines it once with them and asks for the patch again; standards that do not fit the denial come with the retry, and any still left out are named. A patch that adds an em dash, an en dash or another Unicode dash to a Markdown file is declined every time, a `.yapus/plans/<YYYY-MM>/<topic>/research/<digest>.md` file of the project aside; in a project you turned off with `$ordo:exclude`, ordo checks nothing. A write that a shell command makes is not always seen: name the files, and read the diff.
 
 `$ordo:machine` installs the git hooks for the machine. It sets the global `core.hooksPath` only when none is set, to `~/.yapus/ordo/hooks/git`. A machine that Claude Code set up first keeps its hooks, at the same ordo version, and a hooks path of another tool stops the install. A commit by Codex gets the trailer `Assisted-by: Codex` only from a session that ordo saw start in the same repository: from a session started elsewhere the commit gets no trailer and the branch name is not checked, and when the folder a session started in is gone, its commit is refused with the way out.
 
@@ -78,7 +77,7 @@ ordo gives the general standards at the start of a session and picks the others 
 
 ### memento
 
-memento records what you type under `.yapus/sessions/` of the main checkout, also from a linked worktree, and lists up to 12 entries of the project memory at the start. A decision counts when a line you typed carries it; the answer of a tool or of a question box alone does not. On a machine where Claude Code's yapus already keeps a decision record, Codex records no decision until both are in [one store](#the-shared-decision-archive): `$memento:record` and the ok of `$contextus:discussion` are refused with `An existing Claude archive requires a verified migration first`.
+memento records what you type under `.yapus/sessions/codex/` of the main checkout, also from a linked worktree, and lists up to 12 entries of the project memory at the start. A decision counts when a line you typed carries it; the answer of a tool or of a question box alone does not. Codex and Claude Code keep one decision record, in `~/.yapus/user-data/decisions/`.
 
 `$memento:handoff` moves a task between sessions of the two clients on one machine. In the session that gives the task up:
 
@@ -113,7 +112,7 @@ A review reads the diff with 32 lines around each change, and with three when th
 
 `$contextus:discussion` settles a deep work with you before its plan, by the point kinds and the agreement form of Claude Code, with at most five questions at a time. It shows a line for your ok; type that line as shown. A change to the agreement after your ok needs a new one.
 
-`$contextus:deep-dive` researches the repository for a plan: 3 to 12 questions that name their files, each answered in a conversation of its own with up to eight claims, each claim then checked against its source in another, and one more round of up to four questions. The result is `research_<digest>.md` beside the plan. A source that matches a claim shows that the claim is in the source, not that the source is right. When a stage that may have started ends with no answer, the dive stops and the same dive cannot be started again, since a worker may have run; `$contextus:dive-report` shows which.
+`$contextus:deep-dive` researches the repository for a plan: 3 to 12 questions that name their files, each answered in a conversation of its own with up to eight claims, each claim then checked against its source in another, and one more round of up to four questions. The result is `research/<digest>.md` in the plan's directory. A source that matches a claim shows that the claim is in the source, not that the source is right. When a stage that may have started ends with no answer, the dive stops and the same dive cannot be started again, since a worker may have run; `$contextus:dive-report` shows which.
 
 ### autonomia
 
@@ -121,7 +120,7 @@ No unattended run starts on Codex: the client gives yapus no way to confirm who 
 
 ### Role Models
 
-A worker runs on the session's model at no higher effort: `high` at most, `medium` for the diff reviewer. When Codex gives no effort for the session, no worker starts. To give a role another model, write `~/.yapus/state/yapus/codex-roles.json`, a regular file with no permission for group or others:
+A worker runs on the session's model at no higher effort: `high` at most, `medium` for the diff reviewer. When Codex gives no effort for the session, no worker starts. To give a role another model, write `~/.yapus/user-data/state/codex/<profile>/yapus/global/orchestra/codex-roles.json`, `<profile>` being `default` for `~/.codex` and the sha256 of the real path of `CODEX_HOME` when that names another home, a regular file with no permission for group or others:
 
 ```json
 {
@@ -138,7 +137,7 @@ A worker runs on the session's model at no higher effort: `high` at most, `mediu
 
 ### A Planned Change
 
-Keep the plan at `.yapus/plans/<YYYY-MM>/<topic>/plan.md` in the main checkout: orchestra reads it there, also from a linked worktree. Its slices stand in one fenced block:
+Keep the plan at `.yapus/plans/<YYYY-MM>/<topic>/plan.md`, or a deep sub-plan's at `sub-plans/<part>/plan.md` inside its master's directory, in the main checkout: orchestra reads it there, also from a linked worktree. Its slices stand in one fenced block:
 
 ````md
 ```yapus-slices
@@ -153,20 +152,6 @@ An id is `S` and a number. A slice starts when each slice it needs is finished a
 
 For a slice, open a session in a linked worktree, give the `finisher` the plan, the id of the slice and its files, and apply its proposal as it stands. Stage the files of the slice alone, run its check through `$orchestra:status run --`, start the `diff-reviewer` with the id of the slice, then run `$orchestra:status finish <plan> <slice> <subject>`. The finish commits when the plan is unchanged since its review, or since the finisher ran when it needed none, the proposal was applied with no change but its paths, which a session that started in a subdirectory writes from there, the staged tree is the one the check ran on and the review approved for that slice, nothing else is staged or left unstaged and HEAD is on a branch. When a commit hook changes the committed tree, the commit stays and the slice is not finished; the refusal says so. An edit of the plan after a slice is finished hides that finish from the slices that need it. The check and the finish are commands that write under `~/.yapus`, so [a sandbox](#writes-outside-the-project) holds both.
 
-### The Shared Decision Archive
-
-Claude Code keeps its decision record under its configuration directory, and Codex keeps one under `~/.yapus` only where Claude Code has none. `npm run codex:state` can put both into one store under `~/.yapus`. It is a rehearsal: run it with `HOME` and `CLAUDE_CONFIG_DIR` set to copies, not on the records you rely on.
-
-```sh
-npm run codex:state -- preview yapus
-npm run codex:state -- activate yapus --confirm <digest>
-npm run codex:state -- rollback yapus --confirm <id>
-```
-
-`yapus` after the action is the name of the marketplace the Claude Code plugins came from; the other name is `inline`. Close every session of both clients first. `preview` changes nothing and prints the digest that `activate` asks for, and lists as `inactive` the settings that another marketplace name would leave unread. `activate` prints the id that `rollback` asks for. While the store is shared, the settings of a session, the role file among them, are read from `~/.yapus/profiles/<id>/.yapus/state/<name>/`. `rollback` prints as `stale` what was written meanwhile and the Codex side lacks afterwards.
-
-All three refuse a memento, orchestra, contextus or autonomia that Claude Code has installed at another version than `1.1`, an unattended run that is open, and a home or a configuration directory reached through a symlink; on macOS a directory from `mktemp -d` is one, so resolve it with `realpath` first. `preview` and `activate` also refuse a store that is already shared and records that conflict.
-
 ### Upgrade and Remove
 
 ```sh
@@ -174,7 +159,7 @@ npm run codex -- upgrade "$market" yapus
 npm run codex -- remove "$market" ordo
 ```
 
-`upgrade` rebuilds the market from the checkout and, when the rebuild differs, keeps the earlier one beside it as `<market>.previous-<id>`, which you may delete once the upgrade works; an upgrade that fails after that names the one it kept and may leave the new market in place with some plugins already updated, so run `doctor` before you try again. It refuses a market that was edited by hand. Before it changes anything it prints what it selects: any plugin of the name you give that is missing is installed with its hooks, and one you disabled is enabled again. `remove` checks no dependency: remove a plugin that needs another before the one it needs. It leaves the records, the git hooks and the repository setup. With the market directory gone, `remove` and `doctor` say so, and `build` at the same path brings them back. After the last plugin, `codex plugin marketplace remove yapus` takes the market out of Codex.
+`upgrade` rebuilds the market from the checkout and, when the rebuild differs, keeps the earlier one as `previous/<id>/` in the market directory, which you may delete once the upgrade works; an upgrade that fails after that names the one it kept and may leave the new market in place with some plugins already updated, so run `doctor` before you try again. It refuses a market that was edited by hand. Before it changes anything it prints what it selects: any plugin of the name you give that is missing is installed with its hooks, and one you disabled is enabled again. `remove` checks no dependency: remove a plugin that needs another before the one it needs. It leaves the records, the git hooks and the repository setup. With the market directory gone, `remove` and `doctor` say so, and `build` at the same path brings them back. After the last plugin, `codex plugin marketplace remove yapus` takes the market out of Codex.
 
 ### Tests of a Checkout
 

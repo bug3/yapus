@@ -50,7 +50,7 @@ When the agent installs with `claude plugin install` from its own shell, the plu
 
 ### 2. Set Up the Machine
 
-Run once in a Claude Code session: it puts the yapus standards and git hooks into `~/.claude` and points the global `core.hooksPath` at those hooks.
+Run once in a Claude Code session: it puts the yapus standards into `~/.claude` and the git hooks into `~/.yapus/ordo` and points the global `core.hooksPath` at those hooks.
 
 ```text
 /ordo:machine

@@ -65,7 +65,7 @@ On request, `/contextus:deep-dive` gathers and checks the context of a large tas
 - **Questions** - 3 to 12, each for the repository or the web, with one web question on prior work elsewhere; up to 4 more when the answers leave gaps.
 - **Sources** - the repository's files, and for the web first a built-in catalog of keyless public sources, such as arXiv, OpenAlex, the GitHub API and Hacker News search, then a web search for what they leave open.
 - **Checked claims** - a workflow agent that did not gather a claim checks it against the lines or the page it cites.
-- **What you get** - `research_<digest>.md` beside the plan, a source the plan-writer is given: verified claims, the ones voted against under `Not supported`, the undecided under `Unverified`. Verified means the source says it, not that it is true.
+- **What you get** - `research/<digest>.md` in the plan's directory, a source the plan-writer is given: verified claims, the ones voted against under `Not supported`, the undecided under `Unverified`. Verified means the source says it, not that it is true.
 - **Bounded reach** - a workflow agent that opens web pages holds only search and fetch tools, and its prompt holds its one question, not the task.
 
 ### Context and Memory
