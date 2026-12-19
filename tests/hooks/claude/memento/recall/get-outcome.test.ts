@@ -120,14 +120,16 @@ test('fails with the path when the plans directory cannot be read', (t) => {
 });
 
 test('marks a cut prompt with the approved mark and leaves the log unchanged', (t) => {
-  const log = `${ JSON.stringify({ time: 't1', prompt: 'a'.repeat(3000) }) }\n`;
+  const time = '2026-11-15T10:00:00Z';
+  const log = `${ JSON.stringify({ time, prompt: 'a'.repeat(3000) }) }\n`;
   const { projectRoot, dataDir } = makeDirs(t, log);
   const outcome = getOutcome({ stdinText: COMPACT, dataDir, projectRoot });
+  const cut = `\\n${ time }\\n${ 'a'.repeat(2000) }\\n[cut at 2,000 characters]\\n\\n`;
 
   assert.ok(outcome.kind === 'output');
   assert.deepEqual(
     [
-      outcome.json.includes(`\\nt1\\n${ 'a'.repeat(2000) }\\n[cut at 2,000 characters]\\n\\n`),
+      outcome.json.includes(cut),
       readFileSync(getLogPath(projectRoot), 'utf8') === log,
     ],
     [true, true],
