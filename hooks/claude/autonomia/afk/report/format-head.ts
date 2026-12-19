@@ -38,12 +38,11 @@ export const WITHOUT_PRECEDENT = 'without precedent';
 // person reads its source.
 const OWN_FINDING = 'the run\'s own finding';
 
-// How the person answers a decision or a proposed rule by its number, in the
-// run's session or a later one: the main agent records a decision's answer
-// through the decision record's confirm and correct, and writes an accepted
-// rule's file itself, since confirm refuses a proposal row.
-const ANSWER_LINE = '- Answer by number: `<n> ok` confirms a decision or accepts a rule, '
-  + '`<n> -> <choice>` corrects a decision.';
+// How the person answers a decision by its number, in the run's session or a
+// later one: the main agent records the answer through the decision record's
+// confirm and correct.
+const ANSWER_LINE = '- Answer by number: `<n> ok` confirms a decision, '
+  + '`<n> -> <choice>` corrects it.';
 
 // The line after the single-plan ready lines when the master plan's sub-plan
 // branches could not be read, before its cause.
@@ -78,11 +77,11 @@ const UNREAD_MOVED_LINE = '- Branches moved since the handover: not read, ';
 // the run left commits on a checked-out branch it does not list or name, and
 // one more per ask it lists: the outcome with the finish check's counts first,
 // then each listed ask with its items and question, then the counts of the
-// sections, with how to answer the decisions and the proposed rules when there
-// is one, the held items of that check among them, the ready commands, the
-// branches that moved when the report cannot tell the run's own, or for
-// either a line that says why it was not read, the undo and the report's
-// path. The session's last message holds it.
+// sections, with how to answer the decisions when there is one, the held
+// items of that check among them, the ready commands, the branches that moved
+// when the report cannot tell the run's own, or for either a line that says
+// why it was not read, the undo and the report's path. The session's last
+// message holds it.
 export function formatHead(facts: ReportFacts): string[] {
   const { rows } = facts.rows;
   const decisions = rows.filter((row) => row.kind === 'decision');
@@ -92,7 +91,6 @@ export function formatHead(facts: ReportFacts): string[] {
   const backups = rows.filter((row) => row.kind === 'backup').length;
   const publicCount = decisions.filter((row) => row.publicInterface).length;
   const withoutPrecedent = decisions.filter((row) => isWithoutPrecedent(row)).length;
-  const proposals = rows.filter((row) => row.kind === 'proposal').length;
 
   return [
     getOutcomeLine(facts),
@@ -101,9 +99,8 @@ export function formatHead(facts: ReportFacts): string[] {
     `- Finish list revisions after the first: ${ String(Math.max(0, revisions - 1)) }.`,
     `- Decisions taken in your place: ${ String(decisions.length) }, `
       + `${ String(publicCount) } changing a public interface, `
-      + `${ String(withoutPrecedent) } ${ WITHOUT_PRECEDENT }. `
-      + `Proposed rules: ${ String(proposals) }.`,
-    ...(decisions.length + proposals === 0 ? [] : [ANSWER_LINE]),
+      + `${ String(withoutPrecedent) } ${ WITHOUT_PRECEDENT }.`,
+    ...(decisions.length === 0 ? [] : [ANSWER_LINE]),
     `- Held items: ${ String(held) }. Skipped steps: ${ String(skipped) }. `
       + `Backups: ${ String(backups) }.`,
     `- Commits since the handover${ getCommitCounts(facts) }. ${ getFenceCounts(facts) }`,

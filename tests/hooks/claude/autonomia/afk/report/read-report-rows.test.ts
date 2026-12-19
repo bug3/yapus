@@ -55,28 +55,13 @@ test('reads a question row with its text and options and counts one without as u
   assert.deepEqual(readReportRows(path), { rows: [question], unread: 2, liveAsks: [], asks: [] });
 });
 
-test('reads a proposal row with or without the decisions it comes from', (t) => {
-  const proposal = { n: 1, time: 't', kind: 'proposal', rule: 'r', scope: 'all', reason: 'w' };
-  const path = writeRecord(t, [proposal, { ...proposal, n: 2, scope: 'project', decisions: [1] }]);
-
-  assert.deepEqual(readReportRows(path), {
-    rows: [proposal, { ...proposal, n: 2, scope: 'project', decisions: [1] }],
-    unread: 0,
-    liveAsks: [],
-    asks: [],
-  });
-});
-
-test('counts a proposal of another scope or with decisions that are not rows as unread', (t) => {
-  const proposal = { n: 1, time: 't', kind: 'proposal', rule: 'r', scope: 'all', reason: 'w' };
+test('counts a proposal row of an older run as unread', (t) => {
   const path = writeRecord(t, [
-    { ...proposal, scope: 'team' },
-    { ...proposal, decisions: ['1'] },
-    { ...proposal, decisions: 1 },
-    { ...proposal, rule: undefined },
+    { n: 1, time: 't', kind: 'proposal', rule: 'r', scope: 'all', reason: 'w' },
+    SKIP,
   ]);
 
-  assert.deepEqual(readReportRows(path), { rows: [], unread: 4, liveAsks: [], asks: [] });
+  assert.deepEqual(readReportRows(path), { rows: [SKIP], unread: 1, liveAsks: [], asks: [] });
 });
 
 test('keeps the question number of a decision that answers one', (t) => {

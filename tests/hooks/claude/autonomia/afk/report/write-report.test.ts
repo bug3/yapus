@@ -101,11 +101,6 @@ const ROWS = [
     n: 10, time: 't', kind: 'refuse', guard: 'no-backup', cause: 'not-literal', command: 'rm "$X"',
     reason: 'retry with literal paths',
   },
-  {
-    n: 11, time: 't', kind: 'proposal', rule: 'keep caches in memory', scope: 'all',
-    reason: 'row 2 had no store', decisions: [2],
-  },
-  { n: 12, time: 't', kind: 'proposal', rule: 'name flags short', scope: 'project', reason: 'r' },
 ];
 
 interface Scene {
@@ -344,25 +339,23 @@ test('says once why the person\'s decision record was not read', (t) => {
   );
 });
 
-test('lists each proposed rule by its row after the decisions, with scope and reason', (t) => {
-  const { state, restorePoint } = makeScene(t);
-  const text = readFileSync(writeReport(state, restorePoint, process.env).path, 'utf8');
-  const headings = text.split('\n').filter((line) => line.startsWith('## '));
+test('lists no section for a proposal row of an older run and counts it unread', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  writeRecordRows(run.state, [
+    { n: 1, time: 't', kind: 'proposal', rule: 'r', scope: 'all', reason: 'w' },
+  ]);
+
+  const report = writeReport(run.state, restorePoint, process.env);
+  const text = readFileSync(report.path, 'utf8');
 
   assert.deepEqual(
-    [headings[2], getSection(text, 'Proposed rules')],
     [
-      '## Proposed rules',
-      [
-        '- Rule 11: keep caches in memory',
-        '  - Scope: your rules of every project.',
-        '  - Reason: row 2 had no store',
-        '  - From decisions: 2.',
-        '- Rule 12: name flags short',
-        '  - Scope: this project\'s memory rules.',
-        '  - Reason: r',
-      ].join('\n'),
+      text.split('\n').filter((line) => line.startsWith('## Proposed')),
+      report.head.split('\n').find((line) => line.startsWith('- Unread')),
     ],
+    [[], '- Unread lines of record.jsonl: 1.'],
   );
 });
 
@@ -442,10 +435,8 @@ test('gives a head of at most 12 lines that opens the report, outcome and counts
         `afk run ${ state.runId }: time limit, no final check ran; the last check, at `
           + '2026-11-30T20:00:00Z, found 1 pass, 1 held, 1 fail of 3 finish items.',
         '- Finish list revisions after the first: 1.',
-        '- Decisions taken in your place: 2, 1 changing a public interface, 1 without precedent. '
-          + 'Proposed rules: 2.',
-        '- Answer by number: `<n> ok` confirms a decision or accepts a rule, '
-          + '`<n> -> <choice>` corrects a decision.',
+        '- Decisions taken in your place: 2, 1 changing a public interface, 1 without precedent.',
+        '- Answer by number: `<n> ok` confirms a decision, `<n> -> <choice>` corrects it.',
         '- Held items: 1. Skipped steps: 2. Backups: 2.',
         '- Commits since the handover: 2. Fences where git shows a change: 1 of 2 checked, 1 not checked.',
         '- Unread lines of record.jsonl: 1.',
@@ -458,23 +449,27 @@ test('gives a head of at most 12 lines that opens the report, outcome and counts
   );
 });
 
-test('gives the answer line when the run proposed a rule and took no decision', (t) => {
+test('gives the answer line when the run took a decision, not for a proposal row', (t) => {
   const run = makeAfkRun(t);
   const restorePoint = getRestorePoint(run);
+  const proposal = { n: 1, time: 't', kind: 'proposal', rule: 'r', scope: 'all', reason: 'w' };
   const getAnswerLine = (): string | undefined => writeReport(run.state, restorePoint, process.env)
     .head.split('\n').find((line) => line.startsWith('- Answer'));
+
+  writeRecordRows(run.state, [proposal]);
+
   const before = getAnswerLine();
 
-  writeRecordRows(run.state, [
-    { n: 1, time: 't', kind: 'proposal', rule: 'r', scope: 'all', reason: 'w' },
-  ]);
+  writeRecordRows(run.state, [proposal, {
+    n: 2, time: 't', kind: 'decision', source: 'plan', subject: 's', choice: 'c',
+    reason: 'r', wayBack: 'w', publicInterface: false,
+  }]);
 
   assert.deepEqual(
     [before, getAnswerLine()],
     [
       undefined,
-      '- Answer by number: `<n> ok` confirms a decision or accepts a rule, '
-        + '`<n> -> <choice>` corrects a decision.',
+      '- Answer by number: `<n> ok` confirms a decision, `<n> -> <choice>` corrects it.',
     ],
   );
 });
