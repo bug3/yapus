@@ -64,14 +64,11 @@ export function recordRestorePoint(
     getCommitArgs(getTreeStamp(projectRoot), index, WORKING_TREE_MESSAGE),
   );
 
-  createRefs(git, [
-    `${ ref }/index ${ index }`,
-    `${ ref }/working-tree ${ workingTree }`,
-    ...Object.entries(refs).map(([name, value]) =>
-      `${ ref }/${ name.slice(REFS_PREFIX.length) } ${ value }`),
-  ]);
+  const point = { branch, head, refs, index, workingTree };
 
-  return { branch, head, refs, index, workingTree };
+  createRefs(git, getPointPairs(ref, point));
+
+  return point;
 }
 
 // Deletes every ref under ref/ in the repository of projectRoot, the refs a
@@ -116,6 +113,16 @@ function createRefs(git: Git, pairs: readonly string[]): void {
 
     throw error;
   }
+}
+
+// The "<ref> <object>" pair of each ref the point holds under ref.
+function getPointPairs(ref: string, point: RestorePoint): string[] {
+  return [
+    `${ ref }/index ${ point.index }`,
+    `${ ref }/working-tree ${ point.workingTree }`,
+    ...Object.entries(point.refs).map(([name, value]) =>
+      `${ ref }/${ name.slice(REFS_PREFIX.length) } ${ value }`),
+  ];
 }
 
 // Runs one update-ref transaction of the verb on each "<ref> <object>" pair;
