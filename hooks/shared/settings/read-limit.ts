@@ -7,6 +7,7 @@ export const DEFAULT_LIMIT = 60;
 const WHOLE_NUMBER = /^\d+$/;
 
 export const LIMIT: Setting<number> = {
+  plugin: 'orchestra',
   name: 'launch-limit',
   parse: parseWholeNumber,
   fallback: DEFAULT_LIMIT,

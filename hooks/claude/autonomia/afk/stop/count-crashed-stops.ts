@@ -1,11 +1,12 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { Target } from '../../../../shared/settings/get-target.ts';
-import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
+import { getSettingPath, type Leaf } from '../../../../shared/settings/resolve-setting.ts';
 
 // The count of the session's stops in a row the hook crashed on while its
 // run was active, beside the run state: the session's afk-stop-crashes, at
 // the path getSettingPath gives. Its absence is 0.
-const CRASHES_NAME = 'afk-stop-crashes';
+export const CRASHES: Leaf = { plugin: 'autonomia', name: 'afk-stop-crashes' };
+
 const COUNT = /^\d+\n?$/u;
 
 // Adds this crash to the session's count and returns the count, this crash
@@ -43,7 +44,7 @@ export function resetCrashedStops(target: Target): void {
 }
 
 function getCrashesPath({ dataDir, sessionId }: Target): string {
-  return getSettingPath(dataDir, CRASHES_NAME, sessionId);
+  return getSettingPath(dataDir, CRASHES, sessionId);
 }
 
 // The count the file holds, 0 when there is none, or undefined when the file

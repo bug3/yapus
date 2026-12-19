@@ -12,15 +12,25 @@ export type ResolvedSetting<T> =
   }
   | { readonly kind: 'invalid'; readonly path: string };
 
-export interface Setting<T> {
+// The plugin that owns a setting or state leaf.
+export type Owner = 'autonomia' | 'memento' | 'orchestra';
+
+// A file or folder of the state directory, named with the plugin it belongs to.
+export interface Leaf {
+  readonly plugin: Owner;
   readonly name: string;
+}
+
+export interface Setting<T> extends Leaf {
   readonly parse: (text: string) => T | undefined;
   readonly fallback: T;
 }
 
 // The file a setting is written in: the session's <dataDir>/sessions/
 // <sessionId>_<name>, or with no session id the global <dataDir>/<name>.
-export function getSettingPath(dataDir: string, name: string, sessionId?: string): string {
+export function getSettingPath(dataDir: string, leaf: Leaf, sessionId?: string): string {
+  const { name } = leaf;
+
   return sessionId === undefined
     ? join(dataDir, name)
     : join(dataDir, 'sessions', `${ sessionId }_${ name }`);
@@ -35,10 +45,10 @@ export function resolveSetting<T>(
   sessionId: string,
   setting: Setting<T>,
 ): ResolvedSetting<T> {
-  const { name, parse, fallback } = setting;
+  const { parse, fallback } = setting;
   const candidates = [
-    { path: getSettingPath(dataDir, name, sessionId), source: 'session' },
-    { path: getSettingPath(dataDir, name), source: 'global' },
+    { path: getSettingPath(dataDir, setting, sessionId), source: 'session' },
+    { path: getSettingPath(dataDir, setting), source: 'global' },
   ] as const;
 
   for (const { path, source } of candidates) {
@@ -57,6 +67,6 @@ export function resolveSetting<T>(
     kind: 'value',
     value: fallback,
     source: 'default',
-    path: getSettingPath(dataDir, name),
+    path: getSettingPath(dataDir, setting),
   };
 }

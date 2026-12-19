@@ -1,10 +1,14 @@
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute } from 'node:path';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { isRecord } from '../../../shared/is-record.ts';
+import { getSettingPath, type Leaf } from '../../../shared/settings/resolve-setting.ts';
 import { settingsRoot } from '../../../shared/store/layout/machine-store.ts';
 import type { Invocation } from '../register.ts';
 import { isRole, type Role, roles } from './roles.ts';
+
+// The person's choice of model and effort for each worker role.
+export const ROLES: Leaf = { plugin: 'orchestra', name: 'codex-roles.json' };
 
 const EFFORTS: readonly string[] = [
   'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent',
@@ -40,7 +44,7 @@ function rank(effort: string): number {
 // Only the personal settings store can change a worker's model. Neither
 // repository data nor MCP tool arguments can select a different provider.
 export function rolePreferences(home: string): Preferences | undefined {
-  const path = join(settingsRoot(home), 'codex-roles.json');
+  const path = getSettingPath(settingsRoot(home), ROLES);
   const info = lstatSync(path, { throwIfNoEntry: false });
 
   if (info === undefined) {

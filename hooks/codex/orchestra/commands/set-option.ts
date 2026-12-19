@@ -15,7 +15,7 @@ export function setOption(target: Target, name: string, args: readonly string[])
     throw new Error(`Invalid ${ name } choice. Give one value and optionally --global`);
   }
 
-  const path = writeSetting(target, setting.name, change);
+  const path = writeSetting(target, setting, change);
   const actual = resolveSetting(target.dataDir, target.sessionId, setting);
 
   return JSON.stringify({ path, actual });

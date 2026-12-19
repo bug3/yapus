@@ -14,6 +14,7 @@ export type BugHuntRead =
   | { readonly kind: 'unreadable'; readonly detail: string };
 
 export const BUG_HUNT: Setting<BugHunt> = {
+  plugin: 'orchestra',
   name: 'bug-hunt',
   parse: parseBugHunt,
   fallback: 'off',
@@ -33,8 +34,8 @@ export function tryReadBugHunt(dataDir: string, sessionId: string): BugHuntRead 
   try {
     return readBugHunt(dataDir, sessionId);
   } catch (error) {
-    const sessionPath = getSettingPath(dataDir, BUG_HUNT.name, sessionId);
-    const path = existsSync(sessionPath) ? sessionPath : getSettingPath(dataDir, BUG_HUNT.name);
+    const sessionPath = getSettingPath(dataDir, BUG_HUNT, sessionId);
+    const path = existsSync(sessionPath) ? sessionPath : getSettingPath(dataDir, BUG_HUNT);
     const detail = `cannot read ${ path }: ${ getFirstLine(error) }; the person replaces it `
       + 'with a file that holds on or off';
 

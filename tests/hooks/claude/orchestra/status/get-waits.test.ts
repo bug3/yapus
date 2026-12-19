@@ -8,7 +8,7 @@ import {
 import {
   type EndRow,
   type LaunchRow,
-  AGENTS_FILE,
+  AGENTS,
   type ResumeRow,
   type ReturnRow,
   type Row,
@@ -286,7 +286,7 @@ function writeRecord(t: TestContext, rows: readonly Row[]): string {
   const dataDir = makeTempDir(t);
 
   writeFileSync(
-    join(dataDir, AGENTS_FILE),
+    join(dataDir, AGENTS.name),
     rows.map((row) => `${ JSON.stringify(row) }\n`).join(''),
   );
 

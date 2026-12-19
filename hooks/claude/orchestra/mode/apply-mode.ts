@@ -17,7 +17,7 @@ export type Applied =
 // line for off. A mode file that holds neither on nor off gets the policy, so
 // the rules hold. The mode is written even when the policy cannot be read.
 export function applyMode(dataDir: string, sessionId: string, change: ModeChange): Applied {
-  const path = writeSetting({ dataDir, sessionId }, MODE.name, change);
+  const path = writeSetting({ dataDir, sessionId }, MODE, change);
   const inForce = readMode(dataDir, sessionId);
 
   if (inForce.kind === 'value' && inForce.value === 'off') {

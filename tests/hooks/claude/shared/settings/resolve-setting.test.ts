@@ -4,12 +4,19 @@ import { basename, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   getSettingPath,
+  type Leaf,
   resolveSetting,
   type Setting,
 } from '../../../../../hooks/shared/settings/resolve-setting.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
-const WORD: Setting<string> = { name: 'word', parse: parseWord, fallback: 'fallback' };
+const WORD: Setting<string> = {
+  plugin: 'orchestra',
+  name: 'word',
+  parse: parseWord,
+  fallback: 'fallback',
+};
+const STOP: Leaf = { plugin: 'autonomia', name: 'afk-stop.json' };
 
 test('returns the session file over the global file', (t) => {
   const dataDir = makeDataDir(t, 'global-word', 'session-word');
@@ -64,15 +71,15 @@ test('returns invalid with the global path when the session has none', (t) => {
 test('gives the session path with an id and the global path without', (t) => {
   const dataDir = makeTempDir(t);
 
-  assert.equal(getSettingPath(dataDir, 'word', 's1'), join(dataDir, 'sessions', 's1_word'));
-  assert.equal(getSettingPath(dataDir, 'word'), join(dataDir, 'word'));
+  assert.equal(getSettingPath(dataDir, WORD, 's1'), join(dataDir, 'sessions', 's1_word'));
+  assert.equal(getSettingPath(dataDir, WORD), join(dataDir, 'word'));
 });
 
 test('names a session file by the id, an underscore and the name', (t) => {
   const dataDir = makeTempDir(t);
 
   assert.equal(
-    basename(getSettingPath(dataDir, 'afk-stop.json', 'a1-b2')),
+    basename(getSettingPath(dataDir, STOP, 'a1-b2')),
     'a1-b2_afk-stop.json',
   );
 });

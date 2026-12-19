@@ -4,10 +4,13 @@ import { field, readRecord } from '../../../../shared/files/read-record.ts';
 import {
   lacksAllowance, workSlot, type WorkSlot,
 } from '../../../../shared/history/work-slot.ts';
-import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
+import { getSettingPath, type Leaf } from '../../../../shared/settings/resolve-setting.ts';
+
+// The marker of a budget a session inherited from the one that handed it off.
+export const HANDOFF: Leaf = { plugin: 'memento', name: 'handoff.json' };
 
 export function inheritedBudget(directory: string, session: string): string | undefined {
-  const path = getSettingPath(directory, 'handoff.json', session);
+  const path = getSettingPath(directory, HANDOFF, session);
 
   if (!existsSync(path)) {
     return undefined;

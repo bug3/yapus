@@ -2,7 +2,12 @@ import { resolveSetting, type ResolvedSetting, type Setting } from './resolve-se
 
 export type Mode = 'on' | 'off';
 
-export const MODE: Setting<Mode> = { name: 'mode', parse: parseMode, fallback: 'on' };
+export const MODE: Setting<Mode> = {
+  plugin: 'orchestra',
+  name: 'mode',
+  parse: parseMode,
+  fallback: 'on',
+};
 
 // The mode in force for the session: the person's session file mode, at the
 // path getSettingPath gives, else <dataDir>/mode, else on. A file that holds

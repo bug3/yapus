@@ -27,7 +27,7 @@ export type Applied =
 // text cannot be made, and the failure then starts with the first line.
 export function applyBugHunt(target: HuntTarget, change: SettingChange<BugHunt>): Applied {
   const { dataDir, sessionId } = target;
-  const path = writeSetting({ dataDir, sessionId }, BUG_HUNT.name, change);
+  const path = writeSetting({ dataDir, sessionId }, BUG_HUNT, change);
   const inForce = tryReadBugHunt(dataDir, sessionId);
 
   if (inForce.kind === 'unreadable') {

@@ -2,8 +2,9 @@ import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
+import { getSettingPath, type Leaf } from '../../../../shared/settings/resolve-setting.ts';
 
-const HANDOVERS_DIR = 'handovers';
+export const HANDOVERS: Leaf = { plugin: 'orchestra', name: 'handovers' };
 
 // The file that holds the rules whose bodies the session of the payload was
 // handed, <dataDir>/handovers/<sessionId>.log with one rule path a line,
@@ -14,7 +15,7 @@ export function getRecordPath(stdinText: string, dataDir: string | undefined): s
 
   return dataDir === undefined || dataDir === '' || sessionId === undefined
     ? undefined
-    : join(dataDir, HANDOVERS_DIR, `${ sessionId }.log`);
+    : join(getSettingPath(dataDir, HANDOVERS), `${ sessionId }.log`);
 }
 
 // The paths in the record; none for a record that is not there or cannot be

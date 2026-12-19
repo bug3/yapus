@@ -4,11 +4,13 @@ import { dirname, join } from 'node:path';
 import { readFinishList } from '../../afk/record/read-finish-list.ts';
 import { readRunState, type RunState } from '../../afk/state/read-run-state.ts';
 import { DEFAULT_LIMIT, readLimit } from '../../../../shared/settings/read-limit.ts';
+import { getSettingPath, type Leaf } from '../../../../shared/settings/resolve-setting.ts';
 import { toAgentType } from '../../to-agent-type.ts';
 import { inheritedBudget } from './inherited-budget.ts';
 import type { Launch } from './parse-launch.ts';
 
-const LAUNCHES_DIR = 'launches';
+export const LAUNCHES: Leaf = { plugin: 'orchestra', name: 'launches' };
+
 const RUN_REFUSAL = "the run's launch limit is used up; "
   + 'go on in this session without new subagents';
 
@@ -90,7 +92,7 @@ export function formatJudgeLine(runId: string, item: string): string {
 }
 
 function getLogPath(dataDir: string, sessionId: string): string {
-  return join(dataDir, LAUNCHES_DIR, `${ sessionId }.log`);
+  return join(getSettingPath(dataDir, LAUNCHES), `${ sessionId }.log`);
 }
 
 // The session's run while it has not ended; an invalid state counts as no

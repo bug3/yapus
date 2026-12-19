@@ -2,12 +2,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isRecord } from '../../../../../shared/is-record.ts';
 import type { Target } from '../../../../../shared/settings/get-target.ts';
-import { getSettingPath } from '../../../../../shared/settings/resolve-setting.ts';
+import { getSettingPath, type Leaf } from '../../../../../shared/settings/resolve-setting.ts';
 
 // The report heads the stops past the run's deadline were blocked with,
 // beside the run state: the session's afk-stop-heads.json, at the path
 // getSettingPath gives.
-const HEADS_NAME = 'afk-stop-heads.json';
+export const HEADS: Leaf = { plugin: 'autonomia', name: 'afk-stop-heads.json' };
 
 interface HeadsGiven {
   readonly runId: string;
@@ -18,7 +18,7 @@ interface HeadsGiven {
 // this head, recording it when they have not, so each head blocks one stop
 // at most and the stop after it passes.
 export function markHeadGiven(target: Target, runId: string, head: string): boolean {
-  const path = getSettingPath(target.dataDir, HEADS_NAME, target.sessionId);
+  const path = getSettingPath(target.dataDir, HEADS, target.sessionId);
   const given = readHeadsGiven(path);
   const heads = given?.runId === runId ? given.heads : [];
 

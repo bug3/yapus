@@ -13,6 +13,7 @@ import { continueWork } from '../../../shared/handoff/continue-work.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
 import { readLimit } from '../../../shared/settings/read-limit.ts';
 import { countLaunches } from '../../shared/gates/launch/admit-launch.ts';
+import { HANDOFF } from '../../shared/gates/launch/inherited-budget.ts';
 import { resolveStateDirectory } from '../../../shared/state/resolve-state-directory.ts';
 
 try {
@@ -59,7 +60,7 @@ try {
       throw new Error('Release the current task before claiming another in this session');
     }
 
-    const path = getSettingPath(settings.path, 'handoff.json', session);
+    const path = getSettingPath(settings.path, HANDOFF, session);
 
     writeRecord(path, { format: 1, ...store, id: work.id, generation: work.generation });
     written.marker = { path, store, work };
@@ -79,7 +80,7 @@ try {
   }
 
   if (settings.kind === 'resolved' && args[0] === 'release') {
-    const path = getSettingPath(settings.path, 'handoff.json', session);
+    const path = getSettingPath(settings.path, HANDOFF, session);
 
     // A marker that names another work, or none that can be read, stays: the
     // session may still own the work it limits.

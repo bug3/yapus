@@ -9,7 +9,7 @@ import {
   type StateDirectory,
 } from '../../../shared/state/resolve-state-directory.ts';
 import { RETURN_WORDS_PATH, readReturnWords } from '../contract/read-return-words.ts';
-import { AGENTS_FILE, getAgentsPath } from '../record-agent-row.ts';
+import { AGENTS, getAgentsPath } from '../record-agent-row.ts';
 import { BUG_HUNT, type BugHunt } from '../../../shared/settings/read-bug-hunt.ts';
 import { readSettingFile } from '../../../shared/settings/read-setting-file.ts';
 import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
@@ -70,7 +70,7 @@ function getRecordReport(dataDir: string): Outcome {
     return { kind: 'failure', detail: words.violation };
   }
 
-  const path = join(dataDir, AGENTS_FILE);
+  const path = getSettingPath(dataDir, AGENTS);
   let text: string;
 
   try {
@@ -88,7 +88,7 @@ function getRecordReport(dataDir: string): Outcome {
 // has no session; a missing or invalid file, or one that cannot be read,
 // reads as the fallback, off.
 function readGlobalBugHunt(dataDir: string): BugHunt {
-  const path = getSettingPath(dataDir, BUG_HUNT.name);
+  const path = getSettingPath(dataDir, BUG_HUNT);
 
   try {
     const file = readSettingFile(path, BUG_HUNT.parse);

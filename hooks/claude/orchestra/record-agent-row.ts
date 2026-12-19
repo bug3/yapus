@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, linkSync, mkdirSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { getSettingPath, type Leaf } from '../../shared/settings/resolve-setting.ts';
 
 // What every row of the record carries: the time, the session and the
 // agent type it is about.
@@ -82,10 +82,10 @@ export interface ResumeRow {
 
 export type Row = LaunchRow | ReturnRow | EndRow | ResumeRow;
 
-export const AGENTS_FILE = 'agents.jsonl';
+export const AGENTS: Leaf = { plugin: 'orchestra', name: 'agents.jsonl' };
 
-// The record's name before it was renamed to AGENTS_FILE.
-export const OLD_AGENTS_FILE = 'decisions.jsonl';
+// The record's name before it was renamed to AGENTS.
+export const OLD_AGENTS: Leaf = { plugin: 'orchestra', name: 'decisions.jsonl' };
 
 // Appends the row as one JSON line to the agent record, the record the
 // plugin's numbers are tuned from, creating the directory. Throws when the
@@ -95,14 +95,14 @@ export function recordAgentRow(dataDir: string, row: Row): void {
   appendFileSync(getAgentsPath(dataDir), `${ JSON.stringify(row) }\n`);
 }
 
-// The path of the agent record, <dataDir>/AGENTS_FILE. A data directory that
-// holds the record under OLD_AGENTS_FILE alone has it moved first, so the
+// The path of the agent record, <dataDir>/agents.jsonl. A data directory that
+// holds the record under OLD_AGENTS alone has it moved first, so the
 // rows written before the upgrade stay in the record; with both files present
 // neither moves. A move that fails leaves the old file where it is and
 // throws nothing: the launch and return gates write through this path.
 export function getAgentsPath(dataDir: string): string {
-  const path = join(dataDir, AGENTS_FILE);
-  const oldPath = join(dataDir, OLD_AGENTS_FILE);
+  const path = getSettingPath(dataDir, AGENTS);
+  const oldPath = getSettingPath(dataDir, OLD_AGENTS);
 
   if (existsSync(oldPath) && !existsSync(path)) {
     moveOldRecord(oldPath, path);
@@ -122,6 +122,6 @@ function moveOldRecord(oldPath: string, path: string): void {
     linkSync(oldPath, path);
     unlinkSync(oldPath);
   } catch {
-    // The record goes on under AGENTS_FILE; the old file keeps its rows.
+    // The record goes on under AGENTS; the old file keeps its rows.
   }
 }

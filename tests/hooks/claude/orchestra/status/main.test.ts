@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  AGENTS_FILE,
-  OLD_AGENTS_FILE,
+  AGENTS,
+  OLD_AGENTS,
 } from '../../../../../hooks/claude/orchestra/record-agent-row.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
@@ -173,7 +173,7 @@ test('prints the call a background subagent waits on after the four lines', (t) 
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(outputFile, `${ JSON.stringify(BASH_CALL) }\n`);
   writeFileSync(
-    join(dataDir, AGENTS_FILE),
+    join(dataDir, AGENTS.name),
     `${ JSON.stringify(LAUNCH) }\n${ JSON.stringify({ ...BACKGROUND_END, outputFile }) }\n`,
   );
 
@@ -187,7 +187,7 @@ test('names a background launch with no transcript after the four lines', (t) =>
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
 
   mkdirSync(dataDir, { recursive: true });
-  writeFileSync(join(dataDir, AGENTS_FILE), `${ JSON.stringify(BACKGROUND_END) }\n`);
+  writeFileSync(join(dataDir, AGENTS.name), `${ JSON.stringify(BACKGROUND_END) }\n`);
 
   assert.match(
     runStatus([pluginDataDir, 's1'], makeTempDir(t), env).stdout,
@@ -201,14 +201,14 @@ test('renames a record under its old name and reads its rows', (t) => {
   mkdirSync(dataDir, { recursive: true });
   const rows = `${ JSON.stringify(BACKGROUND_END) }\n`;
 
-  writeFileSync(join(dataDir, OLD_AGENTS_FILE), rows);
+  writeFileSync(join(dataDir, OLD_AGENTS.name), rows);
 
   assert.match(
     runStatus([pluginDataDir, 's1'], makeTempDir(t), env).stdout,
     /\nno transcript to read: orchestra:finisher\n$/u,
   );
   assert.deepEqual(
-    [readFileSync(join(dataDir, AGENTS_FILE), 'utf8'), existsSync(join(dataDir, OLD_AGENTS_FILE))],
+    [readFileSync(join(dataDir, AGENTS.name), 'utf8'), existsSync(join(dataDir, OLD_AGENTS.name))],
     [rows, false],
   );
 });

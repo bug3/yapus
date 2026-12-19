@@ -13,7 +13,7 @@ import { test } from 'node:test';
 import {
   RETURN_WORDS_PATH,
 } from '../../../../../hooks/claude/orchestra/contract/read-return-words.ts';
-import { OLD_AGENTS_FILE } from '../../../../../hooks/claude/orchestra/record-agent-row.ts';
+import { OLD_AGENTS } from '../../../../../hooks/claude/orchestra/record-agent-row.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
@@ -75,7 +75,7 @@ test('exits 2 saying there is no state directory for an empty CLAUDE_PLUGIN_DATA
 test('renames a record under its old name and reports its rows', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, OLD_AGENTS_FILE), ROW);
+  writeFileSync(join(dataDir, OLD_AGENTS.name), ROW);
 
   const run = runReport([dataDir], {});
 
@@ -83,7 +83,7 @@ test('renames a record under its old name and reports its rows', (t) => {
   assert.deepEqual(
     [
       readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
-      existsSync(join(dataDir, OLD_AGENTS_FILE)),
+      existsSync(join(dataDir, OLD_AGENTS.name)),
     ],
     [ROW, false],
   );
