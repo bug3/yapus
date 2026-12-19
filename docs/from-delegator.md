@@ -53,7 +53,7 @@ The four plugins keep what they share in a new directory, the [shared state dire
 - `/afk undo` of a run delegator started: autonomia does not reach it;
 - an answer by number, `<n> ok` or `<n> -> <choice>`, to the report of a run delegator started: the list of `/afk` runs starts anew, so the number binds to no decision of that run, and a correction is written without it.
 
-The decision record in `~/.claude/.yapus/decisions/`, the person's rules in `~/.claude/.yapus/memory/rules/`, and a project's `.yapus/memory`, prompt log, plans and run directories stay where they were.
+A project's `.yapus/memory` and plans stay where they were. The decision record in `~/.claude/.yapus/decisions/`, the person's rules in `~/.claude/.yapus/memory/rules/`, the prompt log and the run directories stay there too and are not read, as the [note on 2.0.0](/quick-start#update-to-2-0-0) says.
 
 ### Limits
 

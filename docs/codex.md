@@ -154,6 +154,8 @@ For a slice, open a session in a linked worktree, give the `finisher` the plan, 
 
 ### Upgrade and Remove
 
+<!--@include: ./quick-start.md#update-->
+
 ```sh
 npm run codex -- upgrade "$market" yapus
 npm run codex -- remove "$market" ordo

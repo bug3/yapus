@@ -31,6 +31,12 @@ A machine with the earlier single plugin installed follows [the steps of the mov
 
 In the default permission mode, Claude Code asks the person before the main agent runs a yapus skill that runs a program, such as `/orchestra:status`; the same command typed by the person runs without the question, and an allow rule such as `Skill(orchestra:status)` in the settings lifts it for that skill.
 
+#### Update to 2.0.0
+
+<!-- #region update -->
+Version 2.0.0 keeps its records in new places and reads none of the earlier ones, which stay where they are as a backup. Settings return to their defaults; set them again. Update while no `/afk` run is open: a run started before the update is not seen. Then run ordo's install again, `/ordo:machine` in Claude Code or `$ordo:machine` in Codex. In Codex, remove the earlier `yapus` marketplace registration with `codex plugin marketplace remove yapus` and install again.
+<!-- #endregion update -->
+
 #### In the Desktop App or VS Code
 
 By Claude Code's own steps, both install plugins without a terminal, from the marketplace `bug3/yapus`: add it, then install `yapus`.
