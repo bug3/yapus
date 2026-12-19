@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { getRunName } from '../../../../shared/afk/get-run-directory.ts';
 import { activeRun } from '../../../../shared/afk/active-run.ts';
 import { isRunIndexed, readRunIndex } from '../../../shared/afk/run-index/read-run-index.ts';
