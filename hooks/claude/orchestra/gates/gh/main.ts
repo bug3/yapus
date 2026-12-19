@@ -6,7 +6,7 @@ import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
 import { resolveStateDirectory } from '../../../../shared/state/resolve-state-directory.ts';
 import {
   type Call,
-  findConfigDirectory,
+  findPersonRules,
   getHandover,
 } from '../../memory/handover/get-handover.ts';
 import { getVerdict, PASS, refuse, type Verdict } from '../../../../shared/gh/get-verdict.ts';
@@ -68,7 +68,7 @@ function handOver(stdinText: string): void {
       stdinText,
       dataDir: state.kind === 'resolved' ? state.path : undefined,
       projectDir: process.env.CLAUDE_PROJECT_DIR,
-      configDirectory: findConfigDirectory(process.env),
+      personRules: findPersonRules(process.env),
     };
     const payload = parsePayload(stdinText);
     const ghEvents = payload.kind === 'call' ? readGhEvents(payload.command) : [];

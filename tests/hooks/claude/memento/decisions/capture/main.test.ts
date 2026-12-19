@@ -36,10 +36,10 @@ interface HookEnv {
   readonly projectRoot: string;
 }
 
-test('exits 0 with no output and writes a row per question under HOME/.claude', (t) => {
+test('exits 0 with no output and writes a row per question in the machine store', (t) => {
   const hookEnv = makeHookEnv(t);
   const hookRun = runHook(hookEnv.env, makeBoxInput(MULTI_SELECT));
-  const recordDirectory = join(hookEnv.home, '.claude', '.yapus', 'decisions');
+  const recordDirectory = join(hookEnv.home, '.yapus', 'user-data', 'decisions');
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
   assert.deepEqual(readForms(recordDirectory, hookEnv.projectRoot), [
@@ -48,7 +48,7 @@ test('exits 0 with no output and writes a row per question under HOME/.claude', 
   ]);
 });
 
-test('writes under CLAUDE_CONFIG_DIR before HOME', (t) => {
+test('writes to the machine store under HOME with CLAUDE_CONFIG_DIR set', (t) => {
   const hookEnv = makeHookEnv(t);
   const configDirectory = makeTempDir(t);
   const hookRun = runHook(
@@ -57,7 +57,9 @@ test('writes under CLAUDE_CONFIG_DIR before HOME', (t) => {
   );
 
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
-  assert.deepEqual(readForms(join(configDirectory, '.yapus', 'decisions'), hookEnv.projectRoot), [
+  const recordDirectory = join(hookEnv.home, '.yapus', 'user-data', 'decisions');
+
+  assert.deepEqual(readForms(recordDirectory, hookEnv.projectRoot), [
     ['Red (Recommended)', 'took-recommended'],
     [['Small'], 'no-recommendation'],
   ]);
@@ -81,7 +83,7 @@ test('exits 0 with the lesson ask naming the record command as PostToolUse conte
   assert.ok(String(output.hookSpecificOutput.additionalContext).includes(
     '\nFind the lesson of each such row by the steps below, put it in its one place, and record '
       + `where with \`bash ${ RUN_SH } claude/memento/decisions/record ${
-        join(configDirectory, '.yapus', 'decisions') } ${
+        join(hookEnv.home, '.yapus', 'user-data', 'decisions') } ${
         join(configDirectory, '.yapus', 'state', 'inline') } ${ SESSION_ID } ${
         hookEnv.projectRoot }\` \`lesson <id> --home `,
   ));
@@ -90,7 +92,7 @@ test('exits 0 with the lesson ask naming the record command as PostToolUse conte
 test('exits 0 with no output after another option without a plugin data directory', (t) => {
   const hookEnv = makeHookEnv(t);
   const hookRun = runHook(hookEnv.env, makeBoxInput(OTHER));
-  const recordDirectory = join(hookEnv.home, '.claude', '.yapus', 'decisions');
+  const recordDirectory = join(hookEnv.home, '.yapus', 'user-data', 'decisions');
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
   assert.deepEqual(readForms(recordDirectory, hookEnv.projectRoot), [
@@ -161,7 +163,7 @@ test('exits 0 with the cause as a systemMessage and writes nothing for a relativ
 test('exits 0 with the cause as a systemMessage and asks for no rule when the record cannot be '
   + 'written', (t) => {
   const hookEnv = makeHookEnv(t);
-  const recordDirectory = join(hookEnv.home, '.claude', '.yapus', 'decisions');
+  const recordDirectory = join(hookEnv.home, '.yapus', 'user-data', 'decisions');
 
   mkdirSync(dirname(recordDirectory), { recursive: true });
   writeFileSync(recordDirectory, 'a file');
@@ -183,7 +185,7 @@ test('exits 0 through the bash entry point and writes the rows', (t) => {
     input: makeBoxInput(RECOMMENDED),
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
-  const recordDirectory = join(hookEnv.home, '.claude', '.yapus', 'decisions');
+  const recordDirectory = join(hookEnv.home, '.yapus', 'user-data', 'decisions');
 
   assert.deepEqual([entryRun.status, entryRun.stdout, entryRun.stderr], [0, '', '']);
   assert.deepEqual(readForms(recordDirectory, hookEnv.projectRoot), [

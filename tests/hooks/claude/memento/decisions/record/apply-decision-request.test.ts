@@ -216,7 +216,7 @@ function readRows(project: Project): readonly DecisionRecordRow[] {
 }
 
 function getPersonRules(project: Project): string {
-  return join(dirname(project.target.recordDirectory), 'memory', 'rules');
+  return join(dirname(project.target.recordDirectory), 'rules');
 }
 
 // The line asking for the lesson of the correction row id and the sorting
@@ -962,9 +962,9 @@ test('lesson of a box answer that left the recommendation goes to the person\'s 
 });
 
 // A project whose memory holds the project's files, and whose person's record
-// lies in <config>/.yapus/decisions, as the hook gives it, beside the memory
-// holding the person's files, so the memory start reads the person's rules
-// there; and that configuration directory.
+// lies beside the rules directory holding the person's files, as the record
+// lies beside them in the machine store, so the memory start reads the
+// person's rules there; and the root of those files.
 function makeConfigProject(
   t: TestContext,
   files: { readonly project: readonly TempFile[]; readonly person: readonly TempFile[] },
@@ -972,7 +972,7 @@ function makeConfigProject(
   const project = makeProject(t, []);
   const projectRoot = makeMemoryProject(t, files.project);
   const config = makeMemoryProject(t, files.person);
-  const recordDirectory = join(config, '.yapus', 'decisions');
+  const recordDirectory = join(config, '.yapus', 'memory', 'decisions');
 
   return {
     project: { ...project, target: { ...project.target, projectRoot, recordDirectory } },

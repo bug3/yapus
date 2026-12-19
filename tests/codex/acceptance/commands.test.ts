@@ -35,7 +35,7 @@ test('installed commands link the typed choice, the real check, and the initial 
     const base = join(lab.root, 'home/.yapus');
     const project = projectIdentity(lab.cwd, lab.env).id;
     const [work] = listWork({ base, project });
-    const [decision] = readDecisionRows(join(base, 'decisions')).rows;
+    const [decision] = readDecisionRows(join(base, 'user-data', 'decisions')).rows;
 
     assert.equal(work?.point.check?.exit, 0, probe.log.slice(-1400));
     assert.equal(work.remaining, 60);
@@ -54,7 +54,7 @@ test('an installed command refused its store write records no decision', live, a
 
   assert.match(replies, /Process exited with code 2/, probe.log.slice(-1400));
   assert.ok(replies.includes(base), replies.slice(-1400));
-  assert.deepEqual(readDecisionRows(join(base, 'decisions')).rows, []);
+  assert.deepEqual(readDecisionRows(join(base, 'user-data', 'decisions')).rows, []);
 });
 
 test('only a typed limit request may raise the current allowance', live, async (t) => {

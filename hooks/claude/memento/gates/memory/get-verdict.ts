@@ -1,8 +1,7 @@
 import { existsSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import { getAutoMemoryFile } from '../../memory/auto/get-auto-memory-file.ts';
 import { findMemoryDirectory } from '../../../../shared/memory/find-memory-directory.ts';
-import { getMemoryDirectory, RULES } from '../../../../shared/memory/get-memory-directory.ts';
 import { readFrontmatter } from '../../../../shared/memory/read-frontmatter.ts';
 import { parseWrite } from './parse-write.ts';
 import { readGateText } from './read-gate-text.ts';
@@ -15,9 +14,9 @@ export interface Input {
   readonly projectRoot: string | undefined;
   // Claude Code's configuration directory, which holds every auto memory.
   readonly configDirectory: string | undefined;
-  // The directory whose memory holds the person's rules for every project, as
-  // the start list reads it, undefined when none is known.
-  readonly personConfigDirectory: string | undefined;
+  // The person's rules directory for every project, as the start list reads
+  // it, undefined when none is known.
+  readonly personRules: string | undefined;
 }
 
 export type Verdict =
@@ -53,7 +52,7 @@ export function getVerdict(input: Input): Verdict {
   }
 
   const { filePath, content, newString } = parsed.write;
-  const { configDirectory, personConfigDirectory } = input;
+  const { configDirectory, personRules } = input;
 
   // Without a configuration directory no auto memory is known.
   if (
@@ -66,9 +65,7 @@ export function getVerdict(input: Input): Verdict {
 
   const gateText = readGateText(basename(filePath), {
     memory: memoryDirectory,
-    personRules: personConfigDirectory === undefined
-      ? undefined
-      : join(getMemoryDirectory(personConfigDirectory), RULES),
+    personRules,
   });
 
   return gateText.kind === 'failure'

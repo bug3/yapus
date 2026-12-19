@@ -8,7 +8,7 @@ import { hashText } from '../../shared/files/hash-text.ts';
 import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 import { logs } from '../../shared/handoff/session-log.ts';
-import { machineRoot, runtimePath } from '../../shared/store/layout/machine-store.ts';
+import { decisionsDirectory, runtimePath } from '../../shared/store/layout/machine-store.ts';
 import { readDecisionRecord } from '../memento/record-choice.ts';
 import { validPlan } from './valid-plan.ts';
 import { logId, witnessed } from '../session/prompt-proof.ts';
@@ -39,7 +39,7 @@ export function discussion(
   const parsed = parseAgreement(isPresent ? readFileSync(path, 'utf8') : '');
   const unanswered = kinds.kinds.filter((kind) =>
     !parsed.points.some((point) => point.kind === kind.id));
-  const { rows, unreadable } = readDecisionRecord(join(machineRoot(home), 'decisions'));
+  const { rows, unreadable } = readDecisionRecord(decisionsDirectory(home));
   const record = rows.filter((row) => row.project === project);
   const checked = checkAgreement(parsed, kinds.kinds, { kind: 'rows', rows: record });
   const row = record.find((entry) => entry.id === parsed.ok?.row);
@@ -49,8 +49,9 @@ export function discussion(
 
   if (checked.kind === 'agreed' && checked.ok.kind === 'checked' && unreadable.length === 0
     && row?.kind === 'agreement') {
-    const evidence = logs(project).find((log) => (log.client === 'codex'
-      ? logId(log.session) : log.session) === row.session);
+    const evidence = logs(project).find((log) =>
+      (log.client === 'codex') === (row.origin === 'codex')
+      && (log.client === 'codex' ? logId(log.session) : log.session) === row.session);
     const line = evidence?.records.find((entry) => entry.time === row.quoteTime
       && typeof entry.prompt === 'string' && entry.prompt.includes(row.quote));
     const time = Date.parse(row.quoteTime);

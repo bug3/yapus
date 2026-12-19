@@ -9,7 +9,7 @@ import {
 } from '../../../../shared/state/resolve-state-directory.ts';
 import {
   type Call,
-  findConfigDirectory,
+  findPersonRules,
   getHandover,
 } from '../../memory/handover/get-handover.ts';
 import { getVerdict, type Input, type Verdict } from './get-verdict.ts';
@@ -54,7 +54,7 @@ async function readInput(): Promise<(Input & Call) | InvalidState> {
     stdinText,
     dataDir: state.kind === 'resolved' ? state.path : undefined,
     projectDir: process.env.CLAUDE_PROJECT_DIR,
-    configDirectory: findConfigDirectory(process.env),
+    personRules: findPersonRules(process.env),
     time: new Date().toISOString(),
   };
 }

@@ -37,6 +37,7 @@ interface Hook {
   readonly dataDir: string;
   readonly projectRoot: string;
   readonly configDir: string;
+  readonly home: string;
 }
 
 test('exits 0 with no output and writes the /afk prompt as typed', (t) => {
@@ -53,7 +54,7 @@ test('exits 0 with no output and writes the /afk prompt as typed', (t) => {
   assert.deepEqual(rest, {
     prompt: TYPED,
     projectRoot: hook.projectRoot,
-    recordDirectory: join(hook.configDir, '.yapus', 'decisions'),
+    recordDirectory: join(hook.home, '.yapus', 'user-data', 'decisions'),
   });
   assert.match(String(time), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u);
 });
@@ -114,6 +115,7 @@ test('ends the run on /afk off with no git on PATH and a cwd outside a work tree
     dataDir: run.dataDir,
     projectRoot: run.projectRoot,
     configDir: String(run.env.CLAUDE_CONFIG_DIR),
+    home: String(run.env.HOME),
   };
   const path = makeNoGitPath(t);
   const payload = { session_id: run.sessionId, prompt: '/afk off', cwd: makeTempDir(t) };
@@ -142,6 +144,7 @@ test('ends on /afk off the run the marker names under another configuration dire
     dataDir: run.dataDir,
     projectRoot: run.projectRoot,
     configDir: join(makeTempDir(t), '.claude'),
+    home: String(run.env.HOME),
   };
   const path = makeNoGitPath(t);
 
@@ -181,7 +184,7 @@ test('writes the reply row of the run the marker names under another configurati
 });
 
 function makeHook(t: TestContext): Hook {
-  const { configDirectory, pluginDataDir, stateDirectory } = makeStateDirs(t, {
+  const { configDirectory, home, pluginDataDir, stateDirectory } = makeStateDirs(t, {
     plugin: 'autonomia',
     origin: 'inline',
   });
@@ -191,6 +194,7 @@ function makeHook(t: TestContext): Hook {
     dataDir: stateDirectory,
     projectRoot: makeTempRepo(t),
     configDir: configDirectory,
+    home,
   };
 }
 
@@ -207,6 +211,7 @@ function runHookText(hook: Hook, input: string): SpawnSyncReturns<string> {
       CLAUDE_PLUGIN_DATA: hook.pluginDataDir,
       CLAUDE_PROJECT_DIR: hook.projectRoot,
       CLAUDE_CONFIG_DIR: hook.configDir,
+      HOME: hook.home,
     },
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
@@ -228,6 +233,7 @@ function runWithPath(
       CLAUDE_PLUGIN_DATA: hook.pluginDataDir,
       CLAUDE_PROJECT_DIR: hook.projectRoot,
       CLAUDE_CONFIG_DIR: hook.configDir,
+      HOME: hook.home,
     },
     timeout: SUBPROCESS_TIMEOUT_MS,
   });

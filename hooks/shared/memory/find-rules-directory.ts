@@ -24,7 +24,7 @@ export function findRulesDirectory(projectRoot: string): string | undefined {
 
 // Whether the path is a directory itself, not a link to one; false where
 // nothing is there.
-function isOwnDirectory(path: string): boolean {
+export function isOwnDirectory(path: string): boolean {
   try {
     return lstatSync(path).isDirectory();
   } catch (error) {

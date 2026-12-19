@@ -50,7 +50,7 @@ test('writes nothing and creates nothing in a project with no memory directory',
 
 test('writes the person\'s rules as context in a project with no memory directory', (t) => {
   const session = makeSession(t, makeTempDir(t), []);
-  const rulesDirectory = join(String(session.env.CLAUDE_CONFIG_DIR), '.yapus', 'memory', 'rules');
+  const rulesDirectory = join(String(session.env.HOME), '.yapus', 'user-data', 'rules');
 
   mkdirSync(rulesDirectory, { recursive: true });
   writeFileSync(join(rulesDirectory, 'paid-runs.md'), '---\ndescription: "Ask first"\n---\n');

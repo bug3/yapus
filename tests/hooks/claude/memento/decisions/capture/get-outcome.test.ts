@@ -274,7 +274,7 @@ function makeInput(place: Place, stdinText: string): Input {
 function readSortingText(place: Place): string {
   const sorting = readSorting({
     memory: join(place.projectRoot, '.yapus', 'memory'),
-    personRules: join(dirname(place.recordDirectory), 'memory', 'rules'),
+    personRules: join(dirname(place.recordDirectory), 'rules'),
   });
 
   assert.ok(sorting.kind === 'text');

@@ -100,7 +100,7 @@ test('writes a correction row through the bash entry point and asks for its less
     + `with this command's \`lesson ${ id } --home `));
   // The sorting text follows, the person's rules beside the record directory.
   assert.ok(recordRun.stdout.includes(
-    `<name>.md in ${ join(dirname(session.recordDirectory), 'memory', 'rules') }. `,
+    `<name>.md in ${ join(dirname(session.recordDirectory), 'rules') }. `,
   ));
 });
 

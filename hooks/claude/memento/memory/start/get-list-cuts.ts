@@ -1,5 +1,4 @@
-import { realpathSync } from 'node:fs';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { findMemoryDirectory } from '../../../../shared/memory/find-memory-directory.ts';
 import {
@@ -11,7 +10,7 @@ import {
   type Entries,
   type Entry,
   readEntries,
-  readRuleEntries,
+  readPersonRuleEntries,
 } from '../../../../shared/memory/read-entries.ts';
 import {
   COUNT_PLACEHOLDER,
@@ -76,13 +75,6 @@ interface Described {
   readonly description: string;
 }
 
-// The directory the session was opened in and Claude Code's configuration
-// directory, as the session gives them.
-interface Roots {
-  readonly projectRoot: string | undefined;
-  readonly configDirectory: string | undefined;
-}
-
 // An absolute root only, so a relative one never resolves against the hook's
 // working directory.
 export function hasMemory(projectRoot: string | undefined): projectRoot is string {
@@ -90,39 +82,16 @@ export function hasMemory(projectRoot: string | undefined): projectRoot is strin
     && findMemoryDirectory(projectRoot) !== undefined;
 }
 
-// The configuration directory when it is absolute and is not the project
-// root, whose list already holds its rules.
-export function getPersonDirectory({ projectRoot, configDirectory }: Roots): string | undefined {
-  if (configDirectory === undefined || !isAbsolute(configDirectory)) {
-    return undefined;
-  }
-
-  return projectRoot !== undefined && isAbsolute(projectRoot)
-    && isSameDirectory(projectRoot, configDirectory)
-    ? undefined
-    : configDirectory;
-}
-
-// By the real paths, so a link to the configuration directory is the
-// directory itself; by the paths as written where either is not on disk.
-function isSameDirectory(first: string, second: string): boolean {
-  try {
-    return realpathSync(first) === realpathSync(second);
-  } catch {
-    return resolve(first) === resolve(second);
-  }
-}
-
 // Every rule of the person's that is not replaced and belongs to no hooked
 // call, since orchestra's hand-over gives those at their call, and each
 // problem of a file under the rules directory by its absolute path; a
 // directory that cannot be read gives no rule and the one line of why.
-export function readPersonRules(configDirectory: string): PersonRules {
-  const directory = `${ join(getMemoryDirectory(configDirectory), RULES) }/`;
+export function readPersonRules(rulesDirectory: string): PersonRules {
+  const directory = `${ rulesDirectory }/`;
   let read: Entries;
 
   try {
-    read = readRuleEntries(configDirectory);
+    read = readPersonRuleEntries(rulesDirectory);
   } catch (error) {
     return {
       directory,
@@ -136,19 +105,19 @@ export function readPersonRules(configDirectory: string): PersonRules {
     rules: read.entries.filter(({ event, supersededBy }) =>
       event === undefined && supersededBy === undefined),
     problems: read.problems.map(({ path, reason }) =>
-      `${ join(configDirectory, path) }: ${ reason }`),
+      `${ join(dirname(rulesDirectory), path) }: ${ reason }`),
   };
 }
 
 // The findings the session's start lists for the rules of the project at
-// projectRoot and of the person at personRoot, their configuration
-// directory: one for each group of rules its share cuts, and one for the
-// rules whose description passes DESCRIPTION_LIMIT. None where the start's
+// projectRoot and of the person in their rules directory personRules: one
+// for each group of rules its share cuts, and one for the rules whose
+// description passes DESCRIPTION_LIMIT. None where the start's
 // texts or the project's memory cannot be read, since the start then lists no
 // rule. Writes nothing to disk.
 export function getListCuts(
   projectRoot: string,
-  personRoot: string | undefined,
+  personRules: string | undefined,
 ): readonly string[] {
   const read = readStartTexts(START_TEXTS_PATH);
 
@@ -156,10 +125,7 @@ export function getListCuts(
     return [];
   }
 
-  const personDirectory = getPersonDirectory({ projectRoot, configDirectory: personRoot });
-  const personRules = personDirectory === undefined
-    ? undefined
-    : readPersonRules(personDirectory);
+  const person = personRules === undefined ? undefined : readPersonRules(personRules);
   let memory: Entries | undefined;
 
   try {
@@ -168,7 +134,7 @@ export function getListCuts(
     return [];
   }
 
-  return shareRules(read.texts, { memory, personRules }).cuts;
+  return shareRules(read.texts, { memory, personRules: person }).cuts;
 }
 
 // The list with the project's rules, then the person's, each within its

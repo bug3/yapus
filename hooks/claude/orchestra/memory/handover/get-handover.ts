@@ -1,14 +1,14 @@
-import { readFileSync, realpathSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { isSessionOff } from '../../../shared/policy/is-session-off.ts';
 import type { MemoryEvent } from '../../../../shared/memory/parse-event.ts';
 import { formatRules, type RuleFormat } from '../../../../shared/memory/format-rules.ts';
 import {
   type Entry,
   readEntries,
-  readRuleEntries,
+  readPersonRuleEntries,
 } from '../../../../shared/memory/read-entries.ts';
-import { getRecordConfig } from '../../../shared/decisions/store/get-record-directory.ts';
+import { getPersonRules } from '../../../shared/decisions/store/get-record-directory.ts';
 import { getRecordPath, readHanded, recordHanded } from './record-handed.ts';
 
 const TEXTS_PATH = join(import.meta.dirname, 'handover.md');
@@ -26,17 +26,17 @@ export interface Call {
   readonly dataDir: string | undefined;
   // CLAUDE_PROJECT_DIR, the root of the project whose memory is read.
   readonly projectDir: string | undefined;
-  // The directory whose memory holds the person's rules for every project, as
-  // the start list reads it.
-  readonly configDirectory: string | undefined;
+  // The person's rules directory for every project, as the start list reads
+  // it.
+  readonly personRules: string | undefined;
 }
 
-// The directory whose memory holds the person's rules, as the start list
-// finds it, or undefined when the active store cannot be found, so that the
+// The person's rules directory, as the start list finds it, or undefined
+// when the machine store cannot be used, so that the
 // project's rules are still handed.
-export function findConfigDirectory(env: NodeJS.ProcessEnv): string | undefined {
+export function findPersonRules(env: NodeJS.ProcessEnv): string | undefined {
   try {
-    return getRecordConfig(env);
+    return getPersonRules(env);
   } catch {
     return undefined;
   }
@@ -47,9 +47,8 @@ export function findConfigDirectory(env: NodeJS.ProcessEnv): string | undefined 
 // rules of the call, by their absolute paths so that a project rule of the
 // same name is handed apart, or undefined when nothing is handed: the project
 // directory is not set, the session is switched off, or no rule names the
-// call. The person's rules are those of the configuration directory's memory
-// when that directory is absolute and is not the project's, whose rules are
-// already read. A replaced rule is not handed. A
+// call. The person's rules are those of ~/.yapus/user-data/rules. A replaced
+// rule is not handed. A
 // session gets the body of a rule once: a rule whose body it was handed comes
 // as one line, and the record of them is kept in the plugin's data directory;
 // with a record that cannot be read or written the body comes again. As many
@@ -69,7 +68,7 @@ export function getHandover(
 
   const rules = [
     ...readEntries(projectDir).entries,
-    ...readPersonRules(projectDir, call.configDirectory),
+    ...readPersonRules(call.personRules),
   ].filter(({ event, supersededBy }) => (
     event !== undefined && supersededBy === undefined && isCalled(event)
   ));
@@ -92,35 +91,23 @@ export function getHandover(
   });
 }
 
-// The rules of the configuration directory's memory, each under its absolute
-// path; none for a configuration directory that is not absolute or is the
-// project's, and none when its rules cannot be read, so that the project's
+// The person's rules, each under its absolute path; none without a rules
+// directory, and none when its rules cannot be read, so that the project's
 // rules are still handed: the start list names that failure.
-function readPersonRules(projectDir: string, configDirectory: string | undefined): Entry[] {
-  if (configDirectory === undefined || !isAbsolute(configDirectory)
-    || isSameDirectory(projectDir, configDirectory)) {
+function readPersonRules(personRules: string | undefined): Entry[] {
+  if (personRules === undefined) {
     return [];
   }
 
   let rules: readonly Entry[];
 
   try {
-    rules = readRuleEntries(configDirectory).entries;
+    rules = readPersonRuleEntries(personRules).entries;
   } catch {
     return [];
   }
 
-  return rules.map((rule) => ({ ...rule, path: join(configDirectory, rule.path) }));
-}
-
-// By the real paths, so a link to the configuration directory is the
-// directory itself; by the paths as written where either is not on disk.
-function isSameDirectory(first: string, second: string): boolean {
-  try {
-    return realpathSync(first) === realpathSync(second);
-  } catch {
-    return resolve(first) === resolve(second);
-  }
+  return rules.map((rule) => ({ ...rule, path: join(dirname(personRules), rule.path) }));
 }
 
 function readTexts(): RuleFormat {

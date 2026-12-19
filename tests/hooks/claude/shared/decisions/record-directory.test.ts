@@ -45,23 +45,24 @@ interface HookEnv {
 // decisions start names it in the person's command, the afk prompt hook
 // hands it to the run state through the prompt file, and the capture writes
 // the box's two rows to it.
-test('names one record directory under HOME/.claude in all three hooks', (t) => {
+test('names one record directory with no CLAUDE_CONFIG_DIR in all three hooks', (t) => {
   const home = makeTempDir(t);
   const hookEnv = makeHookEnv(t, { CLAUDE_CONFIG_DIR: '', HOME: home }, join(home, '.claude'));
-  const recordDirectory = join(home, '.claude', '.yapus', 'decisions');
+  const recordDirectory = join(home, '.yapus', 'user-data', 'decisions');
 
   assert.deepEqual(readNamedDirectories(hookEnv), [recordDirectory, recordDirectory]);
   assert.equal(readDecisionRows(recordDirectory).rows.length, 2);
 });
 
-test('names one record directory under CLAUDE_CONFIG_DIR in all three hooks', (t) => {
+test('names one record directory with CLAUDE_CONFIG_DIR set in all three hooks', (t) => {
   const configDirectory = makeTempDir(t);
+  const home = makeTempDir(t);
   const hookEnv = makeHookEnv(
     t,
-    { CLAUDE_CONFIG_DIR: configDirectory, HOME: makeTempDir(t) },
+    { CLAUDE_CONFIG_DIR: configDirectory, HOME: home },
     configDirectory,
   );
-  const recordDirectory = join(configDirectory, '.yapus', 'decisions');
+  const recordDirectory = join(home, '.yapus', 'user-data', 'decisions');
 
   assert.deepEqual(readNamedDirectories(hookEnv), [recordDirectory, recordDirectory]);
   assert.equal(readDecisionRows(recordDirectory).rows.length, 2);

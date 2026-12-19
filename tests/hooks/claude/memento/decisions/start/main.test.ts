@@ -27,7 +27,7 @@ interface HookEnv {
   readonly projectRoot: string;
 }
 
-test('names the record directory under CLAUDE_CONFIG_DIR before HOME', (t) => {
+test('names the record directory under HOME with CLAUDE_CONFIG_DIR set', (t) => {
   const hookEnv = makeHookEnv(t);
   const configDirectory = makeTempDir(t);
   const hookRun = runHook({ ...hookEnv.env, CLAUDE_CONFIG_DIR: configDirectory }, STARTUP);
@@ -35,18 +35,18 @@ test('names the record directory under CLAUDE_CONFIG_DIR before HOME', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
   assert.ok(getAdditionalContext(hookRun.stdout).includes(
     `\`bash ${ RUN_SH } claude/memento/decisions/record ${
-      join(configDirectory, '.yapus', 'decisions') } ${
+      join(hookEnv.home, '.yapus', 'user-data', 'decisions') } ${
       join(configDirectory, '.yapus', 'state', 'inline') } ${ SESSION_ID } ${
       hookEnv.projectRoot }\``,
   ));
 });
 
-test('names the record directory under HOME/.claude and asks for no rule', (t) => {
+test('names the record directory in the machine store and asks for no rule', (t) => {
   const hookEnv = makeHookEnv(t);
   const additionalContext = getAdditionalContext(runHook(hookEnv.env, STARTUP).stdout);
 
   assert.ok(additionalContext.includes(
-    ` ${ join(hookEnv.home, '.claude', '.yapus', 'decisions') } ${ hookEnv.dataDir } `,
+    ` ${ join(hookEnv.home, '.yapus', 'user-data', 'decisions') } ${ hookEnv.dataDir } `,
   ));
   assert.doesNotMatch(additionalContext, /propose a rule|proposed rule/iu);
 });
@@ -68,18 +68,18 @@ test('writes only the session\'s record file in the directories it names', (t) =
   );
 });
 
-test('writes the record directory under HOME/.claude to the session\'s file', (t) => {
+test('writes the record directory in the machine store to the session\'s file', (t) => {
   const hookEnv = makeHookEnv(t);
 
   runHook(hookEnv.env, STARTUP);
 
   assert.deepEqual(
     readRecordFile(hookEnv),
-    formatRecordFile(join(hookEnv.home, '.claude', '.yapus', 'decisions')),
+    formatRecordFile(join(hookEnv.home, '.yapus', 'user-data', 'decisions')),
   );
 });
 
-test('writes the record directory under CLAUDE_CONFIG_DIR to the session\'s file', (t) => {
+test('writes the record directory with CLAUDE_CONFIG_DIR set to the session\'s file', (t) => {
   const hookEnv = makeHookEnv(t);
   const configDirectory = makeTempDir(t);
 
@@ -87,7 +87,7 @@ test('writes the record directory under CLAUDE_CONFIG_DIR to the session\'s file
 
   assert.deepEqual(
     readRecordFile({ ...hookEnv, dataDir: join(configDirectory, '.yapus', 'state', 'inline') }),
-    formatRecordFile(join(configDirectory, '.yapus', 'decisions')),
+    formatRecordFile(join(hookEnv.home, '.yapus', 'user-data', 'decisions')),
   );
 });
 
@@ -102,7 +102,7 @@ test('gives the start text and the failed write as a system message at exit 0', 
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
   assert.ok(getAdditionalContext(hookRun.stdout).includes(
     ` claude/memento/decisions/record ${
-      join(hookEnv.home, '.claude', '.yapus', 'decisions') } ${ hookEnv.dataDir } `,
+      join(hookEnv.home, '.yapus', 'user-data', 'decisions') } ${ hookEnv.dataDir } `,
   ));
   assertFileFailure(getSystemMessage(hookRun.stdout), 'write', hookEnv);
 });
@@ -166,7 +166,7 @@ test('keeps the session\'s file an earlier start wrote for a relative CLAUDE_CON
   assert.equal(hookRun.status, 2);
   assert.deepEqual(
     readRecordFile(hookEnv),
-    formatRecordFile(join(hookEnv.home, '.claude', '.yapus', 'decisions')),
+    formatRecordFile(join(hookEnv.home, '.yapus', 'user-data', 'decisions')),
   );
 });
 
@@ -194,7 +194,7 @@ test('writes the session\'s file when the context crashes', (t) => {
   ]);
   assert.deepEqual(
     readRecordFile(hookEnv),
-    formatRecordFile(join(hookEnv.home, '.claude', '.yapus', 'decisions')),
+    formatRecordFile(join(hookEnv.home, '.yapus', 'user-data', 'decisions')),
   );
 });
 
@@ -231,7 +231,7 @@ test('writes the record directory to the session\'s file in a session switched o
 
   assert.deepEqual(
     readRecordFile(hookEnv),
-    formatRecordFile(join(hookEnv.home, '.claude', '.yapus', 'decisions')),
+    formatRecordFile(join(hookEnv.home, '.yapus', 'user-data', 'decisions')),
   );
 });
 
@@ -361,7 +361,7 @@ function writeEarlierRecordFile(hookEnv: HookEnv): void {
   mkdirSync(join(hookEnv.dataDir, 'sessions'), { recursive: true });
   writeFileSync(
     join(hookEnv.dataDir, 'sessions', RECORD_FILE),
-    formatRecordFile(join(hookEnv.home, '.claude', '.yapus', 'decisions')),
+    formatRecordFile(join(hookEnv.home, '.yapus', 'user-data', 'decisions')),
   );
 }
 

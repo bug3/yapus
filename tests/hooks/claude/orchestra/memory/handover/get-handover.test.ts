@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   type Call,
-  findConfigDirectory,
   getHandover,
 } from '../../../../../../hooks/claude/orchestra/memory/handover/get-handover.ts';
 import type { MemoryEvent } from '../../../../../../hooks/shared/memory/parse-event.ts';
 import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+
+// The person's rules directory of a fixture made by makeMemoryProject.
+function rulesOf(root: string): string {
+  return join(root, '.yapus', 'memory', 'rules');
+}
 
 const FINISHER_EVENT = 'launch orchestra:finisher';
 const HEADING_A = 'Memory rule .yapus/memory/rules/a.md applies to this call:';
@@ -23,7 +27,7 @@ function makeCall(t: TestContext, projectDir: string | undefined): Call {
     stdinText: JSON.stringify({ session_id: 's1' }),
     dataDir: makeTempDir(t),
     projectDir,
-    configDirectory: undefined,
+    personRules: undefined,
   };
 }
 
@@ -362,7 +366,7 @@ test('hands the person\'s rule of the call whole under its absolute path', (t) =
   const configDirectory = makeMemoryProject(t, [
     { path: 'rules/a.md', text: makeRule('About a.', FINISHER_EVENT, 'Say a.') },
   ]);
-  const call = { ...makeCall(t, makeTempDir(t)), configDirectory };
+  const call = { ...makeCall(t, makeTempDir(t)), personRules: rulesOf(configDirectory) };
 
   assert.equal(
     getHandover(call, isFinisherLaunch),
@@ -378,7 +382,7 @@ test('hands a project rule and a person\'s rule of one name apart, the project\'
   const configDirectory = makeMemoryProject(t, [
     { path: 'rules/a.md', text: makeRule('About the person\'s a.', FINISHER_EVENT, 'Say mine.') },
   ]);
-  const call = { ...makeCall(t, projectDir), configDirectory };
+  const call = { ...makeCall(t, projectDir), personRules: rulesOf(configDirectory) };
 
   assert.equal(
     getHandover(call, isFinisherLaunch),
@@ -391,7 +395,7 @@ test('hands the person\'s rule as its line to a later call of the session', (t) 
   const configDirectory = makeMemoryProject(t, [
     { path: 'rules/a.md', text: makeRule('About a.', FINISHER_EVENT, 'Say a.') },
   ]);
-  const call = { ...makeCall(t, makeTempDir(t)), configDirectory };
+  const call = { ...makeCall(t, makeTempDir(t)), personRules: rulesOf(configDirectory) };
 
   getHandover(call, isFinisherLaunch);
 
@@ -416,49 +420,9 @@ test('hands no person\'s rule of another event, without one or that names its su
     { path: 'rules/b.md', text: '---\ndescription: "About b."\n---\n\nSay b.\n' },
     { path: 'rules/c.md', text: replaced },
   ]);
-  const call = { ...makeCall(t, makeTempDir(t)), configDirectory };
+  const call = { ...makeCall(t, makeTempDir(t)), personRules: rulesOf(configDirectory) };
 
   assert.equal(getHandover(call, isFinisherLaunch), undefined);
-});
-
-test('hands the rules once when the project is the configuration directory', (t) => {
-  const projectDir = makeMemoryProject(t, [
-    { path: 'rules/a.md', text: makeRule('About a.', FINISHER_EVENT, 'Say a.') },
-  ]);
-  const call = { ...makeCall(t, projectDir), configDirectory: `${ projectDir }/` };
-
-  assert.equal(getHandover(call, isFinisherLaunch), makeOutput(`${ HEADING_A }\nSay a.`));
-});
-
-test('hands the rules once when the configuration directory links to the project', (t) => {
-  const projectDir = makeMemoryProject(t, [
-    { path: 'rules/a.md', text: makeRule('About a.', FINISHER_EVENT, 'Say a.') },
-  ]);
-  const configDirectory = join(makeTempDir(t), 'config');
-
-  symlinkSync(projectDir, configDirectory);
-
-  assert.equal(
-    getHandover({ ...makeCall(t, projectDir), configDirectory }, isFinisherLaunch),
-    makeOutput(`${ HEADING_A }\nSay a.`),
-  );
-});
-
-test('hands no person\'s rule for a configuration directory that is not absolute', (t) => {
-  const workingDirectory = process.cwd();
-  const configDirectory = makeMemoryProject(t, [
-    { path: 'rules/a.md', text: makeRule('About a.', FINISHER_EVENT, 'Say a.') },
-  ]);
-
-  t.after(() => {
-    process.chdir(workingDirectory);
-  });
-  process.chdir(configDirectory);
-
-  assert.equal(
-    getHandover({ ...makeCall(t, makeTempDir(t)), configDirectory: '.' }, isFinisherLaunch),
-    undefined,
-  );
 });
 
 test('hands the project\'s rules when a file of the person\'s rules cannot be read', (t) => {
@@ -472,19 +436,10 @@ test('hands the project\'s rules when a file of the person\'s rules cannot be re
   chmodSync(join(configDirectory, '.yapus', 'memory', 'rules', 'b.md'), 0o000);
 
   assert.equal(
-    getHandover({ ...makeCall(t, projectDir), configDirectory }, isFinisherLaunch),
+    getHandover(
+      { ...makeCall(t, projectDir), personRules: rulesOf(configDirectory) },
+      isFinisherLaunch,
+    ),
     makeOutput(`${ HEADING_A }\nSay a.`),
-  );
-});
-
-test('finds no configuration directory while the active store pointer cannot be read', (t) => {
-  const home = makeTempDir(t);
-
-  mkdirSync(join(home, '.yapus'));
-  writeFileSync(join(home, '.yapus', 'active.json'), JSON.stringify({ format: 2, id: 'p1' }));
-
-  assert.equal(
-    findConfigDirectory({ HOME: home, CLAUDE_CONFIG_DIR: makeTempDir(t) }),
-    undefined,
   );
 });

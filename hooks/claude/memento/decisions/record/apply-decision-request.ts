@@ -203,7 +203,7 @@ function getUnsorted(rows: readonly DecisionRecordRow[], sessionId: string): rea
   const sorted = new Set(rows.flatMap((row) => (row.kind === 'lesson' ? [row.lessonOf] : [])));
 
   return rows
-    .filter((row) => row.session === sessionId && !sorted.has(row.id)
+    .filter((row) => row.origin !== 'codex' && row.session === sessionId && !sorted.has(row.id)
       && checkTaught(row, row.id) === undefined)
     .map(({ id }) => id);
 }
@@ -327,7 +327,7 @@ function getCutLines(
       return [];
     case 'project':
     case 'person':
-      return leadCuts(getListCuts(projectRoot, rules.personRoot));
+      return leadCuts(getListCuts(projectRoot, rules.person));
   }
 }
 

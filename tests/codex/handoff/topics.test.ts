@@ -23,7 +23,7 @@ test('a checkpoint keeps its own plan, decision and prompt through later topics 
     const next = { ...owner, client: 'codex', session: 'recent' } as const;
     const source = getSessionPath(cwd, 'old', FIRST);
     const target = getSessionPath(cwd, 'codex-recent', FIRST);
-    const id = appendDecisionRow(join(root, 'claude/.yapus/decisions'), {
+    const id = appendDecisionRow(join(root, 'home/.yapus/user-data/decisions'), {
       kind: 'typed', session: 'old', project: cwd, question: 'method', quote: 'cache',
       choice: 'expiration', quoteTime: FIRST,
     }, FIRST);
@@ -104,7 +104,7 @@ test('a claim from the top level takes a plan a session in a subdirectory signed
   const next = { client: 'codex', session: 'recent', cwd, env } as const;
   const plan = join(sub, '.yapus/plans/2026-12/cache/plan.md');
   const log = getSessionPath(sub, 'old', FIRST);
-  const id = appendDecisionRow(join(root, 'claude/.yapus/decisions'), {
+  const id = appendDecisionRow(join(root, 'home/.yapus/user-data/decisions'), {
     kind: 'typed', session: 'old', project: sub, question: 'method', quote: 'cache',
     choice: 'expiration', quoteTime: FIRST,
   }, FIRST);
@@ -157,7 +157,7 @@ function laterPlan(t: TestContext) {
 test('a claim through the first session takes a plan a later session signed in a subdirectory',
   (t) => {
     const { root, sub, store, work, later, next } = laterPlan(t);
-    const id = appendDecisionRow(join(root, 'claude/.yapus/decisions'), {
+    const id = appendDecisionRow(join(root, 'home/.yapus/user-data/decisions'), {
       kind: 'typed', session: 'later', project: sub, question: 'method', quote: 'cache',
       choice: 'expiration', quoteTime: LAST,
     }, LAST);

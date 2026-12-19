@@ -8,7 +8,6 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -55,6 +54,7 @@ interface Migration {
   readonly projectRoot: string;
   readonly configDirectory: string;
   readonly autoDirectory: string;
+  readonly home: string;
 }
 
 test('creates the memory directory, says so and prints the guide with the order', (t) => {
@@ -107,58 +107,11 @@ test('names an unknown directory for the person\'s rules where no configuration 
   );
 });
 
-test('names the person\'s rules of the active store when a profile is active', (t) => {
-  const migration = makeBareProject(t);
-  const home = realpathSync(makeTempDir(t));
-  const activeRules = join(home, '.yapus', 'profiles', 'p1', '.yapus', 'memory', 'rules');
-
-  mkdirSync(activeRules, { recursive: true });
-  writeFileSync(
-    join(home, '.yapus', 'active.json'),
-    JSON.stringify({
-      format: 1,
-      id: 'p1',
-      config: realpathSync(migration.configDirectory),
-      origin: 'inline',
-    }),
-  );
-
-  const run = spawnSync('bash', [RUN_SH, HOOK_NAME, migration.projectRoot], {
-    cwd: makeTempDir(t),
-    encoding: 'utf8',
-    env: { ...makeEnv(t, migration), HOME: home },
-    timeout: SUBPROCESS_TIMEOUT_MS,
-  });
-
-  assert.deepEqual([run.status, run.stderr], [0, '']);
-  assert.ok(run.stdout.includes(` <name>.md in ${ activeRules }. Not for `));
-});
-
-test('names an unknown directory for the person\'s rules where the store is broken', (t) => {
-  const migration = makeBareProject(t);
-  const home = makeTempDir(t);
-
-  mkdirSync(join(home, '.yapus'));
-  writeFileSync(join(home, '.yapus', 'active.json'), JSON.stringify({ format: 2, id: 'p1' }));
-
-  const run = spawnSync('bash', [RUN_SH, HOOK_NAME, migration.projectRoot], {
-    cwd: makeTempDir(t),
-    encoding: 'utf8',
-    env: { ...makeEnv(t, migration), HOME: home },
-    timeout: SUBPROCESS_TIMEOUT_MS,
-  });
-
-  assert.deepEqual([run.status, run.stderr], [0, '']);
-  assert.match(
-    run.stdout,
-    / <name>\.md in an unknown directory: leave the source in place until CLAUDE_CONFIG_DIR or HOME is set\. Not for /u,
-  );
-});
-
 test('leaves an ignore file with other content as it is', (t) => {
   const { configDirectory, memoryDirectory: autoDirectory } = makeAutoMemory(t, []);
   const projectRoot = makeMemoryProject(t, [{ path: '.gitignore', text: '!rules/\n' }]);
-  const run = runMigrate(t, { projectRoot, configDirectory, autoDirectory }, [projectRoot]);
+  const home = makeTempDir(t);
+  const run = runMigrate(t, { projectRoot, configDirectory, autoDirectory, home }, [projectRoot]);
 
   assert.deepEqual(
     [run.status, readTree(projectRoot)],
@@ -609,7 +562,7 @@ function runMigrate(t: TestContext, migration: Migration, args: readonly string[
 function makeEnv(t: TestContext, migration: Migration): NodeJS.ProcessEnv {
   return {
     ...process.env,
-    HOME: makeTempDir(t),
+    HOME: migration.home,
     CLAUDE_CONFIG_DIR: migration.configDirectory,
     CLAUDE_PLUGIN_DATA: makeTempDir(t),
     CLAUDE_PROJECT_DIR: migration.projectRoot,
@@ -620,7 +573,7 @@ function makeEnv(t: TestContext, migration: Migration): NodeJS.ProcessEnv {
 function makeBareProject(t: TestContext): Migration {
   const { configDirectory, memoryDirectory: autoDirectory } = makeAutoMemory(t, []);
 
-  return { projectRoot: makeTempDir(t), configDirectory, autoDirectory };
+  return { projectRoot: makeTempDir(t), configDirectory, autoDirectory, home: makeTempDir(t) };
 }
 
 // An auto memory with an index, three topic files and a file that is no
@@ -643,7 +596,7 @@ function makeMigration(t: TestContext, steps: readonly unknown[]): Migration {
 
   writeFileSync(join(autoDirectory, 'bytes.bin'), Buffer.from([0xff, 0x00, 0x0a]));
 
-  return { projectRoot, configDirectory, autoDirectory };
+  return { projectRoot, configDirectory, autoDirectory, home: makeTempDir(t) };
 }
 
 function getMovesPath({ projectRoot }: Migration): string {
@@ -675,9 +628,9 @@ function readTrees({ projectRoot, configDirectory }: Migration): unknown[] {
   return [readTree(projectRoot), readTree(configDirectory)];
 }
 
-// The person's rules directory under the configuration directory.
-function getPersonRules({ configDirectory }: Migration): string {
-  return join(configDirectory, '.yapus', 'memory', 'rules');
+// The person's rules directory in the machine store of the run's HOME.
+function getPersonRules({ home }: Migration): string {
+  return join(home, '.yapus', 'user-data', 'rules');
 }
 
 // What a run prints when the project has no moves file: the approved guide,

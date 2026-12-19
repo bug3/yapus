@@ -100,7 +100,7 @@ function runStart(session: Session): SpawnSyncReturns<string> {
 // project's prompt log holding one line of the session.
 function makeSession(t: TestContext): Session {
   const root = makeTempDir(t);
-  const { configDirectory, stateDirectory, env } = makeStateDirs(t, {
+  const { stateDirectory, env } = makeStateDirs(t, {
     plugin: 'memento',
     origin: 'inline',
     configDirectory: join(root, 'the person\'s config'),
@@ -113,7 +113,7 @@ function makeSession(t: TestContext): Session {
 
   return {
     env: { ...env, HOME: root, CLAUDE_PROJECT_DIR: projectRoot },
-    recordDirectory: join(configDirectory, '.yapus', 'decisions'),
+    recordDirectory: join(root, '.yapus', 'user-data', 'decisions'),
     dataDir: stateDirectory,
     projectRoot,
   };

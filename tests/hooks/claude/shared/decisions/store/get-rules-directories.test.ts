@@ -11,15 +11,14 @@ import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-pro
 
 const RULE = { path: 'rules/briefs.md', text: '---\ndescription: "d"\n---\n' };
 
-test('finds the person\'s rules and configuration directory from the record directory', (t) => {
+test('finds the person\'s rules beside the record directory', (t) => {
   const projectRoot = makeMemoryProject(t, [RULE]);
-  const config = makeTempDir(t);
+  const userData = join(makeTempDir(t), '.yapus', 'user-data');
 
-  assert.deepEqual(getRulesDirectories(join(config, '.yapus', 'decisions'), projectRoot), {
+  assert.deepEqual(getRulesDirectories(join(userData, 'decisions'), projectRoot), {
     project: join(projectRoot, '.yapus', 'memory', 'rules'),
     projectExists: true,
-    person: join(config, '.yapus', 'memory', 'rules'),
-    personRoot: config,
+    person: join(userData, 'rules'),
   });
 });
 

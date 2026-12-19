@@ -113,7 +113,7 @@ test('links a correction once and rejects the same line as a later choice', (t) 
   assert.throws(() => decide(...correction, 'ten'), /follow/);
   say('twenty', JAN);
   decide(...correction, 'twenty');
-  const { rows } = readDecisionRows(join(home, '.yapus/decisions'));
+  const { rows } = readDecisionRows(join(home, '.yapus/user-data/decisions'));
 
   assert.deepEqual(rows.map((row) => row.kind), ['typed', 'correction']);
   assert.equal(rows[1]?.kind === 'correction' && rows[1].corrects, id);
@@ -134,7 +134,7 @@ test('links a correction of each decision once', (t) => {
 
   assert.notEqual(correct(size), linked);
   assert.equal(correct(ttl), linked);
-  assert.equal(readDecisionRows(join(home, '.yapus/decisions')).rows.length, 4);
+  assert.equal(readDecisionRows(join(home, '.yapus/user-data/decisions')).rows.length, 4);
 });
 
 test('refuses a lesson by name and writes nothing', (t) => {
@@ -144,7 +144,7 @@ test('refuses a lesson by name and writes nothing', (t) => {
     message: 'Codex records no lesson; use decide, agree or correct with an exact --quote from '
       + 'this session',
   });
-  assert.equal(existsSync(join(home, '.yapus/decisions')), false);
+  assert.equal(existsSync(join(home, '.yapus/user-data/decisions')), false);
 });
 
 test('refuses a confirmation of a run\'s row with the words it records', (t) => {
@@ -157,7 +157,7 @@ test('refuses a confirmation of a run\'s row with the words it records', (t) => 
 
 test('refuses a choice while the month file it goes to ends in a torn line', (t) => {
   const { say, decide, home } = fixture(t);
-  const directory = join(home, '.yapus/decisions');
+  const directory = join(home, '.yapus/user-data/decisions');
 
   say('ten minutes');
   const id = decide('decide', '--question', 'TTL', '--choice', '10', '--quote', 'ten minutes');
@@ -173,7 +173,7 @@ test('refuses a choice while the month file it goes to ends in a torn line', (t)
 
 test('writes a choice after a torn last line of another month file', (t) => {
   const { say, decide, home } = fixture(t);
-  const directory = join(home, '.yapus/decisions');
+  const directory = join(home, '.yapus/user-data/decisions');
 
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, '2020-01.jsonl'), TORN);
@@ -182,21 +182,14 @@ test('writes a choice after a torn last line of another month file', (t) => {
   assert.equal(readDecisionRows(directory).rows.length, 1);
 });
 
-test('refuses a choice while the decision record of Claude Code exists apart', (t) => {
-  const { say, decide, env } = fixture(t);
-
-  mkdirSync(join(String(env.CLAUDE_CONFIG_DIR), '.yapus/decisions'), { recursive: true });
-  say('ten minutes');
-  assert.throws(() => decide('decide', '--question', 'TTL', '--choice', '10', '--quote',
-    'ten minutes'), { message: 'An existing Claude archive requires a verified migration first' });
-});
-
 test('names the file and line of a decision row it cannot read before writing', (t) => {
   const { say, decide, home } = fixture(t);
 
   say('ten minutes');
   const id = decide('decide', '--question', 'TTL', '--choice', '10', '--quote', 'ten minutes');
-  const file = join(home, '.yapus/decisions', `${ id.slice(0, 'YYYY-MM'.length) }.jsonl`);
+  const file = join(
+    home, '.yapus/user-data/decisions', `${ id.slice(0, 'YYYY-MM'.length) }.jsonl`,
+  );
 
   appendFileSync(file, FUTURE);
   assert.throws(() => decide('decide', '--question', 'Size', '--choice', '10', '--quote',

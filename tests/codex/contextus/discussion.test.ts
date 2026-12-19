@@ -20,7 +20,7 @@ const FUTURE = '{"id":"2026-12:9","n":9,"kind":"future"}\n';
 
 // The month file of the decision record that holds the row of the id.
 function monthFile(home: string, id: string): string {
-  return join(home, '.yapus/decisions', `${ id.slice(0, 'YYYY-MM'.length) }.jsonl`);
+  return join(home, '.yapus/user-data/decisions', `${ id.slice(0, 'YYYY-MM'.length) }.jsonl`);
 }
 
 // A shown agreement of every point kind, with steps for the person's typed
@@ -172,7 +172,7 @@ test('stops waiting for the answer while a decision row cannot be read', (t) => 
 
 test('ignores an agreement row of another project', (t) => {
   const { who, home, answer, cite } = fixture(t);
-  const directory = join(home, '.yapus/decisions');
+  const directory = join(home, '.yapus/user-data/decisions');
   const id = answer();
   const row = readDecisionRows(directory).rows.find((entry) => entry.id === id);
 

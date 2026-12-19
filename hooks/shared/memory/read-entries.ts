@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { findMemoryDirectory } from './find-memory-directory.ts';
-import { findRulesDirectory } from './find-rules-directory.ts';
+import { findRulesDirectory, isOwnDirectory } from './find-rules-directory.ts';
 import { DIRECTORIES, type Directory, RULES } from './get-memory-directory.ts';
 import { isFile } from './is-file.ts';
 import { type MemoryEvent, parseEvent } from './parse-event.ts';
@@ -93,6 +93,20 @@ export function readRuleEntries(projectRoot: string): Entries {
   const listed = listMarkdownFiles(rulesDirectory).map((segments) => [RULES, ...segments]);
 
   return readListed(projectRoot, dirname(rulesDirectory), listed);
+}
+
+// The entries and problems of the person's rules directory, as
+// readRuleEntries gives a project's, each path from the directory's parent;
+// two empty lists when it does not stand or a file or a link stands in its
+// place. Throws when the directory or a file in it cannot be read.
+export function readPersonRuleEntries(rulesDirectory: string): Entries {
+  if (!isOwnDirectory(rulesDirectory)) {
+    return { entries: [], problems: [] };
+  }
+
+  const listed = listMarkdownFiles(rulesDirectory).map((segments) => [RULES, ...segments]);
+
+  return readListed(dirname(rulesDirectory), dirname(rulesDirectory), listed);
 }
 
 // The entries and problems of the files listed below the memory directory,

@@ -33,8 +33,8 @@ function scenario(t: TestContext) {
   const base = machineRoot(join(lab.root, 'home'));
   const store = { base, project: projectIdentity(cwd, env).id };
   const owner = { cwd, env, client: 'claude', session: 'old-cache', remaining: 1 } as const;
-  // Claude Code records decisions under its configuration directory, not HOME.
-  const record = join(lab.root, 'claude/.yapus/decisions');
+  // Claude Code and Codex record decisions in the one machine store under HOME.
+  const record = join(lab.root, 'home/.yapus/user-data/decisions');
   const id = appendDecisionRow(record, {
     kind: 'typed', project: cwd, session: 'old-cache', choice: '10', quote: '10',
     question: 'TTL', quoteTime: TIME,
