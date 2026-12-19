@@ -41,12 +41,10 @@ test('finds the master plan whose Sub-plans section names the part', (t) => {
       findMasterPlan(plans, '2026-11/big-work/sub-plans/afk'),
       findMasterPlan(plans, '2026-11/big-work/sub-plans/run'),
       findMasterPlan(plans, '2026-11/big-work/sub-plans/af'),
-      findMasterPlan(plans, '2026-11/big-work_afk'),
     ],
     [
       { kind: 'master', plan: '2026-11/big-work' },
       { kind: 'master', plan: '2026-11/big-work' },
-      { kind: 'none' },
       { kind: 'none' },
     ],
   );

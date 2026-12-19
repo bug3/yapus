@@ -82,7 +82,7 @@ test('lists no plan under a name that is not a month', (t) => {
 
 test('lists no plan under a hidden name or one with a space, a newline or punctuation', (t) => {
   const plansDir = makeTempDir(t);
-  const plan = writePlan(plansDir, '2026-11/plan_v2-final', 1000);
+  const plan = writePlan(plansDir, '2026-11/plan-v2-final', 1000);
 
   writePlan(plansDir, '2026-11/.hidden', 9000);
   writePlan(plansDir, '2026-11/a plan', 9000);
