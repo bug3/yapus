@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
 import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { logs } from '../../../hooks/shared/handoff/session-log.ts';
+import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
+import { getSettingPath } from '../../../hooks/shared/settings/resolve-setting.ts';
 import { RULE } from '../fixtures/install-probe.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
@@ -16,14 +18,14 @@ import { codexStateRoot } from '../../../hooks/shared/store/layout/machine-store
 test('two requests in one model response spend one right and create one clean reviewer',
   live, async (t) => {
     const lab = makeLab(t);
-    const settings = codexStateRoot(lab.env);
+    const limit = getSettingPath(codexStateRoot(lab.env), LIMIT);
     const namespace = 'mcp__yapus_orchestra';
     const start = {
       name: 'start', namespace, args: { role: 'diff-reviewer', criteria: 'Check the export.' },
     };
 
-    mkdirSync(settings, { recursive: true });
-    writeFileSync(join(settings, 'launch-limit'), '1');
+    mkdirSync(dirname(limit), { recursive: true });
+    writeFileSync(limit, '1');
     appendFileSync(join(lab.cwd, 'src/words.ts'), '\n');
     const probe = await runScenario(lab, ({ messages }) => {
       const body = messages.at(-1) ?? '';

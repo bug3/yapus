@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
+import { getSettingPath } from '../../../hooks/shared/settings/resolve-setting.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { RULE } from '../fixtures/install-probe.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
@@ -23,10 +25,10 @@ function prepare(lab: Lab, isBroken: boolean): void {
   const source = `export function decimal(words: readonly string[]) {
   return words.map(${ implementation });
 }\n`;
-  const state = codexStateRoot(lab.env);
+  const limit = getSettingPath(codexStateRoot(lab.env), LIMIT);
 
-  mkdirSync(state, { recursive: true });
-  writeFileSync(join(state, 'launch-limit'), '1\n');
+  mkdirSync(dirname(limit), { recursive: true });
+  writeFileSync(limit, '1\n');
   writeFileSync(join(lab.cwd, 'src/words.ts'), source);
 }
 

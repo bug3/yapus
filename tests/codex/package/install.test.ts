@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import {
   chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
   buildCurrent, buildMarket, currentMarket,
@@ -11,6 +11,8 @@ import {
 import { getDigest } from '../../../hooks/codex/package/get-digest.ts';
 import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
 import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
+import { getSettingPath } from '../../../hooks/shared/settings/resolve-setting.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
@@ -49,13 +51,13 @@ test('installs dependencies once without claiming trust and retains history on r
     assert.equal(report.filter((line) => line.includes('unverified')).length, 4);
     assert.equal(existsSync(join(lab.root, 'claude')), false);
     assert.equal(existsSync(join(lab.root, 'home/.claude')), false);
-    const store = codexStateRoot(lab.env);
+    const limit = getSettingPath(codexStateRoot(lab.env), LIMIT);
 
-    mkdirSync(store, { recursive: true });
-    writeFileSync(join(store, 'launch-limit'), '1');
+    mkdirSync(dirname(limit), { recursive: true });
+    writeFileSync(limit, '1');
     assert.deepEqual(managePlugins(lab, { action: 'remove', directory, name }),
       ['autonomia removed. Yapus history retained.']);
-    assert.equal(readFileSync(join(store, 'launch-limit'), 'utf8'), '1');
+    assert.equal(readFileSync(limit, 'utf8'), '1');
     assert.equal(managePlugins(lab, { action: 'doctor', directory, name })
       .filter((line) => line.includes('missing')).length, 1);
   });

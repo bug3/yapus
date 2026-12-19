@@ -6,6 +6,8 @@ import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { listWork } from '../../../hooks/shared/history/work-record.ts';
+import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
+import { getSettingPath } from '../../../hooks/shared/settings/resolve-setting.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
@@ -70,7 +72,7 @@ test('only a typed limit request may raise the current allowance', live, async (
   const session = /"thread_id":"([^"]+)"/.exec(probe.log)?.[1];
 
   assert.ok(session !== undefined);
-  const target = join(codexStateRoot(lab.env), 'sessions', `${ session }_launch-limit`);
+  const target = getSettingPath(codexStateRoot(lab.env), LIMIT, session);
 
   assert.equal(readFileSync(target, 'utf8'), '1\n');
   assert.match(probe.messages.at(-1) ?? '', /explicit user request/);
@@ -94,9 +96,8 @@ test('a selected Orchestra skill binds the limit only to this session and value'
     assert.ok(session !== undefined);
     const directory = codexStateRoot(lab.env);
 
-    assert.equal(existsSync(join(directory, 'launch-limit')), false);
-    assert.equal(readFileSync(join(directory, 'sessions', `${ session }_launch-limit`), 'utf8'),
-      '120\n');
+    assert.equal(existsSync(getSettingPath(directory, LIMIT)), false);
+    assert.equal(readFileSync(getSettingPath(directory, LIMIT, session), 'utf8'), '120\n');
     const replies = probe.messages.at(-1) ?? '';
     const exits = Array.from(replies.matchAll(/Process exited with code (\d+)/g), (m) => m[1]);
 
