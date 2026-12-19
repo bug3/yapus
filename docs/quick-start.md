@@ -34,7 +34,7 @@ In the default permission mode, Claude Code asks the person before the main agen
 #### Update to 2.0.0
 
 <!-- #region update -->
-Version 2.0.0 keeps its records in new places and reads none of the earlier ones, which stay where they are as a backup. Settings return to their defaults; set them again. Update while no `/afk` run is open: a run started before the update is not seen. Then run ordo's install again, `/ordo:machine` in Claude Code or `$ordo:machine` in Codex. In Codex, remove the earlier `yapus` marketplace registration with `codex plugin marketplace remove yapus` and install again.
+Version 2.0.0 keeps its records in new places and reads none of the earlier ones, which stay where they are as a backup. Settings return to their defaults; set them again. Update while no `/afk` run is open: a run started before the update is not seen. Then run ordo's install again, `/ordo:machine` in Claude Code or `$ordo:machine` in Codex. Over an install Claude Code made, first remove the earlier rules folder `~/.claude/rules/yapus/ordo` and unset the earlier hooks setting with `git config --global --unset core.hooksPath`; over one Codex made, run `/ordo:upgrade` or `$ordo:upgrade` instead. In Codex, remove the earlier `yapus` marketplace registration with `codex plugin marketplace remove yapus` and install again.
 <!-- #endregion update -->
 
 #### In the Desktop App or VS Code
