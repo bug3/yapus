@@ -50,7 +50,7 @@ function failingStatus(hook: Hook, action: string): Hook {
 function huntSlice(lab: Lab, start: Hook): string {
   const project = projectIdentity(lab.cwd, lab.env).id;
   const records = join(projectDirectory(start.home, project), 'slices/plan');
-  const hunt = join(codexStateRoot(start.env), 'bug-hunt');
+  const hunt = join(codexStateRoot(start.env), 'global', 'orchestra', 'bug-hunt');
 
   mkdirSync(dirname(hunt), { recursive: true });
   writeFileSync(hunt, 'on');

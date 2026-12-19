@@ -12,7 +12,7 @@ import { makeLab } from '../fixtures/make-lab.ts';
 function setup(t: TestContext) {
   const lab = makeLab(t);
   const parent = { model: 'parent', effort: 'persistent', profile: lab.codex, env: lab.env };
-  const path = join(codexStateRoot(lab.env), 'codex-roles.json');
+  const path = join(codexStateRoot(lab.env), 'global', 'orchestra', 'codex-roles.json');
   const preferences = {
     format: 1, profile: lab.codex, parent: 'parent',
     roles: { reader: { model: 'reader-model', effort: 'high' } },

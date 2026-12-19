@@ -13,6 +13,7 @@ import {
   getSessionPath,
 } from '../../../hooks/shared/sessions/get-session-path.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
+import { machinePaths } from '../../helpers/store/machine-paths.ts';
 
 test('the first Claude launch spends the last transferred right before another can start', (t) => {
   const lab = makeLab(t);
@@ -45,7 +46,11 @@ test('the first Claude launch spends the last transferred right before another c
     description: '[standard] inspect', toolUseId: 'call', promptId: 'prompt',
     model: undefined, effort: undefined,
   };
-  const directory = join(config, '.yapus/state/inline');
+  const directory = machinePaths({
+    home: String(lab.env.HOME),
+    configDirectory: config,
+    origin: 'inline',
+  }).claudeState;
 
   assert.equal(admitLaunch(directory, launch), undefined);
   assert.equal(listWork(store)[0]?.remaining, 0);
