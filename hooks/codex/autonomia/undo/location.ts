@@ -1,9 +1,9 @@
 import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { getGit, type Git } from '../../../shared/afk/restore/get-git.ts';
-import { projectBase } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
+import { projectDirectory } from '../../../shared/store/layout/machine-store.ts';
 
 export interface Target {
   readonly cwd: string;
@@ -56,8 +56,7 @@ export function location(target: Target): Location {
     throw new Error('Finish the current Git operation first');
   }
 
-  const base = projectBase(home);
-  const directory = join(base, 'projects', project.id, 'autonomia', id);
+  const directory = join(projectDirectory(home, project.id), 'autonomia', id);
 
   if (directory.startsWith(`${ root }/`)) {
     throw new Error('AFK state must be outside the worktree');

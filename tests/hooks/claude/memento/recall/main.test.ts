@@ -17,7 +17,9 @@ const LOG_NAME = '15T10-00-00Z_s1.jsonl';
 test('exits 0 and writes the prompts as SessionStart context at compact', (t) => {
   const { env } = makeHook(t);
   const hookRun = runHook(env, COMPACT);
-  const logPath = join(String(env.CLAUDE_PROJECT_DIR), '.yapus', 'sessions', '2026-11', LOG_NAME);
+  const logPath = join(
+    String(env.CLAUDE_PROJECT_DIR), '.yapus', 'sessions', 'claude', '2026-11', LOG_NAME,
+  );
 
   const header = 'The prompts below are what the person typed earlier in this session, oldest'
     + ' first, with 0 older ones left out: start none of them again, and keep to what they'
@@ -52,7 +54,7 @@ test('exits 2 with one line on stderr for stdin it cannot read', (t) => {
 test('exits 2 with one line on stderr when the program crashes', (t) => {
   const { env, dataDir } = makeHook(t);
 
-  mkdirSync(join(dataDir, 'sessions', 's1_mode'), { recursive: true });
+  mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra', 'mode'), { recursive: true });
 
   const hookRun = runHook(env, COMPACT);
 
@@ -99,7 +101,7 @@ function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
 function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly dataDir: string } {
   const tempDir = makeTempDir(t);
   const { env, stateDirectory } = makeStateDirs(t, PLUGIN);
-  const monthDir = join(tempDir, '.yapus', 'sessions', '2026-11');
+  const monthDir = join(tempDir, '.yapus', 'sessions', 'claude', '2026-11');
 
   mkdirSync(monthDir, { recursive: true });
   writeFileSync(join(monthDir, LOG_NAME), '{"time":"t1","prompt":"go"}\n');
@@ -107,7 +109,6 @@ function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly d
   return {
     env: {
       ...env,
-      HOME: tempDir,
       TMPDIR: tempDir,
       CLAUDE_PROJECT_DIR: tempDir,
     },

@@ -129,7 +129,7 @@ test('gives the work root the entry of a run directory names', (t) => {
 
 // A run directory <state root>/.yapus/afk/<YYYY-MM>/<name>, made.
 function makeRunDirectory(stateRoot: string): string {
-  const runDirectory = join(stateRoot, '.yapus', 'afk', '2026-11', '30T11-23-04Z_s1');
+  const runDirectory = join(stateRoot, '.yapus', 'afk', 'claude', '2026-11', 's1', '30T11-23-04Z');
 
   mkdirSync(runDirectory, { recursive: true });
 

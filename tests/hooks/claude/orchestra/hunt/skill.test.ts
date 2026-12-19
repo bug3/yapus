@@ -27,8 +27,8 @@ test('names in the bug-hunt description the bug-hunters the launch line launches
   writeFileSync(join(projectRoot, 'a.ts'), 'line\n'.repeat(LAUNCH_LINES));
   runGit(['add', 'a.ts'], projectRoot);
   runGit(['commit', '--quiet', '--message', 'change'], projectRoot);
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }_bug-hunt`), 'on');
+  mkdirSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra', 'bug-hunt'), 'on');
 
   const line = getBugHuntLine({
     dataDir,

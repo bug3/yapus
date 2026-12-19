@@ -1,10 +1,10 @@
 import { writeSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute } from 'node:path';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
-import { getRecordConfig } from '../../../shared/decisions/store/get-record-directory.ts';
-import { getMemoryDirectory, RULES } from '../../../../shared/memory/get-memory-directory.ts';
+import { getPersonRules } from '../../../shared/decisions/store/get-record-directory.ts';
+import { getMemoryDirectory } from '../../../../shared/memory/get-memory-directory.ts';
 import { readSorting } from '../sorting/read-sorting.ts';
 import { applySteps, findBackup } from './apply-steps.ts';
 import {
@@ -32,9 +32,9 @@ interface Input {
   readonly projectRoot: string;
   readonly mode: 'list' | 'apply';
   readonly configDirectory: string | undefined;
-  // The directory whose memory holds the person's rules for every project, as
-  // the start list reads it, undefined when none is known.
-  readonly personConfigDirectory: string | undefined;
+  // The person's rules directory for every project, as the start list reads
+  // it, undefined when none is known.
+  readonly personRules: string | undefined;
   readonly time: Date;
 }
 
@@ -64,17 +64,17 @@ function readInput(): Input | undefined {
     projectRoot,
     mode: word === undefined ? 'list' : 'apply',
     configDirectory: getConfigDirectory(process.env),
-    personConfigDirectory: findPersonConfigDirectory(process.env),
+    personRules: findPersonRules(process.env),
     time: new Date(),
   };
 }
 
-// The directory whose memory holds the person's rules, or undefined when the
-// active store cannot be found, so that the guide still comes with the
-// person's rules named as unknown.
-function findPersonConfigDirectory(env: NodeJS.ProcessEnv): string | undefined {
+// The person's rules directory, or undefined when the machine store cannot
+// be used, so that the guide still comes with the person's rules named as
+// unknown.
+function findPersonRules(env: NodeJS.ProcessEnv): string | undefined {
   try {
-    return getRecordConfig(env);
+    return getPersonRules(env);
   } catch {
     return undefined;
   }
@@ -85,14 +85,12 @@ function findPersonConfigDirectory(env: NodeJS.ProcessEnv): string | undefined {
 // makes them only in apply mode. Gives the failures. The program's own texts
 // are read before the first change, so a broken install changes nothing.
 function consolidate(input: Input): readonly string[] {
-  const { projectRoot, mode, configDirectory, personConfigDirectory } = input;
+  const { projectRoot, mode, configDirectory, personRules } = input;
   const memoryDirectory = getMemoryDirectory(projectRoot);
   const read = readConsolidateTexts(TEXTS_PATH);
   const sorting = readSorting({
     memory: memoryDirectory,
-    personRules: personConfigDirectory === undefined
-      ? undefined
-      : join(getMemoryDirectory(personConfigDirectory), RULES),
+    personRules,
   });
 
   if (read.kind === 'failure') {

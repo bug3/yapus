@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   getWordOutcome,
@@ -19,6 +19,7 @@ import {
 } from '../../../../../../../hooks/claude/shared/afk/run-index/read-run-index.ts';
 import {
   getRunDirectory,
+  getRunName,
 } from '../../../../../../../hooks/shared/afk/get-run-directory.ts';
 import {
   readRunState,
@@ -100,7 +101,7 @@ test('refuses a run whose worktree folder is gone before it ends this session\'s
     [
       {
         kind: 'failure',
-        detail: `the work tree ${ workRoot } of the run ${ basename(run.state.runDirectory) } `
+        detail: `the work tree ${ workRoot } of the run ${ getRunName(run.state.runDirectory) } `
           + 'is gone; bring it back with git worktree prune, then git worktree add '
           + `${ workRoot } <branch>, then type /afk undo again`,
       },
@@ -132,7 +133,7 @@ test('refuses a work root left as an empty folder in the main checkout', (t) => 
       outcome.kind === 'failure' ? outcome.detail.split(';')[0] : outcome,
       readState(),
     ],
-    [`the work tree ${ workRoot } of the run ${ basename(state.runDirectory) } is gone`, before],
+    [`the work tree ${ workRoot } of the run ${ getRunName(state.runDirectory) } is gone`, before],
   );
 });
 
@@ -170,7 +171,7 @@ test('names the worktree\'s top to add back for a gone run from a subdirectory',
 
   assert.deepEqual(undo(run, ASKING), {
     kind: 'failure',
-    detail: `the work tree ${ workRoot } of the run ${ basename(run.state.runDirectory) } `
+    detail: `the work tree ${ workRoot } of the run ${ getRunName(run.state.runDirectory) } `
       + 'is gone; bring it back with git worktree prune, then git worktree add '
       + `${ top } <branch>, then type /afk undo again`,
   });
@@ -215,7 +216,7 @@ test('refuses a work root left as a folder in the main checkout from a linked wo
 
   assert.deepEqual(
     [outcome.kind === 'failure' ? outcome.detail.split(';')[0] : outcome, readState()],
-    [`the work tree ${ workRoot } of the run ${ basename(runDirectory) } is gone`, before],
+    [`the work tree ${ workRoot } of the run ${ getRunName(runDirectory) } is gone`, before],
   );
 });
 

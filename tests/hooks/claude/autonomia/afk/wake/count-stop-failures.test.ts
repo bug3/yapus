@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import {
   countStopFailures,
@@ -84,7 +84,7 @@ test('tells a first failure after a reset from the first failure before it', (t)
 test('starts the count at 1 over a file that holds no count', (t) => {
   const target = makeTarget(t);
 
-  mkdirSync(join(target.dataDir, 'sessions'));
+  mkdirSync(dirname(getFailuresPath(target)), { recursive: true });
   writeFileSync(getFailuresPath(target), '{"runId":"r1","failures":0}\n');
 
   assert.equal(countStopFailures(target, RUN_ID, FAILED_AT), 1);
@@ -106,7 +106,7 @@ test('reads no count when the session has none', (t) => {
 test('reads no count from a file not of its form', (t) => {
   const target = makeTarget(t);
 
-  mkdirSync(join(target.dataDir, 'sessions'));
+  mkdirSync(dirname(getFailuresPath(target)), { recursive: true });
   writeFileSync(getFailuresPath(target), '{"runId":"r1"');
 
   assert.equal(readStopFailures(target), undefined);
@@ -147,5 +147,5 @@ function makeTarget(t: TestContext): Target {
 
 // The path M2's harness copies the count from.
 function getFailuresPath({ dataDir, sessionId }: Target): string {
-  return join(dataDir, 'sessions', `${ sessionId }_afk-stop-failures.json`);
+  return join(dataDir, 'sessions', sessionId, 'autonomia', 'afk-stop-failures.json');
 }

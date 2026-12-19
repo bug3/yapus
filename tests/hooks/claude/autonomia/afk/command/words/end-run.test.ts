@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   endRun,
@@ -37,6 +37,7 @@ import {
   getRunState,
   makeAfkRun,
 } from '../../../../shared/afk/helpers/make-afk-run.ts';
+import { getRunName } from '../../../../../../../hooks/shared/afk/get-run-directory.ts';
 
 const ENDED_AT = '2026-11-30T23:00:00.000Z';
 const OTHER_START = '2026-11-30T11:23:04.539Z';
@@ -57,7 +58,7 @@ test('ends the run as off, writes the report and gives its head', (t) => {
   assert.deepEqual(
     [ended.runName, read],
     [
-      basename(run.state.runDirectory),
+      getRunName(run.state.runDirectory),
       { kind: 'run', state: { ...run.state, endedAt: ENDED_AT, endReason: 'off' } },
     ],
   );
@@ -67,10 +68,12 @@ test('ends the run as off, writes the report and gives its head', (t) => {
 
 test('ends the run for the reason given and puts back the launch limit', (t) => {
   const run = makeRunWithPoint(t);
-  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }_launch-limit`);
+  const limit = join(run.dataDir, 'sessions', run.sessionId, 'orchestra', 'launch-limit');
 
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '150\n');
   recordLaunchLimit(run.dataDir, run.sessionId, '200\n');
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '200\n');
 
   const ended = endRun(run, getEnding(run, 'time-limit'));
@@ -88,13 +91,18 @@ test('ends the run for the reason given and puts back the launch limit', (t) => 
 
 test('raises the launch limit by the run\'s launches, leaving those left at the handover', (t) => {
   const run = makeRunWithPoint(t);
-  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }_launch-limit`);
+  const limit = join(run.dataDir, 'sessions', run.sessionId, 'orchestra', 'launch-limit');
 
   writeRunState(run.dataDir, run.sessionId, { ...run.state, launchesBefore: 141 });
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '500\n');
   recordLaunchLimit(run.dataDir, run.sessionId, undefined);
   mkdirSync(join(run.dataDir, 'launches'));
-  writeFileSync(join(run.dataDir, 'launches', `${ run.sessionId }.log`), '+\n'.repeat(291));
+  mkdirSync(join(run.dataDir, 'sessions', run.sessionId, 'orchestra'), { recursive: true });
+  writeFileSync(
+    join(run.dataDir, 'sessions', run.sessionId, 'orchestra', 'launches.log'),
+    '+\n'.repeat(291),
+  );
 
   endRun(run, getEnding(run, 'held'));
 
@@ -103,13 +111,19 @@ test('raises the launch limit by the run\'s launches, leaving those left at the 
 
 test('leaves the launch limit the person set during the run', (t) => {
   const run = makeRunWithPoint(t);
-  const limit = join(run.dataDir, 'sessions', `${ run.sessionId }_launch-limit`);
+  const limit = join(run.dataDir, 'sessions', run.sessionId, 'orchestra', 'launch-limit');
 
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '150\n');
   recordLaunchLimit(run.dataDir, run.sessionId, '200\n');
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '500\n');
   mkdirSync(join(run.dataDir, 'launches'));
-  writeFileSync(join(run.dataDir, 'launches', `${ run.sessionId }.log`), '+\n'.repeat(40));
+  mkdirSync(join(run.dataDir, 'sessions', run.sessionId, 'orchestra'), { recursive: true });
+  writeFileSync(
+    join(run.dataDir, 'sessions', run.sessionId, 'orchestra', 'launches.log'),
+    '+\n'.repeat(40),
+  );
 
   endRun(run, getEnding(run, 'held'));
 
@@ -182,7 +196,7 @@ test('keeps the marker of a run whose start held the marker\'s lock', async (t) 
 test('ends the run and removes the marker past another state it cannot read', (t) => {
   const run = makeRunWithPoint(t);
 
-  mkdirSync(getRunStatePath(run.dataDir, 'other'));
+  mkdirSync(getRunStatePath(run.dataDir, 'other'), { recursive: true });
 
   assert.equal(endRun(run, getEnding(run, 'off')).kind, 'ended');
   assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), false);
@@ -207,6 +221,7 @@ test('names an unreadable run state and ends nothing', (t) => {
   const run = makeRunWithPoint(t);
   const path = getRunStatePath(run.dataDir, run.sessionId);
 
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, '{');
 
   assert.deepEqual(endRun(run, getEnding(run, 'off')), { kind: 'invalid', path });

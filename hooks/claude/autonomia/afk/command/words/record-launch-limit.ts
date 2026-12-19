@@ -26,7 +26,7 @@ export function recordLaunchLimit(
   sessionId: string,
   written: string | undefined,
 ): void {
-  const text = readText(getSettingPath(dataDir, LIMIT.name, sessionId));
+  const text = readText(getSettingPath(dataDir, LIMIT, sessionId));
   const record: LimitRecord = { ...toFileText(text), left: toFileText(written ?? text) };
   const path = getLimitRecordPath(dataDir, sessionId);
 
@@ -49,13 +49,17 @@ export function restoreLaunchLimit(dataDir: string, sessionId: string, launches:
     return;
   }
 
-  const limitPath = getSettingPath(dataDir, LIMIT.name, sessionId);
+  const limitPath = getSettingPath(dataDir, LIMIT, sessionId);
 
   if (record.left !== undefined && readText(limitPath) !== record.left.text) {
     rmSync(path, { force: true });
 
     return;
   }
+
+  // The session's limit lies in orchestra's folder, which the run state's
+  // folder does not make.
+  mkdirSync(dirname(limitPath), { recursive: true });
 
   if (record.text === undefined) {
     rmSync(limitPath, { force: true });

@@ -13,7 +13,11 @@ import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { hashText } from '../../../hooks/shared/files/hash-text.ts';
 import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
-import { settingsRoot } from '../../../hooks/shared/history/machine-root.ts';
+import {
+  codexKeys,
+  codexStateRoot,
+  runtimeRoot,
+} from '../../../hooks/shared/store/layout/machine-store.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
@@ -83,7 +87,7 @@ test('installed Contextus runs separate gather and verification threads through 
     assert.equal(response?.state, 'completed', probe.log.slice(-1200));
     assert.equal(response.web, 'disabled');
     assert.equal(response.launches, 7);
-    const runtime = join(lab.root, 'home/.yapus/runtime/codex');
+    const runtime = runtimeRoot(lab.env.HOME ?? '', codexKeys(lab.env));
     const [session] = readdirSync(runtime);
     const directory = diveStore(join(runtime, session ?? ''), String(response.id));
     const report = diveReport(directory);
@@ -93,10 +97,13 @@ test('installed Contextus runs separate gather and verification threads through 
 
     assert.equal(new Set(threads).size, 7);
     assert.deepEqual(report.counts, { supported: 3, unsupported: 0, unverified: 0 });
-    const files = readdirSync(join(lab.cwd, '.yapus/plans', PLAN));
+    const planDirectory = join(lab.cwd, '.yapus/plans', PLAN);
+
+    assert.deepEqual(readdirSync(planDirectory), ['research'], probe.log.slice(-1000));
+    const files = readdirSync(join(planDirectory, 'research'));
 
     assert.equal(files.length, 1, probe.log.slice(-1000));
-    assert.match(files[0] ?? '', /^research_[a-f0-9]{8}\.md$/);
+    assert.match(files[0] ?? '', /^[a-f0-9]{8}\.md$/);
     assert.ok(execFileSync(process.execPath, [
       join(root, 'hooks/codex/contextus/commands/main.ts'), 'dive-report', String(response.id),
     ], { cwd: lab.cwd, env: { ...lab.env, CODEX_THREAD_ID: session },
@@ -131,7 +138,7 @@ for (const previous of ['completed', 'old id', 'legacy settings', 'different rol
     const lab = makeLab(t);
     const args = { plan: PLAN, questions: QUESTIONS };
     const { id } = scope(lab.cwd, args);
-    const sessions = join(lab.root, 'home/.yapus/runtime/codex');
+    const sessions = runtimeRoot(lab.env.HOME ?? '', codexKeys(lab.env));
     let file = '';
     let saved = '';
     let prior = '';
@@ -252,7 +259,7 @@ function call(lab: Lab, name: string, args: Fields): Invocation {
 }
 
 function switchOff(lab: Lab): void {
-  const target = { dataDir: settingsRoot(lab.env.HOME ?? ''), sessionId: 'current' };
+  const target = { dataDir: codexStateRoot(lab.env), sessionId: 'current' };
 
   setOption(target, 'switch', ['off']);
 }

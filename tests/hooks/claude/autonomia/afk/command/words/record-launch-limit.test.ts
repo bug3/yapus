@@ -21,6 +21,7 @@ test('puts back the text the session\'s limit file held and removes the record',
   mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '150\n');
   recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, RUN_LIMIT);
   restoreLaunchLimit(dataDir, SESSION_ID, 0);
 
@@ -35,6 +36,7 @@ test('removes the limit file of a session that had none', (t) => {
   const limit = getLimitPath(dataDir);
 
   recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, RUN_LIMIT);
   restoreLaunchLimit(dataDir, SESSION_ID, 0);
 
@@ -44,7 +46,7 @@ test('removes the limit file of a session that had none', (t) => {
 test('leaves the limit file as it is with no record', (t) => {
   const dataDir = makeTempDir(t);
 
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
+  mkdirSync(dirname(getLimitPath(dataDir)), { recursive: true });
   writeFileSync(getLimitPath(dataDir), RUN_LIMIT);
   restoreLaunchLimit(dataDir, SESSION_ID, 0);
 
@@ -54,8 +56,9 @@ test('leaves the limit file as it is with no record', (t) => {
 test('leaves the limit file as it is with a record it cannot read', (t) => {
   const dataDir = makeTempDir(t);
 
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
+  mkdirSync(dirname(getLimitPath(dataDir)), { recursive: true });
   writeFileSync(getLimitPath(dataDir), RUN_LIMIT);
+  mkdirSync(dirname(getLimitRecordPath(dataDir, SESSION_ID)), { recursive: true });
   writeFileSync(
     getLimitRecordPath(dataDir, SESSION_ID),
     '{"text":150,"left":{"text":"200\\n"}}\n',
@@ -77,6 +80,7 @@ test('puts back the limit of a record written before the start kept what it left
 
   mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, RUN_LIMIT);
+  mkdirSync(dirname(getLimitRecordPath(dataDir, SESSION_ID)), { recursive: true });
   writeFileSync(getLimitRecordPath(dataDir, SESSION_ID), '{"text":"150\\n"}\n');
   restoreLaunchLimit(dataDir, SESSION_ID, 40);
 
@@ -93,6 +97,7 @@ test('adds the run\'s launches to the limit file the session had before the run'
   mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '150\n');
   recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, RUN_LIMIT);
   restoreLaunchLimit(dataDir, SESSION_ID, 40);
 
@@ -107,6 +112,7 @@ test('adds the run\'s launches to the default limit of a session that had no fil
   const limit = getLimitPath(dataDir);
 
   recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, RUN_LIMIT);
   restoreLaunchLimit(dataDir, SESSION_ID, 150);
 
@@ -116,8 +122,8 @@ test('adds the run\'s launches to the default limit of a session that had no fil
 test('adds the run\'s launches to the limit for every session with no session file', (t) => {
   const dataDir = makeTempDir(t);
 
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(dataDir, 'launch-limit'), '500\n');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'launch-limit'), '500\n');
   recordLaunchLimit(dataDir, SESSION_ID, undefined);
   restoreLaunchLimit(dataDir, SESSION_ID, 10);
 
@@ -131,6 +137,7 @@ test('puts back a limit file holding no whole number though the run made launche
   mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, 'many\n');
   recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, RUN_LIMIT);
   restoreLaunchLimit(dataDir, SESSION_ID, 5);
 
@@ -144,6 +151,7 @@ test('leaves a limit the person set during the run and removes the record', (t) 
   mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '150\n');
   recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '500\n');
   restoreLaunchLimit(dataDir, SESSION_ID, 40);
 
@@ -157,9 +165,10 @@ test('leaves a limit file the person wrote where the start left none', (t) => {
   const dataDir = makeTempDir(t);
   const limit = getLimitPath(dataDir);
 
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(dataDir, 'launch-limit'), '500\n');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'launch-limit'), '500\n');
   recordLaunchLimit(dataDir, SESSION_ID, undefined);
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '50\n');
   restoreLaunchLimit(dataDir, SESSION_ID, 10);
 
@@ -176,6 +185,7 @@ test('leaves no limit file where the person removed the one the start left', (t)
   mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '150\n');
   recordLaunchLimit(dataDir, SESSION_ID, RUN_LIMIT);
+  mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, RUN_LIMIT);
   rmSync(limit);
   restoreLaunchLimit(dataDir, SESSION_ID, 40);
@@ -187,5 +197,5 @@ test('leaves no limit file where the person removed the one the start left', (t)
 });
 
 function getLimitPath(dataDir: string): string {
-  return join(dataDir, 'sessions', `${ SESSION_ID }_launch-limit`);
+  return join(dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit');
 }

@@ -7,7 +7,6 @@ import { getFindings } from './get-findings.ts';
 import {
   CAP_CHARACTERS,
   formatList,
-  getPersonDirectory,
   hasMemory,
   readPersonRules,
 } from './get-list-cuts.ts';
@@ -21,9 +20,8 @@ export interface Input {
   readonly isOff: boolean;
   // CLAUDE_PROJECT_DIR, the directory the session was opened in.
   readonly projectRoot: string | undefined;
-  // Claude Code's configuration directory, whose memory holds the person's
-  // rules for every project.
-  readonly configDirectory: string | undefined;
+  // The person's rules directory for every project, ~/.yapus/user-data/rules.
+  readonly personRules: string | undefined;
   readonly now: Date;
 }
 
@@ -42,9 +40,8 @@ type ReadMemory =
 // with their counts, the rules that belong to no hooked call and are not
 // replaced, the person's rules for every project that belong to no hooked
 // call, the upkeep rules and what needs tidying, or why it cannot. The
-// person's rules are those of the configuration directory's memory, listed
-// also in a project with no memory directory and left to the project's list
-// when the project is the configuration directory itself; a file of the
+// person's rules are those of ~/.yapus/user-data/rules, listed also in a
+// project with no memory directory; a file of the
 // person's rules that cannot be used is a finding, by its absolute path, and
 // so is a rules directory that cannot be read, so the project's list is still
 // given. Nothing of the person's memory outside its rules is read. A session
@@ -62,10 +59,9 @@ export function getContext(input: Input): Context {
     return makeFailure(readProject.detail);
   }
 
-  const configDirectory = getPersonDirectory(input);
-  const personRules = configDirectory === undefined
+  const personRules = input.personRules === undefined
     ? undefined
-    : readPersonRules(configDirectory);
+    : readPersonRules(input.personRules);
   const memory = readProject?.memory;
   const personFindings = personRules?.problems ?? [];
 

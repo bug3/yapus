@@ -8,14 +8,15 @@ import { hashText } from '../../shared/files/hash-text.ts';
 import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 import { logs } from '../../shared/handoff/session-log.ts';
-import { machineRoot } from '../../shared/history/machine-root.ts';
+import { codexRuntime, decisionsDirectory } from '../../shared/store/layout/machine-store.ts';
 import { readDecisionRecord } from '../memento/record-choice.ts';
 import { validPlan } from './valid-plan.ts';
 import { logId, witnessed } from '../session/prompt-proof.ts';
-import { runtimePath } from '../session/read-hook.ts';
 
 export function discussion(
-  source: { home: string; project: string; session: string; readOnly?: boolean },
+  source: {
+    home: string; env: NodeJS.ProcessEnv; project: string; session: string; readOnly?: boolean;
+  },
   plan: string,
   isAfk: boolean,
 ): Fields {
@@ -23,7 +24,7 @@ export function discussion(
     throw new Error('Use an interactive session and a YYYY-MM/topic plan');
   }
 
-  const { home, project, session } = source;
+  const { home, env, project, session } = source;
   const kinds = readPointKinds();
 
   if (kinds.kind === 'failure') {
@@ -40,7 +41,7 @@ export function discussion(
   const parsed = parseAgreement(isPresent ? readFileSync(path, 'utf8') : '');
   const unanswered = kinds.kinds.filter((kind) =>
     !parsed.points.some((point) => point.kind === kind.id));
-  const { rows, unreadable } = readDecisionRecord(join(machineRoot(home), 'decisions'));
+  const { rows, unreadable } = readDecisionRecord(decisionsDirectory(home));
   const record = rows.filter((row) => row.project === project);
   const checked = checkAgreement(parsed, kinds.kinds, { kind: 'rows', rows: record });
   const row = record.find((entry) => entry.id === parsed.ok?.row);
@@ -50,14 +51,15 @@ export function discussion(
 
   if (checked.kind === 'agreed' && checked.ok.kind === 'checked' && unreadable.length === 0
     && row?.kind === 'agreement') {
-    const evidence = logs(project).find((log) => (log.client === 'codex'
-      ? logId(log.session) : log.session) === row.session);
+    const evidence = logs(project).find((log) =>
+      (log.client === 'codex') === (row.origin === 'codex')
+      && (log.client === 'codex' ? logId(log.session) : log.session) === row.session);
     const line = evidence?.records.find((entry) => entry.time === row.quoteTime
       && typeof entry.prompt === 'string' && entry.prompt.includes(row.quote));
     const time = Date.parse(row.quoteTime);
 
     if (evidence?.client === 'codex') {
-      const runtime = runtimePath(home, evidence.session);
+      const runtime = codexRuntime(env, evidence.session);
       const shown = proofPath(runtime);
       const proof = existsSync(shown) ? readRecord(shown) : undefined;
 
@@ -74,7 +76,7 @@ export function discussion(
   if (isPresent && parsed.problems.length === 0 && unanswered.length === 0
     && parsed.ok === undefined && checked.kind === 'problems' && checked.problems.length === 1
     && unreadable.length === 0) {
-    const shown = proofPath(runtimePath(home, session));
+    const shown = proofPath(codexRuntime(env, session));
     const first = existsSync(shown) ? readRecord(shown) : undefined;
     // A check between the answer and the Ok line must not move the display
     // time past the answer, so the earliest proof of this text stays.

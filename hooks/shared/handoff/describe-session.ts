@@ -50,7 +50,7 @@ function describeWork(source: Candidate, cwd: string, env: NodeJS.ProcessEnv): o
   const current = treeStamp(identity, env);
   const { point, stamp } = work;
   const hasChanged = current.digest !== stamp.digest;
-  const stores = clientRows(env, work.sessions.map(({ client }) => client));
+  const stores = clientRows(env, ['claude', 'codex']);
   const dirs = projectRoots(identity, stores.flatMap(({ rows }) => rows), env);
   // The rows of every root the search reads, as the search reads them.
   const { rows, ambiguous } = workDecisions(work, stores.map(({ client, rows: own }) => ({

@@ -1,4 +1,4 @@
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import type { DecisionRecordRow } from '../../../../shared/decisions/decision-row-kinds.ts';
@@ -21,7 +21,7 @@ import {
   listDefaultBranches,
   readDefaults,
 } from '../../../shared/afk/state/get-default-branches.ts';
-import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
+import { getRunName, RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import type { EndReason, RunState } from '../../../shared/afk/state/read-run-state.ts';
 import type { AskRow } from '../state/run-row-kinds.ts';
 import { type ChangeSources, type FenceChange, getFenceChanges } from './get-fence-changes.ts';
@@ -72,7 +72,8 @@ export interface ReportFacts {
   // The run's state root, the directory the session was opened in, equal to
   // the work root unless the run works in another work tree.
   readonly projectRoot: string;
-  // The run directory's name, which /afk undo takes.
+  // The run directory's name, <session>/<DD>T<HH-MM-SS>Z, which /afk undo
+  // takes.
   readonly runName: string;
   readonly reportPath: string;
   readonly endReason: EndReason | undefined;
@@ -185,7 +186,7 @@ export function getReportFacts(
     runId: state.runId,
     workRoot: root,
     projectRoot: state.projectRoot,
-    runName: basename(state.runDirectory),
+    runName: getRunName(state.runDirectory),
     reportPath: join(state.runDirectory, RUN_FILES.report),
     endReason: state.endReason,
     finish,

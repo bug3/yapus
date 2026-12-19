@@ -10,10 +10,14 @@ import {
   type Work,
   workDirectory,
 } from '../../../../../hooks/shared/history/work-record.ts';
-import { getSessionPath } from '../../../../../hooks/shared/sessions/get-session-path.ts';
+import {
+  getHarnessDirectory,
+  getSessionPath,
+} from '../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeTempFiles } from '../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../helpers/run-git.ts';
+import { machinePaths } from '../../../../helpers/store/machine-paths.ts';
 
 const MAIN = join(
   import.meta.dirname, '..', '..', '..', '..', '..', 'hooks', 'claude', 'memento', 'handoff',
@@ -23,7 +27,7 @@ const SUBPROCESS_TIMEOUT_MS = 10000;
 const WRITER = 'first';
 const SESSION = 'second';
 const TASK = 'ttl';
-const MARKER = `${ SESSION }_handoff.json`;
+const MARKER = 'handoff.json';
 const IO_ERROR = 'EIO: i/o error';
 
 // A project with the task a Codex session checkpointed and released, and the
@@ -33,7 +37,7 @@ interface Handoff {
   readonly env: NodeJS.ProcessEnv;
   // The directory of the session files in the state directory, which holds
   // the marker of an inherited budget.
-  readonly sessions: string;
+  readonly markers: string;
   readonly task: Work;
   // The directory of the project's work records.
   readonly work: string;
@@ -42,18 +46,18 @@ interface Handoff {
 test('removes the marker of the inherited budget when its work is released', (t) => {
   const handoff = makeHandoff(t);
   const claimed = runHandoff(handoff, ['claim', 'codex', WRITER, TASK]);
-  const markers = readdirSync(handoff.sessions);
+  const markers = readdirSync(handoff.markers);
   const released = runHandoff(handoff, ['release', handoff.task.id, '2']);
 
   assert.deepEqual([claimed.status, released.status, released.stderr], [0, 0, '']);
-  assert.deepEqual([markers, readdirSync(handoff.sessions)], [[MARKER], []]);
+  assert.deepEqual([markers, readdirSync(handoff.markers)], [[MARKER], []]);
 });
 
 test('keeps the marker of the inherited budget when another work is released', (t) => {
   const handoff = makeHandoff(t);
   const claimed = runHandoff(handoff, ['claim', 'codex', WRITER, TASK]);
 
-  writeLog(handoff.cwd, SESSION, { prompt: 'own' });
+  writeLog(getHarnessDirectory(handoff.cwd, 'claude'), SESSION, { prompt: 'own' });
 
   const opened = runHandoff(handoff, ['checkpoint', 'own', '1', 'changed', 'test']);
   const own: unknown = JSON.parse(opened.stdout);
@@ -64,15 +68,15 @@ test('keeps the marker of the inherited budget when another work is released', (
   const released = runHandoff(handoff, ['release', own.id, '1']);
 
   assert.deepEqual([claimed.status, released.status, released.stderr], [0, 0, '']);
-  assert.deepEqual(readdirSync(handoff.sessions), [MARKER]);
+  assert.deepEqual(readdirSync(handoff.markers), [MARKER]);
 });
 
 test('keeps a marker that cannot be read when another work is released', (t) => {
   const handoff = makeHandoff(t);
 
-  mkdirSync(handoff.sessions, { recursive: true });
-  writeFileSync(join(handoff.sessions, MARKER), '{');
-  writeLog(handoff.cwd, SESSION, { prompt: 'own' });
+  mkdirSync(handoff.markers, { recursive: true });
+  writeFileSync(join(handoff.markers, MARKER), '{');
+  writeLog(getHarnessDirectory(handoff.cwd, 'claude'), SESSION, { prompt: 'own' });
 
   const opened = runHandoff(handoff, ['checkpoint', 'own', '1', 'changed', 'test']);
   const own: unknown = JSON.parse(opened.stdout);
@@ -82,7 +86,7 @@ test('keeps a marker that cannot be read when another work is released', (t) => 
   const released = runHandoff(handoff, ['release', own.id, '1']);
 
   assert.deepEqual([released.status, released.stderr], [0, '']);
-  assert.deepEqual(readdirSync(handoff.sessions), [MARKER]);
+  assert.deepEqual(readdirSync(handoff.markers), [MARKER]);
 });
 
 test('removes the marker of a claim whose work record cannot be written', (t) => {
@@ -98,7 +102,7 @@ test('removes the marker of a claim whose work record cannot be written', (t) =>
     [claimed.status, claimed.stdout, claimed.stderr],
     [2, '', `Memento handoff failed. ${ IO_ERROR }\n`],
   );
-  assert.deepEqual(readdirSync(handoff.sessions), []);
+  assert.deepEqual(readdirSync(handoff.markers), []);
 });
 
 test('keeps the marker of a claim that fails after its work record is written', (t) => {
@@ -113,7 +117,7 @@ test('keeps the marker of a claim that fails after its work record is written', 
     [claimed.status, claimed.stdout, claimed.stderr],
     [2, '', `Memento handoff failed. ${ IO_ERROR }\n`],
   );
-  assert.deepEqual(readdirSync(handoff.sessions), [MARKER]);
+  assert.deepEqual(readdirSync(handoff.markers), [MARKER]);
 });
 
 function makeHandoff(t: TestContext): Handoff {
@@ -132,7 +136,8 @@ function makeHandoff(t: TestContext): Handoff {
   runGit(['add', '--all'], cwd);
   runGit(['commit', '--quiet', '--message', 'start'], cwd);
   mkdirSync(env.HOME);
-  writeLog(cwd, `codex-${ WRITER }`, { client: 'codex', session: WRITER, prompt: 'cache' });
+  writeLog(getHarnessDirectory(cwd, 'codex'), WRITER,
+    { client: 'codex', session: WRITER, prompt: 'cache' });
   continueWork(writer, ['checkpoint', TASK, '1', 'changed', 'test']);
 
   const store = { base: join(env.HOME, '.yapus'), project: projectIdentity(cwd, env).id };
@@ -144,7 +149,12 @@ function makeHandoff(t: TestContext): Handoff {
   return {
     cwd,
     env,
-    sessions: join(config, '.yapus', 'state', 'inline', 'sessions'),
+    markers: join(
+      machinePaths({ home: env.HOME, configDirectory: config, origin: 'inline' }).claudeState,
+      'sessions',
+      SESSION,
+      'memento',
+    ),
     task,
     work: workDirectory(store),
   };
@@ -173,10 +183,10 @@ function makeFailingCall(t: TestContext, name: 'renameSync' | 'rmdirSync', path:
   return script;
 }
 
-// The session's log in the project, whose first line is the typed prompt.
-function writeLog(cwd: string, name: string, fields: Readonly<Record<string, string>>): void {
+// The session's log in a harness directory, whose first line is the typed prompt.
+function writeLog(logs: string, name: string, fields: Readonly<Record<string, string>>): void {
   const time = new Date().toISOString();
-  const path = getSessionPath(cwd, name, time);
+  const path = getSessionPath(logs, name, time);
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${ JSON.stringify({ ...fields, time }) }\n`);

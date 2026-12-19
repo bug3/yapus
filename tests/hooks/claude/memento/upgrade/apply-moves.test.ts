@@ -19,7 +19,7 @@ import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 const LOG_MOVE = {
   kind: 'log',
   from: 'prompts/s1.jsonl',
-  to: 'sessions/2026-11/15T10-00-00Z_s1.jsonl',
+  to: 'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
 } as const;
 const IGNORE_MOVE = {
   kind: 'ignore',
@@ -52,16 +52,17 @@ test('renames a log into a private month of a private sessions directory', (t) =
     [
       listTree(projectRoot),
       getMode(sessionsDirectory),
-      getMode(join(sessionsDirectory, '2026-11')),
-      readFileSync(join(sessionsDirectory, '2026-11', '15T10-00-00Z_s1.jsonl'), 'utf8'),
+      getMode(join(sessionsDirectory, 'claude', '2026-11')),
+      readFileSync(join(sessionsDirectory, 'claude', '2026-11', '15T10-00-00Z_s1.jsonl'), 'utf8'),
     ],
     [
       [
         'prompts',
         'sessions',
         'sessions/.gitignore',
-        'sessions/2026-11',
-        'sessions/2026-11/15T10-00-00Z_s1.jsonl',
+        'sessions/claude',
+        'sessions/claude/2026-11',
+        'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
       ],
       0o700,
       0o700,
@@ -77,7 +78,7 @@ test('leaves the mode of the moved log as it was', (t) => {
   applyMoves(projectRoot, [LOG_MOVE]);
 
   assert.equal(
-    getMode(join(projectRoot, '.yapus', 'sessions', '2026-11', '15T10-00-00Z_s1.jsonl')),
+    getMode(join(projectRoot, '.yapus', 'sessions', 'claude', '2026-11', '15T10-00-00Z_s1.jsonl')),
     0o640,
   );
 });
@@ -109,7 +110,7 @@ test('leaves the mode of a sessions directory that exists', (t) => {
 
   assert.deepEqual(applyMoves(projectRoot, [IGNORE_MOVE, LOG_MOVE]), { kind: 'done' });
   assert.deepEqual(
-    [getMode(sessionsDirectory), getMode(join(sessionsDirectory, '2026-11'))],
+    [getMode(sessionsDirectory), getMode(join(sessionsDirectory, 'claude', '2026-11'))],
     [0o755, 0o700],
   );
 });
@@ -205,8 +206,9 @@ test('stops at the first move that fails and makes none after it', (t) => {
     'prompts',
     'sessions',
     'sessions/.gitignore',
-    'sessions/2026-11',
-    'sessions/2026-11/15T10-00-00Z_s1.jsonl',
+    'sessions/claude',
+    'sessions/claude/2026-11',
+    'sessions/claude/2026-11/15T10-00-00Z_s1.jsonl',
   ]);
 });
 
@@ -227,7 +229,7 @@ test('fails with the move when the month of a log cannot be prepared', (t) => {
 
   assert.match(
     getDetail(applied),
-    /^prompts\/s1\.jsonl -> sessions\/2026-11\/15T10-00-00Z_s1\.jsonl failed: ENOTDIR/u,
+    /^prompts\/s1\.jsonl -> sessions\/claude\/2026-11\/15T10-00-00Z_s1\.jsonl failed: ENOTDIR/u,
   );
   assert.equal(existsSync(join(projectRoot, '.yapus', 'prompts', 's1.jsonl')), true);
 });

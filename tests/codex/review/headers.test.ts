@@ -490,7 +490,8 @@ test('gives the plan writer the plan sections without the file and return lines'
 
   assert.match(instructions, /^- Give the plan these sections in this order: Goal, Facts/m);
   assert.match(instructions, /^- Acceptance: criteria numbered `A1` to `An`/m);
-  assert.match(instructions, /^- Slices: a table of id \(`S1` to `Sn`\)/m);
+  assert.match(instructions,
+    /^- Slices: a table of id \(`S1` to `Sn`, padded to the width/m);
   assert.match(instructions, /^- When the work holds a long step/m);
   assert.match(instructions, /^- When the brief names an `agreement.md`/m);
   assert.ok(instructions.includes('`## Acceptance`'));

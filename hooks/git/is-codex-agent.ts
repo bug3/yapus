@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { getMainRoot } from '../shared/exclusion/get-main-root.ts';
 import { readRecord } from '../shared/files/read-record.ts';
 import { isSafeId } from '../shared/is-safe-id.ts';
+import { codexRuntime } from '../shared/store/layout/machine-store.ts';
 
 // Whether git runs for a live Codex thread whose start folder shares the main
 // root of cwd: `agent` when it does, `other` otherwise, and `refused` with the
@@ -18,11 +19,11 @@ const OTHER: CodexAgentCheck = { kind: 'other' };
 export function isCodexAgent(cwd: string, env: NodeJS.ProcessEnv): CodexAgentCheck {
   const { HOME: home, CODEX_THREAD_ID: thread } = env;
 
-  if (home === undefined || !isSafeId(thread) || env.CLAUDECODE === '1') {
+  if (home === undefined || !isAbsolute(home) || !isSafeId(thread) || env.CLAUDECODE === '1') {
     return OTHER;
   }
 
-  const stamp = join(home, '.yapus/runtime/codex', thread, 'ordo/active.json');
+  const stamp = join(codexRuntime(env, thread), 'ordo/active.json');
 
   if (!existsSync(stamp)) {
     return OTHER;

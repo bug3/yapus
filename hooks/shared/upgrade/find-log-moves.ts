@@ -4,6 +4,7 @@ import { getFirstLine } from '../get-first-line.ts';
 import { isRecord } from '../is-record.ts';
 import { isSafeId } from '../is-safe-id.ts';
 import { findSessionFile } from '../sessions/find-session-file.ts';
+import { getHarnessDirectory } from '../sessions/get-session-path.ts';
 import {
   getSessionPath, getSessionsDirectory,
 } from '../sessions/get-session-path.ts';
@@ -96,7 +97,7 @@ function findLogMove(projectRoot: string, entry: Dirent): Found {
     return leave(from, first.reason);
   }
 
-  const session = findSessionFile(projectRoot, sessionId);
+  const session = findSessionFile(getHarnessDirectory(projectRoot, 'claude'), sessionId);
 
   if (session.kind === 'failure') {
     return leave(from, session.detail);
@@ -110,7 +111,8 @@ function findLogMove(projectRoot: string, entry: Dirent): Found {
     return leave(from, `the session already has ${ present }; merge or remove one by hand`);
   }
 
-  const to = relative(stateDirectory, getSessionPath(projectRoot, sessionId, first.time));
+  const logs = getHarnessDirectory(projectRoot, 'claude');
+  const to = relative(stateDirectory, getSessionPath(logs, sessionId, first.time));
 
   return { moves: [{ kind: 'log', from, to }], left: [] };
 }

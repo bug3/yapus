@@ -50,7 +50,7 @@ test('writes nothing and creates nothing in a project with no memory directory',
 
 test('writes the person\'s rules as context in a project with no memory directory', (t) => {
   const session = makeSession(t, makeTempDir(t), []);
-  const rulesDirectory = join(String(session.env.CLAUDE_CONFIG_DIR), '.yapus', 'memory', 'rules');
+  const rulesDirectory = join(String(session.env.HOME), '.yapus', 'user-data', 'rules');
 
   mkdirSync(rulesDirectory, { recursive: true });
   writeFileSync(join(rulesDirectory, 'paid-runs.md'), '---\ndescription: "Ask first"\n---\n');
@@ -222,10 +222,10 @@ test('keeps 60 rules within their share of 3,000 characters and counts the ones 
 
 test('writes nothing in a session switched off', (t) => {
   const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM]), []);
-  const sessionsDir = join(session.dataDir, 'sessions');
+  const orchestraDir = join(session.dataDir, 'sessions', 's1', 'orchestra');
 
-  mkdirSync(sessionsDir, { recursive: true });
-  writeFileSync(join(sessionsDir, 's1_mode'), 'off');
+  mkdirSync(orchestraDir, { recursive: true });
+  writeFileSync(join(orchestraDir, 'mode'), 'off');
 
   const hookRun = runHook(session);
 
@@ -286,7 +286,7 @@ test('writes the project\'s list for a file of the person\'s memory it cannot re
 test('exits 2 with one line on stderr when the program crashes', (t) => {
   const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM]), []);
 
-  mkdirSync(join(session.dataDir, 'sessions', 's1_mode'), { recursive: true });
+  mkdirSync(join(session.dataDir, 'sessions', 's1', 'orchestra', 'mode'), { recursive: true });
 
   const hookRun = runHook(session);
 
@@ -311,7 +311,7 @@ function makeSession(
   });
 
   return {
-    env: { ...env, HOME: makeTempDir(t), CLAUDE_PROJECT_DIR: projectRoot },
+    env: { ...env, CLAUDE_PROJECT_DIR: projectRoot },
     dataDir: stateDirectory,
     stdinText: JSON.stringify({
       session_id: 's1',

@@ -2,6 +2,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { isSafeId } from '../../shared/is-safe-id.ts';
 import { type Fields, field, readRecord } from '../../shared/files/read-record.ts';
+import { codexRuntime } from '../../shared/store/layout/machine-store.ts';
 
 export interface Hook {
   readonly env: NodeJS.ProcessEnv;
@@ -17,14 +18,6 @@ export interface Hook {
   readonly runtime: string;
 }
 
-export function runtimePath(home: string, session: string): string {
-  if (!isAbsolute(home) || !isSafeId(session)) {
-    throw new Error('Invalid home or session id');
-  }
-
-  return join(home, '.yapus', 'runtime', 'codex', session);
-}
-
 export function readHook(input: Fields, env: NodeJS.ProcessEnv): Hook {
   const home = env.HOME ?? '';
   const root = env.PLUGIN_ROOT ?? '';
@@ -38,7 +31,7 @@ export function readHook(input: Fields, env: NodeJS.ProcessEnv): Hook {
   const { dependencies } = manifest;
   const version = field(manifest, 'version');
   const session = field(input, 'session_id');
-  const runtime = runtimePath(home, session);
+  const runtime = codexRuntime(env, session);
   const event = field(input, 'hook_event_name');
 
   if (manifest.format !== 1 || !isSafeId(plugin) || !Array.isArray(dependencies)

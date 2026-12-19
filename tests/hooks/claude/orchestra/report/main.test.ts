@@ -1,19 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import {
   RETURN_WORDS_PATH,
 } from '../../../../../hooks/claude/orchestra/contract/read-return-words.ts';
-import { OLD_AGENTS_FILE } from '../../../../../hooks/claude/orchestra/record-agent-row.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
@@ -30,7 +22,8 @@ const BUG_HUNTER_ROW = '\n| unused agent type | orchestra:bug-hunter | ';
 test('exits 0 and prints the report of the record in the directory argument', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'agents.jsonl'), ROW);
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), ROW);
 
   const run = runReport([dataDir], {});
 
@@ -43,7 +36,8 @@ test('reads the record in the state directory of CLAUDE_PLUGIN_DATA with no argu
   const { stateDirectory, env } = makeStateDirs(t, { plugin: 'orchestra', origin: 'inline' });
 
   mkdirSync(stateDirectory, { recursive: true });
-  writeFileSync(join(stateDirectory, 'agents.jsonl'), ROW);
+  mkdirSync(join(stateDirectory, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(stateDirectory, 'global', 'orchestra', 'agents.jsonl'), ROW);
 
   const run = runReport([], env);
 
@@ -72,27 +66,11 @@ test('exits 2 saying there is no state directory for an empty CLAUDE_PLUGIN_DATA
   ]);
 });
 
-test('renames a record under its old name and reports its rows', (t) => {
-  const dataDir = makeTempDir(t);
-
-  writeFileSync(join(dataDir, OLD_AGENTS_FILE), ROW);
-
-  const run = runReport([dataDir], {});
-
-  assert.match(run.stdout, /\n\| orchestra:reader \| 1 \|/u);
-  assert.deepEqual(
-    [
-      readFileSync(join(dataDir, 'agents.jsonl'), 'utf8'),
-      existsSync(join(dataDir, OLD_AGENTS_FILE)),
-    ],
-    [ROW, false],
-  );
-});
-
 test('names no unused bug-hunter without a global bug hunt file', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'agents.jsonl'), ROW);
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), ROW);
 
   const run = runReport([dataDir], {});
 
@@ -102,8 +80,10 @@ test('names no unused bug-hunter without a global bug hunt file', (t) => {
 test('names no unused bug-hunter while the global bug hunt file holds off', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'agents.jsonl'), ROW);
-  writeFileSync(join(dataDir, 'bug-hunt'), 'off\n');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), ROW);
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'bug-hunt'), 'off\n');
 
   const run = runReport([dataDir], {});
 
@@ -113,8 +93,10 @@ test('names no unused bug-hunter while the global bug hunt file holds off', (t) 
 test('names the bug-hunter unused while the global bug hunt file holds on', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'agents.jsonl'), ROW);
-  writeFileSync(join(dataDir, 'bug-hunt'), 'on\n');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), ROW);
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'bug-hunt'), 'on\n');
 
   const run = runReport([dataDir], {});
 
@@ -124,8 +106,9 @@ test('names the bug-hunter unused while the global bug hunt file holds on', (t) 
 test('names no unused bug-hunter while the global bug hunt file cannot be read', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'agents.jsonl'), ROW);
-  mkdirSync(join(dataDir, 'bug-hunt'));
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), ROW);
+  mkdirSync(join(dataDir, 'global', 'orchestra', 'bug-hunt'));
 
   const run = runReport([dataDir], {});
 

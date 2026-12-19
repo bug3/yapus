@@ -1,4 +1,4 @@
-import { basename } from 'node:path';
+import { basename, dirname } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { appendDecisionRow } from '../../../../shared/decisions/append-decision-row.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
@@ -12,10 +12,6 @@ export type ModelRowWrite =
 
 // The state of a run that names the person's decision record directory.
 export type RecordingRunState = RunState & { readonly recordDirectory: string };
-
-// The run directory's name is <DD>T<HH-MM-SS>Z_<sessionId> (getRunDirectory),
-// and a session id holds no '_'.
-const SESSION_SEPARATOR = '_';
 
 // Writes the run's decision row as the model's, unconfirmed, into the
 // person's decision record directory the run state names, at the row's time:
@@ -31,8 +27,8 @@ export function recordModelRow(
   question: string | undefined,
 ): ModelRowWrite {
   const { recordDirectory, projectRoot, runDirectory, runId } = state;
-  const name = basename(runDirectory);
-  const session = name.slice(name.indexOf(SESSION_SEPARATOR) + 1);
+  // The run directory lies in its session's directory (getRunDirectory).
+  const session = basename(dirname(runDirectory));
 
   try {
     const id = appendDecisionRow(recordDirectory, {

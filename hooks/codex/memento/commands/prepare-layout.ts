@@ -6,10 +6,11 @@ import { writeRecord } from '../../../shared/files/write-record.ts';
 import { parseLines } from '../../../shared/handoff/session-log.ts';
 import { prepareMemoryDirectory } from '../../../shared/memory/prepare-memory-directory.ts';
 import { findSessionFile } from '../../../shared/sessions/find-session-file.ts';
+import { getHarnessDirectory } from '../../../shared/sessions/get-session-path.ts';
 import { applyMoves } from '../../../shared/upgrade/apply-moves.ts';
 import { findMoves } from '../../../shared/upgrade/find-moves.ts';
 import { getDigest } from '../../package/get-digest.ts';
-import { logId, witnessed } from '../../session/prompt-proof.ts';
+import { witnessed } from '../../session/prompt-proof.ts';
 import type { Source } from '../record-choice.ts';
 
 export function prepareLayout(
@@ -49,7 +50,7 @@ export function prepareLayout(
   }
 
   const saved = readRecord(preview);
-  const log = findSessionFile(project, logId(owner.session));
+  const log = findSessionFile(getHarnessDirectory(project, 'codex'), owner.session);
   const expected = `approve ${ digest }`;
 
   if (saved.digest !== digest || accepted !== digest || log.kind !== 'file'

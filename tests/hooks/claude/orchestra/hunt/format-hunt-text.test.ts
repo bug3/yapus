@@ -47,14 +47,15 @@ for (const [name, change] of [
   });
 }
 
-test('names a folder per plan under the scratchpad in each brief', () => {
+test('names a round folder under the plan\'s path in the scratchpad in each brief', () => {
   assert.ok(TEMPLATE.includes('`<the session\'s scratchpad directory>/'
-    + '<the plan directory\'s name>/review_bug-hunter-<n>.json`'));
-  assert.doesNotMatch(TEMPLATE, /review_bug-hunter-<n>\.json` in the plan's directory/u);
+    + '<the plan\'s path below .yapus/plans>/reviews/<round>/bug-hunter/<n>.json`'));
+  assert.doesNotMatch(TEMPLATE, /review_bug-hunter/u);
 });
 
-test('moves each findings file from the scratchpad beside its plan', () => {
-  assert.match(TEMPLATE, /move each file beside that plan with `mv`/u);
+test('moves the round\'s findings folder from the scratchpad into the plan\'s reviews', () => {
+  assert.match(TEMPLATE, /create the plan's `reviews\/<round>\/` with `mkdir -p`/u);
+  assert.match(TEMPLATE, /move that `bug-hunter\/` folder into it with `mv -n`/u);
 });
 
 test('holds one placeholder and names no count limit, no number of agents, no rule id', () => {

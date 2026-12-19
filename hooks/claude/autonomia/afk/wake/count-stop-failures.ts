@@ -2,13 +2,14 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { dirname } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
 import type { Target } from '../../../../shared/settings/get-target.ts';
-import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
+import { getSettingPath, type Leaf } from '../../../../shared/settings/resolve-setting.ts';
 
 // The count of the session's turns in a row that an API error ended
 // (StopFailure) during one run, beside the run state: the session's
 // afk-stop-failures.json, at the path getSettingPath gives. Its absence is
 // no failure; every Stop of the session removes it.
-const FAILURES_NAME = 'afk-stop-failures.json';
+export const FAILURES: Leaf = { plugin: 'autonomia', name: 'afk-stop-failures.json' };
+
 const STAGING_SUFFIX = '.new';
 
 export interface StopFailures {
@@ -67,7 +68,7 @@ export function resetStopFailures(target: Target): void {
 }
 
 function getFailuresPath({ dataDir, sessionId }: Target): string {
-  return getSettingPath(dataDir, FAILURES_NAME, sessionId);
+  return getSettingPath(dataDir, FAILURES, sessionId);
 }
 
 function readFailures(path: string): StopFailures | undefined {

@@ -1,5 +1,5 @@
 import { getFirstLine } from '../../shared/get-first-line.ts';
-import { buildMarket } from './build-market.ts';
+import { buildCurrent } from './build-market.ts';
 import { managePlugins } from './manage-plugins.ts';
 
 try {
@@ -10,7 +10,7 @@ try {
   }
 
   if (action === 'build') {
-    buildMarket(directory);
+    buildCurrent(directory);
   } else {
     const client = { cli: 'codex', env: process.env };
     const notices = managePlugins(client, { action, directory, name });

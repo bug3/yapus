@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isTopicName } from '../../../../../hooks/shared/sessions/is-topic-name.ts';
 
-test('accepts lowercase words and digits with a hyphen or an underscore between them', () => {
+test('accepts lowercase words and digits with a hyphen between them', () => {
   assert.deepEqual(
-    ['yapus-layout', 'plan_v2-final', '2026', 'a'].map((name) => isTopicName(name)),
+    ['yapus-layout', 'plan-v2-final', '2026', 'a'].map((name) => isTopicName(name)),
     [true, true, true, true],
   );
 });
 
 test('rejects a name outside the NAME-1 form', () => {
-  const names = ['API-redesign', 'dosya-adlandırma', 's\u0327irket', 'plan.v2', 'a--b', 'a_-b'];
+  const names = ['API-redesign', 'dosya-adlandırma', 's\u0327irket', 'plan.v2', 'a--b', 'a_b'];
 
   assert.deepEqual(
     names.map((name) => isTopicName(name)),

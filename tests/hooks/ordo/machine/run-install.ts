@@ -21,8 +21,9 @@ const SUBPROCESS_TIMEOUT_MS = 20000;
 // Runs the program ordo/machine in mode from a copy of the plugin with its links
 // followed, as an installed plugin is, and a temporary HOME that arrange may
 // fill first and arrangePlugin may change the plugin copy. The environment has
-// no GIT_* variable of the caller and no NODE_COMPILE_CACHE, the global git
-// config is the file .gitconfig in the home, and extraEnv comes last.
+// no GIT_* variable of the caller, no CLAUDE_CONFIG_DIR and no
+// NODE_COMPILE_CACHE, the global git config is the file .gitconfig in the
+// home, and extraEnv comes last.
 // Returns the plugin copy, the home and the run.
 export function runInstall(
   t: TestContext,
@@ -79,9 +80,14 @@ function copyPlugin(root: string): void {
   );
 }
 
+// No CLAUDE_CONFIG_DIR of the caller either: the install reads the home's
+// default configuration directory unless extraEnv names one.
 export function makeEnv(home: string, extraEnv: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  const inherited = Object.entries(getGitEnv(getEnvWithoutCompileCache(process.env)))
+    .filter(([name]) => name !== 'CLAUDE_CONFIG_DIR');
+
   return {
-    ...getGitEnv(getEnvWithoutCompileCache(process.env)),
+    ...Object.fromEntries(inherited),
     HOME: home,
     GIT_CONFIG_GLOBAL: join(home, '.gitconfig'),
     ...extraEnv,

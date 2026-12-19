@@ -20,8 +20,8 @@ test('reads back the run id and session id getRunDirectory names', () => {
 test('gives undefined for a path of another form', () => {
   assert.deepEqual(
     [
-      parseRunDirectory('/work/app/.yapus/afk/2027-01/02T03-04-05Z'),
-      parseRunDirectory('/work/app/.yapus/afk/2027-1/02T03-04-05Z_a'),
+      parseRunDirectory('/work/app/.yapus/afk/claude/2027-01/a/02T03-04-05Z_a'),
+      parseRunDirectory('/work/app/.yapus/afk/claude/2027-1/a/02T03-04-05Z'),
       parseRunDirectory('/work/app'),
     ],
     [undefined, undefined, undefined],

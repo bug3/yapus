@@ -5,14 +5,18 @@ import {
   renameSync,
   rmSync,
 } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { readRunRows } from '../../../shared/afk/record/read-run-rows.ts';
 import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
 import {
   recordRestorePoint,
   type RestorePoint,
 } from '../../../../shared/afk/restore/record-restore-point.ts';
-import { getRunId, RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
+import {
+  getRunId,
+  getRunsDirectory,
+  RUN_FILES,
+} from '../../../../shared/afk/get-run-directory.ts';
 import { getActiveRefusal } from './get-active-refusal.ts';
 import {
   type Backup,
@@ -153,7 +157,7 @@ export function undoRun(request: UndoRequest): UndoOutcome {
   const name = parseRunDirectory(runDirectory);
 
   if (name === undefined) {
-    throw new Error(`${ runDirectory } is not a run directory <YYYY-MM>/<DD>T<HH-MM-SS>Z_<id>`);
+    throw new Error(`${ runDirectory } is not a run directory <YYYY-MM>/<id>/<DD>T<HH-MM-SS>Z`);
   }
 
   const reason = getActiveRefusal(request.dataDir, {
@@ -303,7 +307,7 @@ function finishUndo(undo: Undo, target: RestorePoint, move: RefMove): Finished {
   const detached = restoreRepository(
     undo.git,
     target,
-    dirname(dirname(undo.request.runDirectory)),
+    getRunsDirectory(undo.request.runDirectory),
   );
   const files = restoreBackups(undo.backups);
 

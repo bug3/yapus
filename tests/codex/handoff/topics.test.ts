@@ -7,7 +7,10 @@ import { continueWork } from '../../../hooks/shared/handoff/continue-work.ts';
 import { searchSessions } from '../../../hooks/shared/handoff/search-sessions.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { listWork } from '../../../hooks/shared/history/work-record.ts';
-import { getSessionPath } from '../../../hooks/shared/sessions/get-session-path.ts';
+import {
+  getHarnessDirectory,
+  getSessionPath,
+} from '../../../hooks/shared/sessions/get-session-path.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
@@ -21,9 +24,9 @@ test('a checkpoint keeps its own plan, decision and prompt through later topics 
     const store = { base, project: projectIdentity(cwd, env).id };
     const owner = { client: 'claude', session: 'old', remaining: 1, cwd, env } as const;
     const next = { ...owner, client: 'codex', session: 'recent' } as const;
-    const source = getSessionPath(cwd, 'old', FIRST);
-    const target = getSessionPath(cwd, 'codex-recent', FIRST);
-    const id = appendDecisionRow(join(root, 'claude/.yapus/decisions'), {
+    const source = getSessionPath(getHarnessDirectory(cwd, 'claude'), 'old', FIRST);
+    const target = getSessionPath(getHarnessDirectory(cwd, 'codex'), 'recent', FIRST);
+    const id = appendDecisionRow(join(root, 'home/.yapus/user-data/decisions'), {
       kind: 'typed', session: 'old', project: cwd, question: 'method', quote: 'cache',
       choice: 'expiration', quoteTime: FIRST,
     }, FIRST);
@@ -50,6 +53,7 @@ test('a checkpoint keeps its own plan, decision and prompt through later topics 
       { ...row, time: LAST, prompt: 'unrelated second topic' },
     ];
 
+    mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, replies.map((line) => JSON.stringify(line)).join('\n'));
     continueWork(owner, ['checkpoint', 'ttl', '1', 'changed', 'test', id]);
     const [work] = listWork(store);
@@ -80,7 +84,7 @@ test('a Claude checkpoint in a linked worktree signs and claims the plan of that
     const owner = { client: 'claude', session: 'old', cwd: side, env } as const;
     const next = { client: 'codex', session: 'recent', cwd: side, env } as const;
     const plan = join(side, '.yapus/plans/2026-12/cache/plan.md');
-    const log = getSessionPath(side, 'old', FIRST);
+    const log = getSessionPath(getHarnessDirectory(side, 'claude'), 'old', FIRST);
 
     mkdirSync(dirname(plan), { recursive: true });
     writeFileSync(plan, 'cache plan');
@@ -103,8 +107,8 @@ test('a claim from the top level takes a plan a session in a subdirectory signed
   const owner = { client: 'claude', session: 'old', cwd: sub, env } as const;
   const next = { client: 'codex', session: 'recent', cwd, env } as const;
   const plan = join(sub, '.yapus/plans/2026-12/cache/plan.md');
-  const log = getSessionPath(sub, 'old', FIRST);
-  const id = appendDecisionRow(join(root, 'claude/.yapus/decisions'), {
+  const log = getSessionPath(getHarnessDirectory(sub, 'claude'), 'old', FIRST);
+  const id = appendDecisionRow(join(root, 'home/.yapus/user-data/decisions'), {
     kind: 'typed', session: 'old', project: sub, question: 'method', quote: 'cache',
     choice: 'expiration', quoteTime: FIRST,
   }, FIRST);
@@ -131,8 +135,8 @@ function laterPlan(t: TestContext) {
   const store = { base: join(root, 'home/.yapus'), project: projectIdentity(cwd, env).id };
   const owner = { client: 'claude', session: 'old', cwd, env } as const;
   const plan = join(sub, '.yapus/plans/2026-12/cache/plan.md');
-  const source = getSessionPath(cwd, 'old', FIRST);
-  const log = getSessionPath(sub, 'later', LAST);
+  const source = getSessionPath(getHarnessDirectory(cwd, 'claude'), 'old', FIRST);
+  const log = getSessionPath(getHarnessDirectory(sub, 'claude'), 'later', LAST);
 
   mkdirSync(dirname(source), { recursive: true });
   writeFileSync(source, JSON.stringify({ time: FIRST, prompt: 'cache' }));
@@ -157,7 +161,7 @@ function laterPlan(t: TestContext) {
 test('a claim through the first session takes a plan a later session signed in a subdirectory',
   (t) => {
     const { root, sub, store, work, later, next } = laterPlan(t);
-    const id = appendDecisionRow(join(root, 'claude/.yapus/decisions'), {
+    const id = appendDecisionRow(join(root, 'home/.yapus/user-data/decisions'), {
       kind: 'typed', session: 'later', project: sub, question: 'method', quote: 'cache',
       choice: 'expiration', quoteTime: LAST,
     }, LAST);
@@ -192,8 +196,8 @@ test('a claim verifies the signed plan.md where it was linked past a later topic
   const owner = { client: 'claude', session: 'old', cwd: side, env } as const;
   const next = { client: 'codex', session: 'recent', cwd: side, env } as const;
   const plan = join(side, '.yapus/plans/2026-12/cache/plan.md');
-  const log = getSessionPath(side, 'old', FIRST);
-  const reply = getSessionPath(cwd, 'codex-recent', LAST);
+  const log = getSessionPath(getHarnessDirectory(side, 'claude'), 'old', FIRST);
+  const reply = getSessionPath(getHarnessDirectory(cwd, 'codex'), 'recent', LAST);
 
   mkdirSync(dirname(plan), { recursive: true });
   writeFileSync(plan, 'cache plan');
@@ -223,7 +227,7 @@ test('a checkpoint keeps its earlier plan when a later prompt links only a topic
   const store = { base: join(root, 'home/.yapus'), project: projectIdentity(cwd, env).id };
   const owner = { client: 'claude', session: 'old', cwd, env } as const;
   const plan = join(cwd, '.yapus/plans/2026-12/cache/plan.md');
-  const log = getSessionPath(cwd, 'old', FIRST);
+  const log = getSessionPath(getHarnessDirectory(cwd, 'claude'), 'old', FIRST);
 
   mkdirSync(dirname(plan), { recursive: true });
   writeFileSync(plan, 'cache plan');
@@ -240,7 +244,7 @@ test('a checkpoint keeps its earlier plan when a later prompt links only a topic
 
 test('a stray file or a mixed session cannot be mistaken for an original Claude log', (t) => {
   const { cwd, env } = makeLab(t);
-  const path = getSessionPath(cwd, 'codex-right', FIRST);
+  const path = getSessionPath(getHarnessDirectory(cwd, 'codex'), 'right', FIRST);
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(join(dirname(path), 'notes_old.jsonl'),
@@ -269,8 +273,8 @@ function copiedPlan(t: TestContext, copies: { side: string; primary: string }) {
     side: join(side, '.yapus/plans/2026-12/cache/plan.md'),
     primary: join(cwd, '.yapus/plans/2026-12/cache/plan.md'),
   };
-  const log = getSessionPath(side, 'old', FIRST);
-  const reply = getSessionPath(cwd, 'codex-recent', LAST);
+  const log = getSessionPath(getHarnessDirectory(side, 'claude'), 'old', FIRST);
+  const reply = getSessionPath(getHarnessDirectory(cwd, 'codex'), 'recent', LAST);
 
   mkdirSync(dirname(paths.side), { recursive: true });
   writeFileSync(paths.side, 'cache plan');

@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
+import type { Leaf } from '../../../../shared/settings/resolve-setting.ts';
 import { readRunState, type ReadRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { resetStopFailures } from '../wake/count-stop-failures.ts';
 import { countCrashedStops, resetCrashedStops } from './count-crashed-stops.ts';
@@ -26,9 +27,11 @@ export interface Input {
 type StopState = ReadRunState | { readonly kind: 'unreadable'; readonly cause: string };
 
 const PASS: StopAnswer = { kind: 'pass', detail: undefined };
+
 // The count of blocks the registered command's fallback printed in a row
 // when run.sh failed: <pluginDataDir>/afk-stop-fallbacks. Its absence is 0.
-const FALLBACKS_NAME = 'afk-stop-fallbacks';
+export const FALLBACKS: Leaf = { plugin: 'autonomia', name: 'afk-stop-fallbacks' };
+
 // The crashes in a row that block, as many as the fallback's blocks.
 const CRASH_BLOCKS = 3;
 const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; the stop is let '
@@ -153,7 +156,7 @@ function getIdleAnswer(read: StopState | undefined): StopAnswer {
 }
 
 function resetFallbacks(pluginDataDir: string): void {
-  rmSync(getSettingPath(pluginDataDir, FALLBACKS_NAME), { force: true });
+  rmSync(join(pluginDataDir, FALLBACKS.name), { force: true });
 }
 
 // A crash blocks only a Stop of a run still active before its deadline, as

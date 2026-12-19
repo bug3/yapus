@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { checkClaim } from '../../../hooks/codex/contextus/research/check-claim.ts';
 import {
@@ -178,13 +178,18 @@ test('one follow-up round, durable stages and a write-once digest leave other fi
     assert.equal(calls.length, 9);
     const path = researchFile(cwd, PLAN, findings);
 
-    assert.match(path, /research_[a-f0-9]{8}\.md$/);
+    assert.equal(path, join(directory, 'research', basename(path)));
+    assert.match(basename(path), /^[a-f0-9]{8}\.md$/);
+    assert.equal(researchFile(cwd, PLAN, findings), path);
     assert.equal(readFileSync(manual, 'utf8'), 'original');
     writeFileSync(path, 'later');
     assert.throws(() => researchFile(cwd, PLAN, findings), /already/);
     assert.equal(readFileSync(path, 'utf8'), 'later');
     symlinkSync(root, join(cwd, '.yapus/plans/2026-12/elsewhere'));
     assert.throws(() => researchFile(cwd, '2026-12/elsewhere', findings), /linked/);
+    mkdirSync(join(cwd, '.yapus/plans/2026-12/linked'));
+    symlinkSync(root, join(cwd, '.yapus/plans/2026-12/linked/research'));
+    assert.throws(() => researchFile(cwd, '2026-12/linked', findings), /linked/);
   });
 
 test('rechecks the plan, agreement and exact sources just before saving research', (t) => {

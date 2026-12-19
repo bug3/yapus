@@ -12,7 +12,7 @@ const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const PLUGIN = { plugin: 'memento', origin: 'inline' } as const;
 const ISO_LINE = /^\{"time":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z","prompt":"go"\}\n$/u;
-const LOG_NAME = /^\d{4}-\d\d\/\d\dT\d\d-\d\d-\d\dZ_s1\.jsonl$/u;
+const LOG_NAME = /^claude\/\d{4}-\d\d\/\d\dT\d\d-\d\d-\d\dZ_s1\.jsonl$/u;
 
 test('exits 0 with no output and appends the typed prompt to the log', (t) => {
   const { env } = makeHook(t);
@@ -76,7 +76,7 @@ test('exits 0 with one line on stderr when the plugin data directory is unset', 
 test('exits 0 with one line on stderr when the program crashes', (t) => {
   const { env, dataDir } = makeHook(t);
 
-  mkdirSync(join(dataDir, 'sessions', 's1_mode'), { recursive: true });
+  mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra', 'mode'), { recursive: true });
 
   const hookRun = runHook(env, makePrompt(String(env.TMPDIR)));
 
@@ -149,7 +149,6 @@ function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly d
   return {
     env: {
       ...env,
-      HOME: tempDir,
       TMPDIR: tempDir,
       CLAUDE_PROJECT_DIR: tempDir,
     },

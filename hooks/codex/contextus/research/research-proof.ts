@@ -15,7 +15,10 @@ interface Location {
 export function researchProof(where: Location, plan: string, groups: unknown): string {
   const { env, initial, session } = where;
   const project = projectIdentity(initial, env);
-  const evidence = agreementKey({ home: env.HOME ?? '', project: project.primary, session }, plan);
+  const evidence = agreementKey(
+    { home: env.HOME ?? '', env, project: project.primary, session },
+    plan,
+  );
 
   if (!Array.isArray(groups) || groups.length < 3 || groups.length > 12) {
     throw new Error('Missing research source list');

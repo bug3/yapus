@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs, { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   admitLaunch,
@@ -47,7 +47,10 @@ test('admits a launch and counts it in the session log', (t) => {
   const dataDir = makeTempDir(t);
 
   assert.equal(admitLaunch(dataDir, makeLaunch('s1')), undefined);
-  assert.equal(readFileSync(join(dataDir, 'launches', 's1.log'), 'utf8'), '+\n');
+  assert.equal(
+    readFileSync(join(dataDir, 'sessions', 's1', 'orchestra', 'launches.log'), 'utf8'),
+    '+\n',
+  );
 });
 
 test('refuses the launch past the default limit of 60', (t) => {
@@ -63,7 +66,8 @@ test('refuses the launch past the default limit of 60', (t) => {
 test('states the count and the limit when the count is past the limit', (t) => {
   const dataDir = makeSessionLog(t, 7);
 
-  writeFileSync(join(dataDir, 'launch-limit'), '5\n');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'launch-limit'), '5\n');
 
   assert.equal(
     admitLaunch(dataDir, makeLaunch('s1')),
@@ -75,15 +79,17 @@ test('states the count and the limit when the count is past the limit', (t) => {
 test('takes the limit the person wrote', (t) => {
   const dataDir = makeSessionLog(t, 60);
 
-  writeFileSync(join(dataDir, 'launch-limit'), '61\n');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'launch-limit'), '61\n');
 
   assert.equal(admitLaunch(dataDir, makeLaunch('s1')), undefined);
 });
 
 test('refuses on a limit file that holds no whole number', (t) => {
   const dataDir = makeTempDir(t);
-  const limitPath = join(dataDir, 'launch-limit');
+  const limitPath = join(dataDir, 'global', 'orchestra', 'launch-limit');
 
+  mkdirSync(dirname(limitPath), { recursive: true });
   writeFileSync(limitPath, 'many\n');
 
   assert.equal(
@@ -96,7 +102,8 @@ test('takes the session limit over the global one', (t) => {
   const dataDir = makeSessionLog(t, 5);
 
   writeSessionLimit(dataDir, 's1', '5\n');
-  writeFileSync(join(dataDir, 'launch-limit'), '99\n');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'launch-limit'), '99\n');
 
   assert.equal(
     admitLaunch(dataDir, makeLaunch('s1')),
@@ -109,9 +116,11 @@ test('leaves another session on the global limit', (t) => {
   const dataDir = makeSessionLog(t, 5);
 
   writeSessionLimit(dataDir, 's1', '5\n');
-  writeFileSync(join(dataDir, 'launch-limit'), '6\n');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'launch-limit'), '6\n');
   mkdirSync(join(dataDir, 'launches'), { recursive: true });
-  writeFileSync(join(dataDir, 'launches', 's2.log'), '+\n'.repeat(5));
+  mkdirSync(join(dataDir, 'sessions', 's2', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', 's2', 'orchestra', 'launches.log'), '+\n'.repeat(5));
 
   assert.equal(admitLaunch(dataDir, makeLaunch('s2')), undefined);
 });
@@ -119,12 +128,13 @@ test('leaves another session on the global limit', (t) => {
 test('refuses on a session limit file that holds no whole number', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'launch-limit'), '99\n');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'launch-limit'), '99\n');
   writeSessionLimit(dataDir, 's1', 'many\n');
 
   assert.equal(
     admitLaunch(dataDir, makeLaunch('s1')),
-    `${ join(dataDir, 'sessions', 's1_launch-limit') } holds no whole number; `
+    `${ join(dataDir, 'sessions', 's1', 'orchestra', 'launch-limit') } holds no whole number; `
       + 'the person writes one there, such as 60',
   );
 });
@@ -132,12 +142,13 @@ test('refuses on a session limit file that holds no whole number', (t) => {
 test('refuses on a global limit file with no whole number when the session has none', (t) => {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'launch-limit'), 'many\n');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'launch-limit'), 'many\n');
   writeSessionLimit(dataDir, 's2', '3\n');
 
   assert.equal(
     admitLaunch(dataDir, makeLaunch('s1')),
-    `${ join(dataDir, 'launch-limit') } holds no whole number; `
+    `${ join(dataDir, 'global', 'orchestra', 'launch-limit') } holds no whole number; `
       + 'the person writes one there, such as 60',
   );
 });
@@ -152,7 +163,8 @@ test('admits the 60th launch when no limit file exists', (t) => {
 test('counts only the launches of the given session', (t) => {
   const dataDir = makeSessionLog(t, 3);
 
-  writeFileSync(join(dataDir, 'launches', 's2.log'), '+\n'.repeat(7));
+  mkdirSync(join(dataDir, 'sessions', 's2', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', 's2', 'orchestra', 'launches.log'), '+\n'.repeat(7));
 
   assert.equal(countLaunches(dataDir, 's1'), 3);
   assert.equal(countLaunches(dataDir, 's3'), 0);
@@ -161,7 +173,11 @@ test('counts only the launches of the given session', (t) => {
 test('reads one line for each launch admitted, and none for a session with no log', (t) => {
   const dataDir = makeSessionLog(t, 0);
 
-  writeFileSync(join(dataDir, 'launches', 's1.log'), '+\njudge 2026-11-30T12-00-00Z F1\n');
+  mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra'), { recursive: true });
+  writeFileSync(
+    join(dataDir, 'sessions', 's1', 'orchestra', 'launches.log'),
+    '+\njudge 2026-11-30T12-00-00Z F1\n',
+  );
 
   assert.deepEqual(readLaunchLog(dataDir, 's1'), ['+', 'judge 2026-11-30T12-00-00Z F1']);
   assert.deepEqual(readLaunchLog(dataDir, 's2'), []);
@@ -239,7 +255,10 @@ test('leaves the three to the reviews past the limit, whatever the verdicts', (t
   assert.deepEqual(withinLimit, [undefined, undefined]);
   assert.equal(judge(run, 'F1'), undefined);
   assert.equal(
-    readFileSync(join(run.dataDir, 'launches', `${ run.sessionId }.log`), 'utf8'),
+    readFileSync(
+      join(run.dataDir, 'sessions', run.sessionId, 'orchestra', 'launches.log'),
+      'utf8',
+    ),
     `+\n+\njudge ${ run.state.runId } F1\n`,
   );
 });
@@ -285,7 +304,11 @@ test('refuses as outside a run when the run state is invalid or of another sessi
   const otherSession = 'other-session';
 
   mkdirSync(join(run.dataDir, 'launches'), { recursive: true });
-  writeFileSync(join(run.dataDir, 'launches', `${ otherSession }.log`), '+\n'.repeat(2));
+  mkdirSync(join(run.dataDir, 'sessions', otherSession, 'orchestra'), { recursive: true });
+  writeFileSync(
+    join(run.dataDir, 'sessions', otherSession, 'orchestra', 'launches.log'),
+    '+\n'.repeat(2),
+  );
   writeSessionLimit(run.dataDir, otherSession, '2\n');
 
   assert.equal(
@@ -294,7 +317,8 @@ test('refuses as outside a run when the run state is invalid or of another sessi
       + 'with /orchestra:agent-limit <n>',
   );
 
-  writeFileSync(join(run.dataDir, 'sessions', `${ run.sessionId }_afk.json`), '{');
+  mkdirSync(join(run.dataDir, 'sessions', run.sessionId, 'autonomia'), { recursive: true });
+  writeFileSync(join(run.dataDir, 'sessions', run.sessionId, 'autonomia', 'afk.json'), '{');
 
   assert.equal(
     admitLaunch(run.dataDir, makeLaunch(run.sessionId)),
@@ -375,7 +399,7 @@ test('refuses a launch on inherited work with a spent allowance as exhausted', (
 
 test('reads the marker of an inherited budget once for a refused launch', (t) => {
   const dataDir = makeInheritedWork(t, {});
-  const marker = join(dataDir, 'sessions', 's1_handoff.json');
+  const marker = join(dataDir, 'sessions', 's1', 'memento', 'handoff.json');
   const read = fs.readFileSync;
   const reads = t.mock.method(fs, 'readFileSync', (...args: Parameters<typeof read>) => (
     read(...args)));
@@ -419,8 +443,9 @@ test('refuses a launch on a marker that lacks a field, naming the file to remove
 test('says that removing an unreadable marker lifts the limit of a task with no launch left',
   (t) => {
     const dataDir = makeInheritedWork(t, { remaining: 0 });
-    const marker = join(dataDir, 'sessions', 's1_handoff.json');
+    const marker = join(dataDir, 'sessions', 's1', 'memento', 'handoff.json');
 
+    mkdirSync(dirname(marker), { recursive: true });
     writeFileSync(marker, '{');
     const refusal = admitLaunch(dataDir, makeLaunch('s1'));
 
@@ -455,9 +480,9 @@ function makeInheritedWork(t: TestContext, start: { readonly remaining?: number 
 // Writes the text as session s1's marker of an inherited budget in the data
 // directory and returns the marker's path.
 function writeMarker(dataDir: string, text: string): string {
-  const marker = join(dataDir, 'sessions', 's1_handoff.json');
+  const marker = join(dataDir, 'sessions', 's1', 'memento', 'handoff.json');
 
-  mkdirSync(join(dataDir, 'sessions'));
+  mkdirSync(dirname(marker), { recursive: true });
   writeFileSync(marker, text);
 
   return marker;
@@ -476,7 +501,11 @@ function makeRunAtLimit(
   writeFileSync(join(run.state.runDirectory, 'finish.json'), JSON.stringify(FINISH_LIST));
   writeSessionLimit(run.dataDir, run.sessionId, '2\n');
   mkdirSync(join(run.dataDir, 'launches'), { recursive: true });
-  writeFileSync(join(run.dataDir, 'launches', `${ run.sessionId }.log`), '+\n'.repeat(launches));
+  mkdirSync(join(run.dataDir, 'sessions', run.sessionId, 'orchestra'), { recursive: true });
+  writeFileSync(
+    join(run.dataDir, 'sessions', run.sessionId, 'orchestra', 'launches.log'),
+    '+\n'.repeat(launches),
+  );
 
   return run;
 }
@@ -512,15 +541,19 @@ function makeLaunch(
 }
 
 function writeSessionLimit(dataDir: string, sessionId: string, text: string): void {
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(dataDir, 'sessions', `${ sessionId }_launch-limit`), text);
+  mkdirSync(join(dataDir, 'sessions', sessionId, 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', sessionId, 'orchestra', 'launch-limit'), text);
 }
 
 function makeSessionLog(t: TestContext, launches: number): string {
   const dataDir = makeTempDir(t);
 
   mkdirSync(join(dataDir, 'launches'));
-  writeFileSync(join(dataDir, 'launches', 's1.log'), '+\n'.repeat(launches));
+  mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra'), { recursive: true });
+  writeFileSync(
+    join(dataDir, 'sessions', 's1', 'orchestra', 'launches.log'),
+    '+\n'.repeat(launches),
+  );
 
   return dataDir;
 }

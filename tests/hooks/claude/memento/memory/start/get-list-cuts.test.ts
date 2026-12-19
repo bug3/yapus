@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   DESCRIPTION_LIMIT,
@@ -31,7 +32,7 @@ test('lists nothing for a list that fits with short descriptions', (t) => {
   const projectRoot = makeMemoryProject(t, [BRIEFS]);
   const personRoot = makeMemoryProject(t, [PAID_RUNS]);
 
-  assert.deepEqual(getListCuts(projectRoot, personRoot), []);
+  assert.deepEqual(getListCuts(projectRoot, join(personRoot, '.yapus', 'memory', 'rules')), []);
 });
 
 // A rule's line takes 99 characters here, so a 12th would pass half the room
@@ -56,7 +57,7 @@ test('lists the person\'s rules cut by their share under their absolute director
   ]);
   const directory = `${ personRoot }/.yapus/memory/rules/`;
 
-  assert.deepEqual(getListCuts(makeTempDir(t), personRoot), [
+  assert.deepEqual(getListCuts(makeTempDir(t), join(personRoot, '.yapus', 'memory', 'rules')), [
     `${ directory }: 1 rules cut from this list by their group's share; read them all with grep`
     + ` "^description:" '${ directory }'*.md, then merge, shorten or remove rules until none is`
     + ' cut.',

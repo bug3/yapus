@@ -16,21 +16,22 @@ import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 const MONTH = '2026-11';
 
-test('creates the sessions and month directories private, .yapus with the default mode', (t) => {
+test('creates the session directories private, .yapus with the default mode', (t) => {
   const projectRoot = makeTempDir(t);
   const sessionsDirectory = join(projectRoot, '.yapus', 'sessions');
   const defaultDirectory = join(projectRoot, 'default');
 
   mkdirSync(defaultDirectory);
-  prepareMonthDirectory(projectRoot, MONTH);
+  prepareMonthDirectory(projectRoot, 'claude', MONTH);
 
   assert.deepEqual(
     [
       getMode(join(projectRoot, '.yapus')),
       getMode(sessionsDirectory),
-      getMode(join(sessionsDirectory, MONTH)),
+      getMode(join(sessionsDirectory, 'claude')),
+      getMode(join(sessionsDirectory, 'claude', MONTH)),
     ],
-    [getMode(defaultDirectory), 0o700, 0o700],
+    [getMode(defaultDirectory), 0o700, 0o700, 0o700],
   );
 });
 
@@ -38,24 +39,25 @@ test('writes the ignore file into the sessions directory alone', (t) => {
   const projectRoot = makeTempDir(t);
   const sessionsDirectory = join(projectRoot, '.yapus', 'sessions');
 
-  prepareMonthDirectory(projectRoot, MONTH);
+  prepareMonthDirectory(projectRoot, 'claude', MONTH);
 
   assert.deepEqual(
     [
       readFileSync(join(sessionsDirectory, '.gitignore'), 'utf8'),
-      existsSync(join(sessionsDirectory, MONTH, '.gitignore')),
+      existsSync(join(sessionsDirectory, 'claude', '.gitignore')),
+      existsSync(join(sessionsDirectory, 'claude', MONTH, '.gitignore')),
       existsSync(join(projectRoot, '.yapus', '.gitignore')),
     ],
-    ['*\n', false, false],
+    ['*\n', false, false, false],
   );
 });
 
-test('adds a month directory private to an existing sessions directory', (t) => {
+test('adds a month directory private to an existing harness directory', (t) => {
   const projectRoot = makeTempDir(t);
-  const sessionsDirectory = join(projectRoot, '.yapus', 'sessions');
+  const sessionsDirectory = join(projectRoot, '.yapus', 'sessions', 'claude');
 
-  prepareMonthDirectory(projectRoot, MONTH);
-  prepareMonthDirectory(projectRoot, '2026-12');
+  prepareMonthDirectory(projectRoot, 'claude', MONTH);
+  prepareMonthDirectory(projectRoot, 'claude', '2026-12');
 
   assert.deepEqual(
     [getMode(join(sessionsDirectory, MONTH)), getMode(join(sessionsDirectory, '2026-12'))],
@@ -66,14 +68,14 @@ test('adds a month directory private to an existing sessions directory', (t) => 
 test('leaves existing directories and an existing ignore file as they are', (t) => {
   const projectRoot = makeTempDir(t);
   const sessionsDirectory = join(projectRoot, '.yapus', 'sessions');
-  const monthDirectory = join(sessionsDirectory, MONTH);
+  const monthDirectory = join(sessionsDirectory, 'claude', MONTH);
   const ignorePath = join(sessionsDirectory, '.gitignore');
 
   mkdirSync(monthDirectory, { recursive: true });
   writeFileSync(ignorePath, '!*.jsonl');
   chmodSync(sessionsDirectory, 0o755);
   chmodSync(monthDirectory, 0o755);
-  prepareMonthDirectory(projectRoot, MONTH);
+  prepareMonthDirectory(projectRoot, 'claude', MONTH);
 
   assert.deepEqual(
     [getMode(sessionsDirectory), getMode(monthDirectory), readFileSync(ignorePath, 'utf8')],
@@ -85,8 +87,8 @@ test('writes the ignore file into an existing sessions directory that has none',
   const projectRoot = makeTempDir(t);
   const sessionsDirectory = join(projectRoot, '.yapus', 'sessions');
 
-  mkdirSync(join(sessionsDirectory, MONTH), { recursive: true });
-  prepareMonthDirectory(projectRoot, MONTH);
+  mkdirSync(join(sessionsDirectory, 'claude', MONTH), { recursive: true });
+  prepareMonthDirectory(projectRoot, 'claude', MONTH);
 
   assert.equal(readFileSync(join(sessionsDirectory, '.gitignore'), 'utf8'), '*\n');
 });
@@ -97,7 +99,7 @@ test('throws and leaves the file when .yapus is a file', (t) => {
   writeFileSync(join(projectRoot, '.yapus'), 'a file where the directory goes');
 
   assert.throws(() => {
-    prepareMonthDirectory(projectRoot, MONTH);
+    prepareMonthDirectory(projectRoot, 'claude', MONTH);
   });
   assert.equal(statSync(join(projectRoot, '.yapus')).isFile(), true);
 });

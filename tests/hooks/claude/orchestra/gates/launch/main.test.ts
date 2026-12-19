@@ -89,7 +89,7 @@ test('hands an allowed launch the rule that names its agent type', (t) => {
 
 test('hands an allowed launch the person\'s rule that names its agent type', (t) => {
   const env = makeProjectEnv(t, []);
-  const rulesDirectory = join(env.CLAUDE_CONFIG_DIR ?? '', '.yapus', 'memory', 'rules');
+  const rulesDirectory = join(env.HOME ?? '', '.yapus', 'user-data', 'rules');
 
   mkdirSync(rulesDirectory, { recursive: true });
   writeFileSync(join(rulesDirectory, 'a.md'), `${ FINISHER_RULE }\nSay a.\n`);
@@ -102,21 +102,13 @@ test('hands an allowed launch the person\'s rule that names its agent type', (t)
   );
 });
 
-test('hands an allowed launch the person\'s rule of the active store, not the old one', (t) => {
+test('hands an allowed launch the person\'s rule of the machine store', (t) => {
   const projectEnv = makeProjectEnv(t, []);
   const home = realpathSync(makeTempDir(t));
-  const oldRules = join(projectEnv.CLAUDE_CONFIG_DIR ?? '', '.yapus', 'memory', 'rules');
-  const activeRules = join(home, '.yapus', 'profiles', 'p1', '.yapus', 'memory', 'rules');
-  const config = realpathSync(projectEnv.CLAUDE_CONFIG_DIR ?? '');
+  const activeRules = join(home, '.yapus', 'user-data', 'rules');
 
-  mkdirSync(oldRules, { recursive: true });
   mkdirSync(activeRules, { recursive: true });
-  writeFileSync(join(oldRules, 'a.md'), `${ FINISHER_RULE }\nSay old.\n`);
   writeFileSync(join(activeRules, 'a.md'), `${ FINISHER_RULE }\nSay a.\n`);
-  writeFileSync(
-    join(home, '.yapus', 'active.json'),
-    JSON.stringify({ format: 1, id: 'p1', config, origin: 'inline' }),
-  );
 
   const hookRun = runHook({ ...projectEnv, HOME: home }, JSON.stringify(FINISHER_CALL));
 
@@ -164,7 +156,8 @@ test('hands nothing in a session switched off', (t) => {
   ]);
 
   mkdirSync(dataDir, { recursive: true });
-  writeFileSync(join(dataDir, 'mode'), 'off');
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'mode'), 'off');
 
   const projectEnv = { ...env, CLAUDE_PROJECT_DIR: projectRoot };
   const hookRun = runHook(projectEnv, JSON.stringify(FINISHER_CALL));
@@ -280,7 +273,6 @@ function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly d
   return {
     env: {
       ...env,
-      HOME: tempDir,
       TMPDIR: tempDir,
       CLAUDE_PROJECT_DIR: tempDir,
     },

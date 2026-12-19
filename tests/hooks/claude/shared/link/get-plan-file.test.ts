@@ -19,6 +19,15 @@ test('gives the path below the plan for a file in a directory of the plan', () =
   });
 });
 
+test('gives the sub-plan and the path below it for a file in a sub-plan', () => {
+  const path = `${ PLANS }/2026-11/topic/sub-plans/afk/slices/s1/notes.md`;
+
+  assert.deepEqual(getPlanFile(ROOT, path), {
+    plan: '2026-11/topic/sub-plans/afk',
+    file: 'slices/s1/notes.md',
+  });
+});
+
 test('gives the same plan for a root written with a trailing slash', () => {
   assert.deepEqual(getPlanFile('/project/', `${ PLANS }/2026-11/topic/S1.md`), {
     plan: '2026-11/topic',

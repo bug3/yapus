@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import { readPluginVersion } from '../../../hooks/shared/read-plugin-version.ts';
 import { setup } from './setup.ts';
 
-test('Codex followed by Claude shares one installed hook directory', (t) => {
-  const { cli, home, claude, git } = setup(t);
+test('Codex followed by Claude upgrades one installed hook directory', (t) => {
+  const { cli, home, claude, git, env } = setup(t);
 
   const install = cli('machine');
 
@@ -15,22 +15,24 @@ test('Codex followed by Claude shares one installed hook directory', (t) => {
   const first = git('config', '--global', 'core.hooksPath');
 
   assert.equal(first, join(home, '.yapus/ordo/hooks/git'));
-  assert.equal(claude().status, 0);
+  assert.equal(claude('upgrade').status, 0);
   assert.equal(git('config', '--global', 'core.hooksPath'), first);
-  assert.equal(existsSync(join(home, '.claude/rules/yapus/ordo/typescript.md')), true);
-  assert.equal(existsSync(join(home, '.claude/yapus/ordo/hooks')), false);
+  assert.equal(existsSync(join(env.CLAUDE_CONFIG_DIR ?? '', 'rules/yapus/ordo/typescript.md')),
+    true);
+  assert.equal(existsSync(join(home, '.claude/rules')), false);
   assert.equal(cli('upgrade').status, 0);
   assert.equal(claude('upgrade').status, 0);
 });
 
-test('Claude followed by Codex preserves the existing directory', (t) => {
-  const { cli, home, claude, git } = setup(t);
+test('Claude followed by Codex keeps one installed hook directory', (t) => {
+  const { cli, home, claude, git, env } = setup(t);
 
   assert.equal(claude().status, 0);
+  assert.equal(existsSync(join(env.CLAUDE_CONFIG_DIR ?? '', 'rules/yapus/ordo/typescript.md')),
+    true);
+  assert.equal(existsSync(join(home, '.claude/rules')), false);
   assert.equal(cli('machine').status, 0);
-  assert.equal(git('config', '--global', 'core.hooksPath'),
-    join(home, '.claude/yapus/ordo/hooks/git'));
-  assert.equal(existsSync(join(home, '.yapus/ordo/hooks')), false);
+  assert.equal(git('config', '--global', 'core.hooksPath'), join(home, '.yapus/ordo/hooks/git'));
 });
 
 test('a foreign hook path refuses both installers without writing anything', (t) => {
@@ -99,29 +101,6 @@ test('an interrupted install is refused with what it left and how to go on', (t)
   rmSync(left, { recursive: true });
   assert.equal(cli('machine').status, 0);
   assert.equal(existsSync(stamp), true);
-});
-
-test('an install beside a Claude hook copy without a stamp is refused', (t) => {
-  const { cli, home, root, claude, git } = setup(t);
-  const lock = join(root, 'gitconfig.lock');
-  const left = join(home, '.claude/yapus/ordo/hooks');
-  const stamp = join(home, '.claude/yapus/ordo/version');
-
-  writeFileSync(lock, '');
-  assert.equal(claude().status, 2);
-  rmSync(lock);
-  assert.equal(existsSync(join(left, 'git/commit-msg')), true);
-  const refusal = cli('machine');
-
-  assert.equal(refusal.status, 2);
-  assert.equal(refusal.stderr, `Ordo setup failed. Unstamped hook directory ${ left }. `
-    + `A Claude Code installation stopped before writing ${ stamp }. `
-    + 'Finish it there or remove the directory, then install again\n');
-  assert.equal(existsSync(join(home, '.yapus')), false);
-  assert.equal(existsSync(join(root, 'gitconfig')), false);
-  rmSync(left, { recursive: true });
-  assert.equal(cli('machine').status, 0);
-  assert.equal(git('config', '--global', 'core.hooksPath'), join(home, '.yapus/ordo/hooks/git'));
 });
 
 test('an older package refuses to upgrade or install over newer hooks', (t) => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   readReturnWords,
@@ -8,7 +8,7 @@ import {
 import {
   type EndRow,
   type LaunchRow,
-  AGENTS_FILE,
+  AGENTS,
   type ResumeRow,
   type ReturnRow,
   type Row,
@@ -285,8 +285,10 @@ test('prints the one line that names return words that cannot be read', (t) => {
 function writeRecord(t: TestContext, rows: readonly Row[]): string {
   const dataDir = makeTempDir(t);
 
+  mkdirSync(dirname(join(dataDir, 'global', 'orchestra', AGENTS.name)), { recursive: true });
+
   writeFileSync(
-    join(dataDir, AGENTS_FILE),
+    join(dataDir, 'global', 'orchestra', AGENTS.name),
     rows.map((row) => `${ JSON.stringify(row) }\n`).join(''),
   );
 

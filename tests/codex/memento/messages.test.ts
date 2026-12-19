@@ -8,12 +8,14 @@ import { test, type TestContext } from 'node:test';
 import { prepareLayout } from '../../../hooks/codex/memento/commands/prepare-layout.ts';
 import { recordChoice } from '../../../hooks/codex/memento/record-choice.ts';
 import { remember } from '../../../hooks/codex/memento/remember.ts';
-import { type Hook, runtimePath } from '../../../hooks/codex/session/read-hook.ts';
+import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { logs } from '../../../hooks/shared/handoff/session-log.ts';
 import { findSessionFile } from '../../../hooks/shared/sessions/find-session-file.ts';
+import { getHarnessDirectory } from '../../../hooks/shared/sessions/get-session-path.ts';
+import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 const DEC = '2026-12-31T23:59:55Z';
@@ -24,7 +26,7 @@ const FUTURE = '{"id":"2026-12:9","n":9,"kind":"future"}\n';
 function fixture(t: TestContext) {
   const lab = makeLab(t);
   const home = join(lab.root, 'home');
-  const runtime = runtimePath(home, 'session');
+  const runtime = codexRuntime(lab.env, 'session');
   const hook: Hook = {
     runtime, home, env: lab.env, root: lab.root, version: '1', session: 'session',
     plugin: 'memento', dependencies: [], initial: lab.cwd, event: 'SessionStart', input: {},
@@ -57,7 +59,7 @@ test('captures a root message once across month changes and recalls after compac
 
   assert.match(recalled, /one/);
   assert.match(recalled, /two/);
-  const log = findSessionFile(cwd, 'codex-session');
+  const log = findSessionFile(getHarnessDirectory(cwd, 'codex'), 'session');
 
   assert.ok(log.kind === 'file');
   assert.equal(statSync(log.path).mode & 0o777, 0o600);
@@ -72,7 +74,7 @@ test('a child, a hook continuation, a tool response and a forged row cannot appr
   send('UserPromptSubmit', { prompt: 'yes', agent_id: 'child' });
   send('PostToolUse', { prompt: 'yes', tool_name: 'request_user_input' });
   assert.throws(() => decide('agree', '--choice', 'a', '--quote', 'yes'), /No typed/);
-  const log = findSessionFile(cwd, 'codex-session');
+  const log = findSessionFile(getHarnessDirectory(cwd, 'codex'), 'session');
 
   assert.ok(log.kind === 'file');
   appendFileSync(log.path, JSON.stringify({
@@ -112,7 +114,7 @@ test('links a correction once and rejects the same line as a later choice', (t) 
   assert.throws(() => decide(...correction, 'ten'), /follow/);
   say('twenty', JAN);
   decide(...correction, 'twenty');
-  const { rows } = readDecisionRows(join(home, '.yapus/decisions'));
+  const { rows } = readDecisionRows(join(home, '.yapus/user-data/decisions'));
 
   assert.deepEqual(rows.map((row) => row.kind), ['typed', 'correction']);
   assert.equal(rows[1]?.kind === 'correction' && rows[1].corrects, id);
@@ -133,7 +135,7 @@ test('links a correction of each decision once', (t) => {
 
   assert.notEqual(correct(size), linked);
   assert.equal(correct(ttl), linked);
-  assert.equal(readDecisionRows(join(home, '.yapus/decisions')).rows.length, 4);
+  assert.equal(readDecisionRows(join(home, '.yapus/user-data/decisions')).rows.length, 4);
 });
 
 test('refuses a lesson by name and writes nothing', (t) => {
@@ -143,7 +145,7 @@ test('refuses a lesson by name and writes nothing', (t) => {
     message: 'Codex records no lesson; use decide, agree or correct with an exact --quote from '
       + 'this session',
   });
-  assert.equal(existsSync(join(home, '.yapus/decisions')), false);
+  assert.equal(existsSync(join(home, '.yapus/user-data/decisions')), false);
 });
 
 test('refuses a confirmation of a run\'s row with the words it records', (t) => {
@@ -156,7 +158,7 @@ test('refuses a confirmation of a run\'s row with the words it records', (t) => 
 
 test('refuses a choice while the month file it goes to ends in a torn line', (t) => {
   const { say, decide, home } = fixture(t);
-  const directory = join(home, '.yapus/decisions');
+  const directory = join(home, '.yapus/user-data/decisions');
 
   say('ten minutes');
   const id = decide('decide', '--question', 'TTL', '--choice', '10', '--quote', 'ten minutes');
@@ -172,7 +174,7 @@ test('refuses a choice while the month file it goes to ends in a torn line', (t)
 
 test('writes a choice after a torn last line of another month file', (t) => {
   const { say, decide, home } = fixture(t);
-  const directory = join(home, '.yapus/decisions');
+  const directory = join(home, '.yapus/user-data/decisions');
 
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, '2020-01.jsonl'), TORN);
@@ -181,21 +183,14 @@ test('writes a choice after a torn last line of another month file', (t) => {
   assert.equal(readDecisionRows(directory).rows.length, 1);
 });
 
-test('refuses a choice while the decision record of Claude Code exists apart', (t) => {
-  const { say, decide, env } = fixture(t);
-
-  mkdirSync(join(String(env.CLAUDE_CONFIG_DIR), '.yapus/decisions'), { recursive: true });
-  say('ten minutes');
-  assert.throws(() => decide('decide', '--question', 'TTL', '--choice', '10', '--quote',
-    'ten minutes'), { message: 'An existing Claude archive requires a verified migration first' });
-});
-
 test('names the file and line of a decision row it cannot read before writing', (t) => {
   const { say, decide, home } = fixture(t);
 
   say('ten minutes');
   const id = decide('decide', '--question', 'TTL', '--choice', '10', '--quote', 'ten minutes');
-  const file = join(home, '.yapus/decisions', `${ id.slice(0, 'YYYY-MM'.length) }.jsonl`);
+  const file = join(
+    home, '.yapus/user-data/decisions', `${ id.slice(0, 'YYYY-MM'.length) }.jsonl`,
+  );
 
   appendFileSync(file, FUTURE);
   assert.throws(() => decide('decide', '--question', 'Size', '--choice', '10', '--quote',
@@ -265,7 +260,7 @@ test('upgrade keeps the old session id and takes an independent copy', (t) => {
   const report = prepareLayout(hook, cwd, { action: 'upgrade', accepted: digest });
 
   assert.match(report, /backup/);
-  assert.equal(findSessionFile(cwd, 'prior').kind, 'file');
+  assert.equal(findSessionFile(getHarnessDirectory(cwd, 'claude'), 'prior').kind, 'file');
   assert.equal(existsSync(source), false);
 });
 

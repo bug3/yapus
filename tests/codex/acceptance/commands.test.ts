@@ -6,9 +6,12 @@ import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { listWork } from '../../../hooks/shared/history/work-record.ts';
+import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
+import { getSettingPath } from '../../../hooks/shared/settings/resolve-setting.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
+import { codexStateRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
 
 // A tool reply as the client hands it back, its newlines escaped in the request text.
 const DECISION_ID = /Output:\\n(\d{4}-\d{2}:\d+)/;
@@ -35,7 +38,7 @@ test('installed commands link the typed choice, the real check, and the initial 
     const base = join(lab.root, 'home/.yapus');
     const project = projectIdentity(lab.cwd, lab.env).id;
     const [work] = listWork({ base, project });
-    const [decision] = readDecisionRows(join(base, 'decisions')).rows;
+    const [decision] = readDecisionRows(join(base, 'user-data', 'decisions')).rows;
 
     assert.equal(work?.point.check?.exit, 0, probe.log.slice(-1400));
     assert.equal(work.remaining, 60);
@@ -54,7 +57,7 @@ test('an installed command refused its store write records no decision', live, a
 
   assert.match(replies, /Process exited with code 2/, probe.log.slice(-1400));
   assert.ok(replies.includes(base), replies.slice(-1400));
-  assert.deepEqual(readDecisionRows(join(base, 'decisions')).rows, []);
+  assert.deepEqual(readDecisionRows(join(base, 'user-data', 'decisions')).rows, []);
 });
 
 test('only a typed limit request may raise the current allowance', live, async (t) => {
@@ -69,7 +72,7 @@ test('only a typed limit request may raise the current allowance', live, async (
   const session = /"thread_id":"([^"]+)"/.exec(probe.log)?.[1];
 
   assert.ok(session !== undefined);
-  const target = join(lab.root, 'home/.yapus/state/yapus/sessions', `${ session }_launch-limit`);
+  const target = getSettingPath(codexStateRoot(lab.env), LIMIT, session);
 
   assert.equal(readFileSync(target, 'utf8'), '1\n');
   assert.match(probe.messages.at(-1) ?? '', /explicit user request/);
@@ -91,11 +94,10 @@ test('a selected Orchestra skill binds the limit only to this session and value'
     const session = /"thread_id":"([^"]+)"/.exec(probe.log)?.[1];
 
     assert.ok(session !== undefined);
-    const directory = join(lab.root, 'home/.yapus/state/yapus');
+    const directory = codexStateRoot(lab.env);
 
-    assert.equal(existsSync(join(directory, 'launch-limit')), false);
-    assert.equal(readFileSync(join(directory, 'sessions', `${ session }_launch-limit`), 'utf8'),
-      '120\n');
+    assert.equal(existsSync(getSettingPath(directory, LIMIT)), false);
+    assert.equal(readFileSync(getSettingPath(directory, LIMIT, session), 'utf8'), '120\n');
     const replies = probe.messages.at(-1) ?? '';
     const exits = Array.from(replies.matchAll(/Process exited with code (\d+)/g), (m) => m[1]);
 

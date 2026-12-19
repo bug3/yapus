@@ -3,12 +3,14 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { runtimePath } from '../../../hooks/codex/session/read-hook.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { readPointKinds } from '../../../hooks/shared/discussion/read-point-kinds.ts';
 import { writeRefusal } from '../../../hooks/shared/files/write-refusal.ts';
-import { projectBase } from '../../../hooks/shared/history/machine-root.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
+import {
+  codexRuntime,
+  projectDirectory,
+} from '../../../hooks/shared/store/layout/machine-store.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
 const SESSION = 'session';
@@ -34,7 +36,7 @@ const PRELOAD = [
   'syncBuiltinESMExports();',
 ].join('\n');
 const HOME = '/home/person';
-const WORK = '/home/person/.yapus/projects/p/work';
+const WORK = '/home/person/.yapus/user-data/projects/p/work';
 
 interface Setup {
   readonly lab: Lab;
@@ -43,7 +45,7 @@ interface Setup {
 
 function setup(t: TestContext): Setup {
   const lab = makeLab(t);
-  const runtime = runtimePath(lab.env.HOME ?? '', SESSION);
+  const runtime = codexRuntime(lab.env, SESSION);
 
   for (const owner of OWNERS) {
     mkdirSync(join(runtime, owner), { recursive: true });
@@ -107,8 +109,7 @@ test('names the refused path and the approval when Autonomia cannot write its st
   const { lab } = state;
   const project = projectIdentity(lab.cwd, lab.env);
   const id = 'run';
-  const runDirectory = join(projectBase(lab.env.HOME ?? ''), 'projects', project.id,
-    'autonomia', id);
+  const runDirectory = join(projectDirectory(lab.env.HOME ?? '', project.id), 'autonomia', id);
   const directory = join(state.runtime, 'autonomia');
 
   mkdirSync(runDirectory, { recursive: true });
@@ -157,18 +158,18 @@ test('keeps the first line of an error that is no refused write', (t) => {
 
 test('names the sandbox for a mkdir in the store that the Codex sandbox refuses', () => {
   assert.equal(writeRefusal(refusal('EPERM', 'mkdir', WORK), { HOME, CODEX_SANDBOX: SANDBOX }),
-    "This session's sandbox does not let the command write /home/person/.yapus/projects/p/work. "
+    "This session's sandbox does not let the command write /home/person/.yapus/user-data/projects/p/work. "
       + 'Approve this one command to run outside the sandbox, then run it again');
 });
 
 test('keeps the first line of a refused write outside the Codex sandbox', () => {
   assert.equal(writeRefusal(refusal('EPERM', 'mkdir', WORK), { HOME }),
-    "EPERM: refused, mkdir '/home/person/.yapus/projects/p/work'");
+    "EPERM: refused, mkdir '/home/person/.yapus/user-data/projects/p/work'");
 });
 
 test('keeps the first line of a refusal that is not the sandbox answer', () => {
   assert.equal(writeRefusal(refusal('EACCES', 'rename', WORK), { HOME, CODEX_SANDBOX: SANDBOX }),
-    "EACCES: refused, rename '/home/person/.yapus/projects/p/work'");
+    "EACCES: refused, rename '/home/person/.yapus/user-data/projects/p/work'");
 });
 
 test('keeps the first line of a refused write outside the store', () => {

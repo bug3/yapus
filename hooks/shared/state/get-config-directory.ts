@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { CLAUDE_FOLDER } from '../store/layout/harness-homes.ts';
 
 // Claude Code's configuration directory, which holds the auto memory of every
 // project: CLAUDE_CONFIG_DIR, else .claude under HOME, else undefined. An
@@ -12,5 +13,5 @@ export function getConfigDirectory(env: NodeJS.ProcessEnv): string | undefined {
     return configDirectory;
   }
 
-  return home === undefined || home === '' ? undefined : join(home, '.claude');
+  return home === undefined || home === '' ? undefined : join(home, CLAUDE_FOLDER);
 }

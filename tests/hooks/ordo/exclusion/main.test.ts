@@ -12,7 +12,7 @@ const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', 'hooks', 'run.s
 const SUBPROCESS_TIMEOUT_MS = 20000;
 const SETTINGS = join('.claude', 'settings.local.json');
 const PATTERN_SETTINGS =
-  '{\n  "claudeMdExcludes": [\n    "**/.claude/rules/yapus/ordo/**"\n  ]\n}\n';
+  '{\n  "claudeMdExcludes": [\n    "**/rules/yapus/ordo/**"\n  ]\n}\n';
 // Sorts before any temporary directory, as '0' comes before every letter.
 const OTHER_ROOT = '/0/other';
 const LAST_ROOT = '/~/last';
@@ -95,7 +95,7 @@ test('exclude keeps the other settings keys and entries and adds the pattern onc
   assert.equal(
     readFileSync(settingsPath, 'utf8'),
     '{\n  "model": "opus",\n  "claudeMdExcludes": [\n    "**/other/**",\n'
-      + '    "**/.claude/rules/yapus/ordo/**"\n  ],\n  "env": {\n    "A": "1"\n  }\n}\n',
+      + '    "**/rules/yapus/ordo/**"\n  ],\n  "env": {\n    "A": "1"\n  }\n}\n',
   );
 });
 
@@ -106,7 +106,7 @@ test('exclude adds the key to settings without one', (t) => {
   assert.equal(
     readFileSync(settingsPath, 'utf8'),
     '{\n  "model": "opus",\n  "claudeMdExcludes": [\n'
-      + '    "**/.claude/rules/yapus/ordo/**"\n  ]\n}\n',
+      + '    "**/rules/yapus/ordo/**"\n  ]\n}\n',
   );
 });
 
@@ -252,7 +252,7 @@ test('exclude from a subdirectory writes the main root and its settings', (t) =>
 test('include takes out the root and the pattern and keeps the rest', (t) => {
   const { root, home, listPath, settingsPath } = makeProject(t, {
     settingsText: '{"model": "opus", "claudeMdExcludes":'
-      + ' ["**/other/**", "**/.claude/rules/yapus/ordo/**"]}',
+      + ' ["**/other/**", "**/rules/yapus/ordo/**"]}',
   });
 
   writeList(listPath, [OTHER_ROOT, root]);
@@ -337,7 +337,7 @@ test('exclude warns when git does not ignore the settings file', (t) => {
 test('exclude outside git writes the directory itself without a warning', (t) => {
   const directory = realpathSync(makeTempDir(t));
   const home = makeTempDir(t);
-  const listPath = join(home, '.claude', 'yapus', 'ordo', 'excluded.json');
+  const listPath = join(home, '.yapus', 'ordo', 'excluded.json');
   const { status, stdout } = runExclusion(directory, 'exclude', { home });
 
   assert.equal(status, 0);
@@ -388,11 +388,11 @@ function makeProject(
 ): Project {
   const root = realpathSync(makeTempRepo(t));
   const home = makeTempDir(t);
-  const listPath = join(home, '.claude', 'yapus', 'ordo', 'excluded.json');
+  const listPath = join(home, '.yapus', 'ordo', 'excluded.json');
   const settingsPath = join(root, SETTINGS);
 
   writeFileSync(join(root, '.gitignore'), '.claude/settings.local.json\n');
-  mkdirSync(join(home, '.claude', 'yapus', 'ordo'), { recursive: true });
+  mkdirSync(join(home, '.yapus', 'ordo'), { recursive: true });
 
   if (roots !== undefined) {
     writeList(listPath, roots);

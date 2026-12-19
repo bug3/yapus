@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { readLimit } from '../../../../../hooks/shared/settings/read-limit.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
@@ -15,7 +15,7 @@ const PLUGIN = { plugin: 'orchestra', origin: 'inline' } as const;
 
 test('writes the limit for the session', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
-  const path = join(dataDir, 'sessions', 's1_launch-limit');
+  const path = join(dataDir, 'sessions', 's1', 'orchestra', 'launch-limit');
   const run = runLimit([pluginDataDir, 's1', '60'], makeTempDir(t), env);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
@@ -25,7 +25,7 @@ test('writes the limit for the session', (t) => {
 
 test('writes the global file with --global after the value', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
-  const path = join(dataDir, 'launch-limit');
+  const path = join(dataDir, 'global', 'orchestra', 'launch-limit');
   const run = runLimit([pluginDataDir, 's1', '7', '--global'], makeTempDir(t), env);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
@@ -36,7 +36,7 @@ test('writes the global file with --global after the value', (t) => {
 
 test('writes the global file with --global before the value', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
-  const path = join(dataDir, 'launch-limit');
+  const path = join(dataDir, 'global', 'orchestra', 'launch-limit');
   const run = runLimit([pluginDataDir, 's1', '--global', '0'], makeTempDir(t), env);
 
   assert.equal(run.status, 0);
@@ -48,10 +48,10 @@ test('says a session file overrides a global write', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
 
   mkdirSync(dataDir, { recursive: true });
-  const path = join(dataDir, 'launch-limit');
+  const path = join(dataDir, 'global', 'orchestra', 'launch-limit');
 
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(dataDir, 'sessions', 's1_launch-limit'), '5\n');
+  mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', 's1', 'orchestra', 'launch-limit'), '5\n');
 
   const run = runLimit([pluginDataDir, 's1', '90', '--global'], makeTempDir(t), env);
 
@@ -64,10 +64,10 @@ test('names the file when the limit in force is invalid', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
 
   mkdirSync(dataDir, { recursive: true });
-  const bad = join(dataDir, 'sessions', 's1_launch-limit');
-  const path = join(dataDir, 'launch-limit');
+  const bad = join(dataDir, 'sessions', 's1', 'orchestra', 'launch-limit');
+  const path = join(dataDir, 'global', 'orchestra', 'launch-limit');
 
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
+  mkdirSync(dirname(bad), { recursive: true });
   writeFileSync(bad, 'many\n');
 
   const run = runLimit([pluginDataDir, 's1', '9', '--global'], makeTempDir(t), env);
@@ -82,7 +82,7 @@ test('names the file when the limit in force is invalid', (t) => {
 
 test('writes the largest safe integer and the gate reads it back', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
-  const path = join(dataDir, 'sessions', 's1_launch-limit');
+  const path = join(dataDir, 'sessions', 's1', 'orchestra', 'launch-limit');
   const run = runLimit([pluginDataDir, 's1', '9007199254740991'], makeTempDir(t), env);
 
   assert.equal(run.status, 0);
@@ -100,7 +100,10 @@ test('does not touch another session', (t) => {
 
   runLimit([pluginDataDir, 's1', '3'], makeTempDir(t), env);
 
-  assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1_launch-limit']);
+  assert.deepEqual(
+    readdirSync(join(dataDir, 'sessions'), { recursive: true }).sort(),
+    ['s1', join('s1', 'orchestra'), join('s1', 'orchestra', 'launch-limit')],
+  );
 });
 
 test('runs through run.sh', (t) => {
@@ -112,7 +115,10 @@ test('runs through run.sh', (t) => {
   );
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
-  assert.equal(readFileSync(join(dataDir, 'sessions', 's1_launch-limit'), 'utf8'), '12\n');
+  assert.equal(
+    readFileSync(join(dataDir, 'sessions', 's1', 'orchestra', 'launch-limit'), 'utf8'),
+    '12\n',
+  );
   assert.match(run.stdout, /^wrote [^\n]*; this session's launch limit is 12 \(session\)\n$/u);
 });
 

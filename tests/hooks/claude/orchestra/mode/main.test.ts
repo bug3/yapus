@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
@@ -16,7 +16,7 @@ const PLUGIN = { plugin: 'orchestra', origin: 'inline' } as const;
 
 test('writes on for the session and prints the policy', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
-  const path = join(dataDir, 'sessions', 's1_mode');
+  const path = join(dataDir, 'sessions', 's1', 'orchestra', 'mode');
   const run = runMode([pluginDataDir, 's1', 'on'], makeTempDir(t), env);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
@@ -26,7 +26,7 @@ test('writes on for the session and prints the policy', (t) => {
 
 test('writes off for the session and prints the off line', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
-  const path = join(dataDir, 'sessions', 's1_mode');
+  const path = join(dataDir, 'sessions', 's1', 'orchestra', 'mode');
   const run = runMode([pluginDataDir, 's1', 'off'], makeTempDir(t), env);
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
@@ -36,7 +36,7 @@ test('writes off for the session and prints the off line', (t) => {
 
 test('writes the global file with --global after the value', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
-  const path = join(dataDir, 'mode');
+  const path = join(dataDir, 'global', 'orchestra', 'mode');
   const run = runMode([pluginDataDir, 's1', 'off', '--global'], makeTempDir(t), env);
 
   assert.equal(run.status, 0);
@@ -47,7 +47,7 @@ test('writes the global file with --global after the value', (t) => {
 
 test('writes the global file with --global before the value', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
-  const path = join(dataDir, 'mode');
+  const path = join(dataDir, 'global', 'orchestra', 'mode');
   const run = runMode([pluginDataDir, 's1', '--global', 'on'], makeTempDir(t), env);
 
   assert.equal(run.status, 0);
@@ -59,10 +59,10 @@ test('says a session file overrides a global write', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
 
   mkdirSync(dataDir, { recursive: true });
-  const path = join(dataDir, 'mode');
+  const path = join(dataDir, 'global', 'orchestra', 'mode');
 
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off\n');
+  mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', 's1', 'orchestra', 'mode'), 'off\n');
 
   const run = runMode([pluginDataDir, 's1', 'on', '--global'], makeTempDir(t), env);
 
@@ -75,10 +75,10 @@ test('prints the policy when the mode in force is invalid', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
 
   mkdirSync(dataDir, { recursive: true });
-  const bad = join(dataDir, 'sessions', 's1_mode');
-  const path = join(dataDir, 'mode');
+  const bad = join(dataDir, 'sessions', 's1', 'orchestra', 'mode');
+  const path = join(dataDir, 'global', 'orchestra', 'mode');
 
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
+  mkdirSync(dirname(bad), { recursive: true });
   writeFileSync(bad, 'maybe\n');
 
   const run = runMode([pluginDataDir, 's1', 'off', '--global'], makeTempDir(t), env);
@@ -96,7 +96,10 @@ test('does not touch another session', (t) => {
 
   runMode([pluginDataDir, 's1', 'off'], makeTempDir(t), env);
 
-  assert.deepEqual(readdirSync(join(dataDir, 'sessions')), ['s1_mode']);
+  assert.deepEqual(
+    readdirSync(join(dataDir, 'sessions'), { recursive: true }).sort(),
+    ['s1', join('s1', 'orchestra'), join('s1', 'orchestra', 'mode')],
+  );
 });
 
 test('runs through run.sh', (t) => {
@@ -108,7 +111,10 @@ test('runs through run.sh', (t) => {
   );
 
   assert.deepEqual([run.status, run.stderr], [0, '']);
-  assert.equal(readFileSync(join(dataDir, 'sessions', 's1_mode'), 'utf8'), 'off\n');
+  assert.equal(
+    readFileSync(join(dataDir, 'sessions', 's1', 'orchestra', 'mode'), 'utf8'),
+    'off\n',
+  );
   assert.match(run.stdout, /^wrote [^\n]*; this session is off \(session\)\n/u);
 });
 

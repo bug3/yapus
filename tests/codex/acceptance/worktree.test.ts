@@ -3,16 +3,15 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
-import { runtimePath } from '../../../hooks/codex/session/read-hook.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
+import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 test('installed commands stay in the opening checkout even across linked worktrees', (t) => {
   const lab = makeLab(t);
-  const home = join(lab.root, 'home');
   const env = { ...lab.env, CODEX_THREAD_ID: 'source' };
-  const runtime = runtimePath(home, 'source');
+  const runtime = codexRuntime(env, 'source');
   const market = join(lab.root, 'market');
   const linked = join(lab.root, 'other');
   const cases = [

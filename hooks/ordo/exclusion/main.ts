@@ -5,11 +5,12 @@ import { getMainRoot } from '../../shared/exclusion/get-main-root.ts';
 import { readExclusions } from '../../shared/exclusion/read-exclusions.ts';
 import { getFirstLine } from '../../shared/get-first-line.ts';
 import { runGit } from '../../shared/git/run-git.ts';
+import { getProjectSettingsPath } from '../../shared/hooks-path/get-project-directory.ts';
 import { type ExclusionMode, mergeSettings } from './merge-settings.ts';
 import { getChangedExclusions, writeExclusions } from './write-exclusions.ts';
 import { writeFile } from './write-file.ts';
 
-const SETTINGS_PATH = join('.claude', 'settings.local.json');
+const SETTINGS_PATH = getProjectSettingsPath();
 const LISTED_FILES_ARGS = ['ls-files', '--cached', '--others', '--exclude-standard', '--'];
 const UNDO_COMMANDS: Readonly<Record<ExclusionMode, string>> = {
   exclude: '/ordo:include',

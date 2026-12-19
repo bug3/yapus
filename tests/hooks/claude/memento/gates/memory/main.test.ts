@@ -43,7 +43,7 @@ test('denies a new topic file on stdout at exit 0 with the whole reason', (t) =>
   const gateRun = runGate(gate, makeWrite(join(gate.memoryDirectory, 'x.md'), UNDECLARED));
   const sorting = readSorting({
     memory: join(gate.projectRoot, '.yapus', 'memory'),
-    personRules: join(gate.configDirectory, '.yapus', 'memory', 'rules'),
+    personRules: join(String(gate.env.HOME), '.yapus', 'user-data', 'rules'),
   });
 
   assert.ok(sorting.kind === 'text');
@@ -60,21 +60,10 @@ test('denies a new topic file on stdout at exit 0 with the whole reason', (t) =>
   });
 });
 
-test('names the person\'s rules of the active store when a profile is active', (t) => {
+test('names the person\'s rules of the machine store', (t) => {
   const gate = makeGate(t, makeMemoryProject(t, []), []);
   const home = realpathSync(makeTempDir(t));
-  const activeRules = join(home, '.yapus', 'profiles', 'p1', '.yapus', 'memory', 'rules');
-
-  mkdirSync(activeRules, { recursive: true });
-  writeFileSync(
-    join(home, '.yapus', 'active.json'),
-    JSON.stringify({
-      format: 1,
-      id: 'p1',
-      config: realpathSync(gate.configDirectory),
-      origin: 'inline',
-    }),
-  );
+  const personRules = join(home, '.yapus', 'user-data', 'rules');
 
   const gateRun = runGate(
     { ...gate, env: { ...gate.env, HOME: home } },
@@ -82,7 +71,7 @@ test('names the person\'s rules of the active store when a profile is active', (
   );
 
   assert.deepEqual([gateRun.status, gateRun.stderr], [0, '']);
-  assert.ok(gateRun.stdout.includes(` <name>.md in ${ activeRules }. Not for `));
+  assert.ok(gateRun.stdout.includes(` <name>.md in ${ personRules }. Not for `));
 });
 
 test('passes a new topic file that says why every session needs it', (t) => {
@@ -168,7 +157,8 @@ test('passes both denied files in a session the mode file switches off', (t) => 
   const topicPath = join(gate.memoryDirectory, 'x.md');
 
   mkdirSync(gate.dataDir, { recursive: true });
-  writeFileSync(join(gate.dataDir, 'mode'), 'off\n');
+  mkdirSync(join(gate.dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(gate.dataDir, 'global', 'orchestra', 'mode'), 'off\n');
 
   const undeclaredRun = runGate(gate, makeWrite(topicPath, UNDECLARED));
   const emptyRun = runGate(gate, makeWrite(topicPath, EMPTY_DECLARATION));
@@ -257,7 +247,7 @@ function makeGate(t: TestContext, projectRoot: string, files: readonly TempFile[
   const home = makeTempDir(t);
 
   return {
-    env: { ...env, HOME: home, CLAUDE_PROJECT_DIR: projectRoot },
+    env: { ...env, CLAUDE_PROJECT_DIR: projectRoot },
     projectRoot,
     configDirectory,
     memoryDirectory,

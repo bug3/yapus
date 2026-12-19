@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   getStartText,
   PROCEDURE_PATH,
   type StartTarget,
 } from '../../../../../../hooks/claude/contextus/discussion/start/get-start-text.ts';
+import {
+  SESSION_RECORD,
+} from '../../../../../../hooks/claude/shared/decisions/store/get-session-record-path.ts';
+import { MODE } from '../../../../../../hooks/shared/settings/read-mode.ts';
+import {
+  getSettingPath,
+  type Leaf,
+} from '../../../../../../hooks/shared/settings/resolve-setting.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
@@ -45,17 +53,19 @@ function makeTarget(t: TestContext): StartTarget {
   return { dataDir: makeTempDir(t), sessionId: SESSION_ID, projectRoot: PROJECT_ROOT };
 }
 
-function writeSessionFile(dataDir: string, name: string, text: string): void {
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }_${ name }`), text);
+function writeSessionFile(dataDir: string, leaf: Leaf, text: string): void {
+  const path = getSettingPath(dataDir, leaf, SESSION_ID);
+
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
 }
 
 function writeRecordFile(dataDir: string, recordDirectory: string): void {
-  writeSessionFile(dataDir, 'record.json', `${ JSON.stringify({ recordDirectory }) }\n`);
+  writeSessionFile(dataDir, SESSION_RECORD, `${ JSON.stringify({ recordDirectory }) }\n`);
 }
 
 function getRecordPath(dataDir: string): string {
-  return join(dataDir, 'sessions', `${ SESSION_ID }_record.json`);
+  return join(dataDir, 'sessions', SESSION_ID, 'memento', 'record.json');
 }
 
 function formatAgreeLine(target: StartTarget): string {
@@ -100,7 +110,7 @@ test('puts the mode-off warning before the agree line in a session switched off'
   const target = makeTarget(t);
 
   writeRecordFile(target.dataDir, RECORD_DIRECTORY);
-  writeSessionFile(target.dataDir, 'mode', 'off');
+  writeSessionFile(target.dataDir, MODE, 'off');
 
   assert.equal(
     getText(target),
@@ -112,7 +122,7 @@ test('gives the agree line alone in a session switched on', (t) => {
   const target = makeTarget(t);
 
   writeRecordFile(target.dataDir, RECORD_DIRECTORY);
-  writeSessionFile(target.dataDir, 'mode', 'on');
+  writeSessionFile(target.dataDir, MODE, 'on');
 
   assert.equal(getText(target), fill(formatAgreeLine(target), RECORD_DIRECTORY));
 });
@@ -131,7 +141,7 @@ test('says the ok cannot be recorded and gives an empty record argument with no 
 test('gives the missing variant, not the mode-off warning, with no file in a session off', (t) => {
   const target = makeTarget(t);
 
-  writeSessionFile(target.dataDir, 'mode', 'off');
+  writeSessionFile(target.dataDir, MODE, 'off');
 
   const text = getText(target);
 
@@ -156,7 +166,7 @@ for (const [name, content, detail] of [
     const target = makeTarget(t);
     const path = getRecordPath(target.dataDir);
 
-    writeSessionFile(target.dataDir, 'record.json', content);
+    writeSessionFile(target.dataDir, SESSION_RECORD, content);
 
     const record = `The decision record's directory cannot be read from \`${ path }\`: ${
       detail }. ${ NOT_RECORDED }`;

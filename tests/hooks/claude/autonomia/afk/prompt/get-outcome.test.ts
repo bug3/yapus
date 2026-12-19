@@ -46,11 +46,11 @@ test('writes an /afk prompt as typed, quotes, $, ; and backticks whole', (t) => 
     time: TIME,
     prompt: TYPED,
     projectRoot: input.projectRoot,
-    recordDirectory: join(String(input.env.CLAUDE_CONFIG_DIR), '.yapus', 'decisions'),
+    recordDirectory: join(String(input.env.HOME), '.yapus', 'user-data', 'decisions'),
   });
 });
 
-test('writes the record directory under .claude in HOME with no CLAUDE_CONFIG_DIR', (t) => {
+test('writes the record directory in the machine store with no CLAUDE_CONFIG_DIR', (t) => {
   const input = makeInput(t, '/afk finish it');
   const home = makeTempDir(t);
 
@@ -58,7 +58,7 @@ test('writes the record directory under .claude in HOME with no CLAUDE_CONFIG_DI
 
   assert.equal(
     readPromptFile(input).recordDirectory,
-    join(home, '.claude', '.yapus', 'decisions'),
+    join(home, '.yapus', 'user-data', 'decisions'),
   );
 });
 

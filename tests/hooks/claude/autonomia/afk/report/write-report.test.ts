@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   appendDecisionRow,
@@ -27,6 +27,7 @@ import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 import { addLandingWorktree } from '../helpers/make-landing-run.ts';
+import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 
 const MAX_HEAD_LINES = 12;
 const MASTER_PLAN = '2026-12/work';
@@ -442,7 +443,7 @@ test('gives a head of at most 12 lines that opens the report, outcome and counts
         '- Unread lines of record.jsonl: 1.',
         `- Push and pull request: \`git push -u origin ${ getBranch(run) } && gh pr create --fill\``,
         `- Merge, once the checks pass: \`gh pr merge ${ getBranch(run) }\``,
-        `- Undo: \`/afk undo ${ basename(state.runDirectory) }\``,
+        `- Undo: \`/afk undo ${ getRunName(state.runDirectory) }\``,
         `- Report: \`${ report.path }\``,
       ],
     ],

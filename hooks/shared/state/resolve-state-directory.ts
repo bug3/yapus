@@ -1,5 +1,7 @@
 import { basename, isAbsolute, join } from 'node:path';
-import { machineRoot } from '../history/machine-root.ts';
+import { getProfileKey } from '../store/layout/get-profile-key.ts';
+import { CLAUDE_FOLDER } from '../store/layout/harness-homes.ts';
+import { stateRoot } from '../store/layout/machine-store.ts';
 import { getConfigDirectory } from './get-config-directory.ts';
 
 // The directory the plugins share their settings and records in, taken from
@@ -36,15 +38,19 @@ export const NO_STATE_DIRECTORY = 'no state directory: CLAUDE_PLUGIN_DATA is not
 export const SET_STATE_DIRECTORY = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
 
 // The state directory of a plugin's data directory, CLAUDE_PLUGIN_DATA:
-// <config>/.yapus/state/<origin>, with the configuration directory of
+// ~/.yapus/user-data/state/claude/<profile>/<origin>, the stateRoot of the
+// profile getProfileKey gives the configuration directory of
 // getConfigDirectory. Unconfigured when the data directory is unset or
-// empty, or no configuration directory is set; invalid when either is
-// relative or the data directory's name is not <plugin>-<origin>.
+// empty, or no configuration directory or HOME is set; invalid when either
+// directory or HOME is relative or the data directory's name is not
+// <plugin>-<origin>.
 export function resolveStateDirectory(
   pluginDataDir: string | undefined,
   env: NodeJS.ProcessEnv,
 ): StateDirectory {
   const configDirectory = getConfigDirectory(env);
+
+  const home = env.HOME;
 
   if (pluginDataDir === undefined || pluginDataDir === '' || configDirectory === undefined) {
     return { kind: 'unconfigured' };
@@ -53,6 +59,14 @@ export function resolveStateDirectory(
   if (!isAbsolute(configDirectory)) {
     return invalid(`the configuration directory ${ configDirectory } is not an absolute path; `
       + 'set CLAUDE_CONFIG_DIR, or HOME when it is unset, to an absolute path');
+  }
+
+  if (home === undefined || home === '') {
+    return { kind: 'unconfigured' };
+  }
+
+  if (!isAbsolute(home)) {
+    return invalid(`HOME ${ home } is not an absolute path; set HOME to an absolute path`);
   }
 
   if (!isAbsolute(pluginDataDir)) {
@@ -68,9 +82,9 @@ export function resolveStateDirectory(
       + `${ String(PLUGINS.at(-1)) }; ${ GIVE_DATA_DIR }`);
   }
 
-  const root = machineRoot(env.HOME ?? '', configDirectory);
+  const profile = getProfileKey(configDirectory, join(home, CLAUDE_FOLDER));
 
-  return { kind: 'resolved', path: join(root, 'state', origin) };
+  return { kind: 'resolved', path: stateRoot(home, { harness: 'claude', profile, origin }) };
 }
 
 function invalid(detail: string): StateDirectory {

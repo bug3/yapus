@@ -4,7 +4,9 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -63,6 +65,23 @@ test('leaves the directory of runs when its ignore file is gone', (t) => {
   restoreRepository(getGit(root), target);
 
   assert.equal(existsSync(record), true);
+});
+
+test('keeps the run when the directory of runs links inside the project', (t) => {
+  const run = makeAfkRun(t, { files: FILES });
+  const root = run.projectRoot;
+  const target = recordRestorePoint(root, 'refs/yapus/afk/run');
+  const record = join(run.state.runDirectory, 'record.jsonl');
+  const store = join(root, 'store');
+
+  writeFileSync(record, '{}\n');
+  rmSync(join(getAfkDirectory(root), '.gitignore'));
+  mkdirSync(store);
+  renameSync(getAfkDirectory(root), join(store, 'afk'));
+  symlinkSync(join(store, 'afk'), getAfkDirectory(root));
+  restoreRepository(getGit(root), target, getAfkDirectory(root));
+
+  assert.equal(readFileSync(record, 'utf8'), '{}\n');
 });
 
 test('brings back a file changed in the second the index was written', (t) => {

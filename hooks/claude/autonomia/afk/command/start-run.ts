@@ -402,7 +402,7 @@ function runGit(cwd: string, args: readonly string[]): void {
 // the end whether the person changed it during the run. A higher limit in
 // force for the session is left as it is.
 function writeLaunchLimit(dataDir: string, sessionId: string, launchesBefore: number): void {
-  const path = getSettingPath(dataDir, LIMIT.name, sessionId);
+  const path = getSettingPath(dataDir, LIMIT, sessionId);
   const own = readLimit(dataDir, sessionId);
   const limit = launchesBefore + RUN_LAUNCH_LIMIT;
   const text = own.kind === 'value' && own.value >= limit ? undefined : `${ String(limit) }\n`;

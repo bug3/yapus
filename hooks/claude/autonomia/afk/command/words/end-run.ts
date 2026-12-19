@@ -1,12 +1,12 @@
 import { existsSync, rmSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { getFirstLine } from '../../../../../shared/get-first-line.ts';
 import { countLaunches } from '../../../../shared/gates/launch/admit-launch.ts';
 import type { Target } from '../../../../../shared/settings/get-target.ts';
 import { getHandoverCommit } from '../../landing/get-handover-commit.ts';
 import type { RestorePoint } from '../../report/get-report-facts.ts';
 import { writeReport } from '../../report/write-report.ts';
-import { RUN_FILES } from '../../../../../shared/afk/get-run-directory.ts';
+import { getRunName, RUN_FILES } from '../../../../../shared/afk/get-run-directory.ts';
 import { getActiveMarkerPath } from '../../../../shared/afk/state/get-run-state-path.ts';
 import {
   type EndReason,
@@ -63,7 +63,7 @@ export function endRun(target: Target, ending: RunEnding): EndedRun {
   }
 
   const state: RunState = { ...read.state, endedAt: time, endReason };
-  const runName = basename(state.runDirectory);
+  const runName = getRunName(state.runDirectory);
   const runLaunches = countLaunches(dataDir, sessionId) - state.launchesBefore;
 
   writeRunState(dataDir, sessionId, state);
@@ -107,9 +107,9 @@ function removeActiveMarker(target: Target, pluginDataDir: string, time: string)
 // an end whose deadline the time is not past, compared strictly as the door
 // compares it; a state that cannot be read or parsed names none.
 function hasActiveRun(target: Target, time: string): boolean {
-  const { dataDir, sessionId } = target;
+  const { dataDir } = target;
 
-  return listSessionIds(dataDir, sessionId).some((id) => {
+  return listSessionIds(dataDir).some((id) => {
     try {
       const read = readRunState(dataDir, id);
 

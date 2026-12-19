@@ -1,12 +1,11 @@
 import { join } from 'node:path';
 import { readRecord, field } from '../../../shared/files/read-record.ts';
 import { writeRefusal } from '../../../shared/files/write-refusal.ts';
-import { settingsRoot } from '../../../shared/history/machine-root.ts';
 import { readBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
 import { readLimit } from '../../../shared/settings/read-limit.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
+import { codexRuntime, codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import { currentProject } from '../../session/current-project.ts';
-import { runtimePath } from '../../session/read-hook.ts';
 import { finishSlice } from '../plans/finish-slice.ts';
 import { readPlan } from '../plans/read-plan.ts';
 import { roles } from '../roles/roles.ts';
@@ -21,9 +20,8 @@ const { env } = process;
 function main(): string {
   const [action = 'status', ...args] = process.argv.slice(2);
   const sessionId = env.CODEX_THREAD_ID ?? '';
-  const home = env.HOME ?? '';
-  const dataDir = settingsRoot(home);
-  const directory = join(runtimePath(home, sessionId), 'orchestra');
+  const dataDir = codexStateRoot(env);
+  const directory = join(codexRuntime(env, sessionId), 'orchestra');
   const active = readRecord(join(directory, 'active.json'));
   const cwd = field(active, 'initial');
   const project = currentProject(cwd, env);
@@ -50,7 +48,7 @@ function main(): string {
     const report = agentReport(directory);
 
     return JSON.stringify(action === 'agent-report' ? report : {
-      sessionId, roles, preferences: rolePreferences(home),
+      sessionId, roles, preferences: rolePreferences(env),
       mode: readMode(dataDir, sessionId), limit: readLimit(dataDir, sessionId),
       bugHunt: readBugHunt(dataDir, sessionId), ...report,
     });

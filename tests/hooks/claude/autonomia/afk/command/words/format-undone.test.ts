@@ -4,7 +4,7 @@ import {
   formatUndone,
 } from '../../../../../../../hooks/claude/autonomia/afk/command/words/format-undone.ts';
 
-const NAME = '30T11-23-04Z_s1';
+const NAME = 's1/30T11-23-04Z';
 const END = 'refs/yapus/afk/2026-11-30T11-23-04Z/end';
 
 test('names the handover, the kept state and its undo with no file put back', () => {

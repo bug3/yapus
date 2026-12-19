@@ -1,12 +1,12 @@
 import { dirname, join } from 'node:path';
 import { excerpt } from '../../shared/handoff/search-sessions.ts';
-import { machineRoot, projectBase } from '../../shared/history/machine-root.ts';
 import { listWork } from '../../shared/history/work-record.ts';
-import { readRuleEntries } from '../../shared/memory/read-entries.ts';
+import { readPersonRuleEntries, readRuleEntries } from '../../shared/memory/read-entries.ts';
 import { getPlansDirectory } from '../../shared/plan-link/get-plans-directory.ts';
 import { formatRecall } from '../../shared/recall/format-recall.ts';
 import { readPrompts } from '../../shared/recall/read-prompts.ts';
 import { readPlans } from '../../shared/sessions/read-plans.ts';
+import { machineStore, personRulesDirectory } from '../../shared/store/layout/machine-store.ts';
 import { findMoves } from '../../shared/upgrade/find-moves.ts';
 import type { Hook } from '../session/read-hook.ts';
 import type { Project } from '../../shared/history/project-identity.ts';
@@ -20,9 +20,11 @@ const TEXTS = {
 } as const;
 
 export function recall(hook: Hook, project: Project, path?: string): string {
-  const base = machineRoot(hook.home);
-  const rules = [...new Set([project.primary, dirname(base)])]
-    .flatMap((root) => readRuleEntries(root).entries.map((rule) => ({ root, rule })))
+  const person = personRulesDirectory(hook.home);
+  const rules = [
+    ...readRuleEntries(project.primary).entries.map((rule) => ({ root: project.primary, rule })),
+    ...readPersonRuleEntries(person).entries.map((rule) => ({ root: dirname(person), rule })),
+  ]
     .filter(({ rule }) => rule.event === undefined && rule.supersededBy === undefined)
     .map(({ root, rule }) => ({
       file: join(root, rule.path), description: excerpt(rule.description),
@@ -37,7 +39,7 @@ export function recall(hook: Hook, project: Project, path?: string): string {
   }
 
   if (hook.input.source === 'compact' || hook.input.source === 'resume') {
-    const work = listWork({ base: projectBase(hook.home), project: project.id })
+    const work = listWork({ base: machineStore(hook.home), project: project.id })
       .filter((entry) => entry.sessions.at(-1)?.session === hook.session && !entry.released);
     const plans = readPlans(getPlansDirectory(project.primary));
     const read = path === undefined ? undefined : readPrompts(path);

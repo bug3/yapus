@@ -49,7 +49,7 @@ import { getGitEnv, runGit } from '../../../../../helpers/run-git.ts';
 
 const SESSION_ID = 's1';
 const STARTED_AT = '2026-11-30T11:23:04.539Z';
-const RUN_DIRECTORY = '.yapus/afk/2026-11/30T11-23-04Z_s1';
+const RUN_DIRECTORY = '.yapus/afk/claude/2026-11/s1/30T11-23-04Z';
 const BILLING = { authMethod: 'claude.ai', apiProvider: 'firstParty' };
 const LAUNCHES_BEFORE = 141;
 const LONG_TAGS = 2700;
@@ -120,7 +120,10 @@ test('writes the ignore file, refs.json, the launch limit and the active marker'
     [
       readFileSync(join(start.projectRoot, '.yapus', 'afk', '.gitignore'), 'utf8'),
       existsSync(join(start.projectRoot, RUN_DIRECTORY, 'refs.json')),
-      readFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), 'utf8'),
+      readFileSync(
+        join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit'),
+        'utf8',
+      ),
       readFileSync(getActiveMarkerPath(start.pluginDataDir), 'utf8'),
     ],
     ['*\n', true, '200\n', `${ start.dataDir }\n`],
@@ -131,7 +134,7 @@ test('sets the launch limit 200 above the launches the session made before the r
   const start = makeStart(t);
 
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
-  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), '150\n');
+  writeLimit(join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit'), '150\n');
 
   const started = startRun(start);
 
@@ -146,7 +149,7 @@ test('leaves a session limit higher than the run\'s as it is', (t) => {
   const start = makeStart(t);
 
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
-  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), '500\n');
+  writeLimit(join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit'), '500\n');
 
   startRun(start);
 
@@ -157,20 +160,23 @@ test('writes no session limit under a higher limit of every session', (t) => {
   const start = makeStart(t);
 
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
-  writeLimit(join(start.dataDir, 'launch-limit'), '500\n');
+  writeLimit(join(start.dataDir, 'global', 'orchestra', 'launch-limit'), '500\n');
 
   startRun(start);
 
-  assert.equal(existsSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`)), false);
+  assert.equal(
+    existsSync(join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit')),
+    false,
+  );
 });
 
 test('lets the end of the run keep a session limit the person set during it', (t) => {
   const start = makeStart(t);
 
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
-  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), '150\n');
+  writeLimit(join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit'), '150\n');
   startRun(start);
-  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), '500\n');
+  writeLimit(join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit'), '500\n');
   restoreLaunchLimit(start.dataDir, SESSION_ID, 40);
 
   assert.equal(readLimitFile(start.dataDir), '500\n');
@@ -180,7 +186,7 @@ test('lets the end of the run raise the limit it set when no one changed it', (t
   const start = makeStart(t);
 
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
-  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), '150\n');
+  writeLimit(join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit'), '150\n');
   startRun(start);
   restoreLaunchLimit(start.dataDir, SESSION_ID, 40);
 
@@ -191,9 +197,9 @@ test('lets the end of the run keep a session limit the person wrote under a high
   const start = makeStart(t);
 
   writeLaunches(start.dataDir, LAUNCHES_BEFORE);
-  writeLimit(join(start.dataDir, 'launch-limit'), '500\n');
+  writeLimit(join(start.dataDir, 'global', 'orchestra', 'launch-limit'), '500\n');
   startRun(start);
-  writeLimit(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), '600\n');
+  writeLimit(join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit'), '600\n');
   restoreLaunchLimit(start.dataDir, SESSION_ID, 40);
 
   assert.equal(readLimitFile(start.dataDir), '600\n');
@@ -358,7 +364,7 @@ test('starts nothing and keeps only the ignore file when the point cannot be rec
       existsSync(join(start.projectRoot, RUN_DIRECTORY)),
       readRunState(start.dataDir, SESSION_ID),
       existsSync(getActiveMarkerPath(start.pluginDataDir)),
-      existsSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`)),
+      existsSync(join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit')),
       readFileSync(join(start.projectRoot, '.yapus', 'afk', '.gitignore'), 'utf8'),
     ],
     [false, { kind: 'absent' }, false, false, '*\n'],
@@ -487,7 +493,7 @@ test('removes the run state, puts the limit back and fails when the marker fails
   writeFileSync(file, '');
 
   const start = makeStart(t, { pluginDataDir: join(file, 'autonomia-inline') });
-  const limit = join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`);
+  const limit = join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit');
 
   writeLimit(limit, '30\n');
 
@@ -504,9 +510,9 @@ test('removes the run state, puts the limit back and fails when the marker fails
       readRunState(start.dataDir, SESSION_ID),
       existsSync(getActiveMarkerPath(start.pluginDataDir)),
       readFileSync(limit, 'utf8'),
-      readdirSync(join(start.dataDir, 'sessions')),
+      readdirSync(join(start.dataDir, 'sessions', SESSION_ID, 'orchestra')),
     ],
-    [{ kind: 'absent' }, false, '30\n', [`${ SESSION_ID }_launch-limit`]],
+    [{ kind: 'absent' }, false, '30\n', ['launch-limit']],
   );
 });
 
@@ -563,7 +569,7 @@ test('leaves an earlier run as the one undo takes after a start whose marker fai
   assert.equal(failed.kind, 'failure');
   assert.deepEqual(
     findRunDirectory(earlier.dataDir, earlier.projectRoot, undefined),
-    { kind: 'found', runDirectory: first.state.runDirectory, name: '30T11-23-04Z_s1' },
+    { kind: 'found', runDirectory: first.state.runDirectory, name: 's1/30T11-23-04Z' },
   );
 });
 
@@ -571,6 +577,7 @@ test('keeps the marker of another run that names its state directory', (t) => {
   const start = makeStart(t);
   const marker = getActiveMarkerPath(start.pluginDataDir);
 
+  mkdirSync(dirname(marker), { recursive: true });
   writeFileSync(marker, `${ start.dataDir }\n`);
 
   assert.equal(startRun(start).kind, 'started');
@@ -581,8 +588,9 @@ test('takes the marker\'s lock before it keeps a marker that names its directory
   const start = makeStart(t);
   const marker = getActiveMarkerPath(start.pluginDataDir);
   const lock = `${ marker }.lock`;
-  const state = join(start.dataDir, 'sessions', `${ SESSION_ID }_afk.json`);
+  const state = join(start.dataDir, 'sessions', SESSION_ID, 'autonomia', 'afk.json');
 
+  mkdirSync(dirname(marker), { recursive: true });
   writeFileSync(marker, `${ start.dataDir }\n`);
   writeFileSync(lock, '');
 
@@ -604,6 +612,7 @@ test('keeps a marker that names its state directory without a line break', (t) =
   const start = makeStart(t);
   const marker = getActiveMarkerPath(start.pluginDataDir);
 
+  mkdirSync(dirname(marker), { recursive: true });
   writeFileSync(marker, start.dataDir);
 
   assert.equal(startRun(start).kind, 'started');
@@ -615,6 +624,7 @@ test('starts nothing and keeps a marker that names another state directory', (t)
   const marker = getActiveMarkerPath(start.pluginDataDir);
   const other = `${ makeTempDir(t) }\n`;
 
+  mkdirSync(dirname(marker), { recursive: true });
   writeFileSync(marker, other);
 
   const started = startRun(start);
@@ -703,6 +713,7 @@ test('starts nothing and keeps another directory\'s marker where a link fails', 
   const marker = getActiveMarkerPath(start.pluginDataDir);
   const other = `${ makeTempDir(t) }\n`;
 
+  mkdirSync(dirname(marker), { recursive: true });
   writeFileSync(marker, other);
   failLinks(t, 'EPERM');
 
@@ -863,7 +874,11 @@ function runGitWithInput(args: readonly string[], cwd: string, input: string): v
 
 function writeLaunches(dataDir: string, count: number): void {
   mkdirSync(join(dataDir, 'launches'), { recursive: true });
-  writeFileSync(join(dataDir, 'launches', `${ SESSION_ID }.log`), '+\n'.repeat(count));
+  mkdirSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra'), { recursive: true });
+  writeFileSync(
+    join(dataDir, 'sessions', SESSION_ID, 'orchestra', 'launches.log'),
+    '+\n'.repeat(count),
+  );
 }
 
 function writeLimit(path: string, text: string): void {
@@ -872,7 +887,7 @@ function writeLimit(path: string, text: string): void {
 }
 
 function readLimitFile(dataDir: string): string {
-  return readFileSync(join(dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), 'utf8');
+  return readFileSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit'), 'utf8');
 }
 
 function makeLaunch(): Launch {

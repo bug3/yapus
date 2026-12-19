@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import {
@@ -32,6 +32,7 @@ import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { writeFinish } from '../finish/write-finish.ts';
 import type { AfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 import { getPastDeadline, getStopInput, makeStopRun } from './make-stop-run.ts';
+import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 
 const ENDED_AT = '2026-11-30T23:00:00.000Z';
 const PLAN = { permission_mode: 'plan' };
@@ -327,7 +328,7 @@ test(
   async (t) => {
     const run = makeStopRun(t);
     const time = run.state.startedAt;
-    const lastStop = join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop.json`);
+    const lastStop = join(run.dataDir, 'sessions', run.sessionId, 'autonomia', 'afk-stop.json');
 
     writeFinish(run, FAILING);
     await getStopAnswer(getStopInput(run, time));
@@ -687,10 +688,10 @@ test('starts the count of crashes again after a stop with no crash', async (t) =
 
 test('sets the count of crashes to 0 at a stop of a session with no active run', async (t) => {
   const dataDir = makeTempDir(t);
-  const crashes = join(dataDir, 'sessions', 's1_afk-stop-crashes');
+  const crashes = join(dataDir, 'sessions', 's1', 'autonomia', 'afk-stop-crashes');
   const stop = { session_id: 's1', hook_event_name: 'Stop' };
 
-  mkdirSync(join(dataDir, 'sessions'));
+  mkdirSync(dirname(crashes), { recursive: true });
   writeFileSync(crashes, '3\n');
   await getStopAnswer({
     stdinText: JSON.stringify(stop),
@@ -759,7 +760,7 @@ test('keeps the count of failed turns on a StopFailure', async (t) => {
 
 test('keeps the judged answer when the count of crashes cannot be removed', async (t) => {
   const run = makeStopRun(t);
-  const crashes = join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop-crashes`);
+  const crashes = join(run.dataDir, 'sessions', run.sessionId, 'autonomia', 'afk-stop-crashes');
 
   // A directory holding a file in place of the count makes its removal throw.
   mkdirSync(crashes);
@@ -776,7 +777,7 @@ test('passes a crash whose count cannot be kept', async (t) => {
   writeFinish(run, PASSING);
   renameSync(join(run.projectRoot, '.git'), join(run.projectRoot, 'git-moved'));
   // A directory in place of the count makes its read throw EISDIR.
-  mkdirSync(join(run.dataDir, 'sessions', `${ run.sessionId }_afk-stop-crashes`));
+  mkdirSync(join(run.dataDir, 'sessions', run.sessionId, 'autonomia', 'afk-stop-crashes'));
   const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
 
   assert.equal(answer.kind, 'pass');
@@ -865,6 +866,7 @@ test('passes a stop whose run state is not valid, naming the file', async (t) =>
   const run = makeStopRun(t);
   const path = getRunStatePath(run.dataDir, run.sessionId);
 
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, '{');
   const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
 
@@ -879,6 +881,7 @@ test('passes a stop whose run state lacks its plugin data directory', async (t) 
   const path = getRunStatePath(run.dataDir, run.sessionId);
   const rest = Object.entries(run.state).filter(([name]) => name !== 'pluginDataDir');
 
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(Object.fromEntries(rest)));
   const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
 
@@ -943,7 +946,7 @@ async function getBackgroundAnswer(
     JSON.stringify(answer)
       .replaceAll(run.state.runDirectory, '<run>')
       .replaceAll(run.state.runId, '<run id>')
-      .replaceAll(basename(run.state.runDirectory), '<run name>'),
+      .replaceAll(getRunName(run.state.runDirectory), '<run name>'),
     isUnchanged,
     existsSync(getActiveMarkerPath(run.pluginDataDir)),
   ];

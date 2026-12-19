@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
 import type { Target } from '../../../../shared/settings/get-target.ts';
-import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
+import { getSettingPath, type Leaf } from '../../../../shared/settings/resolve-setting.ts';
 import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { writeRunState } from '../state/write-run-state.ts';
 
@@ -10,7 +10,7 @@ import { writeRunState } from '../state/write-run-state.ts';
 // session's afk-stop.json, at the path getSettingPath gives. The finish
 // command the model runs between stops rewrites finish-results.json, so the
 // stop keeps its own.
-const LAST_STOP_NAME = 'afk-stop.json';
+export const LAST_STOP: Leaf = { plugin: 'autonomia', name: 'afk-stop.json' };
 
 interface LastStop {
   readonly runId: string;
@@ -25,7 +25,7 @@ interface LastStop {
 // before it is written, so an end written since is kept.
 export function countUnchangedStops(target: Target, runId: string, seen: string): number {
   const { dataDir, sessionId } = target;
-  const path = getSettingPath(dataDir, LAST_STOP_NAME, sessionId);
+  const path = getSettingPath(dataDir, LAST_STOP, sessionId);
   const last = readLastStop(path);
   const read = readRunState(dataDir, sessionId);
   const isRun = read.kind === 'run' && read.state.runId === runId
@@ -53,7 +53,7 @@ export function countUnchangedStops(target: Target, runId: string, seen: string)
 export function resetUnchangedStops(target: Target, runId: string): void {
   const { dataDir, sessionId } = target;
 
-  rmSync(getSettingPath(dataDir, LAST_STOP_NAME, sessionId), { force: true });
+  rmSync(getSettingPath(dataDir, LAST_STOP, sessionId), { force: true });
 
   const read = readRunState(dataDir, sessionId);
 

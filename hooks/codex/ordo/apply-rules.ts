@@ -5,10 +5,11 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { getExclusion } from '../../shared/exclusion/get-exclusion.ts';
 import { getFirstLine } from '../../shared/get-first-line.ts';
 import { type GitRun, runGit } from '../../shared/git/run-git.ts';
-import { getHooksPath, portableDirectory } from '../../shared/hooks-path/get-hooks-path.ts';
+import { getHooksPath } from '../../shared/hooks-path/get-hooks-path.ts';
 import { getStampPath } from '../../shared/hooks-path/get-stamp-path.ts';
 import { readGlobalHooksPath } from '../../shared/hooks-path/read-global-hooks-path.ts';
 import { getProjectDirectory } from '../../shared/hooks-path/get-project-directory.ts';
+import { projectIdentity } from '../../shared/history/project-identity.ts';
 import { isRecord } from '../../shared/is-record.ts';
 import type { Hook } from '../session/read-hook.ts';
 import type { Fields } from '../../shared/files/read-record.ts';
@@ -68,7 +69,11 @@ export function applyRules(hook: Hook): Fields | undefined {
   }
 
   const patch = isPatch && typeof command === 'string' ? patchFiles(command) : [];
-  const violation = dashViolation(patch);
+  // Codex writes its research files to the main checkout's plans, also from
+  // a linked worktree or a subfolder.
+  const violation = patch.length > 0
+    ? dashViolation(patch, projectIdentity(initial, env).primary, String(input.cwd))
+    : undefined;
 
   if (violation !== undefined) {
     return deny(violation);
@@ -311,9 +316,7 @@ function selectTargetRules(source: string, project: string, targets: readonly Ta
 function statusLine(hook: Hook, project: string): string {
   const directory = join(project, getProjectDirectory());
   const installed = readOptional(join(directory, 'version'));
-  const portable = join(portableDirectory(hook.home), 'version');
-  const machine = existsSync(portable) ? portable : getStampPath(hook.home);
-  const isCurrent = hooksCurrent(hook, machine);
+  const isCurrent = hooksCurrent(hook, getStampPath(hook.home));
   const scopes = scopesLine(join(directory, 'scopes.json'));
   const adopter = typeof installed === 'string' && installed.trim() === hook.version
     ? 'current' : 'missing or outdated';

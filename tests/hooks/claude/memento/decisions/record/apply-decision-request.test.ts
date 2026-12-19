@@ -3,7 +3,7 @@ import {
   appendFileSync, chmodSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   addRunToIndex,
@@ -11,6 +11,7 @@ import {
 import {
   getRunDirectory,
   getRunId,
+  getRunName,
   RUN_FILES,
 } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 import {
@@ -44,6 +45,7 @@ import type {
   LoggedPrompt,
 } from '../../../../../../hooks/shared/recall/format-recall.ts';
 import {
+  getHarnessDirectory,
   getSessionPath,
 } from '../../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
@@ -132,7 +134,7 @@ function makeProject(t: TestContext, prompts: readonly LoggedPrompt[]): Project 
 
   return {
     target: { recordDirectory: record.directory, dataDir, sessionId: PERSON_SESSION, projectRoot },
-    run: basename(runDirectory),
+    run: getRunName(runDirectory),
     modelId: record.ids[0] ?? '',
   };
 }
@@ -188,7 +190,7 @@ function writePromptLog(
   sessionId: string,
   prompts: readonly LoggedPrompt[],
 ): void {
-  const path = getSessionPath(projectRoot, sessionId, EARLIER.time);
+  const path = getSessionPath(getHarnessDirectory(projectRoot, 'claude'), sessionId, EARLIER.time);
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, toLines(prompts));
@@ -216,7 +218,7 @@ function readRows(project: Project): readonly DecisionRecordRow[] {
 }
 
 function getPersonRules(project: Project): string {
-  return join(dirname(project.target.recordDirectory), 'memory', 'rules');
+  return join(dirname(project.target.recordDirectory), 'rules');
 }
 
 // The line asking for the lesson of the correction row id and the sorting
@@ -704,7 +706,7 @@ test('confirm with no run named refuses a row the project\'s last run does not h
 
   assert.deepEqual(applied, {
     kind: 'failure',
-    detail: `there is no row 2 of run ${ basename(later) }; give the number the report shows`,
+    detail: `there is no row 2 of run ${ getRunName(later) }; give the number the report shows`,
   });
 });
 
@@ -714,12 +716,12 @@ test('confirm refuses a run directory name the run index does not hold', (t) => 
     kind: 'confirm-run',
     row: 2,
     quote: '2 ok',
-    run: '01T09-00-00Z_gone',
+    run: 'gone/01T09-00-00Z',
   });
 
   assert.deepEqual(applied, {
     kind: 'failure',
-    detail: 'the run index holds no afk run 01T09-00-00Z_gone of this project; name the run by '
+    detail: 'the run index holds no afk run gone/01T09-00-00Z of this project; name the run by '
       + `its directory under ${ join(project.target.projectRoot, '.yapus', 'afk') }`,
   });
 });
@@ -962,9 +964,9 @@ test('lesson of a box answer that left the recommendation goes to the person\'s 
 });
 
 // A project whose memory holds the project's files, and whose person's record
-// lies in <config>/.yapus/decisions, as the hook gives it, beside the memory
-// holding the person's files, so the memory start reads the person's rules
-// there; and that configuration directory.
+// lies beside the rules directory holding the person's files, as the record
+// lies beside them in the machine store, so the memory start reads the
+// person's rules there; and the root of those files.
 function makeConfigProject(
   t: TestContext,
   files: { readonly project: readonly TempFile[]; readonly person: readonly TempFile[] },
@@ -972,7 +974,7 @@ function makeConfigProject(
   const project = makeProject(t, []);
   const projectRoot = makeMemoryProject(t, files.project);
   const config = makeMemoryProject(t, files.person);
-  const recordDirectory = join(config, '.yapus', 'decisions');
+  const recordDirectory = join(config, '.yapus', 'memory', 'decisions');
 
   return {
     project: { ...project, target: { ...project.target, projectRoot, recordDirectory } },

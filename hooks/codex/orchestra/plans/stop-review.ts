@@ -4,11 +4,11 @@ import { readRecord, type Fields } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { type GitRun, runGit } from '../../../shared/git/run-git.ts';
-import { projectBase, settingsRoot } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { sumLines } from '../../../shared/orchestra/sum-lines.ts';
 import { readBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
+import { projectDirectory, codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import type { Hook } from '../../session/read-hook.ts';
 import { snapshot } from '../jobs/ledger.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
@@ -179,7 +179,7 @@ function additions(git: Git, root: string, known: Fields): Additions {
 
 // The commits of the project's finished slices, read where sliceState keeps their records.
 function sliceCommits(home: string, project: string): unknown[] {
-  const records = join(projectBase(home), 'projects', project, 'slices');
+  const records = join(projectDirectory(home, project), 'slices');
 
   if (!existsSync(records)) {
     return [];
@@ -286,7 +286,7 @@ export function stopReview(hook: Hook): Fields | undefined {
   const project = projectIdentity(initial, env);
   const log = git(['log', '--first-parent', '--reverse', '--format=%H %P', `${ revision }..HEAD`]);
   const base = pastSlices(revision, log.stdout, sliceCommits(home, project.id));
-  const hunt = readBugHunt(settingsRoot(home), session);
+  const hunt = readBugHunt(codexStateRoot(env), session);
   const isHunt = hunt.kind === 'value' && hunt.value === 'on';
   // The diff review starts past the finished slices. The bug hunts count the whole change
   // from the start revision, as Claude Code's hunt counts every slice of a plan.

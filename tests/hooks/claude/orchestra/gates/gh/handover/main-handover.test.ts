@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { closeSync, mkdirSync, openSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { makeMemoryProject } from '../../../../../../helpers/memory/make-memory-project.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../../helpers/state/make-state-dirs.ts';
 import type { TempFile } from '../../../../../../helpers/make-temp-repo.ts';
+import { machinePaths } from '../../../../../../helpers/store/machine-paths.ts';
 
 const MAIN = join(
   import.meta.dirname,
@@ -82,8 +90,7 @@ test('hands a passed gh call the rules that name its command, in name order', (t
 test('hands a passed gh call the person\'s rule that names its command, by its path', (t) => {
   const dir = makeTempDir(t);
   const env = makeHookEnv(t, []);
-  const configDirectory = env.CLAUDE_CONFIG_DIR ?? '';
-  const rulesDirectory = join(configDirectory, '.yapus', 'memory', 'rules');
+  const rulesDirectory = join(env.HOME ?? '', '.yapus', 'user-data', 'rules');
 
   mkdirSync(rulesDirectory, { recursive: true });
   writeFileSync(join(rulesDirectory, 'a.md'), `${ MERGE_RULE }\nSay a.\n`);
@@ -95,22 +102,14 @@ test('hands a passed gh call the person\'s rule that names its command, by its p
   });
 });
 
-test('hands a passed gh call the person\'s rule of the active store, not the old one', (t) => {
+test('hands a passed gh call the person\'s rule of the machine store', (t) => {
   const dir = makeTempDir(t);
   const hookEnv = makeHookEnv(t, []);
   const home = realpathSync(makeTempDir(t));
-  const oldRules = join(hookEnv.CLAUDE_CONFIG_DIR ?? '', '.yapus', 'memory', 'rules');
-  const activeRules = join(home, '.yapus', 'profiles', 'p1', '.yapus', 'memory', 'rules');
-  const config = realpathSync(hookEnv.CLAUDE_CONFIG_DIR ?? '');
+  const activeRules = join(home, '.yapus', 'user-data', 'rules');
 
-  mkdirSync(oldRules, { recursive: true });
   mkdirSync(activeRules, { recursive: true });
-  writeFileSync(join(oldRules, 'a.md'), `${ MERGE_RULE }\nSay old.\n`);
   writeFileSync(join(activeRules, 'a.md'), `${ MERGE_RULE }\nSay a.\n`);
-  writeFileSync(
-    join(home, '.yapus', 'active.json'),
-    JSON.stringify({ format: 1, id: 'p1', config, origin: 'inline' }),
-  );
 
   assert.deepEqual(runHook(dir, makeCall('gh pr merge 5', dir), { ...hookEnv, HOME: home }), {
     status: 0,
@@ -200,10 +199,15 @@ test('hands nothing in a session switched off', (t) => {
   const dir = makeTempDir(t);
   const env = makeHookEnv(t, [{ path: 'rules/a.md', text: `${ MERGE_RULE }\nSay a.\n` }]);
 
-  const stateDirectory = join(String(env.CLAUDE_CONFIG_DIR), '.yapus', 'state', 'inline');
+  const stateDirectory = machinePaths({
+    home: String(env.HOME),
+    configDirectory: String(env.CLAUDE_CONFIG_DIR),
+    origin: 'inline',
+  }).claudeState;
 
   mkdirSync(stateDirectory, { recursive: true });
-  writeFileSync(join(stateDirectory, 'mode'), 'off');
+  mkdirSync(join(stateDirectory, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(stateDirectory, 'global', 'orchestra', 'mode'), 'off');
 
   assert.deepEqual(
     runHook(dir, makeCall('gh pr merge 5', dir), env),

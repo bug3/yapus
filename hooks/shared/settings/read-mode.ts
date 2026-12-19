@@ -2,10 +2,15 @@ import { resolveSetting, type ResolvedSetting, type Setting } from './resolve-se
 
 export type Mode = 'on' | 'off';
 
-export const MODE: Setting<Mode> = { name: 'mode', parse: parseMode, fallback: 'on' };
+export const MODE: Setting<Mode> = {
+  plugin: 'orchestra',
+  name: 'mode',
+  parse: parseMode,
+  fallback: 'on',
+};
 
 // The mode in force for the session: the person's session file mode, at the
-// path getSettingPath gives, else <dataDir>/mode, else on. A file that holds
+// path getSettingPath gives, else the global one, else on. A file that holds
 // neither on nor off is returned invalid.
 export function readMode(dataDir: string, sessionId: string): ResolvedSetting<Mode> {
   return resolveSetting(dataDir, sessionId, MODE);

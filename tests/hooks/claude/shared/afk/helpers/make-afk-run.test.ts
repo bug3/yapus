@@ -113,7 +113,7 @@ test('keeps the plugin data dir apart from the data dir and the repository', (t)
 
 test('keeps the data dir apart from the repository', (t) => {
   const { projectRoot, dataDir } = makeAfkRun(t);
-  const statePath = join(dataDir, 'sessions', 'afk-session_afk.json');
+  const statePath = join(dataDir, 'sessions', 'afk-session', 'autonomia', 'afk.json');
 
   assert.deepEqual([dataDir.startsWith(projectRoot), existsSync(statePath)], [false, true]);
 });

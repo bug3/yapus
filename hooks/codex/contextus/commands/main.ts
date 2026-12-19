@@ -3,11 +3,10 @@ import { join } from 'node:path';
 import { activeRun } from '../../../shared/afk/active-run.ts';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { writeRefusal } from '../../../shared/files/write-refusal.ts';
-import { settingsRoot } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
+import { codexRuntime, codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import { currentProject } from '../../session/current-project.ts';
-import { runtimePath } from '../../session/read-hook.ts';
 import { requireOwners } from '../../session/require-owners.ts';
 import { discussion } from '../discussion.ts';
 import { diveReport, diveStore, readFindings } from '../research/dive-store.ts';
@@ -20,10 +19,10 @@ function main(): string {
   const [command, key, ...extra] = process.argv.slice(2);
   const session = env.CODEX_THREAD_ID ?? '';
   const home = env.HOME ?? '';
-  const runtime = runtimePath(home, session);
+  const runtime = codexRuntime(env, session);
 
   if (command === 'dive-report' && key !== undefined && extra.length <= 1) {
-    const folder = diveStore(runtimePath(home, extra[0] ?? session), key);
+    const folder = diveStore(codexRuntime(env, extra[0] ?? session), key);
     const report = diveReport(folder);
 
     if (projectIdentity(process.cwd(), env).id !== report.project) {
@@ -36,7 +35,7 @@ function main(): string {
   const receipt = readRecord(join(runtime, 'contextus/active.json'));
   const initial = field(receipt, 'initial');
   const project = currentProject(initial, env);
-  const settings = settingsRoot(home);
+  const settings = codexStateRoot(env);
   const mode = readMode(settings, session);
 
   requireOwners(runtime, initial, ['orchestra', 'memento', 'contextus']);
@@ -48,8 +47,9 @@ function main(): string {
   if (command === 'discussion') {
     const isAfk = activeRun(initial, env)
       || existsSync(join(settings, 'afk-active'));
+    const source = { home, env, session, project: project.primary };
 
-    return JSON.stringify(discussion({ home, session, project: project.primary }, key, isAfk));
+    return JSON.stringify(discussion(source, key, isAfk));
   }
 
   const directory = diveStore(runtime, key);

@@ -1,10 +1,15 @@
-import { readdirSync, realpathSync } from 'node:fs';
-import { basename, dirname, resolve } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { getRunName } from '../../../../shared/afk/get-run-directory.ts';
 import { activeRun } from '../../../../shared/afk/active-run.ts';
 import { isRunIndexed, readRunIndex } from '../../../shared/afk/run-index/read-run-index.ts';
 import { getRunStatePath } from '../../../shared/afk/state/get-run-state-path.ts';
 import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { getGit } from '../../../../shared/afk/restore/get-git.ts';
+import {
+  listSessionRecords,
+  type SessionRecord,
+} from '../../../../shared/settings/list-session-records.ts';
 
 const MISSING = 'ENOENT';
 
@@ -39,12 +44,12 @@ export function getActiveRefusal(dataDir: string, asker: UndoAsker): string | un
 
   if (own.kind === 'invalid') {
     return `the run state ${ own.path } of the session that started `
-      + `${ basename(asker.runDirectory) } cannot be read; `
+      + `${ getRunName(asker.runDirectory) } cannot be read; `
       + 'fix or remove it before undoing the run';
   }
 
   if (!isRunIndexed(readRunIndex(dataDir), asker.runDirectory, asker.runId)) {
-    return getNotStartedHereRefusal(basename(asker.runDirectory));
+    return getNotStartedHereRefusal(getRunName(asker.runDirectory));
   }
 
   if (activeRun(asker.projectRoot, process.env)) {
@@ -64,7 +69,7 @@ export function getActiveRefusal(dataDir: string, asker: UndoAsker): string | un
 
   for (const { sessionId, state } of active) {
     if (findRepository(state.workRoot) === repository) {
-      const name = basename(state.runDirectory);
+      const name = getRunName(state.runDirectory);
 
       return sessionId === asker.sessionId
         ? `the run ${ name } is still active in this session; `
@@ -86,12 +91,10 @@ export function getNotStartedHereRefusal(runDirectoryName: string): string {
 
 // The ids of the sessions with a run state file, in name order.
 function listStateSessions(dataDir: string): readonly string[] {
-  const probe = getRunStatePath(dataDir, '');
-  const suffix = basename(probe);
-  let names: string[];
+  let records: SessionRecord[];
 
   try {
-    names = readdirSync(dirname(probe));
+    records = listSessionRecords(dataDir);
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === MISSING) {
       return [];
@@ -100,9 +103,9 @@ function listStateSessions(dataDir: string): readonly string[] {
     throw error;
   }
 
-  return names
-    .filter((name) => name.endsWith(suffix) && name.length > suffix.length)
-    .map((name) => name.slice(0, -suffix.length))
+  return records
+    .filter(({ id, path }) => getRunStatePath(dataDir, id) === path)
+    .map(({ id }) => id)
     .sort();
 }
 

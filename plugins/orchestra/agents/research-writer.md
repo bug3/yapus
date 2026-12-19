@@ -1,6 +1,6 @@
 ---
 name: research-writer
-description: "Writes the research file of a deep dive to `.yapus/plans/<YYYY-MM>/<topic>/research_<digest>.md` from the checked claims its brief holds, and returns whether the file was written. Launched by the deep-dive workflow. Not for gathering or checking claims, for reading a file or a page, or for any other file."
+description: "Writes the research file of a deep dive to `.yapus/plans/<YYYY-MM>/<topic>/research/<digest>.md` from the checked claims its brief holds, and returns whether the file was written. Launched by the deep-dive workflow. Not for gathering or checking claims, for reading a file or a page, or for any other file."
 tools: Write
 model: opus
 effort: high

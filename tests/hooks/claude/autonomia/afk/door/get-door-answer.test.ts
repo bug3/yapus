@@ -9,7 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   guardReasons,
@@ -606,6 +606,7 @@ test('refuses writes, deletes and links into the plugin data dir and state dir',
   mkdirSync(pluginDataDir, { recursive: true });
   writeFileSync(marker, '');
   writeRunState(dataDir, afkRun.sessionId, afkRun.state);
+  mkdirSync(dirname(mode), { recursive: true });
   writeFileSync(mode, 'off\n');
   symlinkSync(pluginDataDir, join(root, 'data-link'));
   symlinkSync(dataDir, join(root, 'state-link'));
@@ -638,6 +639,7 @@ test('fails on a run state without its plugin data directory', async (t) => {
   const rest = Object.entries(afkRun.state).filter(([name]) => name !== 'pluginDataDir');
   const detail = `${ path } is not a run state; the afk door cannot answer this call`;
 
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(Object.fromEntries(rest)));
 
   assert.deepEqual(
@@ -811,6 +813,7 @@ test('fails naming the state file when the state is not a run state', async (t) 
   const { afkRun, ask } = makeFixture(t);
   const path = getRunStatePath(afkRun.dataDir, afkRun.sessionId);
 
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, '{}');
 
   assert.deepEqual(await ask({ tool_name: 'Bash', tool_input: { command: 'ls' } }), {
@@ -842,6 +845,7 @@ test(
     const path = join(realpathSync(afkRun.workRoot), 'notes.txt');
     const copy = join(afkRun.state.runDirectory, 'backups', path);
 
+    mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, 'n\n');
 
     const answer = await getDoorAnswer({

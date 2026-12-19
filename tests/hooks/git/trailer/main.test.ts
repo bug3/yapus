@@ -7,6 +7,7 @@ import { makeListingHome } from '../../../helpers/exclusion/make-listing-home.ts
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../helpers/make-temp-repo.ts';
 import { getGitEnv } from '../../../helpers/run-git.ts';
+import { codexRuntime } from '../../../../hooks/shared/store/layout/machine-store.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const MAIN = join(ROOT, 'hooks', 'git', 'trailer', 'main.ts');
@@ -97,7 +98,7 @@ test('reports an unreadable Codex stamp as a crash that blocks the commit', (t) 
 
 // THREAD's ordo stamp under home, holding text.
 function writeStamp(home: string, text: string): void {
-  const stampDir = join(home, '.yapus/runtime/codex', THREAD, 'ordo');
+  const stampDir = join(codexRuntime({ ...process.env, HOME: home }, THREAD), 'ordo');
 
   mkdirSync(stampDir, { recursive: true });
   writeFileSync(join(stampDir, 'active.json'), text);

@@ -9,16 +9,17 @@ import {
   type StateDirectory,
 } from '../../../shared/state/resolve-state-directory.ts';
 import { RETURN_WORDS_PATH, readReturnWords } from '../contract/read-return-words.ts';
-import { AGENTS_FILE, getAgentsPath } from '../record-agent-row.ts';
+import { AGENTS, getAgentsPath } from '../record-agent-row.ts';
 import { BUG_HUNT, type BugHunt } from '../../../shared/settings/read-bug-hunt.ts';
 import { readSettingFile } from '../../../shared/settings/read-setting-file.ts';
 import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
+import { CLAUDE_FOLDER } from '../../../shared/store/layout/harness-homes.ts';
 import { getReport } from './get-report.ts';
 
 const PROGRAM = 'orchestra report';
 // Where Claude Code keeps the data of a plugin installed from the yapus
 // marketplace, when neither the argument nor CLAUDE_PLUGIN_DATA names it.
-const DEFAULT_DATA_DIR = join(homedir(), '.claude', 'plugins', 'data', 'orchestra-yapus');
+const DEFAULT_DATA_DIR = join(homedir(), CLAUDE_FOLDER, 'plugins', 'data', 'orchestra-yapus');
 
 type Outcome =
   | { readonly kind: 'report'; readonly markdown: string }
@@ -70,7 +71,7 @@ function getRecordReport(dataDir: string): Outcome {
     return { kind: 'failure', detail: words.violation };
   }
 
-  const path = join(dataDir, AGENTS_FILE);
+  const path = getSettingPath(dataDir, AGENTS);
   let text: string;
 
   try {
@@ -88,7 +89,7 @@ function getRecordReport(dataDir: string): Outcome {
 // has no session; a missing or invalid file, or one that cannot be read,
 // reads as the fallback, off.
 function readGlobalBugHunt(dataDir: string): BugHunt {
-  const path = getSettingPath(dataDir, BUG_HUNT.name);
+  const path = getSettingPath(dataDir, BUG_HUNT);
 
   try {
     const file = readSettingFile(path, BUG_HUNT.parse);

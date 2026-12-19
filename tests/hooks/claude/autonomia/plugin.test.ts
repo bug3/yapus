@@ -13,7 +13,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { writeRunState } from '../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
 import type { RunState } from '../../../../hooks/claude/shared/afk/state/read-run-state.ts';
@@ -21,6 +21,7 @@ import {
   getEnvWithoutCompileCache,
 } from '../../../helpers/compile-cache/get-env-without-compile-cache.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
+import { machinePaths } from '../../../helpers/store/machine-paths.ts';
 import { makeStepRuntime } from '../../../helpers/step-runtime/make-step-runtime.ts';
 import { getRunState } from '../shared/afk/helpers/make-afk-run.ts';
 
@@ -172,7 +173,11 @@ const RUN_STATES: readonly AfkState[] = [
     name: 'the session\'s run state as a link to no file',
     arrange: (fixture) => {
       makeSessions(fixture);
-      symlinkSync(join(fixture.root, 'absent'), join(fixture.sessions, `${ SESSION }_afk.json`));
+      mkdirSync(join(fixture.sessions, SESSION, 'autonomia'), { recursive: true });
+      symlinkSync(
+        join(fixture.root, 'absent'),
+        join(fixture.sessions, SESSION, 'autonomia', 'afk.json'),
+      );
     },
     reachesNode: true,
   },
@@ -237,18 +242,16 @@ const RUN_STATES: readonly AfkState[] = [
     name: 'a configuration directory with a name past 255 bytes',
     // 64 characters of four bytes, past 255 bytes: the step hands it on at
     // its bound on the run state's path in bytes.
-    env: (fixture) => ({ CLAUDE_CONFIG_DIR: join(fixture.root, '\u{1d431}'.repeat(64)) }),
+    env: (fixture) => getHomeEnv(join(fixture.root, '\u{1d431}'.repeat(64))),
     reachesNode: true,
     withNode: true,
   },
   {
     name: 'a run state path past the longest path macOS takes',
     arrange: (fixture) => {
-      mkdirSync(join(getLongConfig(fixture), '.yapus', 'state', 'inline', 'sessions'), {
-        recursive: true,
-      });
+      mkdirSync(getSessions(getLongConfig(fixture)), { recursive: true });
     },
-    env: (fixture) => ({ CLAUDE_CONFIG_DIR: getLongConfig(fixture) }),
+    env: (fixture) => getHomeEnv(getLongConfig(fixture)),
     sessionId: 'a'.repeat(128),
     reachesNode: true,
     withNode: true,
@@ -268,11 +271,9 @@ const RUN_STATES: readonly AfkState[] = [
   ...[RUN_STATE_BYTES, RUN_STATE_BYTES + 1].map((bytes): AfkState => ({
     name: `a run state path of ${ String(bytes) } bytes in two-byte characters`,
     arrange: (fixture) => {
-      mkdirSync(join(getWideConfig(fixture, bytes), '.yapus', 'state', 'inline', 'sessions'), {
-        recursive: true,
-      });
+      mkdirSync(getSessions(getWideConfig(fixture, bytes)), { recursive: true });
     },
-    env: (fixture) => ({ CLAUDE_CONFIG_DIR: getWideConfig(fixture, bytes), LC_ALL: UTF8_LOCALE }),
+    env: (fixture) => ({ ...getHomeEnv(getWideConfig(fixture, bytes)), LC_ALL: UTF8_LOCALE }),
     reachesNode: bytes > RUN_STATE_BYTES,
     withNode: true,
   })),
@@ -1131,10 +1132,10 @@ function getWideDataDir(fixture: Fixture, bytes: number): string {
   return getWidePath(fixture, bytes, '/autonomia-inline');
 }
 
-// A configuration directory, a name of two-byte characters under the
-// fixture's root, whose run state path for the session has the bytes given.
+// A home, a name of two-byte characters under the fixture's root, whose run
+// state path for the session has the bytes given.
 function getWideConfig(fixture: Fixture, runStateBytes: number): string {
-  const runState = `/.yapus/state/inline/sessions/${ SESSION }_afk.json`;
+  const runState = `${ getSessions('/') }/${ SESSION }/autonomia/afk.json`;
 
   return getWidePath(fixture, runStateBytes - Buffer.byteLength(runState), '');
 }
@@ -1180,7 +1181,8 @@ function makeFixture(t: TestContext): Fixture {
   const root = makeTempDir(t);
   const bin = makeTempDir(t);
   const configDirectory = join(root, '.claude');
-  const stateDirectory = join(configDirectory, '.yapus', 'state', 'inline');
+  const stateDirectory = machinePaths({ home: root, configDirectory, origin: 'inline' })
+    .claudeState;
 
   symlinkSync(process.execPath, join(bin, 'node'));
 
@@ -1208,6 +1210,20 @@ function makeNodeRecordingFixture(t: TestContext, record: string): Fixture {
   return { ...makeFixture(t), bin };
 }
 
+// The sessions directory of the inline origin for the home given, with its
+// configuration directory .claude in it.
+function getSessions(home: string): string {
+  return join(
+    machinePaths({ home, configDirectory: join(home, '.claude'), origin: 'inline' }).claudeState,
+    'sessions',
+  );
+}
+
+// The environment of the home given, with its configuration directory .claude.
+function getHomeEnv(home: string): NodeJS.ProcessEnv {
+  return { HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude') };
+}
+
 function makeSessions(fixture: Fixture): void {
   mkdirSync(fixture.sessions, { recursive: true });
 }
@@ -1220,9 +1236,9 @@ function writeState(fixture: Fixture, sessionId: string, change: Partial<RunStat
 
 // Writes the session's run state file as the text given and returns its path.
 function writeSessionFile(fixture: Fixture, text: string): string {
-  const path = join(fixture.sessions, `${ SESSION }_afk.json`);
+  const path = join(fixture.sessions, SESSION, 'autonomia', 'afk.json');
 
-  makeSessions(fixture);
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
 
   return path;
@@ -1304,6 +1320,7 @@ function runInState(
       PATH: `${ fixture.bin }${ delimiter }${ process.env.PATH ?? '' }`,
       CLAUDE_PLUGIN_ROOT: plugin.root,
       CLAUDE_PLUGIN_DATA: fixture.pluginDataDir,
+      HOME: fixture.root,
       CLAUDE_CONFIG_DIR: fixture.configDirectory,
       ...run.state.env?.(fixture),
     },

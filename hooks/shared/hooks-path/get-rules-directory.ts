@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
-// The directory install writes the rule files into, as an absolute path under home.
-export function getRulesDirectory(home: string): string {
-  return join(home, '.claude', 'rules', 'yapus', 'ordo');
+// ordo's folder of standards under a Claude Code configuration directory;
+// the folder is ordo's own by its path.
+export function getRulesDirectory(configDirectory: string): string {
+  return join(configDirectory, 'rules', 'yapus', 'ordo');
 }

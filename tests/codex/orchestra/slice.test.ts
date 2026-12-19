@@ -15,6 +15,7 @@ import { live, makeLab, PATCH } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
 import type { Probe, Step } from '../fixtures/start-provider.ts';
 import { toolReplies } from '../fixtures/tool-replies.ts';
+import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
 
 const PLAN = '.yapus/plans/2026-12/cache/plan.md';
 const FILE = 'src/words.ts';
@@ -107,7 +108,7 @@ test('a real plan review, applied finisher proposal and fresh review share one s
     const session = /"thread_id":"([^"]+)"/.exec(probe.log)?.[1];
 
     assert.ok(session !== undefined);
-    const directory = join(lab.root, 'home/.yapus/runtime/codex', session, 'orchestra');
+    const directory = join(codexRuntime(lab.env, session), 'orchestra');
     const { jobs } = snapshot(directory);
     const [, writer, review] = jobs;
 

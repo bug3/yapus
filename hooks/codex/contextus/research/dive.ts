@@ -6,9 +6,9 @@ import { readRecord, type Fields, field } from '../../../shared/files/read-recor
 import { withLock } from '../../../shared/files/with-lock.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { settingsRoot } from '../../../shared/history/machine-root.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
+import { codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import type { Jobs } from '../../orchestra/jobs/dispatch.ts';
 import type { Invocation } from '../../orchestra/register.ts';
 import { roles } from '../../orchestra/roles/roles.ts';
@@ -51,7 +51,7 @@ export async function dive(request: Invocation, jobs: Jobs): Promise<Fields> {
 
   // A dive that was running when the switch went off stays readable and cancellable.
   if (name === 'dive') {
-    const mode = readMode(settingsRoot(env.HOME ?? ''), session);
+    const mode = readMode(codexStateRoot(env), session);
 
     if (mode.kind !== 'value' || mode.value !== 'on') {
       throw new Error('Enable Orchestra before a dive');

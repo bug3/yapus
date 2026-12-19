@@ -74,5 +74,5 @@ function installHooks(t: TestContext): string {
 
   assert.equal(installRun.status, 0, installRun.stderr);
 
-  return join(home, '.claude', 'yapus', 'ordo', 'hooks');
+  return join(home, '.yapus', 'ordo', 'hooks');
 }

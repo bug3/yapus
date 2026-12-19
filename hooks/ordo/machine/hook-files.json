@@ -36,12 +36,14 @@
   "shared/get-first-line.ts",
   "shared/get-within-limit.ts",
   "shared/git/run-git.ts",
-  "shared/hooks-path/get-hooks-path.ts",
   "shared/hooks-path/get-project-directory.ts",
   "shared/is-record.ts",
   "shared/is-safe-id.ts",
   "shared/part-forms.ts",
   "shared/read-catalog.ts",
+  "shared/store/layout/get-profile-key.ts",
+  "shared/store/layout/harness-homes.ts",
+  "shared/store/layout/machine-store.ts",
   "shared/subject/get-subject-violations.ts",
   "shared/subject/read-subject-parts.ts"
 ]

@@ -2,6 +2,7 @@ import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { getPlansDirectory } from '../../../shared/plan-link/get-plans-directory.ts';
 import { findSessionFile } from '../../../shared/sessions/find-session-file.ts';
+import { getHarnessDirectory } from '../../../shared/sessions/get-session-path.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
 import { findMoves } from '../../../shared/upgrade/find-moves.ts';
 import { BUDGET_CHARACTERS, formatRecall } from '../../../shared/recall/format-recall.ts';
@@ -52,7 +53,7 @@ export function getOutcome(input: Input): Outcome {
     return makeFailure(`CLAUDE_PROJECT_DIR is not an absolute directory; ${ NOT_RECALLED }`);
   }
 
-  const found = findSessionFile(projectRoot, sessionId);
+  const found = findSessionFile(getHarnessDirectory(projectRoot, 'claude'), sessionId);
 
   if (found.kind === 'failure') {
     return makeFailure(`${ found.detail }; ${ NOT_RECALLED }`);

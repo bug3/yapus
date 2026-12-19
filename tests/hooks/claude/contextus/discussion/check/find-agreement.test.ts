@@ -7,7 +7,7 @@ import {
 } from '../../../../../../hooks/claude/contextus/discussion/check/find-agreement.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
-const TOPIC = 'autonomous-work_discussion';
+const TOPIC = 'autonomous-work-discussion';
 const TIME = '2027-01-15T10:00:00.000Z';
 
 function plansOf(projectRoot: string): string {

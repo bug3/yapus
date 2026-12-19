@@ -43,8 +43,8 @@ function makeChange(t: TestContext, lines: number): Change {
 }
 
 function writeSessionSwitch(dataDir: string, text: string): void {
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(dataDir, 'sessions', `${ SESSION_ID }_bug-hunt`), text);
+  mkdirSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra', 'bug-hunt'), text);
 }
 
 function runCount(args: readonly string[]): SpawnSyncReturns<string> {
@@ -111,7 +111,7 @@ test('prints the off line without reading git when the session switch is off', (
 
 test('exits 2 naming the switch file that holds neither on nor off', (t) => {
   const change = makeChange(t, 334);
-  const path = join(change.dataDir, 'sessions', `${ SESSION_ID }_bug-hunt`);
+  const path = join(change.dataDir, 'sessions', SESSION_ID, 'orchestra', 'bug-hunt');
 
   writeSessionSwitch(change.dataDir, 'yes');
 
@@ -127,7 +127,7 @@ test('exits 2 naming the switch file that holds neither on nor off', (t) => {
 
 test('exits 2 naming the switch file it cannot read', (t) => {
   const change = makeChange(t, 334);
-  const path = join(change.dataDir, 'sessions', `${ SESSION_ID }_bug-hunt`);
+  const path = join(change.dataDir, 'sessions', SESSION_ID, 'orchestra', 'bug-hunt');
 
   mkdirSync(path, { recursive: true });
 

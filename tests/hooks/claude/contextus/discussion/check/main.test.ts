@@ -13,12 +13,12 @@ const RUN_SH = join(HOOKS, 'run.sh');
 const PROGRAM = 'claude/contextus/discussion/check';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const MONTH = '2026-12';
-const TOPIC = 'autonomous-work_discussion';
+const TOPIC = 'autonomous-work-discussion';
 const OK_ROW = '2026-12:1';
 const USAGE = 'yapus contextus discussion check: usage: contextus discussion check <projectRoot> '
   + '<recordDirectory> <topic>; give an absolute project path, an absolute record directory or '
-  + 'an empty word when the session has none, and a topic of lowercase words, a hyphen between '
-  + 'the words of a field and an underscore between fields, and nothing else\n';
+  + 'an empty word when the session has none, and a topic of lowercase words joined by hyphens, '
+  + 'and nothing else\n';
 const NO_RECORD = 'ok not checked: this session has no decision record directory';
 const FINISH = '- P1. finish, agreed: the check passes; evidence: npm test; source: the person';
 const OTHER_POINTS: readonly string[] = [

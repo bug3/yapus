@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getPlansDirectory } from '../../../shared/plan-link/get-plans-directory.ts';
 import { validPlan } from '../valid-plan.ts';
@@ -19,6 +19,8 @@ const SECTIONS = [
 
 const ENTITIES = new Map([['&', '&amp;'], ['<', '&lt;'], ['>', '&gt;']]);
 const MAX_LINE = 1200;
+// The folder of a plan's research files, each named by its digest.
+const RESEARCH_FOLDER = 'research';
 
 // Sources and model output are untrusted. Escape once, preserving operators
 // and code punctuation when Markdown is rendered. A `-`, `=`, `+`, `.`, `)`,
@@ -61,7 +63,15 @@ export function researchFile(
       ]),
     ]),
   ].join('\n');
-  const path = join(directory, `research_${ digest(content) }.md`);
+  const folder = join(directory, RESEARCH_FOLDER);
+
+  mkdirSync(folder, { recursive: true });
+
+  if (realpathSync(folder) !== folder) {
+    throw new Error('Refusing a linked research destination');
+  }
+
+  const path = join(folder, `${ digest(content) }.md`);
 
   if (existsSync(path)) {
     if (realpathSync(path) === path && readFileSync(path, 'utf8') === content) {

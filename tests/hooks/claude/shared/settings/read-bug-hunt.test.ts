@@ -12,7 +12,7 @@ test('returns off by default when no bug hunt file exists', (t) => {
     kind: 'value',
     value: 'off',
     source: 'default',
-    path: join(dataDir, 'bug-hunt'),
+    path: join(dataDir, 'global', 'orchestra', 'bug-hunt'),
   });
 });
 
@@ -23,7 +23,7 @@ test('returns the global bug hunt, trimmed', (t) => {
     kind: 'value',
     value: 'on',
     source: 'global',
-    path: join(dataDir, 'bug-hunt'),
+    path: join(dataDir, 'global', 'orchestra', 'bug-hunt'),
   });
 });
 
@@ -34,7 +34,7 @@ test('returns the session bug hunt over the global bug hunt', (t) => {
     kind: 'value',
     value: 'off',
     source: 'session',
-    path: join(dataDir, 'sessions', 's1_bug-hunt'),
+    path: join(dataDir, 'sessions', 's1', 'orchestra', 'bug-hunt'),
   });
 });
 
@@ -43,7 +43,7 @@ test('returns invalid with the session path for a word that is neither on nor of
 
   assert.deepEqual(
     readBugHunt(dataDir, 's1'),
-    { kind: 'invalid', path: join(dataDir, 'sessions', 's1_bug-hunt') },
+    { kind: 'invalid', path: join(dataDir, 'sessions', 's1', 'orchestra', 'bug-hunt') },
   );
 });
 
@@ -52,18 +52,19 @@ test('returns invalid with the global path for an empty file', (t) => {
 
   assert.deepEqual(
     readBugHunt(dataDir, 's1'),
-    { kind: 'invalid', path: join(dataDir, 'bug-hunt') },
+    { kind: 'invalid', path: join(dataDir, 'global', 'orchestra', 'bug-hunt') },
   );
 });
 
 function makeDataDir(t: TestContext, globalText: string, sessionText: string | undefined): string {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'bug-hunt'), globalText);
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'bug-hunt'), globalText);
 
   if (sessionText !== undefined) {
-    mkdirSync(join(dataDir, 'sessions'));
-    writeFileSync(join(dataDir, 'sessions', 's1_bug-hunt'), sessionText);
+    mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra'), { recursive: true });
+    writeFileSync(join(dataDir, 'sessions', 's1', 'orchestra', 'bug-hunt'), sessionText);
   }
 
   return dataDir;

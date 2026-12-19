@@ -81,8 +81,8 @@ test('exits 0 with no output and appends nothing when the session is switched of
   const { env, dataDir } = makeHook(t);
   const logPath = writeLog(env);
 
-  mkdirSync(join(dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(dataDir, 'sessions', 's1_mode'), 'off');
+  mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'sessions', 's1', 'orchestra', 'mode'), 'off');
 
   const hookRun = runHook(env, makeWrite(join(String(env.CLAUDE_PROJECT_DIR), PLAN_FILE)));
 
@@ -128,7 +128,7 @@ test('exits 2 with one line on stderr when the program crashes', (t) => {
   const { env, dataDir } = makeHook(t);
   const stdinText = makeWrite(join(String(env.CLAUDE_PROJECT_DIR), PLAN_FILE));
 
-  mkdirSync(join(dataDir, 'sessions', 's1_mode'), { recursive: true });
+  mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra', 'mode'), { recursive: true });
 
   const hookRun = runHook(env, stdinText);
 
@@ -173,7 +173,7 @@ function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
 
 // The file the first logged prompt of session s1 created, with that prompt.
 function writeLog(env: NodeJS.ProcessEnv): string {
-  const monthDirectory = join(String(env.TMPDIR), '.yapus', 'sessions', '2026-11');
+  const monthDirectory = join(String(env.TMPDIR), '.yapus', 'sessions', 'claude', '2026-11');
   const logPath = join(monthDirectory, '15T10-00-00Z_s1.jsonl');
 
   mkdirSync(monthDirectory, { recursive: true });
@@ -215,7 +215,6 @@ function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly d
   return {
     env: {
       ...env,
-      HOME: tempDir,
       TMPDIR: tempDir,
       CLAUDE_PROJECT_DIR: tempDir,
     },

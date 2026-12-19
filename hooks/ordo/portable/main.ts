@@ -3,9 +3,10 @@ import { existsSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { getFirstLine } from '../../shared/get-first-line.ts';
 import { projectIdentity } from '../../shared/history/project-identity.ts';
-import { getStampPath } from '../../shared/hooks-path/get-stamp-path.ts';
+import { getRulesDirectory } from '../../shared/hooks-path/get-rules-directory.ts';
 import { getExclusionPath } from '../../shared/exclusion/get-exclusion-path.ts';
 import { readExclusions } from '../../shared/exclusion/read-exclusions.ts';
+import { getConfigDirectory } from '../../shared/state/get-config-directory.ts';
 import { getChangedExclusions, writeExclusions } from '../exclusion/write-exclusions.ts';
 import { runProject } from '../repo/apply/run-project.ts';
 import { languages } from '../repo/language/languages.ts';
@@ -51,7 +52,9 @@ function main(): readonly string[] {
     throw new Error('Use machine, upgrade, repo, include or exclude');
   }
 
-  if (existsSync(getStampPath(home))) {
+  const config = getConfigDirectory(env);
+
+  if (config !== undefined && existsSync(getRulesDirectory(config))) {
     const text = execFileSync(process.execPath, [
       join(root, 'hooks/ordo/exclusion/main.ts'), project.directory, action,
     ], { env, encoding: 'utf8', timeout: 10000 });
@@ -59,7 +62,7 @@ function main(): readonly string[] {
     return [text.trimEnd()];
   }
 
-  const file = getExclusionPath(home, true);
+  const file = getExclusionPath(home);
   const current = readExclusions(file);
 
   if ('violation' in current) {

@@ -9,9 +9,9 @@ import { continueWork } from '../../../hooks/shared/handoff/continue-work.ts';
 import { describeSession } from '../../../hooks/shared/handoff/describe-session.ts';
 import { readIntent } from '../../../hooks/shared/handoff/read-intent.ts';
 import { searchSessions } from '../../../hooks/shared/handoff/search-sessions.ts';
-import { machineRoot } from '../../../hooks/shared/history/machine-root.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { listWork } from '../../../hooks/shared/history/work-record.ts';
+import { machineStore } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
@@ -30,11 +30,11 @@ function claude(lab: Lab, session: string, prompt: string): string {
 function scenario(t: TestContext) {
   const lab = makeLab(t);
   const { cwd, env } = lab;
-  const base = machineRoot(join(lab.root, 'home'));
+  const base = machineStore(join(lab.root, 'home'));
   const store = { base, project: projectIdentity(cwd, env).id };
   const owner = { cwd, env, client: 'claude', session: 'old-cache', remaining: 1 } as const;
-  // Claude Code records decisions under its configuration directory, not HOME.
-  const record = join(lab.root, 'claude/.yapus/decisions');
+  // Claude Code and Codex record decisions in the one machine store under HOME.
+  const record = join(lab.root, 'home/.yapus/user-data/decisions');
   const id = appendDecisionRow(record, {
     kind: 'typed', project: cwd, session: 'old-cache', choice: '10', quote: '10',
     question: 'TTL', quoteTime: TIME,
@@ -109,12 +109,12 @@ test('one job crosses Claude, two Codex threads and Claude without restoring a s
     continueWork(owner, ['release', work.id, '1']);
     writeFileSync(join(cwd, 'dirty'), 'manual');
     assert.match(continueWork(cli, claim), /"retest":true/);
-    const dir = join(cwd, '.yapus/sessions/2026-12');
+    const dir = join(cwd, '.yapus/sessions/codex/2026-12');
 
     mkdirSync(dir, { recursive: true });
 
     const log = (session: string) => {
-      writeFileSync(join(dir, `15T12-00-00Z_codex-${ session }.jsonl`),
+      writeFileSync(join(dir, `15T12-00-00Z_${ session }.jsonl`),
         JSON.stringify({ time: TIME, client: 'codex', session, prompt: 'cache task' }));
     };
 

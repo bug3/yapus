@@ -142,11 +142,13 @@ function makeDataDir(
   mkdirSync(join(dataDir, 'sessions'), { recursive: true });
 
   if (modes.global !== undefined) {
-    writeFileSync(join(dataDir, 'mode'), modes.global);
+    mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+    writeFileSync(join(dataDir, 'global', 'orchestra', 'mode'), modes.global);
   }
 
   if (modes.session !== undefined) {
-    writeFileSync(join(dataDir, 'sessions', 's1_mode'), modes.session);
+    mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra'), { recursive: true });
+    writeFileSync(join(dataDir, 'sessions', 's1', 'orchestra', 'mode'), modes.session);
   }
 
   return env;
@@ -167,6 +169,7 @@ function makeHookEnv(t: TestContext, dataEnv?: NodeJS.ProcessEnv): NodeJS.Proces
 
   return {
     ...env,
+    HOME: dataEnv.HOME,
     CLAUDE_CONFIG_DIR: dataEnv.CLAUDE_CONFIG_DIR,
     CLAUDE_PLUGIN_DATA: dataEnv.CLAUDE_PLUGIN_DATA,
   };

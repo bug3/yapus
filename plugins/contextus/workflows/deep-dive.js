@@ -1,13 +1,13 @@
 export const meta = {
   "name": "deep-dive",
-  "description": "Gather and verify the context of a task before its plan is written: questions, claims from the repository and the web, each checked against its source, and a research file beside the plan.",
-  "whenToUse": "When the person asks for a deep dive before a plan is written. Pass args as an object: task (the task in the person's words), directory (the plan's directory, .yapus/plans/<YYYY-MM>/<topic>, under the month that already holds the topic or else the current month, UTC), and optionally questions (a list the research must answer), paths (repository paths to start from) and lanes (a list: [\"repository\"], [\"web\"] or [\"repository\", \"web\"]; both lanes when absent).",
+  "description": "Gather and verify the context of a task before its plan is written: questions, claims from the repository and the web, each checked against its source, and a research file in the plan's directory.",
+  "whenToUse": "When the person asks for a deep dive before a plan is written. Pass args as an object: task (the task in the person's words), directory (the plan's directory, .yapus/plans/<YYYY-MM>/<topic>, a topic in lowercase words joined by hyphens, under the month that already holds the topic or else the current month, UTC), and optionally questions (a list the research must answer), paths (repository paths to start from) and lanes (a list: [\"repository\"], [\"web\"] or [\"repository\", \"web\"]; both lanes when absent).",
   "phases": [
     { "title": "Scope", "detail": "3 to 12 questions, each for the repository or the web" },
     { "title": "Gather", "detail": "one gather agent per question returns claims with their sources" },
     { "title": "Verify", "detail": "each claim checked against the lines or the page it cites" },
     { "title": "Completeness", "detail": "unread areas, unanswered questions and up to 4 follow-up questions for one more round" },
-    { "title": "Synthesize", "detail": "research_<digest>.md written beside the plan" }
+    { "title": "Synthesize", "detail": "research/<digest>.md written in the plan's directory" }
   ]
 }
 
@@ -735,7 +735,7 @@ const SCHEMAS = {
 // hooks/claude/shared/plans/ stand here a second time.
 const PLANS_PREFIX = '.yapus/plans/';
 const MONTH_NAME = /^\d{4}-(0[1-9]|1[0-2])$/u;
-const TOPIC_NAME = /^[a-z0-9]+([-_][a-z0-9]+)*$/u;
+const TOPIC_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/u;
 const MAX_TOPIC_LENGTH = 64;
 
 const ARGS_ERROR =
@@ -877,7 +877,7 @@ const content = formatContent(bothRounds, unmeasuredLines, stats);
 
 // The file is named from what it holds: a run of other content writes
 // another file, and a file a run replaces held the same content.
-const researchPath = `${ input.directory }/research_${ getDigest(content) }.md`;
+const researchPath = `${ input.directory }/research/${ getDigest(content) }.md`;
 
 phase(STAGES.synthesize.phase);
 
@@ -922,7 +922,7 @@ function readInput(runArgs) {
     return {
       kind: 'failure',
       detail:
-        `deep-dive: directory "${ runArgs.directory }" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, fields by underscores, at most ${ MAX_TOPIC_LENGTH } characters; pass the plan's directory`,
+        `deep-dive: directory "${ runArgs.directory }" is not .yapus/plans/<YYYY-MM>/<topic> with <topic> in lowercase words joined by hyphens, at most ${ MAX_TOPIC_LENGTH } characters; pass the plan's directory`,
     };
   }
 

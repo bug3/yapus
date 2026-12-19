@@ -14,10 +14,11 @@ const BUILDER = { agent_id: 'a2', agent_type: 'orchestra:builder' };
 const MAIN_AGENT = {};
 const SILENT_PASS = [0, '', ''];
 const PLAN = join('.yapus', 'plans', '2026-12', 't');
-const RESEARCH_FILE = 'research_0123abcd.md';
+const RESEARCH = 'research';
+const RESEARCH_FILE = join(RESEARCH, '0123abcd.md');
 const WORKTREE = join('.claude', 'worktrees', 'w');
 const OUTSIDE_FORM = makeDenial(
-  'yapus orchestra research: the research-writer writes only `.yapus/plans/<YYYY-MM>/<topic>/research_<digest>.md` under the project\'s root: this write is refused; return that the file was not written',
+  'yapus orchestra research: the research-writer writes only `.yapus/plans/<YYYY-MM>/<topic>/research/<digest>.md` under the project\'s root: this write is refused; return that the file was not written',
 );
 const ALREADY_STANDS = makeDenial(
   'yapus orchestra research: a file already stands at this path, and the research-writer writes only a new research file: this write is refused; return that the file was not written',
@@ -53,7 +54,22 @@ test('refuses the writer a research file below a plan\'s directory', (t) => {
 test('refuses the writer a research file whose digest holds capital letters', (t) => {
   const root = makeTempDir(t);
 
-  assert.deepEqual(judge(root, join(root, PLAN, 'research_0123ABCD.md')), OUTSIDE_FORM);
+  assert.deepEqual(judge(root, join(root, PLAN, RESEARCH, '0123ABCD.md')), OUTSIDE_FORM);
+});
+
+test('refuses the writer a research file whose digest holds 7 digits', (t) => {
+  const root = makeTempDir(t);
+
+  assert.deepEqual(judge(root, join(root, PLAN, RESEARCH, '0123abc.md')), OUTSIDE_FORM);
+});
+
+test('refuses the writer a research file in a research folder that links elsewhere', (t) => {
+  const root = makeTempDir(t);
+
+  mkdirSync(join(root, PLAN), { recursive: true });
+  symlinkSync(makeTempDir(t), join(root, PLAN, RESEARCH));
+
+  assert.deepEqual(judge(root, join(root, PLAN, RESEARCH_FILE)), OUTSIDE_FORM);
 });
 
 test('refuses the writer a path whose .. segments leave the plans directory', (t) => {
@@ -68,7 +84,7 @@ test('refuses the writer a path whose .. segments leave the plans directory', (t
 test('refuses the writer a path whose .. segment names an existing research file', (t) => {
   const root = makeTempDir(t);
 
-  mkdirSync(join(root, PLAN), { recursive: true });
+  mkdirSync(join(root, PLAN, RESEARCH), { recursive: true });
   writeFileSync(join(root, PLAN, RESEARCH_FILE), 'text\n');
 
   const filePath = `${ root }/.yapus/plans/2026-12/t/sub/../${ RESEARCH_FILE }`;
@@ -106,7 +122,7 @@ test('refuses the writer every path when the project\'s root is not set', (t) =>
 test('refuses the writer a research file that already stands', (t) => {
   const root = makeTempDir(t);
 
-  mkdirSync(join(root, PLAN), { recursive: true });
+  mkdirSync(join(root, PLAN, RESEARCH), { recursive: true });
   writeFileSync(join(root, PLAN, RESEARCH_FILE), 'text\n');
 
   assert.deepEqual(judge(root, join(root, PLAN, RESEARCH_FILE)), ALREADY_STANDS);
@@ -115,7 +131,7 @@ test('refuses the writer a research file that already stands', (t) => {
 test('refuses the writer a research file where a link to no file stands', (t) => {
   const root = makeTempDir(t);
 
-  mkdirSync(join(root, PLAN), { recursive: true });
+  mkdirSync(join(root, PLAN, RESEARCH), { recursive: true });
   symlinkSync(join(root, 'absent.md'), join(root, PLAN, RESEARCH_FILE));
 
   assert.deepEqual(judge(root, join(root, PLAN, RESEARCH_FILE)), ALREADY_STANDS);

@@ -19,6 +19,7 @@ import {
   RECOMMENDED,
   SESSION_ID,
 } from '../../memento/decisions/capture/make-box-input.ts';
+import { machinePaths } from '../../../../helpers/store/machine-paths.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
@@ -45,23 +46,24 @@ interface HookEnv {
 // decisions start names it in the person's command, the afk prompt hook
 // hands it to the run state through the prompt file, and the capture writes
 // the box's two rows to it.
-test('names one record directory under HOME/.claude in all three hooks', (t) => {
+test('names one record directory with no CLAUDE_CONFIG_DIR in all three hooks', (t) => {
   const home = makeTempDir(t);
   const hookEnv = makeHookEnv(t, { CLAUDE_CONFIG_DIR: '', HOME: home }, join(home, '.claude'));
-  const recordDirectory = join(home, '.claude', '.yapus', 'decisions');
+  const recordDirectory = join(home, '.yapus', 'user-data', 'decisions');
 
   assert.deepEqual(readNamedDirectories(hookEnv), [recordDirectory, recordDirectory]);
   assert.equal(readDecisionRows(recordDirectory).rows.length, 2);
 });
 
-test('names one record directory under CLAUDE_CONFIG_DIR in all three hooks', (t) => {
+test('names one record directory with CLAUDE_CONFIG_DIR set in all three hooks', (t) => {
   const configDirectory = makeTempDir(t);
+  const home = makeTempDir(t);
   const hookEnv = makeHookEnv(
     t,
-    { CLAUDE_CONFIG_DIR: configDirectory, HOME: makeTempDir(t) },
+    { CLAUDE_CONFIG_DIR: configDirectory, HOME: home },
     configDirectory,
   );
-  const recordDirectory = join(configDirectory, '.yapus', 'decisions');
+  const recordDirectory = join(home, '.yapus', 'user-data', 'decisions');
 
   assert.deepEqual(readNamedDirectories(hookEnv), [recordDirectory, recordDirectory]);
   assert.equal(readDecisionRows(recordDirectory).rows.length, 2);
@@ -140,11 +142,12 @@ function makeHookEnv(
   config: Readonly<Record<string, string>>,
   configDirectory: string,
 ): HookEnv {
-  const { pluginDataDir, stateDirectory, env } = makeStateDirs(t, {
+  const { pluginDataDir, env } = makeStateDirs(t, {
     plugin: 'memento',
     origin: 'inline',
     configDirectory,
   });
+  const home = config.HOME ?? '';
   const projectRoot = makeTempRepo(t);
   const bin = makeTempDir(t);
   const claude = join(bin, 'claude');
@@ -161,7 +164,7 @@ function makeHookEnv(
       CLAUDE_PROJECT_DIR: projectRoot,
     },
     pluginDataDir,
-    dataDir: stateDirectory,
+    dataDir: machinePaths({ home, configDirectory, origin: 'inline' }).claudeState,
   };
 }
 

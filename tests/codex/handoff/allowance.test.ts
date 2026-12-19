@@ -8,8 +8,12 @@ import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { continueWork } from '../../../hooks/shared/handoff/continue-work.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { listWork } from '../../../hooks/shared/history/work-record.ts';
-import { getSessionPath } from '../../../hooks/shared/sessions/get-session-path.ts';
+import {
+  getHarnessDirectory,
+  getSessionPath,
+} from '../../../hooks/shared/sessions/get-session-path.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
+import { machinePaths } from '../../helpers/store/machine-paths.ts';
 
 test('the first Claude launch spends the last transferred right before another can start', (t) => {
   const lab = makeLab(t);
@@ -24,7 +28,7 @@ test('the first Claude launch spends the last transferred right before another c
   };
   const current = { client: 'codex', session: 'first', cwd, env, remaining: 1 } as const;
   const time = new Date().toISOString();
-  const path = getSessionPath(cwd, 'codex-first', time);
+  const path = getSessionPath(getHarnessDirectory(cwd, 'codex'), 'first', time);
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify({ ...current, env: undefined, time, prompt: 'cache' }));
@@ -42,7 +46,11 @@ test('the first Claude launch spends the last transferred right before another c
     description: '[standard] inspect', toolUseId: 'call', promptId: 'prompt',
     model: undefined, effort: undefined,
   };
-  const directory = join(config, '.yapus/state/inline');
+  const directory = machinePaths({
+    home: String(lab.env.HOME),
+    configDirectory: config,
+    origin: 'inline',
+  }).claudeState;
 
   assert.equal(admitLaunch(directory, launch), undefined);
   assert.equal(listWork(store)[0]?.remaining, 0);

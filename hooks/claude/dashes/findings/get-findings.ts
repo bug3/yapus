@@ -22,11 +22,16 @@ export interface Finding {
   readonly dashes: readonly number[];
 }
 
-// fileText is the file before the edit, or undefined when it could not be read.
-export function getFindings(call: ToolCall, fileText: string | undefined): Finding[] {
+// fileText is the file before the edit, or undefined when it could not be
+// read; projectRoot is the directory the session was opened in.
+export function getFindings(
+  call: ToolCall,
+  fileText: string | undefined,
+  projectRoot: string,
+): Finding[] {
   // A research file carries text quoted from the sources it cites, so a dash
   // in it is the source's and not the writer's.
-  if (!isMarkdown(call.filePath) || isResearchFile(call.filePath)) {
+  if (!isMarkdown(call.filePath) || isResearchFile(call.filePath, projectRoot)) {
     return [];
   }
 

@@ -18,6 +18,7 @@ import { hashText } from '../../../hooks/shared/files/hash-text.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { BEFORE, makeLab } from '../fixtures/make-lab.ts';
+import { machinePaths } from '../../helpers/store/machine-paths.ts';
 
 const HANDOVER: Handover = {
   hours: 12, apiSteps: 0, goal: 'Check the fixture', fences: ['other'], backups: [],
@@ -132,10 +133,15 @@ test('both clients refuse the other worktree and a pending writer blocks undo', 
 
 test('Codex refuses a live Claude checkout even through a custom configuration', (t) => {
   const { lab, target, host } = fixture(t);
-  const sessions = join(lab.root, 'claude/.yapus/state/inline/sessions');
+  const state = machinePaths({
+    home: String(lab.env.HOME),
+    configDirectory: String(lab.env.CLAUDE_CONFIG_DIR),
+    origin: 'inline',
+  }).claudeState;
+  const run = join(state, 'sessions', 'old', 'autonomia');
 
-  mkdirSync(sessions, { recursive: true });
-  writeRecord(join(sessions, 'old_afk.json'), { workRoot: lab.cwd });
+  mkdirSync(run, { recursive: true });
+  writeRecord(join(run, 'afk.json'), { workRoot: lab.cwd });
   assert.throws(() => beginRun(target, host, HANDOVER), /Claude AFK/);
 });
 

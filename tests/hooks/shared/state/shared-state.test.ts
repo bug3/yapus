@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { appendFileSync, chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
@@ -128,7 +135,10 @@ test('orchestra\'s mode program switches off a session memento\'s memory start r
   assert.deepEqual([before.status, before.stdout === ''], [0, false]);
   assert.deepEqual([switched.status, switched.stderr], [0, '']);
   assert.equal(
-    readFileSync(join(memento.stateDirectory, 'sessions', `${ SESSION_ID }_mode`), 'utf8'),
+    readFileSync(
+      join(memento.stateDirectory, 'sessions', SESSION_ID, 'orchestra', 'mode'),
+      'utf8',
+    ),
     'off\n',
   );
   assert.deepEqual([after.status, after.stdout, after.stderr], SILENT);
@@ -140,7 +150,7 @@ test('orchestra\'s mode program switches off a session memento\'s memory start r
 
 test('decision capture, the afk door and afk recall go on in a session switched off', (t) => {
   const session = makeSession(t, makeMemoryProject(t, [WORK_ITEM]));
-  const { dataDir, projectRoot, configDirectory } = session;
+  const { dataDir, projectRoot } = session;
 
   const switched = runProgram(session, 'claude/orchestra/mode', {
     args: [session.pluginDataDir, SESSION_ID, 'off'],
@@ -171,7 +181,9 @@ test('decision capture, the afk door and afk recall go on in a session switched 
   const recall = runProgram(session, 'claude/autonomia/afk/recall', {
     input: { session_id: SESSION_ID, source: 'compact' },
   });
-  const { rows } = readDecisionRows(join(configDirectory, '.yapus', 'decisions'));
+  const { rows } = readDecisionRows(
+    join(String(session.env.HOME), '.yapus', 'user-data', 'decisions'),
+  );
 
   assert.deepEqual([switched.status, [policy.status, policy.stdout, policy.stderr]], [0, SILENT]);
   assert.deepEqual([capture.status, rows.map(({ kind }) => kind)], [0, ['box', 'box']]);
@@ -219,7 +231,11 @@ test('an afk run sets its limit, admits the judge past it and gives the allowanc
   const during = launch(session, READER, '[deep] Find z');
 
   // The rest of the run's launches, used up as its subagents would.
-  appendFileSync(join(dataDir, 'launches', `${ SESSION_ID }.log`), '+\n'.repeat(RUN_LAUNCHES - 1));
+  mkdirSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra'), { recursive: true });
+  appendFileSync(
+    join(dataDir, 'sessions', SESSION_ID, 'orchestra', 'launches.log'),
+    '+\n'.repeat(RUN_LAUNCHES - 1),
+  );
 
   const pastLimit = launch(session, READER, '[deep] Find w');
   const judge = runProgram(session, 'claude/autonomia/afk/record', {
@@ -277,14 +293,14 @@ test('an afk run sets its limit, admits the judge past it and gives the allowanc
 
 test('the discussion start reads the session record the decisions start wrote', (t) => {
   const session = makeSession(t, makeTempDir(t));
-  const { projectRoot, configDirectory } = session;
+  const { projectRoot } = session;
   const decisionsStart = runProgram(session, 'claude/memento/decisions/start', {
     input: { session_id: SESSION_ID, source: 'startup' },
   });
   const discussion = runProgram(session, 'claude/contextus/discussion/start', {
     args: [session.pluginDataDir, SESSION_ID, projectRoot],
   });
-  const recordDirectory = join(configDirectory, '.yapus', 'decisions');
+  const recordDirectory = join(String(session.env.HOME), '.yapus', 'user-data', 'decisions');
 
   assert.deepEqual([decisionsStart.status, discussion.status, discussion.stderr], [0, 0, '']);
   assert.ok(discussion.stdout.includes(` ${ projectRoot } ${ recordDirectory } <topic>\``));
@@ -417,7 +433,7 @@ function readStatusLimit(session: Session): string | undefined {
 }
 
 function readLaunchLog(session: Session): string[] {
-  const path = join(session.dataDir, 'launches', `${ SESSION_ID }.log`);
+  const path = join(session.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launches.log');
 
   return readFileSync(path, 'utf8').split('\n').slice(0, -1);
 }
@@ -472,7 +488,7 @@ function makeSession(t: TestContext, projectRoot: string): Session {
     dataDir: stateDirectory,
     configDirectory,
     memoryDirectory,
-    env: { ...env, HOME: home, TMPDIR: home, CLAUDE_PROJECT_DIR: projectRoot },
+    env: { ...env, TMPDIR: home, CLAUDE_PROJECT_DIR: projectRoot },
   };
 }
 

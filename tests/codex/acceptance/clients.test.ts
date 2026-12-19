@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { plugin, SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
-import { activate, preview, rollback } from '../../../hooks/shared/history/activate.ts';
 import { logs } from '../../../hooks/shared/handoff/session-log.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { listWork } from '../../../hooks/shared/history/work-record.ts';
+import { machinePaths } from '../../helpers/store/machine-paths.ts';
 import { claudeSession } from '../fixtures/claude/claude-session.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
@@ -23,7 +23,8 @@ test('installed Claude and Codex chats hand one checkpoint back with both origin
   BOTH, async (t) => {
     const lab = makeLab(t);
     const { cwd } = lab;
-    const config = join(lab.root, 'home/.claude');
+    const home = join(lab.root, 'home');
+    const config = join(home, '.claude');
     const env = { ...lab.env, CLAUDE_CONFIG_DIR: config };
     const store = {
       base: join(lab.root, 'home/.yapus'), project: projectIdentity(cwd, env).id,
@@ -44,19 +45,15 @@ test('installed Claude and Codex chats hand one checkpoint back with both origin
       [claude, session, '--plugin-data', join(config, 'plugins/data/memento-yapus'), ...args],
       { cwd, env, timeout: 5000, encoding: 'utf8' });
 
-    const legacy = join(config, '.yapus/decisions');
+    const decisions = join(home, '.yapus/user-data/decisions');
+    const state = machinePaths({ home, configDirectory: config, origin: 'yapus' }).claudeState;
     const record = join(config, 'plugins/cache/yapus/memento', version,
       'runtime/claude/memento/decisions/record/main.ts');
 
-    execFileSync(process.execPath, [record, legacy, join(config, '.yapus/state/yapus'),
+    execFileSync(process.execPath, [record, decisions, state,
       source.session, cwd, 'decide', '--question', 'TTL', '--choice', 'ten-minutes',
       '--quote', '10 dakika'], { cwd, env, timeout: 5000 });
-    const origin = { home: join(lab.root, 'home'), config, origin: 'yapus' };
-    const proposed = preview(origin);
-
-    assert.equal(proposed.decisions, 1);
-    const active = activate(origin, proposed.digest);
-    const id = readDecisionRows(legacy).rows[0]?.id;
+    const id = readDecisionRows(decisions).rows[0]?.id;
 
     assert.ok(id !== undefined);
     transfer(source.session, 'checkpoint', 'cache', '1', 'claude-checked-ttl', 'cleanup', id);
@@ -83,7 +80,7 @@ test('installed Claude and Codex chats hand one checkpoint back with both origin
 
     assert.ok(probe.messages[0]?.includes('claude-checked-ttl') === true);
     assert.ok(probe.messages[0].includes('ten-minutes'));
-    assert.equal(readDecisionRows(legacy).rows.length, 1);
+    assert.equal(readDecisionRows(decisions).rows.length, 2);
     const [middle] = listWork(store);
 
     assert.equal(middle?.generation, 2, probe.log.slice(-900));
@@ -114,8 +111,7 @@ test('installed Claude and Codex chats hand one checkpoint back with both origin
     assert.equal(result[0].point.source.session, source.session);
     assert.equal(result[0].sessions.at(-1)?.session, last.session);
     transfer(last.session, 'release', work.id, '3');
-    rollback(origin, active.id);
-    const { rows } = readDecisionRows(legacy);
+    const { rows } = readDecisionRows(decisions);
 
     assert.deepEqual(rows.map((row) => row.kind), ['typed', 'correction']);
     assert.equal(rows[1]?.kind === 'correction' && rows[1].corrects, id);

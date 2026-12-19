@@ -16,14 +16,50 @@ test('reads a master plan it cannot read as none', (t) => {
   // plan.md is a folder in one, and the master topic a file in the other.
   mkdirSync(join(folderPlans, '2026-11', 'big-work', 'plan.md'), { recursive: true });
   mkdirSync(join(filePlans, '2026-11'));
-  writeFileSync(join(filePlans, '2026-11', 'big-work'), '## Sub-plans\n\nbig-work_afk\n');
+  writeFileSync(join(filePlans, '2026-11', 'big-work'), '## Sub-plans\n\nsub-plans/afk\n');
 
   assert.deepEqual(
     [
-      findMasterPlan(folderPlans, '2026-11/big-work_afk'),
-      findMasterPlan(filePlans, '2026-11/big-work_afk'),
+      findMasterPlan(folderPlans, '2026-11/big-work/sub-plans/afk'),
+      findMasterPlan(filePlans, '2026-11/big-work/sub-plans/afk'),
     ],
     [{ kind: 'none' }, { kind: 'none' }],
+  );
+});
+
+test('finds the master plan whose Sub-plans section names the part', (t) => {
+  const plans = makeTempDir(t);
+
+  mkdirSync(join(plans, '2026-11', 'big-work'), { recursive: true });
+  writeFileSync(
+    join(plans, '2026-11', 'big-work', 'plan.md'),
+    '## Sub-plans\n\n| SP1 | `sub-plans/afk/plan.md` |\n| SP2 | sub-plans/run/ |\n'
+      + '| SP3 | `.yapus/plans/2026-11/big-work/sub-plans/full/` |\n| SP4 | ./sub-plans/dot |\n'
+      + 'See sub-plans/end.\n| SP5 | `evidence/sub-plans/other` |\n'
+      + '| SP6 | `.yapus/plans/2026-10/big-work/sub-plans/month/` |\n',
+  );
+
+  assert.deepEqual(
+    [
+      findMasterPlan(plans, '2026-11/big-work/sub-plans/afk'),
+      findMasterPlan(plans, '2026-11/big-work/sub-plans/run'),
+      findMasterPlan(plans, '2026-11/big-work/sub-plans/full'),
+      findMasterPlan(plans, '2026-11/big-work/sub-plans/dot'),
+      findMasterPlan(plans, '2026-11/big-work/sub-plans/end'),
+      findMasterPlan(plans, '2026-11/big-work/sub-plans/af'),
+      findMasterPlan(plans, '2026-11/big-work/sub-plans/other'),
+      findMasterPlan(plans, '2026-11/big-work/sub-plans/month'),
+    ],
+    [
+      { kind: 'master', plan: '2026-11/big-work' },
+      { kind: 'master', plan: '2026-11/big-work' },
+      { kind: 'master', plan: '2026-11/big-work' },
+      { kind: 'master', plan: '2026-11/big-work' },
+      { kind: 'master', plan: '2026-11/big-work' },
+      { kind: 'none' },
+      { kind: 'none' },
+      { kind: 'none' },
+    ],
   );
 });
 

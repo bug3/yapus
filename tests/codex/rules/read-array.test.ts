@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { applyRules } from '../../../hooks/codex/ordo/apply-rules.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
-import { type Hook, runtimePath } from '../../../hooks/codex/session/read-hook.ts';
+import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
+import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { RULE } from '../fixtures/install-probe.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 import { runGit } from '../../helpers/run-git.ts';
@@ -37,7 +38,7 @@ function change(lab: Lab, added = RETURN, move = ({ cwd }: Lab) => cwd) {
     `+${ added }`, '*** End Patch',
   ].join('\n');
   const hook: Hook = {
-    home, env, initial, runtime: runtimePath(home, 'test'), root: SOURCE, session: 'test',
+    home, env, initial, runtime: codexRuntime(env, 'test'), root: SOURCE, session: 'test',
     event: 'PostToolUse', version: '1', dependencies: [], plugin: 'ordo', input: {},
   };
 
@@ -90,7 +91,7 @@ test('checks a declaration written under a symlinked working directory', (t) => 
 test('leaves out a declaration written in an excluded repository', (t) => {
   const write = change(makeLab(t), RETURN, (lab) => {
     const other = join(lab.root, 'other');
-    const list = join(lab.root, 'home/.claude/yapus/ordo/excluded.json');
+    const list = join(lab.root, 'home/.yapus/ordo/excluded.json');
 
     mkdirSync(join(other, 'src'), { recursive: true });
     runGit(['init', '--quiet'], other);
@@ -120,7 +121,7 @@ test('checks a declaration by its file name when Git does not finish in its dire
 test('checks a declaration by its file name when Git fails for the exclusion list', (t) => {
   const write = change(killingGit(makeLab(t), '"$PWD" in */other/src'), RETURN, (lab) => {
     const other = join(lab.root, 'other');
-    const list = join(lab.root, 'home/.claude/yapus/ordo/excluded.json');
+    const list = join(lab.root, 'home/.yapus/ordo/excluded.json');
 
     mkdirSync(join(other, 'src'), { recursive: true });
     mkdirSync(dirname(list), { recursive: true });

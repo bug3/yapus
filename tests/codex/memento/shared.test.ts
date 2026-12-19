@@ -17,17 +17,17 @@ test('keeps the Claude recall limits and typed decision form for both clients', 
   assert.equal(getPlanFile('/a', '/a/.yapus/plans/2026-12/topic/plan.md')?.plan, '2026-12/topic');
 });
 
-function writeRule(base: string): void {
-  mkdirSync(join(base, '.yapus/memory/rules'), { recursive: true });
-  writeFileSync(join(base, '.yapus/memory/rules/keep.md'), '---\ndescription: "Keep it"\n---\n');
+function writeRule(rules: string): void {
+  mkdirSync(rules, { recursive: true });
+  writeFileSync(join(rules, 'keep.md'), '---\ndescription: "Keep it"\n---\n');
 }
 
 test('recall lists a machine rule and a project rule of one name each under its root', (t) => {
   const { root, cwd, env } = makeLab(t);
   const home = join(root, 'home');
 
-  writeRule(cwd);
-  writeRule(home);
+  writeRule(join(cwd, '.yapus/memory/rules'));
+  writeRule(join(home, '.yapus/user-data/rules'));
   const text = recall({
     runtime: join(home, 'runtime'), home, env, root, version: '1', session: 'session',
     plugin: 'memento', dependencies: [], initial: cwd, event: 'SessionStart', input: {},
@@ -35,6 +35,6 @@ test('recall lists a machine rule and a project rule of one name each under its 
 
   assert.ok(text.includes(JSON.stringify([
     { file: join(cwd, '.yapus/memory/rules/keep.md'), description: 'Keep it' },
-    { file: join(home, '.yapus/memory/rules/keep.md'), description: 'Keep it' },
+    { file: join(home, '.yapus/user-data/rules/keep.md'), description: 'Keep it' },
   ])), text);
 });

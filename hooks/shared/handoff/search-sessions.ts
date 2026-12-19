@@ -1,12 +1,11 @@
 import { realpathSync } from 'node:fs';
-import { isAbsolute, join, sep } from 'node:path';
+import { isAbsolute, sep } from 'node:path';
 import type { DecisionRecordRow } from '../decisions/decision-row-kinds.ts';
 import { readDecisionRows } from '../decisions/read-decision-rows.ts';
 import { runGit } from '../git/run-git.ts';
-import { machineRoot, projectBase } from '../history/machine-root.ts';
 import { projectIdentity, type Project } from '../history/project-identity.ts';
 import { listWork, type Session, type Work } from '../history/work-record.ts';
-import { getConfigDirectory } from '../state/get-config-directory.ts';
+import { decisionsDirectory, machineStore } from '../store/layout/machine-store.ts';
 import { entryDigest, logs, type Entry, type SessionLog } from './session-log.ts';
 
 export interface Query {
@@ -60,25 +59,21 @@ export function decisionSession({ client, session }: Session): string {
   return client === 'codex' ? `codex-${ session }` : session;
 }
 
-// The decision rows each client wrote to its own store: Claude Code under its
-// configuration directory, as its record hook writes them, Codex under HOME.
-// One active shared store is both, and is read once.
+// The decision rows the clients wrote to the one decision record, a row
+// told to Codex by its origin being exactly codex, so a Claude Code session
+// named codex-<x> is never the Codex thread <x>; none without an absolute HOME.
 export function decisionRows(
   env: NodeJS.ProcessEnv,
   clients: readonly Session['client'][],
 ): DecisionRecordRow[] {
   const home = env.HOME ?? '';
-  const config = getConfigDirectory(env);
-  const stores = clients.flatMap((client) => {
-    if (client === 'codex') {
-      return [machineRoot(home)];
-    }
 
-    // A relative directory would resolve against the working directory.
-    return config === undefined || !isAbsolute(config) ? [] : [machineRoot(home, config)];
-  });
+  if (!isAbsolute(home)) {
+    return [];
+  }
 
-  return [...new Set(stores)].flatMap((store) => readDecisionRows(join(store, 'decisions')).rows);
+  return readDecisionRows(decisionsDirectory(home)).rows
+    .filter((row) => clients.includes(row.origin === 'codex' ? 'codex' : 'claude'));
 }
 
 export interface ClientRows {
@@ -86,7 +81,7 @@ export interface ClientRows {
   readonly rows: readonly DecisionRecordRow[];
 }
 
-// The rows of each client's store, read apart, since ids count per store.
+// The rows of each client, read apart.
 export function clientRows(
   env: NodeJS.ProcessEnv,
   clients: readonly Session['client'][],
@@ -99,10 +94,10 @@ export interface WorkDecisions {
   readonly ambiguous: readonly string[];
 }
 
-// An id of a work names the row one of its sessions wrote in its own client's
-// store, with that store's corrections of it. The work keeps its ids but not
-// the session that named each, so an id that sessions of both clients wrote
-// stays unresolved.
+// An id of a work names the row one of its sessions wrote, joined to its
+// client by origin, with every correction of it. The work keeps its ids but
+// not the session that named each, so an id that sessions of both clients
+// wrote stays unresolved.
 export function workDecisions(work: Work, stores: readonly ClientRows[]): WorkDecisions {
   const ids = work.point.decisions;
   const named = stores.map(({ client, rows }) => {
@@ -113,14 +108,15 @@ export function workDecisions(work: Work, stores: readonly ClientRows[]): WorkDe
   const ambiguous = ids.filter((id) =>
     named.filter(({ own }) => own.some((row) => row.id === id)).length > 1);
 
+  const resolved = named.flatMap(({ own }) => own.map(({ id }) => id))
+    .filter((id) => !ambiguous.includes(id));
+
+  // A correction names its row by id, so one of either client counts.
   return {
     ambiguous,
-    rows: named.flatMap(({ rows, own }) => {
-      const resolved = own.map(({ id }) => id).filter((id) => !ambiguous.includes(id));
-
-      return rows.filter((row) => (own.includes(row) && resolved.includes(row.id))
-        || (row.kind === 'correction' && resolved.includes(row.corrects ?? '')));
-    }),
+    rows: stores.flatMap(({ rows }) => rows).filter((row) =>
+      (named.some(({ own }) => own.includes(row)) && resolved.includes(row.id))
+      || (row.kind === 'correction' && resolved.includes(row.corrects ?? ''))),
   };
 }
 
@@ -179,7 +175,7 @@ export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEn
   const project = projectIdentity(cwd, env);
   const stores = clientRows(env, ['claude', 'codex']);
   const dirs = projectRoots(project, stores.flatMap(({ rows }) => rows), env);
-  const work = listWork({ base: projectBase(env.HOME ?? ''), project: project.id });
+  const work = listWork({ base: machineStore(env.HOME ?? ''), project: project.id });
   const local = stores.map(({ client, rows }) => ({
     client, rows: rows.filter((row) => dirs.includes(row.project)),
   }));
@@ -200,7 +196,8 @@ export function searchSessions(cwd: string, filter: Query, env: NodeJS.ProcessEn
     return relevant.flatMap((record) => {
       const lines = taskPrompts(log, record);
       const choices = (record === undefined
-        ? local.flatMap(({ rows }) => rows.filter((row) => row.session === key))
+        ? local.filter(({ client }) => client === log.client)
+          .flatMap(({ rows }) => rows.filter((row) => row.session === key))
         : workDecisions(record, local).rows).map((row) => 'choice' in row ? row.choice : '');
       const context = record === undefined
         ? log.records.map((row) => [row.plan, row.file].join(' '))

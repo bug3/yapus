@@ -8,7 +8,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
@@ -187,7 +187,7 @@ test('runs no item that writes, deletes or links into the plugin or state dir', 
   const dataDir = join(states, 'inline');
   const run = makeAfkRun(t, { state: { pluginDataDir } });
   const marker = join(pluginDataDir, 'afk-active');
-  const mode = join(dataDir, 'mode');
+  const mode = join(dataDir, 'global', 'orchestra', 'mode');
   const commands = [
     `echo x > ${ marker }`,
     `rm ${ marker }`,
@@ -202,6 +202,7 @@ test('runs no item that writes, deletes or links into the plugin or state dir', 
   mkdirSync(pluginDataDir, { recursive: true });
   writeFileSync(marker, '');
   writeRunState(dataDir, run.sessionId, run.state);
+  mkdirSync(dirname(mode), { recursive: true });
   writeFileSync(mode, 'off\n');
   symlinkSync(pluginDataDir, join(run.projectRoot, 'data-link'));
   symlinkSync(dataDir, join(run.projectRoot, 'state-link'));
@@ -240,7 +241,7 @@ test('runs no item that writes, deletes or links into the plugin or state dir', 
 
 test('runs no item of a run state without its plugin data directory', (t) => {
   const run = makeAfkRun(t);
-  const path = join(run.dataDir, 'sessions', `${ run.sessionId }_afk.json`);
+  const path = join(run.dataDir, 'sessions', run.sessionId, 'autonomia', 'afk.json');
   const rest = Object.entries(run.state).filter(([name]) => name !== 'pluginDataDir');
   const probe = join(run.pluginDataDir, 'probe');
 
@@ -248,6 +249,7 @@ test('runs no item of a run state without its plugin data directory', (t) => {
     items: [{ id: 'F1', text: 'x', check: { kind: 'command', command: `echo x > ${ probe }` } }],
     fences: [],
   });
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(Object.fromEntries(rest)));
 
   assert.deepEqual(runFinish([run.dataDir, run.sessionId]), {

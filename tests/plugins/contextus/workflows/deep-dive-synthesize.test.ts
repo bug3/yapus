@@ -55,7 +55,7 @@ const COMPLETENESS_PROMPT = [
 
 // The digest is FNV-1a of 32 bits over the UTF-16 units of CONTENT below,
 // worked out by a program apart from the script.
-const RESEARCH_PATH = '.yapus/plans/2026-11/return-retry/research_0f53d831.md';
+const RESEARCH_PATH = '.yapus/plans/2026-11/return-retry/research/0f53d831.md';
 const BLOCKS = [
   '## Not supported',
   '',
@@ -183,7 +183,7 @@ const SYNTHESIZE_PROMPT = [
   'Add a retry limit to the return gate',
   '',
   '## File',
-  ".yapus/plans/2026-11/return-retry/research_0f53d831.md, under the project's root",
+  ".yapus/plans/2026-11/return-retry/research/0f53d831.md, under the project's root",
   '',
   CONTENT,
   '',
@@ -553,7 +553,7 @@ const MARKED_WEB_ANSWERS: ReadonlyMap<string, unknown> = new Map<string, unknown
 ]);
 const FILE_LINE = /\n## File\n(?<fileLine>[^\n]+)\n/u;
 const FILE_LINE_FORM =
-  /^\.yapus\/plans\/2026-11\/return-retry\/research_[0-9a-f]{8}\.md, under the project's root$/u;
+  /^\.yapus\/plans\/2026-11\/return-retry\/research\/[0-9a-f]{8}\.md, under the project's root$/u;
 
 test('gives the completeness agent the approved prompt', async () => {
   const run = await runWorkflow(SCRIPT_PATH, FIXED_ARGS, getFixedAnswer);
@@ -1241,7 +1241,7 @@ test('writes a digest that begins with a zero in 8 characters', async () => {
   const run = await runSmall(new Map([['completeness', gaps]]));
 
   assert.partialDeepStrictEqual(run.returned, {
-    researchPath: '.yapus/plans/2026-11/return-retry/research_0f905d3f.md',
+    researchPath: '.yapus/plans/2026-11/return-retry/research/0f905d3f.md',
   });
 });
 

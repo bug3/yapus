@@ -1,15 +1,22 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   getSettingPath,
+  type Leaf,
   resolveSetting,
   type Setting,
 } from '../../../../../hooks/shared/settings/resolve-setting.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
-const WORD: Setting<string> = { name: 'word', parse: parseWord, fallback: 'fallback' };
+const WORD: Setting<string> = {
+  plugin: 'orchestra',
+  name: 'word',
+  parse: parseWord,
+  fallback: 'fallback',
+};
+const STOP: Leaf = { plugin: 'autonomia', name: 'afk-stop.json' };
 
 test('returns the session file over the global file', (t) => {
   const dataDir = makeDataDir(t, 'global-word', 'session-word');
@@ -20,7 +27,7 @@ test('returns the session file over the global file', (t) => {
       kind: 'value',
       value: 'session-word',
       source: 'session',
-      path: join(dataDir, 'sessions', 's1_word'),
+      path: join(dataDir, 'sessions', 's1', 'orchestra', 'word'),
     },
   );
 });
@@ -30,7 +37,12 @@ test('returns the global file when the session has none', (t) => {
 
   assert.deepEqual(
     resolveSetting(dataDir, 's1', WORD),
-    { kind: 'value', value: 'global-word', source: 'global', path: join(dataDir, 'word') },
+    {
+      kind: 'value',
+      value: 'global-word',
+      source: 'global',
+      path: join(dataDir, 'global', 'orchestra', 'word'),
+    },
   );
 });
 
@@ -39,7 +51,12 @@ test('returns the fallback when no file exists', (t) => {
 
   assert.deepEqual(
     resolveSetting(dataDir, 's1', WORD),
-    { kind: 'value', value: 'fallback', source: 'default', path: join(dataDir, 'word') },
+    {
+      kind: 'value',
+      value: 'fallback',
+      source: 'default',
+      path: join(dataDir, 'global', 'orchestra', 'word'),
+    },
   );
 });
 
@@ -48,7 +65,7 @@ test('returns invalid with the session path and skips the global file', (t) => {
 
   assert.deepEqual(
     resolveSetting(dataDir, 's1', WORD),
-    { kind: 'invalid', path: join(dataDir, 'sessions', 's1_word') },
+    { kind: 'invalid', path: join(dataDir, 'sessions', 's1', 'orchestra', 'word') },
   );
 });
 
@@ -57,34 +74,38 @@ test('returns invalid with the global path when the session has none', (t) => {
 
   assert.deepEqual(
     resolveSetting(dataDir, 's1', WORD),
-    { kind: 'invalid', path: join(dataDir, 'word') },
+    { kind: 'invalid', path: join(dataDir, 'global', 'orchestra', 'word') },
   );
 });
 
 test('gives the session path with an id and the global path without', (t) => {
   const dataDir = makeTempDir(t);
 
-  assert.equal(getSettingPath(dataDir, 'word', 's1'), join(dataDir, 'sessions', 's1_word'));
-  assert.equal(getSettingPath(dataDir, 'word'), join(dataDir, 'word'));
+  assert.equal(
+    getSettingPath(dataDir, WORD, 's1'),
+    join(dataDir, 'sessions', 's1', 'orchestra', 'word'),
+  );
+  assert.equal(getSettingPath(dataDir, WORD), join(dataDir, 'global', 'orchestra', 'word'));
 });
 
-test('names a session file by the id, an underscore and the name', (t) => {
+test('puts a session file in the folders of the id and of its plugin', (t) => {
   const dataDir = makeTempDir(t);
 
   assert.equal(
-    basename(getSettingPath(dataDir, 'afk-stop.json', 'a1-b2')),
-    'a1-b2_afk-stop.json',
+    getSettingPath(dataDir, STOP, 'a1-b2'),
+    join(dataDir, 'sessions', 'a1-b2', 'autonomia', 'afk-stop.json'),
   );
 });
 
 function makeDataDir(t: TestContext, globalText: string, sessionText: string | undefined): string {
   const dataDir = makeTempDir(t);
 
-  writeFileSync(join(dataDir, 'word'), globalText);
+  mkdirSync(join(dataDir, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(dataDir, 'global', 'orchestra', 'word'), globalText);
 
   if (sessionText !== undefined) {
-    mkdirSync(join(dataDir, 'sessions'));
-    writeFileSync(join(dataDir, 'sessions', 's1_word'), sessionText);
+    mkdirSync(join(dataDir, 'sessions', 's1', 'orchestra'), { recursive: true });
+    writeFileSync(join(dataDir, 'sessions', 's1', 'orchestra', 'word'), sessionText);
   }
 
   return dataDir;

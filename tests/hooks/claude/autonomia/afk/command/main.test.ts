@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { startRun } from '../../../../../../hooks/claude/autonomia/afk/command/start-run.ts';
 import {
@@ -22,6 +22,7 @@ import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import { makeTempFiles } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { getRunState } from '../../../shared/afk/helpers/make-afk-run.ts';
+import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');
@@ -94,7 +95,10 @@ test('writes the run directory, its ignore file, refs.json, the limit and the ma
       existsSync(runDirectory),
       readFileSync(join(start.projectRoot, '.yapus', 'afk', '.gitignore'), 'utf8'),
       existsSync(join(runDirectory, 'refs.json')),
-      readFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`), 'utf8'),
+      readFileSync(
+        join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit'),
+        'utf8',
+      ),
       existsSync(getActiveMarkerPath(start.pluginDataDir)),
     ],
     [true, '*\n', true, '200\n', true],
@@ -272,8 +276,8 @@ test('names the agreement beside a candidate plan for the main agent to take wit
   mkdirSync(planDirectory, { recursive: true });
   writeFileSync(join(planDirectory, 'plan.md'), '# plan\n');
   writeFileSync(join(planDirectory, 'agreement.md'), '## Work\n');
-  mkdirSync(join(start.dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
+  mkdirSync(join(start.dataDir, 'sessions', SESSION_ID, 'orchestra'), { recursive: true });
+  writeFileSync(join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'mode'), 'off\n');
 
   const commandRun = runCommand(start, '/afk');
 
@@ -290,8 +294,8 @@ test('records the newest plan as a candidate in a session orchestra is off in', 
 
   mkdirSync(planDirectory, { recursive: true });
   writeFileSync(join(planDirectory, 'plan.md'), '# plan\n');
-  mkdirSync(join(start.dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(start.dataDir, 'sessions', `${ SESSION_ID }_mode`), 'off\n');
+  mkdirSync(join(start.dataDir, 'sessions', SESSION_ID, 'orchestra'), { recursive: true });
+  writeFileSync(join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'mode'), 'off\n');
 
   const commandRun = runCommand(start, '/afk');
 
@@ -306,8 +310,11 @@ test('names the bug hunt off by default and on as the session file says', (t) =>
   const byDefault = makeStart(t);
   const onInSession = makeStart(t);
 
-  mkdirSync(join(onInSession.dataDir, 'sessions'), { recursive: true });
-  writeFileSync(join(onInSession.dataDir, 'sessions', `${ SESSION_ID }_bug-hunt`), 'on\n');
+  mkdirSync(join(onInSession.dataDir, 'sessions', SESSION_ID, 'orchestra'), { recursive: true });
+  writeFileSync(
+    join(onInSession.dataDir, 'sessions', SESSION_ID, 'orchestra', 'bug-hunt'),
+    'on\n',
+  );
 
   const defaultRun = runCommand(byDefault, '/afk');
   const sessionRun = runCommand(onInSession, '/afk');
@@ -320,7 +327,7 @@ test('starts no run and names the bug hunt switch file that cannot be read', (t)
   const start = makeStart(t);
 
   // A directory at the file's path exists but cannot be read as a file.
-  const path = join(start.dataDir, 'sessions', `${ SESSION_ID }_bug-hunt`);
+  const path = join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'bug-hunt');
 
   mkdirSync(path, { recursive: true });
 
@@ -444,7 +451,7 @@ test('ends the run as off on /afk off, writes the report and prints its head', (
 
 test('puts back on /afk off the launch limit of 150 the session had before the run', (t) => {
   const start = makeStart(t);
-  const limit = join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`);
+  const limit = join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit');
 
   mkdirSync(dirname(limit), { recursive: true });
   writeFileSync(limit, '150\n');
@@ -459,7 +466,7 @@ test('puts back on /afk off the launch limit of 150 the session had before the r
 
 test('removes on /afk off the launch limit a session had no file for before the run', (t) => {
   const start = makeStart(t);
-  const limit = join(start.dataDir, 'sessions', `${ SESSION_ID }_launch-limit`);
+  const limit = join(start.dataDir, 'sessions', SESSION_ID, 'orchestra', 'launch-limit');
 
   runCommand(start, '/afk');
 
@@ -510,7 +517,7 @@ test('undoes the newest run on a bare /afk undo', (t) => {
   runCommand(start, '/afk off');
 
   const commandRun = runCommand(start, '/afk undo');
-  const name = basename(runDirectory);
+  const name = getRunName(runDirectory);
 
   assert.deepEqual([commandRun.status, commandRun.stderr], [0, '']);
   assert.ok(commandRun.stdout.startsWith(`afk undo of \`${ name }\`: back at the handover.\n`));
@@ -547,7 +554,7 @@ test('undoes an older run of the session /afk undo names and not the newest', (t
   runCommand(start, '/afk off');
 
   const newer = startLaterRun(start);
-  const commandRun = runCommand(start, `/afk undo ${ basename(older) }`);
+  const commandRun = runCommand(start, `/afk undo ${ getRunName(older) }`);
 
   assert.deepEqual([commandRun.status, commandRun.stderr], [0, '']);
   assert.deepEqual(
@@ -562,13 +569,13 @@ test('refuses /afk undo of a name no run directory has, naming those that exist'
   runCommand(start, '/afk');
   runCommand(start, '/afk off');
 
-  const name = basename(readState(start).runDirectory);
-  const commandRun = runCommand(start, '/afk undo 01T00-00-00Z_nope');
+  const name = getRunName(readState(start).runDirectory);
+  const commandRun = runCommand(start, '/afk undo nope/01T00-00-00Z');
 
   assert.deepEqual([commandRun.status, commandRun.stdout, commandRun.stderr], [
     2,
     '',
-    'yapus autonomia afk command: no run directory is named 01T00-00-00Z_nope; the runs of this '
+    'yapus autonomia afk command: no run directory is named nope/01T00-00-00Z; the runs of this '
       + `project, newest first: ${ name }\n`,
   ]);
 });
@@ -733,7 +740,7 @@ function runCommandArgs(start: Start, args: readonly string[]): SpawnSyncReturns
 
 // A prompt log line of this session naming `2026-11/the-plan` as its plan.
 function writePlanLine(start: Start): void {
-  const log = join(start.projectRoot, '.yapus', 'sessions', '2026-11');
+  const log = join(start.projectRoot, '.yapus', 'sessions', 'claude', '2026-11');
 
   mkdirSync(log, { recursive: true });
   writeFileSync(

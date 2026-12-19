@@ -3,8 +3,9 @@ import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { invocation, register } from '../../../hooks/codex/orchestra/register.ts';
-import { runtimePath, type Hook } from '../../../hooks/codex/session/read-hook.ts';
+import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
+import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
 const META = '_meta';
@@ -13,7 +14,7 @@ const TURN = 'x-codex-turn-metadata';
 test('requires a matching turn, tool, call, project and arguments from the hook', (t) => {
   const lab = makeLab(t);
   const root = join(lab.codex, 'plugins/cache/yapus/orchestra/1');
-  const runtime = runtimePath(join(lab.root, 'home'), 'test');
+  const runtime = codexRuntime(lab.env, 'test');
   const args = { role: 'diff-reviewer', criteria: 'check' };
   const input = {
     tool_input: args, tool_name: 'mcp__yapus_orchestra__start', model: 'isolated',
@@ -78,7 +79,7 @@ function registered(lab: Lab, spelling: Spelling) {
   };
   const env = { ...lab.env, PLUGIN_ROOT: root };
   const hook: Hook = {
-    input, env, root, runtime: runtimePath(join(lab.root, 'home'), 'test'),
+    input, env, root, runtime: codexRuntime(lab.env, 'test'),
     plugin: 'orchestra', initial: lab.cwd, home: lab.root,
     session: 'test', version: '1', dependencies: [], event: 'PreToolUse',
   };

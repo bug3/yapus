@@ -9,10 +9,14 @@ import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { requireOwners } from '../../../hooks/codex/session/require-owners.ts';
 import { readRecord } from '../../../hooks/shared/files/read-record.ts';
-import { projectBase } from '../../../hooks/shared/history/machine-root.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { treeStamp } from '../../../hooks/shared/history/tree-stamp.ts';
 import { openWork } from '../../../hooks/shared/history/work-record.ts';
+import {
+  codexKeys,
+  machineStore,
+  runtimeRoot,
+} from '../../../hooks/shared/store/layout/machine-store.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
@@ -32,7 +36,7 @@ function request(lab: Lab, initial: string): Invocation {
 test('reads the work slot of a session started in a project subdirectory', (t) => {
   const lab = makeLab(t);
   const project = projectIdentity(lab.cwd, lab.env);
-  const store = { base: projectBase(lab.env.HOME ?? ''), project: project.id };
+  const store = { base: machineStore(lab.env.HOME ?? ''), project: project.id };
   const work = openWork(store, {
     source: { client: 'codex', session: 'owner', line: 1 }, task: 'cache', decisions: [],
     next: 'check', summary: 'ttl',
@@ -45,7 +49,7 @@ test('refuses the work slot from another worktree of the project', (t) => {
   const lab = makeLab(t);
   const linked = join(lab.root, 'linked');
   const project = projectIdentity(lab.cwd, lab.env);
-  const store = { base: projectBase(lab.env.HOME ?? ''), project: project.id };
+  const store = { base: machineStore(lab.env.HOME ?? ''), project: project.id };
 
   openWork(store, {
     source: { client: 'codex', session: 'owner', line: 1 }, task: 'cache', decisions: [],
@@ -111,7 +115,7 @@ test('ignores the picker link of the switch skill with a number', (t) => {
 test('keeps the same user turn for all owners after automatic compaction', live, async (t) => {
   const lab = makeLab(t);
   const config = join(lab.codex, 'config.toml');
-  const sessions = join(lab.root, 'home/.yapus/runtime/codex');
+  const sessions = runtimeRoot(lab.env.HOME ?? '', codexKeys(lab.env));
   const steps: readonly Step[] = [
     'read', { text: 'fixture summary' },
     { namespace: NAMESPACE, name: 'status', args: { id: 'absent' } },
@@ -167,7 +171,7 @@ test('shortens a long reader return once in the same job', live, async (t) => {
   const probe = await runScenario(lab, shorten, {
     install: () => installYapus(lab, 'orchestra'),
   });
-  const jobs = join(lab.root, 'home/.yapus/runtime/codex');
+  const jobs = runtimeRoot(lab.env.HOME ?? '', codexKeys(lab.env));
   const [thread] = readdirSync(jobs);
   const state = snapshot(join(jobs, thread ?? '', 'orchestra'));
 

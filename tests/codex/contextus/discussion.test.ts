@@ -6,11 +6,12 @@ import { discussion } from '../../../hooks/codex/contextus/discussion.ts';
 import { agreementKey } from '../../../hooks/codex/contextus/agreement-key.ts';
 import { recordChoice } from '../../../hooks/codex/memento/record-choice.ts';
 import { remember } from '../../../hooks/codex/memento/remember.ts';
-import { type Hook, runtimePath } from '../../../hooks/codex/session/read-hook.ts';
+import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
 import { appendDecisionRow } from '../../../hooks/shared/decisions/append-decision-row.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import { readPointKinds } from '../../../hooks/shared/discussion/read-point-kinds.ts';
+import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 const PLAN = '2026-12/demo';
@@ -19,7 +20,7 @@ const FUTURE = '{"id":"2026-12:9","n":9,"kind":"future"}\n';
 
 // The month file of the decision record that holds the row of the id.
 function monthFile(home: string, id: string): string {
-  return join(home, '.yapus/decisions', `${ id.slice(0, 'YYYY-MM'.length) }.jsonl`);
+  return join(home, '.yapus/user-data/decisions', `${ id.slice(0, 'YYYY-MM'.length) }.jsonl`);
 }
 
 // A shown agreement of every point kind, with steps for the person's typed
@@ -28,9 +29,9 @@ function fixture(t: TestContext) {
   const lab = makeLab(t);
   const home = join(lab.root, 'home');
   const session = 'demo';
-  const who = { home, session, project: lab.cwd };
+  const who = { home, env: lab.env, session, project: lab.cwd };
   const source: Hook = {
-    home, session, runtime: runtimePath(home, session), initial: lab.cwd, plugin: 'memento',
+    home, session, runtime: codexRuntime(lab.env, session), initial: lab.cwd, plugin: 'memento',
     root: lab.root, env: lab.env, version: '1', input: {}, dependencies: [], event: 'SessionStart',
   };
   const catalog = readPointKinds();
@@ -67,8 +68,8 @@ test('accepts only the displayed text and a later witnessed chat answer in the s
     const lab = makeLab(t);
     const home = join(lab.root, 'home');
     const session = 'demo';
-    const runtime = runtimePath(home, session);
-    const who = { home, session, project: lab.cwd };
+    const runtime = codexRuntime(lab.env, session);
+    const who = { home, env: lab.env, session, project: lab.cwd };
     const source: Hook = {
       home, session, runtime, initial: lab.cwd, plugin: 'memento', root: lab.root, env: lab.env,
       version: '1', input: {}, dependencies: [], event: 'SessionStart',
@@ -171,7 +172,7 @@ test('stops waiting for the answer while a decision row cannot be read', (t) => 
 
 test('ignores an agreement row of another project', (t) => {
   const { who, home, answer, cite } = fixture(t);
-  const directory = join(home, '.yapus/decisions');
+  const directory = join(home, '.yapus/user-data/decisions');
   const id = answer();
   const row = readDecisionRows(directory).rows.find((entry) => entry.id === id);
 

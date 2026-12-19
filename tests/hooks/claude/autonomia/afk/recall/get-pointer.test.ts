@@ -9,12 +9,12 @@ import {
 } from '../../../../../../hooks/claude/autonomia/afk/recall/get-pointer.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
-const RUN_DIRECTORY = '.yapus/afk/2026-11/30T11-23-04Z_s1';
+const RUN_DIRECTORY = '.yapus/afk/claude/2026-11/s1/30T11-23-04Z';
 
 test('puts the saved run text and the run directory into the approved line', () => {
   const text = 'An /afk run is active in this session. Read its run text again before your'
-    + ' next step: `.yapus/afk/2026-11/30T11-23-04Z_s1/run.md`. Its files are in'
-    + ' `.yapus/afk/2026-11/30T11-23-04Z_s1` under the project root.';
+    + ' next step: `.yapus/afk/claude/2026-11/s1/30T11-23-04Z/run.md`. Its files are in'
+    + ' `.yapus/afk/claude/2026-11/s1/30T11-23-04Z` under the project root.';
 
   assert.deepEqual(getPointer(POINTER_PATH, RUN_DIRECTORY), { kind: 'text', text });
 });

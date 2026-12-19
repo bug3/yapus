@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isRecord } from '../../shared/is-record.ts';
 
 const EXCLUDES_KEY = 'claudeMdExcludes';
-const STANDARDS_PATTERN = '**/.claude/rules/yapus/ordo/**';
+const STANDARDS_PATTERN = '**/rules/yapus/ordo/**';
 const MISSING_FILE_CODE = 'ENOENT';
 
 export type ExclusionMode = 'exclude' | 'include';

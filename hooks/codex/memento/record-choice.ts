@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { appendDecisionRow } from '../../shared/decisions/append-decision-row.ts';
 import type {
@@ -13,8 +13,9 @@ import { readDecisionRows } from '../../shared/decisions/read-decision-rows.ts';
 import { isRecord } from '../../shared/is-record.ts';
 import { withLock } from '../../shared/files/with-lock.ts';
 import { parseLines } from '../../shared/handoff/session-log.ts';
-import { machineRoot } from '../../shared/history/machine-root.ts';
 import { findSessionFile } from '../../shared/sessions/find-session-file.ts';
+import { getHarnessDirectory } from '../../shared/sessions/get-session-path.ts';
+import { decisionsDirectory } from '../../shared/store/layout/machine-store.ts';
 import type { Hook } from '../session/read-hook.ts';
 import { logId, witnessed } from '../session/prompt-proof.ts';
 
@@ -82,8 +83,8 @@ export function recordChoice(
   const request = readRequest(args);
   const session = logId(source.session);
   const { quote } = request;
-  const quoted = findQuotedLine(project, session, quote);
-  const found = findSessionFile(project, session);
+  const quoted = findQuotedLine(getHarnessDirectory(project, 'codex'), source.session, quote);
+  const found = findSessionFile(getHarnessDirectory(project, 'codex'), source.session);
 
   if (quoted.kind !== 'line' || found.kind !== 'file') {
     throw new Error('No typed line in this session matches the quote');
@@ -98,14 +99,7 @@ export function recordChoice(
     throw new Error('Missing hook evidence for this quote. Ask for explicit chat confirmation');
   }
 
-  const store = machineRoot(source.home);
-  const config = source.env.CLAUDE_CONFIG_DIR ?? join(source.home, '.claude');
-
-  if (store === join(source.home, '.yapus') && existsSync(join(config, '.yapus/decisions'))) {
-    throw new Error('An existing Claude archive requires a verified migration first');
-  }
-
-  const directory = join(store, 'decisions');
+  const directory = decisionsDirectory(source.home);
   const fields = {
     project, session, quote, quoteTime: quoted.time, choice: request.choice, origin: 'codex',
   };
@@ -139,7 +133,8 @@ export function recordChoice(
     }
 
     const prior = rows.find((known) => known.kind === row.kind && known.project === project
-      && known.session === session && 'quoteTime' in known && known.quoteTime === quoted.time
+      && known.origin === 'codex' && known.session === session
+      && 'quoteTime' in known && known.quoteTime === quoted.time
       && 'choice' in known && known.choice === fields.choice && known.quote === quote
       && (known.kind !== 'correction' || (request.kind === 'correct'
         && known.corrects === request.corrects))

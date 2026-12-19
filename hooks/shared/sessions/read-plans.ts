@@ -1,6 +1,7 @@
 import { type Dirent, existsSync, lstatSync, readdirSync, type Stats } from 'node:fs';
 import { join } from 'node:path';
 import { getFirstLine } from '../get-first-line.ts';
+import { SUB_PLANS } from '../plan-link/get-plan-file.ts';
 import { isMonthName } from './is-month-name.ts';
 import { isTopicName } from './is-topic-name.ts';
 
@@ -25,7 +26,8 @@ export type ReadPlans =
   | { readonly kind: 'plans'; readonly paths: readonly string[] }
   | Failure;
 
-// The paths of the plan files, <plansDir>/<month>/<topic>/plan.md, newest
+// The paths of the plan files, <plansDir>/<month>/<topic>/plan.md and
+// <plansDir>/<month>/<topic>/sub-plans/<part>/plan.md, newest
 // first by the plan file's modification time, then by path, at most
 // MAX_PLANS; none when the directory does not exist. A file directly in the
 // plans directory or in a month, a directory whose name is no month or no
@@ -59,7 +61,8 @@ export function readPlans(plansDir: string): ReadPlans {
   return { kind: 'plans', paths: newest.map(({ path }) => path) };
 }
 
-// The plans of one month: one for each topic directory that holds a plan file.
+// The plans of one month: one for each topic or part directory that holds a
+// plan file.
 function readMonth(
   monthDirectory: string,
 ): { readonly kind: 'plans'; readonly plans: readonly Plan[] } | Failure {
@@ -72,21 +75,69 @@ function readMonth(
   const plans: Plan[] = [];
 
   for (const topic of topics.paths) {
-    const path = join(topic, PLAN_FILE);
-    let stats: Stats | undefined;
+    const read = readPlanFile(topic);
 
-    try {
-      // Not followed: a link named plan.md is no plan file, as a link named
-      // as a month or a topic is no directory.
-      stats = lstatSync(path, { throwIfNoEntry: false });
-    } catch (error) {
-      return { kind: 'failure', detail: `cannot read ${ path }: ${ getFirstLine(error) }` };
+    if (read.kind === 'failure') {
+      return read;
     }
 
-    if (stats?.isFile() === true) {
-      plans.push({ path, modified: stats.mtimeMs });
+    const parts = readParts(topic);
+
+    if (parts.kind === 'failure') {
+      return parts;
+    }
+
+    plans.push(...read.plans);
+
+    for (const part of parts.paths) {
+      const partRead = readPlanFile(part);
+
+      if (partRead.kind === 'failure') {
+        return partRead;
+      }
+
+      plans.push(...partRead.plans);
     }
   }
+
+  return { kind: 'plans', plans };
+}
+
+// The part directories in the topic's sub-plans folder; none when the topic
+// has no such folder.
+function readParts(
+  topicDirectory: string,
+): { readonly kind: 'directories'; readonly paths: readonly string[] } | Failure {
+  const folder = join(topicDirectory, SUB_PLANS);
+  let stats: Stats | undefined;
+
+  try {
+    stats = lstatSync(folder, { throwIfNoEntry: false });
+  } catch (error) {
+    return { kind: 'failure', detail: `cannot read ${ folder }: ${ getFirstLine(error) }` };
+  }
+
+  return stats?.isDirectory() === true
+    ? readDirectories(folder, isTopicName)
+    : { kind: 'directories', paths: [] };
+}
+
+// The plan of the directory: one when it holds a plan file.
+function readPlanFile(
+  directory: string,
+): { readonly kind: 'plans'; readonly plans: readonly Plan[] } | Failure {
+  const path = join(directory, PLAN_FILE);
+  let stats: Stats | undefined;
+
+  try {
+    // Not followed: a link named plan.md is no plan file, as a link named
+    // as a month, a topic or a part is no directory.
+    stats = lstatSync(path, { throwIfNoEntry: false });
+  } catch (error) {
+    return { kind: 'failure', detail: `cannot read ${ path }: ${ getFirstLine(error) }` };
+  }
+
+  const plans = stats?.isFile() === true ? [{ path, modified: stats.mtimeMs }] : [];
 
   return { kind: 'plans', plans };
 }

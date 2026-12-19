@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import { dive } from '../../contextus/research/dive.ts';
-import { settingsRoot } from '../../../shared/history/machine-root.ts';
 import { readLimit } from '../../../shared/settings/read-limit.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
@@ -101,13 +101,13 @@ function isCurrent(request: Invocation, job: Job): boolean {
 function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
   const { args, env, call } = request;
 
-  const mode = readMode(settingsRoot(env.HOME ?? ''), request.session);
+  const mode = readMode(codexStateRoot(env), request.session);
 
   if (mode.kind !== 'value' || mode.value === 'off') {
     throw new Error('Orchestra disabled. Check the switch before launching');
   }
 
-  const setting = readLimit(settingsRoot(env.HOME ?? ''), request.session);
+  const setting = readLimit(codexStateRoot(env), request.session);
 
   if (setting.kind === 'invalid' || !Number.isSafeInteger(setting.value)) {
     throw new Error('Invalid launch limit');

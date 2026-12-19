@@ -132,6 +132,7 @@ function judgeOkRow(parsed: ParsedAgreement, rows: readonly DecisionRecordRow[])
         detail: `row ${ ok.row } is corrected by row ${ id }: ask for the ok again`,
       })),
     ...rows.filter((other) => other.kind === 'correction' && other.corrects === undefined
+      && (other.origin === 'codex') === (row.origin === 'codex')
       && other.session === row.session && Date.parse(other.quoteTime) > Date.parse(row.quoteTime))
       .map(({ id }) => ({
         line: ok.line,
