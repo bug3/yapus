@@ -37,10 +37,18 @@ export interface Fence {
   readonly paths: readonly string[];
 }
 
+// A goal of the handover, G1 to Gn, in the person's own words.
+export interface Goal {
+  readonly id: string;
+  readonly text: string;
+}
+
 // finish.json, with the short name of the branch the run's commits land on
-// when the run names one.
+// when the run names one, and the goals of the handover when it names them,
+// which a list written by an older version lacks.
 export interface FinishList {
   readonly branch?: string;
+  readonly goals?: readonly Goal[];
   readonly items: readonly FinishItem[];
   readonly fences: readonly Fence[];
 }

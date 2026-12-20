@@ -12,6 +12,7 @@ import { prepareTask, type Prepared, validateAnswer } from '../roles/prepare-tas
 import { type Selection, selectWorker } from '../roles/select-worker.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
 import { readChange } from '../review/read-change.ts';
+import type { Ending } from '../worker/open-worker.ts';
 import { runTurn } from '../worker/run-turn.ts';
 import { author } from './observe-proposal.ts';
 import { localAnswer } from './observe-tool.ts';
@@ -176,31 +177,41 @@ async function execute(
   const { id, directory, generation, controller } = work;
   const { signal } = controller;
   let isShortened = false;
+  // The state the worker ended in, which a cancel arriving after that leaves as it is.
+  const end: { state?: Ending } = {};
 
   try {
+    const { model, effort } = work.selection;
+    let decision = '';
     const text = await runTurn(request, {
-      ...task, selection: work.selection, signal, onShorten() {
+      ...task, selection: work.selection, signal,
+      title: `Yapus ${ task.role } ${ id.slice(0, 8) } · ${ model } · ${ effort }`,
+      accept(answer) {
+        decision = validateAnswer(task, answer);
+        signal.throwIfAborted();
+
+        if (decision === '' || prepareTask(request).change.tree !== task.change.tree) {
+          throw new Error('Incomplete answer or changed worktree');
+        }
+      }, onShorten() {
         isShortened = true;
       }, started(thread) {
         if (!settle(directory, id, { generation, state: 'running', thread })) {
           throw new Error('Lost job ownership');
         }
+      }, ended(state) {
+        end.state = state;
       },
     });
-    const decision = validateAnswer(task, text);
-
-    signal.throwIfAborted();
-
-    if (decision === '' || prepareTask(request).change.tree !== task.change.tree) {
-      throw new Error('Incomplete answer or changed worktree');
-    }
 
     settle(directory, id, {
       generation, state: 'completed', text, verdict: decision, shortened: isShortened,
     });
   } catch (error) {
+    const isCancelled = end.state === undefined ? signal.aborted : end.state === 'cancelled';
+
     settle(directory, id, {
-      generation, state: signal.aborted ? 'cancelled' : 'failed', text: getFirstLine(error),
+      generation, state: isCancelled ? 'cancelled' : 'failed', text: getFirstLine(error),
     });
   }
 }

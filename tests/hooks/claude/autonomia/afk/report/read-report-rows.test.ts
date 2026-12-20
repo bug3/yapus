@@ -101,6 +101,50 @@ test('reads an API step row with its command and counts one without as unread', 
   assert.deepEqual(readReportRows(path), { rows: [step], unread: 1, liveAsks: [], asks: [] });
 });
 
+test('reads direction rows, a previous when given, and counts one without next unread', (t) => {
+  const first = { n: 1, time: 't', kind: 'direction', stand: 's', drift: 'none', next: 'S3' };
+  const second = { ...first, n: 2, previous: 'S3 started' };
+  const path = writeRecord(t, [
+    first,
+    second,
+    { ...first, n: 3, next: undefined },
+    { ...first, n: 4, previous: 1 },
+  ]);
+
+  assert.deepEqual(
+    readReportRows(path),
+    { rows: [first, second], unread: 2, liveAsks: [], asks: [] },
+  );
+});
+
+test('reads limit rows with lines or a cause and counts any other form unread', (t) => {
+  const start = { n: 1, time: 't', kind: 'limit', phase: 'start', lines: ['Current week (all)'] };
+  const end = { n: 2, time: 't', kind: 'limit', phase: 'end', cause: 'claude -p /usage exited 1' };
+  const path = writeRecord(t, [
+    start,
+    end,
+    { ...start, n: 3, phase: 'middle' },
+    { ...start, n: 4, cause: 'c' },
+    { ...end, n: 5, cause: undefined },
+    { ...start, n: 6, lines: [1] },
+  ]);
+
+  assert.deepEqual(
+    readReportRows(path),
+    { rows: [start, end], unread: 4, liveAsks: [], asks: [] },
+  );
+});
+
+test('leaves out a check row without counting it', (t) => {
+  const check = { n: 1, time: 't', kind: 'check', scope: 'ready', done: [], ready: ['S3'] };
+  const path = writeRecord(t, [check, { ...SKIP, n: 2 }]);
+
+  assert.deepEqual(
+    readReportRows(path),
+    { rows: [{ ...SKIP, n: 2 }], unread: 0, liveAsks: [], asks: [] },
+  );
+});
+
 test('gives the asks after the last reply as live and shows no ask or reply as a row', (t) => {
   const ask = { n: 1, time: 't', kind: 'ask', items: ['F1'], question: 'q', reason: 'r' };
   const live = { ...ask, n: 3, items: ['F1', 'F2'], source: 'plan' };

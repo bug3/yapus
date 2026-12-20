@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   findMasterPlan,
   isMasterPlan,
+  readPlanSection,
   readSubPlansSection,
 } from '../../../../../hooks/claude/autonomia/plans/find-master-plan.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
@@ -122,6 +123,25 @@ test('leaves out fenced lines inside the Sub-plans section', () => {
   assert.deepEqual(
     readSubPlansSection(text),
     ['', '', '| Id | Branch |', '|---|---|', '| SP1 | `feat/x-a` |'],
+  );
+});
+
+test('reads the section under any heading outside a code fence', () => {
+  const text = [
+    '# work',
+    '~~~',
+    '## Status',
+    '| fenced |',
+    '~~~',
+    '## Status  ',
+    '| S1 | done |',
+    '## Slices',
+    '| S2 |',
+  ].join('\n');
+
+  assert.deepEqual(
+    [readPlanSection(text, '## Status'), readPlanSection(text, '## Risks')],
+    [['| S1 | done |'], []],
   );
 });
 

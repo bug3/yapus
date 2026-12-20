@@ -23,13 +23,17 @@ import type {
 import type {
   BackupRow,
 } from '../../../../../../hooks/claude/autonomia/afk/state/run-row-kinds.ts';
+import {
+  recordAgentRow,
+} from '../../../../../../hooks/claude/orchestra/record-agent-row.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 import { addLandingWorktree } from '../helpers/make-landing-run.ts';
 import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
+import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
 
-const MAX_HEAD_LINES = 12;
+const MAX_HEAD_LINES = 16;
 const MASTER_PLAN = '2026-12/work';
 const LANDING = 'feat/landing';
 // A branch that exists at the handover, checked out nowhere.
@@ -42,6 +46,13 @@ const MODEL_ROW_TIME = '2026-12-01T10:00:00.000Z';
 const EMAIL = 'person@example.invalid';
 // The starts of the head's lines on the sub-plan branches.
 const SUB_PLAN_LINES = ['- Push', '- Merge', '- Waits', '- Sub-plan branches'];
+// The note the first line ends with in a run whose finish.json names no goal.
+const NOT_VERIFIED = '; a goal of the handover is not verified';
+const MOVED_COMMITS_LABEL = '- Commits on every branch moved since the handover, information '
+  + 'only, each counted once, other work\'s commits included: ';
+// The starts of the head's lines on the goals, the direction, the launches
+// and the weekly limit, right after the first.
+const RUN_LINES = ['- Goals', '- Goal ', '- Direction', '- Launches', '- Weekly limit'];
 // Claude Code names a project's transcript directory after its path, each
 // character but a letter or a digit read as '-'.
 const NOT_ALPHANUMERIC = /[^a-zA-Z0-9]/gu;
@@ -64,6 +75,10 @@ const FINISH = {
     { text: 'leave the API alone', paths: [] },
   ],
 };
+const GOALS = [
+  { id: 'G1', text: 'the help names the new option' },
+  { id: 'G2', text: 'the old option still works' },
+];
 const RESULTS = {
   checkedAt: '2026-11-30T20:00:00.000Z',
   stamp: 'stamp',
@@ -417,7 +432,7 @@ test('lists each API step let through with its command right before the skipped 
   );
 });
 
-test('gives a head of at most 12 lines that opens the report, outcome and counts first', (t) => {
+test('gives a head of at most 16 lines that opens the report, outcome and counts first', (t) => {
   const { run, state, restorePoint } = makeScene(t);
   const report = writeReport(state, restorePoint, process.env);
   const text = readFileSync(report.path, 'utf8');
@@ -434,7 +449,13 @@ test('gives a head of at most 12 lines that opens the report, outcome and counts
       true,
       [
         `afk run ${ state.runId }: time limit, no final check ran; the last check, at `
-          + '2026-11-30T20:00:00Z, found 1 pass, 1 held, 1 fail of 3 finish items.',
+          + '2026-11-30T20:00:00Z, found 1 pass, 1 held, 1 fail of 3 finish items'
+          + `${ NOT_VERIFIED }.`,
+        '- Goals not verified: finish.json names no goal.',
+        '- Direction: no row.',
+        '- Launches by agent type since the handover: none.',
+        '- Weekly limit: not read at the start: no reading is recorded; not read at the end: no '
+          + 'reading is recorded; other sessions spend it too.',
         '- Finish list revisions after the first: 1.',
         '- Decisions taken in your place: 2, 1 changing a public interface, 1 without precedent.',
         '- Answer by number: `<n> ok` confirms a decision, `<n> -> <choice>` corrects it.',
@@ -541,14 +562,15 @@ test(
 
     assert.deepEqual(
       [
-        report.head.split('\n').slice(0, 3),
+        dropRunLines(report.head).slice(0, 3),
         text.split('\n').find((line) => line.startsWith('## ')),
         getSection(text, 'Asked items'),
         getSection(text, 'Finish items'),
       ],
       [
         [
-          `afk run ${ run.state.runId }: running, 1 asked, 1 pass, 1 held of 3 finish items.`,
+          `afk run ${ run.state.runId }: running, 1 asked, 1 pass, 1 held of 3 finish items${
+            NOT_VERIFIED }.`,
           '- Asked, F2: which README sentence? (row 3, plan)',
           '- Asked, F2, F3: may I publish? (row 4, the run\'s own finding)',
         ],
@@ -606,11 +628,12 @@ test(
     const text = readFileSync(report.path, 'utf8');
 
     assert.deepEqual(
-      [report.head.split('\n').slice(0, 3), getSection(text, 'Asked items')],
+      [dropRunLines(report.head).slice(0, 3), getSection(text, 'Asked items')],
       [
         [
           `afk run ${ state.runId }: time limit, no final check ran; the last check, at `
-            + '2026-11-30T20:00:00Z, found 1 asked, 1 pass, 1 held of 3 finish items.',
+            + `2026-11-30T20:00:00Z, found 1 asked, 1 pass, 1 held of 3 finish items${
+              NOT_VERIFIED }.`,
           '- Asked, F2, F3: which README sentence? (row 2, plan)',
           '- Finish list revisions after the first: 0.',
         ],
@@ -648,8 +671,9 @@ test(
 
     const report = writeReport(run.state, restorePoint, process.env);
 
-    assert.deepEqual(report.head.split('\n').slice(0, 2), [
-      `afk run ${ run.state.runId }: running, 1 asked, 1 pass, 1 held of 3 finish items.`,
+    assert.deepEqual(dropRunLines(report.head).slice(0, 2), [
+      `afk run ${ run.state.runId }: running, 1 asked, 1 pass, 1 held of 3 finish items${
+        NOT_VERIFIED }.`,
       '- Asked, F2: which README sentence? (row 1, plan)',
     ]);
   },
@@ -681,12 +705,12 @@ test('lists no ask whose items all pass, at a finished end', (t) => {
 
   assert.deepEqual(
     [
-      report.head.split('\n').slice(0, 2),
+      dropRunLines(report.head).slice(0, 2),
       readFileSync(report.path, 'utf8').includes('## Asked items'),
     ],
     [
       [
-        `afk run ${ state.runId }: finished, 2 pass, 1 held of 3 finish items.`,
+        `afk run ${ state.runId }: finished, 2 pass, 1 held of 3 finish items${ NOT_VERIFIED }.`,
         '- Finish list revisions after the first: 0.',
       ],
       false,
@@ -716,12 +740,12 @@ test('lists no ask whose items are all held, at a held end', (t) => {
 
   assert.deepEqual(
     [
-      report.head.split('\n').slice(0, 2),
+      dropRunLines(report.head).slice(0, 2),
       readFileSync(report.path, 'utf8').includes('## Asked items'),
     ],
     [
       [
-        `afk run ${ state.runId }: held, 1 pass, 2 held of 3 finish items.`,
+        `afk run ${ state.runId }: held, 1 pass, 2 held of 3 finish items${ NOT_VERIFIED }.`,
         '- Finish list revisions after the first: 0.',
       ],
       false,
@@ -746,7 +770,7 @@ test('says no final check ran when its results cannot be read, at a time-limit e
   assert.equal(
     report.head.split('\n')[0],
     `afk run ${ state.runId }: time limit, no final check ran; `
-      + 'finish-results.json could not be read.',
+      + `finish-results.json could not be read${ NOT_VERIFIED }.`,
   );
 });
 
@@ -762,7 +786,7 @@ test('says only that no check has run when none ran, at a time-limit end', (t) =
 
   assert.equal(
     report.head.split('\n')[0],
-    `afk run ${ state.runId }: time limit, no finish check has run.`,
+    `afk run ${ state.runId }: time limit, no finish check has run${ NOT_VERIFIED }.`,
   );
 });
 
@@ -812,7 +836,7 @@ test('reads a run with no finish list, no check and no rows as running with none
       getSection(text, 'Commits since the handover'),
     ],
     [
-      `afk run ${ run.state.runId }: running, no finish check has run.`,
+      `afk run ${ run.state.runId }: running, no finish check has run${ NOT_VERIFIED }.`,
       'No finish check has run.',
       'None.',
       'None.',
@@ -1450,7 +1474,8 @@ test('keeps the sub-plan lines of a master plan run that names a branch', (t) =>
   writeBranchList(run, LANDING);
 
   assert.deepEqual(getLandingLines(writeReport(run.state, restorePoint, process.env).head), [
-    `- Commits since the handover: 0. ${ NO_FENCES }`,
+    '- Commits on the plan\'s branches since the handover, information only, each counted once: '
+      + `2 in all; \`feat/landing\` 1, \`feat/x-a\` 1 more. ${ NO_FENCES }`,
     `- Push and pull request, \`feat/x-a\`: \`cd ${ realpathSync(worktree) } `
       + '&& git push -u origin feat/x-a && gh pr create --fill`',
     '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
@@ -1723,7 +1748,7 @@ test('gives a named branch its lines when a detached HEAD in the work root holds
   ]);
 });
 
-test('keeps the head to 12 lines with every optional line and the work root\'s commits', (t) => {
+test('keeps the head to 16 lines with every optional line and the work root\'s commits', (t) => {
   const run = makeMasterRun(t, ['feat/x-a']);
   const root = run.projectRoot;
   const plan = join(root, '.yapus', 'plans', MASTER_PLAN, 'plan.md');
@@ -1941,6 +1966,381 @@ test('writes the report when the branches moved since the handover cannot be rea
 // A run that started from a repository with a src/legacy file, then made two
 // commits on a branch of its own and a new docs file, with its finish files
 // and rows, ended at its time limit.
+test('opens with the goals verified by the start check and each goal', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  writeFileSync(
+    join(run.state.runDirectory, 'finish.json'),
+    JSON.stringify({ goals: GOALS, ...FINISH }),
+  );
+  writeRecordRows(run.state, [
+    { n: 1, time: 't', kind: 'judge', item: 'R0', diff: 'judge/R0.diff', hash: 'h0' },
+    { n: 2, time: 't', kind: 'verdict', item: 'R0', verdict: 'APPROVE', hash: 'h0', agentId: 'a' },
+    { n: 3, time: 't', kind: 'revision', hash: 'h0', reason: 'the finish list at the handover' },
+  ]);
+
+  const { head } = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(head.split('\n').slice(0, 4), [
+    `afk run ${ run.state.runId }: running, no finish check has run.`,
+    '- Goals: the start check and every revision review have a verdict, the last an '
+      + 'APPROVE (R0).',
+    '- Goal G1: the help names the new option',
+    '- Goal G2: the old option still works',
+  ]);
+});
+
+test('lists revision 0\'s goals as not verified after an edit no revision recorded', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const list = JSON.stringify({ goals: GOALS, ...FINISH });
+  const hash = hashText(list);
+
+  writeFileSync(
+    join(run.state.runDirectory, 'finish.json'),
+    JSON.stringify({ goals: [{ id: 'G1', text: 'the help exists' }], ...FINISH }),
+  );
+  writeRecordRows(run.state, [
+    { n: 1, time: 't', kind: 'judge', item: 'R0', diff: 'judge/R0.diff', hash, list },
+    { n: 2, time: 't', kind: 'verdict', item: 'R0', verdict: 'APPROVE', hash, agentId: 'a' },
+    { n: 3, time: 't', kind: 'revision', hash, reason: 'the finish list at the handover', list },
+  ]);
+
+  const { head } = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(head.split('\n').slice(0, 4), [
+    `afk run ${ run.state.runId }: running, no finish check has run${ NOT_VERIFIED }.`,
+    '- Goals not verified: finish.json differs from its last revision.',
+    '- Goal G1: the help names the new option',
+    '- Goal G2: the old option still works',
+  ]);
+});
+
+test('says a run ended with /afk off or undo has no end reading and names R0\'s REWORK', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const state: RunState = { ...run.state, endedAt: new Date().toISOString(), endReason: 'off' };
+
+  writeFileSync(
+    join(state.runDirectory, 'finish.json'),
+    JSON.stringify({ goals: GOALS, ...FINISH }),
+  );
+  writeRecordRows(state, [
+    {
+      n: 1, time: '2026-12-20T01:00:00.000Z', kind: 'limit', phase: 'start',
+      lines: ['Current week (all models): 12% used', 'Current week (Sonnet only): 3% used'],
+    },
+    { n: 2, time: 't', kind: 'verdict', item: 'R0', verdict: 'REWORK', hash: 'h0', agentId: 'a' },
+    { n: 3, time: 't', kind: 'revision', hash: 'h0', reason: 'the finish list at the handover' },
+  ]);
+
+  const head = writeReport(state, restorePoint, process.env).head.split('\n');
+
+  assert.deepEqual([...head.slice(0, 2), head.find((line) => line.startsWith('- Weekly'))], [
+    `afk run ${ state.runId }: off, no finish check has run; you ended the run with /afk off `
+      + 'or /afk undo, and a goal of the handover is not verified.',
+    '- Goals not verified: the start check R0 found a goal the list can pass without (REWORK).',
+    '- Weekly limit: at the start, 2026-12-20T01:00:00Z, Current week (all models): 12% used, '
+      + 'Current week (Sonnet only): 3% used; at the end, not read, since /afk off and /afk undo '
+      + 'end a run without a reading; other sessions spend it too.',
+  ]);
+});
+
+test('lists the last direction row, the direction reviews and the weekly limit readings', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const state: RunState = {
+    ...run.state,
+    endedAt: new Date().toISOString(),
+    endReason: 'finished',
+  };
+  const direction = { kind: 'direction', drift: 'none' };
+  const judge = { time: 't', kind: 'judge', diff: 'judge/D.diff', hash: 'h' };
+  const verdict = { time: 't', kind: 'verdict', hash: 'h', agentId: 'a' };
+  const check = { time: 't', kind: 'check', scope: 'direction', done: [], ready: [] };
+
+  writeRecordRows(state, [
+    { n: 1, time: 't', kind: 'limit', phase: 'start', cause: 'claude -p /usage exited 1' },
+    {
+      ...direction, n: 2, time: '2026-12-20T01:30:00.000Z', stand: 'G1 not started',
+      next: 'start S2',
+    },
+    { ...judge, n: 3, item: 'D1' },
+    { ...verdict, n: 4, item: 'D1', verdict: 'REWORK' },
+    { ...verdict, n: 5, item: 'D1', verdict: 'APPROVE' },
+    { ...judge, n: 6, item: 'D2' },
+    { ...verdict, n: 7, item: 'D2', verdict: 'REWORK' },
+    {
+      ...direction, n: 8, time: '2026-12-20T02:00:00.000Z', stand: 'G1 half done',
+      next: 'start S3', previous: 'S2 started',
+    },
+    {
+      n: 9, time: '2026-12-20T03:00:00.000Z', kind: 'limit', phase: 'end',
+      lines: ['Current week (all models): 40% used'],
+    },
+    // Asked, and its review returned no verdict.
+    { ...judge, n: 10, item: 'D3' },
+    { ...check, n: 11, review: { id: 'D1', causes: ['hour'] } },
+    { ...check, n: 12, review: { id: 'D2', causes: ['hour'] } },
+    { ...check, n: 13, review: { id: 'D3', causes: ['hour'] } },
+    // A judge row whose check row was not written, so its review was never asked.
+    { ...judge, n: 14, item: 'D4' },
+  ]);
+
+  const report = writeReport(state, restorePoint, process.env);
+
+  assert.deepEqual(
+    [
+      report.head.split('\n').slice(2, 6),
+      getSection(readFileSync(report.path, 'utf8'), 'Direction'),
+    ],
+    [
+      [
+        '- Direction: 2 rows; the last, at 2026-12-20T02:00:00Z: G1 half done; drift: none; '
+          + 'next: start S3.',
+        '- Direction reviews: 3 asked, 2 with a verdict, 1 with none; REWORK in D2.',
+        '- Launches by agent type since the handover: none.',
+        '- Weekly limit: not read at the start: claude -p /usage exited 1; at the end, '
+          + '2026-12-20T03:00:00Z, Current week (all models): 40% used; other sessions spend it '
+          + 'too.',
+      ],
+      [
+        '- Row 2, 2026-12-20T01:30:00.000Z: G1 not started; drift: none; next: start S2',
+        '- Row 8, 2026-12-20T02:00:00.000Z: G1 half done; drift: none; next: start S3; '
+          + 'previous: S2 started',
+      ].join('\n'),
+    ],
+  );
+});
+
+test('counts the session\'s allowed launches since the start by type, nested ones too', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const later = new Date(Date.parse(run.state.startedAt) + 1000).toISOString();
+  const launch = (subject: string, given: object = {}): void => {
+    recordAgentRow(run.dataDir, {
+      time: later, sessionId: run.sessionId, subject, allowed: true, reason: '',
+      hook: 'launch', description: '[deep] S3 build', toolUseId: undefined,
+      promptId: undefined, model: undefined, effort: undefined, callerId: undefined, ...given,
+    });
+  };
+
+  launch('orchestra:finisher', { time: '2026-01-01T00:00:00.000Z' });
+  launch('orchestra:finisher');
+  launch('orchestra:diff-reviewer', { callerId: 'agent-1' });
+  launch('orchestra:finisher');
+  launch('orchestra:builder', { sessionId: 'other-session' });
+  launch('orchestra:plan-writer', { allowed: false });
+  launch('orchestra:bug-hunter');
+
+  const head = writeReport(run.state, restorePoint, run.env).head.split('\n');
+
+  assert.equal(
+    head.find((line) => line.startsWith('- Launches')),
+    '- Launches by agent type since the handover: 2 orchestra:finisher, '
+      + '1 orchestra:bug-hunter, 1 orchestra:diff-reviewer.',
+  );
+});
+
+test('counts no launch after the end of a run that has ended', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const at = (seconds: number): string =>
+    new Date(Date.parse(run.state.startedAt) + seconds * 1000).toISOString();
+  const state: RunState = { ...run.state, endedAt: at(2), endReason: 'off' };
+  const launch = (time: string, subject: string): void => {
+    recordAgentRow(run.dataDir, {
+      time, sessionId: run.sessionId, subject, allowed: true, reason: '', hook: 'launch',
+      description: '[deep] S3 build', toolUseId: undefined, promptId: undefined,
+      model: undefined, effort: undefined, callerId: undefined,
+    });
+  };
+
+  launch(at(1), 'orchestra:finisher');
+  launch(at(2), 'orchestra:diff-reviewer');
+  launch(at(3), 'orchestra:builder');
+
+  const head = writeReport(state, restorePoint, run.env).head.split('\n');
+
+  assert.equal(
+    head.find((line) => line.startsWith('- Launches')),
+    '- Launches by agent type since the handover: 1 orchestra:diff-reviewer, '
+      + '1 orchestra:finisher.',
+  );
+});
+
+test('counts the commits on the plan\'s branches once in a run bound to a plan', (t) => {
+  const text = '# work\n\n## Slices\n\n| Id | Intent | Needs |\n|---|---|---|\n'
+    + '| S01 | a | none |\n| S02 | b | none |\n';
+  const run = makeAfkRun(t, {
+    files: [{ path: `.yapus/plans/${ MASTER_PLAN }/plan.md`, text }],
+    state: { plan: MASTER_PLAN, planSource: 'prompt-log' },
+  });
+  const root = run.projectRoot;
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
+  runGit(['branch', 'feat/x-s02'], root);
+  commitOn(run, 'feat/x-s02');
+  runGit(['branch', 'feat/other', restorePoint.commit], root);
+  commitOn(run, 'feat/other');
+  // Another work's branch, named as the plan's branch and no row of it.
+  runGit(['branch', 'feat/x-export', restorePoint.commit], root);
+  commitOn(run, 'feat/x-export');
+
+  const { head } = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(head.split('\n').filter((line) => line.startsWith('- Commits')), [
+    '- Commits on the plan\'s branches since the handover, information only, each counted once: '
+      + `3 in all; \`feat/x\` 2, \`feat/x-s02\` 1 more. ${ NO_FENCES }`,
+  ]);
+});
+
+test('counts the moved branches\' commits once when the plan names no branch', (t) => {
+  const run = makePlanRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  moveTwoWorktreeBranches(t, run);
+
+  const { head } = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(head.split('\n').filter((line) => line.startsWith('- Commits')), [
+    `${ MOVED_COMMITS_LABEL }3 in all; \`feat/landing\` 2, \`feat/next\` 1 more. ${ NO_FENCES }`,
+  ]);
+});
+
+test('counts the plan\'s branches alone when finish.json names a branch', (t) => {
+  const run = makePlanRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  moveTwoWorktreeBranches(t, run);
+  writeBranchList(run, LANDING);
+
+  const { head } = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(head.split('\n').filter((line) => line.startsWith('- Commits')), [
+    '- Commits on the plan\'s branches since the handover, information only, each counted once: '
+      + `2 in all; \`feat/landing\` 2. ${ NO_FENCES }`,
+  ]);
+});
+
+test('counts the work root\'s own commits beside a named branch in another worktree', (t) => {
+  const run = makePlanRun(t);
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  for (const name of ['a', 'b', 'c']) {
+    runGit(['commit', '--quiet', '--allow-empty', '--message', name], landing);
+  }
+
+  runGit(['switch', '--quiet', '--create', 'wip'], run.projectRoot);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'stray a'], run.projectRoot);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'stray b'], run.projectRoot);
+  writeBranchList(run, LANDING);
+
+  const commitsLine = (): string | undefined =>
+    writeReport(run.state, restorePoint, process.env).head.split('\n')
+      .find((line) => line.startsWith('- Commits'));
+  const label = '- Commits on the plan\'s branches since the handover, information only, '
+    + 'each counted once: ';
+  const withStray = commitsLine();
+
+  runGit(['reset', '--quiet', '--hard', restorePoint.commit], run.projectRoot);
+
+  assert.deepEqual([withStray, commitsLine()], [
+    `${ label }5 in all; \`feat/landing\` 3, \`wip\` 2 more. ${ NO_FENCES }`,
+    `${ label }3 in all; \`feat/landing\` 3. ${ NO_FENCES }`,
+  ]);
+});
+
+test('counts a branch the run switched to from its copy at the handover', (t) => {
+  const run = makePlanRun(t);
+  const root = run.projectRoot;
+
+  // A branch two commits ahead of main at the handover.
+  runGit(['branch', 'feat/x'], root);
+  commitOn(run, 'feat/x');
+  commitOn(run, 'feat/x');
+
+  const restorePoint = getRestorePoint(run);
+
+  // The start copies each branch at its own tip.
+  runGit(['update-ref', `refs/yapus/afk/${ run.state.runId }/heads/feat/x`, 'feat/x'], root);
+  runGit(['switch', '--quiet', 'feat/x'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'the run\'s'], root);
+  writeBranchList(run, 'feat/x');
+
+  const { head } = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(head.split('\n').filter((line) => line.startsWith('- Commits')), [
+    '- Commits on the plan\'s branches since the handover, information only, each counted once: '
+      + `1 in all; \`feat/x\` 1. ${ NO_FENCES }`,
+  ]);
+});
+
+test('lists and counts only the run\'s commits on a branch it switched to, with no plan', (t) => {
+  const run = makeAfkRun(t);
+  const root = run.projectRoot;
+
+  // A branch two commits ahead of the checked-out one at the handover.
+  runGit(['branch', 'feat/x'], root);
+  commitOn(run, 'feat/x');
+  commitOn(run, 'feat/x');
+
+  const restorePoint = getRestorePoint(run);
+
+  // The start copies each branch at its own tip.
+  runGit(['update-ref', `refs/yapus/afk/${ run.state.runId }/heads/feat/x`, 'feat/x'], root);
+  runGit(['switch', '--quiet', 'feat/x'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'the run\'s'], root);
+
+  const report = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(
+    [
+      report.head.split('\n').find((line) => line.startsWith('- Commits')),
+      getSection(readFileSync(report.path, 'utf8'), 'Commits since the handover'),
+    ],
+    [
+      `- Commits since the handover: 1. ${ NO_FENCES }`,
+      runGit(['log', '--format=- `%h` %s', 'HEAD^..HEAD'], root).trimEnd(),
+    ],
+  );
+});
+
+test('says the moved branches\' commits were not read when git fails', (t) => {
+  const run = makePlanRun(t);
+  const root = run.projectRoot;
+
+  runGit(['branch', OLD], root);
+
+  const restorePoint = getRestorePoint(run);
+  const tree = runGit(['rev-parse', 'HEAD^{tree}'], root).trim();
+  const parent = runGit(['commit-tree', tree, '-m', 'lost'], root).trim();
+  const tip = runGit(['commit-tree', tree, '-p', parent, '-m', 'old'], root).trim();
+
+  // A tip whose parent git no longer holds, so counting its commits fails.
+  runGit(['update-ref', `refs/heads/${ OLD }`, tip], root);
+  rmSync(runGit(
+    ['rev-parse', '--path-format=absolute', '--git-path', `objects/${ parent.slice(0, 2) }/${
+      parent.slice(2) }`],
+    root,
+  ).trim());
+
+  const { head } = writeReport(run.state, restorePoint, process.env);
+  const lines = head.split('\n').filter((line) => line.startsWith('- Commits'));
+
+  assert.equal(lines.length, 1);
+  assert.ok(
+    String(lines[0]).startsWith(`${ MOVED_COMMITS_LABEL }not read, git rev-list --count `),
+    lines[0],
+  );
+  assert.ok(String(lines[0]).endsWith(`. ${ NO_FENCES }`), lines[0]);
+});
+
 function makeScene(t: TestContext): Scene {
   const run = makeAfkRun(t, {
     files: [{ path: 'src/legacy/old.ts', text: 'old\n' }, { path: 'README.md', text: 'r\n' }],
@@ -1994,6 +2394,30 @@ function makeMasterRun(t: TestContext, branches: readonly string[]): AfkRun {
   runGit(['config', 'init.defaultBranch', ''], run.projectRoot);
 
   return run;
+}
+
+// A run bound to a single plan, in a repository whose branch is main.
+function makePlanRun(t: TestContext): AfkRun {
+  const run = makeAfkRun(t, {
+    files: [{ path: `.yapus/plans/${ MASTER_PLAN }/plan.md`, text: '# work\n' }],
+    state: { plan: MASTER_PLAN, planSource: 'prompt-log' },
+  });
+
+  runGit(['branch', '--move', 'main'], run.projectRoot);
+
+  return run;
+}
+
+// Opens LANDING in a worktree with 2 commits, then feat/next in another
+// worktree from LANDING's tip with 1 more, so the two share 2 commits.
+function moveTwoWorktreeBranches(t: TestContext, run: AfkRun): void {
+  const landing = addLandingWorktree(t, run, LANDING);
+  const next = join(makeTempDir(t), 'next');
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], landing);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], landing);
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/next', next, LANDING], run.projectRoot);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'c'], next);
 }
 
 function writeRecordRows(state: RunState, rows: readonly object[]): void {
@@ -2084,6 +2508,12 @@ function moveTwoBranches(t: TestContext, run: AfkRun): string {
 function getMovedLines(head: string): string[] {
   return head.split('\n').filter((line) =>
     ['- Push', '- Merge', '- Branches moved'].some((start) => line.startsWith(start)));
+}
+
+// The head's lines but those on the goals, the direction, the launches and
+// the weekly limit.
+function dropRunLines(head: string): string[] {
+  return head.split('\n').filter((line) => !RUN_LINES.some((start) => line.startsWith(start)));
 }
 
 // The head's lines for push, pull request and merge.

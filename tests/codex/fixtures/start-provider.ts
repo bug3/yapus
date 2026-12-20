@@ -10,7 +10,8 @@ export type Step = Output | { readonly batch: readonly Output[] };
 type Output = 'read' | 'write' | 'patch' | 'finish' | 'spawn' | 'probe'
   | { readonly name: string; readonly namespace?: string;
     readonly args: Readonly<Record<string, unknown>> }
-  | { readonly text: string } | { readonly patch: string };
+  | { readonly text: string } | { readonly patch: string }
+  | { readonly search: string } | { readonly open: string };
 
 export interface Probe {
   readonly messages: string[];
@@ -207,6 +208,15 @@ function reply(res: ServerResponse, id: string, step: Step): void {
 
 function getOutput(step: Output, id: string): Record<string, unknown> {
   const call = { id, call_id: `call_${ id }`, status: 'completed' };
+
+  // Codex answers no call of its hosted web search; the provider's response holds the
+  // result, so a turn that searches sends these items and its message in one response.
+  if (typeof step === 'object' && ('search' in step || 'open' in step)) {
+    const action = 'search' in step ? { type: 'search', query: step.search }
+      : { type: 'open_page', url: step.open };
+
+    return { id, type: 'web_search_call', status: 'completed', action };
+  }
 
   if (step === 'patch' || (typeof step === 'object' && 'patch' in step)) {
     const input = step === 'patch' ? PATCH : step.patch;
