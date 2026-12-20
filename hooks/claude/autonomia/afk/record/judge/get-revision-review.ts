@@ -89,7 +89,8 @@ export function isReviewed(review: RevisionReview, rows: readonly StoredRow[]): 
 
 // Why a revision of the list with the text, after the reviews of the
 // earlier revisions and the rows before it, asks its review: it removes or
-// changes an item or a fence, or it follows a REWORK (isAfterRework). None
+// changes an item, a fence or the branch, or it follows a REWORK
+// (isAfterRework). None
 // for revision 0, a list that names no goal, a previous revision an older
 // version recorded without its text, or a text that is not a finish list.
 function getWhy(
@@ -108,7 +109,11 @@ function getWhy(
   const changed = getChangedItems(from, text);
   const names = changed === undefined
     ? []
-    : [...changed.items, ...changed.fences.map((fence) => `the fence "${ fence }"`)];
+    : [
+      ...changed.items,
+      ...changed.fences.map((fence) => `the fence "${ fence }"`),
+      ...(changed.branch ? ['the branch'] : []),
+    ];
 
   if (names.length > 0) {
     return `it removes or changes ${ names.join(', ') }`;

@@ -574,6 +574,18 @@ test('asks the review a revision missed when writing its diff failed, on the nex
   });
 });
 
+test('prints the launch of R1 for a revision that changes only the branch', (t) => {
+  const run = makeRun(t);
+  const list = { goals: GOALS, items: FINISH.items.slice(0, 1), fences: [] };
+
+  reviseWith(run, { ...list, branch: 'feat/x' }, TIME);
+
+  assert.match(
+    readText(reviseWith(run, { ...list, branch: 'scratch' }, TIME_AFTER)),
+    /; it removes or changes the branch: launch [^;]+ "\[standard\] judge R1",/u,
+  );
+});
+
 test('prints the plain line for a revision that only adds an item', (t) => {
   const run = makeRun(t);
   const added = { goals: GOALS, items: FINISH.items.slice(0, 2), fences: [] };

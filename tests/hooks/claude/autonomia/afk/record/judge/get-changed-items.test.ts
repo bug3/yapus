@@ -19,7 +19,11 @@ const LIST = {
 test('counts an item that is gone as removed', () => {
   const current = { ...LIST, items: LIST.items.slice(1) };
 
-  assert.deepEqual(getChangedItems(toText(LIST), toText(current)), { items: ['F1'], fences: [] });
+  assert.deepEqual(getChangedItems(toText(LIST), toText(current)), {
+    items: ['F1'],
+    fences: [],
+    branch: false,
+  });
 });
 
 test('counts an item whose text, criterion or check changed', () => {
@@ -35,6 +39,7 @@ test('counts an item whose text, criterion or check changed', () => {
   assert.deepEqual(getChangedItems(toText(LIST), toText(current)), {
     items: ['F1', 'F2', 'F3'],
     fences: [],
+    branch: false,
   });
 });
 
@@ -45,8 +50,8 @@ test('counts a fence whose paths or text changed as removed', () => {
   assert.deepEqual(
     [getChangedItems(toText(LIST), toText(paths)), getChangedItems(toText(LIST), toText(text))],
     [
-      { items: [], fences: ['leave the site alone'] },
-      { items: [], fences: ['leave the site alone'] },
+      { items: [], fences: ['leave the site alone'], branch: false },
+      { items: [], fences: ['leave the site alone'], branch: false },
     ],
   );
 });
@@ -59,7 +64,11 @@ test('counts nothing for an added item, an added fence or a review item moved', 
     fences: [SITE, { text: 'leave the logo', paths: ['logo.svg'] }],
   };
 
-  assert.deepEqual(getChangedItems(toText(LIST), toText(current)), { items: [], fences: [] });
+  assert.deepEqual(getChangedItems(toText(LIST), toText(current)), {
+    items: [],
+    fences: [],
+    branch: false,
+  });
 });
 
 test('counts command items that run in another order, since they share one tree', () => {
@@ -68,7 +77,27 @@ test('counts command items that run in another order, since they share one tree'
   assert.deepEqual(getChangedItems(toText(LIST), toText(current)), {
     items: ['F1', 'F2'],
     fences: [],
+    branch: false,
   });
+});
+
+test('counts a branch that changed, came or went', () => {
+  const named = { ...LIST, branch: 'feat/x' };
+
+  assert.deepEqual(
+    [
+      getChangedItems(toText(named), toText({ ...LIST, branch: 'scratch' })),
+      getChangedItems(toText(LIST), toText(named)),
+      getChangedItems(toText(named), toText(LIST)),
+      getChangedItems(toText(named), toText(named)),
+    ],
+    [
+      { items: [], fences: [], branch: true },
+      { items: [], fences: [], branch: true },
+      { items: [], fences: [], branch: true },
+      { items: [], fences: [], branch: false },
+    ],
+  );
 });
 
 test('compares nothing when a text is not a finish list', () => {

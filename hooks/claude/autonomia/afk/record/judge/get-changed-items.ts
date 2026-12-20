@@ -3,11 +3,13 @@ import { parseFinishList } from '../../../../shared/afk/record/read-finish-list.
 import type { FinishList } from '../../../../../shared/afk/finish-limits.ts';
 
 // What a revision of finish.json removes or changes: the ids of the items
-// gone or changed in any field, and the texts of the fences whose text and
-// paths no longer stand together.
+// gone or changed in any field, the texts of the fences whose text and
+// paths no longer stand together, and whether the branch every review item
+// and fence is judged on changed.
 export interface ChangedItems {
   readonly items: readonly string[];
   readonly fences: readonly string[];
+  readonly branch: boolean;
 }
 
 // The items and fences of the previous list's text that the current one
@@ -35,7 +37,7 @@ export function getChangedItems(previous: string, current: string): ChangedItems
       && isDeepStrictEqual(paths, fence.paths)))
     .map(({ text }) => text);
 
-  return { items, fences };
+  return { items, fences, branch: before.branch !== after.branch };
 }
 
 // The ids of the command items both lists hold that the current list runs
