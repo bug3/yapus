@@ -35,7 +35,7 @@ const UPDATE = '*** Update File: ';
 // updates, deletes or moves from or to, resolved against the call's cwd as
 // the patch tool resolves it, or unreadable when it names none or is not
 // written in the strict forms whose file headers patchFiles reads all of; a
-// question tool as AskUserQuestion with the same input; any other tool, Bash
+// question tool as AskUserQuestion with question text and option labels; any other tool, Bash
 // among them, as it is.
 export function toDoorCalls(input: Fields): DoorCalls {
   const tool = input.tool_name;
@@ -58,9 +58,26 @@ export function toDoorCalls(input: Fields): DoorCalls {
       ? { kind: 'unreadable' } : { kind: 'calls', calls };
   }
 
-  const isQuestion = QUESTION_TOOLS.some((name) => name === tool);
+  if (!QUESTION_TOOLS.some((name) => name === tool)) {
+    return { kind: 'calls', calls: [input] };
+  }
 
-  return { kind: 'calls', calls: [isQuestion ? { ...input, tool_name: QUESTION } : input] };
+  const { questions } = toolInput;
+  const normalized = Array.isArray(questions)
+    ? { ...toolInput, questions: questions.filter(isRecord).map(normalizeQuestion) } : toolInput;
+
+  return { kind: 'calls', calls: [{ ...input, tool_name: QUESTION, tool_input: normalized }] };
+}
+
+function normalizeQuestion(asked: Fields): Fields {
+  const { options } = asked;
+
+  return {
+    ...asked, question: asked.question ?? asked.title,
+    options: Array.isArray(options)
+      ? options.map((option: unknown) => typeof option === 'string' ? { label: option } : option)
+      : [],
+  };
 }
 
 // The count of Add, Update and Delete File lines in a patch, or undefined

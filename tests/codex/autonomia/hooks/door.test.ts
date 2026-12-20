@@ -32,7 +32,9 @@ interface CodexRun {
 
 function makeCodexRun(
   t: TestContext,
-  options: { readonly isMarked?: boolean; readonly endedAt?: string } = {},
+  options: {
+    readonly isMarked?: boolean; readonly deadline?: string; readonly endedAt?: string;
+  } = {},
 ): CodexRun {
   const { isMarked = true, endedAt } = options;
   const run = makeAfkRun(t, { files: [{ path: TRACKED, text: 'tracked\n' }] });
@@ -42,7 +44,7 @@ function makeCodexRun(
 
   writeRunState(stateDir, run.sessionId, {
     ...run.state,
-    pluginDataDir: stateDir,
+    pluginDataDir: stateDir, deadline: options.deadline ?? run.state.deadline,
     ...endedAt === undefined ? {} : { endedAt, endReason: 'off' },
   });
 
@@ -294,12 +296,47 @@ const REFUSED_CALLS: readonly Fields[] = [
   { tool_name: 'request_user_input', tool_input: QUESTION_INPUT },
 ];
 
-test('runs no door and answers no call with no marker', (t) => {
+test('guards an unfinished run when its marker is gone', (t) => {
   const run = makeCodexRun(t, { isMarked: false });
 
-  for (const call of REFUSED_CALLS) {
-    assert.equal(preToolUse(run, call), undefined);
-  }
+  const call = { tool_name: 'Bash', tool_input: { command: 'git push' } };
+
+  assert.notEqual(reasonOf(preToolUse(run, call)), undefined);
+});
+
+test('denies calls past the deadline even after the marker was cleared', (t) => {
+  const run = makeCodexRun(t, { isMarked: false, deadline: '2020-01-01T00:00:00.000Z' });
+  const call = { tool_name: 'Bash', tool_input: { command: 'ls' } };
+
+  assert.deepEqual(preToolUse(run, call), denial(doorReasons.deadline));
+  assert.partialDeepStrictEqual(answerDoor(doorHook(run, 'PermissionRequest', call)), {
+    hookSpecificOutput: { decision: { behavior: 'deny', message: doorReasons.deadline } },
+  });
+});
+
+test('records async question titles and string options before refusing', (t) => {
+  const run = makeCodexRun(t);
+  const answer = preToolUse(run, {
+    tool_name: 'request_user_input_async',
+    tool_input: {
+      questions: [{ title: 'Which branch?', options: ['A', 'B'] }, { title: 'Why?' }],
+    },
+  });
+
+  assert.match(String(reasonOf(answer)), /nobody is here/u);
+  assert.deepEqual(
+    readRunRows(run.runDirectory).map(({ fields }) => [fields.text, fields.options]),
+    [['Which branch?', ['A', 'B']], ['Why?', []]]);
+});
+
+test('keeps the guard on Orchestra start and result calls', (t) => {
+  const run = makeCodexRun(t);
+
+  const start = { tool_name: 'mcp__yapus_orchestra__start', tool_input: {} };
+  const poll = { tool_name: 'mcp__yapus_orchestra__result', tool_input: {} };
+
+  assert.notEqual(reasonOf(preToolUse(run, start)), undefined);
+  assert.notEqual(reasonOf(preToolUse(run, poll)), undefined);
 });
 
 test('answers no call of a session with no run or an ended run', (t) => {

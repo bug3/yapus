@@ -1,10 +1,9 @@
-import { existsSync } from 'node:fs';
 import type { Fields } from '../../../../shared/files/read-record.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import type { Hook } from '../../../session/read-hook.ts';
-import { afkPlaces, programEnv } from '../afk-places.ts';
-import { readSessionRun } from '../read-session-run.ts';
+import { afkPlaces, holdMarker, programEnv } from '../afk-places.ts';
+import { prepareRun } from '../read-session-run.ts';
 import { type ProgramInput, runProgram } from '../run-program.ts';
 import { toDoorCalls } from './to-door-calls.ts';
 
@@ -24,26 +23,31 @@ const UNREADABLE_PATCH = 'the afk guard cannot read which files this patch write
 // toDoorCalls makes of it: the first refusal as the door gives it, so a patch
 // is refused when any of its paths is; a PermissionRequest's allow as the
 // door gives it; no answer for a PreToolUse it allows, which Codex runs as
-// called. A patch whose paths cannot be read is refused. With no marker in
-// the state directory, no run of the session or an ended one, no program
+// called. A patch whose paths cannot be read is refused. With no run or an ended one, no program
 // runs and nothing is answered; a run state that is not one goes to the
 // door, which fails on it. A door run that fails or passes the time limit
 // throws, which the hook's registration turns into a block in a repository
 // with a Codex run.
 export function answerDoor(hook: Hook): Fields | undefined {
-  const { env, event, initial, input, session } = hook;
+  const { env, session } = hook;
   const places = afkPlaces(env);
-
-  if (!existsSync(places.marker)) {
-    return undefined;
-  }
-
-  const run = readSessionRun(places.stateDir, session);
+  const run = prepareRun(places.stateDir, session);
 
   if (run.kind === 'none' || run.kind === 'ended') {
     return undefined;
   }
 
+  const release = holdMarker(places, new Date().toISOString());
+
+  try {
+    return judgeCalls(hook);
+  } finally {
+    release();
+  }
+}
+
+function judgeCalls(hook: Hook): Fields | undefined {
+  const { env, event, initial, input } = hook;
   const calls = toDoorCalls(input);
 
   if (calls.kind === 'unreadable') {
