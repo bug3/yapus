@@ -62,7 +62,9 @@ export function register(hook: Hook): Fields | undefined {
       'For deep work write a plan, review shared or public changes and schedule disjoint slices.',
       'Escalate after two failed checks or a REWORK on a repair. Never split to bypass a limit.',
       'Use the Orchestra MCP start tool and poll result with its job id. No native delegation.',
-      'Builder and finisher produce proposals. Apply them under the current permissions.',
+      'On macOS builder and finisher commit in a job folder and runner runs its check there.',
+      'Land a job with its land command, check it and have it reviewed. Else apply its proposal.',
+      'Under workspace-write a land command writes .git and asks for approval. Report a refusal.',
       'Use the status skill to run a named check. Use original MCP approvals for other tools.',
       'Only an independent APPROVE on the current diff counts. Do not expose prior conversations.',
     ].join('\n'));

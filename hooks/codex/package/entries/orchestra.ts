@@ -43,7 +43,9 @@ function orchestraSkills(): Skill[] {
         + 'a deep sub-plan as sub-plans/part/plan.md inside its master. '
         + 'Declare a fenced yapus-slices JSON array of {id,files,needs} records in plan.md. '
         + 'Append the plan path to the command for the schedule. Await GO when required. '
-        + 'Apply finisher proposals in separate worktrees. Test and get an independent '
+        + 'Land each finisher job with its land command, or apply its proposal, in a worktree '
+        + 'of its own, and write the detail it returns to notes.md in the plan '
+        + 'directory, slices/s02/notes.md for slice S02. Test and get an independent '
         + 'diff-reviewer verdict on each slice. Only when a local commit is authorized, use '
         + 'status finish PLAN SLICE SUBJECT with just the reviewed files staged. Never push.' },
   ];

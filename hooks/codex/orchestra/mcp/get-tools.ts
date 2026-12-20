@@ -6,7 +6,9 @@ export function getTools(): readonly object[] {
   const controls = NAMES.map((name) => ({
     name,
     description: name === 'start'
-      ? 'Start a fresh read-only worker. Proposals need the parent to apply and test them.'
+      ? 'Start a fresh worker. On macOS builder and finisher commit in a job folder of their '
+        + 'own and runner runs its check in one; elsewhere builder and finisher return a '
+        + 'proposal. The parent lands or applies, tests and reviews the work.'
       : `Orchestra job ${ name }. Use the id returned by start. A pending result is not approval.`,
     annotations: { readOnlyHint: name !== 'cancel', destructiveHint: false, openWorldHint: false },
     inputSchema: name === 'start' ? {
