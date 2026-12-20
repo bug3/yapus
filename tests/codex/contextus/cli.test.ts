@@ -3,12 +3,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { dive, INSTRUCTIONS } from '../../../hooks/codex/contextus/research/dive.ts';
 import { diveReport, diveStore } from '../../../hooks/codex/contextus/research/dive-store.ts';
 import { researchProof } from '../../../hooks/codex/contextus/research/research-proof.ts';
 import { scope } from '../../../hooks/codex/contextus/research/scope.ts';
 import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
+import type { Task } from '../../../hooks/codex/orchestra/worker/run-turn.ts';
 import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { hashText } from '../../../hooks/shared/files/hash-text.ts';
 import type { Fields } from '../../../hooks/shared/files/read-record.ts';
@@ -351,6 +353,89 @@ test('names the recorded state when a dive with no unresolved stage refuses a ne
     });
   });
 
+function splitDive(lab: Lab) {
+  const args = { plan: PLAN, questions: QUESTIONS };
+  const request = call(lab, 'dive', args);
+
+  mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+  writeRecord(join(codexStateRoot(lab.env), 'global', 'orchestra', 'codex-roles.json'), {
+    format: 1, profile: lab.codex, parent: 'isolated',
+    roles: { reader: { model: 'other', effort: 'low' } },
+  });
+  const proof = researchProof(request, PLAN, QUESTIONS.map((question) => question.paths));
+  const digest = scope(lab.cwd, args).id;
+  const reader = { model: 'other', effort: 'low' };
+  const writer = { model: 'isolated', effort: 'medium' };
+  const settings = [digest, proof, 'isolated', 'medium'];
+  const prior = `dive-${ hashText(JSON.stringify([...settings, reader, writer])) }`;
+  const id = `dive-${ hashText(JSON.stringify([...settings, {
+    gather: reader, verify: writer, completeness: writer,
+  }])) }`;
+
+  return { request, proof, digest, prior, id };
+}
+
+function stageReply(instructions: string): string {
+  if (instructions.startsWith(INSTRUCTIONS.verify)) {
+    return '{"evidence":"Shown: return words;\\nVerdict: supported"}';
+  }
+
+  if (instructions.startsWith(INSTRUCTIONS.completeness)) {
+    return '{"followUps":[]}';
+  }
+
+  return JSON.stringify({ claims: [{
+    path: 'src/words.ts', line: 2, endLine: 2, excerpt: 'return words;', claim: 'Returns words',
+  }] });
+}
+
+test('gathers with the reader and checks claims and coverage with the writer', async (t) => {
+  const { request } = splitDive(makeLab(t));
+  const jobs = new Map<string, AbortController>();
+  const calls: string[] = [];
+
+  function answer(parent: Invocation, task: Task) {
+    const { model, effort } = task.selection;
+
+    assert.equal(parent.model, 'isolated');
+    calls.push(`${ model } ${ effort } ${ String(task.timeout) }`);
+    task.started(String(calls.length));
+
+    return Promise.resolve(stageReply(task.instructions));
+  }
+
+  const { id } = await dive(request, jobs, answer);
+  const report = await dive({ ...request, name: 'result', args: { id } }, jobs);
+
+  assert.equal(report.state, 'completed', String(report.detail));
+  assert.deepEqual(calls, [
+    'other low 120000', 'isolated medium 180000', 'other low 120000', 'other low 120000',
+    'isolated medium 180000',
+  ]);
+});
+
+test('reuses the completed stage split instead of a dive verified by the reader', async (t) => {
+  const lab = makeLab(t);
+  const { request, prior, id } = splitDive(lab);
+
+  writeRecord(join(diveStore(lab.root, prior), 'state.json'), { state: 'completed' });
+  writeRecord(join(diveStore(lab.root, id), 'state.json'), { state: 'completed' });
+  assert.deepEqual(await dispatch(request, new Map()), { id, state: 'completed' });
+});
+
+test('requires reconciliation of an active dive under the earlier split', async (t) => {
+  const lab = makeLab(t);
+  const { request, proof, digest, prior } = splitDive(lab);
+
+  writeRecord(join(diveStore(lab.root, prior), 'state.json'), {
+    state: 'running', proof, scope: digest,
+  });
+  const reply = await dispatch(request, new Map([[prior, new AbortController()]]));
+
+  assert.equal(reply.id, prior);
+  assert.equal(reply.state, 'unknown');
+});
+
 test('keeps no job of a dive whose first state write fails', async (t) => {
   const lab = makeLab(t);
   const args = { plan: PLAN, questions: QUESTIONS };
@@ -362,7 +447,8 @@ test('keeps no job of a dive whose first state write fails', async (t) => {
   mkdirSync(join(lab.root, 'contextus'));
   const proof = researchProof(where, PLAN, QUESTIONS.map((question) => question.paths));
   const id = `dive-${ hashText(JSON.stringify([
-    scope(lab.cwd, args).id, proof, 'isolated', 'medium', worker, worker,
+    scope(lab.cwd, args).id, proof, 'isolated', 'medium',
+    { gather: worker, verify: worker, completeness: worker },
   ])) }`;
 
   // A file where the dive's directory belongs makes its first state write fail.
