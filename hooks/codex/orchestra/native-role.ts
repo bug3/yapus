@@ -21,7 +21,9 @@ import { nativeAgent, agentDefinition } from '../package/agents/native-agent.ts'
 import type { Hook } from '../session/read-hook.ts';
 import { context, deny } from '../session/run-hook.ts';
 import { currentSlot } from './jobs/current-slot.ts';
-import { CAPACITY, type Job, nativeJobs, reserve, settle } from './jobs/ledger.ts';
+import {
+  CAPACITY, endReservation, isPending, type Job, nativeJobs, reserve, settle,
+} from './jobs/ledger.ts';
 import type { Invocation } from './register.ts';
 import { validateReturn } from './roles/prepare-task.ts';
 
@@ -30,10 +32,16 @@ const OPERATOR = nativeAgent.operator;
 const SPAWN = 'spawn_agent';
 const V2_NAMESPACE = 'collaboration';
 const V2_SPAWN = `${ V2_NAMESPACE }${ SPAWN }`;
+// v1 closes a child by its id, v2 interrupts it by its id or task path.
+const STOPS: readonly string[] = ['multi_agent_v1close_agent', `${ V2_NAMESPACE }interrupt_agent`];
 const RECONNECT_MS = 5000;
 
 export function isNativeSpawn(tool: unknown): boolean {
   return tool === SPAWN || tool === V2_SPAWN;
+}
+
+export function isNativeStop(tool: unknown): boolean {
+  return typeof tool === 'string' && STOPS.includes(tool);
 }
 
 export function isNative(tool: unknown): boolean {
@@ -264,6 +272,212 @@ export async function reconnectNative(request: Invocation, job: Job): Promise<vo
   bind(join(request.runtime, 'orchestra'), thread, (entry) => entry.call === job.call);
 }
 
+// What the parent's rollout holds of a reserved job's call: its function calls, whether one is
+// the job's own operator spawn, its outputs and the children its started activities name.
+interface Evidence {
+  calls: number;
+  isSpawn: boolean;
+  readonly outputs: unknown[];
+  readonly started: Fields[];
+}
+
+// A failed spawn brings no later hook, so the parent's next hook fails its reservation. The
+// failed job leaves the pending places and keeps its launch.
+export async function freeFailedStarts(hook: Hook): Promise<void> {
+  try {
+    await failStarts(hook);
+  } catch {
+    // A ledger this cannot read or settle fails the operations that need it, not every hook.
+  }
+}
+
+async function failStarts(hook: Hook): Promise<void> {
+  const { input, runtime } = hook;
+  const directory = join(runtime, 'orchestra');
+
+  if (input.agent_id !== undefined) {
+    return;
+  }
+
+  const evidence = await spawnEvidence(hook, reservations(directory));
+
+  if (evidence.size === 0) {
+    return;
+  }
+
+  withLock(join(directory, 'returns'), () => {
+    for (const job of reservations(directory)) {
+      const reason = failure(evidence.get(job.call));
+
+      if (reason !== undefined) {
+        endReservation(directory, job.id, {
+          generation: job.generation, state: 'failed', text: reason,
+        });
+      }
+    }
+  });
+}
+
+function reservations(directory: string): readonly Job[] {
+  return nativeJobs(directory).filter((job) => job.state === 'reserved');
+}
+
+async function spawnEvidence(
+  { input, session, env }: Hook, jobs: readonly Job[],
+): Promise<ReadonlyMap<string, Evidence>> {
+  const { transcript_path: transcript } = input;
+
+  if (jobs.length === 0 || typeof transcript !== 'string') {
+    return new Map();
+  }
+
+  try {
+    const path = checkedRollout(transcript, harnessHomes(env).codex);
+
+    if (path === undefined) {
+      return new Map();
+    }
+
+    await using file = await open(path);
+    const signal = AbortSignal.timeout(RECONNECT_MS);
+    const evidence = await readEvidence(file.readLines({ signal }), session, jobs);
+
+    return signal.aborted ? new Map() : evidence;
+  } catch {
+    // Missing or unreadable history leaves the launch pending.
+    return new Map();
+  }
+}
+
+async function readEvidence(
+  lines: AsyncIterable<string>, session: string, jobs: readonly Job[],
+): Promise<ReadonlyMap<string, Evidence>> {
+  const calls = new Map(jobs.map((job) => [job.call, job]));
+  const evidence = new Map(jobs.map((job): [string, Evidence] =>
+    [job.call, { calls: 0, isSpawn: false, outputs: [], started: [] }]));
+  let hasParent = false;
+
+  for await (const line of lines) {
+    const row = record(line);
+    const payload = row?.payload;
+
+    if (!hasParent) {
+      if (row?.type !== 'session_meta' || !isRecord(payload) || payload.id !== session) {
+        return new Map();
+      }
+
+      hasParent = true;
+    } else if (isRecord(payload) && row?.type === 'response_item'
+      && typeof payload.call_id === 'string') {
+      const job = calls.get(payload.call_id);
+      const entry = evidence.get(payload.call_id);
+
+      if (job !== undefined && entry !== undefined && payload.type === 'function_call') {
+        entry.calls++;
+        entry.isSpawn = isOperatorSpawn(payload, job);
+      } else if (entry !== undefined && entry.calls > 0
+        && payload.type === 'function_call_output') {
+        // An output counts only after its call. One before it answered an earlier call.
+        entry.outputs.push(payload.output);
+      }
+    } else if (isRecord(payload) && row?.type === 'event_msg' && payload.type === 'item_completed'
+      && isRecord(payload.item) && payload.item.type === 'SubAgentActivity'
+      && payload.item.kind === 'started' && typeof payload.item.id === 'string') {
+      evidence.get(payload.item.id)?.started.push(payload.item);
+    }
+  }
+
+  return evidence;
+}
+
+function isOperatorSpawn(payload: Fields, job: Job): boolean {
+  const args = record(payload.arguments);
+  const task = jobTaskPath(job);
+
+  return payload.name === SPAWN && args?.agent_type === OPERATOR.name && (task === undefined
+    ? payload.namespace === 'multi_agent_v1'
+    : payload.namespace === V2_NAMESPACE && taskPath(args.task_name) === task);
+}
+
+function isOwnSpawn(evidence: Evidence | undefined): evidence is Evidence {
+  return evidence?.calls === 1 && evidence.isSpawn && evidence.outputs.length <= 1;
+}
+
+// Only the job's own spawn answered once in plain text, with no child started, proves a failed
+// start; a reply in JSON, a second record or another call keeps the reservation.
+function failure(evidence: Evidence | undefined): string | undefined {
+  const output = evidence?.outputs[0];
+
+  return isOwnSpawn(evidence) && evidence.started.length === 0
+    && isPlainText(output) ? output : undefined;
+}
+
+// Text that is no JSON of any kind and no JSON object or array cut short.
+function isPlainText(output: unknown): output is string {
+  if (typeof output !== 'string' || output.trim() === '' || /^\s*[[{]/.test(output)) {
+    return false;
+  }
+
+  try {
+    JSON.parse(output);
+
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+// The child of the job's own spawn: its v2 started activity on the job's task path, or its v1
+// reply.
+function startedChild(job: Job, evidence: Evidence | undefined): string | undefined {
+  if (!isOwnSpawn(evidence) || evidence.started.length > 1) {
+    return undefined;
+  }
+
+  const [activity] = evidence.started;
+  const task = jobTaskPath(job);
+
+  if (task === undefined) {
+    const thread = record(evidence.outputs[0])?.agent_id;
+
+    return isSafeId(thread) ? thread : undefined;
+  }
+
+  return activity?.agent_path === task && isSafeId(activity.agent_thread_id)
+    ? activity.agent_thread_id : undefined;
+}
+
+// An interrupted child sends no stop, so the interrupt ends its job. A child that has not
+// bound is found by its id through its spawn in the parent's rollout.
+async function interrupt(hook: Hook, directory: string, target: unknown): Promise<void> {
+  if (typeof target !== 'string' || target.trim() === '') {
+    return;
+  }
+
+  const matches = (entry: Job) => isPending(entry)
+    && (entry.thread === target || jobTaskPath(entry) === target);
+  const reserved = nativeJobs(directory).some(matches) ? [] : reservations(directory);
+  const evidence = await spawnEvidence(hook, reserved);
+  const call = reserved.find((job) => startedChild(job, evidence.get(job.call)) === target)?.call;
+
+  withLock(join(directory, 'returns'), () => {
+    const job = nativeJobs(directory).find((entry) => matches(entry)
+      || (entry.state === 'reserved' && entry.call === call));
+
+    if (job === undefined) {
+      return;
+    }
+
+    const change = { generation: job.generation, state: 'cancelled' } as const;
+
+    if (job.state === 'reserved') {
+      endReservation(directory, job.id, change);
+    } else {
+      settle(directory, job.id, change);
+    }
+  });
+}
+
 function finish(directory: string, job: Job, path: string): void {
   const { text } = readRecord(path);
 
@@ -373,6 +587,13 @@ export async function nativeRole(hook: Hook): Promise<Fields | undefined> {
   if (event === 'PostToolUse' && input.tool_name === SPAWN && input.agent_id === undefined) {
     bind(directory, record(input.tool_response)?.agent_id, (job) =>
       job.call === input.tool_use_id && jobTaskPath(job) === undefined);
+
+    return undefined;
+  }
+
+  if (event === 'PostToolUse' && isNativeStop(input.tool_name) && input.agent_id === undefined) {
+    await interrupt(hook, directory,
+      isRecord(input.tool_input) ? input.tool_input.target : undefined);
 
     return undefined;
   }

@@ -8,13 +8,14 @@ import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
 import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
 import {
-  ledger, recordFolder, reserve, settle, snapshot,
+  endReservation, ledger, recordFolder, reserve, settle, snapshot,
 } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
 import { isRole } from '../../../hooks/codex/orchestra/roles/roles.ts';
 import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
 import { jobEvidence } from '../../../hooks/codex/session/job-evidence.ts';
+import { readRecord } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { treeStamp } from '../../../hooks/shared/history/tree-stamp.ts';
@@ -95,6 +96,45 @@ test('limits overlap separately from concurrency and total launches', (t) => {
   assert.equal(report.denied, 3);
   assert.equal(report.repeats, 1);
   assert.equal(report.pending, 1);
+});
+
+test('ends a native reservation once and keeps its launch, unlike a managed failed start', (t) => {
+  const lab = makeLab(t);
+  const project = projectIdentity(lab.cwd, lab.env);
+  const store = { project: project.id, base: lab.root };
+  const session = { client: 'codex', session: 'fresh' } as const;
+  const work = openWork(store, {
+    source: { ...session, line: 1 }, task: 'read', decisions: [], next: 'check', summary: 'read',
+  }, { stamp: treeStamp(project, lab.env), remaining: 3 });
+  const slot = { ...session, store, id: work.id, generation: work.generation };
+  const dir = join(lab.root, 'orchestra');
+  const start = {
+    role: 'mcp-operator', route: 'native', limit: 60, capacity: 4, tree: '', generation: 1, slot,
+  } as const;
+  const failed = reserve(dir, { ...start, call: 'failed' });
+  const stopped = reserve(dir, { ...start, call: 'stopped' });
+  const managed = reserve(dir, { ...START, capacity: 4, call: 'managed', slot });
+
+  assert.equal(workRecord(store, work.id).remaining, 0);
+  assert.equal(endReservation(dir, managed.id, { generation: 1, state: 'failed' }), false);
+  assert.equal(endReservation(dir, failed.id, { generation: 2, state: 'failed' }), false);
+  assert.equal(endReservation(dir, failed.id, { generation: 1, state: 'failed', text: 'cap' }),
+    true);
+  assert.equal(endReservation(dir, failed.id, { generation: 1, state: 'failed' }), false);
+  assert.equal(settle(dir, failed.id, { generation: 1, state: 'running', thread: 'a' }), false);
+  assert.equal(endReservation(dir, stopped.id, { generation: 1, state: 'cancelled' }), true);
+  assert.equal(endReservation(dir, stopped.id, { generation: 1, state: 'cancelled' }), false);
+  assert.equal(settle(dir, stopped.id, { generation: 1, state: 'completed' }), false);
+  assert.equal(workRecord(store, work.id).remaining, 0);
+  assert.equal(settle(dir, managed.id, { generation: 1, state: 'failed' }), true);
+  assert.equal(workRecord(store, work.id).remaining, 1);
+  assert.deepEqual(snapshot(dir).jobs.map((job) => [job.call, job.state]),
+    [['failed', 'failed'], ['stopped', 'cancelled'], ['managed', 'failed']]);
+  // Memento counts the jobs on disk as launches; a refunded start leaves them.
+  const { jobs, failedStarts } = readRecord(ledger(dir));
+
+  assert.ok(Array.isArray(jobs) && Array.isArray(failedStarts));
+  assert.deepEqual([jobs.length, failedStarts.length], [2, 1]);
 });
 
 function call(lab: Lab, name: string, id: string): Invocation {

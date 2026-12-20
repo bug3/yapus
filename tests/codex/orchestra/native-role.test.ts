@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { checkCommand } from '../../../hooks/codex/orchestra/check-command.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
-import { reserve, settle, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import {
+  type Job, reserve, settle, snapshot,
+} from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { invocation, register } from '../../../hooks/codex/orchestra/register.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
@@ -19,7 +21,7 @@ import {
 } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
-import { nativeSteps, type Version } from '../fixtures/native-steps.ts';
+import { nativeSteps, type Version, VERSIONS } from '../fixtures/native-steps.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
 import type { Step } from '../fixtures/start-provider.ts';
 
@@ -273,6 +275,305 @@ test('a v1 native operator calls labtool and corrects a missing verdict', live, 
 test('a v2 native operator calls labtool and corrects a missing verdict', live, async (t) => {
   await operatorScenario(t, 'v2');
 });
+
+const CAP = 'collab spawn failed: agent thread limit reached';
+
+type Event = (name: string, input: Fields) => Promise<Fields | undefined>;
+
+function parentRollout(hook: Hook, ...rows: readonly Fields[]): string {
+  const path = join(String(hook.env.CODEX_HOME), 'sessions', 'parent.jsonl');
+
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, [{ type: 'session_meta', payload: { id: hook.session } }, ...rows]
+    .map((row) => JSON.stringify(row)).join('\n'));
+
+  return path;
+}
+
+function outputRow(output: string): Fields {
+  return { type: 'response_item', payload: {
+    type: 'function_call_output', call_id: 'call', output,
+  } };
+}
+
+const STARTED = { type: 'event_msg', payload: { type: 'item_completed', item: {
+  type: 'SubAgentActivity', id: 'call', kind: 'started', agent_path: '/root/operator',
+  agent_thread_id: 'child',
+} } } as const;
+
+// Each version's first and second operator calls, its spawn record, the reply and activity
+// that name the child, its stop tool and target, and the hook that binds the child.
+const CASES = {
+  v1: {
+    first: {}, next: { tool_use_id: 'next' }, namespace: 'multi_agent_v1', args: SPAWN,
+    reply: '{"agent_id":"child"}', activity: [], stop: 'multi_agent_v1close_agent',
+    target: 'child',
+    bind: (hook: Hook, event: Event) => event('PostToolUse', {
+      ...hook.input, tool_response: '{"agent_id":"child"}',
+    }),
+  },
+  v2: {
+    first: V2_CALL, next: { ...V2_CALL, tool_use_id: 'next',
+      tool_input: { ...V2_SPAWN, task_name: 'next' } }, namespace: 'collaboration',
+    args: V2_SPAWN, reply: '{"task_name":"/root/operator"}', activity: [STARTED],
+    stop: 'collaborationinterrupt_agent', target: '/root/operator',
+    bind: (hook: Hook, event: Event) => event('SubagentStart', {
+      ...CHILD, transcript_path: childRollout(hook, 'child', { agent_path: '/root/operator' }),
+    }),
+  },
+} as const;
+
+function spawnRow(version: Version, change: Fields = {}): Fields {
+  const { namespace, args } = CASES[version];
+
+  return { type: 'response_item', payload: {
+    type: 'function_call', namespace, name: 'spawn_agent', call_id: 'call',
+    arguments: JSON.stringify(args), ...change,
+  } };
+}
+
+// Three managed jobs beside the first operator fill the four pending places.
+function fillPlaces(directory: string): void {
+  const job = { role: 'reader', limit: 60, capacity: 4, generation: 1, tree: 'tree' } as const;
+
+  reserve(directory, { ...job, call: 'one' });
+  reserve(directory, { ...job, call: 'two' });
+  reserve(directory, { ...job, call: 'three' });
+}
+
+// A parent's tool call that reads nothing of Orchestra's own.
+function shellCall(event: Event, transcript: string): Promise<Fields | undefined> {
+  return event('PreToolUse', {
+    turn_id: 'turn', tool_name: 'Bash', tool_input: { command: 'ls' }, tool_use_id: 'shell',
+    transcript_path: transcript,
+  });
+}
+
+// The first job's state after a parent's hook reads a rollout of these rows.
+async function stateAfter({ hook, event, directory }: {
+  readonly hook: Hook; readonly event: Event; readonly directory: string;
+}, ...rows: readonly Fields[]): Promise<string | undefined> {
+  await shellCall(event, parentRollout(hook, ...rows));
+
+  return snapshot(directory).jobs[0]?.state;
+}
+
+function stopCall(version: Version, event: Event, { target, transcript }: {
+  readonly target: string; readonly transcript?: string;
+}) {
+  return event('PostToolUse', {
+    turn_id: 'turn', tool_name: CASES[version].stop, tool_input: { target },
+    tool_use_id: 'stop', tool_response: '{"previous_status":"running"}',
+    transcript_path: transcript,
+  });
+}
+
+for (const version of VERSIONS) {
+  const { first, next, reply, activity, target, bind } = CASES[version];
+
+  test(`a ${ version } failed start frees its pending place and keeps its launch`, async (t) => {
+    const { hook, admit, event, directory } = setup(t);
+    const { store } = inherit(hook);
+    const spawn = (transcript: string) => event('PreToolUse', {
+      ...hook.input, ...next, transcript_path: transcript,
+    });
+
+    assert.equal(admit(first), undefined);
+    fillPlaces(directory);
+    assert.match(JSON.stringify(admit(next)), /busy/);
+    assert.match(JSON.stringify(await spawn(parentRollout(hook, spawnRow(version)))), /busy/);
+    assert.match(JSON.stringify(await spawn(parentRollout(hook, spawnRow(version),
+      outputRow(reply)))), /busy/);
+    assert.match(JSON.stringify(await spawn(parentRollout(hook, spawnRow(version),
+      outputRow(CAP), STARTED))), /busy/);
+    assert.equal(snapshot(directory).jobs[0]?.state, 'reserved');
+    assert.equal(workRecord(store, 'work').remaining, 2);
+    assert.equal(await spawn(parentRollout(hook, spawnRow(version), outputRow(CAP))), undefined);
+    const [failed] = snapshot(directory).jobs;
+
+    assert.equal(failed?.state, 'failed');
+    assert.equal(failed.text, CAP);
+    assert.equal(snapshot(directory).jobs.length, 5);
+    assert.equal(workRecord(store, 'work').remaining, 1);
+    await bind(hook, event);
+    await event('SubagentStop', { ...CHILD, last_assistant_message: 'DONE\nLate' });
+    assert.deepEqual(snapshot(directory).jobs[0], failed);
+    assert.equal(workRecord(store, 'work').remaining, 1);
+  });
+
+  test(`a ${ version } spawn record that proves no failure keeps its reservation`, async (t) => {
+    const { hook, admit, event, directory } = setup(t);
+    const state = async (...rows: readonly Fields[]) => {
+      await shellCall(event, parentRollout(hook, ...rows));
+
+      return snapshot(directory).jobs[0]?.state;
+    };
+
+    assert.equal(admit(first), undefined);
+    assert.equal(await state(spawnRow(version, { namespace: 'other' }), outputRow(CAP)),
+      'reserved');
+    assert.equal(await state(spawnRow(version, {
+      arguments: JSON.stringify({ ...V2_SPAWN, agent_type: 'default' }),
+    }), outputRow(CAP)), 'reserved');
+    assert.equal(await state(spawnRow(version), outputRow('{"error":"interrupted"}')),
+      'reserved');
+    assert.equal(await state(spawnRow(version), outputRow(CAP), outputRow(CAP)), 'reserved');
+    assert.equal(await state(spawnRow(version), spawnRow(version), outputRow(CAP)), 'reserved');
+    assert.equal(await state(outputRow(CAP)), 'reserved');
+    assert.equal(await state(spawnRow(version), outputRow(CAP)), 'failed');
+  });
+
+  test(`a ${ version } spawn answered in JSON or cut JSON keeps its reservation`, async (t) => {
+    const lab = setup(t);
+
+    assert.equal(lab.admit(first), undefined);
+    assert.equal(await stateAfter(lab, spawnRow(version), outputRow('[]')), 'reserved');
+    assert.equal(await stateAfter(lab, spawnRow(version), outputRow('null')), 'reserved');
+    assert.equal(await stateAfter(lab, spawnRow(version), outputRow('42')), 'reserved');
+    assert.equal(await stateAfter(lab, spawnRow(version), outputRow('"refused"')), 'reserved');
+    assert.equal(await stateAfter(lab, spawnRow(version), outputRow('{"agent_id":')),
+      'reserved');
+    assert.equal(await stateAfter(lab, spawnRow(version), outputRow(' [1,')), 'reserved');
+    assert.equal(await stateAfter(lab, spawnRow(version), outputRow(CAP)), 'failed');
+  });
+
+  test(`a ${ version } refusal recorded before the job's spawn keeps its reservation`,
+    async (t) => {
+      const lab = setup(t);
+
+      assert.equal(lab.admit(first), undefined);
+      assert.equal(await stateAfter(lab, outputRow(CAP), spawnRow(version)), 'reserved');
+      assert.equal(await stateAfter(lab, outputRow(CAP), spawnRow(version), outputRow(CAP)),
+        'failed');
+    });
+
+  test(`a ${ version } interrupt ends its job and a late end changes nothing`, async (t) => {
+    const { hook, admit, event, stop, directory } = setup(t);
+    const { store } = inherit(hook);
+
+    assert.equal(admit(first), undefined);
+    await bind(hook, event);
+    assert.equal(snapshot(directory).jobs[0]?.state, 'running');
+    assert.equal(await stopCall(version, event, { target }), undefined);
+    const [cancelled] = snapshot(directory).jobs;
+
+    assert.equal(cancelled?.state, 'cancelled');
+    assert.equal(await stop('DONE\nLate'), undefined);
+    await stopCall(version, event, { target });
+    assert.deepEqual(snapshot(directory).jobs, [cancelled]);
+    assert.equal(workRecord(store, 'work').remaining, 2);
+    assert.equal(admit(next), undefined);
+    assert.equal(workRecord(store, 'work').remaining, 1);
+  });
+
+  test(`a ${ version } interrupt by child id ends a reservation its spawn names`, async (t) => {
+    const { hook, admit, event, directory } = setup(t);
+    const transcript = parentRollout(hook, spawnRow(version), outputRow(reply), ...activity);
+
+    assert.equal(admit(first), undefined);
+    await stopCall(version, event, { target: 'other', transcript });
+    assert.equal(snapshot(directory).jobs[0]?.state, 'reserved');
+    await stopCall(version, event, { target: 'child', transcript });
+    assert.equal(snapshot(directory).jobs[0]?.state, 'cancelled');
+  });
+}
+
+test('v2 interrupt ends a reservation before its child binds', async (t) => {
+  const { hook, admit, event, directory } = setup(t);
+
+  assert.equal(admit(V2_CALL), undefined);
+  await stopCall('v2', event, { target: '/root/operator' });
+  await CASES.v2.bind(hook, event);
+  assert.deepEqual(snapshot(directory).jobs.map((job) => [job.state, job.thread]),
+    [['cancelled', undefined]]);
+});
+
+test('passes a parent tool call over an unreadable ledger and refuses a launch', async (t) => {
+  const { hook, admit, event, directory } = setup(t);
+  const transcript = parentRollout(hook);
+  const settings = join(codexStateRoot(hook.env), 'sessions/root/orchestra');
+
+  writeRecord(join(directory, 'jobs.json'), { format: 2 });
+  assert.equal(await shellCall(event, transcript), undefined);
+  assert.throws(() => admit(), /Invalid Orchestra ledger/);
+  mkdirSync(settings, { recursive: true });
+  writeFileSync(join(settings, 'mode'), 'off');
+  assert.equal(await shellCall(event, transcript), undefined);
+});
+
+// The parent's script: its first step, then a step built from the children's ids, then the end.
+async function liveJobs(t: TestContext, version: Version, options: {
+  readonly first: Step; readonly next: (ids: readonly string[]) => Step;
+  readonly child: readonly Step[]; readonly config?: string;
+}): Promise<readonly Job[]> {
+  const lab = makeLab(t);
+  const children = new Map<string, number>();
+  let root: string | undefined;
+  let parent = 0;
+
+  await runScenario(lab, ({ messages }, thread) => {
+    root ??= thread;
+
+    if (thread !== root) {
+      const index = children.get(thread) ?? 0;
+
+      children.set(thread, index + 1);
+
+      return options.child[index] ?? 'finish';
+    }
+
+    const ids = nativeSteps.agentIds(messages.at(-1) ?? '');
+
+    if (++parent === 1) {
+      return options.first;
+    }
+
+    return parent === 2 && ids.length > 0 ? options.next(ids) : 'finish';
+  }, { version, install() {
+    installYapus(lab, 'orchestra');
+    appendFileSync(join(lab.codex, 'config.toml'), options.config ?? '');
+  } });
+
+  assert.ok(root !== undefined);
+
+  return snapshot(join(codexRuntime(lab.env, root), 'orchestra')).jobs;
+}
+
+// Two operators in one response under a cap of one thread; the first child still runs when the
+// second spawn asks for a thread.
+function capRun(version: Version) {
+  return {
+    first: { batch: [nativeSteps.spawnCall(version, V2_SPAWN),
+      nativeSteps.spawnCall(version, { ...V2_SPAWN, task_name: 'second' })] },
+    next: (ids: readonly string[]) => nativeSteps.waitCall(version, ids),
+    child: [{ name: 'exec_command', args: { cmd: 'sleep 3' } }, { text: 'DONE\nfixture-child' }],
+    config: '\n[agents]\nmax_threads = 1\n',
+  } as const;
+}
+
+// One operator whose child sleeps until the parent stops it.
+function interruptRun(version: Version) {
+  return {
+    first: nativeSteps.spawnCall(version, V2_SPAWN),
+    next: ([id]: readonly string[]) => nativeSteps.stopCall(version, String(id)),
+    child: [{ name: 'exec_command', args: { cmd: 'sleep 20' } }, { text: 'DONE\nlate' }],
+  } as const;
+}
+
+for (const version of VERSIONS) {
+  test(`a ${ version } spawn past Codex's thread cap frees its place`, live, async (t) => {
+    const jobs = await liveJobs(t, version, capRun(version));
+
+    assert.deepEqual(jobs.map((job) => job.state), ['completed', 'failed']);
+    assert.match(String(jobs[1]?.text), /thread limit/);
+  });
+
+  test(`a ${ version } interrupt ends its running operator`, live, async (t) => {
+    const jobs = await liveJobs(t, version, interruptRun(version));
+
+    assert.deepEqual(jobs.map((job) => job.state), ['cancelled']);
+  });
+}
 
 test('never admits an uncounted operator with Orchestra switched off', async (t) => {
   const { hook, directory } = setup(t);

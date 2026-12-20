@@ -264,7 +264,8 @@ export function settle(directory: string, id: string, change: Change): boolean {
       return false;
     }
 
-    // No native hook proves a failed start. Only a child binding can resolve a reservation.
+    // A generic failure proves no failed native start. A child binding resolves a reservation,
+    // and only endReservation ends one on a native hook's proof.
     if (isNativeRoute(old) && old.state === 'reserved'
       && (change.state !== 'running' || change.thread === undefined || change.thread.trim() === ''
         || saved.jobs.some((job) => job.thread === change.thread))) {
@@ -283,6 +284,29 @@ export function settle(directory: string, id: string, change: Change): boolean {
       return false;
     }
 
+    const jobs = saved.jobs.map((job) => job.id === id ? updated : job);
+
+    writeRecord(ledger(directory), { ...saved, jobs });
+
+    return true;
+  });
+}
+
+// End a native reservation whose spawn failed in the parent's rollout or whose child was
+// interrupted before it bound. The job leaves the pending places and keeps its launch.
+export function endReservation(directory: string, id: string, change: {
+  readonly generation: number; readonly state: 'failed' | 'cancelled'; readonly text?: string;
+}): boolean {
+  return withLock(directory, () => {
+    const saved = recover(directory, readLedger(directory));
+    const old = saved.jobs.find((job) => job.id === id);
+
+    if (old === undefined || !isNativeRoute(old) || old.generation !== change.generation
+      || old.state !== 'reserved') {
+      return false;
+    }
+
+    const updated = { ...old, ...change, updated: Date.now() };
     const jobs = saved.jobs.map((job) => job.id === id ? updated : job);
 
     writeRecord(ledger(directory), { ...saved, jobs });
