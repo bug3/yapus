@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { checkWebClaim } from '../../../hooks/codex/contextus/research/check-claim.ts';
 import {
   judge, needsClarification, type Outcome, vote,
 } from '../../../hooks/codex/contextus/research/judge.ts';
@@ -126,4 +127,35 @@ test('two negative searches outweigh a positive first search', () => {
   assert.equal(judge('web', [yes, no, no]), 'not supported');
   assert.equal(judge('web', [yes, no, undefined]), 'undecided');
   assert.equal(judge('web', [yes, yes, no]), 'verified');
+});
+
+const PAGE = 'https://example.org/releases';
+const CHECK = {
+  question: { lane: 'web', question: 'Released?' },
+  claim: { claim: 'Released', url: PAGE }, label: 'Q1.C1', gatherer: 'source',
+} as const;
+
+test('a quoted missing fact leaves an opened page undecided without searches', async () => {
+  const reply = { evidence: `Shown: ${ PAGE } released\n> Not shown: date\nVerdict: supported` };
+  const finding = await checkWebClaim(CHECK, (stage) => {
+    assert.equal(stage.label, 'verify-web:Q1.C1');
+
+    return Promise.resolve({ thread: 'page', reply, actions: [{ kind: 'open', url: PAGE }] });
+  });
+
+  assert.equal(finding.outcome, 'undecided');
+});
+
+test('a heading with a missing fact cannot supply a second supporting search', async () => {
+  const replies = new Map([
+    ['search-web:Q1.C1.v1', { evidence: 'Shown: release\nVerdict: supported' }],
+    ['search-web:Q1.C1.v2', { evidence: 'Shown: page\n## Not shown: date\nVerdict: supported' }],
+    ['search-web:Q1.C1.v3', { evidence: 'Not shown: date\nVerdict: unsupported' }],
+  ]);
+  const finding = await checkWebClaim(CHECK,
+    ({ label }) => Promise.resolve({
+      thread: label, actions: [{ kind: 'search', query: 'release' }], reply: replies.get(label),
+    }));
+
+  assert.equal(finding.outcome, 'undecided');
 });

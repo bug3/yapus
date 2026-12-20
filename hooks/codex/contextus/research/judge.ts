@@ -49,7 +49,7 @@ export function vote(answer: unknown): Vote {
   const verdict = lines.pop();
   const facts = lines.filter((line) => /^(?:Not shown|Shown):/.test(line));
   const hasVariants = lines.some((line) => !facts.includes(line)
-    && /^(?:[\d.*+()[\]\s-]*)?(?:not[ _-]*)?shown\b[\s*_:=-]/i.test(line));
+    && /^[\d.*+()[\]\s>#_~`-]*(?:not[ \t_-]*)?shown[\s*_~`:=-]/i.test(line));
 
   const hasOtherLabel = lines.some((line) => !facts.includes(line)
     && /^(?:[\s\x60*#_-]*verdict\b|[a-z][a-z_-]*:)/i.test(line));
