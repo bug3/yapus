@@ -13,7 +13,7 @@ import { readLimit } from '../../../../../shared/settings/read-limit.ts';
 import { type PlanRows, readPlanRows, toPlanId } from '../../../plans/read-plan-rows.ts';
 import { type BoundPlan, getBoundPlan } from '../../finish/read-plan-criteria.ts';
 import { appendRunRow } from '../../record/append-run-row.ts';
-import { judgeIds } from '../../record/judge/judge-ids.ts';
+import { readAskedReviews } from '../../record/judge/read-asked-reviews.ts';
 import { getHeadGoals } from '../../report/head/get-goal-check.ts';
 import { readFinishResults } from '../../report/read-finish-files.ts';
 import { readSessionLaunches, type SessionLaunch } from '../../state/read-session-launches.ts';
@@ -273,17 +273,6 @@ function askReview(
       ? undefined
       : join(getPlansDirectory(state.projectRoot), plan.plan, PLAN_FILE),
   };
-}
-
-// The judge rows of the direction reviews the run asked for: each that a
-// later check row's review names, so the judge row of a review whose check
-// row could not be written, which the facts never gave, starts no hour and
-// takes no id.
-function readAskedReviews(rows: readonly StoredRow[]): StoredRow[] {
-  return rows.filter(({ kind, fields }, index) => kind === JUDGE
-    && typeof fields.item === 'string' && judgeIds.direction.test(fields.item)
-    && rows.slice(index + 1).some((row) => row.kind === CHECK && isRecord(row.fields.review)
-      && row.fields.review.id === fields.item));
 }
 
 // The causes the run's last asked direction review was asked for; none
