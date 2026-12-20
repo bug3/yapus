@@ -120,7 +120,7 @@ function folderReply(job: Job): Fields {
 
   return {
     folder: { tree, git, branch, base, head, commits },
-    ...job.state === 'completed' && ref !== undefined && hasCommits
+    ...job.role !== 'runner' && job.state === 'completed' && ref !== undefined && hasCommits
       ? { land: `git cherry-pick --no-commit ${ base }..${ ref }` } : {},
   };
 }
@@ -419,7 +419,9 @@ function land(request: Invocation, ended: Ended, work: Work): void {
     notes.push(`Cannot read the work in ${ folder.root }: ${ getFirstLine(error) }`);
   }
 
-  const ignored = landing === undefined ? [] : ignoredPaths(request, landing.left);
+  const staged = new Set(landing?.staged);
+  const unstaged = landing?.left.filter((path) => !staged.has(path)) ?? [];
+  const ignored = ignoredPaths(request, unstaged);
   const left = landing?.left.filter((path) => !ignored.includes(path)) ?? [];
   const judged = judge(ended, landing, left);
 
@@ -487,6 +489,10 @@ function judge(ended: Ended, landing: Landing | undefined, left: readonly string
   const outside = landing.replay.paths.filter((path) => !task.change.paths.includes(path));
   const changed = outside.length > 0 ? [`Changed outside the named paths: ${ outside.join(', ') }`]
     : [];
+
+  if (task.role === 'runner' && landing.commits.length > 0) {
+    return { state: 'failed', verdict: '', problems: ['Runner made a commit', ...changed] };
+  }
 
   if (task.writing?.fallback !== 'proposal' || run.verdict !== 'DONE') {
     return changed.length > 0 ? { state: 'failed', verdict: '', problems: changed }

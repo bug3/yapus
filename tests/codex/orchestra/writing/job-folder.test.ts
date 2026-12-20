@@ -265,6 +265,19 @@ test('removes a folder and its ref only when the job left nothing', (t) => {
   assert.ok(existsSync(join(loose.folder.tree, 'loose.txt')));
 });
 
+test('keeps staged work after the worker removes the working copy', (t) => {
+  const { lab, directory, folder } = open(t);
+  const file = join(folder.tree, 'staged.txt');
+
+  writeFileSync(file, 'kept\n');
+  runGit(['add', 'staged.txt'], folder.tree);
+  rmSync(file);
+  removeFolder(folder, undefined, { directory, initial: lab.cwd, env: lab.env });
+
+  assert.ok(existsSync(folder.root));
+  assert.equal(runGit(['show', ':staged.txt'], folder.tree), 'kept\n');
+});
+
 test('keeps a folder whose work lies in a stash, on another branch or in a worktree', (t) => {
   const lab = makeLab(t);
   const stashed = open(t, lab);

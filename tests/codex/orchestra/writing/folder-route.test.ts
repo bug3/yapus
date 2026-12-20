@@ -290,6 +290,37 @@ test('fails a PARTIAL builder whose commit changes a path it was not given', asy
   assert.equal(existsSync(folderOf(lab, result.id)), true);
 });
 
+test('refuses a builder with staged work even when the main checkout ignores it', async (t) => {
+  const lab = setup(t);
+
+  writeFileSync(join(lab.cwd, '.gitignore'), 'staged.txt\n');
+  const worker = fake((access) => {
+    commitIn(access, [['src/words.ts', AFTER]]);
+    const folder = writeIn(access, [['staged.txt', 'kept\n']]);
+
+    runGit(['add', 'staged.txt'], folder.cwd);
+    rmSync(join(folder.cwd, 'staged.txt'));
+
+    return 'DONE';
+  });
+
+  refusedRange(lab, await launch(lab, start(lab, {}), worker.open),
+    /^Left uncommitted: staged\.txt$/m);
+});
+
+test('refuses an empty runner commit and gives no landing command', async (t) => {
+  const lab = setup(t);
+  const worker = fake((access) => {
+    assert.equal(access.kind, 'folder');
+    runGit(['commit', '--allow-empty', '-qm', 'test(project): add an empty commit'], access.cwd);
+
+    return 'DONE\nexit: 0';
+  });
+  const request = start(lab, { role: 'runner', command: 'node --version', paths: undefined });
+
+  refusedRange(lab, await launch(lab, request, worker.open), /Runner made a commit/);
+});
+
 test('fails a runner that commits and names no landing command', async (t) => {
   const lab = setup(t);
   const worker = fake((access) => {

@@ -4,7 +4,7 @@ import {
 } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { runGitWithin } from '../../../shared/git/run-git.ts';
+import { runGitWithin, withoutGitVariables } from '../../../shared/git/run-git.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
 
@@ -45,6 +45,7 @@ export interface Landing {
   // Authorship compares the staged change with the final tree, even after a revert.
   readonly paths: readonly string[];
   readonly left: readonly string[];
+  readonly staged?: readonly string[];
 }
 
 interface Where {
@@ -56,7 +57,7 @@ interface Where {
   readonly base?: string;
 }
 
-type Git = (args: readonly string[]) => string;
+type Git = (args: readonly string[], index?: string) => string;
 
 interface Main {
   readonly git: Git;
@@ -72,8 +73,11 @@ function mainGit(initial: string, env: NodeJS.ProcessEnv): Main {
     throw new Error('No Git repository in the main checkout');
   }
 
-  const run = runGitWithin(GIT_TIMEOUT_MS);
-  const git: Git = (args) => {
+  const git: Git = (args, indexFile) => {
+    const run = runGitWithin(GIT_TIMEOUT_MS, (source) => ({
+      ...withoutGitVariables(source),
+      ...indexFile === undefined ? {} : { GIT_INDEX_FILE: indexFile },
+    }));
     const read = run(args, project.directory, env);
 
     // The command's name, past the options -c and -C and their values.
@@ -201,14 +205,16 @@ function listTree(git: Git, head: string): Map<string, Entry> {
   return entries;
 }
 
-// The paths of the tree that differ from the fetched commit: a file changed, added or
+// The paths of the index or tree that differ from the fetched commit: a file changed, added or
 // removed, a mode changed, a symlink retargeted. Symlinks are not followed, the tree's
 // .git file and the node_modules link the folder was given are skipped, and every hash
 // is Git's in the main repository with no filter.
-function leftovers(folder: Folder, main: Main, head: string): string[] {
+function leftovers(folder: Folder, main: Main, head: string): Pick<Landing, 'left' | 'staged'> {
   const { git, top } = main;
+  const staged = changedPaths((args) => git(args, join(folder.git, 'index')),
+    [...SILENT, '-c', 'core.fsmonitor=false', 'diff-index', '--cached'], [head]);
   const committed = listTree(git, head);
-  const left = new Set<string>();
+  const left = new Set(staged);
   const files: string[] = [];
   const seen = new Set<string>();
   const given = join(top, 'node_modules');
@@ -273,7 +279,7 @@ function leftovers(folder: Folder, main: Main, head: string): string[] {
     }
   }
 
-  return [...left].sort();
+  return { left: [...left].sort(), ...staged.length > 0 ? { staged } : {} };
 }
 
 function changedPaths(
@@ -339,7 +345,7 @@ export function landFolder(folder: Folder, initial: string, env: NodeJS.ProcessE
 
   const head = git(['rev-parse', '--verify', '--end-of-options', `${ ref }^{commit}`]).trim();
 
-  return { ref, head, ...readRange(git, folder.base, head), left: leftovers(folder, main, head) };
+  return { ref, head, ...readRange(git, folder.base, head), ...leftovers(folder, main, head) };
 }
 
 function readLines(path: string): string[] {
@@ -379,9 +385,8 @@ interface Owner {
 }
 
 // Removes a job's folder and ref only when the job left nothing: no commit over the base,
-// a tree equal to it and no reflog line beyond the setup's. Without a landing it reads one
-// first. Only a folder named for its job directly under <directory>/workers is removed, by
-// real path.
+// a tree and index equal to it and no reflog line beyond the setup's. Without a landing it
+// reads one first. The real path must name the job directly under <directory>/workers.
 export function removeFolder(folder: Folder, landing: Landing | undefined, owner: Owner): void {
   const { directory, initial, env } = owner;
   const job = basename(folder.root);
