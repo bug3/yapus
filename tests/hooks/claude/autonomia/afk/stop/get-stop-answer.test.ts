@@ -87,6 +87,7 @@ const FAILING = {
   items: [{ id: 'F1', text: 'fails', check: { kind: 'command', command: 'exit 3' } }],
   fences: [],
 };
+const PASS = { kind: 'pass', detail: undefined };
 const LOCK = 'finish-results.json.lock';
 // A stop that waits for another check fails instead of waiting for good.
 const BOUNDED = { timeout: 10000 };
@@ -288,6 +289,25 @@ test('gives the direction facts after one finish check when an item fails', asyn
   assert.match(answer.reason, /^the afk run's direction check at .+Z, every 30 minutes: /mu);
   assert.match(answer.notice ?? '', /^afk direction check at .+Z: 1 fail of 1 finish items\.$/u);
   assert.deepEqual([countMarks(marker), hasCheckRow(run)], [1, true]);
+});
+
+test('passes a waiting run\'s stop with no ready block and no direction facts', async (t) => {
+  const ready = makeReadyRun(t);
+  const due = makeStopRun(t);
+  const time = getLater(due, 30);
+
+  for (const run of [ready, due]) {
+    writeFinish(run, FAILING);
+    appendRunRow(run.state.runDirectory, ASK_ROW, run.state.startedAt);
+  }
+
+  const answers = [
+    await getStopAnswer(getStopInput(ready, ready.state.startedAt)),
+    await getStopAnswer(getStopInput(due, time)),
+  ];
+
+  assert.deepEqual(answers, [PASS, PASS]);
+  assert.deepEqual([hasReadyRow(ready), hasCheckRow(due)], [false, false]);
 });
 
 test('passes a stop of a session with no run', async (t) => {
