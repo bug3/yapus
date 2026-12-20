@@ -50,16 +50,31 @@ export function buildMarket(directory: string): void {
   }
 }
 
-function hookTable(entry: Entry): Record<string, unknown> {
+// The hooks.json table of a plugin: one command handler per event, with the entry's own
+// timeout, failure policy and suffix where it gives them.
+export function hookTable(entry: Entry): Record<string, unknown> {
   const command = `node "\${PLUGIN_ROOT}/${ entry.hook }"`;
   const events = new Set([...SESSION, ...entry.events]);
+  const unknown = Object.keys(entry.handlers ?? {}).filter((event) => !events.has(event));
 
-  return Object.fromEntries([...events].map((event) => [event, [{ hooks: [{
-    type: 'command', command, timeout: event === 'SessionEnd' ? 3 : 10,
-    ...['SessionStart', 'SubagentStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse']
-      .includes(event)
-      ? { additionalContextLimit: 6000 } : {},
-  }] }]]));
+  if (unknown.length > 0) {
+    throw new Error(`${ entry.hook } sets handlers for unregistered events: ${
+      unknown.join(', ') }`);
+  }
+
+  return Object.fromEntries([...events].map((event) => {
+    const { timeout, onFailure, suffix } = entry.handlers?.[event] ?? {};
+
+    return [event, [{ hooks: [{
+      type: 'command',
+      command: suffix === undefined ? command : `${ command } ${ suffix }`,
+      timeout: timeout ?? (event === 'SessionEnd' ? 3 : 10),
+      ...onFailure === undefined ? {} : { onFailure },
+      ...['SessionStart', 'SubagentStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse']
+        .includes(event)
+        ? { additionalContextLimit: 6000 } : {},
+    }] }]];
+  }));
 }
 
 function buildPlugin(name: string, root: string, entry: Entry): void {

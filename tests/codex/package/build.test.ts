@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
+import { buildMarket, hookTable } from '../../../hooks/codex/package/build-market.ts';
 import { resolvePlugins } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { makeTempDir } from '../../helpers/make-temp-dir.ts';
 
@@ -58,6 +58,30 @@ test('builds the marketplace and its five packages through npm run codex', (t) =
   });
   assert.deepEqual(readdirSync(join(current, 'plugins')).sort(), [...NAMES].sort());
   assert.ok(NAMES.every((name) => hasVersion(join(current, 'plugins', name), name)));
+});
+
+test('gives an event the timeout, failure policy and suffix its entry sets', () => {
+  const command = 'node "${PLUGIN_ROOT}/hooks/x/main.ts"';
+  const table = hookTable({
+    hook: 'hooks/x/main.ts', events: ['PreToolUse', 'Stop'], files: [],
+    handlers: {
+      PreToolUse: { timeout: 60, onFailure: 'block', suffix: '|| exit 0' },
+      Stop: { timeout: 3600 },
+    },
+  });
+
+  assert.deepEqual(table.PreToolUse, [{ hooks: [{
+    type: 'command', command: `${ command } || exit 0`, timeout: 60, onFailure: 'block',
+    additionalContextLimit: 6000,
+  }] }]);
+  assert.deepEqual(table.Stop, [{ hooks: [{ type: 'command', command, timeout: 3600 }] }]);
+  assert.deepEqual(table.SessionEnd, [{ hooks: [{ type: 'command', command, timeout: 3 }] }]);
+  assert.deepEqual(table.UserPromptSubmit, [{ hooks: [{
+    type: 'command', command, timeout: 10, additionalContextLimit: 6000,
+  }] }]);
+  assert.throws(() => hookTable({
+    hook: 'hooks/x/main.ts', events: [], files: [], handlers: { Stop: { timeout: 1 } },
+  }), /unregistered events: Stop/);
 });
 
 test('resolves dependencies once for an individual or the whole suite', () => {
