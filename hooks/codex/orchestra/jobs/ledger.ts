@@ -60,7 +60,7 @@ export interface Job extends Request {
   readonly verdict?: string;
   readonly thread?: string;
   readonly shortened?: boolean;
-  readonly folder?: Recorded;
+  readonly folder?: Recorded | undefined;
   readonly fallbackReason?: string;
   readonly modelFallback?: Replacement['modelFallback'];
 }
@@ -76,6 +76,7 @@ interface Ledger {
 // for result and duplicate calls without charging the next handoff.
 interface Saved extends Ledger {
   readonly failedStarts?: readonly Job[];
+  readonly refund?: Job;
 }
 
 type Admission =
@@ -87,7 +88,9 @@ export function ledger(directory: string): string {
 }
 
 export function snapshot(directory: string): Ledger {
-  const { failedStarts, ...saved } = readLedger(directory);
+  const current = readLedger(directory);
+  const { failedStarts, ...saved } = current.refund === undefined ? current
+    : withLock(directory, () => recover(directory, readLedger(directory)));
 
   return failedStarts === undefined ? saved : {
     ...saved, jobs: [...saved.jobs, ...failedStarts].sort((a, b) => a.started - b.started),
@@ -102,9 +105,11 @@ function readLedger(directory: string): Saved {
   }
 
   const saved = readRecord(file);
-  const { failedStarts } = saved;
+  const { failedStarts, refund } = saved;
 
   if (saved.format !== 1 || !Array.isArray(saved.jobs) || !saved.jobs.every(isJob)
+    || (refund !== undefined && (!isJob(refund) || refund.state !== 'failed'
+      || !saved.jobs.some((job) => job.id === refund.id && job.state === 'reserved')))
     || (failedStarts !== undefined && (!Array.isArray(failedStarts)
       || !failedStarts.every((job: unknown) => isJob(job) && job.state === 'failed')))
     || typeof saved.denied !== 'number' || typeof saved.repeats !== 'number') {
@@ -114,6 +119,7 @@ function readLedger(directory: string): Saved {
   return {
     format: 1, jobs: saved.jobs, denied: saved.denied, repeats: saved.repeats,
     ...failedStarts === undefined ? {} : { failedStarts },
+    ...refund === undefined ? {} : { refund },
   };
 }
 
@@ -155,7 +161,7 @@ export function isOrphaned(job: Job): boolean {
 
 export function reserve(directory: string, request: Request): Admission {
   return withLock(directory, () => {
-    const saved = readLedger(directory);
+    const saved = recover(directory, readLedger(directory));
     const { jobs } = saved;
     const old = jobs.find((job) => job.call === request.call)
       ?? saved.failedStarts?.find((job) => job.call === request.call);
@@ -208,7 +214,7 @@ export function recordOpening(
     & (Replacement | { readonly folder: Folder } | { readonly fallbackReason: string }),
 ): boolean {
   return withLock(directory, () => {
-    const saved = readLedger(directory);
+    const saved = recover(directory, readLedger(directory));
     const old = saved.jobs.find((job) => job.id === id);
 
     if (old?.generation !== change.generation || old.state !== 'reserved') {
@@ -228,7 +234,13 @@ export { recordOpening as recordFolder };
 
 export function settle(directory: string, id: string, change: Change): boolean {
   return withLock(directory, () => {
-    const saved = readLedger(directory);
+    const current = readLedger(directory);
+    const saved = recover(directory, current);
+
+    if (current.refund?.id === id) {
+      return change.state === 'failed' && change.generation === current.refund.generation;
+    }
+
     const old = saved.jobs.find((job) => job.id === id);
 
     if (old?.generation !== change.generation || !isPending(old)
@@ -239,12 +251,7 @@ export function settle(directory: string, id: string, change: Change): boolean {
     const updated = { ...old, ...change, updated: Date.now() };
 
     if (old.slot !== undefined && old.state === 'reserved' && change.state === 'failed') {
-      return refundStart(old.slot, old.pid, () => {
-        writeRecord(ledger(directory), {
-          ...saved, jobs: saved.jobs.filter((job) => job.id !== id),
-          failedStarts: [...saved.failedStarts ?? [], updated],
-        });
-      });
+      return refundStart(directory, saved, updated) !== undefined;
     }
 
     if (old.slot !== undefined && old.pid !== undefined
@@ -261,20 +268,54 @@ export function settle(directory: string, id: string, change: Change): boolean {
   });
 }
 
-// Only a reservation that never reached running can return its charge.
-// Retire the call first so replay cannot refund another job with the same pid.
-function refundStart(slot: WorkSlot, pid: number | undefined, retire: () => void): boolean {
+// Finish the pending refund under the ledger lock before another job can replace its receipt.
+function recover(directory: string, saved: Saved): Saved {
+  if (saved.refund === undefined) {
+    return saved;
+  }
+
+  const recovered = refundStart(directory, saved, saved.refund);
+
+  if (recovered === undefined) {
+    throw new Error('Cannot refund the failed start. Reconcile the task owner and allowance');
+  }
+
+  return recovered;
+}
+
+function refundStart(root: string, saved: Saved, failed: Job): Saved | undefined {
+  const { id } = failed;
+  const job = saved.jobs.find((entry) => entry.id === id);
+
+  if (job?.slot === undefined) {
+    return undefined;
+  }
+
+  const { pid, slot } = job;
   const directory = workDirectory(slot.store);
+  const retired = {
+    format: saved.format, denied: saved.denied, repeats: saved.repeats,
+    jobs: saved.jobs.filter((entry) => entry.id !== id),
+    failedStarts: [...saved.failedStarts ?? [], failed],
+  };
 
   return withLock(directory, () => {
     const work = workRecord(slot.store, slot.id);
+
+    // A retry after the credit must not take another reservation with the same pid.
+    if ('lastRefund' in work && work.lastRefund === id) {
+      writeRecord(ledger(root), retired);
+
+      return retired;
+    }
+
     const owner = work.sessions.at(-1);
     const index = pid === undefined ? -1 : work.processes.indexOf(pid);
 
     if ((pid !== undefined && index < 0) || work.released || work.generation !== slot.generation
       || owner?.session !== slot.session || owner.client !== slot.client
       || work.remaining === undefined) {
-      return false;
+      return undefined;
     }
 
     const processes = [...work.processes];
@@ -283,11 +324,15 @@ function refundStart(slot: WorkSlot, pid: number | undefined, retire: () => void
       processes.splice(index, 1);
     }
 
-    retire();
-    writeRecord(join(directory, `${ slot.id }.json`), {
-      ...work, processes, remaining: work.remaining + 1,
-    });
+    if (saved.refund === undefined) {
+      writeRecord(ledger(root), { ...saved, refund: failed });
+    }
 
-    return true;
+    writeRecord(join(directory, `${ slot.id }.json`), {
+      ...work, processes, remaining: work.remaining + 1, lastRefund: id,
+    });
+    writeRecord(ledger(root), retired);
+
+    return retired;
   });
 }

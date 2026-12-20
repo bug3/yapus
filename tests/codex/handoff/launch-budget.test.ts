@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import fs, { readFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
@@ -10,7 +12,7 @@ import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { continueWork } from '../../../hooks/shared/handoff/continue-work.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
-import { listWork, workRecord } from '../../../hooks/shared/history/work-record.ts';
+import { listWork, workDirectory, workRecord } from '../../../hooks/shared/history/work-record.ts';
 import {
   getHarnessDirectory, getSessionPath,
 } from '../../../hooks/shared/sessions/get-session-path.ts';
@@ -68,10 +70,84 @@ function handoff(t: TestContext, limit: number) {
   };
 
   return {
-    directory, request, start, transfer, command, store,
+    directory, request, start, transfer, command, store, owner, work,
     remaining: () => workRecord(store, work.id).remaining,
   };
 }
+
+test('refuses a second inherited claim and keeps the first task usable', (t) => {
+  const { owner, store, work, request, command } = handoff(t, 60);
+
+  continueWork(owner, ['checkpoint', 'other', '1', 'started', 'read']);
+  const other = listWork(store).find((entry) => entry.point.task === 'other');
+
+  assert.ok(other !== undefined);
+  continueWork(owner, ['release', other.id, '1']);
+  assert.throws(() => command('claim', 'claude', 'first', 'other'), /inherited/);
+  assert.equal(workRecord(store, other.id).released, true);
+  assert.equal(currentSlot(request)?.id, work.id);
+  command('release', work.id, '2');
+  command('claim', 'claude', 'first', 'other');
+  assert.equal(currentSlot(request)?.id, other.id);
+});
+
+function interruptRefund(
+  t: TestContext, job: { readonly directory: string; readonly id: string },
+  refuse: (path: fs.PathLike) => boolean,
+): void {
+  const rename = fs.renameSync;
+  const fault = t.mock.method(fs, 'renameSync', (...args: Parameters<typeof rename>) => {
+    if (refuse(args[1])) {
+      throw new Error('disk full');
+    }
+
+    rename(...args);
+  });
+
+  syncBuiltinESMExports();
+
+  try {
+    assert.throws(() => settle(job.directory, job.id, { generation: 2, state: 'failed' }),
+      /disk full/);
+  } finally {
+    fault.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+test('retries an interrupted refund once without releasing a sibling process', (t) => {
+  const { directory, start, store, work, remaining } = handoff(t, 60);
+  const failed = start('one');
+  const sibling = start('two');
+  const failure = { generation: 2, state: 'failed' } as const;
+  const record = join(workDirectory(store), `${ work.id }.json`);
+
+  interruptRefund(t, { directory, id: failed.id }, (path) => path === record);
+  assert.equal(remaining(), 1);
+  assert.ok(settle(directory, failed.id, failure));
+  assert.equal(settle(directory, failed.id, failure), false);
+  assert.equal(remaining(), 2);
+  assert.deepEqual(workRecord(store, work.id).processes, [process.pid]);
+  assert.ok(settle(directory, sibling.id, { generation: 2, state: 'completed' }));
+});
+
+test('recovers an interrupted refund after crediting work but before retiring the job', (t) => {
+  const { directory, start, remaining } = handoff(t, 60);
+  const failed = start('one');
+
+  interruptRefund(t, { directory, id: failed.id }, (path) =>
+    path === join(directory, 'jobs.json') && remaining() === 3);
+  assert.equal(snapshot(directory).jobs[0]?.state, 'failed');
+  assert.deepEqual(start('one'), { kind: 'duplicate', id: failed.id });
+  assert.equal(remaining(), 3);
+});
+
+test('states the failed start rule for ordinary and handed-off tasks on both pages', () => {
+  const rule = /A failed start counts toward the limit\. A task taken over by handoff gets that launch back\./;
+
+  assert.match(readFileSync(join(SOURCE, 'docs/codex/orchestra.md'), 'utf8'), rule);
+  assert.match(readFileSync(join(SOURCE, 'docs/codex/memento.md'), 'utf8'), rule);
+});
 
 test('three inherited launches set the limit and leave zero for the next claim', (t) => {
   const { directory, start, transfer } = handoff(t, 60);

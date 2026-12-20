@@ -96,6 +96,15 @@ export function continueWork(current: Current, args: readonly string[]): string 
       session: target, stamp, beforeClaim(next) {
         if (client === 'codex') {
           checkRuns(current, project.id);
+
+          if (listWork(store).some((prior) => {
+            const owner = prior.sessions.at(-1);
+
+            return !prior.released && prior.generation > 1
+              && owner?.client === client && owner.session === session;
+          })) {
+            throw new Error('Release the inherited task before claiming another task');
+          }
         }
 
         current.beforeClaim?.(next);
