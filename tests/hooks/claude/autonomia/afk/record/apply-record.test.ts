@@ -8,7 +8,10 @@ import { checkFinish } from '../../../../../../hooks/claude/autonomia/afk/finish
 import {
   appendRunRow,
 } from '../../../../../../hooks/claude/autonomia/afk/record/append-run-row.ts';
-import { applyRecord } from '../../../../../../hooks/claude/autonomia/afk/record/apply-record.ts';
+import {
+  applyRecord,
+  type Recorded,
+} from '../../../../../../hooks/claude/autonomia/afk/record/apply-record.ts';
 import {
   appendDecisionRow,
 } from '../../../../../../hooks/shared/decisions/append-decision-row.ts';
@@ -58,6 +61,15 @@ const CHANGED_LIST = '{\n'
   + '  ],\n'
   + '  "fences": []\n'
   + '}\n';
+// CHANGED_LIST with a fence added.
+const FENCED_LIST = '{\n'
+  + '  "goals": [{ "id": "G1", "text": "the help names the option" }],\n'
+  + '  "items": [\n'
+  + '    { "id": "F1", "text": "t", "check": { "kind": "command", "command": "ls" } }\n'
+  + '  ],\n'
+  + '  "fences": [{ "text": "leave the site alone", "paths": ["site/**"] }]\n'
+  + '}\n';
+const GOALS = [{ id: 'G1', text: 'the help names the option' }];
 const START_CRITERION = 'Every goal in the goals of finish.json is reached when every item '
   + 'passes; REWORK names each goal that a list where every item passes can leave unreached, '
   + 'with that counter example.';
@@ -442,16 +454,121 @@ test('refuses a revision whose list changes the goals of revision 0', (t) => {
 test('records a revision whose list keeps the goals of revision 0', (t) => {
   const run = makeRun(t);
   const goals = [{ id: 'G1', text: 'the help names the new option' }];
+  const fence = { text: 'leave the site alone', paths: ['site/**'] };
 
   writeGoals(run, goals);
   applyRecord(run.state, { kind: 'revise', reason: 'the start' }, TIME);
   writeFileSync(
     join(run.state.runDirectory, 'finish.json'),
-    JSON.stringify({ goals, items: FINISH.items.slice(0, 2), fences: [] }),
+    JSON.stringify({ goals, items: FINISH.items, fences: [fence] }),
   );
 
   assert.equal(applyRecord(run.state, { kind: 'revise', reason: 'r' }, TIME_AFTER).kind, 'text');
   assert.equal(readRows(run).length, 8);
+});
+
+test('prints the launch of R1 at once for a revision that changes an item', (t) => {
+  const run = makeRun(t);
+  const { runDirectory } = run.state;
+  const path = join(runDirectory, 'judge', 'R1.diff');
+
+  writeFileSync(join(runDirectory, 'finish.json'), GOAL_LIST);
+  const first = applyRecord(run.state, { kind: 'revise', reason: 'the start' }, TIME);
+
+  writeFileSync(join(runDirectory, 'finish.json'), CHANGED_LIST);
+  const second = applyRecord(run.state, { kind: 'revise', reason: 'F1 runs ls' }, TIME_AFTER);
+
+  assert.deepEqual([first, second], [
+    { kind: 'text', text: `recorded revision row 7 of finish.json ${ hashText(GOAL_LIST) }\n` },
+    {
+      kind: 'text',
+      text: `recorded revision row 8 of finish.json ${ hashText(CHANGED_LIST) }; it removes or `
+        + 'changes F1: launch orchestra:diff-reviewer now, in the background, with the '
+        + `description "[standard] judge R1", the diff file ${ path } and the acceptance `
+        + `criterion: ${ REVISION_CRITERION }\n`,
+    },
+  ]);
+  assert.match(readFileSync(path, 'utf8'), /^\+ +\{ "id": "F1", .+"ls" \} \}$/mu);
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 9,
+    time: TIME_AFTER,
+    kind: 'judge',
+    item: 'R1',
+    diff: path,
+    hash: hashText(CHANGED_LIST),
+  });
+});
+
+test('names in the launch of a review each removed item and fence', (t) => {
+  const run = makeRun(t);
+  const fence = { text: 'leave the site alone', paths: ['site/**'] };
+
+  reviseWith(run, { goals: GOALS, items: FINISH.items.slice(0, 2), fences: [fence] }, TIME);
+
+  assert.match(
+    readText(reviseWith(run, { goals: GOALS, items: FINISH.items.slice(0, 1), fences: [] }, TIME)),
+    /; it removes or changes F2, the fence "leave the site alone": launch /u,
+  );
+});
+
+test('prints the plain line for a revision that only adds an item', (t) => {
+  const run = makeRun(t);
+  const added = { goals: GOALS, items: FINISH.items.slice(0, 2), fences: [] };
+
+  reviseWith(run, { goals: GOALS, items: FINISH.items.slice(0, 1), fences: [] }, TIME);
+
+  assert.deepEqual(reviseWith(run, added, TIME_AFTER), {
+    kind: 'text',
+    text: `recorded revision row 8 of finish.json ${ hashText(JSON.stringify(added)) }\n`,
+  });
+  assert.equal(readRows(run).length, 8);
+  assert.equal(existsSync(join(run.state.runDirectory, 'judge')), false);
+});
+
+test('prints the plain line for a revision that removes an item of a list with no goal', (t) => {
+  const run = makeRun(t);
+  const removed = { items: FINISH.items.slice(0, 1), fences: [] };
+
+  reviseWith(run, { items: FINISH.items.slice(0, 2), fences: [] }, TIME);
+
+  assert.deepEqual(reviseWith(run, removed, TIME_AFTER), {
+    kind: 'text',
+    text: `recorded revision row 8 of finish.json ${ hashText(JSON.stringify(removed)) }\n`,
+  });
+  assert.equal(readRows(run).length, 8);
+});
+
+test('prints the launch of R2 for a revision that only adds after a REWORK of R1', (t) => {
+  const run = makeRevisedRun(t);
+  const verdict = { kind: 'verdict', item: 'R1', hash: 'h', agentId: 'a1' } as const;
+
+  appendRunRow(run.state.runDirectory, { ...verdict, verdict: 'REWORK' }, TIME_AFTER);
+
+  assert.match(
+    readText(reviseWith(run, FENCED_LIST, TIME_LATEST)),
+    /^recorded revision row 10 of finish\.json \w+; it follows a REWORK: launch [^;]+ "\[standard\] judge R2",/u,
+  );
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 11,
+    time: TIME_LATEST,
+    kind: 'judge',
+    item: 'R2',
+    diff: join(run.state.runDirectory, 'judge', 'R2.diff'),
+    hash: hashText(FENCED_LIST),
+  });
+});
+
+test('prints the plain line for a revision that only adds after an APPROVE ends a REWORK', (t) => {
+  const run = makeRevisedRun(t);
+  const verdict = { kind: 'verdict', item: 'R1', hash: 'h', agentId: 'a1' } as const;
+
+  appendRunRow(run.state.runDirectory, { ...verdict, verdict: 'REWORK' }, TIME_AFTER);
+  appendRunRow(run.state.runDirectory, { ...verdict, verdict: 'APPROVE' }, TIME_AFTER);
+
+  assert.deepEqual(reviseWith(run, FENCED_LIST, TIME_LATEST), {
+    kind: 'text',
+    text: `recorded revision row 11 of finish.json ${ hashText(FENCED_LIST) }\n`,
+  });
 });
 
 test('refuses a revision of a finish.json that is not of its form', (t) => {
@@ -1237,6 +1354,21 @@ function makeRevisedRun(t: TestContext): AfkRun {
   writeFileSync(join(runDirectory, 'finish.json'), CHANGED_LIST);
 
   return run;
+}
+
+// Writes the list, or its JSON when it is not a text, as the run's
+// finish.json and records it with record revise.
+function reviseWith(run: AfkRun, list: object | string, time: string): Recorded {
+  const text = typeof list === 'string' ? list : JSON.stringify(list);
+
+  writeFileSync(join(run.state.runDirectory, 'finish.json'), text);
+
+  return applyRecord(run.state, { kind: 'revise', reason: 'r' }, time);
+}
+
+// The text a record call printed, or its failure's detail.
+function readText(recorded: Recorded): string {
+  return recorded.kind === 'text' ? recorded.text : recorded.detail;
 }
 
 // Writes the items as the run's finish.json, with no fence.
