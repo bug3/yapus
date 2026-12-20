@@ -70,6 +70,8 @@ The launch budget is the number of subagent launches admitted in one session. or
 
 The budget is 60 by default, above the 53 launches of the busiest measured session. `/orchestra:agent-limit <n>` sets another whole number for the session, or with `--global` for every session.
 
+In an active `/afk` run of autonomia the refusal names no person, and the judge launches [autonomia](/autonomia#unattended-runs) names still pass past the budget.
+
 The launch check also refuses a `quick` launch and a finisher outside `deep`. After a refusal the main agent tells the person what was refused and why, and does not split the work into smaller launches.
 
 orchestra records every launch and return verdict in `agents.jsonl` in the [shared state directory](#shared-state), which never leaves the machine; `/orchestra:agent-report` prints the record's counts per agent type.
