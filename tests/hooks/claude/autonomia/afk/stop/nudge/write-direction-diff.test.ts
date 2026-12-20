@@ -118,6 +118,25 @@ test('counts the named branch elsewhere from its copy at the handover', (t) => {
   assert.ok(!text.includes('before the handover'));
 });
 
+test('counts a branch the work root switched to from its copy at the handover', (t) => {
+  const run = makeStopRun(t);
+  const root = run.projectRoot;
+
+  git(root, ['switch', '--quiet', '-c', 'feat/x']);
+  commit(run, 'a.txt', 'feat: before the handover');
+  // The copy a restore point makes of a branch that stands at the handover.
+  git(root, ['update-ref', `${ getRestorePointRef(run.state.runId) }/heads/feat/x`, 'HEAD']);
+  const copy = git(root, ['rev-parse', '--short', 'HEAD']);
+  const after = commit(run, 'b.txt', 'feat: after the handover');
+  const text = readFileSync(writeDiff(run).path, 'utf8');
+
+  assert.deepEqual(
+    text.split('\n').slice(0, 2),
+    [`# feat/x, since ${ copy }:`, `# ${ after } feat: after the handover`],
+  );
+  assert.ok(!text.includes('before the handover'));
+});
+
 test('reads every moved branch with no branch named and the work root on a default', (t) => {
   const run = makeStopRun(t);
   const root = run.projectRoot;

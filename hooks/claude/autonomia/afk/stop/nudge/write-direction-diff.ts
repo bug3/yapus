@@ -91,10 +91,12 @@ function getBranchLines(input: DirectionDiffInput, env: NodeJS.ProcessEnv): stri
 // report/get-report-facts.ts and countBranchCommits). With no plan bound,
 // the landing range alone, as the report counts it: the branch finish.json
 // names from its base when it is elsewhere, else the work root's HEAD from
-// the handover commit. With a plan, first the landing
-// branch, the branch finish.json names from its base when it is not the work
-// root's, else the work root's HEAD, named HEAD when detached, from the
-// handover commit; then the Sub-plans branches the run made, or, when
+// its base. With a plan, first the landing branch, the branch finish.json
+// names from its base when it is not the work root's, else the work root's
+// HEAD, named HEAD when detached, from its base: the copy of its branch under
+// the restore point when the run ended on a branch other than the one
+// checked out at the handover that had a copy then, else the handover
+// commit; then the Sub-plans branches the run made, or, when
 // finish.json names no branch, no master plan is bound and the work root is
 // on a default branch or detached, every branch moved since the handover;
 // then each branch whose name is one of theirs followed by "-" and more. A
@@ -112,9 +114,18 @@ function listPlanBranches(
   const defaults = readDefaults(state.workRoot, env);
   const defaultBranches = listDefaultBranches(defaults);
   const landing = getRunBranch({ state, list, plan }, () => handoverCommit);
+  const copies = new Set(readNames(git, `${ restorePrefix }${ HEADS }`));
+  // The work root's base, as the report reads it: the copy of its branch under
+  // the restore point when the run ended on a branch other than the one
+  // checked out at the handover that had a copy then, so the commits it held
+  // before the run are not counted; else the handover commit.
+  const isOtherBranch = rootBranch !== '' && `${ BRANCHES }${ rootBranch }` !== point.branch;
+  const rootBase = isOtherBranch && copies.has(rootBranch)
+    ? `${ restorePrefix }${ HEADS }${ rootBranch }`
+    : handoverCommit;
   const landingBranch: CountedBranch = landing.kind === 'elsewhere'
     ? { name: landing.name, tip: `${ BRANCHES }${ landing.name }`, base: landing.base }
-    : { name: rootBranch === '' ? DETACHED : rootBranch, tip: DETACHED, base: handoverCommit };
+    : { name: rootBranch === '' ? DETACHED : rootBranch, tip: DETACHED, base: rootBase };
 
   if (plan === undefined) {
     return [landingBranch];
@@ -152,7 +163,6 @@ function listPlanBranches(
   }
 
   const heads = readNames(git, BRANCHES);
-  const copies = new Set(readNames(git, `${ restorePrefix }${ HEADS }`));
   const prefixes = [...(first === undefined ? [] : [first.name]), ...names]
     .map((name) => `${ name }-`);
   const others = [
