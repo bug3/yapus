@@ -113,7 +113,7 @@ Orchestra uses your matching role entry first, then the shipped default for the 
 | `diff-reviewer` | `gpt-6.3-astra` | `medium` | $8 | $40 |
 | Other managed roles | `gpt-6.3-astra` | `high` | $8 | $40 |
 
-The session's effort also limits each worker. When Codex gives no effort, no worker starts. The `mcp-operator` checks a tool call in the session without launching a worker.
+The session's effort also limits each worker. When Codex gives no effort, no worker starts. The `mcp-operator` role of `start` looks up a tool call the main agent made in the session and takes no launch; the native `yapus-mcp-operator` worker takes one.
 
 In a deep dive, `reader` gathers evidence. Repository claims use the `research-writer` model for verification and clarification, while web claims use the `web-researcher` model for both tasks and `research-writer` checks coverage in both lanes. The research ID includes the selection for each stage. An unfinished dive on the same questions and sources can block a new start after you change models.
 
