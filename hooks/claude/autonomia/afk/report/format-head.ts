@@ -267,14 +267,19 @@ function getDirectionLine(rows: readonly DirectionRow[]): string {
     + `next: ${ toOneLine(last.next) }.`;
 }
 
-// The count of the direction reviews the run asked for and those whose last
-// verdict asks for rework; none without a review.
+// The count of the direction reviews the run asked for, of those with a
+// verdict and of those with none, and those whose last verdict asks for
+// rework; none without a review.
 function getDirectionReviewLines(facts: ReportFacts): string[] {
-  const { ids, rework } = facts.directionReviews;
+  const { ids, answered, rework } = facts.directionReviews;
 
   return ids.length === 0
     ? []
-    : [`- Direction reviews: ${ String(ids.length) }, REWORK in ${ formatIds(rework) }.`];
+    : [
+      `- Direction reviews: ${ String(ids.length) } asked, ${ String(answered.length) } with a `
+        + `verdict, ${ String(ids.length - answered.length) } with none; `
+        + `REWORK in ${ formatIds(rework) }.`,
+    ];
 }
 
 // The session's launches since the handover by agent type, the most launched

@@ -2078,6 +2078,8 @@ test('lists the last direction row, the direction reviews and the weekly limit r
       n: 9, time: '2026-12-20T03:00:00.000Z', kind: 'limit', phase: 'end',
       lines: ['Current week (all models): 40% used'],
     },
+    // Asked, and its review returned no verdict.
+    { ...judge, n: 10, item: 'D3' },
   ]);
 
   const report = writeReport(state, restorePoint, process.env);
@@ -2091,7 +2093,7 @@ test('lists the last direction row, the direction reviews and the weekly limit r
       [
         '- Direction: 2 rows; the last, at 2026-12-20T02:00:00Z: G1 half done; drift: none; '
           + 'next: start S3.',
-        '- Direction reviews: 2, REWORK in D2.',
+        '- Direction reviews: 3 asked, 2 with a verdict, 1 with none; REWORK in D2.',
         '- Launches by agent type since the handover: none.',
         '- Weekly limit: not read at the start: claude -p /usage exited 1; at the end, '
           + '2026-12-20T03:00:00Z, Current week (all models): 40% used; other sessions spend it '

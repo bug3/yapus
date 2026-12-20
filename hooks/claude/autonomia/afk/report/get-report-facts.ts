@@ -73,10 +73,11 @@ export type MovedBranches =
   | { readonly kind: 'read'; readonly branches: readonly MovedBranch[] }
   | { readonly kind: 'unread'; readonly cause: string };
 
-// The direction reviews the run asked for, D<n>, in the record's order, and
-// those whose last verdict asks for rework.
+// The direction reviews the run asked for, D<n>, in the record's order, those
+// with a verdict, and those whose last verdict asks for rework.
 export interface DirectionReviews {
   readonly ids: readonly string[];
+  readonly answered: readonly string[];
   readonly rework: readonly string[];
 }
 
@@ -288,8 +289,8 @@ export function getReportFacts(
   };
 }
 
-// The direction reviews D<n> by their judge rows, each once, and those whose
-// last verdict row is a REWORK.
+// The direction reviews D<n> by their judge rows, each once, those with a
+// verdict row, and those whose last verdict row is a REWORK.
 function getDirectionReviews(rows: readonly StoredRow[]): DirectionReviews {
   const items = (kind: string): string[] => rows.flatMap((row) => {
     const { item } = row.fields;
@@ -299,9 +300,11 @@ function getDirectionReviews(rows: readonly StoredRow[]): DirectionReviews {
       : [];
   });
   const ids = [...new Set(items('judge'))];
+  const verdicts = new Set(items('verdict'));
 
   return {
     ids,
+    answered: ids.filter((id) => verdicts.has(id)),
     rework: ids.filter((id) => rows.findLast((row) =>
       row.kind === 'verdict' && row.fields.item === id)?.fields.verdict === 'REWORK'),
   };
