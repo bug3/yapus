@@ -212,6 +212,11 @@ function getReadyLines(facts: ReportFacts): string[] {
   return getPushLines(commands);
 }
 
+// An ISO time without its fraction of a second.
+function formatTime(time: string): string {
+  return toOneLine(time).replace(FRACTION_OF_SECOND, 'Z');
+}
+
 // The words after "Commits since the handover": the count, after the name of
 // the branch counted when it is not the work root's, then the count of the
 // work root's own commits when that branch does not hold them all, the work
@@ -467,7 +472,7 @@ function getTimeLimitCounts(results: ReportFacts['finish']['results']): string {
       return `${ NO_FINAL_CHECK }; ${ getCounts(results) }`;
 
     case 'read': {
-      const time = toOneLine(results.value.checkedAt).replace(FRACTION_OF_SECOND, 'Z');
+      const time = formatTime(results.value.checkedAt);
 
       return `${ NO_FINAL_CHECK }; the last check, at ${ time }, found ${ getCounts(results) }`;
     }

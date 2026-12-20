@@ -181,6 +181,18 @@ export function getReportFacts(
   const branch = getLines(root, ['branch', '--show-current']).join('');
   const defaults = readDefaults(root, env);
   const defaultBranches = listDefaultBranches(defaults);
+  const subPlans: SubPlanBranches = bound.kind === 'unread' ? bound : readSubPlans(
+    { state, plan: bound.plan },
+    {
+      restorePrefix,
+      handoverCommit: restorePoint.commit,
+      handoverBranch: restorePoint.branch,
+      rootBranch: branch,
+      defaults,
+      defaultBranches,
+    },
+    env,
+  );
 
   return {
     runId: state.runId,
@@ -210,18 +222,7 @@ export function getReportFacts(
     restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix])
       .filter((ref) => ref !== `${ restorePrefix }${ STATE_TREE }`),
     handoverBranch: restorePoint.branch,
-    subPlans: bound.kind === 'unread' ? bound : readSubPlans(
-      { state, plan: bound.plan },
-      {
-        restorePrefix,
-        handoverCommit: restorePoint.commit,
-        handoverBranch: restorePoint.branch,
-        rootBranch: branch,
-        defaults,
-        defaultBranches,
-      },
-      env,
-    ),
+    subPlans,
   };
 }
 
