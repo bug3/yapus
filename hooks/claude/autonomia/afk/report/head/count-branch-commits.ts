@@ -1,0 +1,94 @@
+import { runGit } from '../../../../../shared/git/run-git.ts';
+
+// A branch whose commits since the handover count: its name as the head
+// shows it, its tip, and the ref or commit its commits count from.
+export interface CountedBranch {
+  readonly name: string;
+  readonly tip: string;
+  readonly base: string;
+}
+
+// The commits on a plan's branches since the handover, each counted once: in
+// all, and for each branch those that no branch before it holds.
+export interface BranchCommits {
+  readonly total: number;
+  readonly counts: readonly { readonly name: string; readonly count: number }[];
+}
+
+// What the report already read: the branch counted first with its tip and
+// base, when the report reads one; the names of the plan's other branches,
+// in order, each counted when the repository holds it; the prefix of the
+// restore point's refs and the commit HEAD named at the handover.
+export interface PlanBranchReads {
+  readonly first: CountedBranch | undefined;
+  readonly names: readonly string[];
+  readonly restorePrefix: string;
+  readonly handoverCommit: string;
+}
+
+const BRANCHES = 'refs/heads/';
+const HEADS = 'heads/';
+const SUCCESS = 0;
+
+// The commits on the plan's branches since the handover: the first branch,
+// then each named branch the repository holds, then each branch whose name
+// is one of theirs followed by "-" and more, in the order of git
+// for-each-ref. A branch counts from its copy under the restore point's refs
+// when it has one, else from the handover commit, the first branch from its
+// own base. The total is git rev-list --count of every tip not held by any
+// base, and each branch counts the commits of that set no tip before it
+// holds, so a commit two branches share counts once. Git runs with env in
+// root; a git command that fails throws; reads only.
+export function countBranchCommits(
+  root: string,
+  reads: PlanBranchReads,
+  env: NodeJS.ProcessEnv,
+): BranchCommits {
+  const git = (args: readonly string[]): string => runGitIn(root, args, env);
+  const { first } = reads;
+  const names = readNames(git, BRANCHES);
+  const copies = new Set(readNames(git, `${ reads.restorePrefix }${ HEADS }`));
+  const prefixes = [...(first === undefined ? [] : [first.name]), ...reads.names]
+    .map((name) => `${ name }-`);
+  const others = [
+    ...reads.names.filter((name) => names.includes(name)),
+    ...names.filter((name) => prefixes.some((prefix) => name.startsWith(prefix))),
+  ].map((name) => ({
+    name,
+    tip: `${ BRANCHES }${ name }`,
+    base: copies.has(name) ? `${ reads.restorePrefix }${ HEADS }${ name }` : reads.handoverCommit,
+  }));
+  const branches = [...(first === undefined ? [] : [first]), ...others]
+    .filter((branch, index, all) => all.findIndex(({ name }) => name === branch.name) === index);
+  const bases = branches.map(({ base }) => base);
+  const count = (tips: readonly string[]): number =>
+    Number(git(['rev-list', '--count', ...tips, '--not', ...bases]));
+
+  return {
+    total: branches.length === 0 ? 0 : count(branches.map(({ tip }) => tip)),
+    counts: branches.map((branch, index) => ({
+      name: branch.name,
+      count: count([branch.tip, ...branches.slice(0, index).map(({ tip }) => `^${ tip }`)]),
+    })),
+  };
+}
+
+// The names after the prefix of the refs under it.
+function readNames(git: (args: readonly string[]) => string, prefix: string): string[] {
+  return git(['for-each-ref', '--format=%(refname)', prefix])
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => line.slice(prefix.length));
+}
+
+// The trimmed stdout of git run with args and env in root; any exit but 0
+// throws.
+function runGitIn(root: string, args: readonly string[], env: NodeJS.ProcessEnv): string {
+  const run = runGit(args, root, env);
+
+  if (run.status !== SUCCESS) {
+    throw new Error(`git ${ args.join(' ') } in ${ root }: exit ${ String(run.status) }`);
+  }
+
+  return run.stdout.trim();
+}

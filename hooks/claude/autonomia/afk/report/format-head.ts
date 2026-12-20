@@ -85,14 +85,14 @@ const NOT_VERIFIED = 'a goal of the handover is not verified';
 // What the weekly limit line says of a limit no row of record.jsonl holds.
 const NO_READING = 'no reading is recorded';
 
-// The head of the report, at most 15 lines in a run on a single plan and at
-// most 14 and one per sub-plan branch in a run on a master plan, one more per
+// The head of the report, at most 16 lines in a run on a single plan and at
+// most 15 and one per sub-plan branch in a run on a master plan, one more per
 // goal of the handover, one more when the run asked for a direction review,
 // two more when the run left commits on a checked-out branch it does not list
 // or name, and one more per ask it lists: the outcome with the finish check's
 // counts first, with a note when a goal of the handover is not verified, then
 // whether the goals are verified and each goal, the last direction row, the
-// direction reviews and the weekly limit, then
+// direction reviews, the launches by agent type and the weekly limit, then
 // each listed ask with its items and question, then the counts of the
 // sections, with how to answer the decisions when there is one, the held
 // items of that check among them, the ready commands, the branches that moved
@@ -115,6 +115,7 @@ export function formatHead(facts: ReportFacts): string[] {
     ...facts.goals.map((goal) => `- Goal ${ toOneLine(goal.id) }: ${ toOneLine(goal.text) }`),
     getDirectionLine(rows.filter((row) => row.kind === 'direction')),
     ...getDirectionReviewLines(facts),
+    getLaunchLine(facts),
     getLimitLine(facts, rows.filter((row) => row.kind === 'limit')),
     ...facts.asks.map((ask) => `- Asked, ${ formatAskItems(ask) }: `
       + `${ toOneLine(ask.question) } (row ${ String(ask.n) }, ${ getAskSource(ask) })`),
@@ -125,7 +126,7 @@ export function formatHead(facts: ReportFacts): string[] {
     ...(decisions.length === 0 ? [] : [ANSWER_LINE]),
     `- Held items: ${ String(held) }. Skipped steps: ${ String(skipped) }. `
       + `Backups: ${ String(backups) }.`,
-    `- Commits since the handover${ getCommitCounts(facts) }. ${ getFenceCounts(facts) }`,
+    `${ getCommitsLine(facts) } ${ getFenceCounts(facts) }`,
     ...(facts.rows.unread === 0
       ? []
       : [`- Unread lines of record.jsonl: ${ String(facts.rows.unread) }.`]),
@@ -271,6 +272,30 @@ function getDirectionReviewLines(facts: ReportFacts): string[] {
     : [`- Direction reviews: ${ String(ids.length) }, REWORK in ${ formatIds(rework) }.`];
 }
 
+// The session's launches since the handover by agent type, the most launched
+// first, a tie by name.
+function getLaunchLine(facts: ReportFacts): string {
+  const label = '- Launches by agent type since the handover: ';
+  const { launches } = facts;
+
+  if (launches.kind === 'unread') {
+    return `${ label }not read, ${ toOneLine(launches.cause) }.`;
+  }
+
+  const counts = new Map<string, number>();
+
+  for (const { agentType } of launches.launches) {
+    counts.set(agentType, (counts.get(agentType) ?? 0) + 1);
+  }
+
+  const entries = [...counts]
+    .toSorted(([firstType, first], [secondType, second]) =>
+      (second === first ? firstType.localeCompare(secondType) : second - first))
+    .map(([agentType, count]) => `${ String(count) } ${ toOneLine(agentType) }`);
+
+  return `${ label }${ entries.length === 0 ? 'none' : entries.join(', ') }.`;
+}
+
 // The weekly limit's last reading at the start and at the end, each with its
 // time and lines, or why it was not read: a run that has not ended has no end
 // reading, and /afk off ends a run without one.
@@ -304,6 +329,37 @@ function formatReading(row: LimitRow, when: string): string {
   const lines = row.lines.map((line) => toOneLine(line)).join(', ');
 
   return `${ when }, ${ formatTime(row.time) }, ${ lines }`;
+}
+
+// The commits line before the fences: in a run bound to a plan, the commits
+// on the plan's branches, each counted once, in all and for each branch that
+// adds any, the first listed with its own count and each later with the
+// commits it adds; in a run with no plan, the commits since the handover.
+function getCommitsLine(facts: ReportFacts): string {
+  const { planCommits } = facts;
+  const label = '- Commits on the plan\'s branches since the handover, information only, '
+    + 'each counted once: ';
+
+  switch (planCommits.kind) {
+    case 'single':
+      return `- Commits since the handover${ getCommitCounts(facts) }.`;
+    case 'unread':
+      return `${ label }not read, ${ toOneLine(planCommits.cause) }.`;
+    case 'read':
+      break;
+  }
+
+  const { total, counts } = planCommits.commits;
+
+  if (total === 0) {
+    return `${ label }none.`;
+  }
+
+  const listed = counts.filter(({ count }, index) => index === 0 || count > 0);
+  const branches = listed.map(({ name, count }, index) =>
+    `${ formatCode(name) } ${ String(count) }${ index === 0 ? '' : ' more' }`);
+
+  return `${ label }${ String(total) } in all; ${ branches.join(', ') }.`;
 }
 
 // Ids as the head lists them, none when there is none.

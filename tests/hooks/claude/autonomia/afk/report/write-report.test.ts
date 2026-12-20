@@ -23,13 +23,16 @@ import type {
 import type {
   BackupRow,
 } from '../../../../../../hooks/claude/autonomia/afk/state/run-row-kinds.ts';
+import {
+  recordAgentRow,
+} from '../../../../../../hooks/claude/orchestra/record-agent-row.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 import { addLandingWorktree } from '../helpers/make-landing-run.ts';
 import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 
-const MAX_HEAD_LINES = 15;
+const MAX_HEAD_LINES = 16;
 const MASTER_PLAN = '2026-12/work';
 const LANDING = 'feat/landing';
 // A branch that exists at the handover, checked out nowhere.
@@ -44,9 +47,9 @@ const EMAIL = 'person@example.invalid';
 const SUB_PLAN_LINES = ['- Push', '- Merge', '- Waits', '- Sub-plan branches'];
 // The note the first line ends with in a run whose finish.json names no goal.
 const NOT_VERIFIED = '; a goal of the handover is not verified';
-// The starts of the head's lines on the goals, the direction and the weekly
-// limit, right after the first.
-const RUN_LINES = ['- Goals', '- Goal ', '- Direction', '- Weekly limit'];
+// The starts of the head's lines on the goals, the direction, the launches
+// and the weekly limit, right after the first.
+const RUN_LINES = ['- Goals', '- Goal ', '- Direction', '- Launches', '- Weekly limit'];
 // Claude Code names a project's transcript directory after its path, each
 // character but a letter or a digit read as '-'.
 const NOT_ALPHANUMERIC = /[^a-zA-Z0-9]/gu;
@@ -426,7 +429,7 @@ test('lists each API step let through with its command right before the skipped 
   );
 });
 
-test('gives a head of at most 15 lines that opens the report, outcome and counts first', (t) => {
+test('gives a head of at most 16 lines that opens the report, outcome and counts first', (t) => {
   const { run, state, restorePoint } = makeScene(t);
   const report = writeReport(state, restorePoint, process.env);
   const text = readFileSync(report.path, 'utf8');
@@ -447,6 +450,7 @@ test('gives a head of at most 15 lines that opens the report, outcome and counts
           + `${ NOT_VERIFIED }.`,
         '- Goals not verified: finish.json names no goal.',
         '- Direction: no row.',
+        '- Launches by agent type since the handover: none.',
         '- Weekly limit: not read at the start: no reading is recorded; not read at the end: no '
           + 'reading is recorded; other sessions spend it too.',
         '- Finish list revisions after the first: 1.',
@@ -1467,7 +1471,8 @@ test('keeps the sub-plan lines of a master plan run that names a branch', (t) =>
   writeBranchList(run, LANDING);
 
   assert.deepEqual(getLandingLines(writeReport(run.state, restorePoint, process.env).head), [
-    `- Commits since the handover: 0. ${ NO_FENCES }`,
+    '- Commits on the plan\'s branches since the handover, information only, each counted once: '
+      + `2 in all; \`feat/landing\` 1, \`feat/x-a\` 1 more. ${ NO_FENCES }`,
     `- Push and pull request, \`feat/x-a\`: \`cd ${ realpathSync(worktree) } `
       + '&& git push -u origin feat/x-a && gh pr create --fill`',
     '- Merge in this order, each once its checks pass: `gh pr merge feat/x-a`',
@@ -1740,7 +1745,7 @@ test('gives a named branch its lines when a detached HEAD in the work root holds
   ]);
 });
 
-test('keeps the head to 15 lines with every optional line and the work root\'s commits', (t) => {
+test('keeps the head to 16 lines with every optional line and the work root\'s commits', (t) => {
   const run = makeMasterRun(t, ['feat/x-a']);
   const root = run.projectRoot;
   const plan = join(root, '.yapus', 'plans', MASTER_PLAN, 'plan.md');
@@ -2050,7 +2055,7 @@ test('lists the last direction row, the direction reviews and the weekly limit r
 
   assert.deepEqual(
     [
-      report.head.split('\n').slice(2, 5),
+      report.head.split('\n').slice(2, 6),
       getSection(readFileSync(report.path, 'utf8'), 'Direction'),
     ],
     [
@@ -2058,6 +2063,7 @@ test('lists the last direction row, the direction reviews and the weekly limit r
         '- Direction: 2 rows; the last, at 2026-12-20T02:00:00Z: G1 half done; drift: none; '
           + 'next: start S3.',
         '- Direction reviews: 2, REWORK in D2.',
+        '- Launches by agent type since the handover: none.',
         '- Weekly limit: not read at the start: claude -p /usage exited 1; at the end, '
           + '2026-12-20T03:00:00Z, Current week (all models): 40% used; other sessions spend it '
           + 'too.',
@@ -2069,6 +2075,59 @@ test('lists the last direction row, the direction reviews and the weekly limit r
       ].join('\n'),
     ],
   );
+});
+
+test('counts the session\'s allowed launches since the start by type, nested ones too', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const later = new Date(Date.parse(run.state.startedAt) + 1000).toISOString();
+  const launch = (subject: string, given: object = {}): void => {
+    recordAgentRow(run.dataDir, {
+      time: later, sessionId: run.sessionId, subject, allowed: true, reason: '',
+      hook: 'launch', description: '[deep] S3 build', toolUseId: undefined,
+      promptId: undefined, model: undefined, effort: undefined, callerId: undefined, ...given,
+    });
+  };
+
+  launch('orchestra:finisher', { time: '2026-01-01T00:00:00.000Z' });
+  launch('orchestra:finisher');
+  launch('orchestra:diff-reviewer', { callerId: 'agent-1' });
+  launch('orchestra:finisher');
+  launch('orchestra:builder', { sessionId: 'other-session' });
+  launch('orchestra:plan-writer', { allowed: false });
+  launch('orchestra:bug-hunter');
+
+  const head = writeReport(run.state, restorePoint, run.env).head.split('\n');
+
+  assert.equal(
+    head.find((line) => line.startsWith('- Launches')),
+    '- Launches by agent type since the handover: 2 orchestra:finisher, '
+      + '1 orchestra:bug-hunter, 1 orchestra:diff-reviewer.',
+  );
+});
+
+test('counts the commits on the plan\'s branches once in a run bound to a plan', (t) => {
+  const run = makeAfkRun(t, {
+    files: [{ path: `.yapus/plans/${ MASTER_PLAN }/plan.md`, text: '# work\n' }],
+    state: { plan: MASTER_PLAN, planSource: 'prompt-log' },
+  });
+  const root = run.projectRoot;
+  const restorePoint = getRestorePoint(run);
+
+  runGit(['switch', '--quiet', '--create', 'feat/x'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], root);
+  runGit(['branch', 'feat/x-s02'], root);
+  commitOn(run, 'feat/x-s02');
+  runGit(['branch', 'feat/other', restorePoint.commit], root);
+  commitOn(run, 'feat/other');
+
+  const { head } = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(head.split('\n').filter((line) => line.startsWith('- Commits')), [
+    '- Commits on the plan\'s branches since the handover, information only, each counted once: '
+      + `3 in all; \`feat/x\` 2, \`feat/x-s02\` 1 more. ${ NO_FENCES }`,
+  ]);
 });
 
 function makeScene(t: TestContext): Scene {
@@ -2216,8 +2275,8 @@ function getMovedLines(head: string): string[] {
     ['- Push', '- Merge', '- Branches moved'].some((start) => line.startsWith(start)));
 }
 
-// The head's lines but those on the goals, the direction and the weekly
-// limit.
+// The head's lines but those on the goals, the direction, the launches and
+// the weekly limit.
 function dropRunLines(head: string): string[] {
   return head.split('\n').filter((line) => !RUN_LINES.some((start) => line.startsWith(start)));
 }
