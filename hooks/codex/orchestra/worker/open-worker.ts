@@ -23,6 +23,8 @@ interface Opening {
   readonly instructions: string;
   // A titled worker's thread stays in the client's history, its title ending in its state.
   readonly title?: string;
+  // Codex's hosted web search, apart from the sandbox's network: disabled unless named.
+  readonly webSearch?: string;
   readonly signal: AbortSignal;
   // The job's own cancellation, apart from its deadline.
   readonly cancel?: AbortSignal;
@@ -69,6 +71,7 @@ export async function openWorker(
 ): Promise<Worker> {
   const { profile, env, desktopCli, session, initial, runtime } = request;
   const { model } = task.selection;
+  const webSearch = task.webSearch ?? 'disabled';
 
   if (!['read-only', 'workspace-write', 'danger-full-access'].includes(request.mode)) {
     throw new Error('Unknown parent permissions');
@@ -97,7 +100,8 @@ export async function openWorker(
   try {
     const args = [
       ...DISABLED.flatMap((feature) => ['--disable', feature]),
-      '-c', 'agents.enabled=false', '-c', 'web_search="disabled"', '-c', 'project_doc_max_bytes=0',
+      '-c', 'agents.enabled=false', '-c', `web_search=${ JSON.stringify(webSearch) }`,
+      '-c', 'project_doc_max_bytes=0',
     ];
     const host = { env: childEnv, cwd, signal: opening.signal, cli: desktopCli ?? 'codex', args };
 
@@ -134,7 +138,7 @@ export async function openWorker(
       || !isRecord(config) || !matchesProvider(config.model_provider, parent.modelProvider)
       || !isRecord(features) || DISABLED.some((key) => features[key] !== false)
       || !isRecord(config.agents) || config.agents.enabled !== false
-      || config.web_search !== 'disabled' || disableServers(config).length > 0
+      || config.web_search !== webSearch || disableServers(config).length > 0
       || config.service_tier !== null) {
       throw new Error('Unverified parent, provider, service tier or tool isolation');
     }

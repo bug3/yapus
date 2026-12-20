@@ -11,6 +11,7 @@ export interface Task {
   readonly instructions: string;
   // A titled worker's thread stays in the client's history, its title ending in its state.
   readonly title?: string;
+  readonly webSearch?: string;
   readonly input: string;
   readonly timeout: number;
   readonly signal: AbortSignal;
