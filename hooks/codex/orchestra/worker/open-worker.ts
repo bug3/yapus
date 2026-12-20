@@ -100,10 +100,16 @@ export async function openWorker(
   try {
     const args = [
       ...DISABLED.flatMap((feature) => ['--disable', feature]),
-      '-c', 'agents.enabled=false', '-c', `web_search=${ JSON.stringify(webSearch) }`,
-      '-c', 'project_doc_max_bytes=0',
+      '-c', 'agents.enabled=false', '-c', 'project_doc_max_bytes=0',
     ];
-    const host = { env: childEnv, cwd, signal: opening.signal, cli: desktopCli ?? 'codex', args };
+    const search = ['-c', `web_search=${ JSON.stringify(webSearch) }`];
+    // A worker that searches first reads the session's own setting, on a server without its
+    // override, and is then started again with it.
+    const isSearching = webSearch !== 'disabled';
+    const host = {
+      env: childEnv, cwd, signal: opening.signal, cli: desktopCli ?? 'codex',
+      args: isSearching ? args : [...args, ...search],
+    };
 
     // An update can replace the desktop executable while the session is open.
     // Try PATH only if initialization failed, never after an isolation check.
@@ -121,15 +127,30 @@ export async function openWorker(
     const first = await connection.call('config/read', { cwd });
     const overrides = disableServers(first.config);
 
-    if (overrides.length > 0) {
+    if (isSearching) {
+      const { config: own } = await connection.call('config/read', { cwd: initial });
+
+      if (!isRecord(own)) {
+        throw new Error('Unverified parent, provider, service tier or tool isolation');
+      }
+
+      if (own.web_search === 'disabled') {
+        throw new Error('Web search is off in this session\'s Codex config. '
+          + 'Set web_search = "live" in config.toml to start a web-researcher');
+      }
+    }
+
+    const isRestarted = overrides.length > 0 || isSearching;
+
+    if (isRestarted) {
       connection.close();
       await connection.stopped;
-      connection = await openServer({ ...host, args: [...args, ...overrides] }, notify);
+      connection = await openServer({ ...host, args: [...args, ...search, ...overrides] }, notify);
     }
 
     const server = connection;
     const { thread: parent } = await server.call('thread/read', { threadId: session });
-    const { config } = overrides.length > 0 ? await server.call('config/read', { cwd }) : first;
+    const { config } = isRestarted ? await server.call('config/read', { cwd }) : first;
     const features = isRecord(config) ? config.features : undefined;
 
     if (!isRecord(parent) || parent.id !== session || typeof parent.cwd !== 'string'
