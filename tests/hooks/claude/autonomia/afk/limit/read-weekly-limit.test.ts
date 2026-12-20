@@ -109,6 +109,25 @@ test('names a reading with no week line', () => {
   });
 });
 
+test('keeps no week line without a percent sign, and names a reading with none left', () => {
+  const read = (stdout: string): unknown =>
+    readWeeklyLimit(ON_SUBSCRIPTION, () => ({ ...PASSED, stdout }));
+
+  assert.deepEqual(
+    [
+      read('Current week (all models):\n  31% used\n'),
+      read('Current week (all models):\nCurrent week (Opus): 12% used\n'),
+    ],
+    [
+      {
+        kind: 'unread',
+        cause: 'no line that opens with "Current week (" holds a percent sign',
+      },
+      { kind: 'read', lines: ['Current week (Opus): 12% used'] },
+    ],
+  );
+});
+
 test('runs the first claude on PATH with the arguments and no input', (t) => {
   useClaude(t, 'read -r line && echo "stdin: $line"; printf "%s|" "$@"');
 

@@ -26,6 +26,9 @@ const TIMEOUT_SECONDS = 60;
 const MS_PER_SECOND = 1000;
 const TIMED_OUT = 'ETIMEDOUT';
 const LINE_START = 'Current week (';
+// What a week line holds when it carries a value: one without it, such as a
+// heading whose value is on the next line, is no reading.
+const PERCENT = '%';
 const SHOWN = 'claude -p /usage';
 
 // Runs claude, the first claude on PATH, with no input, as the hooks run it.
@@ -44,7 +47,8 @@ export function runClaude(args: readonly string[], timeoutMs: number): ClaudeRun
 }
 
 // The account's weekly limit: the lines claude -p /usage prints that open
-// with `Current week (`, each trimmed, or why none was read. It reads only
+// with `Current week (` and hold a percent sign, each trimmed, or why none
+// was read. It reads only
 // in a run with nested sessions on, on the claude.ai subscription, where the
 // guard lets a nested session through as spending no money; every failure of
 // the runner, its throw included, becomes the cause.
@@ -89,13 +93,18 @@ function readRun(ran: ClaudeRun): WeeklyLimit {
     return unread(`${ SHOWN } exited ${ String(status ?? signal) }`);
   }
 
-  const lines = stdout
+  const weekLines = stdout
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line.startsWith(LINE_START));
+  const lines = weekLines.filter((line) => line.includes(PERCENT));
+
+  if (weekLines.length === 0) {
+    return unread(`no line opens with "${ LINE_START }"`);
+  }
 
   return lines.length === 0
-    ? unread(`no line opens with "${ LINE_START }"`)
+    ? unread(`no line that opens with "${ LINE_START }" holds a percent sign`)
     : { kind: 'read', lines };
 }
 
