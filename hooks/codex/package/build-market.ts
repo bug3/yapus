@@ -78,7 +78,10 @@ export function hookTable(entry: Entry): Record<string, unknown> {
 }
 
 function buildPlugin(name: string, root: string, entry: Entry): void {
-  const { version, dependencies } = plugin(name);
+  const manifest = plugin(name);
+  const { version } = manifest;
+  const dependencies = name === 'autonomia'
+    ? resolvePlugins(name).filter((owner) => owner !== name) : manifest.dependencies;
   const hooks = hookTable(entry);
 
   writeJson(join(root, 'plugin.json'), {

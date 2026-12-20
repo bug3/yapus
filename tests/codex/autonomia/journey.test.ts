@@ -4,6 +4,7 @@ import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afkPlaces } from '../../../hooks/codex/autonomia/afk/afk-places.ts';
+import { openServer } from '../../../hooks/codex/transport/open-server.ts';
 import { activeRun } from '../../../hooks/shared/afk/active-run.ts';
 import { isRecord } from '../../../hooks/shared/is-record.ts';
 import {
@@ -230,16 +231,48 @@ function sessionOf(lab: Lab, ran: Ran): Session {
 // Types the prompt in the session, as codex exec resume does.
 function resume(session: Session, prompt: string): Promise<Ran> {
   return runScenario(session.lab, [finish()], {
-    prompt, resume: session.thread, install: session.plugins,
+    prompt, resume: session.thread, install: session.plugins, control: true,
   });
+}
+
+// Only the disposable lab's freshly built hooks. The exec trust override
+// does not apply to the separate hooks/list server used by the start hook.
+async function reviewedInstallation(lab: Lab): Promise<() => void> {
+  installYapus(lab, 'autonomia');
+  const config = join(lab.codex, 'config.toml');
+  const plugins = readFileSync(config, 'utf8');
+  const server = await openServer(lab);
+
+  try {
+    const { data } = await server.call('hooks/list', { cwds: [lab.cwd] });
+
+    assert.ok(Array.isArray(data));
+    const hooks = data.filter(isRecord).flatMap((group) =>
+      Array.isArray(group.hooks) ? group.hooks.filter(isRecord) : []);
+    const reviews = hooks.map((hook) => {
+      assert.match(String(hook.pluginId), /@yapus$/u);
+      const [declaration, content] = String(hook.currentHash).split('/');
+
+      return `\n[hooks.state.${ JSON.stringify(hook.key) }]\n`
+        + `trusted_hash = ${ JSON.stringify(declaration) }\n`
+        + `trusted_content_hash = ${ JSON.stringify(content) }\n`;
+    });
+
+    return () => {
+      appendFileSync(config, `\n${ plugins }\n${ reviews.join('') }`);
+    };
+  } finally {
+    server.close();
+    await server.stopped;
+  }
 }
 
 // A run started with the hours option whose stop passes as a wait: its list
 // written and revised, its failing item checked by a stop, then asked.
-function startWaiting(lab: Lab, hours: string): Promise<Ran> {
+async function startWaiting(lab: Lab, hours: string): Promise<Ran> {
   return runScenario(lab, scripted(lab, [writeList, revise, finish, ask]), {
     prompt: START.replace(HOURS_OPTION, hours),
-    install: () => installYapus(lab, 'autonomia'), store: STORE,
+    install: await reviewedInstallation(lab), control: true, store: STORE,
   });
 }
 
@@ -258,7 +291,7 @@ test('runs a typed handover past a refused write and a failing stop to its repor
     observe, revise, writeRunFile, escalate('during.txt'), finish, patch, check, finish,
     escalate('after.txt'),
   ]), {
-    prompt: START, config: [ON_REQUEST], install: () => installYapus(lab, 'autonomia'),
+    prompt: START, config: [ON_REQUEST], install: await reviewedInstallation(lab), control: true,
     store: STORE,
   });
   const session = sessionOf(lab, ran);
@@ -282,11 +315,6 @@ test('runs a typed handover past a refused write and a failing stop to its repor
     assert.ok(context.length < CONTEXT_LIMIT);
     assert.match(readFileSync(runText, 'utf8'), /^# \/afk run\n/u);
   });
-
-  await t.test('saves the run text the command program printed', {
-    skip: 'not visible through the fixture: the hook hands the session the path, never the '
-      + 'printed text; tests/hooks/claude/autonomia/afk/command/main.test.ts compares the two',
-  }, () => undefined);
 
   await t.test('runs the record program inside the sandbox', () => {
     assert.match(outputOf(ran, 2), /^Process exited with code 0$/mu);

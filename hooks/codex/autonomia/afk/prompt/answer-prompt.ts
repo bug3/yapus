@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Handover, parseHandover, type Word } from '../../../../shared/afk/parse-handover.ts';
 import { type Fields, field } from '../../../../shared/files/read-record.ts';
@@ -6,13 +7,17 @@ import { typed } from '../../../session/prompt-proof.ts';
 import type { Hook } from '../../../session/read-hook.ts';
 import { context } from '../../../session/run-hook.ts';
 import { afkPlaces, holdMarker, programEnv } from '../afk-places.ts';
+import { checkHooks } from '../host/check-hooks.ts';
 import { checkHost } from '../host/check-host.ts';
 import { findClaudeRun } from '../host/find-claude-run.ts';
 import { type Account, readAccount } from '../host/read-account.ts';
 import { clearStaleMarker, markRepository, unmarkRepository } from '../mark-repository.ts';
 import { readNote } from '../read-note.ts';
-import { readSessionRun, type SessionRun, type SessionRunState } from '../read-session-run.ts';
+import {
+  prepareRun, readSessionRun, type SessionRun, type SessionRunState,
+} from '../read-session-run.ts';
 import { type Program, type ProgramRun, runProgram } from '../run-program.ts';
+import { syncDecisions } from '../sync-decisions.ts';
 import { syncLaunches } from '../sync-launches.ts';
 import { toCodexWords } from '../to-codex-words.ts';
 
@@ -25,6 +30,7 @@ type Start = Extract<Handover, { readonly kind: 'start' }>;
 
 interface StartRequest {
   readonly handover: Start;
+  readonly review: typeof checkHooks;
   readonly account: () => Promise<Account>;
 }
 
@@ -32,7 +38,7 @@ interface StartRequest {
 // as hooks/claude/autonomia/afk/state/get-run-text-path.ts names it, which
 // hooks/codex may not import.
 const RUN_TEXT_FILE = 'run.md';
-const CODEX_COMMAND = /^\$(?:autonomia:)?afk\b/u;
+const CODEX_COMMAND = /^\$(?:autonomia:)?afk(?=\s|$)/u;
 const CLAUDE_COMMAND = '/afk';
 // The skill the desktop picker links to, below the plugin root.
 const SKILL_PATH = 'skills/afk/SKILL.md';
@@ -41,7 +47,7 @@ const STATUS = /^\/afk\s+status(?=\s|$)/u;
 // The permission_mode Codex gives a hook under the approval policy never.
 const NEVER_ASKS = 'bypassPermissions';
 const SUBSCRIPTION = 'chatgpt';
-// Within the prompt hook's 120 s, after an account read of at most 15 s.
+// Leave room within the hook's 120 s for the account and hook trust checks.
 const PROMPT_LIMIT_MS = 20_000;
 const COMMAND_LIMIT_MS = 60_000;
 const MS_PER_SECOND = 1000;
@@ -57,13 +63,14 @@ const NEVER_NOTICE = 'Under the approval policy never, a write the sandbox rejec
 // prompt and command programs run on Codex's state: $autonomia:afk (or $afk,
 // or the skill picker's link) <handover> starts a run once the host checks
 // pass and points the session to the saved run text; off and undo end and
-// undo a run; status points to the skill's status program. Any other typed
-// prompt ends the wait of the session's active run. A prompt Codex sends by
+// undo a run; status points to the skill's status program. Slash commands
+// are ignored. A typed reply ends a wait. A prompt Codex sends by
 // itself gets no answer. The texts of Claude Code's programs read /afk as
 // $autonomia:afk.
 export async function answerPrompt(
   hook: Hook,
   account = (): Promise<Account> => readAccount(field(hook.input, 'cwd'), hook.env),
+  review = checkHooks,
 ): Promise<Fields | undefined> {
   const { event, input } = hook;
 
@@ -73,6 +80,14 @@ export async function answerPrompt(
 
   const prompt = toClaudeCommand(hook, input.prompt.trim());
 
+  if (prompt === undefined) {
+    if (!/^\/(?:autonomia:)?afk(?=\s|$)/u.test(input.prompt.trim())) {
+      endWait(hook);
+    }
+
+    return undefined;
+  }
+
   if (STATUS.test(prompt)) {
     return context(event, STATUS_POINTER);
   }
@@ -80,8 +95,6 @@ export async function answerPrompt(
   const handover = parseHandover(prompt);
 
   if (handover === undefined) {
-    endWait(hook, input.prompt);
-
     return undefined;
   }
 
@@ -91,7 +104,7 @@ export async function answerPrompt(
     case 'word':
       return answerWord(hook, prompt, handover.word);
     case 'start':
-      return answerStart(hook, prompt, { handover, account });
+      return answerStart(hook, prompt, { handover, account, review });
   }
 }
 
@@ -99,11 +112,14 @@ export async function answerPrompt(
 // $autonomia:afk or $afk, or sent by the desktop skill picker as a link to the
 // installed skill, as hooks/codex/orchestra/commands/setting-request.ts reads
 // it for orchestra, with the text after the link kept.
-function toClaudeCommand(hook: Hook, prompt: string): string {
+function toClaudeCommand(hook: Hook, prompt: string): string | undefined {
   const link = `[$autonomia:afk](${ join(hook.root, SKILL_PATH) })`;
 
-  return prompt.startsWith(link) ? `${ CLAUDE_COMMAND }${ prompt.slice(link.length) }`
-    : prompt.replace(CODEX_COMMAND, CLAUDE_COMMAND);
+  if (prompt.startsWith(link) && /^(?:\s|$)/u.test(prompt.slice(link.length))) {
+    return `${ CLAUDE_COMMAND }${ prompt.slice(link.length) }`;
+  }
+
+  return CODEX_COMMAND.test(prompt) ? prompt.replace(CODEX_COMMAND, CLAUDE_COMMAND) : undefined;
 }
 
 // A start the host cannot bound is refused before anything is written; a
@@ -120,6 +136,12 @@ async function answerStart(hook: Hook, prompt: string, start: StartRequest): Pro
 
   if (host.kind === 'refuse') {
     return message(hook, host.reason);
+  }
+
+  const refusal = await start.review(hook);
+
+  if (refusal !== undefined) {
+    return message(hook, refusal);
   }
 
   clearStaleMarker(field(input, 'cwd'), env, new Date().toISOString());
@@ -141,7 +163,7 @@ async function answerStart(hook: Hook, prompt: string, start: StartRequest): Pro
     id: run.runId, root: run.workRoot, session: hook.session, deadline: run.deadline,
   });
 
-  return started(hook, run, host.billing);
+  return started(hook, run, { billing: host.billing, printed: ran.text });
 }
 
 // Off and undo, with the repository marker settled after; an undo is refused
@@ -151,6 +173,11 @@ async function answerStart(hook: Hook, prompt: string, start: StartRequest): Pro
 function answerWord(hook: Hook, prompt: string, word: Word): Fields {
   const { env, input } = hook;
   const before = readOwnRun(hook);
+  const owner = before.kind === 'active' ? {
+    id: before.run.runId, root: before.run.workRoot, session: hook.session,
+    deadline: before.run.deadline,
+  } : undefined;
+  let hasRemoved = false;
 
   if (word === 'undo') {
     const cwd = field(input, 'cwd');
@@ -165,38 +192,34 @@ function answerWord(hook: Hook, prompt: string, word: Word): Fields {
 
     clearStaleMarker(cwd, env, time);
 
-    if (before.kind === 'active') {
-      unmarkRepository(before.run.workRoot, env);
+    if (owner !== undefined) {
+      hasRemoved = unmarkRepository(owner.root, env, owner);
     }
   }
 
-  const ran = runWords(hook, prompt);
+  try {
+    const warning = before.kind === 'active' || before.kind === 'ended'
+      ? syncDecisions(hook, before.run) : undefined;
+    const ran = runWords(hook, prompt);
+    const answer = toCodexWords(ran.kind === 'done' ? ran.text.trimEnd() : ran.reason);
 
-  settleRepository(hook, before);
+    return message(hook, warning === undefined ? answer : [answer, warning].join('\n'));
+  } finally {
+    if (owner !== undefined) {
+      const after = readOwnRun(hook);
 
-  return message(hook, toCodexWords(ran.kind === 'done' ? ran.text.trimEnd() : ran.reason));
-}
-
-// The repository marker after off or undo: written again for a run still
-// active, such as one an undo that found no run to undo left, else removed
-// once the run that was active has ended.
-function settleRepository(hook: Hook, before: SessionRunState): void {
-  const after = readOwnRun(hook);
-
-  if (after.kind === 'active') {
-    const { run } = after;
-
-    markRepository(run.workRoot, hook.env, {
-      id: run.runId, root: run.workRoot, session: hook.session, deadline: run.deadline,
-    });
-  } else if (before.kind === 'active') {
-    unmarkRepository(before.run.workRoot, hook.env);
+      if (after.kind === 'ended') {
+        unmarkRepository(owner.root, env, owner);
+      } else if (hasRemoved && after.kind === 'active' && after.run.runId === owner.id) {
+        markRepository(owner.root, env, owner);
+      }
+    }
   }
 }
 
 // Has the prompt program end the wait of the session's active run, which it
 // does by a reply row while an ask waits; with no active run no program runs.
-function endWait(hook: Hook, prompt: string): void {
+function endWait(hook: Hook): void {
   if (readOwnRun(hook).kind !== 'active') {
     return;
   }
@@ -204,7 +227,8 @@ function endWait(hook: Hook, prompt: string): void {
   const release = holdMarker(afkPlaces(hook.env), new Date().toISOString());
 
   try {
-    runPrompt(hook, prompt);
+    // Only the reply event matters. Never pass ordinary text to the slash parser.
+    runPrompt(hook, 'reply');
   } finally {
     release();
   }
@@ -291,7 +315,7 @@ function readOwnRun(hook: Hook): SessionRunState {
 }
 
 function readActiveRun(hook: Hook): SessionRun {
-  const read = readOwnRun(hook);
+  const read = prepareRun(afkPlaces(hook.env).stateDir, hook.session);
 
   if (read.kind !== 'active') {
     throw new Error('the afk command printed a run text, but the session holds no active run');
@@ -304,13 +328,20 @@ function readActiveRun(hook: Hook): SessionRun {
 // that a rejected write is not asked for under the approval policy never;
 // the session gets the preface and the run text's path, never the run text,
 // which can pass Codex's limit of added context.
-function started(hook: Hook, run: SessionRun, billing: Account): Fields {
+function started(
+  hook: Hook,
+  run: SessionRun,
+  { billing, printed }: { readonly billing: Account; readonly printed: string },
+): Fields {
   const runText = join(run.runDirectory, RUN_TEXT_FILE);
+  const note = readNote();
+
+  writeFileSync(runText, printed.replace('\n', () => `\n\n${ note }`));
   const kind = billing === SUBSCRIPTION ? 'a ChatGPT sign-in'
     : `\`${ billing }\`, not a ChatGPT sign-in, so the run's steps can be billed`;
   const preface = 'An Autonomia run started in this Codex session. Before anything else, read '
     + `the whole run text at \`${ runText }\`. `
-    + `Billing: the Codex account is ${ kind }.\n\n${ readNote() }`;
+    + `Billing: the Codex account is ${ kind }.\n\n${ note }`;
   const notice = hook.input.permission_mode === NEVER_ASKS ? ` ${ NEVER_NOTICE }` : '';
 
   return {

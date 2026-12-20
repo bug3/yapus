@@ -378,3 +378,51 @@ test('finishes a passing list when the job ledger cannot be read', (t) => {
   assert.equal(readState(codexRun).endReason, 'finished');
   assert.equal(answerStop(hook), undefined);
 });
+
+function missingProgram(hook: Hook): Hook {
+  return { ...hook, env: { ...hook.env, PATH: '' } };
+}
+
+test('passes a failing Stop after the deadline', (t) => {
+  const expired = makeCodexRun(t, new Date(Date.now() - PAST_HOURS * HOUR_MS).toISOString());
+
+  assert.equal(answerStop(missingProgram(expired.hook)), undefined);
+});
+
+test('keeps one run at the fallback limit when another Stop succeeds', (t) => {
+  const first = makeCodexRun(t);
+  const other = makeCodexRun(t);
+  const failing = missingProgram(first.hook);
+  const session = 'other-session';
+  const { hook, run } = other;
+
+  writeRunState(first.run.dataDir, session, { ...run.state, pluginDataDir: first.run.dataDir });
+  writeFinish(run, FAILING);
+  assert.deepEqual([1, 2, 3].map(() => answerStop(failing)?.decision),
+    ['block', 'block', 'block']);
+  const answer = answerStop({
+    ...hook, env: first.hook.env, session, input: { ...hook.input, session_id: session },
+  });
+
+  assert.match(String(answer?.reason), /F1 fail/u);
+  assert.equal(answerStop(failing), undefined);
+});
+
+test('bounds failures after the imported program resets its own counter', (t) => {
+  const { hook } = makeCodexRun(t);
+  const crash = join(makeTempDir(t), 'crash.cjs');
+
+  writeFileSync(crash, [
+    'const fs = require("node:fs");',
+    'const remove = fs.rmSync;',
+    'fs.rmSync = (path, options) => {',
+    '  remove(path, options);',
+    '  if (path.endsWith("/afk-stop-fallbacks")) process.exit(2);',
+    '};',
+    'require("node:module").syncBuiltinESMExports();',
+  ].join('\n'));
+  const env = { ...hook.env, NODE_OPTIONS: `--require ${ JSON.stringify(crash) }` };
+
+  assert.deepEqual([1, 2, 3, 4].map(() => answerStop({ ...hook, env })?.decision),
+    ['block', 'block', 'block', undefined]);
+});

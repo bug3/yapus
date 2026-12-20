@@ -1,14 +1,18 @@
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Fields } from '../../../../shared/files/read-record.ts';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
+import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
 import type { Hook } from '../../../session/read-hook.ts';
-import { type AfkPlaces, afkPlaces, holdMarker, programEnv } from '../afk-places.ts';
-import { clearStaleMarker } from '../mark-repository.ts';
-import { prepareStopRun } from '../read-session-run.ts';
+import {
+  type AfkPlaces, afkPlaces, holdMarker, programEnv, withMarkerLock,
+} from '../afk-places.ts';
+import { unmarkRepository } from '../mark-repository.ts';
+import { prepareRun, readSessionRun, type SessionRun } from '../read-session-run.ts';
 import { type ProgramRun, runProgram } from '../run-program.ts';
+import { syncDecisions } from '../sync-decisions.ts';
 import { syncLaunches } from '../sync-launches.ts';
 import { skipJudges } from './skip-judges.ts';
 
@@ -17,13 +21,10 @@ const PROGRAM = 'autonomia afk stop';
 // answers before Codex cuts the hook.
 const LIMIT_SECONDS = 3540;
 const SECOND_MS = 1000;
-// The file the program's errors go to and the count of fallback blocks in a
-// row, in the plugin data directory, as Claude Code's registered command
-// keeps them (plugins/autonomia/hooks/hooks.json); the program sets the count
-// to 0 each time it runs.
+// The imported program clears its profile counter before it judges a Stop.
 const ERRORS = 'afk-stop-errors.log';
-const FALLBACKS = 'afk-stop-fallbacks';
-const COUNTS_BELOW_LIMIT = ['0', '1', '2'];
+const FALLBACKS = 'stop-fallbacks';
+const COUNTS_BELOW_LIMIT: readonly string[] = ['0', '1', '2'];
 const MISSING = 'ENOENT';
 
 // The answer to a Codex Stop: while the session's run is active, Claude
@@ -51,29 +52,48 @@ export function answerStop(hook: Hook): Fields | undefined {
 function judgeStop(hook: Hook): Fields | undefined {
   const { env, session } = hook;
   const places = afkPlaces(env);
-  const read = prepareStopRun(places.stateDir, session);
+  const read = prepareRun(places.stateDir, session);
 
   if (read.kind !== 'active' && read.kind !== 'ended') {
     return undefined;
   }
 
+  const warning = syncDecisions(hook, read.run);
+
+  if (warning !== undefined) {
+    noteError(env, warning);
+  }
+
   const answer = read.kind === 'active'
-    ? runStop(hook, places, read.run.runDirectory)
+    ? runStop(hook, places, read.run)
     : undefined;
 
   attempt(env, 'the repository marker could not be cleared', () => {
-    clearStaleMarker(read.run.workRoot, env, new Date().toISOString());
+    const after = readSessionRun(places.stateDir, session);
+
+    if (after.kind === 'ended' || Date.now() > Date.parse(read.run.deadline)) {
+      unmarkRepository(read.run.workRoot, env, { session, id: read.run.runId });
+    }
   });
 
-  return answer;
+  if (warning === undefined) {
+    return answer;
+  }
+
+  const notice = typeof answer?.systemMessage === 'string' ? answer.systemMessage : '';
+
+  return { ...answer, systemMessage: [notice, warning].filter((line) => line !== '').join('\n') };
 }
 
 function runStop(
   hook: Hook,
   places: AfkPlaces,
-  runDirectory: string,
+  state: SessionRun,
 ): Fields | undefined {
   const { env, initial, input } = hook;
+  const count = getSettingPath(places.stateDir, {
+    plugin: 'autonomia', name: `${ state.runId }_${ FALLBACKS }`,
+  }, hook.session);
 
   syncLaunches(hook, places.stateDir);
 
@@ -97,16 +117,27 @@ function runStop(
   }
 
   if (run.kind === 'exited' && run.status === 0) {
-    const answer = parseAnswer(run.stdout);
-
-    return answer === undefined ? undefined : skipJudges(answer, hook, {
-      stateDir: places.stateDir, runDirectory,
+    const parsed = parseAnswer(run.stdout);
+    const answer = parsed === undefined ? undefined : skipJudges(parsed, hook, {
+      stateDir: places.stateDir, runDirectory: state.runDirectory,
     });
+
+    withMarkerLock(count, () => {
+      rmSync(count, { force: true });
+    });
+
+    return answer;
   }
 
   noteError(env, getRunFailure(run));
 
-  return getFallback(places.stateDir);
+  return withMarkerLock(count, () => {
+    const current = readSessionRun(places.stateDir, hook.session);
+
+    return current.kind === 'active' && current.run.runId === state.runId
+      && Date.now() <= Date.parse(current.run.deadline) ? getFallback(places.stateDir, count)
+      : undefined;
+  });
 }
 
 // The program's answer on stdout: none, or a JSON object passed as it is.
@@ -135,10 +166,9 @@ function getRunFailure(run: ProgramRun): string {
   }
 }
 
-// Claude Code's fallback block, counted in the plugin data directory: a count
+// Claude Code's fallback block, counted per run: a count
 // that cannot be read, is past the limit or cannot be written passes.
-function getFallback(stateDir: string): Fields | undefined {
-  const count = join(stateDir, FALLBACKS);
+function getFallback(stateDir: string, count: string): Fields | undefined {
   const done = readCount(count);
 
   if (done === undefined || !COUNTS_BELOW_LIMIT.includes(done)) {

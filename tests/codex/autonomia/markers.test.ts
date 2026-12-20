@@ -212,7 +212,7 @@ test('marks the git common dir with the run\'s owner, which Claude Code\'s check
   );
   assert.equal(activeRun(repo, env), true);
 
-  unmarkRepository(repo, env);
+  unmarkRepository(repo, env, ownerOf(repo, 'session-1'));
 
   assert.equal(activeRun(repo, env), false);
 });
@@ -285,12 +285,52 @@ test('does nothing outside a repository or where no marker stands', (t) => {
   const repo = makeTempRepo(t);
   const env = codexEnv(makeTempDir(t));
 
+  // Stop Git discovery here even when the fixture lives inside the checkout.
+  writeFileSync(join(folder, '.git'), 'gitdir: missing\n');
   markRepository(folder, env, ownerOf(folder, 'session-1'));
-  unmarkRepository(folder, env);
+  unmarkRepository(folder, env, ownerOf(folder, 'session-1'));
   clearStaleMarker(folder, env, DURING);
   clearStaleMarker(repo, env, DURING);
-  unmarkRepository(repo, env);
+  unmarkRepository(repo, env, ownerOf(repo, 'session-1'));
 
   assert.equal(existsSync(join(folder, REPOSITORY_MARKER)), false);
   assert.equal(existsSync(join(repo, '.git', REPOSITORY_MARKER)), false);
+});
+
+test('keeps a live repository marker across Codex profiles', (t) => {
+  const repo = makeTempRepo(t);
+  const env = codexEnv(makeTempDir(t));
+
+  writeRun(codexStateRoot(env), 'session-1');
+  markRepository(repo, env, ownerOf(repo, 'session-1'));
+  clearStaleMarker(repo, { ...env, CODEX_HOME: makeTempDir(t) }, DURING);
+
+  assert.equal(activeRun(repo, env), true);
+});
+
+test('keeps the marker when its owner state cannot be read', (t) => {
+  const repo = makeTempRepo(t);
+  const env = codexEnv(makeTempDir(t));
+  const state = codexStateRoot(env);
+
+  writeRun(state, 'session-1');
+  markRepository(repo, env, ownerOf(repo, 'session-1'));
+  writeFileSync(join(state, 'sessions/session-1/autonomia/afk.json'), '{');
+  clearStaleMarker(repo, env, DURING);
+
+  assert.equal(activeRun(repo, env), true);
+});
+
+test('neither replaces nor removes another run of the same session', (t) => {
+  const repo = makeTempRepo(t);
+  const env = codexEnv(makeTempDir(t));
+  const successor = ownerOf(repo, 'session-1');
+  const earlier = { ...successor, id: '2026-12-19T08-00-00Z' };
+
+  markRepository(repo, env, successor);
+  markRepository(repo, env, earlier);
+  unmarkRepository(repo, env, earlier);
+
+  assert.deepEqual(JSON.parse(readFileSync(join(repo, '.git', REPOSITORY_MARKER), 'utf8')),
+    successor);
 });

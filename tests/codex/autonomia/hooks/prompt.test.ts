@@ -11,11 +11,15 @@ import {
 import { answerStop } from '../../../../hooks/codex/autonomia/afk/stop/answer-stop.ts';
 import { reserve } from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Hook } from '../../../../hooks/codex/session/read-hook.ts';
+import { grantRoots } from '../../../../hooks/codex/package/store-roots.ts';
+import { readDecisionRows } from '../../../../hooks/shared/decisions/read-decision-rows.ts';
 import { activeRun } from '../../../../hooks/shared/afk/active-run.ts';
 import type { Fields } from '../../../../hooks/shared/files/read-record.ts';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
 import { readLimit } from '../../../../hooks/shared/settings/read-limit.ts';
-import { codexStateRoot } from '../../../../hooks/shared/store/layout/machine-store.ts';
+import {
+  codexStateRoot, decisionsDirectory,
+} from '../../../../hooks/shared/store/layout/machine-store.ts';
 import {
   getRunConflict,
 } from '../../../../hooks/claude/autonomia/afk/command/get-run-conflict.ts';
@@ -28,6 +32,9 @@ import {
 import {
   readRunRows,
 } from '../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
+import {
+  readRunState,
+} from '../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import { getRunState } from '../../../hooks/claude/shared/afk/helpers/make-afk-run.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 import { makeTempFiles } from '../../../helpers/make-temp-repo.ts';
@@ -103,7 +110,8 @@ function type(
 ): Promise<Fields | undefined> {
   const kind = options.account ?? 'chatgpt';
 
-  return answerPrompt(makeHook(place, prompt, options.input ?? {}), () => Promise.resolve(kind));
+  return answerPrompt(makeHook(place, prompt, options.input ?? {}), () => Promise.resolve(kind),
+    () => Promise.resolve(undefined));
 }
 
 function stateDir(place: Place): string {
@@ -589,4 +597,121 @@ test('counts the run jobs on off and restores the remaining launch budget', asyn
 
   assert.match(report, /Launches by agent type since the handover: 1 orchestra:reader\./u);
   assert.partialDeepStrictEqual(readLimit(stateDir(place), SESSION), { kind: 'value', value: 61 });
+});
+
+test('ignores plain /afk undo without restoring files', async (t) => {
+  const place = makePlace(t);
+
+  await runAndEnd(place);
+  assert.equal(await type(place, '/afk undo'), undefined);
+  assert.equal(readTracked(place), 'run\n');
+});
+
+test('ignores plain /autonomia:afk status without starting a run', async (t) => {
+  const place = makePlace(t);
+
+  assert.equal(await type(place, '/autonomia:afk status'), undefined);
+  assert.equal(existsSync(stateDir(place)), false);
+});
+
+test('leaves the successor marker when an expired session types off', async (t) => {
+  const place = makePlace(t);
+
+  await type(place, '$autonomia:afk work');
+  const state = stateDir(place);
+  const original = readRunState(state, SESSION);
+
+  assert.equal(original.kind, 'run');
+  writeRunState(state, SESSION, {
+    ...original.state, deadline: new Date(Date.now() - HOUR_MS).toISOString(),
+  });
+  const other = getRunState(place.repo, 'other', new Date().toISOString());
+  const successor = {
+    id: other.runId, session: 'other', root: place.repo, deadline: other.deadline,
+  };
+
+  writeRunState(state, 'other', { ...other, pluginDataDir: state });
+  writeMarker(place, successor);
+  await type(place, '$autonomia:afk off');
+  assert.deepEqual(readMarker(place), successor);
+});
+
+test('gives the Orchestra refusal route in the preface and saved run text', async (t) => {
+  const place = makePlace(t);
+  const answer = await type(place, '$autonomia:afk work');
+  const saved = readFileSync(join(readRun(place).runDirectory, 'run.md'), 'utf8');
+  const route = /mcp__yapus_orchestra__start.*mcp__yapus_orchestra__result.*this session/u;
+
+  assert.match(saved, route);
+  assert.match(getContext(answer), route);
+});
+
+async function checkDecision(place: Place): Promise<void> {
+  const directory = decisionsDirectory(place.home);
+
+  await type(place, '$autonomia:afk work');
+  const words = 'decide --subject name --choice parse --reason plan --way-back mv';
+  const decided = record(place, words);
+
+  assert.equal(decided.status, 0, decided.stderr);
+  assert.equal(readRunRows(readRun(place).runDirectory).at(-1)?.kind, 'decision');
+  assert.deepEqual(readDecisionRows(directory).rows, []);
+  const hook = makeHook(place, '', { hook_event_name: 'Stop' });
+
+  answerStop({ ...hook, event: 'Stop' });
+  assert.partialDeepStrictEqual(readDecisionRows(directory).rows, [
+    { kind: 'model', session: SESSION, runRow: 1, choice: 'parse' },
+  ]);
+  await type(place, '$autonomia:afk off');
+  assert.equal(readDecisionRows(directory).rows.length, 1);
+}
+
+test('appends the local decision once from a hook without a grant', async (t) => {
+  await checkDecision(makePlace(t));
+});
+
+test('keeps the shell decision local even with the decision store granted', async (t) => {
+  const place = makePlace(t);
+
+  grantRoots(place.env);
+  await checkDecision(place);
+});
+
+test('ends on off and reports local decisions when the permanent store fails', async (t) => {
+  const place = makePlace(t);
+
+  await type(place, '$autonomia:afk work');
+  const words = 'decide --subject name --choice parse --reason plan --way-back mv';
+
+  assert.equal(record(place, words).status, 0);
+  writeFileSync(decisionsDirectory(place.home), 'unavailable');
+  const answer = await type(place, '$autonomia:afk off');
+
+  assert.match(getMessage(answer), /decisions remain in the run/u);
+  assert.equal(readSessionRun(stateDir(place), SESSION).kind, 'ended');
+});
+
+test('saves the command output with the Codex note after the heading', async (t) => {
+  const place = makePlace(t);
+  const capture = join(place.home, 'capture.cjs');
+  const printed = join(place.home, 'printed.md');
+
+  writeFileSync(capture, [
+    'const fs = require("node:fs");',
+    'const write = fs.writeSync;',
+    'fs.writeSync = (fd, text, ...args) => {',
+    '  if (fd === 1) fs.writeFileSync(process.env.PRINTED, text);',
+    '  return write(fd, text, ...args);',
+    '};',
+    'require("node:module").syncBuiltinESMExports();',
+  ].join('\n'));
+  const env = { ...place.env, NODE_OPTIONS: `--require ${ JSON.stringify(capture) }`,
+    PRINTED: printed };
+
+  const answer = await type({ ...place, env }, '$autonomia:afk finish the parser');
+  const note = getContext(answer).split('\n\n').slice(1).join('\n\n');
+  const saved = readFileSync(join(readRun(place).runDirectory, 'run.md'), 'utf8');
+
+  assert.match(note, /mcp__yapus_orchestra__start/u);
+  assert.equal(saved.replace(`\n${ note }`, ''), readFileSync(printed, 'utf8'));
 });

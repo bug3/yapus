@@ -296,3 +296,82 @@ test('answers a typed off with no run through codex exec in the words of Codex',
       probe.log.slice(-750));
     assertNothingStarted(lab);
   });
+
+test('refuses a start when only Contextus has started among the dependencies', (t) => {
+  const market = join(makeTempDir(t), 'market');
+
+  buildMarket(market);
+  const plugin = join(market, 'plugins/autonomia');
+  const place = makePlace(t, plugin);
+
+  writeRecord(join(codexRuntime(place.env, SESSION), 'contextus/active.json'), {
+    format: 1, initial: realpathSync(place.projectRoot), epoch: 'epoch',
+  });
+  const answer = runHook(join(plugin, HOOK), place, inputOf(place, 'UserPromptSubmit', {
+    prompt: '$autonomia:afk work',
+  }));
+
+  assert.match(answer.stdout, /needs orchestra, memento.*review the hooks/u);
+});
+
+function startWithReview(t: TestContext, trustStatus: string) {
+  const market = join(makeTempDir(t), 'market');
+
+  buildMarket(market);
+  const plugin = join(market, 'plugins/autonomia');
+  const place = makePlace(t, plugin);
+
+  runGit(['add', '--all'], place.projectRoot);
+  runGit(['commit', '--quiet', '--message', 'start'], place.projectRoot);
+  const bin = makeTempDir(t);
+  const transcript = join(bin, 'rollout.jsonl');
+  const owners = ['orchestra', 'memento', 'contextus', 'autonomia'];
+
+  owners.forEach((name) => {
+    writeRecord(join(codexRuntime(place.env, SESSION), name, 'active.json'), {
+      format: 1, initial: realpathSync(place.projectRoot), epoch: 'epoch',
+    });
+  });
+  writeRecord(transcript, {
+    type: 'turn_context', payload: {
+      sandbox_policy: { type: 'workspace-write' }, approval_policy: 'on-request',
+    },
+  });
+  const hooks = owners.map((name) => ({
+    pluginId: `${ name }@yapus`, enabled: true, trustStatus: 'trusted', eventName: 'sessionStart',
+  }));
+  const guard = { pluginId: 'autonomia@yapus', enabled: true, trustStatus: 'trusted' };
+  const reply = { data: [{ hooks: [...hooks, { ...guard, eventName: 'preToolUse' },
+    { ...guard, eventName: 'userPromptSubmit' }, { ...guard, eventName: 'stop' },
+    { ...guard, eventName: 'permissionRequest', trustStatus }] }] };
+
+  writeFileSync(join(bin, 'claude'), '#!/usr/bin/env node\nprocess.exit(2);\n', { mode: 0o700 });
+  writeFileSync(join(bin, 'codex'), [
+    '#!/usr/bin/env node',
+    'const lines = process.getBuiltinModule("readline").createInterface({ input: process.stdin });',
+    'lines.on("line", line => {',
+    '  const { id, method } = JSON.parse(line);',
+    `  const reply = method === "hooks/list" ? ${ JSON.stringify(reply) } : {};`,
+    '  if (id) console.log(JSON.stringify({ id, result: reply }));',
+    '});',
+  ].join('\n'), { mode: 0o700 });
+  const env = { ...place.env, PATH: `${ bin }:${ String(place.env.PATH) }` };
+  const input = inputOf(place, 'UserPromptSubmit', {
+    prompt: '$autonomia:afk --api-steps 1 work', transcript_path: transcript,
+  });
+
+  return { answer: runHook(join(plugin, HOOK), { ...place, env }, input), env };
+}
+
+test('starts with reviewed dependencies and guards', (t) => {
+  const { answer } = startWithReview(t, 'trusted');
+
+  assert.match(answer.stdout, /started the run/u, answer.stderr);
+});
+
+test('refuses a start with active dependencies and a guard awaiting review', (t) => {
+  const { answer, env } = startWithReview(t, 'modified');
+
+  assert.match(answer.stdout, /review.*permissionRequest/u);
+  assert.equal(existsSync(afkPlaces(env).marker), false);
+});

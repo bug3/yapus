@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
@@ -51,15 +51,23 @@ export function readSessionRun(stateDir: string, session: string): SessionRunSta
   return describeRun(readStateFile(stateDir, session));
 }
 
-// A run started before Codex supplied --no-nested can still launch claude
-// from Stop. Turn off nested sessions once, preserving the rest of the
-// active state. If the write fails, do not run Stop with the old setting.
-export function prepareStopRun(stateDir: string, session: string): SessionRunState {
+// The imported record program writes its model rows here, inside the run.
+export function localDecisions(runDirectory: string): string {
+  return join(runDirectory, 'decisions');
+}
+
+// Before handing a command to the shell, including for a run resumed after
+// an upgrade, keep nested sessions off and the record program's writes local.
+export function prepareRun(stateDir: string, session: string): SessionRunState {
   const file = readStateFile(stateDir, session);
   const state = describeRun(file);
 
-  if (file.kind === 'loaded' && state.kind === 'active' && file.fields.nestedSessions === true) {
-    writeRecord(file.path, { ...file.fields, nestedSessions: false });
+  if (file.kind === 'loaded' && state.kind === 'active') {
+    const recordDirectory = localDecisions(state.run.runDirectory);
+
+    if (file.fields.nestedSessions === true || file.fields.recordDirectory !== recordDirectory) {
+      writeRecord(file.path, { ...file.fields, nestedSessions: false, recordDirectory });
+    }
   }
 
   return state;

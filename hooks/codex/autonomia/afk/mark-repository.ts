@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isRecord } from '../../../shared/is-record.ts';
 import { runGit } from '../../../shared/git/run-git.ts';
-import { afkPlaces, withMarkerLock } from './afk-places.ts';
+import { codexKeys, stateRoot, userData } from '../../../shared/store/layout/machine-store.ts';
+import { withMarkerLock } from './afk-places.ts';
 import { readSessionRun } from './read-session-run.ts';
 
 // The file in the git common dir whose presence hooks/shared/afk/active-run.ts
@@ -20,8 +21,7 @@ export interface RepositoryOwner {
 }
 
 // Writes the repository marker of the work root's git common dir, whole,
-// naming the owner, under the marker's lock; a marker that stands is
-// replaced. Outside a repository nothing is written.
+// naming the owner, under the marker's lock. Never replace another run.
 export function markRepository(
   workRoot: string,
   env: NodeJS.ProcessEnv,
@@ -37,6 +37,12 @@ export function markRepository(
   const draft = `${ marker }.${ String(process.pid) }`;
 
   withMarkerLock(marker, () => {
+    const current = readOwner(marker);
+
+    if (current !== MISSING && !owns(current, owner)) {
+      return;
+    }
+
     try {
       writeFileSync(draft, `${ JSON.stringify({ id, root, session, deadline }) }\n`);
       renameSync(draft, marker);
@@ -46,22 +52,34 @@ export function markRepository(
   });
 }
 
-// Removes the repository marker of the work root's git common dir under its
-// lock.
-export function unmarkRepository(workRoot: string, env: NodeJS.ProcessEnv): void {
-  const marker = getMarkerPath(workRoot, env);
+type Identity = Pick<RepositoryOwner, 'session' | 'id'>;
 
-  if (marker !== undefined) {
-    withMarkerLock(marker, () => {
-      rmSync(marker, { force: true });
-    });
-  }
+function owns(current: RepositoryOwner | undefined, owner: Identity): boolean {
+  return current?.session === owner.session && current.id === owner.id;
 }
 
-// Removes the repository marker of the work root's git common dir under its
-// lock when it is stale at the ISO time: past its deadline, naming a run that
-// is not its session's active run in the env's state directory (afkPlaces),
-// or naming no owner.
+// Remove only the caller's marker. An undo may restore it only if it took it.
+export function unmarkRepository(
+  workRoot: string,
+  env: NodeJS.ProcessEnv,
+  owner: Identity,
+): boolean {
+  const marker = getMarkerPath(workRoot, env);
+
+  return marker !== undefined && withMarkerLock(marker, () => {
+    const current = readOwner(marker);
+
+    if (current === MISSING || !owns(current, owner)) {
+      return false;
+    }
+
+    rmSync(marker);
+
+    return true;
+  });
+}
+
+// Start and undo may reclaim a stale marker, including one from another profile.
 export function clearStaleMarker(workRoot: string, env: NodeJS.ProcessEnv, time: string): void {
   const marker = getMarkerPath(workRoot, env);
 
@@ -69,12 +87,10 @@ export function clearStaleMarker(workRoot: string, env: NodeJS.ProcessEnv, time:
     return;
   }
 
-  const { stateDir } = afkPlaces(env);
-
   withMarkerLock(marker, () => {
     const owner = readOwner(marker);
 
-    if (owner !== MISSING && !isLive(owner, stateDir, time)) {
+    if (owner !== MISSING && !isLive(owner, env, time)) {
       rmSync(marker, { force: true });
     }
   });
@@ -131,19 +147,31 @@ function parseJson(text: string): unknown {
   }
 }
 
-// Whether the owner's deadline the ISO time is not past and its session's
-// active run in the state directory is the run the owner names, not a later
-// one elsewhere; a state that cannot be read holds none.
-function isLive(owner: RepositoryOwner | undefined, stateDir: string, time: string): boolean {
+// An unreadable profile or state cannot establish that the owner has gone.
+function isLive(
+  owner: RepositoryOwner | undefined,
+  env: NodeJS.ProcessEnv,
+  time: string,
+): boolean {
   if (owner === undefined || Date.parse(time) > Date.parse(owner.deadline)) {
     return false;
   }
 
-  try {
-    const read = readSessionRun(stateDir, owner.session);
+  const home = env.HOME ?? '';
+  const keys = codexKeys(env);
+  const directory = join(userData(home), 'state', keys.harness);
 
-    return read.kind === 'active' && read.run.runId === owner.id;
-  } catch {
-    return false;
+  try {
+    const profiles = readdirSync(directory, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() || entry.isSymbolicLink());
+
+    return profiles.some((entry) => {
+      const state = stateRoot(home, { ...keys, profile: entry.name });
+      const read = readSessionRun(state, owner.session);
+
+      return read.kind === 'invalid' || (read.kind === 'active' && read.run.runId === owner.id);
+    });
+  } catch (error) {
+    return !(error instanceof Error && 'code' in error && error.code === MISSING);
   }
 }
