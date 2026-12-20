@@ -178,6 +178,28 @@ test('reads no rows from a plan with no Slices or Sub-plans table', () => {
   );
 });
 
+test('reads the Status of a plan of 4000 rows once, within a second', () => {
+  const ids = [...Array(4000).keys()].map((index) => `S${ String(index + 1) }`);
+  const plan = [
+    '## Slices',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    ...ids.map((id) => `| ${ id } | \`${ id }.ts\` | none |`),
+    '',
+    '## Status',
+    '',
+    '| Id | State |',
+    '|---|---|',
+    ...ids.map((id) => `| ${ id } | done |`),
+  ].join('\n');
+  const start = performance.now();
+  const read = readPlanRows(plan);
+
+  assert.ok(performance.now() - start < 1000);
+  assert.ok(read.kind === 'slices' && read.rows.every(({ state }) => state === 'done'));
+});
+
 test('reads an id written as S or SP and a number without its padding', () => {
   assert.deepEqual(
     [toPlanId('S03'), toPlanId('SP02'), toPlanId(' S10 '), toPlanId('S0'), toPlanId('SP1')],

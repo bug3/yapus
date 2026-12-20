@@ -73,8 +73,7 @@ export function readPlanRows(planText: string): PlanRows {
 
   const waitsColumn = findColumn(header, WAITS_COLUMNS[kind]);
   const filesColumn = findColumn(header, FILES_COLUMN);
-  const status = readPlanSection(planText, STATUS_HEADING)
-    .filter((line) => line.trimStart().startsWith(TABLE_ROW) || LIST_ITEM.test(line));
+  const states = readStates(planText);
   const rows = body.flatMap((cells) => {
     const [first] = readIds(cells[idColumn] ?? '');
 
@@ -87,7 +86,7 @@ export function readPlanRows(planText: string): PlanRows {
       label: first.written,
       waitsFor: [...new Set(readIds(cells[waitsColumn] ?? '').map(({ id }) => id))],
       files: readFiles(cells[filesColumn] ?? ''),
-      state: readState(status, first.id),
+      state: states.get(first.id) ?? DEFAULT_STATE,
     }];
   });
 
@@ -134,14 +133,24 @@ function readFiles(cell: string): string[] | undefined {
   return spans.length === 0 ? undefined : spans;
 }
 
-function readState(status: readonly string[], id: string): PlanState {
-  const words = status
-    .map((line) => line.split(WORD_BORDER))
-    .find((lineWords) => toPlanId(lineWords.find(isPlanId) ?? '') === id);
+// The state of each row id Status names, read once: by the first table row
+// or list item whose first id is the row's id.
+function readStates(planText: string): ReadonlyMap<string, PlanState> {
+  const states = new Map<string, PlanState>();
+  const status = readPlanSection(planText, STATUS_HEADING)
+    .filter((line) => line.trimStart().startsWith(TABLE_ROW) || LIST_ITEM.test(line));
 
-  return (words ?? [])
-    .map((word) => STATES.find((state) => state === word.toLowerCase()))
-    .find((state) => state !== undefined) ?? DEFAULT_STATE;
+  for (const words of status.map((line) => line.split(WORD_BORDER))) {
+    const id = toPlanId(words.find(isPlanId) ?? '');
+
+    if (id !== undefined && !states.has(id)) {
+      states.set(id, words
+        .map((word) => STATES.find((state) => state === word.toLowerCase()))
+        .find((state) => state !== undefined) ?? DEFAULT_STATE);
+    }
+  }
+
+  return states;
 }
 
 function isPlanId(word: string): boolean {
