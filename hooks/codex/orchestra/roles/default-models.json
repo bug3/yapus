@@ -1,0 +1,8 @@
+{
+  "gpt-6.3-astra": {
+    "reader": { "model": "gpt-6-luna", "effort": "high" },
+    "runner": { "model": "gpt-6-luna", "effort": "low" },
+    "web-researcher": { "model": "gpt-6-luna", "effort": "high" },
+    "builder": { "model": "gpt-6.2-sol", "effort": "high" }
+  }
+}

@@ -57,12 +57,35 @@ test('applies a Reader whose profile names the session profile through a symlink
 test('does not delegate a local action or accept an unknown effort', (t) => {
   const { parent, env, path, preferences } = setup(t);
 
-  assert.throws(() => selectWorker(parent, 'mcp-operator'));
+  assert.deepEqual(selectWorker(parent, 'mcp-operator'), { model: 'parent', effort: 'none' });
+  const roles = Object.fromEntries([['mcp-operator', { model: 'other', effort: 'low' }]]);
+
+  writeRecord(path, { ...preferences, roles });
+  assert.throws(() => rolePreferences(env), /role/);
+  writeRecord(path, preferences);
   assert.deepEqual(selectWorker(parent, 'runner'), { model: 'parent', effort: 'low' });
   assert.deepEqual(selectWorker(parent, 'web-researcher'), { model: 'parent', effort: 'high' });
   assert.throws(() => selectWorker({ ...parent, effort: 'unknown' }, 'reader'));
   writeRecord(path, { ...preferences, roles: { reader: { model: 'other', effort: 'ultra' } } });
   assert.throws(() => rolePreferences(env), /role/);
+});
+
+test('rejects a non-boolean defaults switch', (t) => {
+  const { env, path, preferences } = setup(t);
+
+  writeRecord(path, { ...preferences, defaults: 'false' });
+  assert.throws(() => rolePreferences(env), /format/);
+});
+
+test('uses the shipped model when a personal entry does not apply', (t) => {
+  const { parent, path, preferences } = setup(t);
+  const astra = { ...parent, model: 'gpt-6.3-astra' };
+
+  writeRecord(path, preferences);
+  assert.equal(selectWorker(astra, 'reader').model, 'gpt-6-luna');
+  writeRecord(path, { ...preferences, parent: astra.model });
+  assert.equal(selectWorker({ ...astra, profile: '/another' }, 'reader').model, 'gpt-6-luna');
+  assert.equal(selectWorker({ ...astra, effort: 'low' }, 'reader').model, 'gpt-6-luna');
 });
 
 test('names the unreadable owner of the role settings where the platform has no user id', (t) => {

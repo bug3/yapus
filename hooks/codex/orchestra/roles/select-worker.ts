@@ -5,6 +5,7 @@ import { isRecord } from '../../../shared/is-record.ts';
 import { getSettingPath, type Leaf } from '../../../shared/settings/resolve-setting.ts';
 import { codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import type { Invocation } from '../register.ts';
+import defaults from './default-models.json' with { type: 'json' };
 import { isRole, type Role, roles } from './roles.ts';
 
 // The person's choice of model and effort for each worker role.
@@ -23,12 +24,18 @@ const SUBSCRIPTIONS: readonly string[] = [
 export interface Selection {
   readonly model: string;
   readonly effort: string;
+  // A personal entry matching the shipped model must still fail if it is unavailable.
+  readonly source?: 'default';
 }
+
+type Choices = Readonly<Partial<Record<Role, Selection>>>;
+const DEFAULTS: Readonly<Record<string, Choices>> = defaults;
 
 interface Preferences {
   readonly profile: string;
   readonly parent: string;
-  readonly roles: Readonly<Partial<Record<Role, Selection>>>;
+  readonly defaults: boolean;
+  readonly roles: Choices;
 }
 
 function rank(effort: string): number {
@@ -41,8 +48,7 @@ function rank(effort: string): number {
   return position;
 }
 
-// Only the personal settings store can change a worker's model. Neither
-// repository data nor MCP tool arguments can select a different provider.
+// Only the personal settings store can override the shipped choices.
 export function rolePreferences(env: NodeJS.ProcessEnv): Preferences | undefined {
   const path = getSettingPath(codexStateRoot(env), ROLES);
   const info = lstatSync(path, { throwIfNoEntry: false });
@@ -55,7 +61,7 @@ export function rolePreferences(env: NodeJS.ProcessEnv): Preferences | undefined
 
   if (owner === undefined) {
     throw new Error(`The owner of ${ path } cannot be read on this platform. `
-      + 'Remove the file to use the inherited worker models');
+      + 'Remove the file to use the default worker models');
   }
 
   if (!info.isFile() || realpathSync(path) !== path
@@ -67,7 +73,8 @@ export function rolePreferences(env: NodeJS.ProcessEnv): Preferences | undefined
   const profile = field(saved, 'profile');
   const parent = field(saved, 'parent');
 
-  if (saved.format !== 1 || !isAbsolute(profile) || !isRecord(saved.roles)) {
+  if (saved.format !== 1 || !isAbsolute(profile) || !isRecord(saved.roles)
+    || (saved.defaults !== undefined && typeof saved.defaults !== 'boolean')) {
     throw new Error('Check the Codex role settings format');
   }
 
@@ -83,7 +90,7 @@ export function rolePreferences(env: NodeJS.ProcessEnv): Preferences | undefined
     choices[role] = { model: entry.model, effort: entry.effort };
   }
 
-  return { parent, profile, roles: choices };
+  return { parent, profile, roles: choices, defaults: saved.defaults ?? true };
 }
 
 export function selectWorker(
@@ -92,18 +99,39 @@ export function selectWorker(
 ): Selection {
   const { model, effort, profile, env } = parent;
   const ceiling = roles[role].maxEffort;
+
+  // A parent tool has no separate reasoning turn.
+  if (roles[role].mode === 'parent-tool') {
+    return { model, effort: ceiling };
+  }
+
   const inherited = rank(effort) <= rank(ceiling) ? effort : ceiling;
   const preferences = rolePreferences(env);
-  const choice = preferences?.roles[role];
 
   // The session's profile is recorded by its real path; a missing profile never matches.
-  if (preferences?.parent !== model || !existsSync(preferences.profile)
-    || realpathSync(preferences.profile) !== profile
-    || choice === undefined || rank(choice.effort) > rank(effort)) {
+  if (preferences?.parent === model && existsSync(preferences.profile)
+    && realpathSync(preferences.profile) === profile) {
+    const choice = preferences.roles[role];
+
+    if (choice !== undefined && rank(choice.effort) <= rank(effort)) {
+      return choice;
+    }
+
+    if (!preferences.defaults) {
+      return { model, effort: inherited };
+    }
+  }
+
+  const shipped = DEFAULTS[model]?.[role];
+
+  if (shipped === undefined) {
     return { model, effort: inherited };
   }
 
-  return choice;
+  return {
+    model: shipped.model, source: 'default',
+    effort: rank(shipped.effort) <= rank(inherited) ? shipped.effort : inherited,
+  };
 }
 
 export function verifyAccount(provider: string, account: unknown): void {
