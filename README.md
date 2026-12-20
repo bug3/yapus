@@ -7,7 +7,7 @@
 **Standards and orchestration for coding with an AI agent.** yapus is a set of Claude Code plugins for keeping AI-written software sound and maintainable: standards for the work, an orchestrator that divides it among subagents, and the mechanisms that hold both.
 
 <!-- #region codex -->
-**Codex** - the plugins and features listed here are those of Claude Code. The five also run in the Codex CLI, as a preview you install from a checkout: the standards, the reviews of a change, the project memory and the research of a repository work there, with commands, models and limits of their own; the page names what each plugin does not do there: [ordo](https://yapus.dev/codex#ordo), [memento](https://yapus.dev/codex#memento), [orchestra](https://yapus.dev/codex#orchestra), [contextus](https://yapus.dev/codex#contextus), [autonomia](https://yapus.dev/codex#autonomia). [More](https://yapus.dev/codex)
+**Codex** - The five Claude Code plugins also run in the Codex CLI as a [preview you install from a checkout](https://yapus.dev/codex). See the Codex commands and limits for [ordo](https://yapus.dev/codex#ordo), [memento](https://yapus.dev/codex#memento), [orchestra](https://yapus.dev/codex#orchestra), [contextus](https://yapus.dev/codex#contextus) and [autonomia](https://yapus.dev/codex#autonomia).
 <!-- #endregion codex -->
 
 <!-- #region plugins -->
