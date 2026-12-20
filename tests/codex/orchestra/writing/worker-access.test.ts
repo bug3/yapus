@@ -6,13 +6,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   type Access, ISOLATION, verifyAccess,
-} from '../../../hooks/codex/orchestra/worker/open-worker.ts';
-import { runTurn } from '../../../hooks/codex/orchestra/worker/run-turn.ts';
-import { openServer } from '../../../hooks/codex/transport/open-server.ts';
-import { isRecord } from '../../../hooks/shared/is-record.ts';
-import { runGit } from '../../helpers/run-git.ts';
-import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
-import { startProvider } from '../fixtures/start-provider.ts';
+} from '../../../../hooks/codex/orchestra/worker/open-worker.ts';
+import { runTurn } from '../../../../hooks/codex/orchestra/worker/run-turn.ts';
+import { openServer } from '../../../../hooks/codex/transport/open-server.ts';
+import { isRecord } from '../../../../hooks/shared/is-record.ts';
+import { runGit } from '../../../helpers/run-git.ts';
+import { type Lab, live, makeLab } from '../../fixtures/make-lab.ts';
+import { startProvider } from '../../fixtures/start-provider.ts';
 
 interface Job {
   readonly root: string;

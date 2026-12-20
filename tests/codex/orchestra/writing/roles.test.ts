@@ -6,10 +6,10 @@ import {
   FOLDER_LINES,
   prepareTask,
   validateReturn,
-} from '../../../hooks/codex/orchestra/roles/prepare-task.ts';
-import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
-import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
-import { type Lab, makeLab } from '../fixtures/make-lab.ts';
+} from '../../../../hooks/codex/orchestra/roles/prepare-task.ts';
+import type { Invocation } from '../../../../hooks/codex/orchestra/register.ts';
+import { SOURCE } from '../../../../hooks/codex/package/resolve-plugins.ts';
+import { type Lab, makeLab } from '../../fixtures/make-lab.ts';
 
 function definition(role: string): string[] {
   return readFileSync(join(SOURCE, 'plugins/orchestra/agents', `${ role }.md`), 'utf8')
