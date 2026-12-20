@@ -64,7 +64,7 @@ function handoff(t: TestContext, limit: number) {
 
     assert.ok(slot !== undefined);
 
-    return reserve(directory, { ...START, call, limit, slot });
+    return reserve(directory, { ...START, generation: slot.generation, call, limit, slot });
   };
   const transfer = () => {
     command('release', work.id, '2');
@@ -145,11 +145,42 @@ test('recovers an interrupted refund after crediting work but before retiring th
   assert.equal(remaining(), 3);
 });
 
-test('states the failed start rule for ordinary and handed-off tasks on both pages', () => {
-  const rule = /A failed start counts toward the limit\. A task taken over by handoff gets that launch back\./;
+test('charges a failed start to the session when no checkpoint is selected', (t) => {
+  const { directory, request, command, work } = handoff(t, 1);
 
-  assert.match(readFileSync(join(SOURCE, 'docs/codex/orchestra.md'), 'utf8'), rule);
-  assert.match(readFileSync(join(SOURCE, 'docs/codex/memento.md'), 'utf8'), rule);
+  command('release', work.id, '2');
+  assert.equal(currentSlot(request), undefined);
+  const launch = { ...START, generation: 1, limit: 1 };
+  const failed = reserve(directory, { ...launch, call: 'one' });
+
+  assert.ok(settle(directory, failed.id, { generation: 1, state: 'failed' }));
+  assert.equal(reserve(directory, { ...launch, call: 'retry' }).kind, 'over-limit');
+});
+
+test('refunds a failed start to the selected ordinary checkpoint and session', (t) => {
+  const { directory, request, command, store, work, start } = handoff(t, 1);
+
+  command('release', work.id, '2');
+  command('checkpoint', 'ordinary', '1', 'started', 'read');
+  const slot = currentSlot(request);
+
+  assert.ok(slot !== undefined);
+  assert.equal(slot.generation, 1);
+  const failed = start('one');
+
+  assert.equal(workRecord(store, slot.id).remaining, 0);
+  assert.ok(settle(directory, failed.id, { generation: 1, state: 'failed' }));
+  assert.equal(workRecord(store, slot.id).remaining, 1);
+  assert.equal(start('retry').kind, 'reserved');
+});
+
+test('states which failed starts cost a launch on both pages', () => {
+  const rule = 'If a managed worker fails to start, the session spends one launch unless '
+    + 'Orchestra selected a checkpoint or an inherited task for that worker. With either '
+    + 'selection, both the task and the session get the launch back.';
+
+  assert.ok(readFileSync(join(SOURCE, 'docs/codex/orchestra.md'), 'utf8').includes(rule));
+  assert.ok(readFileSync(join(SOURCE, 'docs/codex/memento.md'), 'utf8').includes(rule));
 });
 
 test('three inherited launches set the limit and leave zero for the next claim', (t) => {
@@ -215,6 +246,23 @@ test('selecting another checkpoint cannot bypass a spent handoff in the same ses
 
   assert.ok(other !== undefined);
   assert.throws(() => currentSlot({ ...request, args: { work: other.id } }), /inherited/u);
+});
+
+test('keeps the ledger available when checkpoint tree preparation is interrupted', (t) => {
+  const { directory, command, request, start } = handoff(t, 60);
+  const { env } = request;
+
+  fs.writeFileSync(join(request.profile, 'git'), [
+    '#!/bin/sh',
+    'case " $* " in *" ls-files "*) kill -TERM "$PPID" ;; esac',
+    'PATH="$ORIGINAL_PATH" exec git "$@"',
+  ].join('\n'), { mode: 0o700 });
+  env.ORIGINAL_PATH = env.PATH;
+  env.PATH = `${ request.profile }:${ String(env.PATH) }`;
+  assert.throws(() => command('checkpoint', 'words', '1', 'updated', 'read'),
+    { signal: 'SIGTERM' });
+  assert.equal(fs.existsSync(join(directory, 'write.lock')), false);
+  assert.equal(start('one').kind, 'reserved');
 });
 
 test('refuses release while a native launch holds the ledger before publication', (t) => {

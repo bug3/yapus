@@ -66,11 +66,14 @@ async function main(): Promise<string> {
     const current = { session, env, cwd, client: 'codex' } as const;
 
     if (operation === 'checkpoint' || operation === 'release') {
-      // Admission holds the ledger lock while it debits work and publishes the job.
-      // Keep the same ledger then work order through the ownership update.
-      return withLock(join(runtime, 'orchestra'), () => continueWork({
-        ...current, ...jobEvidence(runtime, env, session),
-      }, args));
+      return continueWork({
+        ...current,
+        withOwnership(update) {
+          // Admission takes the ledger lock before the work lock.
+          return withLock(join(runtime, 'orchestra'), () =>
+            update(jobEvidence(runtime, env, session)));
+        },
+      }, args);
     }
 
     return continueWork(current, args);
