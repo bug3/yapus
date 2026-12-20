@@ -54,7 +54,8 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // active; when the nudge (getNudge) has a block due, the run's direction
 // facts about every 30 minutes, else a ready block naming the plan's ready
 // rows no earlier block named, the finish check below runs at once, whatever
-// background task runs, and a check that is done ends the run with no block
+// background task runs, as the shell task's check below while only a shell
+// task runs, and a check that is done ends the run with no block
 // of the nudge, unless a background subagent or workflow runs, which the run
 // never ends under: the stop then passes with the report and the run ends at
 // a later stop; a run another hook ended meanwhile stays ended; a check that
@@ -73,7 +74,9 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // runs the finish check runs, with no wait for another check of the run, and
 // ends the run when it is done, since a shell task that never ends starts no
 // turn, and otherwise the stop passes as with a subagent, as a wait when the
-// check finds the run waiting (isWaitingOn); else the finish check decides,
+// check finds the run waiting (isWaitingOn), or is blocked with the nudge's
+// block when one is due and the check finds the run neither done nor
+// waiting; else the finish check decides,
 // and a check whose every item passes, is held or is asked, one asked, lets
 // the stop pass as a wait too. A stop that passes as a wait starts the count
 // of unchanged stops again (resetUnchangedStops).

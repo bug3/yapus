@@ -44,12 +44,16 @@ export interface RunStop {
 }
 
 const PASS: StopAnswer = { kind: 'pass', detail: undefined };
+const NONE = { kind: 'none' } as const;
 const PLAN_MODE = 'plan';
 
 // The answer to a stop of the session's active run, in the order
 // get-stop-answer.ts describes, but for the nudge: when it has a block due,
 // the direction facts or a ready block, the finish check runs first, whatever
-// background task runs, and getDueAnswer decides with its answer.
+// background task runs, and getDueAnswer decides with its answer; while only
+// a shell task runs it is the check that waits for no other check, and the
+// block is given when that check finds an item failing, finish.json refused
+// or another check running.
 export async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer> {
   const { stop, target, env, time } = runStop;
 
@@ -77,11 +81,17 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
     return passWithReport(target, state, env);
   }
 
-  if (!isDue && stop.isShellRunning) {
+  if (stop.isShellRunning && !stop.isSubagentRunning && !stop.isWorkflowRunning) {
     const endReason = await getEndReasonWithoutWait(state, runStop);
 
     if (endReason === 'wait') {
       resetUnchangedStops(target, state.runId);
+    }
+
+    const given = endReason === undefined && nudge.kind === 'due' ? nudge.give() : NONE;
+
+    if (given.kind === 'block') {
+      return { kind: 'block', reason: given.reason, detail: undefined, notice: given.notice };
     }
 
     return endReason === undefined || endReason === 'wait'
@@ -159,7 +169,7 @@ function getDueAnswer(
     };
   }
 
-  return isRunning || stop.isShellRunning ? passWithReport(target, state, env) : undefined;
+  return isRunning ? passWithReport(target, state, env) : undefined;
 }
 
 function passWithReport(target: Target, state: RunState, env: NodeJS.ProcessEnv): StopAnswer {

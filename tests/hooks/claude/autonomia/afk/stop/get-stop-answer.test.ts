@@ -313,6 +313,30 @@ test('passes a waiting run\'s stop with no ready block and no direction facts', 
   assert.deepEqual([hasReadyRow(ready), hasCheckRow(due)], [false, false]);
 });
 
+test('blocks a shell-only stop at once with a ready row and another check', BOUNDED, async (t) => {
+  const run = makeReadyRun(t);
+
+  writeFinish(run, PASSING);
+  writeFileSync(join(run.state.runDirectory, LOCK), String(process.pid));
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt, SHELL));
+
+  assert.ok(answer.kind === 'block');
+  assert.equal(answer.reason, READY_REASON);
+  assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
+});
+
+test('ends a shell-only stop\'s run with no ready block when every item passes', async (t) => {
+  const run = makeReadyRun(t);
+  const time = run.state.startedAt;
+
+  writeFinish(run, PASSING);
+  const answer = await getStopAnswer(getStopInput(run, time, SHELL));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
+  assert.equal(hasReadyRow(run), false);
+});
+
 test('passes a stop of a session with no run', async (t) => {
   const dataDir = makeTempDir(t);
   const stop = { session_id: 's1', hook_event_name: 'Stop' };
