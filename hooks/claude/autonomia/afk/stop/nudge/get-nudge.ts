@@ -13,6 +13,7 @@ import { type PlanRows, readPlanRows, toPlanId } from '../../../plans/read-plan-
 import { type BoundPlan, getBoundPlan } from '../../finish/read-plan-criteria.ts';
 import { appendRunRow } from '../../record/append-run-row.ts';
 import { judgeIds } from '../../record/judge/judge-ids.ts';
+import { getHeadGoals } from '../../report/head/get-goal-check.ts';
 import { readFinishResults } from '../../report/read-finish-files.ts';
 import { readSessionLaunches } from '../../state/read-session-launches.ts';
 import type { RunStop } from '../active/judge-stop.ts';
@@ -162,8 +163,10 @@ function readBoundPlan(state: RunState): BoundPlanRead {
 // was asked, or since its start with none, the cause hour, or when the facts
 // pass a threshold (getDirectionCauses) that the causes of the last review
 // asked do not hold; each threshold passed is a cause of it, after hour. None
-// when no launch is left in the session's budget or finish.json names no
-// goal, or cannot be read, since the review judges the run against its goals.
+// when no launch is left in the session's budget, finish.json cannot be
+// read or the goals of the handover hold none, read as the head reads them
+// (getHeadGoals): revision 0's kept list, or finish.json in a record of an
+// older version; the review judges the run against those goals.
 function askReview(
   { target, time, env }: RunStop,
   state: RunState,
@@ -183,7 +186,11 @@ function askReview(
     return undefined;
   }
 
-  if (finish.kind !== 'list' || (finish.list.goals ?? []).length === 0 || !hasLaunchLeft(target)) {
+  if (
+    finish.kind !== 'list'
+    || getHeadGoals({ goals: finish.list.goals, text: finish.text }, rows).length === 0
+    || !hasLaunchLeft(target)
+  ) {
     return undefined;
   }
 

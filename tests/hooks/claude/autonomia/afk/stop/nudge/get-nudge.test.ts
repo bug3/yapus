@@ -414,6 +414,20 @@ test('gives the direction facts and asks for no review when finish.json names no
   assert.ok(!readRunRows(run.state.runDirectory).some(({ kind }) => kind === 'judge'));
 });
 
+test('asks for a direction review by the goals revision 0 keeps, not the file', (t) => {
+  const kept = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
+  const none = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
+
+  writeKeptList(kept, [{ id: 'G1', text: 'the help names the new option' }], []);
+  writeKeptList(none, [], [{ id: 'G1', text: 'the help names the new option' }]);
+  const asked = getRunNudge(kept, getLater(kept, 60));
+  const unasked = getRunNudge(none, getLater(none, 60));
+
+  assert.ok(asked.kind === 'block' && unasked.kind === 'block');
+  assert.match(asked.reason, /- Direction review D1, asked for hour: /u);
+  assert.ok(!unasked.reason.includes('Direction review'));
+});
+
 test('gives the direction facts and asks for no review when finish.json cannot be read', (t) => {
   const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
   const nudge = getRunNudge(run, getLater(run, 60));
@@ -502,6 +516,29 @@ function makeGoalRun(t: TestContext): AfkRun {
   });
 
   return run;
+}
+
+// A revision 0 that keeps a list with the kept goals, then a finish.json
+// edited with no revision to hold the edited goals.
+function writeKeptList(
+  run: AfkRun,
+  kept: readonly object[],
+  edited: readonly object[],
+): void {
+  const { runDirectory, startedAt } = run.state;
+  const items = [{ id: 'F1', text: 'passes', check: { kind: 'command', command: 'true' } }];
+  const list = JSON.stringify({ goals: kept, items, fences: [] });
+
+  appendRunRow(runDirectory, {
+    kind: 'revision',
+    hash: hashText(list),
+    reason: 'the finish list at the handover',
+    list,
+  }, startedAt);
+  writeFileSync(
+    join(runDirectory, 'finish.json'),
+    JSON.stringify({ goals: edited, items, fences: [] }),
+  );
 }
 
 function getPlanPath(run: AfkRun): string {
