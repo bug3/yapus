@@ -12,7 +12,7 @@ import { prepareTask, type Prepared, validateAnswer } from '../roles/prepare-tas
 import { type Selection, selectWorker } from '../roles/select-worker.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
 import { readChange } from '../review/read-change.ts';
-import type { Ending } from '../worker/open-worker.ts';
+import { type Ending, openWorker } from '../worker/open-worker.ts';
 import { runTurn } from '../worker/run-turn.ts';
 import { author } from './observe-proposal.ts';
 import { localAnswer } from './observe-tool.ts';
@@ -28,7 +28,10 @@ const CAPACITY = 4;
 const CHANGED = new RegExp('^(?:The diff is empty|Untracked files are outside the diff'
   + '|Cannot review an incomplete|Resolve the staged and unstaged gitlink)');
 
-export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields> {
+// The worker's opener is a parameter for the tests, which fake the worker.
+export async function dispatch(
+  request: Invocation, jobs: Jobs, open = openWorker,
+): Promise<Fields> {
   const { args, name, runtime } = request;
   const directory = join(runtime, 'orchestra');
 
@@ -37,7 +40,7 @@ export async function dispatch(request: Invocation, jobs: Jobs): Promise<Fields>
   }
 
   if (name === 'start') {
-    return launch(request, directory, jobs);
+    return launch(request, jobs, open);
   }
 
   if (!['status', 'result', 'cancel', 'reconnect'].includes(name)) {
@@ -99,8 +102,9 @@ function isCurrent(request: Invocation, job: Job): boolean {
   }
 }
 
-function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
-  const { args, env, call } = request;
+function launch(request: Invocation, jobs: Jobs, open: typeof openWorker): Fields {
+  const { args, env, call, runtime } = request;
+  const directory = join(runtime, 'orchestra');
 
   const mode = readMode(codexStateRoot(env), request.session);
 
@@ -151,7 +155,7 @@ function launch(request: Invocation, directory: string, jobs: Jobs): Fields {
 
     jobs.set(id, controller);
 
-    const work = { id, directory, generation, controller, selection };
+    const work = { id, directory, generation, controller, selection, open };
 
     void execute(request, task, work).catch((error: unknown) => {
       process.stderr.write(`Orchestra job state unresolved. ${ getFirstLine(error) }\n`);
@@ -167,6 +171,22 @@ interface Work {
   readonly directory: string;
   readonly generation: number;
   readonly controller: AbortController;
+  readonly open: typeof openWorker;
+}
+
+// A worker's turn as the job runs it: the brief, the access and the verdict of an answer, which
+// throws when the answer does not finish the job.
+interface Turn extends Pick<Prepared,
+  'role' | 'instructions' | 'input' | 'structured' | 'timeout' | 'webSearch'> {
+  readonly judge: (answer: string) => string;
+}
+
+interface Run {
+  readonly state: 'completed' | 'failed' | 'cancelled';
+  // The answer, or the first line of the error the job ended on.
+  readonly text: string;
+  readonly verdict: string;
+  readonly isShortened: boolean;
 }
 
 async function execute(
@@ -174,25 +194,41 @@ async function execute(
   task: Prepared,
   work: Work,
 ): Promise<void> {
+  const { id, directory, generation } = work;
+  const run = await runWorker(request, {
+    ...task, judge(answer) {
+      const decision = validateAnswer(task, answer);
+
+      if (decision === '' || prepareTask(request).change.tree !== task.change.tree) {
+        throw new Error('Incomplete answer or changed worktree');
+      }
+
+      return decision;
+    },
+  }, work);
+
+  settle(directory, id, run.state === 'completed' ? {
+    generation, state: run.state, text: run.text, verdict: run.verdict,
+    shortened: run.isShortened,
+  } : { generation, state: run.state, text: run.text });
+}
+
+async function runWorker(request: Invocation, turn: Turn, work: Work): Promise<Run> {
   const { id, directory, generation, controller } = work;
   const { signal } = controller;
   let isShortened = false;
+  let verdict = '';
   // The state the worker ended in, which a cancel arriving after that leaves as it is.
   const end: { state?: Ending } = {};
 
   try {
     const { model, effort } = work.selection;
-    let decision = '';
     const text = await runTurn(request, {
-      ...task, selection: work.selection, signal,
-      title: `Yapus ${ task.role } ${ id.slice(0, 8) } · ${ model } · ${ effort }`,
+      ...turn, selection: work.selection, signal,
+      title: `Yapus ${ turn.role } ${ id.slice(0, 8) } · ${ model } · ${ effort }`,
       accept(answer) {
-        decision = validateAnswer(task, answer);
         signal.throwIfAborted();
-
-        if (decision === '' || prepareTask(request).change.tree !== task.change.tree) {
-          throw new Error('Incomplete answer or changed worktree');
-        }
+        verdict = turn.judge(answer);
       }, onShorten() {
         isShortened = true;
       }, started(thread) {
@@ -202,16 +238,15 @@ async function execute(
       }, ended(state) {
         end.state = state;
       },
-    });
+    }, work.open);
 
-    settle(directory, id, {
-      generation, state: 'completed', text, verdict: decision, shortened: isShortened,
-    });
+    return { state: 'completed', text, verdict, isShortened };
   } catch (error) {
     const isCancelled = end.state === undefined ? signal.aborted : end.state === 'cancelled';
 
-    settle(directory, id, {
-      generation, state: isCancelled ? 'cancelled' : 'failed', text: getFirstLine(error),
-    });
+    return {
+      state: isCancelled ? 'cancelled' : 'failed', text: getFirstLine(error), verdict: '',
+      isShortened,
+    };
   }
 }
