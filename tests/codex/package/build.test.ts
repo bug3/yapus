@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildMarket, hookTable } from '../../../hooks/codex/package/build-market.ts';
 import { resolvePlugins } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { readRecord } from '../../../hooks/shared/files/read-record.ts';
 import { makeTempDir } from '../../helpers/make-temp-dir.ts';
 
 const NAMES = ['ordo', 'memento', 'orchestra', 'contextus', 'autonomia'] as const;
@@ -114,3 +115,64 @@ function hasVersion(directory: string, name: string): boolean {
   return version !== undefined && readFileSync(join(directory, 'plugin.json'), 'utf8')
     .includes(`"version": "${ version }"`);
 }
+
+test('ships the unattended run programs and their assets in Autonomia', (t) => {
+  const market = join(makeTempDir(t), 'market');
+
+  buildMarket(market);
+  const root = join(market, 'plugins/autonomia/hooks');
+  const programs = join(root, 'claude/autonomia/afk');
+
+  assert.ok(existsSync(join(root, 'run.sh')));
+  assert.ok(existsSync(join(root, 'node-check/main.ts')));
+  assert.ok(existsSync(join(root, 'codex/autonomia/main.ts')));
+  assert.ok(existsSync(join(root, 'codex/autonomia/commands/main.ts')));
+  assert.ok(existsSync(join(root, 'codex/autonomia/afk/codex-note.md')));
+  assert.ok(existsSync(join(programs, 'door/main.ts')));
+  assert.ok(existsSync(join(programs, 'stop/main.ts')));
+  assert.ok(existsSync(join(programs, 'prompt/main.ts')));
+  assert.ok(existsSync(join(programs, 'command/main.ts')));
+  assert.ok(existsSync(join(programs, 'recall/main.ts')));
+  assert.ok(existsSync(join(programs, 'record/main.ts')));
+  assert.ok(existsSync(join(programs, 'finish/main.ts')));
+  assert.ok(existsSync(join(programs, 'command/run.md')));
+  assert.ok(existsSync(join(programs, 'recall/pointer.md')));
+  assert.ok(existsSync(join(programs, 'door/shell-step.sh')));
+});
+
+test('blocks guard failures on both events and leaves Stop without onFailure', (t) => {
+  const market = join(makeTempDir(t), 'market');
+
+  buildMarket(market);
+  const command = 'node "${PLUGIN_ROOT}/hooks/codex/autonomia/main.ts"';
+  const guard = {
+    type: 'command', timeout: 60, onFailure: 'block',
+    command: `${ command } || { m="$(git rev-parse --git-common-dir 2>/dev/null)/yapus-codex-afk" `
+      + '&& [ -e "$m" ] && exit 2; exit 0; }',
+  };
+  const handler = { type: 'command', command };
+  const context = { ...handler, additionalContextLimit: 6000 };
+
+  assert.deepEqual(readRecord(join(market, 'plugins/autonomia/hooks.json')).hooks, {
+    PreToolUse: [{ hooks: [{ ...guard, additionalContextLimit: 6000 }] }],
+    PermissionRequest: [{ hooks: [guard] }],
+    Stop: [{ hooks: [{ ...handler, timeout: 3600 }] }],
+    UserPromptSubmit: [{ hooks: [{ ...context, timeout: 120 }] }],
+    SessionStart: [{ hooks: [{ ...context, timeout: 30 }] }],
+    SessionEnd: [{ hooks: [{ ...handler, timeout: 3 }] }],
+  });
+});
+
+test('ships the afk skill with the hook and status guidance', (t) => {
+  const market = join(makeTempDir(t), 'market');
+
+  buildMarket(market);
+  const skill = readFileSync(join(market, 'plugins/autonomia/skills/afk/SKILL.md'), 'utf8');
+
+  assert.ok(skill.includes('description: "Start, check, end or undo an Autonomia run in this '
+    + 'Codex session."'));
+  assert.ok(skill.includes('The autonomia hook has already acted on this request. After a start, '
+    + 'read the whole run text at the path in your context before anything else and follow it; '
+    + 'a refused start is no run. Off and undo were done by the hook: report its message. '
+    + 'For status, append status and show the output. Never start, end or undo a run yourself.'));
+});
