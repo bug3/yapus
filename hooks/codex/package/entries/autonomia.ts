@@ -1,3 +1,6 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readNote } from '../../autonomia/afk/read-note.ts';
 import type { Entry } from '../entries.ts';
 
 // Claude Code's afk programs the Codex adapters run through hooks/run.sh.
@@ -9,6 +12,45 @@ const GUARD = {
   suffix: '|| { m="$(git rev-parse --git-common-dir 2>/dev/null)/yapus-codex-afk" '
     + '&& [ -e "$m" ] && exit 2; exit 0; }',
 } as const;
+
+// Only the staged copies change. Refuse a build if the upstream wording
+// or report binding changes, before a local id can be shown as permanent.
+export function adaptAutonomia(root: string): void {
+  const programs = join(root, PROGRAMS);
+
+  adapt(join(programs, 'command/run.md'), [
+    ['# /afk run\n', `# /afk run\n\n${ readNote() }`],
+  ]);
+  adapt(join(programs, 'record/apply-record.ts'), [
+    ["and row ${ written.id } of the person's ", "locally, pending in the person's "],
+    ['text: formatSearch(found, projectRoot)',
+      "text: 'Local search (pending ids)\\n' + formatSearch(found, projectRoot)"],
+  ]);
+  adapt(join(programs, 'report/get-report-facts.ts'), [
+    ['import { basename, dirname, join }',
+      "import { reportIds } from '../../../../codex/autonomia/afk/sync-decisions.ts';\n"
+      + 'import { basename, dirname, join }'],
+    ['recordIds: getRecordIds(state),',
+      "recordIds: { kind: 'read', ids: reportIds(env.HOME, "
+      + 'basename(dirname(state.runDirectory)), state) },'],
+  ]);
+  adapt(join(programs, 'report/format-report.ts'), [
+    ["const NOT_WRITTEN = 'not written';", "const NOT_WRITTEN = 'pending';"],
+    ['precedent, ${ row.precedents', 'precedent, pending local ids ${ row.precedents'],
+  ]);
+}
+
+function adapt(path: string, edits: readonly (readonly [string, string])[]): void {
+  const adapted = edits.reduce((source, [expected, replacement]) => {
+    if (source.split(expected).length !== 2) {
+      throw new Error(`Autonomia cannot adapt ${ path }. Check the Codex package.`);
+    }
+
+    return source.replace(expected, () => replacement);
+  }, readFileSync(path, 'utf8'));
+
+  writeFileSync(path, adapted);
+}
 
 export function autonomia(): Entry {
   const program = 'hooks/codex/autonomia/commands/main.ts';

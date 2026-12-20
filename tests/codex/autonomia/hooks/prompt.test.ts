@@ -1,15 +1,21 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test, type TestContext } from 'node:test';
-import { answerPrompt } from '../../../../hooks/codex/autonomia/afk/prompt/answer-prompt.ts';
+import { after, test, type TestContext } from 'node:test';
+import type * as Prompt from '../../../../hooks/codex/autonomia/afk/prompt/answer-prompt.ts';
+import type * as Stop from '../../../../hooks/codex/autonomia/afk/stop/answer-stop.ts';
+import { buildMarket } from '../../../../hooks/codex/package/build-market.ts';
+import { appendDecisionRow } from '../../../../hooks/shared/decisions/append-decision-row.ts';
 import {
   readSessionRun,
   type SessionRun,
 } from '../../../../hooks/codex/autonomia/afk/read-session-run.ts';
-import { answerStop } from '../../../../hooks/codex/autonomia/afk/stop/answer-stop.ts';
 import { reserve } from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { handleEvent } from '../../../../hooks/codex/session/run-hook.ts';
 import type { Hook } from '../../../../hooks/codex/session/read-hook.ts';
 import { grantRoots } from '../../../../hooks/codex/package/store-roots.ts';
 import { readDecisionRows } from '../../../../hooks/shared/decisions/read-decision-rows.ts';
@@ -57,6 +63,32 @@ const TURN_CONTEXT = JSON.stringify({
 const EPHEMERAL: unknown = JSON.parse('{"transcript_path":null}');
 const CODEX_CONFLICT = 'A Codex AFK run owns this repository. End or recover it before starting '
   + 'here';
+
+// Run the same command template and report programs that the market ships.
+const TEMP = mkdtempSync(join(tmpdir(), 'afk-market-'));
+const MARKET = join(TEMP, 'market');
+const AFK = join(MARKET, 'plugins/autonomia/hooks/codex/autonomia/afk');
+
+after(() => {
+  rmSync(TEMP, { recursive: true, force: true });
+});
+buildMarket(MARKET);
+
+function isPrompt(program: unknown): program is typeof Prompt {
+  return isRecord(program) && typeof program.answerPrompt === 'function';
+}
+
+function isStop(program: unknown): program is typeof Stop {
+  return isRecord(program) && typeof program.answerStop === 'function';
+}
+
+const PROMPT: unknown = await import(join(AFK, 'prompt/answer-prompt.ts'));
+const STOP: unknown = await import(join(AFK, 'stop/answer-stop.ts'));
+
+assert.ok(isPrompt(PROMPT));
+assert.ok(isStop(STOP));
+const { answerPrompt } = PROMPT;
+const { answerStop } = STOP;
 
 // A repository whose tracked.txt holds start, a home, a claude on PATH that
 // reports a subscription, and a transcript under workspace-write.
@@ -112,6 +144,14 @@ function type(
 
   return answerPrompt(makeHook(place, prompt, options.input ?? {}), () => Promise.resolve(kind),
     () => Promise.resolve(undefined));
+}
+
+function withoutStamps(place: Place, prompt: string) {
+  const hook = {
+    ...makeHook(place, prompt, {}), dependencies: ['orchestra', 'memento', 'contextus'],
+  };
+
+  return handleEvent(hook, (input) => answerPrompt(input));
 }
 
 function stateDir(place: Place): string {
@@ -305,7 +345,7 @@ test('ends the run on off and removes both markers', async (t) => {
 
   await type(place, '$autonomia:afk go');
 
-  const answer = await type(place, '$autonomia:afk off');
+  const answer = await withoutStamps(place, '$autonomia:afk off');
 
   assert.equal(readSessionRun(stateDir(place), SESSION).kind, 'ended');
   assert.equal(existsSync(join(stateDir(place), STATE_MARKER)), false);
@@ -319,7 +359,7 @@ test('undoes the session\'s active run after taking its own marker away', async 
   await type(place, '$autonomia:afk go');
   writeFileSync(join(place.repo, 'tracked.txt'), 'run\n');
 
-  const answer = await type(place, '$autonomia:afk undo');
+  const answer = await withoutStamps(place, '$autonomia:afk undo');
 
   assert.match(getMessage(answer), /afk undo of `[^`]+`: back at the handover\./u);
   assert.equal(readTracked(place), 'start\n');
@@ -408,7 +448,7 @@ test('clears a marker past its deadline before an undo', async (t) => {
 
 test('points the status word to the skill\'s status program and starts nothing', async (t) => {
   const place = makePlace(t);
-  const answer = await type(place, '$autonomia:afk status');
+  const answer = await withoutStamps(place, '$autonomia:afk status');
 
   assert.deepEqual(answer, { hookSpecificOutput: {
     hookEventName: 'UserPromptSubmit',
@@ -429,7 +469,7 @@ test('ends the wait of an ask with another typed prompt during a run', async (t)
     kind: 'ask', items: ['F1'], question: 'Which name?', reason: 'the plan leaves it open',
   }, new Date().toISOString());
 
-  const answer = await type(place, 'call it parse');
+  const answer = await withoutStamps(place, 'call it parse');
 
   assert.equal(answer, undefined);
   assert.equal(readRunRows(runDirectory).at(-1)?.kind, 'reply');
@@ -646,12 +686,125 @@ test('gives the Orchestra refusal route in the preface and saved run text', asyn
   assert.match(getContext(answer), route);
 });
 
+const DECIDE = 'decide --subject name --choice parse --reason plan --way-back mv';
+
+test('labels the shell decision pending while it has no permanent id', async (t) => {
+  const place = makePlace(t);
+
+  await type(place, '$autonomia:afk work');
+  const decided = record(place, DECIDE);
+
+  assert.match(decided.stdout, /decision row 1.*pending/u);
+  assert.doesNotMatch(decided.stdout, /\d{4}-\d{2}:\d/u);
+  assert.match(record(place, 'search parse').stdout, /^Local search \(pending ids\)/u);
+});
+
+test('uses the permanent id in the report and off answer after a Stop replay', async (t) => {
+  const place = makePlace(t);
+
+  await type(place, '$autonomia:afk work');
+  const run = readRun(place);
+
+  assert.equal(record(place, DECIDE).status, 0);
+  const [local] = readDecisionRows(join(run.runDirectory, 'decisions')).rows;
+
+  assert.ok(local !== undefined);
+  appendDecisionRow(decisionsDirectory(place.home), {
+    kind: 'model', project: run.projectRoot, session: 'other', run: run.runId, runRow: 1,
+    subject: 'file', choice: 'read', reason: 'plan', source: 'plan',
+  }, local.time);
+  answerStop({ ...makeHook(place, '', { hook_event_name: 'Stop' }), event: 'Stop' });
+  const answer = await type(place, '$autonomia:afk off');
+  const report = readFileSync(join(run.runDirectory, 'return.md'), 'utf8');
+
+  assert.match(report, /Your decision record: \d{4}-\d{2}:2\./u);
+  assert.doesNotMatch(report, /Your decision record: \d{4}-\d{2}:1\./u);
+  assert.match(getMessage(answer), /Decision 1.*\d{4}-\d{2}:2/u);
+});
+
+test('labels local precedent ids pending in the report', async (t) => {
+  const place = makePlace(t);
+
+  await type(place, '$autonomia:afk work');
+  const run = readRun(place);
+
+  assert.equal(record(place, DECIDE).status, 0);
+  const [local] = readDecisionRows(join(run.runDirectory, 'decisions')).rows;
+
+  assert.ok(local !== undefined);
+  appendRunRow(run.runDirectory, {
+    kind: 'decision', subject: 'name', choice: 'parse', reason: 'match', wayBack: 'mv',
+    source: 'precedent', precedents: [local.id], publicInterface: false,
+  }, local.time);
+  await type(place, '$autonomia:afk off');
+  assert.match(readFileSync(join(run.runDirectory, 'return.md'), 'utf8'),
+    /precedent, pending local id/u);
+});
+
+test('recovers a decision and its question on Stop when the local append failed', async (t) => {
+  const place = makePlace(t);
+
+  await type(place, '$autonomia:afk work');
+  const { runDirectory } = readRun(place);
+
+  appendRunRow(runDirectory, { kind: 'question', text: 'Which name?', options: [] },
+    new Date().toISOString());
+  writeFileSync(join(runDirectory, 'decisions'), 'unavailable');
+  assert.equal(record(place, `${ DECIDE } --question 1`).status, 2);
+  answerStop({ ...makeHook(place, '', { hook_event_name: 'Stop' }), event: 'Stop' });
+  assert.partialDeepStrictEqual(readDecisionRows(decisionsDirectory(place.home)).rows,
+    [{ kind: 'model', runRow: 2, choice: 'parse', question: 'Which name?' }]);
+});
+
+test('recovers a run decision on off without a local copy', async (t) => {
+  const place = makePlace(t);
+
+  await type(place, '$autonomia:afk work');
+  assert.equal(record(place, DECIDE).status, 0);
+  rmSync(join(readRun(place).runDirectory, 'decisions'), { recursive: true });
+  await type(place, '$autonomia:afk off');
+  assert.partialDeepStrictEqual(readDecisionRows(decisionsDirectory(place.home)).rows,
+    [{ kind: 'model', runRow: 1, choice: 'parse' }]);
+});
+
+test('retries a pending decision before replacing the run after its writer died', async (t) => {
+  const place = makePlace(t);
+
+  await type(place, '$autonomia:afk work');
+  assert.equal(record(place, DECIDE).status, 0);
+  const store = decisionsDirectory(place.home);
+
+  writeFileSync(store, 'unavailable');
+  await type(place, '$autonomia:afk off');
+  const refused = await type(place, '$autonomia:afk next');
+
+  assert.match(getMessage(refused), /does not start.*decisions remain in the run/u);
+  assert.equal(readSessionRun(stateDir(place), SESSION).kind, 'ended');
+  rmSync(store);
+  const lock = join(stateDir(place), 'sessions', SESSION, 'autonomia', 'run.lock');
+
+  mkdirSync(lock);
+  writeFileSync(join(lock, '2147483647_owner'), '');
+  await type(place, '$autonomia:afk next');
+  assert.equal(readDecisionRows(store).rows.length, 1);
+  assert.equal(existsSync(lock), false);
+});
+
+test('copies a decision on off after the old writer abandoned its lock', async (t) => {
+  const place = makePlace(t);
+
+  await type(place, '$autonomia:afk work');
+  assert.equal(record(place, DECIDE).status, 0);
+  mkdirSync(join(readRun(place).runDirectory, 'decisions/write.lock'));
+  await type(place, '$autonomia:afk off');
+  assert.equal(readDecisionRows(decisionsDirectory(place.home)).rows.length, 1);
+});
+
 async function checkDecision(place: Place): Promise<void> {
   const directory = decisionsDirectory(place.home);
 
   await type(place, '$autonomia:afk work');
-  const words = 'decide --subject name --choice parse --reason plan --way-back mv';
-  const decided = record(place, words);
+  const decided = record(place, DECIDE);
 
   assert.equal(decided.status, 0, decided.stderr);
   assert.equal(readRunRows(readRun(place).runDirectory).at(-1)?.kind, 'decision');
@@ -681,13 +834,16 @@ test('ends on off and reports local decisions when the permanent store fails', a
   const place = makePlace(t);
 
   await type(place, '$autonomia:afk work');
-  const words = 'decide --subject name --choice parse --reason plan --way-back mv';
 
-  assert.equal(record(place, words).status, 0);
+  assert.equal(record(place, DECIDE).status, 0);
   writeFileSync(decisionsDirectory(place.home), 'unavailable');
   const answer = await type(place, '$autonomia:afk off');
 
   assert.match(getMessage(answer), /decisions remain in the run/u);
+  const report = readFileSync(join(readRun(place).runDirectory, 'return.md'), 'utf8');
+
+  assert.match(report, /Your decision record: pending/u);
+  assert.doesNotMatch(report, /Your decision record: \d/u);
   assert.equal(readSessionRun(stateDir(place), SESSION).kind, 'ended');
 });
 
@@ -713,5 +869,6 @@ test('saves the command output with the Codex note after the heading', async (t)
   const saved = readFileSync(join(readRun(place).runDirectory, 'run.md'), 'utf8');
 
   assert.match(note, /mcp__yapus_orchestra__start/u);
-  assert.equal(saved.replace(`\n${ note }`, ''), readFileSync(printed, 'utf8'));
+  assert.equal(saved, readFileSync(printed, 'utf8'));
+  assert.ok(saved.startsWith(`# /afk run\n\n${ note }`));
 });

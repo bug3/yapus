@@ -25,7 +25,7 @@ For a bound plan, the Stop hook reads the plan row ids in the `slice` field of o
 **Starts refused on Codex.** Beside Claude Code's refusals, a start is refused with its reason, and writes nothing, when:
 
 - the session's sandbox is `danger-full-access`, which `--dangerously-bypass-approvals-and-sandbox` also sets, or the latest turn context lacks a recognized sandbox or approval policy.
-- a required plugin is inactive, or Codex cannot confirm review of the hooks for autonomia, contextus, orchestra and memento.
+- a required plugin is inactive, or Codex cannot confirm review of every installed Yapus hook, including ordo when installed.
 - Codex is not signed in with ChatGPT and `--api-steps` gives no count above 0: an API key, Amazon Bedrock, Google Cloud, a session signed out and a custom provider with no account all count;
 - a Claude Code run of any profile is active in the repository and not past its deadline.
 
@@ -51,7 +51,7 @@ A start through `codex exec` is not refused. Under the approval policy `never` t
 - A stop does not wait for a background task: Codex's Stop input names none.
 - Input typed into a running command through `write_stdin` passes no hook, so the guard does not see it: the guard is a guardrail against an honest mistake, not a boundary.
 - Orchestra's worker threads are Codex conversations of their own, with their own session id and hooks off, so the run's door does not guard them; a writing worker's patch is guarded when the session applies it with `apply_patch`.
-- With or without [`--writable-roots`](#writes-outside-the-project), `record decide` writes to `record.jsonl` and the run's local `decisions` directory. The autonomia hooks for Stop, `off` and `undo` copy those decisions to `~/.yapus/user-data/decisions` as unconfirmed model rows. Until a hook succeeds, the decisions stay in the run. The row ids in the command output and report refer to the local copy and can differ from the permanent ids. `record search` sees the local copy.
+- With or without [`--writable-roots`](#writes-outside-the-project), `record decide` writes to the run's `record.jsonl` and marks the permanent id pending. `record search` reads the run's local `decisions` directory. Stop, `off` and `undo` copy decisions from the log to `~/.yapus/user-data/decisions` as unconfirmed model rows. For corrections, use the permanent id in the report or the answer to `off` or `undo`. If the store is unavailable, the row stays in `record.jsonl` and the next start waits for a retry to succeed.
 - In `codex exec`, Codex cancels MCP tool calls, so orchestra's workers fail in such a run.
 - No model has run an unattended run on Codex: scripted tests drive the hooks through the start, the stops, the report and the undos; how a model follows the run text on Codex was not measured.
 <!-- #endregion section -->

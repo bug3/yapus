@@ -1,11 +1,10 @@
-import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Handover, parseHandover, type Word } from '../../../../shared/afk/parse-handover.ts';
 import { type Fields, field } from '../../../../shared/files/read-record.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { typed } from '../../../session/prompt-proof.ts';
 import type { Hook } from '../../../session/read-hook.ts';
-import { context } from '../../../session/run-hook.ts';
+import { context, dependencyNotice } from '../../../session/run-hook.ts';
 import { afkPlaces, holdMarker, programEnv } from '../afk-places.ts';
 import { checkHooks } from '../host/check-hooks.ts';
 import { checkHost } from '../host/check-host.ts';
@@ -14,12 +13,13 @@ import { type Account, readAccount } from '../host/read-account.ts';
 import { clearStaleMarker, markRepository, unmarkRepository } from '../mark-repository.ts';
 import { readNote } from '../read-note.ts';
 import {
-  prepareRun, readSessionRun, type SessionRun, type SessionRunState,
+  prepareLockedRun, readSessionRun, type SessionRun, type SessionRunState,
 } from '../read-session-run.ts';
 import { type Program, type ProgramRun, runProgram } from '../run-program.ts';
 import { syncDecisions } from '../sync-decisions.ts';
 import { syncLaunches } from '../sync-launches.ts';
 import { toCodexWords } from '../to-codex-words.ts';
+import { withRunLock } from '../with-run-lock.ts';
 
 // What a Claude Code afk program answered: its text, or why it did not act.
 type Ran =
@@ -102,7 +102,8 @@ export async function answerPrompt(
     case 'failure':
       return message(hook, toCodexWords(`$autonomia:afk does not start: ${ handover.detail }`));
     case 'word':
-      return answerWord(hook, prompt, handover.word);
+      return withRunLock(afkPlaces(hook.env).stateDir, hook.session,
+        () => answerWord(hook, prompt, handover.word));
     case 'start':
       return answerStart(hook, prompt, { handover, account, review });
   }
@@ -126,7 +127,12 @@ function toClaudeCommand(hook: Hook, prompt: string): string | undefined {
 // stale repository marker is cleared before the start, and the run's own is
 // written after it.
 async function answerStart(hook: Hook, prompt: string, start: StartRequest): Promise<Fields> {
-  const { input, env } = hook;
+  const { input } = hook;
+  const notice = dependencyNotice(hook);
+
+  if (notice !== undefined) {
+    return message(hook, notice);
+  }
 
   if (input.transcript_path === undefined || input.transcript_path === null) {
     return message(hook, NO_TRANSCRIPT);
@@ -144,11 +150,31 @@ async function answerStart(hook: Hook, prompt: string, start: StartRequest): Pro
     return message(hook, refusal);
   }
 
+  return withRunLock(afkPlaces(hook.env).stateDir, hook.session,
+    () => startRun(hook, prompt, { handover: start.handover, billing: host.billing }));
+}
+
+function startRun(
+  hook: Hook,
+  prompt: string,
+  { handover, billing }: { readonly handover: Start; readonly billing: Account },
+): Fields {
+  const { input, env } = hook;
+  const prior = readOwnRun(hook);
+
+  if (prior.kind === 'ended' || prior.kind === 'active') {
+    const { warning } = syncDecisions(hook, prior.run);
+
+    if (warning !== undefined) {
+      return message(hook, `$autonomia:afk does not start. ${ warning }`);
+    }
+  }
+
   clearStaleMarker(field(input, 'cwd'), env, new Date().toISOString());
 
   // Both record limit and Stop consult the nested-session switch before
   // running claude -p /usage, even on a machine with a Claude subscription.
-  const command = start.handover.nestedSessions
+  const command = handover.nestedSessions
     ? prompt.replace(/^\/(?:autonomia:)?afk\b/u, '$& --no-nested')
     : prompt;
   const ran = runWords(hook, command);
@@ -163,7 +189,7 @@ async function answerStart(hook: Hook, prompt: string, start: StartRequest): Pro
     id: run.runId, root: run.workRoot, session: hook.session, deadline: run.deadline,
   });
 
-  return started(hook, run, { billing: host.billing, printed: ran.text });
+  return started(hook, run, billing);
 }
 
 // Off and undo, with the repository marker settled after; an undo is refused
@@ -198,12 +224,13 @@ function answerWord(hook: Hook, prompt: string, word: Word): Fields {
   }
 
   try {
-    const warning = before.kind === 'active' || before.kind === 'ended'
+    const synced = before.kind === 'active' || before.kind === 'ended'
       ? syncDecisions(hook, before.run) : undefined;
     const ran = runWords(hook, prompt);
     const answer = toCodexWords(ran.kind === 'done' ? ran.text.trimEnd() : ran.reason);
 
-    return message(hook, warning === undefined ? answer : [answer, warning].join('\n'));
+    return message(hook, [answer, ...(synced?.lines ?? []), synced?.warning]
+      .filter((line) => line !== undefined).join('\n'));
   } finally {
     if (owner !== undefined) {
       const after = readOwnRun(hook);
@@ -315,7 +342,7 @@ function readOwnRun(hook: Hook): SessionRunState {
 }
 
 function readActiveRun(hook: Hook): SessionRun {
-  const read = prepareRun(afkPlaces(hook.env).stateDir, hook.session);
+  const read = prepareLockedRun(afkPlaces(hook.env).stateDir, hook.session);
 
   if (read.kind !== 'active') {
     throw new Error('the afk command printed a run text, but the session holds no active run');
@@ -328,15 +355,10 @@ function readActiveRun(hook: Hook): SessionRun {
 // that a rejected write is not asked for under the approval policy never;
 // the session gets the preface and the run text's path, never the run text,
 // which can pass Codex's limit of added context.
-function started(
-  hook: Hook,
-  run: SessionRun,
-  { billing, printed }: { readonly billing: Account; readonly printed: string },
-): Fields {
+function started(hook: Hook, run: SessionRun, billing: Account): Fields {
   const runText = join(run.runDirectory, RUN_TEXT_FILE);
   const note = readNote();
 
-  writeFileSync(runText, printed.replace('\n', () => `\n\n${ note }`));
   const kind = billing === SUBSCRIPTION ? 'a ChatGPT sign-in'
     : `\`${ billing }\`, not a ChatGPT sign-in, so the run's steps can be billed`;
   const preface = 'An Autonomia run started in this Codex session. Before anything else, read '

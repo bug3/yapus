@@ -5,6 +5,7 @@ import { copyRuntime } from './copy-runtime.ts';
 import { entries, type Entry } from './entries.ts';
 import { plugin, resolvePlugins } from './resolve-plugins.ts';
 
+import { adaptAutonomia } from './entries/autonomia.ts';
 import { writeSkills } from './write-skills.ts';
 
 export const SEAL = 'yapus-build.json';
@@ -105,6 +106,10 @@ function buildPlugin(name: string, root: string, entry: Entry): void {
 
   writeSkills(name, root, entry.skills ?? []);
   copyRuntime(root, sources);
+
+  if (name === 'autonomia') {
+    adaptAutonomia(root);
+  }
 }
 
 function writeJson(path: string, content: unknown): void {
