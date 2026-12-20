@@ -7,6 +7,10 @@ import { readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { withLock } from '../../../shared/files/with-lock.ts';
 import type { Selection } from '../roles/select-worker.ts';
+import type { Folder, Landing } from '../worker/job-folder.ts';
+
+// A job's folder, recorded at its start, with what its landing read once it ended.
+type Recorded = Folder & Partial<Landing>;
 
 interface Request {
   readonly selection?: Selection;
@@ -31,6 +35,7 @@ interface Change {
   readonly verdict?: string;
   readonly thread?: string;
   readonly shortened?: boolean;
+  readonly folder?: Recorded;
 }
 
 export interface Job extends Request {
@@ -43,6 +48,7 @@ export interface Job extends Request {
   readonly verdict?: string;
   readonly thread?: string;
   readonly shortened?: boolean;
+  readonly folder?: Recorded;
 }
 
 interface Ledger {
@@ -84,7 +90,9 @@ function isJob(job: unknown): job is Job {
     && ['reserved', 'running', 'completed', 'failed', 'cancelled', 'unknown'].includes(job.state)
     && typeof job.pid === 'number' && typeof job.started === 'number'
     && typeof job.updated === 'number' && typeof job.capacity === 'number'
-    && typeof job.limit === 'number';
+    && typeof job.limit === 'number'
+    && (job.folder === undefined || (isRecord(job.folder) && typeof job.folder.root === 'string'
+      && typeof job.folder.git === 'string' && typeof job.folder.branch === 'string'));
 }
 
 export function isPending(job: Job): boolean {
@@ -140,6 +148,30 @@ export function reserve(directory: string, request: Request): Admission {
     writeRecord(ledger(directory), { ...saved, jobs: [...jobs, job] });
 
     return { kind: 'reserved', id };
+  });
+}
+
+// Records the job's folder while the job is reserved at this generation, before its
+// worker starts, so a job whose controller is gone still names it.
+export function recordFolder(
+  directory: string, id: string, change: { readonly generation: number; readonly folder: Folder },
+): boolean {
+  const { generation, folder } = change;
+
+  return withLock(directory, () => {
+    const saved = snapshot(directory);
+    const old = saved.jobs.find((job) => job.id === id);
+
+    if (old?.generation !== generation || old.state !== 'reserved') {
+      return false;
+    }
+
+    const updated = { ...old, folder, updated: Date.now() };
+    const jobs = saved.jobs.map((job) => job.id === id ? updated : job);
+
+    writeRecord(ledger(directory), { ...saved, jobs });
+
+    return true;
   });
 }
 
