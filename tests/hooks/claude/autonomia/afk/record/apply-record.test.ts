@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import {
-  appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync,
+  appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { type TestContext, test } from 'node:test';
 import { checkFinish } from '../../../../../../hooks/claude/autonomia/afk/finish/check-finish.ts';
 import {
@@ -27,6 +29,15 @@ import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 import { type LandingRun, makeLandingRun } from '../helpers/make-landing-run.ts';
 
+const MODULE = join(
+  import.meta.dirname,
+  '..', '..', '..', '..', '..', '..',
+  'hooks/claude/autonomia/afk/record/apply-record.ts',
+);
+// How long the other writer holds the lock after the record call started,
+// past the moment the call read the record when it reads it before the lock.
+const HOLD_MS = 300;
+const POLL_MS = 20;
 const TIME = '2026-11-30T12:00:00.000Z';
 const TIME_BEFORE = '2026-11-30T11:59:59.000Z';
 const TIME_AFTER = '2026-11-30T12:00:01.000Z';
@@ -1388,6 +1399,72 @@ test('writes a second direction row with --previous', (t) => {
     n: 8, time: TIME_AFTER, kind: 'direction', ...second,
   });
 });
+
+test('refuses a direction row without --previous once another writer wrote one', async (t) => {
+  const run = makeRun(t);
+  const other = { kind: 'direction', ...DIRECTION } as const;
+
+  assert.deepEqual(await recordWhileHeld(run, { kind: 'direction', ...DIRECTION }, [other]), {
+    kind: 'failure',
+    detail: 'name with --previous whether the change your last direction row promised '
+      + 'happened: start S3',
+  });
+  assert.equal(readRows(run).length, 7);
+});
+
+// Runs the record request in another process while this one holds the
+// record's lock; once that process has started the call, appends the rows as
+// another writer holding the lock would, numbered from 7 at TIME, then frees
+// the lock. Returns what the call recorded.
+async function recordWhileHeld(
+  run: AfkRun,
+  request: Readonly<Record<string, unknown>>,
+  rows: readonly Readonly<Record<string, unknown>>[],
+): Promise<unknown> {
+  const { runDirectory } = run.state;
+  const lock = join(runDirectory, 'record.jsonl.lock');
+  const started = join(runDirectory, 'started');
+  const script = "import { writeFileSync } from 'node:fs';\n"
+    + `import { applyRecord } from ${ JSON.stringify(MODULE) };\n`
+    + `writeFileSync(${ JSON.stringify(started) }, '');\n`
+    + `const recorded = applyRecord(${ JSON.stringify(run.state) }, `
+    + `${ JSON.stringify(request) }, '${ TIME_AFTER }');\n`
+    + 'process.stdout.write(JSON.stringify(recorded));\n';
+
+  writeFileSync(lock, '');
+  const child = spawn(process.execPath, ['--input-type=module', '--eval', script]);
+  const chunks: Buffer[] = [];
+
+  child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
+  const closed = new Promise((resolve) => {
+    child.on('close', resolve);
+  });
+
+  await waitHolding(lock, started);
+  await sleep(HOLD_MS);
+  appendFileSync(
+    join(runDirectory, 'record.jsonl'),
+    rows.map((row, index) => `${ JSON.stringify({ n: 7 + index, time: TIME, ...row }) }\n`)
+      .join(''),
+  );
+  rmSync(lock);
+  await closed;
+
+  const recorded: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+
+  return recorded;
+}
+
+// Waits until the file exists, keeping the lock fresh meanwhile, so that no
+// writer takes it over as stale.
+async function waitHolding(lock: string, path: string): Promise<void> {
+  while (!existsSync(path)) {
+    const now = Date.now() / 1000;
+
+    utimesSync(lock, now, now);
+    await sleep(POLL_MS);
+  }
+}
 
 // Writes a last finish check that gave the one item its outcome.
 function writeResults(run: AfkRun, result: Readonly<Record<string, unknown>>): void {

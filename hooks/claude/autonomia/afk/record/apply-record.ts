@@ -26,7 +26,7 @@ import {
 import { getHoldRefusal } from '../state/get-hold-refusal.ts';
 import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
-import { appendRunRow } from './append-run-row.ts';
+import { appendRunRow, writeRunRows } from './append-run-row.ts';
 import { getRunDiff } from './get-judge-diff.ts';
 import { hashText } from '../../../../shared/files/hash-text.ts';
 import type { RecordRequest } from './parse-record-args.ts';
@@ -480,23 +480,24 @@ export function recordLimit(state: RunState, runner: ClaudeRunner, time: string)
 }
 
 // Writes the main agent's direction row. After its first, a row names with
-// --previous whether the change the last one promised happened.
+// --previous whether the change the last one promised happened. The last row
+// is found and the new one appended under one lock, so that two rows written
+// at once cannot both go without --previous.
 function direction(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'direction' }>,
   time: string,
 ): Recorded {
-  const { runDirectory } = state;
-  const last = readRunRows(runDirectory).findLast(({ kind }) => kind === 'direction');
+  return writeRunRows(state.runDirectory, (append, rows) => {
+    const last = rows.findLast(({ kind }) => kind === 'direction');
 
-  if (last !== undefined && request.previous === undefined) {
-    return fail('name with --previous whether the change your last direction row promised '
-      + `happened: ${ String(last.fields.next) }`);
-  }
+    if (last !== undefined && request.previous === undefined) {
+      return fail('name with --previous whether the change your last direction row promised '
+        + `happened: ${ String(last.fields.next) }`);
+    }
 
-  const n = appendRunRow(runDirectory, request, time);
-
-  return { kind: 'text', text: `recorded direction row ${ String(n) }\n` };
+    return { kind: 'text', text: `recorded direction row ${ String(append(request, time)) }\n` };
+  });
 }
 
 // Writes one ask row for its items, when each is an item of finish.json with
