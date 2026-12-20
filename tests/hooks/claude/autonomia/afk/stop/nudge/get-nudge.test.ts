@@ -199,6 +199,22 @@ test('gives nothing when plan.md cannot be read', (t) => {
   assert.deepEqual(getRunNudge(run), NONE);
 });
 
+test('gives the facts with no plan rows when plan.md cannot be read, once', (t) => {
+  const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
+
+  replaceByDirectory(getPlanPath(run));
+  const nudge = getRunNudge(run, getLater(run, 30));
+  const again = getRunNudge(run, getLater(run, 31));
+
+  assert.ok(nudge.kind === 'block');
+  assert.ok(nudge.reason.split('\n').some((line) =>
+    /^- Plan: plan\.md could not be read: .+, so no ready work is computed\.$/u.test(line)));
+  assert.deepEqual(again, NONE);
+  assert.partialDeepStrictEqual(readRunRows(run.state.runDirectory), [
+    { kind: 'check', fields: { scope: 'direction', done: [], ready: [] } },
+  ]);
+});
+
 test('gives nothing when finish.json cannot be read', (t) => {
   const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
 
@@ -471,13 +487,23 @@ test('gives the direction facts and asks for no review when finish.json cannot b
   assert.ok(!readRunRows(run.state.runDirectory).some(({ kind }) => kind === 'judge'));
 });
 
-test('gives nothing when the direction review\'s diff file cannot be written', (t) => {
+test('gives the facts with no review when its diff file cannot be written, once', (t) => {
   const run = makeGoalRun(t);
 
   writeFileSync(join(run.state.runDirectory, 'judge'), 'not a directory\n');
+  const nudge = getRunNudge(run, getLater(run, 60));
+  const again = getRunNudge(run, getLater(run, 61));
 
-  assert.deepEqual(getRunNudge(run, getLater(run, 60)), NONE);
-  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind), ['revision']);
+  assert.ok(nudge.kind === 'block');
+  assert.ok(nudge.reason.split('\n')
+    .some((line) => /^- Direction review: could not be asked: .+\.$/u.test(line)));
+  assert.ok(!nudge.reason.includes('launch orchestra:diff-reviewer'));
+  assert.deepEqual(again, NONE);
+  assert.partialDeepStrictEqual(
+    readRunRows(run.state.runDirectory).map(({ kind, fields }) => ({ kind, fields })),
+    [{ kind: 'revision' }, { kind: 'check', fields: { scope: 'direction' } }],
+  );
+  assert.equal(readRunRows(run.state.runDirectory)[1]?.fields.review, undefined);
 });
 
 test('counts top-level launches alone in the direction facts', (t) => {

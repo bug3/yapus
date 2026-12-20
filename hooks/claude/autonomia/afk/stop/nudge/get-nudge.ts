@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { getFirstLine } from '../../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../../shared/is-record.ts';
 import { getPlansDirectory } from '../../../../../shared/plan-link/get-plans-directory.ts';
 import {
@@ -44,7 +45,8 @@ interface NudgeBlock {
 // What the Stop hook gives the main agent at a stop: nothing, or a block
 // that waits for the stop's finish check, the direction facts or a ready
 // block, given by give, which writes its check row and gives nothing when a
-// read or a write fails.
+// read or a write fails, but for the direction review and the plan, which
+// the facts do without (giveFacts).
 export type Nudge =
   | NoNudge
   | { readonly kind: 'due'; readonly give: () => NoNudge | NudgeBlock };
@@ -52,12 +54,14 @@ export type Nudge =
 // The rows of a plan that has a Sub-plans or Slices table.
 type PlanTable = Exclude<PlanRows, { readonly kind: 'none' }>;
 
-// The run's finish list, the plan it is bound to, undefined with none, and
-// that plan's rows, undefined without a Sub-plans or Slices table.
+// The run's finish list, the plan it is bound to, undefined with none, that
+// plan's rows, undefined without a Sub-plans or Slices table, and the first
+// line of why the plan could not be read, undefined when it could.
 interface BoundPlanRead {
   readonly finish: ReadFinishList;
   readonly bound: BoundPlan | undefined;
   readonly plan: PlanTable | undefined;
+  readonly cause: string | undefined;
 }
 
 const NONE: NoNudge = { kind: 'none' };
@@ -79,8 +83,10 @@ const PLAN_FILE = 'plan.md';
 // when a launch is left in the session's budget and a launch of the run's
 // session since its start names a plan id; nothing with no plan, no rows, no
 // launch left, no such launch or no row left unnamed. Launches that cannot be
-// read give nothing either way. Every error, in a read or in the write of a
-// diff file or a row, gives nothing, so the stop goes on to its judgment.
+// read give nothing either way. A direction review that cannot be asked and a
+// plan that cannot be read give the facts without them (giveFacts); every
+// other error, in a read or in the write of a row, gives nothing, so the stop
+// goes on to its judgment.
 export function getNudge(runStop: RunStop, state: RunState): Nudge {
   try {
     return getRunNudge(runStop, state);
@@ -126,7 +132,10 @@ function getRunNudge(runStop: RunStop, state: RunState): Nudge {
 // The direction facts at the stop, read after its finish check, so they hold
 // that check's results, and the direction check row written; the facts ask
 // for a direction review too (askReview), and the check row records it, when
-// they ask for one.
+// they ask for one. A plan that cannot be read gives the facts without plan
+// rows, and a review whose diff file or judge row cannot be written gives
+// them without the review, each with a line that says so, and the check row
+// is written, so the next try comes with the next facts.
 function giveFacts(
   runStop: RunStop,
   state: RunState,
@@ -143,12 +152,21 @@ function giveFacts(
     state,
     rows: readRunRows(runDirectory),
     plan: bound.plan,
+    planCause: bound.cause,
     work,
     launches,
     results: readFinishResults(runDirectory),
   };
-  const review = askReview(runStop, state, { input, bound });
-  const facts = getDirectionFacts({ ...input, review });
+  let review: DirectionAsk | undefined;
+  let reviewCause: string | undefined;
+
+  try {
+    review = askReview(runStop, state, { input, bound });
+  } catch (error) {
+    reviewCause = getFirstLine(error);
+  }
+
+  const facts = getDirectionFacts({ ...input, review, reviewCause });
 
   appendRunRow(runDirectory, {
     kind: CHECK,
@@ -172,16 +190,25 @@ function giveSafely(give: () => NudgeBlock): NoNudge | NudgeBlock {
 
 // The run's finish list, the plan it is bound to and that plan's rows; the
 // rows undefined with no plan, a plan.md that does not exist or a plan with
-// no Sub-plans or Slices table.
+// no Sub-plans or Slices table, and the plan and its rows undefined, with the
+// cause, when the plan cannot be read.
 function readBoundPlan(state: RunState): BoundPlanRead {
   const finish = readFinishList(state.runDirectory);
-  const bound = getBoundPlan(state, finish.kind === 'list' ? finish.list : undefined);
+  let bound: BoundPlan | undefined;
+
+  try {
+    bound = getBoundPlan(state, finish.kind === 'list' ? finish.list : undefined);
+  } catch (error) {
+    return { finish, bound: undefined, plan: undefined, cause: getFirstLine(error) };
+  }
+
   const planRows = bound?.text === undefined ? undefined : readPlanRows(bound.text);
 
   return {
     finish,
     bound,
     plan: planRows === undefined || planRows.kind === 'none' ? undefined : planRows,
+    cause: undefined,
   };
 }
 

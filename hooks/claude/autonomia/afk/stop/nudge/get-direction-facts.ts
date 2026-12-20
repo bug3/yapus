@@ -12,18 +12,22 @@ import type { ReadyWork } from './get-ready-work.ts';
 
 // What the direction check reads at a stop: the stop's ISO time, the run's
 // state, its record, the rows of its bound plan and the plan's ready work,
-// both undefined with no plan, the launches of the run's session since its
-// start and its last finish check.
+// both undefined with no plan, why the plan could not be read, when it
+// could not, the launches of the run's session since its start, its last
+// finish check, the review the facts ask for and why none could be asked,
+// when asking failed.
 export interface DirectionInput {
   readonly time: string;
   readonly state: RunState;
   readonly rows: readonly StoredRow[];
   readonly plan: { readonly kind: 'master' | 'slices'; readonly rows: readonly PlanRow[] }
     | undefined;
+  readonly planCause?: string | undefined;
   readonly work: ReadyWork | undefined;
   readonly launches: readonly SessionLaunch[];
   readonly results: FileRead<FinishResults>;
   readonly review?: DirectionAsk | undefined;
+  readonly reviewCause?: string | undefined;
 }
 
 // A threshold of the facts at which a direction review is asked for.
@@ -102,7 +106,7 @@ export function getDirectionFacts(input: DirectionInput): DirectionFacts {
     getLaunchLine(input.launches, last),
     ...getRepeatLines(input.launches),
     getRevisionLine(rows, last),
-    ...getAskLines(input.review),
+    ...getAskLines(input.review, input.reviewCause),
   ];
 
   return {
@@ -148,11 +152,13 @@ function getVerdictLines(rows: readonly StoredRow[], last: StoredRow | undefined
       + `${ getText(verdict.fields.verdict) }; answer it in your row.`];
 }
 
-// The line that asks for the launch of the direction review; none when the
-// facts ask for none.
-function getAskLines(review: DirectionAsk | undefined): string[] {
+// The line that asks for the launch of the direction review, or says why it
+// could not be asked; none when the facts ask for none.
+function getAskLines(review: DirectionAsk | undefined, cause: string | undefined): string[] {
   if (review === undefined) {
-    return [];
+    return cause === undefined
+      ? []
+      : [`- Direction review: could not be asked: ${ toOneLine(cause) }.`];
   }
 
   const { id, causes, path, plan } = review;
@@ -221,14 +227,17 @@ function getCounts(results: FileRead<FinishResults>): string {
 // The plan rows done since the last direction check, or at the first check
 // those done so far, its baseline, and the rows done in all, and the rows
 // ready and not started; one line that says no ready work is computed with
-// no plan.
+// no plan, or with a plan that could not be read, naming why.
 function getPlanLines(
-  { plan, work }: DirectionInput,
+  { plan, planCause, work }: DirectionInput,
   done: readonly PlanRow[],
   last: StoredRow | undefined,
 ): string[] {
   if (plan === undefined) {
-    return ['- Plan: none, so no ready work is computed.'];
+    return [planCause === undefined
+      ? '- Plan: none, so no ready work is computed.'
+      : `- Plan: plan.md could not be read: ${ toOneLine(planCause) }, so no ready work is `
+        + 'computed.'];
   }
 
   const label = last === undefined
