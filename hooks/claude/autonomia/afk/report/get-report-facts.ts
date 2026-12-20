@@ -9,7 +9,7 @@ import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
 import { listMovedBranches, type MovedBranch } from '../landing/list-moved-branches.ts';
 import { readFinishList } from '../../../shared/afk/record/read-finish-list.ts';
-import { readRunRows } from '../../../shared/afk/record/read-run-rows.ts';
+import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import {
   DONE_OUTCOMES,
   type Fence,
@@ -65,6 +65,13 @@ export type MovedBranches =
   | { readonly kind: 'read'; readonly branches: readonly MovedBranch[] }
   | { readonly kind: 'unread'; readonly cause: string };
 
+// The direction reviews the run asked for, D<n>, in the record's order, and
+// those whose last verdict asks for rework.
+export interface DirectionReviews {
+  readonly ids: readonly string[];
+  readonly rework: readonly string[];
+}
+
 // Every fact of the report, each read from a command or a run file; none
 // comes from a transcript, which holds the account's email.
 export interface ReportFacts {
@@ -80,10 +87,15 @@ export interface ReportFacts {
   readonly runName: string;
   readonly reportPath: string;
   readonly endReason: EndReason | undefined;
+  // Whether the run state holds the run's end; a report of a run past its
+  // time limit that a background subagent keeps active has an end reason
+  // and no end.
+  readonly hasEnded: boolean;
   // The goals finish.json names, none when it names none or cannot be read,
   // and whether they are verified.
   readonly goals: readonly Goal[];
   readonly goalCheck: GoalCheck;
+  readonly directionReviews: DirectionReviews;
   // The last finish check's results with the live asks of the record over
   // them (withLiveAsks), so an ask recorded after the check counts at once.
   readonly finish: FinishFiles;
@@ -124,6 +136,8 @@ export interface ReportFacts {
 }
 
 const RESTORE_REF_PREFIX = 'refs/yapus/afk';
+// The judge ids of a direction review, D1 on.
+const DIRECTION_REVIEW = /^D[1-9]\d*$/u;
 
 // The plan the run is bound to, undefined when it has none, or the first line
 // of the error that stopped its read.
@@ -209,8 +223,10 @@ export function getReportFacts(
     runName: getRunName(state.runDirectory),
     reportPath: join(state.runDirectory, RUN_FILES.report),
     endReason: state.endReason,
+    hasEnded: state.endedAt !== undefined,
     goals: list?.goals ?? [],
     goalCheck: getGoalCheck(list?.goals, stored),
+    directionReviews: getDirectionReviews(stored),
     finish,
     rows,
     asks: getListedAsks(finish, rows),
@@ -233,6 +249,25 @@ export function getReportFacts(
       .filter((ref) => ref !== `${ restorePrefix }${ STATE_TREE }`),
     handoverBranch: restorePoint.branch,
     subPlans,
+  };
+}
+
+// The direction reviews D<n> by their judge rows, each once, and those whose
+// last verdict row is a REWORK.
+function getDirectionReviews(rows: readonly StoredRow[]): DirectionReviews {
+  const items = (kind: string): string[] => rows.flatMap((row) => {
+    const { item } = row.fields;
+
+    return row.kind === kind && typeof item === 'string' && DIRECTION_REVIEW.test(item)
+      ? [item]
+      : [];
+  });
+  const ids = [...new Set(items('judge'))];
+
+  return {
+    ids,
+    rework: ids.filter((id) => rows.findLast((row) =>
+      row.kind === 'verdict' && row.fields.item === id)?.fields.verdict === 'REWORK'),
   };
 }
 

@@ -29,7 +29,7 @@ import { type AfkRun, makeAfkRun } from '../../../shared/afk/helpers/make-afk-ru
 import { addLandingWorktree } from '../helpers/make-landing-run.ts';
 import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 
-const MAX_HEAD_LINES = 13;
+const MAX_HEAD_LINES = 15;
 const MASTER_PLAN = '2026-12/work';
 const LANDING = 'feat/landing';
 // A branch that exists at the handover, checked out nowhere.
@@ -44,8 +44,9 @@ const EMAIL = 'person@example.invalid';
 const SUB_PLAN_LINES = ['- Push', '- Merge', '- Waits', '- Sub-plan branches'];
 // The note the first line ends with in a run whose finish.json names no goal.
 const NOT_VERIFIED = '; a goal of the handover is not verified';
-// The starts of the head's lines on the goals, right after the first.
-const RUN_LINES = ['- Goals', '- Goal '];
+// The starts of the head's lines on the goals, the direction and the weekly
+// limit, right after the first.
+const RUN_LINES = ['- Goals', '- Goal ', '- Direction', '- Weekly limit'];
 // Claude Code names a project's transcript directory after its path, each
 // character but a letter or a digit read as '-'.
 const NOT_ALPHANUMERIC = /[^a-zA-Z0-9]/gu;
@@ -425,7 +426,7 @@ test('lists each API step let through with its command right before the skipped 
   );
 });
 
-test('gives a head of at most 13 lines that opens the report, outcome and counts first', (t) => {
+test('gives a head of at most 15 lines that opens the report, outcome and counts first', (t) => {
   const { run, state, restorePoint } = makeScene(t);
   const report = writeReport(state, restorePoint, process.env);
   const text = readFileSync(report.path, 'utf8');
@@ -445,6 +446,9 @@ test('gives a head of at most 13 lines that opens the report, outcome and counts
           + '2026-11-30T20:00:00Z, found 1 pass, 1 held, 1 fail of 3 finish items'
           + `${ NOT_VERIFIED }.`,
         '- Goals not verified: finish.json names no goal.',
+        '- Direction: no row.',
+        '- Weekly limit: not read at the start: no reading is recorded; not read at the end: no '
+          + 'reading is recorded; other sessions spend it too.',
         '- Finish list revisions after the first: 1.',
         '- Decisions taken in your place: 2, 1 changing a public interface, 1 without precedent.',
         '- Answer by number: `<n> ok` confirms a decision, `<n> -> <choice>` corrects it.',
@@ -1736,7 +1740,7 @@ test('gives a named branch its lines when a detached HEAD in the work root holds
   ]);
 });
 
-test('keeps the head to 13 lines with every optional line and the work root\'s commits', (t) => {
+test('keeps the head to 15 lines with every optional line and the work root\'s commits', (t) => {
   const run = makeMasterRun(t, ['feat/x-a']);
   const root = run.projectRoot;
   const plan = join(root, '.yapus', 'plans', MASTER_PLAN, 'plan.md');
@@ -1979,7 +1983,7 @@ test('opens with the goals verified by the start check and each goal', (t) => {
   ]);
 });
 
-test('says a run ended with /afk off and names the REWORK of R0', (t) => {
+test('says a run ended with /afk off has no end reading and names the REWORK of R0', (t) => {
   const run = makeAfkRun(t);
   const restorePoint = getRestorePoint(run);
   const state: RunState = { ...run.state, endedAt: new Date().toISOString(), endReason: 'off' };
@@ -1989,17 +1993,82 @@ test('says a run ended with /afk off and names the REWORK of R0', (t) => {
     JSON.stringify({ goals: GOALS, ...FINISH }),
   );
   writeRecordRows(state, [
-    { n: 1, time: 't', kind: 'verdict', item: 'R0', verdict: 'REWORK', hash: 'h0', agentId: 'a' },
-    { n: 2, time: 't', kind: 'revision', hash: 'h0', reason: 'the finish list at the handover' },
+    {
+      n: 1, time: '2026-12-20T01:00:00.000Z', kind: 'limit', phase: 'start',
+      lines: ['Current week (all models): 12% used', 'Current week (Sonnet only): 3% used'],
+    },
+    { n: 2, time: 't', kind: 'verdict', item: 'R0', verdict: 'REWORK', hash: 'h0', agentId: 'a' },
+    { n: 3, time: 't', kind: 'revision', hash: 'h0', reason: 'the finish list at the handover' },
   ]);
 
   const head = writeReport(state, restorePoint, process.env).head.split('\n');
 
-  assert.deepEqual(head.slice(0, 2), [
+  assert.deepEqual([...head.slice(0, 2), head.find((line) => line.startsWith('- Weekly'))], [
     `afk run ${ state.runId }: off, no finish check has run; you ended the run with /afk off, `
       + 'and a goal of the handover is not verified.',
     '- Goals not verified: the start check R0 found a goal the list can pass without (REWORK).',
+    '- Weekly limit: at the start, 2026-12-20T01:00:00Z, Current week (all models): 12% used, '
+      + 'Current week (Sonnet only): 3% used; at the end, not read, since /afk off ends a run '
+      + 'without a reading; other sessions spend it too.',
   ]);
+});
+
+test('lists the last direction row, the direction reviews and the weekly limit readings', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const state: RunState = {
+    ...run.state,
+    endedAt: new Date().toISOString(),
+    endReason: 'finished',
+  };
+  const direction = { kind: 'direction', drift: 'none' };
+  const judge = { time: 't', kind: 'judge', diff: 'judge/D.diff', hash: 'h' };
+  const verdict = { time: 't', kind: 'verdict', hash: 'h', agentId: 'a' };
+
+  writeRecordRows(state, [
+    { n: 1, time: 't', kind: 'limit', phase: 'start', cause: 'claude -p /usage exited 1' },
+    {
+      ...direction, n: 2, time: '2026-12-20T01:30:00.000Z', stand: 'G1 not started',
+      next: 'start S2',
+    },
+    { ...judge, n: 3, item: 'D1' },
+    { ...verdict, n: 4, item: 'D1', verdict: 'REWORK' },
+    { ...verdict, n: 5, item: 'D1', verdict: 'APPROVE' },
+    { ...judge, n: 6, item: 'D2' },
+    { ...verdict, n: 7, item: 'D2', verdict: 'REWORK' },
+    {
+      ...direction, n: 8, time: '2026-12-20T02:00:00.000Z', stand: 'G1 half done',
+      next: 'start S3', previous: 'S2 started',
+    },
+    {
+      n: 9, time: '2026-12-20T03:00:00.000Z', kind: 'limit', phase: 'end',
+      lines: ['Current week (all models): 40% used'],
+    },
+  ]);
+
+  const report = writeReport(state, restorePoint, process.env);
+
+  assert.deepEqual(
+    [
+      report.head.split('\n').slice(2, 5),
+      getSection(readFileSync(report.path, 'utf8'), 'Direction'),
+    ],
+    [
+      [
+        '- Direction: 2 rows; the last, at 2026-12-20T02:00:00Z: G1 half done; drift: none; '
+          + 'next: start S3.',
+        '- Direction reviews: 2, REWORK in D2.',
+        '- Weekly limit: not read at the start: claude -p /usage exited 1; at the end, '
+          + '2026-12-20T03:00:00Z, Current week (all models): 40% used; other sessions spend it '
+          + 'too.',
+      ],
+      [
+        '- Row 2, 2026-12-20T01:30:00.000Z: G1 not started; drift: none; next: start S2',
+        '- Row 8, 2026-12-20T02:00:00.000Z: G1 half done; drift: none; next: start S3; '
+          + 'previous: S2 started',
+      ].join('\n'),
+    ],
+  );
 });
 
 function makeScene(t: TestContext): Scene {
@@ -2147,7 +2216,8 @@ function getMovedLines(head: string): string[] {
     ['- Push', '- Merge', '- Branches moved'].some((start) => line.startsWith(start)));
 }
 
-// The head's lines but those on the goals.
+// The head's lines but those on the goals, the direction and the weekly
+// limit.
 function dropRunLines(head: string): string[] {
   return head.split('\n').filter((line) => !RUN_LINES.some((start) => line.startsWith(start)));
 }

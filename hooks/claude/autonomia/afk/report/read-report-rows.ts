@@ -9,7 +9,9 @@ import {
   type DecisionRow,
   type DecisionSource,
   decisionSources,
+  type DirectionRow,
   type HoldRow,
+  type LimitRow,
   type QuestionRow,
   type RefuseRow,
   type RevisionRow,
@@ -19,7 +21,7 @@ import {
 } from '../state/run-row-kinds.ts';
 
 // The rows the report shows, and the question rows its decisions answer; a
-// judge, a judge-agent or a verdict row is left out.
+// judge, a judge-agent, a verdict or a check row is left out.
 export type ReportRow =
   | RevisionRow
   | QuestionRow
@@ -28,7 +30,9 @@ export type ReportRow =
   | RefuseRow
   | HoldRow
   | BackupRow
-  | ApiStepRow;
+  | ApiStepRow
+  | DirectionRow
+  | LimitRow;
 
 export interface ReportRows {
   readonly rows: readonly ReportRow[];
@@ -62,10 +66,13 @@ const READERS: ReadonlyMap<RunRowKind, Reader> = new Map<RunRowKind, Reader>([
   ['hold', readHold],
   ['backup', readBackup],
   ['api-step', readApiStep],
+  ['direction', readDirection],
+  ['limit', readLimit],
 ]);
 
 const SKIP_GUARDS = ['others', 'money', 'credentials'] as const;
 const REFUSE_CAUSES = ['size', 'critical-path', 'not-literal', 'extract-target'] as const;
+const LIMIT_PHASES = ['start', 'end'] as const;
 const MISSING = 'ENOENT';
 
 // The rows of the run's record.jsonl the report shows, in the record's order,
@@ -225,6 +232,40 @@ function readApiStep(fields: Fields, base: Base): ApiStepRow | undefined {
   const { command } = fields;
 
   return typeof command === 'string' ? { ...base, kind: 'api-step', command } : undefined;
+}
+
+// A direction row with its stand, drift and next, and its previous when it
+// holds one.
+function readDirection(fields: Fields, base: Base): DirectionRow | undefined {
+  const { stand, drift, next, previous } = fields;
+  const hasFields = typeof stand === 'string' && typeof drift === 'string'
+    && typeof next === 'string';
+
+  if (!hasFields || (previous !== undefined && typeof previous !== 'string')) {
+    return undefined;
+  }
+
+  const row: DirectionRow = { ...base, kind: 'direction', stand, drift, next };
+
+  return previous === undefined ? row : { ...row, previous };
+}
+
+// A limit row of its phase with its lines or, in their place, its cause.
+function readLimit(fields: Fields, base: Base): LimitRow | undefined {
+  const phase = findIn(LIMIT_PHASES, fields.phase);
+  const { lines, cause } = fields;
+
+  if (phase === undefined) {
+    return undefined;
+  }
+
+  if (isTextList(lines) && cause === undefined) {
+    return { ...base, kind: 'limit', phase, lines };
+  }
+
+  return typeof cause === 'string' && lines === undefined
+    ? { ...base, kind: 'limit', phase, cause }
+    : undefined;
 }
 
 function findIn<T extends string>(values: readonly T[], value: unknown): T | undefined {

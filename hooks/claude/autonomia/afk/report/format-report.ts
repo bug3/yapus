@@ -3,6 +3,7 @@ import type {
   AskRow,
   BackupRow,
   DecisionRow,
+  DirectionRow,
   HoldRow,
   RefuseRow,
   RevisionRow,
@@ -36,7 +37,7 @@ const REFS_PREFIX = 'refs/';
 // then the revisions of the finish list, the decisions taken in the person's place,
 // each by the number of its row in record.jsonl, which the person answers
 // with, those that change a public interface first, then those without
-// precedent, the finish items, the held items, the API steps let through
+// precedent, the direction rows, the finish items, the held items, the API steps let through
 // with their commands, the skipped steps with their ready commands, the
 // fences, the commits, the backups and the restore point's refs.
 export function formatReport(facts: ReportFacts): string {
@@ -53,6 +54,7 @@ export function formatReport(facts: ReportFacts): string {
       (row, index) => formatRevision(row, index),
     )),
     ...formatSection('Decisions taken in your place', formatDecisions(rows, facts.recordIds)),
+    ...formatSection('Direction', filterKind(rows, 'direction').map(formatDirection)),
     ...formatSection('Finish items', formatItems(facts)),
     ...formatSection('Held items', formatHolds(facts)),
     ...formatSection(
@@ -82,6 +84,15 @@ function formatSection(heading: string, lines: readonly string[]): string[] {
 
 function formatRevision(row: RevisionRow, index: number): string {
   return `- Revision ${ String(index) }, row ${ String(row.n) }: ${ toOneLine(row.reason) }`;
+}
+
+// A direction row by its number and time, with its stand, drift, next and,
+// when it holds one, previous.
+function formatDirection(row: DirectionRow): string {
+  const previous = row.previous === undefined ? '' : `; previous: ${ toOneLine(row.previous) }`;
+
+  return `- Row ${ String(row.n) }, ${ toOneLine(row.time) }: ${ toOneLine(row.stand) }; `
+    + `drift: ${ toOneLine(row.drift) }; next: ${ toOneLine(row.next) }${ previous }`;
 }
 
 // Those that change a public interface first, then those without precedent,

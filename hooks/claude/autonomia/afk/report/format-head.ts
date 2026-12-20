@@ -6,7 +6,14 @@ import {
 } from '../../../shared/afk/state/get-default-branches.ts';
 import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
 import type { EndReason } from '../../../shared/afk/state/read-run-state.ts';
-import type { AskRow, DecisionRow, RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
+import type {
+  AskRow,
+  DecisionRow,
+  DirectionRow,
+  LimitRow,
+  RefuseRow,
+  SkipRow,
+} from '../state/run-row-kinds.ts';
 import { formatCode, toOneLine } from '../../../shared/afk/report/format-code.ts';
 import {
   getReadyCommands,
@@ -75,13 +82,17 @@ const UNREAD_MOVED_LINE = '- Branches moved since the handover: not read, ';
 // What the first line adds when a goal of the handover is not verified.
 const NOT_VERIFIED = 'a goal of the handover is not verified';
 
-// The head of the report, at most 13 lines in a run on a single plan and at
-// most 12 and one per sub-plan branch in a run on a master plan, one more per
-// goal of the handover, two more when the run left commits on a checked-out
-// branch it does not list or name, and one more per ask it lists: the
-// outcome with the finish check's counts first, with a note when a goal of
-// the handover is not verified, then whether the goals are verified and each
-// goal, then
+// What the weekly limit line says of a limit no row of record.jsonl holds.
+const NO_READING = 'no reading is recorded';
+
+// The head of the report, at most 15 lines in a run on a single plan and at
+// most 14 and one per sub-plan branch in a run on a master plan, one more per
+// goal of the handover, one more when the run asked for a direction review,
+// two more when the run left commits on a checked-out branch it does not list
+// or name, and one more per ask it lists: the outcome with the finish check's
+// counts first, with a note when a goal of the handover is not verified, then
+// whether the goals are verified and each goal, the last direction row, the
+// direction reviews and the weekly limit, then
 // each listed ask with its items and question, then the counts of the
 // sections, with how to answer the decisions when there is one, the held
 // items of that check among them, the ready commands, the branches that moved
@@ -102,6 +113,9 @@ export function formatHead(facts: ReportFacts): string[] {
     getOutcomeLine(facts),
     getGoalCheckLine(facts),
     ...facts.goals.map((goal) => `- Goal ${ toOneLine(goal.id) }: ${ toOneLine(goal.text) }`),
+    getDirectionLine(rows.filter((row) => row.kind === 'direction')),
+    ...getDirectionReviewLines(facts),
+    getLimitLine(facts, rows.filter((row) => row.kind === 'limit')),
     ...facts.asks.map((ask) => `- Asked, ${ formatAskItems(ask) }: `
       + `${ toOneLine(ask.question) } (row ${ String(ask.n) }, ${ getAskSource(ask) })`),
     `- Finish list revisions after the first: ${ String(Math.max(0, revisions - 1)) }.`,
@@ -230,6 +244,71 @@ function getGoalCheckLine(facts: ReportFacts): string {
     ? '- Goals: the start check and every revision review have a verdict, the last an '
       + `APPROVE (${ check.last }).`
     : `- Goals not verified: ${ check.causes.join('; ') }.`;
+}
+
+// The count of the direction rows and the last one's stand, drift and next.
+function getDirectionLine(rows: readonly DirectionRow[]): string {
+  const last = rows.at(-1);
+
+  if (last === undefined) {
+    return '- Direction: no row.';
+  }
+
+  const count = `${ String(rows.length) } ${ rows.length === 1 ? 'row' : 'rows' }`;
+
+  return `- Direction: ${ count }; the last, at ${ formatTime(last.time) }: `
+    + `${ toOneLine(last.stand) }; drift: ${ toOneLine(last.drift) }; `
+    + `next: ${ toOneLine(last.next) }.`;
+}
+
+// The count of the direction reviews the run asked for and those whose last
+// verdict asks for rework; none without a review.
+function getDirectionReviewLines(facts: ReportFacts): string[] {
+  const { ids, rework } = facts.directionReviews;
+
+  return ids.length === 0
+    ? []
+    : [`- Direction reviews: ${ String(ids.length) }, REWORK in ${ formatIds(rework) }.`];
+}
+
+// The weekly limit's last reading at the start and at the end, each with its
+// time and lines, or why it was not read: a run that has not ended has no end
+// reading, and /afk off ends a run without one.
+function getLimitLine(facts: ReportFacts, rows: readonly LimitRow[]): string {
+  const start = rows.findLast(({ phase }) => phase === 'start');
+  const end = rows.findLast(({ phase }) => phase === 'end');
+  const startPart = start === undefined
+    ? `not read at the start: ${ NO_READING }`
+    : formatReading(start, 'at the start');
+  let endPart: string;
+
+  if (end !== undefined) {
+    endPart = formatReading(end, 'at the end');
+  } else if (facts.endReason === 'off') {
+    endPart = 'at the end, not read, since /afk off ends a run without a reading';
+  } else if (facts.hasEnded) {
+    endPart = `not read at the end: ${ NO_READING }`;
+  } else {
+    endPart = 'the run has not ended';
+  }
+
+  return `- Weekly limit: ${ startPart }; ${ endPart }; other sessions spend it too.`;
+}
+
+// A limit row as "<when>, <time>, <lines>", or "not read <when>: <cause>".
+function formatReading(row: LimitRow, when: string): string {
+  if (!('lines' in row)) {
+    return `not read ${ when }: ${ toOneLine(row.cause) }`;
+  }
+
+  const lines = row.lines.map((line) => toOneLine(line)).join(', ');
+
+  return `${ when }, ${ formatTime(row.time) }, ${ lines }`;
+}
+
+// Ids as the head lists them, none when there is none.
+function formatIds(ids: readonly string[]): string {
+  return ids.length === 0 ? 'none' : ids.join(', ');
 }
 
 // An ISO time without its fraction of a second.
