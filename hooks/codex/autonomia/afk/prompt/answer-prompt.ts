@@ -13,6 +13,7 @@ import { type Account, readAccount } from '../host/read-account.ts';
 import { clearStaleMarker, markRepository, unmarkRepository } from '../mark-repository.ts';
 import { readSessionRun, type SessionRun, type SessionRunState } from '../read-session-run.ts';
 import { type Program, type ProgramRun, runProgram } from '../run-program.ts';
+import { toCodexWords } from '../to-codex-words.ts';
 
 // What a Claude Code afk program answered: its text, or why it did not act.
 type Ran =
@@ -57,7 +58,8 @@ const NEVER_NOTICE = 'Under the approval policy never, a write the sandbox rejec
 // <handover> starts a run once the host checks pass and points the session to
 // the saved run text; off and undo end and undo a run; status points to the
 // skill's status program. Any other typed prompt ends the wait of the
-// session's active run. A prompt Codex sends by itself gets no answer.
+// session's active run. A prompt Codex sends by itself gets no answer. The
+// texts of Claude Code's programs read /afk as $autonomia:afk.
 export async function answerPrompt(
   hook: Hook,
   account = (): Promise<Account> => readAccount(field(hook.input, 'cwd'), hook.env),
@@ -84,7 +86,7 @@ export async function answerPrompt(
 
   switch (handover.kind) {
     case 'failure':
-      return message(hook, `$autonomia:afk does not start: ${ handover.detail }`);
+      return message(hook, toCodexWords(`$autonomia:afk does not start: ${ handover.detail }`));
     case 'word':
       return answerWord(hook, prompt, handover.word);
     case 'start':
@@ -113,7 +115,7 @@ async function answerStart(hook: Hook, prompt: string, start: StartRequest): Pro
   const ran = runWords(hook, prompt);
 
   if (ran.kind === 'refused') {
-    return message(hook, ran.reason);
+    return message(hook, toCodexWords(ran.reason));
   }
 
   const run = readActiveRun(hook);
@@ -155,7 +157,7 @@ function answerWord(hook: Hook, prompt: string, word: Word): Fields {
 
   settleRepository(hook, before);
 
-  return message(hook, ran.kind === 'done' ? ran.text.trimEnd() : ran.reason);
+  return message(hook, toCodexWords(ran.kind === 'done' ? ran.text.trimEnd() : ran.reason));
 }
 
 // The repository marker after off or undo: written again for a run still
