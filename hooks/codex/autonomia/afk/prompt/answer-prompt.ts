@@ -36,6 +36,8 @@ const BILLING_PLACE = '{billing}';
 const RUN_TEXT_FILE = 'run.md';
 const CODEX_COMMAND = /^\$(?:autonomia:)?afk\b/u;
 const CLAUDE_COMMAND = '/afk';
+// The skill the desktop picker links to, below the plugin root.
+const SKILL_PATH = 'skills/afk/SKILL.md';
 // A Codex-only word, after the command written as Claude Code's.
 const STATUS = /^\/afk\s+status(?=\s|$)/u;
 // The permission_mode Codex gives a hook under the approval policy never.
@@ -54,12 +56,13 @@ const NEVER_NOTICE = 'Under the approval policy never, a write the sandbox rejec
   + 'for: the run records it with decide and stops the steps that rest on it.';
 
 // The answer to a typed prompt, as Claude Code's /afk gives it, through its
-// prompt and command programs run on Codex's state: $autonomia:afk (or $afk)
-// <handover> starts a run once the host checks pass and points the session to
-// the saved run text; off and undo end and undo a run; status points to the
-// skill's status program. Any other typed prompt ends the wait of the
-// session's active run. A prompt Codex sends by itself gets no answer. The
-// texts of Claude Code's programs read /afk as $autonomia:afk.
+// prompt and command programs run on Codex's state: $autonomia:afk (or $afk,
+// or the skill picker's link) <handover> starts a run once the host checks
+// pass and points the session to the saved run text; off and undo end and
+// undo a run; status points to the skill's status program. Any other typed
+// prompt ends the wait of the session's active run. A prompt Codex sends by
+// itself gets no answer. The texts of Claude Code's programs read /afk as
+// $autonomia:afk.
 export async function answerPrompt(
   hook: Hook,
   account = (): Promise<Account> => readAccount(field(hook.input, 'cwd'), hook.env),
@@ -70,7 +73,7 @@ export async function answerPrompt(
     return undefined;
   }
 
-  const prompt = input.prompt.trim().replace(CODEX_COMMAND, CLAUDE_COMMAND);
+  const prompt = toClaudeCommand(hook, input.prompt.trim());
 
   if (STATUS.test(prompt)) {
     return context(event, STATUS_POINTER);
@@ -92,6 +95,17 @@ export async function answerPrompt(
     case 'start':
       return answerStart(hook, prompt, { handover, account });
   }
+}
+
+// The prompt with its command written as Claude Code's: typed as
+// $autonomia:afk or $afk, or sent by the desktop skill picker as a link to the
+// installed skill, as hooks/codex/orchestra/commands/setting-request.ts reads
+// it for orchestra, with the text after the link kept.
+function toClaudeCommand(hook: Hook, prompt: string): string {
+  const link = `[$autonomia:afk](${ join(hook.root, SKILL_PATH) })`;
+
+  return prompt.startsWith(link) ? `${ CLAUDE_COMMAND }${ prompt.slice(link.length) }`
+    : prompt.replace(CODEX_COMMAND, CLAUDE_COMMAND);
 }
 
 // A start the host cannot bound is refused before anything is written; a

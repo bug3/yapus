@@ -415,6 +415,57 @@ test('ends the wait of an ask with another typed prompt during a run', async (t)
   assert.equal(readRunRows(runDirectory).at(-1)?.kind, 'reply');
 });
 
+// The prompt the desktop skill picker sends for the installed afk skill, the
+// hook's plugin root being the repository, with the text after the link.
+function picked(place: Place, text: string): string {
+  return `[$autonomia:afk](${ join(place.repo, 'skills/afk/SKILL.md') }) ${ text }`;
+}
+
+test('starts a run from the skill picker\'s link to the afk skill', async (t) => {
+  const place = makePlace(t);
+  const answer = await type(place, picked(place, '--hours 1 finish the parser'));
+
+  assert.match(getMessage(answer), /^\$autonomia:afk started the run /u);
+  assert.equal(readSessionRun(stateDir(place), SESSION).kind, 'active');
+});
+
+test('ends a run on off sent as the skill picker\'s link', async (t) => {
+  const place = makePlace(t);
+
+  await type(place, '$autonomia:afk go');
+  await type(place, picked(place, 'off'));
+
+  assert.equal(readSessionRun(stateDir(place), SESSION).kind, 'ended');
+});
+
+test('undoes a run on undo sent as the skill picker\'s link', async (t) => {
+  const place = makePlace(t);
+
+  await runAndEnd(place);
+
+  const answer = await type(place, picked(place, 'undo'));
+
+  assert.match(getMessage(answer), /back at the handover\./u);
+  assert.equal(readTracked(place), 'start\n');
+});
+
+test('points status sent as the skill picker\'s link to the status program', async (t) => {
+  const place = makePlace(t);
+  const answer = await type(place, picked(place, 'status'));
+
+  assert.ok(getContext(answer).startsWith('$autonomia:afk status starts nothing'));
+  assert.equal(existsSync(stateDir(place)), false);
+});
+
+test('reads a link to another skill file as no afk prompt', async (t) => {
+  const place = makePlace(t);
+  const answer = await type(place,
+    `[$autonomia:afk](${ join(place.home, 'skills/afk/SKILL.md') }) --hours 1 go`);
+
+  assert.equal(answer, undefined);
+  assert.equal(existsSync(stateDir(place)), false);
+});
+
 test('answers no afk prompt Codex sends by itself', async (t) => {
   const place = makePlace(t);
   const answer = await type(place, '$autonomia:afk go', { input: { turn_id: undefined } });
