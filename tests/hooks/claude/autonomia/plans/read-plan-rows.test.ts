@@ -92,14 +92,14 @@ test('reads the state of a row from list and table forms of Status', () => {
     rows: [
       { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'blocked' },
       { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'done' },
-      { id: 'S3', label: 'S3', waitsFor: [], files: ['c.ts'], state: 'open' },
+      { id: 'S3', label: 'S3', waitsFor: [], files: ['c.ts'], state: 'unknown' },
       { id: 'S4', label: 'S4', waitsFor: [], files: ['d.ts'], state: 'open' },
       { id: 'S5', label: 'S5', waitsFor: [], files: ['e.ts'], state: 'open' },
     ],
   });
 });
 
-test('reads a state word that stands before the row id in its Status line', () => {
+test('reads no state word that stands before the row id in its Status line', () => {
   const plan = [
     '## Slices',
     '',
@@ -116,7 +116,7 @@ test('reads a state word that stands before the row id in its Status line', () =
   assert.deepEqual(readPlanRows(plan), {
     kind: 'slices',
     rows: [
-      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'done' },
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'unknown' },
       { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'open' },
     ],
   });
@@ -176,6 +176,124 @@ test('reads no rows from a plan with no Slices or Sub-plans table', () => {
     ],
     [{ kind: 'none' }, { kind: 'none' }, { kind: 'none' }, { kind: 'none' }],
   );
+});
+
+test('reads a Status table\'s state column alone', () => {
+  const plan = [
+    '## Slices',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    '| S1 | `a.ts` | none |',
+    '| S2 | `b.ts` | S1 |',
+    '| S3 | `c.ts` | none |',
+    '| S4 | `d.ts` | none |',
+    '',
+    '## Status',
+    '',
+    '| Id | Branch | State |',
+    '|---|---|---|',
+    '| S1 | feat/done-count | blocked |',
+    '| S2 | feat/b | done: abc1234 |',
+    '| S3 | feat/c | merged into S2, not done |',
+    '',
+    '- S4: done',
+  ].join('\n');
+
+  assert.deepEqual(readPlanRows(plan), {
+    kind: 'slices',
+    rows: [
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'blocked' },
+      { id: 'S2', label: 'S2', waitsFor: ['S1'], files: ['b.ts'], state: 'done' },
+      { id: 'S3', label: 'S3', waitsFor: [], files: ['c.ts'], state: 'unknown' },
+      { id: 'S4', label: 'S4', waitsFor: [], files: ['d.ts'], state: 'open' },
+    ],
+  });
+});
+
+test('reads a list item\'s state from the word after the row id alone', () => {
+  const plan = [
+    '## Slices',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    '| S1 | `a.ts` | none |',
+    '| S2 | `b.ts` | none |',
+    '| S3 | `c.ts` | none |',
+    '',
+    '## Status',
+    '',
+    '- S1 is not done',
+    '- S2: not done yet, blocked by review',
+    '- S3 - **done** with `abc1234`',
+  ].join('\n');
+
+  assert.deepEqual(readPlanRows(plan), {
+    kind: 'slices',
+    rows: [
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'unknown' },
+      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'unknown' },
+      { id: 'S3', label: 'S3', waitsFor: [], files: ['c.ts'], state: 'done' },
+    ],
+  });
+});
+
+test('reads list items when Status opens with them, not with a table', () => {
+  const plan = [
+    '## Slices',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    '| S1 | `a.ts` | none |',
+    '| S2 | `b.ts` | none |',
+    '',
+    '## Status',
+    '',
+    '- S1: done',
+    '',
+    '| Id | State |',
+    '|---|---|',
+    '| S2 | blocked |',
+  ].join('\n');
+
+  assert.deepEqual(readPlanRows(plan), {
+    kind: 'slices',
+    rows: [
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'done' },
+      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'blocked' },
+    ],
+  });
+});
+
+test('reads the first Status table alone, not a later one', () => {
+  const plan = [
+    '## Slices',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    '| S1 | `a.ts` | none |',
+    '| S2 | `b.ts` | none |',
+    '',
+    '## Status',
+    '',
+    '| Id | State |',
+    '|---|---|',
+    '| S1 | open |',
+    '',
+    'Merged commits:',
+    '',
+    '| Id | Commit |',
+    '|---|---|',
+    '| S2 | done |',
+  ].join('\n');
+
+  assert.deepEqual(readPlanRows(plan), {
+    kind: 'slices',
+    rows: [
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'open' },
+      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'open' },
+    ],
+  });
 });
 
 test('reads the Status of a plan of 4000 rows once, within a second', () => {

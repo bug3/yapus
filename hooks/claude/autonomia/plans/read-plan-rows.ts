@@ -1,6 +1,8 @@
 import { isMasterPlan, MASTER_PLAN_HEADING, readPlanSection } from './find-master-plan.ts';
 
-export type PlanState = 'open' | 'done' | 'blocked';
+// A row's state in Status; unknown when its line states none that can be
+// read, and such a row is neither done nor ready.
+export type PlanState = 'open' | 'done' | 'blocked' | 'unknown';
 
 export interface PlanRow {
   // The row's id as toPlanId gives it, so S03 and S3 are one id.
@@ -30,6 +32,7 @@ const TABLE_ROW = '|';
 const ID_COLUMN = 'id';
 const WAITS_COLUMNS = { master: 'wait', slices: 'need' } as const;
 const FILES_COLUMN = 'file';
+const STATE_COLUMN = 'state';
 // A cell's border: a pipe that no backslash escapes.
 const CELL_BORDER = /(?<!\\)\|/u;
 const CODE_SPANS = /`([^`]+)`/gu;
@@ -41,6 +44,7 @@ const WORD_BORDER = /[^A-Za-z0-9]+/u;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/u;
 const STATES: readonly PlanState[] = ['done', 'blocked', 'open'];
 const DEFAULT_STATE: PlanState = 'open';
+const UNKNOWN_STATE: PlanState = 'unknown';
 
 interface WrittenId {
   readonly written: string;
@@ -56,10 +60,9 @@ export function toPlanId(written: string): string | undefined {
 }
 
 // The rows of the plan's first table under Sub-plans in a master plan, else
-// under Slices, each with its waits, its files and its state in Status: the
-// first table row or list item there whose first id is the row's id, and in
-// it the first of done, blocked or open; open with no such line or word. A
-// row whose id cell holds no plan id is left out. Reads nothing but the text.
+// under Slices, each with its waits, its files and its state in Status
+// (readStates); open with no line for it. A row whose id cell holds no plan
+// id is left out. Reads nothing but the text.
 export function readPlanRows(planText: string): PlanRows {
   const kind = isMasterPlan(planText) ? 'master' : 'slices';
   const heading = kind === 'master' ? MASTER_PLAN_HEADING : SLICES_HEADING;
@@ -133,20 +136,37 @@ function readFiles(cell: string): string[] | undefined {
   return spans.length === 0 ? undefined : spans;
 }
 
-// The state of each row id Status names, read once: by the first table row
-// or list item whose first id is the row's id.
+// The state of each row id Status names, read once, the first line of an id
+// standing. When the first table row or list item of Status opens a table
+// that has an id and a state column, that table's rows alone are read, each
+// by the first word of its state cell. Else each table row or list item is
+// read by its first id and the first word after it. That word is done,
+// blocked or open in any case, or the state is unknown, so
+// "feat/done-count" or "S1 is not done" never reads as done.
 function readStates(planText: string): ReadonlyMap<string, PlanState> {
-  const states = new Map<string, PlanState>();
-  const status = readPlanSection(planText, STATUS_HEADING)
+  const section = readPlanSection(planText, STATUS_HEADING);
+  const lines = section
     .filter((line) => line.trimStart().startsWith(TABLE_ROW) || LIST_ITEM.test(line));
+  const isTableFirst = lines[0]?.trimStart().startsWith(TABLE_ROW) === true;
+  const [header = [], , ...body] = isTableFirst ? readFirstTable(section) : [];
+  const idColumn = header.findIndex((cell) => cell.toLowerCase() === ID_COLUMN);
+  const stateColumn = findColumn(header, STATE_COLUMN);
+  const read = idColumn === -1 || stateColumn === -1
+    ? lines.map((line) => {
+      const words = line.split(WORD_BORDER).filter((word) => word !== '');
+      const at = words.findIndex(isPlanId);
 
-  for (const words of status.map((line) => line.split(WORD_BORDER))) {
-    const id = toPlanId(words.find(isPlanId) ?? '');
+      return { id: toPlanId(words[at] ?? ''), word: words[at + 1] };
+    })
+    : body.map((cells) => ({
+      id: readIds(cells[idColumn] ?? '')[0]?.id,
+      word: (cells[stateColumn] ?? '').split(WORD_BORDER).find((word) => word !== ''),
+    }));
+  const states = new Map<string, PlanState>();
 
+  for (const { id, word } of read) {
     if (id !== undefined && !states.has(id)) {
-      states.set(id, words
-        .map((word) => STATES.find((state) => state === word.toLowerCase()))
-        .find((state) => state !== undefined) ?? DEFAULT_STATE);
+      states.set(id, STATES.find((state) => state === word?.toLowerCase()) ?? UNKNOWN_STATE);
     }
   }
 

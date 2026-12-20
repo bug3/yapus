@@ -56,6 +56,16 @@ test('reads a blocked row and a row that waits for an open row as not ready', ()
   assert.deepEqual(getIds(getReadyWork(rows, [getLaunch(['S2'])])), { done: [], ready: ['S4'] });
 });
 
+test('reads a row of unknown state as neither done nor ready', () => {
+  const rows = [
+    getRow('S1', { state: 'unknown', files: ['a.ts'] }),
+    getRow('S2', { waitsFor: ['S1'], files: ['b.ts'] }),
+    getRow('S3', { files: ['c.ts'] }),
+  ];
+
+  assert.deepEqual(getIds(getReadyWork(rows, [getLaunch(['S9'])])), { done: [], ready: ['S3'] });
+});
+
 test('reads a row that waits for an id missing from the table as not ready', () => {
   const rows = [getRow('S2', { waitsFor: ['S9'], files: ['b.ts'] })];
 
