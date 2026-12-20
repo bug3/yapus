@@ -11,6 +11,7 @@ import {
 import {
   applyRecord,
   type Recorded,
+  recordLimit,
 } from '../../../../../../hooks/claude/autonomia/afk/record/apply-record.ts';
 import {
   appendDecisionRow,
@@ -76,6 +77,10 @@ const START_CRITERION = 'Every goal in the goals of finish.json is reached when 
 const REVISION_CRITERION = 'After this revision every goal in the goals of finish.json is still '
   + 'reached when every item passes; REWORK names each goal that a removed or changed item or '
   + 'fence lets the list pass without, with that counter example.';
+const WEEK_LINES = [
+  'Current week (all models): 31% used, resets Dec 24',
+  'Current week (Opus): 12% used, resets Dec 24',
+];
 const GUARD_ROWS = [
   { kind: 'skip', guard: 'others', command: 'git push', reason: 'leaves the machine' },
   { kind: 'refuse', guard: 'no-backup', cause: 'size', command: 'rm -rf big', reason: 'r' },
@@ -1294,6 +1299,55 @@ test('refuses an ask when finish.json is not of its form', (t) => {
 
   assert.equal(applyRecord(run.state, { kind: 'ask', ...ASK }, TIME).kind, 'failure');
   assert.equal(readRows(run).length, 6);
+});
+
+test('writes a start limit row with the week lines the runner printed', (t) => {
+  const run = makeRun(t);
+  const recorded = recordLimit(run.state, () => ({
+    error: undefined,
+    status: 0,
+    signal: undefined,
+    stdout: `${ WEEK_LINES.join('\n') }\nCurrent session: 4% used\n`,
+  }), TIME);
+
+  assert.deepEqual(recorded, {
+    kind: 'text',
+    text: `recorded limit row 7: ${ WEEK_LINES.join('; ') }\n`,
+  });
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 7, time: TIME, kind: 'limit', phase: 'start', lines: WEEK_LINES,
+  });
+});
+
+test('writes a start limit row with the cause when the runner throws', (t) => {
+  const run = makeRun(t);
+  const recorded = recordLimit(run.state, () => {
+    throw new Error('spawn failed');
+  }, TIME);
+  const cause = 'claude -p /usage could not start: spawn failed';
+
+  assert.deepEqual(recorded, {
+    kind: 'text',
+    text: `recorded limit row 7: not read, ${ cause }\n`,
+  });
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 7, time: TIME, kind: 'limit', phase: 'start', cause,
+  });
+});
+
+test('writes a start limit row without running claude on a billed login', (t) => {
+  const run = makeRun(t);
+  const state = { ...run.state, billing: { authMethod: 'api-key', apiProvider: 'firstParty' } };
+  const recorded = recordLimit(state, () => assert.fail('it ran'), TIME);
+  const cause = 'the run\'s login is not a claude.ai subscription';
+
+  assert.deepEqual(recorded, {
+    kind: 'text',
+    text: `recorded limit row 7: not read, ${ cause }\n`,
+  });
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 7, time: TIME, kind: 'limit', phase: 'start', cause,
+  });
 });
 
 // Writes a last finish check that gave the one item its outcome.

@@ -6,9 +6,11 @@ import { GIT_VALUED_OPTIONS, readCommand, readSubcommand, type Command } from '.
 const { money } = guardReasons;
 
 const CLAUDE = 'claude';
+
 // The login claude auth status printed on a claude.ai subscription; every
 // other value is billed.
-const SUBSCRIPTION = { authMethod: 'claude.ai', apiProvider: 'firstParty' } as const;
+export const SUBSCRIPTION = { authMethod: 'claude.ai', apiProvider: 'firstParty' } as const;
+
 // claude subcommands that start no session.
 const SESSIONLESS_SUBCOMMANDS: readonly string[] = [
   'auth', 'setup-token', 'mcp', 'plugin', 'plugins', 'config', 'doctor', 'update', 'upgrade',

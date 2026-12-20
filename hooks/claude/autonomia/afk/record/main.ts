@@ -13,7 +13,7 @@ const USAGE = 'usage: autonomia afk record <dataDir> <sessionId> followed by one
   + '[--question <row>] [--public-interface]; '
   + 'hold F<n> <row>; revise --reason <text>; judge F<n>|R<n>; '
   + 'ask F<n> [F<n> ...] --question <text> --reason <text> [--source agreement|plan]; '
-  + 'search <group> [<group> ...]';
+  + 'search <group> [<group> ...]; limit';
 
 function main(): void {
   try {

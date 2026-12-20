@@ -13,7 +13,8 @@ export type RecordRequest =
   | { readonly kind: 'revise'; readonly reason: string }
   | { readonly kind: 'judge'; readonly item: string }
   | ({ readonly kind: 'ask' } & Omit<AskRow, 'n' | 'time' | 'kind'>)
-  | { readonly kind: 'search'; readonly groups: readonly string[] };
+  | { readonly kind: 'search'; readonly groups: readonly string[] }
+  | { readonly kind: 'limit' };
 
 // The source of a decide that names none.
 const DEFAULT_SOURCE = 'recommendation';
@@ -42,6 +43,7 @@ const ASK_VALUES = new Set(['--question', '--reason', '--source']);
 //   judge F<n>|R<n>
 //   ask F<n> [F<n> ...] --question <text> --reason <text> [--source agreement|plan]
 //   search <group> [<group> ...], each group of words one argument
+//   limit
 // Each option at most once, in any order, and every text not empty; anything
 // else is not a request.
 export function parseRecordArgs(args: readonly string[]): RecordRequest | undefined {
@@ -60,6 +62,8 @@ export function parseRecordArgs(args: readonly string[]): RecordRequest | undefi
       return parseAsk(rest);
     case 'search':
       return parseSearch(rest);
+    case 'limit':
+      return rest.length === 0 ? { kind: 'limit' } : undefined;
     case undefined:
     default:
       return undefined;

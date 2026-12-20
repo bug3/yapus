@@ -39,6 +39,11 @@ import { type ModelRowWrite, recordModelRow } from './record-model-row.ts';
 import { getListDiff } from './judge/get-list-diff.ts';
 import { getChangedItems } from './judge/get-changed-items.ts';
 import { getListRevision, judgeIds } from './judge/judge-ids.ts';
+import {
+  type ClaudeRunner,
+  readWeeklyLimit,
+  runClaude,
+} from '../limit/read-weekly-limit.ts';
 
 export type Recorded =
   | { readonly kind: 'text'; readonly text: string }
@@ -80,6 +85,8 @@ export function applyRecord(state: RunState, request: RecordRequest, time: strin
       return ask(state, request, time);
     case 'search':
       return search(state, request);
+    case 'limit':
+      return recordLimit(state, runClaude, time);
   }
 }
 
@@ -448,6 +455,26 @@ function writeListReview(
   const n = appendRunRow(runDirectory, from === undefined ? { ...row, list: to } : row, time);
 
   return { n, path };
+}
+
+// Writes the start limit row: the account's weekly limit as claude -p /usage
+// prints it through the runner, or why it is not read, which the row keeps
+// in its place. A test passes its own runner, so that no test starts claude.
+export function recordLimit(state: RunState, runner: ClaudeRunner, time: string): Recorded {
+  const reading = readWeeklyLimit(state, runner);
+  const phase = 'start';
+  const n = appendRunRow(
+    state.runDirectory,
+    reading.kind === 'read'
+      ? { kind: 'limit', phase, lines: reading.lines }
+      : { kind: 'limit', phase, cause: reading.cause },
+    time,
+  );
+  const shown = reading.kind === 'read'
+    ? reading.lines.join('; ')
+    : `not read, ${ reading.cause }`;
+
+  return { kind: 'text', text: `recorded limit row ${ String(n) }: ${ shown }\n` };
 }
 
 // Writes one ask row for its items, when each is an item of finish.json with

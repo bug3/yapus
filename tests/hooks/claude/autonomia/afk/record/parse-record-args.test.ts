@@ -131,6 +131,10 @@ test('reads a search of one group and of two, each group one argument', () => {
   );
 });
 
+test('reads a limit', () => {
+  assert.deepEqual(parseRecordArgs(['limit']), { kind: 'limit' });
+});
+
 const REFUSED: readonly (readonly string[])[] = [
   [],
   ['note'],
@@ -182,6 +186,7 @@ const REFUSED: readonly (readonly string[])[] = [
   ['search'],
   ['search', ''],
   ['search', 'config', ''],
+  ['limit', 'start'],
 ];
 
 for (const args of REFUSED) {
