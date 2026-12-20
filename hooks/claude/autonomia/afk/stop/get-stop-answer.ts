@@ -51,9 +51,11 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // plan mode the report is written as it stands and the stop passes;
 // past the deadline, compared strictly as the door compares it, the run
 // ends as time-limit, unless a background subagent runs, which keeps it
-// active; the nudge (getNudge) blocks with the plan's ready rows no earlier
-// block named, so it acts while builders run and while the run waits, and
-// gives way to the rest of this order when it names none or a read fails;
+// active; the nudge (getNudge) blocks with the run's direction facts when
+// they are due, about every 30 minutes, else with the plan's ready rows no
+// earlier block named, so it acts while builders run and while the run
+// waits, and gives way to the rest of this order when it gives neither or a
+// read fails;
 // while a background subagent or workflow runs the report is
 // written as it stands and the stop passes, since the task's completion
 // starts a new turn; while the run waits for the person on a last finish

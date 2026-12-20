@@ -16,7 +16,7 @@ import { writeCurrentReport } from '../write-current-report.ts';
 // The stop is let through or blocked with the reason the model reads; the
 // detail is a line for the hook's error log, which the model never reads, and
 // the notice a line the person sees once on screen, set only on the block of
-// the stop that ends the run.
+// the stop that ends the run and on the block with the run's direction facts.
 export type StopAnswer =
   | { readonly kind: 'pass'; readonly detail: string | undefined }
   | {
