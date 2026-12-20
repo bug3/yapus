@@ -468,6 +468,21 @@ test('refuses a revision whose list changes the goals of revision 0', (t) => {
   assert.equal(readRows(run).length, 7);
 });
 
+test('refuses a revision that changes the first kept goals after an older revision 0', (t) => {
+  const run = makeRun(t);
+
+  appendRunRow(run.state.runDirectory, { kind: 'revision', hash: 'h0', reason: 'older' }, TIME);
+  writeGoals(run, [{ id: 'G1', text: 'the help names the new option' }]);
+  applyRecord(run.state, { kind: 'revise', reason: 'goals added' }, TIME);
+  writeGoals(run, [{ id: 'G1', text: 'the help exists' }]);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'revise', reason: 'r' }, TIME_AFTER), {
+    kind: 'failure',
+    detail: 'finish.json changes the goals of revision 0 (row 8); put them back as revision 0 '
+      + 'has them, since the goals stay as the handover gave them',
+  });
+});
+
 test('records a revision whose list keeps the goals of revision 0', (t) => {
   const run = makeRun(t);
   const goals = [{ id: 'G1', text: 'the help names the new option' }];
@@ -1006,6 +1021,27 @@ test('judges as R0 the text revision 0 keeps once revision 0 exists', (t) => {
 
   assert.deepEqual(readRows(run).at(-1), {
     n: 8,
+    time: TIME_AFTER,
+    kind: 'judge',
+    item: 'R0',
+    diff: join(runDirectory, 'judge', 'R0.diff'),
+    hash: hashText(GOAL_LIST),
+    list: GOAL_LIST,
+  });
+});
+
+test('judges as R0 the first kept list with goals after a revision 0 that keeps none', (t) => {
+  const run = makeRun(t);
+  const { runDirectory } = run.state;
+
+  appendRunRow(runDirectory, { kind: 'revision', hash: 'h0', reason: 'an older version' }, TIME);
+  writeFileSync(join(runDirectory, 'finish.json'), GOAL_LIST);
+  applyRecord(run.state, { kind: 'revise', reason: 'goals added' }, TIME);
+  writeFileSync(join(runDirectory, 'finish.json'), CHANGED_LIST);
+  applyRecord(run.state, { kind: 'judge', item: 'R0' }, TIME_AFTER);
+
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 9,
     time: TIME_AFTER,
     kind: 'judge',
     item: 'R0',

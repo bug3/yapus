@@ -37,6 +37,7 @@ import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run
 import { type ModelRowWrite, recordModelRow } from './record-model-row.ts';
 import { getListDiff } from './judge/get-list-diff.ts';
 import { getListRevision } from './judge/judge-ids.ts';
+import { getListBase } from './judge/get-list-base.ts';
 import { getMissingReviews, getRevisionReview } from './judge/get-revision-review.ts';
 import {
   type ClaudeRunner,
@@ -369,8 +370,9 @@ function judgeList(runDirectory: string, revision: number, time: string): Record
 
 // The texts of finish.json a review of the revision compares, or why it
 // has none: a revision record revise has not written, or one whose text, or
-// its previous revision's, an older version did not keep. A revision 0
-// without its text gives way to finish.json as it stands.
+// its previous revision's, an older version did not keep. The start check
+// judges the base's text (getListBase), and with no base finish.json as it
+// stands.
 function getJudgedLists(
   text: string,
   revisions: readonly StoredRow[],
@@ -380,7 +382,7 @@ function getJudgedLists(
     typeof row?.fields.list === 'string' ? row.fields.list : undefined;
 
   if (revision === 0) {
-    return { from: undefined, to: toList(revisions[0]) ?? text };
+    return { from: undefined, to: toList(getListBase(revisions)?.row) ?? text };
   }
 
   const shown = String(revision);

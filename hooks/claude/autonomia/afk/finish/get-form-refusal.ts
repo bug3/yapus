@@ -1,8 +1,8 @@
-import { parseFinishList } from '../../../shared/afk/record/read-finish-list.ts';
 import type { StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { hashText } from '../../../../shared/files/hash-text.ts';
 import { finishLimits, type FinishList } from '../../../../shared/afk/finish-limits.ts';
 import { finishReasons } from './finish-reasons.ts';
+import { getListBase } from '../record/judge/get-list-base.ts';
 
 // finish.json as read, with the text its revision rows hash.
 export interface ReadList {
@@ -42,27 +42,21 @@ export function getFormRefusal(
     ?? getGoalsRefusal(read.list, rows);
 }
 
-// Why the list cannot stand beside the record's revision 0, its first
-// revision row, or undefined when it can: its goals differ from those of the
-// text revision 0 keeps, by id, text or order, where no goals and an empty
-// goals field are the same. A revision 0 written by an older version keeps no
-// text, and one whose text does not read is not compared either.
+// Why the list cannot stand beside the record's base (getListBase), its
+// revision 0 or, after a revision 0 an older version wrote without a text,
+// its first revision that keeps a list naming goals, or undefined when it
+// can: its goals differ from those of the list the base keeps, by id, text
+// or order, where no goals and an empty goals field are the same. A record
+// with no base, or whose base's text does not read, is not compared.
 export function getGoalsRefusal(
   list: FinishList,
   rows: readonly StoredRow[],
 ): string | undefined {
-  const first = rows.find((row) => row.kind === 'revision');
-  const text = first?.fields.list;
+  const base = getListBase(rows.filter((row) => row.kind === 'revision'));
 
-  if (first === undefined || typeof text !== 'string') {
-    return undefined;
-  }
-
-  const kept = parseFinishList(text);
-
-  return typeof kept === 'string' || toGoalsKey(kept) === toGoalsKey(list)
+  return base?.list === undefined || toGoalsKey(base.list) === toGoalsKey(list)
     ? undefined
-    : finishReasons.goalsChanged(first.n);
+    : finishReasons.goalsChanged(base.row.n);
 }
 
 function toGoalsKey(list: FinishList): string {

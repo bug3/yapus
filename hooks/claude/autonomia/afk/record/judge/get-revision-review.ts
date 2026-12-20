@@ -1,12 +1,16 @@
 import { parseFinishList } from '../../../../shared/afk/record/read-finish-list.ts';
 import type { StoredRow } from '../../../../shared/afk/record/read-run-rows.ts';
 import { getChangedItems } from './get-changed-items.ts';
+import { getListBase } from './get-list-base.ts';
 import { getCountedVerdicts } from './get-review-verdicts.ts';
 
-// A revision of finish.json with its review's id, R<k> for revision k, and
-// why record revise asks that review, undefined when it asks none.
+// A revision of finish.json from the base on (getListBase) with its place
+// among the revisions, its review's id, R0 for the base and R<k> for
+// revision k after it, and why record revise asks that review, undefined
+// when it asks none.
 export interface RevisionReview {
   readonly id: string;
+  readonly index: number;
   readonly revision: StoredRow;
   readonly why: string | undefined;
 }
@@ -20,32 +24,41 @@ export interface AskedReview {
   readonly why: string;
 }
 
-// Each revision of the record with the review it asks, decided as record
-// revise decides it from the rows before the revision (getWhy), so that a
-// review asked and never recorded is still known from the kept texts.
-export function getRevisionReviews(rows: readonly StoredRow[]): readonly RevisionReview[] {
-  return rows
-    .filter(({ kind }) => kind === 'revision')
-    .reduce<readonly RevisionReview[]>((reviews, revision) => {
-      const before = rows.filter(({ n }) => n < revision.n);
-      const why = getWhy(before, reviews, revision.fields.list);
+const START = 'R0';
 
-      return [...reviews, { id: `R${ String(reviews.length) }`, revision, why }];
-    }, []);
+// Each revision of the record from the base on with the review it asks,
+// decided as record revise decides it from the rows before the revision
+// (getWhy), so that a review asked and never recorded is still known from
+// the kept texts. A record with no base starts at revision 0.
+export function getRevisionReviews(rows: readonly StoredRow[]): readonly RevisionReview[] {
+  const revisions = rows.filter(({ kind }) => kind === 'revision');
+  const start = getListBase(revisions)?.index ?? 0;
+
+  return revisions.slice(start).reduce<readonly RevisionReview[]>((reviews, revision, k) => {
+    const index = start + k;
+    const before = rows.filter(({ n }) => n < revision.n);
+    const id = k === 0 ? START : `R${ String(index) }`;
+    const why = getWhy(before, reviews, revision.fields.list);
+
+    return [...reviews, { id, index, revision, why }];
+  }, []);
 }
 
 // The review R<k> a revision of finish.json with the text asks, given the
-// rows before it, or none (getWhy).
+// rows before it, or none (getWhy); decided with the revision among the
+// rows, since it can be the base itself.
 export function getRevisionReview(
   rows: readonly StoredRow[],
   text: string,
 ): AskedReview | undefined {
-  const reviews = getRevisionReviews(rows);
-  const from = reviews.at(-1)?.revision.fields.list;
-  const why = getWhy(rows, reviews, text);
+  const n = Math.max(0, ...rows.map((row) => row.n)) + 1;
+  const next = { n, kind: 'revision', fields: { n, kind: 'revision', list: text } };
+  const reviews = getRevisionReviews([...rows, next]);
+  const last = reviews.at(-1);
+  const from = reviews.at(-2)?.revision.fields.list;
 
-  return typeof from === 'string' && why !== undefined
-    ? { id: `R${ String(reviews.length) }`, from, to: text, why }
+  return last?.why !== undefined && typeof from === 'string'
+    ? { id: last.id, from, to: text, why: last.why }
     : undefined;
 }
 
@@ -54,13 +67,12 @@ export function getRevisionReview(
 export function getMissingReviews(rows: readonly StoredRow[]): readonly AskedReview[] {
   const reviews = getRevisionReviews(rows);
 
-  return reviews.flatMap(({ id, revision, why }, k) => {
+  return reviews.flatMap(({ id, index, revision, why }, k) => {
     const from = reviews[k - 1]?.revision.fields.list;
     const { hash, list: to } = revision.fields;
     const isRecorded = rows.some((row) => row.kind === 'judge' && row.fields.item === id
       && row.fields.hash === hash);
-
-    const missed = `the review ${ id } that revision ${ String(k) } asked was never recorded`;
+    const missed = `the review ${ id } that revision ${ String(index) } asked was never recorded`;
 
     return why === undefined || isRecorded || typeof from !== 'string' || typeof to !== 'string'
       ? []

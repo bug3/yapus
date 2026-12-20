@@ -168,6 +168,22 @@ test('does not compare the goals with a revision 0 that keeps no text', () => {
   assert.equal(getFormRefusal({ list, text }, rows, undefined), undefined);
 });
 
+test('refuses goals other than those first kept after an older revision 0', () => {
+  const kept = JSON.stringify({ ...makeList([command('F1', 600)]), goals: [GOAL] });
+  const list = { ...makeList([command('F1', 600)]), goals: [{ id: 'G1', text: 'the help' }] };
+  const text = JSON.stringify(list);
+  const rows = [
+    row(1, 'revision', { hash: hashText('the first list'), reason: 'revision 0' }),
+    row(2, 'revision', { hash: hashText(kept), reason: 'goals added', list: kept }),
+    row(3, 'revision', { hash: hashText(text), reason: 'G1 changed', list: text }),
+  ];
+
+  assert.match(
+    getFormRefusal({ list, text }, rows, undefined) ?? '',
+    /goals of revision 0 \(row 2\)/u,
+  );
+});
+
 // The refusal for the list as the text of its second revision row, after a
 // revision 0 that kept the text of the first list.
 function refuseAfter(first: FinishList, list: FinishList): string | undefined {

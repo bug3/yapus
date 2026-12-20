@@ -324,6 +324,39 @@ test('takes the goals of finish.json and compares no text in a record of an olde
   );
 });
 
+test('takes the goals and the start check\'s list from the first kept list with goals', () => {
+  // Revision 0 of an older version keeps no list; revision 2 changed G1, as
+  // an older record revise let it.
+  const changed = toList(EDITED_GOALS, ['F1', 'F2']);
+  const rows = toRows([
+    REVISION_0,
+    judge('R0', LIST_0),
+    verdict('R0', 'APPROVE', hashText(LIST_0)),
+    revision(LIST_0),
+    revision(changed),
+  ]);
+  const file = { goals: EDITED_GOALS, text: changed };
+
+  assert.deepEqual(
+    [getHeadGoals(file, rows), getGoalCheck(file, rows)],
+    [GOALS, { kind: 'verified', last: 'R0' }],
+  );
+});
+
+test('names finish.json as differing from its last revision after an older revision 0', () => {
+  const rows = toRows([
+    REVISION_0,
+    judge('R0', LIST_0),
+    verdict('R0', 'APPROVE', hashText(LIST_0)),
+    revision(LIST_0),
+  ]);
+
+  assert.deepEqual(getGoalCheck(toFile(EDITED_GOALS, ['F1']), rows), {
+    kind: 'unverified',
+    causes: ['finish.json differs from its last revision'],
+  });
+});
+
 test('names finish.json as differing from its last revision when it cannot be read', () => {
   const rows = toRows([
     judge('R0', LIST_0),
