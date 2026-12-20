@@ -166,18 +166,25 @@ test('gives the ready block once after one finish check when an item fails', asy
   assert.deepEqual([countMarks(marker), hasReadyRow(run)], [2, true]);
 });
 
-test('ends the run with no ready block while a subagent runs and every item passes', async (t) => {
+test('passes, ending nothing, while a subagent runs and every item passes', async (t) => {
   const run = makeReadyRun(t);
   const time = run.state.startedAt;
+  const marker = join(makeTempDir(t), 'marker.txt');
 
-  writeFinish(run, PASSING);
+  writeFinish(run, getMarking(marker, ['F1'], 0));
   const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+  const running = [readRunState(run.dataDir, run.sessionId), hasReadyRow(run), countMarks(marker)];
+  const after = await getStopAnswer(getStopInput(run, time));
 
-  assert.ok(answer.kind === 'block');
-  assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
   assert.deepEqual(
-    [readRunState(run.dataDir, run.sessionId), hasReadyRow(run)],
-    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false],
+    [answer, running],
+    [{ kind: 'pass', detail: undefined }, [{ kind: 'run', state: run.state }, false, 1]],
+  );
+  assert.ok(after.kind === 'block');
+  assert.match(after.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), hasReadyRow(run), countMarks(marker)],
+    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false, 2],
   );
 });
 
@@ -1043,10 +1050,12 @@ test('passes an input that is not a stop, naming the cause', async (t) => {
   });
 });
 
-// A finish list of failing items with the ids, each adding a line to the
-// marker, a file outside the project, when its command runs.
-function getMarking(marker: string, ids: readonly string[]): object {
-  const check = { kind: 'command', command: `echo ran >> ${ JSON.stringify(marker) }; exit 3` };
+// A finish list of items with the ids, failing unless the exit code is 0,
+// each adding a line to the marker, a file outside the project, when its
+// command runs.
+function getMarking(marker: string, ids: readonly string[], exitCode = 3): object {
+  const command = `echo ran >> ${ JSON.stringify(marker) }; exit ${ String(exitCode) }`;
+  const check = { kind: 'command', command };
 
   return { items: ids.map((id) => ({ id, text: 'fails', check })), fences: [] };
 }

@@ -124,11 +124,14 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
 // The answer to a stop at which a ready block is due, after the stop's
 // finish check, or undefined when the check answers it as the last step of
 // the order does. The finish list is what the person handed over: a check
-// that is done ends the run with no ready block, as the last step does, also
-// while a background task runs. A run another hook ended is left as it
-// ended. Otherwise the ready block is given; when its check row cannot be
-// written the check's own answer stands, the stop passing with the report
-// while a background task runs, so the check never runs twice at one stop.
+// that is done gives no ready block and ends the run, as the last step does,
+// unless a background subagent or workflow runs, since the door would stop
+// guarding its later calls: then the stop passes with the report, as with
+// such a task, and the run ends at a later stop with no such task. A run
+// another hook ended is left as it ended. Otherwise the ready block is
+// given; when its check row cannot be written the check's own answer stands,
+// the stop passing with the report while a background task runs, so the
+// check never runs twice at one stop.
 function getReadyAnswer(
   runStop: RunStop,
   state: RunState,
@@ -138,9 +141,11 @@ function getReadyAnswer(
   },
 ): StopAnswer | undefined {
   const { stop, target, env } = runStop;
+  const isRunning = stop.isSubagentRunning || stop.isWorkflowRunning;
 
   switch (answer.kind) {
     case 'end':
+      return isRunning ? passWithReport(target, state, env) : undefined;
     case 'ended':
       return undefined;
     case 'wait':
@@ -159,9 +164,7 @@ function getReadyAnswer(
     };
   }
 
-  return stop.isSubagentRunning || stop.isWorkflowRunning || stop.isShellRunning
-    ? passWithReport(target, state, env)
-    : undefined;
+  return isRunning || stop.isShellRunning ? passWithReport(target, state, env) : undefined;
 }
 
 function passWithReport(target: Target, state: RunState, env: NodeJS.ProcessEnv): StopAnswer {
