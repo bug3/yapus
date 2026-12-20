@@ -75,6 +75,11 @@ const MOVED_LINE = '- Branches moved since the handover, none named in finish.js
 const UNREAD_LANDING_LINE = '- Branch finish.json names: not read, ';
 const UNREAD_LANDING_TAIL = '; the fences were checked in the run\'s work tree alone.';
 
+// The commits line before its counts when it counts every branch moved since
+// the handover, as for a plan that names no branch.
+const MOVED_COMMITS_LABEL = '- Commits on every branch moved since the handover, information '
+  + 'only, each counted once, other work\'s commits included: ';
+
 // The line in place of the moved branches' when they could not be read,
 // before its cause.
 const UNREAD_MOVED_LINE = '- Branches moved since the handover: not read, ';
@@ -334,17 +339,25 @@ function formatReading(row: LimitRow, when: string): string {
 // The commits line before the fences: in a run bound to a plan, the commits
 // on the plan's branches, each counted once, in all and for each branch that
 // adds any, the first listed with its own count and each later with the
-// commits it adds; in a run with no plan, the commits since the handover.
+// commits it adds; when the plan names no branch and the branches moved since
+// the handover are counted, those of them that add any, labeled as every
+// moved branch; in a run with no plan, the commits since the handover.
 function getCommitsLine(facts: ReportFacts): string {
   const { planCommits } = facts;
-  const label = '- Commits on the plan\'s branches since the handover, information only, '
+  const planLabel = '- Commits on the plan\'s branches since the handover, information only, '
     + 'each counted once: ';
+  let label = planLabel;
 
   switch (planCommits.kind) {
     case 'single':
       return `- Commits since the handover${ getCommitCounts(facts) }.`;
     case 'unread':
-      return `${ label }not read, ${ toOneLine(planCommits.cause) }.`;
+      return `${ planLabel }not read, ${ toOneLine(planCommits.cause) }.`;
+    case 'moved-unread':
+      return `${ MOVED_COMMITS_LABEL }not read, ${ toOneLine(planCommits.cause) }.`;
+    case 'moved':
+      label = MOVED_COMMITS_LABEL;
+      break;
     case 'read':
       break;
   }
@@ -355,7 +368,8 @@ function getCommitsLine(facts: ReportFacts): string {
     return `${ label }none.`;
   }
 
-  const listed = counts.filter(({ count }, index) => index === 0 || count > 0);
+  const listed = counts.filter(({ count }, index) =>
+    (index === 0 && planCommits.kind === 'read') || count > 0);
   const branches = listed.map(({ name, count }, index) =>
     `${ formatCode(name) } ${ String(count) }${ index === 0 ? '' : ' more' }`);
 

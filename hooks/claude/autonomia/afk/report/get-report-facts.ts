@@ -81,12 +81,16 @@ export interface DirectionReviews {
 }
 
 // The commits on the plan's branches in a run bound to a plan, or the first
-// line of the error that stopped their count; single in a run with no plan,
-// whose commits line counts the commits as before.
+// line of the error that stopped their count; moved, or moved-unread with
+// that line, when the plan names no branch and the report lists the branches
+// moved since the handover, whose commits it counts then; single in a run
+// with no plan, whose commits line counts the commits as before.
 export type PlanCommits =
   | { readonly kind: 'single' }
   | { readonly kind: 'read'; readonly commits: BranchCommits }
-  | { readonly kind: 'unread'; readonly cause: string };
+  | { readonly kind: 'unread'; readonly cause: string }
+  | { readonly kind: 'moved'; readonly commits: BranchCommits }
+  | { readonly kind: 'moved-unread'; readonly cause: string };
 
 // Every fact of the report, each read from a command or a run file; none
 // comes from a transcript, which holds the account's email.
@@ -237,6 +241,11 @@ export function getReportFacts(
     },
     env,
   );
+  const moved = readMovedBranches(
+    state,
+    { list, bound, rootBranch: branch, defaultBranches, handoverCommit: restorePoint.commit },
+    env,
+  );
 
   return {
     runId: state.runId,
@@ -253,7 +262,7 @@ export function getReportFacts(
     planCommits: bound.kind === 'read' && bound.plan !== undefined
       ? readPlanCommits(
         root,
-        { landing: onLanding.landing, named: list?.branch, rootBranch: branch, subPlans },
+        { landing: onLanding.landing, named: list?.branch, rootBranch: branch, subPlans, moved },
         { restorePrefix, handoverCommit: restorePoint.commit, env },
       )
       : { kind: 'single' },
@@ -267,11 +276,7 @@ export function getReportFacts(
     heldCommits: onLanding.heldCommits,
     branch,
     landing: onLanding.landing,
-    moved: readMovedBranches(
-      state,
-      { list, bound, rootBranch: branch, defaultBranches, handoverCommit: restorePoint.commit },
-      env,
-    ),
+    moved,
     defaultBranches,
     restorePrefix,
     // The state root's tree stamp is no copy the report counts.
@@ -330,7 +335,10 @@ function readRunLaunches(state: RunState, env: NodeJS.ProcessEnv): SessionLaunch
 // it elsewhere, else from its copy or the handover commit when it is not the
 // work root's, as in a master plan's run; else the work root's HEAD, named
 // HEAD when detached, from the handover commit; then the Sub-plans branches
-// the run made. A git command that fails gives its first line.
+// the run made. When the report lists branches moved since the handover, as
+// for a plan that names no branch on a default branch, the work root's HEAD
+// first, then each moved branch, labeled moved. A git command that fails gives
+// its first line, as does a failed read of the moved branches.
 function readPlanCommits(
   root: string,
   reads: {
@@ -338,6 +346,7 @@ function readPlanCommits(
     readonly named: string | undefined;
     readonly rootBranch: string;
     readonly subPlans: SubPlanBranches;
+    readonly moved: MovedBranches;
   },
   handover: {
     readonly restorePrefix: string;
@@ -345,8 +354,14 @@ function readPlanCommits(
     readonly env: NodeJS.ProcessEnv;
   },
 ): PlanCommits {
-  const { landing, named, rootBranch, subPlans } = reads;
+  const { landing, named, rootBranch, subPlans, moved } = reads;
   const { restorePrefix, handoverCommit, env } = handover;
+
+  if (moved.kind === 'unread') {
+    return { kind: 'moved-unread', cause: moved.cause };
+  }
+
+  const isMoved = moved.branches.length > 0;
   const subPlanNames = subPlans.kind === 'master' ? subPlans.branches.map(({ name }) => name) : [];
   const isNamedApart = named !== undefined && named !== rootBranch;
   let first: CountedBranch | undefined;
@@ -357,18 +372,22 @@ function readPlanCommits(
     first = { name: rootBranch === '' ? DETACHED : rootBranch, tip: 'HEAD', base: handoverCommit };
   }
 
+  let names = subPlanNames;
+
+  if (isMoved) {
+    names = moved.branches.map(({ name }) => name);
+  } else if (first === undefined && isNamedApart) {
+    names = [named, ...subPlanNames];
+  }
+
   try {
-    return {
-      kind: 'read',
-      commits: countBranchCommits(root, {
-        first,
-        names: first === undefined && isNamedApart ? [named, ...subPlanNames] : subPlanNames,
-        restorePrefix,
-        handoverCommit,
-      }, env),
-    };
+    const commits = countBranchCommits(root, { first, names, restorePrefix, handoverCommit }, env);
+
+    return isMoved ? { kind: 'moved', commits } : { kind: 'read', commits };
   } catch (error) {
-    return { kind: 'unread', cause: getFirstLine(error) };
+    const cause = getFirstLine(error);
+
+    return isMoved ? { kind: 'moved-unread', cause } : { kind: 'unread', cause };
   }
 }
 

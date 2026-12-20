@@ -47,6 +47,8 @@ const EMAIL = 'person@example.invalid';
 const SUB_PLAN_LINES = ['- Push', '- Merge', '- Waits', '- Sub-plan branches'];
 // The note the first line ends with in a run whose finish.json names no goal.
 const NOT_VERIFIED = '; a goal of the handover is not verified';
+const MOVED_COMMITS_LABEL = '- Commits on every branch moved since the handover, information '
+  + 'only, each counted once, other work\'s commits included: ';
 // The starts of the head's lines on the goals, the direction, the launches
 // and the weekly limit, right after the first.
 const RUN_LINES = ['- Goals', '- Goal ', '- Direction', '- Launches', '- Weekly limit'];
@@ -2130,6 +2132,64 @@ test('counts the commits on the plan\'s branches once in a run bound to a plan',
   ]);
 });
 
+test('counts the moved branches\' commits once when the plan names no branch', (t) => {
+  const run = makePlanRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  moveTwoWorktreeBranches(t, run);
+
+  const { head } = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(head.split('\n').filter((line) => line.startsWith('- Commits')), [
+    `${ MOVED_COMMITS_LABEL }3 in all; \`feat/landing\` 2, \`feat/next\` 1 more. ${ NO_FENCES }`,
+  ]);
+});
+
+test('counts the plan\'s branches alone when finish.json names a branch', (t) => {
+  const run = makePlanRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  moveTwoWorktreeBranches(t, run);
+  writeBranchList(run, LANDING);
+
+  const { head } = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(head.split('\n').filter((line) => line.startsWith('- Commits')), [
+    '- Commits on the plan\'s branches since the handover, information only, each counted once: '
+      + `2 in all; \`feat/landing\` 2. ${ NO_FENCES }`,
+  ]);
+});
+
+test('says the moved branches\' commits were not read when git fails', (t) => {
+  const run = makePlanRun(t);
+  const root = run.projectRoot;
+
+  runGit(['branch', OLD], root);
+
+  const restorePoint = getRestorePoint(run);
+  const tree = runGit(['rev-parse', 'HEAD^{tree}'], root).trim();
+  const parent = runGit(['commit-tree', tree, '-m', 'lost'], root).trim();
+  const tip = runGit(['commit-tree', tree, '-p', parent, '-m', 'old'], root).trim();
+
+  // A tip whose parent git no longer holds, so counting its commits fails.
+  runGit(['update-ref', `refs/heads/${ OLD }`, tip], root);
+  rmSync(runGit(
+    ['rev-parse', '--path-format=absolute', '--git-path', `objects/${ parent.slice(0, 2) }/${
+      parent.slice(2) }`],
+    root,
+  ).trim());
+
+  const { head } = writeReport(run.state, restorePoint, process.env);
+  const lines = head.split('\n').filter((line) => line.startsWith('- Commits'));
+
+  assert.equal(lines.length, 1);
+  assert.ok(
+    String(lines[0]).startsWith(`${ MOVED_COMMITS_LABEL }not read, git rev-list --count `),
+    lines[0],
+  );
+  assert.ok(String(lines[0]).endsWith(`. ${ NO_FENCES }`), lines[0]);
+});
+
 function makeScene(t: TestContext): Scene {
   const run = makeAfkRun(t, {
     files: [{ path: 'src/legacy/old.ts', text: 'old\n' }, { path: 'README.md', text: 'r\n' }],
@@ -2183,6 +2243,30 @@ function makeMasterRun(t: TestContext, branches: readonly string[]): AfkRun {
   runGit(['config', 'init.defaultBranch', ''], run.projectRoot);
 
   return run;
+}
+
+// A run bound to a single plan, in a repository whose branch is main.
+function makePlanRun(t: TestContext): AfkRun {
+  const run = makeAfkRun(t, {
+    files: [{ path: `.yapus/plans/${ MASTER_PLAN }/plan.md`, text: '# work\n' }],
+    state: { plan: MASTER_PLAN, planSource: 'prompt-log' },
+  });
+
+  runGit(['branch', '--move', 'main'], run.projectRoot);
+
+  return run;
+}
+
+// Opens LANDING in a worktree with 2 commits, then feat/next in another
+// worktree from LANDING's tip with 1 more, so the two share 2 commits.
+function moveTwoWorktreeBranches(t: TestContext, run: AfkRun): void {
+  const landing = addLandingWorktree(t, run, LANDING);
+  const next = join(makeTempDir(t), 'next');
+
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'a'], landing);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'b'], landing);
+  runGit(['worktree', 'add', '--quiet', '-b', 'feat/next', next, LANDING], run.projectRoot);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'c'], next);
 }
 
 function writeRecordRows(state: RunState, rows: readonly object[]): void {
