@@ -6,6 +6,7 @@ import { openServer } from '../../../transport/open-server.ts';
 const REQUIRED: readonly string[] = [
   'sessionStart', 'userPromptSubmit', 'preToolUse', 'permissionRequest', 'stop',
 ];
+const MARKET = '@yapus';
 const REFUSAL = '$autonomia:afk does not start. Install and review the hooks for ';
 
 // A SessionStart stamp does not attest to the other handlers. Ask Codex
@@ -34,11 +35,16 @@ function reviewRefusal(hook: Hook, reply: Fields): string | undefined {
   const rows = Array.isArray(data) ? data.filter(isRecord).flatMap((group) =>
     Array.isArray(group.hooks) ? group.hooks.filter(isRecord) : []) : [];
 
-  for (const owner of [...hook.dependencies, hook.plugin]) {
-    const handlers = rows.filter((row) => row.pluginId === `${ owner }@yapus`);
+  const installed = rows.flatMap(({ pluginId }) =>
+    typeof pluginId === 'string' && pluginId.endsWith(MARKET)
+      ? [pluginId.slice(0, -MARKET.length)] : []);
+
+  for (const owner of new Set([...hook.dependencies, hook.plugin, ...installed])) {
+    const handlers = rows.filter((row) => row.pluginId === owner + MARKET);
     const pending = handlers.find((row) => row.enabled !== true || row.trustStatus !== 'trusted');
     const required = owner === hook.plugin ? REQUIRED : ['sessionStart'];
-    const missing = required.find((event) => !handlers.some((row) => row.eventName === event));
+    const missing = owner === hook.plugin || hook.dependencies.includes(owner)
+      ? required.find((event) => !handlers.some((row) => row.eventName === event)) : undefined;
 
     if (pending !== undefined || missing !== undefined) {
       const event = typeof pending?.eventName === 'string' ? pending.eventName : missing;

@@ -11,7 +11,9 @@ export interface TurnContext {
 
 const SANDBOXES: readonly string[] = ['read-only', 'workspace-write', 'danger-full-access'];
 const APPROVALS: readonly string[] = ['on-request', 'never'];
-const MARK = '"turn_context"';
+const GRANULAR: readonly string[] = [
+  'rules', 'sandbox_approval', 'skill_approval', 'request_permissions', 'mcp_elicitations',
+];
 
 // The policies of the last turn_context line of the session's transcript,
 // Codex's rollout file, which holds one from SessionStart on: the type of its
@@ -32,7 +34,7 @@ export function readTranscript(path: unknown): TurnContext | undefined {
   }
 
   for (const line of text.split('\n').reverse()) {
-    if (!line.includes(MARK)) {
+    if (line.trim() === '') {
       continue;
     }
 
@@ -66,7 +68,8 @@ function policies(payload: unknown): TurnContext | undefined {
 
   if (isRecord(approval) && Object.keys(approval).length === 1 && isRecord(approval.granular)
     && Object.keys(approval.granular).length > 0
-    && Object.values(approval.granular).every((flag) => typeof flag === 'boolean')) {
+    && Object.entries(approval.granular).every(([key, flag]) =>
+      GRANULAR.includes(key) && typeof flag === 'boolean')) {
     return { sandbox: sandbox.type, approvalPolicy: 'granular' };
   }
 

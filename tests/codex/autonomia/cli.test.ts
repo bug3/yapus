@@ -314,7 +314,7 @@ test('refuses a start when only Contextus has started among the dependencies', (
   assert.match(answer.stdout, /needs orchestra, memento.*review the hooks/u);
 });
 
-function startWithReview(t: TestContext, trustStatus: string) {
+function startWithReview(t: TestContext, trustStatus: string, ordo = 'trusted') {
   const market = join(makeTempDir(t), 'market');
 
   buildMarket(market);
@@ -341,7 +341,9 @@ function startWithReview(t: TestContext, trustStatus: string) {
     pluginId: `${ name }@yapus`, enabled: true, trustStatus: 'trusted', eventName: 'sessionStart',
   }));
   const guard = { pluginId: 'autonomia@yapus', enabled: true, trustStatus: 'trusted' };
-  const reply = { data: [{ hooks: [...hooks, { ...guard, eventName: 'preToolUse' },
+  const reply = { data: [{ hooks: [...hooks,
+    { ...guard, pluginId: 'ordo@yapus', eventName: 'preToolUse', trustStatus: ordo },
+    { ...guard, eventName: 'preToolUse' },
     { ...guard, eventName: 'userPromptSubmit' }, { ...guard, eventName: 'stop' },
     { ...guard, eventName: 'permissionRequest', trustStatus }] }] };
 
@@ -362,6 +364,13 @@ function startWithReview(t: TestContext, trustStatus: string) {
 
   return { answer: runHook(join(plugin, HOOK), { ...place, env }, input), env };
 }
+
+test('refuses a start when an installed Ordo hook awaits review', (t) => {
+  const { answer, env } = startWithReview(t, 'trusted', 'modified');
+
+  assert.match(answer.stdout, /review.*ordo.*preToolUse/u);
+  assert.equal(existsSync(afkPlaces(env).marker), false);
+});
 
 test('starts with reviewed dependencies and guards', (t) => {
   const { answer } = startWithReview(t, 'trusted');

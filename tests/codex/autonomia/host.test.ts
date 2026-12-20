@@ -336,6 +336,21 @@ test('refuses an incomplete latest turn instead of inheriting an earlier sandbox
     undefined);
 });
 
+test('refuses a start after a torn last line before the context type ends', async (t) => {
+  const place = makePlace(t);
+  const path = writeTranscript(t, [turnContext('workspace-write'), '{"type":"turn_cont']);
+
+  assert.equal((await checkHost(makeHook(place, path), START, account('chatgpt'))).kind, 'refuse');
+});
+
+test('refuses a start with an unknown granular approval flag', async (t) => {
+  const place = makePlace(t);
+  const context = turnContext('workspace-write', { granular: { made_up: true } });
+
+  assert.equal((await checkHost(makeHook(place, writeTranscript(t, [context])), START,
+    account('chatgpt'))).kind, 'refuse');
+});
+
 test('rejects unknown sandbox and approval policies', (t) => {
   assert.equal(readTranscript(writeTranscript(t, [turnContext('unknown')])), undefined);
   assert.equal(readTranscript(writeTranscript(t, [turnContext('read-only', 'untrusted')])),

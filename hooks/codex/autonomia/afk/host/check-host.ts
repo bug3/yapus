@@ -27,8 +27,7 @@ const PAID_WAY = 'sign in with ChatGPT, or allow paid steps with --api-steps <n>
 // context to read; while a Claude Code run is active in the repository of the
 // hook's directory; or, with no paid step allowed, on an account other than a
 // ChatGPT sign-in or one that cannot be read. The account is read last, as
-// the read starts a Codex server. A dependency that is not active is refused
-// before the handler, by handleEvent.
+// the read starts a Codex server.
 export async function checkHost(
   hook: Hook,
   handover: Start,
