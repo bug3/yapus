@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  readPlanRows,
+  toPlanId,
+} from '../../../../../hooks/claude/autonomia/plans/read-plan-rows.ts';
+
+test('reads the rows of a Sub-plans table with their waits and files', () => {
+  const plan = [
+    '# work',
+    '',
+    '## Sub-plans',
+    '',
+    '| Id | Name | Waits for | Branch | Files |',
+    '|---|---|---|---|---|',
+    '| SP1 | afk | none | `feat/x-afk` | `hooks/a.ts`, `tests/a.test.ts` |',
+    '| SP2 | run | SP1 (both change `hooks/a.ts`) | `feat/x-run` | `hooks/a.ts` |',
+    '',
+    '## Status',
+    '',
+    '- SP1: done with `abc1234`.',
+  ].join('\n');
+
+  assert.deepEqual(readPlanRows(plan), {
+    kind: 'master',
+    rows: [
+      {
+        id: 'SP1',
+        label: 'SP1',
+        waitsFor: [],
+        files: ['hooks/a.ts', 'tests/a.test.ts'],
+        state: 'done',
+      },
+      { id: 'SP2', label: 'SP2', waitsFor: ['SP1'], files: ['hooks/a.ts'], state: 'open' },
+    ],
+  });
+});
+
+test('reads the rows of the first Slices table with their needs', () => {
+  const plan = [
+    '## Slices',
+    '',
+    '| Id | Intent | Files (with their tests) | Needs | Oracle |',
+    '|---|---|---|---|---|',
+    '| S1 | one | `a.ts` | none | `npm test` |',
+    '| S2 | two | `b.ts` | S1 (`a.ts`); S1 again | `npm test` |',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    '| S9 | `c.ts` | none |',
+    '',
+    '## Status',
+    '',
+    '| Id | State |',
+    '|---|---|',
+    '| S1 | done |',
+  ].join('\n');
+
+  assert.deepEqual(readPlanRows(plan), {
+    kind: 'slices',
+    rows: [
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'done' },
+      { id: 'S2', label: 'S2', waitsFor: ['S1'], files: ['b.ts'], state: 'open' },
+    ],
+  });
+});
+
+test('reads the state of a row from list and table forms of Status', () => {
+  const plan = [
+    '## Slices',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    '| S1 | `a.ts` | none |',
+    '| S2 | `b.ts` | none |',
+    '| S3 | `c.ts` | none |',
+    '| S4 | `d.ts` | none |',
+    '| S5 | `e.ts` | none |',
+    '',
+    '## Status',
+    '',
+    'S4 is done, a sentence and no list item.',
+    '- S1 blocked: it waits until S2 is done.',
+    '* **S2**: Done with `abc1234`.',
+    '1. S3 waits for nothing.',
+    '| S5 | open, then done |',
+    '| S1 | done |',
+  ].join('\n');
+
+  assert.deepEqual(readPlanRows(plan), {
+    kind: 'slices',
+    rows: [
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'blocked' },
+      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'done' },
+      { id: 'S3', label: 'S3', waitsFor: [], files: ['c.ts'], state: 'open' },
+      { id: 'S4', label: 'S4', waitsFor: [], files: ['d.ts'], state: 'open' },
+      { id: 'S5', label: 'S5', waitsFor: [], files: ['e.ts'], state: 'open' },
+    ],
+  });
+});
+
+test('reads a state word that stands before the row id in its Status line', () => {
+  const plan = [
+    '## Slices',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    '| S1 | `a.ts` | none |',
+    '| S2 | `b.ts` | none |',
+    '',
+    '## Status',
+    '',
+    '- Done: S1, S2',
+  ].join('\n');
+
+  assert.deepEqual(readPlanRows(plan), {
+    kind: 'slices',
+    rows: [
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'done' },
+      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'open' },
+    ],
+  });
+});
+
+test('matches padded and unpadded ids across the table, the needs and Status', () => {
+  const plan = [
+    '## Slices',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    '| S01 | `a.ts` | none |',
+    '| S10 | `b.ts` | S1, S001 |',
+    '',
+    '## Status',
+    '',
+    '- S1: done',
+    '- S010: blocked on a question',
+  ].join('\n');
+
+  assert.deepEqual(readPlanRows(plan), {
+    kind: 'slices',
+    rows: [
+      { id: 'S1', label: 'S01', waitsFor: [], files: ['a.ts'], state: 'done' },
+      { id: 'S10', label: 'S10', waitsFor: ['S1'], files: ['b.ts'], state: 'blocked' },
+    ],
+  });
+});
+
+test('gives unknown files for a cell with no code span and cuts a glob at its first star', () => {
+  const plan = [
+    '## Slices',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    '| S1 | the docs | none |',
+    '| S2 | `hooks/codex/**`, `plugins/*/plugin.json` | none |',
+  ].join('\n');
+
+  assert.deepEqual(readPlanRows(plan), {
+    kind: 'slices',
+    rows: [
+      { id: 'S1', label: 'S1', waitsFor: [], files: undefined, state: 'open' },
+      { id: 'S2', label: 'S2', waitsFor: [], files: ['hooks/codex/', 'plugins/'], state: 'open' },
+    ],
+  });
+});
+
+test('reads no rows from a plan with no Slices or Sub-plans table', () => {
+  assert.deepEqual(
+    [
+      readPlanRows('# work\n\n## Goal\n\n| Id | Files |\n|---|---|\n| S1 | `a.ts` |\n'),
+      readPlanRows('# work\n\n## Slices\n\nNone yet.\n\n## Status\n\n- S1: open\n'),
+      readPlanRows('## Sub-plans\n\nNone yet.\n\n## Slices\n\n| Id | Files |\n|---|---|\n'
+        + '| S1 | `a.ts` |\n'),
+      readPlanRows('## Slices\n\n```\n| Id | Files |\n|---|---|\n| S1 | `a.ts` |\n```\n'),
+    ],
+    [{ kind: 'none' }, { kind: 'none' }, { kind: 'none' }, { kind: 'none' }],
+  );
+});
+
+test('reads an id written as S or SP and a number without its padding', () => {
+  assert.deepEqual(
+    [toPlanId('S03'), toPlanId('SP02'), toPlanId(' S10 '), toPlanId('S0'), toPlanId('SP1')],
+    ['S3', 'SP2', 'S10', 'S0', 'SP1'],
+  );
+});
+
+test('reads no id from other text', () => {
+  assert.deepEqual(
+    [
+      toPlanId('F3'),
+      toPlanId('s3'),
+      toPlanId('S3,'),
+      toPlanId('judge'),
+      toPlanId('S'),
+      toPlanId('SP'),
+    ],
+    [undefined, undefined, undefined, undefined, undefined, undefined],
+  );
+});
