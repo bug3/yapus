@@ -69,17 +69,27 @@ test('a slow desktop CLI cannot trigger a fallback after the worker deadline', a
   assert.equal(existsSync(marker), false);
 });
 
+interface Search {
+  readonly given?: string;
+  // The session's own setting, unset when undefined.
+  readonly own?: string | undefined;
+}
+
 // An app-server whose worker thread is always persistent, which acknowledges a name change
-// but cannot attest to it and reads the web search it is given; it logs its arguments and
-// each method.
-function fakeServer(lab: Lab, log: string, webSearch = 'disabled'): void {
+// but cannot attest to it and reads the web search it is given, or the session's own when
+// started without one; it logs its arguments and each method.
+function fakeServer(
+  lab: Lab, log: string, { given = 'disabled', own }: Search = {},
+): void {
   writeFileSync(join(lab.cwd, 'codex'), `#!${ process.execPath }
 const log = ${ JSON.stringify(log) };
 require('node:fs').appendFileSync(log, process.argv.slice(2).join(' ') + '\\n');
 const worker = { id: 'w', sessionId: 'w', parentThreadId: null, forkedFromId: null,
   attachedToThreadId: null, ephemeral: false };
+const isGiven = process.argv.some((arg) => arg.startsWith('web_search='));
 const config = { model_provider: 'lab', service_tier: null,
-  web_search: ${ JSON.stringify(webSearch) }, mcp_servers: {}, agents: { enabled: false },
+  web_search: isGiven ? ${ JSON.stringify(given) } : ${ JSON.stringify(own) },
+  mcp_servers: {}, agents: { enabled: false },
   features: {
     plugins: false, hooks: false, apps: false, multi_agent: false, multi_agent_v2: false,
     memories: false, shell_tool: false } };
@@ -148,17 +158,42 @@ test('starts no worker whose web search differs from its role', async (t) => {
   // A reader takes the default, disabled.
   for (const [given, role] of [['live', {}], ['cached', { webSearch: 'disabled' }],
     ['disabled', { webSearch: 'live' }]] as const) {
-    fakeServer(lab, log, given);
+    fakeServer(lab, log, { given });
     await assert.rejects(runTurn(request, { ...task, ...role }), /tool isolation/);
   }
 
   assert.doesNotMatch(readFileSync(log, 'utf8'), /thread\/start/);
 
   // A web researcher's live search passes, and the ephemeral check comes next.
-  fakeServer(lab, log, 'live');
+  fakeServer(lab, log, { given: 'live' });
   await assert.rejects(runTurn(request, { ...task, webSearch: 'live' }),
     /clean read-only worker/);
   assert.match(readFileSync(log, 'utf8'), /-c web_search="live"/);
+});
+
+test('starts no web researcher when the session turned its web search off', async (t) => {
+  const lab = makeLab(t);
+  const request = parent(lab);
+  const log = join(lab.root, 'calls');
+  const task = {
+    selection: request, timeout: 5000, input: 'q', instructions: 'test', webSearch: 'live',
+    signal: new AbortController().signal, started: () => assert.fail(),
+  };
+
+  fakeServer(lab, log, { given: 'live', own: 'disabled' });
+  await assert.rejects(runTurn(request, task), {
+    message: 'Web search is off in this session\'s Codex config. '
+      + 'Set web_search = "live" in config.toml to start a web-researcher',
+  });
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /web_search=|thread\/start/);
+
+  // A live, cached or unset setting lets the start go on to its thread check.
+  for (const own of ['live', 'cached', undefined]) {
+    writeFileSync(log, '');
+    fakeServer(lab, log, { given: 'live', own });
+    await assert.rejects(runTurn(request, task), /clean read-only worker/);
+    assert.match(readFileSync(log, 'utf8'), /-c web_search="live"/);
+  }
 });
 
 test('renames a titled worker to the state its job ends in', async (t) => {
