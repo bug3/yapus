@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -124,6 +126,30 @@ test('accepts the measured reply on macOS and refuses one that differs in one fi
 
   assert.throws(() => {
     verifyAccess({ ...reply(job), cwd: inside }, { ...folder, cwd: inside }, 'darwin');
+  }, refused('kept paths'));
+});
+
+test('compares a root with the kept paths in the form the disk holds it', (t) => {
+  const lab = makeLab(t);
+  const job = makeJob(lab, 'one');
+  const other = makeJob(lab, 'two');
+  const folder = access(lab, job, other);
+  const link = join(job.root, 'link');
+
+  symlinkSync(join(lab.cwd, 'src'), link);
+  verifyAccess(reply(job), folder, 'darwin');
+
+  // A root spelled in other letter case than a kept path, or reached through a link into one.
+  for (const root of [join(lab.root, 'runtime/orchestra/workers/TWO/git'), link]) {
+    assert.throws(() => {
+      verifyAccess(reply(job, { writableRoots: [job.git, job.tmp, root] }),
+        { ...folder, roots: [job.git, root] }, 'darwin');
+    }, refused('kept paths'));
+  }
+
+  assert.throws(() => {
+    verifyAccess(reply(job), { ...folder, kept: [...folder.kept, join(lab.root, 'missing')] },
+      'darwin');
   }, refused('kept paths'));
 });
 

@@ -1,5 +1,5 @@
 import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isRecord } from '../../../shared/is-record.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
 import { openServer, type Server } from '../../transport/open-server.ts';
@@ -78,12 +78,34 @@ function unverified(part: string): Error {
   return new Error(`Isolation unverified: ${ part }`, { cause: ISOLATION });
 }
 
-function real(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return resolve(path);
+function isMissing(error: unknown): boolean {
+  return isRecord(error) && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
+}
+
+// A path's on-disk form: the native real path of its nearest existing ancestor, links followed
+// and letter case as the disk holds it, with the missing parts appended; undefined when a part
+// exists but cannot be resolved.
+function onDisk(path: string): string | undefined {
+  const missing: string[] = [];
+  let at = resolve(path);
+
+  for (;;) {
+    try {
+      return join(realpathSync.native(at), ...missing);
+    } catch (error) {
+      if (!isMissing(error) || dirname(at) === at) {
+        return undefined;
+      }
+
+      missing.unshift(basename(at));
+      at = dirname(at);
+    }
   }
+}
+
+// macOS's disk ignores letter case, so two spellings of one folder compare equal there.
+function folded(path: string, platform: string): string {
+  return platform === 'darwin' ? path.toLowerCase() : path;
 }
 
 function liesIn(path: string, folder: string): boolean {
@@ -92,8 +114,24 @@ function liesIn(path: string, folder: string): boolean {
   return way === '' || (way !== '..' && !way.startsWith(`..${ sep }`) && !isAbsolute(way));
 }
 
+function onDiskAll(paths: readonly string[], part: string): string[] {
+  return [...new Set(paths.map((path) => {
+    const found = onDisk(path);
+
+    if (found === undefined) {
+      throw unverified(part);
+    }
+
+    return found;
+  }))].sort();
+}
+
 function writableRoots(access: Folder): string[] {
-  return [...new Set([...access.roots, access.tmp].map(real))].sort();
+  return onDiskAll([...access.roots, access.tmp], 'writable roots');
+}
+
+function keys(paths: readonly string[], platform: string): string {
+  return [...new Set(paths.map((path) => folded(path, platform)))].sort().join('\0');
 }
 
 // Throws an error caused by ISOLATION unless the platform is one where the sandbox was
@@ -106,7 +144,11 @@ export function verifyAccess(started: Fields, access: Folder, platform: string):
     throw unverified('platform');
   }
 
-  if (typeof started.cwd !== 'string' || real(started.cwd) !== real(access.cwd)) {
+  const cwd = typeof started.cwd === 'string' ? onDisk(started.cwd) : undefined;
+  const own = onDisk(access.cwd);
+
+  if (cwd === undefined || own === undefined
+    || folded(cwd, platform) !== folded(own, platform)) {
     throw unverified('cwd');
   }
 
@@ -120,9 +162,9 @@ export function verifyAccess(started: Fields, access: Folder, platform: string):
     throw unverified('writable roots');
   }
 
-  const roots = [...new Set(given.map(real))].sort();
+  const roots = onDiskAll(given, 'writable roots');
 
-  if (roots.join('\0') !== writableRoots(access).join('\0')) {
+  if (keys(roots, platform) !== keys(writableRoots(access), platform)) {
     throw unverified('writable roots');
   }
 
@@ -134,9 +176,16 @@ export function verifyAccess(started: Fields, access: Folder, platform: string):
     throw unverified('temporary folders');
   }
 
-  const kept = access.kept.map(real);
+  // A kept path that cannot be resolved could hide any root, so it fails the check.
+  const kept = access.kept.map((path) => {
+    try {
+      return folded(realpathSync.native(path), platform);
+    } catch {
+      throw unverified('kept paths');
+    }
+  });
 
-  if ([real(started.cwd), ...roots].some((path) => kept.some((folder) =>
+  if ([cwd, ...roots].map((path) => folded(path, platform)).some((path) => kept.some((folder) =>
     liesIn(path, folder) || liesIn(folder, path)))) {
     throw unverified('kept paths');
   }
@@ -298,7 +347,7 @@ export async function openWorker(
       sandbox: 'workspace-write', config: { sandbox_workspace_write: {
         writable_roots: writableRoots(access), network_access: false,
         exclude_slash_tmp: true, exclude_tmpdir_env_var: true,
-      }, projects: { [real(cwd)]: { trust_level: 'untrusted' } } },
+      }, projects: { [onDisk(cwd) ?? cwd]: { trust_level: 'untrusted' } } },
     } : { sandbox: 'read-only' };
     const started = await server.call('thread/start', {
       cwd, model, modelProvider: provider, approvalPolicy: 'never', ...sandbox,
