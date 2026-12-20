@@ -9,6 +9,7 @@ import { readPlanRows } from '../../plans/read-plan-rows.ts';
 import { STATE_TREE } from '../command/start-run.ts';
 import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
+import { readAskedReviews } from '../record/judge/read-asked-reviews.ts';
 import { listMovedBranches, type MovedBranch } from '../landing/list-moved-branches.ts';
 import { readFinishList } from '../../../shared/afk/record/read-finish-list.ts';
 import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
@@ -163,8 +164,6 @@ export interface ReportFacts {
 }
 
 const RESTORE_REF_PREFIX = 'refs/yapus/afk';
-// The judge ids of a direction review, D1 on.
-const DIRECTION_REVIEW = /^D[1-9]\d*$/u;
 // How the commits line names the work root's branch when HEAD is detached.
 const DETACHED = 'HEAD';
 const BRANCHES = 'refs/heads/';
@@ -303,24 +302,20 @@ export function getReportFacts(
   };
 }
 
-// The direction reviews D<n> by their judge rows, each once, those with a
-// verdict row, and those whose last verdict row is a REWORK.
+// The direction reviews D<n> the run asked for, each once, by their judge
+// rows that a later check row names (readAskedReviews), as the Stop hook
+// counts them, so a judge row alone counts for nothing; those with a verdict
+// row, and those whose last verdict row is a REWORK.
 function getDirectionReviews(rows: readonly StoredRow[]): DirectionReviews {
-  const items = (kind: string): string[] => rows.flatMap((row) => {
-    const { item } = row.fields;
-
-    return row.kind === kind && typeof item === 'string' && DIRECTION_REVIEW.test(item)
-      ? [item]
-      : [];
-  });
-  const ids = [...new Set(items('judge'))];
-  const verdicts = new Set(items('verdict'));
+  const ids = [...new Set(readAskedReviews(rows).map(({ fields }) => String(fields.item)))];
+  const isVerdict = (row: StoredRow, id: string): boolean =>
+    row.kind === 'verdict' && row.fields.item === id;
 
   return {
     ids,
-    answered: ids.filter((id) => verdicts.has(id)),
-    rework: ids.filter((id) => rows.findLast((row) =>
-      row.kind === 'verdict' && row.fields.item === id)?.fields.verdict === 'REWORK'),
+    answered: ids.filter((id) => rows.some((row) => isVerdict(row, id))),
+    rework: ids.filter((id) =>
+      rows.findLast((row) => isVerdict(row, id))?.fields.verdict === 'REWORK'),
   };
 }
 

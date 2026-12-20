@@ -2058,6 +2058,7 @@ test('lists the last direction row, the direction reviews and the weekly limit r
   const direction = { kind: 'direction', drift: 'none' };
   const judge = { time: 't', kind: 'judge', diff: 'judge/D.diff', hash: 'h' };
   const verdict = { time: 't', kind: 'verdict', hash: 'h', agentId: 'a' };
+  const check = { time: 't', kind: 'check', scope: 'direction', done: [], ready: [] };
 
   writeRecordRows(state, [
     { n: 1, time: 't', kind: 'limit', phase: 'start', cause: 'claude -p /usage exited 1' },
@@ -2080,6 +2081,11 @@ test('lists the last direction row, the direction reviews and the weekly limit r
     },
     // Asked, and its review returned no verdict.
     { ...judge, n: 10, item: 'D3' },
+    { ...check, n: 11, review: { id: 'D1', causes: ['hour'] } },
+    { ...check, n: 12, review: { id: 'D2', causes: ['hour'] } },
+    { ...check, n: 13, review: { id: 'D3', causes: ['hour'] } },
+    // A judge row whose check row was not written, so its review was never asked.
+    { ...judge, n: 14, item: 'D4' },
   ]);
 
   const report = writeReport(state, restorePoint, process.env);
