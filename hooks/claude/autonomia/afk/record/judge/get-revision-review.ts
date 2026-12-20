@@ -1,53 +1,117 @@
-import type { FinishList } from '../../../../../shared/afk/finish-limits.ts';
+import { parseFinishList } from '../../../../shared/afk/record/read-finish-list.ts';
 import type { StoredRow } from '../../../../shared/afk/record/read-run-rows.ts';
 import { getChangedItems } from './get-changed-items.ts';
 import { getCountedVerdicts } from './get-review-verdicts.ts';
 
-// The review R<k> a revision of the list as read asks, given the rows before
-// it: its id, the text of the previous revision and why it is asked; none
-// for revision 0, a list that names no goal, a previous revision an older
-// version recorded without its text, or a revision that removes and changes
-// nothing and follows no REWORK (isAfterRework).
+// A revision of finish.json with its review's id, R<k> for revision k, and
+// why record revise asks that review, undefined when it asks none.
+export interface RevisionReview {
+  readonly id: string;
+  readonly revision: StoredRow;
+  readonly why: string | undefined;
+}
+
+// A review of a revision of the list: its id, the text of the previous
+// revision it is compared with, the revision's own text and why it is asked.
+export interface AskedReview {
+  readonly id: string;
+  readonly from: string;
+  readonly to: string;
+  readonly why: string;
+}
+
+// Each revision of the record with the review it asks, decided as record
+// revise decides it from the rows before the revision (getWhy), so that a
+// review asked and never recorded is still known from the kept texts.
+export function getRevisionReviews(rows: readonly StoredRow[]): readonly RevisionReview[] {
+  return rows
+    .filter(({ kind }) => kind === 'revision')
+    .reduce<readonly RevisionReview[]>((reviews, revision) => {
+      const before = rows.filter(({ n }) => n < revision.n);
+      const why = getWhy(before, reviews, revision.fields.list);
+
+      return [...reviews, { id: `R${ String(reviews.length) }`, revision, why }];
+    }, []);
+}
+
+// The review R<k> a revision of finish.json with the text asks, given the
+// rows before it, or none (getWhy).
 export function getRevisionReview(
   rows: readonly StoredRow[],
-  finish: { readonly list: FinishList; readonly text: string },
-): { readonly id: string; readonly from: string; readonly why: string } | undefined {
-  const revisions = rows.filter(({ kind }) => kind === 'revision');
-  const from = revisions.at(-1)?.fields.list;
+  text: string,
+): AskedReview | undefined {
+  const reviews = getRevisionReviews(rows);
+  const from = reviews.at(-1)?.revision.fields.list;
+  const why = getWhy(rows, reviews, text);
 
-  if (typeof from !== 'string' || (finish.list.goals ?? []).length === 0) {
-    return undefined;
-  }
-
-  const changed = getChangedItems(from, finish.text);
-  const names = changed === undefined
-    ? []
-    : [...changed.items, ...changed.fences.map((text) => `the fence "${ text }"`)];
-  const id = `R${ String(revisions.length) }`;
-
-  if (names.length > 0) {
-    return { id, from, why: `it removes or changes ${ names.join(', ') }` };
-  }
-
-  return isAfterRework(rows, revisions)
-    ? { id, from, why: 'it follows a REWORK' }
+  return typeof from === 'string' && why !== undefined
+    ? { id: `R${ String(reviews.length) }`, from, to: text, why }
     : undefined;
 }
 
-// Whether the last verdict of the highest reviewed revision, one with a
-// judge row of its review, R0 for revision 0, is a REWORK of that revision's
-// own list (getCountedVerdicts). A verdict on a lower revision that returns
-// later, or one on a list the revision does not hold, decides nothing.
-function isAfterRework(rows: readonly StoredRow[], revisions: readonly StoredRow[]): boolean {
-  const reviewed = revisions.entries().toArray().findLast(([k]) => rows.some((row) =>
-    row.kind === 'judge' && row.fields.item === `R${ String(k) }`));
+// The reviews the revisions asked that no judge row on the revision's hash
+// records, as when writing the diff failed after the revision row.
+export function getMissingReviews(rows: readonly StoredRow[]): readonly AskedReview[] {
+  const reviews = getRevisionReviews(rows);
 
-  if (reviewed === undefined) {
-    return false;
+  return reviews.flatMap(({ id, revision, why }, k) => {
+    const from = reviews[k - 1]?.revision.fields.list;
+    const { hash, list: to } = revision.fields;
+    const isRecorded = rows.some((row) => row.kind === 'judge' && row.fields.item === id
+      && row.fields.hash === hash);
+
+    const missed = `the review ${ id } that revision ${ String(k) } asked was never recorded`;
+
+    return why === undefined || isRecorded || typeof from !== 'string' || typeof to !== 'string'
+      ? []
+      : [{ id, from, to, why: missed }];
+  });
+}
+
+// Whether the revision's review is asked, or a judge row among the rows
+// judges it.
+export function isReviewed(review: RevisionReview, rows: readonly StoredRow[]): boolean {
+  return review.why !== undefined
+    || rows.some((row) => row.kind === 'judge' && row.fields.item === review.id);
+}
+
+// Why a revision of the list with the text, after the reviews of the
+// earlier revisions and the rows before it, asks its review: it removes or
+// changes an item or a fence, or it follows a REWORK (isAfterRework). None
+// for revision 0, a list that names no goal, a previous revision an older
+// version recorded without its text, or a text that is not a finish list.
+function getWhy(
+  before: readonly StoredRow[],
+  reviews: readonly RevisionReview[],
+  text: unknown,
+): string | undefined {
+  const from = reviews.at(-1)?.revision.fields.list;
+  const list = typeof text === 'string' ? parseFinishList(text) : undefined;
+
+  if (typeof from !== 'string' || typeof text !== 'string' || typeof list !== 'object'
+    || (list.goals ?? []).length === 0) {
+    return undefined;
   }
 
-  const [k, revision] = reviewed;
+  const changed = getChangedItems(from, text);
+  const names = changed === undefined
+    ? []
+    : [...changed.items, ...changed.fences.map((fence) => `the fence "${ fence }"`)];
 
-  return getCountedVerdicts(rows, `R${ String(k) }`, revision.fields.hash).at(-1)?.verdict
-    === 'REWORK';
+  if (names.length > 0) {
+    return `it removes or changes ${ names.join(', ') }`;
+  }
+
+  return isAfterRework(before, reviews) ? 'it follows a REWORK' : undefined;
+}
+
+// Whether the last verdict of the highest reviewed revision (isReviewed) is
+// a REWORK of that revision's own list (getCountedVerdicts). A verdict on a
+// lower revision that returns later, or one on a list the revision does not
+// hold, decides nothing.
+function isAfterRework(before: readonly StoredRow[], reviews: readonly RevisionReview[]): boolean {
+  const last = reviews.findLast((review) => isReviewed(review, before));
+
+  return last !== undefined
+    && getCountedVerdicts(before, last.id, last.revision.fields.hash).at(-1)?.verdict === 'REWORK';
 }

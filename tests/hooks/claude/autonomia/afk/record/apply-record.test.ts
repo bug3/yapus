@@ -528,6 +528,37 @@ test('names in the launch of a review each removed item and fence', (t) => {
   );
 });
 
+test('asks the review a revision missed when writing its diff failed, on the next revise', (t) => {
+  const run = makeRun(t);
+  const { runDirectory } = run.state;
+  const judgeDirectory = join(runDirectory, 'judge');
+  const path = join(judgeDirectory, 'R1.diff');
+
+  writeFileSync(join(runDirectory, 'finish.json'), GOAL_LIST);
+  applyRecord(run.state, { kind: 'revise', reason: 'the start' }, TIME);
+  writeFileSync(join(runDirectory, 'finish.json'), CHANGED_LIST);
+  writeFileSync(judgeDirectory, 'not a folder');
+
+  assert.throws(() => applyRecord(run.state, { kind: 'revise', reason: 'F1 runs ls' }, TIME));
+  rmSync(judgeDirectory);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'revise', reason: 'again' }, TIME_AFTER), {
+    kind: 'text',
+    text: `recorded revision row 9 of finish.json ${ hashText(CHANGED_LIST) }; the review R1 `
+      + 'that revision 1 asked was never recorded: launch orchestra:diff-reviewer now, in the '
+      + `background, with the description "[standard] judge R1", the diff file ${ path } and `
+      + `the acceptance criterion: ${ REVISION_CRITERION }\n`,
+  });
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 10,
+    time: TIME_AFTER,
+    kind: 'judge',
+    item: 'R1',
+    diff: path,
+    hash: hashText(CHANGED_LIST),
+  });
+});
+
 test('prints the plain line for a revision that only adds an item', (t) => {
   const run = makeRun(t);
   const added = { goals: GOALS, items: FINISH.items.slice(0, 2), fences: [] };

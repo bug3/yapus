@@ -7,6 +7,7 @@ import {
   getReviewVerdicts,
   type Verdict,
 } from '../../record/judge/get-review-verdicts.ts';
+import { getRevisionReviews, isReviewed } from '../../record/judge/get-revision-review.ts';
 
 // Whether the goals of the handover are verified: with the judge id of the
 // last reviewed revision, R0 or R<k>, whose last verdict approved, or with
@@ -39,7 +40,9 @@ export function getHeadGoals(file: GoalFile, rows: readonly StoredRow[]): readon
 
 // The goals the head shows (getHeadGoals) checked against the rows of
 // record.jsonl. The reviewed revisions are revision 0 and each revision k
-// from 1 with a judge row of R<k>. They are verified when the goals hold one,
+// from 1 whose review R<k> record revise asks, as decided again from the
+// texts the revisions keep, or a judge row of R<k> judges, so that a review
+// asked and never recorded leaves the goals unverified. They are verified when the goals hold one,
 // the start check R0 has a verdict, each reviewed revision from 1 has a
 // verdict on its own hash, which a judge row of its review holds too, and the
 // last reviewed revision's last such verdict approves: for revision 0 the
@@ -65,13 +68,14 @@ export function getGoalCheck(file: GoalFile, rows: readonly StoredRow[]): GoalCh
     };
   }
 
-  const reviewed = revisions.entries().toArray().flatMap(([k, revision]) => {
-    const id = `R${ String(k) }`;
-    const { hash } = revision.fields;
-    const isJudged = rows.some((row) => row.kind === 'judge' && row.fields.item === id);
+  const reviewed = getRevisionReviews(rows)
+    .slice(1)
+    .filter((review) => isReviewed(review, rows))
+    .map(({ id, revision }) => {
+      const verdicts = getCountedVerdicts(rows, id, revision.fields.hash);
 
-    return k > 0 && isJudged ? [{ id, verdicts: getCountedVerdicts(rows, id, hash) }] : [];
-  });
+      return { id, verdicts };
+    });
   const startVerdict = getReviewVerdicts(rows, START).at(-1);
   const causes = [
     ...(startVerdict === undefined ? ['no start check R0 has a verdict'] : []),

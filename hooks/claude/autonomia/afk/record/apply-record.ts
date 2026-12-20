@@ -37,7 +37,7 @@ import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run
 import { type ModelRowWrite, recordModelRow } from './record-model-row.ts';
 import { getListDiff } from './judge/get-list-diff.ts';
 import { getListRevision } from './judge/judge-ids.ts';
-import { getRevisionReview } from './judge/get-revision-review.ts';
+import { getMissingReviews, getRevisionReview } from './judge/get-revision-review.ts';
 import {
   type ClaudeRunner,
   readWeeklyLimit,
@@ -215,8 +215,9 @@ function hold(
 // check would refuse it for the same cause, and the refusal comes here, while
 // the list is being written. A revision of a list with goals that removes or
 // changes an item or a fence, or that follows a REWORK of a review of the
-// list, gets its review R<k> at once, k its number from revision 0. The
-// record is read, the review chosen and both rows appended under one lock,
+// list, gets its review R<k> at once, k its number from revision 0, and so
+// does each earlier revision whose review was asked and never recorded. The
+// record is read, the reviews chosen and the rows appended under one lock,
 // so that two revisions written at once never take one R<k>.
 function revise(
   state: RunState,
@@ -244,22 +245,18 @@ function revise(
     const hash = hashText(finish.text);
     const n = append({ kind: 'revision', hash, reason: request.reason, list: finish.text }, time);
     const recorded = `recorded revision row ${ String(n) } of finish.json ${ hash }`;
-    const review = getRevisionReview(rows, finish);
+    const review = getRevisionReview(rows, finish.text);
+    const reviews = [...getMissingReviews(rows), ...(review === undefined ? [] : [review])];
+    const launches = reviews.map(({ why, ...lists }) => {
+      const { id } = lists;
+      const { path } = writeListReview(runDirectory, lists, { append, time });
 
-    if (review === undefined) {
-      return { kind: 'text', text: `${ recorded }\n` };
-    }
+      return `; ${ why }: launch ${ toAgentType('diff-reviewer') } now, in the background, with `
+        + `the description "[standard] judge ${ id }", the diff file ${ path } and the `
+        + `acceptance criterion: ${ REVISION_CRITERION }`;
+    });
 
-    const { id, from, why } = review;
-    const lists = { id, from, to: finish.text };
-    const { path } = writeListReview(runDirectory, lists, { append, time });
-
-    return {
-      kind: 'text',
-      text: `${ recorded }; ${ why }: launch ${ toAgentType('diff-reviewer') } now, in the `
-        + `background, with the description "[standard] judge ${ id }", the diff file ${ path } `
-        + `and the acceptance criterion: ${ REVISION_CRITERION }\n`,
-    };
+    return { kind: 'text', text: `${ recorded }${ launches.join('') }\n` };
   });
 }
 

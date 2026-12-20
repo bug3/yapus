@@ -138,6 +138,21 @@ test('names a review whose last answer is neither APPROVE nor REWORK', () => {
   ]);
 });
 
+test('names a revision that removes an item and has no judge row as without a verdict', () => {
+  // Writing judge/R1.diff failed, so record revise wrote no judge row of R1.
+  const rows = toRows([
+    judge('R0', LIST_0),
+    verdict('R0', 'APPROVE', hashText(LIST_0)),
+    revision(LIST_0),
+    revision(LIST_1),
+  ]);
+
+  assert.deepEqual(getGoalCheck(LAST, rows), {
+    kind: 'unverified',
+    causes: ['revision R1 has no verdict'],
+  });
+});
+
 test('names the REWORK of the last reviewed revision', () => {
   const rows = toRows([
     verdict('R0', 'APPROVE', 'h0'),
