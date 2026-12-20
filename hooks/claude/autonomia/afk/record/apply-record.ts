@@ -333,13 +333,13 @@ function judgeItem(state: RunState, item: string, time: string): Recorded {
 }
 
 // Writes judge/R<revision>.diff and its judge row, and prints the launch that
-// judges it. R0, the start check, judges revision 0's text once revision 0
-// exists, and finish.json as it stands before, from nothing, and its row
-// keeps the text it judges, since no revision may hold it yet. R<k> judges
+// judges it. R0, the start check, judges the base's text (getListBase) once
+// the base exists, and finish.json as it stands before, from nothing, and its
+// row keeps the text it judges, since no revision may hold it yet. R<k> judges
 // revision k against revision k-1. A list that names no goal gives the
-// reviewer nothing to judge against, and one whose goals are not of their
-// form (getGoalFormRefusal) names none it can point to, so either records
-// nothing.
+// reviewer nothing to judge against, and, before a base exists, one whose
+// goals are not of their form (getGoalFormRefusal) names none it can point
+// to, so either records nothing.
 function judgeList(runDirectory: string, revision: number, time: string): Recorded {
   const finish = readFinishList(runDirectory);
 
@@ -360,7 +360,9 @@ function judgeList(runDirectory: string, revision: number, time: string): Record
     return fail(NO_GOAL);
   }
 
-  const goalRefusal = getGoalFormRefusal(judged);
+  const goalRefusal = getListBase(revisions) === undefined
+    ? getGoalFormRefusal(judged)
+    : undefined;
 
   if (goalRefusal !== undefined) {
     return fail(goalRefusal);

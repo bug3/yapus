@@ -47,15 +47,23 @@ export function getFormRefusal(
 // revision 0 or, after a revision 0 an older version wrote without a text,
 // its first revision that keeps a list naming goals, or undefined when it
 // can: its goals differ from those of the list the base keeps, by id, text
-// or order, where no goals and an empty goals field are the same. A record
-// with no base, or whose base's text does not read, is not compared.
+// or order, where no goals and an empty goals field are the same. Before a
+// base exists, its goals must be of their form (getGoalFormRefusal), so that
+// the goals frozen with the base are; goals a base already holds are not
+// checked for their form, since a run whose base an older version recorded
+// could then neither keep nor change them. A base whose text does not read
+// is not compared.
 export function getGoalsRefusal(
   list: FinishList,
   rows: readonly StoredRow[],
 ): string | undefined {
   const base = getListBase(rows.filter((row) => row.kind === 'revision'));
 
-  return base?.list === undefined || toGoalsKey(base.list) === toGoalsKey(list)
+  if (base === undefined) {
+    return getGoalFormRefusal(list);
+  }
+
+  return base.list === undefined || toGoalsKey(base.list) === toGoalsKey(list)
     ? undefined
     : finishReasons.goalsChanged(base.row.n);
 }
@@ -71,8 +79,7 @@ export function getRevisionReasons(rows: readonly StoredRow[]): readonly string[
 }
 
 // Why a finish list cannot be checked whatever its revision rows hash, or
-// undefined when it can: its goals are not of their form (getGoalFormRefusal);
-// it has no item; an id is not F<n> or is used twice;
+// undefined when it can: it has no item; an id is not F<n> or is used twice;
 // a command's limit lies outside 1 to 1800 seconds or the limits add up to
 // more than 1800; or it leaves out a criterion of the plan that none of the
 // revisions' reasons names as removed.
@@ -82,11 +89,6 @@ export function getListRefusal(
   plan: PlanCriteria | undefined,
 ): string | undefined {
   const { items } = list;
-  const goalRefusal = getGoalFormRefusal(list);
-
-  if (goalRefusal !== undefined) {
-    return goalRefusal;
-  }
 
   if (items.length === 0) {
     return finishReasons.noItem;

@@ -1080,6 +1080,26 @@ test('refuses R0 and revision 0 for a list whose goals share an id, writing no r
   assert.equal(readRows(run).length, 6);
 });
 
+test('judges as R0 a base whose goals an older version froze out of their form', (t) => {
+  const run = makeRun(t);
+  const { runDirectory } = run.state;
+  const list = GOAL_LIST.replace('"G1"', '"G01"');
+
+  appendRunRow(runDirectory, { kind: 'revision', hash: hashText(list), reason: 'r', list }, TIME);
+  writeFileSync(join(runDirectory, 'finish.json'), list);
+
+  assert.equal(applyRecord(run.state, { kind: 'judge', item: 'R0' }, TIME_AFTER).kind, 'text');
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 8,
+    time: TIME_AFTER,
+    kind: 'judge',
+    item: 'R0',
+    diff: join(runDirectory, 'judge', 'R0.diff'),
+    hash: hashText(list),
+    list,
+  });
+});
+
 test('refuses R0 for a list that names no goal and writes no row or diff', (t) => {
   const run = makeRun(t);
 

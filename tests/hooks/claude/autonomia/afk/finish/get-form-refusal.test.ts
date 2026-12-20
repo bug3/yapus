@@ -174,6 +174,15 @@ test('passes goals G1 to G10 with text', () => {
   assert.equal(refuse({ ...makeList([command('F1', 600)]), goals }), undefined);
 });
 
+test('passes goals an older version froze in revision 0 out of their form', () => {
+  const list = {
+    ...makeList([command('F1', 600)]),
+    goals: [{ id: 'G01', text: 'one' }, { id: 'G01', text: ' ' }],
+  };
+
+  assert.equal(refuseAfter(list, list), undefined);
+});
+
 test('refuses a list whose goals differ from those of revision 0', () => {
   const kept = { ...makeList([command('F1', 600)]), goals: [GOAL] };
   const list = { ...kept, goals: [{ id: 'G1', text: 'the help reads well' }] };
