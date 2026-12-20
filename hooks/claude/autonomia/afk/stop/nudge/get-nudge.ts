@@ -112,10 +112,7 @@ function getReadyNudge(
     readonly rows: readonly StoredRow[];
   },
 ): Nudge {
-  const { dataDir, sessionId } = target;
-  const limit = readLimit(dataDir, sessionId);
-
-  if (limit.kind !== 'value' || limit.value - countLaunches(dataDir, sessionId) < 1) {
+  if (!hasLaunchLeft(target)) {
     return NONE;
   }
 
@@ -142,6 +139,14 @@ function getReadyNudge(
     reason: stopReasons.ready(plan.kind, unnamed.map(({ label }) => label)),
     notice: undefined,
   };
+}
+
+// Whether the session's launch limit leaves a launch; a limit that holds no
+// whole number leaves none.
+function hasLaunchLeft({ dataDir, sessionId }: RunStop['target']): boolean {
+  const limit = readLimit(dataDir, sessionId);
+
+  return limit.kind === 'value' && limit.value - countLaunches(dataDir, sessionId) >= 1;
 }
 
 // The plan ids the ready field of the run's check rows names, of either
