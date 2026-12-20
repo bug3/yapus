@@ -6,7 +6,14 @@ import {
 } from '../../../shared/afk/state/get-default-branches.ts';
 import { HOLD_CAUSE } from '../state/get-hold-refusal.ts';
 import type { EndReason } from '../../../shared/afk/state/read-run-state.ts';
-import type { AskRow, DecisionRow, RefuseRow, SkipRow } from '../state/run-row-kinds.ts';
+import type {
+  AskRow,
+  DecisionRow,
+  DirectionRow,
+  LimitRow,
+  RefuseRow,
+  SkipRow,
+} from '../state/run-row-kinds.ts';
 import { formatCode, toOneLine } from '../../../shared/afk/report/format-code.ts';
 import {
   getReadyCommands,
@@ -68,15 +75,30 @@ const MOVED_LINE = '- Branches moved since the handover, none named in finish.js
 const UNREAD_LANDING_LINE = '- Branch finish.json names: not read, ';
 const UNREAD_LANDING_TAIL = '; the fences were checked in the run\'s work tree alone.';
 
+// The commits line before its counts when it counts every branch moved since
+// the handover, as for a plan that names no branch.
+const MOVED_COMMITS_LABEL = '- Commits on every branch moved since the handover, information '
+  + 'only, each counted once, other work\'s commits included: ';
+
 // The line in place of the moved branches' when they could not be read,
 // before its cause.
 const UNREAD_MOVED_LINE = '- Branches moved since the handover: not read, ';
 
-// The head of the report, at most 12 lines in a run on a single plan and at
-// most 11 and one per sub-plan branch in a run on a master plan, two more when
-// the run left commits on a checked-out branch it does not list or name, and
-// one more per ask it lists: the outcome with the finish check's counts first,
-// then each listed ask with its items and question, then the counts of the
+// What the first line adds when a goal of the handover is not verified.
+const NOT_VERIFIED = 'a goal of the handover is not verified';
+
+// What the weekly limit line says of a limit no row of record.jsonl holds.
+const NO_READING = 'no reading is recorded';
+
+// The head of the report, at most 16 lines in a run on a single plan and at
+// most 15 and one per sub-plan branch in a run on a master plan, one more per
+// goal of the handover, one more when the run asked for a direction review,
+// two more when the run left commits on a checked-out branch it does not list
+// or name, and one more per ask it lists: the outcome with the finish check's
+// counts first, with a note when a goal of the handover is not verified, then
+// whether the goals are verified and each goal, the last direction row, the
+// direction reviews, the launches by agent type and the weekly limit, then
+// each listed ask with its items and question, then the counts of the
 // sections, with how to answer the decisions when there is one, the held
 // items of that check among them, the ready commands, the branches that moved
 // when the report cannot tell the run's own, or for either a line that says
@@ -94,6 +116,12 @@ export function formatHead(facts: ReportFacts): string[] {
 
   return [
     getOutcomeLine(facts),
+    getGoalCheckLine(facts),
+    ...facts.goals.map((goal) => `- Goal ${ toOneLine(goal.id) }: ${ toOneLine(goal.text) }`),
+    getDirectionLine(rows.filter((row) => row.kind === 'direction')),
+    ...getDirectionReviewLines(facts),
+    getLaunchLine(facts),
+    getLimitLine(facts, rows.filter((row) => row.kind === 'limit')),
     ...facts.asks.map((ask) => `- Asked, ${ formatAskItems(ask) }: `
       + `${ toOneLine(ask.question) } (row ${ String(ask.n) }, ${ getAskSource(ask) })`),
     `- Finish list revisions after the first: ${ String(Math.max(0, revisions - 1)) }.`,
@@ -103,7 +131,7 @@ export function formatHead(facts: ReportFacts): string[] {
     ...(decisions.length === 0 ? [] : [ANSWER_LINE]),
     `- Held items: ${ String(held) }. Skipped steps: ${ String(skipped) }. `
       + `Backups: ${ String(backups) }.`,
-    `- Commits since the handover${ getCommitCounts(facts) }. ${ getFenceCounts(facts) }`,
+    `${ getCommitsLine(facts) } ${ getFenceCounts(facts) }`,
     ...(facts.rows.unread === 0
       ? []
       : [`- Unread lines of record.jsonl: ${ String(facts.rows.unread) }.`]),
@@ -210,6 +238,158 @@ function getReadyLines(facts: ReportFacts): string[] {
   }
 
   return getPushLines(commands);
+}
+
+// Whether the goals of the handover are verified, with the judge id of the
+// review whose approval verifies them, or each cause that leaves them not
+// verified.
+function getGoalCheckLine(facts: ReportFacts): string {
+  const check = facts.goalCheck;
+
+  return check.kind === 'verified'
+    ? '- Goals: the start check and every revision review have a verdict, the last an '
+      + `APPROVE (${ check.last }).`
+    : `- Goals not verified: ${ check.causes.join('; ') }.`;
+}
+
+// The count of the direction rows and the last one's stand, drift and next.
+function getDirectionLine(rows: readonly DirectionRow[]): string {
+  const last = rows.at(-1);
+
+  if (last === undefined) {
+    return '- Direction: no row.';
+  }
+
+  const count = `${ String(rows.length) } ${ rows.length === 1 ? 'row' : 'rows' }`;
+
+  return `- Direction: ${ count }; the last, at ${ formatTime(last.time) }: `
+    + `${ toOneLine(last.stand) }; drift: ${ toOneLine(last.drift) }; `
+    + `next: ${ toOneLine(last.next) }.`;
+}
+
+// The count of the direction reviews the run asked for, of those with a
+// verdict and of those with none, and those whose last verdict asks for
+// rework; none without a review.
+function getDirectionReviewLines(facts: ReportFacts): string[] {
+  const { ids, answered, rework } = facts.directionReviews;
+
+  return ids.length === 0
+    ? []
+    : [
+      `- Direction reviews: ${ String(ids.length) } asked, ${ String(answered.length) } with a `
+        + `verdict, ${ String(ids.length - answered.length) } with none; `
+        + `REWORK in ${ formatIds(rework) }.`,
+    ];
+}
+
+// The session's launches since the handover by agent type, the most launched
+// first, a tie by name.
+function getLaunchLine(facts: ReportFacts): string {
+  const label = '- Launches by agent type since the handover: ';
+  const { launches } = facts;
+
+  if (launches.kind === 'unread') {
+    return `${ label }not read, ${ toOneLine(launches.cause) }.`;
+  }
+
+  const counts = new Map<string, number>();
+
+  for (const { agentType } of launches.launches) {
+    counts.set(agentType, (counts.get(agentType) ?? 0) + 1);
+  }
+
+  const entries = [...counts]
+    .toSorted(([firstType, first], [secondType, second]) =>
+      (second === first ? firstType.localeCompare(secondType) : second - first))
+    .map(([agentType, count]) => `${ String(count) } ${ toOneLine(agentType) }`);
+
+  return `${ label }${ entries.length === 0 ? 'none' : entries.join(', ') }.`;
+}
+
+// The weekly limit's last reading at the start and at the end, each with its
+// time and lines, or why it was not read: a run that has not ended has no end
+// reading, and /afk off and /afk undo, which both give the end off, end a run
+// without one.
+function getLimitLine(facts: ReportFacts, rows: readonly LimitRow[]): string {
+  const start = rows.findLast(({ phase }) => phase === 'start');
+  const end = rows.findLast(({ phase }) => phase === 'end');
+  const startPart = start === undefined
+    ? `not read at the start: ${ NO_READING }`
+    : formatReading(start, 'at the start');
+  let endPart: string;
+
+  if (end !== undefined) {
+    endPart = formatReading(end, 'at the end');
+  } else if (facts.endReason === 'off') {
+    endPart = 'at the end, not read, since /afk off and /afk undo end a run without a reading';
+  } else if (facts.hasEnded) {
+    endPart = `not read at the end: ${ NO_READING }`;
+  } else {
+    endPart = 'the run has not ended';
+  }
+
+  return `- Weekly limit: ${ startPart }; ${ endPart }; other sessions spend it too.`;
+}
+
+// A limit row as "<when>, <time>, <lines>", or "not read <when>: <cause>".
+function formatReading(row: LimitRow, when: string): string {
+  if (!('lines' in row)) {
+    return `not read ${ when }: ${ toOneLine(row.cause) }`;
+  }
+
+  const lines = row.lines.map((line) => toOneLine(line)).join(', ');
+
+  return `${ when }, ${ formatTime(row.time) }, ${ lines }`;
+}
+
+// The commits line before the fences: in a run bound to a plan, the commits
+// on the plan's branches, each counted once, in all and for each branch that
+// adds any, the first listed with its own count and each later with the
+// commits it adds; when the plan names no branch and the branches moved since
+// the handover are counted, those of them that add any, labeled as every
+// moved branch; in a run with no plan, the commits since the handover.
+function getCommitsLine(facts: ReportFacts): string {
+  const { planCommits } = facts;
+  const planLabel = '- Commits on the plan\'s branches since the handover, information only, '
+    + 'each counted once: ';
+  let label = planLabel;
+
+  switch (planCommits.kind) {
+    case 'single':
+      return `- Commits since the handover${ getCommitCounts(facts) }.`;
+    case 'unread':
+      return `${ planLabel }not read, ${ toOneLine(planCommits.cause) }.`;
+    case 'moved-unread':
+      return `${ MOVED_COMMITS_LABEL }not read, ${ toOneLine(planCommits.cause) }.`;
+    case 'moved':
+      label = MOVED_COMMITS_LABEL;
+      break;
+    case 'read':
+      break;
+  }
+
+  const { total, counts } = planCommits.commits;
+
+  if (total === 0) {
+    return `${ label }none.`;
+  }
+
+  const listed = counts.filter(({ count }, index) =>
+    (index === 0 && planCommits.kind === 'read') || count > 0);
+  const branches = listed.map(({ name, count }, index) =>
+    `${ formatCode(name) } ${ String(count) }${ index === 0 ? '' : ' more' }`);
+
+  return `${ label }${ String(total) } in all; ${ branches.join(', ') }.`;
+}
+
+// Ids as the head lists them, none when there is none.
+function formatIds(ids: readonly string[]): string {
+  return ids.length === 0 ? 'none' : ids.join(', ');
+}
+
+// An ISO time without its fraction of a second.
+function formatTime(time: string): string {
+  return toOneLine(time).replace(FRACTION_OF_SECOND, 'Z');
 }
 
 // The words after "Commits since the handover": the count, after the name of
@@ -445,15 +625,27 @@ function getFenceCounts(facts: ReportFacts): string {
 }
 
 // The run's id, its end, and the count of the last finish check's items by
-// outcome.
+// outcome, then that the person ended the run with /afk off or /afk undo,
+// which both give the end off, and that a goal of the handover is not
+// verified.
 function getOutcomeLine(facts: ReportFacts): string {
   const end = facts.endReason === undefined ? RUNNING : getEndWords(facts.endReason);
   const { results } = facts.finish;
   const counts = facts.endReason === 'time-limit'
     ? getTimeLimitCounts(results)
     : getCounts(results);
+  const isVerified = facts.goalCheck.kind === 'verified';
 
-  return `afk run ${ facts.runId }: ${ end }, ${ counts }.`;
+  if (facts.endReason === 'off') {
+    const offNote = isVerified ? '' : `, and ${ NOT_VERIFIED }`;
+
+    return `afk run ${ facts.runId }: ${ end }, ${ counts }; you ended the run with /afk off or `
+      + `/afk undo${ offNote }.`;
+  }
+
+  const note = isVerified ? '' : `; ${ NOT_VERIFIED }`;
+
+  return `afk run ${ facts.runId }: ${ end }, ${ counts }${ note }.`;
 }
 
 // The counts at a time limit, which runs no final check: the line says so and
@@ -467,7 +659,7 @@ function getTimeLimitCounts(results: ReportFacts['finish']['results']): string {
       return `${ NO_FINAL_CHECK }; ${ getCounts(results) }`;
 
     case 'read': {
-      const time = toOneLine(results.value.checkedAt).replace(FRACTION_OF_SECOND, 'Z');
+      const time = formatTime(results.value.checkedAt);
 
       return `${ NO_FINAL_CHECK }; the last check, at ${ time }, found ${ getCounts(results) }`;
     }

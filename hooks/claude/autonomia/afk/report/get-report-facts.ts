@@ -1,30 +1,42 @@
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { runGit } from '../../../../shared/git/run-git.ts';
 import type { DecisionRecordRow } from '../../../../shared/decisions/decision-row-kinds.ts';
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
-import { isMasterPlan } from '../../plans/find-master-plan.ts';
+import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
 import { STATE_TREE } from '../command/start-run.ts';
 import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
+import { readAskedReviews } from '../record/judge/read-asked-reviews.ts';
 import { listMovedBranches, type MovedBranch } from '../landing/list-moved-branches.ts';
 import { readFinishList } from '../../../shared/afk/record/read-finish-list.ts';
+import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import {
   DONE_OUTCOMES,
   type Fence,
   type FinishList,
   type FinishResults,
+  type Goal,
   isAfterCheck,
 } from '../../../../shared/afk/finish-limits.ts';
 import {
-  isDefaultBranch,
   listDefaultBranches,
   readDefaults,
 } from '../../../shared/afk/state/get-default-branches.ts';
 import { getRunName, RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import type { EndReason, RunState } from '../../../shared/afk/state/read-run-state.ts';
+import { getRunStateDirectory } from '../state/get-run-state-directory.ts';
+import { readSessionLaunches, type SessionLaunches } from '../state/read-session-launches.ts';
 import type { AskRow } from '../state/run-row-kinds.ts';
 import { type ChangeSources, type FenceChange, getFenceChanges } from './get-fence-changes.ts';
+import {
+  choosePlanBranches,
+  getRowIds,
+  getWorkRootBase,
+  isMovedRead,
+} from './head/choose-plan-branches.ts';
+import { type BranchCommits, countBranchCommits } from './head/count-branch-commits.ts';
+import { getGoalCheck, type GoalCheck, getHeadGoals } from './head/get-goal-check.ts';
 import { type FinishFiles, readFinishFiles } from './read-finish-files.ts';
 import { readReportRows, type ReportRows } from './read-report-rows.ts';
 import { getSubPlanBranches, type SubPlanBranches } from './sub-plans/get-sub-plan-branches.ts';
@@ -62,6 +74,26 @@ export type MovedBranches =
   | { readonly kind: 'read'; readonly branches: readonly MovedBranch[] }
   | { readonly kind: 'unread'; readonly cause: string };
 
+// The direction reviews the run asked for, D<n>, in the record's order, those
+// with a verdict, and those whose last verdict asks for rework.
+export interface DirectionReviews {
+  readonly ids: readonly string[];
+  readonly answered: readonly string[];
+  readonly rework: readonly string[];
+}
+
+// The commits on the plan's branches in a run bound to a plan, or the first
+// line of the error that stopped their count; moved, or moved-unread with
+// that line, when the plan names no branch and the report lists the branches
+// moved since the handover, whose commits it counts then; single in a run
+// with no plan, whose commits line counts the commits as before.
+export type PlanCommits =
+  | { readonly kind: 'single' }
+  | { readonly kind: 'read'; readonly commits: BranchCommits }
+  | { readonly kind: 'unread'; readonly cause: string }
+  | { readonly kind: 'moved'; readonly commits: BranchCommits }
+  | { readonly kind: 'moved-unread'; readonly cause: string };
+
 // Every fact of the report, each read from a command or a run file; none
 // comes from a transcript, which holds the account's email.
 export interface ReportFacts {
@@ -77,6 +109,19 @@ export interface ReportFacts {
   readonly runName: string;
   readonly reportPath: string;
   readonly endReason: EndReason | undefined;
+  // Whether the run state holds the run's end; a report of a run past its
+  // time limit that a background subagent keeps active has an end reason
+  // and no end.
+  readonly hasEnded: boolean;
+  // The goals of the handover, as getHeadGoals takes them, none when they
+  // name none, and whether they are verified.
+  readonly goals: readonly Goal[];
+  readonly goalCheck: GoalCheck;
+  readonly directionReviews: DirectionReviews;
+  // The session's launches since the run's start, up to its end when it has
+  // ended, nested ones included, or why they were not read.
+  readonly launches: SessionLaunches;
+  readonly planCommits: PlanCommits;
   // The last finish check's results with the live asks of the record over
   // them (withLiveAsks), so an ask recorded after the check counts at once.
   readonly finish: FinishFiles;
@@ -88,7 +133,8 @@ export interface ReportFacts {
   readonly recordIds: RecordIds;
   readonly fences: readonly FenceChange[];
   // The commits since the restore point, newest first: those the landing
-  // branch holds since its base when it is elsewhere, else those HEAD holds.
+  // branch holds since its base when it is elsewhere, else those HEAD holds
+  // since the work root's base (getWorkRootBase).
   readonly commits: readonly Commit[];
   // The commits since the restore point that HEAD holds and the landing
   // branch does not, newest first, when that branch is elsewhere; empty
@@ -133,6 +179,12 @@ interface LandingFacts {
   readonly heldCommits: readonly Commit[] | undefined;
 }
 
+// The restore point with where the work root's own commits count from, as
+// getWorkRootBase gives it.
+interface RootRestorePoint extends RestorePoint {
+  readonly rootBase: string;
+}
+
 // The fences of the finish list and where the report looks for their changes
 // outside the named branch.
 interface FenceReads {
@@ -161,11 +213,16 @@ export function getReportFacts(
   const read = readFinishList(state.runDirectory);
   const list = read.kind === 'list' ? read.list : undefined;
   const bound = readBoundPlan(state, list);
+  const branch = getLines(root, ['branch', '--show-current']).join('');
+  // The state root's tree stamp is no copy the report counts.
+  const restoreRefs = getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix])
+    .filter((ref) => ref !== `${ restorePrefix }${ STATE_TREE }`);
+  const rootBase = getWorkRootBase(branch, { ...restorePoint, restorePrefix, restoreRefs });
   // An unread plan cannot tell a master plan: the named branch is read as a
   // single plan's.
   const onLanding = readLanding(
     { state, list, plan: bound.kind === 'read' ? bound.plan : undefined },
-    restorePoint,
+    { ...restorePoint, rootBase },
     {
       fences,
       sources: {
@@ -178,9 +235,27 @@ export function getReportFacts(
       },
     },
   );
-  const branch = getLines(root, ['branch', '--show-current']).join('');
   const defaults = readDefaults(root, env);
   const defaultBranches = listDefaultBranches(defaults);
+  const stored = readRunRows(state.runDirectory);
+  const goalFile = { goals: list?.goals, text: read.kind === 'list' ? read.text : undefined };
+  const subPlans: SubPlanBranches = bound.kind === 'unread' ? bound : readSubPlans(
+    { state, plan: bound.plan },
+    {
+      restorePrefix,
+      handoverCommit: restorePoint.commit,
+      handoverBranch: restorePoint.branch,
+      rootBranch: branch,
+      defaults,
+      defaultBranches,
+    },
+    env,
+  );
+  const moved = readMovedBranches(
+    state,
+    { list, bound, rootBranch: branch, defaultBranches, handoverCommit: restorePoint.commit },
+    env,
+  );
 
   return {
     runId: state.runId,
@@ -189,6 +264,21 @@ export function getReportFacts(
     runName: getRunName(state.runDirectory),
     reportPath: join(state.runDirectory, RUN_FILES.report),
     endReason: state.endReason,
+    hasEnded: state.endedAt !== undefined,
+    goals: getHeadGoals(goalFile, stored),
+    goalCheck: getGoalCheck(goalFile, stored),
+    directionReviews: getDirectionReviews(stored),
+    launches: readRunLaunches(state, env),
+    planCommits: bound.kind === 'read' && bound.plan !== undefined
+      ? readPlanCommits(
+        root,
+        {
+          landing: onLanding.landing, named: list?.branch, rootBranch: branch, subPlans, moved,
+          rowIds: getRowIds(bound.plan.text),
+        },
+        { restorePrefix, handoverCommit: restorePoint.commit, rootBase, env },
+      )
+      : { kind: 'single' },
     finish,
     rows,
     asks: getListedAsks(finish, rows),
@@ -199,30 +289,106 @@ export function getReportFacts(
     heldCommits: onLanding.heldCommits,
     branch,
     landing: onLanding.landing,
-    moved: readMovedBranches(
-      state,
-      { list, bound, rootBranch: branch, defaultBranches, handoverCommit: restorePoint.commit },
-      env,
-    ),
+    moved,
     defaultBranches,
     restorePrefix,
-    // The state root's tree stamp is no copy the report counts.
-    restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix])
-      .filter((ref) => ref !== `${ restorePrefix }${ STATE_TREE }`),
+    restoreRefs,
     handoverBranch: restorePoint.branch,
-    subPlans: bound.kind === 'unread' ? bound : readSubPlans(
-      { state, plan: bound.plan },
-      {
-        restorePrefix,
-        handoverCommit: restorePoint.commit,
-        handoverBranch: restorePoint.branch,
-        rootBranch: branch,
-        defaults,
-        defaultBranches,
-      },
-      env,
-    ),
+    subPlans,
   };
+}
+
+// The direction reviews D<n> the run asked for, each once, by their judge
+// rows that a later check row names (readAskedReviews), as the Stop hook
+// counts them, so a judge row alone counts for nothing; those with a verdict
+// row, and those whose last verdict row is a REWORK.
+function getDirectionReviews(rows: readonly StoredRow[]): DirectionReviews {
+  const ids = [...new Set(readAskedReviews(rows).map(({ fields }) => String(fields.item)))];
+  const isVerdict = (row: StoredRow, id: string): boolean =>
+    row.kind === 'verdict' && row.fields.item === id;
+
+  return {
+    ids,
+    answered: ids.filter((id) => rows.some((row) => isVerdict(row, id))),
+    rework: ids.filter((id) =>
+      rows.findLast((row) => isVerdict(row, id))?.fields.verdict === 'REWORK'),
+  };
+}
+
+// The launches of the run's session since its start, up to its end when it has
+// ended, nested ones included, from the agent record of the state directory
+// the run acts in, or why they were not read. The session is the run
+// directory's parent, as getRunDirectory names it.
+function readRunLaunches(state: RunState, env: NodeJS.ProcessEnv): SessionLaunches {
+  const directory = getRunStateDirectory(state.pluginDataDir, env);
+
+  switch (directory.kind) {
+    case 'unconfigured':
+      return { kind: 'unread', cause: NO_STATE_DIRECTORY };
+    case 'invalid':
+      return { kind: 'unread', cause: directory.detail };
+    case 'resolved':
+      break;
+  }
+
+  const read = readSessionLaunches(directory.path, basename(dirname(state.runDirectory)));
+  const start = Date.parse(state.startedAt);
+  const end = state.endedAt === undefined ? Infinity : Date.parse(state.endedAt);
+
+  return read.kind === 'unread'
+    ? read
+    : {
+      kind: 'read',
+      launches: read.launches.filter(({ time }) =>
+        Date.parse(time) >= start && Date.parse(time) <= end),
+    };
+}
+
+// The commits on the plan's branches since the handover, the branches as
+// choosePlanBranches picks them and countBranchCommits adds to them, labeled
+// moved when the report lists branches moved since the handover, as for a
+// plan that names no branch on a default branch. A git command that fails
+// gives its first line, as does a failed read of the moved branches.
+function readPlanCommits(
+  root: string,
+  reads: {
+    readonly landing: LandingRead;
+    readonly named: string | undefined;
+    readonly rootBranch: string;
+    readonly subPlans: SubPlanBranches;
+    readonly moved: MovedBranches;
+    readonly rowIds: readonly string[];
+  },
+  handover: {
+    readonly restorePrefix: string;
+    readonly handoverCommit: string;
+    readonly rootBase: string;
+    readonly env: NodeJS.ProcessEnv;
+  },
+): PlanCommits {
+  const { subPlans, moved } = reads;
+  const { env } = handover;
+
+  if (moved.kind === 'unread') {
+    return { kind: 'moved-unread', cause: moved.cause };
+  }
+
+  const isMoved = moved.branches.length > 0;
+  const branches = choosePlanBranches({
+    ...reads,
+    subPlanNames: subPlans.kind === 'master' ? subPlans.branches.map(({ name }) => name) : [],
+    moved: moved.branches.map(({ name }) => name),
+  }, handover);
+
+  try {
+    const commits = countBranchCommits(root, branches, env);
+
+    return isMoved ? { kind: 'moved', commits } : { kind: 'read', commits };
+  } catch (error) {
+    const cause = getFirstLine(error);
+
+    return isMoved ? { kind: 'moved-unread', cause } : { kind: 'unread', cause };
+  }
 }
 
 // The finish files with each item of the last check that neither passes nor
@@ -284,10 +450,8 @@ function readBoundPlan(state: RunState, list: FinishList | undefined): BoundPlan
 }
 
 // The branches that moved since the handover, when the report cannot tell
-// which is the run's: finish.json names no branch or cannot be read, no master
-// plan is bound, an unread plan read as none, and the work root is on a
-// default branch or detached, so its own branch holds no work of the run;
-// none otherwise. A git command that fails gives its first line.
+// which is the run's (isMovedRead); none otherwise. A git command that fails
+// gives its first line.
 function readMovedBranches(
   state: RunState,
   reads: {
@@ -301,10 +465,10 @@ function readMovedBranches(
 ): MovedBranches {
   const { list, bound, rootBranch } = reads;
   const planText = bound.kind === 'read' ? bound.plan?.text : undefined;
-  const isMaster = planText !== undefined && isMasterPlan(planText);
-  const isOnDefault = rootBranch === '' || isDefaultBranch(reads.defaultBranches, rootBranch);
 
-  if (list?.branch !== undefined || isMaster || !isOnDefault) {
+  if (!isMovedRead({
+    named: list?.branch, planText, rootBranch, defaultBranches: reads.defaultBranches,
+  })) {
     return { kind: 'read', branches: [] };
   }
 
@@ -324,7 +488,7 @@ function readMovedBranches(
 // failed read of the work root's own throws.
 function readLanding(
   run: Parameters<typeof getRunBranch>[0],
-  restorePoint: RestorePoint,
+  restorePoint: RootRestorePoint,
   reads: FenceReads,
 ): LandingFacts {
   const landing = readRunBranch(run, restorePoint);
@@ -359,7 +523,7 @@ function readRunBranch(
 // but the one that asks whether HEAD holds the tip.
 function readOnLanding(
   landing: LandingRead,
-  restorePoint: RestorePoint,
+  restorePoint: RootRestorePoint,
   reads: FenceReads,
 ): LandingFacts {
   const root = reads.sources.projectRoot;
@@ -374,11 +538,11 @@ function readOnLanding(
     rootCommits: landing.kind === 'elsewhere'
       ? readCommits(
         root,
-        [`${ restorePoint.commit }..HEAD`, '--not', `refs/heads/${ landing.name }`],
+        [`${ restorePoint.rootBase }..HEAD`, '--not', `refs/heads/${ landing.name }`],
       )
       : [],
     heldCommits: landing.kind === 'elsewhere' && holdsTip(root, landing.name)
-      ? readCommits(root, [`${ restorePoint.commit }..HEAD`])
+      ? readCommits(root, [`${ restorePoint.rootBase }..HEAD`])
       : undefined,
   };
 }
@@ -396,11 +560,11 @@ function holdsTip(root: string, name: string): boolean {
 }
 
 // The revision range of the run's commits: the landing branch's since its
-// base when it is elsewhere, else HEAD's since the handover.
-function getCommitRange(landing: LandingRead, restorePoint: RestorePoint): string {
+// base when it is elsewhere, else HEAD's since the work root's base.
+function getCommitRange(landing: LandingRead, restorePoint: RootRestorePoint): string {
   return landing.kind === 'elsewhere'
     ? `${ landing.base }..refs/heads/${ landing.name }`
-    : `${ restorePoint.commit }..HEAD`;
+    : `${ restorePoint.rootBase }..HEAD`;
 }
 
 // The sub-plan branches of the run, or the first line of the error that

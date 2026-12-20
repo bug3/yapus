@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   countStopFailures,
   readStopFailures,
 } from '../../../../../../hooks/claude/autonomia/afk/wake/count-stop-failures.ts';
+import { recordAgentRow } from '../../../../../../hooks/claude/orchestra/record-agent-row.ts';
+import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
+import {
+  readRunRows,
+} from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import { writeFinish } from '../finish/write-finish.ts';
@@ -23,6 +28,8 @@ const PLUGIN = { plugin: 'autonomia', origin: 'inline' } as const;
 const WAIT_MS = 10000;
 const POLL_MS = 50;
 const SECOND_MS = 1000;
+const EXECUTABLE = 0o755;
+const PLAN = '2026-12/topic';
 const PASSING = {
   items: [{ id: 'F1', text: 'passes', check: { kind: 'command', command: 'true' } }],
   fences: [],
@@ -43,12 +50,65 @@ test('blocks a stop of a run as JSON on stdout at exit 0', (t) => {
   assert.equal(getSystemMessage(hookRun.stdout), undefined);
 });
 
+test('blocks a stop with the ready rows of the plan and shows nothing on screen', (t) => {
+  const run = makeStopRun(t, { state: { plan: PLAN, planSource: 'prompt-log' } });
+  const path = join(run.projectRoot, '.yapus', 'plans', PLAN, 'plan.md');
+
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, '## Slices\n\n| Id | Files | Needs |\n|---|---|---|\n'
+    + '| S1 | `a.ts` | none |\n| S2 | `b.ts` | none |\n');
+  recordAgentRow(run.dataDir, {
+    time: run.state.startedAt,
+    hook: 'launch',
+    sessionId: run.sessionId,
+    subject: 'orchestra:finisher',
+    allowed: true,
+    reason: '',
+    description: '[deep] S1 build a',
+    toolUseId: 'toolu_1',
+    promptId: undefined,
+    model: undefined,
+    effort: undefined,
+    callerId: undefined,
+  });
+  const hookRun = runHook(run.env, { session_id: run.sessionId, hook_event_name: 'Stop' });
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  const output: unknown = JSON.parse(hookRun.stdout);
+  const reason = isRecord(output) ? String(output.reason) : '';
+
+  assert.partialDeepStrictEqual(output, { decision: 'block' });
+  assert.equal(
+    reason.split('\n').at(-1),
+    'the afk run goes on: these slices of the plan are ready and nobody builds them: '
+      + 'S2. Start each now, in the background and in one message, or record with `record '
+      + 'decide` why one waits; the Stop hook names each row once.',
+  );
+  assert.equal(getSystemMessage(hookRun.stdout), undefined);
+});
+
+test('blocks a stop with the direction facts and shows their line on screen', (t) => {
+  const startedAt = new Date(Date.now() - 31 * 60 * SECOND_MS).toISOString();
+  const run = makeStopRun(t, { state: { startedAt } });
+  const hookRun = runHook(run.env, { session_id: run.sessionId, hook_event_name: 'Stop' });
+  const output: unknown = JSON.parse(hookRun.stdout);
+  const reason = isRecord(output) ? output.reason : undefined;
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.partialDeepStrictEqual(output, { decision: 'block' });
+  assert.match(String(reason), /^the afk run's direction check at .+Z, every 30 minutes: /mu);
+  assert.match(
+    String(getSystemMessage(hookRun.stdout)),
+    /^afk direction check at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z: no finish check has run\.$/u,
+  );
+});
+
 test('shows the end once as systemMessage beside the block when the run finishes', (t) => {
   const run = makeStopRun(t);
 
   writeFinish(run, PASSING);
 
-  assert.deepEqual(getScreenLines(run), [
+  assert.deepEqual(getScreenLines(run, withClaude(t, run.env)), [
     'The /afk run has ended (finished); this session is no longer in afk mode.',
     undefined,
   ]);
@@ -57,7 +117,7 @@ test('shows the end once as systemMessage beside the block when the run finishes
 test('shows the end once as systemMessage when the run ends at its time limit', (t) => {
   const run = makeStopRun(t, { state: getPastState() });
 
-  assert.deepEqual(getScreenLines(run), [
+  assert.deepEqual(getScreenLines(run, withClaude(t, run.env)), [
     'The /afk run has ended (time limit); this session is no longer in afk mode.',
     undefined,
   ]);
@@ -68,10 +128,26 @@ test('shows the end once as systemMessage when the ended run\'s report cannot be
 
   writeFileSync(join(run.state.runDirectory, 'refs.json'), '{');
 
-  assert.deepEqual(getScreenLines(run), [
+  assert.deepEqual(getScreenLines(run, withClaude(t, run.env)), [
     'The /afk run has ended (time limit); this session is no longer in afk mode.',
     undefined,
   ]);
+});
+
+test('writes the end limit row from the first claude on PATH when the run ends', (t) => {
+  const run = makeStopRun(t, { state: getPastState() });
+  const hookRun = runHook(
+    withClaude(t, run.env),
+    { session_id: run.sessionId, hook_event_name: 'Stop' },
+  );
+  const rows = readRunRows(run.state.runDirectory).filter(({ kind }) => kind === 'limit');
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.partialDeepStrictEqual(JSON.parse(hookRun.stdout), { decision: 'block' });
+  assert.partialDeepStrictEqual(
+    rows.map(({ fields }) => fields),
+    [{ phase: 'end', lines: ['Current week (all models): 31% used'] }],
+  );
 });
 
 test('shows no end past the deadline while a background subagent runs', (t) => {
@@ -166,11 +242,11 @@ test('exits 0 naming a data dir that names no plugin', (t) => {
   );
 });
 
-// The systemMessage of the hook's answer to two stops of the run in a row,
-// each undefined when the answer holds none.
-function getScreenLines(run: AfkRun): unknown[] {
+// The systemMessage of the hook's answer to two stops of the run in a row in
+// the environment, each undefined when the answer holds none.
+function getScreenLines(run: AfkRun, env: NodeJS.ProcessEnv): unknown[] {
   return [0, 1].map(() => {
-    const hookRun = runHook(run.env, { session_id: run.sessionId, hook_event_name: 'Stop' });
+    const hookRun = runHook(env, { session_id: run.sessionId, hook_event_name: 'Stop' });
 
     assert.equal(hookRun.status, 0);
 
@@ -186,6 +262,19 @@ function getSystemMessage(stdout: string): unknown {
   return typeof output === 'object' && output !== null && 'systemMessage' in output
     ? output.systemMessage
     : undefined;
+}
+
+// The environment with a claude first on PATH that prints one week line of
+// claude -p /usage, so a stop that ends the run reads the weekly limit from
+// it and starts no real claude.
+function withClaude(t: TestContext, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const bin = makeTempDir(t);
+  const claude = join(bin, 'claude');
+
+  writeFileSync(claude, '#!/bin/sh\nprintf \'  Current week (all models): 31%% used\\n\'\n');
+  chmodSync(claude, EXECUTABLE);
+
+  return { ...env, PATH: `${ bin }:${ env.PATH ?? '' }` };
 }
 
 // A deadline a second before now, so the run's stop is past it.
