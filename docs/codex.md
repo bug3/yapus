@@ -60,12 +60,26 @@ In a session, call a skill by its full name, such as `$ordo:machine`:
 
 yapus keeps its records under `~/.yapus`: what you decided, the tasks handed over, the settings and the checks of a session. The hooks write there. A command that Codex runs through its shell tool is held by the session's sandbox: with `workspace-write`, which lets a command write in the project, the temporary directory and `/tmp`, the write to `~/.yapus` is refused. Most skills that set or record something are such commands: `$orchestra:agent-limit`, `$orchestra:switch`, `$orchestra:status run --` and `finish`, `$memento:record`, the `checkpoint`, `release` and `claim` of `$memento:handoff` and the ok of `$contextus:discussion` among them.
 
-On macOS a command of memento, orchestra, contextus or autonomia then names the path that was refused and asks you to approve that one command outside the sandbox and run it again; a command of ordo gives the error as it came. To let every command of a session write the store instead, name it a writable root in your Codex `config.toml`:
+On macOS a command of memento, orchestra, contextus or autonomia then names the path that was refused and asks you to approve that one command outside the sandbox and run it again; a command of ordo gives the error as it came.
+
+To let `$memento:record` write your decisions without asking, add `--writable-roots` to `install` or `doctor`:
+
+```sh
+npm run codex -- doctor "$market" yapus --writable-roots
+```
+
+It grants one folder of `~/.yapus` as a writable root of the sandbox: the decision record `user-data/decisions/`. It creates it, copies `config.toml` of your Codex home to `config_<time>.toml` beside it, then writes these lines at its end:
 
 ```toml
+# yapus store roots: begin
 [sandbox_workspace_write]
-writable_roots = ["/Users/example/.yapus"]
+writable_roots = ["/Users/example/.yapus/user-data/decisions"]
+# yapus store roots: end
 ```
+
+A second run changes nothing; a run over lines an earlier version wrote between the markers rewrites them and says so. When `config.toml` already holds a `[sandbox_workspace_write]` table of its own, it writes nothing and prints the folder to add to that table's `writable_roots` yourself. Without the flag nothing is written, and `doctor` names the folder and the flag when the folder is not granted.
+
+New sessions take the grant, and `$memento:record` then writes without asking. Its cost: a command the model writes itself can then add or change rows of your decision record, among them the agreement row that the ok of `$contextus:discussion` reads. Every other write to `~/.yapus` from the sandbox still asks for approval as above, since the other folders hold what yapus's hooks and checks read as proof, your settings or your rules: the handoff's `checkpoint`, `release` and `claim`, `$orchestra:status run --` and `finish`, `$orchestra:agent-limit`, `$orchestra:switch`, `$orchestra:bug-hunt`, the ok of `$contextus:discussion` and the commands of autonomia among them. To take the grant out, delete the lines from `# yapus store roots: begin` to `# yapus store roots: end`.
 
 ### ordo
 
