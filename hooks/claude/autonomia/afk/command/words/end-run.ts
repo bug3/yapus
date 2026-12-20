@@ -20,7 +20,8 @@ import { listSessionIds } from '../get-run-conflict.ts';
 import { restoreLaunchLimit } from './record-launch-limit.ts';
 
 export type EndedRun =
-  // The session has no run, or its run has ended already.
+  // The session has no run, its run has ended already, or its active run is
+  // not the run named.
   | { readonly kind: 'none' }
   | { readonly kind: 'invalid'; readonly path: string }
   | { readonly kind: 'ended'; readonly runName: string; readonly head: string }
@@ -28,17 +29,21 @@ export type EndedRun =
   | { readonly kind: 'unreported'; readonly runName: string; readonly cause: string };
 
 // The plugin's data directory, which holds the marker that a run is active,
-// the ISO time a run ends at, the reason, and the environment its report
-// reads the default branches with.
+// the ISO time a run ends at, the reason, the environment its report reads
+// the default branches with, and the id of the run it ends, undefined for
+// whichever run the session has active.
 export interface RunEnding {
   readonly pluginDataDir: string;
   readonly time: string;
   readonly endReason: EndReason;
   readonly env: NodeJS.ProcessEnv;
+  readonly runId?: string | undefined;
 }
 
 // Ends the session's active run at the ISO time for the reason: /afk off and
-// /afk undo give off, the Stop hook its own. The run state takes the end,
+// /afk undo give off, the Stop hook its own, naming the run it judged, so a
+// run of the session started since then is not ended. The run state takes
+// the end,
 // the session's launch limit is put back as it was before the run, raised by
 // the launches the run made so the session keeps the launches it had left,
 // unless the person set a limit during the run, which stays as it is; the
@@ -48,17 +53,26 @@ export interface RunEnding {
 // only until its deadline and the next end, and the report is written from
 // the run's files and git, the default branches read with the ending's env.
 // The run ends before the report is written, so a report that fails leaves no
-// run active.
+// run active, and the marker goes after it, so the report reads the run's
+// launches in the state directory the marker names, not in one the ending's
+// env resolves to. Limit: when another session ends its own run while this
+// report is written and no other run is active, it removes the marker, since
+// this run's state is ended already, and the report then reads the directory
+// the ending's env resolves to.
 export function endRun(target: Target, ending: RunEnding): EndedRun {
   const { dataDir, sessionId } = target;
-  const { pluginDataDir, time, endReason, env } = ending;
+  const { pluginDataDir, time, endReason, env, runId } = ending;
   const read = readRunState(dataDir, sessionId);
 
   if (read.kind === 'invalid') {
     return { kind: 'invalid', path: read.path };
   }
 
-  if (read.kind === 'absent' || read.state.endedAt !== undefined) {
+  if (
+    read.kind === 'absent'
+    || read.state.endedAt !== undefined
+    || (runId !== undefined && read.state.runId !== runId)
+  ) {
     return { kind: 'none' };
   }
 
@@ -68,12 +82,13 @@ export function endRun(target: Target, ending: RunEnding): EndedRun {
 
   writeRunState(dataDir, sessionId, state);
   restoreLaunchLimit(dataDir, sessionId, runLaunches);
-  removeActiveMarker(target, pluginDataDir, time);
 
   try {
     return { kind: 'ended', runName, head: writeReport(state, getReportPoint(state), env).head };
   } catch (error) {
     return { kind: 'unreported', runName, cause: getFirstLine(error) };
+  } finally {
+    removeActiveMarker(target, pluginDataDir, time);
   }
 }
 

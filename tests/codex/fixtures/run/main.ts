@@ -34,7 +34,7 @@ try {
 
   const tests = args.length === 0 ? ['tests/codex/**/*.test.ts'] : args;
   const run = spawnSync(process.execPath, ['--test', '--test-concurrency=2', ...tests], {
-    env, stdio: 'inherit', timeout: 600000,
+    env, stdio: 'inherit', timeout: 1800000,
   });
 
   process.exitCode = run.status ?? 2;

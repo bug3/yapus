@@ -6,11 +6,24 @@ import type { EndReason } from '../../../shared/afk/state/read-run-state.ts';
 export type StopEndReason = Exclude<EndReason, 'off'>;
 
 // The reasons the stop hook gives the run's model when it blocks a stop:
-// the run goes on with the finish check's lines or while another finish
-// check runs, or the run has ended, or
-// its time limit has passed while a background subagent works, and the turn
-// ends with the report's head.
+// the run goes on with the finish check's lines, while another finish
+// check runs, with the run's direction facts or with plan rows ready that
+// nobody builds, or the run has ended, or its time limit has passed while a
+// background subagent works, and the turn ends with the report's head.
 export const stopReasons = {
+  direction: (time: string, lines: readonly string[]): string => [
+    `the afk run's direction check at ${ time }, every 30 minutes: compare where the run stands `
+      + 'with the goals of the handover in finish.json.',
+    ...lines,
+    'Answer with one direction row now: `record direction --stand "<where the run stands '
+      + 'against each goal>" --drift "<the drift, or none>" --next "<what changes next>" '
+      + '--previous "<whether the change your last row promised happened>"`, leaving out '
+      + '--previous for the first row, then go on with the work.',
+  ].join('\n'),
+  ready: (kind: 'master' | 'slices', labels: readonly string[]): string => 'the afk run goes '
+    + `on: these ${ kind === 'master' ? 'parts' : 'slices' } of the plan are ready and nobody `
+    + `builds them: ${ labels.join(', ') }. Start each now, in the background and in one `
+    + 'message, or record with `record decide` why one waits; the Stop hook names each row once.',
   goOn: 'the afk run goes on: an item of the finish list fails that is neither asked nor held.',
   refused: (cause: string): string => 'the afk run goes on, and the finish check refuses '
     + `finish.json: ${ cause }.`,
@@ -44,6 +57,17 @@ export const stopReasons = {
 export function getEndNotice(endReason: StopEndReason): string {
   return `The /afk run has ended (${ getEndWords(endReason) }); this session is no longer in `
     + 'afk mode.';
+}
+
+// The line the person sees on screen beside the direction facts: the finish
+// check's counts, then the plan's, when the run has a plan.
+export function getDirectionNotice(
+  time: string,
+  counts: string,
+  plan: string | undefined,
+): string {
+  return `afk direction check at ${ time }: ${ counts }${
+    plan === undefined ? '' : `; ${ plan }` }.`;
 }
 
 // How the person reads each end the Stop hook makes.

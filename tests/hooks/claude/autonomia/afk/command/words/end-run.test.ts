@@ -31,6 +31,8 @@ import {
 import {
   writeRunState,
 } from '../../../../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
+import { recordAgentRow } from '../../../../../../../hooks/claude/orchestra/record-agent-row.ts';
+import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../../helpers/run-git.ts';
 import {
   type AfkRun,
@@ -215,6 +217,48 @@ test('ends nothing in a session with no run or an ended run', (t) => {
   );
   assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: ended });
   assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), true);
+});
+
+test('ends nothing when the session\'s active run is not the run named', (t) => {
+  const run = makeRunWithPoint(t);
+  const named = endRun(run, { ...getEnding(run, 'time-limit'), runId: 'an-older-run' });
+  const same = endRun(run, { ...getEnding(run, 'time-limit'), runId: run.state.runId });
+
+  assert.deepEqual([named, same.kind], [{ kind: 'none' }, 'ended']);
+  assert.deepEqual(
+    readRunState(run.dataDir, run.sessionId),
+    { kind: 'run', state: { ...run.state, endedAt: ENDED_AT, endReason: 'time-limit' } },
+  );
+});
+
+test('reads the launches in the report from the state directory the marker named', (t) => {
+  const run = makeRunWithPoint(t);
+  // Another configuration directory, which resolves to another profile.
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: makeTempDir(t) };
+
+  writeFileSync(getActiveMarkerPath(run.pluginDataDir), `${ run.dataDir }\n`);
+  recordAgentRow(run.dataDir, {
+    time: run.state.startedAt,
+    hook: 'launch',
+    sessionId: run.sessionId,
+    subject: 'orchestra:finisher',
+    allowed: true,
+    reason: '',
+    description: '[deep] S1 build a',
+    toolUseId: 'toolu_1',
+    promptId: undefined,
+    model: undefined,
+    effort: undefined,
+    callerId: undefined,
+  });
+  // An end after the launch, since the report counts launches up to the end.
+  const time = new Date(Date.parse(run.state.startedAt) + 60 * 1000).toISOString();
+  const ended = endRun(run, { ...getEnding(run, 'time-limit'), time, env });
+
+  assert.ok(ended.kind === 'ended');
+  assert.ok(ended.head.split('\n')
+    .includes('- Launches by agent type since the handover: 1 orchestra:finisher.'));
+  assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), false);
 });
 
 test('names an unreadable run state and ends nothing', (t) => {
