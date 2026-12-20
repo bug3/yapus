@@ -39,9 +39,7 @@ const PASS: StopAnswer = { kind: 'pass', detail: undefined };
 const PLAN_MODE = 'plan';
 
 // The answer to a stop of the session's active run, in the order
-// get-stop-answer.ts describes, with the nudge (getNudge) judged after the
-// deadline and before a running subagent, so a block names the plan's ready
-// rows while builders run and while the run waits.
+// get-stop-answer.ts describes.
 export async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer> {
   const { stop, target, env, time } = runStop;
 
