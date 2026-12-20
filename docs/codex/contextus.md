@@ -1,9 +1,13 @@
 <!-- #region row -->
-| **contextus** | the discussion before a plan, the research of a repository with each claim checked | research on the web |
+| **contextus** | discussion before a plan, repository and web research with each claim checked | Claude Code's catalog of web sources |
 <!-- #endregion row -->
 
 <!-- #region section -->
-`$contextus:discussion` settles a deep work with you before its plan, by the point kinds and the agreement form of Claude Code, with at most five questions at a time. It shows a line for your ok; type that line as shown. A change to the agreement after your ok needs a new one.
+`$contextus:discussion` settles the scope of deep work with you before planning. It follows the point kinds and agreement form of Claude Code and asks up to five questions at a time. It shows a line for your ok. Type that line as shown. A change to the agreement after your ok needs a new one.
 
-`$contextus:deep-dive` researches the repository for a plan: 3 to 12 questions that name their files, each answered in a conversation of its own with up to eight claims, each claim then checked against its source in another, and one more round of up to four questions. The result is `research/<digest>.md` in the plan's directory. A source that matches a claim shows that the claim is in the source, not that the source is right. When a stage that may have started ends with no answer, the dive stops and the same dive cannot be started again, since a worker may have run; `$contextus:dive-report` shows which.
+`$contextus:deep-dive` takes 3 to 12 questions for a plan. Give each repository question its file paths. For a public question, set `lane` to `"web"` and omit paths. Keep repository content out of web questions. Only the web researcher uses hosted live search. It works in an empty, read-only directory without a shell.
+
+Each question starts a conversation that returns up to eight claims. A separate conversation checks each claim against the cited lines or page. To support a claim from a web page, the verifier must open the cited URL in its own turn and give a verdict based on that page. If the page cannot be read, three separate conversations search for evidence. Two matching votes decide the outcome. Without a majority the claim remains unverified.
+
+The research writer checks coverage in each lane. One round of up to four follow-up questions stays within the original lanes. The result is `research/<digest>.md` in the plan's directory. Check the accuracy of the sources before relying on their claims. If a stage may have started and returned no answer, the dive stops and blocks a restart. `$contextus:dive-report` names the stage.
 <!-- #endregion section -->

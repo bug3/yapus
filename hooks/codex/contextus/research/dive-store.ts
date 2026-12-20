@@ -4,6 +4,7 @@ import { hashText } from '../../../shared/files/hash-text.ts';
 import { type Fields, readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { isRecord } from '../../../shared/is-record.ts';
+import type { WebAction } from '../../orchestra/worker/run-turn.ts';
 import type { Answer, Stage } from './check-claim.ts';
 import { hasShape } from './judge.ts';
 import type { Finding } from './research-file.ts';
@@ -99,6 +100,12 @@ function unresolvedStages(directory: string): Fields[] {
       && (row.status !== 'done' || typeof row.thread !== 'string'));
 }
 
+function observed(action: unknown): action is WebAction {
+  return isRecord(action) && ((action.kind === 'open' && typeof action.url === 'string')
+    || (action.kind === 'search' && typeof action.query === 'string'
+      && action.query.trim() !== ''));
+}
+
 export async function cachedStage(directory: string, stage: Stage, ask: Launch): Promise<Answer> {
   const key = hashText(JSON.stringify(stage));
   const path = join(directory, 'stages', `${ key }.json`);
@@ -107,7 +114,8 @@ export async function cachedStage(directory: string, stage: Stage, ask: Launch):
     const known = readRecord(path);
 
     if (known.status === 'done' && typeof known.thread === 'string') {
-      return { thread: known.thread, reply: known.reply };
+      return { thread: known.thread, reply: known.reply,
+        ...Array.isArray(known.actions) ? { actions: known.actions.filter(observed) } : {} };
     }
 
     if (!notStarted(known)) {
@@ -183,7 +191,9 @@ export function diveReport(directory: string): Fields {
     clarifications: calls.filter((call) => call.clarified).length,
     unknownLaunches: calls.filter((call) => call.launched === 'unknown').length,
     malformedReplies: calls.filter((call) => call.malformed).length,
-    web: 'disabled', tools: 'source snapshots only', tokens: 'not measured', cost: 'not measured',
+    web: saved.web === undefined ? 'not used' : 'used',
+    tools: saved.web === undefined ? 'source snapshots only' : 'source snapshots and web search',
+    tokens: 'not measured', cost: 'not measured',
   };
 }
 

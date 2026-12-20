@@ -12,7 +12,9 @@ import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 const PLAN = '2026-12/facts';
-const QUESTION = { lane: 'repository', question: 'Which export?', paths: ['src/words.ts'] };
+const QUESTION = {
+  lane: 'repository', question: 'Which export?', paths: ['src/words.ts'],
+} as const;
 const CLAIM = {
   claim: 'Returns words', path: 'src/words.ts', line: 2, endLine: 2, excerpt: 'return words;',
 };
@@ -285,4 +287,76 @@ test('a CRLF source refuses an excerpt quoted one line off', async (t) => {
     () => Promise.reject(new Error('must not verify a shifted excerpt')));
 
   assert.equal(found.outcome, 'undecided');
+});
+
+const PAGE = 'https://example.org/releases';
+const OPEN = { kind: 'open', url: PAGE } as const;
+const SEARCH = { kind: 'search', query: 'release' } as const;
+const POSITIVE = { evidence: `Shown: ${ PAGE } released\nVerdict: supported` } as const;
+
+async function webEvidence(cwd: string, verifier: object, voters: readonly string[]) {
+  const plan = scope(cwd, { plan: PLAN, questions: [
+    QUESTION, { ...QUESTION, question: 'Which name?' }, { lane: 'web', question: 'Released?' },
+  ] });
+  const calls: string[] = [];
+  const answers = new Map([
+    ['gather-web:Q3', { actions: [OPEN], reply: { claims: [{ claim: 'Released', url: PAGE }] } }],
+    ['verify-web:Q3.C1', { reply: POSITIVE, ...verifier }],
+  ]);
+  const findings = await research(cwd, plan, (stage) => {
+    const { label } = stage;
+
+    if (label.startsWith('search-web:')) {
+      const thread = voters[calls.length];
+
+      calls.push(label);
+
+      return Promise.resolve({ thread: thread ?? label,
+        actions: thread === undefined ? [] : [SEARCH],
+        reply: { ...POSITIVE, actions: [SEARCH] } });
+    }
+
+    return Promise.resolve({ thread: label, ...answers.get(label)
+      ?? { reply: { claims: [], followUps: [] } } });
+  });
+
+  return { outcome: findings.at(-1)?.outcome, votes: calls.length };
+}
+
+test('a gatherer open and a verifier claim of an open cannot stand in for a page', async (t) => {
+  const { cwd } = makeLab(t);
+  const reply = { ...POSITIVE, actions: [OPEN], opened: true };
+
+  assert.deepEqual(await webEvidence(cwd, { reply }, ['one']),
+    { outcome: 'undecided', votes: 3 });
+});
+
+test('opening a different page requires three searches even after two agree', async (t) => {
+  const { cwd } = makeLab(t);
+  const actions = [{ kind: 'open', url: `${ PAGE }/other` }];
+
+  assert.deepEqual(await webEvidence(cwd, { actions }, ['one', 'two']),
+    { outcome: 'verified', votes: 3 });
+});
+
+test('one conversation cannot supply two search votes', async (t) => {
+  const { cwd } = makeLab(t);
+
+  await assert.rejects(webEvidence(cwd, {}, ['same', 'same', 'other']), /fresh/);
+});
+
+test('a negative page verdict stands without a search vote', async (t) => {
+  const { cwd } = makeLab(t);
+  const reply = { evidence: `Not shown: ${ PAGE } release\nVerdict: unsupported` };
+
+  assert.deepEqual(await webEvidence(cwd, { reply, actions: [OPEN] }, []),
+    { outcome: 'not supported', votes: 0 });
+});
+
+test('an opened page with a conflicting verdict stays undecided', async (t) => {
+  const { cwd } = makeLab(t);
+  const reply = { evidence: `Not shown: ${ PAGE } release\nVerdict: supported` };
+
+  assert.deepEqual(await webEvidence(cwd, { reply, actions: [OPEN] }, ['one', 'two']),
+    { outcome: 'undecided', votes: 0 });
 });

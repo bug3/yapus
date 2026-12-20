@@ -5,6 +5,7 @@ import { validPlan } from '../valid-plan.ts';
 import type { Outcome } from './judge.ts';
 
 export interface Finding {
+  readonly lane?: 'web';
   readonly question: string;
   readonly questionId?: string;
   readonly claim: string;
@@ -54,7 +55,8 @@ export function researchFile(
 
   const content = [
     '# Research', '', 'Source support describes the cited evidence. Verify critical facts.',
-    '', 'Web access was disabled.', '',
+    '', findings.some((finding) => finding.lane === 'web')
+      ? 'Web research was used.' : 'Web research was not used.', '',
     ...SECTIONS.flatMap(([outcome, heading]) => [
       `## ${ heading }`, '',
       ...findings.filter((entry) => entry.outcome === outcome).flatMap((entry) => [

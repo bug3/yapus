@@ -66,12 +66,11 @@ export function vote(answer: unknown): Vote {
   return verdict === 'Verdict: unsupported' ? 'unsupported' : 'unopened';
 }
 
-export function judge(lane: 'web' | 'repository', answers: readonly unknown[]): Outcome {
+export function judge(lane: 'web' | 'repository' | 'page', answers: readonly unknown[]): Outcome {
   const votes = answers.slice(0, lane === 'web' ? 3 : 1).map(vote);
   const quorum = lane === 'web' ? 2 : 1;
 
-  if (votes[0] === 'supported' || votes.filter((choice) => choice === 'supported').length
-    >= quorum) {
+  if (votes.filter((choice) => choice === 'supported').length >= quorum) {
     return 'verified';
   }
 

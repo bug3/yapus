@@ -10,7 +10,9 @@ import { scope } from '../../../hooks/codex/contextus/research/scope.ts';
 import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
-import type { Task } from '../../../hooks/codex/orchestra/worker/run-turn.ts';
+import {
+  runTurn, type Task, type WebAction,
+} from '../../../hooks/codex/orchestra/worker/run-turn.ts';
 import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { hashText } from '../../../hooks/shared/files/hash-text.ts';
 import type { Fields } from '../../../hooks/shared/files/read-record.ts';
@@ -87,7 +89,7 @@ test('installed Contextus runs separate gather and verification threads through 
     const response = toolReplies(probe.messages.at(-1) ?? '[]').at(-1);
 
     assert.equal(response?.state, 'completed', probe.log.slice(-1200));
-    assert.equal(response.web, 'disabled');
+    assert.equal(response.web, 'not used');
     assert.equal(response.launches, 7);
     const runtime = runtimeRoot(lab.env.HOME ?? '', codexKeys(lab.env));
     const [session] = readdirSync(runtime);
@@ -109,7 +111,7 @@ test('installed Contextus runs separate gather and verification threads through 
     assert.ok(execFileSync(process.execPath, [
       join(root, 'hooks/codex/contextus/commands/main.ts'), 'dive-report', String(response.id),
     ], { cwd: lab.cwd, env: { ...lab.env, CODEX_THREAD_ID: session },
-      timeout: 5000, encoding: 'utf8' }).includes('disabled'));
+      timeout: 5000, encoding: 'utf8' }).includes('not used'));
   });
 
 // The same worker answers, each JSON reply inside a Markdown fence.
@@ -456,3 +458,108 @@ test('keeps no job of a dive whose first state write fails', async (t) => {
   await assert.rejects(dispatch(call(lab, 'dive', args), jobs), /EEXIST|ENOTDIR/);
   assert.equal(jobs.size, 0);
 });
+
+test('only the accepted turn delivers completed web actions including each open result',
+  async (t) => {
+    const request = call(makeLab(t), 'dive', {});
+    const actions: WebAction[] = [];
+    const url = 'https://example.org/first';
+    const other = 'https://example.org/second';
+    const page = { type: 'webSearch', action: { type: 'openPage', url },
+      results: [{ url }, { url: other }] };
+    const params = { threadId: 'worker', turnId: 'final', item: page };
+    let id = 'first';
+
+    const answer = await runTurn(request, {
+      input: 'check', selection: request, instructions: 'verify', timeout: 5000,
+      signal: new AbortController().signal, started: () => undefined, clarify: () => 'repeat',
+      onWebAction: (action) => actions.push(action),
+    }, (...[, , notify]) => Promise.resolve({
+      threadId: 'worker',
+      close: () => Promise.resolve(),
+      server: {
+        stopped: new Promise<void>(() => undefined), close: () => undefined,
+        call() {
+          const turn = { id, status: 'completed' };
+
+          notify('item/completed', { ...params, threadId: 'other' });
+          notify('item/completed', { ...params, turnId: 'other' });
+          notify('item/started', params);
+          notify('item/completed', { ...params, turnId: id });
+          notify('item/completed', { ...params, turnId: id, item: {
+            type: 'webSearch', action: { type: 'search', query: id }, results: [{ url }],
+          } });
+          notify('item/completed', { ...params, turnId: id,
+            item: { type: 'agentMessage', text: 'answer' } });
+          notify('item/completed', { ...params, turnId: 'other',
+            item: { type: 'agentMessage', text: 'stale' } });
+          notify('turn/completed', { ...params, turn });
+          id = 'final';
+
+          return Promise.resolve({ turn });
+        },
+      },
+    }));
+
+    assert.equal(answer, 'answer');
+    assert.deepEqual(actions, [
+      { kind: 'open', url }, { kind: 'open', url: other }, { kind: 'search', query: 'final' },
+    ]);
+  });
+
+test('only mixed dives change id with the web model and give live search to web stages',
+  async (t) => {
+    const lab = makeLab(t);
+    const { request } = splitDive(lab);
+    const jobs = new Map<string, AbortController>();
+    const questions = [...QUESTIONS, { lane: 'web', question: 'Public release?' }];
+    const mixed = { ...request, args: { plan: PLAN, questions } };
+    const calls: string[] = [];
+    const url = 'https://example.org/release';
+
+    function answer(parent: Invocation, task: Task) {
+      assert.equal(parent.initial, lab.cwd);
+      task.started(String(calls.push(task.selection.model)));
+
+      if (task.webSearch !== 'live') {
+        assert.equal(task.webSearch ?? 'disabled', 'disabled');
+
+        return Promise.resolve(stageReply(task.instructions));
+      }
+
+      assert.equal(task.access?.kind ?? 'read-only', 'read-only');
+      assert.equal(task.timeout, 300000);
+      assert.doesNotMatch(task.instructions, /Do not use tools/);
+      assert.doesNotMatch(task.input, /words.ts|firstLetters|return words|What is the/);
+      task.onWebAction?.({ kind: 'open', url });
+
+      return Promise.resolve(JSON.stringify(task.input.includes('Public release?')
+        ? { claims: [{ claim: 'Released', url }] }
+        : { evidence: `Shown: ${ url } released\nVerdict: supported` }));
+    }
+
+    async function finish(input: Invocation) {
+      const { id } = await dive(input, jobs, answer);
+      const report = await dive({ ...input, name: 'result', args: { id } }, jobs);
+
+      assert.equal(report.state, 'completed', String(report.detail));
+
+      return report;
+    }
+
+    const repo = await finish(request);
+    const first = await finish(mixed);
+
+    assert.equal(first.web, 'used');
+    assert.deepEqual(first.counts, { supported: 1, unsupported: 0, unverified: 3 });
+    writeRecord(join(codexStateRoot(lab.env), 'global', 'orchestra', 'codex-roles.json'), {
+      format: 1, profile: lab.codex, parent: 'isolated',
+      roles: Object.fromEntries([
+        ['reader', { model: 'other', effort: 'low' }],
+        ['web-researcher', { model: 'web', effort: 'low' }],
+      ]),
+    });
+    assert.equal((await finish(request)).id, repo.id);
+    assert.notEqual((await finish(mixed)).id, first.id);
+    assert.equal(calls.filter((model) => model === 'web').length, 2);
+  });

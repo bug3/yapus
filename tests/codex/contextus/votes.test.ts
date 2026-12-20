@@ -75,7 +75,7 @@ test('the original Claude workflow and Codex agree on the fixed vote vectors', a
   );
   assertAgreement(
     claudeOutcome(lines, 'gather-web:Q4', 0),
-    judge('web', [answer('verify-web:Q4.C1.v1')]),
+    judge('page', [answer('verify-web:Q4.C1.v1')]),
     'verified',
   );
   assert.equal(judge('web', [a, b]), 'undecided');
@@ -117,4 +117,13 @@ test('asks a fenced verifier reply with a missing fact and a positive verdict to
 
 test('reads a verifier reply that is not JSON as one with nothing to clarify', () => {
   assert.equal(needsClarification('The claim holds.'), false);
+});
+
+test('two negative searches outweigh a positive first search', () => {
+  const yes = { evidence: 'Shown: fact\nVerdict: supported' };
+  const no = { evidence: 'Not shown: fact\nVerdict: unsupported' };
+
+  assert.equal(judge('web', [yes, no, no]), 'not supported');
+  assert.equal(judge('web', [yes, no, undefined]), 'undecided');
+  assert.equal(judge('web', [yes, yes, no]), 'verified');
 });
