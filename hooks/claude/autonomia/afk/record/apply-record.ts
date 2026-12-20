@@ -26,7 +26,7 @@ import {
 import { getHoldRefusal } from '../state/get-hold-refusal.ts';
 import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
-import { appendRunRow, writeRunRows } from './append-run-row.ts';
+import { type AppendRow, appendRunRow, writeRunRows } from './append-run-row.ts';
 import { getRunDiff } from './get-judge-diff.ts';
 import { hashText } from '../../../../shared/files/hash-text.ts';
 import type { RecordRequest } from './parse-record-args.ts';
@@ -216,7 +216,9 @@ function hold(
 // check would refuse it for the same cause, and the refusal comes here, while
 // the list is being written. A revision of a list with goals that removes or
 // changes an item or a fence, or that follows a REWORK of a review of the
-// list, gets its review R<k> at once, k its number from revision 0.
+// list, gets its review R<k> at once, k its number from revision 0. The
+// record is read, the review chosen and both rows appended under one lock,
+// so that two revisions written at once never take one R<k>.
 function revise(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'revise' }>,
@@ -229,37 +231,37 @@ function revise(
     return fail(finish.reason);
   }
 
-  const rows = readRunRows(runDirectory);
-  const reasons = [...getRevisionReasons(rows), request.reason];
-  const cause = getListRefusal(finish.list, reasons, getBoundPlan(state, finish.list))
-    ?? getGoalsRefusal(finish.list, rows);
+  const plan = getBoundPlan(state, finish.list);
 
-  if (cause !== undefined) {
-    return fail(cause);
-  }
+  return writeRunRows(runDirectory, (append, rows) => {
+    const reasons = [...getRevisionReasons(rows), request.reason];
+    const cause = getListRefusal(finish.list, reasons, plan)
+      ?? getGoalsRefusal(finish.list, rows);
 
-  const hash = hashText(finish.text);
-  const n = appendRunRow(
-    runDirectory,
-    { kind: 'revision', hash, reason: request.reason, list: finish.text },
-    time,
-  );
-  const recorded = `recorded revision row ${ String(n) } of finish.json ${ hash }`;
-  const review = getRevisionReview(rows, finish);
+    if (cause !== undefined) {
+      return fail(cause);
+    }
 
-  if (review === undefined) {
-    return { kind: 'text', text: `${ recorded }\n` };
-  }
+    const hash = hashText(finish.text);
+    const n = append({ kind: 'revision', hash, reason: request.reason, list: finish.text }, time);
+    const recorded = `recorded revision row ${ String(n) } of finish.json ${ hash }`;
+    const review = getRevisionReview(rows, finish);
 
-  const { id, from, why } = review;
-  const { path } = writeListReview(runDirectory, { id, from, to: finish.text }, time);
+    if (review === undefined) {
+      return { kind: 'text', text: `${ recorded }\n` };
+    }
 
-  return {
-    kind: 'text',
-    text: `${ recorded }; ${ why }: launch ${ toAgentType('diff-reviewer') } now, in the `
-      + `background, with the description "[standard] judge ${ id }", the diff file ${ path } `
-      + `and the acceptance criterion: ${ REVISION_CRITERION }\n`,
-  };
+    const { id, from, why } = review;
+    const lists = { id, from, to: finish.text };
+    const { path } = writeListReview(runDirectory, lists, { append, time });
+
+    return {
+      kind: 'text',
+      text: `${ recorded }; ${ why }: launch ${ toAgentType('diff-reviewer') } now, in the `
+        + `background, with the description "[standard] judge ${ id }", the diff file ${ path } `
+        + `and the acceptance criterion: ${ REVISION_CRITERION }\n`,
+    };
+  });
 }
 
 // The review R<k> a revision of the list as read asks, given the rows before
@@ -390,7 +392,8 @@ function judgeList(runDirectory: string, revision: number, time: string): Record
   }
 
   const id = `R${ String(revision) }`;
-  const { n, path } = writeListReview(runDirectory, { id, ...lists }, time);
+  const append: AppendRow = (row, at) => appendRunRow(runDirectory, row, at);
+  const { n, path } = writeListReview(runDirectory, { id, ...lists }, { append, time });
   const criterion = revision === 0 ? START_CRITERION : REVISION_CRITERION;
 
   return {
@@ -440,12 +443,12 @@ function hasGoals(text: string): boolean {
 }
 
 // Writes judge/<id>.diff, the diff of finish.json between the two texts, and
-// a judge row with the hash of the text judged; a row that judges a text from
-// nothing, the start check's, keeps that text too.
+// appends a judge row with the hash of the text judged; a row that judges a
+// text from nothing, the start check's, keeps that text too.
 function writeListReview(
   runDirectory: string,
   review: { readonly id: string; readonly from: string | undefined; readonly to: string },
-  time: string,
+  { append, time }: { readonly append: AppendRow; readonly time: string },
 ): { readonly n: number; readonly path: string } {
   const { id, from, to } = review;
   const directory = join(runDirectory, RUN_FILES.judge);
@@ -454,7 +457,7 @@ function writeListReview(
 
   mkdirSync(directory, { recursive: true });
   writeFileSync(path, getListDiff(from, to));
-  const n = appendRunRow(runDirectory, from === undefined ? { ...row, list: to } : row, time);
+  const n = append(from === undefined ? { ...row, list: to } : row, time);
 
   return { n, path };
 }

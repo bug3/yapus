@@ -94,6 +94,21 @@ test('names a reviewed revision without a verdict on its judge row\'s hash', () 
   });
 });
 
+test('counts no verdict on a judge row whose hash is not its revision\'s', () => {
+  const rows = toRows([
+    verdict('R0', 'APPROVE', 'h0'),
+    REVISION_0,
+    REVISION_1,
+    { ...JUDGE_R1, hash: 'h-other' },
+    verdict('R1', 'APPROVE', 'h-other'),
+  ]);
+
+  assert.deepEqual(getGoalCheck(OLDER_FILE, rows), {
+    kind: 'unverified',
+    causes: ['revision R1 has no verdict'],
+  });
+});
+
 test('names the REWORK of the last reviewed revision', () => {
   const rows = toRows([
     verdict('R0', 'APPROVE', 'h0'),

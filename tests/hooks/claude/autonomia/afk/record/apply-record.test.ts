@@ -588,6 +588,27 @@ test('prints the plain line for a revision that only adds after an APPROVE ends 
   });
 });
 
+test('asks R2 for a revision when another revise wrote revision 1 meanwhile', async (t) => {
+  const run = makeRun(t);
+  const { runDirectory } = run.state;
+  const other = CHANGED_LIST.replace('"ls"', '"pwd"');
+
+  writeFileSync(join(runDirectory, 'finish.json'), GOAL_LIST);
+  applyRecord(run.state, { kind: 'revise', reason: 'the start' }, TIME);
+  writeFileSync(join(runDirectory, 'finish.json'), CHANGED_LIST);
+  const recorded = await recordWhileHeld(run, { kind: 'revise', reason: 'F1 runs ls' }, [
+    { kind: 'revision', hash: hashText(other), reason: 'F1 runs pwd', list: other },
+    { kind: 'judge', item: 'R1', diff: 'judge/R1.diff', hash: hashText(other) },
+  ]);
+
+  assert.match(
+    recorded !== null && typeof recorded === 'object' && 'text' in recorded
+      ? String(recorded.text)
+      : '',
+    /^recorded revision row 10 of finish\.json \w+; it removes or changes F1: launch [^;]+ "\[standard\] judge R2",/u,
+  );
+});
+
 test('refuses a revision of a finish.json that is not of its form', (t) => {
   const run = makeRun(t);
 
@@ -1414,8 +1435,8 @@ test('refuses a direction row without --previous once another writer wrote one',
 
 // Runs the record request in another process while this one holds the
 // record's lock; once that process has started the call, appends the rows as
-// another writer holding the lock would, numbered from 7 at TIME, then frees
-// the lock. Returns what the call recorded.
+// another writer holding the lock would, numbered after the record's rows at
+// TIME, then frees the lock. Returns what the call recorded.
 async function recordWhileHeld(
   run: AfkRun,
   request: Readonly<Record<string, unknown>>,
@@ -1424,6 +1445,7 @@ async function recordWhileHeld(
   const { runDirectory } = run.state;
   const lock = join(runDirectory, 'record.jsonl.lock');
   const started = join(runDirectory, 'started');
+  const first = readRows(run).length + 1;
   const script = "import { writeFileSync } from 'node:fs';\n"
     + `import { applyRecord } from ${ JSON.stringify(MODULE) };\n`
     + `writeFileSync(${ JSON.stringify(started) }, '');\n`
@@ -1444,7 +1466,7 @@ async function recordWhileHeld(
   await sleep(HOLD_MS);
   appendFileSync(
     join(runDirectory, 'record.jsonl'),
-    rows.map((row, index) => `${ JSON.stringify({ n: 7 + index, time: TIME, ...row }) }\n`)
+    rows.map((row, index) => `${ JSON.stringify({ n: first + index, time: TIME, ...row }) }\n`)
       .join(''),
   );
   rmSync(lock);

@@ -41,14 +41,15 @@ export function getHeadGoals(file: GoalFile, rows: readonly StoredRow[]): readon
 // record.jsonl. The reviewed revisions are revision 0 and each revision k
 // from 1 with a judge row of R<k>. They are verified when the goals hold one,
 // the start check R0 has a verdict, each reviewed revision from 1 has a
-// verdict on its judge row's hash, and the last reviewed revision's last
-// verdict approves: for revision 0 the last verdict of R0, on revision 0's
-// hash. A later approval of the list as it then stands so replaces an
-// earlier REWORK. When revision 0 keeps a list, finish.json must also be the
-// text the last revision row hashes, since an edit no revision recorded, or
-// one record revise refused, is a list no review read. With no goal to show,
-// the causes are that finish.json names none, left out when an edit that
-// differs from its last revision gave it one, and that it differs.
+// verdict on its own hash, which a judge row of its review holds too, and the
+// last reviewed revision's last such verdict approves: for revision 0 the
+// last verdict of R0, on revision 0's hash. A later approval of the list as
+// it then stands so replaces an earlier REWORK. When revision 0 keeps a list,
+// finish.json must also be the text the last revision row hashes, since an
+// edit no revision recorded, or one record revise refused, is a list no
+// review read. With no goal to show, the causes are that finish.json names
+// none, left out when an edit that differs from its last revision gave it
+// one, and that it differs.
 export function getGoalCheck(file: GoalFile, rows: readonly StoredRow[]): GoalCheck {
   const revisions = rows.filter((row) => row.kind === 'revision');
   const isDiffering = readKeptList(rows) !== undefined
@@ -64,18 +65,18 @@ export function getGoalCheck(file: GoalFile, rows: readonly StoredRow[]): GoalCh
     };
   }
 
-  const reviewed = revisions.keys().toArray().flatMap((k) => {
+  const reviewed = revisions.entries().toArray().flatMap(([k, revision]) => {
     const id = `R${ String(k) }`;
-    const judge = rows.findLast((row) => row.kind === 'judge' && row.fields.item === id);
-    const hash = judge?.fields.hash;
+    const { hash } = revision.fields;
+    const isJudged = rows.some((row) => row.kind === 'judge' && row.fields.item === id);
 
-    return k > 0 && typeof hash === 'string' ? [{ id, hash }] : [];
+    return k > 0 && isJudged ? [{ id, verdicts: getCountedVerdicts(rows, id, hash) }] : [];
   });
   const startVerdicts = getVerdicts(rows, START);
   const causes = [
     ...(startVerdicts.length === 0 ? ['no start check R0 has a verdict'] : []),
     ...reviewed
-      .filter(({ id, hash }) => !getVerdicts(rows, id).some((verdict) => verdict.hash === hash))
+      .filter(({ verdicts }) => verdicts.length === 0)
       .map(({ id }) => `revision ${ id } has no verdict`),
   ];
   const last = reviewed.at(-1);
@@ -83,7 +84,7 @@ export function getGoalCheck(file: GoalFile, rows: readonly StoredRow[]): GoalCh
   if (last === undefined) {
     causes.push(...getStartCauses(startVerdicts.at(-1), revisions[0]));
   } else {
-    const verdict = getVerdicts(rows, last.id).findLast(({ hash }) => hash === last.hash);
+    const verdict = last.verdicts.at(-1);
 
     if (verdict?.verdict === REWORK) {
       causes.push(
@@ -131,6 +132,17 @@ function readKeptList(rows: readonly StoredRow[]): FinishList | undefined {
 // cannot be read is not.
 function isLastRevision(text: string | undefined, last: StoredRow | undefined): boolean {
   return text !== undefined && last?.fields.hash === hashText(text);
+}
+
+// The verdicts of the review that count for the revision whose hash is
+// given: those on that hash, when a judge row of the review holds it too, so
+// that a verdict on another list, or a judge row of another revision that
+// took the review's id, counts for nothing.
+function getCountedVerdicts(rows: readonly StoredRow[], item: string, hash: unknown): Verdict[] {
+  const isJudged = rows.some((row) => row.kind === 'judge' && row.fields.item === item
+    && row.fields.hash === hash);
+
+  return isJudged ? getVerdicts(rows, item).filter((verdict) => verdict.hash === hash) : [];
 }
 
 // The verdict rows of the item, in the record's order, each with a verdict
