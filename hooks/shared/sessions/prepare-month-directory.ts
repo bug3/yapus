@@ -43,14 +43,19 @@ export function prepareMonthDirectory(
 
   const harnessDirectory = getHarnessDirectory(projectRoot, harness);
 
-  if (!existsSync(harnessDirectory)) {
-    mkdirSync(harnessDirectory, { mode: PRIVATE_DIRECTORY_MODE });
-  }
+  makePrivateDirectory(harnessDirectory);
+  makePrivateDirectory(join(harnessDirectory, month));
+}
 
-  const monthDirectory = join(harnessDirectory, month);
-
-  if (!existsSync(monthDirectory)) {
-    mkdirSync(monthDirectory, { mode: PRIVATE_DIRECTORY_MODE });
+// Creates the directory private and accepts one that exists, also one that
+// another session writing its first prompt created meanwhile.
+function makePrivateDirectory(path: string): void {
+  try {
+    mkdirSync(path, { mode: PRIVATE_DIRECTORY_MODE });
+  } catch (error) {
+    if (!isExisting(error)) {
+      throw error;
+    }
   }
 }
 

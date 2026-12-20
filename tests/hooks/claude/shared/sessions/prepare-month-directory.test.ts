@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {
+import fs, {
   chmodSync,
   existsSync,
   mkdirSync,
@@ -7,6 +7,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -91,6 +92,30 @@ test('writes the ignore file into an existing sessions directory that has none',
   prepareMonthDirectory(projectRoot, 'claude', MONTH);
 
   assert.equal(readFileSync(join(sessionsDirectory, '.gitignore'), 'utf8'), '*\n');
+});
+
+test('accepts a harness and a month directory another session creates meanwhile', (t) => {
+  const projectRoot = makeTempDir(t);
+  const harnessDirectory = join(projectRoot, '.yapus', 'sessions', 'claude');
+  const monthDirectory = join(harnessDirectory, MONTH);
+  const make = fs.mkdirSync;
+
+  t.mock.method(fs, 'mkdirSync', (...args: Parameters<typeof make>) => {
+    if (args[0] === harnessDirectory || args[0] === monthDirectory) {
+      make(args[0]);
+      chmodSync(args[0], 0o755);
+    }
+
+    return make(...args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  prepareMonthDirectory(projectRoot, 'claude', MONTH);
+
+  assert.deepEqual([getMode(harnessDirectory), getMode(monthDirectory)], [0o755, 0o755]);
 });
 
 test('throws and leaves the file when .yapus is a file', (t) => {
