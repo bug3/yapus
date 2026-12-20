@@ -142,6 +142,15 @@ export function verifyAccess(started: Fields, access: Folder, platform: string):
   }
 }
 
+// A project layer Codex loads for the folder's thread, a trusted `.codex` folder in it, could
+// turn the sandbox off or add a server after the checks; an untrusted one Codex disables.
+function verifyLayers(layers: unknown): void {
+  if (!Array.isArray(layers) || layers.some((layer) => !isRecord(layer) || !isRecord(layer.name)
+    || (layer.name.type === 'project' && typeof layer.disabledReason !== 'string'))) {
+    throw unverified('project config');
+  }
+}
+
 function independent(thread: unknown, isEphemeral: boolean): thread is Fields {
   return isRecord(thread) && thread.ephemeral === isEphemeral && thread.sessionId === thread.id
     && thread.forkedFromId === null && thread.parentThreadId === null
@@ -168,8 +177,11 @@ export async function openWorker(
     throw unverified('platform');
   }
 
-  // A folder is its caller's to keep or remove; a read-only worker's is its own.
-  const cwd = isFolder ? access.cwd : mkdtempSync(join(runtime, 'worker-'));
+  // The server starts and reads its config in an empty folder of its own, so nothing a
+  // project holds loads before the checks; a folder worker's thread alone takes its folder,
+  // which is its caller's to keep or remove.
+  const neutral = mkdtempSync(join(runtime, 'worker-'));
+  const cwd = isFolder ? access.cwd : neutral;
   const childEnv = { ...env, CODEX_HOME: profile, ...isFolder ? { TMPDIR: access.tmp } : {} };
   // The deadline cancels the calls that open a worker until its thread is asked for; later
   // calls check it between them, so the thread can still take its last title, and each call
@@ -185,9 +197,7 @@ export async function openWorker(
     connection?.close();
     await connection?.stopped;
 
-    if (!isFolder) {
-      rmSync(cwd, { recursive: true, force: true });
-    }
+    rmSync(neutral, { recursive: true, force: true });
   }
 
   task.signal.addEventListener('abort', forward, { once: true });
@@ -202,7 +212,7 @@ export async function openWorker(
     // override, and is then started again with it.
     const isSearching = webSearch !== 'disabled';
     const host = {
-      env: childEnv, cwd, signal: opening.signal, cli: desktopCli ?? 'codex',
+      env: childEnv, cwd: neutral, signal: opening.signal, cli: desktopCli ?? 'codex',
       args: isSearching ? args : [...args, ...search],
     };
 
@@ -219,7 +229,7 @@ export async function openWorker(
       return openServer(host, notify);
     });
 
-    const first = await connection.call('config/read', { cwd });
+    const first = await connection.call('config/read', { cwd: neutral });
     const overrides = disableServers(first.config);
 
     if (isSearching) {
@@ -245,7 +255,7 @@ export async function openWorker(
 
     const server = connection;
     const { thread: parent } = await server.call('thread/read', { threadId: session });
-    const { config } = isRestarted ? await server.call('config/read', { cwd }) : first;
+    const { config } = isRestarted ? await server.call('config/read', { cwd: neutral }) : first;
     const features = isRecord(config) ? config.features : undefined;
 
     if (!isRecord(parent) || parent.id !== session || typeof parent.cwd !== 'string'
@@ -269,6 +279,12 @@ export async function openWorker(
 
     await verifySelection(server, provider, task.selection);
 
+    if (isFolder) {
+      const { layers } = await server.call('config/read', { cwd, includeLayers: true });
+
+      verifyLayers(layers);
+    }
+
     const { signal, title } = task;
     const isEphemeral = title === undefined;
 
@@ -276,11 +292,13 @@ export async function openWorker(
     signal.removeEventListener('abort', forward);
     signal.throwIfAborted();
     task.starting?.();
+    // Codex marks a workspace-write thread's undecided folder trusted in the profile and loads
+    // its project config, servers among them, unless the thread names it untrusted.
     const sandbox = isFolder ? {
       sandbox: 'workspace-write', config: { sandbox_workspace_write: {
         writable_roots: writableRoots(access), network_access: false,
         exclude_slash_tmp: true, exclude_tmpdir_env_var: true,
-      } },
+      }, projects: { [real(cwd)]: { trust_level: 'untrusted' } } },
     } : { sandbox: 'read-only' };
     const started = await server.call('thread/start', {
       cwd, model, modelProvider: provider, approvalPolicy: 'never', ...sandbox,
@@ -289,6 +307,9 @@ export async function openWorker(
 
     if (isFolder) {
       verifyAccess(started, access, process.platform);
+      const { layers } = await server.call('config/read', { cwd, includeLayers: true });
+
+      verifyLayers(layers);
     } else if (started.cwd !== cwd || !isRecord(started.sandbox)
       || started.sandbox.type !== 'readOnly' || started.sandbox.networkAccess !== false) {
       throw new Error('Cannot verify a clean read-only worker');
