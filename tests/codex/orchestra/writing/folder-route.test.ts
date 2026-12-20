@@ -137,6 +137,25 @@ function proposing(inFolder: Behave): Fake {
   return fake((access) => access.kind === 'read-only' ? PATCH : inFolder(access));
 }
 
+test('refuses replay after the main checkout renames a destination', async (t) => {
+  const lab = setup(t);
+  const worker = fake((access) => {
+    commitIn(access, [['src/words.ts', AFTER]]);
+    runGit(['mv', 'src/words.ts', 'src/moved.ts'], lab.cwd);
+    runGit(['commit', '-qm', 'refactor(project): rename words'], lab.cwd);
+
+    return 'DONE';
+  });
+  const reply = await launch(lab, start(lab, {}), worker.open);
+  const run = spawnSync('sh', ['-c', String(reply.land)], {
+    cwd: lab.cwd, env: getGitEnv(process.env), timeout: 10000,
+  });
+
+  assert.equal(run.status, 1);
+  assert.equal(readFileSync(join(lab.cwd, 'src/moved.ts'), 'utf8'), BEFORE);
+  assert.equal(runGit(['status', '--porcelain'], lab.cwd), '');
+});
+
 test('commits a builder\'s work in its folder, which the landing command applies', async (t) => {
   const lab = setup(t);
   const worker = fake((access) => {
@@ -150,9 +169,14 @@ test('commits a builder\'s work in its folder, which the landing command applies
   assert.equal(result.state, 'completed');
   assert.equal(result.verdict, 'COMMITTED');
   assert.equal(readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8'), BEFORE);
-  assert.equal(typeof result.land, 'string');
-  assert.match(String(result.land), /^git cherry-pick --no-commit /);
-  runGit(String(result.land).split(' ').slice(1), lab.cwd);
+  assert.ok(typeof result.land === 'string');
+  writeFileSync(join(lab.cwd, 'unrelated'), 'other');
+  runGit(['add', 'unrelated'], lab.cwd);
+  const run = spawnSync('sh', ['-c', result.land], {
+    cwd: lab.cwd, env: getGitEnv(process.env), timeout: 10000,
+  });
+
+  assert.equal(run.status, 0);
   assert.equal(readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8'), AFTER);
 });
 
@@ -217,7 +241,7 @@ test('stays in the folder when a sibling disappears during the start', async (t)
   const worker = proposing((access) => {
     assert.equal(access.kind, 'folder');
     rmSync(sibling, { recursive: true });
-    verifyAccess({ cwd: access.cwd, sandbox: {
+    verifyAccess({ cwd: access.cwd, approvalPolicy: 'never', sandbox: {
       type: 'workspaceWrite', writableRoots: [...access.roots, access.tmp],
       networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true,
     } }, access, 'darwin');
@@ -288,6 +312,21 @@ test('fails a PARTIAL builder whose commit changes a path it was not given', asy
   assert.equal(result.land, undefined);
   assert.match(String(result.text), /^Changed outside the named paths: src\/other\.ts$/m);
   assert.equal(existsSync(folderOf(lab, result.id)), true);
+});
+
+test('refuses an edit after committing a file ignored in the main checkout', async (t) => {
+  const lab = setup(t);
+
+  writeFileSync(join(lab.cwd, '.gitignore'), 'new.ts\n');
+  const worker = fake((access) => {
+    commitIn(access, [['new.ts', BEFORE]]);
+    writeIn(access, [['new.ts', AFTER]]);
+
+    return 'DONE';
+  });
+
+  refusedRange(lab, await launch(lab, start(lab, { paths: ['new.ts'] }), worker.open),
+    /^Left uncommitted: new\.ts$/m);
 });
 
 test('refuses a builder with staged work even when the main checkout ignores it', async (t) => {
@@ -449,11 +488,54 @@ test('runs a runner in a folder it leaves empty and names the commit it ran', as
   assert.equal(hasRef(lab, result.id), false);
 });
 
+function changedPolicy(access: Access): string {
+  assert.equal(access.kind, 'folder');
+  verifyAccess({ cwd: access.cwd, approvalPolicy: 'on-request', sandbox: {
+    type: 'workspaceWrite', writableRoots: [...access.roots, access.tmp],
+    networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true,
+  } }, access, 'darwin');
+
+  return 'DONE';
+}
+
+test('falls back to a proposal when the builder can request approval', async (t) => {
+  const lab = setup(t);
+  const worker = proposing(changedPolicy);
+  const reply = await launch(lab, start(lab, {}), worker.open);
+
+  assert.deepEqual(worker.seen, ['folder', 'read-only']);
+  assert.equal(reply.verdict, 'PROPOSAL');
+});
+
+test('returns the parent check when the runner can request approval', async (t) => {
+  const lab = setup(t);
+  const request = start(lab, { role: 'runner', command: 'node --version', paths: undefined });
+  const reply = await launch(lab, request, fake(changedPolicy).open);
+
+  assert.equal(reply.state, 'failed');
+  assert.match(String(reply.text), /\$orchestra:status run -- node --version/);
+});
+
+test('falls back before starting a worker when checkout converts line endings', async (t) => {
+  const lab = setup(t);
+
+  writeFileSync(join(lab.cwd, '.gitattributes'), 'other.txt text eol=crlf\n');
+  writeFileSync(join(lab.cwd, 'other.txt'), 'line\n');
+  runGit(['add', '.gitattributes', 'other.txt'], lab.cwd);
+  runGit(['commit', '-qm', 'test(project): add line ending conversion'], lab.cwd);
+  const worker = proposing(() => 'DONE');
+  const reply = await launch(lab, start(lab, {}), worker.open);
+
+  assert.deepEqual(worker.seen, ['read-only']);
+  assert.equal(reply.verdict, 'PROPOSAL');
+  assert.equal(existsSync(folderOf(lab, reply.id)), false);
+});
+
 test('falls back to a proposal when the start reply has network on', async (t) => {
   const lab = setup(t);
   const worker = proposing((access) => {
     assert.equal(access.kind, 'folder');
-    verifyAccess({ cwd: access.cwd, sandbox: {
+    verifyAccess({ cwd: access.cwd, approvalPolicy: 'never', sandbox: {
       type: 'workspaceWrite', writableRoots: [...access.roots, access.tmp],
       networkAccess: true, excludeTmpdirEnvVar: true, excludeSlashTmp: true,
     } }, access, 'darwin');

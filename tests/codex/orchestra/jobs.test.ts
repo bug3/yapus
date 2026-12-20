@@ -151,6 +151,7 @@ test('lists a job whose controller process is gone with the folder it recorded',
   const reply = await dispatch(call(lab, 'status', id), new Map());
 
   assert.equal(reply.state, 'unknown');
+  assert.partialDeepStrictEqual(agentReport(dir).jobs, [{ id, folder: folder.root }]);
   assert.equal(JSON.stringify(reply.folder), JSON.stringify({
     tree: folder.tree, git: folder.git, branch: folder.branch, base: BASE,
   }));
@@ -165,7 +166,9 @@ test('names the landing command of a completed job with commits in its folder', 
   settle(dir, id, { generation: 1, state: 'completed', verdict: 'COMMITTED', folder });
   const reply = await dispatch(call(lab, 'status', id), new Map());
 
-  assert.equal(reply.land, `git cherry-pick --no-commit ${ BASE }..refs/yapus/jobs/job`);
+  const pick = `git cherry-pick --no-commit -Xno-renames ${ BASE }..${ HEAD }`;
+
+  assert.ok(String(reply.land).endsWith(pick));
   assert.equal(JSON.stringify(reply.folder), JSON.stringify({
     tree: folder.tree, git: folder.git, branch: folder.branch, base: BASE, head: HEAD,
     commits: [HEAD],

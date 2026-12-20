@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { author } from '../../../hooks/codex/orchestra/jobs/observe-proposal.ts';
 import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
-import { runGit } from '../../helpers/run-git.ts';
+import { getGitEnv, runGit } from '../../helpers/run-git.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab, PATCH } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
@@ -119,9 +119,14 @@ function landing(lab: Lab, job: Work) {
 
   assert.notEqual(head, base);
   assert.equal(runGit(['rev-parse', ref], lab.cwd).trim(), head);
-  assert.equal(reply.land, `git cherry-pick --no-commit ${ base }..${ ref }`);
+  const command = reply.land;
 
-  return ['cherry-pick', '--no-commit', `${ base }..${ ref }`];
+  assert.ok(typeof command === 'string'
+    && command.endsWith(`git cherry-pick --no-commit -Xno-renames ${ base }..${ head }`));
+
+  return () => execFileSync('sh', ['-c', command], {
+    cwd: lab.cwd, env: getGitEnv(process.env), timeout: 10000,
+  });
 }
 
 test('two builders commit in separate clones and both ranges land on the original checkout',
@@ -138,8 +143,8 @@ test('two builders commit in separate clones and both ranges land on the origina
     assert.notEqual(one.folder?.tree, two.folder?.tree);
     assert.notEqual(one.folder?.git, two.folder?.git);
     assert.equal(runGit(['status', '--porcelain'], lab.cwd), '');
-    runGit(first, lab.cwd);
-    runGit(second, lab.cwd);
+    first();
+    second();
     assert.equal(runGit(['diff', '--cached', '--name-only'], lab.cwd), `${ SECOND }\n${ FILE }\n`);
     assert.match(runGit(['show', `:${ FILE }`], lab.cwd), /\/\/ words\n$/);
     assert.equal(runGit(['show', `:${ SECOND }`], lab.cwd), '// second\n');
@@ -155,15 +160,18 @@ test('a finisher owns the staged change after its approved slice lands', FOLDER,
   mkdirSync(dirname(plan), { recursive: true });
   writeFileSync(plan,
     ['# Plan', '', '```yapus-slices', JSON.stringify(steps), '```', ''].join('\n'));
-  const { directory, jobs } = await exercise(lab,
+  const { directory, jobs, messages } = await exercise(lab,
     start({ role: 'plan-reviewer', paths: [PLAN], criteria: 'Check the slice' }), EDIT);
   const [review, writer] = jobs;
 
   assert.equal(review?.verdict, 'GO');
   assert.ok(writer !== undefined);
   assert.equal(writer.role, 'finisher');
+  assert.ok(messages.some((body) => body.includes('independent finisher')
+    && body.includes(JSON.stringify(`"plan":"${ plan }"`).slice(1, -1))
+    && body.includes(JSON.stringify('"slice":"S1"').slice(1, -1))));
   assert.equal(runGit(['status', '--porcelain'], lab.cwd), '');
-  runGit(landing(lab, writer), lab.cwd);
+  landing(lab, writer)();
   assert.deepEqual(author(directory, [FILE], { initial: lab.cwd, env: lab.env }),
     { author: writer.id });
 });
@@ -313,5 +321,5 @@ test('removing a sibling during start preserves the builder clone', FOLDER, asyn
   assert.ok(builder !== undefined);
   assert.equal(existsSync(join(directory, 'workers/finished')), false);
   assert.equal(readFileSync(join(lab.root, 'started'), 'utf8'), builder.folder?.tree);
-  runGit(landing(lab, builder), lab.cwd);
+  landing(lab, builder)();
 });

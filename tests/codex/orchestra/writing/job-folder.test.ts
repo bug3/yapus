@@ -112,6 +112,21 @@ test('refuses a base that is not a commit and a checkout without Git, leaving no
   assert.equal(existsSync(join(directory, 'workers', job)), false);
 });
 
+test('keeps work inside a submodule directory during cleanup', (t) => {
+  const lab = makeLab(t);
+  const head = runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+
+  runGit(['update-index', '--add', '--cacheinfo', '160000', head, 'vendor'], lab.cwd);
+  runGit(['commit', '-qm', 'test(project): add a gitlink'], lab.cwd);
+  const { folder, directory } = open(t, lab);
+  const file = join(folder.tree, 'vendor/notes');
+
+  assert.deepEqual(landFolder(folder, lab.cwd, lab.env).left, []);
+  writeFileSync(file, 'unfinished');
+  removeFolder(folder, undefined, { directory, initial: lab.cwd, env: lab.env });
+  assert.equal(readFileSync(file, 'utf8'), 'unfinished');
+});
+
 test('lands the job branch under its own ref and reads commits and leftovers there', (t) => {
   const { lab, folder, job } = open(t);
   const before = mainState(lab);

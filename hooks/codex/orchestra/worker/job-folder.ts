@@ -46,6 +46,7 @@ export interface Landing {
   readonly paths: readonly string[];
   readonly left: readonly string[];
   readonly staged?: readonly string[];
+  readonly untracked?: readonly string[];
 }
 
 interface Where {
@@ -170,6 +171,10 @@ export function openFolder(where: Where): Opened {
     // The only command with the job folder as its repository, before its worker starts.
     git([...SILENT, '-C', folder.tree, 'checkout', '--quiet', '-b', folder.branch, base]);
 
+    if (leftovers(folder, main, base).left.length > 0) {
+      throw new Error('Checkout transformed files from the base');
+    }
+
     const modules = join(top, 'node_modules');
 
     if (lstatSync(modules, { throwIfNoEntry: false })?.isDirectory() === true
@@ -209,7 +214,9 @@ function listTree(git: Git, head: string): Map<string, Entry> {
 // removed, a mode changed, a symlink retargeted. Symlinks are not followed, the tree's
 // .git file and the node_modules link the folder was given are skipped, and every hash
 // is Git's in the main repository with no filter.
-function leftovers(folder: Folder, main: Main, head: string): Pick<Landing, 'left' | 'staged'> {
+function leftovers(
+  folder: Folder, main: Main, head: string,
+): Pick<Landing, 'left' | 'staged' | 'untracked'> {
   const { git, top } = main;
   const staged = changedPaths((args) => git(args, join(folder.git, 'index')),
     [...SILENT, '-c', 'core.fsmonitor=false', 'diff-index', '--cached'], [head]);
@@ -239,6 +246,8 @@ function leftovers(folder: Folder, main: Main, head: string): Pick<Landing, 'lef
         } else if (known.mode !== '160000') {
           left.add(name);
           walk(full);
+        } else if (readdirSync(full).length > 0) {
+          left.add(name);
         }
       } else if (entry.isSymbolicLink()) {
         if (known?.mode !== '120000'
@@ -279,7 +288,12 @@ function leftovers(folder: Folder, main: Main, head: string): Pick<Landing, 'lef
     }
   }
 
-  return { left: [...left].sort(), ...staged.length > 0 ? { staged } : {} };
+  const paths = [...left].sort();
+  const indexed = new Set(staged);
+  const untracked = paths.filter((path) => !committed.has(path) && !indexed.has(path));
+
+  return { left: paths, ...staged.length > 0 ? { staged } : {},
+    ...untracked.length > 0 ? { untracked } : {} };
 }
 
 function changedPaths(

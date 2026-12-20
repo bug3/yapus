@@ -115,14 +115,28 @@ function folderReply(job: Job): Fields {
     return {};
   }
 
-  const { tree, git, branch, base, head, commits, ref } = folder;
+  const { tree, git, branch, base, head, commits, replay } = folder;
   const hasCommits = (commits?.length ?? 0) > 0;
+  const paths = replay !== undefined && 'paths' in replay ? replay.paths : job.paths;
 
   return {
     folder: { tree, git, branch, base, head, commits },
-    ...job.role !== 'runner' && job.state === 'completed' && ref !== undefined && hasCommits
-      ? { land: `git cherry-pick --no-commit ${ base }..${ ref }` } : {},
+    ...job.role !== 'runner' && job.state === 'completed' && head !== undefined && hasCommits
+      && paths !== undefined && (replay === undefined || 'paths' in replay)
+      && /^[0-9a-f]{40,64}$/.test(base) && /^[0-9a-f]{40,64}$/.test(head)
+      ? { land: landingCommand(base, head, paths) } : {},
   };
+}
+
+// Check the index and checkout at replay time. A rename must never redirect the pick.
+function landingCommand(base: string, head: string, paths: readonly string[]): string {
+  const scope = paths.map((path) =>
+    `':(top,literal)${ path.replaceAll("'", "'\\''") }'`).join(' ');
+  const diff = 'git diff --quiet --no-ext-diff --no-textconv --ignore-submodules=none';
+  const against = `${ base } -- ${ scope }`;
+
+  return `${ diff } --cached ${ against } && ${ diff } ${ against } && `
+    + `git cherry-pick --no-commit -Xno-renames ${ base }..${ head }`;
 }
 
 // A diff whose tree can no longer be reviewed, such as one a commit emptied, shows no
@@ -419,9 +433,7 @@ function land(request: Invocation, ended: Ended, work: Work): void {
     notes.push(`Cannot read the work in ${ folder.root }: ${ getFirstLine(error) }`);
   }
 
-  const staged = new Set(landing?.staged);
-  const unstaged = landing?.left.filter((path) => !staged.has(path)) ?? [];
-  const ignored = ignoredPaths(request, unstaged);
+  const ignored = ignoredPaths(request, landing?.untracked ?? []);
   const left = landing?.left.filter((path) => !ignored.includes(path)) ?? [];
   const judged = judge(ended, landing, left);
 
