@@ -21,7 +21,7 @@ import { nativeAgent, agentDefinition } from '../package/agents/native-agent.ts'
 import type { Hook } from '../session/read-hook.ts';
 import { context, deny } from '../session/run-hook.ts';
 import { currentSlot } from './jobs/current-slot.ts';
-import { CAPACITY, type Job, NATIVE_ROLE, nativeJobs, reserve, settle } from './jobs/ledger.ts';
+import { CAPACITY, type Job, nativeJobs, reserve, settle } from './jobs/ledger.ts';
 import type { Invocation } from './register.ts';
 import { validateReturn } from './roles/prepare-task.ts';
 
@@ -126,7 +126,8 @@ export function admitNative(hook: Hook): Fields | undefined {
 
   const slot = currentSlot(hook);
   const request = {
-    call, role: NATIVE_ROLE, tree: '', capacity: CAPACITY, limit: limit.value,
+    call, role: OPERATOR.role, route: 'native' as const, tree: '',
+    capacity: CAPACITY, limit: limit.value,
     generation: slot?.generation ?? 1, ...slot === undefined ? {} : { slot },
     ...task === undefined ? {} : { taskPath: task },
   };

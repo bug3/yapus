@@ -28,6 +28,7 @@ interface Request {
   readonly base?: string;
   readonly call: string;
   readonly role: string;
+  readonly route?: 'native';
   readonly limit: number;
   readonly capacity: number;
   readonly tree: string;
@@ -100,7 +101,14 @@ export function snapshot(directory: string): Ledger {
 
 // A stop must be durable before settlement attempts any pending refund.
 export function nativeJobs(directory: string): readonly Job[] {
-  return readLedger(directory).jobs.filter((job) => job.role === NATIVE_ROLE);
+  return readLedger(directory).jobs.filter(isNativeRoute);
+}
+
+function isNativeRoute({ route, role }: {
+  readonly route?: unknown; readonly role?: unknown;
+}): boolean {
+  // Older reservations and callers identify the operator by role.
+  return route === 'native' || (route === undefined && role === NATIVE_ROLE);
 }
 
 function readLedger(directory: string): Saved {
@@ -134,7 +142,8 @@ function isJob(job: unknown): job is Job {
     && typeof job.role === 'string' && typeof job.tree === 'string'
     && typeof job.state === 'string' && typeof job.generation === 'number'
     && ['reserved', 'running', 'completed', 'failed', 'cancelled', 'unknown'].includes(job.state)
-    && (job.role === NATIVE_ROLE ? job.pid === undefined : typeof job.pid === 'number')
+    && (job.route === undefined || job.route === 'native')
+    && (isNativeRoute(job) ? job.pid === undefined : typeof job.pid === 'number')
     && typeof job.started === 'number'
     && typeof job.updated === 'number' && typeof job.capacity === 'number'
     && typeof job.limit === 'number'
@@ -194,7 +203,7 @@ export function reserve(directory: string, request: Request): Admission {
       return { kind: isFull ? 'over-limit' : 'busy', id: '' };
     }
 
-    const pid = request.role === NATIVE_ROLE ? undefined : process.pid;
+    const pid = isNativeRoute(request) ? undefined : process.pid;
 
     if (slot !== undefined && !workSlot(slot, 'take', pid)) {
       writeRecord(ledger(directory), { ...saved, denied: saved.denied + 1 });
@@ -204,7 +213,8 @@ export function reserve(directory: string, request: Request): Admission {
 
     const id = randomUUID();
     const job: Job = {
-      ...request, limit, id, ...pid === undefined ? {} : { pid }, state: 'reserved',
+      ...request, limit, id, ...pid === undefined ? { route: 'native' } : { pid },
+      state: 'reserved',
       started: Date.now(), updated: Date.now(),
     };
 
@@ -255,7 +265,7 @@ export function settle(directory: string, id: string, change: Change): boolean {
     }
 
     // No native hook proves a failed start. Only a child binding can resolve a reservation.
-    if (old.role === NATIVE_ROLE && old.state === 'reserved'
+    if (isNativeRoute(old) && old.state === 'reserved'
       && (change.state !== 'running' || change.thread === undefined || change.thread.trim() === ''
         || saved.jobs.some((job) => job.thread === change.thread))) {
       return false;
