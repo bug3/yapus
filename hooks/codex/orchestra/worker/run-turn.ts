@@ -4,43 +4,64 @@ import type { Invocation } from '../register.ts';
 import type { Selection } from '../roles/select-worker.ts';
 import { limits } from '../../../shared/orchestra/limits.ts';
 import { shouldShorten } from './should-shorten.ts';
-import { openWorker } from './open-worker.ts';
+import { type Ending, endWorker, openWorker } from './open-worker.ts';
 
 export interface Task {
   readonly selection: Selection;
   readonly instructions: string;
+  // A titled worker's thread stays in the client's history, its title ending in its state.
+  readonly title?: string;
   readonly input: string;
   readonly timeout: number;
   readonly signal: AbortSignal;
   readonly structured?: boolean;
   readonly onShorten?: () => void;
   readonly clarify?: (answer: string) => string | undefined;
+  // Throws when an answer does not finish the job, before the title takes its last state.
+  readonly accept?: (answer: string) => void;
   readonly starting?: () => void;
   readonly started: (thread: string) => void;
+  readonly ended?: (state: Ending) => void;
 }
 
 export async function runTurn(
   request: Invocation, task: Task, open = openWorker,
 ): Promise<string> {
   const deadline = AbortSignal.any([task.signal, AbortSignal.timeout(task.timeout)]);
+  // The worker's end and the deadline as it then stood: a cancel after that keeps the
+  // worker's own error.
+  const end: { state?: Ending; isAborted?: boolean } = {};
+
+  function ended(state: Ending): void {
+    end.state = state;
+    end.isAborted = deadline.aborted;
+    task.ended?.(state);
+  }
 
   try {
-    return await execute(request, { ...task, signal: deadline }, open);
+    return await execute(request, {
+      ...task, signal: deadline, cancel: task.signal, ended,
+    }, open);
   } catch (error) {
-    if (!deadline.aborted) {
+    if (!(end.isAborted ?? deadline.aborted)) {
       throw error;
     }
 
-    throw new Error(task.signal.aborted ? 'Worker cancelled'
+    const isCancelled = end.state === undefined ? task.signal.aborted : end.state === 'cancelled';
+
+    throw new Error(isCancelled ? 'Worker cancelled'
       : `Worker timed out after ${ String(task.timeout / 1000) } seconds`, { cause: error });
   }
 }
 
-async function execute(request: Invocation, task: Task, open: typeof openWorker): Promise<string> {
+async function execute(
+  request: Invocation, task: Task & { readonly cancel: AbortSignal }, open: typeof openWorker,
+): Promise<string> {
   const { signal: deadline } = task;
   let text: string;
   let owner = '';
   let done = Promise.withResolvers<Fields>();
+  let isDone = false;
 
   task.signal.throwIfAborted();
   const worker = await open(request, task, (method, params) => {
@@ -109,7 +130,12 @@ async function execute(request: Invocation, task: Task, open: typeof openWorker)
       }
 
       if (!shouldShorten(text, attempt > 0, task.structured === true)) {
-        return text.trim();
+        const answer = text.trim();
+
+        task.accept?.(answer);
+        isDone = true;
+
+        return answer;
       }
 
       task.onShorten?.();
@@ -119,6 +145,7 @@ async function execute(request: Invocation, task: Task, open: typeof openWorker)
 
     throw new Error('No worker return');
   } finally {
+    await endWorker(worker, task, isDone);
     await worker.close();
   }
 }

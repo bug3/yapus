@@ -69,6 +69,122 @@ test('a slow desktop CLI cannot trigger a fallback after the worker deadline', a
   assert.equal(existsSync(marker), false);
 });
 
+// An app-server whose worker thread is always persistent, which acknowledges a name change
+// but cannot attest to it; it logs each method.
+function fakeServer(lab: Lab, log: string): void {
+  writeFileSync(join(lab.cwd, 'codex'), `#!${ process.execPath }
+const log = ${ JSON.stringify(log) };
+const worker = { id: 'w', sessionId: 'w', parentThreadId: null, forkedFromId: null,
+  attachedToThreadId: null, ephemeral: false };
+const config = { model_provider: 'lab', service_tier: null, web_search: 'disabled',
+  mcp_servers: {}, agents: { enabled: false }, features: {
+    plugins: false, hooks: false, apps: false, multi_agent: false, multi_agent_v2: false,
+    memories: false, shell_tool: false } };
+require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+  const { id, method, params } = JSON.parse(line);
+  const name = method === 'thread/name/set' ? ' ' + params.name : '';
+  require('node:fs').appendFileSync(log, method + name + '\\n');
+  const result = {
+    initialize: {}, 'config/read': { config },
+    'thread/read': { thread: params?.threadId === 'w' ? worker : {
+      id: 'parent', cwd: ${ JSON.stringify(lab.cwd) }, model: 'isolated',
+      parentThreadId: null, modelProvider: 'lab' } },
+    'model/list': { data: [{ model: 'isolated',
+      supportedReasoningEfforts: [{ reasoningEffort: 'medium' }] }] },
+    'thread/start': { ...params, thread: worker, sandbox: { type: 'readOnly',
+      networkAccess: false }, serviceTier: null, instructionSources: [] },
+    'mcpServerStatus/list': { data: [], nextCursor: null },
+    'thread/name/set': {}, 'turn/start': {}
+  }[method];
+  if (id !== undefined) console.log(JSON.stringify({ id, result }));
+});
+`, { mode: 0o700 });
+}
+
+test('verifies persistence and the saved title before sending any worker input', async (t) => {
+  const lab = makeLab(t);
+  const request = parent(lab);
+  const log = join(lab.root, 'calls');
+  const states: string[] = [];
+  const task = {
+    selection: request, title: 'Yapus reader 12345678 · isolated · medium', timeout: 5000,
+    input: 'private task', instructions: 'test', signal: new AbortController().signal,
+    started: () => assert.fail(), ended: (state: string) => states.push(state),
+  };
+
+  fakeServer(lab, log);
+  await assert.rejects(runTurn(request, task), /persistent worker identity or title/);
+  const calls = readFileSync(log, 'utf8').split('\n');
+  const named = calls.indexOf(`thread/name/set ${ task.title } · running`);
+
+  // The thread that failed its check keeps no running title.
+  assert.ok(named > 0, calls.join('\n'));
+  assert.deepEqual(calls.slice(named + 1, named + 3),
+    ['thread/read', `thread/name/set ${ task.title } · failed`]);
+  assert.deepEqual(states, ['failed']);
+  assert.ok(!calls.includes('turn/start'));
+
+  // A caller without a title, such as a deep dive, still gets an ephemeral thread.
+  writeFileSync(log, '');
+  await assert.rejects(runTurn(request, {
+    selection: request, timeout: 5000, input: 'private task', instructions: 'test',
+    signal: task.signal, started: () => assert.fail(),
+  }), /clean read-only worker/);
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /thread\/name\/set|turn\/start/);
+});
+
+test('renames a titled worker to the state its job ends in', async (t) => {
+  const request = parent(makeLab(t));
+  const title = 'Yapus reader 12345678 · isolated · medium';
+
+  async function end(accept: () => void, cancel = new AbortController()): Promise<string[]> {
+    const names: string[] = [];
+
+    await runTurn(request, {
+      selection: request, title, timeout: 5000, input: 'q', instructions: 'test',
+      signal: cancel.signal, accept, started: () => undefined, ended(state) {
+        names.push(state);
+      },
+    }, (context, task, notify) => {
+      assert.equal(task.title, title);
+      const threadId = context.session;
+      const stopped = Promise.resolve();
+      const call = (method: string, params: Readonly<Record<string, unknown>>) => {
+        const turn = { id: 't', status: 'completed' };
+
+        if (method === 'thread/name/set') {
+          names.push(String(params.name));
+          // A cancel that comes after the worker ended changes neither state.
+          cancel.abort();
+        } else {
+          notify('item/completed', { threadId, item: { type: 'agentMessage', text: 'ok' } });
+          notify('turn/completed', { threadId, turn });
+        }
+
+        return Promise.resolve({ turn });
+      };
+
+      return Promise.resolve({ threadId, close: () => stopped,
+        server: { call, close: () => undefined, stopped } });
+    }).catch((error: unknown) => {
+      names.push(error instanceof Error ? error.message : String(error));
+    });
+
+    return names;
+  }
+
+  const cancel = new AbortController();
+
+  assert.deepEqual(await end(() => undefined), ['done', `${ title } · done`]);
+  assert.deepEqual(await end(() => {
+    throw new Error('Incomplete answer');
+  }), ['failed', `${ title } · failed`, 'Incomplete answer']);
+  assert.deepEqual(await end(() => {
+    cancel.abort();
+    cancel.signal.throwIfAborted();
+  }, cancel), ['cancelled', `${ title } · cancelled`, 'Worker cancelled']);
+});
+
 test('one deadline covers setup and clarification', { timeout: 3000 }, async (t) => {
   const request = parent(makeLab(t));
   const limit = new AbortController();

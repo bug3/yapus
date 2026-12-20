@@ -21,9 +21,45 @@ export interface Worker {
 interface Opening {
   readonly selection: Selection;
   readonly instructions: string;
+  // A titled worker's thread stays in the client's history, its title ending in its state.
+  readonly title?: string;
   readonly signal: AbortSignal;
+  // The job's own cancellation, apart from its deadline.
+  readonly cancel?: AbortSignal;
   readonly starting?: () => void;
   readonly started: (thread: string) => void;
+  readonly ended?: (state: Ending) => void;
+}
+
+export type Ending = 'done' | 'failed' | 'cancelled';
+
+// A worker ends done when its answer finished the job, cancelled when its job was cancelled
+// before then, and failed otherwise; the job takes the state its caller hears here, which a
+// titled thread's last title names.
+export async function endWorker(
+  worker: Pick<Worker, 'server' | 'threadId'>, task: Opening, isDone: boolean,
+): Promise<void> {
+  const { title, cancel } = task;
+  let state: Ending = isDone ? 'done' : 'failed';
+
+  if (!isDone && cancel?.aborted === true) {
+    state = 'cancelled';
+  }
+
+  task.ended?.(state);
+
+  if (title !== undefined) {
+    // The ledger holds the job's state whatever Codex answers to the last title.
+    await worker.server.call('thread/name/set', {
+      threadId: worker.threadId, name: `${ title } · ${ state }`,
+    }).catch(() => undefined);
+  }
+}
+
+function independent(thread: unknown, isEphemeral: boolean): thread is Fields {
+  return isRecord(thread) && thread.ephemeral === isEphemeral && thread.sessionId === thread.id
+    && thread.forkedFromId === null && thread.parentThreadId === null
+    && thread.attachedToThreadId === null;
 }
 
 export async function openWorker(
@@ -40,7 +76,15 @@ export async function openWorker(
 
   const cwd = mkdtempSync(join(runtime, 'worker-'));
   const childEnv = { ...env, CODEX_HOME: profile };
+  // The deadline cancels the calls that open a worker until its thread is asked for; later
+  // calls check it between them, so the thread can still take its last title, and each call
+  // keeps the app-server's own time limit.
+  const opening = new AbortController();
+  const forward = () => {
+    opening.abort(task.signal.reason);
+  };
   let connection: Server | undefined;
+  let threadId: string | undefined;
 
   async function close(): Promise<void> {
     connection?.close();
@@ -48,12 +92,14 @@ export async function openWorker(
     rmSync(cwd, { recursive: true, force: true });
   }
 
+  task.signal.addEventListener('abort', forward, { once: true });
+
   try {
     const args = [
       ...DISABLED.flatMap((feature) => ['--disable', feature]),
       '-c', 'agents.enabled=false', '-c', 'web_search="disabled"', '-c', 'project_doc_max_bytes=0',
     ];
-    const host = { env: childEnv, cwd, signal: task.signal, cli: desktopCli ?? 'codex', args };
+    const host = { env: childEnv, cwd, signal: opening.signal, cli: desktopCli ?? 'codex', args };
 
     // An update can replace the desktop executable while the session is open.
     // Try PATH only if initialization failed, never after an isolation check.
@@ -103,32 +149,57 @@ export async function openWorker(
 
     await verifySelection(server, provider, task.selection);
 
-    task.signal.throwIfAborted();
+    const { signal, title } = task;
+    const isEphemeral = title === undefined;
+
+    // A thread/start the deadline cut off could leave a thread with no id to name.
+    signal.removeEventListener('abort', forward);
+    signal.throwIfAborted();
     task.starting?.();
     const started = await server.call('thread/start', {
       cwd, model, modelProvider: provider, approvalPolicy: 'never', sandbox: 'read-only',
-      ephemeral: true, baseInstructions: task.instructions,
+      ephemeral: isEphemeral, baseInstructions: task.instructions,
     });
 
     if (started.cwd !== cwd || started.model !== model || started.modelProvider !== provider
       || started.serviceTier !== null || started.approvalPolicy !== 'never'
       || !isRecord(started.sandbox) || started.sandbox.type !== 'readOnly'
-      || started.sandbox.networkAccess !== false || !isRecord(started.thread)
-      || started.thread.forkedFromId !== null || started.thread.parentThreadId !== null
-      || started.thread.id === session || started.thread.ephemeral !== true
+      || started.sandbox.networkAccess !== false || !independent(started.thread, isEphemeral)
+      || started.thread.id === session
       || !Array.isArray(started.instructionSources) || started.instructionSources.length !== 0) {
       throw new Error('Cannot verify a clean read-only worker');
     }
 
-    const threadId = field(started.thread, 'id');
+    const thread = field(started.thread, 'id');
 
-    task.started(threadId);
-    await verifyServers(server, threadId);
+    threadId = thread;
 
-    return { server, threadId, close };
+    if (title !== undefined) {
+      const name = `${ title } · running`;
+
+      await server.call('thread/name/set', { threadId: thread, name });
+      const { thread: saved } = await server.call('thread/read', { threadId: thread });
+
+      if (!independent(saved, false) || saved.id !== thread || saved.name !== name) {
+        throw new Error('Cannot verify persistent worker identity or title');
+      }
+    }
+
+    signal.throwIfAborted();
+    task.started(thread);
+    await verifyServers(server, thread);
+    signal.throwIfAborted();
+
+    return { server, threadId: thread, close };
   } catch (error) {
+    if (connection !== undefined && threadId !== undefined) {
+      await endWorker({ server: connection, threadId }, task, false);
+    }
+
     await close();
 
     throw error;
+  } finally {
+    task.signal.removeEventListener('abort', forward);
   }
 }
