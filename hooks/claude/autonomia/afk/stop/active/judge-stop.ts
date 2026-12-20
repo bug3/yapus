@@ -47,9 +47,9 @@ const PASS: StopAnswer = { kind: 'pass', detail: undefined };
 const PLAN_MODE = 'plan';
 
 // The answer to a stop of the session's active run, in the order
-// get-stop-answer.ts describes, but for the nudge's ready block: when one is
-// due, the finish check runs first, whatever background task runs, and
-// getReadyAnswer decides with its answer.
+// get-stop-answer.ts describes, but for the nudge: when it has a block due,
+// the direction facts or a ready block, the finish check runs first, whatever
+// background task runs, and getDueAnswer decides with its answer.
 export async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer> {
   const { stop, target, env, time } = runStop;
 
@@ -64,25 +64,20 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
   }
 
   const nudge = getNudge(runStop, state);
+  // A due block waits for the finish check, which then runs whatever runs.
+  const isDue = nudge.kind === 'due';
 
-  if (nudge.kind === 'block') {
-    return { kind: 'block', reason: nudge.reason, detail: undefined, notice: nudge.notice };
-  }
-
-  // A ready block waits for the finish check, which then runs whatever runs.
-  const isReady = nudge.kind === 'ready';
-
-  if (!isReady && (stop.isSubagentRunning || stop.isWorkflowRunning)) {
+  if (!isDue && (stop.isSubagentRunning || stop.isWorkflowRunning)) {
     return passWithReport(target, state, env);
   }
 
-  if (!isReady && getWaiting(state)) {
+  if (!isDue && getWaiting(state)) {
     resetUnchangedStops(target, state.runId);
 
     return passWithReport(target, state, env);
   }
 
-  if (!isReady && stop.isShellRunning) {
+  if (!isDue && stop.isShellRunning) {
     const endReason = await getEndReasonWithoutWait(state, runStop);
 
     if (endReason === 'wait') {
@@ -95,12 +90,10 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
   }
 
   const answer = await getCheckAnswer(state, runStop);
-  const ready = nudge.kind === 'ready'
-    ? getReadyAnswer(runStop, state, { nudge, answer })
-    : undefined;
+  const due = nudge.kind === 'due' ? getDueAnswer(runStop, state, { nudge, answer }) : undefined;
 
-  if (ready !== undefined) {
-    return ready;
+  if (due !== undefined) {
+    return due;
   }
 
   switch (answer.kind) {
@@ -121,22 +114,22 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
   }
 }
 
-// The answer to a stop at which a ready block is due, after the stop's
+// The answer to a stop at which the nudge has a block due, after the stop's
 // finish check, or undefined when the check answers it as the last step of
 // the order does. The finish list is what the person handed over: a check
-// that is done gives no ready block and ends the run, as the last step does,
-// unless a background subagent or workflow runs, since the door would stop
-// guarding its later calls: then the stop passes with the report, as with
-// such a task, and the run ends at a later stop with no such task. A run
-// another hook ended is left as it ended. Otherwise the ready block is
-// given; when its check row cannot be written the check's own answer stands,
-// the stop passing with the report while a background task runs, so the
-// check never runs twice at one stop.
-function getReadyAnswer(
+// that is done gives no block of the nudge and ends the run, as the last step
+// does, unless a background subagent or workflow runs, since the door would
+// stop guarding its later calls: then the stop passes with the report, as
+// with such a task, and the run ends at a later stop with no such task. A run
+// another hook ended is left as it ended. Otherwise the nudge's block is
+// given; when it gives nothing the check's own answer stands, the stop
+// passing with the report while a background task runs, so the check never
+// runs twice at one stop.
+function getDueAnswer(
   runStop: RunStop,
   state: RunState,
   { nudge, answer }: {
-    readonly nudge: Extract<Nudge, { readonly kind: 'ready' }>;
+    readonly nudge: Extract<Nudge, { readonly kind: 'due' }>;
     readonly answer: CheckAnswer;
   },
 ): StopAnswer | undefined {

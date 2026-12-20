@@ -15,7 +15,7 @@ import { appendRunRow } from '../../record/append-run-row.ts';
 import { judgeIds } from '../../record/judge/judge-ids.ts';
 import { getHeadGoals } from '../../report/head/get-goal-check.ts';
 import { readFinishResults } from '../../report/read-finish-files.ts';
-import { readSessionLaunches } from '../../state/read-session-launches.ts';
+import { readSessionLaunches, type SessionLaunch } from '../../state/read-session-launches.ts';
 import type { RunStop } from '../active/judge-stop.ts';
 import { stopReasons } from '../stop-reasons.ts';
 import {
@@ -41,13 +41,13 @@ interface NudgeBlock {
   readonly notice: string | undefined;
 }
 
-// What the Stop hook gives the main agent before it judges a stop: nothing,
-// a block, or a ready block that waits for the stop's finish check, given by
-// give, which writes its check row and gives nothing when the write fails.
+// What the Stop hook gives the main agent at a stop: nothing, or a block
+// that waits for the stop's finish check, the direction facts or a ready
+// block, given by give, which writes its check row and gives nothing when a
+// read or a write fails.
 export type Nudge =
   | NoNudge
-  | NudgeBlock
-  | { readonly kind: 'ready'; readonly give: () => NoNudge | NudgeBlock };
+  | { readonly kind: 'due'; readonly give: () => NoNudge | NudgeBlock };
 
 // The rows of a plan that has a Sub-plans or Slices table.
 type PlanTable = Exclude<PlanRows, { readonly kind: 'none' }>;
@@ -67,22 +67,20 @@ const HOUR = 'hour';
 const HOUR_MS = 60 * 60 * 1000;
 const PLAN_FILE = 'plan.md';
 
-// The nudge at a stop of the session's active run. First the direction
-// facts (getDirectionFacts), when they are due (isDirectionDue): a block with
-// the facts and the line the screen shows, and a direction check row written
-// with the rows done and ready, whose ready rows no later block names again;
-// the facts ask for a direction review too (askReview), and the check row
-// records it, when they ask for one. Else a ready block that names the rows
-// of the bound plan ready while nobody builds them (getReadyWork) that no
-// check row of the run has named yet, with a ready check row written with
-// the rows done and ready when it is given, when a launch is left in the
-// session's budget and a launch of the run's session since its start names a
-// plan id; nothing with no plan, no rows, no launch left, no such launch or
-// no row left unnamed. The ready block is given only after the stop's finish
-// check, since a finish list whose every item passes ends the run instead.
-// Launches that cannot be read give nothing either way. Every error, in a
-// read or in the write of a diff file or a row, gives nothing, so the stop
-// goes on to its judgment.
+// The nudge at a stop of the session's active run, each block given only
+// after the stop's finish check, since a finish list whose every item passes
+// ends the run instead. First the direction facts (getDirectionFacts), when
+// they are due (isDirectionDue): a block with the facts and the line the
+// screen shows, and a direction check row written with the rows done and
+// ready, whose ready rows no later block names again (giveFacts). Else a
+// ready block that names the rows of the bound plan ready while nobody builds
+// them (getReadyWork) that no check row of the run has named yet, with a
+// ready check row written with the rows done and ready when it is given,
+// when a launch is left in the session's budget and a launch of the run's
+// session since its start names a plan id; nothing with no plan, no rows, no
+// launch left, no such launch or no row left unnamed. Launches that cannot be
+// read give nothing either way. Every error, in a read or in the write of a
+// diff file or a row, gives nothing, so the stop goes on to its judgment.
 export function getNudge(runStop: RunStop, state: RunState): Nudge {
   try {
     return getRunNudge(runStop, state);
@@ -114,32 +112,62 @@ function getRunNudge(runStop: RunStop, state: RunState): Nudge {
   const work = plan === undefined ? undefined : getReadyWork(plan.rows, launches);
 
   if (isDue) {
-    const input = {
-      time,
-      state,
-      rows,
-      plan,
-      work,
-      launches,
-      results: readFinishResults(runDirectory),
+    return {
+      kind: 'due',
+      give: () => giveSafely(() => giveFacts(runStop, state, { bound, work, launches })),
     };
-    const review = askReview(runStop, state, { input, bound });
-    const facts = getDirectionFacts({ ...input, review });
-
-    appendRunRow(runDirectory, {
-      kind: CHECK,
-      scope: 'direction',
-      done: facts.done,
-      ready: facts.ready,
-      ...(review === undefined ? {} : { review: { id: review.id, causes: review.causes } }),
-    }, time);
-
-    return { kind: 'block', reason: facts.reason, notice: facts.notice };
   }
 
   return plan === undefined || work === undefined
     ? NONE
     : getReadyNudge(runStop, runDirectory, { plan, work, rows });
+}
+
+// The direction facts at the stop, read after its finish check, so they hold
+// that check's results, and the direction check row written; the facts ask
+// for a direction review too (askReview), and the check row records it, when
+// they ask for one.
+function giveFacts(
+  runStop: RunStop,
+  state: RunState,
+  { bound, work, launches }: {
+    readonly bound: BoundPlanRead;
+    readonly work: ReadyWork | undefined;
+    readonly launches: readonly SessionLaunch[];
+  },
+): NudgeBlock {
+  const { time } = runStop;
+  const { runDirectory } = state;
+  const input = {
+    time,
+    state,
+    rows: readRunRows(runDirectory),
+    plan: bound.plan,
+    work,
+    launches,
+    results: readFinishResults(runDirectory),
+  };
+  const review = askReview(runStop, state, { input, bound });
+  const facts = getDirectionFacts({ ...input, review });
+
+  appendRunRow(runDirectory, {
+    kind: CHECK,
+    scope: 'direction',
+    done: facts.done,
+    ready: facts.ready,
+    ...(review === undefined ? {} : { review: { id: review.id, causes: review.causes } }),
+  }, time);
+
+  return { kind: 'block', reason: facts.reason, notice: facts.notice };
+}
+
+// The block give makes, or nothing when a read or a write in it throws.
+function giveSafely(give: () => NudgeBlock): NoNudge | NudgeBlock {
+  try {
+    return give();
+  } catch {
+    return NONE;
+  }
 }
 
 // The run's finish list, the plan it is bound to and that plan's rows; the
@@ -252,25 +280,21 @@ function getReadyNudge(
   }
 
   return {
-    kind: 'ready',
-    give: () => {
-      try {
-        appendRunRow(runDirectory, {
-          kind: CHECK,
-          scope: 'ready',
-          done: work.done.map(({ label }) => label),
-          ready: work.ready.map(({ label }) => label),
-        }, time);
-      } catch {
-        return NONE;
-      }
+    kind: 'due',
+    give: () => giveSafely(() => {
+      appendRunRow(runDirectory, {
+        kind: CHECK,
+        scope: 'ready',
+        done: work.done.map(({ label }) => label),
+        ready: work.ready.map(({ label }) => label),
+      }, time);
 
       return {
         kind: 'block',
         reason: stopReasons.ready(plan.kind, unnamed.map(({ label }) => label)),
         notice: undefined,
       };
-    },
+    }),
   };
 }
 

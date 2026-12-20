@@ -224,7 +224,7 @@ test('asks for a direction review in the facts an hour after the start', async (
   const time = new Date(Date.parse(run.state.startedAt) + 60 * MINUTE_MS).toISOString();
   const path = join(run.state.runDirectory, 'judge', 'D1.diff');
 
-  writeFinish(run, { ...PASSING, goals: [{ id: 'G1', text: 'the help names the option' }] });
+  writeFinish(run, { ...FAILING, goals: [{ id: 'G1', text: 'the help names the option' }] });
   const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
 
   assert.ok(answer.kind === 'block');
@@ -245,6 +245,49 @@ test('runs the finish check when the facts are due and the agent record is unrea
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
   assert.equal(answer.notice, undefined);
+});
+
+test('ends the run with no direction facts when they are due and every item passes', async (t) => {
+  const run = makeStopRun(t);
+  const time = getLater(run, 30);
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1'], 0));
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), hasCheckRow(run), countMarks(marker)],
+    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false, 1],
+  );
+});
+
+test('passes with no direction facts while a subagent runs and every item passes', async (t) => {
+  const run = makeStopRun(t);
+  const time = getLater(run, 30);
+
+  writeFinish(run, PASSING);
+  const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+
+  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), hasCheckRow(run)],
+    [{ kind: 'run', state: run.state }, false],
+  );
+});
+
+test('gives the direction facts after one finish check when an item fails', async (t) => {
+  const run = makeStopRun(t);
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1']));
+  const answer = await getStopAnswer(getStopInput(run, getLater(run, 30)));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run's direction check at .+Z, every 30 minutes: /mu);
+  assert.match(answer.notice ?? '', /^afk direction check at .+Z: 1 fail of 1 finish items\.$/u);
+  assert.deepEqual([countMarks(marker), hasCheckRow(run)], [1, true]);
 });
 
 test('passes a stop of a session with no run', async (t) => {
@@ -1103,6 +1146,17 @@ function makeReadyRun(t: TestContext): AfkRun {
 function hasReadyRow(run: AfkRun): boolean {
   return readRunRows(run.state.runDirectory)
     .some(({ kind, fields }) => kind === 'check' && fields.scope === 'ready');
+}
+
+// Whether record.jsonl holds a direction check row.
+function hasCheckRow(run: AfkRun): boolean {
+  return readRunRows(run.state.runDirectory)
+    .some(({ kind, fields }) => kind === 'check' && fields.scope === 'direction');
+}
+
+// The ISO time the minutes after the run's start.
+function getLater(run: AfkRun, minutes: number): string {
+  return new Date(Date.parse(run.state.startedAt) + minutes * MINUTE_MS).toISOString();
 }
 
 // A revision row of the run's finish.json as it stands.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { hashText } from '../../../../../../../hooks/shared/files/hash-text.ts';
@@ -65,6 +65,9 @@ const SLICES_REASON = 'the afk run goes on: these slices of the plan are ready a
   + 'them: S02. Start each now, in the background and in one message, or record with `record '
   + 'decide` why one waits; the Stop hook names each row once.';
 const NONE = { kind: 'none' };
+
+// What a due nudge gives: nothing or a block.
+type Given = ReturnType<Extract<ReturnType<typeof getNudge>, { kind: 'due' }>['give']>;
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DIRECTION = /^the afk run's direction check at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z, every 30 minutes: /u;
@@ -84,7 +87,7 @@ test('writes the ready check row only when the ready block is given', (t) => {
   const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
   const nudge = getNudge(getRunStop(run, run.state.startedAt), run.state);
 
-  assert.ok(nudge.kind === 'ready');
+  assert.ok(nudge.kind === 'due');
   assert.deepEqual(readRunRows(run.state.runDirectory), []);
   assert.deepEqual(nudge.give(), { kind: 'block', reason: SLICES_REASON, notice: undefined });
   assert.partialDeepStrictEqual(readRunRows(run.state.runDirectory), [
@@ -263,6 +266,20 @@ test('gives the direction facts at the first stop 30 minutes after the start', (
       fields: { scope: 'direction', done: [], ready: ['S02'], time: getLater(run, 30) },
     },
   ]);
+});
+
+test('writes no row and no diff file until the direction facts are given', (t) => {
+  const run = makeGoalRun(t);
+  const nudge = getNudge(getRunStop(run, getLater(run, 60)), run.state);
+
+  assert.ok(nudge.kind === 'due');
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind), ['revision']);
+  assert.equal(existsSync(join(run.state.runDirectory, 'judge', 'D1.diff')), false);
+  assert.ok(nudge.give().kind === 'block');
+  assert.deepEqual(
+    readRunRows(run.state.runDirectory).map(({ kind }) => kind),
+    ['revision', 'judge', 'check'],
+  );
 });
 
 test('gives no direction facts at a stop sooner than 30 minutes after the start', (t) => {
@@ -580,12 +597,12 @@ function getLater(run: AfkRun, minutes: number): string {
   return new Date(Date.parse(run.state.startedAt) + minutes * MINUTE_MS).toISOString();
 }
 
-// The nudge at a Stop of the run at the time, at its start by default, a
-// ready block given.
-function getRunNudge(run: AfkRun, time = run.state.startedAt): ReturnType<typeof getNudge> {
+// The nudge at a Stop of the run at the time, at its start by default, its
+// due block given.
+function getRunNudge(run: AfkRun, time = run.state.startedAt): Given {
   const nudge = getNudge(getRunStop(run, time), run.state);
 
-  return nudge.kind === 'ready' ? nudge.give() : nudge;
+  return nudge.kind === 'due' ? nudge.give() : nudge;
 }
 
 // A Stop of the run at the time.

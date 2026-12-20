@@ -51,19 +51,17 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // plan mode the report is written as it stands and the stop passes;
 // past the deadline, compared strictly as the door compares it, the run
 // ends as time-limit, unless a background subagent runs, which keeps it
-// active; the nudge (getNudge) blocks with the run's direction facts when
-// they are due, about every 30 minutes, so they come while builders run and
-// while the run waits; when instead it has a ready block, naming the plan's
-// ready rows no earlier block named, the finish check below runs at once,
-// whatever background task runs, and a check that is done ends the run with
-// no ready block, unless a background subagent or workflow runs, which the
-// run never ends under: the stop then passes with the report and the run
-// ends at a later stop; a run another hook ended meanwhile stays ended; any
-// other check, which leaves the run open, gives
-// the ready block, and when its row cannot be written the
-// check's answer stands, the stop passing with the report while a background
-// task runs; the nudge gives way to the rest of this order when it gives
-// nothing or a read fails;
+// active; when the nudge (getNudge) has a block due, the run's direction
+// facts about every 30 minutes, else a ready block naming the plan's ready
+// rows no earlier block named, the finish check below runs at once, whatever
+// background task runs, and a check that is done ends the run with no block
+// of the nudge, unless a background subagent or workflow runs, which the run
+// never ends under: the stop then passes with the report and the run ends at
+// a later stop; a run another hook ended meanwhile stays ended; any other
+// check, which leaves the run open, gives the nudge's block, and when that
+// gives nothing the check's answer stands, the stop passing with the report
+// while a background task runs; the nudge gives way to the rest of this
+// order when it has nothing due or a read fails;
 // while a background subagent or workflow runs the report is
 // written as it stands and the stop passes, since the task's completion
 // starts a new turn; while the run waits for the person on a last finish
