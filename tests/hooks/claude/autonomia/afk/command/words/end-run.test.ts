@@ -217,6 +217,18 @@ test('ends nothing in a session with no run or an ended run', (t) => {
   assert.equal(existsSync(getActiveMarkerPath(run.pluginDataDir)), true);
 });
 
+test('ends nothing when the session\'s active run is not the run named', (t) => {
+  const run = makeRunWithPoint(t);
+  const named = endRun(run, { ...getEnding(run, 'time-limit'), runId: 'an-older-run' });
+  const same = endRun(run, { ...getEnding(run, 'time-limit'), runId: run.state.runId });
+
+  assert.deepEqual([named, same.kind], [{ kind: 'none' }, 'ended']);
+  assert.deepEqual(
+    readRunState(run.dataDir, run.sessionId),
+    { kind: 'run', state: { ...run.state, endedAt: ENDED_AT, endReason: 'time-limit' } },
+  );
+});
+
 test('names an unreadable run state and ends nothing', (t) => {
   const run = makeRunWithPoint(t);
   const path = getRunStatePath(run.dataDir, run.sessionId);

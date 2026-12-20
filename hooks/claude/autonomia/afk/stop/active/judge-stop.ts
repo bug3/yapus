@@ -211,12 +211,13 @@ function waitForSubagent(target: Target, state: RunState, env: NodeJS.ProcessEnv
 // Writes the weekly limit's end reading (writeEndLimit), then ends the run
 // for the reason and blocks once with the report's head, or with the cause
 // when the report cannot be written, each with the notice that the run has
-// ended; a run another hook ended meanwhile passes.
+// ended; a run another hook ended meanwhile passes, and so does a stop whose
+// session has another run active by then, which stays active.
 function end(runStop: RunStop, state: RunState, endReason: StopEndReason): StopAnswer {
   const { target, pluginDataDir, env, time } = runStop;
 
   writeEndLimit(runStop, state);
-  const ended = endRun(target, { pluginDataDir, time, endReason, env });
+  const ended = endRun(target, { pluginDataDir, time, endReason, env, runId: state.runId });
 
   switch (ended.kind) {
     case 'ended':
