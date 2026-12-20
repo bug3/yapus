@@ -557,16 +557,16 @@ test('prints the plain line for a revision that removes an item of a list with n
 
 test('prints the launch of R2 for a revision that only adds after a REWORK of R1', (t) => {
   const run = makeRevisedRun(t);
-  const verdict = { kind: 'verdict', item: 'R1', hash: 'h', agentId: 'a1' } as const;
+  const verdict = judgeR1(run);
 
   appendRunRow(run.state.runDirectory, { ...verdict, verdict: 'REWORK' }, TIME_AFTER);
 
   assert.match(
     readText(reviseWith(run, FENCED_LIST, TIME_LATEST)),
-    /^recorded revision row 10 of finish\.json \w+; it follows a REWORK: launch [^;]+ "\[standard\] judge R2",/u,
+    /^recorded revision row 11 of finish\.json \w+; it follows a REWORK: launch [^;]+ "\[standard\] judge R2",/u,
   );
   assert.deepEqual(readRows(run).at(-1), {
-    n: 11,
+    n: 12,
     time: TIME_LATEST,
     kind: 'judge',
     item: 'R2',
@@ -577,15 +577,33 @@ test('prints the launch of R2 for a revision that only adds after a REWORK of R1
 
 test('prints the plain line for a revision that only adds after an APPROVE ends a REWORK', (t) => {
   const run = makeRevisedRun(t);
-  const verdict = { kind: 'verdict', item: 'R1', hash: 'h', agentId: 'a1' } as const;
+  const verdict = judgeR1(run);
 
   appendRunRow(run.state.runDirectory, { ...verdict, verdict: 'REWORK' }, TIME_AFTER);
   appendRunRow(run.state.runDirectory, { ...verdict, verdict: 'APPROVE' }, TIME_AFTER);
 
   assert.deepEqual(reviseWith(run, FENCED_LIST, TIME_LATEST), {
     kind: 'text',
-    text: `recorded revision row 11 of finish.json ${ hashText(FENCED_LIST) }\n`,
+    text: `recorded revision row 12 of finish.json ${ hashText(FENCED_LIST) }\n`,
   });
+});
+
+test('asks R3 after a REWORK of R2 that an APPROVE of R1 returned after', (t) => {
+  const run = makeRevisedRun(t);
+  const { runDirectory } = run.state;
+  const second = CHANGED_LIST.replace('"ls"', '"pwd"');
+  const hash = hashText(second);
+  const verdict = judgeR1(run);
+
+  appendRunRow(runDirectory, { kind: 'revision', hash, reason: 'r', list: second }, TIME_AFTER);
+  appendRunRow(runDirectory, { kind: 'judge', item: 'R2', diff: 'R2.diff', hash }, TIME_AFTER);
+  appendRunRow(runDirectory, { ...verdict, item: 'R2', hash, verdict: 'REWORK' }, TIME_AFTER);
+  appendRunRow(runDirectory, { ...verdict, verdict: 'APPROVE' }, TIME_AFTER);
+
+  assert.match(
+    readText(reviseWith(run, FENCED_LIST.replace('"ls"', '"pwd"'), TIME_LATEST)),
+    /; it follows a REWORK: launch [^;]+ "\[standard\] judge R3",/u,
+  );
 });
 
 test('asks R2 for a revision when another revise wrote revision 1 meanwhile', async (t) => {
@@ -1546,6 +1564,16 @@ function makeRevisedRun(t: TestContext): AfkRun {
   writeFileSync(join(runDirectory, 'finish.json'), CHANGED_LIST);
 
   return run;
+}
+
+// Appends the judge row of R1 on revision 1 of the run of makeRevisedRun,
+// and returns a verdict row on it without its verdict.
+function judgeR1(run: AfkRun): { kind: 'verdict'; item: string; hash: string; agentId: string } {
+  const hash = hashText(CHANGED_LIST);
+
+  appendRunRow(run.state.runDirectory, { kind: 'judge', item: 'R1', diff: 'R1.diff', hash }, TIME);
+
+  return { kind: 'verdict', item: 'R1', hash, agentId: 'a1' };
 }
 
 // Writes the list, or its JSON when it is not a text, as the run's
