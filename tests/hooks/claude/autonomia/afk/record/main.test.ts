@@ -174,6 +174,14 @@ test('names the ask word in the usage', (t) => {
   ));
 });
 
+test('names both judge ids in the usage', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = runRecord([run.dataDir, run.sessionId, 'judge', 'R01']);
+
+  assert.equal(recordRun.status, 2);
+  assert.ok(recordRun.stderr.includes('; judge F<n>|R<n>; '));
+});
+
 test('exits 2 with the usage for arguments that are not a request', (t) => {
   const run = makeAfkRun(t);
   const recordRun = runRecord([run.dataDir, run.sessionId, 'decide', '--subject', 'x']);
