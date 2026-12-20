@@ -19,6 +19,7 @@ import {
 } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
+import { nativeSteps, type Version } from '../fixtures/native-steps.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
 import type { Step } from '../fixtures/start-provider.ts';
 
@@ -27,6 +28,8 @@ const TURN = 'x-codex-turn-metadata';
 const TYPE = 'orchestra:mcp-operator';
 const SPAWN = { agent_type: TYPE, message: 'Use the probe' } as const;
 const CHILD = { agent_type: TYPE, agent_id: 'child' } as const;
+const V2_SPAWN = { ...SPAWN, task_name: 'operator' } as const;
+const V2_CALL = { tool_name: 'collaborationspawn_agent', tool_input: V2_SPAWN } as const;
 
 function setup(t: TestContext) {
   const { cwd, env, codex } = makeLab(t);
@@ -70,6 +73,68 @@ test('admits only the current root turn and the named operator', (t) => {
   assert.match(JSON.stringify(admit({ tool_name: 'spawn_agents_on_csv' })), /deny/);
   assert.match(JSON.stringify(admit({ tool_name: 'resume_agent' })), /deny/);
   assert.equal(admit(), undefined);
+});
+
+test('v2 admits only the current root turn and the named operator', async (t) => {
+  const { hook, directory, event } = setup(t);
+  const pre = { ...hook.input, ...V2_CALL };
+
+  assert.match(JSON.stringify(await event('PreToolUse', {
+    ...pre, tool_input: { ...V2_SPAWN, agent_type: 'default' },
+  })), /deny/);
+  assert.match(JSON.stringify(await event('PreToolUse', { ...pre, agent_id: 'child' })), /deny/);
+  assert.match(JSON.stringify(await event('PreToolUse', {
+    ...pre, tool_input: { ...V2_SPAWN, task_name: 'bad-name' },
+  })), /deny/);
+  assert.match(JSON.stringify(await event('PreToolUse', { ...pre, turn_id: 'old' })), /deny/);
+  assert.match(JSON.stringify(await event('PreToolUse', {
+    ...pre, tool_name: 'collaborationfollowup_task',
+  })), /deny/);
+  assert.equal(await event('PreToolUse', pre), undefined);
+  assert.match(JSON.stringify(await event('PreToolUse', { ...pre, tool_use_id: 'other' })), /deny/);
+  assert.equal(snapshot(directory).jobs.length, 1);
+});
+
+function childRollout(hook: Hook, child: string, meta: Fields): string {
+  const path = join(String(hook.env.CODEX_HOME), 'sessions', `${ child }.jsonl`);
+
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, `${ JSON.stringify({ type: 'session_meta', payload: {
+    id: child, parent_thread_id: hook.session, agent_role: TYPE, ...meta,
+  } }) }\n`);
+
+  return path;
+}
+
+test('v2 pairs concurrent reservations by child task path before a spawn reply', async (t) => {
+  const { hook, admit, event, directory } = setup(t);
+
+  assert.equal(admit(V2_CALL), undefined);
+  assert.equal(admit({ ...V2_CALL, tool_use_id: 'other',
+    tool_input: { ...V2_SPAWN, task_name: 'second' } }), undefined);
+  assert.equal(await event('PostToolUse', { ...hook.input, ...V2_CALL,
+    tool_response: '{"task_name":"/root/operator"}' }), undefined);
+  assert.equal(snapshot(directory).jobs[0]?.state, 'reserved');
+  await event('SubagentStart', { ...CHILD, agent_id: 'second',
+    transcript_path: childRollout(hook, 'second', { agent_path: '/root/second' }) });
+  await event('SubagentStop', {
+    ...CHILD, agent_id: 'second', last_assistant_message: 'DONE\nSecond',
+  });
+  await event('SubagentStart', { ...CHILD,
+    transcript_path: childRollout(hook, 'child', { agent_path: '/root/operator' }) });
+  assert.deepEqual(snapshot(directory).jobs.map((job) => [job.thread, job.state]),
+    [['child', 'running'], ['second', 'completed']]);
+});
+
+test('v2 leaves reservations alone for another parent’s child metadata', async (t) => {
+  const { hook, admit, event, directory } = setup(t);
+
+  assert.equal(admit(V2_CALL), undefined);
+  await event('SubagentStart', { ...CHILD,
+    transcript_path: childRollout(hook, 'child', {
+      agent_path: '/root/operator', parent_thread_id: 'foreign',
+    }) });
+  assert.equal(snapshot(directory).jobs[0]?.state, 'reserved');
 });
 
 test('names the operator in the session start instructions', (t) => {
@@ -164,7 +229,7 @@ test('accepts a corrected return for the child bound by the spawn response', asy
   assert.equal(snapshot(directory).jobs[0]?.verdict, 'DONE');
 });
 
-test('a native operator calls labtool and corrects a missing verdict', live, async (t) => {
+async function operatorScenario(t: TestContext, version: Version): Promise<void> {
   const lab = makeLab(t);
   const bridge = join(import.meta.dirname, '../fixtures/bridge/main.ts');
   let root: string | undefined;
@@ -178,15 +243,14 @@ test('a native operator calls labtool and corrects a missing verdict', live, asy
       return steps[child++] ?? 'finish';
     }
 
-    const id = /agent_id[^a-zA-Z0-9]+([0-9a-f-]{36})/.exec(messages.at(-1) ?? '')?.[1];
+    const ids = nativeSteps.agentIds(messages.at(-1) ?? '');
 
     if (++parent === 1) {
-      return { namespace: 'multi_agent_v1', name: 'spawn_agent', args: SPAWN };
+      return nativeSteps.spawnCall(version, V2_SPAWN);
     }
 
-    return parent === 2 && id !== undefined ? { namespace: 'multi_agent_v1', name: 'wait_agent',
-      args: { targets: [id], timeout_ms: 10000 } } : 'finish';
-  }, { install() {
+    return parent === 2 && ids.length > 0 ? nativeSteps.waitCall(version, ids) : 'finish';
+  }, { version, install() {
     installYapus(lab, 'orchestra');
     appendFileSync(join(lab.codex, 'config.toml'), '\n[mcp_servers.labtool]\ncommand = "node"\n'
       + `args = [${ JSON.stringify(bridge) }]\n`);
@@ -195,6 +259,19 @@ test('a native operator calls labtool and corrects a missing verdict', live, asy
   assert.match(readFileSync(join(lab.root, 'home/bridge'), 'utf8'), /probe/);
   assert.match(probe.messages.at(-1) ?? '', /DONE.*fixture-mcp/);
   assert.equal(child, 3);
+  assert.ok(root !== undefined);
+  const [job] = snapshot(join(codexRuntime(lab.env, root), 'orchestra')).jobs;
+
+  assert.equal(job?.state, 'completed');
+  assert.equal(job.verdict, 'DONE');
+}
+
+test('a v1 native operator calls labtool and corrects a missing verdict', live, async (t) => {
+  await operatorScenario(t, 'v1');
+});
+
+test('a v2 native operator calls labtool and corrects a missing verdict', live, async (t) => {
+  await operatorScenario(t, 'v2');
 });
 
 test('never admits an uncounted operator with Orchestra switched off', async (t) => {
@@ -274,7 +351,7 @@ function reconnect(hook: Hook, id: string) {
   const env = { ...hook.env, PLUGIN_ROOT: root };
 
   mkdirSync(root, { recursive: true });
-  mkdirSync(join(profile, 'sessions'));
+  mkdirSync(join(profile, 'sessions'), { recursive: true });
   const spawn = { type: 'response_item', payload: {
     type: 'function_call', namespace: 'multi_agent_v1', name: 'spawn_agent',
     call_id: 'call', arguments: JSON.stringify(SPAWN),
@@ -380,4 +457,34 @@ test('reconnect binds the interrupted call and waits for its child to stop', asy
   assert.equal((await run('root', spawn, reply)).state, 'running');
   await stop('DONE\nEvidence');
   assert.equal(snapshot(directory).jobs[0]?.state, 'completed');
+});
+
+test('v2 reconnect pairs the call with its started activity and saved stop', async (t) => {
+  const { hook, admit, directory, stop } = setup(t);
+
+  assert.equal(admit(V2_CALL), undefined);
+  await stop('DONE\nEvidence');
+  const [job] = snapshot(directory).jobs;
+
+  assert.ok(job !== undefined);
+  const { run, spawn, reply } = reconnect(hook, job.id);
+  const v2Spawn = { ...spawn, payload: { ...spawn.payload, namespace: 'collaboration',
+    arguments: JSON.stringify(V2_SPAWN) } };
+  const v2Reply = { ...reply, payload: { ...reply.payload,
+    output: JSON.stringify({ task_name: '/root/operator' }) } };
+  const activity = { type: 'event_msg', payload: { type: 'item_completed', item: {
+    type: 'SubAgentActivity', id: 'call', kind: 'started', agent_path: '/root/operator',
+    agent_thread_id: 'child',
+  } } };
+  const foreign = { ...activity, payload: { ...activity.payload, item: {
+    ...activity.payload.item, agent_path: '/root/foreign',
+  } } };
+
+  assert.equal((await run('root', v2Spawn, v2Reply)).state, 'reserved');
+  assert.equal((await run('root', v2Spawn, foreign, v2Reply)).state, 'reserved');
+  assert.equal((await run('root', v2Spawn, activity, { ...v2Reply, payload: {
+    ...v2Reply.payload, output: JSON.stringify({ task_name: '/root/foreign' }),
+  } })).state, 'reserved');
+  assert.equal((await run('root', v2Spawn, activity)).state, 'completed');
+  assert.equal(snapshot(directory).jobs[0]?.thread, 'child');
 });
