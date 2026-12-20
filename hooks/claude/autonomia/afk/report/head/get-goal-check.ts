@@ -1,5 +1,7 @@
+import { parseFinishList } from '../../../../shared/afk/record/read-finish-list.ts';
 import type { StoredRow } from '../../../../shared/afk/record/read-run-rows.ts';
-import type { Goal } from '../../../../../shared/afk/finish-limits.ts';
+import { hashText } from '../../../../../shared/files/hash-text.ts';
+import type { FinishList, Goal } from '../../../../../shared/afk/finish-limits.ts';
 
 // Whether the goals of the handover are verified: with the judge id of the
 // last reviewed revision, R0 or R<k>, whose last verdict approved, or with
@@ -7,6 +9,13 @@ import type { Goal } from '../../../../../shared/afk/finish-limits.ts';
 export type GoalCheck =
   | { readonly kind: 'verified'; readonly last: string }
   | { readonly kind: 'unverified'; readonly causes: readonly string[] };
+
+// finish.json as the report reads it: the goals it names and its text, both
+// undefined when it cannot be read.
+export interface GoalFile {
+  readonly goals: readonly Goal[] | undefined;
+  readonly text: string | undefined;
+}
 
 const START = 'R0';
 const APPROVE = 'APPROVE';
@@ -18,22 +27,43 @@ interface Verdict {
   readonly hash: string;
 }
 
-// The goals of finish.json checked against the rows of record.jsonl. The
-// reviewed revisions are revision 0 and each revision k from 1 with a judge
-// row of R<k>. They are verified when finish.json names a goal, the start
-// check R0 has a verdict, each reviewed revision from 1 has a verdict on its
-// judge row's hash, and the last reviewed revision's last verdict approves:
-// for revision 0 the last verdict of R0, on revision 0's hash. A later
-// approval of the list as it then stands so replaces an earlier REWORK.
-export function getGoalCheck(
-  goals: readonly Goal[] | undefined,
-  rows: readonly StoredRow[],
-): GoalCheck {
-  if (goals === undefined || goals.length === 0) {
-    return { kind: 'unverified', causes: ['finish.json names no goal'] };
+// The goals the head shows: those of the list revision 0 keeps, since they
+// stay as the handover gave them, or those of finish.json as it stands when
+// revision 0 keeps no list that reads, as in a record of an older version or
+// before revision 0.
+export function getHeadGoals(file: GoalFile, rows: readonly StoredRow[]): readonly Goal[] {
+  const kept = readKeptList(rows);
+
+  return (kept === undefined ? file.goals : kept.goals) ?? [];
+}
+
+// The goals the head shows (getHeadGoals) checked against the rows of
+// record.jsonl. The reviewed revisions are revision 0 and each revision k
+// from 1 with a judge row of R<k>. They are verified when the goals hold one,
+// the start check R0 has a verdict, each reviewed revision from 1 has a
+// verdict on its judge row's hash, and the last reviewed revision's last
+// verdict approves: for revision 0 the last verdict of R0, on revision 0's
+// hash. A later approval of the list as it then stands so replaces an
+// earlier REWORK. When revision 0 keeps a list, finish.json must also be the
+// text the last revision row hashes, since an edit no revision recorded, or
+// one record revise refused, is a list no review read. With no goal to show,
+// the causes are that finish.json names none, left out when an edit that
+// differs from its last revision gave it one, and that it differs.
+export function getGoalCheck(file: GoalFile, rows: readonly StoredRow[]): GoalCheck {
+  const revisions = rows.filter((row) => row.kind === 'revision');
+  const isDiffering = readKeptList(rows) !== undefined
+    && !isLastRevision(file.text, revisions.at(-1));
+  const fileCauses = isDiffering ? ['finish.json differs from its last revision'] : [];
+
+  if (getHeadGoals(file, rows).length === 0) {
+    const isEditedToGoals = isDiffering && (file.goals ?? []).length > 0;
+
+    return {
+      kind: 'unverified',
+      causes: [...(isEditedToGoals ? [] : ['finish.json names no goal']), ...fileCauses],
+    };
   }
 
-  const revisions = rows.filter((row) => row.kind === 'revision');
   const reviewed = revisions.keys().toArray().flatMap((k) => {
     const id = `R${ String(k) }`;
     const judge = rows.findLast((row) => row.kind === 'judge' && row.fields.item === id);
@@ -62,6 +92,8 @@ export function getGoalCheck(
     }
   }
 
+  causes.push(...fileCauses);
+
   return causes.length === 0
     ? { kind: 'verified', last: last?.id ?? START }
     : { kind: 'unverified', causes };
@@ -83,6 +115,22 @@ function getStartCauses(verdict: Verdict | undefined, first: StoredRow | undefin
   return first?.fields.hash === verdict.hash
     ? []
     : ['revision 0 is not the list the start check R0 approved'];
+}
+
+// The list revision 0, the record's first revision row, keeps, or undefined
+// when it keeps none, as an older version wrote it, or one that does not
+// read.
+function readKeptList(rows: readonly StoredRow[]): FinishList | undefined {
+  const text = rows.find((row) => row.kind === 'revision')?.fields.list;
+  const kept = typeof text === 'string' ? parseFinishList(text) : undefined;
+
+  return typeof kept === 'string' ? undefined : kept;
+}
+
+// Whether finish.json's text is the one the revision row hashes; a file that
+// cannot be read is not.
+function isLastRevision(text: string | undefined, last: StoredRow | undefined): boolean {
+  return text !== undefined && last?.fields.hash === hashText(text);
 }
 
 // The verdict rows of the item, in the record's order, each with a verdict

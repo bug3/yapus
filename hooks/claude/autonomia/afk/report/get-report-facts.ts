@@ -35,7 +35,7 @@ import {
   countBranchCommits,
   type CountedBranch,
 } from './head/count-branch-commits.ts';
-import { getGoalCheck, type GoalCheck } from './head/get-goal-check.ts';
+import { getGoalCheck, type GoalCheck, getHeadGoals } from './head/get-goal-check.ts';
 import { type FinishFiles, readFinishFiles } from './read-finish-files.ts';
 import { readReportRows, type ReportRows } from './read-report-rows.ts';
 import { getSubPlanBranches, type SubPlanBranches } from './sub-plans/get-sub-plan-branches.ts';
@@ -111,8 +111,8 @@ export interface ReportFacts {
   // time limit that a background subagent keeps active has an end reason
   // and no end.
   readonly hasEnded: boolean;
-  // The goals finish.json names, none when it names none or cannot be read,
-  // and whether they are verified.
+  // The goals of the handover, as getHeadGoals takes them from revision 0 or
+  // finish.json, none when they name none, and whether they are verified.
   readonly goals: readonly Goal[];
   readonly goalCheck: GoalCheck;
   readonly directionReviews: DirectionReviews;
@@ -229,6 +229,7 @@ export function getReportFacts(
   const defaults = readDefaults(root, env);
   const defaultBranches = listDefaultBranches(defaults);
   const stored = readRunRows(state.runDirectory);
+  const goalFile = { goals: list?.goals, text: read.kind === 'list' ? read.text : undefined };
   const subPlans: SubPlanBranches = bound.kind === 'unread' ? bound : readSubPlans(
     { state, plan: bound.plan },
     {
@@ -255,8 +256,8 @@ export function getReportFacts(
     reportPath: join(state.runDirectory, RUN_FILES.report),
     endReason: state.endReason,
     hasEnded: state.endedAt !== undefined,
-    goals: list?.goals ?? [],
-    goalCheck: getGoalCheck(list?.goals, stored),
+    goals: getHeadGoals(goalFile, stored),
+    goalCheck: getGoalCheck(goalFile, stored),
     directionReviews: getDirectionReviews(stored),
     launches: readRunLaunches(state, env),
     planCommits: bound.kind === 'read' && bound.plan !== undefined

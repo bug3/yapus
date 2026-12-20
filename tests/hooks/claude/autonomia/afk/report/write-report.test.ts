@@ -31,6 +31,7 @@ import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 import { addLandingWorktree } from '../helpers/make-landing-run.ts';
 import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
+import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
 
 const MAX_HEAD_LINES = 16;
 const MASTER_PLAN = '2026-12/work';
@@ -1985,6 +1986,32 @@ test('opens with the goals verified by the start check and each goal', (t) => {
     `afk run ${ run.state.runId }: running, no finish check has run.`,
     '- Goals: the start check and every revision review have a verdict, the last an '
       + 'APPROVE (R0).',
+    '- Goal G1: the help names the new option',
+    '- Goal G2: the old option still works',
+  ]);
+});
+
+test('lists revision 0\'s goals as not verified after an edit no revision recorded', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const list = JSON.stringify({ goals: GOALS, ...FINISH });
+  const hash = hashText(list);
+
+  writeFileSync(
+    join(run.state.runDirectory, 'finish.json'),
+    JSON.stringify({ goals: [{ id: 'G1', text: 'the help exists' }], ...FINISH }),
+  );
+  writeRecordRows(run.state, [
+    { n: 1, time: 't', kind: 'judge', item: 'R0', diff: 'judge/R0.diff', hash, list },
+    { n: 2, time: 't', kind: 'verdict', item: 'R0', verdict: 'APPROVE', hash, agentId: 'a' },
+    { n: 3, time: 't', kind: 'revision', hash, reason: 'the finish list at the handover', list },
+  ]);
+
+  const { head } = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(head.split('\n').slice(0, 4), [
+    `afk run ${ run.state.runId }: running, no finish check has run${ NOT_VERIFIED }.`,
+    '- Goals not verified: finish.json differs from its last revision.',
     '- Goal G1: the help names the new option',
     '- Goal G2: the old option still works',
   ]);
