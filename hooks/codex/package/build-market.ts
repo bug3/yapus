@@ -50,16 +50,21 @@ export function buildMarket(directory: string): void {
   }
 }
 
-function buildPlugin(name: string, root: string, entry: Entry): void {
-  const { version, dependencies } = plugin(name);
+function hookTable(entry: Entry): Record<string, unknown> {
   const command = `node "\${PLUGIN_ROOT}/${ entry.hook }"`;
   const events = new Set([...SESSION, ...entry.events]);
-  const hooks = Object.fromEntries([...events].map((event) => [event, [{ hooks: [{
+
+  return Object.fromEntries([...events].map((event) => [event, [{ hooks: [{
     type: 'command', command, timeout: event === 'SessionEnd' ? 3 : 10,
     ...['SessionStart', 'SubagentStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse']
       .includes(event)
       ? { additionalContextLimit: 6000 } : {},
   }] }]]));
+}
+
+function buildPlugin(name: string, root: string, entry: Entry): void {
+  const { version, dependencies } = plugin(name);
+  const hooks = hookTable(entry);
 
   writeJson(join(root, 'plugin.json'), {
     [SCHEMA]: `${ SCHEMAS }/plugin.schema.json`,
