@@ -27,12 +27,26 @@ import {
 import { getReadyWork, type ReadyWork } from './get-ready-work.ts';
 import { writeDirectionDiff } from './write-direction-diff.ts';
 
-// What the Stop hook gives the main agent before it judges a stop: nothing,
-// or a block with the reason the model reads and the line the screen shows,
+// No nudge: the stop goes on to its judgment.
+interface NoNudge {
+  readonly kind: 'none';
+}
+
+// A block with the reason the model reads and the line the screen shows,
 // when there is one.
+interface NudgeBlock {
+  readonly kind: 'block';
+  readonly reason: string;
+  readonly notice: string | undefined;
+}
+
+// What the Stop hook gives the main agent before it judges a stop: nothing,
+// a block, or a ready block that waits for the stop's finish check, given by
+// give, which writes its check row and gives nothing when the write fails.
 export type Nudge =
-  | { readonly kind: 'none' }
-  | { readonly kind: 'block'; readonly reason: string; readonly notice: string | undefined };
+  | NoNudge
+  | NudgeBlock
+  | { readonly kind: 'ready'; readonly give: () => NoNudge | NudgeBlock };
 
 // The rows of a plan that has a Sub-plans or Slices table.
 type PlanTable = Exclude<PlanRows, { readonly kind: 'none' }>;
@@ -45,7 +59,7 @@ interface BoundPlanRead {
   readonly plan: PlanTable | undefined;
 }
 
-const NONE: Nudge = { kind: 'none' };
+const NONE: NoNudge = { kind: 'none' };
 const CHECK = 'check';
 const JUDGE = 'judge';
 const HOUR = 'hour';
@@ -57,15 +71,17 @@ const PLAN_FILE = 'plan.md';
 // the facts and the line the screen shows, and a direction check row written
 // with the rows done and ready, whose ready rows no later block names again;
 // the facts ask for a direction review too (askReview), and the check row
-// records it, when they ask for one. Else a block that names the rows of the
-// bound plan ready while nobody builds them (getReadyWork) that no check row
-// of the run has named yet, and a ready check row written with the rows done
-// and ready, when a launch is left in the session's budget and a launch of
-// the run's session since its start names a plan id; nothing with no plan,
-// no rows, no launch left, no such launch or no row left unnamed. Launches
-// that cannot be read give nothing either way. Every error, in a read or in
-// the write of a diff file or a row, gives nothing, so the stop goes on to
-// its judgment.
+// records it, when they ask for one. Else a ready block that names the rows
+// of the bound plan ready while nobody builds them (getReadyWork) that no
+// check row of the run has named yet, with a ready check row written with
+// the rows done and ready when it is given, when a launch is left in the
+// session's budget and a launch of the run's session since its start names a
+// plan id; nothing with no plan, no rows, no launch left, no such launch or
+// no row left unnamed. The ready block is given only after the stop's finish
+// check, since a finish list whose every item passes ends the run instead.
+// Launches that cannot be read give nothing either way. Every error, in a
+// read or in the write of a diff file or a row, gives nothing, so the stop
+// goes on to its judgment.
 export function getNudge(runStop: RunStop, state: RunState): Nudge {
   try {
     return getRunNudge(runStop, state);
@@ -228,17 +244,26 @@ function getReadyNudge(
     return NONE;
   }
 
-  appendRunRow(runDirectory, {
-    kind: CHECK,
-    scope: 'ready',
-    done: work.done.map(({ label }) => label),
-    ready: work.ready.map(({ label }) => label),
-  }, time);
-
   return {
-    kind: 'block',
-    reason: stopReasons.ready(plan.kind, unnamed.map(({ label }) => label)),
-    notice: undefined,
+    kind: 'ready',
+    give: () => {
+      try {
+        appendRunRow(runDirectory, {
+          kind: CHECK,
+          scope: 'ready',
+          done: work.done.map(({ label }) => label),
+          ready: work.ready.map(({ label }) => label),
+        }, time);
+      } catch {
+        return NONE;
+      }
+
+      return {
+        kind: 'block',
+        reason: stopReasons.ready(plan.kind, unnamed.map(({ label }) => label)),
+        notice: undefined,
+      };
+    },
   };
 }
 

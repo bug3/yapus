@@ -80,6 +80,18 @@ test('blocks with the ready rows and writes a ready check row', (t) => {
   }]);
 });
 
+test('writes the ready check row only when the ready block is given', (t) => {
+  const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
+  const nudge = getNudge(getRunStop(run, run.state.startedAt), run.state);
+
+  assert.ok(nudge.kind === 'ready');
+  assert.deepEqual(readRunRows(run.state.runDirectory), []);
+  assert.deepEqual(nudge.give(), { kind: 'block', reason: SLICES_REASON, notice: undefined });
+  assert.partialDeepStrictEqual(readRunRows(run.state.runDirectory), [
+    { kind: 'check', fields: { scope: 'ready', ready: ['S02'] } },
+  ]);
+});
+
 test('names each ready row once, and a row ready later alone', (t) => {
   const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
   const first = getRunNudge(run);
@@ -531,20 +543,26 @@ function getLater(run: AfkRun, minutes: number): string {
   return new Date(Date.parse(run.state.startedAt) + minutes * MINUTE_MS).toISOString();
 }
 
-// The nudge at a Stop of the run at the time, at its start by default.
+// The nudge at a Stop of the run at the time, at its start by default, a
+// ready block given.
 function getRunNudge(run: AfkRun, time = run.state.startedAt): ReturnType<typeof getNudge> {
+  const nudge = getNudge(getRunStop(run, time), run.state);
+
+  return nudge.kind === 'ready' ? nudge.give() : nudge;
+}
+
+// A Stop of the run at the time.
+function getRunStop(run: AfkRun, time: string): RunStop {
   const { stdinText, env } = getStopInput(run, time);
   const stop = parseStopInput(stdinText);
 
   assert.ok(stop !== undefined);
 
-  const runStop: RunStop = {
+  return {
     stop,
     target: { dataDir: run.dataDir, sessionId: run.sessionId },
     pluginDataDir: run.pluginDataDir,
     env,
     time,
   };
-
-  return getNudge(runStop, run.state);
 }

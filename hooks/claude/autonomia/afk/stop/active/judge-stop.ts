@@ -4,11 +4,15 @@ import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
 import { type ClaudeRunner, readWeeklyLimit } from '../../limit/read-weekly-limit.ts';
 import { appendRunRow } from '../../record/append-run-row.ts';
 import { resetUnchangedStops } from '../count-unchanged-stops.ts';
-import { getCheckAnswer, getEndReasonWithoutWait } from '../get-check-answer.ts';
+import {
+  type CheckAnswer,
+  getCheckAnswer,
+  getEndReasonWithoutWait,
+} from '../get-check-answer.ts';
 import { getWaiting } from '../get-waiting.ts';
 import { isPastDeadline } from '../is-past-deadline.ts';
 import { markHeadGiven } from './mark-head-given.ts';
-import { getNudge } from '../nudge/get-nudge.ts';
+import { getNudge, type Nudge } from '../nudge/get-nudge.ts';
 import type { StopInput } from '../parse-stop-input.ts';
 import { getEndNotice, type StopEndReason, stopReasons } from '../stop-reasons.ts';
 import { writeCurrentReport } from '../write-current-report.ts';
@@ -43,7 +47,9 @@ const PASS: StopAnswer = { kind: 'pass', detail: undefined };
 const PLAN_MODE = 'plan';
 
 // The answer to a stop of the session's active run, in the order
-// get-stop-answer.ts describes.
+// get-stop-answer.ts describes, but for the nudge's ready block: when one is
+// due, the finish check runs first, whatever background task runs, and
+// getReadyAnswer decides with its answer.
 export async function judgeStop(runStop: RunStop, state: RunState): Promise<StopAnswer> {
   const { stop, target, env, time } = runStop;
 
@@ -63,17 +69,20 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
     return { kind: 'block', reason: nudge.reason, detail: undefined, notice: nudge.notice };
   }
 
-  if (stop.isSubagentRunning || stop.isWorkflowRunning) {
+  // A ready block waits for the finish check, which then runs whatever runs.
+  const isReady = nudge.kind === 'ready';
+
+  if (!isReady && (stop.isSubagentRunning || stop.isWorkflowRunning)) {
     return passWithReport(target, state, env);
   }
 
-  if (getWaiting(state)) {
+  if (!isReady && getWaiting(state)) {
     resetUnchangedStops(target, state.runId);
 
     return passWithReport(target, state, env);
   }
 
-  if (stop.isShellRunning) {
+  if (!isReady && stop.isShellRunning) {
     const endReason = await getEndReasonWithoutWait(state, runStop);
 
     if (endReason === 'wait') {
@@ -86,6 +95,13 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
   }
 
   const answer = await getCheckAnswer(state, runStop);
+  const ready = nudge.kind === 'ready'
+    ? getReadyAnswer(runStop, state, { nudge, answer })
+    : undefined;
+
+  if (ready !== undefined) {
+    return ready;
+  }
 
   switch (answer.kind) {
     case 'end':
@@ -103,6 +119,49 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
       return { kind: 'block', reason, detail: describeUnreported(unreported), notice: undefined };
     }
   }
+}
+
+// The answer to a stop at which a ready block is due, after the stop's
+// finish check, or undefined when the check answers it as the last step of
+// the order does. The finish list is what the person handed over: a check
+// that is done ends the run with no ready block, as the last step does, also
+// while a background task runs. A run another hook ended is left as it
+// ended. Otherwise the ready block is given; when its check row cannot be
+// written the check's own answer stands, the stop passing with the report
+// while a background task runs, so the check never runs twice at one stop.
+function getReadyAnswer(
+  runStop: RunStop,
+  state: RunState,
+  { nudge, answer }: {
+    readonly nudge: Extract<Nudge, { readonly kind: 'ready' }>;
+    readonly answer: CheckAnswer;
+  },
+): StopAnswer | undefined {
+  const { stop, target, env } = runStop;
+
+  switch (answer.kind) {
+    case 'end':
+    case 'ended':
+      return undefined;
+    case 'wait':
+    case 'block':
+      break;
+  }
+
+  const given = nudge.give();
+
+  if (given.kind === 'block') {
+    return {
+      kind: 'block',
+      reason: given.reason,
+      detail: describeUnreported(answer.unreported),
+      notice: given.notice,
+    };
+  }
+
+  return stop.isSubagentRunning || stop.isWorkflowRunning || stop.isShellRunning
+    ? passWithReport(target, state, env)
+    : undefined;
 }
 
 function passWithReport(target: Target, state: RunState, env: NodeJS.ProcessEnv): StopAnswer {

@@ -8,6 +8,7 @@ import {
   type NewRow,
 } from '../../../../../../hooks/claude/autonomia/afk/record/append-run-row.ts';
 import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
+import { readRunRows } from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import {
   readFinishResults,
 } from '../../../../../../hooks/claude/autonomia/afk/report/read-finish-files.ts';
@@ -101,6 +102,9 @@ const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
 const DIRECTION_CHECK: NewRow = { kind: 'check', scope: 'direction', done: [], ready: [] };
 const READY_PLAN = '2026-12/topic';
+const READY_REASON = 'the afk run goes on: these slices of the plan are ready and nobody builds '
+  + 'them: S02. Start each now, in the background and in one message, or record with `record '
+  + 'decide` why one waits; the Stop hook names each row once.';
 const TIME_LIMIT_NOTICE = 'The /afk run has ended (time limit); this session is no longer in afk '
   + 'mode.';
 const ASK_ROW: NewRow = {
@@ -125,13 +129,56 @@ test('blocks a stop with the plan rows ready while a background subagent runs', 
 
   assert.deepEqual(answer, {
     kind: 'block',
-    reason: 'the afk run goes on: these slices of the plan are ready and nobody builds them: '
-      + 'S02. Start each now, in the background and in one message, or record with `record '
-      + 'decide` why one waits; the Stop hook names each row once.',
+    reason: READY_REASON,
     detail: undefined,
     notice: undefined,
   });
   assert.deepEqual(again, { kind: 'pass', detail: undefined });
+});
+
+test('ends the run with no ready block when every item passes and a row is ready', async (t) => {
+  const run = makeReadyRun(t);
+  const time = run.state.startedAt;
+
+  writeFinish(run, PASSING);
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), hasReadyRow(run)],
+    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false],
+  );
+});
+
+test('gives the ready block once after one finish check when an item fails', async (t) => {
+  const run = makeReadyRun(t);
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1']));
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
+  const checks = countMarks(marker);
+  const again = await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.ok(answer.kind === 'block' && again.kind === 'block');
+  assert.deepEqual([answer.reason, checks], [READY_REASON, 1]);
+  assert.match(again.reason, /^the afk run goes on: an item of the finish list fails /u);
+  assert.deepEqual([countMarks(marker), hasReadyRow(run)], [2, true]);
+});
+
+test('ends the run with no ready block while a subagent runs and every item passes', async (t) => {
+  const run = makeReadyRun(t);
+  const time = run.state.startedAt;
+
+  writeFinish(run, PASSING);
+  const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), hasReadyRow(run)],
+    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false],
+  );
 });
 
 test('names no ready row past the deadline', async (t) => {
@@ -1041,6 +1088,12 @@ function makeReadyRun(t: TestContext): AfkRun {
   });
 
   return run;
+}
+
+// Whether record.jsonl holds a ready check row.
+function hasReadyRow(run: AfkRun): boolean {
+  return readRunRows(run.state.runDirectory)
+    .some(({ kind, fields }) => kind === 'check' && fields.scope === 'ready');
 }
 
 // A revision row of the run's finish.json as it stands.
