@@ -103,7 +103,21 @@ New sessions take the grant, and `$memento:record` then writes without asking. I
 
 ### Role Models
 
-A worker runs on the session's model at no higher effort: `high` at most, `medium` for the diff reviewer. When Codex gives no effort for the session, no worker starts. To give a role another model, write `~/.yapus/user-data/state/codex/<profile>/yapus/global/orchestra/codex-roles.json`, `<profile>` being `default` for `~/.codex` and the sha256 of the real path of `CODEX_HOME` when that names another home, a regular file with no permission for group or others:
+Orchestra uses your matching role entry first, then the shipped default for the session's model, then the session's model itself. Only `gpt-6.3-astra` has shipped defaults. Prices below are standard API rates in USD per million tokens for short contexts and uncached input.
+
+| Role with an Astra parent | Model | Effort limit | Input | Output |
+| --- | --- | --- | ---: | ---: |
+| `reader`, `web-researcher` | `gpt-6-luna` | `high` | $0.10 | $0.50 |
+| `runner` | `gpt-6-luna` | `low` | $0.10 | $0.50 |
+| `builder` | `gpt-6.2-sol` | `high` | $2 | $10 |
+| `diff-reviewer` | `gpt-6.3-astra` | `medium` | $8 | $40 |
+| Other managed roles | `gpt-6.3-astra` | `high` | $8 | $40 |
+
+The session's effort also limits each worker. When Codex gives no effort, no worker starts. The `mcp-operator` checks a tool call in the session without launching a worker.
+
+In a deep dive, `reader` gathers evidence. `research-writer` verifies claims, clarifies conflicting verdicts and checks completeness. The research ID includes the selection for each stage. An unfinished dive on the same questions and sources can block a new start after you change models.
+
+To change one role, create `~/.yapus/user-data/state/codex/<profile>/yapus/global/orchestra/codex-roles.json`. Use `default` for `~/.codex` or the SHA-256 of the real path of another `CODEX_HOME` for `<profile>`. This example selects Sol for the reader.
 
 ```json
 {
@@ -116,7 +130,11 @@ A worker runs on the session's model at no higher effort: `high` at most, `mediu
 }
 ```
 
-`profile` is your Codex home and `parent` the model of the session; the model names are the ones your Codex lists. A role's line applies while both match the session and its effort is no higher than the session's; otherwise the worker runs on the session's model, with no message. A model other than the session's needs a ChatGPT subscription that Codex confirms and a model that Codex lists at that effort; without either, the start of that worker fails. A file that is malformed, that group or others may read, that you do not own or that names an effort above a role's limit stops every worker and `$orchestra:status` until you repair or remove it. `$orchestra:status` shows what is set and `$orchestra:agent-report` what ran.
+Set `profile` to your Codex home and `parent` to the session's model. Both must match for the settings to apply. Orchestra skips an entry whose effort exceeds the session's. To restore one role to the session's model, name that model in the entry. To turn off all shipped defaults and keep your entries, add `"defaults": false` alongside `"roles"`.
+
+A model change requires a ChatGPT subscription that Codex can verify. If the account lacks a shipped model at the selected effort, Orchestra falls back to the session's model and records the change in the job. If you named the unavailable model yourself, the worker fails to start.
+
+Use a regular file you own with no group or other permissions. A malformed file, a link, invalid permissions or an effort above a role's limit blocks workers and `$orchestra:status` until you repair or remove the file. Use `$orchestra:status` to see your settings and `$orchestra:agent-report` to see what ran.
 
 ### A Planned Change
 
