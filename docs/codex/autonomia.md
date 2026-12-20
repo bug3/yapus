@@ -33,6 +33,8 @@ A start through `codex exec` is not refused. Under the approval policy `never` t
 
 Limits on Codex:
 
+- The hook accepts `[$autonomia:afk](...)` at the start of a prompt when the link points to `skills/afk/SKILL.md` under the plugin root. No one has verified that the desktop skill picker sends this form.
+- When the Stop hook blocks a stop, its message can tell the main agent to run the finish check. In the `workspace-write` sandbox, that check fails at `git add -A` because `.git` is read-only. The Stop hook runs its own check to decide whether the finish list passes.
 - A finish item of kind `review` is never judged: Codex has no hook at a subagent's end (SubagentStop) to record the verdict of `orchestra:diff-reviewer`.
 - A turn that ends on an API error is not started again: Codex has no StopFailure event.
 - A stop does not wait for a background task: Codex's Stop input names none.
