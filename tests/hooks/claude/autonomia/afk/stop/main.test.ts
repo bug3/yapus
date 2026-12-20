@@ -74,12 +74,16 @@ test('blocks a stop with the ready rows of the plan and shows nothing on screen'
   const hookRun = runHook(run.env, { session_id: run.sessionId, hook_event_name: 'Stop' });
 
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
-  assert.partialDeepStrictEqual(JSON.parse(hookRun.stdout), {
-    decision: 'block',
-    reason: 'the afk run goes on: these slices of the plan are ready and nobody builds them: '
+  const output: unknown = JSON.parse(hookRun.stdout);
+  const reason = isRecord(output) ? String(output.reason) : '';
+
+  assert.partialDeepStrictEqual(output, { decision: 'block' });
+  assert.equal(
+    reason.split('\n').at(-1),
+    'the afk run goes on: these slices of the plan are ready and nobody builds them: '
       + 'S2. Start each now, in the background and in one message, or record with `record '
       + 'decide` why one waits; the Stop hook names each row once.',
-  });
+  );
   assert.equal(getSystemMessage(hookRun.stdout), undefined);
 });
 
@@ -92,7 +96,7 @@ test('blocks a stop with the direction facts and shows their line on screen', (t
 
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
   assert.partialDeepStrictEqual(output, { decision: 'block' });
-  assert.match(String(reason), /^the afk run's direction check at .+Z, every 30 minutes: /u);
+  assert.match(String(reason), /^the afk run's direction check at .+Z, every 30 minutes: /mu);
   assert.match(
     String(getSystemMessage(hookRun.stdout)),
     /^afk direction check at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z: no finish check has run\.$/u,

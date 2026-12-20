@@ -123,7 +123,8 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
 // with such a task, and the run ends at a later stop with no such task. A run
 // another hook ended is left as it ended, and a run that waits for the
 // person passes as a waiting run's stop does, with no block of the nudge.
-// Otherwise the nudge's block is given; when it gives nothing the check's
+// Otherwise the nudge's block is given after the check's own reason, so the
+// main agent still reads what fails; when it gives nothing the check's
 // own answer stands, the stop passing with the report while a background
 // task runs, so the check never runs twice at one stop.
 function getDueAnswer(
@@ -152,7 +153,7 @@ function getDueAnswer(
   if (given.kind === 'block') {
     return {
       kind: 'block',
-      reason: given.reason,
+      reason: `${ answer.reason }\n${ given.reason }`,
       detail: describeUnreported(answer.unreported),
       notice: given.notice,
     };

@@ -59,7 +59,8 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // never ends under: the stop then passes with the report and the run ends at
 // a later stop; a run another hook ended meanwhile stays ended; a check that
 // finds the run waiting for the person lets the stop pass as a wait, with no
-// block of the nudge; any other check gives the nudge's block, and when that
+// block of the nudge; any other check gives the nudge's block after the
+// check's own reason, and when that
 // gives nothing the check's answer stands, the stop passing with the report
 // while a background task runs; the nudge gives way to the rest of this
 // order when it has nothing due or a read fails;

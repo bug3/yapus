@@ -128,12 +128,12 @@ test('blocks a stop with the plan rows ready while a background subagent runs', 
   const answer = await getStopAnswer(getStopInput(run, run.state.startedAt, SUBAGENT));
   const again = await getStopAnswer(getStopInput(run, run.state.startedAt, SUBAGENT));
 
-  assert.deepEqual(answer, {
-    kind: 'block',
-    reason: READY_REASON,
-    detail: undefined,
-    notice: undefined,
-  });
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+  assert.deepEqual(
+    [answer.reason.split('\n').at(-1), answer.detail, answer.notice],
+    [READY_REASON, undefined, undefined],
+  );
   assert.deepEqual(again, { kind: 'pass', detail: undefined });
 });
 
@@ -162,7 +162,9 @@ test('gives the ready block once after one finish check when an item fails', asy
   const again = await getStopAnswer(getStopInput(run, run.state.startedAt));
 
   assert.ok(answer.kind === 'block' && again.kind === 'block');
-  assert.deepEqual([answer.reason, checks], [READY_REASON, 1]);
+  assert.match(answer.reason, /^the afk run goes on: an item of the finish list fails /u);
+  assert.match(answer.reason, /\nF1 .*fail/u);
+  assert.deepEqual([answer.reason.split('\n').at(-1), checks], [READY_REASON, 1]);
   assert.match(again.reason, /^the afk run goes on: an item of the finish list fails /u);
   assert.deepEqual([countMarks(marker), hasReadyRow(run)], [2, true]);
 });
@@ -215,7 +217,8 @@ test('blocks a stop with the direction facts 30 minutes after the start', async 
   const again = await getStopAnswer(getStopInput(run, time, SUBAGENT));
 
   assert.ok(answer.kind === 'block');
-  assert.match(answer.reason, /^the afk run's direction check at .+Z, every 30 minutes: /u);
+  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+  assert.match(answer.reason, /^the afk run's direction check at .+Z, every 30 minutes: /mu);
   assert.match(answer.notice ?? '', /^afk direction check at .+Z: no finish check has run\.$/u);
   assert.deepEqual(again, { kind: 'pass', detail: undefined });
 });
