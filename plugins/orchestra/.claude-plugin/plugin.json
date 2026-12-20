@@ -1,7 +1,7 @@
 {
   "name": "orchestra",
   "displayName": "Yapus Orchestra",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "An orchestrator that divides work among a fixed roster of subagents, with launch limits and a cap on what returns to the session.",
   "author": {
     "name": "bug3"
