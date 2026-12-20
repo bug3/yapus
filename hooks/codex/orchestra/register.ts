@@ -7,11 +7,12 @@ import type { Hook } from '../session/read-hook.ts';
 import { type Fields, field, readRecord } from '../../shared/files/read-record.ts';
 import { context, deny, isActive } from '../session/run-hook.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
+import { OPERATOR } from '../package/native-agent.ts';
+import { admitNative, isNative } from './native-role.ts';
 
 const PREFIX = 'mcp__yapus_orchestra__';
 const META = '_meta';
 const TURN = 'x-codex-turn-metadata';
-const NATIVE = ['spawn_agent', 'spawn_agents_on_csv', 'resume_agent'] as const;
 // From an installed plugin's root, plugins/cache/yapus/<plugin>/<version>, to
 // the Codex home it is installed in.
 const HOME_FROM_PLUGIN = '../../../../..';
@@ -61,7 +62,8 @@ export function register(hook: Hook): Fields | undefined {
       'For standard work edit known lines directly. Use managed roles for independent work.',
       'For deep work write a plan, review shared or public changes and schedule disjoint slices.',
       'Escalate after two failed checks or a REWORK on a repair. Never split to bypass a limit.',
-      'Use the Orchestra MCP start tool and poll result with its job id. No native delegation.',
+      'Use the Orchestra MCP start tool and poll result with its job id.',
+      `Only with the person present and no run active, spawn_agent may start ${ OPERATOR }.`,
       'On macOS builder and finisher commit in a job folder and runner runs its check there.',
       'Land a job with its land command, check it and have it reviewed. Else apply its proposal.',
       'Under workspace-write a land command writes .git and asks for approval. Report a refusal.',
@@ -76,8 +78,8 @@ export function register(hook: Hook): Fields | undefined {
 
   const tool = input.tool_name;
 
-  if (NATIVE.some((name) => name === tool)) {
-    return deny('Use Yapus Orchestra for managed work. Direct agents have no budget reservation.');
+  if (isNative(tool)) {
+    return admitNative(hook);
   }
 
   if (!tool.startsWith(PREFIX)) {

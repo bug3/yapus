@@ -8,7 +8,8 @@ import type { Skill } from '../write-skills.ts';
 
 export function orchestra(): Entry {
   return {
-    hook: 'hooks/codex/orchestra/main.ts', events: ['PreToolUse', 'PostToolUse', 'Stop'],
+    hook: 'hooks/codex/orchestra/main.ts',
+    events: ['PreToolUse', 'PostToolUse', 'Stop', 'SubagentStart', 'SubagentStop'],
     skills: orchestraSkills(),
     server: 'hooks/codex/orchestra/mcp/main.ts',
     files: [

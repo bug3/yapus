@@ -5,6 +5,7 @@ import { test, type TestContext } from 'node:test';
 import {
   rolePreferences, selectWorker, verifyAccount,
 } from '../../../hooks/codex/orchestra/roles/select-worker.ts';
+import { verifySelection } from '../../../hooks/codex/orchestra/worker/matches-provider.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { codexStateRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
@@ -121,4 +122,28 @@ test('only a recognized subscription can authorize a different worker model', ()
   assert.throws(check(plan('new-plan')));
   assert.throws(check(plan('free')));
   assert.throws(check(plan('enterprise_cbp_usage_based')));
+});
+
+const END: unknown = JSON.parse('null');
+
+function catalog(page: Readonly<Record<string, unknown>>) {
+  return verifySelection({ call: () => Promise.resolve(page), close: () => undefined,
+    stopped: Promise.resolve() }, 'openai', { model: 'chosen', effort: 'high' });
+}
+
+test('reports an unavailable pair only after the catalog ends', async () => {
+  const entry = { model: 'chosen', supportedReasoningEfforts: [{ reasoningEffort: 'low' }] };
+
+  assert.equal(await catalog({ data: [entry], nextCursor: END }), 'unavailable');
+  assert.equal(await catalog({ data: [], nextCursor: END }), 'unavailable');
+});
+
+test('rejects unreadable entries and broken pagination as catalog errors', async () => {
+  await assert.rejects(catalog({ data: [{}], nextCursor: END }), /Malformed/);
+  await assert.rejects(catalog({ data: [], nextCursor: false }), /pagination/);
+  await assert.rejects(catalog({ data: [], nextCursor: 'repeat' }), /pagination/);
+});
+
+test('refuses to infer exhaustion from a truncated model list', async () => {
+  await assert.rejects(catalog({ data: [] }), /pagination/);
 });

@@ -10,7 +10,8 @@ import { codexRuntime } from '../../shared/store/layout/machine-store.ts';
 import { buildMarket, currentMarket } from './build-market.ts';
 import { getDigest } from './get-digest.ts';
 import { refreshMarket } from './refresh-market.ts';
-import { plugin, resolvePlugins } from './resolve-plugins.ts';
+import { nativeAgent } from './native-agent.ts';
+import { plugin, resolvePlugins, SOURCE } from './resolve-plugins.ts';
 import { checkGrant, describeRoots, grantRoots } from './store-roots.ts';
 
 interface Client {
@@ -85,13 +86,16 @@ export function managePlugins(client: Client, selection: Selection): string[] {
   const installed = records(invoke(['plugin', 'list', '-m', 'yapus', '--json']), 'installed');
 
   if (action === 'remove') {
-    return (name === 'yapus' ? names.reverse() : [name])
+    const removed = (name === 'yapus' ? names.reverse() : [name])
       .filter((key) => installed.some((pkg) => pkg.name === key))
       .map((key) => {
         invoke(['plugin', 'remove', `${ key }@yapus`]);
 
         return `${ key } removed. Yapus history retained.`;
       });
+
+    return name === 'yapus' || name === 'orchestra'
+      ? [...removed, ...nativeAgent(harnessHomes(client.env).codex, SOURCE, 'remove')] : removed;
   }
 
   if (action === 'upgrade') {
@@ -102,6 +106,8 @@ export function managePlugins(client: Client, selection: Selection): string[] {
 
   try {
     return [...applyAction({ client, action, root, names, installed, invoke }, previous),
+      ...action !== 'doctor' && names.includes('orchestra')
+        ? nativeAgent(harnessHomes(client.env).codex, SOURCE, 'install') : [],
       ...storeRootsLines(client.env, action, isGrant)];
   } catch (error) {
     throw kept(error, previous);

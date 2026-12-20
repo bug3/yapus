@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
-  chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
+  chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -327,3 +327,71 @@ test('with the decision record granted a refused setting keeps its request for a
       replies.slice(-1400));
     assert.equal(existsSync(getSettingPath(codexStateRoot(lab.env), LIMIT)), false);
   });
+
+function operator(lab: Lab) {
+  const directory = join(lab.root, 'market');
+  const cli = join(lab.root, 'fixture-cli');
+  const name = 'orchestra';
+  const { version } = plugin(name);
+  const root = currentMarket(directory);
+  const cache = join(lab.codex, 'plugins/cache/yapus/orchestra', version);
+  const agent = join(lab.codex, 'agents/yapus-mcp-operator.toml');
+
+  buildCurrent(directory);
+  writeFileSync(cli, `#!${ process.execPath }
+const fs = require('node:fs');
+const cache = ${ JSON.stringify(cache) };
+const pkg = ${ JSON.stringify({ name, version, enabled: true }) };
+switch (process.argv.slice(2, 4).join(' ')) {
+  case 'plugin marketplace':
+    console.log(JSON.stringify({
+      marketplaces: [{ name: 'yapus', root: ${ JSON.stringify(root) } }],
+    }));
+    break;
+  case 'plugin list':
+    console.log(JSON.stringify({ installed: fs.existsSync(cache) ? [pkg] : [] }));
+    break;
+  case 'plugin add':
+    fs.cpSync(${ JSON.stringify(join(root, 'plugins/orchestra')) }, cache, { recursive: true });
+    break;
+  case 'plugin remove':
+    fs.rmSync(cache, { recursive: true });
+    break;
+  default:
+    process.exitCode = 2;
+}
+`, { mode: 0o700 });
+
+  return { agent, cache, run: (operation: string) =>
+    managePlugins({ ...lab, cli }, { action: operation, name, directory }) };
+}
+
+test('restores the Codex agent on reinstall and removes the generated definition', (t) => {
+  const { run, agent, cache } = operator(makeLab(t));
+
+  assert.match(run('install').join('\n'), /installed. Review/);
+  const content = readFileSync(agent, 'utf8');
+
+  assert.match(content, /name = "yapus-mcp-operator"/);
+  assert.match(content, /description = "Operates/);
+  assert.match(content, /developer_instructions = .*return BLOCKED/);
+  assert.doesNotMatch(content, /sonnet|disallowedTools|effort|maxTurns|omitClaudeMd/);
+  assert.match(readFileSync(join(cache, 'hooks.json'), 'utf8'), /SubagentStart.*SubagentStop/s);
+  unlinkSync(agent);
+  assert.match(run('install').join('\n'), /already installed/);
+  assert.equal(readFileSync(agent, 'utf8'), content);
+  run('remove');
+  assert.equal(existsSync(agent), false);
+});
+
+test('reports and preserves a foreign or edited agent on install and removal', (t) => {
+  const { run, agent } = operator(makeLab(t));
+  const own = 'name = "mine"\n';
+
+  mkdirSync(dirname(agent));
+  writeFileSync(agent, own);
+  assert.match(run('install').join('\n'), /Kept.*yapus-mcp-operator/);
+  assert.equal(readFileSync(agent, 'utf8'), own);
+  assert.match(run('remove').join('\n'), /Kept.*yapus-mcp-operator/);
+  assert.equal(readFileSync(agent, 'utf8'), own);
+});

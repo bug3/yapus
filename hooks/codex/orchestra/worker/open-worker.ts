@@ -27,12 +27,15 @@ export type Access = { readonly kind: 'read-only' }
 type Folder = Extract<Access, { kind: 'folder' }>;
 
 export interface Worker {
+  readonly title?: string;
   readonly server: Server;
   readonly threadId: string;
   readonly close: () => Promise<void>;
 }
 
 interface Opening {
+  // Records a verified replacement before thread/start and returns the revised title.
+  readonly onFallback?: (selection: Selection) => string;
   readonly selection: Selection;
   readonly instructions: string;
   // A titled worker's thread stays in the client's history, its title ending in its state.
@@ -55,9 +58,10 @@ export type Ending = 'done' | 'failed' | 'cancelled';
 // before then, and failed otherwise; the job takes the state its caller hears here, which a
 // titled thread's last title names.
 export async function endWorker(
-  worker: Pick<Worker, 'server' | 'threadId'>, task: Opening, isDone: boolean,
+  worker: Pick<Worker, 'server' | 'threadId' | 'title'>, task: Opening, isDone: boolean,
 ): Promise<void> {
-  const { title, cancel } = task;
+  const { cancel } = task;
+  const title = worker.title ?? task.title;
   let state: Ending = isDone ? 'done' : 'failed';
 
   if (!isDone && cancel?.aborted === true) {
@@ -217,13 +221,40 @@ function independent(thread: unknown, isEphemeral: boolean): thread is Fields {
     && thread.attachedToThreadId === null;
 }
 
+async function effectiveSelection(
+  server: Server, origin: { readonly provider: string; readonly parent: string },
+  selection: Selection,
+): Promise<Selection> {
+  const { provider, parent } = origin;
+
+  if (selection.model !== parent) {
+    const { account } = await server.call('account/read', { refreshToken: false });
+
+    verifyAccount(provider, account);
+  }
+
+  if (await verifySelection(server, provider, selection) === 'available') {
+    return selection;
+  }
+
+  const { model, effort } = selection;
+  const fallback = { model: parent, effort };
+
+  if (selection.source === 'default' && model !== parent
+    && await verifySelection(server, provider, fallback) === 'available') {
+    return fallback;
+  }
+
+  throw new Error(`The model and effort are not available: ${ model } ${ effort }`);
+}
+
 export async function openWorker(
   request: Invocation,
   task: Opening,
   notify: (method: string, params: Fields) => void,
 ): Promise<Worker> {
   const { profile, env, desktopCli, session, initial, runtime } = request;
-  const { model } = task.selection;
+  let { title } = task;
   const webSearch = task.webSearch ?? 'disabled';
   const access = task.access ?? { kind: 'read-only' };
   const isFolder = access.kind === 'folder';
@@ -330,14 +361,13 @@ export async function openWorker(
     }
 
     const provider = field(parent, 'modelProvider');
+    const origin = { provider, parent: request.model };
+    const selection = await effectiveSelection(server, origin, task.selection);
+    const { model } = selection;
 
-    if (model !== request.model) {
-      const { account } = await server.call('account/read', { refreshToken: false });
-
-      verifyAccount(provider, account);
+    if (model !== task.selection.model) {
+      title = task.onFallback?.(selection) ?? title;
     }
-
-    await verifySelection(server, provider, task.selection);
 
     if (isFolder) {
       const { layers } = await server.call('config/read', { cwd, includeLayers: true });
@@ -345,7 +375,7 @@ export async function openWorker(
       verifyLayers(layers);
     }
 
-    const { signal, title } = task;
+    const { signal } = task;
     const isEphemeral = title === undefined;
 
     // A thread/start the deadline cut off could leave a thread with no id to name.
@@ -402,10 +432,12 @@ export async function openWorker(
     await verifyServers(server, thread);
     signal.throwIfAborted();
 
-    return { server, threadId: thread, close };
+    return { server, threadId: thread, close, ...title === undefined ? {} : { title } };
   } catch (error) {
     if (connection !== undefined && threadId !== undefined) {
-      await endWorker({ server: connection, threadId }, task, false);
+      await endWorker({
+        server: connection, threadId, ...title === undefined ? {} : { title },
+      }, task, false);
     }
 
     await close();

@@ -10,6 +10,10 @@ import { withLock } from '../../../shared/files/with-lock.ts';
 import type { Selection } from '../roles/select-worker.ts';
 import type { Folder, Landing } from '../worker/job-folder.ts';
 
+export const CAPACITY = 4;
+
+export const NATIVE_ROLE = 'mcp-operator';
+
 // A job's folder, recorded at its start, with what its landing read once it ended.
 type Recorded = Folder & Partial<Landing>;
 
@@ -29,6 +33,11 @@ interface Request {
   readonly generation: number;
 }
 
+interface Replacement {
+  readonly selection: Selection;
+  readonly modelFallback: { readonly model: string; readonly reason: string };
+}
+
 interface Change {
   readonly state: 'running' | 'completed' | 'failed' | 'cancelled' | 'unknown';
   readonly generation: number;
@@ -43,7 +52,8 @@ interface Change {
 export interface Job extends Request {
   readonly id: string;
   readonly state: 'reserved' | Change['state'];
-  readonly pid: number;
+  // Native children are identified by thread, never by the short-lived hook process.
+  readonly pid?: number;
   readonly started: number;
   readonly updated: number;
   readonly text?: string;
@@ -52,6 +62,7 @@ export interface Job extends Request {
   readonly shortened?: boolean;
   readonly folder?: Recorded;
   readonly fallbackReason?: string;
+  readonly modelFallback?: Replacement['modelFallback'];
 }
 
 interface Ledger {
@@ -111,9 +122,13 @@ function isJob(job: unknown): job is Job {
     && typeof job.role === 'string' && typeof job.tree === 'string'
     && typeof job.state === 'string' && typeof job.generation === 'number'
     && ['reserved', 'running', 'completed', 'failed', 'cancelled', 'unknown'].includes(job.state)
-    && typeof job.pid === 'number' && typeof job.started === 'number'
+    && (job.role === NATIVE_ROLE ? job.pid === undefined : typeof job.pid === 'number')
+    && typeof job.started === 'number'
     && typeof job.updated === 'number' && typeof job.capacity === 'number'
     && typeof job.limit === 'number'
+    && (job.modelFallback === undefined || (isRecord(job.modelFallback)
+      && typeof job.modelFallback.model === 'string'
+      && typeof job.modelFallback.reason === 'string'))
     && (job.fallbackReason === undefined || typeof job.fallbackReason === 'string')
     && (job.folder === undefined || (isRecord(job.folder) && typeof job.folder.root === 'string'
       && typeof job.folder.git === 'string' && typeof job.folder.branch === 'string'));
@@ -125,6 +140,10 @@ export function isPending(job: Job): boolean {
 
 // Signal 0 sends nothing. A process of another user answers EPERM and is alive.
 export function isOrphaned(job: Job): boolean {
+  if (job.pid === undefined) {
+    return false;
+  }
+
   try {
     process.kill(job.pid, 0);
 
@@ -163,7 +182,9 @@ export function reserve(directory: string, request: Request): Admission {
       return { kind: isFull ? 'over-limit' : 'busy', id: '' };
     }
 
-    if (slot !== undefined && !workSlot(slot, 'take', process.pid)) {
+    const pid = request.role === NATIVE_ROLE ? undefined : process.pid;
+
+    if (slot !== undefined && !workSlot(slot, 'take', pid)) {
       writeRecord(ledger(directory), { ...saved, denied: saved.denied + 1 });
 
       return { kind: 'over-limit', id: '' };
@@ -171,7 +192,7 @@ export function reserve(directory: string, request: Request): Admission {
 
     const id = randomUUID();
     const job: Job = {
-      ...request, limit, id, pid: process.pid, state: 'reserved',
+      ...request, limit, id, ...pid === undefined ? {} : { pid }, state: 'reserved',
       started: Date.now(), updated: Date.now(),
     };
 
@@ -181,11 +202,10 @@ export function reserve(directory: string, request: Request): Admission {
   });
 }
 
-// Record the folder or why the job fell back before starting the turn, so the record
-// survives the loss of the controller.
-export function recordFolder(
+// Record the folder or a fallback before the turn, while the job is still reserved.
+export function recordOpening(
   directory: string, id: string, change: { readonly generation: number }
-    & ({ readonly folder: Folder } | { readonly fallbackReason: string }),
+    & (Replacement | { readonly folder: Folder } | { readonly fallbackReason: string }),
 ): boolean {
   return withLock(directory, () => {
     const saved = readLedger(directory);
@@ -203,6 +223,8 @@ export function recordFolder(
     return true;
   });
 }
+
+export { recordOpening as recordFolder };
 
 export function settle(directory: string, id: string, change: Change): boolean {
   return withLock(directory, () => {
@@ -225,7 +247,8 @@ export function settle(directory: string, id: string, change: Change): boolean {
       });
     }
 
-    if (old.slot !== undefined && change.state !== 'running' && change.state !== 'unknown'
+    if (old.slot !== undefined && old.pid !== undefined
+      && change.state !== 'running' && change.state !== 'unknown'
       && !workSlot(old.slot, 'finish', old.pid)) {
       return false;
     }
@@ -240,15 +263,15 @@ export function settle(directory: string, id: string, change: Change): boolean {
 
 // Only a reservation that never reached running can return its charge.
 // Retire the call first so replay cannot refund another job with the same pid.
-function refundStart(slot: WorkSlot, pid: number, retire: () => void): boolean {
+function refundStart(slot: WorkSlot, pid: number | undefined, retire: () => void): boolean {
   const directory = workDirectory(slot.store);
 
   return withLock(directory, () => {
     const work = workRecord(slot.store, slot.id);
     const owner = work.sessions.at(-1);
-    const index = work.processes.indexOf(pid);
+    const index = pid === undefined ? -1 : work.processes.indexOf(pid);
 
-    if (index < 0 || work.released || work.generation !== slot.generation
+    if ((pid !== undefined && index < 0) || work.released || work.generation !== slot.generation
       || owner?.session !== slot.session || owner.client !== slot.client
       || work.remaining === undefined) {
       return false;
@@ -256,7 +279,10 @@ function refundStart(slot: WorkSlot, pid: number, retire: () => void): boolean {
 
     const processes = [...work.processes];
 
-    processes.splice(index, 1);
+    if (index >= 0) {
+      processes.splice(index, 1);
+    }
+
     retire();
     writeRecord(join(directory, `${ slot.id }.json`), {
       ...work, processes, remaining: work.remaining + 1,

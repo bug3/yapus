@@ -27,12 +27,11 @@ import { runTurn } from '../worker/run-turn.ts';
 import { author } from './observe-proposal.ts';
 import { localAnswer } from './observe-tool.ts';
 import {
-  isOrphaned, isPending, type Job, recordFolder, reserve, settle, snapshot,
+  CAPACITY, isOrphaned, isPending, type Job, recordOpening, reserve, settle, snapshot,
 } from './ledger.ts';
 
 export type Jobs = Map<string, AbortController>;
 
-const CAPACITY = 4;
 // The refusals of readChange that describe the tree it read, as `review/read-change.ts`
 // words them.
 const CHANGED = new RegExp('^(?:The diff is empty|Untracked files are outside the diff'
@@ -81,7 +80,7 @@ export async function dispatch(
     throw new Error('No such job in this session');
   }
 
-  if (isPending(job) && controller === undefined) {
+  if (isPending(job) && controller === undefined && job.pid !== undefined) {
     // A controller that is gone does not show that its worker ended, so the job stays
     // pending and keeps its launch, its capacity, its paths and its work slot.
     if (job.state !== 'unknown' && isOrphaned(job)) {
@@ -101,6 +100,7 @@ export async function dispatch(
 
   return {
     id, state: job.state, role: job.role, verdict: job.verdict, selection: job.selection,
+    ...job.modelFallback === undefined ? {} : { modelFallback: job.modelFallback },
     text: name === 'result' ? job.text : undefined, shortened: job.shortened,
     ...folderReply(job),
   };
@@ -204,7 +204,7 @@ function launch(request: Invocation, jobs: Jobs, open: typeof openWorker): Field
 
 interface Work {
   readonly id: string;
-  readonly selection: Selection;
+  selection: Selection;
   readonly directory: string;
   readonly generation: number;
   readonly controller: AbortController;
@@ -266,7 +266,7 @@ async function execute(
 
       return word;
     }, opened() {
-      if (!recordFolder(directory, id, { generation, folder })) {
+      if (!recordOpening(directory, id, { generation, folder })) {
         throw new Error('Lost job ownership');
       }
     },
@@ -289,7 +289,7 @@ async function fallBack(
 ): Promise<void> {
   const { id, directory, generation, fallbackReason } = work;
 
-  if (!recordFolder(directory, id, { generation, fallbackReason })) {
+  if (!recordOpening(directory, id, { generation, fallbackReason })) {
     throw new Error('Lost job ownership');
   }
 
@@ -541,10 +541,11 @@ async function runWorker(request: Invocation, turn: Turn, work: Work): Promise<R
   const end: { state?: Ending } = {};
 
   try {
-    const { model, effort } = work.selection;
+    const title = ({ model, effort }: Selection) =>
+      `Yapus ${ turn.role } ${ id.slice(0, 8) } · ${ model } · ${ effort }`;
     const text = await runTurn(request, {
       ...turn, selection: work.selection, signal,
-      title: `Yapus ${ turn.role } ${ id.slice(0, 8) } · ${ model } · ${ effort }`,
+      title: title(work.selection),
       accept(answer) {
         signal.throwIfAborted();
         verdict = turn.judge(answer);
@@ -559,7 +560,22 @@ async function runWorker(request: Invocation, turn: Turn, work: Work): Promise<R
       }, ended(state) {
         end.state = state;
       },
-    }, work.open);
+    }, (parent, opening, notify) => work.open(parent, {
+      ...opening, onFallback(selection) {
+        const modelFallback = {
+          model: work.selection.model, reason: 'Model or effort unavailable',
+        };
+
+        if (!recordOpening(directory, id, { generation, selection, modelFallback })) {
+          throw new Error('Lost job ownership');
+        }
+
+        // A folder failure may retry the job as a proposal in this reservation.
+        work.selection = selection;
+
+        return title(selection);
+      },
+    }, notify));
 
     return { state: 'completed', text, verdict, isShortened };
   } catch (error) {
