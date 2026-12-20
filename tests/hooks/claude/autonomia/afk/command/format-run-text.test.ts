@@ -39,7 +39,9 @@ test('fills the limits the run is held to', () => {
   assert.ok(text.includes('`limitSeconds` runs from 1 to 1800, is 600 when left out, and adds up '
     + 'to at most 1800 over all items:'));
   assert.ok(text.includes('- The run may launch 200 subagents,'));
-  assert.ok(text.includes('still passes three times past the limit.'));
+  assert.ok(text.includes('a judge launch still passes three times past the limit for each review '
+    + 'item, and for each review of the list or the direction, `R<n>` or `D<n>`, while that '
+    + 'review waits for its verdict, 10 of these in all.'));
   assert.ok(text.includes('Give its Bash call a timeout of 600000 ms, or run it in the background '
     + 'when the `limitSeconds` of the command items add up to more than 600.'));
   assert.ok(text.includes('after three stops with no change, take another approach'));
