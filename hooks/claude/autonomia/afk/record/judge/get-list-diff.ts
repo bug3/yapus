@@ -1,21 +1,36 @@
 // The name both sides of a finish list diff carry.
 const LIST_FILE = 'finish.json';
 const NO_FILE = '/dev/null';
+// The most cells of the longest common subsequence table the diff fills: one
+// for each pair of lines. Past it, both texts are written whole, so that a
+// long list never takes a hook's memory.
+const MAX_CELLS = 1_000_000;
 
 // The unified diff of finish.json from one text to the other, every line of
 // both in one hunk, so the reviewer reads each change beside the goals and
 // the items it leaves as they were; from undefined, the whole text as added
-// lines.
+// lines. Texts whose lines would pass MAX_CELLS of comparison are written
+// whole, every line of the one removed and of the other added, under a line
+// that says so.
 export function getListDiff(from: string | undefined, to: string): string {
   const before = toLines(from ?? '');
   const after = toLines(to);
+  const isWhole = before.length * after.length > MAX_CELLS;
+  const mark = isWhole
+    ? [`# ${ LIST_FILE } is written whole on both sides, since comparing `
+      + `${ String(before.length) } by ${ String(after.length) } lines passes the bound of `
+      + `${ String(MAX_CELLS) } cells`]
+    : [];
   const head = [
     `--- ${ from === undefined ? NO_FILE : `a/${ LIST_FILE }` }`,
     `+++ b/${ LIST_FILE }`,
     `@@ -${ toRange(before.length) } +${ toRange(after.length) } @@`,
   ];
+  const lines = isWhole
+    ? [...before.map((line) => `-${ line }`), ...after.map((line) => `+${ line }`)]
+    : diffLines(before, after);
 
-  return [...head, ...diffLines(before, after)].map((line) => `${ line }\n`).join('');
+  return [...mark, ...head, ...lines].map((line) => `${ line }\n`).join('');
 }
 
 function toLines(text: string): readonly string[] {
