@@ -58,7 +58,7 @@ test('does not delegate a local action or accept an unknown effort', (t) => {
   const { parent, env, path, preferences } = setup(t);
 
   assert.throws(() => selectWorker(parent, 'mcp-operator'));
-  assert.throws(() => selectWorker(parent, 'runner'));
+  assert.deepEqual(selectWorker(parent, 'runner'), { model: 'parent', effort: 'low' });
   assert.deepEqual(selectWorker(parent, 'web-researcher'), { model: 'parent', effort: 'high' });
   assert.throws(() => selectWorker({ ...parent, effort: 'unknown' }, 'reader'));
   writeRecord(path, { ...preferences, roles: { reader: { model: 'other', effort: 'ultra' } } });

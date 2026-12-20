@@ -110,6 +110,24 @@ test('builder proposals stay inside named files and never apply themselves', (t)
   assert.throws(() => prepareTask({ ...request, args: { ...request.args, depth: 'quick' } }));
   assert.equal(task.webSearch, 'disabled');
   assert.equal(task.change.tree, prepareTask(request).change.tree);
+  assert.equal(task.writing?.fallback, 'proposal');
+});
+
+test('a runner is prepared for a worker of its own instead of refused', (t) => {
+  const lab = makeLab(t);
+  const request: Invocation = {
+    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root,
+    session: 'root', profile: lab.codex, call: 'runner', name: 'start',
+    model: 'current', effort: 'medium', mode: 'workspace-write',
+    args: { role: 'runner', command: 'npm test', criteria: 'Run npm test' },
+  };
+  const task = prepareTask(request);
+
+  assert.equal(task.writing?.fallback, 'parent-check');
+  assert.equal(validateAnswer(task, 'DONE\n## `npm test`\nexit: 0'), 'DONE');
+  assert.equal(validateAnswer(task, 'exit: 0'), '');
+  assert.throws(() => prepareTask({ ...request, args: { ...request.args, role: 'mcp-operator' } }),
+    /approval flow/);
 });
 
 test('a web researcher searches the live web and gets no project file', (t) => {
