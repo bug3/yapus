@@ -28,17 +28,24 @@ export function getTools(): readonly object[] {
   }));
 
   return [...controls, {
-    name: 'dive', description: 'Contextus research over 3 to 12 explicit repository questions. '
-      + 'No web lane. Use result to check the returned id.',
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    name: 'dive', description: 'Research 3 to 12 repository or public web questions. '
+      + 'Supply paths for repository questions and omit them for lane "web". '
+      + 'Use result to check the returned id.',
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object', required: ['plan', 'questions'], additionalProperties: false,
       properties: {
         plan: { type: 'string' },
         questions: { type: 'array', minItems: 3, maxItems: 12, items: {
           type: 'object', properties: {
+            lane: { type: 'string', enum: ['repository', 'web'] },
             question: { type: 'string' }, paths: { type: 'array', items: { type: 'string' } },
-          }, required: ['question', 'paths'], additionalProperties: false,
+          }, required: ['question'], additionalProperties: false,
+          oneOf: [
+            { properties: { lane: { const: 'repository' } }, required: ['paths'] },
+            { properties: { lane: { const: 'web' } }, required: ['lane'],
+              not: { required: ['paths'] } },
+          ],
         } },
       },
     },
