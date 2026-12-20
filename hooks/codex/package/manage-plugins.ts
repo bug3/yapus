@@ -10,7 +10,7 @@ import { codexRuntime } from '../../shared/store/layout/machine-store.ts';
 import { buildMarket, currentMarket } from './build-market.ts';
 import { getDigest } from './get-digest.ts';
 import { refreshMarket } from './refresh-market.ts';
-import { nativeAgent } from './native-agent.ts';
+import { nativeAgent } from './agents/native-agent.ts';
 import { plugin, resolvePlugins, SOURCE } from './resolve-plugins.ts';
 import { checkGrant, describeRoots, grantRoots } from './store-roots.ts';
 

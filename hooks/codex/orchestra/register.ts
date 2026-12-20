@@ -7,7 +7,7 @@ import type { Hook } from '../session/read-hook.ts';
 import { type Fields, field, readRecord } from '../../shared/files/read-record.ts';
 import { context, deny, isActive } from '../session/run-hook.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
-import { OPERATOR } from '../package/native-agent.ts';
+import { OPERATOR } from '../package/agents/native-agent.ts';
 import { admitNative, isNative } from './native-role.ts';
 
 const PREFIX = 'mcp__yapus_orchestra__';

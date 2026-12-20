@@ -11,7 +11,7 @@ import { stopReview } from './plans/stop-review.ts';
 import { observeProposal } from './jobs/observe-proposal.ts';
 import { observeTool } from './jobs/observe-tool.ts';
 import { settingRequest } from './commands/setting-request.ts';
-import { isNative, nativeEvent } from './native-role.ts';
+import { isNative, nativeRole } from './native-role.ts';
 import { register } from './register.ts';
 
 // The calls that read or end a job, a dive among them, and never launch one.
@@ -40,7 +40,7 @@ export async function checkCommand(hook: Hook): Promise<Fields | undefined> {
   // A switch change after admission must not strand a native reservation.
   if (hook.event === 'SubagentStart' || hook.event === 'SubagentStop'
     || (hook.event === 'PostToolUse' && input.tool_name === 'spawn_agent')) {
-    return nativeEvent(hook);
+    return nativeRole(hook);
   }
 
   if (hook.event === 'PreToolUse' && isNative(input.tool_name)) {

@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
-import { localAnswer } from '../../../hooks/codex/orchestra/jobs/observe-tool.ts';
-import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
-import { readRecord } from '../../../hooks/shared/files/read-record.ts';
-import { type Lab, makeLab } from '../fixtures/make-lab.ts';
+import { runCheck } from '../../../../hooks/codex/orchestra/commands/run-check.ts';
+import { localAnswer } from '../../../../hooks/codex/orchestra/jobs/observe-tool.ts';
+import type { Invocation } from '../../../../hooks/codex/orchestra/register.ts';
+import { readRecord } from '../../../../hooks/shared/files/read-record.ts';
+import { type Lab, makeLab } from '../../fixtures/make-lab.ts';
 
 const SECRET = ['-e', '"token"'];
 

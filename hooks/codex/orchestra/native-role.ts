@@ -16,7 +16,7 @@ import {
 import { readLimit } from '../../shared/settings/read-limit.ts';
 import { readMode } from '../../shared/settings/read-mode.ts';
 import { codexStateRoot, userData } from '../../shared/store/layout/machine-store.ts';
-import { OPERATOR, operatorDefinition } from '../package/native-agent.ts';
+import { OPERATOR, operatorDefinition } from '../package/agents/native-agent.ts';
 import type { Hook } from '../session/read-hook.ts';
 import { context, deny } from '../session/run-hook.ts';
 import { currentSlot } from './jobs/current-slot.ts';
@@ -263,7 +263,7 @@ function returned(directory: string, thread: string, text: string): void {
   });
 }
 
-export function nativeEvent(hook: Hook): Fields | undefined {
+export function nativeRole(hook: Hook): Fields | undefined {
   const { input, event, root } = hook;
   const directory = join(hook.runtime, 'orchestra');
 
