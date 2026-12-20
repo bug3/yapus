@@ -117,8 +117,8 @@ export interface ReportFacts {
   readonly goals: readonly Goal[];
   readonly goalCheck: GoalCheck;
   readonly directionReviews: DirectionReviews;
-  // The session's launches since the run's start, nested ones included, or
-  // why they were not read.
+  // The session's launches since the run's start, up to its end when it has
+  // ended, nested ones included, or why they were not read.
   readonly launches: SessionLaunches;
   readonly planCommits: PlanCommits;
   // The last finish check's results with the live asks of the record over
@@ -310,10 +310,10 @@ function getDirectionReviews(rows: readonly StoredRow[]): DirectionReviews {
   };
 }
 
-// The launches of the run's session since its start, nested ones included,
-// from the agent record of the state directory the run acts in, or why they
-// were not read. The session is the run directory's parent, as
-// getRunDirectory names it.
+// The launches of the run's session since its start, up to its end when it has
+// ended, nested ones included, from the agent record of the state directory
+// the run acts in, or why they were not read. The session is the run
+// directory's parent, as getRunDirectory names it.
 function readRunLaunches(state: RunState, env: NodeJS.ProcessEnv): SessionLaunches {
   const directory = getRunStateDirectory(state.pluginDataDir, env);
 
@@ -328,10 +328,15 @@ function readRunLaunches(state: RunState, env: NodeJS.ProcessEnv): SessionLaunch
 
   const read = readSessionLaunches(directory.path, basename(dirname(state.runDirectory)));
   const start = Date.parse(state.startedAt);
+  const end = state.endedAt === undefined ? Infinity : Date.parse(state.endedAt);
 
   return read.kind === 'unread'
     ? read
-    : { kind: 'read', launches: read.launches.filter(({ time }) => Date.parse(time) >= start) };
+    : {
+      kind: 'read',
+      launches: read.launches.filter(({ time }) =>
+        Date.parse(time) >= start && Date.parse(time) <= end),
+    };
 }
 
 // The commits on the plan's branches since the handover, the landing branch

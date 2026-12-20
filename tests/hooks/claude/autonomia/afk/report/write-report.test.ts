@@ -2137,6 +2137,33 @@ test('counts the session\'s allowed launches since the start by type, nested one
   );
 });
 
+test('counts no launch after the end of a run that has ended', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const at = (seconds: number): string =>
+    new Date(Date.parse(run.state.startedAt) + seconds * 1000).toISOString();
+  const state: RunState = { ...run.state, endedAt: at(2), endReason: 'off' };
+  const launch = (time: string, subject: string): void => {
+    recordAgentRow(run.dataDir, {
+      time, sessionId: run.sessionId, subject, allowed: true, reason: '', hook: 'launch',
+      description: '[deep] S3 build', toolUseId: undefined, promptId: undefined,
+      model: undefined, effort: undefined, callerId: undefined,
+    });
+  };
+
+  launch(at(1), 'orchestra:finisher');
+  launch(at(2), 'orchestra:diff-reviewer');
+  launch(at(3), 'orchestra:builder');
+
+  const head = writeReport(state, restorePoint, run.env).head.split('\n');
+
+  assert.equal(
+    head.find((line) => line.startsWith('- Launches')),
+    '- Launches by agent type since the handover: 1 orchestra:diff-reviewer, '
+      + '1 orchestra:finisher.',
+  );
+});
+
 test('counts the commits on the plan\'s branches once in a run bound to a plan', (t) => {
   const run = makeAfkRun(t, {
     files: [{ path: `.yapus/plans/${ MASTER_PLAN }/plan.md`, text: '# work\n' }],
