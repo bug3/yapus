@@ -23,7 +23,8 @@ test('binds one Codex role capability to every original agent', () => {
   assert.deepEqual(Object.entries(roles).flatMap(([name, role]) =>
     role.webSearch === 'disabled' ? [] : [name]), ['web-researcher']);
   assert.equal(roles['web-researcher'].webSearch, 'live');
-  assert.equal(roles.finisher.mode, 'proposal');
+  assert.equal(roles.finisher.mode, 'folder');
+  assert.equal(roles.finisher.timeout, 1800000);
   assert.equal(roles.builder.mode, 'folder');
   assert.equal(roles.builder.timeout, 1800000);
   assert.equal(roles.runner.mode, 'folder-command');

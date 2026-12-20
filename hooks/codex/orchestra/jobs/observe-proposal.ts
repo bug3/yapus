@@ -78,12 +78,26 @@ export function observeProposal(hook: Hook): void {
   }
 }
 
-// Staging changes the Git index. Keep authorship only if the same files still
-// have the exact observed content on the same base revision.
+type Request = Pick<Invocation, 'initial' | 'env'>;
+
+// The author of the change under review: the observed proposal that wrote it, else the
+// committed finisher whose landed commits hold it.
 export function author(
   directory: string,
   paths: readonly string[],
-  request: Pick<Invocation, 'initial' | 'env'>,
+  request: Request,
+): { author?: string } {
+  const proposed = observed(directory, paths, request);
+
+  return proposed.author === undefined ? committed(directory, paths, request) : proposed;
+}
+
+// Staging changes the Git index. Keep authorship only if the same files still
+// have the exact observed content on the same base revision.
+function observed(
+  directory: string,
+  paths: readonly string[],
+  request: Request,
 ): { author?: string } {
   const file = join(directory, 'author.json');
 
@@ -103,6 +117,43 @@ export function author(
   const root = projectIdentity(request.initial, request.env).directory;
 
   return record.result === sources(root, sorted, true).tree ? { author: record.id } : {};
+}
+
+// A finisher's commits, fetched into the main repository and landed there without a
+// commit, keep their author while the change holds exactly the paths they changed, each
+// staged with the mode and content of their last commit. The last such job is the author.
+function committed(
+  directory: string,
+  paths: readonly string[],
+  request: Request,
+): { author?: string } {
+  const sorted = paths.toSorted();
+  const root = projectIdentity(request.initial, request.env).directory;
+  const list = (command: readonly string[], row: RegExp) => {
+    const read = runGit([...command, '--', ...sorted], root, request.env);
+
+    // Each entry as its mode, object and path, or undefined for a failed read or an
+    // entry of another form, such as an unmerged one.
+    const entries = read.stdout.split('\0').filter((line) => line !== '')
+      .map((line) => row.exec(line)?.slice(1).join(' '));
+
+    return read.status !== 0 || entries.includes(undefined) ? undefined
+      : entries.toSorted().join('\n');
+  };
+
+  if (sorted.length === 0) {
+    return {};
+  }
+
+  const staged = list(['ls-files', '--stage', '-z'], /^(\d{6}) ([0-9a-f]+) 0\t(.*)$/s);
+  const job = snapshot(directory).jobs.findLast(({ role, state, verdict, folder }) =>
+    role === 'finisher' && state === 'completed' && verdict === 'COMMITTED'
+    && folder?.head !== undefined && /^[0-9a-f]{40,64}$/.test(folder.head)
+    && JSON.stringify(folder.paths?.toSorted()) === JSON.stringify(sorted)
+    && staged !== undefined && list(['ls-tree', '-r', '-z', '--full-tree', folder.head],
+      /^(\d{6}) \w+ ([0-9a-f]+)\t(.*)$/s) === staged);
+
+  return job === undefined ? {} : { author: job.id };
 }
 
 // A worker names a patch's files from the top of the worktree, while the patch tool reads them

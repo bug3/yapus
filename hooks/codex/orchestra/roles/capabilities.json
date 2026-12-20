@@ -42,9 +42,9 @@
     "webSearch": "disabled"
   },
   "finisher": {
-    "mode": "proposal",
+    "mode": "folder",
     "maxEffort": "high",
-    "timeout": 300000,
+    "timeout": 1800000,
     "webSearch": "disabled"
   },
   "diff-reviewer": {

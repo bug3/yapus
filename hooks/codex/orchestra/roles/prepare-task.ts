@@ -31,6 +31,28 @@ export const FOLDER_LINES = {
       + 'Never push, reset, rewrite history or skip a hook, and name each commit in the return.'],
   },
   runner: { excluded: [], added: [] },
+  // The finisher's lines on the review, its repairs, the detail file and the plan's directory:
+  // a worker starts no review, and the plan's directory lies outside its folder.
+  finisher: {
+    excluded: [/^- Write only to the slice's files, /, /^- When the oracle passes and /,
+      /^- Launch the review /, /^- Repair what a REWORK /, /^- Before the first commit, /,
+      /^- Commit the slice's files alone, /, /^- When a failure of the oracle /,
+      /^- Return the commits, /],
+    added: [
+      "- Write only the slice's files, all of them inside this folder.",
+      "- Commit the slice's files alone in this folder, in the commits the plan names for the "
+        + 'slice or in one commit when it names none, once the oracle passes, and leave nothing '
+        + 'uncommitted: the parent session takes your work from your commits alone. Never push, '
+        + 'reset, rewrite history or skip a hook, and when a commit is refused, repair what the '
+        + 'refusal names.',
+      '- When a failure of the oracle survives two repairs, commit nothing and return what fails '
+        + 'and the state of this folder.',
+      "- Return the commits, the oracle's command with its exit code and the detail file's "
+        + 'content, written into the return and not to a file: the changed files, the questions '
+        + "you settled, the oracle's key lines and what stays open. The parent session writes it "
+        + "to `slices/<slice>/notes.md` in the plan's directory, which lies outside this folder.",
+    ],
+  },
 } as const satisfies Partial<Record<Role, {
   readonly excluded: readonly RegExp[]; readonly added: readonly string[];
 }>>;
@@ -115,7 +137,7 @@ export function prepareTask(request: Invocation): Prepared {
     role, timeout, webSearch, change, instructions, input, structured: isStructured,
   };
 
-  if (role !== 'builder' && role !== 'runner') {
+  if (role !== 'builder' && role !== 'runner' && role !== 'finisher') {
     return prepared;
   }
 

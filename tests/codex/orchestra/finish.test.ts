@@ -10,6 +10,8 @@ import { finishSlice } from '../../../hooks/codex/orchestra/plans/finish-slice.t
 import { type Location, sliceState } from '../../../hooks/codex/orchestra/plans/slice-state.ts';
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
 import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
+import { landFolder, openFolder } from '../../../hooks/codex/orchestra/worker/job-folder.ts';
+import { readRecord } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { getFirstLine } from '../../../hooks/shared/get-first-line.ts';
 import { getGitEnv, runGit } from '../../helpers/run-git.ts';
@@ -21,7 +23,8 @@ const JOB = { generation: 1, limit: 10, capacity: 2, slice: 'S1' } as const;
 const DONE = { state: 'completed', generation: 1 } as const;
 const CHECK = [process.execPath, '--version'] as const;
 const APPROVE = { verdict: 'APPROVE', thread: 'independent' } as const;
-const UNOBSERVED = 'Review the observed finisher proposal for this slice and plan revision';
+const UNOBSERVED =
+  'Review the observed finisher proposal, or the commits of a committed finisher landed with git cherry-pick --no-commit, for this slice and plan revision';
 // Longer than the 2000 ms a lock waits by default in with-lock.ts.
 const HELD_MS = 2500;
 const PROPOSAL = { verdict: 'PROPOSAL', thread: 'author' } as const;
@@ -73,6 +76,49 @@ function approvedSlice(t: TestContext) {
 
 type Approved = ReturnType<typeof approvedSlice>;
 
+// A linked worktree with the plan's GO and a finisher job of slice S1 that committed the
+// slice in its own folder, its commits fetched and landed with git cherry-pick --no-commit,
+// then checked.
+function committedSlice(t: TestContext) {
+  const lab = makeLab(t);
+  const cwd = join(lab.root, 'linked');
+  const directory = join(lab.root, 'controller');
+  const where = { cwd, directory, env: lab.env };
+  const steps = [{ id: 'S1', files: ['src/letters.ts', 'src/words.ts'], needs: [] }];
+
+  runGit(['worktree', 'add', '-qb', 'feat/linked', cwd], lab.cwd);
+  mkdirSync(join(lab.cwd, dirname(PLAN)), { recursive: true });
+  writeFileSync(join(lab.cwd, PLAN),
+    `# Plan\n\n\`\`\`yapus-slices\n${ JSON.stringify(steps) }\n\`\`\`\n`);
+  settle(directory, reserve(directory, {
+    ...JOB, role: 'plan-reviewer', call: 'plan', tree: sources(lab.cwd, [PLAN]).tree,
+    paths: [PLAN],
+  }).id, { ...DONE, verdict: 'GO' });
+
+  const step = sliceState(where, PLAN, 'S1');
+  const { id } = reserve(directory, {
+    ...JOB, role: 'finisher', call: 'writer', tree: 'inputs', paths: ['src/words.ts'],
+    planDigest: step.digest,
+  });
+  const opened = openFolder({ initial: cwd, env: lab.env, directory, job: id, role: 'finisher' });
+
+  assert.equal(opened.kind, 'opened', opened.kind === 'refused' ? opened.reason : '');
+
+  const { folder } = opened;
+
+  writeFileSync(join(folder.tree, 'src/words.ts'), 'export const answer = 42;\n');
+  runGit(['commit', '-qam', 'feat(project): add the answer'], folder.tree);
+
+  const landing = landFolder(folder, cwd, lab.env);
+
+  settle(directory, id, { ...DONE, verdict: 'COMMITTED', thread: 'author',
+    folder: { ...folder, ...landing } });
+  runGit(['cherry-pick', '--no-commit', `${ folder.base }..${ landing.ref }`], cwd);
+  runCheck(directory, CHECK, where);
+
+  return { lab, cwd, where, receipt: step.path, writer: id };
+}
+
 function stage(slice: Approved, file: string, text: string): void {
   writeFileSync(join(slice.cwd, file), text);
   runGit(['add', file], slice.cwd);
@@ -81,7 +127,7 @@ function stage(slice: Approved, file: string, text: string): void {
 // One more review of the change as it stands now, later in the ledger than the
 // slice's APPROVE, with the fields and the answer the caller gives.
 function reviewAgain(
-  slice: Approved,
+  slice: Pick<Approved, 'lab' | 'cwd' | 'where'>,
   request: Partial<Parameters<typeof reserve>[1]>,
   answer: Partial<Parameters<typeof settle>[2]>,
 ): void {
@@ -222,7 +268,7 @@ test('a finish whose commit hook changes the tree keeps the commit and writes no
     const tree = runGit(['rev-parse', 'HEAD^{tree}'], cwd).trim();
 
     assert.equal(message,
-      `A commit hook or a later staging changed the tree: commit ${ commit } holds ${ tree }, not the approved ${ staged }, so the slice has no completion. The commit and the index stay. Undo it with git reset --soft ${ head }; a finish of the staged result then asks for one observed finisher proposal that wrote it exactly, a check and an APPROVE of that tree`);
+      `A commit hook or a later staging changed the tree: commit ${ commit } holds ${ tree }, not the approved ${ staged }, so the slice has no completion. The commit and the index stay. Undo it with git reset --soft ${ head }; a finish of the staged result then asks for one observed finisher proposal that wrote it exactly or one committed finisher whose landed commits hold it exactly, a check and an APPROVE of that tree`);
     assert.equal(runGit(['rev-parse', 'HEAD^'], cwd).trim(), head);
     assert.equal(runGit(['status', '--porcelain'], cwd), '');
     assert.equal(existsSync(receipt), false);
@@ -438,7 +484,7 @@ test('a finish whose review covers a file the last observed proposal did not wri
       reviewAuthor(directory, readChange(cwd, env).paths, { initial: cwd, env }), APPROVE);
 
     assert.equal(refusal(where),
-      'The review covers src/letters.ts, src/words.ts, but the last observed proposal wrote src/words.ts, and a review has an author only when one proposal wrote exactly its files. Restore the reviewed files from HEAD, which discards their edits, apply one finisher proposal that holds the slice\'s whole change, then stage, check and review it');
+      'The review covers src/letters.ts, src/words.ts, but the last observed proposal wrote src/words.ts, and a review has an author only when one proposal wrote exactly its files or one committed finisher\'s commits hold them. Restore the reviewed files from HEAD, which discards their edits, apply one finisher proposal that holds the slice\'s whole change or land one committed finisher\'s commits, then stage, check and review it');
     assert.equal(runGit(['rev-parse', 'HEAD'], cwd).trim(), head);
   });
 
@@ -662,3 +708,35 @@ test('a finish whose review ran in its writer\'s thread asks for an independent 
 
   assert.equal(refusal(slice.where), UNOBSERVED);
 });
+
+test('a finish takes a committed finisher whose landed commits are staged as the author', (t) => {
+  const { lab, cwd, where, receipt, writer } = committedSlice(t);
+  const { directory, env } = where;
+  const found = reviewAuthor(directory, readChange(cwd, env).paths, { initial: cwd, env });
+
+  assert.deepEqual(found, { author: writer });
+  reviewAgain({ lab, cwd, where }, found, APPROVE);
+
+  const commit = finishSlice(where, ARGS);
+
+  assert.equal(runGit(['show', `${ commit }:src/words.ts`], cwd), 'export const answer = 42;\n');
+  assert.equal(readRecord(receipt).writer, writer);
+});
+
+test('a finish asks for an author when the staged content differs from the landed commits',
+  (t) => {
+    const { lab, cwd, where, receipt } = committedSlice(t);
+    const { directory, env } = where;
+
+    writeFileSync(join(cwd, 'src/words.ts'), LATER);
+    runGit(['add', 'src/words.ts'], cwd);
+    runCheck(directory, CHECK, where);
+
+    const found = reviewAuthor(directory, readChange(cwd, env).paths, { initial: cwd, env });
+
+    assert.deepEqual(found, {});
+    reviewAgain({ lab, cwd, where }, found, APPROVE);
+
+    assert.equal(refusal(where), UNOBSERVED);
+    assert.equal(existsSync(receipt), false);
+  });

@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { reserve, settle } from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
 import {
   FOLDER_LINES,
   prepareTask,
   validateReturn,
 } from '../../../../hooks/codex/orchestra/roles/prepare-task.ts';
 import type { Invocation } from '../../../../hooks/codex/orchestra/register.ts';
+import { sources } from '../../../../hooks/codex/orchestra/roles/sources.ts';
 import { SOURCE } from '../../../../hooks/codex/package/resolve-plugins.ts';
+import { runGit } from '../../../helpers/run-git.ts';
 import { type Lab, makeLab } from '../../fixtures/make-lab.ts';
+
+const PLAN = '.yapus/plans/2026-12/cache/plan.md';
 
 function definition(role: string): string[] {
   return readFileSync(join(SOURCE, 'plugins/orchestra/agents', `${ role }.md`), 'utf8')
@@ -54,6 +59,44 @@ test('briefs a builder in its folder to commit in place of committing nothing', 
   assert.match(writing.instructions, /Carries out decided work/);
   assert.match(writing.instructions, /Open with DONE, PARTIAL, QUESTIONS or BLOCKED\./);
   assert.match(task.instructions, /Use no tools and make no changes/);
+});
+
+test('briefs a finisher in its folder to commit the slice and return its detail file', (t) => {
+  const lab = makeLab(t);
+  const steps = [{ id: 'S1', files: ['src/words.ts'], needs: [] }];
+  const directory = join(lab.root, 'orchestra');
+  const linked = join(lab.root, 'linked');
+
+  runGit(['worktree', 'add', '-q', linked], lab.cwd);
+  mkdirSync(join(lab.cwd, dirname(PLAN)), { recursive: true });
+  writeFileSync(join(lab.cwd, PLAN),
+    `# Plan\n\n\`\`\`yapus-slices\n${ JSON.stringify(steps) }\n\`\`\`\n`);
+  settle(directory, reserve(directory, {
+    role: 'plan-reviewer', call: 'plan', tree: sources(lab.cwd, [PLAN]).tree, paths: [PLAN],
+    generation: 1, limit: 10, capacity: 2,
+  }).id, { state: 'completed', generation: 1, verdict: 'GO' });
+
+  const task = prepareTask({ ...request(lab, {
+    role: 'finisher', paths: ['src/words.ts'], plan: PLAN, slice: 'S1', criteria: 'Return 42',
+  }), initial: linked });
+  const { writing } = task;
+  const lines = definition('finisher').filter((line) => line.startsWith('- '));
+  const { excluded, added } = FOLDER_LINES.finisher;
+  const isExcluded = (line: string) => excluded.some((pattern) => pattern.test(line));
+
+  assert.ok(writing !== undefined);
+  assert.equal(writing.fallback, 'proposal');
+  assert.equal(writing.input, task.input);
+  assert.equal(lines.filter(isExcluded).length, excluded.length);
+  assert.ok(lines.filter((line) => !isExcluded(line))
+    .every((line) => writing.instructions.includes(line)));
+  assert.ok(lines.filter(isExcluded).every((line) => !writing.instructions.includes(line)));
+  assert.ok(added.every((line) => writing.instructions.includes(line)));
+  assert.match(writing.instructions, /Work only in the current folder\./);
+  assert.doesNotMatch(writing.instructions, /Use no tools|diff-reviewer|apply_patch/);
+  assert.match(writing.instructions, /written into the return and not to a file/);
+  assert.match(writing.instructions, /Open with DONE, PARTIAL, QUESTIONS or BLOCKED\./);
+  assert.match(task.instructions, /Return one apply_patch for named paths only\./);
 });
 
 test('briefs a runner with its whole definition and fails it back to the parent check', (t) => {
