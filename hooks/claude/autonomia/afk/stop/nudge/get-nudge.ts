@@ -1,17 +1,31 @@
-import { readFinishList } from '../../../../shared/afk/record/read-finish-list.ts';
+import { join } from 'node:path';
+import { isRecord } from '../../../../../shared/is-record.ts';
+import { getPlansDirectory } from '../../../../../shared/plan-link/get-plans-directory.ts';
+import {
+  readFinishList,
+  type ReadFinishList,
+} from '../../../../shared/afk/record/read-finish-list.ts';
 import { readRunRows, type StoredRow } from '../../../../shared/afk/record/read-run-rows.ts';
 import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
 import { countLaunches } from '../../../../shared/gates/launch/admit-launch.ts';
 import { readLimit } from '../../../../../shared/settings/read-limit.ts';
 import { type PlanRows, readPlanRows, toPlanId } from '../../../plans/read-plan-rows.ts';
-import { getBoundPlan } from '../../finish/read-plan-criteria.ts';
+import { type BoundPlan, getBoundPlan } from '../../finish/read-plan-criteria.ts';
 import { appendRunRow } from '../../record/append-run-row.ts';
+import { judgeIds } from '../../record/judge/judge-ids.ts';
 import { readFinishResults } from '../../report/read-finish-files.ts';
 import { readSessionLaunches } from '../../state/read-session-launches.ts';
 import type { RunStop } from '../active/judge-stop.ts';
 import { stopReasons } from '../stop-reasons.ts';
-import { getDirectionFacts, isDirectionDue } from './get-direction-facts.ts';
+import {
+  type DirectionAsk,
+  type DirectionInput,
+  getDirectionCauses,
+  getDirectionFacts,
+  isDirectionDue,
+} from './get-direction-facts.ts';
 import { getReadyWork, type ReadyWork } from './get-ready-work.ts';
+import { writeDirectionDiff } from './write-direction-diff.ts';
 
 // What the Stop hook gives the main agent before it judges a stop: nothing,
 // or a block with the reason the model reads and the line the screen shows,
@@ -23,21 +37,35 @@ export type Nudge =
 // The rows of a plan that has a Sub-plans or Slices table.
 type PlanTable = Exclude<PlanRows, { readonly kind: 'none' }>;
 
+// The run's finish list, the plan it is bound to, undefined with none, and
+// that plan's rows, undefined without a Sub-plans or Slices table.
+interface BoundPlanRead {
+  readonly finish: ReadFinishList;
+  readonly bound: BoundPlan | undefined;
+  readonly plan: PlanTable | undefined;
+}
+
 const NONE: Nudge = { kind: 'none' };
 const CHECK = 'check';
+const JUDGE = 'judge';
+const HOUR = 'hour';
+const HOUR_MS = 60 * 60 * 1000;
+const PLAN_FILE = 'plan.md';
 
 // The nudge at a stop of the session's active run. First the direction
 // facts (getDirectionFacts), when they are due (isDirectionDue): a block with
 // the facts and the line the screen shows, and a direction check row written
-// with the rows done and ready, whose ready rows no later block names again.
-// Else a block that names the rows of the bound plan ready while nobody
-// builds them (getReadyWork) that no check row of the run has named yet, and
-// a ready check row written with the rows done and ready, when a launch is
-// left in the session's budget and a launch of the run's session since its
-// start names a plan id; nothing with no plan, no rows, no launch left, no
-// such launch or no row left unnamed. Launches that cannot be read give
-// nothing either way. Every error, in a read or in the write of the check
-// row, gives nothing, so the stop goes on to its judgment.
+// with the rows done and ready, whose ready rows no later block names again;
+// the facts ask for a direction review too (askReview), and the check row
+// records it, when they ask for one. Else a block that names the rows of the
+// bound plan ready while nobody builds them (getReadyWork) that no check row
+// of the run has named yet, and a ready check row written with the rows done
+// and ready, when a launch is left in the session's budget and a launch of
+// the run's session since its start names a plan id; nothing with no plan,
+// no rows, no launch left, no such launch or no row left unnamed. Launches
+// that cannot be read give nothing either way. Every error, in a read or in
+// the write of a diff file or a row, gives nothing, so the stop goes on to
+// its judgment.
 export function getNudge(runStop: RunStop, state: RunState): Nudge {
   try {
     return getRunNudge(runStop, state);
@@ -51,7 +79,8 @@ function getRunNudge(runStop: RunStop, state: RunState): Nudge {
   const { runDirectory, startedAt } = state;
   const rows = readRunRows(runDirectory);
   const isDue = isDirectionDue(rows, startedAt, time);
-  const plan = readBoundPlanRows(state);
+  const bound = readBoundPlan(state);
+  const { plan } = bound;
 
   if (plan === undefined && !isDue) {
     return NONE;
@@ -68,7 +97,7 @@ function getRunNudge(runStop: RunStop, state: RunState): Nudge {
   const work = plan === undefined ? undefined : getReadyWork(plan.rows, launches);
 
   if (isDue) {
-    const facts = getDirectionFacts({
+    const input = {
       time,
       state,
       rows,
@@ -76,13 +105,16 @@ function getRunNudge(runStop: RunStop, state: RunState): Nudge {
       work,
       launches,
       results: readFinishResults(runDirectory),
-    });
+    };
+    const review = askReview(runStop, state, { input, bound });
+    const facts = getDirectionFacts({ ...input, review });
 
     appendRunRow(runDirectory, {
       kind: CHECK,
       scope: 'direction',
       done: facts.done,
       ready: facts.ready,
+      ...(review === undefined ? {} : { review: { id: review.id, causes: review.causes } }),
     }, time);
 
     return { kind: 'block', reason: facts.reason, notice: facts.notice };
@@ -93,14 +125,83 @@ function getRunNudge(runStop: RunStop, state: RunState): Nudge {
     : getReadyNudge(runStop, runDirectory, { plan, work, rows });
 }
 
-// The rows of the run's bound plan; undefined with no plan, a plan.md that
-// does not exist or a plan with no Sub-plans or Slices table.
-function readBoundPlanRows(state: RunState): PlanTable | undefined {
-  const read = readFinishList(state.runDirectory);
-  const plan = getBoundPlan(state, read.kind === 'list' ? read.list : undefined);
-  const planRows = plan?.text === undefined ? undefined : readPlanRows(plan.text);
+// The run's finish list, the plan it is bound to and that plan's rows; the
+// rows undefined with no plan, a plan.md that does not exist or a plan with
+// no Sub-plans or Slices table.
+function readBoundPlan(state: RunState): BoundPlanRead {
+  const finish = readFinishList(state.runDirectory);
+  const bound = getBoundPlan(state, finish.kind === 'list' ? finish.list : undefined);
+  const planRows = bound?.text === undefined ? undefined : readPlanRows(bound.text);
 
-  return planRows === undefined || planRows.kind === 'none' ? undefined : planRows;
+  return {
+    finish,
+    bound,
+    plan: planRows === undefined || planRows.kind === 'none' ? undefined : planRows,
+  };
+}
+
+// The direction review D<n> the facts ask for, n one past the run's direction
+// reviews, with judge/D<n>.diff (writeDirectionDiff) and its judge row
+// written: when 60 minutes have passed since the run's last direction review
+// was asked, or since its start with none, the cause hour, or when the facts
+// pass a threshold (getDirectionCauses) that the causes of the last review
+// asked do not hold; each threshold passed is a cause of it, after hour. None
+// when no launch is left in the session's budget or finish.json names no
+// goal, or cannot be read, since the review judges the run against its goals.
+function askReview(
+  { target, time, env }: RunStop,
+  state: RunState,
+  { input, bound }: { readonly input: DirectionInput; readonly bound: BoundPlanRead },
+): DirectionAsk | undefined {
+  const { rows } = input;
+  const { finish } = bound;
+  const causes = getDirectionCauses(input);
+  const reviews = rows.filter(({ kind, fields }) => kind === JUDGE
+    && typeof fields.item === 'string' && judgeIds.direction.test(fields.item));
+  const lastReview = reviews.at(-1);
+  const since = lastReview === undefined ? state.startedAt : String(lastReview.fields.time);
+  const isHour = Date.parse(time) - Date.parse(since) >= HOUR_MS;
+  const held = readAskedCauses(rows);
+
+  if (!isHour && causes.every((cause) => held.has(cause))) {
+    return undefined;
+  }
+
+  if (finish.kind !== 'list' || (finish.list.goals ?? []).length === 0 || !hasLaunchLeft(target)) {
+    return undefined;
+  }
+
+  const id = `D${ String(new Set(reviews.map(({ fields }) => fields.item)).size + 1) }`;
+  const first = rows.find(({ kind }) => kind === 'revision')?.fields.list;
+  const plan = bound.bound;
+  const { path, hash } = writeDirectionDiff(id, {
+    state,
+    list: finish.list,
+    text: finish.text,
+    start: typeof first === 'string' ? first : undefined,
+    plan,
+  }, env);
+
+  appendRunRow(state.runDirectory, { kind: JUDGE, item: id, diff: path, hash }, time);
+
+  return {
+    id,
+    causes: [...(isHour ? [HOUR] : []), ...causes],
+    path,
+    plan: plan?.text === undefined
+      ? undefined
+      : join(getPlansDirectory(state.projectRoot), plan.plan, PLAN_FILE),
+  };
+}
+
+// The causes the run's last asked direction review was asked for; none
+// before the first.
+function readAskedCauses(rows: readonly StoredRow[]): ReadonlySet<string> {
+  const review = rows.findLast(({ kind, fields }) => kind === CHECK && isRecord(fields.review))
+    ?.fields.review;
+  const causes = isRecord(review) && Array.isArray(review.causes) ? review.causes : [];
+
+  return new Set(causes.filter((cause): cause is string => typeof cause === 'string'));
 }
 
 function getReadyNudge(

@@ -165,6 +165,21 @@ test('blocks a stop with the direction facts 30 minutes after the start', async 
   assert.deepEqual(again, { kind: 'pass', detail: undefined });
 });
 
+test('asks for a direction review in the facts an hour after the start', async (t) => {
+  const run = makeStopRun(t);
+  const time = new Date(Date.parse(run.state.startedAt) + 60 * MINUTE_MS).toISOString();
+  const path = join(run.state.runDirectory, 'judge', 'D1.diff');
+
+  writeFinish(run, { ...PASSING, goals: [{ id: 'G1', text: 'the help names the option' }] });
+  const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+
+  assert.ok(answer.kind === 'block');
+  assert.ok(answer.reason.includes('- Direction review D1, asked for hour: launch '
+    + 'orchestra:diff-reviewer now, in the background, with the description "[standard] judge '
+    + `D1", the diff file ${ path } and the acceptance criterion: `));
+  assert.ok(existsSync(path));
+});
+
 test('runs the finish check when the facts are due and the agent record is unread', async (t) => {
   const run = makeStopRun(t);
   const time = new Date(Date.parse(run.state.startedAt) + 30 * MINUTE_MS).toISOString();

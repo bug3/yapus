@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { hashText } from '../../../../../../../hooks/shared/files/hash-text.ts';
 import { readRunRows } from '../../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import {
   appendRunRow,
@@ -24,6 +25,7 @@ import {
   parseStopInput,
 } from '../../../../../../../hooks/claude/autonomia/afk/stop/parse-stop-input.ts';
 import type { AfkRun } from '../../../../shared/afk/helpers/make-afk-run.ts';
+import { writeFinish } from '../../finish/write-finish.ts';
 import { getStopInput, makeStopRun } from '../make-stop-run.ts';
 
 const PLAN = '2026-12/topic';
@@ -304,6 +306,120 @@ test('takes the rows done at the first check as its baseline, and names later on
     .includes('- Plan rows done since the last check: S02; done in all: 2 of 4.'));
 });
 
+test('asks for no direction review at the first check, whose done rows are its baseline', (t) => {
+  const run = makeGoalRun(t);
+  const nudge = getRunNudge(run, getLater(run, 30));
+
+  assert.ok(nudge.kind === 'block');
+  assert.ok(nudge.reason.split('\n').includes('- Ready and not started: S02.'));
+  assert.ok(!nudge.reason.includes('Direction review'));
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind, fields }) =>
+    [kind, fields.review]), [['revision', undefined], ['check', undefined]]);
+});
+
+test('asks for a direction review an hour after the start, and again an hour later', (t) => {
+  const run = makeGoalRun(t);
+  const path = join(run.state.runDirectory, 'judge', 'D1.diff');
+
+  getRunNudge(run, getLater(run, 30));
+  const hour = getRunNudge(run, getLater(run, 60));
+  const sooner = getRunNudge(run, getLater(run, 90));
+  const later = getRunNudge(run, getLater(run, 120));
+
+  assert.ok(hour.kind === 'block' && sooner.kind === 'block' && later.kind === 'block');
+  assert.equal(hour.reason.split('\n').at(-2), '- Direction review D1, asked for hour, idle: '
+    + 'launch orchestra:diff-reviewer now, in the background, with the description '
+    + `"[standard] judge D1", the diff file ${ path }, the plan ${ getPlanPath(run) } and `
+    + 'the acceptance criterion: The work of the run since the handover heads toward every goal '
+    + 'in finish.json; REWORK names each goal no finished slice, landed commit or passing item '
+    + 'moves toward, and each plan row or finish item that pulls away from a goal.');
+  assert.ok(!sooner.reason.includes('Direction review'));
+  assert.match(later.reason, /- Direction review D2, asked for hour, idle: /u);
+
+  const hash = hashText(readFileSync(path, 'utf8'));
+  const review = { id: 'D1', causes: ['hour', 'idle'] };
+
+  assert.partialDeepStrictEqual(readRunRows(run.state.runDirectory).slice(2, 4), [
+    { kind: 'judge', fields: { item: 'D1', diff: path, hash } },
+    { kind: 'check', fields: { scope: 'direction', review } },
+  ]);
+  assert.match(readFileSync(path, 'utf8'), /^# No branch of the plan moved since the handover\.\n--- \/dev\/null\n/u);
+});
+
+test('asks for a direction review at a threshold the last review did not hold', (t) => {
+  const run = makeGoalRun(t);
+  const { runDirectory } = run.state;
+
+  appendRunRow(
+    runDirectory,
+    { kind: 'revision', hash: 'h1', reason: 'r', list: '{}' },
+    getLater(run, 5),
+  );
+  const revised = getRunNudge(run, getLater(run, 30));
+
+  appendRunRow(runDirectory, {
+    kind: 'verdict',
+    item: 'D1',
+    verdict: 'REWORK',
+    hash: 'h',
+    agentId: 'a1',
+  }, getLater(run, 40));
+  const idle = getRunNudge(run, getLater(run, 60));
+
+  assert.ok(revised.kind === 'block' && idle.kind === 'block');
+  assert.match(revised.reason, /- Direction review D1, asked for revised: /u);
+  assert.equal(
+    idle.reason.split('\n')[1],
+    '- Direction review D1: REWORK; answer it in your row.',
+  );
+  assert.match(idle.reason, /- Direction review D2, asked for idle: /u);
+});
+
+test('gives the direction facts and asks for no review with no launch left', (t) => {
+  const run = makeGoalRun(t);
+  const limit = getSettingPath(run.dataDir, LIMIT, run.sessionId);
+  const log = `${ getSettingPath(run.dataDir, LAUNCHES, run.sessionId) }.log`;
+
+  mkdirSync(dirname(limit), { recursive: true });
+  writeFileSync(limit, '1\n');
+  mkdirSync(dirname(log), { recursive: true });
+  writeFileSync(log, '+\n');
+  const nudge = getRunNudge(run, getLater(run, 60));
+
+  assert.ok(nudge.kind === 'block');
+  assert.ok(!nudge.reason.includes('Direction review'));
+  assert.ok(!readRunRows(run.state.runDirectory).some(({ kind }) => kind === 'judge'));
+});
+
+test('gives the direction facts and asks for no review when finish.json names no goal', (t) => {
+  const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
+
+  writeFinish(run, { goals: [], items: [], fences: [] });
+  const nudge = getRunNudge(run, getLater(run, 60));
+
+  assert.ok(nudge.kind === 'block');
+  assert.ok(!nudge.reason.includes('Direction review'));
+  assert.ok(!readRunRows(run.state.runDirectory).some(({ kind }) => kind === 'judge'));
+});
+
+test('gives the direction facts and asks for no review when finish.json cannot be read', (t) => {
+  const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
+  const nudge = getRunNudge(run, getLater(run, 60));
+
+  assert.ok(nudge.kind === 'block');
+  assert.ok(!nudge.reason.includes('Direction review'));
+  assert.ok(!readRunRows(run.state.runDirectory).some(({ kind }) => kind === 'judge'));
+});
+
+test('gives nothing when the direction review\'s diff file cannot be written', (t) => {
+  const run = makeGoalRun(t);
+
+  writeFileSync(join(run.state.runDirectory, 'judge'), 'not a directory\n');
+
+  assert.deepEqual(getRunNudge(run, getLater(run, 60)), NONE);
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind), ['revision']);
+});
+
 test('counts top-level launches alone in the direction facts', (t) => {
   const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a', '[deep] S02 build b']);
 
@@ -358,6 +474,20 @@ function makePlanRun(t: TestContext, planText: string, descriptions: readonly st
   for (const description of descriptions) {
     recordAgentRow(run.dataDir, getLaunchRow(run, description));
   }
+
+  return run;
+}
+
+// A run of makePlanRun on SLICES_PLAN whose S01 a launch names, with a
+// finish.json that names a goal and its revision 0.
+function makeGoalRun(t: TestContext): AfkRun {
+  const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
+
+  writeFinish(run, {
+    goals: [{ id: 'G1', text: 'the help names the new option' }],
+    items: [{ id: 'F1', text: 'passes', check: { kind: 'command', command: 'true' } }],
+    fences: [],
+  });
 
   return run;
 }

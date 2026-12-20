@@ -6,6 +6,7 @@ import type {
 } from '../../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import {
   type DirectionInput,
+  getDirectionCauses,
   getDirectionFacts,
   isDirectionDue,
 } from '../../../../../../../hooks/claude/autonomia/afk/stop/nudge/get-direction-facts.ts';
@@ -196,6 +197,45 @@ test('counts the revisions since the last check and the list reviews without a v
 
   assert.ok(getLines(getDirectionFacts({ ...NO_PLAN, rows }).reason)
     .includes('- Finish list revisions since the last check: 2; without a verdict: R1, R2.'));
+});
+
+test('finds idle work from the second check on, never at the first', () => {
+  const plan = {
+    kind: 'slices',
+    rows: [getRow('S1', 'S01', 'done'), getRow('S2', 'S02', 'open')],
+  } as const;
+  const work = { kind: 'read', done: plan.rows.slice(0, 1), ready: plan.rows.slice(1) } as const;
+  const check = (done: readonly string[]): StoredRow =>
+    getStoredRow(1, 'check', { scope: 'direction', done, ready: [] });
+
+  assert.deepEqual([
+    getDirectionCauses({ ...NO_PLAN, plan, work }),
+    getDirectionCauses({ ...NO_PLAN, plan, work, rows: [check(['S01'])] }),
+    getDirectionCauses({ ...NO_PLAN, plan, work, rows: [check([])] }),
+    getDirectionCauses({ ...NO_PLAN, plan, work: { ...work, ready: [] }, rows: [check(['S01'])] }),
+  ], [[], ['idle'], [], []]);
+});
+
+test('finds a plan reviewed twice while work is ready, and a revision after revision 0', () => {
+  const plan = { kind: 'slices', rows: [getRow('S1', 'S01', 'open')] } as const;
+  const work = { kind: 'read', done: [], ready: plan.rows } as const;
+  const launches = [
+    getLaunch('orchestra:plan-reviewer', START),
+    getLaunch('orchestra:plan-reviewer', START),
+  ];
+  const revision = (n: number): StoredRow =>
+    getStoredRow(n, 'revision', { hash: `h${ String(n) }` });
+
+  assert.deepEqual([
+    getDirectionCauses({ ...NO_PLAN, plan, work, launches }),
+    getDirectionCauses({ ...NO_PLAN, plan, work: { ...work, ready: [] }, launches }),
+    getDirectionCauses({ ...NO_PLAN, rows: [revision(1)] }),
+    getDirectionCauses({ ...NO_PLAN, rows: [revision(1), revision(2)] }),
+    getDirectionCauses({
+      ...NO_PLAN,
+      rows: [revision(1), revision(2), getStoredRow(3, 'check', { scope: 'direction' })],
+    }),
+  ], [['review-heavy'], [], [], ['revised'], []]);
 });
 
 function getLines(reason: string): string[] {

@@ -1,9 +1,10 @@
 import type { StoredRow } from '../../../../shared/afk/record/read-run-rows.ts';
 import { toOneLine } from '../../../../shared/afk/report/format-code.ts';
 import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
+import { toAgentType } from '../../../../shared/to-agent-type.ts';
 import type { FinishResults } from '../../../../../shared/afk/finish-limits.ts';
 import { type PlanRow, toPlanId } from '../../../plans/read-plan-rows.ts';
-import { getListRevision } from '../../record/judge/judge-ids.ts';
+import { getListRevision, judgeIds } from '../../record/judge/judge-ids.ts';
 import { type FileRead, OUTCOMES } from '../../report/read-finish-files.ts';
 import type { SessionLaunch } from '../../state/read-session-launches.ts';
 import { getDirectionNotice, stopReasons } from '../stop-reasons.ts';
@@ -22,6 +23,20 @@ export interface DirectionInput {
   readonly work: ReadyWork | undefined;
   readonly launches: readonly SessionLaunch[];
   readonly results: FileRead<FinishResults>;
+  readonly review?: DirectionAsk | undefined;
+}
+
+// A threshold of the facts at which a direction review is asked for.
+export type DirectionCause = 'idle' | 'review-heavy' | 'revised';
+
+// The direction review the facts ask for: its id, the causes it is asked
+// for, the path of its diff file and the path of the run's plan, undefined
+// with none.
+export interface DirectionAsk {
+  readonly id: string;
+  readonly causes: readonly string[];
+  readonly path: string;
+  readonly plan: string | undefined;
 }
 
 // The direction facts the Stop hook gives the main agent, with the line the
@@ -46,6 +61,9 @@ const PLAN_REVIEWER = 'orchestra:plan-reviewer';
 const RUN_PLAN = 'the run\'s plan';
 const SUB_PLAN = /^SP\d+$/u;
 const NONE = 'none';
+const REVIEW_CRITERION = 'The work of the run since the handover heads toward every goal in '
+  + 'finish.json; REWORK names each goal no finished slice, landed commit or passing item moves '
+  + 'toward, and each plan row or finish item that pulls away from a goal.';
 
 // Whether the direction facts are due at the stop's time: 30 minutes or more
 // after the time of the run's last direction check row, or after its start
@@ -64,16 +82,19 @@ export function isDirectionDue(
 // The direction facts at a stop: where the run stands against its plan, its
 // time, its finish items, its launches and its finish list revisions since
 // the last direction check, or since the start with none, as lines of the
-// reason with the answer the main agent gives, and the line the screen shows.
+// reason with the answer the main agent gives, and the line the screen shows;
+// first the verdict of a direction review that came since the last check,
+// and last the launch of the review the facts ask for, when they ask for one.
 // Counts read top-level launches alone. Reads nothing but its arguments.
 export function getDirectionFacts(input: DirectionInput): DirectionFacts {
   const { time, rows, plan, work } = input;
   const last = findLastCheck(rows);
-  const done = plan?.rows.filter(({ state }) => state === 'done') ?? [];
+  const done = getDone(plan);
   const ready = work?.kind === 'read' ? work.ready : [];
   const at = formatMinute(time);
   const counts = getCounts(input.results);
   const lines = [
+    ...getVerdictLines(rows, last),
     ...getPreviousLines(rows),
     getTimeLine(input),
     getFinishLine(input.results, counts),
@@ -81,6 +102,7 @@ export function getDirectionFacts(input: DirectionInput): DirectionFacts {
     getLaunchLine(input.launches, last === undefined ? input.state.startedAt : getTime(last)),
     ...getRepeatLines(input.launches),
     getRevisionLine(rows, last),
+    ...getAskLines(input.review),
   ];
 
   return {
@@ -89,6 +111,57 @@ export function getDirectionFacts(input: DirectionInput): DirectionFacts {
     done: done.map(({ label }) => label),
     ready: ready.map(({ label }) => label),
   };
+}
+
+// The thresholds of the facts a direction review is asked for at, in this
+// order: idle, ready work while no plan row was done since the last check,
+// never at the first check, whose done rows are its baseline; review-heavy,
+// a plan reviewed twice or more by top-level launches since the start while
+// work is ready; revised, a revision of the finish list after revision 0
+// since the last check. Reads nothing but its arguments.
+export function getDirectionCauses(input: DirectionInput): DirectionCause[] {
+  const { rows, work, launches } = input;
+  const last = findLastCheck(rows);
+  const isReady = work?.kind === 'read' && work.ready.length > 0;
+  const isIdle = isReady && last !== undefined
+    && getDoneSince(getDone(input.plan), last).length === 0;
+  const isRevised = rows.filter(({ kind }) => kind === 'revision').slice(1)
+    .some(({ n }) => n > (last?.n ?? 0));
+
+  return [
+    ...(isIdle ? ['idle' as const] : []),
+    ...(isReady && getRepeatLines(launches).length > 0 ? ['review-heavy' as const] : []),
+    ...(isRevised ? ['revised' as const] : []),
+  ];
+}
+
+// The line that names the last verdict on a direction review since the last
+// direction check, which the main agent answers in its row; none without.
+function getVerdictLines(rows: readonly StoredRow[], last: StoredRow | undefined): string[] {
+  const verdict = rows.findLast(({ n, kind, fields }) => kind === 'verdict'
+    && n > (last?.n ?? 0) && typeof fields.item === 'string'
+    && judgeIds.direction.test(fields.item));
+
+  return verdict === undefined
+    ? []
+    : [`- Direction review ${ getText(verdict.fields.item) }: `
+      + `${ getText(verdict.fields.verdict) }; answer it in your row.`];
+}
+
+// The line that asks for the launch of the direction review; none when the
+// facts ask for none.
+function getAskLines(review: DirectionAsk | undefined): string[] {
+  if (review === undefined) {
+    return [];
+  }
+
+  const { id, causes, path, plan } = review;
+  const planPart = plan === undefined ? '' : `, the plan ${ plan }`;
+
+  return [`- Direction review ${ id }, asked for ${ causes.join(', ') }: launch `
+    + `${ toAgentType('diff-reviewer') } now, in the background, with the description `
+    + `"[standard] judge ${ id }", the diff file ${ path }${ planPart } and the acceptance `
+    + `criterion: ${ REVIEW_CRITERION }`];
 }
 
 // The line that names what the main agent's last direction row promised;
@@ -249,6 +322,10 @@ function getPlanNotice(
     : 'ready work not computed';
 
   return `${ String(done) } of ${ String(plan.rows.length) } plan rows done; ${ ready }`;
+}
+
+function getDone(plan: DirectionInput['plan']): PlanRow[] {
+  return plan?.rows.filter(({ state }) => state === 'done') ?? [];
 }
 
 function findLastCheck(rows: readonly StoredRow[]): StoredRow | undefined {

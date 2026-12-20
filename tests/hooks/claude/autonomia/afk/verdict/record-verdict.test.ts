@@ -60,6 +60,24 @@ test('writes a verdict row for a review of the finish list with its judge row\'s
   });
 });
 
+test('writes a verdict row for a direction review with its judge row\'s hash', (t) => {
+  const run = makeRun(t);
+  const { runDirectory } = run.state;
+
+  appendRunRow(runDirectory, { kind: 'judge', item: 'D1', diff: '/d/D1.diff', hash: 'd1' }, TIME);
+  appendRunRow(runDirectory, { kind: 'judge-agent', item: 'D1', agentId: 'a3' }, TIME);
+  const recorded = recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a3'));
+
+  assert.deepEqual(recorded, { kind: 'recorded', n: 8 });
+  assert.partialDeepStrictEqual(readRows(run).at(-1), {
+    kind: 'verdict',
+    item: 'D1',
+    verdict: 'APPROVE',
+    hash: 'd1',
+    agentId: 'a3',
+  });
+});
+
 test('reads APPROVE on the line after the status word past blank lines', (t) => {
   const run = makeRun(t);
 
