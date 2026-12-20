@@ -328,14 +328,14 @@ test('with the decision record granted a refused setting keeps its request for a
     assert.equal(existsSync(getSettingPath(codexStateRoot(lab.env), LIMIT)), false);
   });
 
-function operator(lab: Lab) {
+function nativeAgentFixture(lab: Lab, filename: string) {
   const directory = join(lab.root, 'market');
   const cli = join(lab.root, 'fixture-cli');
   const name = 'orchestra';
   const { version } = plugin(name);
   const root = currentMarket(directory);
   const cache = join(lab.codex, 'plugins/cache/yapus/orchestra', version);
-  const agent = join(lab.codex, 'agents/yapus-mcp-operator.toml');
+  const agent = join(lab.codex, 'agents', filename);
 
   buildCurrent(directory);
   writeFileSync(cli, `#!${ process.execPath }
@@ -367,7 +367,7 @@ switch (process.argv.slice(2, 4).join(' ')) {
 }
 
 test('restores the Codex agent on reinstall and removes the generated definition', (t) => {
-  const { run, agent, cache } = operator(makeLab(t));
+  const { run, agent, cache } = nativeAgentFixture(makeLab(t), 'yapus-mcp-operator.toml');
 
   assert.match(run('install').join('\n'), /installed. Review/);
   const content = readFileSync(agent, 'utf8');
@@ -385,7 +385,7 @@ test('restores the Codex agent on reinstall and removes the generated definition
 });
 
 test('reports and preserves a foreign or edited agent on install and removal', (t) => {
-  const { run, agent } = operator(makeLab(t));
+  const { run, agent } = nativeAgentFixture(makeLab(t), 'yapus-mcp-operator.toml');
   const own = 'name = "mine"\n';
 
   mkdirSync(dirname(agent));

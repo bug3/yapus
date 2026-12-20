@@ -10,7 +10,7 @@ import { codexRuntime } from '../../shared/store/layout/machine-store.ts';
 import { buildMarket, currentMarket } from './build-market.ts';
 import { getDigest } from './get-digest.ts';
 import { refreshMarket } from './refresh-market.ts';
-import { nativeAgent } from './agents/native-agent.ts';
+import { manageNativeAgents } from './agents/native-agent.ts';
 import { plugin, resolvePlugins, SOURCE } from './resolve-plugins.ts';
 import { checkGrant, describeRoots, grantRoots } from './store-roots.ts';
 
@@ -95,7 +95,8 @@ export function managePlugins(client: Client, selection: Selection): string[] {
       });
 
     return name === 'yapus' || name === 'orchestra'
-      ? [...removed, ...nativeAgent(harnessHomes(client.env).codex, SOURCE, 'remove')] : removed;
+      ? [...removed, ...manageNativeAgents(harnessHomes(client.env).codex, SOURCE, 'remove')]
+      : removed;
   }
 
   if (action === 'upgrade') {
@@ -107,7 +108,7 @@ export function managePlugins(client: Client, selection: Selection): string[] {
   try {
     return [...applyAction({ client, action, root, names, installed, invoke }, previous),
       ...action !== 'doctor' && names.includes('orchestra')
-        ? nativeAgent(harnessHomes(client.env).codex, SOURCE, 'install') : [],
+        ? manageNativeAgents(harnessHomes(client.env).codex, SOURCE, 'install') : [],
       ...storeRootsLines(client.env, action, isGrant)];
   } catch (error) {
     throw kept(error, previous);

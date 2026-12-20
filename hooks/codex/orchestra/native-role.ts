@@ -16,7 +16,7 @@ import {
 import { readLimit } from '../../shared/settings/read-limit.ts';
 import { readMode } from '../../shared/settings/read-mode.ts';
 import { codexStateRoot, userData } from '../../shared/store/layout/machine-store.ts';
-import { OPERATOR, operatorDefinition } from '../package/agents/native-agent.ts';
+import { nativeAgent, agentDefinition } from '../package/agents/native-agent.ts';
 import type { Hook } from '../session/read-hook.ts';
 import { context, deny } from '../session/run-hook.ts';
 import { currentSlot } from './jobs/current-slot.ts';
@@ -25,6 +25,7 @@ import type { Invocation } from './register.ts';
 import { validateReturn } from './roles/prepare-task.ts';
 
 const RETURN = 'Open the return with DONE, PARTIAL, QUESTIONS or BLOCKED on a line of its own.';
+const OPERATOR = nativeAgent.operator;
 const SPAWN = 'spawn_agent';
 const RECONNECT_MS = 5000;
 
@@ -76,7 +77,7 @@ export function admitNative(hook: Hook): Fields | undefined {
   const { input, runtime, initial, env, session, version } = hook;
   const { tool_input: args, tool_use_id: call, turn_id: turn } = input;
 
-  if (input.tool_name !== SPAWN || !isRecord(args) || args.agent_type !== OPERATOR
+  if (input.tool_name !== SPAWN || !isRecord(args) || args.agent_type !== OPERATOR.name
     || input.agent_id !== undefined || input.agent_type !== undefined
     || input.parent_thread_id !== undefined || typeof call !== 'string' || call.trim() === ''
     || typeof turn !== 'string' || turn.trim() === '') {
@@ -183,7 +184,7 @@ async function spawnReply(
 
       if (!hasSpawn && payload.type === 'function_call' && payload.name === SPAWN
         && payload.namespace === 'multi_agent_v1'
-        && record(payload.arguments)?.agent_type === OPERATOR) {
+        && record(payload.arguments)?.agent_type === OPERATOR.name) {
         hasSpawn = true;
       } else if (hasSpawn && payload.type === 'function_call_output') {
         reply = record(payload.output);
@@ -284,14 +285,14 @@ export function nativeRole(hook: Hook): Fields | undefined {
     return undefined;
   }
 
-  if (input.agent_type !== OPERATOR || typeof input.agent_id !== 'string') {
+  if (input.agent_type !== OPERATOR.name || typeof input.agent_id !== 'string') {
     return undefined;
   }
 
   if (event === 'SubagentStart') {
     return context(event, [
       'Use only the MCP tools in the brief with their original approvals.',
-      operatorDefinition(root).instructions, RETURN,
+      agentDefinition(root, OPERATOR).instructions, RETURN,
       `Use at most ${ String(limits.returnCharacters) } characters.`,
     ].join('\n'));
   }

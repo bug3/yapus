@@ -7,7 +7,7 @@ import type { Hook } from '../session/read-hook.ts';
 import { type Fields, field, readRecord } from '../../shared/files/read-record.ts';
 import { context, deny, isActive } from '../session/run-hook.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
-import { OPERATOR } from '../package/agents/native-agent.ts';
+import { nativeAgent } from '../package/agents/native-agent.ts';
 import { admitNative, isNative } from './native-role.ts';
 
 const PREFIX = 'mcp__yapus_orchestra__';
@@ -64,7 +64,8 @@ export function register(hook: Hook): Fields | undefined {
       'For deep work write a plan, review shared or public changes and schedule disjoint slices.',
       'Escalate after two failed checks or a REWORK on a repair. Never split to bypass a limit.',
       'Use the Orchestra MCP start tool and poll result with its job id.',
-      `Only with the person present and no run active, spawn_agent may start ${ OPERATOR }.`,
+      'Only with the person present and no run active, '
+        + `spawn_agent may start ${ nativeAgent.operator.name }.`,
       'On macOS builder and finisher commit in a job folder and runner runs its check there.',
       'Land a job with its land command, check it and have it reviewed. Else apply its proposal.',
       'Under workspace-write a land command writes .git and asks for approval. Report a refusal.',
