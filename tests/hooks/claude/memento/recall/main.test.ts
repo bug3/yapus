@@ -29,7 +29,8 @@ test('exits 0 and writes the prompts as SessionStart context at compact', (t) =>
   assert.deepEqual(JSON.parse(hookRun.stdout), {
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: `${ header }\n\nt1\ngo\n\nThe whole prompt log is in \`${ logPath }\`.`,
+      additionalContext: `${ header }\n\n2026-11-15T10:00:00Z\ngo\n\n`
+        + `The whole prompt log is in \`${ logPath }\`.`,
     },
   });
 });
@@ -104,7 +105,7 @@ function makeHook(t: TestContext): { readonly env: NodeJS.ProcessEnv; readonly d
   const monthDir = join(tempDir, '.yapus', 'sessions', 'claude', '2026-11');
 
   mkdirSync(monthDir, { recursive: true });
-  writeFileSync(join(monthDir, LOG_NAME), '{"time":"t1","prompt":"go"}\n');
+  writeFileSync(join(monthDir, LOG_NAME), '{"time":"2026-11-15T10:00:00Z","prompt":"go"}\n');
 
   return {
     env: {

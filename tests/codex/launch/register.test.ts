@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { invocation, register } from '../../../hooks/codex/orchestra/register.ts';
@@ -45,6 +45,10 @@ test('requires a matching turn, tool, call, project and arguments from the hook'
   handleEvent({ ...hook, event: 'UserPromptSubmit' });
   register(hook);
   assert.equal(invocation(params, env).mode, 'read-only');
+  // The stdio server's environment holds no CODEX_HOME.
+  const served = invocation(params, { ...env, CODEX_HOME: undefined });
+
+  assert.deepEqual([served.runtime, served.env.CODEX_HOME], [runtime, realpathSync(lab.codex)]);
   assert.equal(invocation({ ...params, desktopCli: '/other/codex' }, env).desktopCli, host);
   assert.throws(() => invocation({ ...params, name: 'cancel' }, env), /Mismatched/);
   assert.throws(() => invocation({ ...params, arguments: { ...args, call: 'call_1' } }, env));

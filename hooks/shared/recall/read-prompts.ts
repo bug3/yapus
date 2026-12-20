@@ -9,7 +9,8 @@ export type ReadPrompts =
   | { readonly kind: 'failure'; readonly detail: string };
 
 // The prompts in the log at path, in the order they were written. A line that
-// is not a logged prompt is skipped, so one damaged line costs one prompt.
+// is not a logged prompt, or whose time is no date, is skipped, as the listing
+// of logs skips it, so one damaged line costs one prompt.
 export function readPrompts(path: string): ReadPrompts {
   if (!existsSync(path)) {
     return { kind: 'missing' };
@@ -35,7 +36,8 @@ function readLine(line: string): LoggedPrompt[] {
     return [];
   }
 
-  if (!isRecord(fields) || typeof fields.time !== 'string' || typeof fields.prompt !== 'string') {
+  if (!isRecord(fields) || typeof fields.time !== 'string' || typeof fields.prompt !== 'string'
+    || !Number.isFinite(Date.parse(fields.time))) {
     return [];
   }
 

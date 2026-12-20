@@ -12,6 +12,9 @@ const PREFIX = 'mcp__yapus_orchestra__';
 const META = '_meta';
 const TURN = 'x-codex-turn-metadata';
 const NATIVE = ['spawn_agent', 'spawn_agents_on_csv', 'resume_agent'] as const;
+// From an installed plugin's root, plugins/cache/yapus/<plugin>/<version>, to
+// the Codex home it is installed in.
+const HOME_FROM_PLUGIN = '../../../../..';
 
 export interface Invocation {
   readonly call: string;
@@ -90,7 +93,7 @@ export function register(hook: Hook): Fields | undefined {
 
   const call = field(input, 'tool_use_id');
   const plugin = realpathSync(root);
-  const profile = resolve(plugin, '../../../../..');
+  const profile = resolve(plugin, HOME_FROM_PLUGIN);
   const reported = field(input, 'transcript_path');
   const transcript = existsSync(reported) ? realpathSync(reported) : reported;
 
@@ -122,7 +125,11 @@ export function invocation(params: Fields, env: NodeJS.ProcessEnv): Invocation {
   const session = field(meta, 'sessionId');
   const call = field(meta, 'callId');
   const name = field(params, 'name');
-  const runtime = codexRuntime(env, session);
+  const plugin = realpathSync(env.PLUGIN_ROOT ?? '');
+  // Codex gives its stdio server no CODEX_HOME, which the hook that registered
+  // the call has: without it the server would look in the default profile.
+  const home = { ...env, CODEX_HOME: env.CODEX_HOME ?? resolve(plugin, HOME_FROM_PLUGIN) };
+  const runtime = codexRuntime(home, session);
   const path = join(runtime, 'orchestra', 'calls', hash(call));
 
   if (!existsSync(path)) {
@@ -132,7 +139,6 @@ export function invocation(params: Fields, env: NodeJS.ProcessEnv): Invocation {
   const request = readRecord(path);
   const initial = field(request, 'initial');
   const receipt = readRecord(join(runtime, 'orchestra', 'active.json'));
-  const plugin = realpathSync(env.PLUGIN_ROOT ?? '');
   const workspaces = isRecord(turn.workspaces) ? Object.keys(turn.workspaces) : [];
   const hasProject = workspaces.some((workspace) => isAbsolute(workspace)
     && existsSync(workspace) && realpathSync(workspace) === initial);
@@ -152,7 +158,7 @@ export function invocation(params: Fields, env: NodeJS.ProcessEnv): Invocation {
   const { desktopCli } = request;
 
   return {
-    args, name, session, call, initial, runtime, plugin, env,
+    args, name, session, call, initial, runtime, plugin, env: home,
     ...typeof desktopCli === 'string' && isAbsolute(desktopCli)
       && ['codex', 'codex.exe'].includes(basename(desktopCli)) ? { desktopCli } : {},
     profile: field(request, 'profile'), model: field(turn, 'model'),

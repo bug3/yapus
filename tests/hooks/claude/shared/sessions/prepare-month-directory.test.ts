@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {
+import fs, {
   chmodSync,
   existsSync,
   mkdirSync,
@@ -7,6 +7,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -90,6 +91,36 @@ test('writes the ignore file into an existing sessions directory that has none',
   mkdirSync(join(sessionsDirectory, 'claude', MONTH), { recursive: true });
   prepareMonthDirectory(projectRoot, 'claude', MONTH);
 
+  assert.equal(readFileSync(join(sessionsDirectory, '.gitignore'), 'utf8'), '*\n');
+});
+
+test('accepts each session directory another session creates meanwhile', (t) => {
+  const projectRoot = makeTempDir(t);
+  const sessionsDirectory = join(projectRoot, '.yapus', 'sessions');
+  const harnessDirectory = join(sessionsDirectory, 'claude');
+  const monthDirectory = join(harnessDirectory, MONTH);
+  const taken: readonly unknown[] = [sessionsDirectory, harnessDirectory, monthDirectory];
+  const make = fs.mkdirSync;
+
+  t.mock.method(fs, 'mkdirSync', (...args: Parameters<typeof make>) => {
+    if (taken.includes(args[0])) {
+      make(args[0]);
+      chmodSync(args[0], 0o755);
+    }
+
+    return make(...args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  prepareMonthDirectory(projectRoot, 'claude', MONTH);
+
+  assert.deepEqual(
+    [sessionsDirectory, harnessDirectory, monthDirectory].map((directory) => getMode(directory)),
+    [0o755, 0o755, 0o755],
+  );
   assert.equal(readFileSync(join(sessionsDirectory, '.gitignore'), 'utf8'), '*\n');
 });
 
