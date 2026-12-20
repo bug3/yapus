@@ -13,6 +13,9 @@ export const runRowKinds = [
   'api-step',
   'ask',
   'reply',
+  'check',
+  'direction',
+  'limit',
 ] as const;
 
 export type RunRowKind = (typeof runRowKinds)[number];
@@ -107,12 +110,14 @@ export interface BackupRow extends Base {
   readonly bytes: number;
 }
 
-// The diff file of a review item, with its hash when the review was asked.
+// The diff file of a review item, with its hash when the review was asked,
+// and for a review of the finish list the whole text of the list it judges.
 export interface JudgeRow extends Base {
   readonly kind: 'judge';
   readonly item: string;
   readonly diff: string;
   readonly hash: string;
+  readonly list?: string;
 }
 
 // The reviewer that read an item's diff file.
@@ -158,6 +163,35 @@ export interface ReplyRow extends Base {
   readonly kind: 'reply';
 }
 
+// What the Stop hook gave the main agent at a stop: the run's direction facts
+// or the plan rows ready while nobody builds them, with the ids of the plan
+// rows done and ready then, and the direction review it asked for, with its
+// causes, when it asked for one.
+export interface CheckRow extends Base {
+  readonly kind: 'check';
+  readonly scope: 'direction' | 'ready';
+  readonly done: readonly string[];
+  readonly ready: readonly string[];
+  readonly review?: { readonly id: string; readonly causes: readonly string[] };
+}
+
+// The main agent's answer to the direction facts: where the run stands
+// against the goals, its drift, what changes next and, after its first row,
+// whether the change its last row promised happened.
+export interface DirectionRow extends Base {
+  readonly kind: 'direction';
+  readonly stand: string;
+  readonly drift: string;
+  readonly next: string;
+  readonly previous?: string;
+}
+
+// A reading of the account's weekly limit at the run's start or end: its
+// lines, or why none was read.
+export type LimitRow = Base
+  & { readonly kind: 'limit'; readonly phase: 'start' | 'end' }
+  & ({ readonly lines: readonly string[] } | { readonly cause: string });
+
 export type RunRow =
   | RevisionRow
   | QuestionRow
@@ -171,4 +205,7 @@ export type RunRow =
   | VerdictRow
   | ApiStepRow
   | AskRow
-  | ReplyRow;
+  | ReplyRow
+  | CheckRow
+  | DirectionRow
+  | LimitRow;
