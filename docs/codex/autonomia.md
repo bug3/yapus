@@ -39,6 +39,11 @@ A start through `codex exec` is not refused. Under the approval policy `never` t
 
 **Limits on Codex**
 
+- If another hook holds the run lock for two seconds, a command can report that the run is busy or the Stop hook can let the run stop without checking the work, so wait for the hook to finish, check `$autonomia:afk status` and retry.
+- If the system reuses a stopped hook's process number, the run can stay busy until that process exits, so retry after it exits.
+- The hook can skip a damaged decision line without warning, so recover the text from the run's `decisions` directory or a backup before relying on the permanent record.
+- If the decision store was unavailable when the hook wrote the report, the report can still say `pending` after a retry succeeds, so type `$autonomia:afk off` in the original session to get the permanent id before starting another run.
+- Local `record search` hides unconfirmed model rows, so if a decision you just recorded is missing, read the run's `record.jsonl`.
 - Start one client at a time. If Claude Code and Codex start together, each can pass its check before the other publishes its run. Wait for the first start to finish before starting the other client in the same repository.
 - The guard can refuse `mcp__yapus_orchestra__start` and `mcp__yapus_orchestra__result` even in an interactive session. The main agent continues permitted work in the same session, records an ask for items that need a worker or independent review and names the rows that wait.
 - The hook accepts `[$autonomia:afk](...)` at the start of a prompt when the link points to `skills/afk/SKILL.md` under the plugin root. No one has verified that the desktop skill picker sends this form.
