@@ -2,6 +2,11 @@ import { parseFinishList } from '../../../../shared/afk/record/read-finish-list.
 import type { StoredRow } from '../../../../shared/afk/record/read-run-rows.ts';
 import { hashText } from '../../../../../shared/files/hash-text.ts';
 import type { FinishList, Goal } from '../../../../../shared/afk/finish-limits.ts';
+import {
+  getCountedVerdicts,
+  getReviewVerdicts,
+  type Verdict,
+} from '../../record/judge/get-review-verdicts.ts';
 
 // Whether the goals of the handover are verified: with the judge id of the
 // last reviewed revision, R0 or R<k>, whose last verdict approved, or with
@@ -21,12 +26,6 @@ const START = 'R0';
 const APPROVE = 'APPROVE';
 const REWORK = 'REWORK';
 const VERDICTS: ReadonlySet<string> = new Set([APPROVE, REWORK]);
-
-// A verdict row's verdict and hash, as far as the check reads it.
-interface Verdict {
-  readonly verdict: string;
-  readonly hash: string;
-}
 
 // The goals the head shows: those of the list revision 0 keeps, since they
 // stay as the handover gave them, or those of finish.json as it stands when
@@ -73,7 +72,7 @@ export function getGoalCheck(file: GoalFile, rows: readonly StoredRow[]): GoalCh
 
     return k > 0 && isJudged ? [{ id, verdicts: getCountedVerdicts(rows, id, hash) }] : [];
   });
-  const startVerdict = getVerdicts(rows, START).at(-1);
+  const startVerdict = getReviewVerdicts(rows, START).at(-1);
   const causes = [
     ...(startVerdict === undefined ? ['no start check R0 has a verdict'] : []),
     ...getAnswerCauses(startVerdict, 'the start check R0'),
@@ -139,28 +138,4 @@ function readKeptList(rows: readonly StoredRow[]): FinishList | undefined {
 // cannot be read is not.
 function isLastRevision(text: string | undefined, last: StoredRow | undefined): boolean {
   return text !== undefined && last?.fields.hash === hashText(text);
-}
-
-// The verdicts of the review that count for the revision whose hash is
-// given: those on that hash, when a judge row of the review holds it too, so
-// that a verdict on another list, or a judge row of another revision that
-// took the review's id, counts for nothing.
-function getCountedVerdicts(rows: readonly StoredRow[], item: string, hash: unknown): Verdict[] {
-  const isJudged = rows.some((row) => row.kind === 'judge' && row.fields.item === item
-    && row.fields.hash === hash);
-
-  return isJudged ? getVerdicts(rows, item).filter((verdict) => verdict.hash === hash) : [];
-}
-
-// The verdict rows of the item, in the record's order, each with a verdict
-// and a hash.
-function getVerdicts(rows: readonly StoredRow[], item: string): Verdict[] {
-  return rows.flatMap(({ kind, fields }) => {
-    const { verdict, hash } = fields;
-
-    return kind === 'verdict' && fields.item === item
-      && typeof verdict === 'string' && typeof hash === 'string'
-      ? [{ verdict, hash }]
-      : [];
-  });
 }
