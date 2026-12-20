@@ -709,6 +709,22 @@ test('a finish whose review ran in its writer\'s thread asks for an independent 
   assert.equal(refusal(slice.where), UNOBSERVED);
 });
 
+test('prefers the committed slice finisher to an old builder proposal with the same text', (t) => {
+  const { cwd, where, writer } = committedSlice(t);
+  const { directory, env } = where;
+  const paths = ['src/words.ts'];
+  const { id } = reserve(directory, { ...JOB, role: 'builder', call: 'old', tree: 'inputs' });
+
+  settle(directory, id, { ...DONE, ...PROPOSAL });
+  writeRecord(join(directory, 'author.json'), {
+    id, paths, revision: runGit(['rev-parse', 'HEAD'], cwd), result: sources(cwd, paths).tree,
+  });
+  const request = { initial: cwd, env, args: { slice: 'S1' } };
+
+  assert.deepEqual(reviewAuthor(directory, paths, request), { author: writer });
+  assert.deepEqual(reviewAuthor(directory, paths, { initial: cwd, env }), { author: id });
+});
+
 test('a finish takes a committed finisher whose landed commits are staged as the author', (t) => {
   const { lab, cwd, where, receipt, writer } = committedSlice(t);
   const { directory, env } = where;

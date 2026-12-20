@@ -78,15 +78,20 @@ export function observeProposal(hook: Hook): void {
   }
 }
 
-type Request = Pick<Invocation, 'initial' | 'env'>;
+type Request = Pick<Invocation, 'initial' | 'env'> & Partial<Pick<Invocation, 'args'>>;
 
-// The author of the change under review: the observed proposal that wrote it, else the
-// committed finisher whose landed commits hold it.
+// A slice's staged commits can match an earlier proposal at the same HEAD.
 export function author(
   directory: string,
   paths: readonly string[],
   request: Request,
 ): { author?: string } {
+  if (typeof request.args?.slice === 'string') {
+    const landed = committed(directory, paths, request);
+
+    return landed.author === undefined ? observed(directory, paths, request) : landed;
+  }
+
   const proposed = observed(directory, paths, request);
 
   return proposed.author === undefined ? committed(directory, paths, request) : proposed;
@@ -146,8 +151,11 @@ function committed(
   }
 
   const staged = list(['ls-files', '--stage', '-z'], /^(\d{6}) ([0-9a-f]+) 0\t(.*)$/s);
-  const job = snapshot(directory).jobs.findLast(({ role, state, verdict, folder }) =>
+  const target = request.args?.slice;
+  const { jobs } = snapshot(directory);
+  const job = jobs.findLast(({ role, state, verdict, folder, slice, thread }) =>
     role === 'finisher' && state === 'completed' && verdict === 'COMMITTED'
+    && (target === undefined || (slice === target && thread !== undefined))
     && folder?.head !== undefined && /^[0-9a-f]{40,64}$/.test(folder.head)
     && JSON.stringify(folder.paths?.toSorted()) === JSON.stringify(sorted)
     && staged !== undefined && list(['ls-tree', '-r', '-z', '--full-tree', folder.head],

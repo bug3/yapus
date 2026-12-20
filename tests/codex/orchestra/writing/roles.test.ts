@@ -86,7 +86,9 @@ test('briefs a finisher in its folder to commit the slice and return its detail 
 
   assert.ok(writing !== undefined);
   assert.equal(writing.fallback, 'proposal');
-  assert.equal(writing.input, task.input);
+  assert.deepEqual(JSON.parse(writing.input), {
+    criteria: 'Return 42', sources: task.change.text, plan: join(lab.cwd, PLAN), slice: 'S1',
+  });
   assert.equal(lines.filter(isExcluded).length, excluded.length);
   assert.ok(lines.filter((line) => !isExcluded(line))
     .every((line) => writing.instructions.includes(line)));

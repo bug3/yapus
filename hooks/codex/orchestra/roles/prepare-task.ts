@@ -59,7 +59,8 @@ export const FOLDER_LINES = {
 
 export interface Prepared {
   readonly role: Role;
-  readonly change: Change & { readonly planDigest?: string };
+  readonly change: Change & { readonly planDigest?: string;
+    readonly assignment?: { readonly plan: string; readonly slice: string } };
   readonly instructions: string;
   readonly input: string;
   readonly structured: boolean;
@@ -129,7 +130,8 @@ export function prepareTask(request: Invocation): Prepared {
   ].join('\n\n');
   const command = role === 'runner' && typeof args.command === 'string'
     ? { command: args.command } : {};
-  const input = JSON.stringify({ criteria, sources: change.text, ...command });
+  const brief = { criteria, sources: change.text, ...command };
+  const input = JSON.stringify(brief);
 
   // A patch, a plan draft or a JSON object loses its use when a worker shortens it.
   const isStructured = ['builder', 'finisher', 'plan-writer', 'research-writer'].includes(role);
@@ -156,7 +158,8 @@ export function prepareTask(request: Invocation): Prepared {
   return {
     ...prepared,
     writing: {
-      instructions: writing, input, fallback: role === 'runner' ? 'parent-check' : 'proposal',
+      instructions: writing, input: JSON.stringify({ ...brief, ...change.assignment }),
+      fallback: role === 'runner' ? 'parent-check' : 'proposal',
     },
   };
 }
@@ -212,7 +215,8 @@ function readSources(request: Invocation, role: Role): Prepared['change'] {
       throw new Error('Finisher scope exceeds the approved slice');
     }
 
-    return { ...change, planDigest: step.digest };
+    return { ...change, planDigest: step.digest,
+      assignment: { plan: join(project.primary, step.plan.path), slice: step.slice.id } };
   }
 
   if (role === 'plan-reviewer' || role === 'plan-writer') {
