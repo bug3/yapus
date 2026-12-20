@@ -165,6 +165,29 @@ test('gives unknown files for a cell with no code span and cuts a glob at its fi
   });
 });
 
+test('reads the paths of a files cell written as plain text separated by commas', () => {
+  const plan = [
+    '## Slices',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    '| S1 | a.ts, tests/a.test.ts | none |',
+    '| S2 | hooks/codex/** | none |',
+    '| S3 | the docs, a.ts | none |',
+    '| S4 | none | none |',
+  ].join('\n');
+
+  assert.deepEqual(readPlanRows(plan), {
+    kind: 'slices',
+    rows: [
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts', 'tests/a.test.ts'], state: 'open' },
+      { id: 'S2', label: 'S2', waitsFor: [], files: ['hooks/codex/'], state: 'open' },
+      { id: 'S3', label: 'S3', waitsFor: [], files: undefined, state: 'open' },
+      { id: 'S4', label: 'S4', waitsFor: [], files: undefined, state: 'open' },
+    ],
+  });
+});
+
 test('reads no rows from a plan with no Slices or Sub-plans table', () => {
   assert.deepEqual(
     [

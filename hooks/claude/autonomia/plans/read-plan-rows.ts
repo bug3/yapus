@@ -12,8 +12,9 @@ export interface PlanRow {
   // The ids the row's waits or needs cell names, each once, as toPlanId gives
   // them.
   readonly waitsFor: readonly string[];
-  // The code spans of the row's files cell, each glob cut at its first *;
-  // undefined when the cell holds no code span or the table no files column.
+  // The paths of the row's files cell, in code spans or as plain text
+  // between commas, each glob cut at its first * (readFiles); undefined when
+  // the cell holds no path or the table no files column.
   readonly files: readonly string[] | undefined;
   readonly state: PlanState;
 }
@@ -38,6 +39,9 @@ const STATE_COLUMN = 'state';
 const CELL_BORDER = /(?<!\\)\|/u;
 const CODE_SPANS = /`([^`]+)`/gu;
 const GLOB = '*';
+const LIST_BORDER = ',';
+// A path written as plain text: one word with a dot, a slash or a star.
+const PLAIN_PATH = /^[^\s]*[./*][^\s]*$/u;
 // A plan id: SP or S, then its number, which leading zeros may pad.
 const PLAN_ID = /^(SP|S)0*(\d+)$/u;
 const WORD_BORDER = /[^A-Za-z0-9]+/u;
@@ -145,11 +149,23 @@ function readIds(text: string): WrittenId[] {
   });
 }
 
+// The files of a cell, each glob cut at its first *: its code spans, or
+// with none the parts of the cell between commas when each is one word that
+// holds a dot, a slash or a star, as a path does; undefined for any other
+// cell, such as "the docs" or "none".
 function readFiles(cell: string): string[] | undefined {
-  const spans = [...cell.matchAll(CODE_SPANS)]
-    .map((match) => (match[1] ?? '').split(GLOB)[0] ?? '');
+  const spans = [...cell.matchAll(CODE_SPANS)].map((match) => match[1] ?? '');
+  const parts = cell.split(LIST_BORDER).map((part) => part.trim());
 
-  return spans.length === 0 ? undefined : spans;
+  if (spans.length > 0) {
+    return spans.map(cutGlob);
+  }
+
+  return parts.every((part) => PLAIN_PATH.test(part)) ? parts.map(cutGlob) : undefined;
+}
+
+function cutGlob(path: string): string {
+  return path.split(GLOB)[0] ?? '';
 }
 
 // The state of each row id Status names, read once, the first line of an id
