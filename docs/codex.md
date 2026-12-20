@@ -5,7 +5,7 @@ description: Install the five yapus plugins for the Codex CLI from a checkout, s
 
 ## Codex
 
-The five plugins also run in the Codex CLI, as a preview that you build and install from a checkout of this repository. The standards, the reviews of a change, the project memory and the research of a repository work there. Web research and unattended runs do not. Each plugin is described for Claude Code on its own page: [ordo](/ordo), [memento](/memento), [orchestra](/orchestra), [contextus](/contextus), [autonomia](/autonomia).
+The five plugins also run in the Codex CLI, as a preview that you build and install from a checkout of this repository. The standards, the reviews of a change, the project memory and the research of a repository work there; the row of each plugin below names what it does not do there, and its section says more: [ordo](#ordo), [memento](#memento), [orchestra](#orchestra), [contextus](#contextus), [autonomia](#autonomia). Each plugin is described for Claude Code on its own page: [ordo](/ordo), [memento](/memento), [orchestra](/orchestra), [contextus](/contextus), [autonomia](/autonomia).
 
 The preview needs Node 24 or newer, bash 3.2 or newer, git 2.42 or newer and a Codex CLI with plugin and app-server support. You can update the CLI without waiting for a new yapus release. The windows of the Codex desktop app, such as its plugin and hook settings, were not tried. Claude Code is not needed.
 
@@ -13,11 +13,11 @@ The preview needs Node 24 or newer, bash 3.2 or newer, git 2.42 or newer and a C
 
 | Plugin | On Codex | Not on Codex |
 | --- | --- | --- |
-| **ordo** | the standards at the start and for the files a patch names, the git hooks of the machine, the repository setup | catching every write a shell command makes |
-| **memento** | the record of what you typed and decided, the project memory, the handoff of a task between Codex and Claude Code | a handoff found from any wording |
-| **orchestra** | the size class of a task, managed workers that read, review and propose a change, the plan of deep work, the review before a turn ends | the web researcher; Codex's own subagent tools while orchestra is on |
-| **contextus** | the discussion before a plan, the research of a repository with each claim checked | research on the web |
-| **autonomia** | the refusal of a start, with its reason | an unattended run |
+<!--@include: ./codex/ordo.md#row-->
+<!--@include: ./codex/memento.md#row-->
+<!--@include: ./codex/orchestra.md#row-->
+<!--@include: ./codex/contextus.md#row-->
+<!--@include: ./codex/autonomia.md#row-->
 
 ### Install
 
@@ -69,54 +69,23 @@ writable_roots = ["/Users/example/.yapus"]
 
 ### ordo
 
-ordo gives the general standards at the start of a session and picks the others by the files a patch names. When a patch arrives before the standards for its files, ordo declines it once with them and asks for the patch again; standards that do not fit the denial come with the retry, and any still left out are named. A patch that adds an em dash, an en dash or another Unicode dash to a Markdown file is declined every time, a `.yapus/plans/<YYYY-MM>/<topic>/research/<digest>.md` file of the project aside; in a project you turned off with `$ordo:exclude`, ordo checks nothing. A write that a shell command makes is not always seen: name the files, and read the diff.
-
-`$ordo:machine` installs the git hooks for the machine. It sets the global `core.hooksPath` only when none is set, to `~/.yapus/ordo/hooks/git`. A machine that Claude Code set up first keeps its hooks, at the same ordo version, and a hooks path of another tool stops the install. A commit by Codex gets the trailer `Assisted-by: Codex` only from a session that ordo saw start in the same repository: from a session started elsewhere the commit gets no trailer and the branch name is not checked, and when the folder a session started in is gone, its commit is refused with the way out.
-
-`$ordo:repo` sets a repository up as it does in Claude Code, for both clients: the lint and type configuration and a CI workflow at the root, its own files under `.claude/yapus/ordo/`. TypeScript is the default, Go comes with the argument `go`. It refuses to replace a file with uncommitted changes, and a first setup removes an older ESLint or golangci-lint configuration. Run again in a repository it has set up, it upgrades the setup: it keeps the project's scopes and the TypeScript wrappers `eslint.config.ts` and `tsconfig.json`, and writes the other files again, a root `.golangci.yml` among them. `$ordo:upgrade` upgrades the hooks of the machine, not a repository.
+<!--@include: ./codex/ordo.md#section-->
 
 ### memento
 
-memento records what you type under `.yapus/sessions/codex/` of the main checkout, also from a linked worktree, and lists up to 12 entries of the project memory at the start. A decision counts when a line you typed carries it; the answer of a tool or of a question box alone does not. Codex and Claude Code keep one decision record, in `~/.yapus/user-data/decisions/`.
-
-`$memento:handoff` moves a task between sessions of the two clients on one machine. In the session that gives the task up:
-
-1. `checkpoint` saves where the task stands: the prompt it began with, the step done, the next step and the decisions it rests on. On Codex it is refused while a managed worker runs, as `release` is, the conversations of a deep dive aside.
-2. `release` gives the task up.
-
-In the session that takes it, `search` and `show` find the task and `claim` takes it. A claim needs the branch and the worktree the checkpoint was made in, and a task that was released; otherwise the session may read the task and not write. A name selects a task by its full text, which the list may show shortened; a name that is the full text of more than one task, or the full text of none and what the list shows of more than one, is refused with their ids. A claim also looks for the copy of the plan the checkpoint signed, under each checkout a session of the task worked in: it names the copy it found and is refused when none matches.
-
-memento starts these by itself only on fixed words. On Codex, a session looks for a task when a prompt holds one of `resume`, `continue`, `pick up`, `devam`, `devral`, `sürdür` or `kaldığımız` and names `claude`, `codex` or one session id. In Claude Code, memento acts only on a prompt that names `codex`: with one of those words it looks for the task, and with one of `devret`, `aktar`, `handoff` or `hand off` it offers `checkpoint` and `release`. For any other wording, call the skill.
+<!--@include: ./codex/memento.md#section-->
 
 ### orchestra
 
-orchestra has the session rate a task `quick`, `standard` or `deep`, as in Claude Code. A change is `quick` when its approach is decided, it touches one file with one check, carries no risk and changes at most 150 lines; the session makes it itself. Beyond that the session may still edit lines it has read, and independent work goes to managed workers, each a separate Codex conversation that orchestra starts and follows through its tools `start`, `status`, `result`, `cancel` and `reconnect`. You can update the CLI during a session. Before sending work, orchestra verifies the parent session, the provider, the absence of a service tier and the worker's read-only permissions. While orchestra is on, Codex's own `spawn_agent`, `spawn_agents_on_csv` and `resume_agent` are denied.
-
-| Worker | Returns |
-| --- | --- |
-| `reader`, `plan-reviewer`, `diff-reviewer`, `bug-hunter` | an answer from the sources or the diff it was given, read-only |
-| `builder`, `finisher` | a patch as a proposal |
-| `plan-writer` | a plan as a draft |
-| `runner`, `mcp-operator` | no worker |
-| `web-researcher` | no worker, switched off |
-
-The session applies a proposal itself with `apply_patch`, and does the work of a `runner` or an `mcp-operator` itself: a check runs as `$orchestra:status run -- <command>`, within 10 minutes. A session may start 60 workers unless you set another limit, a start that failed counting too, at most four at a time, and two that would change the same file do not run together; the conversations of a deep dive are counted in neither limit. `$orchestra:agent-limit 10`, `$orchestra:switch off` and `$orchestra:bug-hunt on --global` set what their names say, each typed as a message of its own.
-
-**The review before a turn ends.** When a session that began on a clean tree has changed more than 150 lines, files not yet tracked among them, orchestra holds the end of the turn once and asks for a `diff-reviewer` APPROVE of the tree as it stands; a change that lies wholly under `.yapus/plans/` is exempt, and the commits of finished slices are not counted while no other commit came before them. A new file that cannot be read within 1 MiB, or within 4 MiB for all new files, counts as a large change and is named. A session that began on a tree with changes is left out, and says so once. With the bug hunt on, a change of more than 333 lines since the session began, finished slices among them, also needs two `bug-hunter` reviews; tests, Markdown, JSON, lock files and what lies under `.yapus/` are not counted. Whether these find what Claude Code's `/code-review` finds was not measured.
-
-A review reads the diff with 32 lines around each change, and with three when that passes 128 KiB. No review runs on an empty diff, a binary file, a path that is not UTF-8, a file not yet tracked, an unmerged path, a path Git was told to skip or to assume unchanged, a submodule that is dirty, linked, without a commit or staged in part, a diff still past 128 KiB, or a change that holds a private path: `.env`, `.env.<name>`, `.envrc`, `*.pem`, `*.key` and what yapus keeps under `.yapus/sessions/`, `.yapus/memory/` and `.yapus/afk/`. The refusal says why, but for a binary diff, an incomplete one and one still too large, which share the line `Cannot review an incomplete or binary diff`; a change with no review stays unapproved.
-
-**With the switch off**, orchestra starts no worker and holds no turn, and memento stops recording prompts, listing the memory and looking for a handoff. The check of `gh` commands, the one Claude Code has, runs either way. A worker that still runs can be asked for its status and its result and cancelled, from the session that started it.
+<!--@include: ./codex/orchestra.md#section-->
 
 ### contextus
 
-`$contextus:discussion` settles a deep work with you before its plan, by the point kinds and the agreement form of Claude Code, with at most five questions at a time. It shows a line for your ok; type that line as shown. A change to the agreement after your ok needs a new one.
-
-`$contextus:deep-dive` researches the repository for a plan: 3 to 12 questions that name their files, each answered in a conversation of its own with up to eight claims, each claim then checked against its source in another, and one more round of up to four questions. The result is `research/<digest>.md` in the plan's directory. A source that matches a claim shows that the claim is in the source, not that the source is right. When a stage that may have started ends with no answer, the dive stops and the same dive cannot be started again, since a worker may have run; `$contextus:dive-report` shows which.
+<!--@include: ./codex/contextus.md#section-->
 
 ### autonomia
 
-No unattended run starts on Codex: the client gives yapus no way to confirm who writes during a run, which processes a command leaves behind and what the run is billed to. `$autonomia:afk` refuses a start and says so. With no run, there is nothing to stop or to undo.
+<!--@include: ./codex/autonomia.md#section-->
 
 ### Role Models
 
