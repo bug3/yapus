@@ -15,6 +15,7 @@ import { readLimit } from '../../../shared/settings/read-limit.ts';
 import { countLaunches } from '../../shared/gates/launch/admit-launch.ts';
 import { HANDOFF } from '../../shared/gates/launch/inherited-budget.ts';
 import { resolveStateDirectory } from '../../../shared/state/resolve-state-directory.ts';
+import { type CheckEvidence, runCheck } from './run-check.ts';
 
 try {
   const [session, ...args] = process.argv.slice(2);
@@ -44,6 +45,11 @@ try {
     verifyClosure(settings.path, session);
   }
 
+  // A checkpoint's words after -- name the check it runs and records.
+  const separator = args[0] === 'checkpoint' ? args.indexOf('--') : -1;
+  const check: { evidence?: CheckEvidence } = separator < 0 ? {}
+    : { evidence: runCheck(args.splice(separator).slice(1), { cwd, env }) };
+
   // The marker beforeClaim wrote for the claim of this call.
   const written: { marker?: Marker } = {};
   const beforeClaim = (work: Work) => {
@@ -68,7 +74,9 @@ try {
   let text: string;
 
   try {
-    text = continueWork({ client: 'claude', cwd, session, env, ...budget, beforeClaim }, args);
+    text = continueWork({
+      client: 'claude', cwd, session, env, ...budget, ...check, beforeClaim,
+    }, args);
   } catch (error) {
     // The marker of a claim that never took ownership would refuse every
     // launch of the session.
@@ -87,6 +95,13 @@ try {
     if (readMarkedWork(path) === args[1]) {
       rmSync(path, { force: true });
     }
+  }
+
+  if (check.evidence !== undefined) {
+    const { exit, cause } = check.evidence;
+
+    process.stderr.write(cause === undefined ? `Check exited ${ String(exit) }.\n`
+      : `Check counts as exit ${ String(exit) }. ${ cause }\n`);
   }
 
   process.stdout.write(`${ text }\n`);

@@ -5,6 +5,7 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
 import type { InvalidState } from '../../../../shared/state/resolve-state-directory.ts';
 import { killRunningCommands } from '../finish/run-finish-command.ts';
+import { runClaude } from '../limit/read-weekly-limit.ts';
 import { getStopAnswer, type Input, type StopAnswer } from './get-stop-answer.ts';
 import { getRunStateDirectory } from '../state/get-run-state-directory.ts';
 
@@ -47,6 +48,7 @@ async function readInput(): Promise<Input | InvalidState> {
     dataDir: state.kind === 'resolved' ? state.path : undefined,
     env: process.env,
     time: new Date().toISOString(),
+    readLimit: runClaude,
   };
 }
 

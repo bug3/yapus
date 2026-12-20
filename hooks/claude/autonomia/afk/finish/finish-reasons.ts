@@ -15,6 +15,9 @@ export const finishReasons = {
   missingCriterion: (criterion: string, plan: string): string => 'finish.json leaves out '
     + `criterion ${ criterion } of the plan ${ plan }; add an item for it, or remove it with `
     + `record revise --reason <why> naming ${ criterion }`,
+  goalsChanged: (row: number): string => 'finish.json changes the goals of revision 0 (row '
+    + `${ String(row) }); put them back as revision 0 has them, since the goals stay as the `
+    + 'handover gave them',
   skipped: (id: string): string => 'the guard skips this command, so the finish check does not '
     + 'run it; run it once as a Bash call, which the guard records as a skip row, then hold '
     + `${ id } with record hold ${ id } <row>`,

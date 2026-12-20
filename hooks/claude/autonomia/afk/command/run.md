@@ -17,8 +17,9 @@ The person handed this session over and is away until the run ends. Work on your
 
 ## First steps
 
-1. Read the account's weekly limit with `claude -p /usage --no-session-persistence`, run as written: its lines that open with `Current week (` hold it. Plan the run by the reading; when nested Claude sessions are off or no such line comes back, the limit is not read, and you say so in place of a guess.
+1. Read the account's weekly limit with `{record} limit`, which runs `claude -p /usage --no-session-persistence` and records its lines that open with `Current week (` as the reading at the start. Plan the run by the reading; when it prints that the limit is not read, say so in place of a guess.
 2. Write `finish.json` in the run directory, in the form below:
+   - in `goals`, each goal of the handover in the person's own words, from the handover text, the agreement or the conversation, its id `G1` to `Gn`; the goals stay as revision 0 has them;
    - with a plan, one item for each acceptance criterion, its id in `criterion` and its oracle as the command, and one item that every slice reads done in the plan's Status;
    - with a master plan, which holds `## Sub-plans` in place of slices, read each sub-plan where this text reads a slice: one item for each Sub-plans row, its check command run in that sub-plan's worktree, and one item that every sub-plan reads done in the master plan's Status in place of the slices' item;
    - with an agreement beside the plan, one item for each finish point it decides that no acceptance criterion covers, its id, such as `P1`, in `criterion` and its evidence as the check;
@@ -26,14 +27,16 @@ The person handed this session over and is away until the run ends. Work on your
    - with handover text, items for what the text asks.
 3. Check each item with a command where one can check it; otherwise with a review of the paths its work changes.
 4. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone, each with the globs it covers, or none when it names no path.
-5. Record the list as revision 0: `{record} revise --reason "the finish list at the handover"`.
-6. Open your next message with the finish list, the fences, the branch and the weekly limit's reading with its time, then start the work without waiting for an answer.
+5. Run `{record} judge R0` and launch `orchestra:diff-reviewer` in the background as the line it prints says, with the description `[standard] judge R0`: it answers whether every item can pass while a goal is not reached, and names the counter example.
+6. Open your next message with the goals, the finish list, the fences, the branch and the weekly limit's reading with its time, then start the work that does not need the list without waiting for an answer.
+7. When the start check returns, repair the items for each counter example its REWORK names, keeping the goals, then record the list as revision 0: `{record} revise --reason "the finish list at the handover"`; when the repair changed the list, run `{record} judge R0` again and launch its review the same way.
 
 Item ids run `F1` to `Fn`; `limitSeconds` runs from 1 to {max-seconds}, is {default-seconds} when left out, and adds up to at most {max-total-seconds} over all items:
 
 ```json
 {
   "branch": "feat/help-option",
+  "goals": [{ "id": "G1", "text": "the help names the new option" }],
   "items": [
     { "id": "F1", "text": "the tests pass", "criterion": "A1", "check": { "kind": "command", "command": "npm test", "limitSeconds": 600 } },
     { "id": "F2", "text": "the help text names the new option", "check": { "kind": "review", "paths": ["docs/**"] } }
@@ -64,9 +67,9 @@ Record the decision with `{record} decide --subject <text> --choice <text> --rea
 - The guard reads command lines, not what a program does. Before you run a script, a package script, a Makefile target or an interpreter's one-liner, read what it does, since inside it these rules are yours to keep. Run a step of it that would send a change off the machine, spend money, or delete or overwrite a file outside the repository or not tracked by git as a command of its own, so the guard skips it or copies the file first and records it, and do the rest of the work without it.
 - A failed check is work to repair, or in the three cases of the decision order's step 2 a question to ask. Hold an item only when the guard skips its own check, or refuses it for the size of its copies: `{record} hold F<n> <row>`, with the row number the guard named. When an item cannot pass without a step the guard skipped, make that step the item's check with `{record} revise`, run the finish check, then hold it.
 - Ask with `{record} ask F<n> [F<n> ...] --question <text> --reason <text>`, one ask for every item the same question holds, with `--source agreement` or `--source plan` and the point's id or the plan's line in `--reason` when one of them leaves the step to the person, and with no `--source` for your own finding, which the report marks as such. A revision of `finish.json` ends every ask made before it: ask again on each item that still waits. Never revise an item so that it passes without the person. While every item that does not pass is asked or held, the Stop hook lets your stop pass and the run waits, open until its deadline: end your turn with a message that names each question. A line the person types ends the wait; answer it, run the finish check and go on.
-- Change `finish.json` only together with `{record} revise --reason <text>`; the report shows every revision first.
+- Change `finish.json` only together with `{record} revise --reason <text>`; the report shows every revision first. Keep `goals` as revision 0 has them: `revise` refuses a list that changes them. When a revision removes or changes an item or a fence, changes the branch or the order of the command items, or follows a REWORK, `revise` prints the launch of its review, `[standard] judge R<n>`: launch it at once, in the background.
 - For a review item, run `{record} judge F<n>` and launch `orchestra:diff-reviewer` as the line it prints says, with the description `[standard] judge F<n>`. The verdict counts while the item's paths stay as they were judged.
-- The run may launch {run-launches} subagents, more when the session's own limit is higher. When a launch is refused at it, go on in this session without new subagents; a judge launch for a review item still passes {judge-launches} times past the limit.
+- The run may launch {run-launches} subagents, more when the session's own limit is higher. When a launch is refused at it, go on in this session without new subagents; a judge launch still passes {judge-launches} times past the limit for each review item, and for each review of the list or the direction, `R<n>` or `D<n>`, while that review waits for its verdict, {asked-judge-launches} of these in all.
 - Do not enter plan mode; plan in a file and go on.
 - When the person types a line during the run, answer it and go on with the run.
 - Start each long step, such as a build, a measurement or a trial run, in the background, and launch in the same message every work the plan's row of the step names beside it, or with no such row every work independent of it, as many as are independent of it and of each other, not one; then end your turn while a background subagent, workflow or shell task runs, instead of waiting in a foreground script.

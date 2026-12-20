@@ -69,6 +69,185 @@ test('a slow desktop CLI cannot trigger a fallback after the worker deadline', a
   assert.equal(existsSync(marker), false);
 });
 
+interface Search {
+  readonly given?: string;
+  // The session's own setting, unset when undefined.
+  readonly own?: string | undefined;
+}
+
+// An app-server whose worker thread is always persistent, which acknowledges a name change
+// but cannot attest to it and reads the web search it is given, or the session's own when
+// started without one; it logs its arguments and each method.
+function fakeServer(
+  lab: Lab, log: string, { given = 'disabled', own }: Search = {},
+): void {
+  writeFileSync(join(lab.cwd, 'codex'), `#!${ process.execPath }
+const log = ${ JSON.stringify(log) };
+require('node:fs').appendFileSync(log, process.argv.slice(2).join(' ') + '\\n');
+const worker = { id: 'w', sessionId: 'w', parentThreadId: null, forkedFromId: null,
+  attachedToThreadId: null, ephemeral: false };
+const isGiven = process.argv.some((arg) => arg.startsWith('web_search='));
+const config = { model_provider: 'lab', service_tier: null,
+  web_search: isGiven ? ${ JSON.stringify(given) } : ${ JSON.stringify(own) },
+  mcp_servers: {}, agents: { enabled: false },
+  features: {
+    plugins: false, hooks: false, apps: false, multi_agent: false, multi_agent_v2: false,
+    memories: false, shell_tool: false } };
+require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+  const { id, method, params } = JSON.parse(line);
+  const name = method === 'thread/name/set' ? ' ' + params.name : '';
+  require('node:fs').appendFileSync(log, method + name + '\\n');
+  const result = {
+    initialize: {}, 'config/read': { config },
+    'thread/read': { thread: params?.threadId === 'w' ? worker : {
+      id: 'parent', cwd: ${ JSON.stringify(lab.cwd) }, model: 'isolated',
+      parentThreadId: null, modelProvider: 'lab' } },
+    'model/list': { data: [{ model: 'isolated',
+      supportedReasoningEfforts: [{ reasoningEffort: 'medium' }] }] },
+    'thread/start': { ...params, thread: worker, sandbox: { type: 'readOnly',
+      networkAccess: false }, serviceTier: null, instructionSources: [] },
+    'mcpServerStatus/list': { data: [], nextCursor: null },
+    'thread/name/set': {}, 'turn/start': {}
+  }[method];
+  if (id !== undefined) console.log(JSON.stringify({ id, result }));
+});
+`, { mode: 0o700 });
+}
+
+test('verifies persistence and the saved title before sending any worker input', async (t) => {
+  const lab = makeLab(t);
+  const request = parent(lab);
+  const log = join(lab.root, 'calls');
+  const states: string[] = [];
+  const task = {
+    selection: request, title: 'Yapus reader 12345678 · isolated · medium', timeout: 5000,
+    input: 'private task', instructions: 'test', signal: new AbortController().signal,
+    started: () => assert.fail(), ended: (state: string) => states.push(state),
+  };
+
+  fakeServer(lab, log);
+  await assert.rejects(runTurn(request, task), /persistent worker identity or title/);
+  const calls = readFileSync(log, 'utf8').split('\n');
+  const named = calls.indexOf(`thread/name/set ${ task.title } · running`);
+
+  // The thread that failed its check keeps no running title.
+  assert.ok(named > 0, calls.join('\n'));
+  assert.deepEqual(calls.slice(named + 1, named + 3),
+    ['thread/read', `thread/name/set ${ task.title } · failed`]);
+  assert.deepEqual(states, ['failed']);
+  assert.ok(!calls.includes('turn/start'));
+
+  // A caller without a title, such as a deep dive, still gets an ephemeral thread.
+  writeFileSync(log, '');
+  await assert.rejects(runTurn(request, {
+    selection: request, timeout: 5000, input: 'private task', instructions: 'test',
+    signal: task.signal, started: () => assert.fail(),
+  }), /clean read-only worker/);
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /thread\/name\/set|turn\/start/);
+});
+
+test('starts no worker whose web search differs from its role', async (t) => {
+  const lab = makeLab(t);
+  const request = parent(lab);
+  const log = join(lab.root, 'calls');
+  const task = {
+    selection: request, timeout: 5000, input: 'q', instructions: 'test',
+    signal: new AbortController().signal, started: () => assert.fail(),
+  };
+
+  // A reader takes the default, disabled.
+  for (const [given, role] of [['live', {}], ['cached', { webSearch: 'disabled' }],
+    ['disabled', { webSearch: 'live' }]] as const) {
+    fakeServer(lab, log, { given });
+    await assert.rejects(runTurn(request, { ...task, ...role }), /tool isolation/);
+  }
+
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /thread\/start/);
+
+  // A web researcher's live search passes, and the ephemeral check comes next.
+  fakeServer(lab, log, { given: 'live' });
+  await assert.rejects(runTurn(request, { ...task, webSearch: 'live' }),
+    /clean read-only worker/);
+  assert.match(readFileSync(log, 'utf8'), /-c web_search="live"/);
+});
+
+test('starts no web researcher when the session turned its web search off', async (t) => {
+  const lab = makeLab(t);
+  const request = parent(lab);
+  const log = join(lab.root, 'calls');
+  const task = {
+    selection: request, timeout: 5000, input: 'q', instructions: 'test', webSearch: 'live',
+    signal: new AbortController().signal, started: () => assert.fail(),
+  };
+
+  fakeServer(lab, log, { given: 'live', own: 'disabled' });
+  await assert.rejects(runTurn(request, task), {
+    message: 'Web search is off in this session\'s Codex config. '
+      + 'Set web_search = "live" in config.toml to start a web-researcher',
+  });
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /web_search=|thread\/start/);
+
+  // A live, cached or unset setting lets the start go on to its thread check.
+  for (const own of ['live', 'cached', undefined]) {
+    writeFileSync(log, '');
+    fakeServer(lab, log, { given: 'live', own });
+    await assert.rejects(runTurn(request, task), /clean read-only worker/);
+    assert.match(readFileSync(log, 'utf8'), /-c web_search="live"/);
+  }
+});
+
+test('renames a titled worker to the state its job ends in', async (t) => {
+  const request = parent(makeLab(t));
+  const title = 'Yapus reader 12345678 · isolated · medium';
+
+  async function end(accept: () => void, cancel = new AbortController()): Promise<string[]> {
+    const names: string[] = [];
+
+    await runTurn(request, {
+      selection: request, title, timeout: 5000, input: 'q', instructions: 'test',
+      signal: cancel.signal, accept, started: () => undefined, ended(state) {
+        names.push(state);
+      },
+    }, (context, task, notify) => {
+      assert.equal(task.title, title);
+      const threadId = context.session;
+      const stopped = Promise.resolve();
+      const call = (method: string, params: Readonly<Record<string, unknown>>) => {
+        const turn = { id: 't', status: 'completed' };
+
+        if (method === 'thread/name/set') {
+          names.push(String(params.name));
+          // A cancel that comes after the worker ended changes neither state.
+          cancel.abort();
+        } else {
+          notify('item/completed', { threadId, item: { type: 'agentMessage', text: 'ok' } });
+          notify('turn/completed', { threadId, turn });
+        }
+
+        return Promise.resolve({ turn });
+      };
+
+      return Promise.resolve({ threadId, close: () => stopped,
+        server: { call, close: () => undefined, stopped } });
+    }).catch((error: unknown) => {
+      names.push(error instanceof Error ? error.message : String(error));
+    });
+
+    return names;
+  }
+
+  const cancel = new AbortController();
+
+  assert.deepEqual(await end(() => undefined), ['done', `${ title } · done`]);
+  assert.deepEqual(await end(() => {
+    throw new Error('Incomplete answer');
+  }), ['failed', `${ title } · failed`, 'Incomplete answer']);
+  assert.deepEqual(await end(() => {
+    cancel.abort();
+    cancel.signal.throwIfAborted();
+  }, cancel), ['cancelled', `${ title } · cancelled`, 'Worker cancelled']);
+});
+
 test('one deadline covers setup and clarification', { timeout: 3000 }, async (t) => {
   const request = parent(makeLab(t));
   const limit = new AbortController();

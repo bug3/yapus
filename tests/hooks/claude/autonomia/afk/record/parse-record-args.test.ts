@@ -88,6 +88,13 @@ test('reads a hold, a revision and a judge', () => {
   );
 });
 
+test('reads a judge of the start check R0 and of a revision R<n>', () => {
+  assert.deepEqual(
+    [parseRecordArgs(['judge', 'R0']), parseRecordArgs(['judge', 'R12'])],
+    [{ kind: 'judge', item: 'R0' }, { kind: 'judge', item: 'R12' }],
+  );
+});
+
 test('reads ask with two items', () => {
   const args = ['ask', 'F2', 'F5', '--source', 'plan', '--reason', 'plan:42', '--question', 'Ok?'];
 
@@ -124,6 +131,36 @@ test('reads a search of one group and of two, each group one argument', () => {
   );
 });
 
+test('reads a limit', () => {
+  assert.deepEqual(parseRecordArgs(['limit']), { kind: 'limit' });
+});
+
+const DIRECTION = [
+  'direction',
+  '--stand', 'G1 is half built',
+  '--drift', 'none',
+  '--next', 'start S3',
+];
+
+test('reads a direction row, with --previous after its first', () => {
+  assert.deepEqual(
+    [
+      parseRecordArgs(DIRECTION),
+      parseRecordArgs(['direction', '--previous', 'S2 landed', ...DIRECTION.slice(1)]),
+    ],
+    [
+      { kind: 'direction', stand: 'G1 is half built', drift: 'none', next: 'start S3' },
+      {
+        kind: 'direction',
+        stand: 'G1 is half built',
+        drift: 'none',
+        next: 'start S3',
+        previous: 'S2 landed',
+      },
+    ],
+  );
+});
+
 const REFUSED: readonly (readonly string[])[] = [
   [],
   ['note'],
@@ -155,6 +192,12 @@ const REFUSED: readonly (readonly string[])[] = [
   ['judge'],
   ['judge', 'F1', 'F2'],
   ['judge', 'A1'],
+  ['judge', 'R'],
+  ['judge', 'R01'],
+  ['judge', 'r1'],
+  ['judge', 'R1', 'F1'],
+  ['hold', 'R1', '1'],
+  ['ask', 'R1', '--question', 'q', '--reason', 'r'],
   ['ask'],
   ['ask', '--question', 'q', '--reason', 'r'],
   ['ask', 'F1', 'F1', '--question', 'q', '--reason', 'r'],
@@ -169,6 +212,13 @@ const REFUSED: readonly (readonly string[])[] = [
   ['search'],
   ['search', ''],
   ['search', 'config', ''],
+  ['limit', 'start'],
+  ['direction'],
+  DIRECTION.slice(0, -2),
+  [...DIRECTION, '--next', 'start S4'],
+  [...DIRECTION, '--previous', ''],
+  [...DIRECTION, '--reason', 'r'],
+  ['direction', '--stand', '', '--drift', 'none', '--next', 'n'],
 ];
 
 for (const args of REFUSED) {

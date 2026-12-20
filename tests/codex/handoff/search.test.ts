@@ -51,6 +51,33 @@ test('reads no harness from the codex- of a session id', () => {
     { client: 'codex', id });
 });
 
+test('reads a client as the source only where the prompt names it as one', () => {
+  const asked = (prompt: string) => readIntent(prompt)?.client;
+
+  assert.equal(asked('codex oturumundan devam edelim'), 'codex');
+  assert.equal(asked("Claude'da önbelleği değiştiriyorduk, devam edelim"), 'claude');
+  assert.equal(asked("Codex'teki işe devam"), 'codex');
+  assert.equal(asked('continue from claude'), 'claude');
+  assert.equal(asked("continue codex's work"), 'codex');
+  assert.equal(asked('pick up the Claude conversation'), 'claude');
+  assert.equal(asked('Claude Code oturumundan devam edelim'), 'claude');
+  assert.equal(asked('continue the Claude Code session'), 'claude');
+  assert.equal(asked("Claude Code'dan devam"), 'claude');
+  assert.equal(asked('continue from Claude Code'), 'claude');
+  assert.equal(readIntent('continue using Claude Code'), undefined);
+  assert.equal(readIntent('continue using codex'), undefined);
+  assert.equal(readIntent("Codex'le devam edelim"), undefined);
+  assert.equal(readIntent('continue the claudette session'), undefined);
+});
+
+test('reads a continue word only where it stands alone', () => {
+  assert.equal(readIntent("Codex'teki dosyanın devamında ne var?"), undefined);
+  assert.equal(readIntent('discontinue the codex session'), undefined);
+  assert.equal(readIntent('Claude session ended; continued elsewhere'), undefined);
+  assert.equal(readIntent('codex oturumunu devralalım')?.client, 'codex');
+  assert.equal(readIntent('resuming the codex session')?.client, 'codex');
+});
+
 test('does not automatically select between two possible session ids', () => {
   assert.equal(readIntent(`Continue ${ PROJECT } or ${ SESSION }`), undefined);
   assert.equal(readIntent(`Continue Claude session ${ SESSION } or ${ PROJECT }`), undefined);

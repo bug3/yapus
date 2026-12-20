@@ -108,8 +108,29 @@ test('builder proposals stay inside named files and never apply themselves', (t)
   assert.equal(validateAnswer(task, PATCH), 'PROPOSAL');
   assert.equal(validateAnswer(task, PATCH.replace('words.ts', 'escape.ts')), '');
   assert.throws(() => prepareTask({ ...request, args: { ...request.args, depth: 'quick' } }));
-  assert.throws(() => prepareTask({ ...request, args: { role: 'web-researcher' } }), /disabled/);
+  assert.equal(task.webSearch, 'disabled');
   assert.equal(task.change.tree, prepareTask(request).change.tree);
+});
+
+test('a web researcher searches the live web and gets no project file', (t) => {
+  const lab = makeLab(t);
+  const request: Invocation = {
+    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root,
+    session: 'root', profile: lab.codex, call: 'web', name: 'start',
+    model: 'current', effort: 'medium', mode: 'read-only',
+    args: { role: 'web-researcher', criteria: 'Which year was the Transformer published' },
+  };
+  const task = prepareTask(request);
+
+  assert.equal(task.webSearch, 'live');
+  assert.deepEqual(task.change.paths, []);
+  assert.equal(task.input, JSON.stringify({ criteria: request.args.criteria, sources: '[]' }));
+  assert.match(task.instructions, /Use only web search and make no changes/);
+  assert.match(task.instructions, /one URL per claim/);
+  assert.equal(validateAnswer(task, 'DONE\nhttps://arxiv.org/abs/1706.03762 2017'), 'DONE');
+  const args = { ...request.args, paths: ['src/words.ts'] };
+
+  assert.throws(() => prepareTask({ ...request, args }), /no project files/);
 });
 
 test('reads a plan draft written with CRLF line ends as a draft', (t) => {

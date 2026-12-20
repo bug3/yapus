@@ -19,10 +19,14 @@ function memorySkills(): Skill[] {
       description: 'Prepare the project work, rules and reference memory directories.' },
     { name: 'upgrade', program, guidance },
     { name: 'record', program,
-      description: 'Record an exact typed choice or correction from this Codex thread.',
+      description: 'Record an exact typed choice or correction from this Codex thread, '
+        + 'or where its lesson went.',
       guidance: 'Use decide --question Q --choice C --quote TEXT, agree --choice C --quote TEXT '
         + 'or correct --choice C --quote TEXT [--corrects ID]. Quote a real answer. '
-        + 'Never record a model decision, tool output or automatic continuation as approval.' },
+        + 'Never record a model decision, tool output or automatic continuation as approval. '
+        + 'After a correction or a box answer that left your recommendation, record where its '
+        + 'lesson went with lesson ID --home nothing|check|repository|work|project|person '
+        + '--reason WHY [--path FILE].' },
     { name: 'handoff', program, description: 'Find or continue a local Claude or Codex task.',
       guidance: 'Append search CLIENT DESCRIPTION or show CLIENT SESSION [TASK]. '
         + 'Use history CLIENT [SESSION] only if Yapus records are insufficient. '

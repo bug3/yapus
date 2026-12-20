@@ -11,6 +11,7 @@ import { buildMarket, currentMarket } from './build-market.ts';
 import { getDigest } from './get-digest.ts';
 import { refreshMarket } from './refresh-market.ts';
 import { plugin, resolvePlugins } from './resolve-plugins.ts';
+import { checkGrant, describeRoots, grantRoots } from './store-roots.ts';
 
 interface Client {
   readonly cli: string;
@@ -21,6 +22,7 @@ export interface Selection {
   readonly action: string;
   readonly name: string;
   readonly directory: string;
+  readonly writableRoots?: boolean;
 }
 
 // What applyAction needs of managePlugins: the client, the selection and the
@@ -42,6 +44,13 @@ export function managePlugins(client: Client, selection: Selection): string[] {
 
   if (!['install', 'doctor', 'remove', 'upgrade'].includes(action)) {
     throw new Error('Expected install, upgrade, doctor or remove');
+  }
+
+  const isGrant = selection.writableRoots === true;
+
+  // A config that cannot take the store roots is refused before any change.
+  if (isGrant) {
+    checkGrant(client.env);
   }
 
   const invoke = (args: readonly string[]) => execFileSync(client.cli, args, {
@@ -92,10 +101,20 @@ export function managePlugins(client: Client, selection: Selection): string[] {
   const previous = action === 'upgrade' ? refreshMarket(directory) : undefined;
 
   try {
-    return applyAction({ client, action, root, names, installed, invoke }, previous);
+    return [...applyAction({ client, action, root, names, installed, invoke }, previous),
+      ...storeRootsLines(client.env, action, isGrant)];
   } catch (error) {
     throw kept(error, previous);
   }
+}
+
+// The store roots: written on the flag, named by doctor without it.
+function storeRootsLines(env: NodeJS.ProcessEnv, action: string, isGrant: boolean): string[] {
+  if (isGrant) {
+    return [grantRoots(env)];
+  }
+
+  return action === 'doctor' ? [describeRoots(env)] : [];
 }
 
 // The install, upgrade or doctor of each selected plugin; an upgrade's result

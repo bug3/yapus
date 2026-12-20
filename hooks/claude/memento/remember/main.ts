@@ -17,6 +17,9 @@ import { getOutcome, type Input, type Outcome } from '../../shared/remember/get-
 const PROGRAM = 'memento remember';
 const LIMIT_SECONDS = 5;
 const NOT_WRITTEN = 'the prompt is not remembered';
+// A word that hands the task over, standing alone, so a noun such as
+// "aktarım" hands nothing over; a Turkish verb may take its endings.
+const OUTGOING = /(?<![\p{L}\p{N}])(?:devret\p{L}*|devred(?:elim|in|iyorum|er\p{L}*|ebilir\p{L}*)|aktar(?:ın|ınız|alım|sana|ır|ıyor\p{L}*|abilir\p{L}*|mak|man\p{L}*)?|handoff|hand\s+off)(?![\p{L}\p{N}])/iu;
 
 async function main(): Promise<void> {
   try {
@@ -60,7 +63,8 @@ function getAnswer(input: Input | InvalidState): Outcome {
   return outcome;
 }
 
-// Only a request to resume a Codex conversation adds context to the Claude hook.
+// Only a request to hand the task to Codex, or to resume a conversation of
+// either client, adds context to the Claude hook.
 function showHandoff(raw: string, project: string): void {
   const parsed = parsePrompt(raw);
 
@@ -70,10 +74,9 @@ function showHandoff(raw: string, project: string): void {
 
   const query = readIntent(parsed.prompt.text);
 
-  const isOutgoing = /\bcodex\b/iu.test(parsed.prompt.text)
-    && /(?:devret|aktar|handoff|hand off)/iu.test(parsed.prompt.text);
+  const isOutgoing = /\bcodex\b/iu.test(parsed.prompt.text) && OUTGOING.test(parsed.prompt.text);
 
-  if (!isOutgoing && query?.client !== 'codex') {
+  if (!isOutgoing && query === undefined) {
     return;
   }
 
@@ -85,11 +88,12 @@ function showHandoff(raw: string, project: string): void {
   const plugin = quoteWord(process.env.CLAUDE_PLUGIN_DATA ?? '');
   const start = `node ${ quoteWord(command) } ${ session } --plugin-data ${ plugin }`;
   const additionalContext = isOutgoing
-    ? `Save the verified step with ${ start } checkpoint TASK PROMPT_LINE SUMMARY NEXT [IDS]. `
+    ? `Save the verified step with ${ start } checkpoint TASK PROMPT_LINE SUMMARY NEXT [IDS] `
+      + '[-- CHECK], which runs CHECK and records its exit. '
       + `When writers close, use ${ start } release JOB GENERATION. Report ${ session }.`
     : [
       data ?? 'No matching Yapus session. Ask for a local source id.',
-      `For a selected checkpoint use ${ start } claim codex SESSION [TASK].`,
+      `For a selected checkpoint use ${ start } claim ${ query?.client ?? 'FROM' } SESSION [TASK].`,
     ].join('\n');
   const output = { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext } };
 

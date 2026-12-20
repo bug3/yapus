@@ -11,18 +11,44 @@ import {
 import { getDigest } from '../../../hooks/codex/package/get-digest.ts';
 import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
 import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { FLAG } from '../../../hooks/codex/package/store-roots.ts';
+import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
 import { getSettingPath } from '../../../hooks/shared/settings/resolve-setting.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
-import { live, makeLab } from '../fixtures/make-lab.ts';
+import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
 import {
   codexKeys,
   codexStateRoot,
+  decisionsDirectory,
   runtimeRoot,
+  userData,
 } from '../../../hooks/shared/store/layout/machine-store.ts';
 
 const MAIN = join(import.meta.dirname, '../../../hooks/codex/package/main.ts');
+
+// An installed command of a plugin, as the model calls it through its shell.
+function action(lab: Lab, name: string, args: string) {
+  const base = join(lab.codex, 'plugins/cache/yapus', name, plugin(name).version);
+  const command = join(base, 'hooks/codex', name, 'commands/main.ts');
+
+  return { name: 'exec_command', args: { cmd: `node "${ command }" ${ args }` } };
+}
+
+// Installs yapus with the store roots granted on the flag.
+function grantStore(lab: Lab): string {
+  const directory = join(lab.root, 'local market');
+
+  buildCurrent(directory);
+  managePlugins(lab, { action: 'install', name: 'yapus', directory, writableRoots: true });
+
+  return directory;
+}
+
+function exits(replies: string): string[] {
+  return Array.from(replies.matchAll(/Process exited with code (\d+)/g), (match) => match[1] ?? '');
+}
 
 test('checks the plugin listing without probing the CLI version', (t) => {
   const { cwd, env } = makeLab(t);
@@ -209,3 +235,95 @@ test('names the previous marketplace when the cache check throws after the swap'
     action: 'upgrade', directory, name: 'ordo',
   }), new RegExp(`${ failure.source }previous\\/[0-9a-f-]+$`));
 });
+
+test('the store roots flag writes the Codex config once and only when given', live, (t) => {
+  const lab = makeLab(t);
+  const config = join(lab.codex, 'config.toml');
+  const directory = installYapus(lab);
+  const before = readFileSync(config, 'utf8');
+  const report = managePlugins(lab, { action: 'doctor', directory, name: 'yapus' });
+
+  assert.match(report.at(-1) ?? '',
+    new RegExp(`^Decision record not granted to the sandbox in .* ${ FLAG } `));
+  assert.equal(readFileSync(config, 'utf8'), before);
+
+  const granted = managePlugins(lab, {
+    action: 'install', directory, name: 'yapus', writableRoots: true,
+  });
+  const after = readFileSync(config, 'utf8');
+  const again = spawnSync(process.execPath, [MAIN, 'doctor', directory, 'yapus', FLAG], {
+    env: lab.env, encoding: 'utf8', timeout: 30000,
+  });
+
+  assert.match(granted.at(-1) ?? '', /^Decision record granted to the sandbox in /);
+  assert.ok(after.startsWith(before), after);
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /Decision record already granted to the sandbox in /);
+  assert.equal(readFileSync(config, 'utf8'), after);
+});
+
+test('the store roots flag refuses a sandbox table of the person before any change', live, (t) => {
+  const lab = makeLab(t);
+  const config = join(lab.codex, 'config.toml');
+  const directory = join(lab.root, 'local market');
+  const own = '[sandbox_workspace_write]\nnetwork_access = false\n';
+
+  buildCurrent(directory);
+  writeFileSync(config, own);
+  assert.throws(() => managePlugins(lab, {
+    action: 'install', directory, name: 'ordo', writableRoots: true,
+  }), /outside the yapus store roots lines, so nothing was written/);
+  assert.equal(readFileSync(config, 'utf8'), own);
+  assert.equal(existsSync(join(lab.codex, 'plugins/cache/yapus/ordo')), false);
+});
+
+// Codex's macOS sandbox names its refusal (write-refusal.ts); no other sandbox was measured.
+const SEATBELT = {
+  ...live,
+  skip: process.platform === 'darwin' ? live.skip : 'the sandbox answer is measured on macOS',
+};
+
+test('with the decision record granted a record writes and a check and a checkpoint ask',
+  SEATBELT,
+  async (t) => {
+    const lab = makeLab(t);
+    const probe = await runScenario(lab, [
+      action(lab, 'memento', 'record decide --question TTL --choice 10 --quote "ten minutes"'),
+      action(lab, 'orchestra', 'status run -- node --version'),
+      action(lab, 'memento', 'handoff checkpoint cache 1 checked cleanup'),
+      'finish',
+    ], { install: grantStore, prompt: 'Use ten minutes' });
+    const replies = probe.messages.at(-1) ?? '';
+    const home = lab.env.HOME ?? '';
+    const [decision] = readDecisionRows(decisionsDirectory(home)).rows;
+    const refused = (path: string) => `does not let the command write ${ path }`;
+
+    assert.deepEqual(exits(replies), ['0', '2', '2'], replies.slice(-1400));
+    assert.equal(decision?.kind, 'typed');
+    assert.ok(replies.includes(refused(runtimeRoot(home, codexKeys(lab.env)))),
+      replies.slice(-1400));
+    assert.ok(replies.includes(refused(join(userData(home), 'projects'))), replies.slice(-1400));
+    assert.equal(replies.match(/Approve this one command to run outside the sandbox/g)?.length,
+      2);
+  });
+
+// The runtime stays out of the grant, so a refused setting keeps the typed
+// request and the approved rerun still finds it.
+test('with the decision record granted a refused setting keeps its request for a rerun',
+  SEATBELT,
+  async (t) => {
+    const lab = makeLab(t);
+    const probe = await runScenario(lab, [
+      action(lab, 'orchestra', 'agent-limit 1'),
+      action(lab, 'orchestra', 'agent-limit 1'),
+      'finish',
+    ], { install: grantStore, prompt: '$orchestra:agent-limit 1' });
+    const replies = probe.messages.at(-1) ?? '';
+    const runtime = runtimeRoot(lab.env.HOME ?? '', codexKeys(lab.env));
+
+    assert.deepEqual(exits(replies), ['2', '2'], replies.slice(-1400));
+    assert.doesNotMatch(replies, /Expected an explicit user request/);
+    assert.equal(replies.split(`does not let the command write ${ runtime }`).length, 3,
+      replies.slice(-1400));
+    assert.equal(existsSync(getSettingPath(codexStateRoot(lab.env), LIMIT)), false);
+  });

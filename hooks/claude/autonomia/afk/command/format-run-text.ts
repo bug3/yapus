@@ -1,6 +1,9 @@
 import { join } from 'node:path';
 import { formatRunCommand } from '../../../../shared/shell/format-run-command.ts';
-import { MAX_JUDGE_LAUNCHES } from '../../../shared/gates/launch/admit-launch.ts';
+import {
+  MAX_ASKED_JUDGE_LAUNCHES,
+  MAX_JUDGE_LAUNCHES,
+} from '../../../shared/gates/launch/admit-launch.ts';
 import { getPlansDirectory } from '../../../../shared/plan-link/get-plans-directory.ts';
 import { PLACEHOLDER } from '../../../shared/read-template.ts';
 import {
@@ -80,6 +83,7 @@ export function formatRunText(template: string, facts: RunFacts): string {
     ['{max-total-seconds}', String(finishLimits.maxTotalSeconds)],
     ['{run-launches}', String(RUN_LAUNCH_LIMIT)],
     ['{judge-launches}', getNumberWord(MAX_JUDGE_LAUNCHES)],
+    ['{asked-judge-launches}', getNumberWord(MAX_ASKED_JUDGE_LAUNCHES)],
     ['{bash-timeout-ms}', String(BASH_TIMEOUT_SECONDS * MS_PER_SECOND)],
     ['{bash-timeout-seconds}', String(BASH_TIMEOUT_SECONDS)],
     ['{unchanged-stops}', getNumberWord(UNCHANGED_STOPS)],
