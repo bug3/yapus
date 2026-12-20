@@ -63,7 +63,8 @@ const START_CRITERION = 'Every goal in the goals of finish.json is reached when 
   + 'with that counter example.';
 const REVISION_CRITERION = 'After this revision every goal in the goals of finish.json is still '
   + 'reached when every item passes; REWORK names each goal that a removed or changed item or '
-  + 'fence lets the list pass without, with that counter example.';
+  + 'fence, a changed branch or a changed order of the command items lets the list pass without, '
+  + 'with that counter example.';
 
 type RecordRead =
   | { readonly kind: 'read'; readonly rows: readonly DecisionRecordRow[] }

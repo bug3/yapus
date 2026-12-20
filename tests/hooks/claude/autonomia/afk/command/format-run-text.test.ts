@@ -194,7 +194,8 @@ test('keeps the goals in a revision and launches the review a revision prints', 
   assert.ok(text.includes(`\n- Change \`finish.json\` only together with \`${ record } revise `
     + '--reason <text>`; the report shows every revision first. Keep `goals` as revision 0 has '
     + 'them: `revise` refuses a list that changes them. When a revision removes or changes an '
-    + 'item or a fence, or follows a REWORK, `revise` prints the launch of its review, '
+    + 'item or a fence, changes the branch or the order of the command items, or follows a '
+    + 'REWORK, `revise` prints the launch of its review, '
     + '`[standard] judge R<n>`: launch it at once, in the background.\n'));
 });
 
