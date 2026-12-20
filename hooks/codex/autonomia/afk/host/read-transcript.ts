@@ -9,14 +9,15 @@ export interface TurnContext {
   readonly approvalPolicy: string;
 }
 
+const SANDBOXES: readonly string[] = ['read-only', 'workspace-write', 'danger-full-access'];
+const APPROVALS: readonly string[] = ['on-request', 'never'];
 const MARK = '"turn_context"';
 
 // The policies of the last turn_context line of the session's transcript,
 // Codex's rollout file, which holds one from SessionStart on: the type of its
 // payload's sandbox_policy, and its approval_policy, or the one key of a
 // policy given as a table, such as granular. Undefined when the path is not
-// absolute, the file cannot be read or no line holds both; a line that is not
-// JSON, such as one Codex is still writing, is skipped.
+// absolute or the latest context is unreadable or has unknown policies.
 export function readTranscript(path: unknown): TurnContext | undefined {
   if (typeof path !== 'string' || !isAbsolute(path)) {
     return undefined;
@@ -30,27 +31,45 @@ export function readTranscript(path: unknown): TurnContext | undefined {
     return undefined;
   }
 
-  return text.split('\n').filter((line) => line.includes(MARK)).map(readLine)
-    .findLast((context) => context !== undefined);
+  for (const line of text.split('\n').reverse()) {
+    if (!line.includes(MARK)) {
+      continue;
+    }
+
+    let entry: unknown;
+
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      return undefined;
+    }
+
+    if (isRecord(entry) && entry.type === 'turn_context') {
+      return policies(entry.payload);
+    }
+  }
+
+  return undefined;
 }
 
-function readLine(line: string): TurnContext | undefined {
-  let entry: unknown;
-
-  try {
-    entry = JSON.parse(line);
-  } catch {
+function policies(payload: unknown): TurnContext | undefined {
+  if (!isRecord(payload)) {
     return undefined;
   }
 
-  if (!isRecord(entry) || entry.type !== 'turn_context' || !isRecord(entry.payload)) {
+  const { sandbox_policy: sandbox, approval_policy: approval } = payload;
+
+  if (!isRecord(sandbox) || typeof sandbox.type !== 'string'
+    || !SANDBOXES.includes(sandbox.type)) {
     return undefined;
   }
 
-  const { sandbox_policy: sandbox, approval_policy: approval } = entry.payload;
-  const approvalPolicy = isRecord(approval) && Object.keys(approval).length === 1
-    ? Object.keys(approval)[0] : approval;
+  if (isRecord(approval) && Object.keys(approval).length === 1 && isRecord(approval.granular)
+    && Object.keys(approval.granular).length > 0
+    && Object.values(approval.granular).every((flag) => typeof flag === 'boolean')) {
+    return { sandbox: sandbox.type, approvalPolicy: 'granular' };
+  }
 
-  return isRecord(sandbox) && typeof sandbox.type === 'string'
-    && typeof approvalPolicy === 'string' ? { sandbox: sandbox.type, approvalPolicy } : undefined;
+  return typeof approval === 'string' && APPROVALS.includes(approval)
+    ? { sandbox: sandbox.type, approvalPolicy: approval } : undefined;
 }

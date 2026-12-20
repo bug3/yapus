@@ -99,7 +99,7 @@ function listTree(directory: string): string[] {
 test('reads the policies of the transcript\'s last turn context', (t) => {
   const path = writeTranscript(t, [
     '{"type":"session_meta","payload":{}}', turnContext('read-only', 'never'),
-    turnContext('workspace-write'), '{"type":"turn_context","payl',
+    turnContext('workspace-write'),
   ]);
 
   assert.deepEqual(readTranscript(path), {
@@ -322,4 +322,29 @@ test('reads the account of a throwaway Codex home through its server', live, asy
   assert.deepEqual(await checkHost(hook, PAID, () => readAccount(lab.cwd, lab.env)), {
     kind: 'pass', billing: 'custom-provider',
   });
+});
+
+test('refuses an incomplete latest turn instead of inheriting an earlier sandbox', async (t) => {
+  const place = makePlace(t);
+  const previous = turnContext('workspace-write');
+  const latest
+    = '{"type":"turn_context","payload":{"sandbox_policy":{"type":"danger-full-access"}}}';
+  const hook = makeHook(place, writeTranscript(t, [previous, latest]));
+
+  assert.equal((await checkHost(hook, START, account('chatgpt'))).kind, 'refuse');
+  assert.equal(readTranscript(writeTranscript(t, [previous, '{"type":"turn_context","payl'])),
+    undefined);
+});
+
+test('rejects unknown sandbox and approval policies', (t) => {
+  assert.equal(readTranscript(writeTranscript(t, [turnContext('unknown')])), undefined);
+  assert.equal(readTranscript(writeTranscript(t, [turnContext('read-only', 'untrusted')])),
+    undefined);
+  assert.equal(readTranscript(writeTranscript(t, [turnContext('read-only', { granular: {} })])),
+    undefined);
+  assert.equal(readTranscript(writeTranscript(t, [turnContext('read-only', 'unknown')])),
+    undefined);
+  const invalid = turnContext('read-only', { granular: 'invalid' });
+
+  assert.equal(readTranscript(writeTranscript(t, [invalid])), undefined);
 });
