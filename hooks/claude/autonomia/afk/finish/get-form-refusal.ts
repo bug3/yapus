@@ -17,6 +17,7 @@ export interface PlanCriteria {
 }
 
 const ITEM_ID = /^F[1-9]\d*$/u;
+const GOAL_ID = /^G[1-9]\d*$/u;
 const MIN_SECONDS = 1;
 const WORD_BREAK = /[^A-Za-z0-9]+/u;
 
@@ -70,7 +71,8 @@ export function getRevisionReasons(rows: readonly StoredRow[]): readonly string[
 }
 
 // Why a finish list cannot be checked whatever its revision rows hash, or
-// undefined when it can: it has no item; an id is not F<n> or is used twice;
+// undefined when it can: its goals are not of their form (getGoalFormRefusal);
+// it has no item; an id is not F<n> or is used twice;
 // a command's limit lies outside 1 to 1800 seconds or the limits add up to
 // more than 1800; or it leaves out a criterion of the plan that none of the
 // revisions' reasons names as removed.
@@ -80,6 +82,11 @@ export function getListRefusal(
   plan: PlanCriteria | undefined,
 ): string | undefined {
   const { items } = list;
+  const goalRefusal = getGoalFormRefusal(list);
+
+  if (goalRefusal !== undefined) {
+    return goalRefusal;
+  }
 
   if (items.length === 0) {
     return finishReasons.noItem;
@@ -93,6 +100,27 @@ export function getListRefusal(
   }
 
   return getLimitRefusal(list) ?? getCriterionRefusal(list, reasons, plan);
+}
+
+// Why the goals of the list cannot stand, or undefined when they can: an id
+// is not G<n>, with no padding, or two goals share it, so that a review's
+// G1 names one goal; or a goal's text is blank. The reasons are kept here,
+// the one file that gives them.
+export function getGoalFormRefusal(list: FinishList): string | undefined {
+  const goals = list.goals ?? [];
+  const badId = goals.find(({ id }, index) => !GOAL_ID.test(id)
+    || goals.findIndex((other) => other.id === id) !== index);
+  const blank = goals.find(({ text }) => text.trim() === '');
+
+  if (badId !== undefined) {
+    return `"${ badId.id }" is not a goal id of the form G<n> used once; give each goal its own `
+      + 'id, G1 to Gn';
+  }
+
+  return blank === undefined
+    ? undefined
+    : `goal ${ blank.id } has no text; write in it the goal of the handover in the person's `
+      + 'own words';
 }
 
 function getLimitRefusal(list: FinishList): string | undefined {

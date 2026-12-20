@@ -1063,6 +1063,23 @@ test('judges as R0 the first kept list with goals after a revision 0 that keeps 
   });
 });
 
+test('refuses R0 and revision 0 for a list whose goals share an id, writing no row', (t) => {
+  const run = makeRun(t);
+  const reason = '"G1" is not a goal id of the form G<n> used once; give each goal its own id, '
+    + 'G1 to Gn';
+
+  writeGoals(run, [{ id: 'G1', text: 'one' }, { id: 'G1', text: 'two' }]);
+
+  assert.deepEqual(
+    [
+      applyRecord(run.state, { kind: 'judge', item: 'R0' }, TIME),
+      applyRecord(run.state, { kind: 'revise', reason: 'the start' }, TIME),
+    ],
+    [{ kind: 'failure', detail: reason }, { kind: 'failure', detail: reason }],
+  );
+  assert.equal(readRows(run).length, 6);
+});
+
 test('refuses R0 for a list that names no goal and writes no row or diff', (t) => {
   const run = makeRun(t);
 

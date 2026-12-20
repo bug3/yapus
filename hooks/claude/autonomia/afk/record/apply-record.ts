@@ -9,6 +9,7 @@ import { NO_CONFIG_DIRECTORY } from '../../../shared/decisions/store/get-record-
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { toAgentType } from '../../../shared/to-agent-type.ts';
 import {
+  getGoalFormRefusal,
   getGoalsRefusal,
   getListRefusal,
   getRevisionReasons,
@@ -336,7 +337,9 @@ function judgeItem(state: RunState, item: string, time: string): Recorded {
 // exists, and finish.json as it stands before, from nothing, and its row
 // keeps the text it judges, since no revision may hold it yet. R<k> judges
 // revision k against revision k-1. A list that names no goal gives the
-// reviewer nothing to judge against, so it records nothing.
+// reviewer nothing to judge against, and one whose goals are not of their
+// form (getGoalFormRefusal) names none it can point to, so either records
+// nothing.
 function judgeList(runDirectory: string, revision: number, time: string): Recorded {
   const finish = readFinishList(runDirectory);
 
@@ -351,8 +354,16 @@ function judgeList(runDirectory: string, revision: number, time: string): Record
     return fail(lists);
   }
 
-  if (!hasGoals(lists.to)) {
+  const judged = parseFinishList(lists.to);
+
+  if (typeof judged === 'string' || (judged.goals ?? []).length === 0) {
     return fail(NO_GOAL);
+  }
+
+  const goalRefusal = getGoalFormRefusal(judged);
+
+  if (goalRefusal !== undefined) {
+    return fail(goalRefusal);
   }
 
   const id = `R${ String(revision) }`;
@@ -399,12 +410,6 @@ function getJudgedLists(
       + `since an older version recorded it, so R${ shown } has nothing to compare; judge a `
       + 'later revision'
     : { from, to };
-}
-
-function hasGoals(text: string): boolean {
-  const list = parseFinishList(text);
-
-  return typeof list !== 'string' && (list.goals ?? []).length > 0;
 }
 
 // Writes judge/<id>.diff, the diff of finish.json between the two texts, and

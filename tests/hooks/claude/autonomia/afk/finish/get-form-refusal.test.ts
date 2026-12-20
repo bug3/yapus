@@ -134,6 +134,46 @@ test('does not take a criterion as removed by a reason that names a longer id', 
   assert.match(getFormRefusal({ list, text }, rows, PLAN) ?? '', /criterion A2 /u);
 });
 
+test('refuses a goal id that is not G<n> or that two goals share', () => {
+  const goals = (ids: readonly string[]): FinishList => ({
+    ...makeList([command('F1', 600)]),
+    goals: ids.map((id) => ({ id, text: 'the help names the new option' })),
+  });
+
+  assert.deepEqual(
+    [
+      refuse(goals(['G01'])),
+      refuse(goals(['G0'])),
+      refuse(goals(['G1', 'G1'])),
+      refuse(goals([''])),
+    ],
+    [
+      '"G01" is not a goal id of the form G<n> used once; give each goal its own id, G1 to Gn',
+      '"G0" is not a goal id of the form G<n> used once; give each goal its own id, G1 to Gn',
+      '"G1" is not a goal id of the form G<n> used once; give each goal its own id, G1 to Gn',
+      '"" is not a goal id of the form G<n> used once; give each goal its own id, G1 to Gn',
+    ],
+  );
+});
+
+test('refuses a goal whose text is blank', () => {
+  const list = { ...makeList([command('F1', 600)]), goals: [GOAL, { id: 'G2', text: ' \n' }] };
+
+  assert.equal(
+    refuse(list),
+    'goal G2 has no text; write in it the goal of the handover in the person\'s own words',
+  );
+});
+
+test('passes goals G1 to G10 with text', () => {
+  const goals = Array.from(Array(10).keys(), (index) => ({
+    id: `G${ String(index + 1) }`,
+    text: 't',
+  }));
+
+  assert.equal(refuse({ ...makeList([command('F1', 600)]), goals }), undefined);
+});
+
 test('refuses a list whose goals differ from those of revision 0', () => {
   const kept = { ...makeList([command('F1', 600)]), goals: [GOAL] };
   const list = { ...kept, goals: [{ id: 'G1', text: 'the help reads well' }] };
