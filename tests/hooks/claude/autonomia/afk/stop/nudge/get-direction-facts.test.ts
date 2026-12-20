@@ -217,6 +217,39 @@ test('counts the revisions since the last check and the list reviews without a v
     .includes('- Finish list revisions since the last check: 2; without a verdict: R1, R2.'));
 });
 
+test('names a verdict and a revision written after the last check\'s read, before its row', () => {
+  // The last check read up to row 2; rows 3 and 4 came before its own row 5.
+  const rows = [
+    getStoredRow(1, 'revision', { hash: 'h0' }),
+    getStoredRow(2, 'judge', { item: 'D1', hash: 'd' }),
+    getStoredRow(3, 'verdict', { item: 'D1', hash: 'd', verdict: 'REWORK' }),
+    getStoredRow(4, 'revision', { hash: 'h1' }),
+    getStoredRow(5, 'check', { scope: 'direction', done: [], ready: [], read: 2 }),
+  ];
+  const lines = getLines(getDirectionFacts({ ...NO_PLAN, rows }).reason);
+
+  assert.equal(lines[1], '- Direction review D1: REWORK; answer it in your row.');
+  assert.ok(lines.includes('- Finish list revisions since the last check: 1; without a '
+    + 'verdict: none.'));
+  assert.deepEqual(getDirectionCauses({ ...NO_PLAN, rows }), ['revised']);
+});
+
+test('reads a check row of an older version, with no read row, as read up to itself', () => {
+  const rows = [
+    getStoredRow(1, 'revision', { hash: 'h0' }),
+    getStoredRow(2, 'judge', { item: 'D1', hash: 'd' }),
+    getStoredRow(3, 'verdict', { item: 'D1', hash: 'd', verdict: 'REWORK' }),
+    getStoredRow(4, 'revision', { hash: 'h1' }),
+    getStoredRow(5, 'check', { scope: 'direction', done: [], ready: [] }),
+  ];
+  const lines = getLines(getDirectionFacts({ ...NO_PLAN, rows }).reason);
+
+  assert.ok(!lines.some((line) => line.startsWith('- Direction review D1:')));
+  assert.ok(lines.includes('- Finish list revisions since the last check: 0; without a '
+    + 'verdict: none.'));
+  assert.deepEqual(getDirectionCauses({ ...NO_PLAN, rows }), []);
+});
+
 test('finds idle work from the second check on, never at the first', () => {
   const plan = {
     kind: 'slices',

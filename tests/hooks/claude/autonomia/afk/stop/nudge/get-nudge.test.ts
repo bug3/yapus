@@ -384,9 +384,12 @@ test('asks for a direction review an hour after the start, and again an hour lat
   const hash = hashText(readFileSync(path, 'utf8'));
   const review = { id: 'D1', causes: ['hour', 'idle'] };
 
-  assert.partialDeepStrictEqual(readRunRows(run.state.runDirectory).slice(2, 4), [
-    { kind: 'judge', fields: { item: 'D1', diff: path, hash } },
-    { kind: 'check', fields: { scope: 'direction', review } },
+  // Each direction check row names the last row its check read, not the
+  // judge row it wrote itself.
+  assert.partialDeepStrictEqual(readRunRows(run.state.runDirectory).slice(1, 4), [
+    { n: 2, kind: 'check', fields: { scope: 'direction', read: 1 } },
+    { n: 3, kind: 'judge', fields: { item: 'D1', diff: path, hash } },
+    { n: 4, kind: 'check', fields: { scope: 'direction', review, read: 2 } },
   ]);
   assert.match(readFileSync(path, 'utf8'), /^# No branch of the plan moved since the handover\.\n--- \/dev\/null\n/u);
 });

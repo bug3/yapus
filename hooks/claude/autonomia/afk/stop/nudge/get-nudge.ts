@@ -130,7 +130,9 @@ function getRunNudge(runStop: RunStop, state: RunState): Nudge {
 }
 
 // The direction facts at the stop, read after its finish check, so they hold
-// that check's results, and the direction check row written; the facts ask
+// that check's results, and the direction check row written with the number
+// of the last record row the facts read, before the judge row of their own
+// review; the facts ask
 // for a direction review too (askReview), and the check row records it, when
 // they ask for one. A plan that cannot be read gives the facts without plan
 // rows, and a review whose diff file or judge row cannot be written gives
@@ -174,6 +176,7 @@ function giveFacts(
     done: facts.done,
     ready: facts.ready,
     ...(review === undefined ? {} : { review: { id: review.id, causes: review.causes } }),
+    read: input.rows.at(-1)?.n ?? 0,
   }, time);
 
   return { kind: 'block', reason: facts.reason, notice: facts.notice };

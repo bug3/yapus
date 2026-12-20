@@ -87,8 +87,9 @@ export function isDirectionDue(
 // time, its finish items, its launches and its finish list revisions since
 // the last direction check, or since the start with none, as lines of the
 // reason with the answer the main agent gives, and the line the screen shows;
-// first the verdict of a direction review that came since the last check,
-// and last the launch of the review the facts ask for, when they ask for one.
+// first the verdict of a direction review that came after the last row the
+// last check read (getReadBound), as do the revisions it counts, and last
+// the launch of the review the facts ask for, when they ask for one.
 // Counts read top-level launches alone. Reads nothing but its arguments.
 export function getDirectionFacts(input: DirectionInput): DirectionFacts {
   const { time, rows, plan, work } = input;
@@ -122,7 +123,7 @@ export function getDirectionFacts(input: DirectionInput): DirectionFacts {
 // never at the first check, whose done rows are its baseline; review-heavy,
 // a plan reviewed twice or more by top-level launches since the start while
 // work is ready; revised, a revision of the finish list after revision 0
-// since the last check. Reads nothing but its arguments.
+// and after the last row the last check read. Reads nothing but its arguments.
 export function getDirectionCauses(input: DirectionInput): DirectionCause[] {
   const { rows, work, launches } = input;
   const last = findLastCheck(rows);
@@ -130,7 +131,7 @@ export function getDirectionCauses(input: DirectionInput): DirectionCause[] {
   const isIdle = isReady && last !== undefined
     && getDoneSince(getDone(input.plan), last).length === 0;
   const isRevised = rows.filter(({ kind }) => kind === 'revision').slice(1)
-    .some(({ n }) => n > (last?.n ?? 0));
+    .some(({ n }) => n > getReadBound(last));
 
   return [
     ...(isIdle ? ['idle' as const] : []),
@@ -139,11 +140,12 @@ export function getDirectionCauses(input: DirectionInput): DirectionCause[] {
   ];
 }
 
-// The line that names the last verdict on a direction review since the last
-// direction check, which the main agent answers in its row; none without.
+// The line that names the last verdict on a direction review after the last
+// row the last direction check read, which the main agent answers in its row;
+// none without.
 function getVerdictLines(rows: readonly StoredRow[], last: StoredRow | undefined): string[] {
   const verdict = rows.findLast(({ n, kind, fields }) => kind === 'verdict'
-    && n > (last?.n ?? 0) && typeof fields.item === 'string'
+    && n > getReadBound(last) && typeof fields.item === 'string'
     && judgeIds.direction.test(fields.item));
 
   return verdict === undefined
@@ -296,11 +298,11 @@ function getRepeatLines(launches: readonly SessionLaunch[]): string[] {
       + `${ repeated.map(([plan]) => plan).join(', ') }.`];
 }
 
-// The revisions since the last direction check, and the reviews of the
-// finish list whose last judge row has no verdict on its hash.
+// The revisions after the last row the last direction check read, and the
+// reviews of the finish list whose last judge row has no verdict on its hash.
 function getRevisionLine(rows: readonly StoredRow[], last: StoredRow | undefined): string {
   const revisions = rows
-    .filter(({ n, kind }) => kind === 'revision' && n > (last?.n ?? 0)).length;
+    .filter(({ n, kind }) => kind === 'revision' && n > getReadBound(last)).length;
   const judged = new Map<string, StoredRow>();
 
   for (const row of rows) {
@@ -339,6 +341,22 @@ function getPlanNotice(
 
 function getDone(plan: DirectionInput['plan']): PlanRow[] {
   return plan?.rows.filter(({ state }) => state === 'done') ?? [];
+}
+
+// The number of the last record row the last direction check read: the read
+// its row names, or the row's own number for a row of an older version, which
+// names none or one that is not a whole number below its own; 0 before the
+// first check.
+function getReadBound(last: StoredRow | undefined): number {
+  if (last === undefined) {
+    return 0;
+  }
+
+  const { read } = last.fields;
+
+  return typeof read === 'number' && Number.isInteger(read) && read >= 0 && read < last.n
+    ? read
+    : last.n;
 }
 
 function findLastCheck(rows: readonly StoredRow[]): StoredRow | undefined {

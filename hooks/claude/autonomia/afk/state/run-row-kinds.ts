@@ -166,13 +166,17 @@ export interface ReplyRow extends Base {
 // What the Stop hook gave the main agent at a stop: the run's direction facts
 // or the plan rows ready while nobody builds them, with the ids of the plan
 // rows done and ready then, and the direction review it asked for, with its
-// causes, when it asked for one.
+// causes, when it asked for one. A direction check row names the number of
+// the last record row its check read, 0 for none, which a row written by an
+// older version lacks; the next check looks for verdicts and revisions after
+// that row, so one written between the read and this row still counts.
 export interface CheckRow extends Base {
   readonly kind: 'check';
   readonly scope: 'direction' | 'ready';
   readonly done: readonly string[];
   readonly ready: readonly string[];
   readonly review?: { readonly id: string; readonly causes: readonly string[] };
+  readonly read?: number;
 }
 
 // The main agent's answer to the direction facts: where the run stands
