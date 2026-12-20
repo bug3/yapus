@@ -20,6 +20,7 @@ export interface GoalFile {
 const START = 'R0';
 const APPROVE = 'APPROVE';
 const REWORK = 'REWORK';
+const VERDICTS: ReadonlySet<string> = new Set([APPROVE, REWORK]);
 
 // A verdict row's verdict and hash, as far as the check reads it.
 interface Verdict {
@@ -72,25 +73,20 @@ export function getGoalCheck(file: GoalFile, rows: readonly StoredRow[]): GoalCh
 
     return k > 0 && isJudged ? [{ id, verdicts: getCountedVerdicts(rows, id, hash) }] : [];
   });
-  const startVerdicts = getVerdicts(rows, START);
+  const startVerdict = getVerdicts(rows, START).at(-1);
   const causes = [
-    ...(startVerdicts.length === 0 ? ['no start check R0 has a verdict'] : []),
-    ...reviewed
-      .filter(({ verdicts }) => verdicts.length === 0)
-      .map(({ id }) => `revision ${ id } has no verdict`),
+    ...(startVerdict === undefined ? ['no start check R0 has a verdict'] : []),
+    ...getAnswerCauses(startVerdict, 'the start check R0'),
+    ...reviewed.flatMap(({ id, verdicts }) => verdicts.length === 0
+      ? [`revision ${ id } has no verdict`]
+      : getAnswerCauses(verdicts.at(-1), `revision ${ id }'s review`)),
   ];
   const last = reviewed.at(-1);
 
   if (last === undefined) {
-    causes.push(...getStartCauses(startVerdicts.at(-1), revisions[0]));
-  } else {
-    const verdict = last.verdicts.at(-1);
-
-    if (verdict?.verdict === REWORK) {
-      causes.push(
-        `revision ${ last.id }'s review found a goal the list can pass without (REWORK)`,
-      );
-    }
+    causes.push(...getStartCauses(startVerdict, revisions[0]));
+  } else if (last.verdicts.at(-1)?.verdict === REWORK) {
+    causes.push(`revision ${ last.id }'s review found a goal the list can pass without (REWORK)`);
   }
 
   causes.push(...fileCauses);
@@ -100,16 +96,27 @@ export function getGoalCheck(file: GoalFile, rows: readonly StoredRow[]): GoalCh
     : { kind: 'unverified', causes };
 }
 
+// The cause a review's last answer gives when it is neither APPROVE nor
+// REWORK, the only verdicts, so that no other word reads as an approval.
+function getAnswerCauses(answer: Verdict | undefined, review: string): string[] {
+  const word = answer?.verdict;
+
+  return word === undefined || VERDICTS.has(word)
+    ? []
+    : [`${ review } returned "${ word }", which is neither ${ APPROVE } nor ${ REWORK }`];
+}
+
 // Why the start check leaves the goals not verified when no revision from 1
 // is reviewed: its last verdict asks for rework, or approves a list other
 // than revision 0, or revision 0 is not recorded yet; none when it approves
-// revision 0, or has no verdict, which its own cause names.
+// revision 0, or has no verdict or an answer that is none, which their own
+// causes name.
 function getStartCauses(verdict: Verdict | undefined, first: StoredRow | undefined): string[] {
-  if (verdict === undefined) {
+  if (verdict === undefined || !VERDICTS.has(verdict.verdict)) {
     return [];
   }
 
-  if (verdict.verdict !== APPROVE) {
+  if (verdict.verdict === REWORK) {
     return ['the start check R0 found a goal the list can pass without (REWORK)'];
   }
 

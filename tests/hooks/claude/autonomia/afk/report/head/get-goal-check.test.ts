@@ -109,6 +109,35 @@ test('counts no verdict on a judge row whose hash is not its revision\'s', () =>
   });
 });
 
+test('names a review whose last answer is neither APPROVE nor REWORK', () => {
+  const start = toRows([
+    judge('R0', LIST_0),
+    verdict('R0', 'UNKNOWN', hashText(LIST_0)),
+    revision(LIST_0),
+  ]);
+  const first = { goals: GOALS, text: LIST_0 };
+  const later = toRows([
+    judge('R0', LIST_0),
+    verdict('R0', 'APPROVE', hashText(LIST_0)),
+    revision(LIST_0),
+    revision(LIST_1),
+    judge('R1', LIST_1),
+    verdict('R1', 'APPROVE', hashText(LIST_1)),
+    verdict('R1', 'approved', hashText(LIST_1)),
+  ]);
+
+  assert.deepEqual([getGoalCheck(first, start), getGoalCheck(LAST, later)], [
+    {
+      kind: 'unverified',
+      causes: ['the start check R0 returned "UNKNOWN", which is neither APPROVE nor REWORK'],
+    },
+    {
+      kind: 'unverified',
+      causes: ['revision R1\'s review returned "approved", which is neither APPROVE nor REWORK'],
+    },
+  ]);
+});
+
 test('names the REWORK of the last reviewed revision', () => {
   const rows = toRows([
     verdict('R0', 'APPROVE', 'h0'),
