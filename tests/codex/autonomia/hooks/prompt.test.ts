@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -7,10 +8,13 @@ import {
   readSessionRun,
   type SessionRun,
 } from '../../../../hooks/codex/autonomia/afk/read-session-run.ts';
+import { answerStop } from '../../../../hooks/codex/autonomia/afk/stop/answer-stop.ts';
+import { reserve } from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Hook } from '../../../../hooks/codex/session/read-hook.ts';
 import { activeRun } from '../../../../hooks/shared/afk/active-run.ts';
 import type { Fields } from '../../../../hooks/shared/files/read-record.ts';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
+import { readLimit } from '../../../../hooks/shared/settings/read-limit.ts';
 import { codexStateRoot } from '../../../../hooks/shared/store/layout/machine-store.ts';
 import {
   getRunConflict,
@@ -64,7 +68,10 @@ function makePlace(t: TestContext): Place {
 
   runGit(['add', '--all'], repo);
   runGit(['commit', '--quiet', '--message', 'start'], repo);
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nprintf '%s\\n' '${ AUTH_STATUS }'\n`);
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = "-p" ]; then touch "$HOME/usage"; fi
+printf '%s\\n' '${ AUTH_STATUS }'
+`);
   chmodSync(join(bin, 'claude'), EXECUTABLE);
   writeFileSync(transcript, `${ TURN_CONTEXT }\n`);
 
@@ -196,6 +203,11 @@ test('points the session to the saved run text within the context limit', async 
 
   assert.ok(context.includes(`\`${ runText }\``));
   assert.ok(context.length < CONTEXT_LIMIT);
+  assert.match(context, /Skip .*judge R0/u);
+  assert.match(context, /record revise/u);
+  assert.match(context, /record limit/u);
+  assert.match(context, /record direction/u);
+  assert.match(context, /R<n>.*D<n>.*F<n>/u);
   assert.match(readFileSync(runText, 'utf8'), /^# \/afk run\n/u);
   assert.equal(context.includes('# /afk run'), false);
   assert.match(getMessage(answer), /^\$autonomia:afk started the run /u);
@@ -480,4 +492,101 @@ test('refuses a handover with an option /afk does not know', async (t) => {
 
   assert.match(getMessage(answer), /^\$autonomia:afk does not start: --minutes is not an option/u);
   assert.equal(existsSync(stateDir(place)), false);
+});
+
+// The shell command from the run text, with the words the main agent supplies.
+function record(place: Place, words: string) {
+  const text = readFileSync(join(readRun(place).runDirectory, 'run.md'), 'utf8');
+  const command = /^- Record: `(.+)`$/mu.exec(text)?.[1];
+
+  assert.ok(command !== undefined);
+
+  return spawnSync('bash', ['-c', `${ command } ${ words }`], {
+    env: place.env, encoding: 'utf8', timeout: 10000,
+  });
+}
+
+test('ends a subscription run without calling Claude for usage or recording a reading',
+  async (t) => {
+    const place = makePlace(t);
+
+    await type(place, '$autonomia:afk finish the parser');
+
+    const hook = makeHook(place, '', {});
+    const run = readRun(place);
+
+    writeFileSync(join(run.runDirectory, 'finish.json'), JSON.stringify({
+      goals: [{ id: 'G1', text: 'finish the parser' }],
+      items: [{ id: 'F1', text: 'done', check: { kind: 'command', command: 'true' } }],
+      fences: [],
+    }));
+    const revised = record(place, 'revise --reason handover');
+
+    assert.equal(revised.status, 0, revised.stderr);
+
+    const answer = answerStop({
+      ...hook, event: 'Stop', input: { ...hook.input, hook_event_name: 'Stop' },
+    });
+
+    assert.match(String(answer?.reason), /finished, 1 pass of 1 finish items/u);
+    assert.equal(existsSync(join(place.home, 'usage')), false);
+    assert.deepEqual(readRunRows(run.runDirectory).map(({ kind }) => kind), ['revision']);
+  });
+
+test('keeps revision zero goals through a revision that asks for a judge', async (t) => {
+  const place = makePlace(t);
+
+  await type(place, '$autonomia:afk --no-nested finish the parser');
+
+  const run = readRun(place);
+  const path = join(run.runDirectory, 'finish.json');
+  const list = {
+    goals: [{ id: 'G1', text: 'finish the parser' }],
+    items: [{ id: 'F1', text: 'parse', check: { kind: 'command', command: 'true' } }],
+    fences: [],
+  };
+
+  writeFileSync(path, JSON.stringify(list));
+  assert.equal(record(place, 'revise --reason handover').status, 0);
+  writeFileSync(path, JSON.stringify({ ...list, goals: [{ id: 'G1', text: 'change' }] }));
+  assert.match(record(place, 'revise --reason change').stderr, /changes the goals of revision 0/u);
+  writeFileSync(path, JSON.stringify({ ...list, branch: 'main' }));
+  assert.equal(record(place, 'revise --reason branch').status, 0);
+  await type(place, '$autonomia:afk off');
+
+  const report = readFileSync(join(run.runDirectory, 'return.md'), 'utf8');
+
+  assert.match(report, /revision R1 has no verdict/u);
+  assert.match(report, /- Goal G1: finish the parser/u);
+});
+
+test('records direction answers and requires the outcome of the previous change', async (t) => {
+  const place = makePlace(t);
+  const words = 'direction --stand started --drift none --next test';
+
+  await type(place, '$autonomia:afk finish the parser');
+  assert.equal(record(place, words).status, 0);
+  assert.equal(record(place, words).status, 2);
+  assert.equal(record(place, `${ words } --previous tested`).status, 0);
+  await type(place, '$autonomia:afk off');
+
+  const report = readFileSync(join(readRun(place).runDirectory, 'return.md'), 'utf8');
+
+  assert.match(report, /- Direction: 2 rows; the last, at .*: started; drift: none; next: test\./u);
+});
+
+test('counts the run jobs on off and restores the remaining launch budget', async (t) => {
+  const place = makePlace(t);
+  const directory = join(makeHook(place, '', {}).runtime, 'orchestra');
+  const job = { role: 'reader', generation: 1, tree: 'a', limit: 2, capacity: 2 };
+
+  reserve(directory, { ...job, call: 'before' });
+  await type(place, '$autonomia:afk finish the parser');
+  reserve(directory, { ...job, call: 'during' });
+  await type(place, '$autonomia:afk off');
+
+  const report = readFileSync(join(readRun(place).runDirectory, 'return.md'), 'utf8');
+
+  assert.match(report, /Launches by agent type since the handover: 1 orchestra:reader\./u);
+  assert.partialDeepStrictEqual(readLimit(stateDir(place), SESSION), { kind: 'value', value: 61 });
 });

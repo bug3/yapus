@@ -64,6 +64,7 @@ const CODEX_CONFLICT = 'A Codex AFK run owns this repository. End or recover it 
   + 'here';
 const DEADLINE_MARGIN_MS = 1000;
 const FINISH_LIST = JSON.stringify({
+  goals: [{ id: 'G1', text: 'make the words read only' }],
   items: [{ id: 'F1', text: 'the words are read only', check: {
     kind: 'command', command: 'grep -q readonly src/words.ts', limitSeconds: 10,
   } }],
@@ -320,7 +321,15 @@ test('runs a typed handover past a refused write and a failing stop to its repor
     assert.equal(run.endReason, 'finished');
     assert.equal(hookPromptsOf(ran)[1]?.includes('the afk run has ended and its report is '
       + 'written'), true);
-    assert.ok(report.includes(`afk run ${ run.runId }: finished, 1 pass of 1 finish items.`));
+    const head = [
+      `# afk run ${ run.runId }: finished, 1 pass of 1 finish items; `
+        + 'a goal of the handover is not verified.',
+      '- Goals not verified: no start check R0 has a verdict.',
+      '- Goal G1: make the words read only',
+    ];
+
+    assert.deepEqual(report.split('\n').slice(0, head.length), head);
+    assert.equal(hookPromptsOf(ran)[1]?.includes('- Goal G1: make the words read only'), true);
     assert.deepEqual(markersOf(lab), endedMarkers(lab, run.runId));
   });
 

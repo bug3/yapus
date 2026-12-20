@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Handover, parseHandover, type Word } from '../../../../shared/afk/parse-handover.ts';
 import { type Fields, field } from '../../../../shared/files/read-record.ts';
@@ -11,8 +10,10 @@ import { checkHost } from '../host/check-host.ts';
 import { findClaudeRun } from '../host/find-claude-run.ts';
 import { type Account, readAccount } from '../host/read-account.ts';
 import { clearStaleMarker, markRepository, unmarkRepository } from '../mark-repository.ts';
+import { readNote } from '../read-note.ts';
 import { readSessionRun, type SessionRun, type SessionRunState } from '../read-session-run.ts';
 import { type Program, type ProgramRun, runProgram } from '../run-program.ts';
+import { syncLaunches } from '../sync-launches.ts';
 import { toCodexWords } from '../to-codex-words.ts';
 
 // What a Claude Code afk program answered: its text, or why it did not act.
@@ -27,9 +28,6 @@ interface StartRequest {
   readonly account: () => Promise<Account>;
 }
 
-const PREFACE_PATH = join(import.meta.dirname, '../codex-note.md');
-const RUN_TEXT_PLACE = '{run-text}';
-const BILLING_PLACE = '{billing}';
 // The file the command program saves the run text in, in the run directory,
 // as hooks/claude/autonomia/afk/state/get-run-text-path.ts names it, which
 // hooks/codex may not import.
@@ -126,7 +124,12 @@ async function answerStart(hook: Hook, prompt: string, start: StartRequest): Pro
 
   clearStaleMarker(field(input, 'cwd'), env, new Date().toISOString());
 
-  const ran = runWords(hook, prompt);
+  // Both record limit and Stop consult the nested-session switch before
+  // running claude -p /usage, even on a machine with a Claude subscription.
+  const command = start.handover.nestedSessions
+    ? prompt.replace(/^\/(?:autonomia:)?afk\b/u, '$& --no-nested')
+    : prompt;
+  const ran = runWords(hook, command);
 
   if (ran.kind === 'refused') {
     return message(hook, toCodexWords(ran.reason));
@@ -223,6 +226,7 @@ function runWords(hook: Hook, prompt: string): Ran {
       return taken;
     }
 
+    syncLaunches(hook, places.stateDir);
     const words = [places.stateDir, hook.session];
     const env = programEnv(hook.env, hook.initial);
     const run = runProgram('command', words, { stdin: '', env, limitMs: COMMAND_LIMIT_MS });
@@ -304,8 +308,9 @@ function started(hook: Hook, run: SessionRun, billing: Account): Fields {
   const runText = join(run.runDirectory, RUN_TEXT_FILE);
   const kind = billing === SUBSCRIPTION ? 'a ChatGPT sign-in'
     : `\`${ billing }\`, not a ChatGPT sign-in, so the run's steps can be billed`;
-  const preface = readFileSync(PREFACE_PATH, 'utf8')
-    .replaceAll(RUN_TEXT_PLACE, () => runText).replaceAll(BILLING_PLACE, () => kind);
+  const preface = 'An Autonomia run started in this Codex session. Before anything else, read '
+    + `the whole run text at \`${ runText }\`. `
+    + `Billing: the Codex account is ${ kind }.\n\n${ readNote() }`;
   const notice = hook.input.permission_mode === NEVER_ASKS ? ` ${ NEVER_NOTICE }` : '';
 
   return {

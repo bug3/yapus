@@ -7,8 +7,10 @@ import { isRecord } from '../../../../shared/is-record.ts';
 import type { Hook } from '../../../session/read-hook.ts';
 import { type AfkPlaces, afkPlaces, holdMarker, programEnv } from '../afk-places.ts';
 import { clearStaleMarker } from '../mark-repository.ts';
-import { readSessionRun } from '../read-session-run.ts';
+import { prepareStopRun } from '../read-session-run.ts';
 import { type ProgramRun, runProgram } from '../run-program.ts';
+import { syncLaunches } from '../sync-launches.ts';
+import { skipJudges } from './skip-judges.ts';
 
 const PROGRAM = 'autonomia afk stop';
 // A minute under the Stop hook's timeout of 3600 seconds, so the fallback
@@ -27,7 +29,7 @@ const MISSING = 'ENOENT';
 // The answer to a Codex Stop: while the session's run is active, Claude
 // Code's afk stop program judges the stop from the hook input with no
 // background task, through hooks/run.sh, with the state directory as its
-// plugin data directory, and its answer passes through; its stderr goes to
+// plugin data directory, and its answer skips judge launches; stderr goes to
 // the error log. A failure to run it blocks with Claude Code's fallback, at
 // most 3 stops in a row, and passes after. After every stop of a session that
 // holds a run, the repository marker is cleared when its run has ended or is
@@ -49,13 +51,15 @@ export function answerStop(hook: Hook): Fields | undefined {
 function judgeStop(hook: Hook): Fields | undefined {
   const { env, session } = hook;
   const places = afkPlaces(env);
-  const read = readSessionRun(places.stateDir, session);
+  const read = prepareStopRun(places.stateDir, session);
 
   if (read.kind !== 'active' && read.kind !== 'ended') {
     return undefined;
   }
 
-  const answer = read.kind === 'active' ? runStop(hook, places) : undefined;
+  const answer = read.kind === 'active'
+    ? runStop(hook, places, read.run.runDirectory)
+    : undefined;
 
   attempt(env, 'the repository marker could not be cleared', () => {
     clearStaleMarker(read.run.workRoot, env, new Date().toISOString());
@@ -64,8 +68,15 @@ function judgeStop(hook: Hook): Fields | undefined {
   return answer;
 }
 
-function runStop(hook: Hook, places: AfkPlaces): Fields | undefined {
+function runStop(
+  hook: Hook,
+  places: AfkPlaces,
+  runDirectory: string,
+): Fields | undefined {
   const { env, initial, input } = hook;
+
+  syncLaunches(hook, places.stateDir);
+
   const release = holdMarker(places, new Date().toISOString());
   let run: ProgramRun;
 
@@ -86,7 +97,11 @@ function runStop(hook: Hook, places: AfkPlaces): Fields | undefined {
   }
 
   if (run.kind === 'exited' && run.status === 0) {
-    return parseAnswer(run.stdout);
+    const answer = parseAnswer(run.stdout);
+
+    return answer === undefined ? undefined : skipJudges(answer, hook, {
+      stateDir: places.stateDir, runDirectory,
+    });
   }
 
   noteError(env, getRunFailure(run));

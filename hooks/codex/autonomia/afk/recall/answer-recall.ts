@@ -3,6 +3,7 @@ import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import type { Hook } from '../../../session/read-hook.ts';
 import { afkPlaces, holdMarker, programEnv } from '../afk-places.ts';
+import { readNote } from '../read-note.ts';
 import { readSessionRun } from '../read-session-run.ts';
 import { type ProgramRun, runProgram } from '../run-program.ts';
 
@@ -17,7 +18,7 @@ const NOT_GIVEN_BACK = 'the afk run is not given back';
 // run is active, or whose run state is invalid, Claude Code's afk recall
 // program answers from the hook input through hooks/run.sh, with the state
 // directory as its plugin data directory, and its context naming the run
-// text passes through. Another source, no run and an ended run give no
+// text gets the Codex note again. Another source, no run and an ended run give no
 // answer and run nothing. A program that fails throws with its first line.
 export function answerRecall(hook: Hook): Fields | undefined {
   const { env, session, initial, input } = hook;
@@ -74,7 +75,7 @@ function getRunFailure(run: ProgramRun): string {
   }
 }
 
-// The program's answer on stdout: none, or a JSON object passed as it is.
+// Keep the pointer the program chose, including its two-root fallback.
 function parseAnswer(stdout: string): Fields | undefined {
   if (stdout.trim() === '') {
     return undefined;
@@ -86,5 +87,16 @@ function parseAnswer(stdout: string): Fields | undefined {
     throw new Error(`the afk recall program answered with no JSON object; ${ NOT_GIVEN_BACK }`);
   }
 
-  return answer;
+  const output = answer.hookSpecificOutput;
+
+  if (!isRecord(output) || typeof output.additionalContext !== 'string') {
+    return answer;
+  }
+
+  return {
+    ...answer,
+    hookSpecificOutput: {
+      ...output, additionalContext: `${ output.additionalContext }\n\n${ readNote() }`,
+    },
+  };
 }

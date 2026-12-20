@@ -5,12 +5,14 @@ import { test, type TestContext } from 'node:test';
 import { afkPlaces } from '../../../../hooks/codex/autonomia/afk/afk-places.ts';
 import { markRepository } from '../../../../hooks/codex/autonomia/afk/mark-repository.ts';
 import { answerStop } from '../../../../hooks/codex/autonomia/afk/stop/answer-stop.ts';
+import { ledger, reserve } from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Hook } from '../../../../hooks/codex/session/read-hook.ts';
 import {
   getRestorePointRef,
 } from '../../../../hooks/claude/autonomia/afk/restore-point/get-restore-point-ref.ts';
 import { writeRunState } from '../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
 import { stopReasons } from '../../../../hooks/claude/autonomia/afk/stop/stop-reasons.ts';
+import { readRunRows } from '../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import {
   readRunState,
   type RunState,
@@ -23,6 +25,7 @@ import {
 } from '../../../../hooks/shared/afk/get-run-directory.ts';
 import { recordRestorePoint } from '../../../../hooks/shared/afk/restore/record-restore-point.ts';
 import { writeRestorePoint } from '../../../../hooks/shared/afk/restore/write-restore-point.ts';
+import { getPlansDirectory } from '../../../../hooks/shared/plan-link/get-plans-directory.ts';
 import { writeFinish } from '../../../hooks/claude/autonomia/afk/finish/write-finish.ts';
 import {
   type AfkRun,
@@ -39,11 +42,14 @@ const PAST_HOURS = 13;
 const REPOSITORY_MARKER = 'yapus-codex-afk';
 const ERRORS = 'afk-stop-errors.log';
 const FALLBACK = 'the afk stop hook could not run';
+const GOALS = [{ id: 'G1', text: 'finish the parser' }] as const;
 const FAILING = {
+  goals: GOALS,
   items: [{ id: 'F1', text: 'fails', check: { kind: 'command', command: 'false' } }],
   fences: [],
 };
 const PASSING = {
+  goals: GOALS,
   items: [{ id: 'F1', text: 'passes', check: { kind: 'command', command: 'true' } }],
   fences: [],
 };
@@ -65,7 +71,10 @@ function makeCodexRun(t: TestContext, startedAt = new Date().toISOString()): Cod
   const env = { HOME: home, PATH: process.env.PATH };
   const { stateDir, marker } = afkPlaces(env);
   const projectRoot = makeTempFiles(t, [{ path: 'tracked.txt', text: 'start\n' }]);
-  const state = { ...getRunState(projectRoot, SESSION, startedAt), pluginDataDir: stateDir };
+  const state = {
+    ...getRunState(projectRoot, SESSION, startedAt), pluginDataDir: stateDir,
+    nestedSessions: false,
+  };
 
   runGit(['add', '--all'], projectRoot);
   runGit(['commit', '--quiet', '--message', 'start'], projectRoot);
@@ -140,7 +149,12 @@ test('ends the run once its finish list passes, with its report and no marker le
   assert.equal(answer?.systemMessage,
     'The /afk run has ended (finished); this session is no longer in afk mode.');
   assert.equal(state.endReason, 'finished');
-  assert.equal(existsSync(join(state.runDirectory, RUN_FILES.report)), true);
+  const report = readFileSync(join(state.runDirectory, RUN_FILES.report), 'utf8');
+
+  assert.ok(report.startsWith(`# afk run ${ state.runId }: finished, 1 pass of 1 finish items; `
+    + 'a goal of the handover is not verified.\n- Goals not verified: no start check R0 has a '
+    + 'verdict.\n- Goal G1: finish the parser\n'));
+  assert.match(String(answer.reason), /- Goal G1: finish the parser/u);
   assert.deepEqual(
     [existsSync(codexRun.marker), existsSync(codexRun.repositoryMarker)],
     [false, false],
@@ -236,4 +250,131 @@ test('starts the count of fallback blocks again once the program runs', (t) => {
   answerStop(codexRun.hook);
 
   assert.match(String(answerStop(failing)?.reason), new RegExp(`^${ FALLBACK }`, 'u'));
+});
+
+test('gives the direction facts once without asking for a Claude judge at the hour', (t) => {
+  const { hook, run } = makeCodexRun(t, new Date(Date.now() - HOUR_MS).toISOString());
+
+  writeFinish(run, FAILING);
+
+  const answer = answerStop(hook);
+
+  assert.match(String(answer?.reason), /F1 fail, exit 1/u);
+  assert.match(String(answer?.reason), /record direction --stand/u);
+  assert.match(String(answer?.reason), /Direction review D1 skipped on Codex/u);
+  assert.match(String(answer?.systemMessage), /^afk direction check at .*1 fail/u);
+  assert.doesNotMatch(String(answer?.reason), /launch orchestra:diff-reviewer|judge D1/u);
+  assert.doesNotMatch(String(answerStop(hook)?.reason), /record direction/u);
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind),
+    ['revision', 'judge', 'check']);
+});
+
+test('names a ready slice once and counts the Codex job once across stops', (t) => {
+  const { hook, run } = makeCodexRun(t);
+  const plan = '2026-12/parser';
+  const directory = join(getPlansDirectory(run.projectRoot), plan);
+
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, 'plan.md'), [
+    '## Slices', '', '| Id | Needs | Files |', '| --- | --- | --- |',
+    '| S1 | | parser.ts |', '| S2 | | tests.ts |', '| S3 | S1 | words.ts |', '',
+  ].join('\n'));
+  writeRunState(run.dataDir, SESSION, { ...run.state, plan, planSource: 'prompt-log' });
+  writeFinish(run, FAILING);
+  reserve(join(hook.runtime, 'orchestra'), {
+    role: 'builder', slice: 'S1', generation: 1, tree: 'a', call: 'c1', limit: 2, capacity: 2,
+  });
+
+  assert.match(String(answerStop(hook)?.reason), /ready and nobody builds them: S2\./u);
+  assert.doesNotMatch(String(answerStop(hook)?.reason), /ready and nobody builds/u);
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ fields }) => fields.scope),
+    [undefined, 'ready']);
+  assert.match(readFileSync(join(run.state.runDirectory, RUN_FILES.report), 'utf8'),
+    /Launches by agent type since the handover: 1 orchestra:builder\./u);
+});
+
+test('asks once on an unjudged review and lets the next stop wait', (t) => {
+  const codexRun = makeCodexRun(t);
+  const { hook, run } = codexRun;
+
+  writeFinish(run, {
+    goals: GOALS,
+    items: [{ id: 'F1', text: 'read it', check: { kind: 'review', paths: ['tracked.txt'] } }],
+    fences: [],
+  });
+
+  const answer = answerStop(hook);
+
+  assert.match(String(answer?.reason), /F1 unjudged/u);
+  assert.doesNotMatch(String(answer?.reason), /record judge/u);
+  assert.equal(answerStop(hook), undefined);
+  assert.equal(readState(codexRun).endedAt, undefined);
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind),
+    ['revision', 'ask']);
+});
+
+test('skips the end reading in a run started before Codex turned nested sessions off', (t) => {
+  const codexRun = makeCodexRun(t);
+  const { hook, run } = codexRun;
+  const bin = makeTempDir(t);
+
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\ntouch "$HOME/usage"\n', { mode: 0o700 });
+  writeRunState(run.dataDir, SESSION, { ...run.state, nestedSessions: true });
+  writeFinish(run, PASSING);
+  answerStop({ ...hook, env: { ...hook.env, PATH: `${ bin }:${ hook.env.PATH ?? '' }` } });
+
+  assert.equal(readState(codexRun).endReason, 'finished');
+  assert.equal(existsSync(join(hook.home, 'usage')), false);
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind), ['revision']);
+});
+
+test('keeps failed commands active when a review has to wait', (t) => {
+  const { hook, run } = makeCodexRun(t);
+
+  writeFinish(run, {
+    goals: GOALS,
+    items: [
+      { id: 'F1', text: 'review', check: { kind: 'review', paths: ['tracked.txt'] } },
+      { id: 'F2', text: 'fail', check: { kind: 'command', command: 'false' } },
+    ],
+    fences: [],
+  });
+
+  answerStop(hook);
+  const next = answerStop(hook);
+
+  assert.equal(next?.decision, 'block');
+  assert.match(String(next.reason), /F1 asked\nF2 fail, exit 1/u);
+  assert.deepEqual(readRunRows(run.state.runDirectory).at(-1)?.fields.items, ['F1']);
+});
+
+test('does not ask on a command that prints a review request', (t) => {
+  const { hook, run } = makeCodexRun(t);
+  const command = 'printf "failed\\rF1 unjudged: none; judge it with record judge F1" && false';
+
+  writeFinish(run, {
+    goals: GOALS,
+    items: [{ id: 'F1', text: 'fail', check: { kind: 'command', command } }],
+    fences: [],
+  });
+
+  assert.equal(answerStop(hook)?.decision, 'block');
+  assert.deepEqual(readRunRows(run.state.runDirectory).map(({ kind }) => kind), ['revision']);
+});
+
+test('finishes a passing list when the job ledger cannot be read', (t) => {
+  const codexRun = makeCodexRun(t, new Date(Date.now() - HOUR_MS).toISOString());
+  const { hook, run } = codexRun;
+  const directory = join(hook.runtime, 'orchestra');
+
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(ledger(directory), 'not json');
+  writeFinish(run, PASSING);
+
+  const answer = answerStop(hook);
+
+  assert.match(String(answer?.reason), /finished, 1 pass of 1 finish items/u);
+  assert.doesNotMatch(String(answer?.reason), /record direction/u);
+  assert.equal(readState(codexRun).endReason, 'finished');
+  assert.equal(answerStop(hook), undefined);
 });

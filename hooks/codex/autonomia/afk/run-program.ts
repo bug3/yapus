@@ -11,7 +11,7 @@ const TIMED_OUT = 'ETIMEDOUT';
 const NO_PROCESS = 'ESRCH';
 
 // The Claude Code afk programs a Codex adapter runs.
-export type Program = 'door' | 'stop' | 'prompt' | 'command' | 'recall';
+export type Program = 'door' | 'stop' | 'prompt' | 'command' | 'recall' | 'record';
 
 export type ProgramRun =
   | { readonly kind: 'exited'; readonly status: number; readonly stdout: string;

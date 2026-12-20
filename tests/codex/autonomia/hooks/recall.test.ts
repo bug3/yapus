@@ -51,6 +51,8 @@ test('names the run text after a compaction during a run', (t) => {
   const runText = join(relative(state.projectRoot, state.runDirectory), 'run.md');
   const answer = answerRecall(hook);
 
+  assert.match(JSON.stringify(answer), /Skip .*judge R0/u);
+  assert.match(JSON.stringify(answer), /record direction/u);
   assert.partialDeepStrictEqual(answer, { hookSpecificOutput: { hookEventName: 'SessionStart' } });
   assert.match(JSON.stringify(answer), new RegExp(`\`${ runText }\``, 'u'));
 });

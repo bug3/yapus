@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
+import { writeRecord } from '../../../shared/files/write-record.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
 import { getSettingPath, type Leaf } from '../../../shared/settings/resolve-setting.ts';
@@ -27,6 +28,10 @@ export type SessionRunState =
 
 type Fields = Readonly<Record<string, unknown>>;
 
+type StateFile =
+  | Extract<SessionRunState, { kind: 'none' | 'invalid' }>
+  | { readonly kind: 'loaded'; readonly path: string; readonly fields: Fields & RunFields };
+
 interface RunFields {
   readonly runId: string;
   readonly runDirectory: string;
@@ -43,6 +48,24 @@ interface RunFields {
 // or a field missing or of another type. A file that exists but cannot be
 // read throws, as there.
 export function readSessionRun(stateDir: string, session: string): SessionRunState {
+  return describeRun(readStateFile(stateDir, session));
+}
+
+// A run started before Codex supplied --no-nested can still launch claude
+// from Stop. Turn off nested sessions once, preserving the rest of the
+// active state. If the write fails, do not run Stop with the old setting.
+export function prepareStopRun(stateDir: string, session: string): SessionRunState {
+  const file = readStateFile(stateDir, session);
+  const state = describeRun(file);
+
+  if (file.kind === 'loaded' && state.kind === 'active' && file.fields.nestedSessions === true) {
+    writeRecord(file.path, { ...file.fields, nestedSessions: false });
+  }
+
+  return state;
+}
+
+function readStateFile(stateDir: string, session: string): StateFile {
   if (!isSafeId(session)) {
     throw new Error('Invalid session id');
   }
@@ -60,10 +83,12 @@ export function readSessionRun(stateDir: string, session: string): SessionRunSta
     throw error;
   }
 
-  return parseState(text) ?? { kind: 'invalid', path };
+  const fields = parseState(text);
+
+  return fields === undefined ? { kind: 'invalid', path } : { kind: 'loaded', path, fields };
 }
 
-function parseState(text: string): SessionRunState | undefined {
+function parseState(text: string): (Fields & RunFields) | undefined {
   let fields: unknown;
 
   try {
@@ -72,11 +97,15 @@ function parseState(text: string): SessionRunState | undefined {
     return undefined;
   }
 
-  if (!isRecord(fields) || !hasRunFields(fields)) {
-    return undefined;
+  return isRecord(fields) && hasRunFields(fields) ? fields : undefined;
+}
+
+function describeRun(file: StateFile): SessionRunState {
+  if (file.kind !== 'loaded') {
+    return file;
   }
 
-  const { runId, runDirectory, projectRoot, deadline, workRoot, endedAt } = fields;
+  const { runId, runDirectory, projectRoot, deadline, workRoot, endedAt } = file.fields;
   const run = { runId, runDirectory, projectRoot, deadline, workRoot: workRoot ?? projectRoot };
 
   return { kind: endedAt === undefined || endedAt === null ? 'active' : 'ended', run };
