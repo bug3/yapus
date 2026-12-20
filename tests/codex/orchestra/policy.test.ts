@@ -19,7 +19,10 @@ test('binds one Codex role capability to every original agent', () => {
   const files = readdirSync(join(SOURCE, 'plugins/orchestra/agents')).sort();
 
   assert.deepEqual(Object.keys(roles).map((name) => `${ name }.md`).sort(), files);
-  assert.equal(roles['web-researcher'].mode, 'disabled');
+  assert.equal(roles['web-researcher'].mode, 'web');
+  assert.deepEqual(Object.entries(roles).flatMap(([name, role]) =>
+    role.webSearch === 'disabled' ? [] : [name]), ['web-researcher']);
+  assert.equal(roles['web-researcher'].webSearch, 'live');
   assert.equal(roles.finisher.mode, 'proposal');
   assert.equal(roles['diff-reviewer'].mode, 'review');
   assert.equal(roles['diff-reviewer'].timeout, 360000);

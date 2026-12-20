@@ -1,9 +1,9 @@
 <!-- #region row -->
-| **orchestra** | the size class of a task, managed workers that read, review and propose a change, the plan of deep work, the review before a turn ends | the web researcher; Codex's own subagent tools while orchestra is on |
+| **orchestra** | the size class of a task, managed workers that read, review, research the web and propose a change, the plan of deep work, the review before a turn ends | Codex's own subagent tools while orchestra is on |
 <!-- #endregion row -->
 
 <!-- #region section -->
-orchestra has the session rate a task `quick`, `standard` or `deep`, as in Claude Code. A change is `quick` when its approach is decided, it touches one file with one check, carries no risk and changes at most 150 lines; the session makes it itself. Beyond that the session may still edit lines it has read, and independent work goes to managed workers, each a separate Codex conversation that orchestra starts and follows through its tools `start`, `status`, `result`, `cancel` and `reconnect`. You can update the CLI during a session. Before sending work, orchestra verifies the parent session, the provider, the absence of a service tier and the worker's read-only permissions. While orchestra is on, Codex's own `spawn_agent`, `spawn_agents_on_csv` and `resume_agent` are denied.
+orchestra has the session rate a task `quick`, `standard` or `deep`, as in Claude Code. A change is `quick` when its approach is decided, it touches one file with one check, carries no risk and changes at most 150 lines; the session makes it itself. Beyond that the session may still edit lines it has read, and independent work goes to managed workers, each a separate Codex conversation that orchestra starts and follows through its tools `start`, `status`, `result`, `cancel` and `reconnect`. You can update the CLI during a session. Before sending work, orchestra verifies the parent session, the provider, the absence of a service tier, the worker's read-only permissions and its web search: live for the `web-researcher`, off for every other worker. While orchestra is on, Codex's own `spawn_agent`, `spawn_agents_on_csv` and `resume_agent` are denied.
 
 | Worker | Returns |
 | --- | --- |
@@ -11,7 +11,9 @@ orchestra has the session rate a task `quick`, `standard` or `deep`, as in Claud
 | `builder`, `finisher` | a patch as a proposal |
 | `plan-writer` | a plan as a draft |
 | `runner`, `mcp-operator` | no worker |
-| `web-researcher` | no worker, switched off |
+| `web-researcher` | an answer from Codex's web search, each claim with the URL of a page it opened, no project file and no shell |
+
+Each worker's conversation stays in Codex's history under the title `Yapus <role> <id8> · <model> · <effort> · <state>`, `<id8>` the first eight characters of its job id and `<state>` one of running, done, failed and cancelled, so `Yapus` finds them in Codex's thread list. It keeps the task, the source text sent to the worker and its answer; the conversations of a deep dive are not kept.
 
 The session applies a proposal itself with `apply_patch`, and does the work of a `runner` or an `mcp-operator` itself: a check runs as `$orchestra:status run -- <command>`, within 10 minutes. A session may start 60 workers unless you set another limit, a start that failed counting too, at most four at a time, and two that would change the same file do not run together; the conversations of a deep dive are counted in neither limit. `$orchestra:agent-limit 10`, `$orchestra:switch off` and `$orchestra:bug-hunt on --global` set what their names say, each typed as a message of its own.
 

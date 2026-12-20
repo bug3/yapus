@@ -2,56 +2,67 @@
   "reader": {
     "mode": "read",
     "maxEffort": "high",
-    "timeout": 120000
+    "timeout": 120000,
+    "webSearch": "disabled"
   },
   "runner": {
     "mode": "parent-command",
     "maxEffort": "none",
-    "timeout": 600000
+    "timeout": 600000,
+    "webSearch": "disabled"
   },
   "builder": {
     "mode": "proposal",
     "maxEffort": "high",
-    "timeout": 300000
+    "timeout": 300000,
+    "webSearch": "disabled"
   },
   "web-researcher": {
-    "mode": "disabled",
-    "maxEffort": "none",
-    "timeout": 0
+    "mode": "web",
+    "maxEffort": "high",
+    "timeout": 300000,
+    "webSearch": "live"
   },
   "mcp-operator": {
     "mode": "parent-tool",
     "maxEffort": "none",
-    "timeout": 120000
+    "timeout": 120000,
+    "webSearch": "disabled"
   },
   "plan-writer": {
     "mode": "plan",
     "maxEffort": "high",
-    "timeout": 300000
+    "timeout": 300000,
+    "webSearch": "disabled"
   },
   "plan-reviewer": {
     "mode": "plan-review",
     "maxEffort": "high",
-    "timeout": 360000
+    "timeout": 360000,
+    "webSearch": "disabled"
   },
   "finisher": {
     "mode": "proposal",
     "maxEffort": "high",
-    "timeout": 300000
+    "timeout": 300000,
+    "webSearch": "disabled"
   },
   "diff-reviewer": {
     "mode": "review",
     "maxEffort": "medium",
-    "timeout": 360000
+    "timeout": 360000,
+    "webSearch": "disabled"
   },
   "bug-hunter": {
     "mode": "hunt",
     "maxEffort": "high",
-    "timeout": 300000
+    "timeout": 300000,
+    "webSearch": "disabled"
   },
   "research-writer": {
     "mode": "structured",
     "maxEffort": "high",
-    "timeout": 180000
+    "timeout": 180000,
+    "webSearch": "disabled"
   }
 }
