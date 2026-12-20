@@ -85,7 +85,8 @@ function showHandoff(raw: string, project: string): void {
   const plugin = quoteWord(process.env.CLAUDE_PLUGIN_DATA ?? '');
   const start = `node ${ quoteWord(command) } ${ session } --plugin-data ${ plugin }`;
   const additionalContext = isOutgoing
-    ? `Save the verified step with ${ start } checkpoint TASK PROMPT_LINE SUMMARY NEXT [IDS]. `
+    ? `Save the verified step with ${ start } checkpoint TASK PROMPT_LINE SUMMARY NEXT [IDS] `
+      + '[-- CHECK], which runs CHECK and records its exit. '
       + `When writers close, use ${ start } release JOB GENERATION. Report ${ session }.`
     : [
       data ?? 'No matching Yapus session. Ask for a local source id.',

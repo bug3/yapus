@@ -9,7 +9,7 @@ Each question box you answer is written to that record as a box row, as in Claud
 
 `$memento:handoff` moves a task between sessions of the two clients on one machine. In the session that gives the task up:
 
-1. `checkpoint` saves where the task stands: the prompt it began with, the step done, the next step and the decisions it rests on. On Codex it is refused while a managed worker runs, as `release` is, the conversations of a deep dive aside.
+1. `checkpoint` saves where the task stands: the prompt it began with, the step done, the next step and the decisions it rests on. On Codex it is refused while a managed worker runs, as `release` is, the conversations of a deep dive aside. It also saves the last check, with its exit, when that check ran on the tree as it stands: on Codex the last `$orchestra:status run --`, in Claude Code the check named after `--` at the end of `checkpoint`, which it runs. A claim then asks for a retest only when the tree changed or the check failed.
 2. `release` gives the task up.
 
 In the session that takes it, `search` and `show` find the task and `claim` takes it. A claim needs the branch and the worktree the checkpoint was made in, and a task that was released; otherwise the session may read the task and not write. A name selects a task by its full text, which the list may show shortened; a name that is the full text of more than one task, or the full text of none and what the list shows of more than one, is refused with their ids. A claim also looks for the copy of the plan the checkpoint signed, under each checkout a session of the task worked in: it names the copy it found and is refused when none matches.
