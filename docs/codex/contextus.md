@@ -12,4 +12,6 @@ Each question starts a conversation that returns up to eight claims. A separate 
 Before reusing a dive, Contextus checks which shipped models are available. When a default falls back to the session's model, the research ID and stage records use that model and effort. The report and research file say web research was requested until a worker records a search or page open. They then say it was used.
 
 The research writer checks coverage in each lane. One round of up to four follow-up questions stays within the original lanes. The result is `research/<digest>.md` in the plan's directory. Check the accuracy of the sources before relying on their claims. If a stage may have started and returned no answer, the dive stops and blocks a restart. `$contextus:dive-report` names the stage.
+If you close the connection without a newline after the last request, Contextus may start it after input closes, so end each request with a newline and wait for its response before closing the connection.
+
 <!-- #endregion section -->
