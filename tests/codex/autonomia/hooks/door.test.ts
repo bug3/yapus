@@ -112,6 +112,66 @@ test('makes a patch one Write of each path it names, resolved against the cwd', 
   });
 });
 
+test('reads a patch whose *** lines are all written in the strict forms', () => {
+  const input = {
+    cwd: '/work', ...patch('*** Update File: a.txt', '*** Move to: b.txt', '@@', '-x', '+y',
+      '*** End of File', '*** Delete File: c.txt'),
+  };
+
+  assert.deepEqual(toDoorCalls(input), {
+    kind: 'calls',
+    calls: ['/work/a.txt', '/work/b.txt', '/work/c.txt'].map((path) => ({
+      ...input, tool_name: 'Write', tool_input: { file_path: path },
+    })),
+  });
+});
+
+test('calls a patch unreadable when a *** line has a space before or after it', () => {
+  const unreadable = { kind: 'unreadable' };
+
+  assert.deepEqual(toDoorCalls(patch('*** Add File: a.txt', '+a', '  *** Update File: b.txt',
+    '+b')), unreadable);
+  assert.deepEqual(toDoorCalls(patch('*** Add File: a.txt', '+a', '\t*** Update File: b.txt',
+    '+b')), unreadable);
+  assert.deepEqual(toDoorCalls(patch('*** Update File: b.txt  ', '+b')), unreadable);
+  assert.deepEqual(toDoorCalls(patch('*** Add File: a.txt', ' *** End of File')), unreadable);
+  assert.deepEqual(toDoorCalls(patch('*** Add File: a.txt', '+a', '\u0085*** Add File: b.txt',
+    '+b')), unreadable);
+});
+
+test('calls a patch unreadable when a path has a space before or after it', () => {
+  const unreadable = { kind: 'unreadable' };
+
+  assert.deepEqual(toDoorCalls(patch('*** Add File:  a.txt ', '+a')), unreadable);
+  assert.deepEqual(toDoorCalls(patch('*** Add File:  a.txt', '+a')), unreadable);
+  assert.deepEqual(toDoorCalls(patch('*** Update File: a.txt', '*** Move to: b.txt\t')),
+    unreadable);
+  assert.deepEqual(toDoorCalls(patch('*** Delete File: ')), unreadable);
+  assert.deepEqual(toDoorCalls(patch('*** Add File: a.txt\u0085', '+a')), unreadable);
+});
+
+test('calls a patch unreadable when a *** line is no form the guard reads', () => {
+  const unreadable = { kind: 'unreadable' };
+
+  assert.deepEqual(toDoorCalls(patch('*** Add File: a.txt', '+a', '*** Rename File: b.txt')),
+    unreadable);
+  assert.deepEqual(toDoorCalls(patch('*** Add File: a.txt', '+a', '*** Delete file: b.txt')),
+    unreadable);
+});
+
+test('calls a patch unreadable when a Move to line does not follow an Update File line', () => {
+  assert.deepEqual(toDoorCalls(patch('*** Add File: a.txt', '+a', '*** Move to: b.txt')),
+    { kind: 'unreadable' });
+});
+
+test('calls a patch unreadable when patchFiles reads none of its file headers', () => {
+  const command = ['note', '*** Begin Patch', '*** Add File: a.txt', '+a', '*** End Patch']
+    .join('\n');
+
+  assert.deepEqual(toDoorCalls({ tool_name: 'apply_patch', tool_input: { command } }),
+    { kind: 'unreadable' });
+});
+
 test('calls a patch with no path unreadable, and passes other tools as Codex calls them', () => {
   const bash = { tool_name: 'Bash', tool_input: { command: 'ls' } };
   const mcp = { tool_name: 'mcp__app__send', tool_input: { text: 'x' } };
@@ -183,6 +243,16 @@ test('denies a patch whose paths cannot be read during a run', (t) => {
   assert.match(String(reasonOf(answer)), /^the afk guard cannot read which files this patch /u);
 });
 
+test('denies a patch that hides a header behind a space during a run', (t) => {
+  const run = makeCodexRun(t);
+  const written = join(realpathSync(run.stateDir), 'x');
+  const answer = preToolUse(run, patch(`*** Update File: ${ TRACKED }`, '+y',
+    `  *** Add File: ${ written }`, '+x'));
+
+  assert.match(String(reasonOf(answer)), /^the afk guard cannot read which files this patch /u);
+  assert.deepEqual(readRunRows(run.runDirectory), []);
+});
+
 test('denies both question tools with the record line after their question rows', (t) => {
   const run = makeCodexRun(t);
   const record = formatRunCommand('claude/autonomia/afk/record', [run.stateDir, run.session]);
@@ -220,6 +290,7 @@ test('answers an escalated command\'s approval with the guard\'s behavior', (t) 
 const REFUSED_CALLS: readonly Fields[] = [
   { tool_name: 'Bash', tool_input: { command: 'git push' } },
   { tool_name: 'apply_patch', tool_input: { command: 'x' } },
+  patch(`*** Add File: ${ TRACKED }`, '+a', '  *** Update File: other.txt', '+b'),
   { tool_name: 'request_user_input', tool_input: QUESTION_INPUT },
 ];
 

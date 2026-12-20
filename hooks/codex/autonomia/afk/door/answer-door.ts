@@ -15,7 +15,9 @@ const PERMISSION_REQUEST = 'PermissionRequest';
 const DENY = 'deny';
 const UNREADABLE_PATCH = 'the afk guard cannot read which files this patch writes, so a run '
   + 'refuses it; send a patch that opens with *** Begin Patch, ends with *** End Patch and names '
-  + 'each file on an Add, Update or Delete File line';
+  + 'each file on an Add, Update or Delete File line, and write every line that starts with *** '
+  + 'as one of those, a Move to line right under its Update File line or *** End of File, with '
+  + 'no space before or after the line or its path';
 
 // The answer of Claude Code's afk door to a Codex PreToolUse or
 // PermissionRequest of the session's active run, through each call
