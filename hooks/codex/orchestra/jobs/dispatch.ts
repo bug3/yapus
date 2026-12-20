@@ -141,9 +141,14 @@ function landingCommand(base: string, head: string, paths: readonly string[]): s
   // Git diff excludes untracked entries, including ignored files and dangling links.
   const destinations = names.map((name) => {
     const path = `"$root"/'${ name }'`;
+    const parents = Array.from(name.matchAll(/\//g), ({ index }) => {
+      const parent = `"$root"/'${ name.slice(0, index) }'`;
+
+      return `[ ! -L ${ parent } ] && { [ ! -e ${ parent } ] || [ -d ${ parent } ]; } && `;
+    }).join('');
 
     return `{ git cat-file -e '${ base }:${ name }' 2>/dev/null || `
-      + `{ [ ! -e ${ path } ] && [ ! -L ${ path } ]; }; }`;
+      + `{ ${ parents }[ ! -e ${ path } ] && [ ! -L ${ path } ]; }; }`;
   }).join(' && ');
   const diff = 'git diff --quiet --no-ext-diff --no-textconv --ignore-submodules=none';
   const against = `${ base } -- ${ scope }`;

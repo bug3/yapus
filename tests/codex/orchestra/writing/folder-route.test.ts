@@ -171,6 +171,37 @@ test('refuses ignored files and dangling links at a new landing destination', as
   assert.equal(readFileSync(path, 'utf8'), AFTER);
 });
 
+test('refuses landing under an ignored file or link and keeps the parent', async (t) => {
+  const lab = setup(t);
+  const name = 'output/reports/report.txt';
+  const parent = join(lab.cwd, 'output');
+  const worker = fake((access) => {
+    assert.equal(access.kind, 'folder');
+    mkdirSync(join(access.cwd, 'output/reports'), { recursive: true });
+    commitIn(access, [[name, AFTER]]);
+
+    return 'DONE';
+  });
+  const reply = await launch(lab, start(lab, { paths: [name] }), worker.open);
+
+  assert.equal(typeof reply.land, 'string');
+  const land = () => spawnSync('sh', ['-c', String(reply.land)], {
+    cwd: lab.cwd, env: getGitEnv(process.env), timeout: 10000,
+  }).status;
+
+  writeFileSync(join(lab.cwd, '.git/info/exclude'), 'output\n');
+  writeFileSync(parent, BEFORE);
+  assert.equal(land(), 1);
+  assert.equal(readFileSync(parent, 'utf8'), BEFORE);
+  rmSync(parent);
+  symlinkSync('src', parent);
+  assert.equal(land(), 1);
+  assert.equal(readlinkSync(parent), 'src');
+  rmSync(parent);
+  assert.equal(land(), 0);
+  assert.equal(readFileSync(join(lab.cwd, name), 'utf8'), AFTER);
+});
+
 test('refuses replay after the main checkout renames a destination', async (t) => {
   const lab = setup(t);
   const worker = fake((access) => {
