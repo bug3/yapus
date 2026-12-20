@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -136,6 +139,37 @@ function commitIn(access: Access, files: readonly (readonly [string, string])[])
 function proposing(inFolder: Behave): Fake {
   return fake((access) => access.kind === 'read-only' ? PATCH : inFolder(access));
 }
+
+test('refuses ignored files and dangling links at a new landing destination', async (t) => {
+  const lab = setup(t);
+  const name = "src/new's.ts";
+  const path = join(lab.cwd, name);
+  const worker = fake((access) => {
+    commitIn(access, [[name, AFTER]]);
+
+    return 'DONE';
+  });
+  const reply = await launch(lab, start(lab, { paths: [name] }), worker.open);
+
+  assert.equal(typeof reply.land, 'string');
+  const land = () => spawnSync('sh', ['-c', String(reply.land)], {
+    cwd: join(lab.cwd, 'src'), env: getGitEnv(process.env), timeout: 10000,
+  }).status;
+
+  writeFileSync(path, BEFORE);
+  assert.equal(land(), 1);
+  assert.equal(readFileSync(path, 'utf8'), BEFORE);
+  writeFileSync(join(lab.cwd, '.git/info/exclude'), name);
+  assert.equal(land(), 1);
+  assert.equal(readFileSync(path, 'utf8'), BEFORE);
+  rmSync(path);
+  symlinkSync('missing', path);
+  assert.equal(land(), 1);
+  assert.equal(readlinkSync(path), 'missing');
+  rmSync(path);
+  assert.equal(land(), 0);
+  assert.equal(readFileSync(path, 'utf8'), AFTER);
+});
 
 test('refuses replay after the main checkout renames a destination', async (t) => {
   const lab = setup(t);

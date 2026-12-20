@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { checkCommand } from '../../../hooks/codex/orchestra/check-command.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
-import { reserve, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { reserve, settle, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { invocation, register } from '../../../hooks/codex/orchestra/register.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
-import { type Fields } from '../../../hooks/shared/files/read-record.ts';
+import { hashText } from '../../../hooks/shared/files/hash-text.ts';
+import { type Fields, readRecord } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { workDirectory, workRecord } from '../../../hooks/shared/history/work-record.ts';
@@ -285,6 +286,49 @@ function reconnect(hook: Hook, id: string) {
 
   return { run, spawn, reply };
 }
+
+test('reconnect settles a bound child from its saved stop without a reply', async (t) => {
+  const { hook, admit, directory, stop } = setup(t);
+
+  admit();
+  await stop('DONE\nEvidence');
+  assert.ok(existsSync(join(directory, 'returns', hashText('child'))));
+  const [job] = snapshot(directory).jobs;
+
+  assert.ok(job !== undefined);
+  assert.ok(settle(directory, job.id, { generation: 1, state: 'running', thread: 'child' }));
+  const { run } = reconnect(hook, job.id);
+
+  assert.equal((await run('root')).state, 'completed');
+  assert.equal(snapshot(directory).jobs[0]?.text, 'DONE\nEvidence');
+  assert.equal(existsSync(join(directory, 'returns', hashText('child'))), false);
+});
+
+test('keeps a native stop while a managed refund cannot write the work record', async (t) => {
+  const { hook, admit, bind, directory, stop } = setup(t);
+  const slot = inherit(hook);
+
+  admit();
+  await bind();
+  const { id } = reserve(directory, {
+    role: 'reader', slot, call: 'managed', limit: 60, capacity: 4, generation: 2, tree: 'tree',
+  });
+  const path = join(directory, 'jobs.json');
+  const saved = readRecord(path);
+  const [native, managed] = snapshot(directory).jobs;
+
+  assert.ok(native !== undefined && managed?.id === id);
+  writeRecord(path, { ...saved, refund: { ...managed, state: 'failed' } });
+  const record = join(workDirectory(slot.store), 'work.json');
+  const work = workRecord(slot.store, slot.id);
+
+  writeRecord(record, { ...work, released: true });
+  await assert.rejects(stop('DONE'), /Cannot refund/);
+  assert.equal(readRecord(join(directory, 'returns', hashText('child'))).text, 'DONE');
+  writeRecord(record, work);
+  assert.equal((await reconnect(hook, native.id).run('root')).state, 'completed');
+  assert.equal(workRecord(slot.store, slot.id).remaining, 2);
+});
 
 test('reconnect pairs a saved stop with the interrupted spawn in the parent log', async (t) => {
   const { hook, admit, directory, stop } = setup(t);

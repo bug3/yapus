@@ -20,7 +20,7 @@ import { OPERATOR, operatorDefinition } from '../package/agents/native-agent.ts'
 import type { Hook } from '../session/read-hook.ts';
 import { context, deny } from '../session/run-hook.ts';
 import { currentSlot } from './jobs/current-slot.ts';
-import { CAPACITY, type Job, NATIVE_ROLE, reserve, settle, snapshot } from './jobs/ledger.ts';
+import { CAPACITY, type Job, NATIVE_ROLE, nativeJobs, reserve, settle } from './jobs/ledger.ts';
 import type { Invocation } from './register.ts';
 import { validateReturn } from './roles/prepare-task.ts';
 
@@ -201,18 +201,27 @@ async function spawnReply(
 }
 
 export async function reconnectNative(request: Invocation, job: Job): Promise<void> {
-  const response = await recordedChild(request, job.call);
+  const response = job.state === 'running' ? { agent_id: job.thread }
+    : await recordedChild(request, job.call);
 
   bind(join(request.runtime, 'orchestra'), job.call, response);
 }
 
-function finish(directory: string, job: Job, text: string): void {
+function finish(directory: string, job: Job, path: string): void {
+  const { text } = readRecord(path);
+
+  if (typeof text !== 'string') {
+    return;
+  }
+
   const verdict = validateReturn(text);
 
-  settle(directory, job.id, {
+  if (settle(directory, job.id, {
     generation: job.generation, state: verdict === '' ? 'failed' : 'completed',
     ...verdict === '' ? { text: 'Missing operator verdict' } : { verdict, text },
-  });
+  })) {
+    unlinkSync(path);
+  }
 }
 
 // SubagentStart precedes the response and has no call id. Pair only by the
@@ -227,8 +236,7 @@ function bind(directory: string, call: unknown, response: unknown): void {
   const returns = join(directory, 'returns');
 
   withLock(returns, () => {
-    const job = snapshot(directory).jobs.find((entry) => entry.role === NATIVE_ROLE
-      && entry.call === call && entry.state === 'reserved');
+    const job = nativeJobs(directory).find((entry) => entry.call === call);
 
     if (job === undefined) {
       return;
@@ -236,14 +244,11 @@ function bind(directory: string, call: unknown, response: unknown): void {
 
     const { generation, id } = job;
     const path = join(returns, hashText(thread));
+    const isBound = job.state === 'running' && job.thread === thread;
 
-    if (settle(directory, id, { generation, state: 'running', thread }) && existsSync(path)) {
-      const { text } = readRecord(path);
-
-      if (typeof text === 'string') {
-        finish(directory, job, text);
-        unlinkSync(path);
-      }
+    if ((isBound || (job.state === 'reserved'
+      && settle(directory, id, { generation, state: 'running', thread }))) && existsSync(path)) {
+      finish(directory, job, path);
     }
   });
 }
@@ -252,13 +257,19 @@ function returned(directory: string, thread: string, text: string): void {
   const returns = join(directory, 'returns');
 
   withLock(returns, () => {
-    const jobs = snapshot(directory).jobs.filter((entry) => entry.role === NATIVE_ROLE);
+    const jobs = nativeJobs(directory);
     const job = jobs.find((entry) => entry.thread === thread);
+    const path = join(returns, hashText(thread));
 
-    if (job?.state === 'running') {
-      finish(directory, job, text);
-    } else if (job === undefined && jobs.some((entry) => entry.state === 'reserved')) {
-      writeRecord(join(returns, hashText(thread)), { text });
+    if (job?.state === 'running' || (job === undefined
+      && jobs.some((entry) => entry.state === 'reserved'))) {
+      if (!existsSync(path)) {
+        writeRecord(path, { text });
+      }
+
+      if (job !== undefined) {
+        finish(directory, job, path);
+      }
     }
   });
 }

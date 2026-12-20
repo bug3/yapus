@@ -14,6 +14,7 @@ import { author } from '../../../../hooks/codex/orchestra/jobs/observe-proposal.
 import {
   type Folder, landFolder, openFolder, removeFolder,
 } from '../../../../hooks/codex/orchestra/worker/job-folder.ts';
+import { hashText } from '../../../../hooks/shared/files/hash-text.ts';
 import { getGitEnv, runGit } from '../../../helpers/run-git.ts';
 import { BEFORE, type Lab, makeLab } from '../../fixtures/make-lab.ts';
 
@@ -159,7 +160,13 @@ test('lands the job branch under its own ref and reads commits and leftovers the
 test('checks every replayed path but attributes only the final staged change', (t) => {
   const { lab, directory, folder } = open(t);
   const paths = ['src/words.ts', 'src/temporary.ts'];
-  const { id } = reserve(directory, { ...START, role: 'finisher', paths });
+  const plan = '.yapus/plans/2026-12/check/plan.md';
+
+  mkdirSync(join(lab.cwd, '.yapus/plans/2026-12/check'), { recursive: true });
+  writeFileSync(join(lab.cwd, plan), '# Plan');
+  const { id } = reserve(directory, {
+    ...START, role: 'finisher', paths, plan, planDigest: hashText('# Plan'),
+  });
   const first = commit(folder, [['src/temporary.ts', 'export {};\n']]);
 
   runGit(['rm', '-q', 'src/temporary.ts'], folder.tree);

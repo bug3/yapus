@@ -23,6 +23,7 @@ interface Request {
   readonly paths?: readonly string[];
   readonly slice?: string;
   readonly planDigest?: string;
+  readonly plan?: string;
   readonly author?: string;
   readonly base?: string;
   readonly call: string;
@@ -95,6 +96,11 @@ export function snapshot(directory: string): Ledger {
   return failedStarts === undefined ? saved : {
     ...saved, jobs: [...saved.jobs, ...failedStarts].sort((a, b) => a.started - b.started),
   };
+}
+
+// A stop must be durable before settlement attempts any pending refund.
+export function nativeJobs(directory: string): readonly Job[] {
+  return readLedger(directory).jobs.filter((job) => job.role === NATIVE_ROLE);
 }
 
 function readLedger(directory: string): Saved {

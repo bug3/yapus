@@ -98,7 +98,7 @@ function committedSlice(t: TestContext) {
   const step = sliceState(where, PLAN, 'S1');
   const { id } = reserve(directory, {
     ...JOB, role: 'finisher', call: 'writer', tree: 'inputs', paths: ['src/words.ts'],
-    planDigest: step.digest,
+    plan: PLAN, planDigest: step.digest,
   });
   const opened = openFolder({ initial: cwd, env: lab.env, directory, job: id, role: 'finisher' });
 
@@ -707,6 +707,43 @@ test('a finish whose review ran in its writer\'s thread asks for an independent 
   reviewAgain(slice, { author: slice.writer }, { ...APPROVE, thread: 'author' });
 
   assert.equal(refusal(slice.where), UNOBSERVED);
+});
+
+test('leaves a committed finisher unattributed when its plan is missing', (t) => {
+  const { lab, cwd, where: { directory, env } } = committedSlice(t);
+
+  rmSync(join(lab.cwd, PLAN));
+  assert.deepEqual(reviewAuthor(directory, ['src/words.ts'], { initial: cwd, env }), {});
+});
+
+test('keeps the current proposal when a past plan landed the same staged slice', (t) => {
+  const slice = committedSlice(t);
+  const { lab, cwd, where } = slice;
+  const { directory, env } = where;
+  const paths = ['src/words.ts'];
+  const path = join(lab.cwd, PLAN);
+
+  writeFileSync(path, `${ readFileSync(path, 'utf8') }\nRevised criteria\n`);
+  const { digest, path: receipt } = sliceState(where, PLAN, 'S1');
+  const { id } = reserve(directory, {
+    ...JOB, role: 'finisher', call: 'revision', tree: 'inputs', paths,
+    planDigest: digest,
+  });
+
+  settle(directory, id, { ...DONE, ...PROPOSAL });
+  writeRecord(join(directory, 'author.json'), {
+    id, paths, revision: runGit(['rev-parse', 'HEAD'], cwd), result: sources(cwd, paths).tree,
+  });
+  const request = { initial: cwd, env, args: { slice: 'S1', plan: PLAN } };
+  const found = reviewAuthor(directory, paths, request);
+
+  assert.deepEqual(found, { author: id });
+  assert.deepEqual(reviewAuthor(directory, paths, {
+    initial: cwd, env, args: { slice: 'S1' },
+  }), { author: id });
+  reviewAgain(slice, found, APPROVE);
+  finishSlice(where, ARGS);
+  assert.equal(readRecord(receipt).writer, id);
 });
 
 test('prefers the committed slice finisher to an old builder proposal with the same text', (t) => {

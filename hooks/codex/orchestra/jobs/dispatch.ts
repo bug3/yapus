@@ -72,7 +72,7 @@ export async function dispatch(
   const deadline = performance.now() + (name === 'result' ? 2500 : 0);
   let job = find();
 
-  if (name === 'reconnect' && job?.role === NATIVE_ROLE && job.state === 'reserved') {
+  if (name === 'reconnect' && job?.role === NATIVE_ROLE && isPending(job)) {
     await reconnectNative(request, job);
     job = find();
   }
@@ -128,7 +128,7 @@ function folderReply(job: Job): Fields {
   return {
     folder: { tree, git, branch, base, head, commits },
     ...job.role !== 'runner' && job.state === 'completed' && head !== undefined && hasCommits
-      && paths !== undefined && (replay === undefined || 'paths' in replay)
+      && paths !== undefined && paths.length > 0 && (replay === undefined || 'paths' in replay)
       && /^[0-9a-f]{40,64}$/.test(base) && /^[0-9a-f]{40,64}$/.test(head)
       ? { land: landingCommand(base, head, paths) } : {},
   };
@@ -136,12 +136,20 @@ function folderReply(job: Job): Fields {
 
 // Check the index and checkout at replay time. A rename must never redirect the pick.
 function landingCommand(base: string, head: string, paths: readonly string[]): string {
-  const scope = paths.map((path) =>
-    `':(top,literal)${ path.replaceAll("'", "'\\''") }'`).join(' ');
+  const names = paths.map((path) => path.replaceAll("'", "'\\''"));
+  const scope = names.map((name) => `':(top,literal)${ name }'`).join(' ');
+  // Git diff excludes untracked entries, including ignored files and dangling links.
+  const destinations = names.map((name) => {
+    const path = `"$root"/'${ name }'`;
+
+    return `{ git cat-file -e '${ base }:${ name }' 2>/dev/null || `
+      + `{ [ ! -e ${ path } ] && [ ! -L ${ path } ]; }; }`;
+  }).join(' && ');
   const diff = 'git diff --quiet --no-ext-diff --no-textconv --ignore-submodules=none';
   const against = `${ base } -- ${ scope }`;
 
-  return `${ diff } --cached ${ against } && ${ diff } ${ against } && `
+  return `root=$(git rev-parse --show-toplevel) && ${ destinations } && `
+    + `${ diff } --cached ${ against } && ${ diff } ${ against } && `
     + `git cherry-pick --no-commit -Xno-renames ${ base }..${ head }`;
 }
 
@@ -201,7 +209,9 @@ function launch(request: Invocation, jobs: Jobs, open: typeof openWorker): Field
     paths: change.paths,
     ...slot === undefined ? {} : { slot },
     ...role === 'diff-reviewer' ? author(directory, change.paths, request) : {},
-    ...change.planDigest === undefined ? {} : { planDigest: change.planDigest },
+    ...change.planDigest === undefined ? {} : {
+      planDigest: change.planDigest, plan: field(args, 'plan'),
+    },
     ...typeof args.slice === 'string' ? { slice: args.slice } : {},
     ...typeof args.base === 'string' ? { base: args.base } : {},
   });

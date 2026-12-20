@@ -4,6 +4,8 @@ import { hashText } from '../../../shared/files/hash-text.ts';
 import { readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { runGit } from '../../../shared/git/run-git.ts';
+import { planSignature } from '../../../shared/handoff/continue-work.ts';
+import { getPlanFile } from '../../../shared/plan-link/get-plan-file.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { patchFiles } from '../../session/patch-files.ts';
@@ -133,7 +135,7 @@ function committed(
   request: Request,
 ): { author?: string } {
   const sorted = paths.toSorted();
-  const root = projectIdentity(request.initial, request.env).directory;
+  const { primary, directory: root } = projectIdentity(request.initial, request.env);
   const list = (command: readonly string[], row: RegExp) => {
     const read = runGit([...command, '--', ...sorted], root, request.env);
 
@@ -150,12 +152,30 @@ function committed(
     return {};
   }
 
-  const staged = list(['ls-files', '--stage', '-z'], /^(\d{6}) ([0-9a-f]+) 0\t(.*)$/s);
   const target = request.args?.slice;
-  const { jobs } = snapshot(directory);
-  const job = jobs.findLast(({ role, state, verdict, folder, slice, thread }) =>
+  const candidates = snapshot(directory).jobs.filter(({ role, state, verdict, slice, thread }) =>
     role === 'finisher' && state === 'completed' && verdict === 'COMMITTED'
-    && (target === undefined || (slice === target && thread !== undefined))
+    && (target === undefined || (slice === target && thread !== undefined)));
+  const plans = new Set(candidates.map((job) => job.plan));
+  const name = request.args?.plan ?? (plans.size === 1 ? candidates[0]?.plan : undefined);
+  const file = typeof name === 'string' ? getPlanFile(primary, join(primary, name)) : undefined;
+
+  if (candidates.length === 0 || file?.file !== 'plan.md') {
+    return {};
+  }
+
+  let digest: string | undefined;
+
+  try {
+    digest = planSignature(primary, file.plan);
+  } catch {
+    // A missing or unreadable plan cannot establish authorship.
+    return {};
+  }
+
+  const staged = list(['ls-files', '--stage', '-z'], /^(\d{6}) ([0-9a-f]+) 0\t(.*)$/s);
+  const job = candidates.findLast(({ folder, planDigest, plan }) =>
+    digest !== undefined && planDigest === digest && (plan === undefined || plan === name)
     && folder?.head !== undefined && /^[0-9a-f]{40,64}$/.test(folder.head)
     && JSON.stringify(folder.paths?.toSorted()) === JSON.stringify(sorted)
     && staged !== undefined && list(['ls-tree', '-r', '-z', '--full-tree', folder.head],
