@@ -37,6 +37,7 @@ import {
   LAUNCHES,
 } from '../../../../../../hooks/claude/shared/gates/launch/admit-launch.ts';
 import {
+  getAgentsPath,
   recordAgentRow,
 } from '../../../../../../hooks/claude/orchestra/record-agent-row.ts';
 import { getSettingPath } from '../../../../../../hooks/shared/settings/resolve-setting.ts';
@@ -97,6 +98,8 @@ const HOLD_ROWS = [
   { kind: 'hold', item: 'F1', row: 1 },
 ];
 const SECOND_MS = 1000;
+const MINUTE_MS = 60 * SECOND_MS;
+const DIRECTION_CHECK: NewRow = { kind: 'check', scope: 'direction', done: [], ready: [] };
 const READY_PLAN = '2026-12/topic';
 const TIME_LIMIT_NOTICE = 'The /afk run has ended (time limit); this session is no longer in afk '
   + 'mode.';
@@ -148,6 +151,31 @@ test('runs the finish check when a source of the nudge throws', async (t) => {
 
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+});
+
+test('blocks a stop with the direction facts 30 minutes after the start', async (t) => {
+  const run = makeStopRun(t);
+  const time = new Date(Date.parse(run.state.startedAt) + 30 * MINUTE_MS).toISOString();
+  const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+  const again = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run's direction check at .+Z, every 30 minutes: /u);
+  assert.match(answer.notice ?? '', /^afk direction check at .+Z: no finish check has run\.$/u);
+  assert.deepEqual(again, { kind: 'pass', detail: undefined });
+});
+
+test('runs the finish check when the facts are due and the agent record is unread', async (t) => {
+  const run = makeStopRun(t);
+  const time = new Date(Date.parse(run.state.startedAt) + 30 * MINUTE_MS).toISOString();
+
+  // A directory in place of the agent record makes the launches unread.
+  mkdirSync(getAgentsPath(run.dataDir), { recursive: true });
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+  assert.equal(answer.notice, undefined);
 });
 
 test('passes a stop of a session with no run', async (t) => {
@@ -269,6 +297,9 @@ test('keeps the run active and passes past the deadline with no report to give',
 
 test('judges a stop at the deadline itself by the finish list', async (t) => {
   const run = makeStopRun(t);
+
+  // A direction check a minute before keeps the direction facts from being due.
+  appendRunRow(run.state.runDirectory, DIRECTION_CHECK, getMinuteBefore(run.state.deadline));
   const answer = await getStopAnswer(getStopInput(run, run.state.deadline));
 
   assert.ok(answer.kind === 'block');
@@ -1027,4 +1058,9 @@ async function getBackgroundAnswer(
     isUnchanged,
     existsSync(getActiveMarkerPath(run.pluginDataDir)),
   ];
+}
+
+// The ISO time a minute before the time.
+function getMinuteBefore(time: string): string {
+  return new Date(Date.parse(time) - MINUTE_MS).toISOString();
 }

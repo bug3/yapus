@@ -4,6 +4,9 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { readRunRows } from '../../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import {
+  appendRunRow,
+} from '../../../../../../../hooks/claude/autonomia/afk/record/append-run-row.ts';
+import {
   LAUNCHES,
 } from '../../../../../../../hooks/claude/shared/gates/launch/admit-launch.ts';
 import {
@@ -60,7 +63,9 @@ const SLICES_REASON = 'the afk run goes on: these slices of the plan are ready a
   + 'them: S02. Start each now, in the background and in one message, or record with `record '
   + 'decide` why one waits; the Stop hook names each row once.';
 const NONE = { kind: 'none' };
-const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DIRECTION = /^the afk run's direction check at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z, every 30 minutes: /u;
 
 test('blocks with the ready rows and writes a ready check row', (t) => {
   const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
@@ -222,6 +227,110 @@ test('gives nothing when the check row cannot be written', (t) => {
   assert.deepEqual(readRunRows(run.state.runDirectory), []);
 });
 
+test('gives the direction facts at the first stop 30 minutes after the start', (t) => {
+  const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
+  const sooner = getRunNudge(run, getLater(run, 29));
+  const due = getRunNudge(run, getLater(run, 30));
+  const again = getRunNudge(run, getLater(run, 31));
+
+  assert.deepEqual(
+    [sooner, again],
+    [{ kind: 'block', reason: SLICES_REASON, notice: undefined }, NONE],
+  );
+  assert.ok(due.kind === 'block');
+  assert.match(due.reason, DIRECTION);
+  assert.ok(due.reason.split('\n').includes('- Ready and not started: S02.'));
+  assert.match(due.notice ?? '', /^afk direction check at .+Z: no finish check has run; 0 of 4 plan rows done; 1 ready and not started\.$/u);
+  assert.partialDeepStrictEqual(readRunRows(run.state.runDirectory), [
+    { n: 1, kind: 'check', fields: { scope: 'ready' } },
+    {
+      n: 2,
+      kind: 'check',
+      fields: { scope: 'direction', done: [], ready: ['S02'], time: getLater(run, 30) },
+    },
+  ]);
+});
+
+test('gives no direction facts at a stop sooner than 30 minutes after the start', (t) => {
+  const run = makeStopRun(t);
+
+  assert.deepEqual(getRunNudge(run, getLater(run, 29)), NONE);
+  assert.deepEqual(readRunRows(run.state.runDirectory), []);
+});
+
+test('gives the direction facts of a run with no plan', (t) => {
+  const run = makeStopRun(t);
+  const nudge = getRunNudge(run, getLater(run, 30));
+
+  assert.ok(nudge.kind === 'block');
+  assert.ok(nudge.reason.split('\n').includes('- Plan: none, so no ready work is computed.'));
+  assert.partialDeepStrictEqual(readRunRows(run.state.runDirectory), [
+    { kind: 'check', fields: { scope: 'direction', done: [], ready: [] } },
+  ]);
+});
+
+test('gives the next facts 30 minutes after the last, with the last row\'s promise', (t) => {
+  const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
+
+  getRunNudge(run, getLater(run, 40));
+  appendRunRow(run.state.runDirectory, {
+    kind: 'direction',
+    stand: 'S01 runs',
+    drift: 'none',
+    next: 'start S02',
+  }, getLater(run, 41));
+  const sooner = getRunNudge(run, getLater(run, 69));
+  const due = getRunNudge(run, getLater(run, 70));
+
+  assert.deepEqual(sooner, NONE);
+  assert.ok(due.kind === 'block');
+  assert.ok(due.reason.split('\n').some((line) => /^- Your last direction row, at .+Z, promised: start S02\.$/u.test(line)));
+});
+
+test('counts top-level launches alone in the direction facts', (t) => {
+  const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a', '[deep] S02 build b']);
+
+  recordAgentRow(run.dataDir, { ...getLaunchRow(run, 'nested'), callerId: 'agent-1' });
+  recordAgentRow(run.dataDir, {
+    ...getLaunchRow(run, '[deep] review'),
+    subject: 'orchestra:plan-reviewer',
+    callerId: 'agent-2',
+  });
+  const nudge = getRunNudge(run, getLater(run, 30));
+
+  assert.ok(nudge.kind === 'block');
+  assert.ok(nudge.reason.split('\n')
+    .includes('- Launches since the last check: 2 for building, 0 plan reviews.'));
+});
+
+test('names no ready row the direction facts named', (t) => {
+  const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
+
+  getRunNudge(run, getLater(run, 30));
+
+  assert.deepEqual(getRunNudge(run, getLater(run, 31)), NONE);
+});
+
+test('gives nothing when the facts are due and finish-results.json cannot be read', (t) => {
+  const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a']);
+
+  mkdirSync(join(run.state.runDirectory, 'finish-results.json'));
+
+  assert.deepEqual(getRunNudge(run, getLater(run, 30)), NONE);
+  assert.deepEqual(readRunRows(run.state.runDirectory), []);
+});
+
+test('gives nothing when the facts are due and the check row cannot be written', (t) => {
+  const run = makeStopRun(t);
+  const lock = join(run.state.runDirectory, 'record.jsonl.lock');
+  const old = new Date(Date.parse(run.state.startedAt) - HOUR_MS);
+
+  mkdirSync(lock);
+  utimesSync(lock, old, old);
+
+  assert.deepEqual(getRunNudge(run, getLater(run, 30)), NONE);
+});
+
 // An active run bound to a plan of the text, with a launch of the run's
 // session at its start for each description.
 function makePlanRun(t: TestContext, planText: string, descriptions: readonly string[]): AfkRun {
@@ -270,9 +379,14 @@ function getLaunchRow(run: AfkRun, description: string): LaunchRow {
   };
 }
 
-// The nudge at a Stop of the run at its start.
-function getRunNudge(run: AfkRun): ReturnType<typeof getNudge> {
-  const { stdinText, env } = getStopInput(run, run.state.startedAt);
+// The ISO time the minutes after the run's start.
+function getLater(run: AfkRun, minutes: number): string {
+  return new Date(Date.parse(run.state.startedAt) + minutes * MINUTE_MS).toISOString();
+}
+
+// The nudge at a Stop of the run at the time, at its start by default.
+function getRunNudge(run: AfkRun, time = run.state.startedAt): ReturnType<typeof getNudge> {
+  const { stdinText, env } = getStopInput(run, time);
   const stop = parseStopInput(stdinText);
 
   assert.ok(stop !== undefined);
@@ -282,7 +396,7 @@ function getRunNudge(run: AfkRun): ReturnType<typeof getNudge> {
     target: { dataDir: run.dataDir, sessionId: run.sessionId },
     pluginDataDir: run.pluginDataDir,
     env,
-    time: run.state.startedAt,
+    time,
   };
 
   return getNudge(runStop, run.state);

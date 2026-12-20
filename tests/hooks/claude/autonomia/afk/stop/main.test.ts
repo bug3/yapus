@@ -9,6 +9,7 @@ import {
   readStopFailures,
 } from '../../../../../../hooks/claude/autonomia/afk/wake/count-stop-failures.ts';
 import { recordAgentRow } from '../../../../../../hooks/claude/orchestra/record-agent-row.ts';
+import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import {
   readRunRows,
 } from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
@@ -80,6 +81,22 @@ test('blocks a stop with the ready rows of the plan and shows nothing on screen'
       + 'decide` why one waits; the Stop hook names each row once.',
   });
   assert.equal(getSystemMessage(hookRun.stdout), undefined);
+});
+
+test('blocks a stop with the direction facts and shows their line on screen', (t) => {
+  const startedAt = new Date(Date.now() - 31 * 60 * SECOND_MS).toISOString();
+  const run = makeStopRun(t, { state: { startedAt } });
+  const hookRun = runHook(run.env, { session_id: run.sessionId, hook_event_name: 'Stop' });
+  const output: unknown = JSON.parse(hookRun.stdout);
+  const reason = isRecord(output) ? output.reason : undefined;
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.partialDeepStrictEqual(output, { decision: 'block' });
+  assert.match(String(reason), /^the afk run's direction check at .+Z, every 30 minutes: /u);
+  assert.match(
+    String(getSystemMessage(hookRun.stdout)),
+    /^afk direction check at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z: no finish check has run\.$/u,
+  );
 });
 
 test('shows the end once as systemMessage beside the block when the run finishes', (t) => {
