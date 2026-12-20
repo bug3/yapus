@@ -13,7 +13,16 @@ export function currentSlot(request: Invocation): WorkSlot | undefined {
 
     return owner?.session === session && owner.client === 'codex' && !work.released;
   });
-  const matches = candidates.filter((work) => args.work === undefined || args.work === work.id);
+  // A checkpoint opened after a claim cannot replace its inherited budget.
+  const inherited = candidates.filter((work) => work.generation > 1);
+
+  if (inherited.length > 1 || (inherited.length === 1 && args.work !== undefined
+    && args.work !== inherited[0]?.id)) {
+    throw new Error('Release the inherited task before launching for another task');
+  }
+
+  const matches = inherited.length > 0 ? inherited
+    : candidates.filter((work) => args.work === undefined || args.work === work.id);
   const [match] = matches;
 
   if (candidates.length === 0 && args.work === undefined) {
