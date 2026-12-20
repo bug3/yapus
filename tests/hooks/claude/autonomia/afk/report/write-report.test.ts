@@ -2274,6 +2274,36 @@ test('counts a branch the run switched to from its copy at the handover', (t) =>
   ]);
 });
 
+test('lists and counts only the run\'s commits on a branch it switched to, with no plan', (t) => {
+  const run = makeAfkRun(t);
+  const root = run.projectRoot;
+
+  // A branch two commits ahead of the checked-out one at the handover.
+  runGit(['branch', 'feat/x'], root);
+  commitOn(run, 'feat/x');
+  commitOn(run, 'feat/x');
+
+  const restorePoint = getRestorePoint(run);
+
+  // The start copies each branch at its own tip.
+  runGit(['update-ref', `refs/yapus/afk/${ run.state.runId }/heads/feat/x`, 'feat/x'], root);
+  runGit(['switch', '--quiet', 'feat/x'], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'the run\'s'], root);
+
+  const report = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(
+    [
+      report.head.split('\n').find((line) => line.startsWith('- Commits')),
+      getSection(readFileSync(report.path, 'utf8'), 'Commits since the handover'),
+    ],
+    [
+      `- Commits since the handover: 1. ${ NO_FENCES }`,
+      runGit(['log', '--format=- `%h` %s', 'HEAD^..HEAD'], root).trimEnd(),
+    ],
+  );
+});
+
 test('says the moved branches\' commits were not read when git fails', (t) => {
   const run = makePlanRun(t);
   const root = run.projectRoot;

@@ -133,7 +133,8 @@ export interface ReportFacts {
   readonly recordIds: RecordIds;
   readonly fences: readonly FenceChange[];
   // The commits since the restore point, newest first: those the landing
-  // branch holds since its base when it is elsewhere, else those HEAD holds.
+  // branch holds since its base when it is elsewhere, else those HEAD holds
+  // since the work root's base (getWorkRootBase).
   readonly commits: readonly Commit[];
   // The commits since the restore point that HEAD holds and the landing
   // branch does not, newest first, when that branch is elsewhere; empty
@@ -183,6 +184,12 @@ interface LandingFacts {
   readonly heldCommits: readonly Commit[] | undefined;
 }
 
+// The restore point with where the work root's own commits count from, as
+// getWorkRootBase gives it.
+interface RootRestorePoint extends RestorePoint {
+  readonly rootBase: string;
+}
+
 // The fences of the finish list and where the report looks for their changes
 // outside the named branch.
 interface FenceReads {
@@ -211,11 +218,16 @@ export function getReportFacts(
   const read = readFinishList(state.runDirectory);
   const list = read.kind === 'list' ? read.list : undefined;
   const bound = readBoundPlan(state, list);
+  const branch = getLines(root, ['branch', '--show-current']).join('');
+  // The state root's tree stamp is no copy the report counts.
+  const restoreRefs = getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix])
+    .filter((ref) => ref !== `${ restorePrefix }${ STATE_TREE }`);
+  const rootBase = getWorkRootBase(branch, { ...restorePoint, restorePrefix, restoreRefs });
   // An unread plan cannot tell a master plan: the named branch is read as a
   // single plan's.
   const onLanding = readLanding(
     { state, list, plan: bound.kind === 'read' ? bound.plan : undefined },
-    restorePoint,
+    { ...restorePoint, rootBase },
     {
       fences,
       sources: {
@@ -228,7 +240,6 @@ export function getReportFacts(
       },
     },
   );
-  const branch = getLines(root, ['branch', '--show-current']).join('');
   const defaults = readDefaults(root, env);
   const defaultBranches = listDefaultBranches(defaults);
   const stored = readRunRows(state.runDirectory);
@@ -250,9 +261,6 @@ export function getReportFacts(
     { list, bound, rootBranch: branch, defaultBranches, handoverCommit: restorePoint.commit },
     env,
   );
-  // The state root's tree stamp is no copy the report counts.
-  const restoreRefs = getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix])
-    .filter((ref) => ref !== `${ restorePrefix }${ STATE_TREE }`);
 
   return {
     runId: state.runId,
@@ -273,10 +281,7 @@ export function getReportFacts(
           landing: onLanding.landing, named: list?.branch, rootBranch: branch, subPlans, moved,
           rowIds: getRowIds(bound.plan.text),
         },
-        {
-          restorePrefix, restoreRefs, handoverCommit: restorePoint.commit,
-          handoverBranch: restorePoint.branch, env,
-        },
+        { restorePrefix, handoverCommit: restorePoint.commit, rootBase, env },
       )
       : { kind: 'single' },
     finish,
@@ -360,9 +365,8 @@ function getRowIds(planText: string | undefined): readonly string[] {
 // first: the branch finish.json names, from its base when the report reads
 // it elsewhere, else from its copy or the handover commit when it is not the
 // work root's, as in a master plan's run; else the work root's HEAD, named
-// HEAD when detached, from the handover commit, or from its branch's copy
-// under the restore point when it ended on a branch that existed at the
-// handover and was not the one checked out then; then the Sub-plans branches
+// HEAD when detached, from its base (getWorkRootBase); then the Sub-plans
+// branches
 // the run made, and each branch named after one of them and a row id of the
 // plan; last the work root's HEAD as above when it is not counted first, as
 // beside a branch finish.json names elsewhere, so the commits the run left on
@@ -382,9 +386,8 @@ function readPlanCommits(
   },
   handover: {
     readonly restorePrefix: string;
-    readonly restoreRefs: readonly string[];
     readonly handoverCommit: string;
-    readonly handoverBranch: string | undefined;
+    readonly rootBase: string;
     readonly env: NodeJS.ProcessEnv;
   },
 ): PlanCommits {
@@ -401,7 +404,7 @@ function readPlanCommits(
   const workRoot: CountedBranch = {
     name: rootBranch === '' ? DETACHED : rootBranch,
     tip: 'HEAD',
-    base: getWorkRootBase(rootBranch, handover),
+    base: handover.rootBase,
   };
   let first: CountedBranch | undefined;
 
@@ -444,16 +447,15 @@ function getWorkRootBase(
   handover: {
     readonly restorePrefix: string;
     readonly restoreRefs: readonly string[];
-    readonly handoverCommit: string;
-    readonly handoverBranch: string | undefined;
+    readonly commit: string;
+    readonly branch: string | undefined;
   },
 ): string {
   const ref = `${ BRANCHES }${ rootBranch }`;
   const copy = `${ handover.restorePrefix }heads/${ rootBranch }`;
+  const isOther = rootBranch !== '' && ref !== handover.branch;
 
-  const isOther = rootBranch !== '' && ref !== handover.handoverBranch;
-
-  return isOther && handover.restoreRefs.includes(copy) ? copy : handover.handoverCommit;
+  return isOther && handover.restoreRefs.includes(copy) ? copy : handover.commit;
 }
 
 // The finish files with each item of the last check that neither passes nor
@@ -555,7 +557,7 @@ function readMovedBranches(
 // failed read of the work root's own throws.
 function readLanding(
   run: Parameters<typeof getRunBranch>[0],
-  restorePoint: RestorePoint,
+  restorePoint: RootRestorePoint,
   reads: FenceReads,
 ): LandingFacts {
   const landing = readRunBranch(run, restorePoint);
@@ -590,7 +592,7 @@ function readRunBranch(
 // but the one that asks whether HEAD holds the tip.
 function readOnLanding(
   landing: LandingRead,
-  restorePoint: RestorePoint,
+  restorePoint: RootRestorePoint,
   reads: FenceReads,
 ): LandingFacts {
   const root = reads.sources.projectRoot;
@@ -605,11 +607,11 @@ function readOnLanding(
     rootCommits: landing.kind === 'elsewhere'
       ? readCommits(
         root,
-        [`${ restorePoint.commit }..HEAD`, '--not', `refs/heads/${ landing.name }`],
+        [`${ restorePoint.rootBase }..HEAD`, '--not', `refs/heads/${ landing.name }`],
       )
       : [],
     heldCommits: landing.kind === 'elsewhere' && holdsTip(root, landing.name)
-      ? readCommits(root, [`${ restorePoint.commit }..HEAD`])
+      ? readCommits(root, [`${ restorePoint.rootBase }..HEAD`])
       : undefined,
   };
 }
@@ -627,11 +629,11 @@ function holdsTip(root: string, name: string): boolean {
 }
 
 // The revision range of the run's commits: the landing branch's since its
-// base when it is elsewhere, else HEAD's since the handover.
-function getCommitRange(landing: LandingRead, restorePoint: RestorePoint): string {
+// base when it is elsewhere, else HEAD's since the work root's base.
+function getCommitRange(landing: LandingRead, restorePoint: RootRestorePoint): string {
   return landing.kind === 'elsewhere'
     ? `${ landing.base }..refs/heads/${ landing.name }`
-    : `${ restorePoint.commit }..HEAD`;
+    : `${ restorePoint.rootBase }..HEAD`;
 }
 
 // The sub-plan branches of the run, or the first line of the error that
