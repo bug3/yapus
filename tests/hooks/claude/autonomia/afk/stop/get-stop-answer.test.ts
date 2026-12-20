@@ -33,6 +33,13 @@ import { writeFinish } from '../finish/write-finish.ts';
 import type { AfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 import { getPastDeadline, getStopInput, makeStopRun } from './make-stop-run.ts';
 import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
+import {
+  LAUNCHES,
+} from '../../../../../../hooks/claude/shared/gates/launch/admit-launch.ts';
+import {
+  recordAgentRow,
+} from '../../../../../../hooks/claude/orchestra/record-agent-row.ts';
+import { getSettingPath } from '../../../../../../hooks/shared/settings/resolve-setting.ts';
 
 const ENDED_AT = '2026-11-30T23:00:00.000Z';
 const PLAN = { permission_mode: 'plan' };
@@ -90,6 +97,7 @@ const HOLD_ROWS = [
   { kind: 'hold', item: 'F1', row: 1 },
 ];
 const SECOND_MS = 1000;
+const READY_PLAN = '2026-12/topic';
 const TIME_LIMIT_NOTICE = 'The /afk run has ended (time limit); this session is no longer in afk '
   + 'mode.';
 const ASK_ROW: NewRow = {
@@ -106,6 +114,41 @@ const VERDICT_ROW: NewRow = {
   hash: 'h',
   agentId: 'a1',
 };
+
+test('blocks a stop with the plan rows ready while a background subagent runs', async (t) => {
+  const run = makeReadyRun(t);
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt, SUBAGENT));
+  const again = await getStopAnswer(getStopInput(run, run.state.startedAt, SUBAGENT));
+
+  assert.deepEqual(answer, {
+    kind: 'block',
+    reason: 'the afk run goes on: these slices of the plan are ready and nobody builds them: '
+      + 'S02. Start each now, in the background and in one message, or record with `record '
+      + 'decide` why one waits; the Stop hook names each row once.',
+    detail: undefined,
+    notice: undefined,
+  });
+  assert.deepEqual(again, { kind: 'pass', detail: undefined });
+});
+
+test('names no ready row past the deadline', async (t) => {
+  const run = makeReadyRun(t);
+  const answer = await getStopAnswer(getStopInput(run, getPastDeadline(run), SUBAGENT));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run's time limit has passed /u);
+});
+
+test('runs the finish check when a source of the nudge throws', async (t) => {
+  const run = makeReadyRun(t);
+
+  // A directory in place of the launch log makes the budget's read throw.
+  mkdirSync(`${ getSettingPath(run.dataDir, LAUNCHES, run.sessionId) }.log`, { recursive: true });
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+});
 
 test('passes a stop of a session with no run', async (t) => {
   const dataDir = makeTempDir(t);
@@ -918,6 +961,40 @@ function getMarking(marker: string, ids: readonly string[]): object {
 // The lines of the marker: how many times an item's command ran.
 function countMarks(marker: string): number {
   return readFileSync(marker, 'utf8').split('\n').length - 1;
+}
+
+// An active run bound to a plan whose slice S01 a launch of the run's session
+// names, so its slice S02 is ready and unstarted.
+function makeReadyRun(t: TestContext): AfkRun {
+  const run = makeStopRun(t, { state: { plan: READY_PLAN, planSource: 'prompt-log' } });
+  const path = join(run.projectRoot, '.yapus', 'plans', READY_PLAN, 'plan.md');
+
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, [
+    '## Slices',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    '| S01 | `a.ts` | none |',
+    '| S02 | `b.ts` | none |',
+    '',
+  ].join('\n'));
+  recordAgentRow(run.dataDir, {
+    time: run.state.startedAt,
+    hook: 'launch',
+    sessionId: run.sessionId,
+    subject: 'orchestra:finisher',
+    allowed: true,
+    reason: '',
+    description: '[deep] S01 build a',
+    toolUseId: 'toolu_1',
+    promptId: undefined,
+    model: undefined,
+    effort: undefined,
+    callerId: undefined,
+  });
+
+  return run;
 }
 
 // A revision row of the run's finish.json as it stands.

@@ -6,11 +6,15 @@ import type { EndReason } from '../../../shared/afk/state/read-run-state.ts';
 export type StopEndReason = Exclude<EndReason, 'off'>;
 
 // The reasons the stop hook gives the run's model when it blocks a stop:
-// the run goes on with the finish check's lines or while another finish
-// check runs, or the run has ended, or
-// its time limit has passed while a background subagent works, and the turn
-// ends with the report's head.
+// the run goes on with the finish check's lines, while another finish
+// check runs or with plan rows ready that nobody builds, or the run has
+// ended, or its time limit has passed while a background subagent works, and
+// the turn ends with the report's head.
 export const stopReasons = {
+  ready: (kind: 'master' | 'slices', labels: readonly string[]): string => 'the afk run goes '
+    + `on: these ${ kind === 'master' ? 'parts' : 'slices' } of the plan are ready and nobody `
+    + `builds them: ${ labels.join(', ') }. Start each now, in the background and in one `
+    + 'message, or record with `record decide` why one waits; the Stop hook names each row once.',
   goOn: 'the afk run goes on: an item of the finish list fails that is neither asked nor held.',
   refused: (cause: string): string => 'the afk run goes on, and the finish check refuses '
     + `finish.json: ${ cause }.`,

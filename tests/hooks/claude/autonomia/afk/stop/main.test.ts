@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   countStopFailures,
   readStopFailures,
 } from '../../../../../../hooks/claude/autonomia/afk/wake/count-stop-failures.ts';
+import { recordAgentRow } from '../../../../../../hooks/claude/orchestra/record-agent-row.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 import { writeFinish } from '../finish/write-finish.ts';
@@ -23,6 +24,7 @@ const PLUGIN = { plugin: 'autonomia', origin: 'inline' } as const;
 const WAIT_MS = 10000;
 const POLL_MS = 50;
 const SECOND_MS = 1000;
+const PLAN = '2026-12/topic';
 const PASSING = {
   items: [{ id: 'F1', text: 'passes', check: { kind: 'command', command: 'true' } }],
   fences: [],
@@ -40,6 +42,39 @@ test('blocks a stop of a run as JSON on stdout at exit 0', (t) => {
 
   assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
   assert.partialDeepStrictEqual(output, { decision: 'block' });
+  assert.equal(getSystemMessage(hookRun.stdout), undefined);
+});
+
+test('blocks a stop with the ready rows of the plan and shows nothing on screen', (t) => {
+  const run = makeStopRun(t, { state: { plan: PLAN, planSource: 'prompt-log' } });
+  const path = join(run.projectRoot, '.yapus', 'plans', PLAN, 'plan.md');
+
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, '## Slices\n\n| Id | Files |\n|---|---|\n| S1 | `a.ts` |\n'
+    + '| S2 | `b.ts` |\n');
+  recordAgentRow(run.dataDir, {
+    time: run.state.startedAt,
+    hook: 'launch',
+    sessionId: run.sessionId,
+    subject: 'orchestra:finisher',
+    allowed: true,
+    reason: '',
+    description: '[deep] S1 build a',
+    toolUseId: 'toolu_1',
+    promptId: undefined,
+    model: undefined,
+    effort: undefined,
+    callerId: undefined,
+  });
+  const hookRun = runHook(run.env, { session_id: run.sessionId, hook_event_name: 'Stop' });
+
+  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
+  assert.partialDeepStrictEqual(JSON.parse(hookRun.stdout), {
+    decision: 'block',
+    reason: 'the afk run goes on: these slices of the plan are ready and nobody builds them: '
+      + 'S2. Start each now, in the background and in one message, or record with `record '
+      + 'decide` why one waits; the Stop hook names each row once.',
+  });
   assert.equal(getSystemMessage(hookRun.stdout), undefined);
 });
 
