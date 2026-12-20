@@ -145,9 +145,10 @@ function getCounts(results: FileRead<FinishResults>): string {
   }
 }
 
-// The plan rows done since the last direction check and in all, and the
-// rows ready and not started; one line that says no ready work is computed
-// with no plan.
+// The plan rows done since the last direction check, or at the first check
+// those done so far, its baseline, and the rows done in all, and the rows
+// ready and not started; one line that says no ready work is computed with
+// no plan.
 function getPlanLines(
   { plan, work }: DirectionInput,
   done: readonly PlanRow[],
@@ -157,17 +158,24 @@ function getPlanLines(
     return ['- Plan: none, so no ready work is computed.'];
   }
 
-  const before = new Set(readIds(last?.fields.done));
-  const since = done.filter(({ id }) => !before.has(id));
+  const label = last === undefined
+    ? `- Plan rows done so far, at the first check: ${ formatLabels(done) }`
+    : `- Plan rows done since the last check: ${ formatLabels(getDoneSince(done, last)) }`;
   const readyText = work?.kind === 'read'
     ? formatLabels(work.ready)
     : 'not computed, since no launch since the handover names a plan row';
 
   return [
-    `- Plan rows done since the last check: ${ formatLabels(since) }; done in all: `
-      + `${ String(done.length) } of ${ String(plan.rows.length) }.`,
+    `${ label }; done in all: ${ String(done.length) } of ${ String(plan.rows.length) }.`,
     `- Ready and not started: ${ readyText }.`,
   ];
+}
+
+// The done rows the last direction check row did not hold as done.
+function getDoneSince(done: readonly PlanRow[], last: StoredRow): PlanRow[] {
+  const before = new Set(readIds(last.fields.done));
+
+  return done.filter(({ id }) => !before.has(id));
 }
 
 function getLaunchLine(launches: readonly SessionLaunch[], since: string): string {

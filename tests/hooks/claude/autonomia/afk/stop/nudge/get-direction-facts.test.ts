@@ -108,6 +108,19 @@ test('gives the plan rows done since the last check, the ready rows and the fini
   assert.deepEqual([facts.done, facts.ready], [['S01', 'S02'], ['S04']]);
 });
 
+test('names the rows done before the first check as done so far, not since a check', () => {
+  const plan = {
+    kind: 'slices',
+    rows: [getRow('S1', 'S01', 'done'), getRow('S2', 'S02', 'open')],
+  } as const;
+  const facts = getDirectionFacts({ ...NO_PLAN, plan, work: { kind: 'untold' } });
+
+  assert.ok(getLines(facts.reason)
+    .includes('- Plan rows done so far, at the first check: S01; done in all: 1 of 2.'));
+  assert.ok(!facts.reason.includes('done since the last check'));
+  assert.deepEqual(facts.done, ['S01']);
+});
+
 test('says ready work is not computed when no launch names a plan row', () => {
   const plan = { kind: 'master', rows: [getRow('SP1', 'SP1', 'open')] } as const;
   const facts = getDirectionFacts({ ...NO_PLAN, plan, work: { kind: 'untold' } });

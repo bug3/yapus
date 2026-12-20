@@ -287,6 +287,23 @@ test('gives the next facts 30 minutes after the last, with the last row\'s promi
   assert.ok(due.reason.split('\n').some((line) => /^- Your last direction row, at .+Z, promised: start S02\.$/u.test(line)));
 });
 
+test('takes the rows done at the first check as its baseline, and names later ones', (t) => {
+  const run = makePlanRun(t, SLICES_PLAN.replace('| S01 | open |', '| S01 | done: c1 |'), [
+    '[deep] S02 build b',
+  ]);
+  const first = getRunNudge(run, getLater(run, 30));
+
+  writePlan(run, SLICES_PLAN
+    .replace('| S01 | open |', '| S01 | done: c1 |\n| S02 | done: c2 |'));
+  const second = getRunNudge(run, getLater(run, 60));
+
+  assert.ok(first.kind === 'block' && second.kind === 'block');
+  assert.ok(first.reason.split('\n')
+    .includes('- Plan rows done so far, at the first check: S01; done in all: 1 of 4.'));
+  assert.ok(second.reason.split('\n')
+    .includes('- Plan rows done since the last check: S02; done in all: 2 of 4.'));
+});
+
 test('counts top-level launches alone in the direction facts', (t) => {
   const run = makePlanRun(t, SLICES_PLAN, ['[deep] S01 build a', '[deep] S02 build b']);
 
