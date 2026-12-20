@@ -3,6 +3,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
+  appendRunRow,
+} from '../../../../../../hooks/claude/autonomia/afk/record/append-run-row.ts';
+import {
   writeRunState,
 } from '../../../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
 import {
@@ -34,6 +37,44 @@ test('writes a verdict row for the item the reviewer\'s judge-agent row names', 
     verdict: 'REWORK',
     hash: 'read',
     agentId: 'a1',
+  });
+});
+
+test('writes a verdict row for a review of the finish list with its judge row\'s hash', (t) => {
+  const run = makeRun(t);
+  const { runDirectory } = run.state;
+
+  appendRunRow(runDirectory, { kind: 'judge', item: 'R1', diff: '/d/R1.diff', hash: 'r1' }, TIME);
+  appendRunRow(runDirectory, { kind: 'judge-agent', item: 'R1', agentId: 'a2' }, TIME);
+  const recorded = recordVerdict(getInput(run, 'DONE\nREWORK: G1 can stay unreached', 'a2'));
+
+  assert.deepEqual(recorded, { kind: 'recorded', n: 8 });
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 8,
+    time: TIME,
+    kind: 'verdict',
+    item: 'R1',
+    verdict: 'REWORK',
+    hash: 'r1',
+    agentId: 'a2',
+  });
+});
+
+test('writes a verdict row for a direction review with its judge row\'s hash', (t) => {
+  const run = makeRun(t);
+  const { runDirectory } = run.state;
+
+  appendRunRow(runDirectory, { kind: 'judge', item: 'D1', diff: '/d/D1.diff', hash: 'd1' }, TIME);
+  appendRunRow(runDirectory, { kind: 'judge-agent', item: 'D1', agentId: 'a3' }, TIME);
+  const recorded = recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a3'));
+
+  assert.deepEqual(recorded, { kind: 'recorded', n: 8 });
+  assert.partialDeepStrictEqual(readRows(run).at(-1), {
+    kind: 'verdict',
+    item: 'D1',
+    verdict: 'APPROVE',
+    hash: 'd1',
+    agentId: 'a3',
   });
 });
 

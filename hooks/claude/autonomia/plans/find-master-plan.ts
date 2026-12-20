@@ -29,7 +29,7 @@ interface PlanLine {
 }
 
 export function isMasterPlan(planText: string): boolean {
-  return findHeading(readPlanLines(planText)) !== -1;
+  return findHeading(readPlanLines(planText), MASTER_PLAN_HEADING) !== -1;
 }
 
 // The master plan of the sub-plan <YYYY-MM>/<topic>/sub-plans/<part>: the
@@ -64,18 +64,25 @@ export function findMasterPlan(plansDirectory: string, plan: string): MasterPlan
   return isNamed ? { kind: 'master', plan: `${ month }/${ masterTopic }` } : { kind: 'none' };
 }
 
-// The lines of a master plan's Sub-plans section, after its heading and
-// before the next section, neither inside a code fence; none when the plan
-// has no Sub-plans heading.
+// The lines of a master plan's Sub-plans section; none when the plan has no
+// Sub-plans heading.
 export function readSubPlansSection(planText: string): readonly string[] {
-  const lines = readPlanLines(planText);
-  const heading = findHeading(lines);
+  return readPlanSection(planText, MASTER_PLAN_HEADING);
+}
 
-  if (heading === -1) {
+// The lines of the plan's section under the heading, a line such as
+// `## Slices`, after the first such line outside a code fence and before the
+// next section, neither inside a code fence; none when the plan has no such
+// heading.
+export function readPlanSection(planText: string, heading: string): readonly string[] {
+  const lines = readPlanLines(planText);
+  const start = findHeading(lines, heading);
+
+  if (start === -1) {
     return [];
   }
 
-  const rest = lines.slice(heading + 1);
+  const rest = lines.slice(start + 1);
   const end = rest.findIndex(({ text, isFenced }) => !isFenced && text.startsWith(SECTION));
 
   return (end === -1 ? rest : rest.slice(0, end))
@@ -83,9 +90,8 @@ export function readSubPlansSection(planText: string): readonly string[] {
     .map(({ text }) => text);
 }
 
-function findHeading(lines: readonly PlanLine[]): number {
-  return lines.findIndex(({ text, isFenced }) =>
-    !isFenced && text.trimEnd() === MASTER_PLAN_HEADING);
+function findHeading(lines: readonly PlanLine[], heading: string): number {
+  return lines.findIndex(({ text, isFenced }) => !isFenced && text.trimEnd() === heading);
 }
 
 // The plan's lines, each marked when a code fence holds it, the fence's own

@@ -2,6 +2,7 @@ import type { StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { hashText } from '../../../../shared/files/hash-text.ts';
 import { finishLimits, type FinishList } from '../../../../shared/afk/finish-limits.ts';
 import { finishReasons } from './finish-reasons.ts';
+import { getListBase } from '../record/judge/get-list-base.ts';
 
 // finish.json as read, with the text its revision rows hash.
 export interface ReadList {
@@ -16,12 +17,13 @@ export interface PlanCriteria {
 }
 
 const ITEM_ID = /^F[1-9]\d*$/u;
+const GOAL_ID = /^G[1-9]\d*$/u;
 const MIN_SECONDS = 1;
 const WORD_BREAK = /[^A-Za-z0-9]+/u;
 
 // Why finish.json cannot be checked, or undefined when it can: it changed
-// after its last revision row or has none, or getListRefusal refuses its
-// list with the reasons of its revision rows.
+// after its last revision row or has none, getListRefusal refuses its list
+// with the reasons of its revision rows, or getGoalsRefusal refuses it.
 export function getFormRefusal(
   read: ReadList,
   rows: readonly StoredRow[],
@@ -37,7 +39,37 @@ export function getFormRefusal(
     return finishReasons.changed(revision.n);
   }
 
-  return getListRefusal(read.list, getRevisionReasons(rows), plan);
+  return getListRefusal(read.list, getRevisionReasons(rows), plan)
+    ?? getGoalsRefusal(read.list, rows);
+}
+
+// Why the list cannot stand beside the record's base (getListBase), its
+// revision 0 or, after a revision 0 an older version wrote without a text,
+// its first revision that keeps a list naming goals, or undefined when it
+// can: its goals differ from those of the list the base keeps, by id, text
+// or order, where no goals and an empty goals field are the same. Before a
+// base exists, its goals must be of their form (getGoalFormRefusal), so that
+// the goals frozen with the base are; goals a base already holds are not
+// checked for their form, since a run whose base an older version recorded
+// could then neither keep nor change them. A base whose text does not read
+// is not compared.
+export function getGoalsRefusal(
+  list: FinishList,
+  rows: readonly StoredRow[],
+): string | undefined {
+  const base = getListBase(rows.filter((row) => row.kind === 'revision'));
+
+  if (base === undefined) {
+    return getGoalFormRefusal(list);
+  }
+
+  return base.list === undefined || toGoalsKey(base.list) === toGoalsKey(list)
+    ? undefined
+    : finishReasons.goalsChanged(base.row.n);
+}
+
+function toGoalsKey(list: FinishList): string {
+  return JSON.stringify((list.goals ?? []).map(({ id, text }) => [id, text]));
 }
 
 // The reasons of the revision rows, in the rows' order.
@@ -70,6 +102,27 @@ export function getListRefusal(
   }
 
   return getLimitRefusal(list) ?? getCriterionRefusal(list, reasons, plan);
+}
+
+// Why the goals of the list cannot stand, or undefined when they can: an id
+// is not G<n>, with no padding, or two goals share it, so that a review's
+// G1 names one goal; or a goal's text is blank. The reasons are kept here,
+// the one file that gives them.
+export function getGoalFormRefusal(list: FinishList): string | undefined {
+  const goals = list.goals ?? [];
+  const badId = goals.find(({ id }, index) => !GOAL_ID.test(id)
+    || goals.findIndex((other) => other.id === id) !== index);
+  const blank = goals.find(({ text }) => text.trim() === '');
+
+  if (badId !== undefined) {
+    return `"${ badId.id }" is not a goal id of the form G<n> used once; give each goal its own `
+      + 'id, G1 to Gn';
+  }
+
+  return blank === undefined
+    ? undefined
+    : `goal ${ blank.id } has no text; write in it the goal of the handover in the person's `
+      + 'own words';
 }
 
 function getLimitRefusal(list: FinishList): string | undefined {

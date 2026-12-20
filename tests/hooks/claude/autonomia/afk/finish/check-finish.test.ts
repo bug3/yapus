@@ -13,6 +13,7 @@ import { applyRecord } from '../../../../../../hooks/claude/autonomia/afk/record
 import {
   readRunRows,
 } from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
+import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
 import {
   getTreeStamp,
 } from '../../../../../../hooks/shared/afk/restore/get-tree-stamp.ts';
@@ -205,6 +206,24 @@ test('refuses a list changed without a revision and writes no results', async (t
       + 'revise --reason <why>',
   });
   assert.equal(existsSync(join(run.state.runDirectory, 'finish-results.json')), false);
+});
+
+test('refuses a list whose goals differ from those of revision 0', async (t) => {
+  const run = makeAfkRun(t);
+  const { runDirectory } = run.state;
+  const list = { items: [PASSING], fences: [] };
+  const first = JSON.stringify({ goals: [{ id: 'G1', text: 'one' }], ...list });
+  const text = JSON.stringify({ goals: [{ id: 'G1', text: 'two' }], ...list });
+
+  writeFileSync(join(runDirectory, 'finish.json'), text);
+  appendRunRow(runDirectory, { kind: 'revision', hash: 'h', reason: 'r0', list: first }, TIME);
+  appendRunRow(runDirectory, { kind: 'revision', hash: hashText(text), reason: 'r1' }, TIME);
+
+  assert.deepEqual(await checkFinish(run.state, { dataDir: run.dataDir, time: TIME }), {
+    kind: 'refused',
+    cause: 'finish.json changes the goals of revision 0 (row 1); put them back as revision 0 has '
+      + 'them, since the goals stay as the handover gave them',
+  });
 });
 
 test('refuses a list that leaves out a criterion of the run\'s plan', async (t) => {

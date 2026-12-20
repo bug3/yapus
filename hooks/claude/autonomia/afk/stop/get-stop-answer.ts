@@ -2,6 +2,7 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import type { Leaf } from '../../../../shared/settings/resolve-setting.ts';
+import type { ClaudeRunner } from '../limit/read-weekly-limit.ts';
 import { readRunState, type ReadRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { resetStopFailures } from '../wake/count-stop-failures.ts';
 import { countCrashedStops, resetCrashedStops } from './count-crashed-stops.ts';
@@ -22,6 +23,9 @@ export interface Input {
   // The environment the report reads the default branches with.
   readonly env: NodeJS.ProcessEnv;
   readonly time: string;
+  // The runner the weekly limit is read with when the stop ends the run;
+  // without it no reading is made, so that no test starts claude.
+  readonly readLimit?: ClaudeRunner;
 }
 
 type StopState = ReadRunState | { readonly kind: 'unreadable'; readonly cause: string };
@@ -47,7 +51,21 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // plan mode the report is written as it stands and the stop passes;
 // past the deadline, compared strictly as the door compares it, the run
 // ends as time-limit, unless a background subagent runs, which keeps it
-// active; while a background subagent or workflow runs the report is
+// active; when the nudge (getNudge) has a block due, the run's direction
+// facts about every 30 minutes, else a ready block naming the plan's ready
+// rows no earlier block named, the finish check below runs at once, whatever
+// background task runs, as the shell task's check below while only a shell
+// task runs, and a check that is done ends the run with no block
+// of the nudge, unless a background subagent or workflow runs, which the run
+// never ends under: the stop then passes with the report and the run ends at
+// a later stop; a run another hook ended meanwhile stays ended; a check that
+// finds the run waiting for the person lets the stop pass as a wait, with no
+// block of the nudge; any other check gives the nudge's block after the
+// check's own reason, and when that
+// gives nothing the check's answer stands, the stop passing with the report
+// while a background task runs; the nudge gives way to the rest of this
+// order when it has nothing due or a read fails;
+// while a background subagent or workflow runs the report is
 // written as it stands and the stop passes, since the task's completion
 // starts a new turn; while the run waits for the person on a last finish
 // check that still stands (getWaiting) the report is written as it stands
@@ -56,7 +74,9 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // runs the finish check runs, with no wait for another check of the run, and
 // ends the run when it is done, since a shell task that never ends starts no
 // turn, and otherwise the stop passes as with a subagent, as a wait when the
-// check finds the run waiting (isWaitingOn); else the finish check decides,
+// check finds the run waiting (isWaitingOn), or is blocked with the nudge's
+// block when one is due and the check finds the run neither done nor
+// waiting; else the finish check decides,
 // and a check whose every item passes, is held or is asked, one asked, lets
 // the stop pass as a wait too. A stop that passes as a wait starts the count
 // of unchanged stops again (resetUnchangedStops).
@@ -65,9 +85,10 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // stop after it, and a workflow that never ends starts no turn, so the run
 // stays active, its report written, until the stop of a later turn past the
 // deadline, such as the person's next message, ends it as time-limit, or
-// the person types /afk off. Every end goes through
-// endRun, which puts the launch limit back and takes the marker away, and
-// blocks once with the report's head and the notice on screen that the run
+// the person types /afk off. Every end first writes the weekly limit's end
+// row when the input carries a runner to read it with (readLimit), then goes
+// through endRun, which puts the launch limit back and takes the marker away,
+// and blocks once with the report's head and the notice on screen that the run
 // has ended; the next stop finds the run ended and passes. A crash blocks
 // with its cause while the run is active
 // and before its deadline, at most CRASH_BLOCKS stops in a row, and passes
@@ -76,7 +97,7 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // Every Stop of the session, a StopFailure never, removes the count of
 // turns in a row an API error ended (resetStopFailures).
 export async function getStopAnswer(input: Input): Promise<StopAnswer> {
-  const { pluginDataDir, dataDir, env, time } = input;
+  const { pluginDataDir, dataDir, env, time, readLimit } = input;
 
   if (pluginDataDir === undefined || dataDir === undefined || dataDir === '') {
     return PASS;
@@ -102,7 +123,7 @@ export async function getStopAnswer(input: Input): Promise<StopAnswer> {
   }
 
   const target = { dataDir, sessionId: stop.sessionId };
-  const runStop: RunStop = { stop, target, pluginDataDir, env, time };
+  const runStop: RunStop = { stop, target, pluginDataDir, env, time, readLimit };
 
   // The fallback reset is judged with the stop, so a reset that throws in an
   // active run before its deadline blocks as any crash does.

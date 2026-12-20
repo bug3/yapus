@@ -2,19 +2,20 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { toAgentType } from '../../../shared/to-agent-type.ts';
 import { toFullRealPath } from '../guard/bash/resolve-path-word.ts';
 import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
+import { isJudgeId } from '../record/judge/judge-ids.ts';
 import type { DoorCall } from './parse-door-call.ts';
 
-// The reviewer that judges a finish item, and the diff file `record judge`
-// writes for it under the run's judge/.
+// The reviewer that judges a review of the run, and the diff file written
+// for it under the run's judge/, named for its judge id.
 const REVIEWER = toAgentType('diff-reviewer');
 const READ = 'Read';
 const READ_PATH = 'file_path';
-const JUDGE_FILE = /^(F[1-9]\d*)\.diff$/u;
+const JUDGE_FILE = /^(.+)\.diff$/u;
 
-// The finish item whose diff file the call reads, when it is a Read by
-// the diff reviewer of judge/F<n>.diff in the run directory; else
-// undefined. Both sides are compared through their links, so a run
-// directory under a linked directory such as /tmp still matches.
+// The judge id whose diff file the call reads, when it is a Read by the
+// diff reviewer of judge/<id>.diff in the run directory; else undefined.
+// Both sides are compared through their links, so a run directory under a
+// linked directory such as /tmp still matches.
 export function getJudgeItem(call: DoorCall, runDirectory: string): string | undefined {
   const path = call.input[READ_PATH];
 
@@ -23,9 +24,10 @@ export function getJudgeItem(call: DoorCall, runDirectory: string): string | und
   }
 
   const read = toFullRealPath(resolve(call.cwd ?? runDirectory, path));
-  const match = JUDGE_FILE.exec(basename(read));
+  const id = JUDGE_FILE.exec(basename(read))?.[1];
 
-  return match !== null && dirname(read) === toFullRealPath(join(runDirectory, RUN_FILES.judge))
-    ? match[1]
+  return id !== undefined && isJudgeId(id)
+    && dirname(read) === toFullRealPath(join(runDirectory, RUN_FILES.judge))
+    ? id
     : undefined;
 }

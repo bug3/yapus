@@ -29,6 +29,20 @@ test('reads the finish list with its text', (t) => {
   assert.deepEqual(readFinishList(runDirectory), { kind: 'list', list: LIST, text });
 });
 
+test('reads the goals the finish list names beside its items', (t) => {
+  const runDirectory = makeTempDir(t);
+  const goals = [{ id: 'G1', text: 'the help names the new option' }];
+  const text = JSON.stringify({ goals, ...LIST });
+
+  writeFileSync(join(runDirectory, 'finish.json'), text);
+
+  assert.deepEqual(readFinishList(runDirectory), {
+    kind: 'list',
+    list: { goals, ...LIST },
+    text,
+  });
+});
+
 test('gives a command check without a limit the default of 600 seconds', (t) => {
   const runDirectory = makeTempDir(t);
   const item = { id: 'F1', text: 'x', check: { kind: 'command', command: 'true' } };
@@ -105,6 +119,33 @@ test('names a finish.json whose branch is empty', (t) => {
 test('names a finish.json whose branch is null', (t) => {
   assertBranchRefused(makeTempDir(t), JSON.parse('null'));
 });
+
+test('names a finish.json whose goals are not a list', (t) => {
+  assertGoalsRefused(makeTempDir(t), 'G1');
+});
+
+test('names a finish.json whose goal has no text', (t) => {
+  assertGoalsRefused(makeTempDir(t), [{ id: 'G1', words: 'the help names the new option' }]);
+});
+
+test('names a finish.json whose goal id is a number', (t) => {
+  assertGoalsRefused(makeTempDir(t), [{ id: 1, text: 'the help names the new option' }]);
+});
+
+// Asserts that a finish list of LIST's form holding the goals, written to the
+// run directory, fails with the reason goals that are not a list of goals
+// give.
+function assertGoalsRefused(runDirectory: string, goals: unknown): void {
+  const path = join(runDirectory, 'finish.json');
+
+  writeFileSync(path, JSON.stringify({ goals, ...LIST }));
+
+  assert.deepEqual(readFinishList(runDirectory), {
+    kind: 'failure',
+    reason: `${ path } holds "goals" that are not [{"id","text"}]; write there each goal of the`
+      + ' handover in the person\'s own words, its id G1 to Gn',
+  });
+}
 
 // Asserts that a finish list of LIST's form holding the branch, written to
 // the run directory, fails with the reason a branch that is not a non-empty
