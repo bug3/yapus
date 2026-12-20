@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
 import { getSettingPath, type Leaf } from '../../../shared/settings/resolve-setting.ts';
+import { withRunLock } from './with-run-lock.ts';
 
 // The run state Claude Code's afk programs write for a session, and the
 // values its reader takes; hooks/codex may not import that reader.
@@ -52,13 +53,32 @@ export function readSessionRun(stateDir: string, session: string): SessionRunSta
 }
 
 // The imported record program writes its model rows here, inside the run.
-export function localDecisions(runDirectory: string): string {
+function localDecisions(runDirectory: string): string {
   return join(runDirectory, 'decisions');
 }
 
 // Before handing a command to the shell, including for a run resumed after
 // an upgrade, keep nested sessions off and the record program's writes local.
 export function prepareRun(stateDir: string, session: string): SessionRunState {
+  return withPreparedRun(stateDir, session, (state) => state);
+}
+
+// A tool call or Stop outside a run must not create a session directory.
+// Only absence can be decided outside the lock.
+export function withPreparedRun<T>(
+  stateDir: string,
+  session: string,
+  use: (state: SessionRunState) => T,
+): T {
+  if (statSync(statePath(stateDir, session), { throwIfNoEntry: false }) === undefined) {
+    return use({ kind: 'none' });
+  }
+
+  return withRunLock(stateDir, session, () => use(prepareLockedRun(stateDir, session)));
+}
+
+// Called by a start and Stop while they already hold the session lock.
+export function prepareLockedRun(stateDir: string, session: string): SessionRunState {
   const file = readStateFile(stateDir, session);
   const state = describeRun(file);
 
@@ -73,12 +93,16 @@ export function prepareRun(stateDir: string, session: string): SessionRunState {
   return state;
 }
 
-function readStateFile(stateDir: string, session: string): StateFile {
+function statePath(stateDir: string, session: string): string {
   if (!isSafeId(session)) {
     throw new Error('Invalid session id');
   }
 
-  const path = getSettingPath(stateDir, STATE, session);
+  return getSettingPath(stateDir, STATE, session);
+}
+
+function readStateFile(stateDir: string, session: string): StateFile {
+  const path = statePath(stateDir, session);
   let text: string;
 
   try {

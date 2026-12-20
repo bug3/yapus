@@ -10,7 +10,9 @@ import {
   type AfkPlaces, afkPlaces, holdMarker, programEnv, withMarkerLock,
 } from '../afk-places.ts';
 import { unmarkRepository } from '../mark-repository.ts';
-import { prepareRun, readSessionRun, type SessionRun } from '../read-session-run.ts';
+import {
+  readSessionRun, type SessionRun, type SessionRunState, withPreparedRun,
+} from '../read-session-run.ts';
 import { type ProgramRun, runProgram } from '../run-program.ts';
 import { syncDecisions } from '../sync-decisions.ts';
 import { syncLaunches } from '../sync-launches.ts';
@@ -40,7 +42,9 @@ const MISSING = 'ENOENT';
 // with no cap.
 export function answerStop(hook: Hook): Fields | undefined {
   try {
-    return judgeStop(hook);
+    const places = afkPlaces(hook.env);
+
+    return withPreparedRun(places.stateDir, hook.session, (read) => judgeStop(hook, places, read));
   } catch (error) {
     noteError(hook.env, `the stop could not be judged: ${ getFirstLine(error) }; `
       + 'the stop is let through');
@@ -49,16 +53,14 @@ export function answerStop(hook: Hook): Fields | undefined {
   }
 }
 
-function judgeStop(hook: Hook): Fields | undefined {
+function judgeStop(hook: Hook, places: AfkPlaces, read: SessionRunState): Fields | undefined {
   const { env, session } = hook;
-  const places = afkPlaces(env);
-  const read = prepareRun(places.stateDir, session);
 
   if (read.kind !== 'active' && read.kind !== 'ended') {
     return undefined;
   }
 
-  const warning = syncDecisions(hook, read.run);
+  const { warning } = syncDecisions(hook, read.run);
 
   if (warning !== undefined) {
     noteError(env, warning);
@@ -122,8 +124,10 @@ function runStop(
       stateDir: places.stateDir, runDirectory: state.runDirectory,
     });
 
-    withMarkerLock(count, () => {
-      rmSync(count, { force: true });
+    attempt(env, 'the fallback counter could not be cleared', () => {
+      withMarkerLock(count, () => {
+        rmSync(count, { force: true });
+      });
     });
 
     return answer;

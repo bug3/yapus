@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readSessionRun } from '../../../hooks/codex/autonomia/afk/read-session-run.ts';
+import {
+  prepareRun, readSessionRun,
+} from '../../../hooks/codex/autonomia/afk/read-session-run.ts';
 import {
   readRunState,
   type RunState,
@@ -30,6 +32,32 @@ function writeStateText(stateDir: string, text: string): string {
 
   return path;
 }
+
+test('rereads the end written by off while preparation waits for the session lock', (t) => {
+  const stateDir = makeTempDir(t);
+  const state = stateIn(join(stateDir, 'project'));
+  const lock = join(stateDir, 'sessions', SESSION, 'autonomia', 'run.lock');
+
+  writeRunState(stateDir, SESSION, state);
+  mkdirSync(lock);
+  writeFileSync(join(lock, `${ String(process.pid) }_owner`), '');
+  t.mock.method(Atomics, 'wait', () => {
+    writeRunState(stateDir, SESSION, {
+      ...state, endedAt: '2026-12-20T09:00:00.000Z', endReason: 'off',
+    });
+    rmSync(lock, { recursive: true });
+  }, { times: 1 });
+
+  assert.equal(prepareRun(stateDir, SESSION).kind, 'ended');
+  assert.equal(readSessionRun(stateDir, SESSION).kind, 'ended');
+});
+
+test('prepares no state directory for a tool call without a run', (t) => {
+  const stateDir = join(makeTempDir(t), 'state');
+
+  assert.deepEqual(prepareRun(stateDir, SESSION), { kind: 'none' });
+  assert.equal(existsSync(stateDir), false);
+});
 
 test('returns none when the session has no run state', (t) => {
   assert.deepEqual(readSessionRun(makeTempDir(t), SESSION), { kind: 'none' });

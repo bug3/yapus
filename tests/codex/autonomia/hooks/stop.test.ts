@@ -205,6 +205,7 @@ test('passes a stop of a session with no run and writes no marker', (t) => {
 
   assert.equal(answerStop(hook), undefined);
   assert.equal(existsSync(codexRun.marker), false);
+  assert.equal(existsSync(join(codexRun.run.dataDir, 'sessions', 'other-session')), false);
 });
 
 test('passes with no answer when the run state cannot be read', (t) => {
@@ -250,6 +251,20 @@ test('starts the count of fallback blocks again once the program runs', (t) => {
   answerStop(codexRun.hook);
 
   assert.match(String(answerStop(failing)?.reason), new RegExp(`^${ FALLBACK }`, 'u'));
+});
+
+test('keeps the direction block when counter removal fails', (t) => {
+  const { hook, run } = makeCodexRun(t, new Date(Date.now() - HOUR_MS).toISOString());
+
+  writeFinish(run, FAILING);
+  mkdirSync(join(run.dataDir, 'sessions', SESSION, 'autonomia',
+    `${ run.state.runId }_stop-fallbacks`));
+  const answer = answerStop(hook);
+
+  assert.equal(answer?.decision, 'block');
+  assert.match(String(answer.reason), /record direction --stand/u);
+  assert.match(String(answer.systemMessage), /^afk direction check/u);
+  assert.match(readFileSync(join(run.dataDir, ERRORS), 'utf8'), /counter/u);
 });
 
 test('gives the direction facts once without asking for a Claude judge at the hour', (t) => {
