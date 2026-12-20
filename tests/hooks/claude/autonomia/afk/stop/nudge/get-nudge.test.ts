@@ -404,6 +404,23 @@ test('asks for a direction review at a threshold the last review did not hold', 
   assert.match(idle.reason, /- Direction review D2, asked for idle: /u);
 });
 
+test('counts no direction review whose check row was not written', (t) => {
+  const run = makeGoalRun(t);
+  const path = join(run.state.runDirectory, 'judge', 'D1.diff');
+
+  getRunNudge(run, getLater(run, 30));
+  // The judge row of a review whose check row then failed.
+  appendRunRow(
+    run.state.runDirectory,
+    { kind: 'judge', item: 'D1', diff: path, hash: 'h' },
+    getLater(run, 60),
+  );
+  const nudge = getRunNudge(run, getLater(run, 61));
+
+  assert.ok(nudge.kind === 'block');
+  assert.match(nudge.reason, /- Direction review D1, asked for hour, idle: /u);
+});
+
 test('gives the direction facts and asks for no review with no launch left', (t) => {
   const run = makeGoalRun(t);
   const limit = getSettingPath(run.dataDir, LIMIT, run.sessionId);

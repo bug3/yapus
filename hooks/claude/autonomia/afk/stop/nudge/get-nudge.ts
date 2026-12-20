@@ -185,10 +185,11 @@ function readBoundPlan(state: RunState): BoundPlanRead {
   };
 }
 
-// The direction review D<n> the facts ask for, n one past the run's direction
-// reviews, with judge/D<n>.diff (writeDirectionDiff) and its judge row
-// written: when 60 minutes have passed since the run's last direction review
-// was asked, or since its start with none, the cause hour, or when the facts
+// The direction review D<n> the facts ask for, n one past the run's asked
+// direction reviews (readAskedReviews), with judge/D<n>.diff
+// (writeDirectionDiff) and its judge row written: when 60 minutes have passed
+// since the run's last direction review was asked, or since its start with
+// none, the cause hour, or when the facts
 // pass a threshold (getDirectionCauses) that the causes of the last review
 // asked do not hold; each threshold passed is a cause of it, after hour. None
 // when no launch is left in the session's budget, finish.json cannot be
@@ -203,8 +204,7 @@ function askReview(
   const { rows } = input;
   const { finish } = bound;
   const causes = getDirectionCauses(input);
-  const reviews = rows.filter(({ kind, fields }) => kind === JUDGE
-    && typeof fields.item === 'string' && judgeIds.direction.test(fields.item));
+  const reviews = readAskedReviews(rows);
   const lastReview = reviews.at(-1);
   const since = lastReview === undefined ? state.startedAt : String(lastReview.fields.time);
   const isHour = Date.parse(time) - Date.parse(since) >= HOUR_MS;
@@ -243,6 +243,17 @@ function askReview(
       ? undefined
       : join(getPlansDirectory(state.projectRoot), plan.plan, PLAN_FILE),
   };
+}
+
+// The judge rows of the direction reviews the run asked for: each that a
+// later check row's review names, so the judge row of a review whose check
+// row could not be written, which the facts never gave, starts no hour and
+// takes no id.
+function readAskedReviews(rows: readonly StoredRow[]): StoredRow[] {
+  return rows.filter(({ kind, fields }, index) => kind === JUDGE
+    && typeof fields.item === 'string' && judgeIds.direction.test(fields.item)
+    && rows.slice(index + 1).some((row) => row.kind === CHECK && isRecord(row.fields.review)
+      && row.fields.review.id === fields.item));
 }
 
 // The causes the run's last asked direction review was asked for; none
