@@ -1,0 +1,255 @@
+import assert from 'node:assert/strict';
+import { existsSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import { afkPlaces, holdMarker } from '../../../../hooks/codex/autonomia/afk/afk-places.ts';
+import { answerDoor } from '../../../../hooks/codex/autonomia/afk/door/answer-door.ts';
+import { toDoorCalls } from '../../../../hooks/codex/autonomia/afk/door/to-door-calls.ts';
+import type { Hook } from '../../../../hooks/codex/session/read-hook.ts';
+import type { Fields } from '../../../../hooks/shared/files/read-record.ts';
+import { formatRunCommand } from '../../../../hooks/shared/shell/format-run-command.ts';
+import { doorReasons } from '../../../../hooks/claude/autonomia/afk/door/door-reasons.ts';
+import { guardReasons } from '../../../../hooks/claude/autonomia/afk/guard/bash/guard-reasons.ts';
+import { writeRunState } from '../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
+import { readRunRows } from '../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
+import { makeAfkRun } from '../../../hooks/claude/shared/afk/helpers/make-afk-run.ts';
+import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
+
+const TRACKED = 'tracked.txt';
+const QUESTION_INPUT = { questions: [{ question: 'Which way?', options: [{ label: 'A' }] }] };
+
+// A Codex session with an active afk run of its own: Claude Code's run state
+// in Codex's state directory, naming it as the plugin data directory, the
+// marker of the state directory unless left out, and the environment of the
+// session's hooks.
+interface CodexRun {
+  readonly env: NodeJS.ProcessEnv;
+  readonly stateDir: string;
+  readonly session: string;
+  readonly workRoot: string;
+  readonly runDirectory: string;
+}
+
+function makeCodexRun(
+  t: TestContext,
+  options: { readonly isMarked?: boolean; readonly endedAt?: string } = {},
+): CodexRun {
+  const { isMarked = true, endedAt } = options;
+  const run = makeAfkRun(t, { files: [{ path: TRACKED, text: 'tracked\n' }] });
+  const env = { ...process.env, HOME: run.env.HOME };
+  const places = afkPlaces(env);
+  const { stateDir } = places;
+
+  writeRunState(stateDir, run.sessionId, {
+    ...run.state,
+    pluginDataDir: stateDir,
+    ...endedAt === undefined ? {} : { endedAt, endReason: 'off' },
+  });
+
+  if (isMarked) {
+    holdMarker(places, new Date().toISOString());
+  }
+
+  return {
+    env, stateDir, session: run.sessionId, workRoot: run.workRoot,
+    runDirectory: run.state.runDirectory,
+  };
+}
+
+function doorHook(run: CodexRun, event: string, call: Fields): Hook {
+  return {
+    env: run.env,
+    input: { hook_event_name: event, session_id: run.session, cwd: run.workRoot, ...call },
+    plugin: 'autonomia',
+    version: '2.1.0',
+    dependencies: [],
+    root: run.workRoot,
+    home: run.env.HOME ?? '',
+    session: run.session,
+    event,
+    initial: run.workRoot,
+    runtime: run.workRoot,
+  };
+}
+
+function patch(...lines: readonly string[]): Fields {
+  return {
+    tool_name: 'apply_patch',
+    tool_input: { command: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') },
+  };
+}
+
+function preToolUse(run: CodexRun, call: Fields): Fields | undefined {
+  return answerDoor(doorHook(run, 'PreToolUse', call));
+}
+
+function denial(reason: string): Fields {
+  return { hookSpecificOutput: {
+    hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason,
+  } };
+}
+
+function reasonOf(answer: Fields | undefined): unknown {
+  const output = answer?.hookSpecificOutput;
+
+  return typeof output === 'object' && output !== null && 'permissionDecisionReason' in output
+    ? output.permissionDecisionReason : undefined;
+}
+
+test('makes a patch one Write of each path it names, resolved against the cwd', () => {
+  const input = {
+    cwd: '/work', ...patch(
+      '*** Add File: new.txt', '+x', '*** Update File: old.txt', '*** Move to: /other/moved.txt',
+      '*** Delete File: gone.txt', '*** Update File: new.txt',
+    ),
+  };
+  const calls = toDoorCalls(input);
+
+  assert.deepEqual(calls, {
+    kind: 'calls',
+    calls: ['/work/new.txt', '/work/old.txt', '/other/moved.txt', '/work/gone.txt']
+      .map((path) => ({ ...input, tool_name: 'Write', tool_input: { file_path: path } })),
+  });
+});
+
+test('calls a patch with no path unreadable, and passes other tools as Codex calls them', () => {
+  const bash = { tool_name: 'Bash', tool_input: { command: 'ls' } };
+  const mcp = { tool_name: 'mcp__app__send', tool_input: { text: 'x' } };
+
+  assert.deepEqual(toDoorCalls(patch()), { kind: 'unreadable' });
+  assert.deepEqual(toDoorCalls({ tool_name: 'apply_patch', tool_input: {} }),
+    { kind: 'unreadable' });
+  assert.deepEqual(toDoorCalls(bash), { kind: 'calls', calls: [bash] });
+  assert.deepEqual(toDoorCalls(mcp), { kind: 'calls', calls: [mcp] });
+
+  for (const tool of ['request_user_input', 'request_user_input_async']) {
+    assert.deepEqual(
+      toDoorCalls({ tool_name: tool, tool_input: QUESTION_INPUT }),
+      { kind: 'calls', calls: [{ tool_name: 'AskUserQuestion', tool_input: QUESTION_INPUT }] },
+    );
+  }
+});
+
+test('denies a patch and a shell write into the state directory with the guard\'s reason', (t) => {
+  const run = makeCodexRun(t);
+  const written = join(realpathSync(run.stateDir), 'x');
+  const reason = guardReasons.runFile(written);
+
+  assert.deepEqual(
+    preToolUse(run, patch(`*** Update File: ${ TRACKED }`, '+y', `*** Add File: ${ written }`)),
+    denial(reason),
+  );
+  assert.deepEqual(
+    preToolUse(run, patch(`*** Update File: ${ TRACKED }`, `*** Move to: ${ written }`)),
+    denial(reason),
+  );
+  assert.deepEqual(
+    preToolUse(run, { tool_name: 'Bash', tool_input: { command: `printf x > ${ written }` } }),
+    denial(reason),
+  );
+});
+
+test('denies a patch to ~/.ssh after its skip row', (t) => {
+  const run = makeCodexRun(t);
+  const answer = preToolUse(run, patch(`*** Add File: ${ run.env.HOME ?? '' }/.ssh/x`, '+key'));
+  const rows = readRunRows(run.runDirectory);
+
+  assert.deepEqual(rows.map(({ kind }) => kind), ['skip']);
+  assert.match(String(reasonOf(answer)), /; recorded as row 1$/u);
+});
+
+test('allows a patch over an untracked file outside the work root after its copy', (t) => {
+  const run = makeCodexRun(t);
+  const outside = join(realpathSync(makeTempDir(t)), 'notes.txt');
+
+  writeFileSync(outside, 'before\n');
+
+  assert.equal(preToolUse(run, patch(`*** Update File: ${ outside }`, '+after')), undefined);
+  assert.equal(existsSync(join(run.runDirectory, 'backups', outside)), true);
+  assert.deepEqual(readRunRows(run.runDirectory).map(({ kind }) => kind), ['backup']);
+});
+
+test('allows a patch inside the work root with no answer', (t) => {
+  const run = makeCodexRun(t);
+
+  assert.equal(preToolUse(run, patch(`*** Update File: ${ TRACKED }`, '+y')), undefined);
+  assert.deepEqual(readRunRows(run.runDirectory), []);
+});
+
+test('denies a patch whose paths cannot be read during a run', (t) => {
+  const run = makeCodexRun(t);
+  const answer = preToolUse(run, { tool_name: 'apply_patch', tool_input: { command: 'x' } });
+
+  assert.match(String(reasonOf(answer)), /^the afk guard cannot read which files this patch /u);
+});
+
+test('denies both question tools with the record line after their question rows', (t) => {
+  const run = makeCodexRun(t);
+  const record = formatRunCommand('claude/autonomia/afk/record', [run.stateDir, run.session]);
+  const answers = ['request_user_input', 'request_user_input_async'].map((tool) => preToolUse(
+    run,
+    { tool_name: tool, tool_input: QUESTION_INPUT },
+  ));
+
+  assert.deepEqual(answers, [1, 2].map((row) => denial(
+    doorReasons.question(doorReasons.decide(record, String(row))),
+  )));
+  assert.deepEqual(
+    readRunRows(run.runDirectory).map(({ kind, fields }) => [kind, fields.text, fields.options]),
+    [1, 2].map(() => ['question', 'Which way?', ['A']]),
+  );
+});
+
+test('answers an escalated command\'s approval with the guard\'s behavior', (t) => {
+  const run = makeCodexRun(t);
+  const approval = (command: string): Fields | undefined => answerDoor(doorHook(
+    run,
+    'PermissionRequest',
+    { tool_name: 'Bash', tool_input: { command, sandbox_permissions: 'require_escalated' } },
+  ));
+
+  assert.deepEqual(approval('git status'), {
+    hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } },
+  });
+  assert.partialDeepStrictEqual(approval('git push'), {
+    hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny' } },
+  });
+});
+
+// Calls a run would answer, each with a refusal.
+const REFUSED_CALLS: readonly Fields[] = [
+  { tool_name: 'Bash', tool_input: { command: 'git push' } },
+  { tool_name: 'apply_patch', tool_input: { command: 'x' } },
+  { tool_name: 'request_user_input', tool_input: QUESTION_INPUT },
+];
+
+test('runs no door and answers no call with no marker', (t) => {
+  const run = makeCodexRun(t, { isMarked: false });
+
+  for (const call of REFUSED_CALLS) {
+    assert.equal(preToolUse(run, call), undefined);
+  }
+});
+
+test('answers no call of a session with no run or an ended run', (t) => {
+  const run = makeCodexRun(t, { endedAt: new Date().toISOString() });
+
+  for (const session of [run.session, 'other-session']) {
+    for (const call of REFUSED_CALLS) {
+      assert.equal(preToolUse({ ...run, session }, call), undefined);
+    }
+  }
+
+  assert.deepEqual(readRunRows(run.runDirectory), []);
+});
+
+test('throws the door\'s failure on a run state that is not one', (t) => {
+  const run = makeCodexRun(t);
+
+  writeFileSync(join(run.stateDir, 'sessions', run.session, 'autonomia', 'afk.json'), '{}');
+
+  assert.throws(
+    () => preToolUse(run, { tool_name: 'Bash', tool_input: { command: 'ls' } }),
+    /^Error: Yapus autonomia's afk door failed: .* is not a run state/u,
+  );
+});
