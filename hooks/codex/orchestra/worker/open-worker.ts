@@ -157,6 +157,10 @@ export function verifyAccess(started: Fields, access: Folder, platform: string):
     throw unverified('platform');
   }
 
+  if (started.approvalPolicy !== 'never') {
+    throw unverified('approval policy');
+  }
+
   const cwd = typeof started.cwd === 'string' ? onDisk(started.cwd) : undefined;
   const own = onDisk(access.cwd);
 
@@ -400,13 +404,14 @@ export async function openWorker(
       const { layers } = await server.call('config/read', { cwd, includeLayers: true });
 
       verifyLayers(layers);
-    } else if (started.cwd !== cwd || !isRecord(started.sandbox)
+    } else if (started.approvalPolicy !== 'never' || started.cwd !== cwd
+      || !isRecord(started.sandbox)
       || started.sandbox.type !== 'readOnly' || started.sandbox.networkAccess !== false) {
       throw new Error('Cannot verify a clean read-only worker');
     }
 
     if (started.model !== model || started.modelProvider !== provider
-      || started.serviceTier !== null || started.approvalPolicy !== 'never'
+      || started.serviceTier !== null
       || !independent(started.thread, isEphemeral) || started.thread.id === session
       || !Array.isArray(started.instructionSources) || started.instructionSources.length !== 0) {
       throw new Error(`Cannot verify a clean ${ isFolder ? 'writing' : 'read-only' } worker`);

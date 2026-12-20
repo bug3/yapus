@@ -16,6 +16,10 @@ import { runGit } from '../../../helpers/run-git.ts';
 import { type Lab, live, makeLab } from '../../fixtures/make-lab.ts';
 import { startProvider } from '../../fixtures/start-provider.ts';
 
+const FOLDER = {
+  ...live, skip: live.skip !== false || process.platform !== 'darwin', timeout: 120000,
+} as const;
+
 interface Job {
   readonly root: string;
   readonly tree: string;
@@ -68,7 +72,7 @@ function access(lab: Lab, job: Job, other: Job): Extract<Access, { kind: 'folder
 
 // The reply the probe observed, with the tmp root added.
 function reply(job: Job, sandbox: Readonly<Record<string, unknown>> = {}) {
-  return { cwd: job.tree, sandbox: {
+  return { cwd: job.tree, approvalPolicy: 'never', sandbox: {
     type: 'workspaceWrite', writableRoots: [job.git, job.tmp], networkAccess: false,
     excludeTmpdirEnvVar: true, excludeSlashTmp: true, ...sandbox,
   } };
@@ -215,7 +219,7 @@ async function startParent(lab: Lab): Promise<string> {
 }
 
 test('a folder worker writes, commits and makes a temporary folder only inside its folder',
-  { ...live, timeout: 120000 }, async (t) => {
+  FOLDER, async (t) => {
     const lab = makeLab(t);
     const job = makeJob(lab, 'one', true);
     const other = makeJob(lab, 'two', true);
@@ -310,7 +314,7 @@ test('a folder worker writes, commits and makes a temporary folder only inside i
   });
 
 test('a folder worker does not start when Codex loads the project config of its folder',
-  { ...live, timeout: 120000 }, async (t) => {
+  FOLDER, async (t) => {
     const lab = makeLab(t);
     const job = makeJob(lab, 'one', true);
     const other = makeJob(lab, 'two', true);
