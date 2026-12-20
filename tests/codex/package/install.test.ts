@@ -23,7 +23,6 @@ import {
   codexStateRoot,
   decisionsDirectory,
   runtimeRoot,
-  userData,
 } from '../../../hooks/shared/store/layout/machine-store.ts';
 
 const MAIN = join(import.meta.dirname, '../../../hooks/codex/package/main.ts');
@@ -300,9 +299,10 @@ test('with the decision record granted a record writes and a check and a checkpo
 
     assert.deepEqual(exits(replies), ['0', '2', '2'], replies.slice(-1400));
     assert.equal(decision?.kind, 'typed');
-    assert.ok(replies.includes(refused(runtimeRoot(home, codexKeys(lab.env)))),
+    // The check writes its evidence and the checkpoint takes the ledger lock, both under
+    // the runtime, before the checkpoint reaches the work record.
+    assert.equal(replies.split(refused(runtimeRoot(home, codexKeys(lab.env)))).length - 1, 2,
       replies.slice(-1400));
-    assert.ok(replies.includes(refused(join(userData(home), 'projects'))), replies.slice(-1400));
     assert.equal(replies.match(/Approve this one command to run outside the sandbox/g)?.length,
       2);
   });
