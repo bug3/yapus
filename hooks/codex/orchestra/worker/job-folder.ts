@@ -21,6 +21,8 @@ const SETUP_HEAD_LINES = 2;
 const SETUP_LINE = /^[^\t]*\t(?:clone: |branch: Created from )/;
 // The main side's own hooks off for each command it runs: Git finds no hook under a file.
 const SILENT = ['-c', 'core.hooksPath=/dev/null'] as const;
+const PATHS = ['--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=none',
+  '--name-only', '-z'] as const;
 
 export interface Folder {
   readonly root: string;
@@ -39,6 +41,8 @@ export interface Landing {
   readonly ref: string;
   readonly head: string;
   readonly commits: readonly string[];
+  readonly replay: { readonly paths: readonly string[] } | { readonly reason: string };
+  // Authorship compares the staged change with the final tree, even after a revert.
   readonly paths: readonly string[];
   readonly left: readonly string[];
 }
@@ -78,6 +82,10 @@ function mainGit(initial: string, env: NodeJS.ProcessEnv): Main {
 
     if (read.status !== 0) {
       throw new Error(`git ${ verb } failed: ${ getFirstLine(read.stderr) }`);
+    }
+
+    if (read.invalidUtf8 === true) {
+      throw new Error(`git ${ verb } returned invalid UTF-8`);
     }
 
     return read.stdout;
@@ -268,6 +276,40 @@ function leftovers(folder: Folder, main: Main, head: string): string[] {
   return [...left].sort();
 }
 
+function changedPaths(
+  git: Git, command: readonly string[], revisions: readonly string[],
+): string[] {
+  return git([...command, ...PATHS, ...revisions, '--']).split('\0').filter((path) => path !== '');
+}
+
+// With merges excluded, the first parent of the oldest commit must be the base.
+function readRange(
+  git: Git, base: string, head: string,
+): Pick<Landing, 'commits' | 'paths' | 'replay'> {
+  const range = `${ base }..${ head }`;
+  const history = git(['rev-list', '--reverse', '--parents', range, '--'])
+    .trim().split('\n').filter((line) => line !== '').map((line) => line.split(' '));
+  const commits = history.map(([commit]) => commit ?? '');
+  const paths = changedPaths(git, ['diff'], [base, head]);
+  const merge = history.find(([, , secondParent]) => secondParent !== undefined)?.[0];
+
+  if (merge !== undefined) {
+    return { commits, paths, replay: { reason: `Cannot replay merge commit ${ merge }` } };
+  }
+
+  if (head !== base && history[0]?.[1] !== base) {
+    const reason = `Head ${ head } does not descend from ${ base }`;
+
+    return { commits, paths, replay: { reason } };
+  }
+
+  const touched = commits.length > 1
+    ? [...new Set(changedPaths(git, ['log', '--format=', '--no-show-signature'], [range]))]
+    : paths;
+
+  return { commits, paths, replay: { paths: touched } };
+}
+
 // Fetches the job's branch from its git folder into the main repository and reads there:
 // Git never runs with the job folder as its repository, whose config the worker controls.
 // The job is the folder's name, as openFolder made it.
@@ -296,12 +338,8 @@ export function landFolder(folder: Folder, initial: string, env: NodeJS.ProcessE
     `+refs/heads/${ folder.branch }:${ ref }`]);
 
   const head = git(['rev-parse', '--verify', '--end-of-options', `${ ref }^{commit}`]).trim();
-  const commits = git(['rev-list', '--reverse', `${ folder.base }..${ head }`, '--'])
-    .split('\n').filter((line) => line !== '');
-  const paths = git(['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--name-only',
-    '-z', folder.base, head, '--']).split('\0').filter((line) => line !== '');
 
-  return { ref, head, commits, paths, left: leftovers(folder, main, head) };
+  return { ref, head, ...readRange(git, folder.base, head), left: leftovers(folder, main, head) };
 }
 
 function readLines(path: string): string[] {

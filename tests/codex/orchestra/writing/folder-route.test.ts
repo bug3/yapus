@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { setOption } from '../../../../hooks/codex/orchestra/commands/set-option.ts';
 import { dispatch, type Jobs } from '../../../../hooks/codex/orchestra/jobs/dispatch.ts';
+import { snapshot } from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Invocation } from '../../../../hooks/codex/orchestra/register.ts';
 import {
   type Access, openWorker, verifyAccess,
@@ -139,6 +140,7 @@ function proposing(inFolder: Behave): Fake {
 test('commits a builder\'s work in its folder, which the landing command applies', async (t) => {
   const lab = setup(t);
   const worker = fake((access) => {
+    commitIn(access, [['src/words.ts', 'export {};\n']]);
     commitIn(access, [['src/words.ts', AFTER]]);
 
     return 'DONE\nCommitted the words.';
@@ -149,8 +151,84 @@ test('commits a builder\'s work in its folder, which the landing command applies
   assert.equal(result.verdict, 'COMMITTED');
   assert.equal(readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8'), BEFORE);
   assert.equal(typeof result.land, 'string');
+  assert.match(String(result.land), /^git cherry-pick --no-commit /);
   runGit(String(result.land).split(' ').slice(1), lab.cwd);
   assert.equal(readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8'), AFTER);
+});
+
+function refusedRange(lab: Lab, reply: Fields, diagnosis: RegExp): void {
+  assert.equal(reply.state, 'failed');
+  assert.equal(reply.verdict, undefined);
+  assert.equal(reply.land, undefined);
+  assert.match(String(reply.text), diagnosis);
+  assert.ok(existsSync(folderOf(lab, reply.id)));
+  assert.ok(hasRef(lab, reply.id));
+}
+
+test('refuses a change outside the named paths even when a later commit undoes it', async (t) => {
+  const lab = setup(t);
+  const worker = fake((access) => {
+    assert.equal(access.kind, 'folder');
+    commitIn(access, [['src/other.ts', AFTER]]);
+    runGit(['rm', '-q', 'src/other.ts'], access.cwd);
+    commitIn(access, [['src/words.ts', AFTER]]);
+
+    return 'DONE';
+  });
+
+  refusedRange(lab, await launch(lab, start(lab, {}), worker.open),
+    /^Changed outside the named paths: src\/other\.ts$/m);
+});
+
+test('refuses a worker that replaced the base with its own root commit', async (t) => {
+  const lab = setup(t);
+  const worker = fake((access) => {
+    const folder = writeIn(access, [['src/words.ts', AFTER]]);
+
+    runGit(['commit', '--amend', '-qam', 'feat(project): replace the base'], folder.cwd);
+
+    return 'DONE';
+  });
+
+  refusedRange(lab, await launch(lab, start(lab, {}), worker.open), /does not descend/);
+});
+
+test('refuses a merge even when every path is named', async (t) => {
+  const lab = setup(t);
+  const worker = fake((access) => {
+    assert.equal(access.kind, 'folder');
+    commitIn(access, [['src/words.ts', AFTER]]);
+    const merge = runGit(['commit-tree', 'HEAD^{tree}', '-p', 'HEAD^', '-p', 'HEAD',
+      '-m', 'Merge the worker change'], access.cwd).trim();
+
+    runGit(['update-ref', 'HEAD', merge], access.cwd);
+
+    return 'DONE';
+  });
+
+  refusedRange(lab, await launch(lab, start(lab, {}), worker.open), /merge commit/);
+});
+
+test('stays in the folder when a sibling disappears during the start', async (t) => {
+  const lab = setup(t);
+  const sibling = folderOf(lab, 'sibling');
+
+  mkdirSync(sibling, { recursive: true });
+  const worker = proposing((access) => {
+    assert.equal(access.kind, 'folder');
+    rmSync(sibling, { recursive: true });
+    verifyAccess({ cwd: access.cwd, sandbox: {
+      type: 'workspaceWrite', writableRoots: [...access.roots, access.tmp],
+      networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true,
+    } }, access, 'darwin');
+    assert.deepEqual(access.siblings, [sibling]);
+
+    return 'PARTIAL';
+  });
+  const reply = await launch(lab, start(lab, {}), worker.open);
+
+  assert.deepEqual(worker.seen, ['folder']);
+  assert.equal(reply.verdict, 'PARTIAL');
 });
 
 test('gives the worker its tree by its on-disk path and keeps the main checkout', async (t) => {
@@ -177,6 +255,7 @@ test('keeps the word of a builder\'s PARTIAL return and leaves no folder', async
 
   assert.equal(result.verdict, 'PARTIAL');
   assert.equal(existsSync(folderOf(lab, result.id)), false);
+  assert.equal(snapshot(join(lab.root, 'orchestra')).jobs[0]?.folder, undefined);
   assert.equal(hasRef(lab, result.id), false);
 });
 
@@ -354,6 +433,8 @@ test('falls back to a proposal when the start reply has network on', async (t) =
 
   assert.deepEqual(worker.seen, ['folder', 'read-only']);
   assert.equal(result.verdict, 'PROPOSAL');
+  assert.equal(snapshot(join(lab.root, 'orchestra')).jobs[0]?.fallbackReason,
+    'Isolation unverified: network');
   assert.equal(existsSync(folderOf(lab, result.id)), false);
   assert.equal(hasRef(lab, result.id), false);
 });
@@ -363,6 +444,8 @@ test('falls back to a proposal when the base is no commit', async (t) => {
   const worker = proposing(() => 'DONE');
   const result = await launch(lab, start(lab, { base: 'no-such-commit' }), worker.open);
 
+  assert.equal(snapshot(join(lab.root, 'orchestra')).jobs[0]?.fallbackReason,
+    'The base no-such-commit is not a commit');
   assert.deepEqual(worker.seen, ['read-only']);
   assert.equal(result.verdict, 'PROPOSAL');
   assert.equal(existsSync(folderOf(lab, result.id)), false);
@@ -417,6 +500,7 @@ test('fails a runner under a read-only parent with the parent\'s check to run', 
   const result = await launch(lab, request, worker.open);
 
   assert.deepEqual(worker.seen, []);
+  assert.match(snapshot(join(lab.root, 'orchestra')).jobs[0]?.fallbackReason ?? '', /read-only/);
   assert.equal(result.state, 'failed');
   assert.equal(result.text, 'Isolation unverified. Run the check in the parent with '
     + '$orchestra:status run -- node --version');

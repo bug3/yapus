@@ -111,7 +111,6 @@ export async function dispatch(
 function folderReply(job: Job): Fields {
   const { folder } = job;
 
-  // The ledger keeps a folder recorded at the start once the folder is removed.
   if (folder === undefined || !existsSync(folder.root)) {
     return {};
   }
@@ -248,8 +247,8 @@ async function execute(
 
   const start = startFolder(request, task, work);
 
-  if (start === undefined) {
-    await fallBack(request, task, work);
+  if ('reason' in start) {
+    await fallBack(request, task, { ...work, fallbackReason: start.reason });
 
     return;
   }
@@ -275,7 +274,7 @@ async function execute(
 
   if (run.state === 'failed' && run.error instanceof Error && run.error.cause === ISOLATION) {
     clear(request, folder, work);
-    await fallBack(request, task, work);
+    await fallBack(request, task, { ...work, fallbackReason: run.text });
 
     return;
   }
@@ -285,8 +284,14 @@ async function execute(
 
 // The read-only proposal route of a builder or finisher in the same reservation, or the
 // failure that sends a runner's check to the parent.
-async function fallBack(request: Invocation, task: Prepared, work: Work): Promise<void> {
-  const { id, directory, generation } = work;
+async function fallBack(
+  request: Invocation, task: Prepared, work: Work & { readonly fallbackReason: string },
+): Promise<void> {
+  const { id, directory, generation, fallbackReason } = work;
+
+  if (!recordFolder(directory, id, { generation, fallbackReason })) {
+    throw new Error('Lost job ownership');
+  }
 
   if (task.writing?.fallback === 'parent-check') {
     const { command } = request.args;
@@ -322,16 +327,16 @@ async function propose(request: Invocation, task: Prepared, work: Work): Promise
   } : { generation, state: run.state, text: run.text });
 }
 
-// The job's folder at the base and the access its worker gets, or nothing when the parent may
+// The job's folder at the base and the access its worker gets, or a reason when the parent may
 // not write, the folder is refused, a named path differs between the main checkout and the
 // base, or a path the check needs cannot be resolved; a folder made here is then cleared.
 function startFolder(
   request: Invocation, task: Prepared, work: Work,
-): { readonly folder: Folder; readonly access: Access } | undefined {
+): { readonly folder: Folder; readonly access: Access } | { readonly reason: string } {
   const { initial, env, args } = request;
 
   if (!WRITING_PARENTS.includes(request.mode)) {
-    return undefined;
+    return { reason: `Parent permissions: ${ request.mode }` };
   }
 
   let opened: Opened;
@@ -342,12 +347,12 @@ function startFolder(
       initial, env, directory: work.directory, job: work.id, role: task.role,
       ...typeof args.base === 'string' ? { base: args.base } : {},
     });
-  } catch {
-    return undefined;
+  } catch (error) {
+    return { reason: getFirstLine(error) };
   }
 
   if (opened.kind === 'refused') {
-    return undefined;
+    return opened;
   }
 
   const { folder } = opened;
@@ -360,6 +365,11 @@ function startFolder(
     }
 
     const project = projectIdentity(initial, env);
+
+    if (!project.git) {
+      throw new Error('Cannot resolve the shared Git directory');
+    }
+
     const workers = dirname(folder.root);
     const others = readdirSync(workers).filter((name) => name !== basename(folder.root))
       .map((name) => join(workers, name));
@@ -368,12 +378,12 @@ function startFolder(
     return { folder, access: {
       kind: 'folder', cwd: realpathSync.native(folder.tree), roots: [folder.git],
       tmp: folder.tmp,
-      kept: [...new Set([project.directory, project.primary, project.common]), ...others],
+      kept: [...new Set([project.directory, project.primary, project.common])], siblings: others,
     } };
-  } catch {
+  } catch (error) {
     clear(request, folder, work);
 
-    return undefined;
+    return { reason: getFirstLine(error) };
   }
 }
 
@@ -441,7 +451,7 @@ function land(request: Invocation, ended: Ended, work: Work): void {
   }
 
   const text = [...judged.problems, run.text, ...notes].join('\n\n');
-  const kept = isKept ? { folder: { ...folder, ...landing } } : {};
+  const kept = { folder: isKept ? { ...folder, ...landing } : undefined };
 
   settle(directory, id, judged.state === 'completed' ? {
     generation, state: judged.state, text, verdict: judged.verdict, shortened: run.isShortened,
@@ -470,7 +480,11 @@ function judge(ended: Ended, landing: Landing | undefined, left: readonly string
     return { state: 'failed', verdict: '', problems: [] };
   }
 
-  const outside = landing.paths.filter((path) => !task.change.paths.includes(path));
+  if ('reason' in landing.replay) {
+    return { state: 'failed', verdict: '', problems: [landing.replay.reason] };
+  }
+
+  const outside = landing.replay.paths.filter((path) => !task.change.paths.includes(path));
   const changed = outside.length > 0 ? [`Changed outside the named paths: ${ outside.join(', ') }`]
     : [];
 

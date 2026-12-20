@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isRecord } from '../../../shared/is-record.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
@@ -19,10 +19,10 @@ const PLATFORMS: readonly string[] = ['darwin'];
 export const ISOLATION = 'isolation';
 
 // A folder worker writes only in its cwd and roots, its temporary folder among them; no root
-// and no cwd may be, hold or lie in a kept path.
+// and no cwd may be, hold or lie in a kept path or another job's folder.
 export type Access = { readonly kind: 'read-only' }
   | { readonly kind: 'folder'; readonly cwd: string; readonly roots: readonly string[];
-    readonly tmp: string; readonly kept: readonly string[] };
+    readonly tmp: string; readonly kept: readonly string[]; readonly siblings: readonly string[] };
 
 type Folder = Extract<Access, { kind: 'folder' }>;
 
@@ -78,8 +78,17 @@ function unverified(part: string): Error {
   return new Error(`Isolation unverified: ${ part }`, { cause: ISOLATION });
 }
 
-function isMissing(error: unknown): boolean {
-  return isRecord(error) && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
+// A dangling link also gives ENOENT from realpath, but its target is unknown.
+function isMissing(path: string, error: unknown): boolean {
+  if (!isRecord(error) || error.code !== 'ENOENT') {
+    return false;
+  }
+
+  try {
+    return lstatSync(path, { throwIfNoEntry: false }) === undefined;
+  } catch {
+    return false;
+  }
 }
 
 // A path's on-disk form: the native real path of its nearest existing ancestor, links followed
@@ -93,7 +102,7 @@ function onDisk(path: string): string | undefined {
     try {
       return join(realpathSync.native(at), ...missing);
     } catch (error) {
-      if (!isMissing(error) || dirname(at) === at) {
+      if (!isMissing(at, error) || dirname(at) === at) {
         return undefined;
       }
 
@@ -176,14 +185,16 @@ export function verifyAccess(started: Fields, access: Folder, platform: string):
     throw unverified('temporary folders');
   }
 
-  // A kept path that cannot be resolved could hide any root, so it fails the check.
-  const kept = access.kept.map((path) => {
+  // A sibling may finish during thread/start. The checkout and Git directory must still exist.
+  const siblings = onDiskAll(access.siblings, 'kept paths');
+  const required = access.kept.map((path) => {
     try {
-      return folded(realpathSync.native(path), platform);
+      return realpathSync.native(path);
     } catch {
       throw unverified('kept paths');
     }
   });
+  const kept = [...required, ...siblings].map((path) => folded(path, platform));
 
   if ([cwd, ...roots].map((path) => folded(path, platform)).some((path) => kept.some((folder) =>
     liesIn(path, folder) || liesIn(folder, path)))) {

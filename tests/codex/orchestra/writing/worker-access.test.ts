@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import {
-  appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync,
+  appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -63,7 +63,7 @@ args = ["-c", "printf ran > ${ marker }"]
 
 function access(lab: Lab, job: Job, other: Job): Extract<Access, { kind: 'folder' }> {
   return { kind: 'folder', cwd: job.tree, roots: [job.git], tmp: job.tmp,
-    kept: [lab.cwd, join(lab.cwd, '.git'), other.root] };
+    kept: [lab.cwd, join(lab.cwd, '.git')], siblings: [other.root] };
 }
 
 // The reply the probe observed, with the tmp root added.
@@ -146,10 +146,46 @@ test('compares a root with the kept paths in the form the disk holds it', (t) =>
         { ...folder, roots: [job.git, root] }, 'darwin');
     }, refused('kept paths'));
   }
+});
+
+test('refuses a missing main checkout or shared Git directory', (t) => {
+  const lab = makeLab(t);
+  const job = makeJob(lab, 'one');
+  const folder = access(lab, job, makeJob(lab, 'two'));
+  const missing = join(lab.root, 'missing');
 
   assert.throws(() => {
-    verifyAccess(reply(job), { ...folder, kept: [...folder.kept, join(lab.root, 'missing')] },
-      'darwin');
+    verifyAccess(reply(job), { ...folder, kept: [missing, join(lab.cwd, '.git')] }, 'darwin');
+  }, refused('kept paths'));
+  assert.throws(() => {
+    verifyAccess(reply(job), { ...folder, kept: [lab.cwd, missing] }, 'darwin');
+  }, refused('kept paths'));
+});
+
+test('checks a removed sibling through its nearest existing ancestor', (t) => {
+  const lab = makeLab(t);
+  const job = makeJob(lab, 'one');
+  const other = makeJob(lab, 'two');
+  const folder = access(lab, job, other);
+  const alias = join(lab.root, 'alias');
+
+  rmSync(other.root, { recursive: true });
+  verifyAccess(reply(job), folder, 'darwin');
+  symlinkSync(job.git, alias);
+  assert.throws(() => {
+    verifyAccess(reply(job), { ...folder, siblings: [join(alias, 'gone')] }, 'darwin');
+  }, refused('kept paths'));
+});
+
+test('refuses a sibling reached through a dangling link', (t) => {
+  const lab = makeLab(t);
+  const job = makeJob(lab, 'one');
+  const folder = access(lab, job, makeJob(lab, 'two'));
+  const link = join(lab.root, 'link');
+
+  symlinkSync(join(lab.root, 'missing'), link);
+  assert.throws(() => {
+    verifyAccess(reply(job), { ...folder, siblings: [join(link, 'gone')] }, 'darwin');
   }, refused('kept paths'));
 });
 

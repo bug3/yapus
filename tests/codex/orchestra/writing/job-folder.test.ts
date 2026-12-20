@@ -10,6 +10,7 @@ import { test, type TestContext } from 'node:test';
 import {
   recordFolder, reserve, settle, snapshot,
 } from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { author } from '../../../../hooks/codex/orchestra/jobs/observe-proposal.ts';
 import {
   type Folder, landFolder, openFolder, removeFolder,
 } from '../../../../hooks/codex/orchestra/worker/job-folder.ts';
@@ -120,6 +121,7 @@ test('lands the job branch under its own ref and reads commits and leftovers the
 
   assert.deepEqual(clean, {
     ref: `refs/yapus/jobs/${ job }`, head: made, commits: [made],
+    replay: { paths: ['src/letters.ts', 'src/mode.ts', 'src/words.ts'] },
     paths: ['src/letters.ts', 'src/mode.ts', 'src/words.ts'], left: [],
   });
   assert.equal(runGit(['cat-file', '-t', made], lab.cwd).trim(), 'commit');
@@ -137,6 +139,30 @@ test('lands the job branch under its own ref and reads commits and leftovers the
 
   assert.deepEqual(dirty.left, ['link', 'src/letters.ts', 'src/loose.ts', 'src/words.ts']);
   assert.equal(mainState(lab), before);
+});
+
+test('checks every replayed path but attributes only the final staged change', (t) => {
+  const { lab, directory, folder } = open(t);
+  const paths = ['src/words.ts', 'src/temporary.ts'];
+  const { id } = reserve(directory, { ...START, role: 'finisher', paths });
+  const first = commit(folder, [['src/temporary.ts', 'export {};\n']]);
+
+  runGit(['rm', '-q', 'src/temporary.ts'], folder.tree);
+  const last = commit(folder, [['src/words.ts', 'export const answer = 42;\n']]);
+  const landing = landFolder(folder, lab.cwd, lab.env);
+
+  assert.deepEqual(landing.commits, [first, last]);
+  assert.deepEqual(landing.paths, ['src/words.ts']);
+  assert.ok(settle(directory, id, { state: 'completed', generation: 1, verdict: 'COMMITTED',
+    folder: { ...folder, ...landing } }));
+  runGit(['cherry-pick', '--no-commit', `${ folder.base }..${ landing.ref }`], lab.cwd);
+  const request = { initial: lab.cwd, env: lab.env };
+
+  assert.deepEqual(author(directory, ['src/words.ts'], request), { author: id });
+  assert.deepEqual(author(directory, paths, request), {});
+  runGit(['restore', '--staged', 'src/words.ts'], lab.cwd);
+  assert.deepEqual(author(directory, ['src/words.ts'], request), {});
+  assert.deepEqual(landing.replay, { paths: ['src/temporary.ts', 'src/words.ts'] });
 });
 
 test('runs no fsmonitor and no textconv a worker set in its folder on landing', (t) => {

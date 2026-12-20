@@ -35,7 +35,8 @@ interface Change {
   readonly verdict?: string;
   readonly thread?: string;
   readonly shortened?: boolean;
-  readonly folder?: Recorded;
+  // Omitted preserves the recorded folder. Explicit undefined removes it from the JSON.
+  readonly folder?: Recorded | undefined;
 }
 
 export interface Job extends Request {
@@ -49,6 +50,7 @@ export interface Job extends Request {
   readonly thread?: string;
   readonly shortened?: boolean;
   readonly folder?: Recorded;
+  readonly fallbackReason?: string;
 }
 
 interface Ledger {
@@ -91,6 +93,7 @@ function isJob(job: unknown): job is Job {
     && typeof job.pid === 'number' && typeof job.started === 'number'
     && typeof job.updated === 'number' && typeof job.capacity === 'number'
     && typeof job.limit === 'number'
+    && (job.fallbackReason === undefined || typeof job.fallbackReason === 'string')
     && (job.folder === undefined || (isRecord(job.folder) && typeof job.folder.root === 'string'
       && typeof job.folder.git === 'string' && typeof job.folder.branch === 'string'));
 }
@@ -151,22 +154,21 @@ export function reserve(directory: string, request: Request): Admission {
   });
 }
 
-// Records the job's folder while the job is reserved at this generation, before its
-// worker starts, so a job whose controller is gone still names it.
+// Record the folder or why the job fell back before starting the turn, so the record
+// survives the loss of the controller.
 export function recordFolder(
-  directory: string, id: string, change: { readonly generation: number; readonly folder: Folder },
+  directory: string, id: string, change: { readonly generation: number }
+    & ({ readonly folder: Folder } | { readonly fallbackReason: string }),
 ): boolean {
-  const { generation, folder } = change;
-
   return withLock(directory, () => {
     const saved = snapshot(directory);
     const old = saved.jobs.find((job) => job.id === id);
 
-    if (old?.generation !== generation || old.state !== 'reserved') {
+    if (old?.generation !== change.generation || old.state !== 'reserved') {
       return false;
     }
 
-    const updated = { ...old, folder, updated: Date.now() };
+    const updated = { ...old, ...change, updated: Date.now() };
     const jobs = saved.jobs.map((job) => job.id === id ? updated : job);
 
     writeRecord(ledger(directory), { ...saved, jobs });
