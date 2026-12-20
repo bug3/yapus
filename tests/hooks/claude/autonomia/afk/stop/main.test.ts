@@ -55,8 +55,8 @@ test('blocks a stop with the ready rows of the plan and shows nothing on screen'
   const path = join(run.projectRoot, '.yapus', 'plans', PLAN, 'plan.md');
 
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, '## Slices\n\n| Id | Files |\n|---|---|\n| S1 | `a.ts` |\n'
-    + '| S2 | `b.ts` |\n');
+  writeFileSync(path, '## Slices\n\n| Id | Files | Needs |\n|---|---|---|\n'
+    + '| S1 | `a.ts` | none |\n| S2 | `b.ts` | none |\n');
   recordAgentRow(run.dataDir, {
     time: run.state.startedAt,
     hook: 'launch',

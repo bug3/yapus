@@ -93,6 +93,18 @@ test('reads a row that shares a file or a prefix with a started row as not ready
   );
 });
 
+test('compares files in one normal form', () => {
+  const rows = [
+    getRow('S1', { files: ['x.ts', 'src/'] }),
+    getRow('S2', { files: ['./x.ts'] }),
+    getRow('S3', { files: ['src//a.ts'] }),
+    getRow('S4', { files: ['./docs/../src/b.ts'] }),
+    getRow('S5', { files: ['./y.ts'] }),
+  ];
+
+  assert.deepEqual(getIds(getReadyWork(rows, [getLaunch(['S1'])])), { done: [], ready: ['S5'] });
+});
+
 test('lets a started row that is done share files with a ready row', () => {
   const rows = [
     getRow('S1', { state: 'done', files: ['a.ts'] }),

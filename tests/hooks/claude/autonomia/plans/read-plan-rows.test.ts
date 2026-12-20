@@ -296,6 +296,47 @@ test('reads the first Status table alone, not a later one', () => {
   });
 });
 
+test('reads a row with a missing cell and two rows of one id as unknown', () => {
+  const plan = [
+    '## Slices',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    '| S1 | `a.ts` | none |',
+    '| S2 | `b.ts` | none |',
+    '| S02 | `c.ts` | none |',
+    '| S3 | `d.ts` |',
+    '',
+    '## Status',
+    '',
+    '- S1: done',
+    '- S2: done',
+    '- S3: open',
+  ].join('\n');
+
+  assert.deepEqual(readPlanRows(plan), {
+    kind: 'slices',
+    rows: [
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'done' },
+      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'unknown' },
+      { id: 'S2', label: 'S02', waitsFor: [], files: ['c.ts'], state: 'unknown' },
+      { id: 'S3', label: 'S3', waitsFor: [], files: ['d.ts'], state: 'unknown' },
+    ],
+  });
+});
+
+test('reads no rows from a table with no column for what a row waits for', () => {
+  assert.deepEqual(
+    [
+      readPlanRows('## Slices\n\n| Id | Files | Depends on |\n|---|---|---|\n'
+        + '| S1 | `a.ts` | none |\n'),
+      readPlanRows('## Sub-plans\n\n| Id | Files | After |\n|---|---|---|\n'
+        + '| SP1 | `a/` | none |\n'),
+    ],
+    [{ kind: 'none' }, { kind: 'none' }],
+  );
+});
+
 test('reads the Status of a plan of 4000 rows once, within a second', () => {
   const ids = [...Array(4000).keys()].map((index) => `S${ String(index + 1) }`);
   const plan = [

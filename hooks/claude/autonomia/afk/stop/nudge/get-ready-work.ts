@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { type PlanRow, toPlanId } from '../../../plans/read-plan-rows.ts';
 import type { SessionLaunch } from '../../state/read-session-launches.ts';
 
@@ -51,7 +52,20 @@ export function getReadyWork(
 }
 
 // Whether two files are one, or one is a prefix of the other, as a glob cut
-// at its first * is of every path it matches.
+// at its first * is of every path it matches, each in its normal form
+// (toNormal).
 function isOverlap(path: string, other: string): boolean {
-  return path.startsWith(other) || other.startsWith(path);
+  const [one, two] = [toNormal(path), toNormal(other)];
+
+  return one.startsWith(two) || two.startsWith(one);
+}
+
+// A file as the plan writes it, relative to the project root, with no ./
+// before it, no empty or . or .. step inside it and a cut glob's last slash
+// kept, so ./x.ts and x.ts are one file; the root itself is empty, a prefix
+// of every file.
+function toNormal(path: string): string {
+  const normal = posix.normalize(path);
+
+  return normal === '.' || normal === './' ? '' : normal;
 }

@@ -21,7 +21,8 @@ export interface PlanRow {
 export type PlanRows =
   | { readonly kind: 'master' | 'slices'; readonly rows: readonly PlanRow[] }
   // The plan has no Sub-plans table and, when it is no master plan, no Slices
-  // table.
+  // table, or the table has no id column or no column for what a row waits
+  // for.
   | { readonly kind: 'none' };
 
 const SLICES_HEADING = '## Slices';
@@ -62,7 +63,11 @@ export function toPlanId(written: string): string | undefined {
 // The rows of the plan's first table under Sub-plans in a master plan, else
 // under Slices, each with its waits, its files and its state in Status
 // (readStates); open with no line for it. A row whose id cell holds no plan
-// id is left out. Reads nothing but the text.
+// id is left out. A row with fewer cells than the header, as a row still
+// being written, and each of two rows whose ids are one id, as S2 and S02,
+// read as unknown, so no ready result comes of them. A table with no id
+// column or no column for what a row waits for gives no rows. Reads nothing
+// but the text.
 export function readPlanRows(planText: string): PlanRows {
   const kind = isMasterPlan(planText) ? 'master' : 'slices';
   const heading = kind === 'master' ? MASTER_PLAN_HEADING : SLICES_HEADING;
@@ -70,11 +75,12 @@ export function readPlanRows(planText: string): PlanRows {
   const [header = [], , ...body] = readFirstTable(section);
   const idColumn = header.findIndex((cell) => cell.toLowerCase() === ID_COLUMN);
 
-  if (idColumn === -1) {
+  const waitsColumn = findColumn(header, WAITS_COLUMNS[kind]);
+
+  if (idColumn === -1 || waitsColumn === -1) {
     return { kind: 'none' };
   }
 
-  const waitsColumn = findColumn(header, WAITS_COLUMNS[kind]);
   const filesColumn = findColumn(header, FILES_COLUMN);
   const states = readStates(planText);
   const rows = body.flatMap((cells) => {
@@ -89,11 +95,21 @@ export function readPlanRows(planText: string): PlanRows {
       label: first.written,
       waitsFor: [...new Set(readIds(cells[waitsColumn] ?? '').map(({ id }) => id))],
       files: readFiles(cells[filesColumn] ?? ''),
-      state: states.get(first.id) ?? DEFAULT_STATE,
+      state: cells.length < header.length ? UNKNOWN_STATE : states.get(first.id) ?? DEFAULT_STATE,
     }];
   });
+  const counts = new Map<string, number>();
 
-  return { kind, rows };
+  for (const { id } of rows) {
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+
+  return {
+    kind,
+    rows: rows.map((row) => ((counts.get(row.id) ?? 0) > 1
+      ? { ...row, state: UNKNOWN_STATE }
+      : row)),
+  };
 }
 
 // The cells of the section's first run of table rows.
