@@ -6,6 +6,8 @@ import { type TestContext, test } from 'node:test';
 import {
   admitLaunch,
   countLaunches,
+  formatJudgeLine,
+  MAX_ASKED_JUDGE_LAUNCHES,
   readLaunchLog,
 } from '../../../../../../hooks/claude/shared/gates/launch/admit-launch.ts';
 import type { Launch } from '../../../../../../hooks/claude/shared/gates/launch/parse-launch.ts';
@@ -302,6 +304,45 @@ test('counts the reviews of a list revision past the limit as one of three', (t)
   assert.equal(judge(run, 'R1'), RUN_REFUSAL);
 });
 
+test('admits a list or direction review past the limit only until its verdict', (t) => {
+  const run = makeRunAtLimit(t, 2);
+
+  appendRow(run, { kind: 'judge', item: 'R1', diff: 'judge/R1.diff', hash: 'h1' });
+  appendRow(run, { kind: 'judge', item: 'D1', diff: 'judge/D1.diff', hash: 'd1' });
+  // A verdict on another hash, and a word that is no verdict, answer nothing.
+  appendRow(run, { kind: 'verdict', item: 'R1', verdict: 'APPROVE', hash: 'h0', agentId: 'a' });
+  appendRow(run, { kind: 'verdict', item: 'D1', verdict: 'BLOCKED', hash: 'd1', agentId: 'a' });
+  const waiting = [judge(run, 'R1'), judge(run, 'D1')];
+
+  appendRow(run, { kind: 'verdict', item: 'R1', verdict: 'APPROVE', hash: 'h1', agentId: 'a' });
+  appendRow(run, { kind: 'verdict', item: 'D1', verdict: 'REWORK', hash: 'd1', agentId: 'a' });
+  const answered = [judge(run, 'R1'), judge(run, 'D1')];
+
+  // A later judge row of the id, on another hash, waits for its own verdict.
+  appendRow(run, { kind: 'judge', item: 'R1', diff: 'judge/R1.diff', hash: 'h2' });
+
+  assert.deepEqual(
+    [waiting, answered, judge(run, 'R1')],
+    [[undefined, undefined], [RUN_REFUSAL, RUN_REFUSAL], undefined],
+  );
+});
+
+test('caps the list and direction reviews past the limit for the whole run', (t) => {
+  const below = makeRunAtLimit(t, 2);
+  const at = makeRunAtLimit(t, 2);
+
+  writeAskedLog(below, MAX_ASKED_JUDGE_LAUNCHES - 1);
+  writeAskedLog(at, MAX_ASKED_JUDGE_LAUNCHES);
+  appendRow(below, { kind: 'judge', item: 'D99', diff: 'judge/D99.diff', hash: 'd' });
+  appendRow(at, { kind: 'judge', item: 'D99', diff: 'judge/D99.diff', hash: 'd' });
+
+  // A review of a finish item keeps its own three.
+  assert.deepEqual(
+    [judge(below, 'D99'), judge(at, 'D99'), judge(at, 'F1')],
+    [undefined, RUN_REFUSAL, undefined],
+  );
+});
+
 test('refuses past the limit a list or direction review the record never asked', (t) => {
   const run = makeRunAtLimit(t, 2);
 
@@ -547,6 +588,15 @@ function makeRunAtLimit(
   );
 
   return run;
+}
+
+// Writes the run's launch log as two launches within the limit, then the
+// count of direction reviews of D1 admitted past it.
+function writeAskedLog(run: AfkRun, count: number): void {
+  writeFileSync(
+    join(run.dataDir, 'sessions', run.sessionId, 'orchestra', 'launches.log'),
+    `+\n+\n${ `${ formatJudgeLine(run.state.runId, 'D1') }\n`.repeat(count) }`,
+  );
 }
 
 // The review of the item, launched by the main agent of the run's session.
