@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { agentReport } from '../../../hooks/codex/orchestra/commands/agent-report.ts';
@@ -8,7 +8,7 @@ import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
 import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
 import {
-  ledger, reserve, settle, snapshot,
+  ledger, recordFolder, reserve, settle, snapshot,
 } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
@@ -30,6 +30,27 @@ const START = {
   role: 'builder', call: 'new', limit: 60, capacity: 2, tree: 'tree', generation: 1,
   paths: ['src/words.ts'],
 } as const;
+const BASE = 'a'.repeat(40);
+const HEAD = 'b'.repeat(40);
+
+// A job's folder on disk under the lab's runtime, as openFolder lays it out.
+function folderIn(lab: Lab) {
+  const root = join(lab.root, 'orchestra', 'workers', 'job');
+
+  mkdirSync(root, { recursive: true });
+
+  return {
+    root, tree: join(root, 'tree'), git: join(root, 'git'), tmp: join(root, 'tmp'), base: BASE,
+    branch: 'yapus/builder/job',
+  };
+}
+
+function landedIn(lab: Lab) {
+  return {
+    ...folderIn(lab), ref: 'refs/yapus/jobs/job', head: HEAD, commits: [HEAD],
+    paths: ['src/words.ts'], left: [],
+  };
+}
 
 test('binds a job to its owner and debits the last transferred right exactly once', (t) => {
   const lab = makeLab(t);
@@ -115,6 +136,57 @@ test('writes a job unknown once its controller process is gone and keeps its res
     assert.equal(reserve(dir, { ...START, call: 'spent', limit: 1 }).kind, 'over-limit');
     assert.equal(agentReport(dir).pending, 1);
   });
+
+test('lists a job whose controller process is gone with the folder it recorded', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const { id } = reserve(dir, START);
+  const folder = folderIn(lab);
+
+  recordFolder(dir, id, { generation: 1, folder });
+  const [job] = snapshot(dir).jobs;
+  const { pid } = spawnSync(process.execPath, ['--version']);
+
+  writeRecord(ledger(dir), { format: 1, denied: 0, repeats: 0, jobs: [{ ...job, pid }] });
+  const reply = await dispatch(call(lab, 'status', id), new Map());
+
+  assert.equal(reply.state, 'unknown');
+  assert.equal(JSON.stringify(reply.folder), JSON.stringify({
+    tree: folder.tree, git: folder.git, branch: folder.branch, base: BASE,
+  }));
+});
+
+test('names the landing command of a completed job with commits in its folder', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const { id } = reserve(dir, START);
+  const folder = landedIn(lab);
+
+  settle(dir, id, { generation: 1, state: 'completed', verdict: 'COMMITTED', folder });
+  const reply = await dispatch(call(lab, 'status', id), new Map());
+
+  assert.equal(reply.land, `git cherry-pick --no-commit ${ BASE }..refs/yapus/jobs/job`);
+  assert.equal(JSON.stringify(reply.folder), JSON.stringify({
+    tree: folder.tree, git: folder.git, branch: folder.branch, base: BASE, head: HEAD,
+    commits: [HEAD],
+  }));
+});
+
+test('names no landing command for a failed job whose folder holds commits', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const { id } = reserve(dir, START);
+  const folder = landedIn(lab);
+
+  settle(dir, id, { generation: 1, state: 'failed', text: 'Left uncommitted', folder });
+  const reply = await dispatch(call(lab, 'status', id), new Map());
+
+  assert.equal(reply.land, undefined);
+  assert.equal(JSON.stringify(reply.folder), JSON.stringify({
+    tree: folder.tree, git: folder.git, branch: folder.branch, base: BASE, head: HEAD,
+    commits: [HEAD],
+  }));
+});
 
 test('leaves a job as written while its controller process is alive', async (t) => {
   const lab = makeLab(t);

@@ -1,23 +1,33 @@
-import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import { dive } from '../../contextus/research/dive.ts';
 import { readLimit } from '../../../shared/settings/read-limit.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
+import { withoutGitVariables } from '../../../shared/git/run-git.ts';
+import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import type { Invocation } from '../register.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
 import { currentSlot } from './current-slot.ts';
-import { prepareTask, type Prepared, validateAnswer } from '../roles/prepare-task.ts';
+import {
+  prepareTask, type Prepared, validateAnswer, validateReturn,
+} from '../roles/prepare-task.ts';
 import { type Selection, selectWorker } from '../roles/select-worker.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
 import { readChange } from '../review/read-change.ts';
-import { type Ending, openWorker } from '../worker/open-worker.ts';
+import { sources } from '../roles/sources.ts';
+import {
+  type Folder, type Landing, landFolder, type Opened, openFolder, removeFolder,
+} from '../worker/job-folder.ts';
+import { type Access, type Ending, ISOLATION, openWorker } from '../worker/open-worker.ts';
 import { runTurn } from '../worker/run-turn.ts';
 import { author } from './observe-proposal.ts';
 import { localAnswer } from './observe-tool.ts';
 import {
-  isOrphaned, isPending, type Job, reserve, settle, snapshot,
+  isOrphaned, isPending, type Job, recordFolder, reserve, settle, snapshot,
 } from './ledger.ts';
 
 export type Jobs = Map<string, AbortController>;
@@ -27,6 +37,10 @@ const CAPACITY = 4;
 // words them.
 const CHANGED = new RegExp('^(?:The diff is empty|Untracked files are outside the diff'
   + '|Cannot review an incomplete|Resolve the staged and unstaged gitlink)');
+// The parent sandboxes under which a worker may write in a folder of its own.
+const WRITING_PARENTS: readonly string[] = ['workspace-write', 'danger-full-access'];
+// Git's usual limit for a run, doubled for a check-ignore of many paths.
+const IGNORE_TIMEOUT_MS = 10000;
 
 // The worker's opener is a parameter for the tests, which fake the worker.
 export async function dispatch(
@@ -74,7 +88,10 @@ export async function dispatch(
       settle(directory, id, { generation: job.generation, state: 'unknown' });
     }
 
-    return { id, state: 'unknown', detail: 'Verify the original controller before recovery' };
+    return {
+      id, state: 'unknown', detail: 'Verify the original controller before recovery',
+      ...folderReply(job),
+    };
   }
 
   if (job.verdict !== undefined && ['diff-reviewer', 'bug-hunter'].includes(job.role)
@@ -85,6 +102,27 @@ export async function dispatch(
   return {
     id, state: job.state, role: job.role, verdict: job.verdict, selection: job.selection,
     text: name === 'result' ? job.text : undefined, shortened: job.shortened,
+    ...folderReply(job),
+  };
+}
+
+// The folder a job recorded, while it is on disk, and, once the job completed with commits,
+// the command that lands them in the main checkout without committing.
+function folderReply(job: Job): Fields {
+  const { folder } = job;
+
+  // The ledger keeps a folder recorded at the start once the folder is removed.
+  if (folder === undefined || !existsSync(folder.root)) {
+    return {};
+  }
+
+  const { tree, git, branch, base, head, commits, ref } = folder;
+  const hasCommits = (commits?.length ?? 0) > 0;
+
+  return {
+    folder: { tree, git, branch, base, head, commits },
+    ...job.state === 'completed' && ref !== undefined && hasCommits
+      ? { land: `git cherry-pick --no-commit ${ base }..${ ref }` } : {},
   };
 }
 
@@ -178,7 +216,10 @@ interface Work {
 // throws when the answer does not finish the job.
 interface Turn extends Pick<Prepared,
   'role' | 'instructions' | 'input' | 'structured' | 'timeout' | 'webSearch'> {
+  readonly access?: Access;
   readonly judge: (answer: string) => string;
+  // Runs once the worker is verified, before its first turn.
+  readonly opened?: () => void;
 }
 
 interface Run {
@@ -187,13 +228,81 @@ interface Run {
   readonly text: string;
   readonly verdict: string;
   readonly isShortened: boolean;
+  readonly error?: unknown;
 }
 
+// A task with a folder brief runs in a folder of its own when its start can be verified, and
+// falls back otherwise; any other task gets a read-only worker.
 async function execute(
   request: Invocation,
   task: Prepared,
   work: Work,
 ): Promise<void> {
+  const { writing } = task;
+
+  if (writing === undefined) {
+    await propose(request, task, work);
+
+    return;
+  }
+
+  const start = startFolder(request, task, work);
+
+  if (start === undefined) {
+    await fallBack(request, task, work);
+
+    return;
+  }
+
+  const { folder } = start;
+  const { id, directory, generation } = work;
+  const run = await runWorker(request, {
+    ...task, ...writing, access: start.access, judge(answer) {
+      const word = validateReturn(answer);
+
+      if (word === '') {
+        throw new Error('Incomplete answer. Open the return with DONE, PARTIAL, QUESTIONS '
+          + 'or BLOCKED');
+      }
+
+      return word;
+    }, opened() {
+      if (!recordFolder(directory, id, { generation, folder })) {
+        throw new Error('Lost job ownership');
+      }
+    },
+  }, work);
+
+  if (run.state === 'failed' && run.error instanceof Error && run.error.cause === ISOLATION) {
+    clear(request, folder, work);
+    await fallBack(request, task, work);
+
+    return;
+  }
+
+  land(request, { task, folder, run }, work);
+}
+
+// The read-only proposal route of a builder or finisher in the same reservation, or the
+// failure that sends a runner's check to the parent.
+async function fallBack(request: Invocation, task: Prepared, work: Work): Promise<void> {
+  const { id, directory, generation } = work;
+
+  if (task.writing?.fallback === 'parent-check') {
+    const { command } = request.args;
+
+    settle(directory, id, {
+      generation, state: 'failed', text: 'Isolation unverified. Run the check in the parent '
+        + `with $orchestra:status run -- ${ typeof command === 'string' ? command : '<command>' }`,
+    });
+
+    return;
+  }
+
+  await propose(request, task, work);
+}
+
+async function propose(request: Invocation, task: Prepared, work: Work): Promise<void> {
   const { id, directory, generation } = work;
   const run = await runWorker(request, {
     ...task, judge(answer) {
@@ -211,6 +320,196 @@ async function execute(
     generation, state: run.state, text: run.text, verdict: run.verdict,
     shortened: run.isShortened,
   } : { generation, state: run.state, text: run.text });
+}
+
+// The job's folder at the base and the access its worker gets, or nothing when the parent may
+// not write, the folder is refused, a named path differs between the main checkout and the
+// base, or a path the check needs cannot be resolved; a folder made here is then cleared.
+function startFolder(
+  request: Invocation, task: Prepared, work: Work,
+): { readonly folder: Folder; readonly access: Access } | undefined {
+  const { initial, env, args } = request;
+
+  if (!WRITING_PARENTS.includes(request.mode)) {
+    return undefined;
+  }
+
+  let opened: Opened;
+
+  // A workers folder that cannot be made refuses the folder as a refused clone does.
+  try {
+    opened = openFolder({
+      initial, env, directory: work.directory, job: work.id, role: task.role,
+      ...typeof args.base === 'string' ? { base: args.base } : {},
+    });
+  } catch {
+    return undefined;
+  }
+
+  if (opened.kind === 'refused') {
+    return undefined;
+  }
+
+  const { folder } = opened;
+
+  try {
+    // The brief holds the main checkout's text of the named paths, which the folder must hold.
+    if (task.change.paths.length > 0
+      && sources(folder.tree, task.change.paths, true).tree !== task.change.tree) {
+      throw new Error('The named paths differ from the base');
+    }
+
+    const project = projectIdentity(initial, env);
+    const workers = dirname(folder.root);
+    const others = readdirSync(workers).filter((name) => name !== basename(folder.root))
+      .map((name) => join(workers, name));
+
+    // The tree's on-disk path is both the worker's folder and the key Codex keeps its trust by.
+    return { folder, access: {
+      kind: 'folder', cwd: realpathSync.native(folder.tree), roots: [folder.git],
+      tmp: folder.tmp,
+      kept: [...new Set([project.directory, project.primary, project.common]), ...others],
+    } };
+  } catch {
+    clear(request, folder, work);
+
+    return undefined;
+  }
+}
+
+// Removes a folder whose job left nothing in it; one it cannot read stays where it is.
+function clear(request: Invocation, folder: Folder, work: Work): void {
+  const { initial, env } = request;
+
+  try {
+    removeFolder(folder, undefined, { directory: work.directory, initial, env });
+  } catch {
+    // A folder that cannot be read is kept, and nothing in it is lost.
+  }
+}
+
+interface Ended {
+  readonly task: Prepared;
+  readonly folder: Folder;
+  readonly run: Run;
+}
+
+// Reads the job's work in the main repository, judges it, keeps a folder that holds anything
+// and names it in the job's text, then settles the job.
+function land(request: Invocation, ended: Ended, work: Work): void {
+  const { task, folder, run } = ended;
+  const { id, directory, generation } = work;
+  const { initial, env } = request;
+  let landing: Landing | undefined;
+  const notes: string[] = [];
+
+  try {
+    landing = landFolder(folder, initial, env);
+  } catch (error) {
+    notes.push(`Cannot read the work in ${ folder.root }: ${ getFirstLine(error) }`);
+  }
+
+  const ignored = landing === undefined ? [] : ignoredPaths(request, landing.left);
+  const left = landing?.left.filter((path) => !ignored.includes(path)) ?? [];
+  const judged = judge(ended, landing, left);
+
+  if (landing !== undefined) {
+    try {
+      removeFolder(folder, landing, { directory, initial, env });
+    } catch {
+      // A folder that cannot be removed is kept and named below.
+    }
+  }
+
+  const isKept = existsSync(folder.root);
+
+  if (isKept) {
+    notes.push(`Kept the folder ${ folder.root }`);
+  }
+
+  if (isKept && landing !== undefined) {
+    notes.push(`Commits over ${ folder.base }: ${ String(landing.commits.length) }`,
+      ...left.length > 0 ? [`Uncommitted: ${ left.join(', ') }`] : []);
+  }
+
+  if (ignored.length > 0) {
+    notes.push(`Ignored by the main checkout and not taken: ${ ignored.join(', ') }`);
+  }
+
+  if (task.writing?.fallback === 'parent-check') {
+    notes.push(`Ran at commit ${ folder.base }`);
+  }
+
+  const text = [...judged.problems, run.text, ...notes].join('\n\n');
+  const kept = isKept ? { folder: { ...folder, ...landing } } : {};
+
+  settle(directory, id, judged.state === 'completed' ? {
+    generation, state: judged.state, text, verdict: judged.verdict, shortened: run.isShortened,
+    ...kept,
+  } : { generation, state: judged.state, text, ...kept });
+}
+
+interface Judged {
+  readonly state: Run['state'];
+  readonly verdict: string;
+  readonly problems: readonly string[];
+}
+
+// A job whose commits change a path it was not given fails, whatever its return, a runner's
+// any commit among them; a builder's or finisher's DONE counts as COMMITTED only with a commit
+// over the base and nothing left uncommitted, and fails otherwise; any other completed return
+// keeps its word, and work that cannot be read fails the job.
+function judge(ended: Ended, landing: Landing | undefined, left: readonly string[]): Judged {
+  const { task, run } = ended;
+
+  if (run.state !== 'completed') {
+    return { state: run.state, verdict: '', problems: [] };
+  }
+
+  if (landing === undefined) {
+    return { state: 'failed', verdict: '', problems: [] };
+  }
+
+  const outside = landing.paths.filter((path) => !task.change.paths.includes(path));
+  const changed = outside.length > 0 ? [`Changed outside the named paths: ${ outside.join(', ') }`]
+    : [];
+
+  if (task.writing?.fallback !== 'proposal' || run.verdict !== 'DONE') {
+    return changed.length > 0 ? { state: 'failed', verdict: '', problems: changed }
+      : { state: 'completed', verdict: run.verdict, problems: [] };
+  }
+
+  const problems = [
+    ...changed,
+    ...landing.commits.length === 0 ? ['No commit over the base'] : [],
+    ...left.length > 0 ? [`Left uncommitted: ${ left.join(', ') }`] : [],
+  ];
+
+  return problems.length > 0 ? { state: 'failed', verdict: '', problems }
+    : { state: 'completed', verdict: 'COMMITTED', problems };
+}
+
+// The leftovers the main checkout's own ignore rules cover, such as a check's build output,
+// read in the main repository: a rule the worker wrote in its folder decides nothing, and a
+// path the main index tracks is no ignored file. Not runGit, whose literal pathspecs
+// check-ignore refuses; a run that fails counts none as ignored.
+function ignoredPaths(request: Invocation, left: readonly string[]): string[] {
+  if (left.length === 0) {
+    return [];
+  }
+
+  try {
+    const { directory } = projectIdentity(request.initial, request.env);
+    const read = spawnSync('git', ['check-ignore', '--stdin', '-z'], {
+      cwd: directory, env: withoutGitVariables(request.env), input: left.join('\0'),
+      encoding: 'utf8', timeout: IGNORE_TIMEOUT_MS,
+    });
+
+    return read.error === undefined && (read.status === 0 || read.status === 1)
+      ? read.stdout.split('\0').filter((path) => path !== '') : [];
+  } catch {
+    return [];
+  }
 }
 
 async function runWorker(request: Invocation, turn: Turn, work: Work): Promise<Run> {
@@ -232,6 +531,8 @@ async function runWorker(request: Invocation, turn: Turn, work: Work): Promise<R
       }, onShorten() {
         isShortened = true;
       }, started(thread) {
+        turn.opened?.();
+
         if (!settle(directory, id, { generation, state: 'running', thread })) {
           throw new Error('Lost job ownership');
         }
@@ -246,7 +547,7 @@ async function runWorker(request: Invocation, turn: Turn, work: Work): Promise<R
 
     return {
       state: isCancelled ? 'cancelled' : 'failed', text: getFirstLine(error), verdict: '',
-      isShortened,
+      isShortened, error,
     };
   }
 }
