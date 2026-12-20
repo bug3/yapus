@@ -1,5 +1,5 @@
 import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isRecord } from '../../../shared/is-record.ts';
 import { type Fields, field } from '../../../shared/files/read-record.ts';
 import { openServer, type Server } from '../../transport/open-server.ts';
@@ -11,6 +11,20 @@ import type { Invocation } from '../register.ts';
 const DISABLED = [
   'plugins', 'hooks', 'apps', 'multi_agent', 'multi_agent_v2', 'memories', 'shell_tool',
 ] as const;
+// A writing worker keeps its shell, held by its sandbox.
+const SHELL = 'shell_tool';
+// The platforms where a writing worker's sandbox was measured to block a write outside it.
+const PLATFORMS: readonly string[] = ['darwin'];
+
+export const ISOLATION = 'isolation';
+
+// A folder worker writes only in its cwd and roots, its temporary folder among them; no root
+// and no cwd may be, hold or lie in a kept path.
+export type Access = { readonly kind: 'read-only' }
+  | { readonly kind: 'folder'; readonly cwd: string; readonly roots: readonly string[];
+    readonly tmp: string; readonly kept: readonly string[] };
+
+type Folder = Extract<Access, { kind: 'folder' }>;
 
 export interface Worker {
   readonly server: Server;
@@ -25,6 +39,8 @@ interface Opening {
   readonly title?: string;
   // Codex's hosted web search, apart from the sandbox's network: disabled unless named.
   readonly webSearch?: string;
+  // Read-only when absent.
+  readonly access?: Access;
   readonly signal: AbortSignal;
   // The job's own cancellation, apart from its deadline.
   readonly cancel?: AbortSignal;
@@ -58,6 +74,74 @@ export async function endWorker(
   }
 }
 
+function unverified(part: string): Error {
+  return new Error(`Isolation unverified: ${ part }`, { cause: ISOLATION });
+}
+
+function real(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+function liesIn(path: string, folder: string): boolean {
+  const way = relative(folder, path);
+
+  return way === '' || (way !== '..' && !way.startsWith(`..${ sep }`) && !isAbsolute(way));
+}
+
+function writableRoots(access: Folder): string[] {
+  return [...new Set([...access.roots, access.tmp].map(real))].sort();
+}
+
+// Throws an error caused by ISOLATION unless the platform is one where the sandbox was
+// measured and thread/start's reply holds the folder's cwd, exactly its writable roots, no
+// network, both temporary folders excluded and no root reaching a kept path.
+export function verifyAccess(started: Fields, access: Folder, platform: string): void {
+  const { sandbox } = started;
+
+  if (!PLATFORMS.includes(platform)) {
+    throw unverified('platform');
+  }
+
+  if (typeof started.cwd !== 'string' || real(started.cwd) !== real(access.cwd)) {
+    throw unverified('cwd');
+  }
+
+  if (!isRecord(sandbox) || sandbox.type !== 'workspaceWrite') {
+    throw unverified('sandbox');
+  }
+
+  const { writableRoots: given } = sandbox;
+
+  if (!Array.isArray(given) || !given.every((root) => typeof root === 'string')) {
+    throw unverified('writable roots');
+  }
+
+  const roots = [...new Set(given.map(real))].sort();
+
+  if (roots.join('\0') !== writableRoots(access).join('\0')) {
+    throw unverified('writable roots');
+  }
+
+  if (sandbox.networkAccess !== false) {
+    throw unverified('network');
+  }
+
+  if (sandbox.excludeTmpdirEnvVar !== true || sandbox.excludeSlashTmp !== true) {
+    throw unverified('temporary folders');
+  }
+
+  const kept = access.kept.map(real);
+
+  if ([real(started.cwd), ...roots].some((path) => kept.some((folder) =>
+    liesIn(path, folder) || liesIn(folder, path)))) {
+    throw unverified('kept paths');
+  }
+}
+
 function independent(thread: unknown, isEphemeral: boolean): thread is Fields {
   return isRecord(thread) && thread.ephemeral === isEphemeral && thread.sessionId === thread.id
     && thread.forkedFromId === null && thread.parentThreadId === null
@@ -72,13 +156,21 @@ export async function openWorker(
   const { profile, env, desktopCli, session, initial, runtime } = request;
   const { model } = task.selection;
   const webSearch = task.webSearch ?? 'disabled';
+  const access = task.access ?? { kind: 'read-only' };
+  const isFolder = access.kind === 'folder';
+  const disabled = DISABLED.filter((feature) => !isFolder || feature !== SHELL);
 
   if (!['read-only', 'workspace-write', 'danger-full-access'].includes(request.mode)) {
     throw new Error('Unknown parent permissions');
   }
 
-  const cwd = mkdtempSync(join(runtime, 'worker-'));
-  const childEnv = { ...env, CODEX_HOME: profile };
+  if (isFolder && !PLATFORMS.includes(process.platform)) {
+    throw unverified('platform');
+  }
+
+  // A folder is its caller's to keep or remove; a read-only worker's is its own.
+  const cwd = isFolder ? access.cwd : mkdtempSync(join(runtime, 'worker-'));
+  const childEnv = { ...env, CODEX_HOME: profile, ...isFolder ? { TMPDIR: access.tmp } : {} };
   // The deadline cancels the calls that open a worker until its thread is asked for; later
   // calls check it between them, so the thread can still take its last title, and each call
   // keeps the app-server's own time limit.
@@ -92,14 +184,17 @@ export async function openWorker(
   async function close(): Promise<void> {
     connection?.close();
     await connection?.stopped;
-    rmSync(cwd, { recursive: true, force: true });
+
+    if (!isFolder) {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   }
 
   task.signal.addEventListener('abort', forward, { once: true });
 
   try {
     const args = [
-      ...DISABLED.flatMap((feature) => ['--disable', feature]),
+      ...disabled.flatMap((feature) => ['--disable', feature]),
       '-c', 'agents.enabled=false', '-c', 'project_doc_max_bytes=0',
     ];
     const search = ['-c', `web_search=${ JSON.stringify(webSearch) }`];
@@ -157,7 +252,7 @@ export async function openWorker(
       || !existsSync(parent.cwd) || realpathSync(parent.cwd) !== initial
       || parent.model !== request.model || parent.parentThreadId !== null
       || !isRecord(config) || !matchesProvider(config.model_provider, parent.modelProvider)
-      || !isRecord(features) || DISABLED.some((key) => features[key] !== false)
+      || !isRecord(features) || disabled.some((key) => features[key] !== false)
       || !isRecord(config.agents) || config.agents.enabled !== false
       || config.web_search !== webSearch || disableServers(config).length > 0
       || config.service_tier !== null) {
@@ -181,18 +276,29 @@ export async function openWorker(
     signal.removeEventListener('abort', forward);
     signal.throwIfAborted();
     task.starting?.();
+    const sandbox = isFolder ? {
+      sandbox: 'workspace-write', config: { sandbox_workspace_write: {
+        writable_roots: writableRoots(access), network_access: false,
+        exclude_slash_tmp: true, exclude_tmpdir_env_var: true,
+      } },
+    } : { sandbox: 'read-only' };
     const started = await server.call('thread/start', {
-      cwd, model, modelProvider: provider, approvalPolicy: 'never', sandbox: 'read-only',
+      cwd, model, modelProvider: provider, approvalPolicy: 'never', ...sandbox,
       ephemeral: isEphemeral, baseInstructions: task.instructions,
     });
 
-    if (started.cwd !== cwd || started.model !== model || started.modelProvider !== provider
-      || started.serviceTier !== null || started.approvalPolicy !== 'never'
-      || !isRecord(started.sandbox) || started.sandbox.type !== 'readOnly'
-      || started.sandbox.networkAccess !== false || !independent(started.thread, isEphemeral)
-      || started.thread.id === session
-      || !Array.isArray(started.instructionSources) || started.instructionSources.length !== 0) {
+    if (isFolder) {
+      verifyAccess(started, access, process.platform);
+    } else if (started.cwd !== cwd || !isRecord(started.sandbox)
+      || started.sandbox.type !== 'readOnly' || started.sandbox.networkAccess !== false) {
       throw new Error('Cannot verify a clean read-only worker');
+    }
+
+    if (started.model !== model || started.modelProvider !== provider
+      || started.serviceTier !== null || started.approvalPolicy !== 'never'
+      || !independent(started.thread, isEphemeral) || started.thread.id === session
+      || !Array.isArray(started.instructionSources) || started.instructionSources.length !== 0) {
+      throw new Error(`Cannot verify a clean ${ isFolder ? 'writing' : 'read-only' } worker`);
     }
 
     const thread = field(started.thread, 'id');

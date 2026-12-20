@@ -4,7 +4,7 @@ import type { Invocation } from '../register.ts';
 import type { Selection } from '../roles/select-worker.ts';
 import { limits } from '../../../shared/orchestra/limits.ts';
 import { shouldShorten } from './should-shorten.ts';
-import { type Ending, endWorker, openWorker } from './open-worker.ts';
+import { type Access, type Ending, endWorker, openWorker } from './open-worker.ts';
 
 export interface Task {
   readonly selection: Selection;
@@ -12,6 +12,8 @@ export interface Task {
   // A titled worker's thread stays in the client's history, its title ending in its state.
   readonly title?: string;
   readonly webSearch?: string;
+  // Read-only when absent.
+  readonly access?: Access;
   readonly input: string;
   readonly timeout: number;
   readonly signal: AbortSignal;
