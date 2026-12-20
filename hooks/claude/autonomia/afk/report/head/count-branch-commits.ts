@@ -35,7 +35,8 @@ const SUCCESS = 0;
 // is one of theirs followed by "-" and more, in the order of git
 // for-each-ref. A branch counts from its copy under the restore point's refs
 // when it has one, else from the handover commit, the first branch from its
-// own base. The total is git rev-list --count of every tip not held by any
+// own base. Every tip is read as a commit id once, and the counts read
+// those ids. The total is git rev-list --count of every tip not held by any
 // base, and each branch counts the commits of that set no tip before it
 // holds, so a commit two branches share counts once. Git runs with env in
 // root; a git command that fails throws; reads only.
@@ -61,16 +62,38 @@ export function countBranchCommits(
   const branches = [...(first === undefined ? [] : [first]), ...others]
     .filter((branch, index, all) => all.findIndex(({ name }) => name === branch.name) === index);
   const bases = branches.map(({ base }) => base);
-  const count = (tips: readonly string[]): number =>
-    Number(git(['rev-list', '--count', ...tips, '--not', ...bases]));
+  const resolved = resolveTips(git, branches);
+  const count = (revisions: readonly string[]): number =>
+    Number(git(['rev-list', '--count', ...revisions, '--not', ...bases]));
 
   return {
-    total: branches.length === 0 ? 0 : count(branches.map(({ tip }) => tip)),
-    counts: branches.map((branch, index) => ({
-      name: branch.name,
-      count: count([branch.tip, ...branches.slice(0, index).map(({ tip }) => `^${ tip }`)]),
+    total: resolved.length === 0 ? 0 : count(resolved.map(({ id }) => id)),
+    counts: resolved.map(({ name, id }, index) => ({
+      name,
+      count: count([id, ...resolved.slice(0, index).map((earlier) => `^${ earlier.id }`)]),
     })),
   };
+}
+
+// Each branch's name with the commit id of its tip, in order, all read by one
+// git rev-parse, so every count reads the branches as they stood at one
+// moment while a finisher may commit meanwhile; none for none.
+function resolveTips(
+  git: (args: readonly string[]) => string,
+  branches: readonly CountedBranch[],
+): readonly { readonly name: string; readonly id: string }[] {
+  if (branches.length === 0) {
+    return [];
+  }
+
+  const tips = branches.map(({ tip }) => tip);
+  const ids = git(['rev-parse', ...tips]).split('\n');
+
+  if (ids.length !== tips.length) {
+    throw new Error(`git rev-parse ${ tips.join(' ') }: ${ String(ids.length) } ids`);
+  }
+
+  return branches.map(({ name }, index) => ({ name, id: ids[index] ?? '' }));
 }
 
 // The names after the prefix of the refs under it.

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { chmodSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
   countBranchCommits,
@@ -8,6 +10,7 @@ import { makeTempRepo } from '../../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../../helpers/run-git.ts';
 
 const PREFIX = 'refs/yapus/afk/2026-12-20T01-00-00Z/';
+const EXECUTABLE = 0o755;
 
 test('counts a commit two branches share once, the later branch with what it adds', (t) => {
   const { root, handover } = makeRepo(t, ['feat/x', 'feat/x-done']);
@@ -63,6 +66,22 @@ test('counts a named branch from its copy under the restore point, else the hand
   });
 });
 
+test('counts every branch at the tip it had when the count began', (t) => {
+  const { root, handover } = makeRepo(t, ['feat/x']);
+
+  commitOn(root, 'feat/x', 'a');
+  commitOn(root, 'feat/x', 'b');
+
+  const counted = countBranchCommits(root, {
+    first: undefined,
+    names: ['feat/x'],
+    restorePrefix: PREFIX,
+    handoverCommit: handover,
+  }, getMovingEnv(t, 'feat/x'));
+
+  assert.deepEqual(counted, { total: 2, counts: [{ name: 'feat/x', count: 2 }] });
+});
+
 test('counts none with no branch', (t) => {
   const { root, handover } = makeRepo(t, []);
 
@@ -88,6 +107,36 @@ test('throws when git fails', (t) => {
     /^Error: git for-each-ref /u,
   );
 });
+
+// The environment of a git, first on PATH, that moves the branch by one
+// commit right before the second git rev-list it runs, as a finisher that
+// commits while the report counts, then runs the git PATH holds after it.
+function getMovingEnv(t: TestContext, branch: string): NodeJS.ProcessEnv {
+  const bin = makeTempDir(t);
+  const seen = join(bin, 'seen');
+  const ref = `refs/heads/${ branch }`;
+  const script = [
+    '#!/bin/sh',
+    'next="${PATH#*:}"',
+    'case " $* " in',
+    '  *" rev-list "*)',
+    `    if [ -e "${ seen }" ] && [ ! -e "${ seen }-moved" ]; then`,
+    `      touch "${ seen }-moved"`,
+    `      c="$(PATH="$next" git commit-tree "${ ref }^{tree}" -p "${ ref }" -m moved)"`,
+    `      PATH="$next" git update-ref "${ ref }" "$c"`,
+    '    fi',
+    `    touch "${ seen }"`,
+    '    ;;',
+    'esac',
+    'PATH="$next" exec git "$@"',
+    '',
+  ].join('\n');
+
+  writeFileSync(join(bin, 'git'), script);
+  chmodSync(join(bin, 'git'), EXECUTABLE);
+
+  return { ...process.env, PATH: `${ bin }:${ process.env.PATH ?? '' }` };
+}
 
 // A repository with one commit, the handover, and each branch made there with
 // its copy under the restore point.
