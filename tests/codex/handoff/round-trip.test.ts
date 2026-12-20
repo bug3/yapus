@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { appendDecisionRow } from '../../../hooks/shared/decisions/append-decision-row.ts';
+import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { continueWork } from '../../../hooks/shared/handoff/continue-work.ts';
 import { describeSession } from '../../../hooks/shared/handoff/describe-session.ts';
 import { readIntent } from '../../../hooks/shared/handoff/read-intent.ts';
 import { searchSessions } from '../../../hooks/shared/handoff/search-sessions.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { listWork } from '../../../hooks/shared/history/work-record.ts';
-import { machineStore } from '../../../hooks/shared/store/layout/machine-store.ts';
+import {
+  codexRuntime, machineStore, stateRoot,
+} from '../../../hooks/shared/store/layout/machine-store.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
@@ -132,6 +135,46 @@ test('one job crosses Claude, two Codex threads and Claude without restoring a s
     assert.deepEqual(jobs[0].sessions.map((entry) => entry.session),
       ['old-cache', 'cli', 'desktop', 'back']);
   });
+
+test('a Codex claim waits for the repository run marker to clear', (t) => {
+  const { lab, work, owner, store } = scenario(t);
+  const { cwd, env } = lab;
+  const marker = join(projectIdentity(cwd, env).common, 'yapus-codex-afk');
+  const session = 'cli';
+  const claim = () => execFileSync(process.execPath,
+    [join(SOURCE, 'hooks/codex/memento/commands/main.ts'), 'handoff', 'claim', 'claude',
+      'old-cache', 'ttl'],
+    { cwd, env: { ...env, CODEX_THREAD_ID: session }, encoding: 'utf8', timeout: 10000,
+      stdio: 'pipe' });
+
+  writeRecord(join(codexRuntime(env, session), 'memento/active.json'),
+    { format: 1, initial: cwd, turn: 'turn' });
+  continueWork(owner, ['release', work.id, '1']);
+  writeRecord(marker, { root: cwd, id: 'run' });
+  assert.throws(claim, { status: 2, stderr: /AFK run/u });
+  assert.equal(listWork(store)[0]?.released, true);
+  unlinkSync(marker);
+  assert.match(claim(), /"generation":2/u);
+});
+
+test('a Codex claim waits for a Claude run in another profile to end', (t) => {
+  const { lab, work, owner } = scenario(t);
+  const { cwd, env } = lab;
+  const cli = { client: 'codex', session: 'cli', cwd, env } as const;
+  const claim = () => continueWork(cli, ['claim', 'claude', 'old-cache', 'ttl']);
+  const state = stateRoot(String(env.HOME), {
+    harness: 'claude', profile: 'other', origin: 'inline',
+  });
+  const path = join(state, 'sessions/other-run/autonomia/afk.json');
+
+  continueWork(owner, ['release', work.id, '1']);
+  writeRecord(path, { workRoot: cwd });
+  assert.throws(claim, /AFK run/u);
+  writeRecord(path, { workRoot: cwd, endedAt: TIME });
+  writeRecord(join(state, 'sessions/unrelated/autonomia/afk.json'),
+    { projectRoot: makeLab(t).cwd });
+  assert.match(claim(), /"generation":2/u);
+});
 
 test('a session that released a task is told another session must claim it first', (t) => {
   const { lab, work, owner } = scenario(t);

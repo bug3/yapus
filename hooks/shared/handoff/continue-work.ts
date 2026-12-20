@@ -1,6 +1,8 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, globSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { activeRun } from '../afk/active-run.ts';
+import { readRecord } from '../files/read-record.ts';
 import { projectIdentity } from '../history/project-identity.ts';
 import { treeStamp } from '../history/tree-stamp.ts';
 import {
@@ -8,7 +10,7 @@ import {
   workRecord,
 } from '../history/work-record.ts';
 import { getPlanFile } from '../plan-link/get-plan-file.ts';
-import { machineStore } from '../store/layout/machine-store.ts';
+import { machineStore, userData } from '../store/layout/machine-store.ts';
 import { describeSession } from './describe-session.ts';
 import {
   decisionRows, decisionSession, projectRoots, type Query, searchSessions,
@@ -91,7 +93,13 @@ export function continueWork(current: Current, args: readonly string[]): string 
     const plan = signedPlan(planRoots(roots, work, project.primary), work.point);
 
     const claimed = claimWork(store, work, {
-      session: target, stamp, beforeClaim: current.beforeClaim,
+      session: target, stamp, beforeClaim(next) {
+        if (client === 'codex') {
+          checkRuns(current, project.id);
+        }
+
+        current.beforeClaim?.(next);
+      },
     });
 
     if (claimed === undefined && isReleasedBy(work, target)) {
@@ -128,6 +136,26 @@ export function continueWork(current: Current, args: readonly string[]): string 
   }
 
   throw new Error('Use search, show, checkpoint, release or claim with a source and task');
+}
+
+// Codex marks the common Git directory. Claude records a run under the
+// profile and installation that opened it, including in a sibling worktree.
+function checkRuns({ cwd, env }: Current, project: string): void {
+  if (activeRun(cwd, env)) {
+    throw new Error('Stop the Codex AFK run in this repository before claiming the task');
+  }
+
+  const state = join(userData(env.HOME ?? ''), 'state', 'claude');
+
+  for (const path of globSync('*/*/sessions/*/autonomia/afk.json', { cwd: state })) {
+    const run = readRecord(join(state, path));
+    const root = run.workRoot ?? run.projectRoot;
+
+    if (run.endedAt === undefined && (typeof root !== 'string' || !existsSync(root)
+      || projectIdentity(root, env).id === project)) {
+      throw new Error('Reconcile or stop the Claude AFK run before claiming the task');
+    }
+  }
 }
 
 function isReleasedBy(work: Work, { client, session }: Session): boolean {
