@@ -93,6 +93,22 @@ test('reads a row that shares a file or a prefix with a started row as not ready
   );
 });
 
+test('reads of the rows that share a file the first in the plan\'s order as ready', () => {
+  const rows = [
+    getRow('S1', { files: ['x.ts'] }),
+    getRow('S2', { files: ['a.ts'] }),
+    getRow('S3', { files: ['a.ts', 'c.ts'] }),
+    getRow('S4', { files: ['b.ts'] }),
+    getRow('S5', { files: ['b'] }),
+    getRow('S6', { files: ['c.ts'] }),
+  ];
+
+  assert.deepEqual(
+    getIds(getReadyWork(rows, [getLaunch(['S1'])])),
+    { done: [], ready: ['S2', 'S4', 'S6'] },
+  );
+});
+
 test('compares files in one normal form', () => {
   const rows = [
     getRow('S1', { files: ['x.ts', 'src/'] }),

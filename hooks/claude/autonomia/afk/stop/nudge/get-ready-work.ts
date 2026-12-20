@@ -18,8 +18,10 @@ export type ReadyWork =
 // its tags. A row is ready when it is open and not started, every id it waits
 // for is a row Status reads as done, its files are known, and none of its
 // files is, or has as a prefix or is a prefix of, a file of a started row
-// that is not done; a started row that is not done with unknown files makes
-// no row ready. Reads nothing but its arguments.
+// that is not done or of a row read as ready before it in the plan's order,
+// so the rows ready at once never share a file; a started row that is not
+// done with unknown files makes no row ready. Reads nothing but its
+// arguments.
 export function getReadyWork(
   rows: readonly PlanRow[],
   launches: readonly SessionLaunch[],
@@ -43,10 +45,21 @@ export function getReadyWork(
   }
 
   const busy = building.flatMap(({ files }) => files ?? []);
-  const ready = rows.filter(({ id, state, waitsFor, files }) => state === 'open'
-    && !started.has(id)
-    && waitsFor.every((wait) => doneIds.has(wait))
-    && (files?.every((path) => !busy.some((other) => isOverlap(path, other))) ?? false));
+  const ready: PlanRow[] = [];
+
+  for (const row of rows) {
+    const { id, state, waitsFor, files } = row;
+
+    if (
+      state === 'open'
+      && !started.has(id)
+      && waitsFor.every((wait) => doneIds.has(wait))
+      && files?.every((path) => !busy.some((other) => isOverlap(path, other))) === true
+    ) {
+      ready.push(row);
+      busy.push(...files);
+    }
+  }
 
   return { kind: 'read', done, ready };
 }
