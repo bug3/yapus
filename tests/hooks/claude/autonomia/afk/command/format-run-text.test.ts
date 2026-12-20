@@ -148,10 +148,58 @@ test('asks for fences from the agreement\'s agreed out points', () => {
   assert.match(text, /^4\. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone,/mu);
 });
 
+test('reads the weekly limit with record limit as the first step', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+  const record = `bash ${ RUN_SH } claude/autonomia/afk/record /data s1`;
+
+  assert.ok(text.includes(`\n1. Read the account's weekly limit with \`${ record } limit\`, which `
+    + 'runs `claude -p /usage --no-session-persistence` and records its lines that open with '
+    + '`Current week (` as the reading at the start. Plan the run by the reading; when it prints '
+    + 'that the limit is not read, say so in place of a guess.\n'));
+});
+
+test('asks finish.json for the goals of the handover in the person\'s own words', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+
+  assert.ok(text.includes('in the form below:\n   - in `goals`, each goal of the handover in the '
+    + 'person\'s own words, from the handover text, the agreement or the conversation, its id '
+    + '`G1` to `Gn`; the goals stay as revision 0 has them;\n   - with a plan,'));
+  assert.ok(text.includes('  "branch": "feat/help-option",\n  "goals": [{ "id": "G1", "text": '
+    + '"the help names the new option" }],\n  "items": [\n'));
+});
+
+test('has the start check R0 judged before the list is recorded as revision 0', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+  const record = `bash ${ RUN_SH } claude/autonomia/afk/record /data s1`;
+
+  assert.ok(text.includes(`\n5. Run \`${ record } judge R0\` and launch `
+    + '`orchestra:diff-reviewer` in the background as the line it prints says, with the '
+    + 'description `[standard] judge R0`: it answers whether every item can pass while a goal '
+    + 'is not reached, and names the counter example.\n6. Open your next message with the '
+    + 'goals, the finish list, the fences, the branch and the weekly limit\'s reading with its '
+    + 'time, then start the work that does not need the list without waiting for an answer.\n'
+    + '7. When the start check returns, repair the items for each counter example its REWORK '
+    + 'names, keeping the goals, then record the '
+    + `list as revision 0: \`${ record } revise --reason "the finish list at the handover"\`; `
+    + `when the repair changed the list, run \`${ record } judge R0\` again and launch its review `
+    + 'the same way.\n\n'));
+});
+
+test('keeps the goals in a revision and launches the review a revision prints', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+  const record = `bash ${ RUN_SH } claude/autonomia/afk/record /data s1`;
+
+  assert.ok(text.includes(`\n- Change \`finish.json\` only together with \`${ record } revise `
+    + '--reason <text>`; the report shows every revision first. Keep `goals` as revision 0 has '
+    + 'them: `revise` refuses a list that changes them. When a revision removes or changes an '
+    + 'item or a fence, or follows a REWORK, `revise` prints the launch of its review, '
+    + '`[standard] judge R<n>`: launch it at once, in the background.\n'));
+});
+
 test('asks finish.json to name the branch the run\'s commits land on', () => {
   const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
 
-  assert.ok(text.includes('{\n  "branch": "feat/help-option",\n  "items": [\n'));
+  assert.ok(text.includes('{\n  "branch": "feat/help-option",\n  "goals": ['));
   assert.match(text, /^Name in `branch` the branch your commits land on, by its short name, once you know it, wherever it is checked out; leave `branch` out with a master plan\. The review diffs and the report read that branch in the worktree that has it checked out\.$/mu);
 });
 
