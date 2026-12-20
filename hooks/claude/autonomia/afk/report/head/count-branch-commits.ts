@@ -18,12 +18,15 @@ export interface BranchCommits {
 
 // What the report already read: the branch counted first with its tip and
 // base, when the report reads one; the names of the plan's other branches,
-// in order, each counted when the repository holds it; the ids of the plan's
-// rows, as toPlanId gives them; the prefix of the restore point's refs and the
-// commit HEAD named at the handover.
+// in order, each counted when the repository holds it; the branch counted
+// last, when the report reads one, whose name leads to no row branch, such as
+// the work root's HEAD beside a branch checked out elsewhere; the ids of the
+// plan's rows, as toPlanId gives them; the prefix of the restore point's refs
+// and the commit HEAD named at the handover.
 export interface PlanBranchReads {
   readonly first: CountedBranch | undefined;
   readonly names: readonly string[];
+  readonly last: CountedBranch | undefined;
   readonly rowIds: readonly string[];
   readonly restorePrefix: string;
   readonly handoverCommit: string;
@@ -38,10 +41,11 @@ const SUCCESS = 0;
 // is one of theirs followed by "-" and one of the plan's row ids, padded or
 // not and in either case, such as feat/x-s03 for S3, in the order of git
 // for-each-ref; another work's branch that only shares the name's start, such
-// as feat/x-export, is not counted. A branch counts from its copy under the restore point's refs
-// when it has one, else from the handover commit, the first branch from its
-// own base. Every tip is read as a commit id once, and the counts read
-// those ids. The total is git rev-list --count of every tip not held by any
+// as feat/x-export, is not counted; then the last branch, unless a branch
+// before it has its name. A branch counts from its copy under the restore
+// point's refs when it has one, else from the handover commit, the first and
+// the last branch from their own base. Every tip is read as a commit id once,
+// and the counts read those ids. The total is git rev-list --count of every tip not held by any
 // base, and each branch counts the commits of that set no tip before it
 // holds, so a commit two branches share counts once. Git runs with env in
 // root; a git command that fails throws; reads only.
@@ -71,7 +75,12 @@ export function countBranchCommits(
     tip: `${ BRANCHES }${ name }`,
     base: copies.has(name) ? `${ reads.restorePrefix }${ HEADS }${ name }` : reads.handoverCommit,
   }));
-  const branches = [...(first === undefined ? [] : [first]), ...others]
+  const { last } = reads;
+  const branches = [
+    ...(first === undefined ? [] : [first]),
+    ...others,
+    ...(last === undefined ? [] : [last]),
+  ]
     .filter((branch, index, all) => all.findIndex(({ name }) => name === branch.name) === index);
   const bases = branches.map(({ base }) => base);
   const resolved = resolveTips(git, branches);

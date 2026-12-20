@@ -364,7 +364,9 @@ function getRowIds(planText: string | undefined): readonly string[] {
 // under the restore point when it ended on a branch that existed at the
 // handover and was not the one checked out then; then the Sub-plans branches
 // the run made, and each branch named after one of them and a row id of the
-// plan. When the report lists branches moved since the handover, as
+// plan; last the work root's HEAD as above when it is not counted first, as
+// beside a branch finish.json names elsewhere, so the commits the run left on
+// it still count. When the report lists branches moved since the handover, as
 // for a plan that names no branch on a default branch, the work root's HEAD
 // first, then each moved branch, labeled moved. A git command that fails gives
 // its first line, as does a failed read of the moved branches.
@@ -396,16 +398,17 @@ function readPlanCommits(
   const isMoved = moved.branches.length > 0;
   const subPlanNames = subPlans.kind === 'master' ? subPlans.branches.map(({ name }) => name) : [];
   const isNamedApart = named !== undefined && named !== rootBranch;
+  const workRoot: CountedBranch = {
+    name: rootBranch === '' ? DETACHED : rootBranch,
+    tip: 'HEAD',
+    base: getWorkRootBase(rootBranch, handover),
+  };
   let first: CountedBranch | undefined;
 
   if (landing.kind === 'elsewhere') {
     first = { name: landing.name, tip: `refs/heads/${ landing.name }`, base: landing.base };
   } else if (!isNamedApart) {
-    first = {
-      name: rootBranch === '' ? DETACHED : rootBranch,
-      tip: 'HEAD',
-      base: getWorkRootBase(rootBranch, handover),
-    };
+    first = workRoot;
   }
 
   let names = subPlanNames;
@@ -419,7 +422,8 @@ function readPlanCommits(
   try {
     const commits = countBranchCommits(
       root,
-      { first, names, rowIds, restorePrefix, handoverCommit },
+      { first, names, last: first === workRoot ? undefined : workRoot, rowIds, restorePrefix,
+        handoverCommit },
       env,
     );
 

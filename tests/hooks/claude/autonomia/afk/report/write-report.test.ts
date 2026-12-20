@@ -2220,6 +2220,35 @@ test('counts the plan\'s branches alone when finish.json names a branch', (t) =>
   ]);
 });
 
+test('counts the work root\'s own commits beside a named branch in another worktree', (t) => {
+  const run = makePlanRun(t);
+  const restorePoint = getRestorePoint(run);
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  for (const name of ['a', 'b', 'c']) {
+    runGit(['commit', '--quiet', '--allow-empty', '--message', name], landing);
+  }
+
+  runGit(['switch', '--quiet', '--create', 'wip'], run.projectRoot);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'stray a'], run.projectRoot);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'stray b'], run.projectRoot);
+  writeBranchList(run, LANDING);
+
+  const commitsLine = (): string | undefined =>
+    writeReport(run.state, restorePoint, process.env).head.split('\n')
+      .find((line) => line.startsWith('- Commits'));
+  const label = '- Commits on the plan\'s branches since the handover, information only, '
+    + 'each counted once: ';
+  const withStray = commitsLine();
+
+  runGit(['reset', '--quiet', '--hard', restorePoint.commit], run.projectRoot);
+
+  assert.deepEqual([withStray, commitsLine()], [
+    `${ label }5 in all; \`feat/landing\` 3, \`wip\` 2 more. ${ NO_FENCES }`,
+    `${ label }3 in all; \`feat/landing\` 3. ${ NO_FENCES }`,
+  ]);
+});
+
 test('counts a branch the run switched to from its copy at the handover', (t) => {
   const run = makePlanRun(t);
   const root = run.projectRoot;

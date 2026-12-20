@@ -25,6 +25,7 @@ test('counts a commit two branches share once, the later branch with what it add
   const counted = countBranchCommits(root, {
     first: { name: 'feat/x', tip: 'refs/heads/feat/x', base: handover },
     names: ['feat/gone'],
+    last: undefined,
     rowIds: ['S1', 'S2'],
     restorePrefix: PREFIX,
     handoverCommit: handover,
@@ -53,6 +54,7 @@ test('counts no branch whose name adds to a plan branch\'s anything but a row id
   const counted = countBranchCommits(root, {
     first: { name: 'feat/x', tip: 'refs/heads/feat/x', base: handover },
     names: [],
+    last: undefined,
     rowIds: ['S2'],
     restorePrefix: PREFIX,
     handoverCommit: handover,
@@ -78,6 +80,7 @@ test('counts a named branch from its copy under the restore point, else the hand
   const counted = countBranchCommits(root, {
     first: undefined,
     names: ['feat/a', 'feat/b'],
+    last: undefined,
     rowIds: [],
     restorePrefix: PREFIX,
     handoverCommit: handover,
@@ -89,6 +92,27 @@ test('counts a named branch from its copy under the restore point, else the hand
   });
 });
 
+test('counts the last branch after the others, unless one of them has its name', (t) => {
+  const { root, handover } = makeRepo(t, ['feat/x', 'wip']);
+
+  commitOn(root, 'feat/x', 'a');
+  commitOn(root, 'wip', 'b');
+
+  const count = (last: string): unknown => countBranchCommits(root, {
+    first: { name: 'feat/x', tip: 'refs/heads/feat/x', base: handover },
+    names: [],
+    last: { name: last, tip: 'refs/heads/wip', base: handover },
+    rowIds: ['S1'],
+    restorePrefix: PREFIX,
+    handoverCommit: handover,
+  }, process.env);
+
+  assert.deepEqual([count('wip'), count('feat/x')], [
+    { total: 2, counts: [{ name: 'feat/x', count: 1 }, { name: 'wip', count: 1 }] },
+    { total: 1, counts: [{ name: 'feat/x', count: 1 }] },
+  ]);
+});
+
 test('counts every branch at the tip it had when the count began', (t) => {
   const { root, handover } = makeRepo(t, ['feat/x']);
 
@@ -98,6 +122,7 @@ test('counts every branch at the tip it had when the count began', (t) => {
   const counted = countBranchCommits(root, {
     first: undefined,
     names: ['feat/x'],
+    last: undefined,
     rowIds: [],
     restorePrefix: PREFIX,
     handoverCommit: handover,
@@ -112,7 +137,10 @@ test('counts none with no branch', (t) => {
   assert.deepEqual(
     countBranchCommits(
       root,
-      { first: undefined, names: [], rowIds: [], restorePrefix: PREFIX, handoverCommit: handover },
+      {
+        first: undefined, names: [], last: undefined, rowIds: [], restorePrefix: PREFIX,
+        handoverCommit: handover,
+      },
       process.env,
     ),
     { total: 0, counts: [] },
@@ -125,7 +153,10 @@ test('throws when git fails', (t) => {
   assert.throws(
     () => countBranchCommits(
       root,
-      { first: undefined, names: [], rowIds: [], restorePrefix: PREFIX, handoverCommit: 'HEAD' },
+      {
+        first: undefined, names: [], last: undefined, rowIds: [], restorePrefix: PREFIX,
+        handoverCommit: 'HEAD',
+      },
       process.env,
     ),
     /^Error: git for-each-ref /u,
