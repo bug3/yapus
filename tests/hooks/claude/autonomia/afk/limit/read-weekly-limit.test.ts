@@ -11,6 +11,8 @@ import {
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const EXECUTABLE = 0o755;
+// How long past its time limit a run of claude may take to come back.
+const GRACE_MS = 3000;
 const ON_SUBSCRIPTION = {
   billing: { authMethod: 'claude.ai', apiProvider: 'firstParty' },
   nestedSessions: true,
@@ -121,6 +123,19 @@ test('ends a claude that runs past the time limit', (t) => {
   const ran = runClaude([], 100);
 
   assert.deepEqual([ran.error?.message, ran.status], ['spawnSync claude ETIMEDOUT', undefined]);
+});
+
+test('ends a claude that ignores the first signal within the time limit and a grace', (t) => {
+  // Ignores SIGTERM and runs for 10 seconds unless killed.
+  useClaude(t, 'trap "" TERM\ni=0\nwhile [ $i -lt 10 ]; do sleep 1; i=$((i+1)); done');
+
+  const start = Date.now();
+  const ran = runClaude([], 300);
+
+  assert.deepEqual(
+    [ran.error?.message, ran.status, Date.now() - start < 300 + GRACE_MS],
+    ['spawnSync claude ETIMEDOUT', undefined, true],
+  );
 });
 
 // Puts a claude that runs the script first on PATH while the test runs, so

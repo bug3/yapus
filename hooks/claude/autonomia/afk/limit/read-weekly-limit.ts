@@ -29,11 +29,15 @@ const LINE_START = 'Current week (';
 const SHOWN = 'claude -p /usage';
 
 // Runs claude, the first claude on PATH, with no input, as the hooks run it.
+// At the time limit it is killed with SIGKILL, which no process can ignore:
+// spawnSync waits for the process it signals to end, so a claude that
+// ignored SIGTERM would hold the Stop hook, and the run's end, past the limit.
 export function runClaude(args: readonly string[], timeoutMs: number): ClaudeRun {
   const { error, status, signal, stdout } = spawnSync(CLAUDE, args, {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: timeoutMs,
+    killSignal: 'SIGKILL',
   });
 
   return { error, status: status ?? undefined, signal: signal ?? undefined, stdout };
