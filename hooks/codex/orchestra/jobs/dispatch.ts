@@ -106,6 +106,7 @@ export async function dispatch(
 
   return {
     id, state: job.state, role: job.role, verdict: job.verdict, selection: job.selection,
+    ...job.deadline === undefined ? {} : { deadline: job.deadline },
     ...job.modelFallback === undefined ? {} : { modelFallback: job.modelFallback },
     text: name === 'result' ? job.text : undefined, shortened: job.shortened,
     ...folderReply(job),

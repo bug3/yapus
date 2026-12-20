@@ -624,6 +624,12 @@ export async function nativeRole(hook: Hook): Promise<Fields | undefined> {
   const text = typeof message === 'string' ? message : '';
 
   if (validateReturn(text) === '' && input.stop_hook_active !== true) {
+    const job = nativeJobs(directory).find((entry) => entry.thread === input.agent_id);
+
+    if (job !== undefined && !isPending(job)) {
+      return undefined;
+    }
+
     return { decision: 'block', reason: RETURN };
   }
 

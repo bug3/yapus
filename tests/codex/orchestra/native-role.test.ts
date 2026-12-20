@@ -14,6 +14,7 @@ import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
 import { hashText } from '../../../hooks/shared/files/hash-text.ts';
 import { type Fields, readRecord } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
+import { isRecord } from '../../../hooks/shared/is-record.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { workDirectory, workRecord } from '../../../hooks/shared/history/work-record.ts';
 import {
@@ -788,4 +789,46 @@ test('v2 reconnect pairs the call with its started activity and saved stop', asy
   } })).state, 'reserved');
   assert.equal((await run('root', v2Spawn, activity)).state, 'completed');
   assert.equal(snapshot(directory).jobs[0]?.thread, 'child');
+});
+
+test('status shows the operator deadline from admission and persists cancellation', async (t) => {
+  const { admit, bind, directory, status } = setup(t);
+  const now = Date.now();
+
+  t.mock.timers.enable({ apis: ['Date'], now });
+  admit();
+  t.mock.timers.tick(1000);
+  await bind();
+  const [job] = snapshot(directory).jobs;
+
+  assert.ok(job !== undefined);
+  assert.equal((await status(job.id)).deadline, now + 120000);
+  t.mock.timers.tick(119000);
+  assert.equal((await status(job.id)).state, 'cancelled');
+  const saved = readRecord(join(directory, 'jobs.json'));
+
+  assert.ok(Array.isArray(saved.jobs) && isRecord(saved.jobs[0]));
+  assert.equal(saved.jobs[0].state, 'cancelled');
+});
+
+test('a late operator stop cannot complete a job past its deadline', async (t) => {
+  const { admit, bind, directory, stop } = setup(t);
+
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  admit();
+  await bind();
+  t.mock.timers.tick(120001);
+  await stop('DONE\nLate');
+  assert.equal(snapshot(directory).jobs[0]?.state, 'cancelled');
+  assert.equal(existsSync(join(directory, 'returns', hashText('child'))), false);
+});
+
+test('does not request a verdict correction after the operator deadline', async (t) => {
+  const { admit, bind, stop } = setup(t);
+
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  admit();
+  await bind();
+  t.mock.timers.tick(120001);
+  assert.equal(await stop('missing'), undefined);
 });
