@@ -251,7 +251,9 @@ test('reads the launches in the report from the state directory the marker named
     effort: undefined,
     callerId: undefined,
   });
-  const ended = endRun(run, { ...getEnding(run, 'time-limit'), env });
+  // An end after the launch, since the report counts launches up to the end.
+  const time = new Date(Date.parse(run.state.startedAt) + 60 * 1000).toISOString();
+  const ended = endRun(run, { ...getEnding(run, 'time-limit'), time, env });
 
   assert.ok(ended.kind === 'ended');
   assert.ok(ended.head.split('\n')

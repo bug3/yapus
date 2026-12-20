@@ -2165,7 +2165,8 @@ test('counts no launch after the end of a run that has ended', (t) => {
 });
 
 test('counts the commits on the plan\'s branches once in a run bound to a plan', (t) => {
-  const text = '# work\n\n## Slices\n\n| Id | Intent |\n|---|---|\n| S01 | a |\n| S02 | b |\n';
+  const text = '# work\n\n## Slices\n\n| Id | Intent | Needs |\n|---|---|---|\n'
+    + '| S01 | a | none |\n| S02 | b | none |\n';
   const run = makeAfkRun(t, {
     files: [{ path: `.yapus/plans/${ MASTER_PLAN }/plan.md`, text }],
     state: { plan: MASTER_PLAN, planSource: 'prompt-log' },
