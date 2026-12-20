@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 export const nativeAgent = {
   operator: {
-    role: 'mcp-operator', name: 'yapus-mcp-operator', filename: 'yapus-mcp-operator.toml',
+    role: 'mcp-operator', name: 'orchestra:mcp-operator', filename: 'orchestra_mcp-operator.toml',
   },
 } as const;
 

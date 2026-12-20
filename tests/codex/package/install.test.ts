@@ -367,12 +367,12 @@ switch (process.argv.slice(2, 4).join(' ')) {
 }
 
 test('restores the Codex agent on reinstall and removes the generated definition', (t) => {
-  const { run, agent, cache } = nativeAgentFixture(makeLab(t), 'yapus-mcp-operator.toml');
+  const { run, agent, cache } = nativeAgentFixture(makeLab(t), 'orchestra_mcp-operator.toml');
 
   assert.match(run('install').join('\n'), /installed. Review/);
   const content = readFileSync(agent, 'utf8');
 
-  assert.match(content, /name = "yapus-mcp-operator"/);
+  assert.match(content, /name = "orchestra:mcp-operator"/);
   assert.match(content, /description = "Operates/);
   assert.match(content, /developer_instructions = .*return BLOCKED/);
   assert.doesNotMatch(content, /sonnet|disallowedTools|effort|maxTurns|omitClaudeMd/);
@@ -385,13 +385,13 @@ test('restores the Codex agent on reinstall and removes the generated definition
 });
 
 test('reports and preserves a foreign or edited agent on install and removal', (t) => {
-  const { run, agent } = nativeAgentFixture(makeLab(t), 'yapus-mcp-operator.toml');
+  const { run, agent } = nativeAgentFixture(makeLab(t), 'orchestra_mcp-operator.toml');
   const own = 'name = "mine"\n';
 
   mkdirSync(dirname(agent));
   writeFileSync(agent, own);
-  assert.match(run('install').join('\n'), /Kept.*yapus-mcp-operator/);
+  assert.match(run('install').join('\n'), /Kept.*orchestra_mcp-operator/);
   assert.equal(readFileSync(agent, 'utf8'), own);
-  assert.match(run('remove').join('\n'), /Kept.*yapus-mcp-operator/);
+  assert.match(run('remove').join('\n'), /Kept.*orchestra_mcp-operator/);
   assert.equal(readFileSync(agent, 'utf8'), own);
 });

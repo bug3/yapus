@@ -24,7 +24,7 @@ import type { Step } from '../fixtures/start-provider.ts';
 
 const META = '_meta';
 const TURN = 'x-codex-turn-metadata';
-const TYPE = 'yapus-mcp-operator';
+const TYPE = 'orchestra:mcp-operator';
 const SPAWN = { agent_type: TYPE, message: 'Use the probe' } as const;
 const CHILD = { agent_type: TYPE, agent_id: 'child' } as const;
 
@@ -70,6 +70,13 @@ test('admits only the current root turn and the named operator', (t) => {
   assert.match(JSON.stringify(admit({ tool_name: 'spawn_agents_on_csv' })), /deny/);
   assert.match(JSON.stringify(admit({ tool_name: 'resume_agent' })), /deny/);
   assert.equal(admit(), undefined);
+});
+
+test('names the operator in the session start instructions', (t) => {
+  const { hook } = setup(t);
+
+  assert.match(JSON.stringify(register({ ...hook, event: 'SessionStart' })),
+    /spawn_agent may start orchestra:mcp-operator\./);
 });
 
 test('denies a Codex repository or profile marker and an active Claude run', (t) => {
