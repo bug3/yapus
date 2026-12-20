@@ -443,7 +443,8 @@ test('ends the run as off on /afk off, writes the report and prints its head', (
   );
   assert.match(
     commandRun.stdout,
-    new RegExp(`^afk run ${ state.runId }: off, no finish check has run\\.\\n`, 'u'),
+    new RegExp(`^afk run ${ state.runId }: off, no finish check has run; you ended the run with `
+      + '/afk off, and a goal of the handover is not verified\\.\\n', 'u'),
   );
   assert.ok(report.startsWith(`# ${ commandRun.stdout.split('\n')[0] ?? '' }\n`));
   assert.equal(existsSync(getActiveMarkerPath(start.pluginDataDir)), false);

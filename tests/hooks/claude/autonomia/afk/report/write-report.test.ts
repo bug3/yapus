@@ -29,7 +29,7 @@ import { type AfkRun, makeAfkRun } from '../../../shared/afk/helpers/make-afk-ru
 import { addLandingWorktree } from '../helpers/make-landing-run.ts';
 import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
 
-const MAX_HEAD_LINES = 12;
+const MAX_HEAD_LINES = 13;
 const MASTER_PLAN = '2026-12/work';
 const LANDING = 'feat/landing';
 // A branch that exists at the handover, checked out nowhere.
@@ -42,6 +42,10 @@ const MODEL_ROW_TIME = '2026-12-01T10:00:00.000Z';
 const EMAIL = 'person@example.invalid';
 // The starts of the head's lines on the sub-plan branches.
 const SUB_PLAN_LINES = ['- Push', '- Merge', '- Waits', '- Sub-plan branches'];
+// The note the first line ends with in a run whose finish.json names no goal.
+const NOT_VERIFIED = '; a goal of the handover is not verified';
+// The starts of the head's lines on the goals, right after the first.
+const RUN_LINES = ['- Goals', '- Goal '];
 // Claude Code names a project's transcript directory after its path, each
 // character but a letter or a digit read as '-'.
 const NOT_ALPHANUMERIC = /[^a-zA-Z0-9]/gu;
@@ -64,6 +68,10 @@ const FINISH = {
     { text: 'leave the API alone', paths: [] },
   ],
 };
+const GOALS = [
+  { id: 'G1', text: 'the help names the new option' },
+  { id: 'G2', text: 'the old option still works' },
+];
 const RESULTS = {
   checkedAt: '2026-11-30T20:00:00.000Z',
   stamp: 'stamp',
@@ -417,7 +425,7 @@ test('lists each API step let through with its command right before the skipped 
   );
 });
 
-test('gives a head of at most 12 lines that opens the report, outcome and counts first', (t) => {
+test('gives a head of at most 13 lines that opens the report, outcome and counts first', (t) => {
   const { run, state, restorePoint } = makeScene(t);
   const report = writeReport(state, restorePoint, process.env);
   const text = readFileSync(report.path, 'utf8');
@@ -434,7 +442,9 @@ test('gives a head of at most 12 lines that opens the report, outcome and counts
       true,
       [
         `afk run ${ state.runId }: time limit, no final check ran; the last check, at `
-          + '2026-11-30T20:00:00Z, found 1 pass, 1 held, 1 fail of 3 finish items.',
+          + '2026-11-30T20:00:00Z, found 1 pass, 1 held, 1 fail of 3 finish items'
+          + `${ NOT_VERIFIED }.`,
+        '- Goals not verified: finish.json names no goal.',
         '- Finish list revisions after the first: 1.',
         '- Decisions taken in your place: 2, 1 changing a public interface, 1 without precedent.',
         '- Answer by number: `<n> ok` confirms a decision, `<n> -> <choice>` corrects it.',
@@ -541,14 +551,15 @@ test(
 
     assert.deepEqual(
       [
-        report.head.split('\n').slice(0, 3),
+        dropRunLines(report.head).slice(0, 3),
         text.split('\n').find((line) => line.startsWith('## ')),
         getSection(text, 'Asked items'),
         getSection(text, 'Finish items'),
       ],
       [
         [
-          `afk run ${ run.state.runId }: running, 1 asked, 1 pass, 1 held of 3 finish items.`,
+          `afk run ${ run.state.runId }: running, 1 asked, 1 pass, 1 held of 3 finish items${
+            NOT_VERIFIED }.`,
           '- Asked, F2: which README sentence? (row 3, plan)',
           '- Asked, F2, F3: may I publish? (row 4, the run\'s own finding)',
         ],
@@ -606,11 +617,12 @@ test(
     const text = readFileSync(report.path, 'utf8');
 
     assert.deepEqual(
-      [report.head.split('\n').slice(0, 3), getSection(text, 'Asked items')],
+      [dropRunLines(report.head).slice(0, 3), getSection(text, 'Asked items')],
       [
         [
           `afk run ${ state.runId }: time limit, no final check ran; the last check, at `
-            + '2026-11-30T20:00:00Z, found 1 asked, 1 pass, 1 held of 3 finish items.',
+            + `2026-11-30T20:00:00Z, found 1 asked, 1 pass, 1 held of 3 finish items${
+              NOT_VERIFIED }.`,
           '- Asked, F2, F3: which README sentence? (row 2, plan)',
           '- Finish list revisions after the first: 0.',
         ],
@@ -648,8 +660,9 @@ test(
 
     const report = writeReport(run.state, restorePoint, process.env);
 
-    assert.deepEqual(report.head.split('\n').slice(0, 2), [
-      `afk run ${ run.state.runId }: running, 1 asked, 1 pass, 1 held of 3 finish items.`,
+    assert.deepEqual(dropRunLines(report.head).slice(0, 2), [
+      `afk run ${ run.state.runId }: running, 1 asked, 1 pass, 1 held of 3 finish items${
+        NOT_VERIFIED }.`,
       '- Asked, F2: which README sentence? (row 1, plan)',
     ]);
   },
@@ -681,12 +694,12 @@ test('lists no ask whose items all pass, at a finished end', (t) => {
 
   assert.deepEqual(
     [
-      report.head.split('\n').slice(0, 2),
+      dropRunLines(report.head).slice(0, 2),
       readFileSync(report.path, 'utf8').includes('## Asked items'),
     ],
     [
       [
-        `afk run ${ state.runId }: finished, 2 pass, 1 held of 3 finish items.`,
+        `afk run ${ state.runId }: finished, 2 pass, 1 held of 3 finish items${ NOT_VERIFIED }.`,
         '- Finish list revisions after the first: 0.',
       ],
       false,
@@ -716,12 +729,12 @@ test('lists no ask whose items are all held, at a held end', (t) => {
 
   assert.deepEqual(
     [
-      report.head.split('\n').slice(0, 2),
+      dropRunLines(report.head).slice(0, 2),
       readFileSync(report.path, 'utf8').includes('## Asked items'),
     ],
     [
       [
-        `afk run ${ state.runId }: held, 1 pass, 2 held of 3 finish items.`,
+        `afk run ${ state.runId }: held, 1 pass, 2 held of 3 finish items${ NOT_VERIFIED }.`,
         '- Finish list revisions after the first: 0.',
       ],
       false,
@@ -746,7 +759,7 @@ test('says no final check ran when its results cannot be read, at a time-limit e
   assert.equal(
     report.head.split('\n')[0],
     `afk run ${ state.runId }: time limit, no final check ran; `
-      + 'finish-results.json could not be read.',
+      + `finish-results.json could not be read${ NOT_VERIFIED }.`,
   );
 });
 
@@ -762,7 +775,7 @@ test('says only that no check has run when none ran, at a time-limit end', (t) =
 
   assert.equal(
     report.head.split('\n')[0],
-    `afk run ${ state.runId }: time limit, no finish check has run.`,
+    `afk run ${ state.runId }: time limit, no finish check has run${ NOT_VERIFIED }.`,
   );
 });
 
@@ -812,7 +825,7 @@ test('reads a run with no finish list, no check and no rows as running with none
       getSection(text, 'Commits since the handover'),
     ],
     [
-      `afk run ${ run.state.runId }: running, no finish check has run.`,
+      `afk run ${ run.state.runId }: running, no finish check has run${ NOT_VERIFIED }.`,
       'No finish check has run.',
       'None.',
       'None.',
@@ -1723,7 +1736,7 @@ test('gives a named branch its lines when a detached HEAD in the work root holds
   ]);
 });
 
-test('keeps the head to 12 lines with every optional line and the work root\'s commits', (t) => {
+test('keeps the head to 13 lines with every optional line and the work root\'s commits', (t) => {
   const run = makeMasterRun(t, ['feat/x-a']);
   const root = run.projectRoot;
   const plan = join(root, '.yapus', 'plans', MASTER_PLAN, 'plan.md');
@@ -1941,6 +1954,54 @@ test('writes the report when the branches moved since the handover cannot be rea
 // A run that started from a repository with a src/legacy file, then made two
 // commits on a branch of its own and a new docs file, with its finish files
 // and rows, ended at its time limit.
+test('opens with the goals verified by the start check and each goal', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+
+  writeFileSync(
+    join(run.state.runDirectory, 'finish.json'),
+    JSON.stringify({ goals: GOALS, ...FINISH }),
+  );
+  writeRecordRows(run.state, [
+    { n: 1, time: 't', kind: 'judge', item: 'R0', diff: 'judge/R0.diff', hash: 'h0' },
+    { n: 2, time: 't', kind: 'verdict', item: 'R0', verdict: 'APPROVE', hash: 'h0', agentId: 'a' },
+    { n: 3, time: 't', kind: 'revision', hash: 'h0', reason: 'the finish list at the handover' },
+  ]);
+
+  const { head } = writeReport(run.state, restorePoint, process.env);
+
+  assert.deepEqual(head.split('\n').slice(0, 4), [
+    `afk run ${ run.state.runId }: running, no finish check has run.`,
+    '- Goals: the start check and every revision review have a verdict, the last an '
+      + 'APPROVE (R0).',
+    '- Goal G1: the help names the new option',
+    '- Goal G2: the old option still works',
+  ]);
+});
+
+test('says a run ended with /afk off and names the REWORK of R0', (t) => {
+  const run = makeAfkRun(t);
+  const restorePoint = getRestorePoint(run);
+  const state: RunState = { ...run.state, endedAt: new Date().toISOString(), endReason: 'off' };
+
+  writeFileSync(
+    join(state.runDirectory, 'finish.json'),
+    JSON.stringify({ goals: GOALS, ...FINISH }),
+  );
+  writeRecordRows(state, [
+    { n: 1, time: 't', kind: 'verdict', item: 'R0', verdict: 'REWORK', hash: 'h0', agentId: 'a' },
+    { n: 2, time: 't', kind: 'revision', hash: 'h0', reason: 'the finish list at the handover' },
+  ]);
+
+  const head = writeReport(state, restorePoint, process.env).head.split('\n');
+
+  assert.deepEqual(head.slice(0, 2), [
+    `afk run ${ state.runId }: off, no finish check has run; you ended the run with /afk off, `
+      + 'and a goal of the handover is not verified.',
+    '- Goals not verified: the start check R0 found a goal the list can pass without (REWORK).',
+  ]);
+});
+
 function makeScene(t: TestContext): Scene {
   const run = makeAfkRun(t, {
     files: [{ path: 'src/legacy/old.ts', text: 'old\n' }, { path: 'README.md', text: 'r\n' }],
@@ -2084,6 +2145,11 @@ function moveTwoBranches(t: TestContext, run: AfkRun): string {
 function getMovedLines(head: string): string[] {
   return head.split('\n').filter((line) =>
     ['- Push', '- Merge', '- Branches moved'].some((start) => line.startsWith(start)));
+}
+
+// The head's lines but those on the goals.
+function dropRunLines(head: string): string[] {
+  return head.split('\n').filter((line) => !RUN_LINES.some((start) => line.startsWith(start)));
 }
 
 // The head's lines for push, pull request and merge.

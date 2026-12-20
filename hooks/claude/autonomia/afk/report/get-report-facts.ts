@@ -9,11 +9,13 @@ import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
 import { listMovedBranches, type MovedBranch } from '../landing/list-moved-branches.ts';
 import { readFinishList } from '../../../shared/afk/record/read-finish-list.ts';
+import { readRunRows } from '../../../shared/afk/record/read-run-rows.ts';
 import {
   DONE_OUTCOMES,
   type Fence,
   type FinishList,
   type FinishResults,
+  type Goal,
   isAfterCheck,
 } from '../../../../shared/afk/finish-limits.ts';
 import {
@@ -25,6 +27,7 @@ import { getRunName, RUN_FILES } from '../../../../shared/afk/get-run-directory.
 import type { EndReason, RunState } from '../../../shared/afk/state/read-run-state.ts';
 import type { AskRow } from '../state/run-row-kinds.ts';
 import { type ChangeSources, type FenceChange, getFenceChanges } from './get-fence-changes.ts';
+import { getGoalCheck, type GoalCheck } from './head/get-goal-check.ts';
 import { type FinishFiles, readFinishFiles } from './read-finish-files.ts';
 import { readReportRows, type ReportRows } from './read-report-rows.ts';
 import { getSubPlanBranches, type SubPlanBranches } from './sub-plans/get-sub-plan-branches.ts';
@@ -77,6 +80,10 @@ export interface ReportFacts {
   readonly runName: string;
   readonly reportPath: string;
   readonly endReason: EndReason | undefined;
+  // The goals finish.json names, none when it names none or cannot be read,
+  // and whether they are verified.
+  readonly goals: readonly Goal[];
+  readonly goalCheck: GoalCheck;
   // The last finish check's results with the live asks of the record over
   // them (withLiveAsks), so an ask recorded after the check counts at once.
   readonly finish: FinishFiles;
@@ -181,6 +188,7 @@ export function getReportFacts(
   const branch = getLines(root, ['branch', '--show-current']).join('');
   const defaults = readDefaults(root, env);
   const defaultBranches = listDefaultBranches(defaults);
+  const stored = readRunRows(state.runDirectory);
   const subPlans: SubPlanBranches = bound.kind === 'unread' ? bound : readSubPlans(
     { state, plan: bound.plan },
     {
@@ -201,6 +209,8 @@ export function getReportFacts(
     runName: getRunName(state.runDirectory),
     reportPath: join(state.runDirectory, RUN_FILES.report),
     endReason: state.endReason,
+    goals: list?.goals ?? [],
+    goalCheck: getGoalCheck(list?.goals, stored),
     finish,
     rows,
     asks: getListedAsks(finish, rows),

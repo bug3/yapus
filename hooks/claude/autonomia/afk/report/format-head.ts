@@ -72,11 +72,17 @@ const UNREAD_LANDING_TAIL = '; the fences were checked in the run\'s work tree a
 // before its cause.
 const UNREAD_MOVED_LINE = '- Branches moved since the handover: not read, ';
 
-// The head of the report, at most 12 lines in a run on a single plan and at
-// most 11 and one per sub-plan branch in a run on a master plan, two more when
-// the run left commits on a checked-out branch it does not list or name, and
-// one more per ask it lists: the outcome with the finish check's counts first,
-// then each listed ask with its items and question, then the counts of the
+// What the first line adds when a goal of the handover is not verified.
+const NOT_VERIFIED = 'a goal of the handover is not verified';
+
+// The head of the report, at most 13 lines in a run on a single plan and at
+// most 12 and one per sub-plan branch in a run on a master plan, one more per
+// goal of the handover, two more when the run left commits on a checked-out
+// branch it does not list or name, and one more per ask it lists: the
+// outcome with the finish check's counts first, with a note when a goal of
+// the handover is not verified, then whether the goals are verified and each
+// goal, then
+// each listed ask with its items and question, then the counts of the
 // sections, with how to answer the decisions when there is one, the held
 // items of that check among them, the ready commands, the branches that moved
 // when the report cannot tell the run's own, or for either a line that says
@@ -94,6 +100,8 @@ export function formatHead(facts: ReportFacts): string[] {
 
   return [
     getOutcomeLine(facts),
+    getGoalCheckLine(facts),
+    ...facts.goals.map((goal) => `- Goal ${ toOneLine(goal.id) }: ${ toOneLine(goal.text) }`),
     ...facts.asks.map((ask) => `- Asked, ${ formatAskItems(ask) }: `
       + `${ toOneLine(ask.question) } (row ${ String(ask.n) }, ${ getAskSource(ask) })`),
     `- Finish list revisions after the first: ${ String(Math.max(0, revisions - 1)) }.`,
@@ -210,6 +218,18 @@ function getReadyLines(facts: ReportFacts): string[] {
   }
 
   return getPushLines(commands);
+}
+
+// Whether the goals of the handover are verified, with the judge id of the
+// review whose approval verifies them, or each cause that leaves them not
+// verified.
+function getGoalCheckLine(facts: ReportFacts): string {
+  const check = facts.goalCheck;
+
+  return check.kind === 'verified'
+    ? '- Goals: the start check and every revision review have a verdict, the last an '
+      + `APPROVE (${ check.last }).`
+    : `- Goals not verified: ${ check.causes.join('; ') }.`;
 }
 
 // An ISO time without its fraction of a second.
@@ -450,15 +470,26 @@ function getFenceCounts(facts: ReportFacts): string {
 }
 
 // The run's id, its end, and the count of the last finish check's items by
-// outcome.
+// outcome, then that the person ended the run with /afk off, and that a goal
+// of the handover is not verified.
 function getOutcomeLine(facts: ReportFacts): string {
   const end = facts.endReason === undefined ? RUNNING : getEndWords(facts.endReason);
   const { results } = facts.finish;
   const counts = facts.endReason === 'time-limit'
     ? getTimeLimitCounts(results)
     : getCounts(results);
+  const isVerified = facts.goalCheck.kind === 'verified';
 
-  return `afk run ${ facts.runId }: ${ end }, ${ counts }.`;
+  if (facts.endReason === 'off') {
+    const offNote = isVerified ? '' : `, and ${ NOT_VERIFIED }`;
+
+    return `afk run ${ facts.runId }: ${ end }, ${ counts }; you ended the run with /afk off${
+      offNote }.`;
+  }
+
+  const note = isVerified ? '' : `; ${ NOT_VERIFIED }`;
+
+  return `afk run ${ facts.runId }: ${ end }, ${ counts }${ note }.`;
 }
 
 // The counts at a time limit, which runs no final check: the line says so and
