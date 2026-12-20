@@ -4,10 +4,11 @@ import { hashText } from '../../../shared/files/hash-text.ts';
 import { type Fields, readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { isRecord } from '../../../shared/is-record.ts';
+import type { Selection } from '../../orchestra/roles/select-worker.ts';
 import type { WebAction } from '../../orchestra/worker/run-turn.ts';
 import type { Answer, Stage } from './check-claim.ts';
 import { hasShape } from './judge.ts';
-import type { Finding } from './research-file.ts';
+import type { Finding, Research } from './research-file.ts';
 
 export function diveStore(runtime: string, id: string): string {
   if (!/^dive-[0-9a-f]{64}$/.test(id)) {
@@ -88,6 +89,11 @@ function stageFact(row: Fields): string {
 
 // The stage rows that may have launched a worker with no recorded answer.
 function unresolvedStages(directory: string): Fields[] {
+  return stageRecords(directory).filter((row) => !notStarted(row)
+    && (row.status !== 'done' || typeof row.thread !== 'string'));
+}
+
+function stageRecords(directory: string): Fields[] {
   const stages = join(directory, 'stages');
 
   if (!existsSync(stages)) {
@@ -95,19 +101,31 @@ function unresolvedStages(directory: string): Fields[] {
   }
 
   return readdirSync(stages).filter((name) => name.endsWith('.json'))
-    .map((file) => readRecord(join(stages, file)))
-    .filter((row) => !notStarted(row)
-      && (row.status !== 'done' || typeof row.thread !== 'string'));
+    .map((file) => readRecord(join(stages, file)));
 }
 
 function observed(action: unknown): action is WebAction {
-  return isRecord(action) && ((action.kind === 'open' && typeof action.url === 'string')
+  return isRecord(action) && ((action.kind === 'open' && typeof action.url === 'string'
+    && action.url.trim() !== '')
     || (action.kind === 'search' && typeof action.query === 'string'
       && action.query.trim() !== ''));
 }
 
-export async function cachedStage(directory: string, stage: Stage, ask: Launch): Promise<Answer> {
-  const key = hashText(JSON.stringify(stage));
+function webUsage(saved: Fields, stages: readonly Fields[]): Research['web'] {
+  if (stages.some((row) => Array.isArray(row.actions) && row.actions.some(observed))) {
+    return 'used';
+  }
+
+  return saved.web !== undefined || (Array.isArray(saved.groups) && saved.groups.includes('web'))
+    ? 'requested' : 'not used';
+}
+
+export async function cachedStage(
+  directory: string, stage: Stage & { readonly selection?: Selection }, ask: Launch,
+): Promise<Answer> {
+  // The dive id already binds the selection. Keep the stage key for partial retries.
+  const { selection, ...question } = stage;
+  const key = hashText(JSON.stringify(question));
   const path = join(directory, 'stages', `${ key }.json`);
 
   if (existsSync(path)) {
@@ -128,7 +146,7 @@ export async function cachedStage(directory: string, stage: Stage, ask: Launch):
     startRequested: false,
   };
   const record = (status: string, extra?: Fields) => {
-    writeRecord(path, { label: stage.label, start, status, ...launch, ...extra });
+    writeRecord(path, { label: stage.label, selection, start, status, ...launch, ...extra });
   };
   let answer: Answer;
 
@@ -172,18 +190,17 @@ export async function cachedStage(directory: string, stage: Stage, ask: Launch):
 export function diveReport(directory: string): Fields {
   const saved = readRecord(join(directory, 'state.json'));
   const { project, plan, state, model, effort, detail, counts } = saved;
-  const stages = join(directory, 'stages');
-  const calls = existsSync(stages) ? readdirSync(stages).filter((name) => name.endsWith('.json'))
-    .map((file) => {
-      const row = readRecord(join(stages, file));
-      const { label, start, duration, status, thread } = row;
-      const absent = row.startRequested === false ? false : 'unknown';
+  const stages = stageRecords(directory);
+  const web = webUsage(saved, stages);
+  const calls = stages.map((row) => {
+    const { label, selection, start, duration, status, thread } = row;
+    const absent = row.startRequested === false ? false : 'unknown';
 
-      return {
-        label, start, duration, status, launched: typeof thread === 'string' || absent,
-        clarified: row.clarified === true, malformed: row.malformed === true,
-      };
-    }).sort((a, b) => Number(a.start) - Number(b.start)) : [];
+    return {
+      label, selection, start, duration, status, launched: typeof thread === 'string' || absent,
+      clarified: row.clarified === true, malformed: row.malformed === true,
+    };
+  }).sort((a, b) => Number(a.start) - Number(b.start));
 
   return {
     project, plan, state, model, effort, synthesis: saved.synthesis, counts, detail, calls,
@@ -191,20 +208,21 @@ export function diveReport(directory: string): Fields {
     clarifications: calls.filter((call) => call.clarified).length,
     unknownLaunches: calls.filter((call) => call.launched === 'unknown').length,
     malformedReplies: calls.filter((call) => call.malformed).length,
-    web: saved.web === undefined ? 'not used' : 'used',
-    tools: saved.web === undefined ? 'source snapshots only' : 'source snapshots and web search',
+    web, webSelection: saved.web,
+    tools: web === 'used' ? 'source snapshots and web search' : 'source snapshots only',
     tokens: 'not measured', cost: 'not measured',
   };
 }
 
-export function readFindings(directory: string): Finding[] {
-  const { findings } = readRecord(join(directory, 'state.json'));
+export function readFindings(directory: string): Research {
+  const saved = readRecord(join(directory, 'state.json'));
+  const { findings } = saved;
 
   if (!Array.isArray(findings) || !findings.every(isFinding)) {
     throw new Error('Missing checked research findings');
   }
 
-  return findings;
+  return { findings, web: webUsage(saved, stageRecords(directory)) };
 }
 
 function isFinding(entry: unknown): entry is Finding {

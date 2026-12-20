@@ -14,6 +14,11 @@ export interface Finding {
   readonly evidence: string;
 }
 
+export interface Research {
+  readonly findings: readonly Finding[];
+  readonly web: 'used' | 'requested' | 'not used';
+}
+
 const SECTIONS = [
   ['verified', 'Supported'], ['not supported', 'Not supported'], ['undecided', 'Unverified'],
 ] as const;
@@ -41,7 +46,7 @@ function literal(text: string): string {
 export function researchFile(
   project: string,
   plan: string,
-  findings: readonly Finding[],
+  { findings, web }: Research,
 ): string {
   if (!validPlan(plan) || findings.length === 0) {
     throw new Error('Use a valid plan and at least one checked finding');
@@ -55,8 +60,7 @@ export function researchFile(
 
   const content = [
     '# Research', '', 'Source support describes the cited evidence. Verify critical facts.',
-    '', findings.some((finding) => finding.lane === 'web')
-      ? 'Web research was used.' : 'Web research was not used.', '',
+    '', `Web research was ${ web }.`, '',
     ...SECTIONS.flatMap(([outcome, heading]) => [
       `## ${ heading }`, '',
       ...findings.filter((entry) => entry.outcome === outcome).flatMap((entry) => [

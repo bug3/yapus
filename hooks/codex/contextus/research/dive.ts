@@ -13,6 +13,7 @@ import type { Jobs } from '../../orchestra/jobs/dispatch.ts';
 import type { Invocation } from '../../orchestra/register.ts';
 import { roles } from '../../orchestra/roles/roles.ts';
 import { type Selection, selectWorker } from '../../orchestra/roles/select-worker.ts';
+import { openWorker } from '../../orchestra/worker/open-worker.ts';
 import { runTurn, type WebAction } from '../../orchestra/worker/run-turn.ts';
 import { requireOwners } from '../../session/require-owners.ts';
 import { type Answer, MAX_CLAIMS, type Stage } from './check-claim.ts';
@@ -69,7 +70,14 @@ function instructions(stage: Stage): string {
   return stage.mode === 'verify' ? WEB[stage.method] + WEB.verify : WEB[stage.mode];
 }
 
-export async function dive(request: Invocation, jobs: Jobs, run = runTurn): Promise<Fields> {
+interface Workers {
+  readonly run?: typeof runTurn;
+  readonly open?: typeof openWorker;
+}
+
+export async function dive(
+  request: Invocation, jobs: Jobs, workers: Workers = {},
+): Promise<Fields> {
   const { runtime, initial, name, args, session, env } = request;
 
   requireOwners(runtime, initial, ['orchestra', 'memento', 'contextus']);
@@ -82,7 +90,7 @@ export async function dive(request: Invocation, jobs: Jobs, run = runTurn): Prom
       throw new Error('Enable Orchestra before a dive');
     }
 
-    return start(request, jobs, run);
+    return start(request, jobs, workers);
   }
 
   const id = field(args, 'id');
@@ -107,17 +115,71 @@ export async function dive(request: Invocation, jobs: Jobs, run = runTurn): Prom
   return { ...report, id };
 }
 
-function start(request: Invocation, jobs: Jobs, run: typeof runTurn): Fields {
+// Stop after the worker checks the catalog, before it sends thread/start. The
+// pinned selection has no default marker, so a later catalog change cannot
+// silently move a stage to another model under the admitted research id.
+async function resolveDefault(
+  request: Invocation, selection: Selection, open: typeof openWorker,
+): Promise<Selection> {
+  const checked = new Error('Model checked');
+  let effective: Selection | undefined;
+
+  function stop(choice: Selection): never {
+    effective = { model: choice.model, effort: choice.effort };
+
+    throw checked;
+  }
+
+  try {
+    await open(request, {
+      selection, instructions: '', signal: AbortSignal.timeout(roles.reader.timeout),
+      onFallback: stop, starting: () => stop(selection),
+      started() {
+        throw new Error('Unexpected research thread during model selection');
+      },
+    }, () => undefined);
+  } catch (error) {
+    if (error !== checked || effective === undefined) {
+      throw error;
+    }
+
+    return effective;
+  }
+
+  throw new Error('Missing research model check');
+}
+
+async function start(
+  request: Invocation, jobs: Jobs, { run = runTurn, open = openWorker }: Workers,
+): Promise<Fields> {
   const plan = scope(request.initial, request.args);
   const groups = plan.questions.map((question) =>
     question.lane === 'web' ? 'web' : question.paths);
   const proof = researchProof(request, plan.plan, groups);
-  const reader = selectWorker(request, 'reader');
-  const synthesis = selectWorker(request, 'research-writer');
+  const defaults = new Map<string, Selection>();
+
+  async function resolve(choice: Selection): Promise<Selection> {
+    if (choice.source !== 'default' || choice.model === request.model) {
+      return choice;
+    }
+
+    const key = JSON.stringify(choice);
+    const effective = defaults.get(key) ?? await resolveDefault(request, choice, open);
+
+    defaults.set(key, effective);
+
+    return effective;
+  }
+
+  const readerChoice = selectWorker(request, 'reader');
+  const writerChoice = selectWorker(request, 'research-writer');
+  const online = groups.includes('web') ? selectWorker(request, 'web-researcher') : undefined;
+  const reader = await resolve(readerChoice);
+  const synthesis = await resolve(writerChoice);
   const gather = { selection: reader, timeout: roles.reader.timeout };
   const writer = { selection: synthesis, timeout: roles['research-writer'].timeout };
   const stages = { gather, verify: writer, completeness: writer };
-  const web = groups.includes('web') ? selectWorker(request, 'web-researcher') : undefined;
+  const web = online === undefined ? undefined : await resolve(online);
   const selections = Object.fromEntries([
     ...Object.entries(stages).map(([mode, worker]) => [mode, worker.selection] as const),
     ...web === undefined ? [] : [['web', web] as const],
@@ -177,11 +239,15 @@ function start(request: Invocation, jobs: Jobs, run: typeof runTurn): Fields {
 
     async function execute(): Promise<void> {
       try {
-        const findings = await research(request.initial, plan, (stage) =>
-          cachedStage(directory, stage, (step, observer) =>
+        const findings = await research(request.initial, plan, (stage) => {
+          const worker = stageWorker(stage);
+          const selected = { ...stage, selection: worker.selection };
+
+          return cachedStage(directory, selected, (step, observer) =>
             answer(request, step, {
-              run, signal: controller.signal, ...observer, ...stageWorker(step),
-            })));
+              run, signal: controller.signal, ...observer, ...worker,
+            }));
+        });
 
         controller.signal.throwIfAborted();
 

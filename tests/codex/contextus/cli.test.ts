@@ -4,18 +4,22 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { dive, INSTRUCTIONS } from '../../../hooks/codex/contextus/research/dive.ts';
-import { diveReport, diveStore } from '../../../hooks/codex/contextus/research/dive-store.ts';
+import {
+  diveReport, diveStore, readFindings,
+} from '../../../hooks/codex/contextus/research/dive-store.ts';
+import { researchFile } from '../../../hooks/codex/contextus/research/research-file.ts';
 import { researchProof } from '../../../hooks/codex/contextus/research/research-proof.ts';
 import { scope } from '../../../hooks/codex/contextus/research/scope.ts';
 import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
+import type { openWorker } from '../../../hooks/codex/orchestra/worker/open-worker.ts';
 import {
   runTurn, type Task, type WebAction,
 } from '../../../hooks/codex/orchestra/worker/run-turn.ts';
 import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { hashText } from '../../../hooks/shared/files/hash-text.ts';
-import type { Fields } from '../../../hooks/shared/files/read-record.ts';
+import { type Fields, readRecord } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import {
   codexKeys,
@@ -406,7 +410,7 @@ test('gathers with the reader and checks claims and coverage with the writer', a
     return Promise.resolve(stageReply(task.instructions));
   }
 
-  const { id } = await dive(request, jobs, answer);
+  const { id } = await dive(request, jobs, { run: answer });
   const report = await dive({ ...request, name: 'result', args: { id } }, jobs);
 
   assert.equal(report.state, 'completed', String(report.detail));
@@ -415,6 +419,109 @@ test('gathers with the reader and checks claims and coverage with the writer', a
     'isolated medium 180000',
   ]);
 });
+
+function mixedDive(lab: Lab): Invocation {
+  const questions = [...QUESTIONS, { lane: 'web', question: 'Public release?' }];
+
+  mkdirSync(join(lab.cwd, '.yapus/plans', PLAN), { recursive: true });
+
+  return call(lab, 'dive', { plan: PLAN, questions });
+}
+
+test('rechecks the shipped model before reusing a dive that fell back', async (t) => {
+  const lab = makeLab(t);
+  const request = { ...mixedDive(lab), model: 'gpt-6.3-astra' };
+  const jobs = new Map<string, AbortController>();
+  const models: string[] = [];
+  const fallback = { model: 'gpt-6.3-astra', effort: 'medium' };
+  const available: typeof openWorker = (parent, task) => {
+    task.starting?.();
+
+    return Promise.reject(new Error(`Unexpected thread start on ${ parent.model }`));
+  };
+  const unavailable: typeof openWorker = (parent, task, notify) => {
+    task.onFallback?.(fallback);
+
+    return available(parent, task, notify);
+  };
+  const reply = JSON.stringify({
+    claims: [{ claim: 'Released', url: 'https://example.org/release' }],
+    evidence: 'Not shown: release\nVerdict: unopened', followUps: [],
+  });
+
+  function answer(parent: Invocation, task: Task) {
+    task.started(String(models.push(task.selection.model)));
+    assert.equal(parent.model, 'gpt-6.3-astra');
+    assert.equal(task.selection.source, undefined);
+
+    return Promise.resolve(reply);
+  }
+
+  async function finish(open: typeof openWorker) {
+    const { id } = await dive(request, jobs, { run: answer, open });
+    const report = await dive({ ...request, name: 'result', args: { id } }, jobs);
+
+    assert.equal(report.state, 'completed', String(report.detail));
+
+    return report;
+  }
+
+  const first = await finish(unavailable);
+
+  assert.equal(first.model, fallback.model);
+  assert.deepEqual(first.webSelection, fallback);
+  const folder = join(diveStore(lab.root, String(first.id)), 'stages');
+  const selections = readdirSync(folder).map((file) =>
+    readRecord(join(folder, file)).selection);
+
+  assert.deepEqual(selections, models.map(() => fallback));
+  const launches = models.length;
+
+  assert.equal((await finish(unavailable)).id, first.id);
+  assert.equal(models.length, launches);
+  const next = await finish(available);
+
+  assert.notEqual(next.id, first.id);
+  assert.equal(next.model, 'gpt-6-luna');
+  assert.deepEqual(next.webSelection, { model: 'gpt-6-luna', effort: 'medium' });
+  assert.ok(models.slice(launches).includes('gpt-6-luna'));
+  assert.equal((await finish(unavailable)).id, first.id);
+  await assert.rejects(finish(() => Promise.reject(new Error('Unreadable catalog'))),
+    /Unreadable catalog/);
+});
+
+test('a mixed dive that fails before its first start reports web requested', async (t) => {
+  const request = mixedDive(makeLab(t));
+  const jobs = new Map<string, AbortController>();
+  const run = () => Promise.reject(new Error('Missing CLI'));
+  const { id } = await dive(request, jobs, { run });
+  const report = await dive({ ...request, name: 'result', args: { id } }, jobs);
+
+  assert.equal(report.state, 'failed');
+  assert.equal(report.web, 'requested');
+  assert.equal(report.tools, 'source snapshots only');
+});
+
+test('a completed web question without observed actions reports requested in both outputs',
+  async (t) => {
+    const lab = makeLab(t);
+    const request = mixedDive(lab);
+    const jobs = new Map<string, AbortController>();
+    const actions = [{ kind: 'search', query: 'q' }];
+    const run = (parent: Invocation, task: Task) => {
+      task.started(parent.call);
+
+      return Promise.resolve(JSON.stringify({ claims: [], followUps: [], actions }));
+    };
+    const { id } = await dive(request, jobs, { run });
+    const report = await dive({ ...request, name: 'result', args: { id } }, jobs);
+    const saved = readFindings(diveStore(lab.root, String(id)));
+    const file = researchFile(lab.cwd, PLAN, saved);
+
+    assert.match(readFileSync(file, 'utf8'), /Web research was requested\./);
+    assert.equal(report.web, 'requested');
+    assert.equal(report.tools, 'source snapshots only');
+  });
 
 test('reuses the completed stage split instead of a dive verified by the reader', async (t) => {
   const lab = makeLab(t);
@@ -539,7 +646,7 @@ test('only mixed dives change id with the web model and give live search to web 
     }
 
     async function finish(input: Invocation) {
-      const { id } = await dive(input, jobs, answer);
+      const { id } = await dive(input, jobs, { run: answer });
       const report = await dive({ ...input, name: 'result', args: { id } }, jobs);
 
       assert.equal(report.state, 'completed', String(report.detail));

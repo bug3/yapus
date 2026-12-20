@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { type Answer, checkClaim } from '../../../hooks/codex/contextus/research/check-claim.ts';
 import {
-  cachedStage, diveReport, needsReconciliation,
+  cachedStage, diveReport, needsReconciliation, readFindings,
 } from '../../../hooks/codex/contextus/research/dive-store.ts';
 import { research } from '../../../hooks/codex/contextus/research/research.ts';
 import { researchFile } from '../../../hooks/codex/contextus/research/research-file.ts';
@@ -176,20 +176,21 @@ test('one follow-up round, durable stages and a write-once digest leave other fi
     assert.equal(calls.length, 9);
     assert.deepEqual(await run(), findings);
     assert.equal(calls.length, 9);
-    const path = researchFile(cwd, PLAN, findings);
+    const report = { findings, web: 'not used' } as const;
+    const path = researchFile(cwd, PLAN, report);
 
     assert.equal(path, join(directory, 'research', basename(path)));
     assert.match(basename(path), /^[a-f0-9]{8}\.md$/);
-    assert.equal(researchFile(cwd, PLAN, findings), path);
+    assert.equal(researchFile(cwd, PLAN, report), path);
     assert.equal(readFileSync(manual, 'utf8'), 'original');
     writeFileSync(path, 'later');
-    assert.throws(() => researchFile(cwd, PLAN, findings), /already/);
+    assert.throws(() => researchFile(cwd, PLAN, report), /already/);
     assert.equal(readFileSync(path, 'utf8'), 'later');
     symlinkSync(root, join(cwd, '.yapus/plans/2026-12/elsewhere'));
-    assert.throws(() => researchFile(cwd, '2026-12/elsewhere', findings), /linked/);
+    assert.throws(() => researchFile(cwd, '2026-12/elsewhere', report), /linked/);
     mkdirSync(join(cwd, '.yapus/plans/2026-12/linked'));
     symlinkSync(root, join(cwd, '.yapus/plans/2026-12/linked/research'));
-    assert.throws(() => researchFile(cwd, '2026-12/linked', findings), /linked/);
+    assert.throws(() => researchFile(cwd, '2026-12/linked', report), /linked/);
   });
 
 test('rechecks the plan, agreement and exact sources just before saving research', (t) => {
@@ -272,5 +273,9 @@ test('cached page and search observations survive a mixed dive and its research 
     assert.deepEqual(await run(), findings);
     assert.equal(seen.length, count);
     mkdirSync(join(cwd, '.yapus/plans', PLAN), { recursive: true });
-    assert.match(readFileSync(researchFile(cwd, PLAN, findings), 'utf8'), /Web research was used/);
+    writeFileSync(join(root, 'state.json'), JSON.stringify({ findings, groups: ['web'] }));
+    assert.equal(diveReport(root).web, 'used');
+    const path = researchFile(cwd, PLAN, readFindings(root));
+
+    assert.match(readFileSync(path, 'utf8'), /Web research was used/);
   });

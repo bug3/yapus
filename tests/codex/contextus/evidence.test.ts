@@ -23,11 +23,11 @@ test('report preserves comparisons, snippets and line boundaries as inert text',
   const { cwd } = makeLab(t);
 
   mkdirSync(join(cwd, '.yapus/plans', PLAN), { recursive: true });
-  const path = researchFile(cwd, PLAN, [{
+  const path = researchFile(cwd, PLAN, { web: 'not used', findings: [{
     question: 'Which condition?', claim: 'servers.length > 0 && x < y and `a|b`',
     source: 'src/words.ts:1', outcome: 'undecided',
     evidence: 'Shown: 1 < 2 "a  b"\n## injected\n<script>close()</script>\n[example](file:///etc/file)',
-  }]);
+  }] });
   const text = readFileSync(path, 'utf8');
 
   assert.match(text, /length &gt; 0 &amp;&amp; x &lt; y/);
@@ -41,12 +41,12 @@ test('report keeps setext underlines, list markers and bare links in evidence as
   const { cwd } = makeLab(t);
 
   mkdirSync(join(cwd, '.yapus/plans', PLAN), { recursive: true });
-  const path = researchFile(cwd, PLAN, [{
+  const path = researchFile(cwd, PLAN, { web: 'not used', findings: [{
     question: 'Which link?', claim: 'Links https://example.com', source: 'src/words.ts:1',
     outcome: 'undecided',
     evidence: 'Title\n===\nSubtitle\n---\n+ added\n1. first\nhttps://example.com www.example.com\n'
       + 'me@example.com',
-  }]);
+  }] });
   const text = readFileSync(path, 'utf8');
 
   assert.doesNotMatch(text, /^ {2}> (=+|-+)$/m);
@@ -61,10 +61,10 @@ test('report writes colons and hyphens inside a line of evidence as they are', (
   const { cwd } = makeLab(t);
 
   mkdirSync(join(cwd, '.yapus/plans', PLAN), { recursive: true });
-  const path = researchFile(cwd, PLAN, [{
+  const path = researchFile(cwd, PLAN, { web: 'not used', findings: [{
     question: 'Which line?', claim: 'Shows a line', source: 'src/a.ts:2', outcome: 'undecided',
     evidence: 'Shown: src/a.ts:2 - a-b = c + d @types/node',
-  }]);
+  }] });
   const text = readFileSync(path, 'utf8');
 
   assert.match(text, /^- Shows a line \(src\/a\.ts:2\)$/m);
@@ -75,10 +75,10 @@ test('report writes leading marks that start no heading or list as they are', (t
   const { cwd } = makeLab(t);
 
   mkdirSync(join(cwd, '.yapus/plans', PLAN), { recursive: true });
-  const path = researchFile(cwd, PLAN, [{
+  const path = researchFile(cwd, PLAN, { web: 'not used', findings: [{
     question: 'Which flag?', claim: 'Shows flags', source: 'src/a.ts:2', outcome: 'undecided',
     evidence: '--force overwrites\n-1 is returned\n== value\n+= 1\n2.5 seconds',
-  }]);
+  }] });
   const text = readFileSync(path, 'utf8');
 
   assert.match(text, /^ {2}> --force overwrites\n {2}> -1 is returned\n {2}> == value\n/m);
