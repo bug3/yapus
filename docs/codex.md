@@ -68,18 +68,18 @@ To let the commands that record write without asking, add `--writable-roots` to 
 npm run codex -- doctor "$market" yapus --writable-roots
 ```
 
-It grants three folders of `~/.yapus` as writable roots of the sandbox, for the Codex home it runs with: that home's session records under `runtime/codex/`, the decision record `user-data/decisions/` and the project records `user-data/projects/`. It creates them, copies `config.toml` of your Codex home to `config_<time>.toml` beside it, then writes these lines at its end:
+It grants two folders of `~/.yapus` as writable roots of the sandbox: the decision record `user-data/decisions/` and the project records `user-data/projects/`. It creates them, copies `config.toml` of your Codex home to `config_<time>.toml` beside it, then writes these lines at its end:
 
 ```toml
 # yapus store roots: begin
 [sandbox_workspace_write]
-writable_roots = ["/Users/example/.yapus/runtime/codex/default", "/Users/example/.yapus/user-data/decisions", "/Users/example/.yapus/user-data/projects"]
+writable_roots = ["/Users/example/.yapus/user-data/decisions", "/Users/example/.yapus/user-data/projects"]
 # yapus store roots: end
 ```
 
-A second run changes nothing. When `config.toml` already holds a `[sandbox_workspace_write]` table of its own, it writes nothing and prints the folders to add to that table's `writable_roots` yourself. Without the flag nothing is written, and `doctor` names the folders not granted and the flag.
+A second run changes nothing; a run over lines an earlier version wrote between the markers rewrites them and says so. When `config.toml` already holds a `[sandbox_workspace_write]` table of its own, it writes nothing and prints the folders to add to that table's `writable_roots` yourself. Without the flag nothing is written, and `doctor` names the folders not granted and the flag.
 
-New sessions take the roots. Every command of such a session may then write the three folders, a command of the model's own among them, and so may change the records that yapus's checks read there, such as the result of `$orchestra:status run --` and the request that `$autonomia:afk off` and `undo` confirm. The settings stay out. With the roots granted, `$orchestra:agent-limit`, `$orchestra:switch`, `$orchestra:bug-hunt` and `$autonomia:afk off` and `undo` do not complete in the sandbox: each uses up the request you typed before the write the sandbox refuses, in `user-data/state/` or in `.git`, so the approved second run finds no request and fails. Type them again in a session without the sandbox, or take the roots out. The commit of `$orchestra:status finish` still asks for approval, since the sandbox keeps `.git` read-only. To take the roots out, delete the lines from `# yapus store roots: begin` to `# yapus store roots: end`.
+New sessions take the roots. `$memento:record` and the `checkpoint`, `release` and `claim` of `$memento:handoff` then write without asking. Every command of such a session may write the two folders, a command of the model's own among them, and so may change what the project records hold beside the tasks handed over: the receipts of finished slices, which the review of a stop and the order of slices read, and the state of an afk run. The commands that also write the session records under `runtime/codex/` still ask for approval as above, since those records hold what yapus's hooks and checks read as proof: `$orchestra:status run --`, the ok of `$contextus:discussion` and the commands of autonomia among them. The settings stay out too: `$orchestra:agent-limit`, `$orchestra:switch` and `$orchestra:bug-hunt` still ask, and the commit of `$orchestra:status finish` asks as well, since the sandbox keeps `.git` read-only. To take the roots out, delete the lines from `# yapus store roots: begin` to `# yapus store roots: end`.
 
 ### ordo
 

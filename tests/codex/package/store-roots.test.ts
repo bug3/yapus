@@ -30,7 +30,7 @@ function isWithin(parent: string, path: string): boolean {
   return inside === '' || (!inside.startsWith('..') && !isAbsolute(inside));
 }
 
-test('grants the three store roots of the current profile once', (t) => {
+test('grants the decision record and the project records once', (t) => {
   const lab = makeLab(t);
   const home = lab.env.HOME ?? '';
 
@@ -39,11 +39,7 @@ test('grants the three store roots of the current profile once', (t) => {
   const granted = readFileSync(config(lab), 'utf8');
   const roots = storeRoots(lab.env);
 
-  assert.deepEqual(roots, [
-    dirname(runtimeRoot(home, codexKeys(lab.env))),
-    join(userData(home), 'decisions'),
-    join(userData(home), 'projects'),
-  ]);
+  assert.deepEqual(roots, [join(userData(home), 'decisions'), join(userData(home), 'projects')]);
   assert.ok(roots.every((path) => existsSync(path)));
   assert.equal(granted, `${ ORIGINAL }${ BEGIN }\n[sandbox_workspace_write]\n`
     + `writable_roots = [${ roots.map((path) => JSON.stringify(path)).join(', ') }]\n${ END }\n`);
@@ -59,11 +55,11 @@ test('grants the three store roots of the current profile once', (t) => {
   assert.equal(describeRoots(lab.env), `Store roots granted in ${ config(lab) }.`);
 });
 
-test('grants no folder of settings or rules and no parent of one', (t) => {
+test('grants no folder of runtime, settings or rules and no parent of one', (t) => {
   const lab = makeLab(t);
   const home = lab.env.HOME ?? '';
-  const kept = [codexStateRoot(lab.env), personRulesDirectory(home), marketDirectory(home),
-    ordoDirectory(home)];
+  const kept = [dirname(runtimeRoot(home, codexKeys(lab.env))), codexStateRoot(lab.env),
+    personRulesDirectory(home), marketDirectory(home), ordoDirectory(home)];
 
   for (const root of storeRoots(lab.env)) {
     assert.ok(isWithin(machineStore(home), root), root);
@@ -130,6 +126,26 @@ test('rewrites its own lines in place and keeps what follows them', (t) => {
   assert.ok(text.startsWith(`${ ORIGINAL }${ BEGIN }\n`), text);
   assert.ok(text.endsWith(`${ END }\n${ after }`), text);
   assert.doesNotMatch(text, /"\/old"/);
+});
+
+test('rewrites the earlier three-folder grant to the two folders and says so', (t) => {
+  const lab = makeLab(t);
+  const home = lab.env.HOME ?? '';
+  const runtime = JSON.stringify(dirname(runtimeRoot(home, codexKeys(lab.env))));
+  const earlier = [runtime, ...storeRoots(lab.env).map((path) => JSON.stringify(path))];
+
+  writeFileSync(config(lab), `${ ORIGINAL }${ BEGIN }\n[sandbox_workspace_write]\n`
+    + `writable_roots = [${ earlier.join(', ') }]\n${ END }\n`);
+  assert.equal(describeRoots(lab.env), `Store roots in ${ config(lab) } differ from `
+    + `${ storeRoots(lab.env).join(', ') }. `
+    + `Run install or doctor with ${ FLAG } to rewrite them.`);
+
+  const line = grantRoots(lab.env, TIME);
+  const text = readFileSync(config(lab), 'utf8');
+
+  assert.match(line, /^Store roots rewritten, replacing the earlier yapus lines, in /);
+  assert.ok(!text.includes(runtime), text);
+  assert.equal(describeRoots(lab.env), `Store roots granted in ${ config(lab) }.`);
 });
 
 test('writes a new config without a copy when none exists', (t) => {

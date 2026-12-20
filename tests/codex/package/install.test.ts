@@ -13,6 +13,8 @@ import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
 import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { FLAG } from '../../../hooks/codex/package/store-roots.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
+import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
+import { listWork } from '../../../hooks/shared/history/work-record.ts';
 import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
 import { getSettingPath } from '../../../hooks/shared/settings/resolve-setting.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
@@ -22,6 +24,7 @@ import {
   codexKeys,
   codexStateRoot,
   decisionsDirectory,
+  machineStore,
   runtimeRoot,
 } from '../../../hooks/shared/store/layout/machine-store.ts';
 
@@ -275,38 +278,51 @@ test('the store roots flag refuses a sandbox table of the person before any chan
   assert.equal(existsSync(join(lab.codex, 'plugins/cache/yapus/ordo')), false);
 });
 
-test('with the store roots granted a sandboxed record and check write the store', live,
+// Codex's macOS sandbox names its refusal (write-refusal.ts); no other sandbox was measured.
+const SEATBELT = {
+  ...live,
+  skip: process.platform === 'darwin' ? live.skip : 'the sandbox answer is measured on macOS',
+};
+
+test('with the store roots granted a record and a checkpoint write and a check asks', SEATBELT,
   async (t) => {
     const lab = makeLab(t);
     const probe = await runScenario(lab, [
       action(lab, 'memento', 'record decide --question TTL --choice 10 --quote "ten minutes"'),
       action(lab, 'orchestra', 'status run -- node --version'),
+      action(lab, 'memento', 'handoff checkpoint cache 1 checked cleanup'),
       'finish',
     ], { install: grantStore, prompt: 'Use ten minutes' });
     const replies = probe.messages.at(-1) ?? '';
-    const [decision] = readDecisionRows(decisionsDirectory(lab.env.HOME ?? '')).rows;
+    const home = lab.env.HOME ?? '';
+    const [decision] = readDecisionRows(decisionsDirectory(home)).rows;
+    const [work] = listWork({ base: machineStore(home), project: projectIdentity(lab.cwd,
+      lab.env).id });
 
-    assert.deepEqual(exits(replies), ['0', '0'], replies.slice(-1400));
+    assert.deepEqual(exits(replies), ['0', '2', '0'], replies.slice(-1400));
     assert.equal(decision?.kind, 'typed');
+    assert.equal(work?.point.task, 'cache');
+    assert.ok(replies.includes(`does not let the command write ${
+      runtimeRoot(home, codexKeys(lab.env)) }`), replies.slice(-1400));
+    assert.match(replies, /Approve this one command to run outside the sandbox/);
   });
 
-// The documented limit: the refused run uses up the typed request, so a rerun finds none.
-test('with the store roots granted a refused setting leaves no request for a rerun', {
-  ...live,
-  skip: process.platform === 'darwin' ? live.skip : 'the sandbox answer is measured on macOS',
-}, async (t) => {
-  const lab = makeLab(t);
-  const probe = await runScenario(lab, [
-    action(lab, 'orchestra', 'agent-limit 1'),
-    action(lab, 'orchestra', 'agent-limit 1'),
-    'finish',
-  ], { install: grantStore, prompt: '$orchestra:agent-limit 1' });
-  const replies = probe.messages.at(-1) ?? '';
-  const state = codexStateRoot(lab.env);
+// The runtime stays out of the grant, so a refused setting keeps the typed
+// request and the approved rerun still finds it.
+test('with the store roots granted a refused setting keeps its request for a rerun', SEATBELT,
+  async (t) => {
+    const lab = makeLab(t);
+    const probe = await runScenario(lab, [
+      action(lab, 'orchestra', 'agent-limit 1'),
+      action(lab, 'orchestra', 'agent-limit 1'),
+      'finish',
+    ], { install: grantStore, prompt: '$orchestra:agent-limit 1' });
+    const replies = probe.messages.at(-1) ?? '';
+    const runtime = runtimeRoot(lab.env.HOME ?? '', codexKeys(lab.env));
 
-  assert.deepEqual(exits(replies), ['2', '2'], replies.slice(-1400));
-  assert.match(replies, /Expected an explicit user request for orchestra:agent-limit/);
-  assert.ok(replies.includes(`does not let the command write ${ state }`), replies.slice(-1400));
-  assert.match(replies, /Approve this one command to run outside the sandbox/);
-  assert.equal(existsSync(getSettingPath(state, LIMIT)), false);
-});
+    assert.deepEqual(exits(replies), ['2', '2'], replies.slice(-1400));
+    assert.doesNotMatch(replies, /Expected an explicit user request/);
+    assert.equal(replies.split(`does not let the command write ${ runtime }`).length, 3,
+      replies.slice(-1400));
+    assert.equal(existsSync(getSettingPath(codexStateRoot(lab.env), LIMIT)), false);
+  });

@@ -5,9 +5,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { harnessHomes } from '../../shared/store/layout/harness-homes.ts';
-import {
-  codexKeys, decisionsDirectory, runtimeRoot, userData,
-} from '../../shared/store/layout/machine-store.ts';
+import { decisionsDirectory, userData } from '../../shared/store/layout/machine-store.ts';
 
 // The flag of install and doctor that grants the store roots.
 export const FLAG = '--writable-roots';
@@ -31,18 +29,18 @@ interface Config {
 }
 
 // The folders of the machine store that yapus's commands write from a
-// sandboxed shell: the runtime of the current Codex profile, the decision
-// record and the project records. The settings under user-data/state, the
-// rules under user-data/rules, the marketplaces, ordo and every parent of
-// them stay out.
+// sandboxed shell: the decision record and the project records. The project
+// records also hold the receipts of finished slices and the state of an afk
+// run beside the handoff's work records, which a project id unknown at
+// install keeps from being granted alone. The runtime stays out, since it
+// holds what the hooks and checks read as proof beside what a command
+// writes, and so do the settings under user-data/state, the rules under
+// user-data/rules, the marketplaces, ordo and every parent of them.
 export function storeRoots(env: NodeJS.ProcessEnv): string[] {
   const home = env.HOME ?? '';
 
-  return [
-    dirname(runtimeRoot(home, codexKeys(env))),
-    decisionsDirectory(home),
-    join(userData(home), 'projects'),
-  ].map((path) => existsSync(path) ? realpathSync(path) : path);
+  return [decisionsDirectory(home), join(userData(home), 'projects')]
+    .map((path) => existsSync(path) ? realpathSync(path) : path);
 }
 
 // Refuses before any change when the config cannot take the grant.
@@ -71,8 +69,10 @@ export function grantRoots(env: NodeJS.ProcessEnv, now = new Date()): string {
 
   const backup = writeConfig(config, next, now);
   const kept = backup === undefined ? '' : ` Previous config kept at ${ backup }.`;
+  const done = config.marked === undefined ? 'granted'
+    : 'rewritten, replacing the earlier yapus lines,';
 
-  return `Store roots granted in ${ config.path }: ${ roots.join(', ') }.${ kept } `
+  return `Store roots ${ done } in ${ config.path }: ${ roots.join(', ') }.${ kept } `
     + 'New Codex sessions may write there from the sandbox.';
 }
 
@@ -80,18 +80,23 @@ export function grantRoots(env: NodeJS.ProcessEnv, now = new Date()): string {
 export function describeRoots(env: NodeJS.ProcessEnv): string {
   try {
     const config = readConfig(env);
+    const roots = storeRoots(env);
     const block = (config.marked ?? []).join('\n');
-    const absent = storeRoots(env).filter((path) => !block.includes(JSON.stringify(path)));
 
-    if (absent.length === 0) {
+    if (block === grantLines(roots).join('\n')) {
       return `Store roots granted in ${ config.path }.`;
+    }
+
+    if (config.marked !== undefined) {
+      return `Store roots in ${ config.path } differ from ${ roots.join(', ') }. `
+        + `Run install or doctor with ${ FLAG } to rewrite them.`;
     }
 
     const own = [...config.before, ...config.after].some((line) => TABLE.test(line))
       ? ' Its own [sandbox_workspace_write] stays yours to edit: add them to its writable_roots.'
       : ` Run install or doctor with ${ FLAG } to grant them.`;
 
-    return `Store roots not granted in ${ config.path }: ${ absent.join(', ') }.${ own }`;
+    return `Store roots not granted in ${ config.path }: ${ roots.join(', ') }.${ own }`;
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
@@ -130,13 +135,17 @@ function refuseTable(config: Config, roots: readonly string[]): void {
   }
 }
 
-function withGrant(config: Config, roots: readonly string[]): string {
-  const block = [
+function grantLines(roots: readonly string[]): string[] {
+  return [
     BEGIN,
     '[sandbox_workspace_write]',
     `writable_roots = [${ roots.map((path) => JSON.stringify(path)).join(', ') }]`,
     END,
   ];
+}
+
+function withGrant(config: Config, roots: readonly string[]): string {
+  const block = grantLines(roots);
 
   if (config.marked !== undefined) {
     return [...config.before, ...block, ...config.after].join('\n');
