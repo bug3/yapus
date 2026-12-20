@@ -181,10 +181,11 @@ function hold(
   };
 }
 
-// Appends a revision row with the hash of finish.json as it stands. A list
-// that getListRefusal refuses, read with the reasons of the earlier revisions
-// and this one's, records nothing: the finish check would refuse it for the
-// same cause, and the refusal comes here, while the list is being written.
+// Appends a revision row with the hash and the text of finish.json as it
+// stands, so a later revision can be compared with it. A list that
+// getListRefusal refuses, read with the reasons of the earlier revisions and
+// this one's, records nothing: the finish check would refuse it for the same
+// cause, and the refusal comes here, while the list is being written.
 function revise(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'revise' }>,
@@ -205,7 +206,11 @@ function revise(
   }
 
   const hash = hashText(finish.text);
-  const n = appendRunRow(runDirectory, { kind: 'revision', hash, reason: request.reason }, time);
+  const n = appendRunRow(
+    runDirectory,
+    { kind: 'revision', hash, reason: request.reason, list: finish.text },
+    time,
+  );
 
   return { kind: 'text', text: `recorded revision row ${ String(n) } of finish.json ${ hash }\n` };
 }

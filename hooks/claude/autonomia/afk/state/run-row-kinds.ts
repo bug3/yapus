@@ -24,11 +24,13 @@ interface Base {
   readonly time: string;
 }
 
-// A change of finish.json, with the hash of the new file and why.
+// A change of finish.json, with the hash of the new file, why, and the new
+// file's whole text, which a row written by an older version lacks.
 export interface RevisionRow extends Base {
   readonly kind: 'revision';
   readonly hash: string;
   readonly reason: string;
+  readonly list?: string;
 }
 
 // A question the door refused, with the labels of its options.

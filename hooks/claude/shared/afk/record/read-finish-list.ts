@@ -8,6 +8,7 @@ import {
   finishLimits,
   type FinishItem,
   type FinishList,
+  type Goal,
   type ReviewCheck,
 } from '../../../../shared/afk/finish-limits.ts';
 
@@ -20,10 +21,13 @@ const MISSING = 'ENOENT';
 const NOT_FORM = 'is not {"items":[{"id","text","check"}],"fences":[{"text","paths"}]}';
 const BAD_BRANCH = 'holds a "branch" that is not a non-empty string; write there the short name'
   + ' of the branch the run\'s commits land on, or leave it out';
+const BAD_GOALS = 'holds "goals" that are not [{"id","text"}]; write there each goal of the'
+  + ' handover in the person\'s own words, its id G1 to Gn';
 
 // The run's finish.json with its text, or why it cannot be used: it does
-// not exist, it is not of the form of FinishList, or, of that form, it holds
-// a branch that is not a non-empty string. A command check without a limit
+// not exist, its items or fences are not of the form of FinishList, or, of
+// that form, it holds goals that are not a list of goals or a branch that is
+// not a non-empty string. A command check without a limit
 // gets the default; the limits' range and sum are the finish check's to
 // judge.
 export function readFinishList(runDirectory: string): ReadFinishList {
@@ -62,6 +66,7 @@ function parseFinishList(text: string): FinishList | string {
   }
 
   const { branch } = value;
+  const goals = parseGoals(value.goals);
   const items = value.items.map(parseItem);
   const fences = value.fences.map(parseFence);
 
@@ -69,11 +74,43 @@ function parseFinishList(text: string): FinishList | string {
     return NOT_FORM;
   }
 
-  if (branch === undefined) {
-    return { items, fences };
+  if (goals === undefined) {
+    return BAD_GOALS;
   }
 
-  return typeof branch === 'string' && branch !== '' ? { branch, items, fences } : BAD_BRANCH;
+  if (branch === undefined) {
+    return { ...goals, items, fences };
+  }
+
+  return typeof branch === 'string' && branch !== ''
+    ? { branch, ...goals, items, fences }
+    : BAD_BRANCH;
+}
+
+// The goals field as the list holds it, empty when it holds none, or
+// undefined when it is not a list of goals.
+function parseGoals(value: unknown): Pick<FinishList, 'goals'> | undefined {
+  if (value === undefined) {
+    return {};
+  }
+
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+
+  const goals = value.map(parseGoal);
+
+  return goals.every(isDefined) ? { goals } : undefined;
+}
+
+function parseGoal(value: unknown): Goal | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const { id, text } = value;
+
+  return typeof id === 'string' && typeof text === 'string' ? { id, text } : undefined;
 }
 
 function parseItem(value: unknown): FinishItem | undefined {

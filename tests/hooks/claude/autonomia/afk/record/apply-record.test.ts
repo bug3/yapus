@@ -353,7 +353,7 @@ test('refuses a search when the record directory cannot be read', (t) => {
   );
 });
 
-test('appends a revision row with the hash of finish.json', (t) => {
+test('appends a revision row with the hash and the text of finish.json', (t) => {
   const run = makeRun(t);
   const text = readFileSync(join(run.state.runDirectory, 'finish.json'), 'utf8');
   const recorded = applyRecord(run.state, { kind: 'revise', reason: 'the start' }, TIME);
@@ -368,7 +368,38 @@ test('appends a revision row with the hash of finish.json', (t) => {
     kind: 'revision',
     hash: hashText(text),
     reason: 'the start',
+    list: text,
   });
+});
+
+test('keeps in each revision row the text of finish.json as that revision wrote it', (t) => {
+  const run = makeRun(t);
+  const first = readFileSync(join(run.state.runDirectory, 'finish.json'), 'utf8');
+
+  applyRecord(run.state, { kind: 'revise', reason: 'the start' }, TIME);
+  writeList(run, [{ id: 'F1', text: 'one', check: QUICK_CHECK }]);
+  const second = readFileSync(join(run.state.runDirectory, 'finish.json'), 'utf8');
+
+  applyRecord(run.state, { kind: 'revise', reason: 'one item' }, TIME_AFTER);
+
+  assert.deepEqual(readRows(run).slice(-2), [
+    {
+      n: 7,
+      time: TIME,
+      kind: 'revision',
+      hash: hashText(first),
+      reason: 'the start',
+      list: first,
+    },
+    {
+      n: 8,
+      time: TIME_AFTER,
+      kind: 'revision',
+      hash: hashText(second),
+      reason: 'one item',
+      list: second,
+    },
+  ]);
 });
 
 test('refuses a revision of a finish.json that is not of its form', (t) => {
