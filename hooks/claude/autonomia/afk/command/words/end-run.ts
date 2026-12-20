@@ -53,7 +53,12 @@ export interface RunEnding {
 // only until its deadline and the next end, and the report is written from
 // the run's files and git, the default branches read with the ending's env.
 // The run ends before the report is written, so a report that fails leaves no
-// run active.
+// run active, and the marker goes after it, so the report reads the run's
+// launches in the state directory the marker names, not in one the ending's
+// env resolves to. Limit: when another session ends its own run while this
+// report is written and no other run is active, it removes the marker, since
+// this run's state is ended already, and the report then reads the directory
+// the ending's env resolves to.
 export function endRun(target: Target, ending: RunEnding): EndedRun {
   const { dataDir, sessionId } = target;
   const { pluginDataDir, time, endReason, env, runId } = ending;
@@ -77,12 +82,13 @@ export function endRun(target: Target, ending: RunEnding): EndedRun {
 
   writeRunState(dataDir, sessionId, state);
   restoreLaunchLimit(dataDir, sessionId, runLaunches);
-  removeActiveMarker(target, pluginDataDir, time);
 
   try {
     return { kind: 'ended', runName, head: writeReport(state, getReportPoint(state), env).head };
   } catch (error) {
     return { kind: 'unreported', runName, cause: getFirstLine(error) };
+  } finally {
+    removeActiveMarker(target, pluginDataDir, time);
   }
 }
 
