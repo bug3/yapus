@@ -303,7 +303,8 @@ function getLaunchLine(facts: ReportFacts): string {
 
 // The weekly limit's last reading at the start and at the end, each with its
 // time and lines, or why it was not read: a run that has not ended has no end
-// reading, and /afk off ends a run without one.
+// reading, and /afk off and /afk undo, which both give the end off, end a run
+// without one.
 function getLimitLine(facts: ReportFacts, rows: readonly LimitRow[]): string {
   const start = rows.findLast(({ phase }) => phase === 'start');
   const end = rows.findLast(({ phase }) => phase === 'end');
@@ -315,7 +316,7 @@ function getLimitLine(facts: ReportFacts, rows: readonly LimitRow[]): string {
   if (end !== undefined) {
     endPart = formatReading(end, 'at the end');
   } else if (facts.endReason === 'off') {
-    endPart = 'at the end, not read, since /afk off ends a run without a reading';
+    endPart = 'at the end, not read, since /afk off and /afk undo end a run without a reading';
   } else if (facts.hasEnded) {
     endPart = `not read at the end: ${ NO_READING }`;
   } else {
@@ -619,8 +620,9 @@ function getFenceCounts(facts: ReportFacts): string {
 }
 
 // The run's id, its end, and the count of the last finish check's items by
-// outcome, then that the person ended the run with /afk off, and that a goal
-// of the handover is not verified.
+// outcome, then that the person ended the run with /afk off or /afk undo,
+// which both give the end off, and that a goal of the handover is not
+// verified.
 function getOutcomeLine(facts: ReportFacts): string {
   const end = facts.endReason === undefined ? RUNNING : getEndWords(facts.endReason);
   const { results } = facts.finish;
@@ -632,8 +634,8 @@ function getOutcomeLine(facts: ReportFacts): string {
   if (facts.endReason === 'off') {
     const offNote = isVerified ? '' : `, and ${ NOT_VERIFIED }`;
 
-    return `afk run ${ facts.runId }: ${ end }, ${ counts }; you ended the run with /afk off${
-      offNote }.`;
+    return `afk run ${ facts.runId }: ${ end }, ${ counts }; you ended the run with /afk off or `
+      + `/afk undo${ offNote }.`;
   }
 
   const note = isVerified ? '' : `; ${ NOT_VERIFIED }`;

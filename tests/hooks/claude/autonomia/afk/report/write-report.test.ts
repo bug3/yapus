@@ -2017,7 +2017,7 @@ test('lists revision 0\'s goals as not verified after an edit no revision record
   ]);
 });
 
-test('says a run ended with /afk off has no end reading and names the REWORK of R0', (t) => {
+test('says a run ended with /afk off or undo has no end reading and names R0\'s REWORK', (t) => {
   const run = makeAfkRun(t);
   const restorePoint = getRestorePoint(run);
   const state: RunState = { ...run.state, endedAt: new Date().toISOString(), endReason: 'off' };
@@ -2038,12 +2038,12 @@ test('says a run ended with /afk off has no end reading and names the REWORK of 
   const head = writeReport(state, restorePoint, process.env).head.split('\n');
 
   assert.deepEqual([...head.slice(0, 2), head.find((line) => line.startsWith('- Weekly'))], [
-    `afk run ${ state.runId }: off, no finish check has run; you ended the run with /afk off, `
-      + 'and a goal of the handover is not verified.',
+    `afk run ${ state.runId }: off, no finish check has run; you ended the run with /afk off `
+      + 'or /afk undo, and a goal of the handover is not verified.',
     '- Goals not verified: the start check R0 found a goal the list can pass without (REWORK).',
     '- Weekly limit: at the start, 2026-12-20T01:00:00Z, Current week (all models): 12% used, '
-      + 'Current week (Sonnet only): 3% used; at the end, not read, since /afk off ends a run '
-      + 'without a reading; other sessions spend it too.',
+      + 'Current week (Sonnet only): 3% used; at the end, not read, since /afk off and /afk undo '
+      + 'end a run without a reading; other sessions spend it too.',
   ]);
 });
 
