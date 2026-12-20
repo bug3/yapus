@@ -9,9 +9,13 @@ type Unnumbered<Row> = Row extends RunRow ? Omit<Row, 'n' | 'time'> : never;
 
 export type NewRow = Unnumbered<RunRow>;
 
+// Appends the row, numbered one past the highest row of the record and of
+// the rows appended before it under the same lock, and returns its number.
+export type AppendRow = (row: NewRow, time: string) => number;
+
 const LOCK_SUFFIX = '.lock';
 const LOCK_WAIT_MS = 5000;
-// A writer holds the lock for one read and one append; a lock this old was
+// A writer holds the lock for one read and a few appends; a lock this old was
 // left by a writer that died. It is below the wait, so a dead writer's lock
 // delays the next write and never fails it.
 const LOCK_STALE_MS = 2000;
@@ -27,7 +31,7 @@ const PAUSE = new Int32Array(new SharedArrayBuffer(4));
 // writers that find it stale in the same moment can both go ahead, and a
 // writer that outlived LOCK_STALE_MS removes its successor's lock.
 export function appendRunRow(runDirectory: string, row: NewRow, time: string): number {
-  return withRecordLock(runDirectory, (rows) => appendNext(runDirectory, rows, { row, time }));
+  return writeRunRows(runDirectory, (append) => append(row, time));
 }
 
 // Appends the row as appendRunRow does only while the record holds fewer
@@ -41,40 +45,35 @@ export function appendRunRowWithin(
 ): number | undefined {
   const { time, limit } = bound;
 
-  return withRecordLock(runDirectory, (rows) => {
+  return writeRunRows(runDirectory, (append, rows) => {
     const count = rows.filter(({ kind }) => kind === row.kind).length;
 
-    return count < limit ? appendNext(runDirectory, rows, { row, time }) : undefined;
+    return count < limit ? append(row, time) : undefined;
   });
 }
 
-// Appends the row numbered one past the highest of the rows and timed at the
-// ISO time, and returns its number.
-function appendNext(
-  runDirectory: string,
-  rows: readonly StoredRow[],
-  { row, time }: { readonly row: NewRow; readonly time: string },
-): number {
-  const path = join(runDirectory, RUN_FILES.record);
-  const n = Math.max(0, ...rows.map((stored) => stored.n)) + 1;
-
-  appendFileSync(path, `${ JSON.stringify({ n, time, ...row }) }\n`);
-
-  return n;
-}
-
 // Runs the write on the record's rows as they stand, holding the record's
-// lock around the read and the write.
-function withRecordLock<Written>(
+// lock around the read and every row the write appends, so that what the
+// write decides from the rows still holds when its rows are appended.
+export function writeRunRows<Written>(
   runDirectory: string,
-  write: (rows: readonly StoredRow[]) => Written,
+  write: (append: AppendRow, rows: readonly StoredRow[]) => Written,
 ): Written {
-  const lock = `${ join(runDirectory, RUN_FILES.record) }${ LOCK_SUFFIX }`;
+  const path = join(runDirectory, RUN_FILES.record);
+  const lock = `${ path }${ LOCK_SUFFIX }`;
 
   takeLock(lock);
 
   try {
-    return write(readRunRows(runDirectory));
+    const rows = readRunRows(runDirectory);
+    let last = Math.max(0, ...rows.map((stored) => stored.n));
+
+    return write((row, time) => {
+      last += 1;
+      appendFileSync(path, `${ JSON.stringify({ n: last, time, ...row }) }\n`);
+
+      return last;
+    }, rows);
   } finally {
     rmSync(lock, { force: true });
   }

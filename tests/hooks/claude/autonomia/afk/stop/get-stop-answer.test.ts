@@ -8,6 +8,7 @@ import {
   type NewRow,
 } from '../../../../../../hooks/claude/autonomia/afk/record/append-run-row.ts';
 import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
+import { readRunRows } from '../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
 import {
   readFinishResults,
 } from '../../../../../../hooks/claude/autonomia/afk/report/read-finish-files.ts';
@@ -33,6 +34,14 @@ import { writeFinish } from '../finish/write-finish.ts';
 import type { AfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 import { getPastDeadline, getStopInput, makeStopRun } from './make-stop-run.ts';
 import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
+import {
+  LAUNCHES,
+} from '../../../../../../hooks/claude/shared/gates/launch/admit-launch.ts';
+import {
+  getAgentsPath,
+  recordAgentRow,
+} from '../../../../../../hooks/claude/orchestra/record-agent-row.ts';
+import { getSettingPath } from '../../../../../../hooks/shared/settings/resolve-setting.ts';
 
 const ENDED_AT = '2026-11-30T23:00:00.000Z';
 const PLAN = { permission_mode: 'plan' };
@@ -78,6 +87,7 @@ const FAILING = {
   items: [{ id: 'F1', text: 'fails', check: { kind: 'command', command: 'exit 3' } }],
   fences: [],
 };
+const PASS = { kind: 'pass', detail: undefined };
 const LOCK = 'finish-results.json.lock';
 // A stop that waits for another check fails instead of waiting for good.
 const BOUNDED = { timeout: 10000 };
@@ -90,6 +100,12 @@ const HOLD_ROWS = [
   { kind: 'hold', item: 'F1', row: 1 },
 ];
 const SECOND_MS = 1000;
+const MINUTE_MS = 60 * SECOND_MS;
+const DIRECTION_CHECK: NewRow = { kind: 'check', scope: 'direction', done: [], ready: [] };
+const READY_PLAN = '2026-12/topic';
+const READY_REASON = 'the afk run goes on: these slices of the plan are ready and nobody builds '
+  + 'them: S02. Start each now, in the background and in one message, or record with `record '
+  + 'decide` why one waits; the Stop hook names each row once.';
 const TIME_LIMIT_NOTICE = 'The /afk run has ended (time limit); this session is no longer in afk '
   + 'mode.';
 const ASK_ROW: NewRow = {
@@ -106,6 +122,220 @@ const VERDICT_ROW: NewRow = {
   hash: 'h',
   agentId: 'a1',
 };
+
+test('blocks a stop with the plan rows ready while a background subagent runs', async (t) => {
+  const run = makeReadyRun(t);
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt, SUBAGENT));
+  const again = await getStopAnswer(getStopInput(run, run.state.startedAt, SUBAGENT));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+  assert.deepEqual(
+    [answer.reason.split('\n').at(-1), answer.detail, answer.notice],
+    [READY_REASON, undefined, undefined],
+  );
+  assert.deepEqual(again, { kind: 'pass', detail: undefined });
+});
+
+test('ends the run with no ready block when every item passes and a row is ready', async (t) => {
+  const run = makeReadyRun(t);
+  const time = run.state.startedAt;
+
+  writeFinish(run, PASSING);
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), hasReadyRow(run)],
+    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false],
+  );
+});
+
+test('gives the ready block once after one finish check when an item fails', async (t) => {
+  const run = makeReadyRun(t);
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1']));
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
+  const checks = countMarks(marker);
+  const again = await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.ok(answer.kind === 'block' && again.kind === 'block');
+  assert.match(answer.reason, /^the afk run goes on: an item of the finish list fails /u);
+  assert.match(answer.reason, /\nF1 .*fail/u);
+  assert.deepEqual([answer.reason.split('\n').at(-1), checks], [READY_REASON, 1]);
+  assert.match(again.reason, /^the afk run goes on: an item of the finish list fails /u);
+  assert.deepEqual([countMarks(marker), hasReadyRow(run)], [2, true]);
+});
+
+test('passes, ending nothing, while a subagent runs and every item passes', async (t) => {
+  const run = makeReadyRun(t);
+  const time = run.state.startedAt;
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1'], 0));
+  const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+  const running = [readRunState(run.dataDir, run.sessionId), hasReadyRow(run), countMarks(marker)];
+  const after = await getStopAnswer(getStopInput(run, time));
+
+  assert.deepEqual(
+    [answer, running],
+    [{ kind: 'pass', detail: undefined }, [{ kind: 'run', state: run.state }, false, 1]],
+  );
+  assert.ok(after.kind === 'block');
+  assert.match(after.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), hasReadyRow(run), countMarks(marker)],
+    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false, 2],
+  );
+});
+
+test('names no ready row past the deadline', async (t) => {
+  const run = makeReadyRun(t);
+  const answer = await getStopAnswer(getStopInput(run, getPastDeadline(run), SUBAGENT));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run's time limit has passed /u);
+});
+
+test('runs the finish check when a source of the nudge throws', async (t) => {
+  const run = makeReadyRun(t);
+
+  // A directory in place of the launch log makes the budget's read throw.
+  mkdirSync(`${ getSettingPath(run.dataDir, LAUNCHES, run.sessionId) }.log`, { recursive: true });
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+});
+
+test('blocks a stop with the direction facts 30 minutes after the start', async (t) => {
+  const run = makeStopRun(t);
+  const time = new Date(Date.parse(run.state.startedAt) + 30 * MINUTE_MS).toISOString();
+  const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+  const again = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+  assert.match(answer.reason, /^the afk run's direction check at .+Z, every 30 minutes: /mu);
+  assert.match(answer.notice ?? '', /^afk direction check at .+Z: no finish check has run\.$/u);
+  assert.deepEqual(again, { kind: 'pass', detail: undefined });
+});
+
+test('asks for a direction review in the facts an hour after the start', async (t) => {
+  const run = makeStopRun(t);
+  const time = new Date(Date.parse(run.state.startedAt) + 60 * MINUTE_MS).toISOString();
+  const path = join(run.state.runDirectory, 'judge', 'D1.diff');
+
+  writeFinish(run, { ...FAILING, goals: [{ id: 'G1', text: 'the help names the option' }] });
+  const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+
+  assert.ok(answer.kind === 'block');
+  assert.ok(answer.reason.includes('- Direction review D1, asked for hour: launch '
+    + 'orchestra:diff-reviewer now, in the background, with the description "[standard] judge '
+    + `D1", the diff file ${ path } and the acceptance criterion: `));
+  assert.ok(existsSync(path));
+});
+
+test('runs the finish check when the facts are due and the agent record is unread', async (t) => {
+  const run = makeStopRun(t);
+  const time = new Date(Date.parse(run.state.startedAt) + 30 * MINUTE_MS).toISOString();
+
+  // A directory in place of the agent record makes the launches unread.
+  mkdirSync(getAgentsPath(run.dataDir), { recursive: true });
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
+  assert.equal(answer.notice, undefined);
+});
+
+test('ends the run with no direction facts when they are due and every item passes', async (t) => {
+  const run = makeStopRun(t);
+  const time = getLater(run, 30);
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1'], 0));
+  const answer = await getStopAnswer(getStopInput(run, time));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), hasCheckRow(run), countMarks(marker)],
+    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false, 1],
+  );
+});
+
+test('passes with no direction facts while a subagent runs and every item passes', async (t) => {
+  const run = makeStopRun(t);
+  const time = getLater(run, 30);
+
+  writeFinish(run, PASSING);
+  const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+
+  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
+  assert.deepEqual(
+    [readRunState(run.dataDir, run.sessionId), hasCheckRow(run)],
+    [{ kind: 'run', state: run.state }, false],
+  );
+});
+
+test('gives the direction facts after one finish check when an item fails', async (t) => {
+  const run = makeStopRun(t);
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1']));
+  const answer = await getStopAnswer(getStopInput(run, getLater(run, 30)));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run's direction check at .+Z, every 30 minutes: /mu);
+  assert.match(answer.notice ?? '', /^afk direction check at .+Z: 1 fail of 1 finish items\.$/u);
+  assert.deepEqual([countMarks(marker), hasCheckRow(run)], [1, true]);
+});
+
+test('passes a waiting run\'s stop with no ready block and no direction facts', async (t) => {
+  const ready = makeReadyRun(t);
+  const due = makeStopRun(t);
+  const time = getLater(due, 30);
+
+  for (const run of [ready, due]) {
+    writeFinish(run, FAILING);
+    appendRunRow(run.state.runDirectory, ASK_ROW, run.state.startedAt);
+  }
+
+  const answers = [
+    await getStopAnswer(getStopInput(ready, ready.state.startedAt)),
+    await getStopAnswer(getStopInput(due, time)),
+  ];
+
+  assert.deepEqual(answers, [PASS, PASS]);
+  assert.deepEqual([hasReadyRow(ready), hasCheckRow(due)], [false, false]);
+});
+
+test('blocks a shell-only stop at once with a ready row and another check', BOUNDED, async (t) => {
+  const run = makeReadyRun(t);
+
+  writeFinish(run, PASSING);
+  writeFileSync(join(run.state.runDirectory, LOCK), String(process.pid));
+  const answer = await getStopAnswer(getStopInput(run, run.state.startedAt, SHELL));
+
+  assert.ok(answer.kind === 'block');
+  assert.equal(answer.reason, READY_REASON);
+  assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
+});
+
+test('ends a shell-only stop\'s run with no ready block when every item passes', async (t) => {
+  const run = makeReadyRun(t);
+  const time = run.state.startedAt;
+
+  writeFinish(run, PASSING);
+  const answer = await getStopAnswer(getStopInput(run, time, SHELL));
+
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
+  assert.equal(hasReadyRow(run), false);
+});
 
 test('passes a stop of a session with no run', async (t) => {
   const dataDir = makeTempDir(t);
@@ -226,6 +456,9 @@ test('keeps the run active and passes past the deadline with no report to give',
 
 test('judges a stop at the deadline itself by the finish list', async (t) => {
   const run = makeStopRun(t);
+
+  // A direction check a minute before keeps the direction facts from being due.
+  appendRunRow(run.state.runDirectory, DIRECTION_CHECK, getMinuteBefore(run.state.deadline));
   const answer = await getStopAnswer(getStopInput(run, run.state.deadline));
 
   assert.ok(answer.kind === 'block');
@@ -907,10 +1140,12 @@ test('passes an input that is not a stop, naming the cause', async (t) => {
   });
 });
 
-// A finish list of failing items with the ids, each adding a line to the
-// marker, a file outside the project, when its command runs.
-function getMarking(marker: string, ids: readonly string[]): object {
-  const check = { kind: 'command', command: `echo ran >> ${ JSON.stringify(marker) }; exit 3` };
+// A finish list of items with the ids, failing unless the exit code is 0,
+// each adding a line to the marker, a file outside the project, when its
+// command runs.
+function getMarking(marker: string, ids: readonly string[], exitCode = 3): object {
+  const command = `echo ran >> ${ JSON.stringify(marker) }; exit ${ String(exitCode) }`;
+  const check = { kind: 'command', command };
 
   return { items: ids.map((id) => ({ id, text: 'fails', check })), fences: [] };
 }
@@ -918,6 +1153,57 @@ function getMarking(marker: string, ids: readonly string[]): object {
 // The lines of the marker: how many times an item's command ran.
 function countMarks(marker: string): number {
   return readFileSync(marker, 'utf8').split('\n').length - 1;
+}
+
+// An active run bound to a plan whose slice S01 a launch of the run's session
+// names, so its slice S02 is ready and unstarted.
+function makeReadyRun(t: TestContext): AfkRun {
+  const run = makeStopRun(t, { state: { plan: READY_PLAN, planSource: 'prompt-log' } });
+  const path = join(run.projectRoot, '.yapus', 'plans', READY_PLAN, 'plan.md');
+
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, [
+    '## Slices',
+    '',
+    '| Id | Files | Needs |',
+    '|---|---|---|',
+    '| S01 | `a.ts` | none |',
+    '| S02 | `b.ts` | none |',
+    '',
+  ].join('\n'));
+  recordAgentRow(run.dataDir, {
+    time: run.state.startedAt,
+    hook: 'launch',
+    sessionId: run.sessionId,
+    subject: 'orchestra:finisher',
+    allowed: true,
+    reason: '',
+    description: '[deep] S01 build a',
+    toolUseId: 'toolu_1',
+    promptId: undefined,
+    model: undefined,
+    effort: undefined,
+    callerId: undefined,
+  });
+
+  return run;
+}
+
+// Whether record.jsonl holds a ready check row.
+function hasReadyRow(run: AfkRun): boolean {
+  return readRunRows(run.state.runDirectory)
+    .some(({ kind, fields }) => kind === 'check' && fields.scope === 'ready');
+}
+
+// Whether record.jsonl holds a direction check row.
+function hasCheckRow(run: AfkRun): boolean {
+  return readRunRows(run.state.runDirectory)
+    .some(({ kind, fields }) => kind === 'check' && fields.scope === 'direction');
+}
+
+// The ISO time the minutes after the run's start.
+function getLater(run: AfkRun, minutes: number): string {
+  return new Date(Date.parse(run.state.startedAt) + minutes * MINUTE_MS).toISOString();
 }
 
 // A revision row of the run's finish.json as it stands.
@@ -950,4 +1236,9 @@ async function getBackgroundAnswer(
     isUnchanged,
     existsSync(getActiveMarkerPath(run.pluginDataDir)),
   ];
+}
+
+// The ISO time a minute before the time.
+function getMinuteBefore(time: string): string {
+  return new Date(Date.parse(time) - MINUTE_MS).toISOString();
 }

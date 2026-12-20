@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
@@ -17,6 +17,7 @@ const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hoo
 const MAIN = join(HOOKS, 'claude/autonomia/afk/record/main.ts');
 const RUN_SH = join(HOOKS, 'run.sh');
 const SUBPROCESS_TIMEOUT_MS = 10000;
+const EXECUTABLE = 0o755;
 const DECIDE = [
   'decide',
   '--subject', 'the config format',
@@ -174,6 +175,14 @@ test('names the ask word in the usage', (t) => {
   ));
 });
 
+test('names both judge ids in the usage', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = runRecord([run.dataDir, run.sessionId, 'judge', 'R01']);
+
+  assert.equal(recordRun.status, 2);
+  assert.ok(recordRun.stderr.includes('; judge F<n>|R<n>; '));
+});
+
 test('exits 2 with the usage for arguments that are not a request', (t) => {
   const run = makeAfkRun(t);
   const recordRun = runRecord([run.dataDir, run.sessionId, 'decide', '--subject', 'x']);
@@ -251,6 +260,85 @@ test('exits 2 and writes no row when the run has ended', (t) => {
     [2, 'yapus autonomia afk record: the afk run of this session has ended\n'],
   );
   assert.equal(existsSync(join(run.state.runDirectory, 'record.jsonl')), false);
+});
+
+test('writes a start limit row from the first claude on PATH', (t) => {
+  const run = makeAfkRun(t);
+  const bin = makeTempDir(t);
+  const claude = join(bin, 'claude');
+
+  writeFileSync(claude, '#!/bin/sh\nprintf \'  Current week (all models): 31%% used\\n\'\n');
+  chmodSync(claude, EXECUTABLE);
+  const recordRun = spawnSync(process.execPath, [MAIN, run.dataDir, run.sessionId, 'limit'], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${ bin }:${ process.env.PATH ?? '' }` },
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+  const [row] = readRows(run);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stdout, recordRun.stderr],
+    [0, 'recorded limit row 1: Current week (all models): 31% used\n', ''],
+  );
+  assert.deepEqual(row, {
+    n: 1,
+    time: getTime(row),
+    kind: 'limit',
+    phase: 'start',
+    lines: ['Current week (all models): 31% used'],
+  });
+});
+
+test('writes a start limit row with its cause on a billed login', (t) => {
+  const run = makeAfkRun(t, {
+    state: { billing: { authMethod: 'api-key', apiProvider: 'firstParty' } },
+  });
+  const recordRun = runRecord([run.dataDir, run.sessionId, 'limit']);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stdout, recordRun.stderr],
+    [
+      0,
+      'recorded limit row 1: not read, the run\'s login is not a claude.ai subscription\n',
+      '',
+    ],
+  );
+});
+
+test('appends a direction row through the bash entry point and names it', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = spawnSync(
+    'bash',
+    [
+      RUN_SH, 'claude/autonomia/afk/record', run.dataDir, run.sessionId,
+      'direction', '--stand', 'G1 is half built', '--drift', 'none', '--next', 'start S3',
+    ],
+    { cwd: run.projectRoot, encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
+  );
+  const [row] = readRows(run);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stdout, recordRun.stderr],
+    [0, 'recorded direction row 1\n', ''],
+  );
+  assert.deepEqual(row, {
+    n: 1,
+    time: getTime(row),
+    kind: 'direction',
+    stand: 'G1 is half built',
+    drift: 'none',
+    next: 'start S3',
+  });
+});
+
+test('names the limit and direction words in the usage', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = runRecord([run.dataDir, run.sessionId, 'direction', '--stand', 'x']);
+
+  assert.equal(recordRun.status, 2);
+  assert.ok(recordRun.stderr.includes(
+    '; limit; direction --stand <text> --drift <text> --next <text> [--previous <text>]',
+  ));
 });
 
 function runRecord(args: readonly string[]) {
