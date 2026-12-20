@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { afkPlaces } from '../../../hooks/codex/autonomia/afk/afk-places.ts';
@@ -16,6 +16,10 @@ import { writeRunState } from '../../../hooks/claude/autonomia/afk/state/write-r
 import { getRunState } from '../../hooks/claude/shared/afk/helpers/make-afk-run.ts';
 import { makeTempDir } from '../../helpers/make-temp-dir.ts';
 import { makeTempFiles } from '../../helpers/make-temp-repo.ts';
+import { runGit } from '../../helpers/run-git.ts';
+import { installYapus } from '../fixtures/install-yapus.ts';
+import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
+import { runScenario } from '../fixtures/run-scenario.ts';
 
 const SESSION = 'codex-session';
 const HOOK = 'hooks/codex/autonomia/main.ts';
@@ -237,3 +241,58 @@ test('shows the session\'s run for status and refuses every other afk word', (t)
   assert.equal(off.stderr, 'Yapus AFK. Append status; the autonomia hook acts on a typed '
     + '$autonomia:afk, $autonomia:afk off and $autonomia:afk undo\n');
 });
+
+// No run state, no afk-active, no restore point, no repository marker and
+// no change in the lab's repository.
+function assertNothingStarted(lab: Lab): void {
+  const { stateDir, marker } = afkPlaces(lab.env);
+  const sessions = join(stateDir, 'sessions');
+  const states = existsSync(sessions) ? readdirSync(sessions, { recursive: true })
+    .map(String).filter((path) => path.endsWith('afk.json')) : [];
+
+  assert.deepEqual(states, []);
+  assert.equal(existsSync(marker), false);
+  assert.equal(runGit(['for-each-ref', 'refs/yapus'], lab.cwd), '');
+  assert.equal(existsSync(join(lab.cwd, '.git/yapus-codex-afk')), false);
+  assert.equal(runGit(['status', '--porcelain'], lab.cwd), '');
+}
+
+test('refuses a start through codex exec on an account that is no ChatGPT sign-in', live,
+  async (t) => {
+    const lab = makeLab(t);
+    const probe = await runScenario(lab, ['finish'], {
+      prompt: '$autonomia:afk --hours 1 do the work',
+      install: () => installYapus(lab, 'autonomia'),
+    });
+
+    assert.match(probe.messages[0] ?? '', /\$autonomia:afk does not start: the account is custom-provider, not a ChatGPT sign-in/u,
+      probe.log.slice(-750));
+    assertNothingStarted(lab);
+  });
+
+test('refuses a start through codex exec under the sandbox danger-full-access', live,
+  async (t) => {
+    const lab = makeLab(t);
+    const probe = await runScenario(lab, ['finish'], {
+      prompt: '$autonomia:afk --hours 1 --api-steps 1 do the work',
+      sandbox: 'danger-full-access',
+      install: () => installYapus(lab, 'autonomia'),
+    });
+
+    assert.match(probe.messages[0] ?? '', /\$autonomia:afk does not start: the sandbox is danger-full-access, so nothing bounds the run's writes/u,
+      probe.log.slice(-750));
+    assertNothingStarted(lab);
+  });
+
+test('answers a typed off with no run through codex exec in the words of Codex', live,
+  async (t) => {
+    const lab = makeLab(t);
+    const probe = await runScenario(lab, ['finish'], {
+      prompt: '$autonomia:afk off',
+      install: () => installYapus(lab, 'autonomia'),
+    });
+
+    assert.match(probe.messages[0] ?? '', /this session has no active \$autonomia:afk run to end/u,
+      probe.log.slice(-750));
+    assertNothingStarted(lab);
+  });

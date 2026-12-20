@@ -11,6 +11,12 @@ interface Options {
   readonly install?: (lab: Lab) => void;
   readonly control?: boolean;
   readonly readOnly?: boolean;
+  // The sandbox mode, which wins over readOnly.
+  readonly sandbox?: 'read-only' | 'workspace-write' | 'danger-full-access';
+  // Configuration keys set for this run, each key=value as `codex exec -c` takes it.
+  readonly config?: readonly string[];
+  // The thread id this run resumes with its prompt.
+  readonly resume?: string;
   readonly prompt?: string;
   readonly store?: Store;
 }
@@ -26,9 +32,13 @@ export async function runScenario(
     (options.install ?? installProbe)(lab);
 
     // Only our synthetic, freshly built hooks in a disposable home, for one invocation.
+    const sandbox = options.sandbox
+      ?? (options.readOnly === true ? 'read-only' : 'workspace-write');
     const args = [
-      'exec', '--json', '--sandbox', options.readOnly === true ? 'read-only' : 'workspace-write',
+      'exec', '--json', '--sandbox', sandbox,
       ...options.control === true ? [] : ['--dangerously-bypass-hook-trust'],
+      ...(options.config ?? []).flatMap((setting) => ['-c', setting]),
+      ...options.resume === undefined ? [] : ['resume', options.resume],
       options.prompt ?? 'fixture-task',
     ];
     const start = performance.now();
