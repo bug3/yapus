@@ -2,6 +2,7 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import type { Leaf } from '../../../../shared/settings/resolve-setting.ts';
+import type { ClaudeRunner } from '../limit/read-weekly-limit.ts';
 import { readRunState, type ReadRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { resetStopFailures } from '../wake/count-stop-failures.ts';
 import { countCrashedStops, resetCrashedStops } from './count-crashed-stops.ts';
@@ -22,6 +23,9 @@ export interface Input {
   // The environment the report reads the default branches with.
   readonly env: NodeJS.ProcessEnv;
   readonly time: string;
+  // The runner the weekly limit is read with when the stop ends the run;
+  // without it no reading is made, so that no test starts claude.
+  readonly readLimit?: ClaudeRunner;
 }
 
 type StopState = ReadRunState | { readonly kind: 'unreadable'; readonly cause: string };
@@ -68,9 +72,10 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // stop after it, and a workflow that never ends starts no turn, so the run
 // stays active, its report written, until the stop of a later turn past the
 // deadline, such as the person's next message, ends it as time-limit, or
-// the person types /afk off. Every end goes through
-// endRun, which puts the launch limit back and takes the marker away, and
-// blocks once with the report's head and the notice on screen that the run
+// the person types /afk off. Every end first writes the weekly limit's end
+// row when the input carries a runner to read it with (readLimit), then goes
+// through endRun, which puts the launch limit back and takes the marker away,
+// and blocks once with the report's head and the notice on screen that the run
 // has ended; the next stop finds the run ended and passes. A crash blocks
 // with its cause while the run is active
 // and before its deadline, at most CRASH_BLOCKS stops in a row, and passes
@@ -79,7 +84,7 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // Every Stop of the session, a StopFailure never, removes the count of
 // turns in a row an API error ended (resetStopFailures).
 export async function getStopAnswer(input: Input): Promise<StopAnswer> {
-  const { pluginDataDir, dataDir, env, time } = input;
+  const { pluginDataDir, dataDir, env, time, readLimit } = input;
 
   if (pluginDataDir === undefined || dataDir === undefined || dataDir === '') {
     return PASS;
@@ -105,7 +110,7 @@ export async function getStopAnswer(input: Input): Promise<StopAnswer> {
   }
 
   const target = { dataDir, sessionId: stop.sessionId };
-  const runStop: RunStop = { stop, target, pluginDataDir, env, time };
+  const runStop: RunStop = { stop, target, pluginDataDir, env, time, readLimit };
 
   // The fallback reset is judged with the stop, so a reset that throws in an
   // active run before its deadline blocks as any crash does.

@@ -1,6 +1,8 @@
 import type { Target } from '../../../../../shared/settings/get-target.ts';
 import { endRun } from '../../command/words/end-run.ts';
 import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
+import { type ClaudeRunner, readWeeklyLimit } from '../../limit/read-weekly-limit.ts';
+import { appendRunRow } from '../../record/append-run-row.ts';
 import { resetUnchangedStops } from '../count-unchanged-stops.ts';
 import { getCheckAnswer, getEndReasonWithoutWait } from '../get-check-answer.ts';
 import { getWaiting } from '../get-waiting.ts';
@@ -26,13 +28,15 @@ export type StopAnswer =
 
 // A stop of the session's run: what the input says, where the run's state
 // lives, the plugin's data directory, the environment the report reads the
-// default branches with, and the ISO time.
+// default branches with, the ISO time, and the runner the weekly limit is
+// read with when the stop ends the run, none for no reading.
 export interface RunStop {
   readonly stop: StopInput;
   readonly target: Target;
   readonly pluginDataDir: string;
   readonly env: NodeJS.ProcessEnv;
   readonly time: string;
+  readonly readLimit?: ClaudeRunner | undefined;
 }
 
 const PASS: StopAnswer = { kind: 'pass', detail: undefined };
@@ -50,7 +54,7 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
   if (isPastDeadline(state, time)) {
     return stop.isSubagentRunning
       ? waitForSubagent(target, state, env)
-      : end(runStop, 'time-limit');
+      : end(runStop, state, 'time-limit');
   }
 
   const nudge = getNudge(runStop, state);
@@ -78,14 +82,14 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
 
     return endReason === undefined || endReason === 'wait'
       ? passWithReport(target, state, env)
-      : end(runStop, endReason);
+      : end(runStop, state, endReason);
   }
 
   const answer = await getCheckAnswer(state, runStop);
 
   switch (answer.kind) {
     case 'end':
-      return end(runStop, answer.endReason);
+      return end(runStop, state, answer.endReason);
     case 'ended':
       return PASS;
     case 'wait':
@@ -137,10 +141,14 @@ function waitForSubagent(target: Target, state: RunState, env: NodeJS.ProcessEnv
   }
 }
 
-// Ends the run for the reason and blocks once with the report's head, or
-// with the cause when the report cannot be written, each with the notice that
-// the run has ended; a run another hook ended meanwhile passes.
-function end({ target, pluginDataDir, env, time }: RunStop, endReason: StopEndReason): StopAnswer {
+// Writes the weekly limit's end reading (writeEndLimit), then ends the run
+// for the reason and blocks once with the report's head, or with the cause
+// when the report cannot be written, each with the notice that the run has
+// ended; a run another hook ended meanwhile passes.
+function end(runStop: RunStop, state: RunState, endReason: StopEndReason): StopAnswer {
+  const { target, pluginDataDir, env, time } = runStop;
+
+  writeEndLimit(runStop, state);
   const ended = endRun(target, { pluginDataDir, time, endReason, env });
 
   switch (ended.kind) {
@@ -162,6 +170,41 @@ function end({ target, pluginDataDir, env, time }: RunStop, endReason: StopEndRe
       return PASS;
     case 'invalid':
       return { kind: 'pass', detail: `${ ended.path } is not a run state; the run is not ended` };
+  }
+}
+
+// Writes the end limit row before the run ends, so the report's head shows
+// it: the lines claude -p /usage prints through the stop's runner, or why
+// none was read. No runner, nested sessions off or a login not on the
+// subscription make no reading, which readWeeklyLimit tells by never calling
+// the runner, and no row. A failure of the write, as each failure of the
+// reading, leaves the run to end.
+function writeEndLimit({ readLimit, time }: RunStop, state: RunState): void {
+  if (readLimit === undefined) {
+    return;
+  }
+
+  let runs = 0;
+
+  try {
+    const reading = readWeeklyLimit(state, (args, timeoutMs) => {
+      runs += 1;
+
+      return readLimit(args, timeoutMs);
+    });
+    const phase = 'end';
+
+    if (runs > 0) {
+      appendRunRow(
+        state.runDirectory,
+        reading.kind === 'read'
+          ? { kind: 'limit', phase, lines: reading.lines }
+          : { kind: 'limit', phase, cause: reading.cause },
+        time,
+      );
+    }
+  } catch {
+    // The run ends either way; the head then reads the end as not recorded.
   }
 }
 
