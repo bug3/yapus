@@ -11,18 +11,43 @@ import {
 import { getDigest } from '../../../hooks/codex/package/get-digest.ts';
 import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
 import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { FLAG } from '../../../hooks/codex/package/store-roots.ts';
+import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
 import { getSettingPath } from '../../../hooks/shared/settings/resolve-setting.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
-import { live, makeLab } from '../fixtures/make-lab.ts';
+import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
 import {
   codexKeys,
   codexStateRoot,
+  decisionsDirectory,
   runtimeRoot,
 } from '../../../hooks/shared/store/layout/machine-store.ts';
 
 const MAIN = join(import.meta.dirname, '../../../hooks/codex/package/main.ts');
+
+// An installed command of a plugin, as the model calls it through its shell.
+function action(lab: Lab, name: string, args: string) {
+  const base = join(lab.codex, 'plugins/cache/yapus', name, plugin(name).version);
+  const command = join(base, 'hooks/codex', name, 'commands/main.ts');
+
+  return { name: 'exec_command', args: { cmd: `node "${ command }" ${ args }` } };
+}
+
+// Installs yapus with the store roots granted on the flag.
+function grantStore(lab: Lab): string {
+  const directory = join(lab.root, 'local market');
+
+  buildCurrent(directory);
+  managePlugins(lab, { action: 'install', name: 'yapus', directory, writableRoots: true });
+
+  return directory;
+}
+
+function exits(replies: string): string[] {
+  return Array.from(replies.matchAll(/Process exited with code (\d+)/g), (match) => match[1] ?? '');
+}
 
 test('checks the plugin listing without probing the CLI version', (t) => {
   const { cwd, env } = makeLab(t);
@@ -208,4 +233,80 @@ test('names the previous marketplace when the cache check throws after the swap'
   assert.throws(() => managePlugins({ cli, env: lab.env }, {
     action: 'upgrade', directory, name: 'ordo',
   }), new RegExp(`${ failure.source }previous\\/[0-9a-f-]+$`));
+});
+
+test('the store roots flag writes the Codex config once and only when given', live, (t) => {
+  const lab = makeLab(t);
+  const config = join(lab.codex, 'config.toml');
+  const directory = installYapus(lab);
+  const before = readFileSync(config, 'utf8');
+  const report = managePlugins(lab, { action: 'doctor', directory, name: 'yapus' });
+
+  assert.match(report.at(-1) ?? '', new RegExp(`^Store roots not granted in .* ${ FLAG } `));
+  assert.equal(readFileSync(config, 'utf8'), before);
+
+  const granted = managePlugins(lab, {
+    action: 'install', directory, name: 'yapus', writableRoots: true,
+  });
+  const after = readFileSync(config, 'utf8');
+  const again = spawnSync(process.execPath, [MAIN, 'doctor', directory, 'yapus', FLAG], {
+    env: lab.env, encoding: 'utf8', timeout: 30000,
+  });
+
+  assert.match(granted.at(-1) ?? '', /^Store roots granted in /);
+  assert.ok(after.startsWith(before), after);
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /Store roots already granted in /);
+  assert.equal(readFileSync(config, 'utf8'), after);
+});
+
+test('the store roots flag refuses a sandbox table of the person before any change', live, (t) => {
+  const lab = makeLab(t);
+  const config = join(lab.codex, 'config.toml');
+  const directory = join(lab.root, 'local market');
+  const own = '[sandbox_workspace_write]\nnetwork_access = false\n';
+
+  buildCurrent(directory);
+  writeFileSync(config, own);
+  assert.throws(() => managePlugins(lab, {
+    action: 'install', directory, name: 'ordo', writableRoots: true,
+  }), /outside the yapus store roots lines, so nothing was written/);
+  assert.equal(readFileSync(config, 'utf8'), own);
+  assert.equal(existsSync(join(lab.codex, 'plugins/cache/yapus/ordo')), false);
+});
+
+test('with the store roots granted a sandboxed record and check write the store', live,
+  async (t) => {
+    const lab = makeLab(t);
+    const probe = await runScenario(lab, [
+      action(lab, 'memento', 'record decide --question TTL --choice 10 --quote "ten minutes"'),
+      action(lab, 'orchestra', 'status run -- node --version'),
+      'finish',
+    ], { install: grantStore, prompt: 'Use ten minutes' });
+    const replies = probe.messages.at(-1) ?? '';
+    const [decision] = readDecisionRows(decisionsDirectory(lab.env.HOME ?? '')).rows;
+
+    assert.deepEqual(exits(replies), ['0', '0'], replies.slice(-1400));
+    assert.equal(decision?.kind, 'typed');
+  });
+
+// The documented limit: the refused run uses up the typed request, so a rerun finds none.
+test('with the store roots granted a refused setting leaves no request for a rerun', {
+  ...live,
+  skip: process.platform === 'darwin' ? live.skip : 'the sandbox answer is measured on macOS',
+}, async (t) => {
+  const lab = makeLab(t);
+  const probe = await runScenario(lab, [
+    action(lab, 'orchestra', 'agent-limit 1'),
+    action(lab, 'orchestra', 'agent-limit 1'),
+    'finish',
+  ], { install: grantStore, prompt: '$orchestra:agent-limit 1' });
+  const replies = probe.messages.at(-1) ?? '';
+  const state = codexStateRoot(lab.env);
+
+  assert.deepEqual(exits(replies), ['2', '2'], replies.slice(-1400));
+  assert.match(replies, /Expected an explicit user request for orchestra:agent-limit/);
+  assert.ok(replies.includes(`does not let the command write ${ state }`), replies.slice(-1400));
+  assert.match(replies, /Approve this one command to run outside the sandbox/);
+  assert.equal(existsSync(getSettingPath(state, LIMIT)), false);
 });
