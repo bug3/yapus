@@ -2,6 +2,7 @@ import { limits } from '../../../../shared/orchestra/limits.ts';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { readFinishList } from '../../afk/record/read-finish-list.ts';
+import { readRunRows } from '../../afk/record/read-run-rows.ts';
 import { readRunState, type RunState } from '../../afk/state/read-run-state.ts';
 import { DEFAULT_LIMIT, readLimit } from '../../../../shared/settings/read-limit.ts';
 import { getSettingPath, type Leaf } from '../../../../shared/settings/resolve-setting.ts';
@@ -14,12 +15,15 @@ export const LAUNCHES: Leaf = { plugin: 'orchestra', name: 'launches' };
 const RUN_REFUSAL = "the run's launch limit is used up; "
   + 'go on in this session without new subagents';
 
-// The review of a finish item, which an /afk run launches past its limit
-// MAX_JUDGE_LAUNCHES times for each item, whether or not a verdict follows.
+// The review an /afk run launches past its limit MAX_JUDGE_LAUNCHES times
+// for each id, whether or not a verdict follows: of a finish item, F<n>, of
+// the finish list, R<n>, or of the run's direction, D<n>. The ids are those
+// of afk/record/judge/judge-ids.ts, which this shared hook cannot import.
 const JUDGE_TYPE = toAgentType('diff-reviewer');
-const JUDGE_DESCRIPTION = /^\[standard\] judge (F[1-9]\d*)$/u;
+const JUDGE_DESCRIPTION = /^\[standard\] judge (F[1-9]\d*|R(?:0|[1-9]\d*)|D[1-9]\d*)$/u;
+const ITEM_PREFIX = 'F';
 
-// The judge launches an item gets past the limit of its run.
+// The judge launches an id gets past the limit of its run.
 export const MAX_JUDGE_LAUNCHES = limits.reviewAllowance;
 
 // Counts the launch against the session's budget and returns undefined, or
@@ -27,9 +31,10 @@ export const MAX_JUDGE_LAUNCHES = limits.reviewAllowance;
 // in the global launch-limit and for one session in the session's file
 // launch-limit, at the path getSettingPath gives, which wins; a file that holds
 // no whole number refuses. In an active /afk run the refusal names no person,
-// and the review of an item the run's finish list checks by a review passes
-// the limit MAX_JUDGE_LAUNCHES times for the item of that run, each logged as
-// 'judge <runId> F<n>' in place of '+'.
+// and the review of an item the run's finish list checks by a review, or of
+// the list or the direction the run's record asked with a judge row, passes
+// the limit MAX_JUDGE_LAUNCHES times for the id in that run, each logged as
+// 'judge <runId> <id>' in place of '+'.
 export function admitLaunch(dataDir: string, launch: Launch): string | undefined {
   const { sessionId } = launch;
   const limit = readLimit(dataDir, sessionId);
@@ -78,15 +83,15 @@ export function countLaunches(dataDir: string, sessionId: string): number {
   return readLaunchLog(dataDir, sessionId).length;
 }
 
-// One line for each launch admitted: '+', or 'judge <runId> F<n>' for the
-// review of a finish item admitted past the limit of a run.
+// One line for each launch admitted: '+', or 'judge <runId> <id>' for a
+// review admitted past the limit of a run.
 export function readLaunchLog(dataDir: string, sessionId: string): readonly string[] {
   const logPath = getLogPath(dataDir, sessionId);
 
   return existsSync(logPath) ? readFileSync(logPath, 'utf8').split('\n').slice(0, -1) : [];
 }
 
-// The log line of a review of the run's item admitted past the limit.
+// The log line of a review of the run admitted past the limit.
 export function formatJudgeLine(runId: string, item: string): string {
   return `judge ${ runId } ${ item }`;
 }
@@ -104,14 +109,28 @@ function findActiveRun(dataDir: string, sessionId: string): RunState | undefined
 }
 
 // The log line of the launch when it is the review of an item the run's
-// finish list checks by a review; item ids start again at F1 in every run.
+// finish list checks by a review, or a review of the list or the direction
+// the run's record asked; ids start again in every run.
 function getJudgeLine(launch: Launch, run: RunState): string | undefined {
-  const item = JUDGE_DESCRIPTION.exec(launch.description)?.[1];
+  const id = JUDGE_DESCRIPTION.exec(launch.description)?.[1];
+  const isAsked = (known: string): boolean => (known.startsWith(ITEM_PREFIX)
+    ? isReviewItem(run.runDirectory, known)
+    : isJudged(run.runDirectory, known));
 
-  return launch.subagentType === JUDGE_TYPE && item !== undefined
-    && isReviewItem(run.runDirectory, item)
-    ? formatJudgeLine(run.runId, item)
+  return launch.subagentType === JUDGE_TYPE && id !== undefined && isAsked(id)
+    ? formatJudgeLine(run.runId, id)
     : undefined;
+}
+
+// Whether the run's record holds a judge row of the id, which record judge,
+// record revise or the Stop hook writes when it asks the review; a record
+// that cannot be read holds none.
+function isJudged(runDirectory: string, id: string): boolean {
+  try {
+    return readRunRows(runDirectory).some((row) => row.kind === 'judge' && row.fields.item === id);
+  } catch {
+    return false;
+  }
 }
 
 // Whether the run's finish.json holds the item with a review as its check;

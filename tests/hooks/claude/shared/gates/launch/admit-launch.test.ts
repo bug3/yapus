@@ -274,6 +274,45 @@ test('starts the three again in a later run of the session', (t) => {
   assert.equal(judge(run, 'F2'), undefined);
 });
 
+test('admits past the limit a review of the list or the direction the record asked', (t) => {
+  const run = makeRunAtLimit(t, 2);
+
+  appendRow(run, { kind: 'judge', item: 'R0', diff: 'judge/R0.diff', hash: 'h0' });
+  appendRow(run, { kind: 'judge', item: 'R3', diff: 'judge/R3.diff', hash: 'h3' });
+  appendRow(run, { kind: 'judge', item: 'D1', diff: 'judge/D1.diff', hash: 'd1' });
+
+  assert.deepEqual(
+    [judge(run, 'R0'), judge(run, 'R3'), judge(run, 'D1')],
+    [undefined, undefined, undefined],
+  );
+  assert.deepEqual(readLaunchLog(run.dataDir, run.sessionId).slice(2), [
+    `judge ${ run.state.runId } R0`,
+    `judge ${ run.state.runId } R3`,
+    `judge ${ run.state.runId } D1`,
+  ]);
+});
+
+test('counts the reviews of a list revision past the limit as one of three', (t) => {
+  const run = makeRunAtLimit(t, 2);
+
+  appendRow(run, { kind: 'judge', item: 'R1', diff: 'judge/R1.diff', hash: 'h1' });
+  const admitted = [judge(run, 'R1'), judge(run, 'R1'), judge(run, 'R1')];
+
+  assert.deepEqual(admitted, [undefined, undefined, undefined]);
+  assert.equal(judge(run, 'R1'), RUN_REFUSAL);
+});
+
+test('refuses past the limit a list or direction review the record never asked', (t) => {
+  const run = makeRunAtLimit(t, 2);
+
+  appendRow(run, { kind: 'judge', item: 'F2', diff: 'judge/F2.diff', hash: 'h' });
+
+  assert.deepEqual(
+    [judge(run, 'R1'), judge(run, 'D1'), judge(run, 'R01'), judge(run, 'D0')],
+    [RUN_REFUSAL, RUN_REFUSAL, RUN_REFUSAL, RUN_REFUSAL],
+  );
+});
+
 test('in a run at its limit refuses a launch that is not the review of an item', (t) => {
   const run = makeRunAtLimit(t, 2);
   const launches = [
