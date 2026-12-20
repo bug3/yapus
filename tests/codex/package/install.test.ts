@@ -13,8 +13,6 @@ import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
 import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { FLAG } from '../../../hooks/codex/package/store-roots.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
-import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
-import { listWork } from '../../../hooks/shared/history/work-record.ts';
 import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
 import { getSettingPath } from '../../../hooks/shared/settings/resolve-setting.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
@@ -24,8 +22,8 @@ import {
   codexKeys,
   codexStateRoot,
   decisionsDirectory,
-  machineStore,
   runtimeRoot,
+  userData,
 } from '../../../hooks/shared/store/layout/machine-store.ts';
 
 const MAIN = join(import.meta.dirname, '../../../hooks/codex/package/main.ts');
@@ -245,7 +243,8 @@ test('the store roots flag writes the Codex config once and only when given', li
   const before = readFileSync(config, 'utf8');
   const report = managePlugins(lab, { action: 'doctor', directory, name: 'yapus' });
 
-  assert.match(report.at(-1) ?? '', new RegExp(`^Store roots not granted in .* ${ FLAG } `));
+  assert.match(report.at(-1) ?? '',
+    new RegExp(`^Decision record not granted to the sandbox in .* ${ FLAG } `));
   assert.equal(readFileSync(config, 'utf8'), before);
 
   const granted = managePlugins(lab, {
@@ -256,10 +255,10 @@ test('the store roots flag writes the Codex config once and only when given', li
     env: lab.env, encoding: 'utf8', timeout: 30000,
   });
 
-  assert.match(granted.at(-1) ?? '', /^Store roots granted in /);
+  assert.match(granted.at(-1) ?? '', /^Decision record granted to the sandbox in /);
   assert.ok(after.startsWith(before), after);
   assert.equal(again.status, 0, again.stderr);
-  assert.match(again.stdout, /Store roots already granted in /);
+  assert.match(again.stdout, /Decision record already granted to the sandbox in /);
   assert.equal(readFileSync(config, 'utf8'), after);
 });
 
@@ -284,7 +283,8 @@ const SEATBELT = {
   skip: process.platform === 'darwin' ? live.skip : 'the sandbox answer is measured on macOS',
 };
 
-test('with the store roots granted a record and a checkpoint write and a check asks', SEATBELT,
+test('with the decision record granted a record writes and a check and a checkpoint ask',
+  SEATBELT,
   async (t) => {
     const lab = makeLab(t);
     const probe = await runScenario(lab, [
@@ -296,20 +296,21 @@ test('with the store roots granted a record and a checkpoint write and a check a
     const replies = probe.messages.at(-1) ?? '';
     const home = lab.env.HOME ?? '';
     const [decision] = readDecisionRows(decisionsDirectory(home)).rows;
-    const [work] = listWork({ base: machineStore(home), project: projectIdentity(lab.cwd,
-      lab.env).id });
+    const refused = (path: string) => `does not let the command write ${ path }`;
 
-    assert.deepEqual(exits(replies), ['0', '2', '0'], replies.slice(-1400));
+    assert.deepEqual(exits(replies), ['0', '2', '2'], replies.slice(-1400));
     assert.equal(decision?.kind, 'typed');
-    assert.equal(work?.point.task, 'cache');
-    assert.ok(replies.includes(`does not let the command write ${
-      runtimeRoot(home, codexKeys(lab.env)) }`), replies.slice(-1400));
-    assert.match(replies, /Approve this one command to run outside the sandbox/);
+    assert.ok(replies.includes(refused(runtimeRoot(home, codexKeys(lab.env)))),
+      replies.slice(-1400));
+    assert.ok(replies.includes(refused(join(userData(home), 'projects'))), replies.slice(-1400));
+    assert.equal(replies.match(/Approve this one command to run outside the sandbox/g)?.length,
+      2);
   });
 
 // The runtime stays out of the grant, so a refused setting keeps the typed
 // request and the approved rerun still finds it.
-test('with the store roots granted a refused setting keeps its request for a rerun', SEATBELT,
+test('with the decision record granted a refused setting keeps its request for a rerun',
+  SEATBELT,
   async (t) => {
     const lab = makeLab(t);
     const probe = await runScenario(lab, [

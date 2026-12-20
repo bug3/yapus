@@ -5,7 +5,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { harnessHomes } from '../../shared/store/layout/harness-homes.ts';
-import { decisionsDirectory, userData } from '../../shared/store/layout/machine-store.ts';
+import { decisionsDirectory } from '../../shared/store/layout/machine-store.ts';
 
 // The flag of install and doctor that grants the store roots.
 export const FLAG = '--writable-roots';
@@ -28,19 +28,17 @@ interface Config {
   readonly after: readonly string[];
 }
 
-// The folders of the machine store that yapus's commands write from a
-// sandboxed shell: the decision record and the project records. The project
-// records also hold the receipts of finished slices and the state of an afk
-// run beside the handoff's work records, which a project id unknown at
-// install keeps from being granted alone. The runtime stays out, since it
-// holds what the hooks and checks read as proof beside what a command
-// writes, and so do the settings under user-data/state, the rules under
-// user-data/rules, the marketplaces, ordo and every parent of them.
+// The folder of the machine store that yapus's commands write from a
+// sandboxed shell: the decision record, granted at the person's word though
+// a check reads its agreement rows. The project records and the runtime stay
+// out, since each holds what the hooks and checks read as proof beside what
+// a command writes and the layout cannot separate them, and so do the
+// settings under user-data/state, the rules under user-data/rules, the
+// marketplaces, ordo and every parent of them.
 export function storeRoots(env: NodeJS.ProcessEnv): string[] {
-  const home = env.HOME ?? '';
+  const path = decisionsDirectory(env.HOME ?? '');
 
-  return [decisionsDirectory(home), join(userData(home), 'projects')]
-    .map((path) => existsSync(path) ? realpathSync(path) : path);
+  return [existsSync(path) ? realpathSync(path) : path];
 }
 
 // Refuses before any change when the config cannot take the grant.
@@ -64,16 +62,15 @@ export function grantRoots(env: NodeJS.ProcessEnv, now = new Date()): string {
   const next = withGrant(config, roots);
 
   if (next === config.text) {
-    return `Store roots already granted in ${ config.path }.`;
+    return `Decision record already granted to the sandbox in ${ config.path }.`;
   }
 
   const backup = writeConfig(config, next, now);
   const kept = backup === undefined ? '' : ` Previous config kept at ${ backup }.`;
-  const done = config.marked === undefined ? 'granted'
-    : 'rewritten, replacing the earlier yapus lines,';
+  const replaced = config.marked === undefined ? '' : ', replacing the earlier yapus lines';
 
-  return `Store roots ${ done } in ${ config.path }: ${ roots.join(', ') }.${ kept } `
-    + 'New Codex sessions may write there from the sandbox.';
+  return `Decision record granted to the sandbox in ${ config.path }${ replaced }: `
+    + `${ roots.join(', ') }.${ kept } New Codex sessions may write it from the sandbox.`;
 }
 
 // What doctor says of the grant when the flag is not given.
@@ -84,19 +81,20 @@ export function describeRoots(env: NodeJS.ProcessEnv): string {
     const block = (config.marked ?? []).join('\n');
 
     if (block === grantLines(roots).join('\n')) {
-      return `Store roots granted in ${ config.path }.`;
+      return `Decision record granted to the sandbox in ${ config.path }.`;
     }
 
     if (config.marked !== undefined) {
-      return `Store roots in ${ config.path } differ from ${ roots.join(', ') }. `
-        + `Run install or doctor with ${ FLAG } to rewrite them.`;
+      return `The yapus lines in ${ config.path } differ from the decision record `
+        + `${ roots.join(', ') }. Run install or doctor with ${ FLAG } to rewrite them.`;
     }
 
     const own = [...config.before, ...config.after].some((line) => TABLE.test(line))
-      ? ' Its own [sandbox_workspace_write] stays yours to edit: add them to its writable_roots.'
-      : ` Run install or doctor with ${ FLAG } to grant them.`;
+      ? ' Its own [sandbox_workspace_write] stays yours to edit: add it to its writable_roots.'
+      : ` Run install or doctor with ${ FLAG } to grant it.`;
 
-    return `Store roots not granted in ${ config.path }: ${ roots.join(', ') }.${ own }`;
+    return `Decision record not granted to the sandbox in ${ config.path }: `
+      + `${ roots.join(', ') }.${ own }`;
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
@@ -130,7 +128,7 @@ function readConfig(env: NodeJS.ProcessEnv): Config {
 function refuseTable(config: Config, roots: readonly string[]): void {
   if ([...config.before, ...config.after].some((line) => TABLE.test(line))) {
     throw new Error(`Codex config ${ config.path } holds [sandbox_workspace_write] outside the `
-      + 'yapus store roots lines, so nothing was written. Add these to its writable_roots '
+      + 'yapus store roots lines, so nothing was written. Add this to its writable_roots '
       + `by hand: ${ roots.map((path) => JSON.stringify(path)).join(', ') }`);
   }
 }

@@ -10,7 +10,8 @@ try {
 
   if (action === undefined || directory === undefined || extra.length > 0) {
     throw new Error('Use build|install|upgrade|doctor|remove <market-directory> [plugin|yapus], '
-      + `and ${ FLAG } with install or doctor to let sandboxed commands write the yapus store`);
+      + `and ${ FLAG } with install or doctor to let sandboxed commands write `
+      + 'the decision record');
   }
 
   if (isGrant && action !== 'install' && action !== 'doctor') {

@@ -30,7 +30,7 @@ function isWithin(parent: string, path: string): boolean {
   return inside === '' || (!inside.startsWith('..') && !isAbsolute(inside));
 }
 
-test('grants the decision record and the project records once', (t) => {
+test('grants the decision record once', (t) => {
   const lab = makeLab(t);
   const home = lab.env.HOME ?? '';
 
@@ -39,27 +39,30 @@ test('grants the decision record and the project records once', (t) => {
   const granted = readFileSync(config(lab), 'utf8');
   const roots = storeRoots(lab.env);
 
-  assert.deepEqual(roots, [join(userData(home), 'decisions'), join(userData(home), 'projects')]);
+  assert.deepEqual(roots, [join(userData(home), 'decisions')]);
   assert.ok(roots.every((path) => existsSync(path)));
   assert.equal(granted, `${ ORIGINAL }${ BEGIN }\n[sandbox_workspace_write]\n`
     + `writable_roots = [${ roots.map((path) => JSON.stringify(path)).join(', ') }]\n${ END }\n`);
   assert.deepEqual(backups(lab), ['config_2026-12-20T08-15-02Z.toml']);
   assert.equal(readFileSync(join(lab.codex, 'config_2026-12-20T08-15-02Z.toml'), 'utf8'),
     ORIGINAL);
-  assert.match(first, /^Store roots granted in \S+config\.toml: .* Previous config kept at /);
+  assert.match(first,
+    /^Decision record granted to the sandbox in \S+config\.toml: .* Previous config kept at /);
 
   assert.equal(grantRoots(lab.env, new Date('2026-12-20T09:00:00Z')),
-    `Store roots already granted in ${ config(lab) }.`);
+    `Decision record already granted to the sandbox in ${ config(lab) }.`);
   assert.equal(readFileSync(config(lab), 'utf8'), granted);
   assert.equal(backups(lab).length, 1);
-  assert.equal(describeRoots(lab.env), `Store roots granted in ${ config(lab) }.`);
+  assert.equal(describeRoots(lab.env),
+    `Decision record granted to the sandbox in ${ config(lab) }.`);
 });
 
-test('grants no folder of runtime, settings or rules and no parent of one', (t) => {
+test('grants no folder of runtime, projects, settings or rules and no parent of one', (t) => {
   const lab = makeLab(t);
   const home = lab.env.HOME ?? '';
-  const kept = [dirname(runtimeRoot(home, codexKeys(lab.env))), codexStateRoot(lab.env),
-    personRulesDirectory(home), marketDirectory(home), ordoDirectory(home)];
+  const kept = [dirname(runtimeRoot(home, codexKeys(lab.env))), join(userData(home), 'projects'),
+    codexStateRoot(lab.env), personRulesDirectory(home), marketDirectory(home),
+    ordoDirectory(home)];
 
   for (const root of storeRoots(lab.env)) {
     assert.ok(isWithin(machineStore(home), root), root);
@@ -73,8 +76,8 @@ test('without the flag doctor names the roots and the flag and writes nothing', 
   writeFileSync(config(lab), ORIGINAL);
   const line = describeRoots(lab.env);
 
-  assert.equal(line, `Store roots not granted in ${ config(lab) }: `
-    + `${ storeRoots(lab.env).join(', ') }. Run install or doctor with ${ FLAG } to grant them.`);
+  assert.equal(line, `Decision record not granted to the sandbox in ${ config(lab) }: `
+    + `${ storeRoots(lab.env).join(', ') }. Run install or doctor with ${ FLAG } to grant it.`);
   assert.equal(readFileSync(config(lab), 'utf8'), ORIGINAL);
   assert.equal(existsSync(machineStore(lab.env.HOME ?? '')), false);
   assert.deepEqual(backups(lab), []);
@@ -88,7 +91,7 @@ test('refuses a writable roots table outside its lines and prints the roots', (t
     writeFileSync(config(lab), text);
     assert.throws(() => grantRoots(lab.env, TIME), (error: unknown) => {
       assert.ok(error instanceof Error);
-      assert.match(error.message, /holds \[sandbox_workspace_write\] outside the yapus store roots lines, so nothing was written\. Add these to its writable_roots by hand: /);
+      assert.match(error.message, /holds \[sandbox_workspace_write\] outside the yapus store roots lines, so nothing was written\. Add this to its writable_roots by hand: /);
 
       for (const root of storeRoots(lab.env)) {
         assert.ok(error.message.includes(JSON.stringify(root)), error.message);
@@ -128,30 +131,32 @@ test('rewrites its own lines in place and keeps what follows them', (t) => {
   assert.doesNotMatch(text, /"\/old"/);
 });
 
-test('rewrites the earlier three-folder grant to the two folders and says so', (t) => {
+test('rewrites an earlier grant of more folders to the decision record and says so', (t) => {
   const lab = makeLab(t);
   const home = lab.env.HOME ?? '';
   const runtime = JSON.stringify(dirname(runtimeRoot(home, codexKeys(lab.env))));
-  const earlier = [runtime, ...storeRoots(lab.env).map((path) => JSON.stringify(path))];
+  const projects = JSON.stringify(join(userData(home), 'projects'));
+  const earlier = [runtime, JSON.stringify(join(userData(home), 'decisions')), projects];
 
   writeFileSync(config(lab), `${ ORIGINAL }${ BEGIN }\n[sandbox_workspace_write]\n`
     + `writable_roots = [${ earlier.join(', ') }]\n${ END }\n`);
-  assert.equal(describeRoots(lab.env), `Store roots in ${ config(lab) } differ from `
-    + `${ storeRoots(lab.env).join(', ') }. `
+  assert.equal(describeRoots(lab.env), `The yapus lines in ${ config(lab) } differ from `
+    + `the decision record ${ storeRoots(lab.env).join(', ') }. `
     + `Run install or doctor with ${ FLAG } to rewrite them.`);
 
   const line = grantRoots(lab.env, TIME);
   const text = readFileSync(config(lab), 'utf8');
 
-  assert.match(line, /^Store roots rewritten, replacing the earlier yapus lines, in /);
-  assert.ok(!text.includes(runtime), text);
-  assert.equal(describeRoots(lab.env), `Store roots granted in ${ config(lab) }.`);
+  assert.match(line, /^Decision record granted to the sandbox in \S+, replacing the earlier yapus lines: /);
+  assert.ok(!text.includes(runtime) && !text.includes(projects), text);
+  assert.equal(describeRoots(lab.env),
+    `Decision record granted to the sandbox in ${ config(lab) }.`);
 });
 
 test('writes a new config without a copy when none exists', (t) => {
   const lab = makeLab(t);
 
-  assert.match(grantRoots(lab.env, TIME), /New Codex sessions may write there from the sandbox\.$/);
+  assert.match(grantRoots(lab.env, TIME), /New Codex sessions may write it from the sandbox\.$/);
   assert.ok(readFileSync(config(lab), 'utf8').startsWith(`${ BEGIN }\n`));
   assert.deepEqual(backups(lab), []);
 });
