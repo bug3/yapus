@@ -65,6 +65,8 @@ const LLMS_MAP: readonly LlmsGroup[] = [
 export const config = {
   title: 'yapus',
   description: 'Standards and orchestration for coding with an AI agent.',
+  // The fragments the Codex page includes, one per plugin, are no pages.
+  srcExclude: ['codex/**'],
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }]],
   markdown: { config: setRuleHeadingIds },
   themeConfig: {

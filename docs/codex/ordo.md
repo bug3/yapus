@@ -1,0 +1,11 @@
+<!-- #region row -->
+| **ordo** | the standards at the start and for the files a patch names, the git hooks of the machine, the repository setup | catching every write a shell command makes |
+<!-- #endregion row -->
+
+<!-- #region section -->
+ordo gives the general standards at the start of a session and picks the others by the files a patch names. When a patch arrives before the standards for its files, ordo declines it once with them and asks for the patch again; standards that do not fit the denial come with the retry, and any still left out are named. A patch that adds an em dash, an en dash or another Unicode dash to a Markdown file is declined every time, a `.yapus/plans/<YYYY-MM>/<topic>/research/<digest>.md` file of the project aside; in a project you turned off with `$ordo:exclude`, ordo checks nothing. A write that a shell command makes is not always seen: name the files, and read the diff.
+
+`$ordo:machine` installs the git hooks for the machine. It sets the global `core.hooksPath` only when none is set, to `~/.yapus/ordo/hooks/git`. A machine that Claude Code set up first keeps its hooks, at the same ordo version, and a hooks path of another tool stops the install. A commit by Codex gets the trailer `Assisted-by: Codex` only from a session that ordo saw start in the same repository: from a session started elsewhere the commit gets no trailer and the branch name is not checked, and when the folder a session started in is gone, its commit is refused with the way out.
+
+`$ordo:repo` sets a repository up as it does in Claude Code, for both clients: the lint and type configuration and a CI workflow at the root, its own files under `.claude/yapus/ordo/`. TypeScript is the default, Go comes with the argument `go`. It refuses to replace a file with uncommitted changes, and a first setup removes an older ESLint or golangci-lint configuration. Run again in a repository it has set up, it upgrades the setup: it keeps the project's scopes and the TypeScript wrappers `eslint.config.ts` and `tsconfig.json`, and writes the other files again, a root `.golangci.yml` among them. `$ordo:upgrade` upgrades the hooks of the machine, not a repository.
+<!-- #endregion section -->
