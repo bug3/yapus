@@ -1,5 +1,5 @@
 <!-- #region row -->
-| **autonomia** | an unattended run started from a typed handover, with Claude Code's guard, finish list, report and undo | the review items of a finish list, the wake after an API error, a guard on input typed into a running command |
+| **autonomia** | an unattended run started from a typed handover, with Claude Code's guard, finish list, report and undo | Claude Code judges, weekly limit readings, wake after an API error, input typed into a running command |
 <!-- #endregion row -->
 
 <!-- #region section -->
@@ -14,7 +14,13 @@
 | `$autonomia:afk off` | the run ended, with its report |
 | `$autonomia:afk undo` | the repository back at the handover of the newest run; typed again, back at the state the last undo replaced |
 
-The hook acts on the line you type before the model reads it: it starts, ends or undoes the run itself and tells the model what it did. After a start the model gets a note in Codex's words and the path of the saved run text, `run.md`, which it reads whole before anything else. The note says that Claude Code's `Bash` is the shell tool, `/afk` is `$autonomia:afk` and subagents are orchestra's managed workers, that a `review` item cannot be judged, and that the run text's first step, reading the weekly limit with `claude -p /usage`, does not apply. After a compaction the session gets the path back. The run's state is `~/.yapus/user-data/state/codex/<profile>/yapus/sessions/<thread id>/autonomia/afk.json`, `<profile>` as in [Role Models](#role-models).
+The hook acts on the line you type before the model reads it. It starts, ends or undoes the run and tells the model what it did. At a start and after a compaction the main agent gets the path of the saved run text, `run.md`, and the Codex rules for following it. The run's state is `~/.yapus/user-data/state/codex/<profile>/yapus/sessions/<thread id>/autonomia/afk.json`, with `<profile>` as in [Role Models](#role-models).
+
+**Goals and direction.** The main agent puts your goals in `finish.json` in your words, with ids `G1` to `Gn`, and records revision 0 with `record revise`. A revision that changes those goals is refused. The report opens with the finish counts, the reason the goals remain unverified and the goals themselves. It also shows the last direction row, reviews, launches by agent type and the absence of weekly readings.
+
+About every 30 minutes the Stop hook checks the finish list before giving the main agent the direction facts. A run that finishes or waits for you gets no direction prompt. The main agent answers with `record direction`. Each answer after the first uses `--previous` to say whether the promised change happened.
+
+For a bound plan, the Stop hook reads the plan row ids in the `slice` field of orchestra jobs started since the handover. Once a job names a row, the hook can name ready rows whose dependencies are done and whose files do not overlap work in progress. It names each ready row once. A ready prompt between direction checks needs a launch left. The main agent starts the work or records why it waits.
 
 **Starts refused on Codex.** Beside Claude Code's refusals, a start is refused with its reason, and writes nothing, when:
 
@@ -25,17 +31,20 @@ The hook acts on the line you type before the model reads it: it starts, ends or
 
 A start through `codex exec` is not refused. Under the approval policy `never` the run starts with a notice: Codex asks no approval, so none reaches the guard, and when the sandbox refuses a write the run needed, the main agent records it with `record decide` and stops the steps that rest on it.
 
-**Billing.** The hook asks Codex for the session's account before a start. A ChatGPT sign-in runs as a subscription. Any other account needs `--api-steps <n>`, and the note names the account kind; the run's own requests to the model are then billed to that account, and the count does not bound them: it counts commands, not requests. A nested `claude -p` session keeps Claude Code's own billing check; a `codex exec` that a command starts is not known to the guard as a nested session.
+**Billing.** The hook asks Codex for the session's account before a start. A ChatGPT sign-in runs as a subscription. Any other account needs `--api-steps <n>`, and the note names the account kind; the run's own requests to the model are then billed to that account, and the count does not bound them: it counts commands, not requests. The guard does not recognize a `codex exec` that a command starts as a nested session.
 
 **The guard.** During a run each tool call that Codex shows a hook (PreToolUse) passes Claude Code's door and guard: a shell command as `Bash`; an `apply_patch` as one write per file it adds, changes, deletes or moves, refused when the guard refuses any of them or cannot read its paths; `request_user_input` and `request_user_input_async` as the question box, refused after their questions are recorded; any other tool, an MCP tool among them, by its name. Under the approval policy `on-request`, an approval Codex would ask you for (PermissionRequest) gets the same guard's answer. A write outside the run's work tree is copied first and runs, as in Claude Code; a write into the run's files, autonomia's state or a credentials place is refused or skipped. Outside a run the hooks answer nothing. A guard hook that cannot run blocks the call in a repository with a Codex run and lets it through elsewhere. When Claude Code's stop program cannot run, the Stop hook blocks the stop three times in a row and then lets it through; a Stop hook that fails in any other way lets the stop through, since Codex sends back every blocked stop with no limit of its own.
 
 **Both clients in one repository.** A Codex run writes `<git common dir>/yapus-codex-afk`, which names its session and deadline, and removes it when the run ends, at a stop, `off` or `undo`. While that file stands, Claude Code refuses `/afk` and `/afk undo` in the repository; a Codex start or undo is refused while a Claude Code run is active there. The next Codex start or undo clears a file whose session's run has ended or whose deadline has passed; a run whose session closed before the run ended stays active until its deadline, and its file blocks Claude Code and a Codex start until then. When no open Codex session has a run in the repository, delete the file `yapus-codex-afk` in the directory `git rev-parse --git-common-dir` prints to let Claude Code start and undo again.
 
-Limits on Codex:
+**Limits on Codex**
 
 - The hook accepts `[$autonomia:afk](...)` at the start of a prompt when the link points to `skills/afk/SKILL.md` under the plugin root. No one has verified that the desktop skill picker sends this form.
 - When the Stop hook blocks a stop, its message can tell the main agent to run the finish check. In the `workspace-write` sandbox, that check fails at `git add -A` because `.git` is read-only. The Stop hook runs its own check to decide whether the finish list passes.
-- A finish item of kind `review` is never judged: Codex has no hook at a subagent's end (SubagentStop) to record the verdict of `orchestra:diff-reviewer`.
+- Codex skips `record limit` and the end reading by `claude -p /usage`. It supplies `--no-nested` at the start, so the guard skips nested Claude sessions too. For a run started before this change, the first Stop turns them off. The start program still checks `claude auth status` when Claude is installed.
+- Codex has no SubagentStop hook to record a verdict from `orchestra:diff-reviewer`. It skips the start check `R0`, revision judges `R<n>`, direction judges `D<n>` and finish judges `F<n>`. No judge gets launches past the limit. The imported programs can still write a judge row and a diff or print a launch. A request without a verdict stays unanswered in the report. A run can finish with its goals unverified.
+- When a `review` item has no verdict, the Stop hook uses `record ask` to ask you how to check it. The item stays unjudged. Once all remaining items are asked or held, the run waits for your reply or the deadline.
+- The start program looks for a plan in Claude Code's prompt log. A plan named in the Codex log alone does not bind the run. With orchestra off, the run can take a candidate plan by naming one of its acceptance criteria in the finish list. Without a bound plan or a job naming a row, the hook cannot name ready work.
 - A turn that ends on an API error is not started again: Codex has no StopFailure event.
 - A stop does not wait for a background task: Codex's Stop input names none.
 - Input typed into a running command through `write_stdin` passes no hook, so the guard does not see it: the guard is a guardrail against an honest mistake, not a boundary.
