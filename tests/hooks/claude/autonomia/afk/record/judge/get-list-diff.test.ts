@@ -38,17 +38,17 @@ test('reads a text with no trailing newline as the same lines', () => {
 });
 
 test('writes both texts whole, marked as such, past a million cells of comparison', () => {
-  const before = Array.from(Array(1001).keys(), (index) => `  "line ${ String(index) }",`);
+  const before = Array.from(Array(1000).keys(), (index) => `  "line ${ String(index) }",`);
   const after = before.slice(1);
 
   assert.equal(
     getListDiff(`${ before.join('\n') }\n`, `${ after.join('\n') }\n`),
     [
-      '# finish.json is written whole on both sides, since comparing 1001 by 1000 lines passes '
-        + 'the bound of 1000000 cells',
+      '# finish.json is written whole on both sides, since comparing 1000 by 999 lines fills '
+        + '1001000 cells, past the bound of 1000000',
       '--- a/finish.json',
       '+++ b/finish.json',
-      '@@ -1,1001 +1,1000 @@',
+      '@@ -1,1000 +1,999 @@',
       ...before.map((line) => `-${ line }`),
       ...after.map((line) => `+${ line }`),
       '',
@@ -57,12 +57,19 @@ test('writes both texts whole, marked as such, past a million cells of compariso
 });
 
 test('compares texts line by line up to a million cells', () => {
-  const before = Array.from(Array(1000).keys(), (index) => `  "line ${ String(index) }",`);
-  const after = before.slice(1);
+  const before = Array.from(Array(999).keys(), (index) => `  "line ${ String(index) }",`);
+  const after = ['  "first",', ...before.slice(1)];
 
   assert.equal(
     getListDiff(`${ before.join('\n') }\n`, `${ after.join('\n') }\n`),
-    '--- a/finish.json\n+++ b/finish.json\n@@ -1,1000 +1,999 @@\n'
-      + `-${ before[0] ?? '' }\n${ after.map((line) => ` ${ line }\n`).join('') }`,
+    [
+      '--- a/finish.json',
+      '+++ b/finish.json',
+      '@@ -1,999 +1,999 @@',
+      `-${ before[0] ?? '' }`,
+      '+  "first",',
+      ...before.slice(1).map((line) => ` ${ line }`),
+      '',
+    ].join('\n'),
   );
 });
