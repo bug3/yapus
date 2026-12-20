@@ -275,6 +275,54 @@ test('ties the reviewer to an item again when it reads another item between', as
   assert.deepEqual(readRows(afkRun).map(({ item }) => item), ['F1', 'F2', 'F1']);
 });
 
+test('ties the reviewer to a review of the finish list by its id R<n>', async (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const judge = join(afkRun.state.runDirectory, 'judge');
+  const readOf = (id: string) => ({
+    tool_name: 'Read',
+    agent_id: id === 'R0' ? 'a1' : 'a2',
+    agent_type: REVIEWER,
+    tool_input: { file_path: join(judge, `${ id }.diff`) },
+  });
+
+  mkdirSync(judge);
+  writeFileSync(join(judge, 'R0.diff'), '0\n');
+  writeFileSync(join(judge, 'R1.diff'), '1\n');
+  writeFileSync(join(judge, 'R01.diff'), '1\n');
+
+  assert.deepEqual(
+    [await ask(readOf('R0')), await ask(readOf('R1')), await ask(readOf('R01'))],
+    [ALLOW, ALLOW, ALLOW],
+  );
+  assert.deepEqual(readRows(afkRun), [
+    { kind: 'judge-agent', item: 'R0', agentId: 'a1' },
+    { kind: 'judge-agent', item: 'R1', agentId: 'a2' },
+  ]);
+});
+
+test('ties the reviewer to a direction review by its id D<n>', async (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const judge = join(afkRun.state.runDirectory, 'judge');
+  const readOf = (id: string) => ({
+    tool_name: 'Read',
+    agent_id: 'a1',
+    agent_type: REVIEWER,
+    tool_input: { file_path: join(judge, `${ id }.diff`) },
+  });
+
+  mkdirSync(judge);
+
+  for (const id of ['D1', 'D0', 'D01']) {
+    writeFileSync(join(judge, `${ id }.diff`), `${ id }\n`);
+  }
+
+  assert.deepEqual(
+    [await ask(readOf('D1')), await ask(readOf('D0')), await ask(readOf('D01'))],
+    [ALLOW, ALLOW, ALLOW],
+  );
+  assert.deepEqual(readRows(afkRun), [{ kind: 'judge-agent', item: 'D1', agentId: 'a1' }]);
+});
+
 test('writes no judge-agent row for another agent\'s Read or another file', async (t) => {
   const { afkRun, ask, root } = makeFixture(t);
   const judge = join(afkRun.state.runDirectory, 'judge');

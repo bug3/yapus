@@ -4,7 +4,9 @@ import {
   type DecisionSource,
   type DecisionTerms,
   decisionSources,
+  type DirectionRow,
 } from '../state/run-row-kinds.ts';
+import { judgeIds } from './judge/judge-ids.ts';
 
 export type RecordRequest =
   | ({ readonly kind: 'decide' } & DecisionTerms & DecisionSource)
@@ -12,11 +14,13 @@ export type RecordRequest =
   | { readonly kind: 'revise'; readonly reason: string }
   | { readonly kind: 'judge'; readonly item: string }
   | ({ readonly kind: 'ask' } & Omit<AskRow, 'n' | 'time' | 'kind'>)
-  | { readonly kind: 'search'; readonly groups: readonly string[] };
+  | { readonly kind: 'search'; readonly groups: readonly string[] }
+  | { readonly kind: 'limit' }
+  | ({ readonly kind: 'direction' } & Omit<DirectionRow, 'n' | 'time' | 'kind'>);
 
 // The source of a decide that names none.
 const DEFAULT_SOURCE = 'recommendation';
-const ITEM_ID = /^F[1-9]\d*$/u;
+const ITEM_ID = judgeIds.item;
 const ROW_NUMBER = /^[1-9]\d*$/u;
 const LIST_SEPARATOR = ',';
 const PUBLIC_INTERFACE = '--public-interface';
@@ -31,6 +35,7 @@ const DECIDE_VALUES = new Set([
 ]);
 const REVISE_VALUES = new Set(['--reason']);
 const ASK_VALUES = new Set(['--question', '--reason', '--source']);
+const DIRECTION_VALUES = new Set(['--stand', '--drift', '--next', '--previous']);
 
 // The arguments after the session id: a word and its own arguments.
 //   decide --subject <text> --choice <text> --reason <text> --way-back <text>
@@ -38,9 +43,11 @@ const ASK_VALUES = new Set(['--question', '--reason', '--source']);
 //     [--question <row>] [--public-interface]
 //   hold F<n> <row>
 //   revise --reason <text>
-//   judge F<n>
+//   judge F<n>|R<n>
 //   ask F<n> [F<n> ...] --question <text> --reason <text> [--source agreement|plan]
 //   search <group> [<group> ...], each group of words one argument
+//   limit
+//   direction --stand <text> --drift <text> --next <text> [--previous <text>]
 // Each option at most once, in any order, and every text not empty; anything
 // else is not a request.
 export function parseRecordArgs(args: readonly string[]): RecordRequest | undefined {
@@ -59,6 +66,10 @@ export function parseRecordArgs(args: readonly string[]): RecordRequest | undefi
       return parseAsk(rest);
     case 'search':
       return parseSearch(rest);
+    case 'limit':
+      return rest.length === 0 ? { kind: 'limit' } : undefined;
+    case 'direction':
+      return parseDirection(rest);
     case undefined:
     default:
       return undefined;
@@ -129,7 +140,9 @@ function parseRevise(args: readonly string[]): RecordRequest | undefined {
 function parseJudge(args: readonly string[]): RecordRequest | undefined {
   const [item, ...rest] = args;
 
-  return item !== undefined && ITEM_ID.test(item) && rest.length === 0
+  const isJudged = item !== undefined && (ITEM_ID.test(item) || judgeIds.list.test(item));
+
+  return isJudged && rest.length === 0
     ? { kind: 'judge', item }
     : undefined;
 }
@@ -154,6 +167,18 @@ function parseAsk(args: readonly string[]): RecordRequest | undefined {
   }
 
   return { kind: 'ask', items, question, reason, ...(source === undefined ? {} : { source }) };
+}
+
+function parseDirection(args: readonly string[]): RecordRequest | undefined {
+  const values = readOptions(args, DIRECTION_VALUES);
+  const stand = values?.get('--stand');
+  const drift = values?.get('--drift');
+  const next = values?.get('--next');
+  const previous = values?.get('--previous');
+
+  return stand === undefined || drift === undefined || next === undefined
+    ? undefined
+    : { kind: 'direction', stand, drift, next, ...(previous === undefined ? {} : { previous }) };
 }
 
 function parseSearch(groups: readonly string[]): RecordRequest | undefined {

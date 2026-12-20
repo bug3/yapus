@@ -9,6 +9,7 @@ import { context } from '../session/run-hook.ts';
 import { capture } from './capture.ts';
 import { typed } from '../session/prompt-proof.ts';
 import { recall } from './recall.ts';
+import { NO_QUOTE, recordBox } from './record-box.ts';
 
 export function remember(hook: Hook, time = new Date().toISOString()): Fields | undefined {
   const { session, event, input, initial, env } = hook;
@@ -21,12 +22,14 @@ export function remember(hook: Hook, time = new Date().toISOString()): Fields | 
 
   const isReply = event === 'UserPromptSubmit' && typeof input.prompt === 'string'
     && /^\s*<send_user_message_question_reply\b/iu.test(input.prompt);
-  const isQuestion = event === 'PostToolUse' && (input.tool_name === 'request_user_input'
-    || input.tool_name === 'request_user_input_async');
+  const isLater = event === 'PostToolUse' && input.tool_name === 'request_user_input_async';
 
-  if (isReply || isQuestion) {
-    return context(event, 'Memento has no typed quote for this question box. Its source remains '
-      + 'unverified for the permanent decision record. Do not archive the answer as typed.');
+  if (isReply || isLater) {
+    return context(event, NO_QUOTE);
+  }
+
+  if (event === 'PostToolUse' && input.tool_name === 'request_user_input') {
+    return context(event, recordBox(hook, projectIdentity(initial, env).primary, time));
   }
 
   if (event === 'PostToolUse' && input.tool_name !== 'apply_patch') {

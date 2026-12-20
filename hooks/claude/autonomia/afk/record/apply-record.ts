@@ -8,7 +8,12 @@ import type { DecisionRecordRow } from '../../../../shared/decisions/decision-ro
 import { NO_CONFIG_DIRECTORY } from '../../../shared/decisions/store/get-record-directory.ts';
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { toAgentType } from '../../../shared/to-agent-type.ts';
-import { getListRefusal, getRevisionReasons } from '../finish/get-form-refusal.ts';
+import {
+  getGoalFormRefusal,
+  getGoalsRefusal,
+  getListRefusal,
+  getRevisionReasons,
+} from '../finish/get-form-refusal.ts';
 import { getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { readHandoverCommit } from '../landing/get-handover-commit.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
@@ -21,13 +26,25 @@ import {
 import { getHoldRefusal } from '../state/get-hold-refusal.ts';
 import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
-import { appendRunRow } from './append-run-row.ts';
+import { type AppendRow, appendRunRow, writeRunRows } from './append-run-row.ts';
 import { getRunDiff } from './get-judge-diff.ts';
 import { hashText } from '../../../../shared/files/hash-text.ts';
 import type { RecordRequest } from './parse-record-args.ts';
-import { readFinishList } from '../../../shared/afk/record/read-finish-list.ts';
+import {
+  parseFinishList,
+  readFinishList,
+} from '../../../shared/afk/record/read-finish-list.ts';
 import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { type ModelRowWrite, recordModelRow } from './record-model-row.ts';
+import { getListDiff } from './judge/get-list-diff.ts';
+import { getListRevision } from './judge/judge-ids.ts';
+import { getListBase } from './judge/get-list-base.ts';
+import { getMissingReviews, getRevisionReview } from './judge/get-revision-review.ts';
+import {
+  type ClaudeRunner,
+  readWeeklyLimit,
+  runClaude,
+} from '../limit/read-weekly-limit.ts';
 
 export type Recorded =
   | { readonly kind: 'text'; readonly text: string }
@@ -39,6 +56,15 @@ export type Recorded =
 const NO_RECORD_DIRECTORY = 'the run state names no decision record directory, since the run was '
   + `started by an older version or while ${ NO_CONFIG_DIRECTORY }`;
 const WITHOUT_PRECEDENTS = 'decide without precedents';
+const NO_GOAL = 'finish.json names no goal; write the goals of the handover into "goals" first';
+// The acceptance criteria of the start check R0 and of a revision review.
+const START_CRITERION = 'Every goal in the goals of finish.json is reached when every item '
+  + 'passes; REWORK names each goal that a list where every item passes can leave unreached, '
+  + 'with that counter example.';
+const REVISION_CRITERION = 'After this revision every goal in the goals of finish.json is still '
+  + 'reached when every item passes; REWORK names each goal that a removed or changed item or '
+  + 'fence, a changed branch or a changed order of the command items lets the list pass without, '
+  + 'with that counter example.';
 
 type RecordRead =
   | { readonly kind: 'read'; readonly rows: readonly DecisionRecordRow[] }
@@ -61,6 +87,10 @@ export function applyRecord(state: RunState, request: RecordRequest, time: strin
       return ask(state, request, time);
     case 'search':
       return search(state, request);
+    case 'limit':
+      return recordLimit(state, runClaude, time);
+    case 'direction':
+      return direction(state, request, time);
   }
 }
 
@@ -181,10 +211,17 @@ function hold(
   };
 }
 
-// Appends a revision row with the hash of finish.json as it stands. A list
-// that getListRefusal refuses, read with the reasons of the earlier revisions
-// and this one's, records nothing: the finish check would refuse it for the
-// same cause, and the refusal comes here, while the list is being written.
+// Appends a revision row with the hash and the text of finish.json as it
+// stands, so a later revision can be compared with it. A list that
+// getListRefusal refuses, read with the reasons of the earlier revisions and
+// this one's, or that getGoalsRefusal refuses, records nothing: the finish
+// check would refuse it for the same cause, and the refusal comes here, while
+// the list is being written. A revision of a list with goals that removes or
+// changes an item or a fence, or that follows a REWORK of a review of the
+// list, gets its review R<k> at once, k its number from revision 0, and so
+// does each earlier revision whose review was asked and never recorded. The
+// record is read, the reviews chosen and the rows appended under one lock,
+// so that two revisions written at once never take one R<k>.
 function revise(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'revise' }>,
@@ -197,17 +234,47 @@ function revise(
     return fail(finish.reason);
   }
 
-  const reasons = [...getRevisionReasons(readRunRows(runDirectory)), request.reason];
-  const cause = getListRefusal(finish.list, reasons, getBoundPlan(state, finish.list));
+  const plan = getBoundPlan(state, finish.list);
 
-  if (cause !== undefined) {
-    return fail(cause);
-  }
+  return writeRunRows(runDirectory, (append, rows) => {
+    const reasons = [...getRevisionReasons(rows), request.reason];
+    const cause = getListRefusal(finish.list, reasons, plan)
+      ?? getGoalsRefusal(finish.list, rows);
 
-  const hash = hashText(finish.text);
-  const n = appendRunRow(runDirectory, { kind: 'revision', hash, reason: request.reason }, time);
+    if (cause !== undefined) {
+      return fail(cause);
+    }
 
-  return { kind: 'text', text: `recorded revision row ${ String(n) } of finish.json ${ hash }\n` };
+    const hash = hashText(finish.text);
+    const n = append({ kind: 'revision', hash, reason: request.reason, list: finish.text }, time);
+    const recorded = `recorded revision row ${ String(n) } of finish.json ${ hash }`;
+    const review = getRevisionReview(rows, finish.text);
+    const reviews = [...getMissingReviews(rows), ...(review === undefined ? [] : [review])];
+    const launches = reviews.map(({ why, ...lists }) => {
+      const { id } = lists;
+      const { path } = writeListReview(runDirectory, lists, { append, time });
+
+      return `; ${ why }: launch ${ toAgentType('diff-reviewer') } now, in the background, with `
+        + `the description "[standard] judge ${ id }", the diff file ${ path } and the `
+        + `acceptance criterion: ${ REVISION_CRITERION }`;
+    });
+
+    return { kind: 'text', text: `${ recorded }${ launches.join('') }\n` };
+  });
+}
+
+// Judges a review item of finish.json, F<n>, or the finish list, R<n>.
+function judge(
+  state: RunState,
+  request: Extract<RecordRequest, { kind: 'judge' }>,
+  time: string,
+): Recorded {
+  const { item } = request;
+  const revision = getListRevision(item);
+
+  return revision === undefined
+    ? judgeItem(state, item, time)
+    : judgeList(state.runDirectory, revision, time);
 }
 
 // Writes judge/<item>.diff, the diff of the item on the run's branch
@@ -215,13 +282,8 @@ function revise(
 // prints the launch that judges it. An empty diff gives the judge nothing to
 // see, and a named branch the repository does not hold gives none, so
 // either records nothing. A bound plan.md that cannot be read throws.
-function judge(
-  state: RunState,
-  request: Extract<RecordRequest, { kind: 'judge' }>,
-  time: string,
-): Recorded {
+function judgeItem(state: RunState, item: string, time: string): Recorded {
   const { runDirectory } = state;
-  const { item } = request;
   const finish = readFinishList(runDirectory);
 
   if (finish.kind === 'failure') {
@@ -269,6 +331,149 @@ function judge(
       + `description "[standard] judge ${ item }", the diff file ${ path } and the `
       + `acceptance criterion: ${ listed.text }\n`,
   };
+}
+
+// Writes judge/R<revision>.diff and its judge row, and prints the launch that
+// judges it. R0, the start check, judges the base's text (getListBase) once
+// the base exists, and finish.json as it stands before, from nothing, and its
+// row keeps the text it judges, since no revision may hold it yet. R<k> judges
+// revision k against revision k-1. A list that names no goal gives the
+// reviewer nothing to judge against, and, before a base exists, one whose
+// goals are not of their form (getGoalFormRefusal) names none it can point
+// to, so either records nothing.
+function judgeList(runDirectory: string, revision: number, time: string): Recorded {
+  const finish = readFinishList(runDirectory);
+
+  if (finish.kind === 'failure') {
+    return fail(finish.reason);
+  }
+
+  const revisions = readRunRows(runDirectory).filter(({ kind }) => kind === 'revision');
+  const lists = getJudgedLists(finish.text, revisions, revision);
+
+  if (typeof lists === 'string') {
+    return fail(lists);
+  }
+
+  const judged = parseFinishList(lists.to);
+
+  if (typeof judged === 'string' || (judged.goals ?? []).length === 0) {
+    return fail(NO_GOAL);
+  }
+
+  const goalRefusal = getListBase(revisions) === undefined
+    ? getGoalFormRefusal(judged)
+    : undefined;
+
+  if (goalRefusal !== undefined) {
+    return fail(goalRefusal);
+  }
+
+  const id = `R${ String(revision) }`;
+  const append: AppendRow = (row, at) => appendRunRow(runDirectory, row, at);
+  const { n, path } = writeListReview(runDirectory, { id, ...lists }, { append, time });
+  const criterion = revision === 0 ? START_CRITERION : REVISION_CRITERION;
+
+  return {
+    kind: 'text',
+    text: `recorded judge row ${ String(n) }; launch ${ toAgentType('diff-reviewer') } with the `
+      + `description "[standard] judge ${ id }", the diff file ${ path } and the acceptance `
+      + `criterion: ${ criterion }\n`,
+  };
+}
+
+// The texts of finish.json a review of the revision compares, or why it
+// has none: a revision record revise has not written, or one whose text, or
+// its previous revision's, an older version did not keep. The start check
+// judges the base's text (getListBase), and with no base finish.json as it
+// stands.
+function getJudgedLists(
+  text: string,
+  revisions: readonly StoredRow[],
+  revision: number,
+): { readonly from: string | undefined; readonly to: string } | string {
+  const toList = (row: StoredRow | undefined): string | undefined =>
+    typeof row?.fields.list === 'string' ? row.fields.list : undefined;
+
+  if (revision === 0) {
+    return { from: undefined, to: toList(getListBase(revisions)?.row) ?? text };
+  }
+
+  const shown = String(revision);
+  const from = toList(revisions[revision - 1]);
+  const to = toList(revisions[revision]);
+
+  if (revisions[revision] === undefined) {
+    return `record.jsonl holds no revision ${ shown } of finish.json; judge R${ shown } once `
+      + 'record revise has recorded it';
+  }
+
+  return from === undefined || to === undefined
+    ? `revision ${ shown } of finish.json or the revision before it keeps no text of the list, `
+      + `since an older version recorded it, so R${ shown } has nothing to compare; judge a `
+      + 'later revision'
+    : { from, to };
+}
+
+// Writes judge/<id>.diff, the diff of finish.json between the two texts, and
+// appends a judge row with the hash of the text judged; a row that judges a
+// text from nothing, the start check's, keeps that text too.
+function writeListReview(
+  runDirectory: string,
+  review: { readonly id: string; readonly from: string | undefined; readonly to: string },
+  { append, time }: { readonly append: AppendRow; readonly time: string },
+): { readonly n: number; readonly path: string } {
+  const { id, from, to } = review;
+  const directory = join(runDirectory, RUN_FILES.judge);
+  const path = join(directory, `${ id }.diff`);
+  const row = { kind: 'judge', item: id, diff: path, hash: hashText(to) } as const;
+
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(path, getListDiff(from, to));
+  const n = append(from === undefined ? { ...row, list: to } : row, time);
+
+  return { n, path };
+}
+
+// Writes the start limit row: the account's weekly limit as claude -p /usage
+// prints it through the runner, or why it is not read, which the row keeps
+// in its place. A test passes its own runner, so that no test starts claude.
+export function recordLimit(state: RunState, runner: ClaudeRunner, time: string): Recorded {
+  const reading = readWeeklyLimit(state, runner);
+  const phase = 'start';
+  const n = appendRunRow(
+    state.runDirectory,
+    reading.kind === 'read'
+      ? { kind: 'limit', phase, lines: reading.lines }
+      : { kind: 'limit', phase, cause: reading.cause },
+    time,
+  );
+  const shown = reading.kind === 'read'
+    ? reading.lines.join('; ')
+    : `not read, ${ reading.cause }`;
+
+  return { kind: 'text', text: `recorded limit row ${ String(n) }: ${ shown }\n` };
+}
+
+// Writes the main agent's direction row. After its first, a row names with
+// --previous whether the change the last one promised happened. The last row
+// is found and the new one appended under one lock, so that two rows written
+// at once cannot both go without --previous.
+function direction(
+  state: RunState,
+  request: Extract<RecordRequest, { kind: 'direction' }>,
+  time: string,
+): Recorded {
+  return writeRunRows(state.runDirectory, (append, rows) => {
+    const last = rows.findLast(({ kind }) => kind === 'direction');
+
+    if (last !== undefined && request.previous === undefined) {
+      return fail('name with --previous whether the change your last direction row promised '
+        + `happened: ${ String(last.fields.next) }`);
+    }
+
+    return { kind: 'text', text: `recorded direction row ${ String(append(request, time)) }\n` };
+  });
 }
 
 // Writes one ask row for its items, when each is an item of finish.json with

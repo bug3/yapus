@@ -60,7 +60,7 @@ Limits of the decision record:
 - With no configuration directory, or one that is not an absolute path, there is no record directory: the capture writes nothing, and the session start gives no command, each naming the cause. `/afk` does not run either, since the [shared state directory](/orchestra#shared-state) it needs takes its place from the configuration directory and `HOME`.
 - A box whose write fails after another question's row was written keeps that row.
 - Whether a lesson went to the right place is the main agent's judgment; no check covers it and none was measured.
-- In a Codex session no lesson is sorted, and the Codex record command refuses `lesson`.
+- In a Codex session `lesson` creates no `.yapus/memory`: a lesson in the project's memory is refused until `$memento:organize` has made it with its `.gitignore`.
 
 ### Commands
 

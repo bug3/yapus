@@ -9,6 +9,7 @@ import { jobEvidence } from '../../session/job-evidence.ts';
 import { currentProject } from '../../session/current-project.ts';
 import { oldHistory } from '../history/old-history.ts';
 import { recordChoice } from '../record-choice.ts';
+import { addLessonAsks, recordLesson } from '../record-lesson.ts';
 import { prepareLayout } from './prepare-layout.ts';
 
 const { env } = process;
@@ -34,8 +35,12 @@ async function main(): Promise<string> {
 
   const source = { session, home, runtime, env };
 
+  if (action === 'record' && args[0] === 'lesson') {
+    return recordLesson(source, project, args);
+  }
+
   if (action === 'record') {
-    return recordChoice(source, project.primary, args);
+    return addLessonAsks(source, project.primary, recordChoice(source, project.primary, args));
   }
 
   if (action === 'organize' || action === 'upgrade') {
