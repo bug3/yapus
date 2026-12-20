@@ -1,0 +1,304 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type Handover, parseHandover, type Word } from '../../../../shared/afk/parse-handover.ts';
+import { type Fields, field } from '../../../../shared/files/read-record.ts';
+import { isRecord } from '../../../../shared/is-record.ts';
+import { typed } from '../../../session/prompt-proof.ts';
+import type { Hook } from '../../../session/read-hook.ts';
+import { context } from '../../../session/run-hook.ts';
+import { afkPlaces, holdMarker, programEnv } from '../afk-places.ts';
+import { checkHost } from '../host/check-host.ts';
+import { findClaudeRun } from '../host/find-claude-run.ts';
+import { type Account, readAccount } from '../host/read-account.ts';
+import { clearStaleMarker, markRepository, unmarkRepository } from '../mark-repository.ts';
+import { readSessionRun, type SessionRun, type SessionRunState } from '../read-session-run.ts';
+import { type Program, type ProgramRun, runProgram } from '../run-program.ts';
+
+// What a Claude Code afk program answered: its text, or why it did not act.
+type Ran =
+  | { readonly kind: 'done'; readonly text: string }
+  | { readonly kind: 'refused'; readonly reason: string };
+
+type Start = Extract<Handover, { readonly kind: 'start' }>;
+
+interface StartRequest {
+  readonly handover: Start;
+  readonly account: () => Promise<Account>;
+}
+
+const PREFACE_PATH = join(import.meta.dirname, '../codex-note.md');
+const RUN_TEXT_PLACE = '{run-text}';
+const BILLING_PLACE = '{billing}';
+// The file the command program saves the run text in, in the run directory,
+// as hooks/claude/autonomia/afk/state/get-run-text-path.ts names it, which
+// hooks/codex may not import.
+const RUN_TEXT_FILE = 'run.md';
+const CODEX_COMMAND = /^\$(?:autonomia:)?afk\b/u;
+const CLAUDE_COMMAND = '/afk';
+// A Codex-only word, after the command written as Claude Code's.
+const STATUS = /^\/afk\s+status(?=\s|$)/u;
+// The permission_mode Codex gives a hook under the approval policy never.
+const NEVER_ASKS = 'bypassPermissions';
+const SUBSCRIPTION = 'chatgpt';
+// Within the prompt hook's 120 s, after an account read of at most 15 s.
+const PROMPT_LIMIT_MS = 20_000;
+const COMMAND_LIMIT_MS = 60_000;
+const MS_PER_SECOND = 1000;
+const STATUS_POINTER = '$autonomia:afk status starts nothing: append status to the afk '
+  + 'skill\'s command and show its output.';
+const NO_TRANSCRIPT = '$autonomia:afk does not start: this session keeps no transcript to read '
+  + 'its sandbox from, as codex exec --ephemeral does, so the run\'s writes cannot be bounded; '
+  + 'run it without --ephemeral, then type $autonomia:afk again';
+const NEVER_NOTICE = 'Under the approval policy never, a write the sandbox rejects is not asked '
+  + 'for: the run records it with decide and stops the steps that rest on it.';
+
+// The answer to a typed prompt, as Claude Code's /afk gives it, through its
+// prompt and command programs run on Codex's state: $autonomia:afk (or $afk)
+// <handover> starts a run once the host checks pass and points the session to
+// the saved run text; off and undo end and undo a run; status points to the
+// skill's status program. Any other typed prompt ends the wait of the
+// session's active run. A prompt Codex sends by itself gets no answer.
+export async function answerPrompt(
+  hook: Hook,
+  account = (): Promise<Account> => readAccount(field(hook.input, 'cwd'), hook.env),
+): Promise<Fields | undefined> {
+  const { event, input } = hook;
+
+  if (event !== 'UserPromptSubmit' || !typed(input)) {
+    return undefined;
+  }
+
+  const prompt = input.prompt.trim().replace(CODEX_COMMAND, CLAUDE_COMMAND);
+
+  if (STATUS.test(prompt)) {
+    return context(event, STATUS_POINTER);
+  }
+
+  const handover = parseHandover(prompt);
+
+  if (handover === undefined) {
+    endWait(hook, input.prompt);
+
+    return undefined;
+  }
+
+  switch (handover.kind) {
+    case 'failure':
+      return message(hook, `$autonomia:afk does not start: ${ handover.detail }`);
+    case 'word':
+      return answerWord(hook, prompt, handover.word);
+    case 'start':
+      return answerStart(hook, prompt, { handover, account });
+  }
+}
+
+// A start the host cannot bound is refused before anything is written; a
+// stale repository marker is cleared before the start, and the run's own is
+// written after it.
+async function answerStart(hook: Hook, prompt: string, start: StartRequest): Promise<Fields> {
+  const { input, env } = hook;
+
+  if (input.transcript_path === undefined || input.transcript_path === null) {
+    return message(hook, NO_TRANSCRIPT);
+  }
+
+  const host = await checkHost(hook, start.handover, start.account);
+
+  if (host.kind === 'refuse') {
+    return message(hook, host.reason);
+  }
+
+  clearStaleMarker(field(input, 'cwd'), env, new Date().toISOString());
+
+  const ran = runWords(hook, prompt);
+
+  if (ran.kind === 'refused') {
+    return message(hook, ran.reason);
+  }
+
+  const run = readActiveRun(hook);
+
+  markRepository(run.workRoot, env, {
+    id: run.runId, root: run.workRoot, session: hook.session, deadline: run.deadline,
+  });
+
+  return started(hook, run, host.billing);
+}
+
+// Off and undo, with the repository marker settled after; an undo is refused
+// while a Claude Code run is active in the repository, before anything is
+// reset, clears a stale marker, and takes the session's own marker away
+// first, so Claude Code's undo does not refuse for the session's own run.
+function answerWord(hook: Hook, prompt: string, word: Word): Fields {
+  const { env, input } = hook;
+  const before = readOwnRun(hook);
+
+  if (word === 'undo') {
+    const cwd = field(input, 'cwd');
+    const time = new Date().toISOString();
+    const claude = findClaudeRun(cwd, env, time);
+
+    if (claude !== undefined) {
+      return message(hook, '$autonomia:afk undo does not run: the Claude Code /afk run of '
+        + `session ${ claude.session } is active in this repository until ${ claude.deadline }; `
+        + 'type /afk off in that session first');
+    }
+
+    clearStaleMarker(cwd, env, time);
+
+    if (before.kind === 'active') {
+      unmarkRepository(before.run.workRoot, env);
+    }
+  }
+
+  const ran = runWords(hook, prompt);
+
+  settleRepository(hook, before);
+
+  return message(hook, ran.kind === 'done' ? ran.text.trimEnd() : ran.reason);
+}
+
+// The repository marker after off or undo: written again for a run still
+// active, such as one an undo that found no run to undo left, else removed
+// once the run that was active has ended.
+function settleRepository(hook: Hook, before: SessionRunState): void {
+  const after = readOwnRun(hook);
+
+  if (after.kind === 'active') {
+    const { run } = after;
+
+    markRepository(run.workRoot, hook.env, {
+      id: run.runId, root: run.workRoot, session: hook.session, deadline: run.deadline,
+    });
+  } else if (before.kind === 'active') {
+    unmarkRepository(before.run.workRoot, hook.env);
+  }
+}
+
+// Has the prompt program end the wait of the session's active run, which it
+// does by a reply row while an ask waits; with no active run no program runs.
+function endWait(hook: Hook, prompt: string): void {
+  if (readOwnRun(hook).kind !== 'active') {
+    return;
+  }
+
+  const release = holdMarker(afkPlaces(hook.env), new Date().toISOString());
+
+  try {
+    runPrompt(hook, prompt);
+  } finally {
+    release();
+  }
+}
+
+// The prompt program takes the prompt as typed, then the command program
+// acts on it, as Claude Code's /afk runs them, with the marker held so both
+// find the state directory. Limit: when another hook placed the marker at the
+// same moment with no run active and takes it back before the command
+// program reads it, the start is refused and is typed again.
+function runWords(hook: Hook, prompt: string): Ran {
+  const places = afkPlaces(hook.env);
+  const release = holdMarker(places, new Date().toISOString());
+
+  try {
+    const taken = runPrompt(hook, prompt);
+
+    if (taken.kind === 'refused') {
+      return taken;
+    }
+
+    const words = [places.stateDir, hook.session];
+    const env = programEnv(hook.env, hook.initial);
+    const run = runProgram('command', words, { stdin: '', env, limitMs: COMMAND_LIMIT_MS });
+
+    return toRan('command', run, COMMAND_LIMIT_MS);
+  } finally {
+    release();
+  }
+}
+
+// The prompt program's answer: silence once it wrote the prompt file, or the
+// reason of its block.
+function runPrompt(hook: Hook, prompt: string): Ran {
+  const { input, session, env, initial } = hook;
+  const stdin = JSON.stringify({
+    session_id: session, prompt, permission_mode: input.permission_mode, cwd: input.cwd,
+  });
+  const run = runProgram('prompt', [], {
+    stdin, env: programEnv(env, initial), limitMs: PROMPT_LIMIT_MS,
+  });
+  const ran = toRan('prompt', run, PROMPT_LIMIT_MS);
+
+  return ran.kind === 'done' && ran.text.trim() !== '' ? readBlock(ran.text) : ran;
+}
+
+function readBlock(stdout: string): Ran {
+  const block = parseJson(stdout);
+  const reason = isRecord(block) && typeof block.reason === 'string' ? block.reason : undefined;
+
+  return { kind: 'refused', reason: reason ?? stdout.trim() };
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function toRan(program: Program, run: ProgramRun, limitMs: number): Ran {
+  switch (run.kind) {
+    case 'exited': {
+      const stderr = run.stderr.trim();
+      const exit = `the afk ${ program } program exited ${ String(run.status) }`;
+
+      return run.status === 0 ? { kind: 'done', text: run.stdout }
+        : { kind: 'refused', reason: stderr === '' ? exit : stderr };
+    }
+
+    case 'timeout':
+      return { kind: 'refused', reason: `the afk ${ program } program ran past `
+        + `${ String(limitMs / MS_PER_SECOND) } seconds; type $autonomia:afk again` };
+    case 'missing':
+      return { kind: 'refused', reason: `the afk ${ program } program cannot be found; `
+        + 'check the installation' };
+  }
+}
+
+function readOwnRun(hook: Hook): SessionRunState {
+  return readSessionRun(afkPlaces(hook.env).stateDir, hook.session);
+}
+
+function readActiveRun(hook: Hook): SessionRun {
+  const read = readOwnRun(hook);
+
+  if (read.kind !== 'active') {
+    throw new Error('the afk command printed a run text, but the session holds no active run');
+  }
+
+  return read.run;
+}
+
+// The person learns the run, its deadline and its run text, with the notice
+// that a rejected write is not asked for under the approval policy never;
+// the session gets the preface and the run text's path, never the run text,
+// which can pass Codex's limit of added context.
+function started(hook: Hook, run: SessionRun, billing: Account): Fields {
+  const runText = join(run.runDirectory, RUN_TEXT_FILE);
+  const kind = billing === SUBSCRIPTION ? 'a ChatGPT sign-in'
+    : `\`${ billing }\`, not a ChatGPT sign-in, so the run's steps can be billed`;
+  const preface = readFileSync(PREFACE_PATH, 'utf8')
+    .replaceAll(RUN_TEXT_PLACE, () => runText).replaceAll(BILLING_PLACE, () => kind);
+  const notice = hook.input.permission_mode === NEVER_ASKS ? ` ${ NEVER_NOTICE }` : '';
+
+  return {
+    systemMessage: `$autonomia:afk started the run ${ run.runId } until ${ run.deadline }; `
+      + `its run text is ${ runText }.${ notice }`,
+    ...context(hook.event, preface),
+  };
+}
+
+function message(hook: Hook, text: string): Fields {
+  return { systemMessage: text, ...context(hook.event, text) };
+}
