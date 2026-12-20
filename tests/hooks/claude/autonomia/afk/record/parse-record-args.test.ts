@@ -88,6 +88,13 @@ test('reads a hold, a revision and a judge', () => {
   );
 });
 
+test('reads a judge of the start check R0 and of a revision R<n>', () => {
+  assert.deepEqual(
+    [parseRecordArgs(['judge', 'R0']), parseRecordArgs(['judge', 'R12'])],
+    [{ kind: 'judge', item: 'R0' }, { kind: 'judge', item: 'R12' }],
+  );
+});
+
 test('reads ask with two items', () => {
   const args = ['ask', 'F2', 'F5', '--source', 'plan', '--reason', 'plan:42', '--question', 'Ok?'];
 
@@ -155,6 +162,12 @@ const REFUSED: readonly (readonly string[])[] = [
   ['judge'],
   ['judge', 'F1', 'F2'],
   ['judge', 'A1'],
+  ['judge', 'R'],
+  ['judge', 'R01'],
+  ['judge', 'r1'],
+  ['judge', 'R1', 'F1'],
+  ['hold', 'R1', '1'],
+  ['ask', 'R1', '--question', 'q', '--reason', 'r'],
   ['ask'],
   ['ask', '--question', 'q', '--reason', 'r'],
   ['ask', 'F1', 'F1', '--question', 'q', '--reason', 'r'],

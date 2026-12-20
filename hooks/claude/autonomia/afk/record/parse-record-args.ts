@@ -5,6 +5,7 @@ import {
   type DecisionTerms,
   decisionSources,
 } from '../state/run-row-kinds.ts';
+import { judgeIds } from './judge/judge-ids.ts';
 
 export type RecordRequest =
   | ({ readonly kind: 'decide' } & DecisionTerms & DecisionSource)
@@ -16,7 +17,7 @@ export type RecordRequest =
 
 // The source of a decide that names none.
 const DEFAULT_SOURCE = 'recommendation';
-const ITEM_ID = /^F[1-9]\d*$/u;
+const ITEM_ID = judgeIds.item;
 const ROW_NUMBER = /^[1-9]\d*$/u;
 const LIST_SEPARATOR = ',';
 const PUBLIC_INTERFACE = '--public-interface';
@@ -38,7 +39,7 @@ const ASK_VALUES = new Set(['--question', '--reason', '--source']);
 //     [--question <row>] [--public-interface]
 //   hold F<n> <row>
 //   revise --reason <text>
-//   judge F<n>
+//   judge F<n>|R<n>
 //   ask F<n> [F<n> ...] --question <text> --reason <text> [--source agreement|plan]
 //   search <group> [<group> ...], each group of words one argument
 // Each option at most once, in any order, and every text not empty; anything
@@ -129,7 +130,9 @@ function parseRevise(args: readonly string[]): RecordRequest | undefined {
 function parseJudge(args: readonly string[]): RecordRequest | undefined {
   const [item, ...rest] = args;
 
-  return item !== undefined && ITEM_ID.test(item) && rest.length === 0
+  const isJudged = item !== undefined && (ITEM_ID.test(item) || judgeIds.list.test(item));
+
+  return isJudged && rest.length === 0
     ? { kind: 'judge', item }
     : undefined;
 }

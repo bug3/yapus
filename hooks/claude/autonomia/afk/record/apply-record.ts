@@ -29,9 +29,14 @@ import { appendRunRow } from './append-run-row.ts';
 import { getRunDiff } from './get-judge-diff.ts';
 import { hashText } from '../../../../shared/files/hash-text.ts';
 import type { RecordRequest } from './parse-record-args.ts';
-import { readFinishList } from '../../../shared/afk/record/read-finish-list.ts';
+import {
+  parseFinishList,
+  readFinishList,
+} from '../../../shared/afk/record/read-finish-list.ts';
 import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { type ModelRowWrite, recordModelRow } from './record-model-row.ts';
+import { getListDiff } from './judge/get-list-diff.ts';
+import { getListRevision } from './judge/judge-ids.ts';
 
 export type Recorded =
   | { readonly kind: 'text'; readonly text: string }
@@ -43,6 +48,14 @@ export type Recorded =
 const NO_RECORD_DIRECTORY = 'the run state names no decision record directory, since the run was '
   + `started by an older version or while ${ NO_CONFIG_DIRECTORY }`;
 const WITHOUT_PRECEDENTS = 'decide without precedents';
+const NO_GOAL = 'finish.json names no goal; write the goals of the handover into "goals" first';
+// The acceptance criteria of the start check R0 and of a revision review.
+const START_CRITERION = 'Every goal in the goals of finish.json is reached when every item '
+  + 'passes; REWORK names each goal that a list where every item passes can leave unreached, '
+  + 'with that counter example.';
+const REVISION_CRITERION = 'After this revision every goal in the goals of finish.json is still '
+  + 'reached when every item passes; REWORK names each goal that a removed or changed item or '
+  + 'fence lets the list pass without, with that counter example.';
 
 type RecordRead =
   | { readonly kind: 'read'; readonly rows: readonly DecisionRecordRow[] }
@@ -222,18 +235,27 @@ function revise(
   return { kind: 'text', text: `recorded revision row ${ String(n) } of finish.json ${ hash }\n` };
 }
 
-// Writes judge/<item>.diff, the diff of the item on the run's branch
-// (getRunBranch, with the bound plan), and a judge row with its hash, and
-// prints the launch that judges it. An empty diff gives the judge nothing to
-// see, and a named branch the repository does not hold gives none, so
-// either records nothing. A bound plan.md that cannot be read throws.
+// Judges a review item of finish.json, F<n>, or the finish list, R<n>.
 function judge(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'judge' }>,
   time: string,
 ): Recorded {
-  const { runDirectory } = state;
   const { item } = request;
+  const revision = getListRevision(item);
+
+  return revision === undefined
+    ? judgeItem(state, item, time)
+    : judgeList(state.runDirectory, revision, time);
+}
+
+// Writes judge/<item>.diff, the diff of the item on the run's branch
+// (getRunBranch, with the bound plan), and a judge row with its hash, and
+// prints the launch that judges it. An empty diff gives the judge nothing to
+// see, and a named branch the repository does not hold gives none, so
+// either records nothing. A bound plan.md that cannot be read throws.
+function judgeItem(state: RunState, item: string, time: string): Recorded {
+  const { runDirectory } = state;
   const finish = readFinishList(runDirectory);
 
   if (finish.kind === 'failure') {
@@ -281,6 +303,100 @@ function judge(
       + `description "[standard] judge ${ item }", the diff file ${ path } and the `
       + `acceptance criterion: ${ listed.text }\n`,
   };
+}
+
+// Writes judge/R<revision>.diff and its judge row, and prints the launch that
+// judges it. R0, the start check, judges revision 0's text once revision 0
+// exists, and finish.json as it stands before, from nothing, and its row
+// keeps the text it judges, since no revision may hold it yet. R<k> judges
+// revision k against revision k-1. A list that names no goal gives the
+// reviewer nothing to judge against, so it records nothing.
+function judgeList(runDirectory: string, revision: number, time: string): Recorded {
+  const finish = readFinishList(runDirectory);
+
+  if (finish.kind === 'failure') {
+    return fail(finish.reason);
+  }
+
+  const revisions = readRunRows(runDirectory).filter(({ kind }) => kind === 'revision');
+  const lists = getJudgedLists(finish.text, revisions, revision);
+
+  if (typeof lists === 'string') {
+    return fail(lists);
+  }
+
+  if (!hasGoals(lists.to)) {
+    return fail(NO_GOAL);
+  }
+
+  const id = `R${ String(revision) }`;
+  const { n, path } = writeListReview(runDirectory, { id, ...lists }, time);
+  const criterion = revision === 0 ? START_CRITERION : REVISION_CRITERION;
+
+  return {
+    kind: 'text',
+    text: `recorded judge row ${ String(n) }; launch ${ toAgentType('diff-reviewer') } with the `
+      + `description "[standard] judge ${ id }", the diff file ${ path } and the acceptance `
+      + `criterion: ${ criterion }\n`,
+  };
+}
+
+// The texts of finish.json a review of the revision compares, or why it
+// has none: a revision record revise has not written, or one whose text, or
+// its previous revision's, an older version did not keep. A revision 0
+// without its text gives way to finish.json as it stands.
+function getJudgedLists(
+  text: string,
+  revisions: readonly StoredRow[],
+  revision: number,
+): { readonly from: string | undefined; readonly to: string } | string {
+  const toList = (row: StoredRow | undefined): string | undefined =>
+    typeof row?.fields.list === 'string' ? row.fields.list : undefined;
+
+  if (revision === 0) {
+    return { from: undefined, to: toList(revisions[0]) ?? text };
+  }
+
+  const shown = String(revision);
+  const from = toList(revisions[revision - 1]);
+  const to = toList(revisions[revision]);
+
+  if (revisions[revision] === undefined) {
+    return `record.jsonl holds no revision ${ shown } of finish.json; judge R${ shown } once `
+      + 'record revise has recorded it';
+  }
+
+  return from === undefined || to === undefined
+    ? `revision ${ shown } of finish.json or the revision before it keeps no text of the list, `
+      + `since an older version recorded it, so R${ shown } has nothing to compare; judge a `
+      + 'later revision'
+    : { from, to };
+}
+
+function hasGoals(text: string): boolean {
+  const list = parseFinishList(text);
+
+  return typeof list !== 'string' && (list.goals ?? []).length > 0;
+}
+
+// Writes judge/<id>.diff, the diff of finish.json between the two texts, and
+// a judge row with the hash of the text judged; a row that judges a text from
+// nothing, the start check's, keeps that text too.
+function writeListReview(
+  runDirectory: string,
+  review: { readonly id: string; readonly from: string | undefined; readonly to: string },
+  time: string,
+): { readonly n: number; readonly path: string } {
+  const { id, from, to } = review;
+  const directory = join(runDirectory, RUN_FILES.judge);
+  const path = join(directory, `${ id }.diff`);
+  const row = { kind: 'judge', item: id, diff: path, hash: hashText(to) } as const;
+
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(path, getListDiff(from, to));
+  const n = appendRunRow(runDirectory, from === undefined ? { ...row, list: to } : row, time);
+
+  return { n, path };
 }
 
 // Writes one ask row for its items, when each is an item of finish.json with

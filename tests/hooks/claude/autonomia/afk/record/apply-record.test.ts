@@ -42,6 +42,28 @@ const FINISH = {
   fences: [],
 };
 const QUICK_CHECK = { kind: 'command', command: 'true' } as const;
+// A finish list with one goal, as revision 0 records it, and revision 1,
+// which changes the command of F1.
+const GOAL_LIST = '{\n'
+  + '  "goals": [{ "id": "G1", "text": "the help names the option" }],\n'
+  + '  "items": [\n'
+  + '    { "id": "F1", "text": "t", "check": { "kind": "command", "command": "true" } }\n'
+  + '  ],\n'
+  + '  "fences": []\n'
+  + '}\n';
+const CHANGED_LIST = '{\n'
+  + '  "goals": [{ "id": "G1", "text": "the help names the option" }],\n'
+  + '  "items": [\n'
+  + '    { "id": "F1", "text": "t", "check": { "kind": "command", "command": "ls" } }\n'
+  + '  ],\n'
+  + '  "fences": []\n'
+  + '}\n';
+const START_CRITERION = 'Every goal in the goals of finish.json is reached when every item '
+  + 'passes; REWORK names each goal that a list where every item passes can leave unreached, '
+  + 'with that counter example.';
+const REVISION_CRITERION = 'After this revision every goal in the goals of finish.json is still '
+  + 'reached when every item passes; REWORK names each goal that a removed or changed item or '
+  + 'fence lets the list pass without, with that counter example.';
 const GUARD_ROWS = [
   { kind: 'skip', guard: 'others', command: 'git push', reason: 'leaves the machine' },
   { kind: 'refuse', guard: 'no-backup', cause: 'size', command: 'rm -rf big', reason: 'r' },
@@ -736,6 +758,133 @@ for (const [item, detail] of [
   });
 }
 
+test('writes R0 as the whole list in added lines and a judge row with its text', (t) => {
+  const run = makeRun(t);
+  const path = join(run.state.runDirectory, 'judge', 'R0.diff');
+
+  writeFileSync(join(run.state.runDirectory, 'finish.json'), GOAL_LIST);
+  const recorded = applyRecord(run.state, { kind: 'judge', item: 'R0' }, TIME);
+
+  assert.equal(
+    readFileSync(path, 'utf8'),
+    '--- /dev/null\n+++ b/finish.json\n@@ -0,0 +1,7 @@\n+{\n'
+      + '+  "goals": [{ "id": "G1", "text": "the help names the option" }],\n'
+      + '+  "items": [\n'
+      + '+    { "id": "F1", "text": "t", "check": { "kind": "command", "command": "true" } }\n'
+      + '+  ],\n'
+      + '+  "fences": []\n+}\n',
+  );
+  assert.deepEqual(recorded, {
+    kind: 'text',
+    text: 'recorded judge row 7; launch orchestra:diff-reviewer with the description '
+      + `"[standard] judge R0", the diff file ${ path } and the acceptance criterion: `
+      + `${ START_CRITERION }\n`,
+  });
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 7,
+    time: TIME,
+    kind: 'judge',
+    item: 'R0',
+    diff: path,
+    hash: hashText(GOAL_LIST),
+    list: GOAL_LIST,
+  });
+});
+
+test('judges as R0 the text revision 0 keeps once revision 0 exists', (t) => {
+  const run = makeRun(t);
+  const { runDirectory } = run.state;
+
+  writeFileSync(join(runDirectory, 'finish.json'), GOAL_LIST);
+  applyRecord(run.state, { kind: 'revise', reason: 'the start' }, TIME);
+  writeFileSync(join(runDirectory, 'finish.json'), CHANGED_LIST);
+  applyRecord(run.state, { kind: 'judge', item: 'R0' }, TIME_AFTER);
+
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 8,
+    time: TIME_AFTER,
+    kind: 'judge',
+    item: 'R0',
+    diff: join(runDirectory, 'judge', 'R0.diff'),
+    hash: hashText(GOAL_LIST),
+    list: GOAL_LIST,
+  });
+});
+
+test('refuses R0 for a list that names no goal and writes no row or diff', (t) => {
+  const run = makeRun(t);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'judge', item: 'R0' }, TIME), {
+    kind: 'failure',
+    detail: 'finish.json names no goal; write the goals of the handover into "goals" first',
+  });
+  assert.equal(readRows(run).length, 6);
+  assert.equal(existsSync(join(run.state.runDirectory, 'judge')), false);
+});
+
+test('writes R1 as the diff from revision 0 to revision 1 with revision 1\'s hash', (t) => {
+  const run = makeRevisedRun(t);
+  const path = join(run.state.runDirectory, 'judge', 'R1.diff');
+  const recorded = applyRecord(run.state, { kind: 'judge', item: 'R1' }, TIME_LATEST);
+
+  assert.equal(
+    readFileSync(path, 'utf8'),
+    '--- a/finish.json\n+++ b/finish.json\n@@ -1,7 +1,7 @@\n {\n'
+      + '   "goals": [{ "id": "G1", "text": "the help names the option" }],\n'
+      + '   "items": [\n'
+      + '-    { "id": "F1", "text": "t", "check": { "kind": "command", "command": "true" } }\n'
+      + '+    { "id": "F1", "text": "t", "check": { "kind": "command", "command": "ls" } }\n'
+      + '   ],\n'
+      + '   "fences": []\n }\n',
+  );
+  assert.deepEqual(recorded, {
+    kind: 'text',
+    text: 'recorded judge row 9; launch orchestra:diff-reviewer with the description '
+      + `"[standard] judge R1", the diff file ${ path } and the acceptance criterion: `
+      + `${ REVISION_CRITERION }\n`,
+  });
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 9,
+    time: TIME_LATEST,
+    kind: 'judge',
+    item: 'R1',
+    diff: path,
+    hash: hashText(CHANGED_LIST),
+  });
+});
+
+test('refuses to judge a revision record revise has not recorded', (t) => {
+  const run = makeRevisedRun(t);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'judge', item: 'R2' }, TIME_LATEST), {
+    kind: 'failure',
+    detail: 'record.jsonl holds no revision 2 of finish.json; judge R2 once record revise has '
+      + 'recorded it',
+  });
+  assert.equal(readRows(run).length, 8);
+});
+
+test('refuses to judge a revision whose previous revision keeps no text', (t) => {
+  const run = makeRun(t);
+  const { runDirectory } = run.state;
+
+  appendRunRow(runDirectory, { kind: 'revision', hash: 'h', reason: 'the start' }, TIME);
+  appendRunRow(
+    runDirectory,
+    { kind: 'revision', hash: hashText(GOAL_LIST), reason: 'r', list: GOAL_LIST },
+    TIME_AFTER,
+  );
+  writeFileSync(join(runDirectory, 'finish.json'), GOAL_LIST);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'judge', item: 'R1' }, TIME_LATEST), {
+    kind: 'failure',
+    detail: 'revision 1 of finish.json or the revision before it keeps no text of the list, '
+      + 'since an older version recorded it, so R1 has nothing to compare; judge a later '
+      + 'revision',
+  });
+  assert.equal(readRows(run).length, 8);
+});
+
 for (const [item, row] of [['F4', 1], ['F5', 2]] as const) {
   test(`holds ${ item } on guard row ${ String(row) } of its own check`, (t) => {
     const run = makeRun(t);
@@ -1067,6 +1216,27 @@ function makePlannedRun(t: TestContext): AfkRun {
   writeList(run, [{ id: 'F1', text: 'the tests pass', criterion: 'A1', check: QUICK_CHECK }]);
 
   return { ...run, state: { ...run.state, plan: PLAN, planSource: 'prompt-log' } };
+}
+
+// The run of makeRun whose record holds GOAL_LIST as revision 0, row 7, and
+// CHANGED_LIST as revision 1, row 8, which its finish.json holds.
+function makeRevisedRun(t: TestContext): AfkRun {
+  const run = makeRun(t);
+  const { runDirectory } = run.state;
+
+  appendRunRow(
+    runDirectory,
+    { kind: 'revision', hash: hashText(GOAL_LIST), reason: 'the start', list: GOAL_LIST },
+    TIME,
+  );
+  appendRunRow(
+    runDirectory,
+    { kind: 'revision', hash: hashText(CHANGED_LIST), reason: 'F1 runs ls', list: CHANGED_LIST },
+    TIME_AFTER,
+  );
+  writeFileSync(join(runDirectory, 'finish.json'), CHANGED_LIST);
+
+  return run;
 }
 
 // Writes the items as the run's finish.json, with no fence.
