@@ -77,6 +77,7 @@ const START_CRITERION = 'Every goal in the goals of finish.json is reached when 
 const REVISION_CRITERION = 'After this revision every goal in the goals of finish.json is still '
   + 'reached when every item passes; REWORK names each goal that a removed or changed item or '
   + 'fence lets the list pass without, with that counter example.';
+const DIRECTION = { stand: 'G1 is half built', drift: 'none', next: 'start S3' } as const;
 const WEEK_LINES = [
   'Current week (all models): 31% used, resets Dec 24',
   'Current week (Opus): 12% used, resets Dec 24',
@@ -1347,6 +1348,44 @@ test('writes a start limit row without running claude on a billed login', (t) =>
   });
   assert.deepEqual(readRows(run).at(-1), {
     n: 7, time: TIME, kind: 'limit', phase: 'start', cause,
+  });
+});
+
+test('writes a first direction row without --previous', (t) => {
+  const run = makeRun(t);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'direction', ...DIRECTION }, TIME), {
+    kind: 'text',
+    text: 'recorded direction row 7\n',
+  });
+  assert.deepEqual(readRows(run).at(-1), { n: 7, time: TIME, kind: 'direction', ...DIRECTION });
+});
+
+test('refuses a second direction row without --previous, naming the last one\'s next', (t) => {
+  const run = makeRun(t);
+
+  applyRecord(run.state, { kind: 'direction', ...DIRECTION }, TIME);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'direction', ...DIRECTION }, TIME_AFTER), {
+    kind: 'failure',
+    detail: 'name with --previous whether the change your last direction row promised '
+      + 'happened: start S3',
+  });
+  assert.equal(readRows(run).length, 7);
+});
+
+test('writes a second direction row with --previous', (t) => {
+  const run = makeRun(t);
+  const second = { ...DIRECTION, next: 'land S3', previous: 'S3 started' };
+
+  applyRecord(run.state, { kind: 'direction', ...DIRECTION }, TIME);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'direction', ...second }, TIME_AFTER), {
+    kind: 'text',
+    text: 'recorded direction row 8\n',
+  });
+  assert.deepEqual(readRows(run).at(-1), {
+    n: 8, time: TIME_AFTER, kind: 'direction', ...second,
   });
 });
 

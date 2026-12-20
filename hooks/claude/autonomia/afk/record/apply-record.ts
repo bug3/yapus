@@ -87,6 +87,8 @@ export function applyRecord(state: RunState, request: RecordRequest, time: strin
       return search(state, request);
     case 'limit':
       return recordLimit(state, runClaude, time);
+    case 'direction':
+      return direction(state, request, time);
   }
 }
 
@@ -475,6 +477,26 @@ export function recordLimit(state: RunState, runner: ClaudeRunner, time: string)
     : `not read, ${ reading.cause }`;
 
   return { kind: 'text', text: `recorded limit row ${ String(n) }: ${ shown }\n` };
+}
+
+// Writes the main agent's direction row. After its first, a row names with
+// --previous whether the change the last one promised happened.
+function direction(
+  state: RunState,
+  request: Extract<RecordRequest, { kind: 'direction' }>,
+  time: string,
+): Recorded {
+  const { runDirectory } = state;
+  const last = readRunRows(runDirectory).findLast(({ kind }) => kind === 'direction');
+
+  if (last !== undefined && request.previous === undefined) {
+    return fail('name with --previous whether the change your last direction row promised '
+      + `happened: ${ String(last.fields.next) }`);
+  }
+
+  const n = appendRunRow(runDirectory, request, time);
+
+  return { kind: 'text', text: `recorded direction row ${ String(n) }\n` };
 }
 
 // Writes one ask row for its items, when each is an item of finish.json with

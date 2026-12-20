@@ -305,6 +305,42 @@ test('writes a start limit row with its cause on a billed login', (t) => {
   );
 });
 
+test('appends a direction row through the bash entry point and names it', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = spawnSync(
+    'bash',
+    [
+      RUN_SH, 'claude/autonomia/afk/record', run.dataDir, run.sessionId,
+      'direction', '--stand', 'G1 is half built', '--drift', 'none', '--next', 'start S3',
+    ],
+    { cwd: run.projectRoot, encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
+  );
+  const [row] = readRows(run);
+
+  assert.deepEqual(
+    [recordRun.status, recordRun.stdout, recordRun.stderr],
+    [0, 'recorded direction row 1\n', ''],
+  );
+  assert.deepEqual(row, {
+    n: 1,
+    time: getTime(row),
+    kind: 'direction',
+    stand: 'G1 is half built',
+    drift: 'none',
+    next: 'start S3',
+  });
+});
+
+test('names the limit and direction words in the usage', (t) => {
+  const run = makeAfkRun(t);
+  const recordRun = runRecord([run.dataDir, run.sessionId, 'direction', '--stand', 'x']);
+
+  assert.equal(recordRun.status, 2);
+  assert.ok(recordRun.stderr.includes(
+    '; limit; direction --stand <text> --drift <text> --next <text> [--previous <text>]',
+  ));
+});
+
 function runRecord(args: readonly string[]) {
   return spawnSync(process.execPath, [MAIN, ...args], {
     encoding: 'utf8',

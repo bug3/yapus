@@ -135,6 +135,32 @@ test('reads a limit', () => {
   assert.deepEqual(parseRecordArgs(['limit']), { kind: 'limit' });
 });
 
+const DIRECTION = [
+  'direction',
+  '--stand', 'G1 is half built',
+  '--drift', 'none',
+  '--next', 'start S3',
+];
+
+test('reads a direction row, with --previous after its first', () => {
+  assert.deepEqual(
+    [
+      parseRecordArgs(DIRECTION),
+      parseRecordArgs(['direction', '--previous', 'S2 landed', ...DIRECTION.slice(1)]),
+    ],
+    [
+      { kind: 'direction', stand: 'G1 is half built', drift: 'none', next: 'start S3' },
+      {
+        kind: 'direction',
+        stand: 'G1 is half built',
+        drift: 'none',
+        next: 'start S3',
+        previous: 'S2 landed',
+      },
+    ],
+  );
+});
+
 const REFUSED: readonly (readonly string[])[] = [
   [],
   ['note'],
@@ -187,6 +213,12 @@ const REFUSED: readonly (readonly string[])[] = [
   ['search', ''],
   ['search', 'config', ''],
   ['limit', 'start'],
+  ['direction'],
+  DIRECTION.slice(0, -2),
+  [...DIRECTION, '--next', 'start S4'],
+  [...DIRECTION, '--previous', ''],
+  [...DIRECTION, '--reason', 'r'],
+  ['direction', '--stand', '', '--drift', 'none', '--next', 'n'],
 ];
 
 for (const args of REFUSED) {
