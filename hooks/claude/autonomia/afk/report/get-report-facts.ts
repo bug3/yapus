@@ -113,8 +113,8 @@ export interface ReportFacts {
   // time limit that a background subagent keeps active has an end reason
   // and no end.
   readonly hasEnded: boolean;
-  // The goals of the handover, as getHeadGoals takes them from revision 0 or
-  // finish.json, none when they name none, and whether they are verified.
+  // The goals of the handover, as getHeadGoals takes them, none when they
+  // name none, and whether they are verified.
   readonly goals: readonly Goal[];
   readonly goalCheck: GoalCheck;
   readonly directionReviews: DirectionReviews;

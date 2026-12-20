@@ -224,8 +224,7 @@ function readBoundPlan(state: RunState): BoundPlanRead {
 // asked do not hold; each threshold passed is a cause of it, after hour. None
 // when no launch is left in the session's budget, finish.json cannot be
 // read or the goals of the handover hold none, read as the head reads them
-// (getHeadGoals): revision 0's kept list, or finish.json in a record of an
-// older version; the review judges the run against those goals.
+// (getHeadGoals); the review judges the run against those goals.
 function askReview(
   { target, time, env }: RunStop,
   state: RunState,
