@@ -1,4 +1,5 @@
 import { runGit } from '../../../../../shared/git/run-git.ts';
+import { toPlanId } from '../../../plans/read-plan-rows.ts';
 
 // A branch whose commits since the handover count: its name as the head
 // shows it, its tip, and the ref or commit its commits count from.
@@ -17,11 +18,13 @@ export interface BranchCommits {
 
 // What the report already read: the branch counted first with its tip and
 // base, when the report reads one; the names of the plan's other branches,
-// in order, each counted when the repository holds it; the prefix of the
-// restore point's refs and the commit HEAD named at the handover.
+// in order, each counted when the repository holds it; the ids of the plan's
+// rows, as toPlanId gives them; the prefix of the restore point's refs and the
+// commit HEAD named at the handover.
 export interface PlanBranchReads {
   readonly first: CountedBranch | undefined;
   readonly names: readonly string[];
+  readonly rowIds: readonly string[];
   readonly restorePrefix: string;
   readonly handoverCommit: string;
 }
@@ -32,8 +35,10 @@ const SUCCESS = 0;
 
 // The commits on the plan's branches since the handover: the first branch,
 // then each named branch the repository holds, then each branch whose name
-// is one of theirs followed by "-" and more, in the order of git
-// for-each-ref. A branch counts from its copy under the restore point's refs
+// is one of theirs followed by "-" and one of the plan's row ids, padded or
+// not and in either case, such as feat/x-s03 for S3, in the order of git
+// for-each-ref; another work's branch that only shares the name's start, such
+// as feat/x-export, is not counted. A branch counts from its copy under the restore point's refs
 // when it has one, else from the handover commit, the first branch from its
 // own base. Every tip is read as a commit id once, and the counts read
 // those ids. The total is git rev-list --count of every tip not held by any
@@ -51,9 +56,16 @@ export function countBranchCommits(
   const copies = new Set(readNames(git, `${ reads.restorePrefix }${ HEADS }`));
   const prefixes = [...(first === undefined ? [] : [first.name]), ...reads.names]
     .map((name) => `${ name }-`);
+  const rowIds = new Set(reads.rowIds);
+  const isRowBranch = (name: string): boolean => prefixes.some((prefix) => {
+    const rest = name.startsWith(prefix) ? name.slice(prefix.length) : '';
+    const id = toPlanId(rest.toUpperCase());
+
+    return id !== undefined && rowIds.has(id);
+  });
   const others = [
     ...reads.names.filter((name) => names.includes(name)),
-    ...names.filter((name) => prefixes.some((prefix) => name.startsWith(prefix))),
+    ...names.filter(isRowBranch),
   ].map((name) => ({
     name,
     tip: `${ BRANCHES }${ name }`,

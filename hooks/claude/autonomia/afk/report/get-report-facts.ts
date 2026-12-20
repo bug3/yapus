@@ -5,6 +5,7 @@ import type { DecisionRecordRow } from '../../../../shared/decisions/decision-ro
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
 import { isMasterPlan } from '../../plans/find-master-plan.ts';
+import { readPlanRows } from '../../plans/read-plan-rows.ts';
 import { STATE_TREE } from '../command/start-run.ts';
 import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
@@ -264,7 +265,10 @@ export function getReportFacts(
     planCommits: bound.kind === 'read' && bound.plan !== undefined
       ? readPlanCommits(
         root,
-        { landing: onLanding.landing, named: list?.branch, rootBranch: branch, subPlans, moved },
+        {
+          landing: onLanding.landing, named: list?.branch, rootBranch: branch, subPlans, moved,
+          rowIds: getRowIds(bound.plan.text),
+        },
         { restorePrefix, handoverCommit: restorePoint.commit, env },
       )
       : { kind: 'single' },
@@ -339,12 +343,21 @@ function readRunLaunches(state: RunState, env: NodeJS.ProcessEnv): SessionLaunch
     };
 }
 
+// The ids of the plan's rows, as readPlanRows reads them; none for a plan
+// with no table of rows or no text.
+function getRowIds(planText: string | undefined): readonly string[] {
+  const rows = planText === undefined ? { kind: 'none' as const } : readPlanRows(planText);
+
+  return rows.kind === 'none' ? [] : rows.rows.map(({ id }) => id);
+}
+
 // The commits on the plan's branches since the handover, the landing branch
 // first: the branch finish.json names, from its base when the report reads
 // it elsewhere, else from its copy or the handover commit when it is not the
 // work root's, as in a master plan's run; else the work root's HEAD, named
 // HEAD when detached, from the handover commit; then the Sub-plans branches
-// the run made. When the report lists branches moved since the handover, as
+// the run made, and each branch named after one of them and a row id of the
+// plan. When the report lists branches moved since the handover, as
 // for a plan that names no branch on a default branch, the work root's HEAD
 // first, then each moved branch, labeled moved. A git command that fails gives
 // its first line, as does a failed read of the moved branches.
@@ -356,6 +369,7 @@ function readPlanCommits(
     readonly rootBranch: string;
     readonly subPlans: SubPlanBranches;
     readonly moved: MovedBranches;
+    readonly rowIds: readonly string[];
   },
   handover: {
     readonly restorePrefix: string;
@@ -363,7 +377,7 @@ function readPlanCommits(
     readonly env: NodeJS.ProcessEnv;
   },
 ): PlanCommits {
-  const { landing, named, rootBranch, subPlans, moved } = reads;
+  const { landing, named, rootBranch, subPlans, moved, rowIds } = reads;
   const { restorePrefix, handoverCommit, env } = handover;
 
   if (moved.kind === 'unread') {
@@ -390,7 +404,11 @@ function readPlanCommits(
   }
 
   try {
-    const commits = countBranchCommits(root, { first, names, restorePrefix, handoverCommit }, env);
+    const commits = countBranchCommits(
+      root,
+      { first, names, rowIds, restorePrefix, handoverCommit },
+      env,
+    );
 
     return isMoved ? { kind: 'moved', commits } : { kind: 'read', commits };
   } catch (error) {

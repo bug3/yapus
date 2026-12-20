@@ -2165,8 +2165,9 @@ test('counts no launch after the end of a run that has ended', (t) => {
 });
 
 test('counts the commits on the plan\'s branches once in a run bound to a plan', (t) => {
+  const text = '# work\n\n## Slices\n\n| Id | Intent |\n|---|---|\n| S01 | a |\n| S02 | b |\n';
   const run = makeAfkRun(t, {
-    files: [{ path: `.yapus/plans/${ MASTER_PLAN }/plan.md`, text: '# work\n' }],
+    files: [{ path: `.yapus/plans/${ MASTER_PLAN }/plan.md`, text }],
     state: { plan: MASTER_PLAN, planSource: 'prompt-log' },
   });
   const root = run.projectRoot;
@@ -2179,6 +2180,9 @@ test('counts the commits on the plan\'s branches once in a run bound to a plan',
   commitOn(run, 'feat/x-s02');
   runGit(['branch', 'feat/other', restorePoint.commit], root);
   commitOn(run, 'feat/other');
+  // Another work's branch, named as the plan's branch and no row of it.
+  runGit(['branch', 'feat/x-export', restorePoint.commit], root);
+  commitOn(run, 'feat/x-export');
 
   const { head } = writeReport(run.state, restorePoint, process.env);
 
