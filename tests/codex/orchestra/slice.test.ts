@@ -73,7 +73,8 @@ function script({ messages, edited }: Probe): Step {
 
   if (reply?.verdict === 'GO') {
     return { name: 'start', namespace,
-      args: { role: 'finisher', paths: [FILE], plan: PLAN, slice, criteria } };
+      // An unavailable base keeps this test on the proposal route on macOS too.
+      args: { role: 'finisher', paths: [FILE], plan: PLAN, slice, criteria, base: 'missing' } };
   }
 
   if (reply?.verdict === 'PROPOSAL') {
