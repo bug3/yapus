@@ -51,17 +51,24 @@ test('counts a fence whose paths or text changed as removed', () => {
   );
 });
 
-test('counts nothing for an added item, an added fence or items in another order', () => {
+test('counts nothing for an added item, an added fence or a review item moved', () => {
+  const [first, second, third] = LIST.items;
   const current = {
     ...LIST,
-    items: [
-      { id: 'F4', text: 'the build passes', check: CHECK },
-      ...LIST.items.toReversed(),
-    ],
+    items: [{ id: 'F4', text: 'the build passes', check: CHECK }, third, first, second],
     fences: [SITE, { text: 'leave the logo', paths: ['logo.svg'] }],
   };
 
   assert.deepEqual(getChangedItems(toText(LIST), toText(current)), { items: [], fences: [] });
+});
+
+test('counts command items that run in another order, since they share one tree', () => {
+  const current = { ...LIST, items: LIST.items.toReversed() };
+
+  assert.deepEqual(getChangedItems(toText(LIST), toText(current)), {
+    items: ['F1', 'F2'],
+    fences: [],
+  });
 });
 
 test('compares nothing when a text is not a finish list', () => {
