@@ -36,24 +36,48 @@ const BRANCHES = 'refs/heads/';
 const HEADS = 'heads/';
 const SUCCESS = 0;
 
-// The commits on the plan's branches since the handover: the first branch,
-// then each named branch the repository holds, then each branch whose name
-// is one of theirs followed by "-" and one of the plan's row ids, padded or
-// not and in either case, such as feat/x-s03 for S3, in the order of git
-// for-each-ref; another work's branch that only shares the name's start, such
-// as feat/x-export, is not counted; then the last branch, unless a branch
-// before it has its name. A branch counts from its copy under the restore
-// point's refs when it has one, else from the handover commit, the first and
-// the last branch from their own base. Every tip is read as a commit id once,
-// and the counts read those ids. The total is git rev-list --count of every tip not held by any
-// base, and each branch counts the commits of that set no tip before it
-// holds, so a commit two branches share counts once. Git runs with env in
-// root; a git command that fails throws; reads only.
+// The commits on the plan's branches since the handover, the branches as
+// listCountedBranches gives them. Every tip is read as a commit id once, and
+// the counts read those ids. The total is git rev-list --count of every tip
+// not held by any base, and each branch counts the commits of that set no tip
+// before it holds, so a commit two branches share counts once. Git runs with
+// env in root; a git command that fails throws; reads only.
 export function countBranchCommits(
   root: string,
   reads: PlanBranchReads,
   env: NodeJS.ProcessEnv,
 ): BranchCommits {
+  const git = (args: readonly string[]): string => runGitIn(root, args, env);
+  const branches = listCountedBranches(root, reads, env);
+  const bases = branches.map(({ base }) => base);
+  const resolved = resolveTips(git, branches);
+  const count = (revisions: readonly string[]): number =>
+    Number(git(['rev-list', '--count', ...revisions, '--not', ...bases]));
+
+  return {
+    total: resolved.length === 0 ? 0 : count(resolved.map(({ id }) => id)),
+    counts: resolved.map(({ name, id }, index) => ({
+      name,
+      count: count([id, ...resolved.slice(0, index).map((earlier) => `^${ earlier.id }`)]),
+    })),
+  };
+}
+
+// The plan's branches with their tips and bases: the first branch, then each
+// named branch the repository holds, then each branch whose name is one of
+// theirs followed by "-" and one of the plan's row ids, padded or not and in
+// either case, such as feat/x-s03 for S3, in the order of git for-each-ref;
+// another work's branch that only shares the name's start, such as
+// feat/x-export, is not listed; then the last branch, unless a branch before
+// it has its name. A branch counts from its copy under the restore point's
+// refs when it has one, else from the handover commit, the first and the last
+// branch from their own base. Git runs with env in root; a git command that
+// fails throws; reads only.
+export function listCountedBranches(
+  root: string,
+  reads: PlanBranchReads,
+  env: NodeJS.ProcessEnv,
+): CountedBranch[] {
   const git = (args: readonly string[]): string => runGitIn(root, args, env);
   const { first } = reads;
   const names = readNames(git, BRANCHES);
@@ -76,24 +100,13 @@ export function countBranchCommits(
     base: copies.has(name) ? `${ reads.restorePrefix }${ HEADS }${ name }` : reads.handoverCommit,
   }));
   const { last } = reads;
-  const branches = [
+
+  return [
     ...(first === undefined ? [] : [first]),
     ...others,
     ...(last === undefined ? [] : [last]),
   ]
     .filter((branch, index, all) => all.findIndex(({ name }) => name === branch.name) === index);
-  const bases = branches.map(({ base }) => base);
-  const resolved = resolveTips(git, branches);
-  const count = (revisions: readonly string[]): number =>
-    Number(git(['rev-list', '--count', ...revisions, '--not', ...bases]));
-
-  return {
-    total: resolved.length === 0 ? 0 : count(resolved.map(({ id }) => id)),
-    counts: resolved.map(({ name, id }, index) => ({
-      name,
-      count: count([id, ...resolved.slice(0, index).map((earlier) => `^${ earlier.id }`)]),
-    })),
-  };
 }
 
 // Each branch's name with the commit id of its tip, in order, all read by one

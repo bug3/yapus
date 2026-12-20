@@ -4,8 +4,6 @@ import { runGit } from '../../../../shared/git/run-git.ts';
 import type { DecisionRecordRow } from '../../../../shared/decisions/decision-row-kinds.ts';
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
-import { isMasterPlan } from '../../plans/find-master-plan.ts';
-import { readPlanRows } from '../../plans/read-plan-rows.ts';
 import { STATE_TREE } from '../command/start-run.ts';
 import { type BoundPlan, getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
@@ -22,7 +20,6 @@ import {
   isAfterCheck,
 } from '../../../../shared/afk/finish-limits.ts';
 import {
-  isDefaultBranch,
   listDefaultBranches,
   readDefaults,
 } from '../../../shared/afk/state/get-default-branches.ts';
@@ -33,10 +30,12 @@ import { readSessionLaunches, type SessionLaunches } from '../state/read-session
 import type { AskRow } from '../state/run-row-kinds.ts';
 import { type ChangeSources, type FenceChange, getFenceChanges } from './get-fence-changes.ts';
 import {
-  type BranchCommits,
-  countBranchCommits,
-  type CountedBranch,
-} from './head/count-branch-commits.ts';
+  choosePlanBranches,
+  getRowIds,
+  getWorkRootBase,
+  isMovedRead,
+} from './head/choose-plan-branches.ts';
+import { type BranchCommits, countBranchCommits } from './head/count-branch-commits.ts';
 import { getGoalCheck, type GoalCheck, getHeadGoals } from './head/get-goal-check.ts';
 import { type FinishFiles, readFinishFiles } from './read-finish-files.ts';
 import { readReportRows, type ReportRows } from './read-report-rows.ts';
@@ -164,9 +163,6 @@ export interface ReportFacts {
 }
 
 const RESTORE_REF_PREFIX = 'refs/yapus/afk';
-// How the commits line names the work root's branch when HEAD is detached.
-const DETACHED = 'HEAD';
-const BRANCHES = 'refs/heads/';
 
 // The plan the run is bound to, undefined when it has none, or the first line
 // of the error that stopped its read.
@@ -348,27 +344,11 @@ function readRunLaunches(state: RunState, env: NodeJS.ProcessEnv): SessionLaunch
     };
 }
 
-// The ids of the plan's rows, as readPlanRows reads them; none for a plan
-// with no table of rows or no text.
-function getRowIds(planText: string | undefined): readonly string[] {
-  const rows = planText === undefined ? { kind: 'none' as const } : readPlanRows(planText);
-
-  return rows.kind === 'none' ? [] : rows.rows.map(({ id }) => id);
-}
-
-// The commits on the plan's branches since the handover, the landing branch
-// first: the branch finish.json names, from its base when the report reads
-// it elsewhere, else from its copy or the handover commit when it is not the
-// work root's, as in a master plan's run; else the work root's HEAD, named
-// HEAD when detached, from its base (getWorkRootBase); then the Sub-plans
-// branches
-// the run made, and each branch named after one of them and a row id of the
-// plan; last the work root's HEAD as above when it is not counted first, as
-// beside a branch finish.json names elsewhere, so the commits the run left on
-// it still count. When the report lists branches moved since the handover, as
-// for a plan that names no branch on a default branch, the work root's HEAD
-// first, then each moved branch, labeled moved. A git command that fails gives
-// its first line, as does a failed read of the moved branches.
+// The commits on the plan's branches since the handover, the branches as
+// choosePlanBranches picks them and countBranchCommits adds to them, labeled
+// moved when the report lists branches moved since the handover, as for a
+// plan that names no branch on a default branch. A git command that fails
+// gives its first line, as does a failed read of the moved branches.
 function readPlanCommits(
   root: string,
   reads: {
@@ -386,44 +366,22 @@ function readPlanCommits(
     readonly env: NodeJS.ProcessEnv;
   },
 ): PlanCommits {
-  const { landing, named, rootBranch, subPlans, moved, rowIds } = reads;
-  const { restorePrefix, handoverCommit, env } = handover;
+  const { subPlans, moved } = reads;
+  const { env } = handover;
 
   if (moved.kind === 'unread') {
     return { kind: 'moved-unread', cause: moved.cause };
   }
 
   const isMoved = moved.branches.length > 0;
-  const subPlanNames = subPlans.kind === 'master' ? subPlans.branches.map(({ name }) => name) : [];
-  const isNamedApart = named !== undefined && named !== rootBranch;
-  const workRoot: CountedBranch = {
-    name: rootBranch === '' ? DETACHED : rootBranch,
-    tip: 'HEAD',
-    base: handover.rootBase,
-  };
-  let first: CountedBranch | undefined;
-
-  if (landing.kind === 'elsewhere') {
-    first = { name: landing.name, tip: `refs/heads/${ landing.name }`, base: landing.base };
-  } else if (!isNamedApart) {
-    first = workRoot;
-  }
-
-  let names = subPlanNames;
-
-  if (isMoved) {
-    names = moved.branches.map(({ name }) => name);
-  } else if (first === undefined && isNamedApart) {
-    names = [named, ...subPlanNames];
-  }
+  const branches = choosePlanBranches({
+    ...reads,
+    subPlanNames: subPlans.kind === 'master' ? subPlans.branches.map(({ name }) => name) : [],
+    moved: moved.branches.map(({ name }) => name),
+  }, handover);
 
   try {
-    const commits = countBranchCommits(
-      root,
-      { first, names, last: first === workRoot ? undefined : workRoot, rowIds, restorePrefix,
-        handoverCommit },
-      env,
-    );
+    const commits = countBranchCommits(root, branches, env);
 
     return isMoved ? { kind: 'moved', commits } : { kind: 'read', commits };
   } catch (error) {
@@ -431,26 +389,6 @@ function readPlanCommits(
 
     return isMoved ? { kind: 'moved-unread', cause } : { kind: 'unread', cause };
   }
-}
-
-// Where the work root's own commits count from: the copy of its branch under
-// the restore point when the run ended on a branch other than the one checked
-// out at the handover that had a copy then, so the commits it held before the
-// run are not counted; else the handover commit.
-function getWorkRootBase(
-  rootBranch: string,
-  handover: {
-    readonly restorePrefix: string;
-    readonly restoreRefs: readonly string[];
-    readonly commit: string;
-    readonly branch: string | undefined;
-  },
-): string {
-  const ref = `${ BRANCHES }${ rootBranch }`;
-  const copy = `${ handover.restorePrefix }heads/${ rootBranch }`;
-  const isOther = rootBranch !== '' && ref !== handover.branch;
-
-  return isOther && handover.restoreRefs.includes(copy) ? copy : handover.commit;
 }
 
 // The finish files with each item of the last check that neither passes nor
@@ -512,10 +450,8 @@ function readBoundPlan(state: RunState, list: FinishList | undefined): BoundPlan
 }
 
 // The branches that moved since the handover, when the report cannot tell
-// which is the run's: finish.json names no branch or cannot be read, no master
-// plan is bound, an unread plan read as none, and the work root is on a
-// default branch or detached, so its own branch holds no work of the run;
-// none otherwise. A git command that fails gives its first line.
+// which is the run's (isMovedRead); none otherwise. A git command that fails
+// gives its first line.
 function readMovedBranches(
   state: RunState,
   reads: {
@@ -529,10 +465,10 @@ function readMovedBranches(
 ): MovedBranches {
   const { list, bound, rootBranch } = reads;
   const planText = bound.kind === 'read' ? bound.plan?.text : undefined;
-  const isMaster = planText !== undefined && isMasterPlan(planText);
-  const isOnDefault = rootBranch === '' || isDefaultBranch(reads.defaultBranches, rootBranch);
 
-  if (list?.branch !== undefined || isMaster || !isOnDefault) {
+  if (!isMovedRead({
+    named: list?.branch, planText, rootBranch, defaultBranches: reads.defaultBranches,
+  })) {
     return { kind: 'read', branches: [] };
   }
 
