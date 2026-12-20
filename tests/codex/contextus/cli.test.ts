@@ -428,6 +428,52 @@ function mixedDive(lab: Lab): Invocation {
   return call(lab, 'dive', { plan: PLAN, questions });
 }
 
+test('a web-only dive skips the reader probe and reuses its id across reader changes',
+  async (t) => {
+    const lab = makeLab(t);
+    const questions = QUESTIONS.map(({ question }) => ({ lane: 'web', question }));
+    const parent = 'gpt-6.3-astra';
+    const request = { ...mixedDive(lab), model: parent, args: { plan: PLAN, questions } };
+    const jobs = new Map<string, AbortController>();
+    const settings = join(codexStateRoot(lab.env), 'global/orchestra/codex-roles.json');
+    const online = Object.fromEntries([['web-researcher', { model: parent, effort: 'medium' }]]);
+    const choices = { format: 1, profile: lab.codex, parent };
+    const workers = {
+      open: () => Promise.reject(new Error('Unexpected catalog probe')),
+      run: () => Promise.resolve('{"claims":[],"followUps":[]}'),
+    };
+
+    writeRecord(settings, { ...choices, roles: online });
+    const { id } = await dive(request, jobs, workers);
+    const report = await dive({ ...request, name: 'result', args: { id } }, jobs);
+
+    assert.equal(report.state, 'completed', String(report.detail));
+    assert.equal(report.model, parent);
+    writeRecord(settings, { ...choices, roles: {
+      ...online, reader: { model: 'other', effort: 'low' },
+    } });
+    assert.deepEqual(await dive(request, jobs, workers), { id, state: 'completed' });
+  });
+
+test('shutdown during the model probe stops the dive before admission', async (t) => {
+  const request = { ...mixedDive(makeLab(t)), model: 'gpt-6.3-astra' };
+  const jobs = new Map<string, AbortController>();
+  const open: typeof openWorker = (parent, task) => {
+    jobs.forEach((controller) => {
+      controller.abort();
+    });
+    assert.ok(task.signal.aborted);
+    task.starting?.();
+
+    return Promise.reject(new Error(parent.model));
+  };
+  const run = t.mock.fn(() => Promise.reject(new Error('Unexpected launch')));
+
+  await assert.rejects(dive(request, jobs, { open, run }), { name: 'AbortError' });
+  assert.equal(run.mock.callCount(), 0);
+  assert.equal(jobs.size, 0);
+});
+
 test('rechecks the shipped model before reusing a dive that fell back', async (t) => {
   const lab = makeLab(t);
   const request = { ...mixedDive(lab), model: 'gpt-6.3-astra' };
