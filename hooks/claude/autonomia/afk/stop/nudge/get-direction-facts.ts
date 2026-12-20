@@ -99,7 +99,7 @@ export function getDirectionFacts(input: DirectionInput): DirectionFacts {
     getTimeLine(input),
     getFinishLine(input.results, counts),
     ...getPlanLines(input, done, last),
-    getLaunchLine(input.launches, last === undefined ? input.state.startedAt : getTime(last)),
+    getLaunchLine(input.launches, last),
     ...getRepeatLines(input.launches),
     getRevisionLine(rows, last),
     ...getAskLines(input.review),
@@ -251,9 +251,13 @@ function getDoneSince(done: readonly PlanRow[], last: StoredRow): PlanRow[] {
   return done.filter(({ id }) => !before.has(id));
 }
 
-function getLaunchLine(launches: readonly SessionLaunch[], since: string): string {
-  const after = getTopLevel(launches)
-    .filter((launch) => Date.parse(launch.time) >= Date.parse(since));
+// The top-level building and plan review launches since the last direction
+// check, after its time, since that check counted a launch at its own time,
+// or all of them at the first check, the launches being those since the
+// run's start.
+function getLaunchLine(launches: readonly SessionLaunch[], last: StoredRow | undefined): string {
+  const since = last === undefined ? Number.NEGATIVE_INFINITY : Date.parse(getTime(last));
+  const after = getTopLevel(launches).filter((launch) => Date.parse(launch.time) > since);
   const building = after.filter(({ agentType }) => BUILDERS.has(agentType)).length;
   const reviews = after.filter(({ agentType }) => agentType === PLAN_REVIEWER).length;
 

@@ -162,6 +162,24 @@ test('counts top-level building and plan review launches since the last check', 
     .includes('- Launches since the last check: 2 for building, 1 plan reviews.'));
 });
 
+test('counts a launch at the time of a check in that check\'s interval alone', () => {
+  const at = '2026-12-20T10:30:00.000Z';
+  const launches = [getLaunch('orchestra:finisher', START), getLaunch('orchestra:finisher', at)];
+  const first = getDirectionFacts({ ...NO_PLAN, time: at, launches });
+  const rows = [getStoredRow(1, 'check', { scope: 'direction', time: at })];
+  const later = '2026-12-20T11:00:00.000Z';
+  const second = getDirectionFacts({ ...NO_PLAN, time: later, rows, launches });
+
+  assert.deepEqual(
+    [first, second].map(({ reason }) => getLines(reason)
+      .find((line) => line.startsWith('- Launches since the last check: '))),
+    [
+      '- Launches since the last check: 2 for building, 0 plan reviews.',
+      '- Launches since the last check: 0 for building, 0 plan reviews.',
+    ],
+  );
+});
+
 test('counts the plan reviews after each plan\'s first, top-level alone', () => {
   const at = '2026-12-20T10:05:00.000Z';
   const review = (tags: readonly string[]): SessionLaunch =>
