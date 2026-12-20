@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
+import { withLock } from '../../../shared/files/with-lock.ts';
 import { writeRefusal } from '../../../shared/files/write-refusal.ts';
 import { continueWork } from '../../../shared/handoff/continue-work.ts';
 import { searchSessions } from '../../../shared/handoff/search-sessions.ts';
@@ -62,10 +63,17 @@ async function main(): Promise<string> {
       return oldHistory(cwd, env, query);
     }
 
-    const job = ['checkpoint', 'release'].includes(operation ?? '')
-      ? jobEvidence(runtime, env, session) : {};
+    const current = { session, env, cwd, client: 'codex' } as const;
 
-    return continueWork({ session, env, cwd, client: 'codex', ...job }, args);
+    if (operation === 'checkpoint' || operation === 'release') {
+      // Admission holds the ledger lock while it debits work and publishes the job.
+      // Keep the same ledger then work order through the ownership update.
+      return withLock(join(runtime, 'orchestra'), () => continueWork({
+        ...current, ...jobEvidence(runtime, env, session),
+      }, args));
+    }
+
+    return continueWork(current, args);
   }
 
   throw new Error('Use organize, upgrade, record or handoff');

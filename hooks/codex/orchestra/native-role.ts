@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, realpathSync, statSync, unlinkSync } from 'node:fs';
+import { open } from 'node:fs/promises';
+import { join, sep } from 'node:path';
 import { activeRun } from '../../shared/afk/active-run.ts';
 import { hashText } from '../../shared/files/hash-text.ts';
 import { withLock } from '../../shared/files/with-lock.ts';
@@ -7,6 +8,7 @@ import { writeRecord } from '../../shared/files/write-record.ts';
 import { type Fields, readRecord } from '../../shared/files/read-record.ts';
 import { projectIdentity } from '../../shared/history/project-identity.ts';
 import { isRecord } from '../../shared/is-record.ts';
+import { isSafeId } from '../../shared/is-safe-id.ts';
 import { limits } from '../../shared/orchestra/limits.ts';
 import {
   getSessionsDirectory, listSessionRecords,
@@ -19,10 +21,12 @@ import type { Hook } from '../session/read-hook.ts';
 import { context, deny } from '../session/run-hook.ts';
 import { currentSlot } from './jobs/current-slot.ts';
 import { CAPACITY, type Job, NATIVE_ROLE, reserve, settle, snapshot } from './jobs/ledger.ts';
+import type { Invocation } from './register.ts';
 import { validateReturn } from './roles/prepare-task.ts';
 
 const RETURN = 'Open the return with DONE, PARTIAL, QUESTIONS or BLOCKED on a line of its own.';
 const SPAWN = 'spawn_agent';
+const RECONNECT_MS = 5000;
 
 export function isNative(tool: unknown): boolean {
   return tool === SPAWN || tool === 'spawn_agents_on_csv' || tool === 'resume_agent';
@@ -52,8 +56,7 @@ function claudeRun({ home, initial, env }: Hook): boolean {
 
       const run = readRecord(entry.path);
 
-      if ((typeof run.endedAt === 'string' && Number.isFinite(Date.parse(run.endedAt)))
-        || (typeof run.deadline === 'string' && Date.parse(run.deadline) < Date.now())) {
+      if (typeof run.endedAt === 'string' && Number.isFinite(Date.parse(run.endedAt))) {
         continue;
       }
 
@@ -108,7 +111,7 @@ export function admitNative(hook: Hook): Fields | undefined {
     : deny(`Operator launch refused (${ admission.kind }). Check the existing jobs.`);
 }
 
-function childId(response: unknown): string | undefined {
+function record(response: unknown): Fields | undefined {
   let reply = response;
 
   if (typeof response === 'string') {
@@ -119,8 +122,88 @@ function childId(response: unknown): string | undefined {
     }
   }
 
-  return isRecord(reply) && typeof reply.agent_id === 'string' && reply.agent_id !== ''
-    ? reply.agent_id : undefined;
+  return isRecord(reply) ? reply : undefined;
+}
+
+// Only the parent hook supplies this path. A stop has no call id, so even one
+// waiting child is insufficient without the matching spawn and its output.
+async function recordedChild(
+  request: Invocation, call: string,
+): Promise<Fields | undefined> {
+  const { transcript, profile, session } = request;
+
+  if (transcript === undefined) {
+    return undefined;
+  }
+
+  try {
+    const path = realpathSync(transcript);
+
+    if (!path.startsWith(join(profile, 'sessions') + sep) || !statSync(path).isFile()) {
+      return undefined;
+    }
+
+    await using file = await open(path);
+    const signal = AbortSignal.timeout(RECONNECT_MS);
+    const reply = await spawnReply(file.readLines({ signal }), session, call);
+
+    return signal.aborted ? undefined : reply;
+  } catch {
+    // Missing or unreadable history leaves the launch pending.
+    return undefined;
+  }
+}
+
+async function spawnReply(
+  lines: AsyncIterable<string>, session: string, call: string,
+): Promise<Fields | undefined> {
+  let hasParent = false;
+  let hasSpawn = false;
+  let reply: Fields | undefined;
+
+  for await (const line of lines) {
+    const row = record(line);
+
+    if (!isRecord(row?.payload)) {
+      return undefined;
+    }
+
+    const { payload } = row;
+
+    if (row.type === 'session_meta') {
+      if (hasParent || payload.id !== session) {
+        return undefined;
+      }
+
+      hasParent = true;
+    } else if (row.type === 'response_item' && payload.call_id === call) {
+      if (!hasParent || reply !== undefined) {
+        return undefined;
+      }
+
+      if (!hasSpawn && payload.type === 'function_call' && payload.name === SPAWN
+        && payload.namespace === 'multi_agent_v1'
+        && record(payload.arguments)?.agent_type === OPERATOR) {
+        hasSpawn = true;
+      } else if (hasSpawn && payload.type === 'function_call_output') {
+        reply = record(payload.output);
+
+        if (reply === undefined) {
+          return undefined;
+        }
+      } else {
+        return undefined;
+      }
+    }
+  }
+
+  return reply;
+}
+
+export async function reconnectNative(request: Invocation, job: Job): Promise<void> {
+  const response = await recordedChild(request, job.call);
+
+  bind(join(request.runtime, 'orchestra'), job.call, response);
 }
 
 function finish(directory: string, job: Job, text: string): void {
@@ -134,26 +217,24 @@ function finish(directory: string, job: Job, text: string): void {
 
 // SubagentStart precedes the response and has no call id. Pair only by the
 // returned thread id. Serialize the two hooks in case the child finishes first.
-function bind(directory: string, input: Fields): void {
+function bind(directory: string, call: unknown, response: unknown): void {
+  const thread = record(response)?.agent_id;
+
+  if (!isSafeId(thread)) {
+    return;
+  }
+
   const returns = join(directory, 'returns');
 
   withLock(returns, () => {
     const job = snapshot(directory).jobs.find((entry) => entry.role === NATIVE_ROLE
-      && entry.call === input.tool_use_id && entry.state === 'reserved');
+      && entry.call === call && entry.state === 'reserved');
 
     if (job === undefined) {
       return;
     }
 
-    const thread = childId(input.tool_response);
     const { generation, id } = job;
-
-    if (thread === undefined) {
-      settle(directory, id, { generation, state: 'failed', text: 'No operator id in the reply' });
-
-      return;
-    }
-
     const path = join(returns, hashText(thread));
 
     if (settle(directory, id, { generation, state: 'running', thread }) && existsSync(path)) {
@@ -187,7 +268,7 @@ export function nativeEvent(hook: Hook): Fields | undefined {
   const directory = join(hook.runtime, 'orchestra');
 
   if (event === 'PostToolUse' && input.tool_name === SPAWN && input.agent_id === undefined) {
-    bind(directory, input);
+    bind(directory, input.tool_use_id, input.tool_response);
 
     return undefined;
   }

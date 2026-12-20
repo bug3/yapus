@@ -5,7 +5,7 @@ import { test, type TestContext } from 'node:test';
 import { checkCommand } from '../../../hooks/codex/orchestra/check-command.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
 import { reserve, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
-import { register } from '../../../hooks/codex/orchestra/register.ts';
+import { invocation, register } from '../../../hooks/codex/orchestra/register.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
@@ -21,6 +21,8 @@ import { live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
 import type { Step } from '../fixtures/start-provider.ts';
 
+const META = '_meta';
+const TURN = 'x-codex-turn-metadata';
 const TYPE = 'yapus-mcp-operator';
 const SPAWN = { agent_type: TYPE, message: 'Use the probe' } as const;
 const CHILD = { agent_type: TYPE, agent_id: 'child' } as const;
@@ -85,8 +87,7 @@ test('denies a Codex repository or profile marker and an active Claude run', (t)
   assert.match(JSON.stringify(claude.admit()), /active run/i);
 });
 
-test('shares three inherited launches across a replay and a child start', async (t) => {
-  const { hook, directory, admit, event, bind, stop, status } = setup(t);
+function inherit(hook: Hook) {
   const { initial, env, session } = hook;
   const store = { base: machineStore(hook.home), project: projectIdentity(initial, env).id };
   const owner = { session, client: 'codex' } as const;
@@ -97,6 +98,14 @@ test('shares three inherited launches across a replay and a child start', async 
     stamp: { digest: 'tree', worktree: initial }, processes: [], baseline: 'base',
     point: { source: { ...owner, line: 1 }, decisions: [], task: 'read', summary: '', next: '' },
   });
+
+  return slot;
+}
+
+test('shares three inherited launches across a replay and a child start', async (t) => {
+  const { hook, directory, admit, event, bind, stop, status } = setup(t);
+  const slot = inherit(hook);
+  const { store } = slot;
   const managed = (call: string) => reserve(directory, {
     role: 'reader', slot, call, limit: 60, capacity: 4, generation: 2, tree: 'tree',
   });
@@ -200,14 +209,124 @@ test('pairs a child that finishes before the spawn response with its own call', 
   assert.deepEqual(snapshot(directory).jobs.map((job) => job.state), ['completed', 'reserved']);
 });
 
-test('treats a null Claude end time as absent until the run ends', (t) => {
+test('refuses a Claude run past its deadline until it records an end', (t) => {
   const { hook, admit } = setup(t);
   const path = join(userData(hook.home),
     'state/claude/profile/yapus/sessions/s/autonomia/afk.json');
+  const deadline = '2000-01-01T00:00:00Z';
   const endedAt: unknown = JSON.parse('null');
 
-  writeRecord(path, { projectRoot: hook.initial, endedAt });
+  writeRecord(path, { projectRoot: hook.initial, deadline, endedAt });
   assert.match(JSON.stringify(admit()), /active run/i);
-  writeRecord(path, { projectRoot: hook.initial, endedAt: '2026-12-20T09:00:00Z' });
+  writeRecord(path, { projectRoot: hook.initial, deadline, endedAt: '2026-12-20T09:00:00Z' });
   assert.equal(admit(), undefined);
+});
+
+test('keeps the inherited charge after an early stop and an unreadable reply', async (t) => {
+  const { hook, admit, event, directory, stop, bind } = setup(t);
+  const { store } = inherit(hook);
+
+  assert.equal(admit(), undefined);
+  await stop('DONE\nEvidence');
+  await event('PostToolUse', { ...hook.input, tool_response: '{' });
+  assert.equal(workRecord(store, 'work').remaining, 2);
+  assert.equal(snapshot(directory).jobs[0]?.state, 'reserved');
+  await bind();
+  assert.equal(snapshot(directory).jobs[0]?.state, 'completed');
+  assert.equal(workRecord(store, 'work').remaining, 2);
+});
+
+test('keeps an operator reserved when the response lacks a child id', async (t) => {
+  const { hook, admit, event, directory } = setup(t);
+
+  admit();
+  await event('PostToolUse', { ...hook.input, tool_response: { error: 'interrupted' } });
+  assert.equal(snapshot(directory).jobs[0]?.state, 'reserved');
+  await event('PostToolUse', { ...hook.input, tool_response: { agent_id: ' ' } });
+  assert.equal(snapshot(directory).jobs[0]?.state, 'reserved');
+});
+
+function reconnect(hook: Hook, id: string) {
+  const profile = String(hook.env.CODEX_HOME);
+  const root = join(profile, 'plugins/cache/yapus/orchestra/1');
+  const transcript = join(profile, 'sessions/parent.jsonl');
+  const args = { id };
+  const input = {
+    tool_input: args, tool_name: 'mcp__yapus_orchestra__reconnect', model: 'parent',
+    tool_use_id: 'control', turn_id: 'turn', transcript_path: transcript,
+  };
+  const turn = {
+    model: 'parent', thread_id: hook.session, session_id: hook.session, turn_id: 'turn',
+    workspaces: { [hook.initial]: {} }, reasoning_effort: 'medium', sandbox_mode: 'read-only',
+  };
+  const params = { name: 'reconnect', arguments: args, [META]: {
+    sessionId: hook.session, threadId: hook.session, callId: 'control',
+    plugin_id: 'orchestra@yapus', [TURN]: turn,
+  } };
+  const env = { ...hook.env, PLUGIN_ROOT: root };
+
+  mkdirSync(root, { recursive: true });
+  mkdirSync(join(profile, 'sessions'));
+  const spawn = { type: 'response_item', payload: {
+    type: 'function_call', namespace: 'multi_agent_v1', name: 'spawn_agent',
+    call_id: 'call', arguments: JSON.stringify(SPAWN),
+  } };
+  const reply = { type: 'response_item', payload: {
+    type: 'function_call_output', call_id: 'call', output: JSON.stringify({ agent_id: 'child' }),
+  } };
+  const run = (session: string, ...rows: readonly Fields[]) => {
+    const meta = { type: 'session_meta', payload: { id: session } };
+
+    writeFileSync(transcript, [meta, ...rows].map((row) => JSON.stringify(row)).join('\n'));
+    assert.equal(register({ ...hook, input, root, env }), undefined);
+
+    return dispatch(invocation(params, env), new Map());
+  };
+
+  return { run, spawn, reply };
+}
+
+test('reconnect pairs a saved stop with the interrupted spawn in the parent log', async (t) => {
+  const { hook, admit, directory, stop } = setup(t);
+  const { store } = inherit(hook);
+
+  admit();
+  admit({ tool_use_id: 'other' });
+  await stop('DONE\nEvidence');
+  const [job] = snapshot(directory).jobs;
+
+  assert.ok(job !== undefined);
+  const { run, spawn, reply } = reconnect(hook, job.id);
+
+  assert.equal((await run('other', spawn, reply)).state, 'reserved');
+  assert.equal((await run('root', reply)).state, 'reserved');
+  assert.equal((await run('root', spawn, reply, reply)).state, 'reserved');
+  const foreign = { ...spawn, payload: { ...spawn.payload, namespace: 'other' } };
+
+  assert.equal((await run('root', foreign, reply)).state, 'reserved');
+  assert.equal((await run('root', spawn, reply)).state, 'completed');
+  assert.equal(snapshot(directory).jobs[0]?.verdict, 'DONE');
+  assert.equal(snapshot(directory).jobs[1]?.state, 'reserved');
+  assert.equal(workRecord(store, 'work').remaining, 1);
+});
+
+test('distinguishes an MCP call lookup from a native operator launch', () => {
+  const guide = readFileSync(join(SOURCE, 'docs/codex/orchestra.md'), 'utf8');
+
+  assert.match(guide, /The lookup uses no launch\./);
+  assert.match(guide, /The native MCP operator takes one launch\./);
+});
+
+test('reconnect binds the interrupted call and waits for its child to stop', async (t) => {
+  const { hook, admit, directory, stop } = setup(t);
+
+  admit();
+  const [job] = snapshot(directory).jobs;
+
+  assert.ok(job !== undefined);
+  const { run, spawn, reply } = reconnect(hook, job.id);
+
+  assert.equal((await run('root', spawn, reply)).state, 'running');
+  await stop('DONE\nEvidence');
+  assert.equal(snapshot(directory).jobs[0]?.state, 'completed');
 });

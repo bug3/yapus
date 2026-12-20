@@ -25,6 +25,7 @@ export interface Invocation {
   readonly initial: string;
   readonly runtime: string;
   readonly profile: string;
+  readonly transcript?: string;
   readonly plugin: string;
   readonly model: string;
   readonly effort: string;
@@ -108,6 +109,7 @@ export function register(hook: Hook): Fields | undefined {
   const registered = {
     format: 1, call, initial, root: plugin, profile, turn, epoch: receipt.epoch,
     name: tool.slice(PREFIX.length), fingerprint: fingerprint(input.tool_input),
+    ...tool === `${ PREFIX }reconnect` ? { transcript } : {},
     model: field(input, 'model'),
     desktopCli: hook.env.CODEX_APP_RUNTIME_CLI_PATH,
   };
@@ -163,6 +165,7 @@ export function invocation(params: Fields, env: NodeJS.ProcessEnv): Invocation {
 
   return {
     args, name, session, call, initial, runtime, plugin, env: home,
+    ...typeof request.transcript === 'string' ? { transcript: request.transcript } : {},
     ...typeof desktopCli === 'string' && isAbsolute(desktopCli)
       && ['codex', 'codex.exe'].includes(basename(desktopCli)) ? { desktopCli } : {},
     profile: field(request, 'profile'), model: field(turn, 'model'),

@@ -7,8 +7,11 @@ import { test, type TestContext } from 'node:test';
 import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
 import { currentSlot } from '../../../hooks/codex/orchestra/jobs/current-slot.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
-import { reserve, settle, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import {
+  NATIVE_ROLE, reserve, settle, snapshot,
+} from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { withLock } from '../../../hooks/shared/files/with-lock.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { continueWork } from '../../../hooks/shared/handoff/continue-work.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
@@ -212,4 +215,42 @@ test('selecting another checkpoint cannot bypass a spent handoff in the same ses
 
   assert.ok(other !== undefined);
   assert.throws(() => currentSlot({ ...request, args: { work: other.id } }), /inherited/u);
+});
+
+test('refuses release while a native launch holds the ledger before publication', (t) => {
+  const { directory, command, work, store, transfer } = handoff(t, 60);
+
+  withLock(directory, () => {
+    assert.throws(() => command('release', work.id, '2'), /Busy or abandoned lock/);
+  });
+  assert.equal(workRecord(store, work.id).released, false);
+  assert.match(transfer(), /"remaining":3/u);
+});
+
+test('keeps a pending operator from handing off after the startup receipt is gone', (t) => {
+  const { directory, command, request, work } = handoff(t, 60);
+  const slot = currentSlot(request);
+
+  assert.ok(slot !== undefined);
+  reserve(directory, { ...START, call: 'native', role: NATIVE_ROLE, limit: 60, slot });
+  fs.unlinkSync(join(directory, 'active.json'));
+  assert.throws(() => command('release', work.id, '2'), /pending workers/);
+});
+
+test('refuses to refund an unbound operator on a generic failure', (t) => {
+  const { directory, request, remaining, transfer } = handoff(t, 60);
+  const slot = currentSlot(request);
+
+  assert.ok(slot !== undefined);
+  const { id } = reserve(directory, {
+    ...START, call: 'native', role: NATIVE_ROLE, limit: 60, slot,
+  });
+  const failure = { generation: 2, state: 'failed' } as const;
+
+  assert.equal(settle(directory, id, failure), false);
+  assert.equal(remaining(), 2);
+  assert.throws(transfer, /pending workers/);
+  assert.ok(settle(directory, id, { generation: 2, state: 'running', thread: 'child' }));
+  assert.ok(settle(directory, id, failure));
+  assert.match(transfer(), /"remaining":2/u);
 });

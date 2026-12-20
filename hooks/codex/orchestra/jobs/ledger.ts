@@ -248,6 +248,13 @@ export function settle(directory: string, id: string, change: Change): boolean {
       return false;
     }
 
+    // No native hook proves a failed start. Only a child binding can resolve a reservation.
+    if (old.role === NATIVE_ROLE && old.state === 'reserved'
+      && (change.state !== 'running' || change.thread === undefined || change.thread.trim() === ''
+        || saved.jobs.some((job) => job.thread === change.thread))) {
+      return false;
+    }
+
     const updated = { ...old, ...change, updated: Date.now() };
 
     if (old.slot !== undefined && old.state === 'reserved' && change.state === 'failed') {
