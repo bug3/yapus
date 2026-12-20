@@ -25,8 +25,22 @@ const START_LIST: FinishList = {
   }],
   fences: [],
 };
-// A bound plan with no Sub-plans table.
-const SINGLE_PLAN = { plan: '2026-12/topic', criteria: [], text: '# Topic\n' };
+// A bound plan with a Slices table and no Sub-plans table.
+const SINGLE_PLAN = {
+  plan: '2026-12/topic',
+  criteria: [],
+  text: [
+    '# Topic',
+    '',
+    '## Slices',
+    '',
+    '| Id | Intent | Needs |',
+    '|---|---|---|',
+    '| S01 | a | none |',
+    '| S02 | b | none |',
+    '',
+  ].join('\n'),
+};
 const NOW_LIST: FinishList = {
   ...START_LIST,
   items: [{
@@ -49,6 +63,9 @@ test('writes the plan\'s moved branches as comments, then finish.json from revis
 
   git(root, ['switch', '--quiet', '-c', 'other']);
   commit(run, 'c.txt', 'feat: add c');
+  // Another work's branch, named as the plan's branch and no row of it.
+  git(root, ['switch', '--quiet', '-c', 'feat/x-export', handover]);
+  commit(run, 'e.txt', 'feat: add e');
   git(root, ['switch', '--quiet', 'feat/x']);
   const written = writeDiff(run, { list: { ...NOW_LIST, branch: 'feat/x' }, plan: SINGLE_PLAN });
   const text = readFileSync(written.path, 'utf8');
@@ -65,6 +82,7 @@ test('writes the plan\'s moved branches as comments, then finish.json from revis
   assert.ok(lines.includes('#  b.txt | 1 +'));
   assert.ok(lines.includes('#  2 files changed, 2 insertions(+)'));
   assert.ok(!text.includes('add c'));
+  assert.ok(!text.includes('feat/x-export'));
   assert.ok(text.includes('--- a/finish.json\n+++ b/finish.json\n'));
   assert.ok(lines.includes('   "goals": ['));
   assert.ok(lines.includes('       "text": "the help names the new option"'));
@@ -118,6 +136,47 @@ test('counts the named branch elsewhere from its copy at the handover', (t) => {
   assert.ok(!text.includes('before the handover'));
 });
 
+test('reads the work root\'s branch beside the branch finish.json names elsewhere', (t) => {
+  const run = makeStopRun(t);
+  const root = run.projectRoot;
+  const handover = git(root, ['rev-parse', '--short', 'HEAD']);
+
+  git(root, ['switch', '--quiet', '-c', 'feat/x']);
+  const landed = commit(run, 'a.txt', 'feat: add a');
+
+  git(root, ['switch', '--quiet', '-c', 'wip', handover]);
+  const own = commit(run, 'w.txt', 'feat: add w');
+  const lines = readFileSync(
+    writeDiff(run, { list: { ...NOW_LIST, branch: 'feat/x' }, plan: SINGLE_PLAN }).path,
+    'utf8',
+  ).split('\n');
+
+  assert.deepEqual(
+    lines.slice(0, 2),
+    [`# feat/x, since ${ handover }:`, `# ${ landed } feat: add a`],
+  );
+  assert.ok(lines.includes(`# wip, since ${ handover }:`));
+  assert.ok(lines.includes(`# ${ own } feat: add w`));
+});
+
+test('reads the work root\'s branch beside the named branch elsewhere with no plan bound', (t) => {
+  const run = makeStopRun(t);
+  const root = run.projectRoot;
+  const handover = git(root, ['rev-parse', '--short', 'HEAD']);
+
+  git(root, ['switch', '--quiet', '-c', 'feat/x']);
+  commit(run, 'a.txt', 'feat: add a');
+  git(root, ['switch', '--quiet', '-c', 'wip', handover]);
+  const own = commit(run, 'w.txt', 'feat: add w');
+  const lines = readFileSync(
+    writeDiff(run, { list: { ...NOW_LIST, branch: 'feat/x' } }).path,
+    'utf8',
+  ).split('\n');
+
+  assert.ok(lines.includes(`# wip, since ${ handover }:`));
+  assert.ok(lines.includes(`# ${ own } feat: add w`));
+});
+
 test('counts a branch the work root switched to from its copy at the handover', (t) => {
   const run = makeStopRun(t);
   const root = run.projectRoot;
@@ -154,7 +213,7 @@ test('reads every moved branch with no branch named and the work root on a defau
   );
 });
 
-test('reads the landing range alone with no plan bound', (t) => {
+test('reads the work root\'s branch alone with no plan and no branch named', (t) => {
   const run = makeStopRun(t);
   const root = run.projectRoot;
   const start = git(root, ['branch', '--show-current']);

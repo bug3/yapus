@@ -6,18 +6,25 @@ import { readRestorePoint } from '../../../../../shared/afk/restore/read-restore
 import { hashText } from '../../../../../shared/files/hash-text.ts';
 import { runGit } from '../../../../../shared/git/run-git.ts';
 import {
-  isDefaultBranch,
   listDefaultBranches,
   readDefaults,
 } from '../../../../shared/afk/state/get-default-branches.ts';
 import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
-import { isMasterPlan } from '../../../plans/find-master-plan.ts';
 import type { BoundPlan } from '../../finish/read-plan-criteria.ts';
 import { getHandoverCommit } from '../../landing/get-handover-commit.ts';
 import { getRunBranch } from '../../landing/get-run-branch.ts';
 import { listMovedBranches } from '../../landing/list-moved-branches.ts';
 import { getListDiff } from '../../record/judge/get-list-diff.ts';
-import type { CountedBranch } from '../../report/head/count-branch-commits.ts';
+import {
+  choosePlanBranches,
+  getRowIds,
+  getWorkRootBase,
+  isMovedRead,
+} from '../../report/head/choose-plan-branches.ts';
+import {
+  type CountedBranch,
+  listCountedBranches,
+} from '../../report/head/count-branch-commits.ts';
 import { getSubPlanBranches } from '../../report/sub-plans/get-sub-plan-branches.ts';
 import { getRestorePointRef } from '../../restore-point/get-restore-point-ref.ts';
 
@@ -32,9 +39,6 @@ export interface DirectionDiffInput {
   readonly plan: BoundPlan | undefined;
 }
 
-const BRANCHES = 'refs/heads/';
-const HEADS = 'heads/';
-const DETACHED = 'HEAD';
 const COMMENT = '# ';
 const NO_BRANCH = 'No branch of the plan moved since the handover.';
 const SUCCESS = 0;
@@ -86,22 +90,12 @@ function getBranchLines(input: DirectionDiffInput, env: NodeJS.ProcessEnv): stri
   return lines.length === 0 ? [NO_BRANCH] : lines;
 }
 
-// The plan's branches with their tips and bases, picked as the report's head
-// picks those whose commits it counts (readPlanCommits in
-// report/get-report-facts.ts and countBranchCommits). With no plan bound,
-// the landing range alone, as the report counts it: the branch finish.json
-// names from its base when it is elsewhere, else the work root's HEAD from
-// its base. With a plan, first the landing branch, the branch finish.json
-// names from its base when it is not the work root's, else the work root's
-// HEAD, named HEAD when detached, from its base: the copy of its branch under
-// the restore point when the run ended on a branch other than the one
-// checked out at the handover that had a copy then, else the handover
-// commit; then the Sub-plans branches the run made, or, when
-// finish.json names no branch, no master plan is bound and the work root is
-// on a default branch or detached, every branch moved since the handover;
-// then each branch whose name is one of theirs followed by "-" and more. A
-// branch after the first counts from its copy under the restore point's ref,
-// else from the handover commit, and each counts once.
+// The plan's branches with their tips and bases, by the rules the report's
+// head counts them by: those choosePlanBranches picks and listCountedBranches
+// adds to them. With no plan bound, these are the landing branch and, beside
+// a branch finish.json names elsewhere, the work root's HEAD, whose commits
+// the head counts too; with a plan, also the Sub-plans branches, the branches
+// named after a row id and the moved branches when isMovedRead holds.
 function listPlanBranches(
   { state, list, plan }: DirectionDiffInput,
   git: (args: readonly string[]) => string,
@@ -111,26 +105,26 @@ function listPlanBranches(
   const handoverCommit = getHandoverCommit(point);
   const restorePrefix = `${ getRestorePointRef(state.runId) }/`;
   const rootBranch = git(['branch', '--show-current']).trim();
-  const defaults = readDefaults(state.workRoot, env);
-  const defaultBranches = listDefaultBranches(defaults);
   const landing = getRunBranch({ state, list, plan }, () => handoverCommit);
-  const copies = new Set(readNames(git, `${ restorePrefix }${ HEADS }`));
-  // The work root's base, as the report reads it: the copy of its branch under
-  // the restore point when the run ended on a branch other than the one
-  // checked out at the handover that had a copy then, so the commits it held
-  // before the run are not counted; else the handover commit.
-  const isOtherBranch = rootBranch !== '' && `${ BRANCHES }${ rootBranch }` !== point.branch;
-  const rootBase = isOtherBranch && copies.has(rootBranch)
-    ? `${ restorePrefix }${ HEADS }${ rootBranch }`
-    : handoverCommit;
-  const landingBranch: CountedBranch = landing.kind === 'elsewhere'
-    ? { name: landing.name, tip: `${ BRANCHES }${ landing.name }`, base: landing.base }
-    : { name: rootBranch === '' ? DETACHED : rootBranch, tip: DETACHED, base: rootBase };
+  const restoreRefs = toLines(git(['for-each-ref', '--format=%(refname)', restorePrefix]));
+  const rootBase = getWorkRootBase(
+    rootBranch,
+    { restorePrefix, restoreRefs, commit: handoverCommit, branch: point.branch },
+  );
+  const handover = { restorePrefix, handoverCommit, rootBase };
+  const reads = { landing, named: list.branch, rootBranch };
 
   if (plan === undefined) {
-    return [landingBranch];
+    const single = choosePlanBranches(
+      { ...reads, subPlanNames: [], moved: [], rowIds: [] },
+      handover,
+    );
+
+    return listCountedBranches(state.workRoot, single, env);
   }
 
+  const defaults = readDefaults(state.workRoot, env);
+  const defaultBranches = listDefaultBranches(defaults);
   const subPlans = getSubPlanBranches(
     { state, plan },
     {
@@ -143,45 +137,20 @@ function listPlanBranches(
     },
     env,
   );
-  const isMaster = plan.text !== undefined && isMasterPlan(plan.text);
-  const isOnDefault = rootBranch === '' || isDefaultBranch(defaultBranches, rootBranch);
-  const moved = list.branch !== undefined || isMaster || !isOnDefault
-    ? []
-    : listMovedBranches(state, { commit: handoverCommit, rootBranch }, env)
-      .map(({ name }) => name);
-  const subPlanNames = subPlans.kind === 'master' ? subPlans.branches.map(({ name }) => name) : [];
-  const named = list.branch;
-  const isNamedApart = named !== undefined && named !== rootBranch;
-  const first = landing.kind === 'elsewhere' || !isNamedApart ? landingBranch : undefined;
+  const isMoved = isMovedRead({
+    named: list.branch, planText: plan.text, rootBranch, defaultBranches,
+  });
+  const chosen = choosePlanBranches({
+    ...reads,
+    subPlanNames: subPlans.kind === 'master' ? subPlans.branches.map(({ name }) => name) : [],
+    moved: isMoved
+      ? listMovedBranches(state, { commit: handoverCommit, rootBranch }, env)
+        .map(({ name }) => name)
+      : [],
+    rowIds: getRowIds(plan.text),
+  }, handover);
 
-  let names = subPlanNames;
-
-  if (moved.length > 0) {
-    names = moved;
-  } else if (first === undefined && isNamedApart) {
-    names = [named, ...subPlanNames];
-  }
-
-  const heads = readNames(git, BRANCHES);
-  const prefixes = [...(first === undefined ? [] : [first.name]), ...names]
-    .map((name) => `${ name }-`);
-  const others = [
-    ...names.filter((name) => heads.includes(name)),
-    ...heads.filter((name) => prefixes.some((prefix) => name.startsWith(prefix))),
-  ].map((name) => ({
-    name,
-    tip: `${ BRANCHES }${ name }`,
-    base: copies.has(name) ? `${ restorePrefix }${ HEADS }${ name }` : handoverCommit,
-  }));
-
-  return [...(first === undefined ? [] : [first]), ...others]
-    .filter((branch, index, all) => all.findIndex(({ name }) => name === branch.name) === index);
-}
-
-// The names after the prefix of the refs under it.
-function readNames(git: (args: readonly string[]) => string, prefix: string): string[] {
-  return toLines(git(['for-each-ref', '--format=%(refname)', prefix]))
-    .map((line) => line.slice(prefix.length));
+  return listCountedBranches(state.workRoot, chosen, env);
 }
 
 function toLines(text: string): string[] {
