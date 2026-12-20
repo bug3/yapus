@@ -1,3 +1,4 @@
+import { parseFinishList } from '../../../shared/afk/record/read-finish-list.ts';
 import type { StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { hashText } from '../../../../shared/files/hash-text.ts';
 import { finishLimits, type FinishList } from '../../../../shared/afk/finish-limits.ts';
@@ -20,8 +21,8 @@ const MIN_SECONDS = 1;
 const WORD_BREAK = /[^A-Za-z0-9]+/u;
 
 // Why finish.json cannot be checked, or undefined when it can: it changed
-// after its last revision row or has none, or getListRefusal refuses its
-// list with the reasons of its revision rows.
+// after its last revision row or has none, getListRefusal refuses its list
+// with the reasons of its revision rows, or getGoalsRefusal refuses it.
 export function getFormRefusal(
   read: ReadList,
   rows: readonly StoredRow[],
@@ -37,7 +38,35 @@ export function getFormRefusal(
     return finishReasons.changed(revision.n);
   }
 
-  return getListRefusal(read.list, getRevisionReasons(rows), plan);
+  return getListRefusal(read.list, getRevisionReasons(rows), plan)
+    ?? getGoalsRefusal(read.list, rows);
+}
+
+// Why the list cannot stand beside the record's revision 0, its first
+// revision row, or undefined when it can: its goals differ from those of the
+// text revision 0 keeps, by id, text or order, where no goals and an empty
+// goals field are the same. A revision 0 written by an older version keeps no
+// text, and one whose text does not read is not compared either.
+export function getGoalsRefusal(
+  list: FinishList,
+  rows: readonly StoredRow[],
+): string | undefined {
+  const first = rows.find((row) => row.kind === 'revision');
+  const text = first?.fields.list;
+
+  if (first === undefined || typeof text !== 'string') {
+    return undefined;
+  }
+
+  const kept = parseFinishList(text);
+
+  return typeof kept === 'string' || toGoalsKey(kept) === toGoalsKey(list)
+    ? undefined
+    : finishReasons.goalsChanged(first.n);
+}
+
+function toGoalsKey(list: FinishList): string {
+  return JSON.stringify((list.goals ?? []).map(({ id, text }) => [id, text]));
 }
 
 // The reasons of the revision rows, in the rows' order.

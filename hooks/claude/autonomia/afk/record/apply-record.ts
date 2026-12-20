@@ -8,7 +8,11 @@ import type { DecisionRecordRow } from '../../../../shared/decisions/decision-ro
 import { NO_CONFIG_DIRECTORY } from '../../../shared/decisions/store/get-record-directory.ts';
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { toAgentType } from '../../../shared/to-agent-type.ts';
-import { getListRefusal, getRevisionReasons } from '../finish/get-form-refusal.ts';
+import {
+  getGoalsRefusal,
+  getListRefusal,
+  getRevisionReasons,
+} from '../finish/get-form-refusal.ts';
 import { getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { readHandoverCommit } from '../landing/get-handover-commit.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
@@ -184,8 +188,9 @@ function hold(
 // Appends a revision row with the hash and the text of finish.json as it
 // stands, so a later revision can be compared with it. A list that
 // getListRefusal refuses, read with the reasons of the earlier revisions and
-// this one's, records nothing: the finish check would refuse it for the same
-// cause, and the refusal comes here, while the list is being written.
+// this one's, or that getGoalsRefusal refuses, records nothing: the finish
+// check would refuse it for the same cause, and the refusal comes here, while
+// the list is being written.
 function revise(
   state: RunState,
   request: Extract<RecordRequest, { kind: 'revise' }>,
@@ -198,8 +203,10 @@ function revise(
     return fail(finish.reason);
   }
 
-  const reasons = [...getRevisionReasons(readRunRows(runDirectory)), request.reason];
-  const cause = getListRefusal(finish.list, reasons, getBoundPlan(state, finish.list));
+  const rows = readRunRows(runDirectory);
+  const reasons = [...getRevisionReasons(rows), request.reason];
+  const cause = getListRefusal(finish.list, reasons, getBoundPlan(state, finish.list))
+    ?? getGoalsRefusal(finish.list, rows);
 
   if (cause !== undefined) {
     return fail(cause);

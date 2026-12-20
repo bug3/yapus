@@ -402,6 +402,36 @@ test('keeps in each revision row the text of finish.json as that revision wrote 
   ]);
 });
 
+test('refuses a revision whose list changes the goals of revision 0', (t) => {
+  const run = makeRun(t);
+
+  writeGoals(run, [{ id: 'G1', text: 'the help names the new option' }]);
+  applyRecord(run.state, { kind: 'revise', reason: 'the start' }, TIME);
+  writeGoals(run, [{ id: 'G1', text: 'the help exists' }]);
+
+  assert.deepEqual(applyRecord(run.state, { kind: 'revise', reason: 'r' }, TIME_AFTER), {
+    kind: 'failure',
+    detail: 'finish.json changes the goals of revision 0 (row 7); put them back as revision 0 '
+      + 'has them, since the goals stay as the handover gave them',
+  });
+  assert.equal(readRows(run).length, 7);
+});
+
+test('records a revision whose list keeps the goals of revision 0', (t) => {
+  const run = makeRun(t);
+  const goals = [{ id: 'G1', text: 'the help names the new option' }];
+
+  writeGoals(run, goals);
+  applyRecord(run.state, { kind: 'revise', reason: 'the start' }, TIME);
+  writeFileSync(
+    join(run.state.runDirectory, 'finish.json'),
+    JSON.stringify({ goals, items: FINISH.items.slice(0, 2), fences: [] }),
+  );
+
+  assert.equal(applyRecord(run.state, { kind: 'revise', reason: 'r' }, TIME_AFTER).kind, 'text');
+  assert.equal(readRows(run).length, 8);
+});
+
 test('refuses a revision of a finish.json that is not of its form', (t) => {
   const run = makeRun(t);
 
@@ -1045,6 +1075,11 @@ function writeList(run: AfkRun, items: readonly unknown[]): void {
     join(run.state.runDirectory, 'finish.json'),
     JSON.stringify({ items, fences: [] }),
   );
+}
+
+// Writes FINISH with the goals as the run's finish.json.
+function writeGoals(run: AfkRun, goals: readonly unknown[]): void {
+  writeFileSync(join(run.state.runDirectory, 'finish.json'), JSON.stringify({ goals, ...FINISH }));
 }
 
 // The run of makeRun with its work root a linked worktree on a branch of its

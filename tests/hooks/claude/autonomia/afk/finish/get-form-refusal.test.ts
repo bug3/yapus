@@ -14,6 +14,7 @@ import type {
 } from '../../../../../../hooks/shared/afk/finish-limits.ts';
 
 const PLAN: PlanCriteria = { plan: '2026-11/some-topic', criteria: ['A1', 'A2'] };
+const GOAL = { id: 'G1', text: 'the help names the new option' } as const;
 
 test('passes a list of its last revision that covers every criterion', () => {
   const list = makeList([command('F1', 600, 'A1'), review('F2', 'A2')]);
@@ -132,6 +133,56 @@ test('does not take a criterion as removed by a reason that names a longer id', 
 
   assert.match(getFormRefusal({ list, text }, rows, PLAN) ?? '', /criterion A2 /u);
 });
+
+test('refuses a list whose goals differ from those of revision 0', () => {
+  const kept = { ...makeList([command('F1', 600)]), goals: [GOAL] };
+  const list = { ...kept, goals: [{ id: 'G1', text: 'the help reads well' }] };
+
+  assert.equal(
+    refuseAfter(kept, list),
+    'finish.json changes the goals of revision 0 (row 1); put them back as revision 0 has them, '
+      + 'since the goals stay as the handover gave them',
+  );
+});
+
+test('refuses a list that drops the goals of revision 0', () => {
+  const kept = { ...makeList([command('F1', 600)]), goals: [GOAL] };
+
+  assert.match(refuseAfter(kept, makeList([command('F1', 600)])) ?? '', /goals of revision 0 /u);
+});
+
+test('passes a list that changes its items and keeps the goals of revision 0', () => {
+  const kept = { ...makeList([command('F1', 600)]), goals: [GOAL] };
+
+  assert.equal(refuseAfter(kept, { ...makeList([review('F1')]), goals: [GOAL] }), undefined);
+});
+
+test('does not compare the goals with a revision 0 that keeps no text', () => {
+  const list = { ...makeList([command('F1', 600)]), goals: [GOAL] };
+  const text = JSON.stringify(list);
+  const rows = [
+    row(1, 'revision', { hash: hashText('the first list'), reason: 'revision 0' }),
+    row(2, 'revision', { hash: hashText(text), reason: 'goals added', list: text }),
+  ];
+
+  assert.equal(getFormRefusal({ list, text }, rows, undefined), undefined);
+});
+
+// The refusal for the list as the text of its second revision row, after a
+// revision 0 that kept the text of the first list.
+function refuseAfter(first: FinishList, list: FinishList): string | undefined {
+  const firstText = JSON.stringify(first);
+  const text = JSON.stringify(list);
+
+  return getFormRefusal(
+    { list, text },
+    [
+      row(1, 'revision', { hash: hashText(firstText), reason: 'revision 0', list: firstText }),
+      row(2, 'revision', { hash: hashText(text), reason: 'revision 1', list: text }),
+    ],
+    undefined,
+  );
+}
 
 // The refusal for the list as the text of its one revision row.
 function refuse(list: FinishList, plan?: PlanCriteria): string | undefined {

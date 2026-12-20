@@ -52,7 +52,7 @@ export function readFinishList(runDirectory: string): ReadFinishList {
 }
 
 // The list, or what follows the path in the reason it cannot be used for.
-function parseFinishList(text: string): FinishList | string {
+export function parseFinishList(text: string): FinishList | string {
   let value: unknown;
 
   try {
