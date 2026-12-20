@@ -94,14 +94,16 @@ test('writes the ignore file into an existing sessions directory that has none',
   assert.equal(readFileSync(join(sessionsDirectory, '.gitignore'), 'utf8'), '*\n');
 });
 
-test('accepts a harness and a month directory another session creates meanwhile', (t) => {
+test('accepts each session directory another session creates meanwhile', (t) => {
   const projectRoot = makeTempDir(t);
-  const harnessDirectory = join(projectRoot, '.yapus', 'sessions', 'claude');
+  const sessionsDirectory = join(projectRoot, '.yapus', 'sessions');
+  const harnessDirectory = join(sessionsDirectory, 'claude');
   const monthDirectory = join(harnessDirectory, MONTH);
+  const taken: readonly unknown[] = [sessionsDirectory, harnessDirectory, monthDirectory];
   const make = fs.mkdirSync;
 
   t.mock.method(fs, 'mkdirSync', (...args: Parameters<typeof make>) => {
-    if (args[0] === harnessDirectory || args[0] === monthDirectory) {
+    if (taken.includes(args[0])) {
       make(args[0]);
       chmodSync(args[0], 0o755);
     }
@@ -115,7 +117,11 @@ test('accepts a harness and a month directory another session creates meanwhile'
   });
   prepareMonthDirectory(projectRoot, 'claude', MONTH);
 
-  assert.deepEqual([getMode(harnessDirectory), getMode(monthDirectory)], [0o755, 0o755]);
+  assert.deepEqual(
+    [sessionsDirectory, harnessDirectory, monthDirectory].map((directory) => getMode(directory)),
+    [0o755, 0o755, 0o755],
+  );
+  assert.equal(readFileSync(join(sessionsDirectory, '.gitignore'), 'utf8'), '*\n');
 });
 
 test('throws and leaves the file when .yapus is a file', (t) => {

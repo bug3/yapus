@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Harness } from '../store/layout/machine-store.ts';
 import { getHarnessDirectory, getSessionsDirectory } from './get-session-path.ts';
@@ -22,12 +22,10 @@ export function prepareMonthDirectory(
   month: string,
 ): void {
   const sessionsDirectory = getSessionsDirectory(projectRoot);
-  const isCreated = !existsSync(sessionsDirectory);
 
-  if (isCreated) {
-    mkdirSync(dirname(sessionsDirectory), { recursive: true });
-    mkdirSync(sessionsDirectory, { mode: PRIVATE_DIRECTORY_MODE });
-  }
+  mkdirSync(dirname(sessionsDirectory), { recursive: true });
+
+  const isCreated = makePrivateDirectory(sessionsDirectory);
 
   try {
     writeFileSync(join(sessionsDirectory, IGNORE_FILE), IGNORE_ALL, { flag: 'wx' });
@@ -47,15 +45,20 @@ export function prepareMonthDirectory(
   makePrivateDirectory(join(harnessDirectory, month));
 }
 
-// Creates the directory private and accepts one that exists, also one that
-// another session writing its first prompt created meanwhile.
-function makePrivateDirectory(path: string): void {
+// Creates the directory private and says whether it did: one that exists,
+// also one that another session writing its first prompt created meanwhile,
+// is left as it is.
+function makePrivateDirectory(path: string): boolean {
   try {
     mkdirSync(path, { mode: PRIVATE_DIRECTORY_MODE });
+
+    return true;
   } catch (error) {
     if (!isExisting(error)) {
       throw error;
     }
+
+    return false;
   }
 }
 
