@@ -297,24 +297,43 @@ test('answers a typed off with no run through codex exec in the words of Codex',
     assertNothingStarted(lab);
   });
 
-test('refuses a start when only Contextus has started among the dependencies', (t) => {
+test('blocks status when Contextus has not started', (t) => {
   const market = join(makeTempDir(t), 'market');
 
   buildMarket(market);
   const plugin = join(market, 'plugins/autonomia');
   const place = makePlace(t, plugin);
 
-  writeRecord(join(codexRuntime(place.env, SESSION), 'contextus/active.json'), {
-    format: 1, initial: realpathSync(place.projectRoot), epoch: 'epoch',
-  });
   const answer = runHook(join(plugin, HOOK), place, inputOf(place, 'UserPromptSubmit', {
-    prompt: '$autonomia:afk work',
+    prompt: '$autonomia:afk status',
   }));
+
+  assert.match(answer.stdout, /needs contextus\. Install/u);
+});
+
+test('refuses a start when only Contextus has started among the dependencies', (t) => {
+  const { answer } = startWithReview(t, { active: ['contextus'] });
 
   assert.match(answer.stdout, /needs orchestra, memento.*review the hooks/u);
 });
 
-function startWithReview(t: TestContext, trustStatus: string, ordo = 'trusted') {
+test('refuses a start when the hook list omits an active transitive dependency', (t) => {
+  const { answer } = startWithReview(t, { listed: ['memento', 'contextus', 'autonomia'] });
+
+  assert.match(answer.stdout, /review.*orchestra.*sessionStart/u);
+});
+
+const OWNERS = ['orchestra', 'memento', 'contextus', 'autonomia'] as const;
+
+interface Review {
+  readonly active?: readonly string[];
+  readonly listed?: readonly string[];
+  readonly ordo?: string;
+  readonly permission?: string;
+}
+
+function startWithReview(t: TestContext, review: Review = {}) {
+  const { active = OWNERS, listed = OWNERS, ordo = 'trusted', permission = 'trusted' } = review;
   const market = join(makeTempDir(t), 'market');
 
   buildMarket(market);
@@ -325,9 +344,8 @@ function startWithReview(t: TestContext, trustStatus: string, ordo = 'trusted') 
   runGit(['commit', '--quiet', '--message', 'start'], place.projectRoot);
   const bin = makeTempDir(t);
   const transcript = join(bin, 'rollout.jsonl');
-  const owners = ['orchestra', 'memento', 'contextus', 'autonomia'];
 
-  owners.forEach((name) => {
+  active.forEach((name) => {
     writeRecord(join(codexRuntime(place.env, SESSION), name, 'active.json'), {
       format: 1, initial: realpathSync(place.projectRoot), epoch: 'epoch',
     });
@@ -337,7 +355,7 @@ function startWithReview(t: TestContext, trustStatus: string, ordo = 'trusted') 
       sandbox_policy: { type: 'workspace-write' }, approval_policy: 'on-request',
     },
   });
-  const hooks = owners.map((name) => ({
+  const hooks = listed.map((name) => ({
     pluginId: `${ name }@yapus`, enabled: true, trustStatus: 'trusted', eventName: 'sessionStart',
   }));
   const guard = { pluginId: 'autonomia@yapus', enabled: true, trustStatus: 'trusted' };
@@ -345,7 +363,7 @@ function startWithReview(t: TestContext, trustStatus: string, ordo = 'trusted') 
     { ...guard, pluginId: 'ordo@yapus', eventName: 'preToolUse', trustStatus: ordo },
     { ...guard, eventName: 'preToolUse' },
     { ...guard, eventName: 'userPromptSubmit' }, { ...guard, eventName: 'stop' },
-    { ...guard, eventName: 'permissionRequest', trustStatus }] }] };
+    { ...guard, eventName: 'permissionRequest', trustStatus: permission }] }] };
 
   writeFileSync(join(bin, 'claude'), '#!/usr/bin/env node\nprocess.exit(2);\n', { mode: 0o700 });
   writeFileSync(join(bin, 'codex'), [
@@ -366,20 +384,20 @@ function startWithReview(t: TestContext, trustStatus: string, ordo = 'trusted') 
 }
 
 test('refuses a start when an installed Ordo hook awaits review', (t) => {
-  const { answer, env } = startWithReview(t, 'trusted', 'modified');
+  const { answer, env } = startWithReview(t, { ordo: 'modified' });
 
   assert.match(answer.stdout, /review.*ordo.*preToolUse/u);
   assert.equal(existsSync(afkPlaces(env).marker), false);
 });
 
 test('starts with reviewed dependencies and guards', (t) => {
-  const { answer } = startWithReview(t, 'trusted');
+  const { answer } = startWithReview(t);
 
   assert.match(answer.stdout, /started the run/u, answer.stderr);
 });
 
 test('refuses a start with active dependencies and a guard awaiting review', (t) => {
-  const { answer, env } = startWithReview(t, 'modified');
+  const { answer, env } = startWithReview(t, { permission: 'modified' });
 
   assert.match(answer.stdout, /review.*permissionRequest/u);
   assert.equal(existsSync(afkPlaces(env).marker), false);

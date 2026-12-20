@@ -1,6 +1,9 @@
-import { field, type Fields } from '../../../../shared/files/read-record.ts';
+import { join } from 'node:path';
+import { field, type Fields, readRecord } from '../../../../shared/files/read-record.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
+import { isSafeId } from '../../../../shared/is-safe-id.ts';
 import type { Hook } from '../../../session/read-hook.ts';
+import { isActive } from '../../../session/run-hook.ts';
 import { openServer } from '../../../transport/open-server.ts';
 
 const REQUIRED: readonly string[] = [
@@ -15,12 +18,26 @@ export async function checkHooks(hook: Hook): Promise<string | undefined> {
   const cwd = field(hook.input, 'cwd');
 
   try {
+    const { dependencies } = readRecord(join(hook.root, 'start.json'));
+
+    if (!Array.isArray(dependencies) || !dependencies.every(isSafeId)
+      || !hook.dependencies.every((owner) => dependencies.includes(owner))) {
+      return `${ REFUSAL }Yapus. Check the Autonomia installation and restart the session.`;
+    }
+
+    const missing = dependencies.filter((name) => !isActive(hook.runtime, name, hook.initial));
+
+    if (missing.length > 0) {
+      return `Yapus autonomia needs ${ missing.join(', ') }. Install autonomia with its `
+        + 'dependencies, review the hooks and restart the session.';
+    }
+
     const server = await openServer({ cli: 'codex', cwd, env: hook.env });
 
     try {
       const reply = await server.call('hooks/list', { cwds: [cwd] });
 
-      return reviewRefusal(hook, reply);
+      return reviewRefusal({ ...hook, dependencies }, reply);
     } finally {
       server.close();
       await server.stopped;

@@ -1,10 +1,11 @@
 import { join } from 'node:path';
+import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import { type Handover, parseHandover, type Word } from '../../../../shared/afk/parse-handover.ts';
 import { type Fields, field } from '../../../../shared/files/read-record.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { typed } from '../../../session/prompt-proof.ts';
 import type { Hook } from '../../../session/read-hook.ts';
-import { context, dependencyNotice } from '../../../session/run-hook.ts';
+import { context } from '../../../session/run-hook.ts';
 import { afkPlaces, holdMarker, programEnv } from '../afk-places.ts';
 import { checkHooks } from '../host/check-hooks.ts';
 import { checkHost } from '../host/check-host.ts';
@@ -16,8 +17,8 @@ import {
   prepareLockedRun, readSessionRun, type SessionRun, type SessionRunState,
 } from '../read-session-run.ts';
 import { type Program, type ProgramRun, runProgram } from '../run-program.ts';
-import { syncDecisions } from '../sync-decisions.ts';
-import { syncLaunches } from '../sync-launches.ts';
+import { syncDecisions } from '../records/sync-decisions.ts';
+import { syncLaunches } from '../records/sync-launches.ts';
 import { toCodexWords } from '../to-codex-words.ts';
 import { withRunLock } from '../with-run-lock.ts';
 
@@ -128,11 +129,6 @@ function toClaudeCommand(hook: Hook, prompt: string): string | undefined {
 // written after it.
 async function answerStart(hook: Hook, prompt: string, start: StartRequest): Promise<Fields> {
   const { input } = hook;
-  const notice = dependencyNotice(hook);
-
-  if (notice !== undefined) {
-    return message(hook, notice);
-  }
 
   if (input.transcript_path === undefined || input.transcript_path === null) {
     return message(hook, NO_TRANSCRIPT);
@@ -224,13 +220,11 @@ function answerWord(hook: Hook, prompt: string, word: Word): Fields {
   }
 
   try {
-    const synced = before.kind === 'active' || before.kind === 'ended'
-      ? syncDecisions(hook, before.run) : undefined;
-    const ran = runWords(hook, prompt);
-    const answer = toCodexWords(ran.kind === 'done' ? ran.text.trimEnd() : ran.reason);
+    const own = before.kind === 'active' || before.kind === 'ended' ? before.run : undefined;
+    const synced = own === undefined ? undefined
+      : { directory: own.runDirectory, ...syncDecisions(hook, own) };
 
-    return message(hook, [answer, ...(synced?.lines ?? []), synced?.warning]
-      .filter((line) => line !== undefined).join('\n'));
+    return message(hook, wordAnswer(word, runWords(hook, prompt), synced));
   } finally {
     if (owner !== undefined) {
       const after = readOwnRun(hook);
@@ -242,6 +236,38 @@ function answerWord(hook: Hook, prompt: string, word: Word): Fields {
       }
     }
   }
+}
+
+// The command selects a project run, while the hook syncs the session's run.
+// Only a successful undo identifies the selected directory.
+function wordAnswer(
+  word: Word,
+  ran: Ran,
+  synced: (ReturnType<typeof syncDecisions> & { readonly directory: string }) | undefined,
+): string {
+  const text = ran.kind === 'done' ? ran.text.trimEnd() : ran.reason;
+  let answer = text;
+
+  if (word === 'undo') {
+    const selected = ran.kind === 'done' ? parseJson(text) : undefined;
+
+    if (!isRecord(selected)) {
+      return toCodexWords(text);
+    }
+
+    const directory = field(selected, 'runDirectory');
+
+    answer = field(selected, 'text').trimEnd();
+
+    if (directory !== synced?.directory) {
+      const report = join(directory, RUN_FILES.report);
+
+      return `${ toCodexWords(answer) }\nFor decision ids, see the report at ${ report }.`;
+    }
+  }
+
+  return [toCodexWords(answer), ...(synced?.lines ?? []), synced?.warning]
+    .filter((line) => line !== undefined).join('\n');
 }
 
 // Has the prompt program end the wait of the session's active run, which it

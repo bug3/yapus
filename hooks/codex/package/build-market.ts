@@ -79,10 +79,7 @@ export function hookTable(entry: Entry): Record<string, unknown> {
 }
 
 function buildPlugin(name: string, root: string, entry: Entry): void {
-  const manifest = plugin(name);
-  const { version } = manifest;
-  const dependencies = name === 'autonomia'
-    ? resolvePlugins(name).filter((owner) => owner !== name) : manifest.dependencies;
+  const { version, dependencies } = plugin(name);
   const hooks = hookTable(entry);
 
   writeJson(join(root, 'plugin.json'), {
@@ -108,6 +105,9 @@ function buildPlugin(name: string, root: string, entry: Entry): void {
   copyRuntime(root, sources);
 
   if (name === 'autonomia') {
+    writeJson(join(root, 'start.json'), {
+      dependencies: resolvePlugins(name).filter((owner) => owner !== name),
+    });
     adaptAutonomia(root);
   }
 }

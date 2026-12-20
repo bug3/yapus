@@ -1,10 +1,10 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { withLock } from '../../../shared/files/with-lock.ts';
-import { parseLines } from '../../../shared/handoff/session-log.ts';
-import { getSettingPath } from '../../../shared/settings/resolve-setting.ts';
-import { type Job, snapshot } from '../../orchestra/jobs/ledger.ts';
-import type { Hook } from '../../session/read-hook.ts';
+import { withLock } from '../../../../shared/files/with-lock.ts';
+import { parseLines } from '../../../../shared/handoff/session-log.ts';
+import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
+import { type Job, snapshot } from '../../../orchestra/jobs/ledger.ts';
+import type { Hook } from '../../../session/read-hook.ts';
 
 const AGENTS = { plugin: 'orchestra', name: 'agents.jsonl' } as const;
 const LAUNCHES = { plugin: 'orchestra', name: 'launches.log' } as const;

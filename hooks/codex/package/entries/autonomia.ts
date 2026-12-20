@@ -21,6 +21,12 @@ export function adaptAutonomia(root: string): void {
   adapt(join(programs, 'command/run.md'), [
     ['# /afk run\n', `# /afk run\n\n${ readNote() }`],
   ]);
+  // Only the command knows which indexed run it actually restored.
+  adapt(join(programs, 'command/words/get-word-outcome.ts'), [
+    ['text: `${ ending.head }${ formatUndone(found.name, outcome, workTree) }`',
+      'text: JSON.stringify({ runDirectory, '
+      + 'text: `${ ending.head }${ formatUndone(found.name, outcome, workTree) }` })'],
+  ]);
   adapt(join(programs, 'record/apply-record.ts'), [
     ["and row ${ written.id } of the person's ", "locally, pending in the person's "],
     ['text: formatSearch(found, projectRoot)',
@@ -28,7 +34,7 @@ export function adaptAutonomia(root: string): void {
   ]);
   adapt(join(programs, 'report/get-report-facts.ts'), [
     ['import { basename, dirname, join }',
-      "import { reportIds } from '../../../../codex/autonomia/afk/sync-decisions.ts';\n"
+      "import { reportIds } from '../../../../codex/autonomia/afk/records/sync-decisions.ts';\n"
       + 'import { basename, dirname, join }'],
     ['recordIds: getRecordIds(state),',
       "recordIds: { kind: 'read', ids: reportIds(env.HOME, "

@@ -14,8 +14,8 @@ import {
   readSessionRun, type SessionRun, type SessionRunState, withPreparedRun,
 } from '../read-session-run.ts';
 import { type ProgramRun, runProgram } from '../run-program.ts';
-import { syncDecisions } from '../sync-decisions.ts';
-import { syncLaunches } from '../sync-launches.ts';
+import { syncDecisions } from '../records/sync-decisions.ts';
+import { syncLaunches } from '../records/sync-launches.ts';
 import { skipJudges } from './skip-judges.ts';
 
 const PROGRAM = 'autonomia afk stop';

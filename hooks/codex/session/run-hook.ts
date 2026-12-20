@@ -29,7 +29,7 @@ export function handleEvent(hook: Hook, handle?: (input: Hook) => Answer): Answe
 export function handleEvent(hook: Hook, handle?: Handler): ReturnType<Handler>;
 
 export function handleEvent(hook: Hook, handle?: Handler): ReturnType<Handler> {
-  const { runtime, initial, plugin, version, event, input } = hook;
+  const { runtime, initial, plugin, version, event, input, dependencies } = hook;
   const path = join(runtime, plugin, 'active.json');
   const isRoot = input.agent_id === undefined && input.agent_type === undefined
     && input.parent_thread_id === undefined;
@@ -61,24 +61,17 @@ export function handleEvent(hook: Hook, handle?: Handler): ReturnType<Handler> {
       }
     }
 
-    // Autonomia checks dependencies after parsing a start so recovery stays available.
-    const notice = plugin === 'autonomia' ? undefined : dependencyNotice(hook);
+    const missing = dependencies.filter((name) => !isActive(runtime, name, initial));
 
-    if (notice !== undefined) {
+    if (missing.length > 0) {
+      const notice = `Yapus ${ plugin } needs ${ missing.join(', ') }. Install ${ plugin } `
+        + 'with its dependencies, review the hooks and restart the session.';
+
       return { ...context(event, notice), systemMessage: notice };
     }
   }
 
   return handle?.(hook);
-}
-
-export function dependencyNotice(hook: Hook): string | undefined {
-  const { runtime, initial, plugin, dependencies } = hook;
-  const missing = dependencies.filter((name) => !isActive(runtime, name, initial));
-
-  return missing.length === 0 ? undefined
-    : `Yapus ${ plugin } needs ${ missing.join(', ') }. Install ${ plugin } `
-      + 'with its dependencies, review the hooks and restart the session.';
 }
 
 export function isActive(runtime: string, name: string, initial: string): boolean {

@@ -6,6 +6,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test, type TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import type * as Prompt from '../../../../hooks/codex/autonomia/afk/prompt/answer-prompt.ts';
 import type * as Stop from '../../../../hooks/codex/autonomia/afk/stop/answer-stop.ts';
 import { buildMarket } from '../../../../hooks/codex/package/build-market.ts';
@@ -16,11 +17,13 @@ import {
 } from '../../../../hooks/codex/autonomia/afk/read-session-run.ts';
 import { reserve } from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { handleEvent } from '../../../../hooks/codex/session/run-hook.ts';
-import type { Hook } from '../../../../hooks/codex/session/read-hook.ts';
+import { type Hook, readHook } from '../../../../hooks/codex/session/read-hook.ts';
 import { grantRoots } from '../../../../hooks/codex/package/store-roots.ts';
 import { readDecisionRows } from '../../../../hooks/shared/decisions/read-decision-rows.ts';
 import { activeRun } from '../../../../hooks/shared/afk/active-run.ts';
+import { getRunName } from '../../../../hooks/shared/afk/get-run-directory.ts';
 import type { Fields } from '../../../../hooks/shared/files/read-record.ts';
+import { writeRecord } from '../../../../hooks/shared/files/write-record.ts';
 import { isRecord } from '../../../../hooks/shared/is-record.ts';
 import { readLimit } from '../../../../hooks/shared/settings/read-limit.ts';
 import {
@@ -93,6 +96,7 @@ const { answerStop } = STOP;
 // A repository whose tracked.txt holds start, a home, a claude on PATH that
 // reports a subscription, and a transcript under workspace-write.
 interface Place {
+  readonly session: string;
   readonly repo: string;
   readonly home: string;
   readonly env: NodeJS.ProcessEnv;
@@ -115,7 +119,8 @@ printf '%s\\n' '${ AUTH_STATUS }'
   writeFileSync(transcript, `${ TURN_CONTEXT }\n`);
 
   return {
-    repo, home, transcript, env: { HOME: home, PATH: `${ bin }:${ process.env.PATH ?? '' }` },
+    session: SESSION, repo, home, transcript,
+    env: { HOME: home, PATH: `${ bin }:${ process.env.PATH ?? '' }` },
   };
 }
 
@@ -123,12 +128,12 @@ function makeHook(place: Place, prompt: string, input: Fields): Hook {
   return {
     env: place.env,
     input: {
-      session_id: SESSION, hook_event_name: 'UserPromptSubmit', turn_id: 'turn-1',
+      session_id: place.session, hook_event_name: 'UserPromptSubmit', turn_id: 'turn-1',
       cwd: place.repo, prompt, transcript_path: place.transcript, permission_mode: 'default',
       ...input,
     },
     plugin: 'autonomia', version: '2.1.0', dependencies: [], root: place.repo, home: place.home,
-    session: SESSION, event: 'UserPromptSubmit', initial: place.repo,
+    session: place.session, event: 'UserPromptSubmit', initial: place.repo,
     runtime: join(place.home, 'runtime'),
   };
 }
@@ -146,10 +151,14 @@ function type(
     () => Promise.resolve(undefined));
 }
 
-function withoutStamps(place: Place, prompt: string) {
-  const hook = {
-    ...makeHook(place, prompt, {}), dependencies: ['orchestra', 'memento', 'contextus'],
-  };
+function withContextusOnly(place: Place, prompt: string) {
+  const hook = readHook(makeHook(place, prompt, {}).input, {
+    ...place.env, PLUGIN_ROOT: join(MARKET, 'plugins/autonomia'),
+  });
+
+  writeRecord(join(hook.runtime, 'contextus/active.json'), {
+    format: 1, initial: hook.initial, epoch: 'epoch',
+  });
 
   return handleEvent(hook, (input) => answerPrompt(input));
 }
@@ -159,7 +168,7 @@ function stateDir(place: Place): string {
 }
 
 function readRun(place: Place): SessionRun {
-  const read = readSessionRun(stateDir(place), SESSION);
+  const read = readSessionRun(stateDir(place), place.session);
 
   assert.ok(read.kind === 'active' || read.kind === 'ended');
 
@@ -345,7 +354,7 @@ test('ends the run on off and removes both markers', async (t) => {
 
   await type(place, '$autonomia:afk go');
 
-  const answer = await withoutStamps(place, '$autonomia:afk off');
+  const answer = await withContextusOnly(place, '$autonomia:afk off');
 
   assert.equal(readSessionRun(stateDir(place), SESSION).kind, 'ended');
   assert.equal(existsSync(join(stateDir(place), STATE_MARKER)), false);
@@ -359,7 +368,7 @@ test('undoes the session\'s active run after taking its own marker away', async 
   await type(place, '$autonomia:afk go');
   writeFileSync(join(place.repo, 'tracked.txt'), 'run\n');
 
-  const answer = await withoutStamps(place, '$autonomia:afk undo');
+  const answer = await withContextusOnly(place, '$autonomia:afk undo');
 
   assert.match(getMessage(answer), /afk undo of `[^`]+`: back at the handover\./u);
   assert.equal(readTracked(place), 'start\n');
@@ -448,7 +457,7 @@ test('clears a marker past its deadline before an undo', async (t) => {
 
 test('points the status word to the skill\'s status program and starts nothing', async (t) => {
   const place = makePlace(t);
-  const answer = await withoutStamps(place, '$autonomia:afk status');
+  const answer = await withContextusOnly(place, '$autonomia:afk status');
 
   assert.deepEqual(answer, { hookSpecificOutput: {
     hookEventName: 'UserPromptSubmit',
@@ -469,7 +478,7 @@ test('ends the wait of an ask with another typed prompt during a run', async (t)
     kind: 'ask', items: ['F1'], question: 'Which name?', reason: 'the plan leaves it open',
   }, new Date().toISOString());
 
-  const answer = await withoutStamps(place, 'call it parse');
+  const answer = await withContextusOnly(place, 'call it parse');
 
   assert.equal(answer, undefined);
   assert.equal(readRunRows(runDirectory).at(-1)?.kind, 'reply');
@@ -687,6 +696,41 @@ test('gives the Orchestra refusal route in the preface and saved run text', asyn
 });
 
 const DECIDE = 'decide --subject name --choice parse --reason plan --way-back mv';
+
+async function finishWithDecision(place: Place): Promise<string> {
+  await type(place, '$autonomia:afk work');
+  assert.equal(record(place, DECIDE).status, 0);
+  const answer = await type(place, '$autonomia:afk off');
+
+  assert.match(getMessage(answer), /Decision 1 in your decision record: \d{4}-\d{2}:\d+/u);
+
+  return readRun(place).runDirectory;
+}
+
+test('shows decision ids on undo only for the session\'s own run', async (t) => {
+  const first = makePlace(t);
+  const second = { ...first, session: 'second-session' };
+  const older = await finishWithDecision(first);
+
+  // Restore point refs have one-second resolution across sessions.
+  await delay(1000);
+  const newer = await finishWithDecision(second);
+  const newest = getMessage(await type(first, '$autonomia:afk undo'));
+
+  assert.ok(newest.includes(getRunName(newer)));
+  assert.doesNotMatch(newest, /\d{4}-\d{2}:\d+/u);
+  assert.ok(newest.includes(join(newer, 'return.md')));
+
+  const named = `$autonomia:afk undo ${ getRunName(older) }`;
+  const other = getMessage(await type(second, named));
+
+  assert.ok(other.includes(getRunName(older)));
+  assert.doesNotMatch(other, /\d{4}-\d{2}:\d+/u);
+  assert.ok(other.includes(join(older, 'return.md')));
+  const own = getMessage(await type(first, named));
+
+  assert.match(own, /Decision 1 in your decision record: \d{4}-\d{2}:1\./u);
+});
 
 test('labels the shell decision pending while it has no permanent id', async (t) => {
   const place = makePlace(t);
