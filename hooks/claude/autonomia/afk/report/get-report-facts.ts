@@ -166,6 +166,7 @@ const RESTORE_REF_PREFIX = 'refs/yapus/afk';
 const DIRECTION_REVIEW = /^D[1-9]\d*$/u;
 // How the commits line names the work root's branch when HEAD is detached.
 const DETACHED = 'HEAD';
+const BRANCHES = 'refs/heads/';
 
 // The plan the run is bound to, undefined when it has none, or the first line
 // of the error that stopped its read.
@@ -249,6 +250,9 @@ export function getReportFacts(
     { list, bound, rootBranch: branch, defaultBranches, handoverCommit: restorePoint.commit },
     env,
   );
+  // The state root's tree stamp is no copy the report counts.
+  const restoreRefs = getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix])
+    .filter((ref) => ref !== `${ restorePrefix }${ STATE_TREE }`);
 
   return {
     runId: state.runId,
@@ -269,7 +273,10 @@ export function getReportFacts(
           landing: onLanding.landing, named: list?.branch, rootBranch: branch, subPlans, moved,
           rowIds: getRowIds(bound.plan.text),
         },
-        { restorePrefix, handoverCommit: restorePoint.commit, env },
+        {
+          restorePrefix, restoreRefs, handoverCommit: restorePoint.commit,
+          handoverBranch: restorePoint.branch, env,
+        },
       )
       : { kind: 'single' },
     finish,
@@ -285,9 +292,7 @@ export function getReportFacts(
     moved,
     defaultBranches,
     restorePrefix,
-    // The state root's tree stamp is no copy the report counts.
-    restoreRefs: getLines(root, ['for-each-ref', '--format=%(refname)', restorePrefix])
-      .filter((ref) => ref !== `${ restorePrefix }${ STATE_TREE }`),
+    restoreRefs,
     handoverBranch: restorePoint.branch,
     subPlans,
   };
@@ -355,7 +360,9 @@ function getRowIds(planText: string | undefined): readonly string[] {
 // first: the branch finish.json names, from its base when the report reads
 // it elsewhere, else from its copy or the handover commit when it is not the
 // work root's, as in a master plan's run; else the work root's HEAD, named
-// HEAD when detached, from the handover commit; then the Sub-plans branches
+// HEAD when detached, from the handover commit, or from its branch's copy
+// under the restore point when it ended on a branch that existed at the
+// handover and was not the one checked out then; then the Sub-plans branches
 // the run made, and each branch named after one of them and a row id of the
 // plan. When the report lists branches moved since the handover, as
 // for a plan that names no branch on a default branch, the work root's HEAD
@@ -373,7 +380,9 @@ function readPlanCommits(
   },
   handover: {
     readonly restorePrefix: string;
+    readonly restoreRefs: readonly string[];
     readonly handoverCommit: string;
+    readonly handoverBranch: string | undefined;
     readonly env: NodeJS.ProcessEnv;
   },
 ): PlanCommits {
@@ -392,7 +401,11 @@ function readPlanCommits(
   if (landing.kind === 'elsewhere') {
     first = { name: landing.name, tip: `refs/heads/${ landing.name }`, base: landing.base };
   } else if (!isNamedApart) {
-    first = { name: rootBranch === '' ? DETACHED : rootBranch, tip: 'HEAD', base: handoverCommit };
+    first = {
+      name: rootBranch === '' ? DETACHED : rootBranch,
+      tip: 'HEAD',
+      base: getWorkRootBase(rootBranch, handover),
+    };
   }
 
   let names = subPlanNames;
@@ -416,6 +429,27 @@ function readPlanCommits(
 
     return isMoved ? { kind: 'moved-unread', cause } : { kind: 'unread', cause };
   }
+}
+
+// Where the work root's own commits count from: the copy of its branch under
+// the restore point when the run ended on a branch other than the one checked
+// out at the handover that had a copy then, so the commits it held before the
+// run are not counted; else the handover commit.
+function getWorkRootBase(
+  rootBranch: string,
+  handover: {
+    readonly restorePrefix: string;
+    readonly restoreRefs: readonly string[];
+    readonly handoverCommit: string;
+    readonly handoverBranch: string | undefined;
+  },
+): string {
+  const ref = `${ BRANCHES }${ rootBranch }`;
+  const copy = `${ handover.restorePrefix }heads/${ rootBranch }`;
+
+  const isOther = rootBranch !== '' && ref !== handover.handoverBranch;
+
+  return isOther && handover.restoreRefs.includes(copy) ? copy : handover.handoverCommit;
 }
 
 // The finish files with each item of the last check that neither passes nor
