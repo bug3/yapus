@@ -45,6 +45,8 @@ test('requires a matching turn, tool, call, project and arguments from the hook'
   handleEvent({ ...hook, event: 'UserPromptSubmit' });
   register(hook);
   assert.equal(invocation(params, env).mode, 'read-only');
+  // The stdio server's environment holds no CODEX_HOME.
+  assert.equal(invocation(params, { ...env, CODEX_HOME: undefined }).runtime, runtime);
   assert.equal(invocation({ ...params, desktopCli: '/other/codex' }, env).desktopCli, host);
   assert.throws(() => invocation({ ...params, name: 'cancel' }, env), /Mismatched/);
   assert.throws(() => invocation({ ...params, arguments: { ...args, call: 'call_1' } }, env));
