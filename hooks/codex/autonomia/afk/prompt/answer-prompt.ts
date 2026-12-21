@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import { type Handover, parseHandover, type Word } from '../../../../shared/afk/parse-handover.ts';
 import { type Fields, field } from '../../../../shared/files/read-record.ts';
+import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { typed } from '../../../session/prompt-proof.ts';
 import type { Hook } from '../../../session/read-hook.ts';
@@ -187,11 +188,22 @@ function startRun(
 
   const run = readActiveRun(hook);
 
-  markRepository(run.workRoot, env, {
-    id: run.runId, root: run.workRoot, session: hook.session, deadline: run.deadline,
-  });
+  return started(hook, run, { billing, unmarked: markRun(hook, run) });
+}
 
-  return started(hook, run, billing);
+// The first line of the error that kept the run's repository marker from
+// being written, or undefined once it stands: the run is active by now, so
+// the start is announced either way.
+function markRun(hook: Hook, run: SessionRun): string | undefined {
+  try {
+    markRepository(run.workRoot, hook.env, {
+      id: run.runId, root: run.workRoot, session: hook.session, deadline: run.deadline,
+    });
+
+    return undefined;
+  } catch (error) {
+    return getFirstLine(error);
+  }
 }
 
 // Off and undo, which act on the project the session was opened in, with the
@@ -391,10 +403,15 @@ function readActiveRun(hook: Hook): SessionRun {
 }
 
 // The person learns the run, its deadline and its run text, with the notice
-// that a rejected write is not asked for under the approval policy never;
-// the session gets the preface and the run text's path, never the run text,
-// which can pass Codex's limit of added context.
-function started(hook: Hook, run: SessionRun, billing: Account): Fields {
+// that a rejected write is not asked for under the approval policy never and
+// the one that the repository marker could not be written; the session gets
+// the preface and the run text's path, never the run text, which can pass
+// Codex's limit of added context.
+function started(
+  hook: Hook,
+  run: SessionRun,
+  { billing, unmarked }: { readonly billing: Account; readonly unmarked: string | undefined },
+): Fields {
   const runText = join(run.runDirectory, RUN_TEXT_FILE);
   const note = readNote();
 
@@ -404,10 +421,12 @@ function started(hook: Hook, run: SessionRun, billing: Account): Fields {
     + `the whole run text at \`${ runText }\`. `
     + `Billing: the Codex account is ${ kind }.\n\n${ note }`;
   const notice = hook.input.permission_mode === NEVER_ASKS ? ` ${ NEVER_NOTICE }` : '';
+  const warning = unmarked === undefined ? '' : ' The repository marker could not be written, so '
+    + `Claude Code is not kept from starting in this repository: ${ unmarked }`;
 
   return {
     systemMessage: `$autonomia:afk started the run ${ run.runId } until ${ run.deadline }; `
-      + `its run text is ${ runText }.${ notice }`,
+      + `its run text is ${ runText }.${ notice }${ warning }`,
     ...context(hook.event, preface),
   };
 }

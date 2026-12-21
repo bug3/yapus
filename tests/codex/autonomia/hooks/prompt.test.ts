@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readSessionRun } from '../../../../hooks/codex/autonomia/afk/read-session-run.ts';
@@ -82,6 +82,19 @@ test('gives the person the notice of the approval policy never at a start', asyn
   assert.ok(getMessage(answer).endsWith('Under the approval policy never, a write the sandbox '
     + 'rejects is not asked for: the run records it with decide and stops the steps that rest '
     + 'on it.'));
+});
+
+test('announces a run whose repository marker cannot be written', async (t) => {
+  const place = makePlace(t);
+
+  // The marker's writer drafts it here, and a folder takes no text.
+  mkdirSync(join(place.repo, `${ REPOSITORY_MARKER }.${ String(process.pid) }`));
+
+  const answer = await type(place, '$autonomia:afk go');
+
+  assert.ok(getContext(answer).includes(join(readRun(place).runDirectory, 'run.md')));
+  assert.match(getMessage(answer), /^\$autonomia:afk started the run .* The repository marker could /u);
+  assert.match(getMessage(answer), /Claude Code is not kept from starting in this repository: \S/u);
 });
 
 test('refuses a start of a session that keeps no transcript and writes nothing', async (t) => {
