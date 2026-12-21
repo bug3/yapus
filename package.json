@@ -19,6 +19,7 @@
     "test:comparison": "node tests/codex/fixtures/run/main.ts --compare tests/codex/comparison/comparison.test.ts",
     "test:claude:live": "node tests/codex/fixtures/run/main.ts --claude tests/codex/acceptance/claude.test.ts",
     "test:codex:live": "node tests/codex/fixtures/run/main.ts",
+    "test:affected": "tsc -p . && eslint --max-warnings 0 --flag unstable_native_nodejs_ts_config . && node tests/affected/main.ts",
     "test": "tsc -p . && eslint --max-warnings 0 --flag unstable_native_nodejs_ts_config . && npm run test:files -- 'tests/**/*.test.ts'",
     "test:files": "HOME=\"$(mktemp -d)\" CLAUDE_CONFIG_DIR=\"$(mktemp -d)\" NODE_COMPILE_CACHE=\"${TMPDIR:+$TMPDIR/yapus/node}\" PATH=\"$(printf '%s\\n' \"$PATH\" | tr : '\\n' | grep -v -e '/node_modules/[.]bin$' -e '/node-gyp-bin$' | paste -s -d : -)\" node --test"
   }
