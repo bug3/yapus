@@ -42,7 +42,6 @@ interface StartRequest {
 const RUN_TEXT_FILE = 'run.md';
 const CODEX_COMMAND = /^\$(?:autonomia:)?afk(?=\s|$)/u;
 const CLAUDE_COMMAND = '/afk';
-// The command as a person types it on Codex.
 // The skill the desktop picker links to, below the plugin root.
 const SKILL_PATH = 'skills/afk/SKILL.md';
 // A Codex-only word, after the command written as Claude Code's.
