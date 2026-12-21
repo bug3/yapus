@@ -40,6 +40,7 @@ test('finds the paths each command removes, replaces or appends to', () => {
     ['tee --append a', ['append a']],
     ['sed -i s/a/b/ f g', ['replace f', 'replace g']],
     ['sed -i \'\' s/a/b/ f', ['replace f']],
+    ['sed -I \'\' s/a/b/ f', ['replace f']],
     ['sed -i.bak -e s/a/b/ f', ['replace f']],
     ['sed -Ei s/a/b/ f', ['replace f']],
     ['sed --in-place s/a/b/ f', ['replace f']],

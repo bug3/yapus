@@ -52,9 +52,9 @@ const SED_VALUED_OPTIONS: readonly string[] = [
   '-e', '--expression', '-f', '--file', '-l', '--line-length',
 ];
 const SED_SCRIPT_OPTIONS: readonly string[] = ['-e', '--expression', '-f', '--file'];
-// `-i`, `-i.bak`, `-Ei`, `--in-place`, `--in-place=.bak`.
-const SED_IN_PLACE = /^(?:-[Enrsuz]*i|--in-place(?:=|$))/u;
-const SED_SHORT_IN_PLACE = '-i';
+// `-i`, `-i.bak`, `-Ei`, BSD sed's `-I`, `--in-place`, `--in-place=.bak`.
+const SED_IN_PLACE = /^(?:-[Enrsuz]*[iI]|--in-place(?:=|$))/u;
+const SED_SHORT_IN_PLACE: readonly string[] = ['-i', '-I'];
 const TEE_APPEND = /^(?:-[a-z]*a[a-z]*|--append)$/u;
 const LINK_FORCE = /^(?:-[a-zA-Z]*f[a-zA-Z]*|--force)$/u;
 const DD_OUTPUT = 'of=';
@@ -151,7 +151,7 @@ function findSources(args: readonly Word[]): readonly Word[] {
 }
 
 // The files sed -i edits: its operands, after the script when no -e or -f
-// gives it, and after the empty suffix BSD sed reads after `-i`.
+// gives it, and after the empty suffix BSD sed reads after `-i` or `-I`.
 function findSedFiles(args: readonly Word[]): readonly Word[] {
   if (!args.some(({ text }) => SED_IN_PLACE.test(text))) {
     return [];
@@ -165,7 +165,7 @@ function findSedFiles(args: readonly Word[]): readonly Word[] {
 }
 
 function isBsdSuffix(word: Word, before: Word | undefined): boolean {
-  return word.text === '' && before?.text === SED_SHORT_IN_PLACE;
+  return word.text === '' && before !== undefined && SED_SHORT_IN_PLACE.includes(before.text);
 }
 
 // The start paths of a find, `.` when it names none. An option word right

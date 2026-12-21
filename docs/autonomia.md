@@ -44,7 +44,7 @@ The guard reads each tool call before it runs and treats the steps the restore p
 | --- | --- |
 | a change sent off the machine or to other people: `git push`, `git send-email`, a `gh` write, a publish, `ssh`, `scp` or `rsync` to a host, an upload, `docker push`, an MCP tool that is not a read | skipped, its command listed in the report |
 | money: an MCP tool that is not a read with a money word in its name, a nested Claude session not billed to a claude.ai subscription or turned off with `--no-nested`, a command whose line names an API key past the first `n` of `--api-steps <n>`, a nested Claude session that carries one | skipped, its command listed in the report |
-| credentials: a command such as `gh auth`, `ssh-add` or `docker login`, a read or a write under `~/.ssh`, `~/.aws`, `~/.codex`, `~/.config/gh`, `~/.netrc` or `~/.npmrc`, but for a command that reads or runs a plugin installed under `~/.codex` | skipped, its command listed in the report |
+| credentials: a command such as `gh auth`, `ssh-add` or `docker login`, a read or a write under `~/.ssh`, `~/.aws`, `~/.codex`, `~/.config/gh`, `~/.netrc` or `~/.npmrc`, but for a plugin installed under `~/.codex` that `bash`, `sh`, `node`, `cat`, `head`, `tail`, `sed`, `nl`, `wc`, `grep`, `rg` or `ls` names by its whole path | skipped, its command listed in the report |
 | a delete or an overwrite of a file outside the run's work tree, or of one git does not track, ignored files included | a copy in the run's `backups/` first |
 | copies over 100 MB in one step | refused |
 | a delete of `/`, the home directory, the run's work tree, the directory the session was opened in or the git directory of their repository, a path or a wrapped command the guard cannot tell | refused, with the retry named |
