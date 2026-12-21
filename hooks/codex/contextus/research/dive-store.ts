@@ -187,6 +187,14 @@ export async function cachedStage(
   return answer;
 }
 
+function reportedTools(groups: unknown, web: Research['web']): string {
+  if (Array.isArray(groups) && groups.every((group) => group === 'web')) {
+    return web === 'used' ? 'web search only' : 'none';
+  }
+
+  return web === 'used' ? 'source snapshots and web search' : 'source snapshots only';
+}
+
 export function diveReport(directory: string): Fields {
   const saved = readRecord(join(directory, 'state.json'));
   const { project, plan, state, model, effort, detail, counts } = saved;
@@ -209,7 +217,7 @@ export function diveReport(directory: string): Fields {
     unknownLaunches: calls.filter((call) => call.launched === 'unknown').length,
     malformedReplies: calls.filter((call) => call.malformed).length,
     web, webSelection: saved.web,
-    tools: web === 'used' ? 'source snapshots and web search' : 'source snapshots only',
+    tools: reportedTools(saved.groups, web),
     tokens: 'not measured', cost: 'not measured',
   };
 }

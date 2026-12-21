@@ -202,13 +202,14 @@ export async function checkWebClaim(check: {
   // A contradictory verdict on a readable page is not an invitation to outvote it.
   if (hasOpened === true && evidence.trim().split('\n').at(-1)?.trim() !== 'Verdict: unopened') {
     const facts = evidence.split('\n').map((line) => line.trim())
-      .filter((line) => line.startsWith('Shown:'));
-    const prefix = `Shown: ${ claim.url } `;
-    const isCited = facts.every((line) => line.startsWith(prefix)
-      && line.slice(prefix.length).trim() !== '');
+      .filter((line) => /^(?:Not shown|Shown):/.test(line));
+    const isCited = facts.every((line) => {
+      const fact = line.replace(/^(?:Not shown|Shown): /, '');
 
-    return { ...base, evidence, outcome: outcome === 'verified' && !isCited
-      ? 'undecided' : outcome };
+      return fact.startsWith(`${ claim.url } `) && fact.slice(claim.url.length).trim() !== '';
+    });
+
+    return { ...base, evidence, outcome: isCited ? outcome : 'undecided' };
   }
 
   async function search(number: number): Promise<unknown> {

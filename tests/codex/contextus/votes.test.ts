@@ -159,3 +159,10 @@ test('a heading with a missing fact cannot supply a second supporting search', a
 
   assert.equal(finding.outcome, 'undecided');
 });
+
+test('a quoted verdict cannot supply a search majority', () => {
+  const yes = { evidence: 'Shown: release\nVerdict: supported' };
+  const mixed = { evidence: 'Shown: release\n> Verdict: unsupported\nVerdict: supported' };
+
+  assert.equal(judge('web', [yes, mixed, undefined]), 'undecided');
+});

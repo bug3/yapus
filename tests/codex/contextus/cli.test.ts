@@ -716,3 +716,14 @@ test('only mixed dives change id with the web model and give live search to web 
     assert.notEqual((await finish(mixed)).id, first.id);
     assert.equal(calls.filter((model) => model === 'web').length, 2);
   });
+
+test('web-only reports omit source snapshots', (t) => {
+  const { root } = makeLab(t);
+
+  writeRecord(join(root, 'state.json'), { groups: ['web', 'web', 'web'] });
+  assert.equal(diveReport(root).tools, 'none');
+  writeRecord(join(root, 'stages/search.json'), {
+    actions: [{ kind: 'search', query: 'release' }],
+  });
+  assert.equal(diveReport(root).tools, 'web search only');
+});

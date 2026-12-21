@@ -52,7 +52,7 @@ export function vote(answer: unknown): Vote {
     && /^[\d.*+()[\]\s>#_~`-]*(?:not[ \t_-]*)?shown[\s*_~`:=-]/i.test(line));
 
   const hasOtherLabel = lines.some((line) => !facts.includes(line)
-    && /^(?:[\s\x60*#_-]*verdict\b|[a-z][a-z_-]*:)/i.test(line));
+    && /^(?:[\s\x60*#_>-]*verdict\b|[a-z][a-z_-]*:)/i.test(line));
 
   if (facts.length === 0 || hasVariants || hasOtherLabel
     || facts.some((line) => line.endsWith(':'))) {

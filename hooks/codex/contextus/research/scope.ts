@@ -29,7 +29,9 @@ export type Coverage = Question & {
 };
 
 function key(question: Question): string {
-  return question.question.normalize('NFC').trim().replaceAll(/\s+/g, ' ');
+  const text = question.question.normalize('NFC').trim();
+
+  return question.lane === 'web' ? text : text.replaceAll(/\s+/g, ' ');
 }
 
 export function scope(cwd: string, input: Fields): Scope {

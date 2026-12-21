@@ -115,7 +115,11 @@ Orchestra uses your matching role entry first, then the shipped default for the 
 
 The session's effort also limits each worker. When Codex gives no effort, no worker starts. The `mcp-operator` role of `start` looks up a tool call the main agent made in the session and takes no launch; the native `orchestra:mcp-operator` worker takes one.
 
-In a deep dive, `reader` gathers evidence. Repository claims use the `research-writer` model for verification and clarification, while web claims use the `web-researcher` model for both tasks and `research-writer` checks coverage in both lanes. The research ID includes the selection for each stage. An unfinished dive on the same questions and sources can block a new start after you change models.
+In a deep dive, `reader` gathers repository evidence and `web-researcher` gathers web evidence.
+Repository claims use the `research-writer` model for verification and clarification, while web
+claims use the `web-researcher` model for both tasks and `research-writer` checks coverage in both
+lanes. The research ID includes the selection for each stage. An unfinished dive on the same
+questions and sources can block a new start after you change models.
 
 To change one role, create `~/.yapus/user-data/state/codex/<profile>/yapus/global/orchestra/codex-roles.json`. Use `default` for `~/.codex` or the SHA-256 of the real path of another `CODEX_HOME` for `<profile>`. This example selects Sol for the reader.
 

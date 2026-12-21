@@ -360,3 +360,30 @@ test('an opened page with a conflicting verdict stays undecided', async (t) => {
   assert.deepEqual(await webEvidence(cwd, { reply, actions: [OPEN] }, ['one', 'two']),
     { outcome: 'undecided', votes: 0 });
 });
+
+test('a quoted verdict leaves the page undecided', async (t) => {
+  const { cwd } = makeLab(t);
+  const reply = {
+    evidence: `Shown: ${ PAGE } released\n> Verdict: unsupported\nVerdict: supported`,
+  };
+
+  assert.deepEqual(await webEvidence(cwd, { reply, actions: [OPEN] }, []),
+    { outcome: 'undecided', votes: 0 });
+});
+
+test('a negative verdict citing another page stays undecided', async (t) => {
+  const { cwd } = makeLab(t);
+  const reply = { evidence: 'Not shown: https://example.org/other date\nVerdict: unsupported' };
+
+  assert.deepEqual(await webEvidence(cwd, { reply, actions: [OPEN] }, []),
+    { outcome: 'undecided', votes: 0 });
+});
+
+test('web research IDs preserve spaces in literals', (t) => {
+  const { cwd } = makeLab(t);
+  const id = (question: string) => scope(cwd, { plan: PLAN, questions: [
+    QUESTION, { ...QUESTION, question: 'Which name?' }, { lane: 'web', question },
+  ] }).id;
+
+  assert.notEqual(id('Accepts "a b"?'), id('Accepts "a  b"?'));
+});
