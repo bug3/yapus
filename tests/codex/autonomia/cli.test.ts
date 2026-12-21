@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test, type TestContext } from 'node:test';
+import { after, test, type TestContext } from 'node:test';
 import { afkPlaces } from '../../../hooks/codex/autonomia/afk/afk-places.ts';
 import { answerHook } from '../../../hooks/codex/autonomia/afk/answer-hook.ts';
+import { answerPrompt } from '../../../hooks/codex/autonomia/afk/prompt/answer-prompt.ts';
 import { toCodexWords } from '../../../hooks/codex/autonomia/afk/to-codex-words.ts';
 import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
-import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
+import { type Hook, readHook } from '../../../hooks/codex/session/read-hook.ts';
 import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
@@ -24,6 +29,15 @@ import { runScenario } from '../fixtures/run-scenario.ts';
 const SESSION = 'codex-session';
 const HOOK = 'hooks/codex/autonomia/main.ts';
 const FALLBACK = 'the afk stop hook could not run';
+
+// One build of the packages, which the tests only read.
+const TEMP = mkdtempSync(join(tmpdir(), 'afk-cli-'));
+const PACKAGE = join(TEMP, 'market/plugins/autonomia');
+
+after(() => {
+  rmSync(TEMP, { recursive: true, force: true });
+});
+buildMarket(join(TEMP, 'market'));
 
 interface Place {
   readonly env: NodeJS.ProcessEnv;
@@ -124,14 +138,11 @@ test('ends a Stop whose hook cannot be read in exit 0, where a tool call fails',
 });
 
 test('blocks three Stops in a row when run.sh is missing, then passes the fourth', (t) => {
-  const market = join(makeTempDir(t), 'market');
-
-  buildMarket(market);
-
-  const pluginRoot = join(market, 'plugins/autonomia');
+  const pluginRoot = join(makeTempDir(t), 'autonomia');
   const place = makePlace(t, pluginRoot);
   const { stateDir } = afkPlaces(place.env);
 
+  cpSync(PACKAGE, pluginRoot, { recursive: true });
   rmSync(join(pluginRoot, 'hooks/run.sh'));
   writeRunState(stateDir, SESSION, {
     ...getRunState(place.projectRoot, SESSION, new Date().toISOString()), pluginDataDir: stateDir,
@@ -257,12 +268,21 @@ function assertNothingStarted(lab: Lab): void {
   assert.equal(runGit(['status', '--porcelain'], lab.cwd), '');
 }
 
-test('refuses a start through codex exec on an account that is no ChatGPT sign-in', live,
-  async (t) => {
-    const lab = makeLab(t);
+test('answers a typed command through codex exec and starts nothing', live, async (t) => {
+  const lab = makeLab(t);
+  const config = join(lab.codex, 'config.toml');
+
+  installYapus(lab, 'autonomia');
+
+  // Each run of the fixture writes the configuration anew.
+  const plugins = readFileSync(config, 'utf8');
+  const install = () => {
+    appendFileSync(config, `\n${ plugins }`);
+  };
+
+  await t.test('refuses a start on an account that is no ChatGPT sign-in', async () => {
     const probe = await runScenario(lab, ['finish'], {
-      prompt: '$autonomia:afk --hours 1 do the work',
-      install: () => installYapus(lab, 'autonomia'),
+      prompt: '$autonomia:afk --hours 1 do the work', install,
     });
 
     assert.match(probe.messages[0] ?? '', /\$autonomia:afk does not start: the account is custom-provider, not a ChatGPT sign-in/u,
@@ -270,13 +290,10 @@ test('refuses a start through codex exec on an account that is no ChatGPT sign-i
     assertNothingStarted(lab);
   });
 
-test('refuses a start through codex exec under the sandbox danger-full-access', live,
-  async (t) => {
-    const lab = makeLab(t);
+  await t.test('refuses a start under the sandbox danger-full-access', async () => {
     const probe = await runScenario(lab, ['finish'], {
       prompt: '$autonomia:afk --hours 1 --api-steps 1 do the work',
-      sandbox: 'danger-full-access',
-      install: () => installYapus(lab, 'autonomia'),
+      sandbox: 'danger-full-access', install,
     });
 
     assert.match(probe.messages[0] ?? '', /\$autonomia:afk does not start: the sandbox is danger-full-access, so nothing bounds the run's writes/u,
@@ -284,43 +301,37 @@ test('refuses a start through codex exec under the sandbox danger-full-access', 
     assertNothingStarted(lab);
   });
 
-test('answers a typed off with no run through codex exec in the words of Codex', live,
-  async (t) => {
-    const lab = makeLab(t);
-    const probe = await runScenario(lab, ['finish'], {
-      prompt: '$autonomia:afk off',
-      install: () => installYapus(lab, 'autonomia'),
-    });
+  await t.test('answers an off with no run in the words of Codex', async () => {
+    const probe = await runScenario(lab, ['finish'], { prompt: '$autonomia:afk off', install });
 
     assert.match(probe.messages[0] ?? '', /this session has no active \$autonomia:afk run to end/u,
       probe.log.slice(-750));
     assertNothingStarted(lab);
   });
+});
 
 test('blocks status when Contextus has not started', (t) => {
-  const market = join(makeTempDir(t), 'market');
+  const place = makePlace(t, PACKAGE);
 
-  buildMarket(market);
-  const plugin = join(market, 'plugins/autonomia');
-  const place = makePlace(t, plugin);
-
-  const answer = runHook(join(plugin, HOOK), place, inputOf(place, 'UserPromptSubmit', {
+  const answer = runHook(join(PACKAGE, HOOK), place, inputOf(place, 'UserPromptSubmit', {
     prompt: '$autonomia:afk status',
   }));
 
   assert.match(answer.stdout, /needs contextus\. Install/u);
 });
 
-test('refuses a start when only Contextus has started among the dependencies', (t) => {
-  const { answer } = startWithReview(t, { active: ['contextus'] });
+test('refuses a start when only Contextus has started among the dependencies', async (t) => {
+  const { place, input } = placeUnderReview(t, { active: ['contextus'] });
 
-  assert.match(answer.stdout, /needs orchestra, memento.*review the hooks/u);
+  assert.match(await answerStart(place, input), /needs orchestra, memento.*review the hooks/u);
 });
 
-test('refuses a start when the hook list omits an active transitive dependency', (t) => {
-  const { answer } = startWithReview(t, { listed: ['memento', 'contextus', 'autonomia'] });
+test('refuses a start when the hook list omits an active transitive dependency', async (t) => {
+  const { place, input } = placeUnderReview(t, {
+    listed: ['memento', 'contextus', 'autonomia'],
+  });
 
-  assert.match(answer.stdout, /review.*orchestra.*sessionStart/u);
+  assert.match(await answerStart(place, input), /review.*orchestra.*sessionStart/u);
 });
 
 const OWNERS = ['orchestra', 'memento', 'contextus', 'autonomia'] as const;
@@ -332,16 +343,14 @@ interface Review {
   readonly permission?: string;
 }
 
-function startWithReview(t: TestContext, review: Review = {}) {
+// A place whose codex lists the hooks as the review says, and the input of a
+// start typed in it.
+function placeUnderReview(t: TestContext, review: Review = {}): {
+  readonly place: Place;
+  readonly input: Fields;
+} {
   const { active = OWNERS, listed = OWNERS, ordo = 'trusted', permission = 'trusted' } = review;
-  const market = join(makeTempDir(t), 'market');
-
-  buildMarket(market);
-  const plugin = join(market, 'plugins/autonomia');
-  const place = makePlace(t, plugin);
-
-  runGit(['add', '--all'], place.projectRoot);
-  runGit(['commit', '--quiet', '--message', 'start'], place.projectRoot);
+  const place = makePlace(t, PACKAGE);
   const bin = makeTempDir(t);
   const transcript = join(bin, 'rollout.jsonl');
 
@@ -376,29 +385,42 @@ function startWithReview(t: TestContext, review: Review = {}) {
     '});',
   ].join('\n'), { mode: 0o700 });
   const env = { ...place.env, PATH: `${ bin }:${ String(place.env.PATH) }` };
-  const input = inputOf(place, 'UserPromptSubmit', {
+  const input = fieldsOf(place, 'UserPromptSubmit', {
     prompt: '$autonomia:afk --api-steps 1 work', transcript_path: transcript,
   });
 
-  return { answer: runHook(join(plugin, HOOK), { ...place, env }, input), env };
+  return { place: { ...place, env }, input };
 }
 
-test('refuses a start when an installed Ordo hook awaits review', (t) => {
-  const { answer, env } = startWithReview(t, { ordo: 'modified' });
+// The message a start gets in this process, on a ChatGPT sign-in, with the
+// dependencies the package at the place's plugin root names.
+async function answerStart(place: Place, input: Fields): Promise<string> {
+  const answer = await answerPrompt(readHook(input, place.env), () => Promise.resolve('chatgpt'));
 
-  assert.match(answer.stdout, /review.*ordo.*preToolUse/u);
-  assert.equal(existsSync(afkPlaces(env).marker), false);
+  return String(answer?.systemMessage);
+}
+
+test('refuses a start when an installed Ordo hook awaits review', async (t) => {
+  const { place, input } = placeUnderReview(t, { ordo: 'modified' });
+
+  assert.match(await answerStart(place, input), /review.*ordo.*preToolUse/u);
+  assert.equal(existsSync(afkPlaces(place.env).marker), false);
 });
 
 test('starts with reviewed dependencies and guards', (t) => {
-  const { answer } = startWithReview(t);
+  const { place, input } = placeUnderReview(t);
+
+  runGit(['add', '--all'], place.projectRoot);
+  runGit(['commit', '--quiet', '--message', 'start'], place.projectRoot);
+
+  const answer = runHook(join(PACKAGE, HOOK), place, JSON.stringify(input));
 
   assert.match(answer.stdout, /started the run/u, answer.stderr);
 });
 
-test('refuses a start with active dependencies and a guard awaiting review', (t) => {
-  const { answer, env } = startWithReview(t, { permission: 'modified' });
+test('refuses a start with active dependencies and a guard awaiting review', async (t) => {
+  const { place, input } = placeUnderReview(t, { permission: 'modified' });
 
-  assert.match(answer.stdout, /review.*permissionRequest/u);
-  assert.equal(existsSync(afkPlaces(env).marker), false);
+  assert.match(await answerStart(place, input), /review.*permissionRequest/u);
+  assert.equal(existsSync(afkPlaces(place.env).marker), false);
 });
