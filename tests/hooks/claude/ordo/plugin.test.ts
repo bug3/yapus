@@ -105,6 +105,25 @@ interface StandIn {
   readonly record: string;
 }
 
+// A run of a command: the plugin root, stdin, the variables over the base
+// environment, and that base, the test's own unless given.
+interface CommandOptions {
+  readonly plugin: string;
+  readonly stdinText: string;
+  readonly env?: Readonly<Record<string, string>>;
+  readonly baseEnv?: NodeJS.ProcessEnv;
+}
+
+type StandInOptions = Omit<CommandOptions, 'baseEnv'>;
+
+// What a run of a command answers: its error, exit, stdout and stderr.
+interface CommandRun {
+  readonly error?: Error | undefined;
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
 test('registers the session check, the scope catalog and the dashes hook', () => {
   const hooks: unknown = JSON.parse(readFileSync(join(PLUGIN, 'hooks', 'hooks.json'), 'utf8'));
 
@@ -515,23 +534,23 @@ function runRegisteredCommand(
 // Runs command under bash on stdinText with plugin as the plugin root and the
 // variables of env over baseEnv, the test's own unless given, in a session with
 // no project directory, no exclusion list and no LC_ALL but one env gives.
-function runCommand(
+function runCommand(t: TestContext, command: string, run: CommandOptions) {
+  return spawnSync('bash', ['-c', command], getRunOptions(t, run));
+}
+
+// The options of a run of runCommand: a home and a temporary directory of its
+// own, the session's environment and stdinText as stdin.
+function getRunOptions(
   t: TestContext,
-  command: string,
-  { plugin, stdinText, env = {}, baseEnv = process.env }: {
-    plugin: string;
-    stdinText: string;
-    env?: Readonly<Record<string, string>>;
-    baseEnv?: NodeJS.ProcessEnv;
-  },
+  { plugin, stdinText, env = {}, baseEnv = process.env }: CommandOptions,
 ) {
   const sessionEnv = Object.fromEntries(
     Object.entries(baseEnv)
       .filter(([name]) => name !== 'CLAUDE_PROJECT_DIR' && name !== 'LC_ALL'),
   );
 
-  return spawnSync('bash', ['-c', command], {
-    encoding: 'utf8',
+  return {
+    encoding: 'utf8' as const,
     env: {
       ...sessionEnv,
       ...env,
@@ -542,7 +561,7 @@ function runCommand(
     input: stdinText,
     maxBuffer: MAX_BUFFER_BYTES,
     timeout: SUBPROCESS_TIMEOUT_MS,
-  });
+  };
 }
 
 // A hooks directory of the repository's run.sh, its node check and the dashes
@@ -572,15 +591,16 @@ function makeStandIn(t: TestContext): StandIn {
 // its error, exit, stdout and stderr, and the stdin the stand-in got, which is
 // then removed. The temporary program gets no compile cache: no later run
 // would read the entries it wrote.
-function runStandIn(
-  t: TestContext,
-  standIn: StandIn,
-  run: { plugin: string; stdinText: string; env?: Readonly<Record<string, string>> },
-) {
-  const commandRun = runCommand(t, COMMAND, {
+function runStandIn(t: TestContext, standIn: StandIn, run: StandInOptions) {
+  return getStandInAnswer(standIn, runCommand(t, COMMAND, {
     ...run,
     baseEnv: getEnvWithoutCompileCache(process.env),
-  });
+  }));
+}
+
+// The answer of a run of the stand-in, with the stdin it got, which is then
+// removed from its record.
+function getStandInAnswer(standIn: StandIn, commandRun: CommandRun) {
   const handedPath = join(standIn.record, 'ran');
   const handed = existsSync(handedPath) ? readFileSync(handedPath, 'utf8') : undefined;
 
