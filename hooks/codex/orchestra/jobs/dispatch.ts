@@ -576,7 +576,7 @@ async function runWorker(request: Invocation, turn: Turn, work: Work): Promise<R
 
   try {
     const title = ({ model, effort }: Selection) =>
-      `Yapus ${ turn.role } ${ id.slice(0, 8) } · ${ model } · ${ effort }`;
+      `orchestra:${ turn.role } ${ id.slice(0, 8) } · ${ model } · ${ effort }`;
     const text = await runTurn(request, {
       ...turn, selection: work.selection, signal,
       title: title(work.selection),

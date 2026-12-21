@@ -120,7 +120,7 @@ test('verifies persistence and the saved title before sending any worker input',
   const log = join(lab.root, 'calls');
   const states: string[] = [];
   const task = {
-    selection: request, title: 'Yapus reader 12345678 · isolated · medium', timeout: 5000,
+    selection: request, title: 'orchestra:reader 12345678 · isolated · medium', timeout: 5000,
     input: 'private task', instructions: 'test', signal: new AbortController().signal,
     started: () => assert.fail(), ended: (state: string) => states.push(state),
   };
@@ -198,7 +198,7 @@ test('starts no web researcher when the session turned its web search off', asyn
 
 test('renames a titled worker to the state its job ends in', async (t) => {
   const request = parent(makeLab(t));
-  const title = 'Yapus reader 12345678 · isolated · medium';
+  const title = 'orchestra:reader 12345678 · isolated · medium';
 
   async function end(accept: () => void, cancel = new AbortController()): Promise<string[]> {
     const names: string[] = [];
