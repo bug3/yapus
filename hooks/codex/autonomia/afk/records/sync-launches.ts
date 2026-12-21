@@ -3,23 +3,24 @@ import { dirname, join } from 'node:path';
 import { withLock } from '../../../../shared/files/with-lock.ts';
 import { parseLines } from '../../../../shared/handoff/session-log.ts';
 import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
-import { type Job, snapshot } from '../../../orchestra/jobs/ledger.ts';
+import { chargedJobs, type Job } from '../../../orchestra/jobs/ledger.ts';
 import type { Hook } from '../../../session/read-hook.ts';
 
 const AGENTS = { plugin: 'orchestra', name: 'agents.jsonl' } as const;
 const LAUNCHES = { plugin: 'orchestra', name: 'launches.log' } as const;
 const PLAN_ROW = /^SP?\d+$/u;
 
-// Codex charges one launch per reserved job. The afk programs read the
-// session count at start and end, and the dated launches at each stop and
-// report. Project the ledger into those two inputs under the Codex state
-// root. A missing or damaged ledger must not prevent a finish check or undo.
+// Codex charges one launch per reserved job and refunds a start that failed.
+// The afk programs read the session count at start and end, and the dated
+// launches at each stop and report. Project the ledger into those two inputs
+// under the Codex state root. A missing or damaged ledger must not prevent a
+// finish check or undo.
 export function syncLaunches(hook: Hook, stateDir: string): void {
   const agents = getSettingPath(stateDir, AGENTS);
   const launches = getSettingPath(stateDir, LAUNCHES, hook.session);
 
   try {
-    const { jobs } = snapshot(join(hook.runtime, 'orchestra'));
+    const jobs = chargedJobs(join(hook.runtime, 'orchestra'));
 
     if (jobs.length > 0) {
       withLock(dirname(agents), () => {

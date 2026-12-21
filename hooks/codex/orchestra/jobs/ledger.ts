@@ -90,13 +90,23 @@ export function ledger(directory: string): string {
 }
 
 export function snapshot(directory: string): Ledger {
-  const current = readLedger(directory);
-  const { failedStarts, ...saved } = current.refund === undefined ? current
-    : withLock(directory, () => recover(directory, readLedger(directory)));
+  const { failedStarts, ...saved } = readSettled(directory);
 
   return failedStarts === undefined ? saved : {
     ...saved, jobs: [...saved.jobs, ...failedStarts].sort((a, b) => a.started - b.started),
   };
+}
+
+// The jobs that keep their launch: a start that failed and was refunded is none.
+export function chargedJobs(directory: string): readonly Job[] {
+  return readSettled(directory).jobs;
+}
+
+function readSettled(directory: string): Saved {
+  const current = readLedger(directory);
+
+  return current.refund === undefined ? current
+    : withLock(directory, () => recover(directory, readLedger(directory)));
 }
 
 // A stop must be durable before settlement attempts any pending refund.
