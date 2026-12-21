@@ -80,7 +80,8 @@ export function autonomia(): Entry {
     hook: 'hooks/codex/autonomia/main.ts',
     events: ['PreToolUse', 'PermissionRequest', 'Stop'],
     handlers: {
-      PreToolUse: GUARD, PermissionRequest: GUARD, Stop: { timeout: 3600 },
+      PreToolUse: GUARD, PermissionRequest: GUARD,
+      Stop: { timeout: 3600, suffix: '|| exit 0' },
       UserPromptSubmit: { timeout: 600 }, SessionStart: { timeout: 30 },
     },
     files: [

@@ -119,10 +119,11 @@ test('reads the command word /afk as $autonomia:afk and leaves a path as it is',
   );
 });
 
-test('ends a stdin that is not JSON in exit 0 with no output', (t) => {
+test('fails on a stdin that is not JSON, so the guard blocks a call it cannot read', (t) => {
   const run = runHook(join(SOURCE, HOOK), makePlace(t, makePluginRoot(t)), 'not json');
 
-  assert.deepEqual([run.status, run.stdout], [0, ''], run.stderr);
+  assert.deepEqual([run.status, run.stdout], [2, '']);
+  assert.match(run.stderr, /^Yapus hook failed\. Check the installation\./u);
 });
 
 test('ends a Stop whose hook cannot be read in exit 0, where a tool call fails', (t) => {
