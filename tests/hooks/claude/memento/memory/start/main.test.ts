@@ -20,7 +20,7 @@ const WORK_ITEM: TempFile = {
 };
 const READ_INDEX = 'Read a directory\'s index with Bash, grep "^description:"'
   + ' .yapus/memory/<directory>/*.md, when the person asks what is open or a task meets one of'
-  + ' them; the Grep tool skips these files, which a .gitignore keeps out of git.';
+  + ' them; Grep and grep -r skip these git-ignored files; use `command grep -r`.';
 const ONE_WORK_ITEM = 'Project memory is in .yapus/memory: work 1 (open items), rules 0,'
   + ` reference 0. ${ READ_INDEX }`;
 const UPKEEP = 'When a lesson changes a rule of the same situation, rewrite that rule\'s file.'
