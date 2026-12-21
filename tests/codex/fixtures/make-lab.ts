@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import type { TestContext } from 'node:test';
+import { CODEX_FOLDER } from '../../../hooks/shared/store/layout/harness-homes.ts';
 import { initRepo } from '../../helpers/make-temp-repo.ts';
 import { runGit } from '../../helpers/run-git.ts';
 
@@ -43,11 +44,14 @@ export function makeLab(t: TestContext): Lab {
     rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 80 });
   });
   const cwd = join(root, 'project');
-  const codex = join(root, 'codex');
+  const home = join(root, 'home');
+  // Codex's own place under the home directory, so a path that a hook judges
+  // reads as it does on a person's machine.
+  const codex = join(home, CODEX_FOLDER);
   const cli = process.env.YAPUS_CODEX_BIN ?? 'codex';
   const path = process.env.PATH ?? '';
   const env = {
-    HOME: join(root, 'home'),
+    HOME: home,
     CODEX_HOME: codex,
     CLAUDE_CONFIG_DIR: join(root, 'claude'),
     TMPDIR: join(root, 'tmp'),
@@ -64,7 +68,7 @@ export function makeLab(t: TestContext): Lab {
     GIT_TERMINAL_PROMPT: '0',
   };
 
-  for (const directory of [codex, cwd, env.HOME, env.TMPDIR]) {
+  for (const directory of [home, codex, cwd, env.TMPDIR]) {
     mkdirSync(directory, { mode: 0o700 });
   }
 
