@@ -7,6 +7,8 @@ interface Surface {
   readonly hooks: number;
   readonly owners: string[];
   readonly skills: string[];
+  // The seconds each owner's events get, by the owner and the event's name.
+  readonly timeouts: Readonly<Record<string, Fields>>;
   readonly trust: string[];
   readonly errors: string[];
   readonly warnings: string[];
@@ -19,13 +21,16 @@ export async function installedSurface(lab: Lab): Promise<Surface> {
     const args = { cwds: [lab.cwd] };
     const hooks = await server.call('hooks/list', args);
     const skills = await server.call('skills/list', { ...args, forceReload: true });
-    const owners = rows(hooks, 'hooks');
+    const handlers = rows(hooks, 'hooks');
+    const owners = [...new Set(handlers.map((entry) => String(entry.pluginId)))].sort();
     const names = rows(skills, 'skills').map((entry) => String(entry.name)).sort();
 
     return {
-      hooks: owners.length,
-      owners: [...new Set(owners.map((entry) => String(entry.pluginId)))].sort(),
-      skills: names, trust: [...new Set(owners.map((entry) => String(entry.trustStatus)))],
+      hooks: handlers.length, owners,
+      timeouts: Object.fromEntries(owners.map((owner) => [owner, Object.fromEntries(handlers
+        .filter((entry) => entry.pluginId === owner)
+        .map((entry) => [String(entry.eventName), entry.timeoutSec]))])),
+      skills: names, trust: [...new Set(handlers.map((entry) => String(entry.trustStatus)))],
       errors: [...collect(hooks, 'errors'), ...collect(skills, 'errors')],
       warnings: collect(hooks, 'warnings'),
     };

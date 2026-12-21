@@ -2,13 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
 import { resolvePlugins } from '../../../hooks/codex/package/resolve-plugins.ts';
-import { openServer } from '../../../hooks/codex/transport/open-server.ts';
-import { isRecord } from '../../../hooks/shared/is-record.ts';
 import { installedSurface } from '../fixtures/installed-surface.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
 
-test('the client discovers five hook owners, the skills and the independent trust boundary',
+test('the client discovers five hook owners, their timeouts, the skills and the trust boundary',
   live, async (t) => {
     const lab = makeLab(t);
 
@@ -17,6 +15,10 @@ test('the client discovers five hook owners, the skills and the independent trus
 
     assert.equal(surface.owners.length, 5);
     assert.equal(surface.hooks, 29);
+    assert.deepEqual(surface.timeouts['autonomia@yapus'], {
+      preToolUse: 60, permissionRequest: 60, stop: 3600, userPromptSubmit: 120,
+      sessionStart: 30, sessionEnd: 3,
+    });
     assert.ok(surface.skills.includes('ordo:machine'));
     assert.ok(surface.skills.includes('memento:handoff'));
     assert.ok(surface.skills.includes('orchestra:agent-limit'));
@@ -26,30 +28,6 @@ test('the client discovers five hook owners, the skills and the independent trus
     assert.equal(surface.skills.length, 19);
     assert.deepEqual(surface.errors, []);
     assert.deepEqual(surface.warnings, []);
-  });
-
-test('the client takes each autonomia event\'s own timeout from its hooks.json', live,
-  async (t) => {
-    const lab = makeLab(t);
-
-    installYapus(lab, 'autonomia');
-    const server = await openServer(lab);
-
-    try {
-      const { data } = await server.call('hooks/list', { cwds: [lab.cwd] });
-      const hooks = (Array.isArray(data) ? data : []).filter(isRecord).flatMap((entry) =>
-        Array.isArray(entry.hooks) ? entry.hooks.filter(isRecord) : [])
-        .filter((hook) => hook.pluginId === 'autonomia@yapus');
-
-      assert.deepEqual(Object.fromEntries(hooks.map((hook) =>
-        [String(hook.eventName), hook.timeoutSec])), {
-        preToolUse: 60, permissionRequest: 60, stop: 3600, userPromptSubmit: 120,
-        sessionStart: 30, sessionEnd: 3,
-      });
-    } finally {
-      server.close();
-      await server.stopped;
-    }
   });
 
 for (const name of ['ordo', 'memento', 'orchestra', 'contextus', 'autonomia']) {
