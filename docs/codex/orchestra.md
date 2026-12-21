@@ -37,7 +37,7 @@ but keeps the launch spent. Otherwise, without a matching reply and return, the 
 launch and blocks checkpoint and release. Cancelling the job cannot establish that the child
 stopped.
 
-Installing orchestra writes `$CODEX_HOME/agents/orchestra_mcp-operator.toml` from `plugins/orchestra/agents/mcp-operator.md`. Removing orchestra takes out the generated definition. Both commands report and keep a definition whose contents differ.
+Installing orchestra writes `$CODEX_HOME/agents/orchestra_mcp-operator.toml` from `plugins/orchestra/agents/mcp-operator.md`. Removing orchestra takes out the generated definition. Both commands also take out a generated `yapus-mcp-operator.toml`, the definition's name in an earlier build. Both report and keep a definition whose contents differ.
 
 **Launch limits.** When a runner cannot start in its folder, the main agent runs the check with `$orchestra:status run -- <command>` within 10 minutes. Managed workers and the MCP operator share a limit of 60 launches per session unless you set another limit. If a managed worker fails to start, the session spends one launch unless Orchestra selected a checkpoint or an inherited task for that worker. With either selection, both the task and the session get the launch back. At most four workers run at a time. Two workers that would change the same file do not run together. The conversations of a deep dive count toward neither limit. `$orchestra:agent-limit 10`, `$orchestra:switch off` and `$orchestra:bug-hunt on --global` set what their names say, each typed as a message of its own.
 
