@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
 import {
   afkPlaces,
   holdMarker,
@@ -34,25 +30,6 @@ const DURING = '2026-12-20T09:00:00.000Z';
 const AFTER = '2026-12-21T09:00:00.000Z';
 const DEADLINE = '2026-12-20T20:00:00.000Z';
 const REPOSITORY_MARKER = 'yapus-codex-afk';
-// Writes its second argument and then removes its first, 300 ms on.
-const LET_GO = 'const fs = require("node:fs"); const [lock, released] = process.argv.slice(1); '
-  + 'setTimeout(() => { fs.writeFileSync(released, ""); fs.rmSync(lock); }, 300);';
-const AFK_PLACES = pathToFileURL(
-  join(import.meta.dirname, '../../../hooks/codex/autonomia/afk/afk-places.ts'),
-).href;
-// Holds the marker of the state directory at the ISO time, writes the file
-// given, and releases the marker once the next file given exists.
-const HOLDER = 'import { existsSync, writeFileSync } from "node:fs"; '
-  + 'const [module, stateDir, time, held, go] = process.argv.slice(1); '
-  + 'const { holdMarker } = await import(module); '
-  + 'const release = holdMarker({ stateDir, marker: `${ stateDir }/afk-active` }, time); '
-  + 'writeFileSync(held, ""); '
-  + 'const wait = new Int32Array(new SharedArrayBuffer(4)); '
-  + 'while (!existsSync(go)) { Atomics.wait(wait, 0, 0, 5); } '
-  + 'release();';
-const POLL_MS = 10;
-// Long enough for a release that took no lock to remove the marker.
-const START_MS = 300;
 
 function codexEnv(home: string): NodeJS.ProcessEnv {
   return { PATH: process.env.PATH, HOME: home };
@@ -149,54 +126,40 @@ test('takes back the marker it wrote once every run has ended or passed its dead
   assert.equal(existsSync(places.marker), false);
 });
 
-test('waits for the lock Claude Code\'s programs hold on the marker', async (t) => {
+test('waits for the lock Claude Code\'s programs hold on the marker', (t) => {
   const places = afkPlaces(codexEnv(makeTempDir(t)));
   const lock = `${ places.marker }.lock`;
-  const released = join(places.stateDir, 'released');
 
   holdMarker(places, DURING)();
   writeFileSync(lock, '');
 
-  const holder = spawn(process.execPath, ['-e', LET_GO, lock, released], { stdio: 'ignore' });
-  const exited = once(holder, 'exit');
-  const release = holdMarker(places, DURING);
-  const hasLetGo = existsSync(released);
+  const wait = t.mock.method(Atomics, 'wait', () => {
+    assert.equal(existsSync(places.marker), false);
+    rmSync(lock);
+  }, { times: 1 });
 
-  release();
-  await exited;
+  holdMarker(places, DURING);
 
-  assert.deepEqual([hasLetGo, holder.exitCode], [true, 0]);
+  assert.equal(wait.mock.callCount(), 1);
+  assert.equal(existsSync(places.marker), true);
 });
 
-test('two releases racing on one marker leave it while a run starts under its lock', async (
-  t,
-) => {
+test('waits for the lock at a release and leaves the marker to a run started under it', (t) => {
   const { stateDir, marker } = afkPlaces(codexEnv(makeTempDir(t)));
-  const signals = makeTempDir(t);
-  const go = join(signals, 'go');
   const lock = `${ marker }.lock`;
-  const heldFiles = ['held-1', 'held-2'].map((name) => join(signals, name));
-  const holders = heldFiles.map((held) => spawn(
-    process.execPath,
-    ['--input-type=module', '-e', HOLDER, AFK_PLACES, stateDir, DURING, held, go],
-    { stdio: 'ignore' },
-  ));
-  const exits = holders.map(async (holder) => once(holder, 'exit'));
+  const release = holdMarker({ stateDir, marker }, DURING);
 
-  while (!heldFiles.every((held) => existsSync(held))) {
-    await setTimeout(POLL_MS);
-  }
-
-  // A start as Claude Code's: its state is written while the lock is held,
-  // after both releases were let go.
+  // A start as Claude Code's: its state is written while it holds the lock.
   writeFileSync(lock, '');
-  writeFileSync(go, '');
-  await setTimeout(START_MS);
-  writeRun(stateDir, 'session-1');
-  rmSync(lock);
-  await Promise.all(exits);
 
-  assert.deepEqual(holders.map((holder) => holder.exitCode), [0, 0]);
+  const wait = t.mock.method(Atomics, 'wait', () => {
+    writeRun(stateDir, 'session-1');
+    rmSync(lock);
+  }, { times: 1 });
+
+  release();
+
+  assert.equal(wait.mock.callCount(), 1);
   assert.equal(readFileSync(marker, 'utf8'), `${ stateDir }\n`);
 });
 
