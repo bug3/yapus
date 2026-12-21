@@ -177,7 +177,10 @@ test('has the start check R0 judged before the list is recorded as revision 0', 
   assert.ok(text.includes(`\n5. Run \`${ record } judge R0\` and launch `
     + '`orchestra:diff-reviewer` in the background as the line it prints says, with the '
     + 'description `[standard] judge R0`, and give it the handover text below verbatim when the '
-    + 'run has one: it answers whether a goal the person asked for is missing from the goals or '
+    + 'run has one. When the handover text is missing or names no goal, also give the reviewer, '
+    + 'verbatim, the agreement\'s finish points or, with no agreement, the person\'s lines in the '
+    + 'conversation that set the scope. The reviewer answers whether a goal the person asked for '
+    + 'is missing from the goals or '
     + 'a goal can stay unreached when every item passes, and names the counter example.\n'
     + '6. Open your next message with the '
     + 'goals, the finish list, the fences, the branch and the weekly limit\'s reading with its '
