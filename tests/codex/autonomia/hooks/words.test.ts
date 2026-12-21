@@ -62,6 +62,8 @@ test('undoes the session\'s active run and brings its work back by its name', as
   assert.match(getMessage(back), /back at the state the last undo replaced\./u);
   assert.match(getMessage(back), OWN_DECISION);
   assert.equal(readTracked(place), 'run\n');
+  assert.match(getMessage(await type(place, '$autonomia:afk undo other/20T08-00-00Z')),
+    /no run directory is named other\/20T08-00-00Z/u);
 });
 
 test('refuses an undo while a Claude Code run is active until its deadline', async (t) => {
@@ -90,7 +92,7 @@ test('refuses an undo while a Claude Code run is active until its deadline', asy
 
 // The programs do not run: the prompt program answers with silence and the
 // command program as one spawnSync killed at its limit.
-test('gives an undo 480 seconds within the hook\'s limit and names it past them', async (t) => {
+test('gives an undo 480 seconds within the hook\'s limit and asks for it again', async (t) => {
   const place = makePlace(t);
   const { spawnSync } = childProcess;
   const silent = { pid: 0, status: 0, stdout: '', stderr: '' };
@@ -119,7 +121,7 @@ test('gives an undo 480 seconds within the hook\'s limit and names it past them'
   const answer = await type(place, '$autonomia:afk undo');
 
   assert.equal(getMessage(answer), 'the afk command program ran past 480 seconds; type '
-    + '$autonomia:afk undo again');
+    + 'the same line again');
   assert.deepEqual(limits.slice(-2), [20_000, 480_000]);
   assert.equal(autonomia().handlers?.UserPromptSubmit?.timeout, 600);
 });

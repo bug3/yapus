@@ -43,7 +43,6 @@ const RUN_TEXT_FILE = 'run.md';
 const CODEX_COMMAND = /^\$(?:autonomia:)?afk(?=\s|$)/u;
 const CLAUDE_COMMAND = '/afk';
 // The command as a person types it on Codex.
-const TYPED = '$autonomia:afk';
 // The skill the desktop picker links to, below the plugin root.
 const SKILL_PATH = 'skills/afk/SKILL.md';
 // A Codex-only word, after the command written as Claude Code's.
@@ -299,7 +298,7 @@ function endWait(hook: Hook): void {
 
   try {
     // Only the reply event matters. Never pass ordinary text to the slash parser.
-    runPrompt(hook, 'reply', TYPED);
+    runPrompt(hook, 'reply');
   } finally {
     release();
   }
@@ -315,8 +314,7 @@ function runWords(hook: Hook, prompt: string, word?: Word): Ran {
   const release = holdMarker(places, new Date().toISOString());
 
   try {
-    const retry = word === undefined ? TYPED : `${ TYPED } ${ word }`;
-    const taken = runPrompt(hook, prompt, retry);
+    const taken = runPrompt(hook, prompt);
 
     if (taken.kind === 'refused') {
       return taken;
@@ -328,7 +326,7 @@ function runWords(hook: Hook, prompt: string, word?: Word): Ran {
     const limitMs = word === undefined ? START_LIMIT_MS : WORD_LIMIT_MS;
     const run = runProgram('command', words, { stdin: '', env, limitMs });
 
-    return toRan('command', run, { limitMs, retry });
+    return toRan('command', run, limitMs);
   } finally {
     release();
   }
@@ -336,7 +334,7 @@ function runWords(hook: Hook, prompt: string, word?: Word): Ran {
 
 // The prompt program's answer: silence once it wrote the prompt file, or the
 // reason of its block.
-function runPrompt(hook: Hook, prompt: string, retry: string): Ran {
+function runPrompt(hook: Hook, prompt: string): Ran {
   const { input, session, env, initial } = hook;
   const stdin = JSON.stringify({
     session_id: session, prompt, permission_mode: input.permission_mode, cwd: input.cwd,
@@ -344,7 +342,7 @@ function runPrompt(hook: Hook, prompt: string, retry: string): Ran {
   const run = runProgram('prompt', [], {
     stdin, env: programEnv(env, initial), limitMs: PROMPT_LIMIT_MS,
   });
-  const ran = toRan('prompt', run, { limitMs: PROMPT_LIMIT_MS, retry });
+  const ran = toRan('prompt', run, PROMPT_LIMIT_MS);
 
   return ran.kind === 'done' && ran.text.trim() !== '' ? readBlock(ran.text) : ran;
 }
@@ -364,12 +362,7 @@ function parseJson(text: string): unknown {
   }
 }
 
-// retry is the command a person types again after a timeout.
-function toRan(
-  program: Program,
-  run: ProgramRun,
-  { limitMs, retry }: { readonly limitMs: number; readonly retry: string },
-): Ran {
+function toRan(program: Program, run: ProgramRun, limitMs: number): Ran {
   switch (run.kind) {
     case 'exited': {
       const stderr = run.stderr.trim();
@@ -381,7 +374,7 @@ function toRan(
 
     case 'timeout':
       return { kind: 'refused', reason: `the afk ${ program } program ran past `
-        + `${ String(limitMs / MS_PER_SECOND) } seconds; type ${ retry } again` };
+        + `${ String(limitMs / MS_PER_SECOND) } seconds; type the same line again` };
     case 'missing':
       return { kind: 'refused', reason: `the afk ${ program } program cannot be found; `
         + 'check the installation' };
