@@ -655,6 +655,13 @@ export async function nativeRole(hook: Hook): Promise<Fields | undefined> {
   const isOversized = text.length > limits.returnCharacters;
 
   if ((isOversized || validateReturn(text) === '') && input.stop_hook_active !== true) {
+    const job = nativeJobs(directory).find((entry) => entry.thread === input.agent_id);
+
+    // A child whose job an interrupt or a failed start ended gets no turn to correct.
+    if (job !== undefined && !isPending(job)) {
+      return undefined;
+    }
+
     return { decision: 'block', reason: isOversized ? SHORTEN : RETURN };
   }
 

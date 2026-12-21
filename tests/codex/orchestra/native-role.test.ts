@@ -815,6 +815,16 @@ test('v2 interrupt accepts a bare task name', async (t) => {
   assert.equal(snapshot(directory).jobs[0]?.state, 'cancelled');
 });
 
+test('a child of an interrupted job stops without a correction', async (t) => {
+  const { hook, admit, event, stop, directory } = setup(t);
+
+  assert.equal(admit(V2_CALL), undefined);
+  await CASES.v2.bind(hook, event);
+  await stopCall('v2', event, { target: 'operator' });
+  assert.equal(await stop('no verdict line'), undefined);
+  assert.equal(snapshot(directory).jobs[0]?.state, 'cancelled');
+});
+
 test('a deleted worktree of another Claude project allows admission', (t) => {
   const { hook, admit } = setup(t);
   const path = join(userData(hook.home),
