@@ -1,4 +1,4 @@
-Project memory is in .yapus/memory: work <n> (open items), rules <n>, reference <n>. Read a directory's index with Bash, grep "^description:" .yapus/memory/<directory>/*.md, when the person asks what is open or a task meets one of them; the Grep tool skips these files, which a .gitignore keeps out of git.
+Project memory is in .yapus/memory: work <n> (open items), rules <n>, reference <n>. Read a directory's index with Bash, grep "^description:" .yapus/memory/<directory>/*.md, when the person asks what is open or a task meets one of them; Grep and grep -r skip these git-ignored files; use `command grep -r`.
 Rules for a situation; read the file when its situation comes up:
 rules/<name>.md: <description>
 Rules for every project, in <path>; read the file when its situation comes up:
