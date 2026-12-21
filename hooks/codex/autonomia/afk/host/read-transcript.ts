@@ -3,23 +3,24 @@ import { isAbsolute } from 'node:path';
 import { isRecord } from '../../../../shared/is-record.ts';
 
 // The sandbox and approval policy a Codex turn runs under, such as
-// workspace-write and on-request.
+// workspace-write and on-request, the policy as Codex names it, whether or
+// not a run supports it.
 export interface TurnContext {
   readonly sandbox: string;
   readonly approvalPolicy: string;
 }
 
 const SANDBOXES: readonly string[] = ['read-only', 'workspace-write', 'danger-full-access'];
-const APPROVALS: readonly string[] = ['on-request', 'never'];
 const GRANULAR: readonly string[] = [
   'rules', 'sandbox_approval', 'skill_approval', 'request_permissions', 'mcp_elicitations',
 ];
 
 // The policies of the last turn_context line of the session's transcript,
 // Codex's rollout file, which holds one from SessionStart on: the type of its
-// payload's sandbox_policy, and its approval_policy, or the one key of a
-// policy given as a table, such as granular. Undefined when the path is not
-// absolute or the latest context is unreadable or has unknown policies.
+// payload's sandbox_policy, and its approval_policy: granular for a table of
+// the granular flags known here, another table as its JSON text. Undefined
+// when the path is not absolute or the latest context is unreadable, has an
+// unknown sandbox or names no approval policy.
 export function readTranscript(path: unknown): TurnContext | undefined {
   if (typeof path !== 'string' || !isAbsolute(path)) {
     return undefined;
@@ -66,13 +67,18 @@ function policies(payload: unknown): TurnContext | undefined {
     return undefined;
   }
 
-  if (isRecord(approval) && Object.keys(approval).length === 1 && isRecord(approval.granular)
-    && Object.keys(approval.granular).length > 0
-    && Object.entries(approval.granular).every(([key, flag]) =>
-      GRANULAR.includes(key) && typeof flag === 'boolean')) {
-    return { sandbox: sandbox.type, approvalPolicy: 'granular' };
-  }
+  const approvalPolicy = isRecord(approval) ? nameTable(approval) : approval;
 
-  return typeof approval === 'string' && APPROVALS.includes(approval)
-    ? { sandbox: sandbox.type, approvalPolicy: approval } : undefined;
+  return typeof approvalPolicy === 'string' && approvalPolicy !== ''
+    ? { sandbox: sandbox.type, approvalPolicy } : undefined;
+}
+
+function nameTable(approval: Readonly<Record<string, unknown>>): string {
+  const { granular } = approval;
+
+  return Object.keys(approval).length === 1 && isRecord(granular)
+    && Object.keys(granular).length > 0
+    && Object.entries(granular).every(([key, flag]) =>
+      GRANULAR.includes(key) && typeof flag === 'boolean')
+    ? 'granular' : JSON.stringify(approval);
 }

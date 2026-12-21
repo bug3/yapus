@@ -357,23 +357,26 @@ test('refuses a start after a torn last line before the context type ends', asyn
   assert.equal((await checkHost(makeHook(place, path), START, account('chatgpt'))).kind, 'refuse');
 });
 
-test('refuses a start with an unknown granular approval flag', async (t) => {
+test('names the approval policy a run does not support in the refusal', async (t) => {
   const place = makePlace(t);
-  const context = turnContext('workspace-write', { granular: { made_up: true } });
+  const check = (approval: unknown) => checkHost(
+    makeHook(place, writeTranscript(t, [turnContext('workspace-write', approval)])), START,
+    account('chatgpt'),
+  );
+  const refusal = (name: string) => ({
+    kind: 'refuse',
+    reason: `$autonomia:afk does not start: the approval policy is ${ name }, which a run does `
+      + 'not support; start Codex with the approval policy on-request, then type $autonomia:afk '
+      + 'again',
+  });
 
-  assert.equal((await checkHost(makeHook(place, writeTranscript(t, [context])), START,
-    account('chatgpt'))).kind, 'refuse');
+  assert.deepEqual(await check('untrusted'), refusal('untrusted'));
+  assert.deepEqual(await check({ granular: {} }), refusal('{"granular":{}}'));
+  assert.deepEqual(await check({ granular: 'invalid' }), refusal('{"granular":"invalid"}'));
+  assert.deepEqual(await check({ granular: { made_up: true } }),
+    refusal('{"granular":{"made_up":true}}'));
 });
 
-test('rejects unknown sandbox and approval policies', (t) => {
+test('reads no turn context with an unknown sandbox', (t) => {
   assert.equal(readTranscript(writeTranscript(t, [turnContext('unknown')])), undefined);
-  assert.equal(readTranscript(writeTranscript(t, [turnContext('read-only', 'untrusted')])),
-    undefined);
-  assert.equal(readTranscript(writeTranscript(t, [turnContext('read-only', { granular: {} })])),
-    undefined);
-  assert.equal(readTranscript(writeTranscript(t, [turnContext('read-only', 'unknown')])),
-    undefined);
-  const invalid = turnContext('read-only', { granular: 'invalid' });
-
-  assert.equal(readTranscript(writeTranscript(t, [invalid])), undefined);
 });

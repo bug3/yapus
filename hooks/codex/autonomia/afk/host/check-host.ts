@@ -18,6 +18,7 @@ const SUBSCRIPTION = 'chatgpt';
 const UNBOUNDED = 'danger-full-access';
 const UNWRITABLE = 'read-only';
 const NEVER_ASKS = 'never';
+const APPROVALS: readonly string[] = ['on-request', NEVER_ASKS, 'granular'];
 const UNKNOWN = 'unknown';
 const NOT_STARTED = '$autonomia:afk does not start';
 const PAID_WAY = 'sign in with ChatGPT, or allow paid steps with --api-steps <n>';
@@ -25,11 +26,12 @@ const PAID_WAY = 'sign in with ChatGPT, or allow paid steps with --api-steps <n>
 // Whether the session of the hook may start the handover's run now: refused
 // under the sandbox danger-full-access of the transcript's last turn context,
 // which --dangerously-bypass-approvals-and-sandbox also sets, or with no such
-// context to read; under the sandbox read-only when no approval is asked,
-// where the run can write nothing; while a Claude Code run is active in the
-// repository the run would work in; or, with no paid step allowed, on an
-// account other than a ChatGPT sign-in or one that cannot be read. The
-// account is read last, as the read starts a Codex server.
+// context to read; under an approval policy a run does not support; under the
+// sandbox read-only when no approval is asked, where the run can write
+// nothing; while a Claude Code run is active in the repository the run would
+// work in; or, with no paid step allowed, on an account other than a ChatGPT
+// sign-in or one that cannot be read. The account is read last, as the read
+// starts a Codex server.
 export async function checkHost(
   hook: Hook,
   handover: Start,
@@ -45,6 +47,12 @@ export async function checkHost(
   if (context.sandbox === UNBOUNDED) {
     return refuse(`the sandbox is ${ UNBOUNDED }, so nothing bounds the run's writes; start `
       + 'Codex with --sandbox workspace-write, then type $autonomia:afk again');
+  }
+
+  if (!APPROVALS.includes(context.approvalPolicy)) {
+    return refuse(`the approval policy is ${ context.approvalPolicy }, which a run does not `
+      + 'support; start Codex with the approval policy on-request, then type $autonomia:afk '
+      + 'again');
   }
 
   if (context.sandbox === UNWRITABLE && context.approvalPolicy === NEVER_ASKS) {
