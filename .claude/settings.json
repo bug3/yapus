@@ -1,4 +1,7 @@
 {
+  "claudeMdExcludes": [
+    "**/rules/yapus/ordo/**"
+  ],
   "hooks": {
     "PreToolUse": [
       {
