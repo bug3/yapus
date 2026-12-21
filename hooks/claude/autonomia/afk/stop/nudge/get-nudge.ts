@@ -42,12 +42,11 @@ interface NudgeBlock {
   readonly notice: string | undefined;
 }
 
-// What the Stop hook gives the main agent at a stop: nothing, or a block
-// that waits for the stop's finish check, the direction facts or a ready
-// block, given by give, which writes its check row and gives nothing when a
+// A due nudge gives the direction facts or a ready block. Calling give
+// writes its check row and gives nothing when a
 // read or a write fails, but for the direction review and the plan, which
 // the facts do without (giveFacts).
-export type Nudge =
+type Nudge =
   | NoNudge
   | { readonly kind: 'due'; readonly give: () => NoNudge | NudgeBlock };
 
@@ -71,9 +70,7 @@ const HOUR = 'hour';
 const HOUR_MS = 60 * 60 * 1000;
 const PLAN_FILE = 'plan.md';
 
-// The nudge at a stop of the session's active run, each block given only
-// after the stop's finish check, since a finish list whose every item passes
-// ends the run instead. First the direction facts (getDirectionFacts), when
+// First the direction facts (getDirectionFacts), when
 // they are due (isDirectionDue): a block with the facts and the line the
 // screen shows, and a direction check row written with the rows done and
 // ready, whose ready rows no later block names again (giveFacts). Else a
@@ -129,8 +126,8 @@ function getRunNudge(runStop: RunStop, state: RunState): Nudge {
     : getReadyNudge(runStop, runDirectory, { plan, work, rows });
 }
 
-// The direction facts at the stop, read after its finish check, so they hold
-// that check's results, and the direction check row written with the number
+// The direction facts include the latest finish results. The direction
+// check row is written with the number
 // of the last record row the facts read, before the judge row of their own
 // review; the facts ask
 // for a direction review too (askReview), and the check row records it, when

@@ -128,12 +128,9 @@ test('blocks a stop with the plan rows ready while a background subagent runs', 
   const answer = await getStopAnswer(getStopInput(run, run.state.startedAt, SUBAGENT));
   const again = await getStopAnswer(getStopInput(run, run.state.startedAt, SUBAGENT));
 
-  assert.ok(answer.kind === 'block');
-  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
-  assert.deepEqual(
-    [answer.reason.split('\n').at(-1), answer.detail, answer.notice],
-    [READY_REASON, undefined, undefined],
-  );
+  assert.deepEqual(answer, {
+    kind: 'block', reason: READY_REASON, detail: undefined, notice: undefined,
+  });
   assert.deepEqual(again, { kind: 'pass', detail: undefined });
 });
 
@@ -169,25 +166,24 @@ test('gives the ready block once after one finish check when an item fails', asy
   assert.deepEqual([countMarks(marker), hasReadyRow(run)], [2, true]);
 });
 
-test('passes, ending nothing, while a subagent runs and every item passes', async (t) => {
+test('gives the ready block and checks for completion only after the workflow ends', async (t) => {
   const run = makeReadyRun(t);
   const time = run.state.startedAt;
   const marker = join(makeTempDir(t), 'marker.txt');
 
   writeFinish(run, getMarking(marker, ['F1'], 0));
-  const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
-  const running = [readRunState(run.dataDir, run.sessionId), hasReadyRow(run), countMarks(marker)];
-  const after = await getStopAnswer(getStopInput(run, time));
+  const answer = await getStopAnswer(getStopInput(run, time, WORKFLOW));
 
-  assert.deepEqual(
-    [answer, running],
-    [{ kind: 'pass', detail: undefined }, [{ kind: 'run', state: run.state }, false, 1]],
-  );
+  assert.ok(answer.kind === 'block');
+  assert.equal(answer.reason, READY_REASON);
+  assert.equal(existsSync(marker), false);
+  const after = await getStopAnswer(getStopInput(run, time, FINISHED_WORKFLOW));
+
   assert.ok(after.kind === 'block');
   assert.match(after.reason, new RegExp(`\n\nafk run ${ run.state.runId }: finished, `, 'u'));
   assert.deepEqual(
     [readRunState(run.dataDir, run.sessionId), hasReadyRow(run), countMarks(marker)],
-    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, false, 2],
+    [{ kind: 'run', state: { ...run.state, endedAt: time, endReason: 'finished' } }, true, 1],
   );
 });
 
@@ -217,8 +213,7 @@ test('blocks a stop with the direction facts 30 minutes after the start', async 
   const again = await getStopAnswer(getStopInput(run, time, SUBAGENT));
 
   assert.ok(answer.kind === 'block');
-  assert.match(answer.reason, /^the afk run goes on, and the finish check refuses finish\.json: /u);
-  assert.match(answer.reason, /^the afk run's direction check at .+Z, every 30 minutes: /mu);
+  assert.match(answer.reason, /^the afk run's direction check at .+Z, every 30 minutes: /u);
   assert.match(answer.notice ?? '', /^afk direction check at .+Z: no finish check has run\.$/u);
   assert.deepEqual(again, { kind: 'pass', detail: undefined });
 });
@@ -267,18 +262,28 @@ test('ends the run with no direction facts when they are due and every item pass
   );
 });
 
-test('passes with no direction facts while a subagent runs and every item passes', async (t) => {
+test('gives the direction facts while a subagent runs even with a passing list', async (t) => {
   const run = makeStopRun(t);
-  const time = getLater(run, 30);
 
   writeFinish(run, PASSING);
-  const answer = await getStopAnswer(getStopInput(run, time, SUBAGENT));
+  const answer = await getStopAnswer(getStopInput(run, getLater(run, 30), SUBAGENT));
 
-  assert.deepEqual(answer, { kind: 'pass', detail: undefined });
+  assert.ok(answer.kind === 'block');
+  assert.match(answer.reason, /^the afk run's direction check at /u);
   assert.deepEqual(
     [readRunState(run.dataDir, run.sessionId), hasCheckRow(run)],
-    [{ kind: 'run', state: run.state }, false],
+    [{ kind: 'run', state: run.state }, true],
   );
+});
+
+test('starts no finish command when direction facts are due and a subagent runs', async (t) => {
+  const run = makeStopRun(t);
+  const marker = join(makeTempDir(t), 'marker.txt');
+
+  writeFinish(run, getMarking(marker, ['F1']));
+  await getStopAnswer(getStopInput(run, getLater(run, 30), SUBAGENT));
+
+  assert.equal(existsSync(marker), false);
 });
 
 test('gives the direction facts after one finish check when an item fails', async (t) => {
