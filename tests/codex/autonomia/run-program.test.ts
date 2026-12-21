@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
@@ -7,12 +7,35 @@ import { runProgram } from '../../../hooks/codex/autonomia/afk/run-program.ts';
 import { makeTempDir } from '../../helpers/make-temp-dir.ts';
 
 const LIMIT_MS = 30_000;
-// Node starts well inside the limit, and the preload waits past it.
+// Node starts well inside the limit, and the preload waits far past both the
+// limit and the time its process is given to end.
 const OUTLAST_LIMIT_MS = 1500;
-const OUTLAST_MS = 1500;
+const OUTLAST_MS = 60_000;
+const END_LIMIT_MS = 5000;
+const POLL_MS = 10;
 
 function programEnv(home: string): NodeJS.ProcessEnv {
   return { PATH: process.env.PATH, HOME: home };
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}
+
+// Whether the process ends within END_LIMIT_MS; a killed one keeps its id
+// until the system has reaped it.
+async function hasEnded(pid: number): Promise<boolean> {
+  const limit = performance.now() + END_LIMIT_MS;
+
+  while (isRunning(pid) && performance.now() < limit) {
+    await setTimeout(POLL_MS);
+  }
+
+  return !isRunning(pid);
 }
 
 test('runs a program with the hook input on stdin and returns its exit and output', (t) => {
@@ -62,24 +85,21 @@ test('returns a timeout when the program outlasts its limit', (t) => {
 test('stops the node run.sh started when the program outlasts its limit', async (t) => {
   const home = makeTempDir(t);
   const preload = join(home, 'outlast.cjs');
+  const started = join(home, 'started');
 
-  // Loaded before the program: it marks its start, waits past the limit and
-  // marks that it outlived it.
+  // Loaded before the program: it writes its process id and waits past the
+  // limit.
   writeFileSync(preload, [
     'const { writeFileSync } = require(\'node:fs\');',
-    `writeFileSync(${ JSON.stringify(join(home, 'started')) }, '');`,
+    `writeFileSync(${ JSON.stringify(started) }, String(process.pid));`,
     `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${ String(OUTLAST_MS) });`,
-    `writeFileSync(${ JSON.stringify(join(home, 'outlived')) }, '');`,
   ].join('\n'));
 
   const env = { ...programEnv(home), NODE_OPTIONS: `--require ${ JSON.stringify(preload) }` };
   const run = runProgram('recall', [], { stdin: '{}', env, limitMs: OUTLAST_LIMIT_MS });
 
-  await setTimeout(OUTLAST_MS + OUTLAST_LIMIT_MS);
-
   assert.deepEqual(run, { kind: 'timeout' });
-  assert.equal(existsSync(join(home, 'started')), true);
-  assert.equal(existsSync(join(home, 'outlived')), false);
+  assert.equal(await hasEnded(Number(readFileSync(started, 'utf8'))), true);
 });
 
 test('returns missing when bash is not on the given path', (t) => {
