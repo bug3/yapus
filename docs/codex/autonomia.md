@@ -24,12 +24,13 @@ For a bound plan, the Stop hook reads the plan row ids in the `slice` field of o
 
 **Starts refused on Codex.** Beside Claude Code's refusals, a start is refused with its reason, and writes nothing, when:
 
-- the session's sandbox is `danger-full-access`, which `--dangerously-bypass-approvals-and-sandbox` also sets, or the latest turn context lacks a recognized sandbox or approval policy.
-- a required plugin is inactive, or Codex cannot confirm review of every installed Yapus hook, including ordo when installed.
+- the session's sandbox is `danger-full-access`, which `--dangerously-bypass-approvals-and-sandbox` also sets, or the latest turn context lacks a recognized sandbox or approval policy;
+- the sandbox is `read-only` under the approval policy `never`, which a bare `codex exec` gives: the run could write neither its finish list nor its work;
+- a required plugin is inactive, or Codex cannot confirm review of every installed Yapus hook, including ordo when installed;
 - Codex is not signed in with ChatGPT and `--api-steps` gives no count above 0: an API key, Amazon Bedrock, Google Cloud, a session signed out and a custom provider with no account all count;
 - a Claude Code run of any profile is active in the repository and not past its deadline.
 
-A start through `codex exec` is not refused. Under the approval policy `never` the run starts with a notice: Codex asks no approval, so none reaches the guard, and when the sandbox refuses a write the run needed, the main agent records it with `record decide` and stops the steps that rest on it.
+A start through `codex exec` needs `--sandbox workspace-write`. Under the approval policy `never` the run starts with a notice: Codex asks no approval, so none reaches the guard, and when the sandbox refuses a write the run needed, the main agent records it with `record decide` and stops the steps that rest on it.
 
 **Billing.** The hook asks Codex for the session's account before a start. A ChatGPT sign-in runs as a subscription. Any other account needs `--api-steps <n>`, and the note names the account kind; the run's own requests to the model are then billed to that account, and the count does not bound them: it counts commands, not requests. The guard does not recognize a `codex exec` that a command starts as a nested session.
 
