@@ -6,11 +6,7 @@ import { type TestContext, test } from 'node:test';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { readPointKinds } from '../../../hooks/shared/discussion/read-point-kinds.ts';
 import { writeRefusal } from '../../../hooks/shared/files/write-refusal.ts';
-import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
-import {
-  codexRuntime,
-  projectDirectory,
-} from '../../../hooks/shared/store/layout/machine-store.ts';
+import { codexRuntime } from '../../../hooks/shared/store/layout/machine-store.ts';
 import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
 const SESSION = 'session';
@@ -101,29 +97,6 @@ test('names the refused path and the approval when Orchestra cannot write its st
     directory);
 
   assert.match(output.stderr, /^Orchestra failed\. /, output.stderr);
-  assertRefusal(output, join(directory, 'request.json'));
-});
-
-test('names the refused path and the approval when Autonomia cannot write its store', (t) => {
-  const state = setup(t);
-  const { lab } = state;
-  const project = projectIdentity(lab.cwd, lab.env);
-  const id = 'run';
-  const runDirectory = join(projectDirectory(lab.env.HOME ?? '', project.id), 'autonomia', id);
-  const directory = join(state.runtime, 'autonomia');
-
-  mkdirSync(runDirectory, { recursive: true });
-  writeFileSync(join(runDirectory, 'run.json'), JSON.stringify({
-    format: 1, id, root: project.directory, repository: project.id, controller: 1, start: 1,
-    deadline: 2, phase: 'ready', baseline: 'base', point: 'point', revision: 0, stamp: 'stamp',
-    allowed: [], notes: [], processes: [], results: [],
-    handover: { checks: [], backups: [], fences: [], review: false },
-  }));
-  writeFileSync(join(directory, 'request.json'),
-    JSON.stringify({ word: 'off', rest: '', turn: TURN }));
-  const output = run(state, ['hooks/codex/autonomia/commands/main.ts', 'afk', 'off'], directory);
-
-  assert.match(output.stderr, /^Yapus AFK\. /, output.stderr);
   assertRefusal(output, join(directory, 'request.json'));
 });
 

@@ -45,6 +45,10 @@ const CREDENTIAL_DIRECTORIES: readonly string[] = [
   '.ssh', '.aws', CODEX_FOLDER, join('.config', 'gh'),
 ];
 const CREDENTIAL_FILES: readonly string[] = ['.netrc', '.npmrc'];
+// Where Codex keeps the plugins it installed, inside its directory of
+// credentials: programs and texts, a run's own record and finish programs
+// among them, and no credentials.
+const CODEX_PLUGINS = join(CODEX_FOLDER, 'plugins', 'cache');
 
 // Why a command touches credentials or authentication, or undefined: a
 // keychain subcommand of security, gh auth, git credential, ssh-keygen,
@@ -88,6 +92,21 @@ export function isCredentialPath(
 
   return directories.some((directory) => isSelfOrInside(folded, foldCase(directory)))
     || files.some((file) => foldCase(file) === folded);
+}
+
+// Whether an absolute path lies among the plugins Codex installed under
+// `home`, as written or with its links resolved by `toReal`. A run may read
+// and run them, its own programs among them; a write there stays one to a
+// place of credentials, as the guard itself lies there.
+export function isCodexPlugin(
+  path: string,
+  home: string,
+  toReal: (written: string) => string,
+): boolean {
+  const plugins = join(home, CODEX_PLUGINS);
+
+  return [plugins, toReal(plugins)]
+    .some((place) => isSelfOrInside(foldCase(path), foldCase(place)));
 }
 
 // The place of credentials under `home` that a glob pattern, an absolute

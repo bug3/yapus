@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { activeRun } from '../../../shared/afk/active-run.ts';
 import { field, readRecord } from '../../../shared/files/read-record.ts';
@@ -6,6 +5,7 @@ import { writeRefusal } from '../../../shared/files/write-refusal.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
 import { codexRuntime, codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
+import { hasActiveRun } from '../../autonomia/afk/afk-places.ts';
 import { currentProject } from '../../session/current-project.ts';
 import { requireOwners } from '../../session/require-owners.ts';
 import { discussion } from '../discussion.ts';
@@ -46,7 +46,7 @@ function main(): string {
 
   if (command === 'discussion') {
     const isAfk = activeRun(initial, env)
-      || existsSync(join(settings, 'afk-active'));
+      || hasActiveRun(settings, new Date().toISOString());
     const source = { home, env, session, project: project.primary };
 
     return JSON.stringify(discussion(source, key, isAfk));

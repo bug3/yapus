@@ -17,6 +17,7 @@ import { readLimit } from '../../shared/settings/read-limit.ts';
 import { readMode } from '../../shared/settings/read-mode.ts';
 import { harnessHomes } from '../../shared/store/layout/harness-homes.ts';
 import { codexStateRoot, userData } from '../../shared/store/layout/machine-store.ts';
+import { hasActiveRun } from '../autonomia/afk/afk-places.ts';
 import { nativeAgent, agentDefinition } from '../package/agents/native-agent.ts';
 import type { Hook } from '../session/read-hook.ts';
 import { context, deny } from '../session/run-hook.ts';
@@ -144,7 +145,8 @@ export function admitNative(hook: Hook): Fields | undefined {
     return deny('Check Orchestra startup, the current turn and the launch limit.');
   }
 
-  if (activeRun(initial, env) || existsSync(join(settings, 'afk-active')) || claudeRun(hook)) {
+  if (activeRun(initial, env) || hasActiveRun(settings, new Date().toISOString())
+    || claudeRun(hook)) {
     return deny('Finish the active run before starting an MCP operator.');
   }
 

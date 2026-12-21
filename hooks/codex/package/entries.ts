@@ -12,6 +12,11 @@ export interface Entry {
   readonly events: readonly string[];
   readonly files: readonly string[];
   readonly server?: string;
+  // Per event: the handler's timeout in seconds, Codex's failure policy and the shell text
+  // after the hook command.
+  readonly handlers?: Readonly<Record<string, {
+    readonly timeout?: number; readonly onFailure?: 'block'; readonly suffix?: string;
+  }>>;
 }
 
 const PLUGINS: ReadonlyMap<string, () => Entry> = new Map([

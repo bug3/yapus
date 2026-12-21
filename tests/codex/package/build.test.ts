@@ -1,30 +1,38 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
-import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
+import { after, test } from 'node:test';
+import { buildMarket, hookTable } from '../../../hooks/codex/package/build-market.ts';
 import { resolvePlugins } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { readRecord } from '../../../hooks/shared/files/read-record.ts';
 import { makeTempDir } from '../../helpers/make-temp-dir.ts';
 
 const NAMES = ['ordo', 'memento', 'orchestra', 'contextus', 'autonomia'] as const;
 
+// One build, which the tests only read.
+const TEMP = mkdtempSync(join(tmpdir(), 'build-market-'));
+const MARKET = join(TEMP, 'market');
+
+after(() => {
+  rmSync(TEMP, { recursive: true, force: true });
+});
+buildMarket(MARKET);
+
 test('builds five closed plugin trees twice from the Claude version source', (t) => {
-  const root = makeTempDir(t);
-  const a = join(root, 'one');
-  const b = join(root, 'two');
+  const again = join(makeTempDir(t), 'market');
 
-  buildMarket(a);
-  buildMarket(b);
+  buildMarket(again);
 
-  assert.deepEqual(contents(a), contents(b));
-  assert.deepEqual(readdirSync(join(a, 'plugins')).sort(), [...NAMES].sort());
-  assert.ok(existsSync(join(a, '.agents/plugins/marketplace.json')));
-  assert.ok(NAMES.every((name) => hasVersion(join(a, 'plugins', name), name)));
-  assert.equal(existsSync(join(a, 'plugins/ordo/hooks/claude')), false);
-  assert.equal(existsSync(join(a, 'plugins/memento/standards')), false);
+  assert.deepEqual(contents(MARKET), contents(again));
+  assert.deepEqual(readdirSync(join(MARKET, 'plugins')).sort(), [...NAMES].sort());
+  assert.ok(existsSync(join(MARKET, '.agents/plugins/marketplace.json')));
+  assert.ok(NAMES.every((name) => hasVersion(join(MARKET, 'plugins', name), name)));
+  assert.equal(existsSync(join(MARKET, 'plugins/ordo/hooks/claude')), false);
+  assert.equal(existsSync(join(MARKET, 'plugins/memento/standards')), false);
   assert.throws(() => {
-    buildMarket(a);
+    buildMarket(MARKET);
   }, /exist/);
 });
 
@@ -60,6 +68,30 @@ test('builds the marketplace and its five packages through npm run codex', (t) =
   assert.ok(NAMES.every((name) => hasVersion(join(current, 'plugins', name), name)));
 });
 
+test('gives an event the timeout, failure policy and suffix its entry sets', () => {
+  const command = 'node "${PLUGIN_ROOT}/hooks/x/main.ts"';
+  const table = hookTable({
+    hook: 'hooks/x/main.ts', events: ['PreToolUse', 'Stop'], files: [],
+    handlers: {
+      PreToolUse: { timeout: 60, onFailure: 'block', suffix: '|| exit 0' },
+      Stop: { timeout: 3600 },
+    },
+  });
+
+  assert.deepEqual(table.PreToolUse, [{ hooks: [{
+    type: 'command', command: `${ command } || exit 0`, timeout: 60, onFailure: 'block',
+    additionalContextLimit: 6000,
+  }] }]);
+  assert.deepEqual(table.Stop, [{ hooks: [{ type: 'command', command, timeout: 3600 }] }]);
+  assert.deepEqual(table.SessionEnd, [{ hooks: [{ type: 'command', command, timeout: 3 }] }]);
+  assert.deepEqual(table.UserPromptSubmit, [{ hooks: [{
+    type: 'command', command, timeout: 10, additionalContextLimit: 6000,
+  }] }]);
+  assert.throws(() => hookTable({
+    hook: 'hooks/x/main.ts', events: [], files: [], handlers: { Stop: { timeout: 1 } },
+  }), /unregistered events: Stop/);
+});
+
 test('resolves dependencies once for an individual or the whole suite', () => {
   assert.deepEqual(resolvePlugins('ordo'), ['ordo']);
   assert.deepEqual(resolvePlugins('orchestra'), ['orchestra']);
@@ -90,3 +122,55 @@ function hasVersion(directory: string, name: string): boolean {
   return version !== undefined && readFileSync(join(directory, 'plugin.json'), 'utf8')
     .includes(`"version": "${ version }"`);
 }
+
+test('ships the unattended run programs and their assets in Autonomia', () => {
+  const root = join(MARKET, 'plugins/autonomia/hooks');
+  const programs = join(root, 'claude/autonomia/afk');
+
+  assert.ok(existsSync(join(root, 'run.sh')));
+  assert.ok(existsSync(join(root, 'node-check/main.ts')));
+  assert.ok(existsSync(join(root, 'codex/autonomia/main.ts')));
+  assert.ok(existsSync(join(root, 'codex/autonomia/commands/main.ts')));
+  assert.ok(existsSync(join(root, 'codex/autonomia/afk/codex-note.md')));
+  assert.ok(existsSync(join(programs, 'door/main.ts')));
+  assert.ok(existsSync(join(programs, 'stop/main.ts')));
+  assert.ok(existsSync(join(programs, 'prompt/main.ts')));
+  assert.ok(existsSync(join(programs, 'command/main.ts')));
+  assert.ok(existsSync(join(programs, 'recall/main.ts')));
+  assert.ok(existsSync(join(programs, 'record/main.ts')));
+  assert.ok(existsSync(join(programs, 'finish/main.ts')));
+  assert.ok(existsSync(join(programs, 'command/run.md')));
+  assert.ok(existsSync(join(programs, 'recall/pointer.md')));
+  assert.ok(existsSync(join(programs, 'door/shell-step.sh')));
+});
+
+test('blocks guard failures on both events and leaves Stop without onFailure', () => {
+  const command = 'node "${PLUGIN_ROOT}/hooks/codex/autonomia/main.ts"';
+  const guard = {
+    type: 'command', timeout: 60, onFailure: 'block',
+    command: `${ command } || { m="$(git rev-parse --git-common-dir 2>/dev/null)/yapus-codex-afk" `
+      + '&& [ -e "$m" ] && exit 2; exit 0; }',
+  };
+  const handler = { type: 'command', command };
+  const context = { ...handler, additionalContextLimit: 6000 };
+
+  assert.deepEqual(readRecord(join(MARKET, 'plugins/autonomia/hooks.json')).hooks, {
+    PreToolUse: [{ hooks: [{ ...guard, additionalContextLimit: 6000 }] }],
+    PermissionRequest: [{ hooks: [guard] }],
+    Stop: [{ hooks: [{ ...handler, command: `${ command } || exit 0`, timeout: 3600 }] }],
+    UserPromptSubmit: [{ hooks: [{ ...context, timeout: 600 }] }],
+    SessionStart: [{ hooks: [{ ...context, timeout: 30 }] }],
+    SessionEnd: [{ hooks: [{ ...handler, timeout: 3 }] }],
+  });
+});
+
+test('ships the afk skill with the hook and status guidance', () => {
+  const skill = readFileSync(join(MARKET, 'plugins/autonomia/skills/afk/SKILL.md'), 'utf8');
+
+  assert.ok(skill.includes('description: "Start, check, end or undo an Autonomia run in this '
+    + 'Codex session."'));
+  assert.ok(skill.includes('The autonomia hook has already acted on this request. After a start, '
+    + 'read the whole run text at the path in your context before anything else and follow it; '
+    + 'a refused start is no run. Off and undo were done by the hook: report its message. '
+    + 'For status, append status and show the output. Never start, end or undo a run yourself.'));
+});

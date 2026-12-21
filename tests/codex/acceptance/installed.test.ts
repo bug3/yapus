@@ -6,7 +6,7 @@ import { installedSurface } from '../fixtures/installed-surface.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
 
-test('the client discovers five hook owners, the skills and the independent trust boundary',
+test('the client discovers five hook owners, their timeouts, the skills and the trust boundary',
   live, async (t) => {
     const lab = makeLab(t);
 
@@ -14,7 +14,11 @@ test('the client discovers five hook owners, the skills and the independent trus
     const surface = await installedSurface(lab);
 
     assert.equal(surface.owners.length, 5);
-    assert.equal(surface.hooks, 26);
+    assert.equal(surface.hooks, 29);
+    assert.deepEqual(surface.timeouts['autonomia@yapus'], {
+      preToolUse: 60, permissionRequest: 60, stop: 3600, userPromptSubmit: 600,
+      sessionStart: 30, sessionEnd: 3,
+    });
     assert.ok(surface.skills.includes('ordo:machine'));
     assert.ok(surface.skills.includes('memento:handoff'));
     assert.ok(surface.skills.includes('orchestra:agent-limit'));

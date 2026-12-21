@@ -5,7 +5,7 @@ description: Install the five yapus plugins for the Codex CLI from a checkout, s
 
 ## Codex
 
-The five plugins also run in the Codex CLI, as a preview that you build and install from a checkout of this repository. The standards, the reviews of a change, the project memory and the research of a repository work there; the row of each plugin below names what it does not do there, and its section says more: [ordo](#ordo), [memento](#memento), [orchestra](#orchestra), [contextus](#contextus), [autonomia](#autonomia). Each plugin is described for Claude Code on its own page: [ordo](/ordo), [memento](/memento), [orchestra](/orchestra), [contextus](/contextus), [autonomia](/autonomia).
+The five plugins also run in the Codex CLI, as a preview that you build and install from a checkout of this repository. See the Codex commands and limits for [ordo](#ordo), [memento](#memento), [orchestra](#orchestra), [contextus](#contextus) and [autonomia](#autonomia). For Claude Code, see [ordo](/ordo), [memento](/memento), [orchestra](/orchestra), [contextus](/contextus) and [autonomia](/autonomia).
 
 The preview needs Node 24 or newer, bash 3.2 or newer, git 2.42 or newer and a Codex CLI with plugin and app-server support. You can update the CLI without waiting for a new yapus release. The windows of the Codex desktop app, such as its plugin and hook settings, were not tried. Claude Code is not needed.
 
