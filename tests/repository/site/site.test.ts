@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { extname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { toAgentInstall } from '../../../docs/.vitepress/llms/write-llms.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
-const VITEPRESS = join(ROOT, 'node_modules', 'vitepress', 'bin', 'vitepress.js');
+// Resolved as Node does, so a git worktree under the checkout, which has no
+// node_modules of its own, builds the site with the checkout's.
+const VITEPRESS = join(
+  dirname(createRequire(import.meta.url).resolve('vitepress/package.json')),
+  'bin',
+  'vitepress.js',
+);
 const BUILD_TIMEOUT_MS = 120000;
 const HOME_PAGE = 'index.html';
 const NOT_FOUND_PAGE = '404.html';
