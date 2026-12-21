@@ -6,6 +6,6 @@ paths:
 
 # Test loop
 
-- While editing a slice, run the test files its plan names with `npm run test:files -- <files>`.
-- Give a slice of a plan this oracle, and run it after the slice's last edit on the tree you will commit: `npx tsc -p . && npx eslint --max-warnings 0 --flag unstable_native_nodejs_ts_config . && npm run test:files -- <the slice's test files>`; commit only when it passes.
-- Run the whole `npm test` once on the tip that holds every slice of the plan, and for a change outside a plan on the tree you will commit.
+- While editing, run the test files you work on with `npm run test:files -- <files>`.
+- Before a commit, run `npm run test:affected` on the tree you will commit, and commit only when it passes: it checks the types, lints and runs the test files the change can affect. Give a plan and each of its slices this oracle, a slice with `-- --base <the commit it started from>`.
+- Leave the whole `npm test` to CI, which runs it on every pull request; run it yourself only when the person asks.
