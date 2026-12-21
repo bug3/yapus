@@ -7,11 +7,12 @@ import type { Hook } from '../session/read-hook.ts';
 import { type Fields, field, readRecord } from '../../shared/files/read-record.ts';
 import { context, deny, isActive } from '../session/run-hook.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
+import { nativeAgent } from '../package/agents/native-agent.ts';
+import { admitNative, isNative } from './native-role.ts';
 
 const PREFIX = 'mcp__yapus_orchestra__';
 const META = '_meta';
 const TURN = 'x-codex-turn-metadata';
-const NATIVE = ['spawn_agent', 'spawn_agents_on_csv', 'resume_agent'] as const;
 // From an installed plugin's root, plugins/cache/yapus/<plugin>/<version>, to
 // the Codex home it is installed in.
 const HOME_FROM_PLUGIN = '../../../../..';
@@ -24,6 +25,7 @@ export interface Invocation {
   readonly initial: string;
   readonly runtime: string;
   readonly profile: string;
+  readonly transcript?: string;
   readonly plugin: string;
   readonly model: string;
   readonly effort: string;
@@ -61,8 +63,13 @@ export function register(hook: Hook): Fields | undefined {
       'For standard work edit known lines directly. Use managed roles for independent work.',
       'For deep work write a plan, review shared or public changes and schedule disjoint slices.',
       'Escalate after two failed checks or a REWORK on a repair. Never split to bypass a limit.',
-      'Use the Orchestra MCP start tool and poll result with its job id. No native delegation.',
-      'Builder and finisher produce proposals. Apply them under the current permissions.',
+      'Use the Orchestra MCP start tool and poll result with its job id.',
+      'Only with the person present and no run active, '
+        + `spawn_agent may start ${ nativeAgent.operator.name }.`,
+      'When spawn_agent takes task_name, use a distinct name of lowercase letters, digits and _.',
+      'On macOS builder and finisher commit in a job folder and runner runs its check there.',
+      'Land a job with its land command, check it and have it reviewed. Else apply its proposal.',
+      'Under workspace-write a land command writes .git and asks for approval. Report a refusal.',
       'Use the status skill to run a named check. Use original MCP approvals for other tools.',
       'Only an independent APPROVE on the current diff counts. Do not expose prior conversations.',
     ].join('\n'));
@@ -74,8 +81,8 @@ export function register(hook: Hook): Fields | undefined {
 
   const tool = input.tool_name;
 
-  if (NATIVE.some((name) => name === tool)) {
-    return deny('Use Yapus Orchestra for managed work. Direct agents have no budget reservation.');
+  if (isNative(tool)) {
+    return admitNative(hook);
   }
 
   if (!tool.startsWith(PREFIX)) {
@@ -104,6 +111,7 @@ export function register(hook: Hook): Fields | undefined {
   const registered = {
     format: 1, call, initial, root: plugin, profile, turn, epoch: receipt.epoch,
     name: tool.slice(PREFIX.length), fingerprint: fingerprint(input.tool_input),
+    ...tool === `${ PREFIX }reconnect` ? { transcript } : {},
     model: field(input, 'model'),
     desktopCli: hook.env.CODEX_APP_RUNTIME_CLI_PATH,
   };
@@ -159,6 +167,7 @@ export function invocation(params: Fields, env: NodeJS.ProcessEnv): Invocation {
 
   return {
     args, name, session, call, initial, runtime, plugin, env: home,
+    ...typeof request.transcript === 'string' ? { transcript: request.transcript } : {},
     ...typeof desktopCli === 'string' && isAbsolute(desktopCli)
       && ['codex', 'codex.exe'].includes(basename(desktopCli)) ? { desktopCli } : {},
     profile: field(request, 'profile'), model: field(turn, 'model'),

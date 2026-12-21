@@ -11,6 +11,9 @@ import { stopReview } from './plans/stop-review.ts';
 import { observeProposal } from './jobs/observe-proposal.ts';
 import { observeTool } from './jobs/observe-tool.ts';
 import { settingRequest } from './commands/setting-request.ts';
+import {
+  isNative, isNativeSpawn, isNativeStop, nativeRole, reconcileNative,
+} from './native-role.ts';
 import { register } from './register.ts';
 
 // The calls that read or end a job, a dive among them, and never launch one.
@@ -19,6 +22,13 @@ const CONTROLS: readonly string[] = ['status', 'result', 'cancel', 'reconnect'];
 export async function checkCommand(hook: Hook): Promise<Fields | undefined> {
   const { input, home, env } = hook;
   const tool = input.tool_input;
+
+  // A failed spawn brings no hook of its own, so the parent's next hook frees its place.
+  const refusal = await reconcileNative(hook);
+
+  if (refusal !== undefined) {
+    return refusal;
+  }
 
   if (hook.event === 'UserPromptSubmit') {
     settingRequest(hook);
@@ -34,6 +44,17 @@ export async function checkCommand(hook: Hook): Promise<Fields | undefined> {
     if (verdict.kind === 'refuse') {
       return deny(verdict.reason);
     }
+  }
+
+  // A switch change after admission must not strand a native reservation.
+  if (hook.event === 'SubagentStart' || hook.event === 'SubagentStop'
+    || (hook.event === 'PostToolUse'
+      && (isNativeSpawn(input.tool_name) || isNativeStop(input.tool_name)))) {
+    return nativeRole(hook);
+  }
+
+  if (hook.event === 'PreToolUse' && isNative(input.tool_name)) {
+    return register(hook);
   }
 
   const mode = readMode(codexStateRoot(env), hook.session);

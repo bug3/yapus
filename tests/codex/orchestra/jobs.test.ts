@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { agentReport } from '../../../hooks/codex/orchestra/commands/agent-report.ts';
@@ -8,13 +8,14 @@ import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
 import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
 import {
-  ledger, reserve, settle, snapshot,
+  endReservation, ledger, recordFolder, reserve, settle, snapshot,
 } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
 import { isRole } from '../../../hooks/codex/orchestra/roles/roles.ts';
 import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
 import { jobEvidence } from '../../../hooks/codex/session/job-evidence.ts';
+import { readRecord } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { treeStamp } from '../../../hooks/shared/history/tree-stamp.ts';
@@ -30,6 +31,27 @@ const START = {
   role: 'builder', call: 'new', limit: 60, capacity: 2, tree: 'tree', generation: 1,
   paths: ['src/words.ts'],
 } as const;
+const BASE = 'a'.repeat(40);
+const HEAD = 'b'.repeat(40);
+
+// A job's folder on disk under the lab's runtime, as openFolder lays it out.
+function folderIn(lab: Lab) {
+  const root = join(lab.root, 'orchestra', 'workers', 'job');
+
+  mkdirSync(root, { recursive: true });
+
+  return {
+    root, tree: join(root, 'tree'), git: join(root, 'git'), tmp: join(root, 'tmp'), base: BASE,
+    branch: 'yapus/builder/job',
+  };
+}
+
+function landedIn(lab: Lab) {
+  return {
+    ...folderIn(lab), ref: 'refs/yapus/jobs/job', head: HEAD, commits: [HEAD],
+    paths: ['src/words.ts'], left: [],
+  };
+}
 
 test('binds a job to its owner and debits the last transferred right exactly once', (t) => {
   const lab = makeLab(t);
@@ -76,6 +98,45 @@ test('limits overlap separately from concurrency and total launches', (t) => {
   assert.equal(report.pending, 1);
 });
 
+test('ends a native reservation once and keeps its launch, unlike a managed failed start', (t) => {
+  const lab = makeLab(t);
+  const project = projectIdentity(lab.cwd, lab.env);
+  const store = { project: project.id, base: lab.root };
+  const session = { client: 'codex', session: 'fresh' } as const;
+  const work = openWork(store, {
+    source: { ...session, line: 1 }, task: 'read', decisions: [], next: 'check', summary: 'read',
+  }, { stamp: treeStamp(project, lab.env), remaining: 3 });
+  const slot = { ...session, store, id: work.id, generation: work.generation };
+  const dir = join(lab.root, 'orchestra');
+  const start = {
+    role: 'mcp-operator', route: 'native', limit: 60, capacity: 4, tree: '', generation: 1, slot,
+  } as const;
+  const failed = reserve(dir, { ...start, call: 'failed' });
+  const stopped = reserve(dir, { ...start, call: 'stopped' });
+  const managed = reserve(dir, { ...START, capacity: 4, call: 'managed', slot });
+
+  assert.equal(workRecord(store, work.id).remaining, 0);
+  assert.equal(endReservation(dir, managed.id, { generation: 1, state: 'failed' }), false);
+  assert.equal(endReservation(dir, failed.id, { generation: 2, state: 'failed' }), false);
+  assert.equal(endReservation(dir, failed.id, { generation: 1, state: 'failed', text: 'cap' }),
+    true);
+  assert.equal(endReservation(dir, failed.id, { generation: 1, state: 'failed' }), false);
+  assert.equal(settle(dir, failed.id, { generation: 1, state: 'running', thread: 'a' }), false);
+  assert.equal(endReservation(dir, stopped.id, { generation: 1, state: 'cancelled' }), true);
+  assert.equal(endReservation(dir, stopped.id, { generation: 1, state: 'cancelled' }), false);
+  assert.equal(settle(dir, stopped.id, { generation: 1, state: 'completed' }), false);
+  assert.equal(workRecord(store, work.id).remaining, 0);
+  assert.equal(settle(dir, managed.id, { generation: 1, state: 'failed' }), true);
+  assert.equal(workRecord(store, work.id).remaining, 1);
+  assert.deepEqual(snapshot(dir).jobs.map((job) => [job.call, job.state]),
+    [['failed', 'failed'], ['stopped', 'cancelled'], ['managed', 'failed']]);
+  // Memento counts the jobs on disk as launches; a refunded start leaves them.
+  const { jobs, failedStarts } = readRecord(ledger(dir));
+
+  assert.ok(Array.isArray(jobs) && Array.isArray(failedStarts));
+  assert.deepEqual([jobs.length, failedStarts.length], [2, 1]);
+});
+
 function call(lab: Lab, name: string, id: string): Invocation {
   return {
     call: 'fixture-call', name, args: { id }, session: 'current', initial: lab.cwd,
@@ -115,6 +176,60 @@ test('writes a job unknown once its controller process is gone and keeps its res
     assert.equal(reserve(dir, { ...START, call: 'spent', limit: 1 }).kind, 'over-limit');
     assert.equal(agentReport(dir).pending, 1);
   });
+
+test('lists a job whose controller process is gone with the folder it recorded', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const { id } = reserve(dir, START);
+  const folder = folderIn(lab);
+
+  recordFolder(dir, id, { generation: 1, folder });
+  const [job] = snapshot(dir).jobs;
+  const { pid } = spawnSync(process.execPath, ['--version']);
+
+  writeRecord(ledger(dir), { format: 1, denied: 0, repeats: 0, jobs: [{ ...job, pid }] });
+  const reply = await dispatch(call(lab, 'status', id), new Map());
+
+  assert.equal(reply.state, 'unknown');
+  assert.partialDeepStrictEqual(agentReport(dir).jobs, [{ id, folder: folder.root }]);
+  assert.equal(JSON.stringify(reply.folder), JSON.stringify({
+    tree: folder.tree, git: folder.git, branch: folder.branch, base: BASE,
+  }));
+});
+
+test('names the landing command of a completed job with commits in its folder', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const { id } = reserve(dir, START);
+  const folder = landedIn(lab);
+
+  settle(dir, id, { generation: 1, state: 'completed', verdict: 'COMMITTED', folder });
+  const reply = await dispatch(call(lab, 'status', id), new Map());
+
+  const pick = `git cherry-pick --no-commit -Xno-renames ${ BASE }..${ HEAD }`;
+
+  assert.ok(String(reply.land).endsWith(pick));
+  assert.equal(JSON.stringify(reply.folder), JSON.stringify({
+    tree: folder.tree, git: folder.git, branch: folder.branch, base: BASE, head: HEAD,
+    commits: [HEAD],
+  }));
+});
+
+test('names no landing command for a failed job whose folder holds commits', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const { id } = reserve(dir, START);
+  const folder = landedIn(lab);
+
+  settle(dir, id, { generation: 1, state: 'failed', text: 'Left uncommitted', folder });
+  const reply = await dispatch(call(lab, 'status', id), new Map());
+
+  assert.equal(reply.land, undefined);
+  assert.equal(JSON.stringify(reply.folder), JSON.stringify({
+    tree: folder.tree, git: folder.git, branch: folder.branch, base: BASE, head: HEAD,
+    commits: [HEAD],
+  }));
+});
 
 test('leaves a job as written while its controller process is alive', async (t) => {
   const lab = makeLab(t);
@@ -169,4 +284,26 @@ test('rejects invented role names and sources outside the declared project', (t)
   assert.throws(() => sources(lab.cwd, ['../private.ts']));
   assert.throws(() => sources(lab.cwd, ['.yapus/sessions/private.jsonl']));
   assert.match(sources(lab.cwd, ['src/words.ts']).text, /firstLetters/);
+});
+
+test('native jobs keep capacity past the role timeout', (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const start = { ...START, paths: [], route: 'native', limit: 3 } as const;
+
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  reserve(dir, { ...start, role: 'reader' });
+  reserve(dir, { ...start, call: 'plan', role: 'plan-writer' });
+  t.mock.timers.tick(120001);
+  assert.equal(reserve(dir, { ...START, call: 'next' }).kind, 'busy');
+});
+
+test('a pending native job still blocks handoff past the role timeout', (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  reserve(dir, { ...START, role: 'reader', route: 'native' });
+  t.mock.timers.tick(120001);
+  assert.throws(() => jobEvidence(lab.root, lab.env, 'current'), /Reconcile/);
 });

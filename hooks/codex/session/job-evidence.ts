@@ -16,17 +16,22 @@ export function jobEvidence(runtime: string, env: NodeJS.ProcessEnv, session: st
   const ledger = join(directory, 'jobs.json');
   const check = join(directory, 'check.json');
 
+  const saved = existsSync(ledger) ? readRecord(ledger) : { format: 1, jobs: [] };
+
+  if (saved.format !== 1 || !Array.isArray(saved.jobs)
+    || saved.jobs.some((job: unknown) => !isRecord(job) || !['completed', 'failed', 'cancelled']
+      .includes(String(job.state)))) {
+    throw new Error('Reconcile the launch budget and all pending workers before handing off');
+  }
+
   if (!existsSync(stamp) || readRecord(stamp).format !== 1) {
     return {};
   }
 
   const limit = readLimit(codexStateRoot(env), session);
-  const saved = existsSync(ledger) ? readRecord(ledger) : { format: 1, jobs: [] };
 
-  if (limit.kind !== 'value' || saved.format !== 1 || !Array.isArray(saved.jobs)
-    || saved.jobs.some((job: unknown) => !isRecord(job) || !['completed', 'failed', 'cancelled']
-      .includes(String(job.state)))) {
-    throw new Error('Reconcile the launch budget and all pending workers before handing off');
+  if (limit.kind !== 'value') {
+    throw new Error('Reconcile the launch budget before handing off');
   }
 
   const remaining = Math.max(0, limit.value - saved.jobs.length);

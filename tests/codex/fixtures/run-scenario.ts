@@ -5,14 +5,16 @@ import { promisify } from 'node:util';
 import { isRecord } from '../../../hooks/shared/is-record.ts';
 import { installProbe } from './install-probe.ts';
 import type { Lab } from './make-lab.ts';
-import { type Probe, type Script, startProvider, type Store } from './start-provider.ts';
+import {
+  type Effort, type Probe, type ProviderOptions, type Script, startProvider,
+} from './start-provider.ts';
 
-interface Options {
+interface Options extends ProviderOptions {
   readonly install?: (lab: Lab) => void;
   readonly control?: boolean;
   readonly readOnly?: boolean;
   readonly prompt?: string;
-  readonly store?: Store;
+  readonly effort?: Effort;
 }
 
 export async function runScenario(
@@ -20,7 +22,7 @@ export async function runScenario(
   script: Script,
   options: Options = {},
 ): Promise<Probe & { events: string[]; log: string; elapsed: number }> {
-  const provider = await startProvider(lab, script, options.store);
+  const provider = await startProvider(lab, script, options);
 
   try {
     (options.install ?? installProbe)(lab);
@@ -28,6 +30,8 @@ export async function runScenario(
     // Only our synthetic, freshly built hooks in a disposable home, for one invocation.
     const args = [
       'exec', '--json', '--sandbox', options.readOnly === true ? 'read-only' : 'workspace-write',
+      ...options.effort === undefined ? []
+        : ['-c', `model_reasoning_effort="${ options.effort }"`],
       ...options.control === true ? [] : ['--dangerously-bypass-hook-trust'],
       options.prompt ?? 'fixture-task',
     ];

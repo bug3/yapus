@@ -24,7 +24,8 @@ export function researchProof(where: Location, plan: string, groups: unknown): s
     throw new Error('Missing research source list');
   }
 
-  const trees = groups.map((paths: unknown) => sources(initial, paths).tree);
+  const trees = groups.map((paths: unknown) =>
+    paths === 'web' ? 'web' : sources(initial, paths).tree);
 
   return hashText(JSON.stringify([initial, project.id, plan, evidence, trees]));
 }

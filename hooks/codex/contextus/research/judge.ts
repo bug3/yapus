@@ -49,10 +49,10 @@ export function vote(answer: unknown): Vote {
   const verdict = lines.pop();
   const facts = lines.filter((line) => /^(?:Not shown|Shown):/.test(line));
   const hasVariants = lines.some((line) => !facts.includes(line)
-    && /^(?:[\d.*+()[\]\s-]*)?(?:not[ _-]*)?shown\b[\s*_:=-]/i.test(line));
+    && /^[\d.*+()[\]\s>#_~`-]*(?:not[ \t_-]*)?shown[\s*_~`:=-]/i.test(line));
 
   const hasOtherLabel = lines.some((line) => !facts.includes(line)
-    && /^(?:[\s\x60*#_-]*verdict\b|[a-z][a-z_-]*:)/i.test(line));
+    && /^(?:[\s\x60*#_>-]*verdict\b|[a-z][a-z_-]*:)/i.test(line));
 
   if (facts.length === 0 || hasVariants || hasOtherLabel
     || facts.some((line) => line.endsWith(':'))) {
@@ -66,12 +66,11 @@ export function vote(answer: unknown): Vote {
   return verdict === 'Verdict: unsupported' ? 'unsupported' : 'unopened';
 }
 
-export function judge(lane: 'web' | 'repository', answers: readonly unknown[]): Outcome {
+export function judge(lane: 'web' | 'repository' | 'page', answers: readonly unknown[]): Outcome {
   const votes = answers.slice(0, lane === 'web' ? 3 : 1).map(vote);
   const quorum = lane === 'web' ? 2 : 1;
 
-  if (votes[0] === 'supported' || votes.filter((choice) => choice === 'supported').length
-    >= quorum) {
+  if (votes.filter((choice) => choice === 'supported').length >= quorum) {
     return 'verified';
   }
 

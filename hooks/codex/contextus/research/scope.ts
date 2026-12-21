@@ -4,10 +4,18 @@ import { isRecord } from '../../../shared/is-record.ts';
 import { sources } from '../../orchestra/roles/sources.ts';
 import { validPlan } from '../valid-plan.ts';
 
-export interface Question {
+export interface RepositoryQuestion {
+  readonly lane?: 'repository';
   readonly question: string;
   readonly paths: readonly string[];
 }
+
+export interface WebQuestion {
+  readonly lane: 'web';
+  readonly question: string;
+}
+
+export type Question = RepositoryQuestion | WebQuestion;
 
 export interface Scope {
   readonly id: string;
@@ -15,13 +23,15 @@ export interface Scope {
   readonly questions: readonly Question[];
 }
 
-export interface Coverage extends Question {
+export type Coverage = Question & {
   readonly id: string;
   readonly unresolved: boolean;
-}
+};
 
 function key(question: Question): string {
-  return question.question.normalize('NFC').trim().replaceAll(/\s+/g, ' ');
+  const text = question.question.normalize('NFC').trim();
+
+  return question.lane === 'web' ? text : text.replaceAll(/\s+/g, ' ');
 }
 
 export function scope(cwd: string, input: Fields): Scope {
@@ -30,25 +40,37 @@ export function scope(cwd: string, input: Fields): Scope {
 
   if (!validPlan(plan) || !Array.isArray(questions)
     || questions.length < 3 || questions.length > 12) {
-    throw new Error('Name an existing YYYY-MM/topic and 3 to 12 repository questions');
+    throw new Error('Name an existing YYYY-MM/topic and 3 to 12 repository or web questions');
   }
 
   const probes = questions.map((question: unknown) => {
-    if (!isRecord(question) || (question.lane !== undefined && question.lane !== 'repository')) {
-      throw new Error('Web lane disabled. Check repository evidence only');
+    if (!isRecord(question) || (question.lane !== undefined
+      && question.lane !== 'repository' && question.lane !== 'web')) {
+      throw new Error('Choose the repository or web lane for each question');
     }
 
     const text = field(question, 'question');
-    const { paths, tree } = sources(cwd, question.paths);
 
     if (text.length > 2000 || text.trim() === '') {
       throw new Error('Give one concise question per entry');
     }
 
+    if (question.lane === 'web') {
+      if (question.paths !== undefined) {
+        throw new Error('Omit local paths from web questions');
+      }
+
+      return { lane: 'web', question: text } as const;
+    }
+
+    const { paths, tree } = sources(cwd, question.paths);
+
     return { question: text, paths, tree };
   });
 
-  const keys = probes.map((q) => JSON.stringify([key(q), [...new Set(q.paths)].sort()]));
+  const keys = probes.map((q) => JSON.stringify([
+    key(q), q.lane === 'web' ? 'web' : [...new Set(q.paths)].sort(),
+  ]));
 
   if (new Set(keys).size !== probes.length) {
     throw new Error('Give 3 to 12 distinct questions in their source scopes');
@@ -71,23 +93,17 @@ export function followUps(
   const seen: Question[] = [...coverage ?? []];
 
   return answer.followUps.flatMap((entry: unknown) => {
-    if (!isRecord(entry) || entry.lane !== 'repository' || typeof entry.question !== 'string'
-      || entry.question.trim() === '' || entry.question.length > 2000
-      || !Array.isArray(entry.paths) || entry.paths.length === 0 || entry.paths.length > 64
-      || !entry.paths.every((path: unknown) => typeof path === 'string'
-        && allowed.includes(path))) {
+    if (!isRecord(entry) || typeof entry.question !== 'string'
+      || entry.question.trim() === '' || entry.question.length > 2000) {
       return [];
     }
 
-    const question = {
-      question: entry.question.trim(), paths: [...new Set(entry.paths.map(String))],
-    };
     const related = coverage?.find((prior) => prior.id === entry.from);
-    const isDuplicate = seen.some((prior) => key(prior) === key(question)
-      && question.paths.every((path) => prior.paths.includes(path)));
+    const question = followUp(entry, entry.question.trim(), allowed);
 
-    if (isDuplicate || (coverage !== undefined && (related?.unresolved !== true
-      || !question.paths.every((path) => related.paths.includes(path))))) {
+    if (question === undefined || (coverage !== undefined && (related?.unresolved !== true
+      || !within(question, related))) || seen.some((prior) =>
+      key(prior) === key(question) && within(question, prior))) {
       return [];
     }
 
@@ -95,4 +111,30 @@ export function followUps(
 
     return [question];
   }).slice(0, 4);
+}
+
+function within(question: Question, prior: Question): boolean {
+  if (question.lane === 'web' || prior.lane === 'web') {
+    return question.lane === prior.lane;
+  }
+
+  return question.paths.every((path) => prior.paths.includes(path));
+}
+
+function followUp(
+  entry: Fields, question: string, allowed: readonly string[],
+): Question | undefined {
+  if (entry.lane === 'web' && entry.paths === undefined) {
+    return { lane: 'web', question };
+  }
+
+  const { paths } = entry;
+
+  if (entry.lane !== 'repository' || !Array.isArray(paths) || paths.length === 0
+    || paths.length > 64 || !paths.every((path: unknown) => typeof path === 'string'
+      && allowed.includes(path))) {
+    return undefined;
+  }
+
+  return { question, paths: [...new Set(paths.map(String))] };
 }
