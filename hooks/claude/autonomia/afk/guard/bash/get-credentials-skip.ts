@@ -45,6 +45,10 @@ const CREDENTIAL_DIRECTORIES: readonly string[] = [
   '.ssh', '.aws', CODEX_FOLDER, join('.config', 'gh'),
 ];
 const CREDENTIAL_FILES: readonly string[] = ['.netrc', '.npmrc'];
+// Where Codex keeps the plugins it installed, inside its directory of
+// credentials: programs and texts, a run's own record and finish programs
+// among them, and no credentials.
+const CODEX_PLUGINS = join(CODEX_FOLDER, 'plugins', 'cache');
 
 // Why a command touches credentials or authentication, or undefined: a
 // keychain subcommand of security, gh auth, git credential, ssh-keygen,
@@ -77,7 +81,7 @@ export function listCredentialPlaces(
 // Whether an absolute path lies in a directory of credentials under `home`
 // or is one of its files of credentials, each named as written or with its
 // links resolved by `toReal`, as the path was, without regard to case where
-// the file system ignores it.
+// the file system ignores it. A path among Codex's installed plugins is none.
 export function isCredentialPath(
   path: string,
   home: string,
@@ -86,17 +90,18 @@ export function isCredentialPath(
   const folded = foldCase(path);
   const { directories, files } = listCredentialPlaces(home, toReal);
 
-  return directories.some((directory) => isSelfOrInside(folded, foldCase(directory)))
-    || files.some((file) => foldCase(file) === folded);
+  return !isCodexPlugin(folded, home, toReal)
+    && (directories.some((directory) => isSelfOrInside(folded, foldCase(directory)))
+      || files.some((file) => foldCase(file) === folded));
 }
 
 // The place of credentials under `home` that a glob pattern, an absolute
 // path, can match, itself or a path under it, by matching the pattern against
 // these few places alone, listing no directory, without regard to case where
-// the file system ignores it; undefined when it can match none. A pattern
-// whose braces give more than MAX_PATTERNS patterns is not read and is
-// returned itself, as one that may name credentials: a brace list that
-// long is no ordinary work.
+// the file system ignores it; undefined when it can match none, as a pattern
+// that stays among Codex's installed plugins does. A pattern whose braces give
+// more than MAX_PATTERNS patterns is not read and is returned itself, as one
+// that may name credentials: a brace list that long is no ordinary work.
 export function matchCredentialPlace(
   pattern: string,
   home: string,
@@ -108,7 +113,8 @@ export function matchCredentialPlace(
     return pattern;
   }
 
-  const patterns = expanded.map((each) => each.split(sep));
+  const patterns = expanded.filter((each) => !isCodexPlugin(each, home, toReal))
+    .map((each) => each.split(sep));
   const { directories, files } = listCredentialPlaces(home, toReal);
 
   return [...directories, ...files].find((place) => {
@@ -229,6 +235,18 @@ function touchesCredentials(command: Command): boolean {
   const subcommand = readSubcommand(command, VALUED_OPTIONS.get(name) ?? [])?.name ?? '';
 
   return CREDENTIAL_SUBCOMMANDS.get(name)?.includes(subcommand) === true;
+}
+
+// Whether a path or a pattern, its case folded, lies among the plugins Codex
+// installed under `home`, as written or with its links resolved by `toReal`.
+function isCodexPlugin(
+  folded: string,
+  home: string,
+  toReal: (written: string) => string,
+): boolean {
+  const plugins = join(home, CODEX_PLUGINS);
+
+  return [plugins, toReal(plugins)].some((place) => isSelfOrInside(folded, foldCase(place)));
 }
 
 function isSelfOrInside(path: string, directory: string): boolean {
