@@ -22,7 +22,7 @@ export function getWorkflow(): string {
     '      - uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" # v7.1.0',
     '        with:',
     '          node-version: "24"',
-    '      - run: "npm ci"',
+    '      - run: "npm ci --no-audit"',
     '      - run: "npm test"',
   ].join('\n') }\n`;
 }
