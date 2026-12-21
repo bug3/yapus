@@ -209,11 +209,21 @@ test('passes a start on a ChatGPT sign-in with its billing', async (t) => {
   });
 });
 
-test('passes a start under approval never with its billing', async (t) => {
+test('refuses the read-only sandbox only under the approval policy never', async (t) => {
   const place = makePlace(t);
-  const hook = makeHook(place, writeTranscript(t, [turnContext('read-only', 'never')]));
+  const check = (sandbox: string, approval: string) => checkHost(
+    makeHook(place, writeTranscript(t, [turnContext(sandbox, approval)])), START,
+    account('chatgpt'),
+  );
 
-  assert.equal((await checkHost(hook, START, account('chatgpt'))).kind, 'pass');
+  assert.deepEqual(await check('read-only', 'never'), {
+    kind: 'refuse',
+    reason: '$autonomia:afk does not start: the sandbox is read-only under the approval policy '
+      + 'never, so the run can write neither its finish list nor its work; start Codex with '
+      + '--sandbox workspace-write, then type $autonomia:afk again',
+  });
+  assert.equal((await check('read-only', 'on-request')).kind, 'pass');
+  assert.equal((await check('workspace-write', 'never')).kind, 'pass');
 });
 
 test('refuses each account but a ChatGPT sign-in while no paid step is allowed', async (t) => {
