@@ -182,6 +182,12 @@ test('calls a patch with no path unreadable, and passes other tools as Codex cal
   assert.deepEqual(toDoorCalls({ tool_name: 'apply_patch', tool_input: {} }),
     { kind: 'unreadable' });
   assert.deepEqual(toDoorCalls(bash), { kind: 'calls', calls: [bash] });
+  assert.deepEqual(
+    toDoorCalls({ ...bash, cwd: '/repo', tool_input: { command: 'ls', workdir: '../other' } }),
+    { kind: 'calls', calls: [{
+      ...bash, cwd: '/other', tool_input: { command: 'ls', workdir: '../other' },
+    }] },
+  );
   assert.deepEqual(toDoorCalls(mcp), { kind: 'calls', calls: [mcp] });
 
   for (const tool of ['request_user_input', 'request_user_input_async']) {

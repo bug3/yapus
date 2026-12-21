@@ -10,6 +10,7 @@ export type DoorCalls =
   | { readonly kind: 'unreadable' };
 
 const PATCH = 'apply_patch';
+const SHELL = 'Bash';
 const WRITE = 'Write';
 const QUESTION = 'AskUserQuestion';
 // Codex's tools that ask the person, which Claude Code's door knows as its
@@ -56,6 +57,13 @@ export function toDoorCalls(input: Fields): DoorCalls {
     // refuses a patch if a later patchFiles reads only some of them.
     return calls.length === 0 || headers !== files.length
       ? { kind: 'unreadable' } : { kind: 'calls', calls };
+  }
+
+  // A shell call runs in its own workdir, where the guard reads its paths.
+  if (tool === SHELL && typeof toolInput.workdir === 'string') {
+    const cwd = resolve(typeof input.cwd === 'string' ? input.cwd : '', toolInput.workdir);
+
+    return { kind: 'calls', calls: [{ ...input, cwd }] };
   }
 
   if (!QUESTION_TOOLS.some((name) => name === tool)) {
