@@ -5,16 +5,17 @@ import { appendDecisionRow } from '../../../../shared/decisions/append-decision-
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { parseLines } from '../../../../shared/handoff/session-log.ts';
+import { projectIdentity } from '../../../../shared/history/project-identity.ts';
 import { decisionsDirectory } from '../../../../shared/store/layout/machine-store.ts';
 import type { Hook } from '../../../session/read-hook.ts';
 import type { SessionRun } from '../read-session-run.ts';
 
-type Identity = Pick<SessionRun, 'projectRoot' | 'runId'>;
+type Identity = Pick<SessionRun, 'runId'>;
 
 function permanentIds(directory: string, session: string, run: Identity): Map<number, string> {
   return new Map(readDecisionRows(directory).rows.flatMap((row) =>
-    row.kind === 'model' && row.project === run.projectRoot && row.session === session
-      && row.run === run.runId ? [[row.runRow, row.id] as const] : []));
+    row.kind === 'model' && row.session === session && row.run === run.runId
+      ? [[row.runRow, row.id] as const] : []));
 }
 
 // The packaged report reads the same identity even when a previous hook
@@ -50,6 +51,9 @@ export function syncDecisions(hook: Hook, run: SessionRun): {
 
     const directory = decisionsDirectory(hook.home);
     const { session } = hook;
+    // Codex's decision record knows a project by its primary checkout, also
+    // for a session opened in a linked worktree or a subdirectory.
+    const project = projectIdentity(hook.initial, hook.env).primary;
     const ids = permanentIds(directory, session, run);
     const lines = decisions.map(({ n, subject, choice, reason, source, question, time }) => {
       if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1
@@ -61,7 +65,7 @@ export function syncDecisions(hook: Hook, run: SessionRun): {
       const text = question === undefined ? undefined
         : rows.find((row) => row.kind === 'question' && row.n === question)?.text;
       const id = ids.get(n) ?? appendDecisionRow(directory, {
-        kind: 'model', project: run.projectRoot, session, run: run.runId, runRow: n,
+        kind: 'model', project, session, run: run.runId, runRow: n,
         subject, choice, reason, source, ...typeof text === 'string' ? { question: text } : {},
       }, time);
 
