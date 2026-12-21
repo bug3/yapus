@@ -294,7 +294,7 @@ test('answers as the dashes program without its shell step on every Write and Ed
     const getAnswer = async (root: string) => {
       const commandRun = await runCommandAsync(t, COMMAND, { plugin: root, stdinText });
 
-      return [commandRun.status, commandRun.stdout, commandRun.stderr];
+      return [commandRun.error, commandRun.status, commandRun.stdout, commandRun.stderr];
     };
 
     return { stdinText, answers: [await getAnswer(withStep), await getAnswer(withoutStep)] };
