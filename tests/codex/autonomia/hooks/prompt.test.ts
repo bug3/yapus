@@ -151,12 +151,13 @@ test('clears a marker a closed session left before a start', async (t) => {
   assert.equal(marker.session, SESSION);
 });
 
-test('clears a marker past its deadline before a start', async (t) => {
+test('clears the project\'s marker past its deadline before a start elsewhere', async (t) => {
   const place = makePlace(t);
+  const { repo } = makePlace(t);
 
   markDeadRun(place);
 
-  const answer = await type(place, '$autonomia:afk go');
+  const answer = await type(place, '$autonomia:afk go', { input: { cwd: repo } });
   const marker = readMarker(place);
 
   assert.match(getMessage(answer), /^\$autonomia:afk started the run /u);

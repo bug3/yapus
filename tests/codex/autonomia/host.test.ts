@@ -3,7 +3,9 @@ import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { checkHost } from '../../../hooks/codex/autonomia/afk/host/check-host.ts';
-import { findClaudeRun } from '../../../hooks/codex/autonomia/afk/host/find-claude-run.ts';
+import {
+  findClaudeRun,
+} from '../../../hooks/codex/autonomia/afk/host/find-claude-run.ts';
 import { readAccount } from '../../../hooks/codex/autonomia/afk/host/read-account.ts';
 import { readTranscript } from '../../../hooks/codex/autonomia/afk/host/read-transcript.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
@@ -277,7 +279,9 @@ test('refuses danger-full-access and a missing turn context before reading the a
 
 test('refuses while a Claude Code run of any profile is active and writes nothing', async (t) => {
   const place = makePlace(t);
-  const hook = makeHook(place, writeTranscript(t, [turnContext('workspace-write')]));
+  const transcript = writeTranscript(t, [turnContext('workspace-write')]);
+  // The session moved into another repository, which holds no run.
+  const hook = makeHook(place, transcript, makeTempRepo(t));
 
   writeClaudeRun(place, { profile: 'c0ffee12', origin: 'inline' }, { hoursAgo: 1 });
 

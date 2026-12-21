@@ -1,6 +1,5 @@
 import type { Handover } from '../../../../shared/afk/parse-handover.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { field } from '../../../../shared/files/read-record.ts';
 import type { Hook } from '../../../session/read-hook.ts';
 import { findClaudeRun } from './find-claude-run.ts';
 import type { Account } from './read-account.ts';
@@ -24,8 +23,8 @@ const PAID_WAY = 'sign in with ChatGPT, or allow paid steps with --api-steps <n>
 // Whether the session of the hook may start the handover's run now: refused
 // under the sandbox danger-full-access of the transcript's last turn context,
 // which --dangerously-bypass-approvals-and-sandbox also sets, or with no such
-// context to read; while a Claude Code run is active in the repository of the
-// hook's directory; or, with no paid step allowed, on an account other than a
+// context to read; while a Claude Code run is active in the repository the run
+// would work in; or, with no paid step allowed, on an account other than a
 // ChatGPT sign-in or one that cannot be read. The account is read last, as
 // the read starts a Codex server.
 export async function checkHost(
@@ -45,7 +44,9 @@ export async function checkHost(
       + 'Codex with --sandbox workspace-write, then type $autonomia:afk again');
   }
 
-  const claude = findClaudeRun(field(hook.input, 'cwd'), hook.env, new Date().toISOString());
+  // A run works in the repository its session was opened in, wherever the
+  // session's cwd is now.
+  const claude = findClaudeRun(hook.initial, hook.env, new Date().toISOString());
 
   if (claude !== undefined) {
     return refuse(`the Claude Code /afk run of session ${ claude.session } is active in this `

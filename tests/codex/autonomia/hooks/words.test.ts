@@ -70,16 +70,20 @@ test('refuses an undo while a Claude Code run is active until its deadline', asy
   await runAndEnd(place);
   writeClaudeRun(place, 1);
 
-  const answer = await type(place, '$autonomia:afk undo');
+  // The session moved into another repository, which holds no run or marker.
+  const elsewhere = { input: { cwd: makePlace(t).repo } };
+  const refused = await type(place, '$autonomia:afk undo', elsewhere);
 
-  assert.match(getMessage(answer),
+  assert.match(getMessage(refused),
     /^\$autonomia:afk undo does not run: the Claude Code \/afk run of session claude-session /u);
   assert.equal(readTracked(place), 'run\n');
 
   writeClaudeRun(place, 13);
   markDeadRun(place);
 
-  assert.match(getMessage(await type(place, '$autonomia:afk undo')), /back at the handover\./u);
+  const undone = await type(place, '$autonomia:afk undo', elsewhere);
+
+  assert.match(getMessage(undone), /back at the handover\./u);
   assert.equal(readTracked(place), 'start\n');
   assert.equal(existsSync(join(place.repo, REPOSITORY_MARKER)), false);
 });

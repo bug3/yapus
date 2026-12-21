@@ -161,7 +161,7 @@ function startRun(
   prompt: string,
   { handover, billing }: { readonly handover: Start; readonly billing: Account },
 ): Fields {
-  const { input, env } = hook;
+  const { env, initial } = hook;
   const prior = readOwnRun(hook);
 
   if (prior.kind === 'ended' || prior.kind === 'active') {
@@ -172,7 +172,7 @@ function startRun(
     }
   }
 
-  clearStaleMarker(field(input, 'cwd'), env, new Date().toISOString());
+  clearStaleMarker(initial, env, new Date().toISOString());
 
   // Both record limit and Stop consult the nested-session switch before
   // running claude -p /usage, even on a machine with a Claude subscription.
@@ -194,12 +194,13 @@ function startRun(
   return started(hook, run, billing);
 }
 
-// Off and undo, with the repository marker settled after; an undo is refused
-// while a Claude Code run is active in the repository, before anything is
-// reset, clears a stale marker, and takes the session's own marker away
-// first, so Claude Code's undo does not refuse for the session's own run.
+// Off and undo, which act on the project the session was opened in, with the
+// repository marker settled after; an undo is refused while a Claude Code run
+// is active in the repository, before anything is reset, clears a stale
+// marker, and takes the session's own marker away first, so Claude Code's
+// undo does not refuse for the session's own run.
 function answerWord(hook: Hook, prompt: string, word: Word): Fields {
-  const { env, input } = hook;
+  const { env, initial } = hook;
   const before = readOwnRun(hook);
   const owner = before.kind === 'active' ? {
     id: before.run.runId, root: before.run.workRoot, session: hook.session,
@@ -208,9 +209,8 @@ function answerWord(hook: Hook, prompt: string, word: Word): Fields {
   let hasRemoved = false;
 
   if (word === 'undo') {
-    const cwd = field(input, 'cwd');
     const time = new Date().toISOString();
-    const claude = findClaudeRun(cwd, env, time);
+    const claude = findClaudeRun(initial, env, time);
 
     if (claude !== undefined) {
       return message(hook, '$autonomia:afk undo does not run: the Claude Code /afk run of '
@@ -218,7 +218,7 @@ function answerWord(hook: Hook, prompt: string, word: Word): Fields {
         + 'type /afk off in that session first');
     }
 
-    clearStaleMarker(cwd, env, time);
+    clearStaleMarker(initial, env, time);
 
     if (owner !== undefined) {
       hasRemoved = unmarkRepository(owner.root, env, owner);
