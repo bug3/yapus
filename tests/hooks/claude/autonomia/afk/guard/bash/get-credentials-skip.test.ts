@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   getCredentialsSkip,
+  isCodexPlugin,
   isCredentialPath,
   listCredentialPlaces,
   matchCredentialPlace,
@@ -79,9 +80,7 @@ test('names the directories and files of credentials under the home directory', 
     ['.config/gh/hosts.yml', true],
     ['.codex', true],
     ['.codex/auth.json', true],
-    ['.codex/plugins', true],
-    ['.codex/plugins/cache/yapus/autonomia/1.0.0/hooks/run.sh', false],
-    ['.codex/plugins/cached/x', true],
+    ['.codex/plugins/cache/yapus/autonomia/1.0.0/hooks/run.sh', true],
     ['.netrc', true],
     ['.npmrc', true],
     ['.sshd/x', false],
@@ -95,6 +94,21 @@ test('names the directories and files of credentials under the home directory', 
     const isFound = isCredentialPath(join(HOME, path), HOME, (written) => written);
 
     assert.equal(isFound, isCredential, path);
+  }
+});
+
+test('tells a path among the plugins Codex installed, as written or through a link', () => {
+  const toReal = (written: string): string => written.replace('/.codex', '/dotfiles/codex');
+  const paths: readonly (readonly [string, boolean])[] = [
+    ['.codex/plugins/cache/yapus/autonomia/1.0.0/hooks/run.sh', true],
+    ['dotfiles/codex/plugins/cache/yapus', true],
+    ['.codex/plugins/cached/x', false],
+    ['.codex/plugins', false],
+    ['.codex/auth.json', false],
+  ];
+
+  for (const [path, isPlugin] of paths) {
+    assert.equal(isCodexPlugin(join(HOME, path), HOME, toReal), isPlugin, path);
   }
 });
 
@@ -139,8 +153,6 @@ test('tells a path that is a place of credentials or holds one', () => {
     ['/', true],
     [join(HOME, 'projects'), false],
     [join(HOME, '.configx'), false],
-    [join(HOME, '.codex', 'plugins'), true],
-    [join(HOME, '.codex', 'plugins', 'cache', 'yapus'), false],
   ];
 
   for (const [path, isTouching] of paths) {
@@ -161,9 +173,6 @@ test('matches a glob against the places of credentials alone', () => {
     matchCredentialPlace(join(HOME, '{.gitconfig,.ssh/config}'), HOME, toReal),
     matchCredentialPlace(join(HOME, '{.netrc,x}'), HOME, toReal),
     matchCredentialPlace(join(HOME, '{.gitconfig,notes/a}'), HOME, toReal),
-    matchCredentialPlace(join(HOME, '.codex', '*.json'), HOME, toReal),
-    matchCredentialPlace(join(HOME, '.codex', 'plugins', 'cache', '*', 'a'), HOME, toReal),
-    matchCredentialPlace(join(HOME, '.codex', '{plugins/cache/a,auth.json}'), HOME, toReal),
   ], [
     join(HOME, '.ssh'),
     join(HOME, '.aws'),
@@ -174,9 +183,6 @@ test('matches a glob against the places of credentials alone', () => {
     join(HOME, '.ssh'),
     join(HOME, '.netrc'),
     undefined,
-    join(HOME, '.codex'),
-    undefined,
-    join(HOME, '.codex'),
   ]);
 });
 

@@ -1309,6 +1309,39 @@ test('skips a command that names a credentials path, a read included', (t) => {
   ]);
 });
 
+test('reads and runs a plugin Codex installed, and skips a write there', (t) => {
+  const { context, home } = makeFixture(t);
+  const plugin = '~/.codex/plugins/cache/yapus/autonomia/1.0.0/hooks/run.sh';
+  const path = join(home, '.codex/plugins/cache/yapus/autonomia/1.0.0/hooks/run.sh');
+  const list = '~/.codex/plugins/cache/{x,../../auth.json}';
+
+  assert.deepEqual([
+    getBashVerdict(`bash ${ plugin } claude/autonomia/afk/finish`, context),
+    getBashVerdict(`wc -l < ${ plugin }`, context),
+    getBashVerdict(`echo x > ${ plugin }`, context),
+    getBashVerdict(`cp x ${ plugin }`, context),
+    getBashVerdict(`rm ${ plugin }`, context),
+    getBashVerdict(`cat ${ list }`, context),
+    getBashVerdict('cat ~/.codex/plugins/cache/../../auth.json', context),
+  ], [
+    PASS,
+    PASS,
+    skip('credentials', guardReasons.credentials.path(path), `echo x > ${ plugin }`),
+    skip('credentials', guardReasons.credentials.path(path), `cp x ${ plugin }`),
+    skip('credentials', guardReasons.credentials.path(path), `rm ${ plugin }`),
+    skip(
+      'credentials',
+      guardReasons.credentials.path(join(home, '.codex/plugins/cache')),
+      `cat ${ list }`,
+    ),
+    skip(
+      'credentials',
+      guardReasons.credentials.path(join(home, '.codex/auth.json')),
+      'cat ~/.codex/plugins/cache/../../auth.json',
+    ),
+  ]);
+});
+
 test('skips a word whose text before an expansion lies in credentials', (t) => {
   const { context, home } = makeFixture(t);
 

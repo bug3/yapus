@@ -19,6 +19,7 @@ import {
 } from './find-path-writes.ts';
 import {
   getCredentialsSkip,
+  isCodexPlugin,
   isCredentialPath,
   matchCredentialPlace,
 } from './get-credentials-skip.ts';
@@ -525,13 +526,21 @@ function findCredentialPath(
 // credentials directory or names a credentials file (`~/.ssh/id_*`), and not
 // when it is only the home directory (`~/notes/*.md`); and for a word whose
 // only expansions are globs, the credentials place its pattern can match
-// (`~/.s*/id_rsa`, `~/.*rc`), tested against those places alone.
+// (`~/.s*/id_rsa`, `~/.*rc`), tested against those places alone. A word that
+// tells its whole path among Codex's installed plugins names none: a run's own
+// record and finish programs lie there.
 function findWordCredentials(
   word: Word,
   cwd: string | undefined,
   place: Place,
 ): string | undefined {
-  const path = resolvePathWord(word, cwd, place.home) ?? resolvePathPrefix(word, cwd, place.home);
+  const whole = resolvePathWord(word, cwd, place.home);
+
+  if (whole !== undefined && isCodexPlugin(whole, place.home, toFullRealPath)) {
+    return undefined;
+  }
+
+  const path = whole ?? resolvePathPrefix(word, cwd, place.home);
 
   if (path !== undefined && isCredentialPath(path, place.home, toFullRealPath)) {
     return path;
