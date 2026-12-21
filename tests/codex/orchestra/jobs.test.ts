@@ -8,7 +8,7 @@ import { runCheck } from '../../../hooks/codex/orchestra/commands/run-check.ts';
 import { setOption } from '../../../hooks/codex/orchestra/commands/set-option.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
 import {
-  chargedJobs, endReservation, ledger, recordFolder, reserve, settle, snapshot,
+  endReservation, ledger, recordFolder, reserve, settle, snapshot, splitByCharge,
 } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { readChange } from '../../../hooks/codex/orchestra/review/read-change.ts';
@@ -128,7 +128,10 @@ test('ends a native reservation once and keeps its launch, unlike a managed fail
   assert.equal(workRecord(store, work.id).remaining, 0);
   assert.equal(settle(dir, managed.id, { generation: 1, state: 'failed' }), true);
   assert.equal(workRecord(store, work.id).remaining, 1);
-  assert.deepEqual(chargedJobs(dir).map((job) => job.call), ['failed', 'stopped']);
+  const { charged, refunded } = splitByCharge(dir);
+
+  assert.deepEqual([charged, refunded].map((jobs) => jobs.map((job) => job.call)),
+    [['failed', 'stopped'], ['managed']]);
   assert.deepEqual(snapshot(dir).jobs.map((job) => [job.call, job.state]),
     [['failed', 'failed'], ['stopped', 'cancelled'], ['managed', 'failed']]);
   // Memento counts the jobs on disk as launches; a refunded start leaves them.

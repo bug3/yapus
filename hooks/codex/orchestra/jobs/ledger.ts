@@ -97,9 +97,13 @@ export function snapshot(directory: string): Ledger {
   };
 }
 
-// The jobs that keep their launch: a start that failed and was refunded is none.
-export function chargedJobs(directory: string): readonly Job[] {
-  return readSettled(directory).jobs;
+// The jobs that keep their launch, and those whose failed start was refunded.
+export function splitByCharge(directory: string): {
+  readonly charged: readonly Job[]; readonly refunded: readonly Job[];
+} {
+  const { jobs, failedStarts = [] } = readSettled(directory);
+
+  return { charged: jobs, refunded: failedStarts };
 }
 
 function readSettled(directory: string): Saved {

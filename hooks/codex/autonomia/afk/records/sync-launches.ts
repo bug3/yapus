@@ -1,9 +1,11 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import {
+  appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { withLock } from '../../../../shared/files/with-lock.ts';
 import { parseLines } from '../../../../shared/handoff/session-log.ts';
 import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
-import { chargedJobs, type Job } from '../../../orchestra/jobs/ledger.ts';
+import { type Job, splitByCharge } from '../../../orchestra/jobs/ledger.ts';
 import type { Hook } from '../../../session/read-hook.ts';
 
 const AGENTS = { plugin: 'orchestra', name: 'agents.jsonl' } as const;
@@ -20,17 +22,38 @@ export function syncLaunches(hook: Hook, stateDir: string): void {
   const launches = getSettingPath(stateDir, LAUNCHES, hook.session);
 
   try {
-    const jobs = chargedJobs(join(hook.runtime, 'orchestra'));
+    const { charged, refunded } = splitByCharge(join(hook.runtime, 'orchestra'));
 
-    if (jobs.length > 0) {
+    if (charged.length + refunded.length > 0) {
       withLock(dirname(agents), () => {
-        appendJobs(agents, hook.session, jobs);
-        countJobs(launches, jobs.length);
+        dropJobs(agents, hook.session, refunded);
+        appendJobs(agents, hook.session, charged);
+        countJobs(launches, charged.length);
       });
     }
   } catch {
     // The report and ready rows use the launches already recorded.
   }
+}
+
+// Takes back the launch of a job recorded while its start was open, once the
+// start has failed: its plan row is free again.
+function dropJobs(path: string, sessionId: string, jobs: readonly Job[]): void {
+  const ids = new Set<unknown>(jobs.map((job) => job.id));
+  const lines = existsSync(path) ? readFileSync(path, 'utf8').split('\n') : [];
+  const kept = lines.filter((line) => !parseLines(line)
+    .some((row) => row.sessionId === sessionId && ids.has(row.toolUseId)));
+
+  if (kept.length < lines.length) {
+    replaceText(path, kept.join('\n'));
+  }
+}
+
+function replaceText(path: string, text: string): void {
+  const draft = `${ path }.${ String(process.pid) }`;
+
+  writeFileSync(draft, text, { mode: 0o600 });
+  renameSync(draft, path);
 }
 
 function appendJobs(path: string, sessionId: string, jobs: readonly Job[]): void {
@@ -61,5 +84,7 @@ function countJobs(path: string, count: number): void {
   if (count > logged) {
     mkdirSync(dirname(path), { recursive: true });
     appendFileSync(path, '+\n'.repeat(count - logged), { mode: 0o600 });
+  } else if (count < logged) {
+    replaceText(path, '+\n'.repeat(count));
   }
 }
