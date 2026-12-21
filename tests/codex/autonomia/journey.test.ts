@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { afkPlaces } from '../../../hooks/codex/autonomia/afk/afk-places.ts';
 import { openServer } from '../../../hooks/codex/transport/open-server.ts';
 import { activeRun } from '../../../hooks/shared/afk/active-run.ts';
@@ -47,9 +46,6 @@ interface Markers {
 // The fixture's provider is a custom one with no account, which a start
 // takes only with paid steps allowed.
 const START = '$autonomia:afk --hours 1 --api-steps 1 make the words read only';
-const HOURS_OPTION = '--hours 1';
-// 36 seconds, the shortest run the handover takes.
-const SHORT_HOURS_OPTION = '--hours 0.01';
 const ON_REQUEST = 'approval_policy="on-request"';
 // The state directory stays outside the sandbox's writable roots wherever the
 // lab lies, so what the model's record and finish commands may write is
@@ -63,7 +59,6 @@ const CLAUDE_SESSION = 'claude-session';
 const CLAUDE_STATE = '.yapus/user-data/state/claude/default/inline';
 const CODEX_CONFLICT = 'A Codex AFK run owns this repository. End or recover it before starting '
   + 'here';
-const DEADLINE_MARGIN_MS = 1000;
 const FINISH_LIST = JSON.stringify({
   goals: [{ id: 'G1', text: 'make the words read only' }],
   items: [{ id: 'F1', text: 'the words are read only', check: {
@@ -267,13 +262,23 @@ async function reviewedInstallation(lab: Lab): Promise<() => void> {
   }
 }
 
-// A run started with the hours option whose stop passes as a wait: its list
-// written and revised, its failing item checked by a stop, then asked.
-async function startWaiting(lab: Lab, hours: string): Promise<Ran> {
+// A run whose stop passes as a wait: its list written and revised, its
+// failing item checked by a stop, then asked.
+async function startWaiting(lab: Lab): Promise<Ran> {
   return runScenario(lab, scripted(lab, [writeList, revise, finish, ask]), {
-    prompt: START.replace(HOURS_OPTION, hours),
-    install: await reviewedInstallation(lab), control: true, store: STORE,
+    prompt: START, install: await reviewedInstallation(lab), control: true, store: STORE,
   });
+}
+
+// Brings the deadline of the session's run forward to now, in its state and
+// in its repository marker, as if the run's hours had passed.
+function passDeadline({ lab, thread }: Session): void {
+  const run = runOf(lab, thread);
+  const deadline = new Date().toISOString();
+  const marker = join(lab.cwd, REPOSITORY_MARKER);
+
+  writeRunState(afkPlaces(lab.env).stateDir, thread, { ...run, deadline });
+  writeFileSync(marker, readFileSync(marker, 'utf8').replace(run.deadline, deadline));
 }
 
 test('runs a typed handover past a refused write and a failing stop to its report, then '
@@ -380,7 +385,7 @@ test('runs a typed handover past a refused write and a failing stop to its repor
 test('ends a run that waits on an ask when off is typed', { ...live, timeout: 120000 },
   async (t) => {
     const lab = makeLab(t);
-    const session = sessionOf(lab, await startWaiting(lab, HOURS_OPTION));
+    const session = sessionOf(lab, await startWaiting(lab));
 
     await t.test('lets the stop pass while the failing item is asked', () => {
       assert.equal(runOf(lab, session.thread).endedAt, undefined);
@@ -409,10 +414,9 @@ test('ends a run that waits on an ask when off is typed', { ...live, timeout: 12
 test('ends a run at the first stop past its deadline as time-limit',
   { ...live, timeout: 120000 }, async (t) => {
     const lab = makeLab(t);
-    const session = sessionOf(lab, await startWaiting(lab, SHORT_HOURS_OPTION));
-    const { deadline } = runOf(lab, session.thread);
+    const session = sessionOf(lab, await startWaiting(lab));
 
-    await sleep(Math.max(0, Date.parse(deadline) - Date.now()) + DEADLINE_MARGIN_MS);
+    passDeadline(session);
     await resume(session, 'call it parse');
 
     const run = runOf(lab, session.thread);
