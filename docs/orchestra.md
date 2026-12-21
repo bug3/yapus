@@ -14,10 +14,10 @@ A depth is the size class the main agent names for a task before its first tool 
 | Depth | When | How the work runs |
 | --- | --- | --- |
 | `quick` | one file, a decided change, a one-command oracle | by the main agent, no plan, no subagent |
-| `standard` | the default | subagents for reading, running and judging; an edit of lines the main agent has read, a repair among them, by the main agent, other edits by `builder` |
-| `deep` | about 400 changed lines, several unknowns, multi-source research or work that outlives one context | a written plan, its parts built side by side where their files are disjoint |
+| `standard` | the default, at any size when its acceptance criteria are known, it holds no open design decision and its parts need no order | subagents for reading, running and judging; an edit of lines the main agent has read, a repair among them, by the main agent, other edits by `builder` |
+| `deep` | parts that need an order, an open design decision, several unknowns, multi-source research or work that outlives one context | a written plan, its parts built side by side where their files are disjoint |
 
-The main agent raises the depth when an oracle fails twice or a repair's review asks for rework; lowering it is left to the person.
+The main agent raises the depth when an oracle fails twice; lowering it is left to the person.
 
 ### Subagents
 
@@ -62,7 +62,7 @@ Each sub-plan starts once the ones it waits for are done and its files are disjo
 
 The bug hunt is off by default; `/orchestra:bug-hunt on` turns it on. While it is on, the main agent counts with a program the changed non-test code lines from the base to the landing branch's tip, the base being the merge base nearest the tip among the default branches and the remotes' `HEAD` refs that do not already hold it, and when the count passes the program's limit it launches `orchestra:bug-hunter` subagents, pinned to Opus whatever the session's model. For a sub-plan built on the local branch of a sub-plan it waits for while that one is unmerged, the main agent gives the count the branch it was built on after the tip, and the range runs from their merge base, so that the count, the bug hunt and the review of the whole change read the sub-plan's change alone. Once that one has merged, the default branch is merged into its branch first, and the count and the review of the whole change run with no base. Each bug-hunter runs in a worktree of its own, set in its agent definition, so that the review cannot move the main checkout. It runs Claude Code's `/code-review high` on the counted range and writes the findings to `reviews/<round>/bug-hunter/<n>.json` under the plan's path below `.yapus/plans/` in the session's scratchpad directory, so that the hunts of two plans in one session stay apart, and the main agent moves the round's `bug-hunter/` folder into the plan's `reviews/<round>/`. The important findings that share a file become one repair slice and each other one a slice of its own, and the nits and each `pre_existing` finding stay open in the plan's Status. When the count fails or its Bash call is refused, the main agent launches no bug-hunter and tells the person the failure line or the refusal.
 
-Outside deep work, a change of more than 150 lines goes once to `orchestra:diff-reviewer` before the main agent reports it done; each edit after the verdict, a repair of a REWORK among them, goes to a new review of its own diff alone, with the REWORK's defects and the task's acceptance criteria.
+Outside deep work, a change of more than 150 lines goes once to `orchestra:diff-reviewer` before the main agent reports it done; the repair of a REWORK goes once to a review of its own diff alone, with the REWORK's defects and the task's acceptance criteria, and when that review asks for rework too, the main agent repairs what it names, launches no third review and names to the person the repair that went unreviewed and each limit that stays.
 
 ### Launch Limits
 
