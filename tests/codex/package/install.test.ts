@@ -5,12 +5,13 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { manageNativeAgents } from '../../../hooks/codex/package/agents/native-agent.ts';
 import {
   buildCurrent, buildMarket, currentMarket,
 } from '../../../hooks/codex/package/build-market.ts';
 import { getDigest } from '../../../hooks/codex/package/get-digest.ts';
 import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
-import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { plugin, SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { FLAG } from '../../../hooks/codex/package/store-roots.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
@@ -394,4 +395,34 @@ test('reports and preserves a foreign or edited agent on install and removal', (
   assert.equal(readFileSync(agent, 'utf8'), own);
   assert.match(run('remove').join('\n'), /Kept.*orchestra_mcp-operator/);
   assert.equal(readFileSync(agent, 'utf8'), own);
+});
+
+test('install and removal retire the generated legacy operator', (t) => {
+  const { codex } = makeLab(t);
+  const agent = join(codex, 'agents/orchestra_mcp-operator.toml');
+  const legacy = join(dirname(agent), 'yapus-mcp-operator.toml');
+
+  manageNativeAgents(codex, SOURCE, 'install');
+  const content = readFileSync(agent, 'utf8').replace('orchestra:mcp-operator',
+    'yapus-mcp-operator');
+
+  writeFileSync(legacy, content);
+  manageNativeAgents(codex, SOURCE, 'install');
+  assert.equal(existsSync(legacy), false);
+  writeFileSync(legacy, content);
+  manageNativeAgents(codex, SOURCE, 'remove');
+  assert.equal(existsSync(legacy), false);
+});
+
+test('install and removal report and keep an edited legacy operator', (t) => {
+  const { codex } = makeLab(t);
+  const agent = join(codex, 'agents/yapus-mcp-operator.toml');
+
+  mkdirSync(dirname(agent));
+  writeFileSync(agent, 'local');
+  assert.match(manageNativeAgents(codex, SOURCE, 'install').join('\n'),
+    /Kept.*yapus-mcp-operator/);
+  assert.match(manageNativeAgents(codex, SOURCE, 'remove').join('\n'),
+    /Kept.*yapus-mcp-operator/);
+  assert.equal(readFileSync(agent, 'utf8'), 'local');
 });

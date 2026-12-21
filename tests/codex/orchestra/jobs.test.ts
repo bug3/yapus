@@ -286,42 +286,24 @@ test('rejects invented role names and sources outside the declared project', (t)
   assert.match(sources(lab.cwd, ['src/words.ts']).text, /firstLetters/);
 });
 
-test('admission cancels only the overdue native job and keeps its launch', (t) => {
+test('native jobs keep capacity past the role timeout', (t) => {
   const lab = makeLab(t);
   const dir = join(lab.root, 'orchestra');
   const start = { ...START, paths: [], route: 'native', limit: 3 } as const;
 
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
-  const reader = reserve(dir, { ...start, role: 'reader' });
-
+  reserve(dir, { ...start, role: 'reader' });
   reserve(dir, { ...start, call: 'plan', role: 'plan-writer' });
-  t.mock.timers.tick(119999);
-  assert.equal(reserve(dir, { ...START, call: 'early' }).kind, 'busy');
-  t.mock.timers.tick(1);
-  assert.equal(reserve(dir, { ...START, call: 'next' }).kind, 'reserved');
-  assert.equal(endReservation(dir, reader.id, { generation: 1, state: 'failed' }), false);
-  assert.deepEqual(snapshot(dir).jobs.map((job) => job.state),
-    ['cancelled', 'reserved', 'reserved']);
-  t.mock.timers.tick(180000);
-  assert.equal(reserve(dir, { ...start, role: 'reader', call: 'last' }).kind, 'over-limit');
-  assert.deepEqual(snapshot(dir).jobs.map((job) => job.state),
-    ['cancelled', 'cancelled', 'reserved']);
+  t.mock.timers.tick(120001);
+  assert.equal(reserve(dir, { ...START, call: 'next' }).kind, 'busy');
 });
 
-test('handoff counts an expired native reservation as ended without writing the ledger', (t) => {
+test('a pending native job still blocks handoff past the role timeout', (t) => {
   const lab = makeLab(t);
   const dir = join(lab.root, 'orchestra');
-  const evidence = () => jobEvidence(lab.root, lab.env, 'current');
 
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   reserve(dir, { ...START, role: 'reader', route: 'native' });
-  const before = readRecord(ledger(dir));
-
-  assert.throws(evidence, /Reconcile/);
-  t.mock.timers.tick(120000);
-  assert.deepEqual(evidence(), {});
-  assert.deepEqual(readRecord(ledger(dir)), before);
-  reserve(dir, { ...START, role: 'reader', call: 'managed' });
-  t.mock.timers.tick(120000);
-  assert.throws(evidence, /Reconcile/);
+  t.mock.timers.tick(120001);
+  assert.throws(() => jobEvidence(lab.root, lab.env, 'current'), /Reconcile/);
 });

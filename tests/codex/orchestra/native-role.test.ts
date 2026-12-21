@@ -14,7 +14,6 @@ import { handleEvent } from '../../../hooks/codex/session/run-hook.ts';
 import { hashText } from '../../../hooks/shared/files/hash-text.ts';
 import { type Fields, readRecord } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
-import { isRecord } from '../../../hooks/shared/is-record.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { workDirectory, workRecord } from '../../../hooks/shared/history/work-record.ts';
 import {
@@ -791,46 +790,39 @@ test('v2 reconnect pairs the call with its started activity and saved stop', asy
   assert.equal(snapshot(directory).jobs[0]?.thread, 'child');
 });
 
-test('status shows the operator deadline from admission and persists cancellation', async (t) => {
-  const { admit, bind, directory, status } = setup(t);
-  const now = Date.now();
-
-  t.mock.timers.enable({ apis: ['Date'], now });
-  admit();
-  t.mock.timers.tick(1000);
-  await bind();
-  const [job] = snapshot(directory).jobs;
-
-  assert.ok(job !== undefined);
-  assert.equal((await status(job.id)).deadline, now + 120000);
-  t.mock.timers.tick(119000);
-  assert.equal((await status(job.id)).state, 'cancelled');
-  const saved = readRecord(join(directory, 'jobs.json'));
-
-  assert.ok(Array.isArray(saved.jobs) && isRecord(saved.jobs[0]));
-  assert.equal(saved.jobs[0].state, 'cancelled');
-});
-
-test('a late operator stop cannot complete a job past its deadline', async (t) => {
-  const { admit, bind, directory, stop } = setup(t);
+test('an operator completes after 120001 ms', async (t) => {
+  const { admit, bind, directory, status, stop } = setup(t);
 
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   admit();
   await bind();
   t.mock.timers.tick(120001);
   await stop('DONE\nLate');
-  assert.equal(snapshot(directory).jobs[0]?.state, 'cancelled');
-  assert.equal(existsSync(join(directory, 'returns', hashText('child'))), false);
+  const [job] = snapshot(directory).jobs;
+
+  assert.ok(job !== undefined);
+  assert.equal(job.state, 'completed');
+  assert.equal(job.text, 'DONE\nLate');
+  assert.equal('deadline' in await status(job.id), false);
 });
 
-test('does not request a verdict correction after the operator deadline', async (t) => {
-  const { admit, bind, stop } = setup(t);
+test('v2 interrupt accepts a bare task name', async (t) => {
+  const { hook, admit, event, directory } = setup(t);
 
-  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
-  admit();
-  await bind();
-  t.mock.timers.tick(120001);
-  assert.equal(await stop('missing'), undefined);
+  assert.equal(admit(V2_CALL), undefined);
+  await CASES.v2.bind(hook, event);
+  await stopCall('v2', event, { target: 'operator' });
+  assert.equal(snapshot(directory).jobs[0]?.state, 'cancelled');
+});
+
+test('a deleted worktree of another Claude project allows admission', (t) => {
+  const { hook, admit } = setup(t);
+  const path = join(userData(hook.home),
+    'state/claude/profile/yapus/sessions/s/autonomia/afk.json');
+  const { cwd } = makeLab(t);
+
+  writeRecord(path, { projectRoot: cwd, workRoot: join(cwd, 'deleted') });
+  assert.equal(admit(), undefined);
 });
 
 test('v1 refuses another task for a completed operator', async (t) => {

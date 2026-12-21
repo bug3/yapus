@@ -100,10 +100,11 @@ function claudeRun({ home, initial, env }: Hook): boolean {
         continue;
       }
 
-      const roots = [run.projectRoot, run.workRoot].filter((root) => typeof root === 'string');
+      const roots = [run.projectRoot, run.workRoot]
+        .filter((root): root is string => typeof root === 'string' && existsSync(root));
 
-      if (roots.length === 0 || roots.some((root) => !existsSync(root)
-        || projectIdentity(root, env).id === repository)) {
+      if (roots.length === 0
+        || roots.some((root) => projectIdentity(root, env).id === repository)) {
         return true;
       }
     }
@@ -481,8 +482,7 @@ async function interrupt(hook: Hook, directory: string, target: unknown): Promis
     return;
   }
 
-  const matches = (entry: Job) => isPending(entry)
-    && (entry.thread === target || jobTaskPath(entry) === target);
+  const matches = (entry: Job) => isPending(entry) && names(target, entry);
   const reserved = nativeJobs(directory).some(matches) ? [] : reservations(directory);
   const evidence = await spawnEvidence(hook, reserved);
   const call = reserved.find((job) => startedChild(job, evidence.get(job.call)) === target)?.call;
@@ -655,12 +655,6 @@ export async function nativeRole(hook: Hook): Promise<Fields | undefined> {
   const isOversized = text.length > limits.returnCharacters;
 
   if ((isOversized || validateReturn(text) === '') && input.stop_hook_active !== true) {
-    const job = nativeJobs(directory).find((entry) => entry.thread === input.agent_id);
-
-    if (job !== undefined && !isPending(job)) {
-      return undefined;
-    }
-
     return { decision: 'block', reason: isOversized ? SHORTEN : RETURN };
   }
 

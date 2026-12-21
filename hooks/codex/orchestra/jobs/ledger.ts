@@ -7,8 +7,6 @@ import { isRecord } from '../../../shared/is-record.ts';
 import { readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { withLock } from '../../../shared/files/with-lock.ts';
-import { pastDeadline } from '../../session/job-evidence.ts';
-import { isRole, roles } from '../roles/roles.ts';
 import type { Selection } from '../roles/select-worker.ts';
 import type { Folder, Landing } from '../worker/job-folder.ts';
 
@@ -59,7 +57,6 @@ export interface Job extends Request {
   // Native children are identified by thread, never by the short-lived hook process.
   readonly pid?: number;
   readonly started: number;
-  readonly deadline?: number;
   readonly updated: number;
   readonly text?: string;
   readonly verdict?: string;
@@ -93,9 +90,9 @@ export function ledger(directory: string): string {
 }
 
 export function snapshot(directory: string): Ledger {
-  const current = readCurrent(directory);
+  const current = readLedger(directory);
   const { failedStarts, ...saved } = current.refund === undefined ? current
-    : withLock(directory, () => recover(directory, readLocked(directory)));
+    : withLock(directory, () => recover(directory, readLedger(directory)));
 
   return failedStarts === undefined ? saved : {
     ...saved, jobs: [...saved.jobs, ...failedStarts].sort((a, b) => a.started - b.started),
@@ -104,7 +101,7 @@ export function snapshot(directory: string): Ledger {
 
 // A stop must be durable before settlement attempts any pending refund.
 export function nativeJobs(directory: string): readonly Job[] {
-  return readCurrent(directory).jobs.filter(isNativeRoute);
+  return readLedger(directory).jobs.filter(isNativeRoute);
 }
 
 function isNativeRoute({ route, role }: {
@@ -112,32 +109,6 @@ function isNativeRoute({ route, role }: {
 }): boolean {
   // Older reservations and callers identify the operator by role.
   return route === 'native' || (route === undefined && role === NATIVE_ROLE);
-}
-
-// Recheck under the lock so a concurrent completion cannot be overwritten.
-function readCurrent(directory: string): Saved {
-  const saved = readLedger(directory);
-  const now = Date.now();
-
-  return saved.jobs.some((job) => pastDeadline(job, now))
-    ? withLock(directory, () => readLocked(directory)) : saved;
-}
-
-function readLocked(directory: string): Saved {
-  const saved = readLedger(directory);
-  const now = Date.now();
-
-  if (!saved.jobs.some((job) => pastDeadline(job, now))) {
-    return saved;
-  }
-
-  const jobs = saved.jobs.map((job) => pastDeadline(job, now)
-    ? { ...job, state: 'cancelled' as const, updated: now } : job);
-  const updated = { ...saved, jobs };
-
-  writeRecord(ledger(directory), updated);
-
-  return updated;
 }
 
 function readLedger(directory: string): Saved {
@@ -173,7 +144,6 @@ function isJob(job: unknown): job is Job {
     && ['reserved', 'running', 'completed', 'failed', 'cancelled', 'unknown'].includes(job.state)
     && (job.route === undefined || job.route === 'native')
     && (isNativeRoute(job) ? job.pid === undefined : typeof job.pid === 'number')
-    && (job.deadline === undefined || (job.route === 'native' && typeof job.deadline === 'number'))
     && typeof job.started === 'number'
     && typeof job.updated === 'number' && typeof job.capacity === 'number'
     && typeof job.limit === 'number'
@@ -206,7 +176,7 @@ export function isOrphaned(job: Job): boolean {
 
 export function reserve(directory: string, request: Request): Admission {
   return withLock(directory, () => {
-    const saved = recover(directory, readLocked(directory));
+    const saved = recover(directory, readLedger(directory));
     const { jobs } = saved;
     const old = jobs.find((job) => job.call === request.call)
       ?? saved.failedStarts?.find((job) => job.call === request.call);
@@ -242,13 +212,10 @@ export function reserve(directory: string, request: Request): Admission {
     }
 
     const id = randomUUID();
-    const started = Date.now();
     const job: Job = {
       ...request, limit, id, ...pid === undefined ? { route: 'native' } : { pid },
       state: 'reserved',
-      started, updated: started,
-      ...pid === undefined && isRole(request.role)
-        ? { deadline: started + roles[request.role].timeout } : {},
+      started: Date.now(), updated: Date.now(),
     };
 
     writeRecord(ledger(directory), { ...saved, jobs: [...jobs, job] });
@@ -263,7 +230,7 @@ export function recordOpening(
     & (Replacement | { readonly folder: Folder } | { readonly fallbackReason: string }),
 ): boolean {
   return withLock(directory, () => {
-    const saved = recover(directory, readLocked(directory));
+    const saved = recover(directory, readLedger(directory));
     const old = saved.jobs.find((job) => job.id === id);
 
     if (old?.generation !== change.generation || old.state !== 'reserved') {
@@ -283,7 +250,7 @@ export { recordOpening as recordFolder };
 
 export function settle(directory: string, id: string, change: Change): boolean {
   return withLock(directory, () => {
-    const current = readLocked(directory);
+    const current = readLedger(directory);
     const saved = recover(directory, current);
 
     if (current.refund?.id === id) {
@@ -331,7 +298,7 @@ export function endReservation(directory: string, id: string, change: {
   readonly generation: number; readonly state: 'failed' | 'cancelled'; readonly text?: string;
 }): boolean {
   return withLock(directory, () => {
-    const saved = recover(directory, readLocked(directory));
+    const saved = recover(directory, readLedger(directory));
     const old = saved.jobs.find((job) => job.id === id);
 
     if (old === undefined || !isNativeRoute(old) || old.generation !== change.generation

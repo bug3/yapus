@@ -28,7 +28,14 @@ If checkout changes file contents, including line endings, orchestra falls back 
 
 **MCP operator.** The native MCP operator takes one launch. Use this native Codex worker only in a session with a person present. With orchestra on, the main agent can call `spawn_agent` with `agent_type` set to `orchestra:mcp-operator` when neither Codex nor Claude Code has a run active for the project. A Claude Code run stays active past its deadline until it records an end. The absence of a run marker does not prove a person is present. Name the task and the actions you authorize in the brief. The original MCP approvals apply. The worker returns `BLOCKED` if a tool is missing. A return without an opening line of `DONE`, `PARTIAL`, `QUESTIONS` or `BLOCKED` goes back once for correction. A second invalid return fails the job.
 
-If the spawn reply is missing or unreadable, find the reserved job ID with `$orchestra:status` and call `reconnect` with that ID in the original session. Orchestra checks the parent transcript for the spawn call and its child ID, then matches the child's saved or later return. The native hooks give no proof that a child failed to start. Without a matching reply and return, the job keeps its launch and blocks checkpoint and release. Cancelling the job cannot establish that the child stopped.
+If the spawn reply is missing or unreadable, find the reserved job ID with `$orchestra:status` and
+call `reconnect` with that ID in the original session. Orchestra checks the parent transcript for
+the spawn call and its child ID, then matches the child's saved or later return.
+
+If the parent transcript shows that Codex refused the start, the next parent hook frees the job
+but keeps the launch spent. Otherwise, without a matching reply and return, the job keeps its
+launch and blocks checkpoint and release. Cancelling the job cannot establish that the child
+stopped.
 
 Installing orchestra writes `$CODEX_HOME/agents/orchestra_mcp-operator.toml` from `plugins/orchestra/agents/mcp-operator.md`. Removing orchestra takes out the generated definition. Both commands report and keep a definition whose contents differ.
 
