@@ -35,6 +35,7 @@ During a run a hook answers every tool call of the session and its subagents, so
 - The run may launch 200 subagents, more when the session's own limit is higher; at its end the session has the launches left that it had at the handover, or the limit the person set during the run. Past the run's limit the run goes on without new subagents, but for three judge launches of each review item, and three of each review of the finish list or the direction, `R<n>` or `D<n>`, while its last judge row waits for a verdict, ten of these in the run.
 - After a compaction the session gets back a pointer to the run text and the run's files.
 - At a subscription usage limit the run relies on Claude Code's own wait.
+- When the session's model changes during a run, the run text tells the main agent to record the change, start no new stage and wait until the first model is back; no program checks it, and a run whose model does not come back waits until its time limit.
 - `/orchestra:switch off` does not end a run.
 
 The guard reads each tool call before it runs and treats the steps the restore point cannot undo:
