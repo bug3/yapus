@@ -56,6 +56,14 @@ function taskPath(name: unknown): string | undefined {
   return typeof name === 'string' && /^[a-z0-9_]+$/.test(name) ? `/root/${ name }` : undefined;
 }
 
+// v1 names a child by its thread, v2 by its task name or its path.
+function names(target: string, job: Job): boolean {
+  const path = jobTaskPath(job);
+
+  return job.thread === target
+    || (path !== undefined && (path === target || path === taskPath(target)));
+}
+
 function jobTaskPath(job: Job): string | undefined {
   return 'taskPath' in job && typeof job.taskPath === 'string' ? job.taskPath : undefined;
 }
@@ -107,10 +115,6 @@ function claudeRun({ home, initial, env }: Hook): boolean {
 export function admitNative(hook: Hook): Fields | undefined {
   const { input, runtime, initial, env, session, version } = hook;
   const { tool_input: args, tool_use_id: call, turn_id: turn } = input;
-
-  if (input.tool_name === FOLLOWUP) {
-    return deny(RESTART);
-  }
 
   if (!isNativeSpawn(input.tool_name) || !isRecord(args) || args.agent_type !== OPERATOR.name
     || input.agent_id !== undefined || input.agent_type !== undefined
@@ -299,7 +303,7 @@ export async function reconcileNative(hook: Hook): Promise<Fields | undefined> {
   const directory = join(runtime, 'orchestra');
   const { tool_name: tool, tool_input: args } = input;
   const target = hook.event === 'PreToolUse' && (tool === 'multi_agent_v1send_input'
-    || tool === 'send_input') && isRecord(args) ? args.target : undefined;
+    || tool === 'send_input' || tool === FOLLOWUP) && isRecord(args) ? args.target : undefined;
 
   if (input.agent_id !== undefined && typeof target !== 'string') {
     return undefined;
@@ -317,7 +321,7 @@ export async function reconcileNative(hook: Hook): Promise<Fields | undefined> {
     // A ledger this cannot read or settle fails the operations that need it, not every hook.
   }
 
-  return typeof target === 'string' && jobs.some((job) => job.thread === target && !isPending(job))
+  return typeof target === 'string' && jobs.some((job) => !isPending(job) && names(target, job))
     ? deny(RESTART) : undefined;
 }
 

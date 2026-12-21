@@ -852,9 +852,32 @@ test('v2 directs a follow-up for a completed operator to spawn_agent', async (t)
   await CASES.v2.bind(lab.hook, lab.event);
   await lab.stop('DONE');
   const reply = await lab.event('PreToolUse', { tool_name: 'collaborationfollowup_task',
-    tool_input: { target: '/root/operator', message: 'Continue' } });
+    tool_input: { target: 'operator', message: 'Continue' } });
 
   assert.match(JSON.stringify(reply ?? {}), /deny.*spawn_agent/);
+});
+
+test('v1 passes input for another agent after an operator ended', async (t) => {
+  const lab = setup(t);
+
+  lab.admit();
+  await lab.bind();
+  await lab.stop('DONE');
+  const reply = await lab.event('PreToolUse', { tool_name: 'multi_agent_v1send_input',
+    tool_input: { target: 'another-thread', message: 'Continue' } });
+
+  assert.doesNotMatch(JSON.stringify(reply ?? {}), /spawn_agent/);
+});
+
+test('v2 does not direct a follow-up for a running operator to spawn_agent', async (t) => {
+  const lab = setup(t);
+
+  lab.admit(V2_CALL);
+  await CASES.v2.bind(lab.hook, lab.event);
+  const reply = await lab.event('PreToolUse', { tool_name: 'collaborationfollowup_task',
+    tool_input: { target: 'operator', message: 'Continue' } });
+
+  assert.match(JSON.stringify(reply ?? {}), /deny.*budget reservation/);
 });
 
 test('v2 retries the same operator name after a thread cap refusal', async (t) => {
