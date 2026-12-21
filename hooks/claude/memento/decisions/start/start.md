@@ -5,4 +5,4 @@ Record the rest at once: {command} plus one of these, each value quoted, each qu
 - `confirm <n> --quote <line>`: "<n> ok" to an /afk report;
 - `correct <n> --choice <c> --quote <line>`: "<n> -> <c>" to it.
 <n> is a row of this session's last run, else of the project's; for the report of another run, add `--run <the report's run directory name>`.
-After a correction or a box answer that left your recommendation, the command or the hook prints how to sort its lesson and record it with `lesson`.
+After a correction, the command prints how to sort its lesson and record it with `lesson`.
