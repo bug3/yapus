@@ -14,8 +14,8 @@ A depth is the size class the main agent names for a task before its first tool 
 | Depth | When | How the work runs |
 | --- | --- | --- |
 | `quick` | one file, a decided change, a one-command oracle | by the main agent, no plan, no subagent |
-| `standard` | the default, at any size when its acceptance criteria are known, it holds no open design decision and its parts need no order | subagents for reading, running and judging; an edit of lines the main agent has read, a repair among them, by the main agent, other edits by `builder` |
-| `deep` | parts that need an order, an open design decision, several unknowns, multi-source research or work that outlives one context | a written plan, its parts built side by side where their files are disjoint |
+| `standard` | the default, at any size | subagents for reading, running and judging; an edit of lines the main agent has read, a repair among them, by the main agent, other edits by `builder` |
+| `deep` | several unknowns, multi-source research or work that outlives one context | a written plan, its parts built side by side where their files are disjoint |
 
 The main agent raises the depth when an oracle fails twice; lowering it is left to the person.
 
