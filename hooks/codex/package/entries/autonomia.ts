@@ -66,7 +66,7 @@ export function autonomia(): Entry {
     events: ['PreToolUse', 'PermissionRequest', 'Stop'],
     handlers: {
       PreToolUse: GUARD, PermissionRequest: GUARD, Stop: { timeout: 3600 },
-      UserPromptSubmit: { timeout: 120 }, SessionStart: { timeout: 30 },
+      UserPromptSubmit: { timeout: 600 }, SessionStart: { timeout: 30 },
     },
     files: [
       program, 'hooks/codex/autonomia/afk/codex-note.md', 'hooks/run.sh',

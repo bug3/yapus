@@ -16,7 +16,7 @@ test('the client discovers five hook owners, their timeouts, the skills and the 
     assert.equal(surface.owners.length, 5);
     assert.equal(surface.hooks, 29);
     assert.deepEqual(surface.timeouts['autonomia@yapus'], {
-      preToolUse: 60, permissionRequest: 60, stop: 3600, userPromptSubmit: 120,
+      preToolUse: 60, permissionRequest: 60, stop: 3600, userPromptSubmit: 600,
       sessionStart: 30, sessionEnd: 3,
     });
     assert.ok(surface.skills.includes('ordo:machine'));

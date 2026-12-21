@@ -158,7 +158,7 @@ test('blocks guard failures on both events and leaves Stop without onFailure', (
     PreToolUse: [{ hooks: [{ ...guard, additionalContextLimit: 6000 }] }],
     PermissionRequest: [{ hooks: [guard] }],
     Stop: [{ hooks: [{ ...handler, timeout: 3600 }] }],
-    UserPromptSubmit: [{ hooks: [{ ...context, timeout: 120 }] }],
+    UserPromptSubmit: [{ hooks: [{ ...context, timeout: 600 }] }],
     SessionStart: [{ hooks: [{ ...context, timeout: 30 }] }],
     SessionEnd: [{ hooks: [{ ...handler, timeout: 3 }] }],
   });

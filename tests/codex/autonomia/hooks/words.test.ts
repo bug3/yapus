@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readSessionRun } from '../../../../hooks/codex/autonomia/afk/read-session-run.ts';
 import { reserve } from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { getRunName } from '../../../../hooks/shared/afk/get-run-directory.ts';
+import { autonomia } from '../../../../hooks/codex/package/entries/autonomia.ts';
 import { readLimit } from '../../../../hooks/shared/settings/read-limit.ts';
 import {
   writeRunState,
@@ -79,6 +82,42 @@ test('refuses an undo while a Claude Code run is active until its deadline', asy
   assert.match(getMessage(await type(place, '$autonomia:afk undo')), /back at the handover\./u);
   assert.equal(readTracked(place), 'start\n');
   assert.equal(existsSync(join(place.repo, REPOSITORY_MARKER)), false);
+});
+
+// The programs do not run: the prompt program answers with silence and the
+// command program as one spawnSync killed at its limit.
+test('gives an undo 480 seconds within the hook\'s limit and names it past them', async (t) => {
+  const place = makePlace(t);
+  const { spawnSync } = childProcess;
+  const silent = { pid: 0, status: 0, stdout: '', stderr: '' };
+  const error = Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' });
+  const programs = new Map<string | undefined, object>([
+    ['claude/autonomia/afk/prompt', silent],
+    ['claude/autonomia/afk/command', { pid: 0, error }],
+  ]);
+  const limits: (number | undefined)[] = [];
+
+  t.mock.method(childProcess, 'spawnSync', (
+    file: string,
+    args: readonly string[],
+    options: childProcess.SpawnSyncOptionsWithStringEncoding,
+  ) => {
+    limits.push(options.timeout);
+
+    return programs.get(args[1]) ?? spawnSync(file, args, options);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+
+  const answer = await type(place, '$autonomia:afk undo');
+
+  assert.equal(getMessage(answer), 'the afk command program ran past 480 seconds; type '
+    + '$autonomia:afk undo again');
+  assert.deepEqual(limits.slice(-2), [20_000, 480_000]);
+  assert.equal(autonomia().handlers?.UserPromptSubmit?.timeout, 600);
 });
 
 test('starts, ends and undoes a run by the skill picker\'s link', async (t) => {

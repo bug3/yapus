@@ -41,6 +41,8 @@ interface StartRequest {
 const RUN_TEXT_FILE = 'run.md';
 const CODEX_COMMAND = /^\$(?:autonomia:)?afk(?=\s|$)/u;
 const CLAUDE_COMMAND = '/afk';
+// The command as a person types it on Codex.
+const TYPED = '$autonomia:afk';
 // The skill the desktop picker links to, below the plugin root.
 const SKILL_PATH = 'skills/afk/SKILL.md';
 // A Codex-only word, after the command written as Claude Code's.
@@ -48,9 +50,13 @@ const STATUS = /^\/afk\s+status(?=\s|$)/u;
 // The permission_mode Codex gives a hook under the approval policy never.
 const NEVER_ASKS = 'bypassPermissions';
 const SUBSCRIPTION = 'chatgpt';
-// Leave room within the hook's 120 s for the account and hook trust checks.
+// Every sum of these limits stays under the 600 s the hook is registered
+// with: a start first reads the account and the hooks, up to 30 s each, and
+// an off or undo gets most of the rest, since a kill leaves its restore half
+// done under Claude Code's undo lock.
 const PROMPT_LIMIT_MS = 20_000;
-const COMMAND_LIMIT_MS = 60_000;
+const START_LIMIT_MS = 60_000;
+const WORD_LIMIT_MS = 480_000;
 const MS_PER_SECOND = 1000;
 const STATUS_POINTER = '$autonomia:afk status starts nothing: append status to the afk '
   + 'skill\'s command and show its output.';
@@ -224,7 +230,7 @@ function answerWord(hook: Hook, prompt: string, word: Word): Fields {
     const synced = own === undefined ? undefined
       : { directory: own.runDirectory, ...syncDecisions(hook, own) };
 
-    return message(hook, wordAnswer(word, runWords(hook, prompt), synced));
+    return message(hook, wordAnswer(word, runWords(hook, prompt, word), synced));
   } finally {
     if (owner !== undefined) {
       const after = readOwnRun(hook);
@@ -281,7 +287,7 @@ function endWait(hook: Hook): void {
 
   try {
     // Only the reply event matters. Never pass ordinary text to the slash parser.
-    runPrompt(hook, 'reply');
+    runPrompt(hook, 'reply', TYPED);
   } finally {
     release();
   }
@@ -292,12 +298,13 @@ function endWait(hook: Hook): void {
 // find the state directory. Limit: when another hook placed the marker at the
 // same moment with no run active and takes it back before the command
 // program reads it, the start is refused and is typed again.
-function runWords(hook: Hook, prompt: string): Ran {
+function runWords(hook: Hook, prompt: string, word?: Word): Ran {
   const places = afkPlaces(hook.env);
   const release = holdMarker(places, new Date().toISOString());
 
   try {
-    const taken = runPrompt(hook, prompt);
+    const retry = word === undefined ? TYPED : `${ TYPED } ${ word }`;
+    const taken = runPrompt(hook, prompt, retry);
 
     if (taken.kind === 'refused') {
       return taken;
@@ -306,9 +313,10 @@ function runWords(hook: Hook, prompt: string): Ran {
     syncLaunches(hook, places.stateDir);
     const words = [places.stateDir, hook.session];
     const env = programEnv(hook.env, hook.initial);
-    const run = runProgram('command', words, { stdin: '', env, limitMs: COMMAND_LIMIT_MS });
+    const limitMs = word === undefined ? START_LIMIT_MS : WORD_LIMIT_MS;
+    const run = runProgram('command', words, { stdin: '', env, limitMs });
 
-    return toRan('command', run, COMMAND_LIMIT_MS);
+    return toRan('command', run, { limitMs, retry });
   } finally {
     release();
   }
@@ -316,7 +324,7 @@ function runWords(hook: Hook, prompt: string): Ran {
 
 // The prompt program's answer: silence once it wrote the prompt file, or the
 // reason of its block.
-function runPrompt(hook: Hook, prompt: string): Ran {
+function runPrompt(hook: Hook, prompt: string, retry: string): Ran {
   const { input, session, env, initial } = hook;
   const stdin = JSON.stringify({
     session_id: session, prompt, permission_mode: input.permission_mode, cwd: input.cwd,
@@ -324,7 +332,7 @@ function runPrompt(hook: Hook, prompt: string): Ran {
   const run = runProgram('prompt', [], {
     stdin, env: programEnv(env, initial), limitMs: PROMPT_LIMIT_MS,
   });
-  const ran = toRan('prompt', run, PROMPT_LIMIT_MS);
+  const ran = toRan('prompt', run, { limitMs: PROMPT_LIMIT_MS, retry });
 
   return ran.kind === 'done' && ran.text.trim() !== '' ? readBlock(ran.text) : ran;
 }
@@ -344,7 +352,12 @@ function parseJson(text: string): unknown {
   }
 }
 
-function toRan(program: Program, run: ProgramRun, limitMs: number): Ran {
+// retry is the command a person types again after a timeout.
+function toRan(
+  program: Program,
+  run: ProgramRun,
+  { limitMs, retry }: { readonly limitMs: number; readonly retry: string },
+): Ran {
   switch (run.kind) {
     case 'exited': {
       const stderr = run.stderr.trim();
@@ -356,7 +369,7 @@ function toRan(program: Program, run: ProgramRun, limitMs: number): Ran {
 
     case 'timeout':
       return { kind: 'refused', reason: `the afk ${ program } program ran past `
-        + `${ String(limitMs / MS_PER_SECOND) } seconds; type $autonomia:afk again` };
+        + `${ String(limitMs / MS_PER_SECOND) } seconds; type ${ retry } again` };
     case 'missing':
       return { kind: 'refused', reason: `the afk ${ program } program cannot be found; `
         + 'check the installation' };
