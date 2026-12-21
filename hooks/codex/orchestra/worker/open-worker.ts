@@ -331,7 +331,7 @@ export async function openWorker(
       const { config: own } = await connection.call('config/read', { cwd: initial });
 
       if (!isRecord(own)) {
-        throw new Error('Unverified parent, provider, service tier or tool isolation');
+        throw new Error('Unverified parent, provider or tool isolation');
       }
 
       if (own.web_search === 'disabled') {
@@ -359,9 +359,8 @@ export async function openWorker(
       || !isRecord(config) || !matchesProvider(config.model_provider, parent.modelProvider)
       || !isRecord(features) || disabled.some((key) => features[key] !== false)
       || !isRecord(config.agents) || config.agents.enabled !== false
-      || config.web_search !== webSearch || disableServers(config).length > 0
-      || config.service_tier !== null) {
-      throw new Error('Unverified parent, provider, service tier or tool isolation');
+      || config.web_search !== webSearch || disableServers(config).length > 0) {
+      throw new Error('Unverified parent, provider or tool isolation');
     }
 
     const provider = field(parent, 'modelProvider');
@@ -411,7 +410,6 @@ export async function openWorker(
     }
 
     if (started.model !== model || started.modelProvider !== provider
-      || started.serviceTier !== null
       || !independent(started.thread, isEphemeral) || started.thread.id === session
       || !Array.isArray(started.instructionSources) || started.instructionSources.length !== 0) {
       throw new Error(`Cannot verify a clean ${ isFolder ? 'writing' : 'read-only' } worker`);

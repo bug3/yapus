@@ -92,8 +92,9 @@ test('caps a shipped choice at the session effort', (t) => {
 });
 
 // A stdio app-server that offers the parent alone. Capture the ledger at thread/start.
-async function launch(t: TestContext, personal?: string) {
+async function launch(t: TestContext, personal?: string, tier?: string) {
   const lab = makeLab(t);
+  const tierText = tier === undefined ? 'null' : JSON.stringify(tier);
   const desktopCli = join(lab.root, 'codex-fixture');
   const log = join(lab.root, 'calls');
   const directory = join(lab.root, 'orchestra');
@@ -128,7 +129,8 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
   if (method === 'thread/name/set') worker.name = params.name;
   const turn = { id: 'turn', status: 'completed' };
   const result = {
-    'config/read': { config: { model_provider: null, service_tier: null, web_search: 'disabled',
+    'config/read': { config: { model_provider: null, service_tier: ${ tierText },
+      web_search: 'disabled',
       mcp_servers: {}, agents: { enabled: false }, features: { plugins: false, hooks: false,
         apps: false, multi_agent: false, multi_agent_v2: false, memories: false,
         shell_tool: false } } },
@@ -137,7 +139,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
     'model/list': { data: [{ model: parent.model,
       supportedReasoningEfforts: [{ reasoningEffort: 'high' }] }], nextCursor: null },
     'thread/start': { ...params, thread: worker, sandbox: { type: 'readOnly',
-      networkAccess: false }, serviceTier: null, instructionSources: [] },
+      networkAccess: false }, serviceTier: ${ tierText }, instructionSources: [] },
     'mcpServerStatus/list': { data: [], nextCursor: null }, 'turn/start': { turn }
   }[method] ?? {};
   if (id !== undefined) send({ id, result });
@@ -170,6 +172,12 @@ test('records the replacement before opening and names both titles for the paren
   assert.match(calls, /gpt-6.3-astra · high · running/);
   assert.match(calls, /"method":"turn\/start","effort":"high"/);
   assert.match(calls, /gpt-6.3-astra · high · done/);
+});
+
+test('opens a worker while the session has a service tier', async (t) => {
+  const { answer } = await launch(t, undefined, 'priority');
+
+  assert.equal(answer.state, 'completed', JSON.stringify(answer));
 });
 
 test('refuses the same unavailable model when named by the person', async (t) => {
