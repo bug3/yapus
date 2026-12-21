@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { buildMarket, hookTable } from '../../../hooks/codex/package/build-market.ts';
 import { resolvePlugins } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { readRecord } from '../../../hooks/shared/files/read-record.ts';
@@ -10,22 +11,28 @@ import { makeTempDir } from '../../helpers/make-temp-dir.ts';
 
 const NAMES = ['ordo', 'memento', 'orchestra', 'contextus', 'autonomia'] as const;
 
+// One build, which the tests only read.
+const TEMP = mkdtempSync(join(tmpdir(), 'build-market-'));
+const MARKET = join(TEMP, 'market');
+
+after(() => {
+  rmSync(TEMP, { recursive: true, force: true });
+});
+buildMarket(MARKET);
+
 test('builds five closed plugin trees twice from the Claude version source', (t) => {
-  const root = makeTempDir(t);
-  const a = join(root, 'one');
-  const b = join(root, 'two');
+  const again = join(makeTempDir(t), 'market');
 
-  buildMarket(a);
-  buildMarket(b);
+  buildMarket(again);
 
-  assert.deepEqual(contents(a), contents(b));
-  assert.deepEqual(readdirSync(join(a, 'plugins')).sort(), [...NAMES].sort());
-  assert.ok(existsSync(join(a, '.agents/plugins/marketplace.json')));
-  assert.ok(NAMES.every((name) => hasVersion(join(a, 'plugins', name), name)));
-  assert.equal(existsSync(join(a, 'plugins/ordo/hooks/claude')), false);
-  assert.equal(existsSync(join(a, 'plugins/memento/standards')), false);
+  assert.deepEqual(contents(MARKET), contents(again));
+  assert.deepEqual(readdirSync(join(MARKET, 'plugins')).sort(), [...NAMES].sort());
+  assert.ok(existsSync(join(MARKET, '.agents/plugins/marketplace.json')));
+  assert.ok(NAMES.every((name) => hasVersion(join(MARKET, 'plugins', name), name)));
+  assert.equal(existsSync(join(MARKET, 'plugins/ordo/hooks/claude')), false);
+  assert.equal(existsSync(join(MARKET, 'plugins/memento/standards')), false);
   assert.throws(() => {
-    buildMarket(a);
+    buildMarket(MARKET);
   }, /exist/);
 });
 
@@ -116,11 +123,8 @@ function hasVersion(directory: string, name: string): boolean {
     .includes(`"version": "${ version }"`);
 }
 
-test('ships the unattended run programs and their assets in Autonomia', (t) => {
-  const market = join(makeTempDir(t), 'market');
-
-  buildMarket(market);
-  const root = join(market, 'plugins/autonomia/hooks');
+test('ships the unattended run programs and their assets in Autonomia', () => {
+  const root = join(MARKET, 'plugins/autonomia/hooks');
   const programs = join(root, 'claude/autonomia/afk');
 
   assert.ok(existsSync(join(root, 'run.sh')));
@@ -140,10 +144,7 @@ test('ships the unattended run programs and their assets in Autonomia', (t) => {
   assert.ok(existsSync(join(programs, 'door/shell-step.sh')));
 });
 
-test('blocks guard failures on both events and leaves Stop without onFailure', (t) => {
-  const market = join(makeTempDir(t), 'market');
-
-  buildMarket(market);
+test('blocks guard failures on both events and leaves Stop without onFailure', () => {
   const command = 'node "${PLUGIN_ROOT}/hooks/codex/autonomia/main.ts"';
   const guard = {
     type: 'command', timeout: 60, onFailure: 'block',
@@ -153,7 +154,7 @@ test('blocks guard failures on both events and leaves Stop without onFailure', (
   const handler = { type: 'command', command };
   const context = { ...handler, additionalContextLimit: 6000 };
 
-  assert.deepEqual(readRecord(join(market, 'plugins/autonomia/hooks.json')).hooks, {
+  assert.deepEqual(readRecord(join(MARKET, 'plugins/autonomia/hooks.json')).hooks, {
     PreToolUse: [{ hooks: [{ ...guard, additionalContextLimit: 6000 }] }],
     PermissionRequest: [{ hooks: [guard] }],
     Stop: [{ hooks: [{ ...handler, timeout: 3600 }] }],
@@ -163,11 +164,8 @@ test('blocks guard failures on both events and leaves Stop without onFailure', (
   });
 });
 
-test('ships the afk skill with the hook and status guidance', (t) => {
-  const market = join(makeTempDir(t), 'market');
-
-  buildMarket(market);
-  const skill = readFileSync(join(market, 'plugins/autonomia/skills/afk/SKILL.md'), 'utf8');
+test('ships the afk skill with the hook and status guidance', () => {
+  const skill = readFileSync(join(MARKET, 'plugins/autonomia/skills/afk/SKILL.md'), 'utf8');
 
   assert.ok(skill.includes('description: "Start, check, end or undo an Autonomia run in this '
     + 'Codex session."'));
