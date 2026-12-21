@@ -40,6 +40,21 @@ export function adaptAutonomia(root: string): void {
       "recordIds: { kind: 'read', ids: reportIds(env.HOME, "
       + 'basename(dirname(state.runDirectory)), state) },'],
   ]);
+  // The report's file, unlike a hook's answer, passes no to-codex-words.ts,
+  // and Codex's memento takes a decision by its permanent id, not its number.
+  adapt(join(programs, 'report/format-head.ts'), [
+    ["- Answer by number: `<n> ok` confirms a decision, '",
+      "- Answer with the decision\\'s permanent id from this report: say that it '"],
+    ["'`<n> -> <choice>` corrects it.'", "'stands, or name the choice that corrects it.'"],
+    ['formatCode(`/afk undo $', 'formatCode(`$autonomia:afk undo $'],
+    ['since /afk off and /afk undo end', 'since $autonomia:afk off and $autonomia:afk undo end'],
+    ['you ended the run with /afk off or `', 'you ended the run with $autonomia:afk off or `'],
+    ['`/afk undo${ offNote }', '`$autonomia:afk undo${ offNote }'],
+  ]);
+  // The report gives this cause when it cannot count the launches.
+  adapt(join(programs, 'state/get-run-state-directory.ts'), [
+    ['when no /afk run is', 'when no $autonomia:afk run is'],
+  ]);
   adapt(join(programs, 'report/format-report.ts'), [
     ["const NOT_WRITTEN = 'not written';", "const NOT_WRITTEN = 'pending';"],
     ['precedent, ${ row.precedents', 'precedent, pending local ids ${ row.precedents'],

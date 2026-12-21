@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readSessionRun } from '../../../../hooks/codex/autonomia/afk/read-session-run.ts';
+import { toCodexWords } from '../../../../hooks/codex/autonomia/afk/to-codex-words.ts';
 import { grantRoots } from '../../../../hooks/codex/package/store-roots.ts';
 import { getRunName } from '../../../../hooks/shared/afk/get-run-directory.ts';
 import { appendDecisionRow } from '../../../../hooks/shared/decisions/append-decision-row.ts';
@@ -83,7 +84,7 @@ test('uses the permanent id in the report and off answer after a Stop replay', a
   assert.match(getMessage(answer), /Decision 1.*\d{4}-\d{2}:2/u);
 });
 
-test('labels local precedent ids pending in the report', async (t) => {
+test('writes the report in Codex\'s words, local precedent ids pending', async (t) => {
   const place = makePlace(t);
 
   await type(place, '$autonomia:afk work');
@@ -98,8 +99,13 @@ test('labels local precedent ids pending in the report', async (t) => {
     source: 'precedent', precedents: [local.id], publicInterface: false,
   }, local.time);
   await type(place, '$autonomia:afk off');
-  assert.match(readFileSync(join(run.runDirectory, 'return.md'), 'utf8'),
-    /precedent, pending local id/u);
+  const report = readFileSync(join(run.runDirectory, 'return.md'), 'utf8');
+
+  assert.match(report, /precedent, pending local id/u);
+  assert.ok(report.includes(`- Undo: \`$autonomia:afk undo ${ getRunName(run.runDirectory) }\``));
+  assert.ok(report.includes('- Answer with the decision\'s permanent id from this report: say '
+    + 'that it stands, or name the choice that corrects it.'));
+  assert.equal(report, toCodexWords(report));
 });
 
 test('recovers a decision and its question on Stop when the local append failed', async (t) => {
