@@ -7,10 +7,11 @@ import { TOOLS } from '../../../hooks/claude/dashes/input/parse-payload.ts';
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 const SETTINGS = join(ROOT, '.claude', 'settings.json');
 
-test('registers the dashes hook for exactly the tools it handles, failing closed', () => {
+test('registers the dashes hook, failing closed, and excludes the installed standards', () => {
   const settings: unknown = JSON.parse(readFileSync(SETTINGS, 'utf8'));
 
   assert.deepEqual(settings, {
+    claudeMdExcludes: ['**/rules/yapus/ordo/**'],
     hooks: {
       PreToolUse: [
         {
