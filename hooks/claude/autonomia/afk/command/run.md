@@ -27,9 +27,9 @@ The person handed this session over and is away until the run ends. Work on your
    - with handover text, items for what the text asks.
 3. Check each item with a command where one can check it; otherwise with a review of the paths its work changes.
 4. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone, each with the globs it covers, or none when it names no path.
-5. Run `{record} judge R0` and launch `orchestra:diff-reviewer` in the background as the line it prints says, with the description `[standard] judge R0`: it answers whether every item can pass while a goal is not reached, and names the counter example.
+5. Run `{record} judge R0` and launch `orchestra:diff-reviewer` in the background as the line it prints says, with the description `[standard] judge R0`, and give it the handover text below verbatim when the run has one: it answers whether a goal the person asked for is missing from the goals or a goal can stay unreached when every item passes, and names the counter example.
 6. Open your next message with the goals, the finish list, the fences, the branch and the weekly limit's reading with its time, then start the work that does not need the list without waiting for an answer.
-7. When the start check returns, repair the items for each counter example its REWORK names, keeping the goals, then record the list as revision 0: `{record} revise --reason "the finish list at the handover"`; when the repair changed the list, run `{record} judge R0` again and launch its review the same way.
+7. When the start check returns, restore omitted handover goals and repair the items for each counter example its REWORK names, then record the list as revision 0: `{record} revise --reason "the finish list at the handover"`; when the repair changed the list, run `{record} judge R0` again and launch its review the same way.
 
 Item ids run `F1` to `Fn`; `limitSeconds` runs from 1 to {max-seconds}, is {default-seconds} when left out, and adds up to at most {max-total-seconds} over all items:
 

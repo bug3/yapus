@@ -1513,8 +1513,8 @@ test('lesson for the person refuses a rule with no description', (t) => {
   });
 });
 
-test('decide after rows of the session with no lesson names them and gives the sorting '
-  + 'text', (t) => {
+test('decide after a correction and a box answer that left the recommendation, both with no '
+  + 'lesson, names the correction alone and gives the sorting text', (t) => {
   const project = makeProject(t, [EARLIER]);
 
   appendCorrection(project);
@@ -1528,7 +1528,7 @@ test('decide after rows of the session with no lesson names them and gives the s
 
   assert.deepEqual(applied, {
     kind: 'text',
-    text: `recorded typed row 2026-12:4\n${ getReminder(project, '2026-12:2, 2026-12:3') }`,
+    text: `recorded typed row 2026-12:4\n${ getReminder(project, '2026-12:2') }`,
   });
 });
 
@@ -1574,8 +1574,8 @@ test('decide names no correction of another session and no box answer that took 
   assert.deepEqual(applied, { kind: 'text', text: 'recorded typed row 2026-12:4\n' });
 });
 
-test('correct after a box answer with no lesson asks for its own lesson, names the box row and '
-  + 'gives the sorting text once', (t) => {
+test('correct after a box answer that left the recommendation asks for its own lesson alone '
+  + 'and gives the sorting text', (t) => {
   const project = makeProject(t, [ANSWER]);
 
   appendRow(project, { ...BOX, answer: 'YAML', form: 'other-option' });
@@ -1583,8 +1583,7 @@ test('correct after a box answer with no lesson asks for its own lesson, names t
 
   assert.deepEqual(applied, {
     kind: 'text',
-    text: `recorded correction row 2026-12:3\n${ getLessonLine('2026-12:3') }\n${
-      getReminder(project, '2026-12:2') }`,
+    text: `recorded correction row 2026-12:3\n${ getLessonAsk(project, '2026-12:3') }`,
   });
 });
 

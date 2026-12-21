@@ -17,10 +17,8 @@ import {
   MULTI_SELECT,
   OTHER,
   RECOMMENDED,
-  SESSION_ID,
   SIZES,
 } from './make-box-input.ts';
-import { machinePaths } from '../../../../../helpers/store/machine-paths.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const PROGRAM = 'claude/memento/decisions/capture';
@@ -67,32 +65,13 @@ test('writes to the machine store under HOME with CLAUDE_CONFIG_DIR set', (t) =>
   assert.equal(existsSync(join(hookEnv.home, '.claude')), false);
 });
 
-test('exits 0 with the lesson ask naming the record command as PostToolUse context after '
-  + 'another option', (t) => {
+test('exits 0 with no output after another option and writes its row', (t) => {
   const hookEnv = makeHookEnv(t);
-  const configDirectory = join(hookEnv.home, '.claude');
-  const pluginDataDir = join(configDirectory, 'plugins', 'data', 'memento-inline');
+  const pluginDataDir = join(hookEnv.home, '.claude', 'plugins', 'data', 'memento-inline');
   const hookRun = runHook(
     { ...hookEnv.env, CLAUDE_PLUGIN_DATA: pluginDataDir },
     makeBoxInput(OTHER),
   );
-  const output: unknown = JSON.parse(hookRun.stdout);
-
-  assert.deepEqual([hookRun.status, hookRun.stderr], [0, '']);
-  assert.ok(isRecord(output) && isRecord(output.hookSpecificOutput));
-  assert.equal(output.hookSpecificOutput.hookEventName, 'PostToolUse');
-  assert.ok(String(output.hookSpecificOutput.additionalContext).includes(
-    '\nFind the lesson of each such row by the steps below, put it in its one place, and record '
-      + `where with \`bash ${ RUN_SH } claude/memento/decisions/record ${
-        join(hookEnv.home, '.yapus', 'user-data', 'decisions') } ${
-        getStateDirectory(hookEnv.env, configDirectory) } ${ SESSION_ID } ${
-        hookEnv.projectRoot }\` \`lesson <id> --home `,
-  ));
-});
-
-test('exits 0 with no output after another option without a plugin data directory', (t) => {
-  const hookEnv = makeHookEnv(t);
-  const hookRun = runHook(hookEnv.env, makeBoxInput(OTHER));
   const recordDirectory = join(hookEnv.home, '.yapus', 'user-data', 'decisions');
 
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [0, '', '']);
@@ -253,9 +232,4 @@ function makeHookEnv(t: TestContext): HookEnv {
     home,
     projectRoot,
   };
-}
-
-// The state directory of the inline origin under the configuration given.
-function getStateDirectory(env: NodeJS.ProcessEnv, configDirectory: string): string {
-  return machinePaths({ home: String(env.HOME), configDirectory, origin: 'inline' }).claudeState;
 }
