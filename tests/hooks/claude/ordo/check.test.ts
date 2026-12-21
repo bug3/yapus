@@ -14,7 +14,7 @@ import { readPlugin } from '../../../../hooks/shared/ordo/read-plugin.ts';
 import {
   getEnvWithoutCompileCache,
 } from '../../../helpers/compile-cache/get-env-without-compile-cache.ts';
-import { copyPlugin } from '../../../helpers/plugin/copy-plugin.ts';
+import { copyPlugin, getPluginCopy } from '../../../helpers/plugin/copy-plugin.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../helpers/run-git.ts';
@@ -376,8 +376,9 @@ function writeStandards(directory: string): void {
   }
 }
 
-// Runs the registered command as the harness would, with a copy of the plugin
-// as its root and a Claude Code configuration directory of the test's own;
+// Runs the registered command as the harness would, with the shared plugin
+// copy as its root, or with breakManifest a copy of its own whose manifest is
+// not JSON, and a Claude Code configuration directory of the test's own;
 // hooksPath 'own' is the path an install sets; listText, when given, is the
 // exclusion list under the test's home.
 function runCheck(
@@ -388,14 +389,13 @@ function runCheck(
   const home = join(tempDir, 'home');
   const configDirectory = join(tempDir, 'claude');
   const rulesDirectory = join(configDirectory, RULES_PATH);
-  const root = join(tempDir, 'plugin');
+  const root = arrangement.breakManifest === true ? makeBrokenPlugin(tempDir) : getPluginCopy();
   const gitConfig = join(tempDir, 'gitconfig');
   const ownHooksPath = join(home, '.yapus', 'ordo', 'hooks', 'git');
   const hooksPath = arrangement.hooksPath === 'own' ? ownHooksPath : arrangement.hooksPath;
   const listPath = join(home, '.yapus', 'ordo', 'excluded.json');
 
   mkdirSync(home);
-  copyPlugin(root);
   writeFileSync(
     gitConfig,
     hooksPath === undefined ? '' : `[core]\n\thooksPath = ${ hooksPath }\n`,
@@ -416,10 +416,6 @@ function runCheck(
   if (arrangement.settingsText !== undefined && arrangement.project !== undefined) {
     mkdirSync(join(arrangement.project, '.claude'), { recursive: true });
     writeFileSync(join(arrangement.project, SETTINGS_PATH), arrangement.settingsText);
-  }
-
-  if (arrangement.breakManifest === true) {
-    writeFileSync(join(root, '.claude-plugin', 'plugin.json'), '{');
   }
 
   const sessionEnv = Object.fromEntries(
@@ -449,6 +445,16 @@ function runCheck(
     listPath,
     rulesDirectory,
   };
+}
+
+// A plugin copy under tempDir whose manifest is not JSON. Returns its root.
+function makeBrokenPlugin(tempDir: string): string {
+  const root = join(tempDir, 'plugin');
+
+  copyPlugin(root);
+  writeFileSync(join(root, '.claude-plugin', 'plugin.json'), '{');
+
+  return root;
 }
 
 // The additionalContext of the SessionStart output, which must be one JSON line.
