@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import { execFile, spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -63,6 +63,12 @@ const CHECK_COMMAND =
 const SCOPES_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/ordo/scopes';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const MAX_BUFFER_BYTES = 4 * 1024 * 1024;
+// The runs of one case over many payloads that run at once.
+const POOL_SIZE = 8;
+// The size from which a payload runs alone, after the pooled ones: a run of
+// 1 MiB can pass the time limit on a loaded machine, and a run beside it
+// would add to that load.
+const ALONE_BYTES = 60000;
 const OTHER_ROOT = '/nowhere/other';
 // Sorts before any temporary directory, so a list that ends with it is unsorted.
 const INVALID_ORDER_ROOT = '/a/one';
@@ -234,7 +240,7 @@ test('exits 0 in the shell step, without Node, on a payload with no judged dash'
   }
 });
 
-test('hands each judged dash, plain or escaped, on to Node byte for byte', (t) => {
+test('hands each judged dash, plain or escaped, on to Node byte for byte', async (t) => {
   const payloads = [
     ...getDashPayloads(),
     `${ makeWrite(`a${ EM_DASH }`) }\n\n`,
@@ -243,11 +249,22 @@ test('hands each judged dash, plain or escaped, on to Node byte for byte', (t) =
     makeWrite('a'.repeat(LARGE_WRITE_BYTES)),
     makeWrite(`${ 'a'.repeat(LARGE_WRITE_BYTES) }${ EM_DASH }`),
   ];
-  const standIn = makeStandIn(t);
+  // One stand-in to each worker, so no two runs at once share its record.
+  const standIns = Array.from({ length: POOL_SIZE }, () => makeStandIn(t));
+  const runs = await mapPooled(payloads, standIns, async (stdinText, standIn) => {
+    const withStepAnswer = await runStandInAsync(t, standIn, {
+      plugin: standIn.runtime.withStep,
+      stdinText,
+    });
+    const withoutStepAnswer = await runStandInAsync(t, standIn, {
+      plugin: standIn.runtime.withoutStep,
+      stdinText,
+    });
 
-  for (const stdinText of payloads) {
-    const answers = [standIn.runtime.withStep, standIn.runtime.withoutStep]
-      .map((root) => runStandIn(t, standIn, { plugin: root, stdinText }));
+    return { stdinText, answers: [withStepAnswer, withoutStepAnswer] };
+  });
+
+  for (const { stdinText, answers } of runs) {
     const handedAnswer = {
       error: undefined,
       status: 2,
@@ -260,7 +277,7 @@ test('hands each judged dash, plain or escaped, on to Node byte for byte', (t) =
   }
 });
 
-test('answers as the dashes program without its shell step on every Write and Edit', (t) => {
+test('answers as the dashes program without its shell step on every Write and Edit', async (t) => {
   const payloads = [
     ...getDashPayloads(),
     makeWrite('# Notes\n\nRun the tests - all of them.\n'),
@@ -272,14 +289,18 @@ test('answers as the dashes program without its shell step on every Write and Ed
     `not json ${ EM_DASH }`,
   ];
   const { withStep, withoutStep } = makeStepRuntime(t, PROGRAM);
-
-  for (const stdinText of payloads) {
-    const answers = [withStep, withoutStep].map((root) => {
-      const commandRun = runCommand(t, COMMAND, { plugin: root, stdinText });
+  const workers = Array.from({ length: POOL_SIZE }, () => undefined);
+  const runs = await mapPooled(payloads, workers, async (stdinText) => {
+    const getAnswer = async (root: string) => {
+      const commandRun = await runCommandAsync(t, COMMAND, { plugin: root, stdinText });
 
       return [commandRun.status, commandRun.stdout, commandRun.stderr];
-    });
+    };
 
+    return { stdinText, answers: [await getAnswer(withStep), await getAnswer(withoutStep)] };
+  });
+
+  for (const { stdinText, answers } of runs) {
     assert.deepEqual(answers[0], answers[1], stdinText.slice(0, 80));
   }
 });
@@ -538,6 +559,69 @@ function runCommand(t: TestContext, command: string, run: CommandOptions) {
   return spawnSync('bash', ['-c', command], getRunOptions(t, run));
 }
 
+// What runCommand answers, without blocking the test's process. Its error is
+// one spawnSync gives, as for no bash, the time limit or a full buffer, and
+// not the one execFile gives for an exit other than 0.
+function runCommandAsync(
+  t: TestContext,
+  command: string,
+  run: CommandOptions,
+): Promise<CommandRun> {
+  const { input, ...options } = getRunOptions(t, run);
+
+  return new Promise((resolve) => {
+    let stdinError: Error | undefined;
+    const child = execFile('bash', ['-c', command], options, (error, stdout, stderr) => {
+      const runError = error?.killed === true || typeof error?.code === 'string'
+        ? error
+        : stdinError;
+
+      resolve({ error: runError, status: child.exitCode, stdout, stderr });
+    });
+
+    child.stdin?.on('error', (error) => {
+      stdinError = error;
+    });
+    child.stdin?.end(input);
+  });
+}
+
+// Calls run on each payload under ALONE_BYTES, as many at once as there are
+// workers, each call with a worker no other call holds meanwhile, then on each
+// larger payload, one at a time with the first worker and beside no other
+// run. It waits for every run it started before it fails, and gives the
+// answers in the order of the payloads.
+async function mapPooled<Worker, Answer>(
+  payloads: readonly string[],
+  workers: readonly Worker[],
+  run: (stdinText: string, worker: Worker) => Promise<Answer>,
+): Promise<Answer[]> {
+  const answers: Answer[] = [];
+  const indexed = [...payloads.entries()];
+  const isAlone = ([, stdinText]: readonly [number, string]) =>
+    Buffer.byteLength(stdinText) >= ALONE_BYTES;
+  const runQueue = async (
+    queue: IterableIterator<readonly [number, string]>,
+    queueWorkers: readonly Worker[],
+  ) => {
+    const outcomes = await Promise.allSettled(queueWorkers.map(async (worker) => {
+      for (const [index, stdinText] of queue) {
+        answers[index] = await run(stdinText, worker);
+      }
+    }));
+    const failure = outcomes.find((outcome) => outcome.status === 'rejected');
+
+    if (failure !== undefined) {
+      throw failure.reason;
+    }
+  };
+
+  await runQueue(indexed.filter((entry) => !isAlone(entry)).values(), workers);
+  await runQueue(indexed.filter(isAlone).values(), workers.slice(0, 1));
+
+  return answers;
+}
+
 // The options of a run of runCommand: a home and a temporary directory of its
 // own, the session's environment and stdinText as stdin.
 function getRunOptions(
@@ -593,6 +677,14 @@ function makeStandIn(t: TestContext): StandIn {
 // would read the entries it wrote.
 function runStandIn(t: TestContext, standIn: StandIn, run: StandInOptions) {
   return getStandInAnswer(standIn, runCommand(t, COMMAND, {
+    ...run,
+    baseEnv: getEnvWithoutCompileCache(process.env),
+  }));
+}
+
+// What runStandIn answers, without blocking the test's process.
+async function runStandInAsync(t: TestContext, standIn: StandIn, run: StandInOptions) {
+  return getStandInAnswer(standIn, await runCommandAsync(t, COMMAND, {
     ...run,
     baseEnv: getEnvWithoutCompileCache(process.env),
   }));
