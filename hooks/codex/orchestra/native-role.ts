@@ -28,12 +28,15 @@ import type { Invocation } from './register.ts';
 import { validateReturn } from './roles/prepare-task.ts';
 
 const RETURN = 'Open the return with DONE, PARTIAL, QUESTIONS or BLOCKED on a line of its own.';
+const SHORTEN = `Use at most ${ String(limits.returnCharacters) } characters.`;
+const RESTART = 'Start a new agent with spawn_agent.';
 const OPERATOR = nativeAgent.operator;
 const SPAWN = 'spawn_agent';
 const V2_NAMESPACE = 'collaboration';
 const V2_SPAWN = `${ V2_NAMESPACE }${ SPAWN }`;
 // v1 closes a child by its id, v2 interrupts it by its id or task path.
 const STOPS: readonly string[] = ['multi_agent_v1close_agent', `${ V2_NAMESPACE }interrupt_agent`];
+const FOLLOWUP = `${ V2_NAMESPACE }followup_task`;
 const RECONNECT_MS = 5000;
 
 export function isNativeSpawn(tool: unknown): boolean {
@@ -46,7 +49,7 @@ export function isNativeStop(tool: unknown): boolean {
 
 export function isNative(tool: unknown): boolean {
   return isNativeSpawn(tool) || tool === 'spawn_agents_on_csv' || tool === 'resume_agent'
-    || tool === `${ V2_NAMESPACE }followup_task`;
+    || tool === FOLLOWUP;
 }
 
 function taskPath(name: unknown): string | undefined {
@@ -55,6 +58,10 @@ function taskPath(name: unknown): string | undefined {
 
 function jobTaskPath(job: Job): string | undefined {
   return 'taskPath' in job && typeof job.taskPath === 'string' ? job.taskPath : undefined;
+}
+
+function ownsTask(job: Job, task: string): boolean {
+  return jobTaskPath(job) === task && !(job.state === 'failed' && job.thread === undefined);
 }
 
 function folders(path: string): string[] {
@@ -101,6 +108,10 @@ export function admitNative(hook: Hook): Fields | undefined {
   const { input, runtime, initial, env, session, version } = hook;
   const { tool_input: args, tool_use_id: call, turn_id: turn } = input;
 
+  if (input.tool_name === FOLLOWUP) {
+    return deny(RESTART);
+  }
+
   if (!isNativeSpawn(input.tool_name) || !isRecord(args) || args.agent_type !== OPERATOR.name
     || input.agent_id !== undefined || input.agent_type !== undefined
     || input.parent_thread_id !== undefined || typeof call !== 'string' || call.trim() === ''
@@ -142,7 +153,7 @@ export function admitNative(hook: Hook): Fields | undefined {
 
   const admission = withLock(join(directory, 'returns'), () => {
     // Codex assigns a task path once. Never leave two reservations for the same path.
-    if (task !== undefined && nativeJobs(directory).some((job) => jobTaskPath(job) === task
+    if (task !== undefined && nativeJobs(directory).some((job) => ownsTask(job, task)
       && job.call !== call)) {
       return { kind: 'duplicate' } as const;
     }
@@ -283,30 +294,42 @@ interface Evidence {
 
 // A failed spawn brings no later hook, so the parent's next hook fails its reservation. The
 // failed job leaves the pending places and keeps its launch.
-export async function freeFailedStarts(hook: Hook): Promise<void> {
+export async function reconcileNative(hook: Hook): Promise<Fields | undefined> {
+  const { input, runtime } = hook;
+  const directory = join(runtime, 'orchestra');
+  const { tool_name: tool, tool_input: args } = input;
+  const target = hook.event === 'PreToolUse' && (tool === 'multi_agent_v1send_input'
+    || tool === 'send_input') && isRecord(args) ? args.target : undefined;
+
+  if (input.agent_id !== undefined && typeof target !== 'string') {
+    return undefined;
+  }
+
+  let jobs: readonly Job[] = [];
+
   try {
-    await failStarts(hook);
+    jobs = nativeJobs(directory);
+
+    if (input.agent_id === undefined) {
+      await failStarts(hook, directory, jobs.filter((job) => job.state === 'reserved'));
+    }
   } catch {
     // A ledger this cannot read or settle fails the operations that need it, not every hook.
   }
+
+  return typeof target === 'string' && jobs.some((job) => job.thread === target && !isPending(job))
+    ? deny(RESTART) : undefined;
 }
 
-async function failStarts(hook: Hook): Promise<void> {
-  const { input, runtime } = hook;
-  const directory = join(runtime, 'orchestra');
-
-  if (input.agent_id !== undefined) {
-    return;
-  }
-
-  const evidence = await spawnEvidence(hook, reservations(directory));
+async function failStarts(hook: Hook, directory: string, reserved: readonly Job[]): Promise<void> {
+  const evidence = await spawnEvidence(hook, reserved);
 
   if (evidence.size === 0) {
     return;
   }
 
   withLock(join(directory, 'returns'), () => {
-    for (const job of reservations(directory)) {
+    for (const job of reserved) {
       const reason = failure(evidence.get(job.call));
 
       if (reason !== undefined) {
@@ -485,11 +508,13 @@ function finish(directory: string, job: Job, path: string): void {
     return;
   }
 
-  const verdict = validateReturn(text);
+  const isOversized = text.length > limits.returnCharacters;
+  const verdict = isOversized ? '' : validateReturn(text);
 
   if (settle(directory, job.id, {
     generation: job.generation, state: verdict === '' ? 'failed' : 'completed',
-    ...verdict === '' ? { text: 'Missing operator verdict' } : { verdict, text },
+    ...verdict === ''
+      ? { text: isOversized ? SHORTEN : 'Missing operator verdict' } : { verdict, text },
   })) {
     unlinkSync(path);
   }
@@ -606,13 +631,13 @@ export async function nativeRole(hook: Hook): Promise<Fields | undefined> {
     const task = await startedTask(hook);
 
     if (task !== undefined) {
-      bind(directory, input.agent_id, (job) => jobTaskPath(job) === task);
+      bind(directory, input.agent_id, (job) => ownsTask(job, task));
     }
 
     return context(event, [
       'Use only the MCP tools in the brief with their original approvals.',
       agentDefinition(root, OPERATOR).instructions, RETURN,
-      `Use at most ${ String(limits.returnCharacters) } characters.`,
+      SHORTEN,
     ].join('\n'));
   }
 
@@ -623,14 +648,16 @@ export async function nativeRole(hook: Hook): Promise<Fields | undefined> {
   const { last_assistant_message: message } = input;
   const text = typeof message === 'string' ? message : '';
 
-  if (validateReturn(text) === '' && input.stop_hook_active !== true) {
+  const isOversized = text.length > limits.returnCharacters;
+
+  if ((isOversized || validateReturn(text) === '') && input.stop_hook_active !== true) {
     const job = nativeJobs(directory).find((entry) => entry.thread === input.agent_id);
 
     if (job !== undefined && !isPending(job)) {
       return undefined;
     }
 
-    return { decision: 'block', reason: RETURN };
+    return { decision: 'block', reason: isOversized ? SHORTEN : RETURN };
   }
 
   returned(directory, input.agent_id, text);

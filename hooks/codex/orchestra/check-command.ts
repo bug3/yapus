@@ -12,7 +12,7 @@ import { observeProposal } from './jobs/observe-proposal.ts';
 import { observeTool } from './jobs/observe-tool.ts';
 import { settingRequest } from './commands/setting-request.ts';
 import {
-  freeFailedStarts, isNative, isNativeSpawn, isNativeStop, nativeRole,
+  isNative, isNativeSpawn, isNativeStop, nativeRole, reconcileNative,
 } from './native-role.ts';
 import { register } from './register.ts';
 
@@ -24,7 +24,11 @@ export async function checkCommand(hook: Hook): Promise<Fields | undefined> {
   const tool = input.tool_input;
 
   // A failed spawn brings no hook of its own, so the parent's next hook frees its place.
-  await freeFailedStarts(hook);
+  const refusal = await reconcileNative(hook);
+
+  if (refusal !== undefined) {
+    return refusal;
+  }
 
   if (hook.event === 'UserPromptSubmit') {
     settingRequest(hook);

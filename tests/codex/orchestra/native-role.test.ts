@@ -832,3 +832,52 @@ test('does not request a verdict correction after the operator deadline', async 
   t.mock.timers.tick(120001);
   assert.equal(await stop('missing'), undefined);
 });
+
+test('v1 refuses another task for a completed operator', async (t) => {
+  const lab = setup(t);
+  const send = () => lab.event('PreToolUse', { tool_name: 'multi_agent_v1send_input',
+    tool_input: { target: 'child', message: 'Continue' } });
+
+  lab.admit();
+  await lab.bind();
+  assert.equal(await send(), undefined);
+  await lab.stop('DONE');
+  assert.match(JSON.stringify(await send() ?? {}), /deny.*spawn_agent/);
+});
+
+test('v2 directs a follow-up for a completed operator to spawn_agent', async (t) => {
+  const lab = setup(t);
+
+  lab.admit(V2_CALL);
+  await CASES.v2.bind(lab.hook, lab.event);
+  await lab.stop('DONE');
+  const reply = await lab.event('PreToolUse', { tool_name: 'collaborationfollowup_task',
+    tool_input: { target: '/root/operator', message: 'Continue' } });
+
+  assert.match(JSON.stringify(reply ?? {}), /deny.*spawn_agent/);
+});
+
+test('v2 retries the same operator name after a thread cap refusal', async (t) => {
+  const lab = setup(t);
+
+  lab.admit(V2_CALL);
+  await shellCall(lab.event, parentRollout(lab.hook, spawnRow('v2'), outputRow(CAP)));
+  assert.equal(snapshot(lab.directory).jobs[0]?.state, 'failed');
+  assert.equal(lab.admit({ ...V2_CALL, tool_use_id: 'retry' }), undefined);
+  await CASES.v2.bind(lab.hook, lab.event);
+  assert.equal(snapshot(lab.directory).jobs[1]?.thread, 'child');
+});
+
+test('an oversized operator answer must be shortened', async (t) => {
+  const lab = setup(t);
+  const answer = `DONE\n${ 'x'.repeat(12001) }`;
+
+  lab.admit();
+  await lab.bind();
+  const correction = await lab.stop(answer);
+
+  assert.equal(correction?.decision, 'block');
+  assert.match(String(correction.reason), /12000/);
+  assert.equal(await lab.stop(answer, true), undefined);
+  assert.equal(snapshot(lab.directory).jobs[0]?.state, 'failed');
+});
