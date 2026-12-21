@@ -14,7 +14,8 @@ import {
 } from '../../../../hooks/ordo/repo/files/go/get-golangci-lint-version.ts';
 import { readTemplates } from '../../../../hooks/ordo/repo/files/read-templates.ts';
 import { commitFiles } from './plan/commit-files.ts';
-import { copyPlugin, PLUGIN, runProject } from './run-project.ts';
+import { getPluginCopy } from '../../../helpers/plugin/copy-plugin.ts';
+import { PLUGIN, runProject } from './run-project.ts';
 
 const USAGE = 'usage: ordo/repo <plugin root> <project dir> [typescript|go]';
 const OWNED = '.claude/yapus/ordo/eslint.config.ts';
@@ -62,7 +63,7 @@ test('installs into a fresh repository and prints the approved lines', (t) => {
 
   commitFiles(repo, [['README.md', 'x']]);
 
-  const run = runProject(copyPlugin(t), repo);
+  const run = runProject(getPluginCopy(), repo);
 
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, [
@@ -103,7 +104,7 @@ test('installs into a fresh repository and prints the approved lines', (t) => {
 
 test('upgrade rewrites owned files and the stamp and keeps wrapper files', (t) => {
   const repo = makeTempRepo(t);
-  const root = copyPlugin(t);
+  const root = getPluginCopy();
   const customWrapper = 'changed wrapper\n';
   const customTsconfig = '{"extends": "./mine.json"}\n';
   const customScopes = '["mine"]\n';
@@ -147,7 +148,7 @@ test('install removes a legacy ESLint config and names it', (t) => {
 
   commitFiles(repo, [['.eslintrc.json', '{}\n'], ['eslint.config.js', 'export default [];\n']]);
 
-  const run = runProject(copyPlugin(t), repo);
+  const run = runProject(getPluginCopy(), repo);
 
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /\nremoved\n {2}eslint\.config\.js\n {2}\.eslintrc\.json\npackage\.json: /);
@@ -166,7 +167,7 @@ test('refuses on an uncommitted package.json and writes nothing', (t) => {
   writeFileSync(join(repo, 'package.json'), '{"name": "x"}\n');
 
   const before = runGit(['status', '--porcelain'], repo);
-  const run = runProject(copyPlugin(t), repo);
+  const run = runProject(getPluginCopy(), repo);
 
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
@@ -183,7 +184,7 @@ test('crashes on an unparsable package.json and writes nothing', (t) => {
 
   commitFiles(repo, [['package.json', '{not json']]);
 
-  const run = runProject(copyPlugin(t), repo);
+  const run = runProject(getPluginCopy(), repo);
 
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
@@ -192,8 +193,8 @@ test('crashes on an unparsable package.json and writes nothing', (t) => {
   assert.ok(!existsSync(join(repo, '.claude', 'yapus', 'ordo')));
 });
 
-test('prints the usage and exits 2 without two arguments', (t) => {
-  const root = copyPlugin(t);
+test('prints the usage and exits 2 without two arguments', () => {
+  const root = getPluginCopy();
   const run = spawnSync('bash', [join(root, 'runtime', 'run.sh'), 'ordo/repo', root], {
     encoding: 'utf8',
     env: getGitEnv(getEnvWithoutCompileCache(process.env)),
@@ -224,7 +225,7 @@ test('go installs into a Go repository and prints the approved lines', (t) => {
 
   commitFiles(repo, GO_FILES);
 
-  const run = runProject(copyPlugin(t), repo, 'go');
+  const run = runProject(getPluginCopy(), repo, 'go');
 
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, [
@@ -261,7 +262,7 @@ test('go installs into a Go repository and prints the approved lines', (t) => {
 
 test('upgrade follows the recorded Go language and keeps the record and scopes', (t) => {
   const repo = makeTempRepo(t);
-  const root = copyPlugin(t);
+  const root = getPluginCopy();
 
   commitFiles(repo, GO_FILES);
   assert.equal(runProject(root, repo, 'go').status, 0);
@@ -295,7 +296,7 @@ test('go refuses without a root go.mod and writes nothing', (t) => {
   commitFiles(repo, [['README.md', 'x']]);
 
   const before = runGit(['status', '--porcelain'], repo);
-  const run = runProject(copyPlugin(t), repo, 'go');
+  const run = runProject(getPluginCopy(), repo, 'go');
 
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
@@ -309,7 +310,7 @@ test('go refuses without a root go.mod and writes nothing', (t) => {
 
 test('typescript refuses in a repository set up for go and writes nothing', (t) => {
   const repo = makeTempRepo(t);
-  const root = copyPlugin(t);
+  const root = getPluginCopy();
 
   commitFiles(repo, GO_FILES);
   assert.equal(runProject(root, repo, 'go').status, 0);
@@ -334,7 +335,7 @@ test('an unknown language prints the usage, exits 2 and writes nothing', (t) => 
   commitFiles(repo, [['README.md', 'x']]);
 
   const before = runGit(['status', '--porcelain'], repo);
-  const run = runProject(copyPlugin(t), repo, 'rust');
+  const run = runProject(getPluginCopy(), repo, 'rust');
 
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
@@ -351,7 +352,7 @@ test('refuses an upgrade whose language record is unknown and writes nothing', (
   ]);
 
   const before = runGit(['status', '--porcelain'], repo);
-  const run = runProject(copyPlugin(t), repo);
+  const run = runProject(getPluginCopy(), repo);
 
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
@@ -368,7 +369,7 @@ test('installs typescript when it is named on a fresh repository', (t) => {
 
   commitFiles(repo, [['README.md', 'x']]);
 
-  const run = runProject(copyPlugin(t), repo, 'typescript');
+  const run = runProject(getPluginCopy(), repo, 'typescript');
 
   assert.equal(run.status, 0, run.stderr);
   assert.equal(readRepoFile(repo, LANGUAGE_RECORD), 'typescript\n');
