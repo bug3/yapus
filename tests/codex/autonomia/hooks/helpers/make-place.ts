@@ -216,6 +216,9 @@ export async function runAndEnd(place: Place): Promise<void> {
   await type(place, '$autonomia:afk off');
 }
 
+// The words that record one decision.
+export const DECIDE = 'decide --subject name --choice parse --reason plan --way-back mv';
+
 // The shell command from the run text, with the words the main agent supplies.
 export function record(place: Place, words: string): SpawnSyncReturns<string> {
   const text = readFileSync(join(readRun(place).runDirectory, 'run.md'), 'utf8');

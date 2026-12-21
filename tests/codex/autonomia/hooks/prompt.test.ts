@@ -117,28 +117,18 @@ test('refuses a start while a Claude Code run is active in the repository', asyn
   assert.equal(existsSync(join(place.repo, REPOSITORY_MARKER)), false);
 });
 
-test('has Claude Code refuse a start while the Codex run is active', async (t) => {
+test('has Claude Code refuse a start until the Codex run is off', async (t) => {
   const place = makePlace(t);
   const claudeDir = join(place.home, '.yapus/user-data/state/claude/default/inline');
-
-  await type(place, '$autonomia:afk go');
-
   const target = { dataDir: claudeDir, sessionId: CLAUDE_SESSION };
   const request = { env: place.env, time: new Date().toISOString() };
+
+  await type(place, '$autonomia:afk go');
 
   assert.equal(activeRun(place.repo, place.env), true);
   assert.equal(getRunConflict(target, place.repo, request), CODEX_CONFLICT);
-});
 
-test('lets Claude Code start once the Codex run is off', async (t) => {
-  const place = makePlace(t);
-  const claudeDir = join(place.home, '.yapus/user-data/state/claude/default/inline');
-
-  await type(place, '$autonomia:afk go');
   await type(place, '$autonomia:afk off');
-
-  const target = { dataDir: claudeDir, sessionId: CLAUDE_SESSION };
-  const request = { env: place.env, time: new Date().toISOString() };
 
   assert.equal(activeRun(place.repo, place.env), false);
   assert.equal(getRunConflict(target, place.repo, request), undefined);
@@ -203,14 +193,6 @@ test('ends the wait of an ask with another typed prompt during a run', async (t)
   assert.equal(readRunRows(runDirectory).at(-1)?.kind, 'reply');
 });
 
-test('starts a run from the skill picker\'s link to the afk skill', async (t) => {
-  const place = makePlace(t);
-  const answer = await type(place, picked(place, '--hours 1 finish the parser'));
-
-  assert.match(getMessage(answer), /^\$autonomia:afk started the run /u);
-  assert.equal(readSessionRun(stateDir(place), SESSION).kind, 'active');
-});
-
 test('points status sent as the skill picker\'s link to the status program', async (t) => {
   const place = makePlace(t);
   const answer = await type(place, picked(place, 'status'));
@@ -244,21 +226,12 @@ test('refuses a handover with an option /afk does not know', async (t) => {
   assert.equal(existsSync(stateDir(place)), false);
 });
 
-test('ignores plain /autonomia:afk status without starting a run', async (t) => {
+test('ignores a plain /afk undo and /autonomia:afk status and runs no program', async (t) => {
   const place = makePlace(t);
 
+  assert.equal(await type(place, '/afk undo'), undefined);
   assert.equal(await type(place, '/autonomia:afk status'), undefined);
   assert.equal(existsSync(stateDir(place)), false);
-});
-
-test('gives the Orchestra refusal route in the preface and saved run text', async (t) => {
-  const place = makePlace(t);
-  const answer = await type(place, '$autonomia:afk work');
-  const saved = readFileSync(join(readRun(place).runDirectory, 'run.md'), 'utf8');
-  const route = /mcp__yapus_orchestra__start.*mcp__yapus_orchestra__result.*this session/u;
-
-  assert.match(saved, route);
-  assert.match(getContext(answer), route);
 });
 
 test('saves the command output with the Codex note after the heading', async (t) => {
@@ -282,7 +255,8 @@ test('saves the command output with the Codex note after the heading', async (t)
   const note = getContext(answer).split('\n\n').slice(1).join('\n\n');
   const saved = readFileSync(join(readRun(place).runDirectory, 'run.md'), 'utf8');
 
-  assert.match(note, /mcp__yapus_orchestra__start/u);
+  assert.match(note,
+    /mcp__yapus_orchestra__start.*mcp__yapus_orchestra__result.*this session/u);
   assert.equal(saved, readFileSync(printed, 'utf8'));
   assert.ok(saved.startsWith(`# /afk run\n\n${ note }`));
 });

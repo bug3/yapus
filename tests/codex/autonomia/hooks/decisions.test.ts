@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 import { readSessionRun } from '../../../../hooks/codex/autonomia/afk/read-session-run.ts';
 import { grantRoots } from '../../../../hooks/codex/package/store-roots.ts';
 import { getRunName } from '../../../../hooks/shared/afk/get-run-directory.ts';
@@ -13,48 +12,41 @@ import {
   appendRunRow,
 } from '../../../../hooks/claude/autonomia/afk/record/append-run-row.ts';
 import {
+  writeRunState,
+} from '../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
+import {
   readRunRows,
 } from '../../../../hooks/claude/shared/afk/record/read-run-rows.ts';
+import { getRunState } from '../../../hooks/claude/shared/afk/helpers/make-afk-run.ts';
 import {
-  answerStop, getMessage, makeHook, makePlace, type Place, readRun, record, SESSION, stateDir,
+  answerStop, DECIDE, getMessage, HOUR_MS, makeHook, makePlace, readRun, record, SESSION, stateDir,
   type,
 } from './helpers/make-place.ts';
 
-const DECIDE = 'decide --subject name --choice parse --reason plan --way-back mv';
+// The session's own run stands as its files alone, an hour before the run of
+// the other session, whose restore point its one-second ids stay apart from.
+test('points an undo of another session\'s run to its report with no decision ids', async (t) => {
+  const place = makePlace(t);
+  const other = { ...place, session: 'other-session' };
+  const startedAt = new Date(Date.now() - HOUR_MS).toISOString();
+  const own = getRunState(place.repo, SESSION, startedAt);
 
-async function finishWithDecision(place: Place): Promise<string> {
-  await type(place, '$autonomia:afk work');
-  assert.equal(record(place, DECIDE).status, 0);
-  const answer = await type(place, '$autonomia:afk off');
+  mkdirSync(own.runDirectory, { recursive: true });
+  appendRunRow(own.runDirectory, {
+    kind: 'decision', subject: 'name', choice: 'parse', reason: 'plan', wayBack: 'mv',
+    source: 'plan', publicInterface: false,
+  }, startedAt);
+  writeRunState(stateDir(place), SESSION, { ...own, endedAt: startedAt, endReason: 'off' });
+  await type(other, '$autonomia:afk work');
+  await type(other, '$autonomia:afk off');
 
-  assert.match(getMessage(answer), /Decision 1 in your decision record: \d{4}-\d{2}:\d+/u);
+  const { runDirectory } = readRun(other);
+  const answer = getMessage(await type(place, '$autonomia:afk undo'));
 
-  return readRun(place).runDirectory;
-}
-
-test('shows decision ids on undo only for the session\'s own run', async (t) => {
-  const first = makePlace(t);
-  const second = { ...first, session: 'second-session' };
-  const older = await finishWithDecision(first);
-
-  // Restore point refs have one-second resolution across sessions.
-  await delay(1000);
-  const newer = await finishWithDecision(second);
-  const newest = getMessage(await type(first, '$autonomia:afk undo'));
-
-  assert.ok(newest.includes(getRunName(newer)));
-  assert.doesNotMatch(newest, /\d{4}-\d{2}:\d+/u);
-  assert.ok(newest.includes(join(newer, 'return.md')));
-
-  const named = `$autonomia:afk undo ${ getRunName(older) }`;
-  const other = getMessage(await type(second, named));
-
-  assert.ok(other.includes(getRunName(older)));
-  assert.doesNotMatch(other, /\d{4}-\d{2}:\d+/u);
-  assert.ok(other.includes(join(older, 'return.md')));
-  const own = getMessage(await type(first, named));
-
-  assert.match(own, /Decision 1 in your decision record: \d{4}-\d{2}:1\./u);
+  assert.equal(readDecisionRows(decisionsDirectory(place.home)).rows.length, 1);
+  assert.ok(answer.includes(getRunName(runDirectory)));
+  assert.doesNotMatch(answer, /\d{4}-\d{2}:\d+/u);
+  assert.ok(answer.includes(join(runDirectory, 'return.md')));
 });
 
 test('labels the shell decision pending while it has no permanent id', async (t) => {
@@ -169,8 +161,11 @@ test('copies a decision on off after the old writer abandoned its lock', async (
   assert.equal(readDecisionRows(decisionsDirectory(place.home)).rows.length, 1);
 });
 
-async function checkDecision(place: Place): Promise<void> {
+test('appends each local decision once, by a hook, with the store granted or not', async (t) => {
+  const place = makePlace(t);
   const directory = decisionsDirectory(place.home);
+  const hook = { ...makeHook(place, '', { hook_event_name: 'Stop' }), event: 'Stop' };
+  const first = { kind: 'model', session: SESSION, runRow: 1, choice: 'parse' };
 
   await type(place, '$autonomia:afk work');
   const decided = record(place, DECIDE);
@@ -178,25 +173,17 @@ async function checkDecision(place: Place): Promise<void> {
   assert.equal(decided.status, 0, decided.stderr);
   assert.equal(readRunRows(readRun(place).runDirectory).at(-1)?.kind, 'decision');
   assert.deepEqual(readDecisionRows(directory).rows, []);
-  const hook = makeHook(place, '', { hook_event_name: 'Stop' });
-
-  answerStop({ ...hook, event: 'Stop' });
-  assert.partialDeepStrictEqual(readDecisionRows(directory).rows, [
-    { kind: 'model', session: SESSION, runRow: 1, choice: 'parse' },
-  ]);
-  await type(place, '$autonomia:afk off');
-  assert.equal(readDecisionRows(directory).rows.length, 1);
-}
-
-test('appends the local decision once from a hook without a grant', async (t) => {
-  await checkDecision(makePlace(t));
-});
-
-test('keeps the shell decision local even with the decision store granted', async (t) => {
-  const place = makePlace(t);
+  answerStop(hook);
+  assert.partialDeepStrictEqual(readDecisionRows(directory).rows, [first]);
 
   grantRoots(place.env);
-  await checkDecision(place);
+  assert.equal(record(place, DECIDE).status, 0);
+  assert.equal(readDecisionRows(directory).rows.length, 1);
+  answerStop(hook);
+  await type(place, '$autonomia:afk off');
+  assert.partialDeepStrictEqual(readDecisionRows(directory).rows, [
+    first, { ...first, runRow: 2 },
+  ]);
 });
 
 test('ends on off and reports local decisions when the permanent store fails', async (t) => {

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { readSessionRun } from '../../../../hooks/codex/autonomia/afk/read-session-run.ts';
 import { reserve } from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { getRunName } from '../../../../hooks/shared/afk/get-run-directory.ts';
 import { readLimit } from '../../../../hooks/shared/settings/read-limit.ts';
 import {
   writeRunState,
@@ -16,12 +17,13 @@ import {
 } from '../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import { getRunState } from '../../../hooks/claude/shared/afk/helpers/make-afk-run.ts';
 import {
-  answerStop, getContext, getMessage, HOUR_MS, makeHook, makePlace, markDeadRun, picked,
+  answerStop, DECIDE, getContext, getMessage, HOUR_MS, makeHook, makePlace, markDeadRun, picked,
   readMarker, readRun, readTracked, record, REPOSITORY_MARKER, runAndEnd, SESSION, stateDir, type,
   withContextusOnly, writeClaudeRun, writeMarker,
 } from './helpers/make-place.ts';
 
 const STATE_MARKER = 'afk-active';
+const OWN_DECISION = /Decision 1 in your decision record: \d{4}-\d{2}:1\./u;
 
 test('ends the run on off and removes both markers', async (t) => {
   const place = makePlace(t);
@@ -36,33 +38,30 @@ test('ends the run on off and removes both markers', async (t) => {
   assert.equal(getMessage(answer), getContext(answer));
 });
 
-test('undoes the session\'s active run after taking its own marker away', async (t) => {
+test('undoes the session\'s active run and brings its work back by its name', async (t) => {
   const place = makePlace(t);
 
   await type(place, '$autonomia:afk go');
+  assert.equal(record(place, DECIDE).status, 0);
   writeFileSync(join(place.repo, 'tracked.txt'), 'run\n');
 
   const answer = await withContextusOnly(place, '$autonomia:afk undo');
 
   assert.match(getMessage(answer), /afk undo of `[^`]+`: back at the handover\./u);
   assert.equal(readTracked(place), 'start\n');
+  assert.match(getMessage(answer), OWN_DECISION);
   assert.equal(readSessionRun(stateDir(place), SESSION).kind, 'ended');
   assert.equal(existsSync(join(place.repo, REPOSITORY_MARKER)), false);
-});
 
-test('restores the tree an undo replaced with a second undo', async (t) => {
-  const place = makePlace(t);
+  const name = getRunName(readRun(place).runDirectory);
+  const back = await type(place, `$autonomia:afk undo ${ name }`);
 
-  await runAndEnd(place);
-  await type(place, '$autonomia:afk undo');
-
-  const answer = await type(place, '$autonomia:afk undo');
-
-  assert.match(getMessage(answer), /back at the state the last undo replaced\./u);
+  assert.match(getMessage(back), /back at the state the last undo replaced\./u);
+  assert.match(getMessage(back), OWN_DECISION);
   assert.equal(readTracked(place), 'run\n');
 });
 
-test('refuses an undo while a Claude Code run is active and resets nothing', async (t) => {
+test('refuses an undo while a Claude Code run is active until its deadline', async (t) => {
   const place = makePlace(t);
 
   await runAndEnd(place);
@@ -73,45 +72,26 @@ test('refuses an undo while a Claude Code run is active and resets nothing', asy
   assert.match(getMessage(answer),
     /^\$autonomia:afk undo does not run: the Claude Code \/afk run of session claude-session /u);
   assert.equal(readTracked(place), 'run\n');
-});
 
-test('undoes while a Claude Code run past its deadline stands', async (t) => {
-  const place = makePlace(t);
-
-  await runAndEnd(place);
   writeClaudeRun(place, 13);
-
-  const answer = await type(place, '$autonomia:afk undo');
-
-  assert.match(getMessage(answer), /back at the handover\./u);
-  assert.equal(readTracked(place), 'start\n');
-});
-
-test('clears a marker past its deadline before an undo', async (t) => {
-  const place = makePlace(t);
-
-  await runAndEnd(place);
   markDeadRun(place);
 
-  const answer = await type(place, '$autonomia:afk undo');
-
-  assert.match(getMessage(answer), /back at the handover\./u);
+  assert.match(getMessage(await type(place, '$autonomia:afk undo')), /back at the handover\./u);
+  assert.equal(readTracked(place), 'start\n');
   assert.equal(existsSync(join(place.repo, REPOSITORY_MARKER)), false);
 });
 
-test('ends a run on off sent as the skill picker\'s link', async (t) => {
+test('starts, ends and undoes a run by the skill picker\'s link', async (t) => {
   const place = makePlace(t);
+  const start = await type(place, picked(place, '--hours 1 change the file'));
 
-  await type(place, '$autonomia:afk go');
+  assert.match(getMessage(start), /^\$autonomia:afk started the run /u);
+  assert.equal(readSessionRun(stateDir(place), SESSION).kind, 'active');
+
+  writeFileSync(join(place.repo, 'tracked.txt'), 'run\n');
   await type(place, picked(place, 'off'));
 
   assert.equal(readSessionRun(stateDir(place), SESSION).kind, 'ended');
-});
-
-test('undoes a run on undo sent as the skill picker\'s link', async (t) => {
-  const place = makePlace(t);
-
-  await runAndEnd(place);
 
   const answer = await type(place, picked(place, 'undo'));
 
@@ -202,14 +182,6 @@ test('counts the run jobs on off and restores the remaining launch budget', asyn
 
   assert.match(report, /Launches by agent type since the handover: 1 orchestra:reader\./u);
   assert.partialDeepStrictEqual(readLimit(stateDir(place), SESSION), { kind: 'value', value: 61 });
-});
-
-test('ignores plain /afk undo without restoring files', async (t) => {
-  const place = makePlace(t);
-
-  await runAndEnd(place);
-  assert.equal(await type(place, '/afk undo'), undefined);
-  assert.equal(readTracked(place), 'run\n');
 });
 
 test('leaves the successor marker when an expired session types off', async (t) => {
