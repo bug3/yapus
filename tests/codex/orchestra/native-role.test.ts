@@ -19,6 +19,10 @@ import { workDirectory, workRecord } from '../../../hooks/shared/history/work-re
 import {
   codexRuntime, codexStateRoot, machineStore, userData,
 } from '../../../hooks/shared/store/layout/machine-store.ts';
+import {
+  writeRunState,
+} from '../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
+import { getRunState } from '../../hooks/claude/shared/afk/helpers/make-afk-run.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { live, makeLab } from '../fixtures/make-lab.ts';
 import { nativeSteps, type Version, VERSIONS } from '../fixtures/native-steps.ts';
@@ -146,15 +150,23 @@ test('names the operator in the session start instructions', (t) => {
     /spawn_agent may start orchestra:mcp-operator\./);
 });
 
-test('denies a Codex repository or profile marker and an active Claude run', (t) => {
+test('denies a Codex repository marker and an active run of the profile or Claude', (t) => {
   const { hook, admit } = setup(t);
 
   writeFileSync(join(hook.initial, '.git/yapus-codex-afk'), 'running');
   assert.match(JSON.stringify(admit()), /active run/i);
   const profile = setup(t);
 
-  writeRecord(join(codexStateRoot(profile.hook.env), 'afk-active'), {});
+  const state = codexStateRoot(profile.hook.env);
+  const now = new Date().toISOString();
+
+  writeRunState(state, 'other', { ...getRunState(profile.hook.initial, 'other', now) });
   assert.match(JSON.stringify(profile.admit()), /active run/i);
+  // What a session that closed during its run leaves behind.
+  const closed = setup(t);
+
+  writeRecord(join(codexStateRoot(closed.hook.env), 'afk-active'), {});
+  assert.doesNotMatch(JSON.stringify(closed.admit() ?? {}), /active run/i);
   const claude = setup(t);
 
   writeRecord(join(userData(claude.hook.home), 'state/claude/profile/yapus/sessions/s',

@@ -119,7 +119,7 @@ function placeMarker(places: AfkPlaces): boolean {
 
 // Whether a session in the state directory holds a run without an end whose
 // deadline the ISO time is not past; a state that cannot be read names none.
-function hasActiveRun(stateDir: string, time: string): boolean {
+export function hasActiveRun(stateDir: string, time: string): boolean {
   return listSessions(stateDir).some((session) => {
     try {
       const read = readSessionRun(stateDir, session);
