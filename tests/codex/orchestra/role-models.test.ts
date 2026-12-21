@@ -92,7 +92,11 @@ test('caps a shipped choice at the session effort', (t) => {
 });
 
 // A stdio app-server that offers the parent alone. Capture the ledger at thread/start.
-async function launch(t: TestContext, personal?: string, tier?: string) {
+async function launch(
+  t: TestContext, personal?: string,
+  settings: { readonly tier?: string; readonly accountType?: string } = {},
+) {
+  const { tier, accountType = 'chatgpt' } = settings;
   const lab = makeLab(t);
   const tierText = tier === undefined ? 'null' : JSON.stringify(tier);
   const desktopCli = join(lab.root, 'codex-fixture');
@@ -135,7 +139,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
         apps: false, multi_agent: false, multi_agent_v2: false, memories: false,
         shell_tool: false } } },
     'thread/read': { thread: params?.threadId === 'w' ? worker : parent },
-    'account/read': { account: { type: 'chatgpt', planType: 'plus' } },
+    'account/read': { account: { type: ${ JSON.stringify(accountType) }, planType: 'plus' } },
     'model/list': { data: [{ model: parent.model,
       supportedReasoningEfforts: [{ reasoningEffort: 'high' }] }], nextCursor: null },
     'thread/start': { ...params, thread: worker, sandbox: { type: 'readOnly',
@@ -175,7 +179,7 @@ test('records the replacement before opening and names both titles for the paren
 });
 
 test('opens a worker while the session has a service tier', async (t) => {
-  const { answer } = await launch(t, undefined, 'priority');
+  const { answer } = await launch(t, undefined, { tier: 'priority' });
 
   assert.equal(answer.state, 'completed', JSON.stringify(answer));
 });
@@ -185,5 +189,20 @@ test('refuses the same unavailable model when named by the person', async (t) =>
 
   assert.equal(answer.state, 'failed');
   assert.match(String(answer.text), /gpt-6-luna/);
+  assert.doesNotMatch(calls, /thread\/start/);
+});
+
+test('falls back to Astra for a default reader on an API key', async (t) => {
+  const { answer } = await launch(t, undefined, { accountType: 'apiKey' });
+
+  assert.equal(answer.state, 'completed');
+  assert.deepEqual(answer.selection, { model: 'gpt-6.3-astra', effort: 'high' });
+});
+
+test('keeps the subscription refusal for a named reader on an API key', async (t) => {
+  const { answer, calls } = await launch(t, 'gpt-6-luna', { accountType: 'apiKey' });
+
+  assert.equal(answer.state, 'failed');
+  assert.match(String(answer.text), /verified ChatGPT subscription/);
   assert.doesNotMatch(calls, /thread\/start/);
 });

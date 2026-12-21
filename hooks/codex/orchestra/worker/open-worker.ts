@@ -230,14 +230,23 @@ async function effectiveSelection(
   selection: Selection,
 ): Promise<Selection> {
   const { provider, parent } = origin;
+  let isAuthorized = true;
 
   if (selection.model !== parent) {
-    const { account } = await server.call('account/read', { refreshToken: false });
+    try {
+      const { account } = await server.call('account/read', { refreshToken: false });
 
-    verifyAccount(provider, account);
+      verifyAccount(provider, account);
+    } catch (error) {
+      if (selection.source !== 'default') {
+        throw error;
+      }
+
+      isAuthorized = false;
+    }
   }
 
-  if (await verifySelection(server, provider, selection) === 'available') {
+  if (isAuthorized && await verifySelection(server, provider, selection) === 'available') {
     return selection;
   }
 

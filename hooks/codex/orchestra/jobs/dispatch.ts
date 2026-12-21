@@ -263,6 +263,7 @@ interface Run {
   readonly text: string;
   readonly verdict: string;
   readonly isShortened: boolean;
+  readonly hasRun: boolean;
   readonly error?: unknown;
 }
 
@@ -318,6 +319,16 @@ async function execute(
   land(request, { task, folder, run }, work);
 }
 
+// Status runs an executable with its arguments. Keep shell operators inside that check.
+function parentCheck(command: unknown): string {
+  if (typeof command !== 'string') {
+    return '<command>';
+  }
+
+  return /^[a-zA-Z0-9_./ -]+$/.test(command) ? command
+    : `sh -c '${ command.replaceAll("'", "'\\''") }'`;
+}
+
 // The read-only proposal route of a builder or finisher in the same reservation, or the
 // failure that sends a runner's check to the parent.
 async function fallBack(
@@ -330,11 +341,9 @@ async function fallBack(
   }
 
   if (task.writing?.fallback === 'parent-check') {
-    const { command } = request.args;
-
     settle(directory, id, {
       generation, state: 'failed', text: 'Isolation unverified. Run the check in the parent '
-        + `with $orchestra:status run -- ${ typeof command === 'string' ? command : '<command>' }`,
+        + `with $orchestra:status run -- ${ parentCheck(request.args.command) }`,
     });
 
     return;
@@ -482,7 +491,7 @@ function land(request: Invocation, ended: Ended, work: Work): void {
     notes.push(`Ignored by the main checkout and not taken: ${ ignored.join(', ') }`);
   }
 
-  if (task.writing?.fallback === 'parent-check') {
+  if (run.hasRun && task.writing?.fallback === 'parent-check') {
     notes.push(`Ran at commit ${ folder.base }`);
   }
 
@@ -570,6 +579,7 @@ async function runWorker(request: Invocation, turn: Turn, work: Work): Promise<R
   const { id, directory, generation, controller } = work;
   const { signal } = controller;
   let isShortened = false;
+  let hasRun = false;
   let verdict = '';
   // The state the worker ended in, which a cancel arriving after that leaves as it is.
   const end: { state?: Ending } = {};
@@ -591,6 +601,8 @@ async function runWorker(request: Invocation, turn: Turn, work: Work): Promise<R
         if (!settle(directory, id, { generation, state: 'running', thread })) {
           throw new Error('Lost job ownership');
         }
+      }, turnStarted() {
+        hasRun = true;
       }, ended(state) {
         end.state = state;
       },
@@ -611,13 +623,13 @@ async function runWorker(request: Invocation, turn: Turn, work: Work): Promise<R
       },
     }, notify));
 
-    return { state: 'completed', text, verdict, isShortened };
+    return { state: 'completed', text, verdict, isShortened, hasRun };
   } catch (error) {
     const isCancelled = end.state === undefined ? signal.aborted : end.state === 'cancelled';
 
     return {
       state: isCancelled ? 'cancelled' : 'failed', text: getFirstLine(error), verdict: '',
-      isShortened, error,
+      isShortened, hasRun, error,
     };
   }
 }

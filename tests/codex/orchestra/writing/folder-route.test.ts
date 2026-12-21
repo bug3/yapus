@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
-  existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync,
-  writeFileSync,
+  chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync,
+  symlinkSync, writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -682,4 +682,34 @@ test('fails a runner under a read-only parent with the parent\'s check to run', 
   assert.equal(result.state, 'failed');
   assert.equal(result.text, 'Isolation unverified. Run the check in the parent with '
     + '$orchestra:status run -- node --version');
+});
+
+test('proposes when only the executable bit changed', async (t) => {
+  const lab = setup(t);
+  const worker = proposing(() => 'DONE');
+
+  chmodSync(join(lab.cwd, 'src/words.ts'), 0o755);
+  const reply = await launch(lab, start(lab, {}), worker.open);
+
+  assert.deepEqual(worker.seen, ['read-only']);
+  assert.equal(reply.verdict, 'PROPOSAL');
+});
+
+test('returns a compound runner command as one parent check', async (t) => {
+  const lab = setup(t);
+  const command = "npm run build && npm test; echo 'ok' | cat";
+  const request = start(lab, { role: 'runner', command, paths: undefined }, 'read-only');
+  const reply = await launch(lab, request, fake(() => 'DONE').open);
+
+  assert.equal(reply.text, 'Isolation unverified. Run the check in the parent with '
+    + "$orchestra:status run -- sh -c 'npm run build && npm test; echo '\\''ok'\\'' | cat'");
+});
+
+test('omits the run claim when the runner cannot open', async (t) => {
+  const lab = setup(t);
+  const request = start(lab, { role: 'runner', command: 'node --version', paths: undefined });
+  const reply = await launch(lab, request, () => Promise.reject(new Error('Model unavailable')));
+
+  assert.equal(reply.state, 'failed');
+  assert.equal(reply.text, 'Model unavailable');
 });

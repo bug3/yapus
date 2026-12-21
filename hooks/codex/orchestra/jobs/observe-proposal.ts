@@ -64,13 +64,13 @@ export function observeProposal(hook: Hook): void {
 
     const before = readRecord(path);
     const paths = [...new Set(patchFiles(command).flatMap((file) =>
-      [file.before, file.after]))].sort();
+      [resolve(initial, file.before), resolve(initial, file.after)]))];
     const written = response.split('\n').filter((line) => /^[AMD] /.test(line))
       .map((line) => resolve(initial, line.slice(2)));
 
     if (before.id === job.id && before.revision === head.stdout && paths.length > 0
-      && paths.every((file) => written.includes(join(initial, file)))) {
-      const files = paths.map((file) => relative(root, join(initial, file))).sort();
+      && paths.every((file) => written.includes(file))) {
+      const files = paths.map((file) => relative(root, file)).sort();
 
       writeRecord(join(directory, 'author.json'), { id: job.id, revision: head.stdout,
         paths: files, result: sources(root, files, true).tree });

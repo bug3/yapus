@@ -162,36 +162,45 @@ test('keeps the author of a proposal applied from a cwd that names the project b
 
 test('keeps the author of a proposal applied from a subdirectory with its paths translated',
   (t) => {
-    const lab = makeLab(t);
-    const start = join(lab.cwd, 'src');
-    const runtime = join(lab.root, 'runtime');
-    const directory = join(runtime, 'orchestra');
-    const writer = reserve(directory, {
-      role: 'finisher', call: 'writer', tree: sources(lab.cwd, [FILE], true).tree,
-      generation: 1, limit: 10, capacity: 2, paths: [FILE],
-    });
-    const applied = PATCH.replace(`File: ${ FILE }`, 'File: words.ts');
-    const hook: Hook = {
-      env: lab.env, runtime, initial: start, root: lab.root, home: lab.root,
-      plugin: 'orchestra', version: '1', dependencies: [], session: 'test', event: 'PreToolUse',
-      input: {
-        tool_name: 'apply_patch', tool_input: { command: applied }, tool_use_id: 'call_1',
-        cwd: start,
-      },
-    };
-
-    settle(directory, writer.id, {
-      state: 'completed', verdict: 'PROPOSAL', generation: 1, text: PATCH,
-    });
-    observeProposal(hook);
-    writeFileSync(join(lab.cwd, FILE), AFTER);
-    observeProposal({ ...hook, event: 'PostToolUse', input: {
-      ...hook.input, tool_response: 'Exit code: 0\nOutput:\nSuccess.\nM words.ts\n',
-    } });
-
-    assert.deepEqual(author(directory, [FILE], { initial: start, env: lab.env }),
-      { author: writer.id });
+    checkAuthor(makeLab(t), 'words.ts');
   });
+
+test('keeps the author of a proposal applied with absolute paths', (t) => {
+  const lab = makeLab(t);
+
+  checkAuthor(lab, join(lab.cwd, FILE));
+});
+
+function checkAuthor(lab: ReturnType<typeof makeLab>, path: string): void {
+  const start = join(lab.cwd, 'src');
+  const runtime = join(lab.root, 'runtime');
+  const directory = join(runtime, 'orchestra');
+  const writer = reserve(directory, {
+    role: 'finisher', call: 'writer', tree: sources(lab.cwd, [FILE], true).tree,
+    generation: 1, limit: 10, capacity: 2, paths: [FILE],
+  });
+  const applied = PATCH.replace(`File: ${ FILE }`, `File: ${ path }`);
+  const hook: Hook = {
+    env: lab.env, runtime, initial: start, root: lab.root, home: lab.root,
+    plugin: 'orchestra', version: '1', dependencies: [], session: 'test', event: 'PreToolUse',
+    input: {
+      tool_name: 'apply_patch', tool_input: { command: applied }, tool_use_id: 'call_1',
+      cwd: start,
+    },
+  };
+
+  settle(directory, writer.id, {
+    state: 'completed', verdict: 'PROPOSAL', generation: 1, text: PATCH,
+  });
+  observeProposal(hook);
+  writeFileSync(join(lab.cwd, FILE), AFTER);
+  observeProposal({ ...hook, event: 'PostToolUse', input: {
+    ...hook.input, tool_response: `Exit code: 0\nOutput:\nSuccess.\nM ${ path }\n`,
+  } });
+
+  assert.deepEqual(author(directory, [FILE], { initial: start, env: lab.env }),
+    { author: writer.id });
+}
 
 test('accepts a parent thread whose cwd names the project by a symlink', async (t) => {
   const lab = makeLab(t);

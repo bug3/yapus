@@ -51,6 +51,7 @@ export interface Task {
   readonly clarify?: (answer: string) => string | undefined;
   // Throws when an answer does not finish the job, before the title takes its last state.
   readonly accept?: (answer: string) => void;
+  readonly turnStarted?: () => void;
   readonly starting?: () => void;
   readonly started: (thread: string) => void;
   readonly ended?: (state: Ending) => void;
@@ -143,6 +144,9 @@ async function execute(
       }
 
       const turnId = field(turn, 'id');
+
+      task.turnStarted?.();
+
       const aborted = new Promise<undefined>((resolve) => {
         if (deadline.aborted) {
           resolve(undefined);
