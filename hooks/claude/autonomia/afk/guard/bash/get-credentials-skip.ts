@@ -95,9 +95,9 @@ export function isCredentialPath(
 }
 
 // Whether an absolute path lies among the plugins Codex installed under
-// `home`, as written or with its links resolved by `toReal`. A command may
-// read and run them, so a run reaches its own programs; a write there stays
-// one to a place of credentials, as the guard itself lies there.
+// `home`, as written or with its links resolved by `toReal`. A run may read
+// and run them, its own programs among them; a write there stays one to a
+// place of credentials, as the guard itself lies there.
 export function isCodexPlugin(
   path: string,
   home: string,

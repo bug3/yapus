@@ -154,6 +154,12 @@ type Resolved =
 const PASS: GuardVerdict = { kind: 'pass' };
 const LINE: Source = { kind: 'line' };
 const PIPE: Source = { kind: 'pipe' };
+// The programs that run or read a plugin Codex installed, where a run's own
+// record and finish programs lie. Any other program that names one may write
+// it, as `curl -o` does, and is skipped as one that names credentials.
+const PLUGIN_READERS: readonly string[] = [
+  'bash', 'sh', 'node', 'cat', 'head', 'tail', 'sed', 'nl', 'wc', 'grep', 'rg', 'ls',
+];
 const EVAL = 'eval';
 const EXPORT = 'export';
 // A program word that is a command substitution: the split leaves `$` alone
@@ -341,7 +347,9 @@ function judgeCommand(words: readonly Word[], scope: Scope, place: Place): Guard
     return refuse('not-literal', guardReasons.runItself('a command substitution'));
   }
 
-  const credentials = findCredentialPath(words, scope.cwd, place);
+  const named = PLUGIN_READERS.includes(program.name)
+    ? words.filter((word) => !isPluginWord(word, scope.cwd, place)) : words;
+  const credentials = findCredentialPath(named, scope.cwd, place);
 
   if (credentials !== undefined) {
     return skip('credentials', guardReasons.credentials.path(credentials), place);
@@ -510,6 +518,13 @@ function unread({ text }: Word): Word {
   return { text, isLiteral: false };
 }
 
+// Whether a word tells its whole path among the plugins Codex installed.
+function isPluginWord(word: Word, cwd: string | undefined, place: Place): boolean {
+  const path = resolvePathWord(word, cwd, place.home);
+
+  return path !== undefined && isCodexPlugin(path, place.home, toFullRealPath);
+}
+
 // The first word of a command that names a credentials path, a read of it
 // included.
 function findCredentialPath(
@@ -526,21 +541,13 @@ function findCredentialPath(
 // credentials directory or names a credentials file (`~/.ssh/id_*`), and not
 // when it is only the home directory (`~/notes/*.md`); and for a word whose
 // only expansions are globs, the credentials place its pattern can match
-// (`~/.s*/id_rsa`, `~/.*rc`), tested against those places alone. A word that
-// tells its whole path among Codex's installed plugins names none: a run's own
-// record and finish programs lie there.
+// (`~/.s*/id_rsa`, `~/.*rc`), tested against those places alone.
 function findWordCredentials(
   word: Word,
   cwd: string | undefined,
   place: Place,
 ): string | undefined {
-  const whole = resolvePathWord(word, cwd, place.home);
-
-  if (whole !== undefined && isCodexPlugin(whole, place.home, toFullRealPath)) {
-    return undefined;
-  }
-
-  const path = whole ?? resolvePathPrefix(word, cwd, place.home);
+  const path = resolvePathWord(word, cwd, place.home) ?? resolvePathPrefix(word, cwd, place.home);
 
   if (path !== undefined && isCredentialPath(path, place.home, toFullRealPath)) {
     return path;
