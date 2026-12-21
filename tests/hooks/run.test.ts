@@ -31,6 +31,10 @@ const NODE_CHECK = join(import.meta.dirname, '..', '..', 'hooks', 'node-check');
 const STUB = 'stub';
 const NAME_RULE =
   'is not segments of lowercase letters and digits joined by /; fix the hook command';
+// Moves together with the archive, its checksum and its directory in
+// .github/workflows/test.yml; the checksum is the digest of the
+// linux.x86_64 archive in `gh release view v<version> --repo
+// koalaman/shellcheck --json assets`.
 const SHELLCHECK_VERSION = '0.12.0';
 const SUBPROCESS_TIMEOUT_MS = 10000;
 const NODE_MAJOR = process.versions.node.split('.')[0] ?? '';
