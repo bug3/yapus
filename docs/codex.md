@@ -103,7 +103,25 @@ New sessions take the grant, and `$memento:record` then writes without asking. I
 
 ### Role Models
 
-A worker runs on the session's model at no higher effort: `high` at most, `medium` for the diff reviewer. When Codex gives no effort for the session, no worker starts. To give a role another model, write `~/.yapus/user-data/state/codex/<profile>/yapus/global/orchestra/codex-roles.json`, `<profile>` being `default` for `~/.codex` and the sha256 of the real path of `CODEX_HOME` when that names another home, a regular file with no permission for group or others:
+Orchestra uses your matching role entry first, then the shipped default for the session's model, then the session's model itself. Only `gpt-6.3-astra` has shipped defaults. Prices below are standard API rates in USD per million tokens for short contexts and uncached input.
+
+| Role with an Astra parent | Model | Effort limit | Input | Output |
+| --- | --- | --- | ---: | ---: |
+| `reader`, `web-researcher` | `gpt-6-luna` | `high` | $0.10 | $0.50 |
+| `runner` | `gpt-6-luna` | `low` | $0.10 | $0.50 |
+| `builder` | `gpt-6.2-sol` | `high` | $2 | $10 |
+| `diff-reviewer` | `gpt-6.3-astra` | `medium` | $8 | $40 |
+| Other managed roles | `gpt-6.3-astra` | `high` | $8 | $40 |
+
+The session's effort also limits each worker. When Codex gives no effort, no worker starts. The `mcp-operator` role of `start` looks up a tool call the main agent made in the session and takes no launch; the native `orchestra:mcp-operator` worker takes one.
+
+In a deep dive, `reader` gathers repository evidence and `web-researcher` gathers web evidence.
+Repository claims use the `research-writer` model for verification and clarification, while web
+claims use the `web-researcher` model for both tasks and `research-writer` checks coverage in both
+lanes. The research ID includes the selection for each stage. An unfinished dive on the same
+questions and sources can block a new start after you change models.
+
+To change one role, create `~/.yapus/user-data/state/codex/<profile>/yapus/global/orchestra/codex-roles.json`. Use `default` for `~/.codex` or the SHA-256 of the real path of another `CODEX_HOME` for `<profile>`. This example selects Sol for the reader.
 
 ```json
 {
@@ -116,7 +134,11 @@ A worker runs on the session's model at no higher effort: `high` at most, `mediu
 }
 ```
 
-`profile` is your Codex home and `parent` the model of the session; the model names are the ones your Codex lists. A role's line applies while both match the session and its effort is no higher than the session's; otherwise the worker runs on the session's model, with no message. A model other than the session's needs a ChatGPT subscription that Codex confirms and a model that Codex lists at that effort; without either, the start of that worker fails. A file that is malformed, that group or others may read, that you do not own or that names an effort above a role's limit stops every worker and `$orchestra:status` until you repair or remove it. `$orchestra:status` shows what is set and `$orchestra:agent-report` what ran.
+Set `profile` to your Codex home and `parent` to the session's model. Both must match for the settings to apply. Orchestra skips an entry whose effort exceeds the session's. To restore one role to the session's model, name that model in the entry. To turn off all shipped defaults and keep your entries, add `"defaults": false` alongside `"roles"`.
+
+A model change requires a ChatGPT subscription that Codex can verify. If the account lacks a shipped model at the selected effort, Orchestra falls back to the session's model and records the change in the job. If you named the unavailable model yourself, the worker fails to start.
+
+Use a regular file you own with no group or other permissions. A malformed file, a link, invalid permissions or an effort above a role's limit blocks workers and `$orchestra:status` until you repair or remove the file. Use `$orchestra:status` to see your settings and `$orchestra:agent-report` to see what ran.
 
 ### A Planned Change
 
@@ -133,7 +155,7 @@ Keep the plan at `.yapus/plans/<YYYY-MM>/<topic>/plan.md`, or a deep sub-plan's 
 
 An id is `S` and a number. A slice starts when each slice it needs is finished and that commit is in the branch. The session that works on a slice needs a GO of the `plan-reviewer` first, which you start in that session, when the plan's slices change files under more than one top-level directory, a file at the root counting as one, when its text holds the words `public interface` or `public API`, when it has a `## Sub-plans` heading or when it has no slices block.
 
-For a slice, open a session in a linked worktree, give the `finisher` the plan, the id of the slice and its files, and apply its proposal as it stands. Stage the files of the slice alone, run its check through `$orchestra:status run --`, start the `diff-reviewer` with the id of the slice, then run `$orchestra:status finish <plan> <slice> <subject>`. The finish commits when the plan is unchanged since its review, or since the finisher ran when it needed none, the proposal was applied with no change but its paths, which a session that started in a subdirectory writes from there, the staged tree is the one the check ran on and the review approved for that slice, nothing else is staged or left unstaged and HEAD is on a branch. When a commit hook changes the committed tree, the commit stays and the slice is not finished; the refusal says so. An edit of the plan after a slice is finished hides that finish from the slices that need it. The check and the finish are commands that write under `~/.yapus`, so [a sandbox](#writes-outside-the-project) holds both.
+For a slice, open a session in a linked worktree, give the `finisher` the plan, the id of the slice and its files, and land its job with the `land` command its result names, or, when it returns a proposal, apply that as it stands. Stage the files of the slice alone, run its check through `$orchestra:status run --`, start the `diff-reviewer` with the id of the slice, then run `$orchestra:status finish <plan> <slice> <subject>`. The finish commits when the plan is unchanged since its review, or since the finisher ran when it needed none, the job's commit was landed with no change, or the proposal applied with no change but its paths, which a session that started in a subdirectory writes from there, the staged tree is the one the check ran on and the review approved for that slice, nothing else is staged or left unstaged and HEAD is on a branch. When a commit hook changes the committed tree, the commit stays and the slice is not finished; the refusal says so. An edit of the plan after a slice is finished hides that finish from the slices that need it. The check and the finish are commands that write under `~/.yapus`, so [a sandbox](#writes-outside-the-project) holds both.
 
 ### Upgrade and Remove
 

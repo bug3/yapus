@@ -1,6 +1,6 @@
-// The text of .github/workflows/test.yml without its ShellCheck step. It is a
-// list of lines because a .yml file outside .github is refused; a test keeps
-// it equal to the file.
+// The workflow of .github/workflows/test.yml as one job that runs npm test. It
+// is a list of lines because a .yml file outside .github is refused; a test
+// finds every other line in that file, so the pinned versions rise together.
 export function getWorkflow(): string {
   return `${ [
     'name: "test"',
@@ -22,7 +22,7 @@ export function getWorkflow(): string {
     '      - uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" # v7.1.0',
     '        with:',
     '          node-version: "24"',
-    '      - run: "npm ci"',
+    '      - run: "npm ci --no-audit"',
     '      - run: "npm test"',
   ].join('\n') }\n`;
 }

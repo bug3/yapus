@@ -85,7 +85,7 @@ function refusal(head: Head, approved: Approved, failure?: string): string | und
   const moved =
     `HEAD moved from ${ parent } to ${ commit }, which is not one commit over it, so the slice has no completion. The commits and the index stay. Read git log ${ parent }..${ commit } before any undo`;
   const changed =
-    `A commit hook or a later staging changed the tree: commit ${ commit } holds ${ head.tree }, not the approved ${ tree }, ${ kept }. ${ undo }; a finish of the staged result then asks for one observed finisher proposal that wrote it exactly, a check and an APPROVE of that tree`;
+    `A commit hook or a later staging changed the tree: commit ${ commit } holds ${ head.tree }, not the approved ${ tree }, ${ kept }. ${ undo }; a finish of the staged result then asks for one observed finisher proposal that wrote it exactly or one committed finisher whose landed commits hold it exactly, a check and an APPROVE of that tree`;
   const unclaimed =
     `${ ended } and HEAD moved from ${ parent } to ${ commit }, a commit the finish cannot show it made, so the slice has no completion. The finish resets neither HEAD nor the index. Read git show ${ commit } before any undo`;
   const unmoved =
@@ -119,26 +119,30 @@ function unsliced(id: string, slice: string | undefined): string {
   );
 }
 
-// Why the approved review has no finisher proposal behind it. A review that
-// names no author is judged by its files: observe-proposal.ts keeps the last
-// observed proposal alone, of whatever role, and names it only for exactly the
-// files it wrote, so a review over other files, those of more than one
-// proposal among them, has no author.
+// Why the approved review has no finisher behind it, neither an observed proposal
+// nor a committed finisher's landed commits. A review that names no author is
+// judged by its files: observe-proposal.ts keeps the last observed proposal
+// alone, of whatever role, and names it only for exactly the files it wrote, so a
+// review over other files, those of more than one proposal among them, has no
+// author.
 function unobserved(directory: string, reviewer: Job, reviewed: readonly string[]): string {
   const file = join(directory, 'author.json');
   const wrote = reviewer.author === undefined && existsSync(file)
     ? readRecord(file).paths : undefined;
 
   if (!Array.isArray(wrote) || JSON.stringify(wrote) === JSON.stringify(reviewed)) {
-    return 'Review the observed finisher proposal for this slice and plan revision';
+    return (
+      'Review the observed finisher proposal, or the commits of a committed finisher landed with git cherry-pick --no-commit, for this slice and plan revision'
+    );
   }
 
   return (
-    `The review covers ${ reviewed.join(', ') }, but the last observed proposal wrote ${ wrote.join(', ') }, and a review has an author only when one proposal wrote exactly its files. Restore the reviewed files from HEAD, which discards their edits, apply one finisher proposal that holds the slice's whole change, then stage, check and review it`
+    `The review covers ${ reviewed.join(', ') }, but the last observed proposal wrote ${ wrote.join(', ') }, and a review has an author only when one proposal wrote exactly its files or one committed finisher's commits hold them. Restore the reviewed files from HEAD, which discards their edits, apply one finisher proposal that holds the slice's whole change or land one committed finisher's commits, then stage, check and review it`
   );
 }
 
-// Called by the authorized parent only. The worker can only propose a patch.
+// Called by the authorized parent only. A worker proposes a patch or commits in
+// its own folder; only this finish commits in the main checkout.
 export function finishSlice(where: Location, args: readonly string[]): string {
   const [path, id, subject, ...extra] = args;
   const { directory, cwd, env } = where;
@@ -192,7 +196,8 @@ export function finishSlice(where: Location, args: readonly string[]): string {
     const writer = jobs.find((job) => job.id === reviewer.author);
 
     if (writer?.role !== 'finisher' || writer.slice !== id || writer.planDigest !== step.digest
-      || writer.state !== 'completed' || writer.verdict !== 'PROPOSAL'
+      || writer.state !== 'completed'
+      || (writer.verdict !== 'PROPOSAL' && writer.verdict !== 'COMMITTED')
       || writer.thread === undefined || reviewer.thread === undefined
       || writer.thread === reviewer.thread) {
       throw new Error(unobserved(directory, reviewer, change.paths));

@@ -12,7 +12,9 @@ import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
 import { makeLab } from '../fixtures/make-lab.ts';
 
 const PLAN = '2026-12/facts';
-const QUESTION = { lane: 'repository', question: 'Which export?', paths: ['src/words.ts'] };
+const QUESTION = {
+  lane: 'repository', question: 'Which export?', paths: ['src/words.ts'],
+} as const;
 const CLAIM = {
   claim: 'Returns words', path: 'src/words.ts', line: 2, endLine: 2, excerpt: 'return words;',
 };
@@ -21,11 +23,11 @@ test('report preserves comparisons, snippets and line boundaries as inert text',
   const { cwd } = makeLab(t);
 
   mkdirSync(join(cwd, '.yapus/plans', PLAN), { recursive: true });
-  const path = researchFile(cwd, PLAN, [{
+  const path = researchFile(cwd, PLAN, { web: 'not used', findings: [{
     question: 'Which condition?', claim: 'servers.length > 0 && x < y and `a|b`',
     source: 'src/words.ts:1', outcome: 'undecided',
     evidence: 'Shown: 1 < 2 "a  b"\n## injected\n<script>close()</script>\n[example](file:///etc/file)',
-  }]);
+  }] });
   const text = readFileSync(path, 'utf8');
 
   assert.match(text, /length &gt; 0 &amp;&amp; x &lt; y/);
@@ -39,12 +41,12 @@ test('report keeps setext underlines, list markers and bare links in evidence as
   const { cwd } = makeLab(t);
 
   mkdirSync(join(cwd, '.yapus/plans', PLAN), { recursive: true });
-  const path = researchFile(cwd, PLAN, [{
+  const path = researchFile(cwd, PLAN, { web: 'not used', findings: [{
     question: 'Which link?', claim: 'Links https://example.com', source: 'src/words.ts:1',
     outcome: 'undecided',
     evidence: 'Title\n===\nSubtitle\n---\n+ added\n1. first\nhttps://example.com www.example.com\n'
       + 'me@example.com',
-  }]);
+  }] });
   const text = readFileSync(path, 'utf8');
 
   assert.doesNotMatch(text, /^ {2}> (=+|-+)$/m);
@@ -59,10 +61,10 @@ test('report writes colons and hyphens inside a line of evidence as they are', (
   const { cwd } = makeLab(t);
 
   mkdirSync(join(cwd, '.yapus/plans', PLAN), { recursive: true });
-  const path = researchFile(cwd, PLAN, [{
+  const path = researchFile(cwd, PLAN, { web: 'not used', findings: [{
     question: 'Which line?', claim: 'Shows a line', source: 'src/a.ts:2', outcome: 'undecided',
     evidence: 'Shown: src/a.ts:2 - a-b = c + d @types/node',
-  }]);
+  }] });
   const text = readFileSync(path, 'utf8');
 
   assert.match(text, /^- Shows a line \(src\/a\.ts:2\)$/m);
@@ -73,10 +75,10 @@ test('report writes leading marks that start no heading or list as they are', (t
   const { cwd } = makeLab(t);
 
   mkdirSync(join(cwd, '.yapus/plans', PLAN), { recursive: true });
-  const path = researchFile(cwd, PLAN, [{
+  const path = researchFile(cwd, PLAN, { web: 'not used', findings: [{
     question: 'Which flag?', claim: 'Shows flags', source: 'src/a.ts:2', outcome: 'undecided',
     evidence: '--force overwrites\n-1 is returned\n== value\n+= 1\n2.5 seconds',
-  }]);
+  }] });
   const text = readFileSync(path, 'utf8');
 
   assert.match(text, /^ {2}> --force overwrites\n {2}> -1 is returned\n {2}> == value\n/m);
@@ -285,4 +287,103 @@ test('a CRLF source refuses an excerpt quoted one line off', async (t) => {
     () => Promise.reject(new Error('must not verify a shifted excerpt')));
 
   assert.equal(found.outcome, 'undecided');
+});
+
+const PAGE = 'https://example.org/releases';
+const OPEN = { kind: 'open', url: PAGE } as const;
+const SEARCH = { kind: 'search', query: 'release' } as const;
+const POSITIVE = { evidence: `Shown: ${ PAGE } released\nVerdict: supported` } as const;
+
+async function webEvidence(cwd: string, verifier: object, voters: readonly string[]) {
+  const plan = scope(cwd, { plan: PLAN, questions: [
+    QUESTION, { ...QUESTION, question: 'Which name?' }, { lane: 'web', question: 'Released?' },
+  ] });
+  const calls: string[] = [];
+  const answers = new Map([
+    ['gather-web:Q3', { actions: [OPEN], reply: { claims: [{ claim: 'Released', url: PAGE }] } }],
+    ['verify-web:Q3.C1', { reply: POSITIVE, ...verifier }],
+  ]);
+  const findings = await research(cwd, plan, (stage) => {
+    const { label } = stage;
+
+    if (label.startsWith('search-web:')) {
+      const thread = voters[calls.length];
+
+      calls.push(label);
+
+      return Promise.resolve({ thread: thread ?? label,
+        actions: thread === undefined ? [] : [SEARCH],
+        reply: { ...POSITIVE, actions: [SEARCH] } });
+    }
+
+    return Promise.resolve({ thread: label, ...answers.get(label)
+      ?? { reply: { claims: [], followUps: [] } } });
+  });
+
+  return { outcome: findings.at(-1)?.outcome, votes: calls.length };
+}
+
+test('a gatherer open and a verifier claim of an open cannot stand in for a page', async (t) => {
+  const { cwd } = makeLab(t);
+  const reply = { ...POSITIVE, actions: [OPEN], opened: true };
+
+  assert.deepEqual(await webEvidence(cwd, { reply }, ['one']),
+    { outcome: 'undecided', votes: 3 });
+});
+
+test('opening a different page requires three searches even after two agree', async (t) => {
+  const { cwd } = makeLab(t);
+  const actions = [{ kind: 'open', url: `${ PAGE }/other` }];
+
+  assert.deepEqual(await webEvidence(cwd, { actions }, ['one', 'two']),
+    { outcome: 'verified', votes: 3 });
+});
+
+test('one conversation cannot supply two search votes', async (t) => {
+  const { cwd } = makeLab(t);
+
+  await assert.rejects(webEvidence(cwd, {}, ['same', 'same', 'other']), /fresh/);
+});
+
+test('a negative page verdict stands without a search vote', async (t) => {
+  const { cwd } = makeLab(t);
+  const reply = { evidence: `Not shown: ${ PAGE } release\nVerdict: unsupported` };
+
+  assert.deepEqual(await webEvidence(cwd, { reply, actions: [OPEN] }, []),
+    { outcome: 'not supported', votes: 0 });
+});
+
+test('an opened page with a conflicting verdict stays undecided', async (t) => {
+  const { cwd } = makeLab(t);
+  const reply = { evidence: `Not shown: ${ PAGE } release\nVerdict: supported` };
+
+  assert.deepEqual(await webEvidence(cwd, { reply, actions: [OPEN] }, ['one', 'two']),
+    { outcome: 'undecided', votes: 0 });
+});
+
+test('a quoted verdict leaves the page undecided', async (t) => {
+  const { cwd } = makeLab(t);
+  const reply = {
+    evidence: `Shown: ${ PAGE } released\n> Verdict: unsupported\nVerdict: supported`,
+  };
+
+  assert.deepEqual(await webEvidence(cwd, { reply, actions: [OPEN] }, []),
+    { outcome: 'undecided', votes: 0 });
+});
+
+test('a negative verdict citing another page stays undecided', async (t) => {
+  const { cwd } = makeLab(t);
+  const reply = { evidence: 'Not shown: https://example.org/other date\nVerdict: unsupported' };
+
+  assert.deepEqual(await webEvidence(cwd, { reply, actions: [OPEN] }, []),
+    { outcome: 'undecided', votes: 0 });
+});
+
+test('web research IDs preserve spaces in literals', (t) => {
+  const { cwd } = makeLab(t);
+  const id = (question: string) => scope(cwd, { plan: PLAN, questions: [
+    QUESTION, { ...QUESTION, question: 'Which name?' }, { lane: 'web', question },
+  ] }).id;
+
+  assert.notEqual(id('Accepts "a b"?'), id('Accepts "a  b"?'));
 });

@@ -604,6 +604,13 @@ const UNDECIDED = 'undecided';
 const WRITTEN = 'written';
 const FAILED = 'failed';
 
+// The verdict is a line of evidence, not a key of its own: a workflow agent's
+// StructuredOutput call holds no key order, and 155 of 160 agents wrote a
+// verdict key before the evidence it should rest on. The tool enforces
+// pattern, additionalProperties, allOf and not by refusing the call, for a
+// not without a reason, so the prompt names what each not forbids. A refused
+// agent rewrites its answer to pass, once in 52 by dropping a real caveat, so
+// measure a new refusal on real answers first.
 const VERDICT_SCHEMA = {
   type: 'object',
   properties: {

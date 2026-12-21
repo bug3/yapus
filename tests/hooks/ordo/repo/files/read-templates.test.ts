@@ -9,20 +9,6 @@ import {
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..', '..');
 const BASE = join(ROOT, 'hooks', 'ordo', 'repo', 'files', 'typescript');
-// The lines of test.yml that ordo's workflow leaves out, 1-based and inclusive:
-// the version check's history, the ShellCheck step with the comment above it,
-// and the version check's base.
-const LEFT_OUT_LINES = [
-  { first: 16, last: 16 },
-  { first: 18, last: 19 },
-  { first: 23, last: 27 },
-  { first: 29, last: 29 },
-  { first: 31, last: 32 },
-];
-
-function isKept(lineNumber: number): boolean {
-  return !LEFT_OUT_LINES.some(({ first, last }) => lineNumber >= first && lineNumber <= last);
-}
 
 function findText(target: string): string | undefined {
   return readTemplates().find((template) => template.target === target)?.text;
@@ -63,14 +49,14 @@ test('carries the bytes of the name check', () => {
   );
 });
 
-test('makes the workflow equal to test.yml without its ShellCheck step and version check', () => {
+test('takes every line of the workflow but its test run from test.yml', () => {
   const lines = readFileSync(join(ROOT, '.github', 'workflows', 'test.yml'), 'utf8').split('\n');
-  const expected = [...lines.entries()]
-    .filter(([index]) => isKept(index + 1))
-    .map(([, line]) => line)
-    .join('\n');
+  const workflow = findText('.github/workflows/yapus.yml') ?? '';
 
-  assert.equal(findText('.github/workflows/yapus.yml'), expected);
+  assert.deepEqual(
+    workflow.split('\n').filter((line) => !lines.includes(line)),
+    ['      - run: "npm test"'],
+  );
 });
 
 test('keeps Codex out of the workflow', () => {

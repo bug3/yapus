@@ -27,9 +27,9 @@ The person handed this session over and is away until the run ends. Work on your
    - with handover text, items for what the text asks.
 3. Check each item with a command where one can check it; otherwise with a review of the paths its work changes.
 4. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone, each with the globs it covers, or none when it names no path.
-5. Run `{record} judge R0` and launch `orchestra:diff-reviewer` in the background as the line it prints says, with the description `[standard] judge R0`: it answers whether every item can pass while a goal is not reached, and names the counter example.
+5. Run `{record} judge R0` and launch `orchestra:diff-reviewer` in the background as the line it prints says, with the description `[standard] judge R0`, and give it the handover text below verbatim when the run has one: it answers whether a goal the person asked for is missing from the goals or a goal can stay unreached when every item passes, and names the counter example.
 6. Open your next message with the goals, the finish list, the fences, the branch and the weekly limit's reading with its time, then start the work that does not need the list without waiting for an answer.
-7. When the start check returns, repair the items for each counter example its REWORK names, keeping the goals, then record the list as revision 0: `{record} revise --reason "the finish list at the handover"`; when the repair changed the list, run `{record} judge R0` again and launch its review the same way.
+7. When the start check returns, restore omitted handover goals and repair the items for each counter example its REWORK names, then record the list as revision 0: `{record} revise --reason "the finish list at the handover"`; when the repair changed the list, run `{record} judge R0` again and launch its review the same way.
 
 Item ids run `F1` to `Fn`; `limitSeconds` runs from 1 to {max-seconds}, is {default-seconds} when left out, and adds up to at most {max-total-seconds} over all items:
 
@@ -73,6 +73,7 @@ Record the decision with `{record} decide --subject <text> --choice <text> --rea
 - Do not enter plan mode; plan in a file and go on.
 - When the person types a line during the run, answer it and go on with the run.
 - Start each long step, such as a build, a measurement or a trial run, in the background, and launch in the same message every work the plan's row of the step names beside it, or with no such row every work independent of it, as many as are independent of it and of each other, not one; then end your turn while a background subagent, workflow or shell task runs, instead of waiting in a foreground script.
+- When this session's own transcript shows another model than the one the run started on, record the change and its time with `{record} decide`, finish the step under way and start no new stage. Wait in a background shell task, such as `sleep 3600`, look at the model again when it ends, and go on once the first model is back.
 - Leave no process that never ends, such as a watch or a server, running in the background: a stop before the deadline passes while a background shell task runs, so such a process would let every stop pass and leave the run idle with its items unfinished.
 - Run `{finish}` to see which items fail. Give its Bash call a timeout of {bash-timeout-ms} ms, or run it in the background when the `limitSeconds` of the command items add up to more than {bash-timeout-seconds}. When you stop, the Stop hook runs the same check and sends you back while an item fails that is neither asked nor held; after {unchanged-stops} stops with no change, take another approach and record it with `decide`.
 

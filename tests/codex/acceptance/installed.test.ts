@@ -16,7 +16,7 @@ test('the client discovers five hook owners, the skills and the independent trus
     const surface = await installedSurface(lab);
 
     assert.equal(surface.owners.length, 5);
-    assert.equal(surface.hooks, 27);
+    assert.equal(surface.hooks, 29);
     assert.ok(surface.skills.includes('ordo:machine'));
     assert.ok(surface.skills.includes('memento:handoff'));
     assert.ok(surface.skills.includes('orchestra:agent-limit'));

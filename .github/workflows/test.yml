@@ -9,9 +9,25 @@ permissions:
   contents: "read"
 
 jobs:
+  check:
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 10
+    steps:
+      - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+      - uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" # v7.1.0
+        with:
+          node-version: "24"
+      - run: "npm ci --no-audit"
+      - run: "npm run check"
   test:
     runs-on: "ubuntu-latest"
     timeout-minutes: 10
+    # Each part runs every sixth test file. More parts end no sooner: the longest
+    # file alone takes about as long as a part.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       # The version check compares HEAD with an older commit, so it needs the history.
       - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
@@ -25,8 +41,8 @@ jobs:
           SHELLCHECK_URL: "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz"
           SHELLCHECK_SHA256: "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
         run: "curl -fsSL -o $RUNNER_TEMP/shellcheck.tar.xz $SHELLCHECK_URL && echo \"$SHELLCHECK_SHA256  $RUNNER_TEMP/shellcheck.tar.xz\" | sha256sum -c - && tar -xJf $RUNNER_TEMP/shellcheck.tar.xz -C $RUNNER_TEMP && echo $RUNNER_TEMP/shellcheck-v0.12.0 >> $GITHUB_PATH"
-      - run: "npm ci"
+      - run: "npm ci --no-audit"
       # The version check's base: a pull request's base commit, or a push's previous commit.
-      - run: "npm test"
+      - run: "npm run test:files -- --test-shard=${{ matrix.part }}/${{ strategy.job-total }} 'tests/**/*.test.ts'"
         env:
           YAPUS_VERSIONS_BASE: "${{ github.event.pull_request.base.sha || github.event.before }}"

@@ -5,9 +5,11 @@ import { promisify } from 'node:util';
 import { isRecord } from '../../../hooks/shared/is-record.ts';
 import { installProbe } from './install-probe.ts';
 import type { Lab } from './make-lab.ts';
-import { type Probe, type Script, startProvider, type Store } from './start-provider.ts';
+import {
+  type Effort, type Probe, type ProviderOptions, type Script, startProvider,
+} from './start-provider.ts';
 
-interface Options {
+interface Options extends ProviderOptions {
   readonly install?: (lab: Lab) => void;
   readonly control?: boolean;
   readonly readOnly?: boolean;
@@ -18,7 +20,7 @@ interface Options {
   // The thread id this run resumes with its prompt.
   readonly resume?: string;
   readonly prompt?: string;
-  readonly store?: Store;
+  readonly effort?: Effort;
 }
 
 export async function runScenario(
@@ -26,7 +28,7 @@ export async function runScenario(
   script: Script,
   options: Options = {},
 ): Promise<Probe & { events: string[]; log: string; elapsed: number }> {
-  const provider = await startProvider(lab, script, options.store);
+  const provider = await startProvider(lab, script, options);
 
   try {
     (options.install ?? installProbe)(lab);
@@ -36,6 +38,8 @@ export async function runScenario(
       ?? (options.readOnly === true ? 'read-only' : 'workspace-write');
     const args = [
       'exec', '--json', '--sandbox', sandbox,
+      ...options.effort === undefined ? []
+        : ['-c', `model_reasoning_effort="${ options.effort }"`],
       ...options.control === true ? [] : ['--dangerously-bypass-hook-trust'],
       ...(options.config ?? []).flatMap((setting) => ['-c', setting]),
       ...options.resume === undefined ? [] : ['resume', options.resume],

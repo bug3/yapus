@@ -1,7 +1,7 @@
 {
   "name": "contextus",
   "displayName": "Yapus Contextus",
-  "version": "2.0.2",
+  "version": "2.1.2",
   "description": "Context before a plan of deep work: a discussion with the person recorded in agreement.md, the deep-dive workflow that gathers and checks the research, and a report of a workflow run.",
   "author": {
     "name": "bug3"

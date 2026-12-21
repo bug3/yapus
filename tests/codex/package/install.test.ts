@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
-  chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
+  chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { manageNativeAgents } from '../../../hooks/codex/package/agents/native-agent.ts';
 import {
   buildCurrent, buildMarket, currentMarket,
 } from '../../../hooks/codex/package/build-market.ts';
 import { getDigest } from '../../../hooks/codex/package/get-digest.ts';
 import { managePlugins } from '../../../hooks/codex/package/manage-plugins.ts';
-import { plugin } from '../../../hooks/codex/package/resolve-plugins.ts';
+import { plugin, SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { FLAG } from '../../../hooks/codex/package/store-roots.ts';
 import { readDecisionRows } from '../../../hooks/shared/decisions/read-decision-rows.ts';
 import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
@@ -23,7 +24,6 @@ import {
   codexStateRoot,
   decisionsDirectory,
   runtimeRoot,
-  userData,
 } from '../../../hooks/shared/store/layout/machine-store.ts';
 
 const MAIN = join(import.meta.dirname, '../../../hooks/codex/package/main.ts');
@@ -300,9 +300,10 @@ test('with the decision record granted a record writes and a check and a checkpo
 
     assert.deepEqual(exits(replies), ['0', '2', '2'], replies.slice(-1400));
     assert.equal(decision?.kind, 'typed');
-    assert.ok(replies.includes(refused(runtimeRoot(home, codexKeys(lab.env)))),
+    // The check writes its evidence and the checkpoint takes the ledger lock, both under
+    // the runtime, before the checkpoint reaches the work record.
+    assert.equal(replies.split(refused(runtimeRoot(home, codexKeys(lab.env)))).length - 1, 2,
       replies.slice(-1400));
-    assert.ok(replies.includes(refused(join(userData(home), 'projects'))), replies.slice(-1400));
     assert.equal(replies.match(/Approve this one command to run outside the sandbox/g)?.length,
       2);
   });
@@ -327,3 +328,101 @@ test('with the decision record granted a refused setting keeps its request for a
       replies.slice(-1400));
     assert.equal(existsSync(getSettingPath(codexStateRoot(lab.env), LIMIT)), false);
   });
+
+function nativeAgentFixture(lab: Lab, filename: string) {
+  const directory = join(lab.root, 'market');
+  const cli = join(lab.root, 'fixture-cli');
+  const name = 'orchestra';
+  const { version } = plugin(name);
+  const root = currentMarket(directory);
+  const cache = join(lab.codex, 'plugins/cache/yapus/orchestra', version);
+  const agent = join(lab.codex, 'agents', filename);
+
+  buildCurrent(directory);
+  writeFileSync(cli, `#!${ process.execPath }
+const fs = require('node:fs');
+const cache = ${ JSON.stringify(cache) };
+const pkg = ${ JSON.stringify({ name, version, enabled: true }) };
+switch (process.argv.slice(2, 4).join(' ')) {
+  case 'plugin marketplace':
+    console.log(JSON.stringify({
+      marketplaces: [{ name: 'yapus', root: ${ JSON.stringify(root) } }],
+    }));
+    break;
+  case 'plugin list':
+    console.log(JSON.stringify({ installed: fs.existsSync(cache) ? [pkg] : [] }));
+    break;
+  case 'plugin add':
+    fs.cpSync(${ JSON.stringify(join(root, 'plugins/orchestra')) }, cache, { recursive: true });
+    break;
+  case 'plugin remove':
+    fs.rmSync(cache, { recursive: true });
+    break;
+  default:
+    process.exitCode = 2;
+}
+`, { mode: 0o700 });
+
+  return { agent, cache, run: (operation: string) =>
+    managePlugins({ ...lab, cli }, { action: operation, name, directory }) };
+}
+
+test('restores the Codex agent on reinstall and removes the generated definition', (t) => {
+  const { run, agent, cache } = nativeAgentFixture(makeLab(t), 'orchestra_mcp-operator.toml');
+
+  assert.match(run('install').join('\n'), /installed. Review/);
+  const content = readFileSync(agent, 'utf8');
+
+  assert.match(content, /name = "orchestra:mcp-operator"/);
+  assert.match(content, /description = "Operates/);
+  assert.match(content, /developer_instructions = .*return BLOCKED/);
+  assert.doesNotMatch(content, /sonnet|disallowedTools|effort|maxTurns|omitClaudeMd/);
+  assert.match(readFileSync(join(cache, 'hooks.json'), 'utf8'), /SubagentStart.*SubagentStop/s);
+  unlinkSync(agent);
+  assert.match(run('install').join('\n'), /already installed/);
+  assert.equal(readFileSync(agent, 'utf8'), content);
+  run('remove');
+  assert.equal(existsSync(agent), false);
+});
+
+test('reports and preserves a foreign or edited agent on install and removal', (t) => {
+  const { run, agent } = nativeAgentFixture(makeLab(t), 'orchestra_mcp-operator.toml');
+  const own = 'name = "mine"\n';
+
+  mkdirSync(dirname(agent));
+  writeFileSync(agent, own);
+  assert.match(run('install').join('\n'), /Kept.*orchestra_mcp-operator/);
+  assert.equal(readFileSync(agent, 'utf8'), own);
+  assert.match(run('remove').join('\n'), /Kept.*orchestra_mcp-operator/);
+  assert.equal(readFileSync(agent, 'utf8'), own);
+});
+
+test('install and removal retire the generated legacy operator', (t) => {
+  const { codex } = makeLab(t);
+  const agent = join(codex, 'agents/orchestra_mcp-operator.toml');
+  const legacy = join(dirname(agent), 'yapus-mcp-operator.toml');
+
+  manageNativeAgents(codex, SOURCE, 'install');
+  const content = readFileSync(agent, 'utf8').replace('orchestra:mcp-operator',
+    'yapus-mcp-operator');
+
+  writeFileSync(legacy, content);
+  manageNativeAgents(codex, SOURCE, 'install');
+  assert.equal(existsSync(legacy), false);
+  writeFileSync(legacy, content);
+  manageNativeAgents(codex, SOURCE, 'remove');
+  assert.equal(existsSync(legacy), false);
+});
+
+test('install and removal report and keep an edited legacy operator', (t) => {
+  const { codex } = makeLab(t);
+  const agent = join(codex, 'agents/yapus-mcp-operator.toml');
+
+  mkdirSync(dirname(agent));
+  writeFileSync(agent, 'local');
+  assert.match(manageNativeAgents(codex, SOURCE, 'install').join('\n'),
+    /Kept.*yapus-mcp-operator/);
+  assert.match(manageNativeAgents(codex, SOURCE, 'remove').join('\n'),
+    /Kept.*yapus-mcp-operator/);
+  assert.equal(readFileSync(agent, 'utf8'), 'local');
+});

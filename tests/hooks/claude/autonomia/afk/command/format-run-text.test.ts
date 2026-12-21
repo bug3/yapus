@@ -176,12 +176,14 @@ test('has the start check R0 judged before the list is recorded as revision 0', 
 
   assert.ok(text.includes(`\n5. Run \`${ record } judge R0\` and launch `
     + '`orchestra:diff-reviewer` in the background as the line it prints says, with the '
-    + 'description `[standard] judge R0`: it answers whether every item can pass while a goal '
-    + 'is not reached, and names the counter example.\n6. Open your next message with the '
+    + 'description `[standard] judge R0`, and give it the handover text below verbatim when the '
+    + 'run has one: it answers whether a goal the person asked for is missing from the goals or '
+    + 'a goal can stay unreached when every item passes, and names the counter example.\n'
+    + '6. Open your next message with the '
     + 'goals, the finish list, the fences, the branch and the weekly limit\'s reading with its '
     + 'time, then start the work that does not need the list without waiting for an answer.\n'
-    + '7. When the start check returns, repair the items for each counter example its REWORK '
-    + 'names, keeping the goals, then record the '
+    + '7. When the start check returns, restore omitted handover goals and repair the items for '
+    + 'each counter example its REWORK names, then record the '
     + `list as revision 0: \`${ record } revise --reason "the finish list at the handover"\`; `
     + `when the repair changed the list, run \`${ record } judge R0\` again and launch its review `
     + 'the same way.\n\n'));

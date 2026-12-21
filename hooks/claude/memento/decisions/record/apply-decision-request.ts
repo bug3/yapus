@@ -124,7 +124,7 @@ type Placed =
 // of a run's decision row, and a correction that names a row by its id or a
 // run's decision row by its number, quote a line typed after that row. A
 // correction adds the line asking for its lesson. Every write then names the
-// session's earlier rows that teach a lesson and have none recorded, and
+// session's earlier corrections that have no lesson recorded, and
 // either ask is followed by the sorting text, read before the row is written,
 // so a text it cannot read writes nothing. Reads the prompt log, the person's
 // record and, for a run's row, the run index and the run's record.jsonl;
@@ -199,14 +199,14 @@ function applyQuoted(target: DecisionTarget, request: QuotedRequest, time: strin
   return { kind: 'text', text: lines.map((line) => `${ line }\n`).join('') };
 }
 
-// The ids of the session's rows that teach a lesson, a correction or a box
-// answer that left the recommendation, and have no lesson row.
+// The ids of the session's corrections with no lesson row. A box answer that
+// left the recommendation is left out: nothing asks for its lesson.
 function getUnsorted(rows: readonly DecisionRecordRow[], sessionId: string): readonly string[] {
   const sorted = new Set(rows.flatMap((row) => (row.kind === 'lesson' ? [row.lessonOf] : [])));
 
   return rows
     .filter((row) => row.origin !== 'codex' && row.session === sessionId && !sorted.has(row.id)
-      && checkTaught(row, row.id) === undefined)
+      && row.kind === 'correction')
     .map(({ id }) => id);
 }
 
