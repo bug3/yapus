@@ -2,12 +2,18 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import type { TestContext } from 'node:test';
+import { initRepo } from '../../helpers/make-temp-repo.ts';
 import { runGit } from '../../helpers/run-git.ts';
 
 export const live = {
   skip: process.env.YAPUS_CODEX_LIVE !== '1' && 'opt in with YAPUS_CODEX_LIVE=1',
   timeout: 60000,
 } as const;
+
+const LAB_CONFIG: readonly (readonly [string, string])[] = [
+  ['user.name', 'Lab'],
+  ['user.email', 'test@example.invalid'],
+];
 
 export interface Lab {
   readonly root: string;
@@ -62,9 +68,7 @@ export function makeLab(t: TestContext): Lab {
     mkdirSync(directory, { mode: 0o700 });
   }
 
-  runGit(['init', '--quiet'], cwd);
-  runGit(['config', 'user.name', 'Lab'], cwd);
-  runGit(['config', 'user.email', 'test@example.invalid'], cwd);
+  initRepo(cwd, LAB_CONFIG);
   mkdirSync(join(cwd, 'src'));
   writeFileSync(join(cwd, 'src/words.ts'), BEFORE);
   runGit(['add', '.'], cwd);

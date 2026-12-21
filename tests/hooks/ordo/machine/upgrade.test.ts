@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { readPluginVersion } from '../../../../hooks/shared/read-plugin-version.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
-import { makeEnv, runInstall } from './run-install.ts';
+import { getPluginCopy } from '../../../helpers/plugin/copy-plugin.ts';
+import { makeEnv, makePluginCopy, runInstall } from './run-install.ts';
 
 const UPGRADE_TIMEOUT_MS = 20000;
 const PLUGIN = join(import.meta.dirname, '..', '..', '..', '..', 'plugins', 'ordo');
@@ -19,32 +20,33 @@ const LINK_REFUSAL = 'is a link; ordo writes its standards only into a folder of
   + 'nothing written';
 
 interface Upgraded {
+  readonly root: string;
   readonly home: string;
   readonly before: string;
   readonly upgradeRun: SpawnSyncReturns<string>;
 }
 
-// Installs, then upgrades from the same plugin copy; change may edit the copy first.
+// Installs, then upgrades from the same plugin copy; change may edit the copy
+// first, and a case that gives it installs from a copy of its own.
 function installThenUpgrade(
   t: TestContext,
-  change: (root: string) => void = () => undefined,
+  change?: (root: string) => void,
   extraEnv: NodeJS.ProcessEnv = {},
 ): Upgraded {
-  const { home } = runInstall(t, 'machine');
+  const plugin = change === undefined ? getPluginCopy() : makePluginCopy(t);
+  const { root, home } = runInstall(t, 'machine', { plugin });
   const before = snapshot(home);
 
-  change(getRoot(home));
+  change?.(root);
 
-  return { home, before, upgradeRun: runUpgrade(home, extraEnv) };
+  return { root, home, before, upgradeRun: runUpgrade(root, home, extraEnv) };
 }
 
-function getRoot(home: string): string {
-  return join(home, '..', 'plugin');
-}
-
-function runUpgrade(home: string, extraEnv: NodeJS.ProcessEnv = {}): SpawnSyncReturns<string> {
-  const root = getRoot(home);
-
+function runUpgrade(
+  root: string,
+  home: string,
+  extraEnv: NodeJS.ProcessEnv = {},
+): SpawnSyncReturns<string> {
   const entry = join(root, 'runtime', 'run.sh');
 
   return spawnSync('bash', [entry, 'ordo/machine', root, 'upgrade'], {
@@ -53,26 +55,26 @@ function runUpgrade(home: string, extraEnv: NodeJS.ProcessEnv = {}): SpawnSyncRe
 }
 
 // Installs, lets arrange change the rules directory, then upgrades from a
-// plugin copy whose git standard and one hook file each end in an added line,
-// so a rule or a hook written shows; returns the home, ordo's folder under it
-// before the upgrade, and the upgrade run.
+// plugin copy of its own whose git standard and one hook file each end in an
+// added line, so a rule or a hook written shows; returns the home, ordo's
+// folder under it before the upgrade, and the upgrade run.
 function linkThenUpgrade(
   t: TestContext,
   arrange: (rulesDirectory: string) => void,
 ): Upgraded {
-  const { home } = runInstall(t, 'machine');
+  const { root, home } = runInstall(t, 'machine', { plugin: makePluginCopy(t) });
   const ordo = join(home, '.yapus', 'ordo');
-  const standard = join(getRoot(home), 'standards', 'GIT.md');
-  const hook = join(getRoot(home), 'runtime', 'shared', 'read-catalog.ts');
+  const standard = join(root, 'standards', 'GIT.md');
+  const hook = join(root, 'runtime', 'shared', 'read-catalog.ts');
 
   arrange(join(home, '.claude', 'rules', 'yapus', 'ordo'));
   writeFileSync(standard, `${ readFileSync(standard, 'utf8') }\n${ ADDED_LINE }\n`);
   writeFileSync(hook, `${ readFileSync(hook, 'utf8') }\n// ${ ADDED_LINE }\n`);
-  bumpVersion(getRoot(home));
+  bumpVersion(root);
 
   const before = snapshot(ordo);
 
-  return { home, before, upgradeRun: runUpgrade(home) };
+  return { root, home, before, upgradeRun: runUpgrade(root, home) };
 }
 
 function bumpVersion(root: string): void {
@@ -130,12 +132,12 @@ test('upgrade after a plugin change rewrites the rule file and the stamp', (t) =
 });
 
 test('upgrade removes a stale rule file and keeps the current ones', (t) => {
-  const { home } = runInstall(t, 'machine');
+  const { root, home } = runInstall(t, 'machine');
   const rulesDirectory = join(home, '.claude', 'rules', 'yapus', 'ordo');
 
   writeFileSync(join(rulesDirectory, 'dropped.md'), 'stale');
 
-  const upgradeRun = runUpgrade(home);
+  const upgradeRun = runUpgrade(root, home);
 
   assert.equal(upgradeRun.status, 0, upgradeRun.stderr);
   assert.equal(existsSync(join(rulesDirectory, 'dropped.md')), false);
@@ -144,13 +146,13 @@ test('upgrade removes a stale rule file and keeps the current ones', (t) => {
 });
 
 test('upgrade keeps a file of the rules directory that is not markdown', (t) => {
-  const { home } = runInstall(t, 'machine');
+  const { root, home } = runInstall(t, 'machine');
   const rulesDirectory = join(home, '.claude', 'rules', 'yapus', 'ordo');
 
   writeFileSync(join(rulesDirectory, 'notes.txt'), 'mine');
   writeFileSync(join(rulesDirectory, 'dropped.md'), 'stale');
 
-  const upgradeRun = runUpgrade(home);
+  const upgradeRun = runUpgrade(root, home);
 
   assert.equal(upgradeRun.status, 0, upgradeRun.stderr);
   assert.equal(readFileSync(join(rulesDirectory, 'notes.txt'), 'utf8'), 'mine');
@@ -158,13 +160,13 @@ test('upgrade keeps a file of the rules directory that is not markdown', (t) => 
 });
 
 test('upgrade keeps a directory named like a rule file and still succeeds', (t) => {
-  const { home } = runInstall(t, 'machine');
+  const { root, home } = runInstall(t, 'machine');
   const folder = join(home, '.claude', 'rules', 'yapus', 'ordo', 'x.md');
 
   mkdirSync(folder);
   writeFileSync(join(folder, 'inner'), 'mine');
 
-  const upgradeRun = runUpgrade(home);
+  const upgradeRun = runUpgrade(root, home);
 
   assert.equal(upgradeRun.status, 0, upgradeRun.stderr);
   assert.equal(readFileSync(join(folder, 'inner'), 'utf8'), 'mine');
@@ -186,7 +188,7 @@ test('upgrade after a change to a hook file rewrites that installed hook file', 
 });
 
 test('upgrade removes the hooks.new and hooks.old a killed run left', (t) => {
-  const { home } = runInstall(t, 'machine');
+  const { root, home } = runInstall(t, 'machine');
   const ordo = join(home, '.yapus', 'ordo');
   const leftovers = [join(ordo, 'hooks.new'), join(ordo, 'hooks.old')];
 
@@ -195,20 +197,20 @@ test('upgrade removes the hooks.new and hooks.old a killed run left', (t) => {
     writeFileSync(join(leftover, 'stale'), 'x');
   });
 
-  const upgradeRun = runUpgrade(home);
+  const upgradeRun = runUpgrade(root, home);
 
   assert.equal(upgradeRun.status, 0, upgradeRun.stderr);
   assert.deepEqual(leftovers.map((leftover) => existsSync(leftover)), [false, false]);
 });
 
 test('upgrade that fails in the hooks copy keeps the old hooks and the old stamp', (t) => {
-  const { home, before, upgradeRun } = installThenUpgrade(t, (root) => {
-    bumpVersion(root);
-    rmSync(join(root, 'runtime', 'shared', 'read-catalog.ts'));
+  const { root, home, before, upgradeRun } = installThenUpgrade(t, (pluginRoot) => {
+    bumpVersion(pluginRoot);
+    rmSync(join(pluginRoot, 'runtime', 'shared', 'read-catalog.ts'));
   });
   const checkRun = spawnSync(
     'bash',
-    [join(getRoot(home), 'runtime', 'run.sh'), 'claude/ordo/check', getRoot(home)],
+    [join(root, 'runtime', 'run.sh'), 'claude/ordo/check', root],
     { encoding: 'utf8', env: makeEnv(home), timeout: UPGRADE_TIMEOUT_MS },
   );
 
@@ -223,12 +225,12 @@ test('upgrade that fails in the hooks copy keeps the old hooks and the old stamp
 });
 
 test('upgrade without a stamp is refused and writes nothing', (t) => {
-  const { home } = runInstall(t, 'machine');
+  const { root, home } = runInstall(t, 'machine');
 
   rmSync(join(home, '.yapus', 'ordo', 'version'));
   rmSync(join(home, '.claude', 'rules', 'yapus', 'ordo', 'git.md'));
 
-  const upgradeRun = runUpgrade(home);
+  const upgradeRun = runUpgrade(root, home);
 
   assert.equal(upgradeRun.status, 2);
   assert.match(upgradeRun.stderr, /is absent; the person can run \/ordo:machine or ask for it/);
@@ -237,11 +239,11 @@ test('upgrade without a stamp is refused and writes nothing', (t) => {
 });
 
 test('upgrade sets the global hooks path when it is unset', (t) => {
-  const { home } = runInstall(t, 'machine');
+  const { root, home } = runInstall(t, 'machine');
 
   gitConfig(home, ['--unset', 'core.hooksPath']);
 
-  const upgradeRun = runUpgrade(home);
+  const upgradeRun = runUpgrade(root, home);
 
   assert.equal(upgradeRun.status, 0, upgradeRun.stderr);
   assert.equal(
@@ -251,12 +253,12 @@ test('upgrade sets the global hooks path when it is unset', (t) => {
 });
 
 test('upgrade refuses a foreign global hooks path and writes nothing', (t) => {
-  const { home } = runInstall(t, 'machine');
+  const { root, home } = runInstall(t, 'machine');
 
   gitConfig(home, ['core.hooksPath', '/elsewhere']);
   rmSync(join(home, '.claude', 'rules', 'yapus', 'ordo', 'git.md'));
 
-  const upgradeRun = runUpgrade(home);
+  const upgradeRun = runUpgrade(root, home);
 
   assert.equal(upgradeRun.status, 2);
   assert.match(upgradeRun.stderr, /\/elsewhere/);
@@ -264,11 +266,11 @@ test('upgrade refuses a foreign global hooks path and writes nothing', (t) => {
 });
 
 test('upgrade refuses a hooks path injected through the environment', (t) => {
-  const { home } = runInstall(t, 'machine');
+  const { root, home } = runInstall(t, 'machine');
 
   rmSync(join(home, '.claude', 'rules', 'yapus', 'ordo', 'git.md'));
 
-  const upgradeRun = runUpgrade(home, {
+  const upgradeRun = runUpgrade(root, home, {
     GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: '/old',
   });
 
@@ -279,7 +281,7 @@ test('upgrade refuses a hooks path injected through the environment', (t) => {
 
 test('upgrade with the stamp writes the standards into CLAUDE_CONFIG_DIR', (t) => {
   const config = makeTempDir(t);
-  const { home, upgradeRun } = installThenUpgrade(t, () => undefined, {
+  const { home, upgradeRun } = installThenUpgrade(t, undefined, {
     CLAUDE_CONFIG_DIR: config,
   });
 
