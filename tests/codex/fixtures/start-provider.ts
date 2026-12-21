@@ -4,6 +4,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { join } from 'node:path';
 import { isRecord } from '../../../hooks/shared/is-record.ts';
 import { type Lab, PATCH } from './make-lab.ts';
+import { nativeSteps, type Version } from './native-steps.ts';
+import catalog from './models.json' with { type: 'json' };
 
 export type Step = Output | { readonly batch: readonly Output[] };
 
@@ -17,15 +19,20 @@ export interface Probe {
   readonly messages: string[];
   readonly edited: boolean[];
   readonly tools: string[];
+  readonly threads: string[];
+  readonly models: string[];
+  readonly efforts: (string | undefined)[];
 }
 
 export type Script = readonly Step[] | ((probe: Probe, thread: string) => Step);
 
+const FIXTURE_CHILD = { task_name: 'fixture_child', message: 'fixture-child',
+  fork_turns: 'none' } as const;
+
 const STEPS = {
   read: { name: 'exec_command', args: { cmd: 'cat src/words.ts' } },
   write: { name: 'exec_command', args: { cmd: 'printf test > unexpected' } },
-  spawn: { namespace: 'multi_agent_v1', name: 'spawn_agent',
-    args: { message: 'fixture-child', fork_turns: 'none' } },
+  spawn: nativeSteps.spawnCall('v1', FIXTURE_CHILD),
   probe: { namespace: 'mcp__labtool', name: 'probe', args: {} },
 } as const;
 
@@ -38,6 +45,20 @@ const STORES = {
 } as const;
 
 export type Store = keyof typeof STORES;
+
+export interface ProviderOptions {
+  readonly store?: Store;
+  readonly version?: Version;
+  // The first slug is the parent's model.
+  readonly models?: readonly [string, ...string[]];
+}
+
+const EFFORTS = ['low', 'medium', 'high'] as const;
+
+export type Effort = typeof EFFORTS[number];
+
+const LEVELS: readonly Readonly<{ effort: Effort; description: string }>[] =
+  EFFORTS.map((effort) => ({ effort, description: 'Lab' }));
 
 // Under load the client can send a request before an MCP server has listed its tools,
 // and a call of a tool the request does not hold fails. The lab holds such a step and
@@ -53,11 +74,15 @@ interface Held {
   readonly since: number;
 }
 
-export async function startProvider(lab: Lab, script: Script, store?: Store): Promise<Probe & {
+export async function startProvider(lab: Lab, script: Script, options: ProviderOptions = {}):
+Promise<Probe & {
   readonly close: () => void;
   readonly stalled: () => string | undefined;
 }> {
-  const probe: Probe = { messages: [], edited: [], tools: [] };
+  const { version = 'v1', models = ['isolated'], store } = options;
+  const probe: Probe = {
+    messages: [], edited: [], tools: [], threads: [], models: [], efforts: [],
+  };
   const held = new Map<string, Held>();
   let stall: string | undefined;
   const server = createServer((req, res) => {
@@ -65,7 +90,7 @@ export async function startProvider(lab: Lab, script: Script, store?: Store): Pr
 
     req.on('data', (chunk: Buffer) => bytes.push(chunk));
     req.on('end', () => {
-      const request = readRequest(req, Buffer.concat(bytes));
+      const request = readRequest(req, Buffer.concat(bytes), models);
 
       if (request === undefined) {
         res.writeHead(400).end();
@@ -81,9 +106,13 @@ export async function startProvider(lab: Lab, script: Script, store?: Store): Pr
       probe.tools[index] = JSON.stringify(request.tools);
       probe.messages[index] = JSON.stringify(request.input);
       probe.edited[index] = words.includes('readonly');
+      probe.threads[index] = thread;
+      probe.models[index] = request.model;
+      probe.efforts[index] = isRecord(request.reasoning)
+        && typeof request.reasoning.effort === 'string' ? request.reasoning.effort : undefined;
 
       const turn = index + 1;
-      const step = hold?.step ?? nextStep(script, probe, thread);
+      const step = hold?.step ?? withVersion(nextStep(script, probe, thread), version);
       const since = hold?.since ?? performance.now();
       const tool = findUnlisted(step, request.tools);
 
@@ -114,8 +143,19 @@ export async function startProvider(lab: Lab, script: Script, store?: Store): Pr
     throw new Error('Missing loopback port');
   }
 
-  copyFileSync(join(import.meta.dirname, 'models.json'), join(lab.codex, 'models.json'));
-  writeFileSync(join(lab.codex, 'config.toml'), `model = "isolated"
+  const modelPath = join(lab.codex, 'models.json');
+
+  if (options.version === undefined && options.models === undefined) {
+    // Existing scenarios also edit the catalog text, so keep its original formatting.
+    copyFileSync(join(import.meta.dirname, 'models.json'), modelPath);
+  } else {
+    writeFileSync(modelPath, JSON.stringify({
+      models: models.map((slug, index) => ({ ...catalog.models[0], slug, display_name: slug,
+        supported_reasoning_levels: LEVELS, priority: index + 1, multi_agent_version: version })),
+    }));
+  }
+
+  writeFileSync(join(lab.codex, 'config.toml'), `model = ${ JSON.stringify(models[0]) }
 model_provider = "lab"
 model_catalog_json = "${ lab.codex }/models.json"
 approval_policy = "never"
@@ -147,14 +187,28 @@ function grantStore(lab: Lab): string {
   return `[sandbox_workspace_write]\nwritable_roots = [${ JSON.stringify(directory) }]\n`;
 }
 
-function readRequest(req: IncomingMessage, bytes: Buffer): Record<string, unknown> | undefined {
+function readRequest(req: IncomingMessage, bytes: Buffer, models: readonly string[]):
+(Record<string, unknown> & { model: string }) | undefined {
   if (req.url !== '/v1/responses') {
     return undefined;
   }
 
   const request: unknown = JSON.parse(bytes.toString('utf8'));
 
-  return isRecord(request) && request.model === 'isolated' ? request : undefined;
+  return isRecord(request) && typeof request.model === 'string' && models.includes(request.model)
+    ? { ...request, model: request.model } : undefined;
+}
+
+function withVersion(step: Step, version: Version): Step {
+  if (version === 'v1') {
+    return step;
+  }
+
+  const convert = (part: Output): Output => part === 'spawn'
+    ? nativeSteps.spawnCall(version, FIXTURE_CHILD) : part;
+
+  return typeof step === 'object' && 'batch' in step
+    ? { batch: step.batch.map(convert) } : convert(step);
 }
 
 function nextStep(script: Script, probe: Probe, thread: string): Step {

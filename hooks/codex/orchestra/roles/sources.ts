@@ -5,6 +5,7 @@ import { validPath } from '../../session/valid-path.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
 import type { Change } from '../review/read-change.ts';
 
+const EXECUTABLE = 0o100;
 const NO_ENTRY: readonly string[] = ['ENOENT', 'ENOTDIR'];
 
 export interface Snapshot extends Change {
@@ -60,11 +61,13 @@ export function sources(cwd: string, paths: unknown, canCreate = false): Snapsho
       return { path, missing: true };
     }
 
-    if (realpathSync(full) !== full || !lstatSync(full).isFile()) {
+    const info = lstatSync(full);
+
+    if (realpathSync(full) !== full || !info.isFile()) {
       throw new Error('Send regular project files only');
     }
 
-    remaining -= lstatSync(full).size;
+    remaining -= info.size;
 
     if (remaining < 0) {
       throw new Error('Source limit exceeded. Supply a smaller, complete scope');
@@ -76,7 +79,8 @@ export function sources(cwd: string, paths: unknown, canCreate = false): Snapsho
       throw new Error('Cannot review a binary source');
     }
 
-    return { path, text };
+    return canCreate && (info.mode & EXECUTABLE) !== 0
+      ? { path, text, executable: true } : { path, text };
   });
   const text = JSON.stringify(files);
 

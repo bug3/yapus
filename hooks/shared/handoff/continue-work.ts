@@ -1,14 +1,16 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, globSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { projectIdentity } from '../history/project-identity.ts';
+import { activeRun } from '../afk/active-run.ts';
+import { readRecord } from '../files/read-record.ts';
+import { type Project, projectIdentity } from '../history/project-identity.ts';
 import { treeStamp } from '../history/tree-stamp.ts';
 import {
   type Checkpoint, claimWork, listWork, openWork, type Session, type Store, updateWork, type Work,
   workRecord,
 } from '../history/work-record.ts';
 import { getPlanFile } from '../plan-link/get-plan-file.ts';
-import { machineStore } from '../store/layout/machine-store.ts';
+import { machineStore, userData } from '../store/layout/machine-store.ts';
 import { describeSession } from './describe-session.ts';
 import {
   decisionRows, decisionSession, projectRoots, type Query, searchSessions,
@@ -21,12 +23,18 @@ const RELEASED_HERE = 'This session released the task. Another session must clai
   + 'release it before this session can claim it back';
 const CHANGED = 'The plan changed. Reconcile before taking ownership';
 
-export interface Current extends Session {
+interface Budget {
+  readonly remaining?: number;
+  readonly evidence?: { readonly command: string; readonly tree: string; readonly exit: number };
+}
+
+type Ownership = (update: (budget: Budget) => string) => string;
+
+export interface Current extends Session, Budget {
   readonly cwd: string;
   readonly env: NodeJS.ProcessEnv;
-  readonly remaining?: number;
+  readonly withOwnership?: Ownership;
   readonly beforeClaim?: (next: Work) => void;
-  readonly evidence?: { readonly command: string; readonly tree: string; readonly exit: number };
 }
 
 // The plan.md of the plan under the root, when it lies there as itself.
@@ -58,6 +66,7 @@ export function planSignature(root: string, plan?: string): string | undefined {
 export function continueWork(current: Current, args: readonly string[]): string {
   const [operation, key, ...rest] = args;
   const { cwd, env, session, client } = current;
+  const withOwnership: Ownership = current.withOwnership ?? ((update) => update(current));
   const project = projectIdentity(cwd, env);
   const store = { base: machineStore(env.HOME ?? ''), project: project.id };
   const target = { client, session };
@@ -91,7 +100,22 @@ export function continueWork(current: Current, args: readonly string[]): string 
     const plan = signedPlan(planRoots(roots, work, project.primary), work.point);
 
     const claimed = claimWork(store, work, {
-      session: target, stamp, beforeClaim: current.beforeClaim,
+      session: target, stamp, beforeClaim(next) {
+        if (client === 'codex') {
+          checkRuns(current, project.id);
+
+          if (listWork(store).some((prior) => {
+            const owner = prior.sessions.at(-1);
+
+            return !prior.released && prior.generation > 1
+              && owner?.client === client && owner.session === session;
+          })) {
+            throw new Error('Release the inherited task before claiming another task');
+          }
+        }
+
+        current.beforeClaim?.(next);
+      },
     });
 
     if (claimed === undefined && isReleasedBy(work, target)) {
@@ -112,22 +136,44 @@ export function continueWork(current: Current, args: readonly string[]): string 
   if (operation === 'release' && key !== undefined && rest.length === 1) {
     const expected = { ...target, id: key, generation: Number(rest[0]) };
 
-    const prior = workRecord(store, key);
-    const remaining = prior.remaining !== undefined && current.remaining !== undefined
-      ? { remaining: Math.min(prior.remaining, current.remaining) } : {};
+    return withOwnership(({ remaining: allowance }) => {
+      const prior = workRecord(store, key);
+      const remaining = prior.remaining !== undefined && allowance !== undefined
+        ? { remaining: Math.min(prior.remaining, allowance) } : {};
 
-    if (!updateWork(store, expected, { released: true, ...remaining })) {
-      throw new Error('Cannot release an active or superseded writer');
-    }
+      if (!updateWork(store, expected, { released: true, ...remaining })) {
+        throw new Error('Cannot release an active or superseded writer');
+      }
 
-    return 'Released. A new session can now claim this task.';
+      return 'Released. A new session can now claim this task.';
+    });
   }
 
   if (operation === 'checkpoint' && key !== undefined) {
-    return checkpoint(current, store, { task: key, args: rest });
+    return checkpoint(current, store, { task: key, args: rest, project, withOwnership });
   }
 
   throw new Error('Use search, show, checkpoint, release or claim with a source and task');
+}
+
+// Codex marks the common Git directory. Claude records a run under the
+// profile and installation that opened it, including in a sibling worktree.
+function checkRuns({ cwd, env }: Current, project: string): void {
+  if (activeRun(cwd, env)) {
+    throw new Error('Stop the Codex AFK run in this repository before claiming the task');
+  }
+
+  const state = join(userData(env.HOME ?? ''), 'state', 'claude');
+
+  for (const path of globSync('*/*/sessions/*/autonomia/afk.json', { cwd: state })) {
+    const run = readRecord(join(state, path));
+    const root = run.workRoot ?? run.projectRoot;
+
+    if (run.endedAt === undefined && (typeof root !== 'string' || !existsSync(root)
+      || projectIdentity(root, env).id === project)) {
+      throw new Error('Reconcile or stop the Claude AFK run before claiming the task');
+    }
+  }
 }
 
 function isReleasedBy(work: Work, { client, session }: Session): boolean {
@@ -197,11 +243,11 @@ function signedPlan(roots: readonly string[], point: Checkpoint): string | undef
 function checkpoint(
   current: Current,
   store: Store,
-  request: { task: string; args: readonly string[] },
+  request: { readonly task: string; readonly args: readonly string[]; readonly project: Project;
+    readonly withOwnership: Ownership },
 ): string {
-  const { cwd, env, session, client, remaining } = current;
-  const project = projectIdentity(cwd, env);
-  const { task, args } = request;
+  const { cwd, env, session, client } = current;
+  const { task, args, project, withOwnership } = request;
   const [number, summary, next, ...ids] = args;
   const line = Number(number);
   const log = [...new Set([project.primary, project.directory, cwd])].flatMap(logs)
@@ -230,37 +276,43 @@ function checkpoint(
     plan: plan.plan, planDigest: planSignature(log.root, plan.plan),
   } : {};
   const stamp = treeStamp(project, env);
-  const point = {
+  const prepared = {
     task, source: { session, client, line, digest: entryDigest(entry) },
     summary, next, decisions: ids, ...properties,
-    ...current.evidence?.tree === stamp.digest
-      ? { check: { command: current.evidence.command, exit: current.evidence.exit } }
-      : {},
-  };
-  const resumed = listWork(store).find((prior) => !prior.released && prior.point.task === task
-    && prior.sessions.at(-1)?.session === session && prior.sessions.at(-1)?.client === client);
-  const work = resumed ?? openWork(store, point, {
-    stamp, ...remaining === undefined ? {} : { remaining },
-  });
-  const { id, generation } = work;
-
-  const references = work.point.references ?? [work.point.source];
-  const latest = {
-    ...work.point.plan === undefined ? {}
-      : { plan: work.point.plan, planDigest: work.point.planDigest },
-    ...point, source: work.point.source,
-    references: [...references.filter((ref) => ref.client !== client || ref.session !== session),
-      point.source],
-    decisions: [...new Set([...work.point.decisions, ...ids])],
   };
 
-  if (!updateWork(store, { client, session, id, generation }, { point: latest, stamp })) {
-    throw new Error(isReleasedBy(work, current) ? RELEASED_HERE
-      : 'The task was released or another session owns it');
-  }
+  return withOwnership(({ remaining, evidence }) => {
+    const point = {
+      ...prepared,
+      ...evidence?.tree === stamp.digest
+        ? { check: { command: evidence.command, exit: evidence.exit } }
+        : {},
+    };
+    const resumed = listWork(store).find((prior) => !prior.released && prior.point.task === task
+      && prior.sessions.at(-1)?.session === session && prior.sessions.at(-1)?.client === client);
+    const work = resumed ?? openWork(store, point, {
+      stamp, ...remaining === undefined ? {} : { remaining },
+    });
+    const { id, generation } = work;
 
-  return JSON.stringify({
-    id, generation, source: work.point.source,
-    remaining: workRecord(store, id).remaining ?? 'unknown',
+    const references = work.point.references ?? [work.point.source];
+    const latest = {
+      ...work.point.plan === undefined ? {}
+        : { plan: work.point.plan, planDigest: work.point.planDigest },
+      ...point, source: work.point.source,
+      references: [...references.filter((ref) => ref.client !== client || ref.session !== session),
+        point.source],
+      decisions: [...new Set([...work.point.decisions, ...ids])],
+    };
+
+    if (!updateWork(store, { client, session, id, generation }, { point: latest, stamp })) {
+      throw new Error(isReleasedBy(work, current) ? RELEASED_HERE
+        : 'The task was released or another session owns it');
+    }
+
+    return JSON.stringify({
+      id, generation, source: work.point.source,
+      remaining: workRecord(store, id).remaining ?? 'unknown',
+    });
   });
 }

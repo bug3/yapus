@@ -21,6 +21,8 @@ export function agentReport(directory: string): Fields {
     jobs: jobs.map((job) => ({
       id: job.id, work: job.slot?.id, role: job.role, slice: job.slice, status: job.state,
       selection: job.selection,
+      ...job.folder !== undefined && existsSync(job.folder.root)
+        ? { folder: job.folder.root } : {},
       duration: job.updated - job.started, verdict: job.verdict, length: job.text?.length,
     })),
   };

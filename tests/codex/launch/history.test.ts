@@ -76,7 +76,7 @@ test('a fresh client can open both named workers after their directories are gon
         assert.equal(job.verdict, 'DONE');
         const threadId = job.thread;
         const { model, effort } = job.selection;
-        const name = `Yapus reader ${ job.id.slice(0, 8) } · ${ model } · ${ effort } · done`;
+        const name = `orchestra:reader ${ job.id.slice(0, 8) } · ${ model } · ${ effort } · done`;
         const matches = listed.filter((row) => row.id === threadId || row.name === name);
         const [thread] = matches;
 

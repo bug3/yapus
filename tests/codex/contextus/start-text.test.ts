@@ -19,6 +19,6 @@ test('the session start text points to the dive and bans no web search', (t) => 
   });
 
   assert.match(output,
-    /Use contextus:deep-dive for repository evidence; it does not research the web\./);
+    /Use contextus:deep-dive for repository and web evidence\./);
   assert.doesNotMatch(output, /disabled/i);
 });

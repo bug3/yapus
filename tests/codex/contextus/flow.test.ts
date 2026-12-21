@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
-import { checkClaim } from '../../../hooks/codex/contextus/research/check-claim.ts';
+import { type Answer, checkClaim } from '../../../hooks/codex/contextus/research/check-claim.ts';
 import {
-  cachedStage, diveReport, needsReconciliation,
+  cachedStage, diveReport, needsReconciliation, readFindings,
 } from '../../../hooks/codex/contextus/research/dive-store.ts';
 import { research } from '../../../hooks/codex/contextus/research/research.ts';
 import { researchFile } from '../../../hooks/codex/contextus/research/research-file.ts';
@@ -121,8 +121,8 @@ test('requires bounded repository scope and drops out-of-scope followups', (t) =
   assert.throws(() => scope(cwd, { plan: PLAN, questions: Array(13).fill(QUESTION) }));
   assert.throws(() => scope(cwd, { plan: '../demo', questions: QUESTIONS }));
   assert.throws(() => scope(cwd, {
-    plan: PLAN, questions: [QUESTION, QUESTION, { lane: 'web', question: 'where' }],
-  }), /disabled/);
+    plan: PLAN, questions: [...QUESTIONS, { lane: 'unknown', question: 'where' }],
+  }), /lane/);
   assert.deepEqual(followUps({ followUps: [follow] }, ['else.ts']), []);
   const extra = [1, 2, 3, 4, 5, 6].map((i) =>
     ({ ...follow, question: `Which item ${ String(i) }?` }));
@@ -176,20 +176,21 @@ test('one follow-up round, durable stages and a write-once digest leave other fi
     assert.equal(calls.length, 9);
     assert.deepEqual(await run(), findings);
     assert.equal(calls.length, 9);
-    const path = researchFile(cwd, PLAN, findings);
+    const report = { findings, web: 'not used' } as const;
+    const path = researchFile(cwd, PLAN, report);
 
     assert.equal(path, join(directory, 'research', basename(path)));
     assert.match(basename(path), /^[a-f0-9]{8}\.md$/);
-    assert.equal(researchFile(cwd, PLAN, findings), path);
+    assert.equal(researchFile(cwd, PLAN, report), path);
     assert.equal(readFileSync(manual, 'utf8'), 'original');
     writeFileSync(path, 'later');
-    assert.throws(() => researchFile(cwd, PLAN, findings), /already/);
+    assert.throws(() => researchFile(cwd, PLAN, report), /already/);
     assert.equal(readFileSync(path, 'utf8'), 'later');
     symlinkSync(root, join(cwd, '.yapus/plans/2026-12/elsewhere'));
-    assert.throws(() => researchFile(cwd, '2026-12/elsewhere', findings), /linked/);
+    assert.throws(() => researchFile(cwd, '2026-12/elsewhere', report), /linked/);
     mkdirSync(join(cwd, '.yapus/plans/2026-12/linked'));
     symlinkSync(root, join(cwd, '.yapus/plans/2026-12/linked/research'));
-    assert.throws(() => researchFile(cwd, '2026-12/linked', findings), /linked/);
+    assert.throws(() => researchFile(cwd, '2026-12/linked', report), /linked/);
   });
 
 test('rechecks the plan, agreement and exact sources just before saving research', (t) => {
@@ -216,3 +217,65 @@ test('rechecks the plan, agreement and exact sources just before saving research
   writeFileSync(join(dir, 'agreement.md'), 'Pending');
   assert.throws(check, /agreement/);
 });
+
+const WEB = { lane: 'web', question: 'Which public release?' } as const;
+
+test('web questions take no local files and keep follow-ups in their original lane', (t) => {
+  const { cwd } = makeLab(t);
+  const mixed = scope(cwd, { plan: PLAN, questions: [...QUESTIONS, WEB] });
+
+  assert.deepEqual(mixed.questions.at(-1), WEB);
+  assert.throws(() => scope(cwd, { plan: PLAN, questions: [...QUESTIONS, WEB, WEB] }), /distinct/);
+  assert.throws(() => scope(cwd, { plan: PLAN, questions: [...QUESTIONS,
+    { ...WEB, paths: QUESTION.paths }] }), /paths/);
+  const next = { ...WEB, question: 'Which date?' };
+
+  assert.deepEqual(followUps({ followUps: [
+    { ...next, from: 'Q1' }, { ...next, from: 'Q4', paths: QUESTION.paths },
+    { ...QUESTION, question: 'Which file?', lane: 'repository', from: 'Q4' },
+    { ...next, from: 'Q4' }, { ...next, from: 'Q4' },
+  ] }, QUESTION.paths, [
+    { ...QUESTION, id: 'Q1', unresolved: true }, { ...WEB, id: 'Q4', unresolved: true },
+  ]), [next]);
+});
+
+test('cached page and search observations survive a mixed dive and its research file',
+  async (t) => {
+    const { root, cwd } = makeLab(t);
+    const plan = scope(cwd, { plan: PLAN, questions: [...QUESTIONS, WEB] });
+    const url = 'https://example.org/page';
+    const opened = { kind: 'open', url } as const;
+    const search = { kind: 'search', query: 'release' } as const;
+    const yes = { evidence: `Shown: ${ url } released\nVerdict: supported` };
+    const no = { evidence: 'Not shown: date\nVerdict: unsupported' };
+    const claims = [{ claim: 'Released', url }, { claim: 'Released today', url }];
+    const answers = new Map<string, Omit<Answer, 'thread'>>([
+      ['gather-web:Q4', { reply: { claims }, actions: [opened] }],
+      ['verify-web:Q4.C1', { reply: yes, actions: [opened] }],
+      ['verify-web:Q4.C2', { reply: { evidence: 'Not shown: page\nVerdict: unopened' },
+        actions: [opened] }],
+      ['search-web:Q4.C2.v1', { reply: yes, actions: [search] }],
+      ['search-web:Q4.C2.v2', { reply: no, actions: [search] }],
+      ['search-web:Q4.C2.v3', { reply: no, actions: [search] }],
+    ] as const);
+    const seen: string[] = [];
+    const run = () => research(cwd, plan, (stage) => cachedStage(root, stage, (step) => {
+      seen.push(step.label);
+      const fallback = { reply: { claims: [], followUps: [] } };
+
+      return Promise.resolve({ thread: step.label, ...answers.get(step.label) ?? fallback });
+    }));
+    const findings = await run();
+    const count = seen.length;
+
+    assert.deepEqual(findings.slice(3).map((entry) => entry.outcome),
+      ['verified', 'not supported']);
+    assert.deepEqual(await run(), findings);
+    assert.equal(seen.length, count);
+    mkdirSync(join(cwd, '.yapus/plans', PLAN), { recursive: true });
+    writeFileSync(join(root, 'state.json'), JSON.stringify({ findings, groups: ['web'] }));
+    assert.equal(diveReport(root).web, 'used');
+    const path = researchFile(cwd, PLAN, readFindings(root));
+
+    assert.match(readFileSync(path, 'utf8'), /Web research was used/);
+  });
