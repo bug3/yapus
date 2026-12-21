@@ -179,6 +179,7 @@ function readRequest(args: readonly string[]): CheckedRequest {
     case 'lesson':
       throw new Error(`Codex records no lesson; use ${ WORDS }`);
     case 'correct-run':
+    case 'sorting':
     case 'confirm-run':
       throw new Error(`Use ${ WORDS }`);
   }

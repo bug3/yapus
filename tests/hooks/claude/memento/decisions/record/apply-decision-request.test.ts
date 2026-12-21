@@ -235,11 +235,9 @@ function getLessonLine(id: string): string {
     + 'for every home but nothing.';
 }
 
-// The line naming the session's rows with no lesson and the sorting text,
-// each ending in a newline.
-function getReminder(project: Project, ids: string): string {
-  return `Rows of this session with no lesson recorded: ${ ids }; sort each by the steps printed `
-    + `after it and record it with lesson <id>.\n${ readSortingText(project) }\n`;
+function getReminder(ids: string): string {
+  return `Rows of this session with no lesson recorded: ${ ids }; run \`sorting\` for the steps `
+    + 'and record each with lesson <id>.\n';
 }
 
 // The sorting text with the project's memory and the person's rules in its
@@ -1514,7 +1512,7 @@ test('lesson for the person refuses a rule with no description', (t) => {
 });
 
 test('decide after a correction and a box answer that left the recommendation, both with no '
-  + 'lesson, names the correction alone and gives the sorting text', (t) => {
+  + 'lesson, names the correction alone and names sorting', (t) => {
   const project = makeProject(t, [EARLIER]);
 
   appendCorrection(project);
@@ -1528,7 +1526,7 @@ test('decide after a correction and a box answer that left the recommendation, b
 
   assert.deepEqual(applied, {
     kind: 'text',
-    text: `recorded typed row 2026-12:4\n${ getReminder(project, '2026-12:2') }`,
+    text: `recorded typed row 2026-12:4\n${ getReminder('2026-12:2') }`,
   });
 });
 
@@ -1602,6 +1600,46 @@ test('lesson of one of two corrections names the other', (t) => {
   assert.deepEqual(applied, {
     kind: 'text',
     text: `recorded lesson row 2026-12:4 for row 2026-12:2\n${
-      getReminder(project, '2026-12:3') }`,
+      getReminder('2026-12:3') }`,
+  });
+});
+
+test('correct with a pending correction points to the first output and names sorting', (t) => {
+  const project = makeProject(t, [ANSWER]);
+
+  appendCorrection(project);
+  const applied = apply(project, { kind: 'correct', choice: 'YAML', quote: 'YAML instead' });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: `recorded correction row 2026-12:3\n${ getLessonLine('2026-12:3') }\n`
+      + 'The steps are under the first correction\'s output. Run `sorting` to print them again.'
+      + `\n${ getReminder('2026-12:2') }`,
+  });
+});
+
+test('correct after the last lesson prints the steps again', (t) => {
+  const project = makeProject(t, [ANSWER]);
+  const row = appendCorrection(project);
+
+  apply(project, { kind: 'lesson', row, home: 'nothing', reason: 'it will not recur' });
+  const applied = apply(project, { kind: 'correct', choice: 'YAML', quote: 'YAML instead' });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: `recorded correction row 2026-12:4\n${ getLessonAsk(project, '2026-12:4') }`,
+  });
+});
+
+test('agree with two pending corrections lists both without the steps', (t) => {
+  const project = makeProject(t, [EARLIER]);
+
+  appendCorrection(project);
+  appendCorrection(project);
+  const applied = apply(project, { kind: 'agree', choice: 'JSON', quote: 'config in JSON' });
+
+  assert.deepEqual(applied, {
+    kind: 'text',
+    text: `recorded agreement row 2026-12:4\n${ getReminder('2026-12:2, 2026-12:3') }`,
   });
 });
