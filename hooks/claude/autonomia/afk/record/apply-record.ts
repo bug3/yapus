@@ -60,7 +60,8 @@ const NO_GOAL = 'finish.json names no goal; write the goals of the handover into
 // The acceptance criteria of the start check R0 and of a revision review.
 const START_CRITERION = 'Every goal in the goals of finish.json is reached when every item '
   + 'passes; REWORK names each goal that a list where every item passes can leave unreached, '
-  + 'with that counter example.';
+  + 'and each goal of the supplied handover text missing from the goals, with that counter '
+  + 'example.';
 const REVISION_CRITERION = 'After this revision every goal in the goals of finish.json is still '
   + 'reached when every item passes; REWORK names each goal that a removed or changed item or '
   + 'fence, a changed branch or a changed order of the command items lets the list pass without, '
