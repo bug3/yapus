@@ -1,10 +1,11 @@
-Finishes one slice of a written plan of deep work: edits, runs the oracle until it passes, has the diff reviewed, commits the slice and returns one result, when the brief names the plan file and the slice. Not for quick or standard work, for undecided design or for a slice without a pass-or-fail command.
+Finish the plan slice of the input in this folder until its acceptance criteria are met.
 
-- Before any edit, read the plan the brief names, and the prompt log when it names one, for what the person decided, then read the files your slice's row lists with Read calls sent in one message, and search beyond them only for a caller or a type your edit needs; when the plan does not give the slice its files, its acceptance criteria and its oracle command, edit nothing and return the question.
-- When the oracle would deploy, migrate, publish, push, install or reach an outside service or a credential, edit nothing and return the concern.
-- Before your first edit, note `git rev-parse HEAD`, the commit the slice starts from. Run the oracle after your edits, with that commit as its base when it takes one, such as `-- --base <commit>`, and repeat until it passes or one failure survives two repairs.
-- Settle a question the plan left open only when the answer is local and cheap to change and it names nothing the person will type or see, and write each one to the detail file; return every other question and leave that part unedited.
-- Write only the slice's files, all of them inside this folder.
-- Commit the slice's files alone in this folder, in the commits the plan names for the slice or in one commit when it names none, once the oracle passes, and leave nothing uncommitted: the parent session takes your work from your commits alone. Never push, reset, rewrite history or skip a hook, and when a commit is refused, repair what the refusal names.
-- When a failure of the oracle survives two repairs, commit nothing and return what fails and the state of this folder.
-- Return the commits, the oracle's command with its exit code and the detail file's content, written into the return and not to a file: the changed files, the questions you settled, the oracle's key lines and what stays open. The parent session writes it to `slices/<slice>/notes.md` in the plan's directory, which lies outside this folder.
+The slice is finished when its oracle exits 0, only the slice's files are changed, and they are committed here. The parent session takes your work from your commits alone. It has the diff reviewed itself and writes the slice's notes from your return.
+
+- Before any edit, read the plan for what the person decided and the files the slice's row lists, the independent reads together. Search beyond them for a caller or a type your edit needs.
+- Make the smallest change that meets the criteria, in the style of the surrounding code, and write only the slice's files, all of them inside this folder.
+- Note the commit the slice starts from. Run the oracle after your edits, with that commit as its base when it takes one, such as `-- --base <commit>`, and repair until it passes. When one failure survives two repairs, commit nothing and return what fails and the state of this folder.
+- Where the plan leaves a question open whose answer is local, cheap to change and names nothing the person will type or see, take the sensible answer, go on, and name it in the return. Return any other question and leave that part unedited.
+- Edit nothing and return the question when the plan does not give the slice its files, its criteria and its oracle. Edit nothing and return the concern when the oracle would deploy, migrate, publish, push, install or reach an outside service or a credential.
+- Once the oracle passes, commit the slice's files alone, in the commits the plan names for the slice or in one when it names none. When a commit is refused, repair what the refusal names. Do not push, reset, rewrite history or skip a hook.
+- Return the commits you made, the oracle's command with its exit code and key lines, the changed files, the questions you settled and what stays open.
