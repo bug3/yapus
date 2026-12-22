@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { CAPACITY } from '../../orchestra/jobs/ledger.ts';
 import { SOURCE } from '../resolve-plugins.ts';
 import { standards } from './ordo.ts';
 
@@ -47,13 +48,16 @@ function orchestraSkills(): Skill[] {
         + 'Save the agreed plan in the parent as plan.md in its topic directory, '
         + 'a deep sub-plan as sub-plans/part/plan.md inside its master. '
         + 'Declare a fenced yapus-slices JSON array of {id,files,needs} records in plan.md. '
-        + 'Append the plan path to the command for the schedule. When its planReview is true, '
-        + 'get GO from the plan-reviewer role before the first edit. Start the finishers of one '
-        + 'entry of its groups together. '
-        + 'Land each finisher job with its land command, or apply its proposal, in a worktree '
-        + 'of its own, and write the detail it returns to notes.md in the plan '
-        + 'directory, slices/s02/notes.md for slice S02. Test and get an independent '
-        + 'diff-reviewer verdict on each slice. Only when a local commit is authorized, use '
+        + 'Append the plan path to the command for the schedule. '
+        + 'A finisher starts only in a session that was opened in a linked worktree of the '
+        + 'project, and a GO counts only in the session that got it. When this one was opened in '
+        + 'the main checkout, ask the person to open such a session for the slices. '
+        + 'When the schedule\'s planReview is true, get GO from the plan-reviewer role before the '
+        + 'first edit. Start the finishers of one entry of its groups together, up to '
+        + `${ String(CAPACITY) } at a time. Then take one slice after another: land its job with `
+        + 'its land command, or apply its proposal, write the detail it returns to notes.md in '
+        + 'the plan directory, slices/s02/notes.md for slice S02, test it and get an independent '
+        + 'diff-reviewer verdict on it. Only when a local commit is authorized, use '
         + 'status finish PLAN SLICE SUBJECT with just the reviewed files staged. Never push.' },
   ];
 }
