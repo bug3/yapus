@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
+import { isRecord } from '../../../../../hooks/shared/is-record.ts';
 import { findCall, listLabels } from '../find-call.ts';
 import { FIXED_ARGS, JSON_NULL, SCRIPT_PATH } from '../get-fixed-answer.ts';
 import { runWorkflow } from '../run-workflow.ts';
@@ -94,6 +95,31 @@ test('revises a verified claim when the refutation arrives during completeness',
   assert.partialDeepStrictEqual(run.returned, {
     stats: { verified: { web: 0 }, notSupported: { web: 1 }, codex: { refuted: 1, late: 0 } },
   });
+});
+
+test('lists a question as unanswered when its only answer is refuted later', async () => {
+  const synthesis = findCall(await refuteDuring('completeness'), 'synthesize')?.prompt ?? '';
+
+  assert.ok(synthesis.includes(
+    `## Unmeasured\n\n- Unanswered: ${ QUESTION.question } (what answered it was refuted later)\n`,
+  ));
+});
+
+test('drops an answered question that completeness copied with other spaces', async () => {
+  const run = await runDive([
+    ['scope', { questions: [{ ...QUESTION, question: 'Which release  added retries?' }] }],
+    ['completeness', { unreadAreas: [], unansweredQuestions: [QUESTION.question], followUps: [] }],
+  ]);
+
+  assert.doesNotMatch(findCall(run, 'synthesize')?.prompt ?? '', /- Unanswered:/u);
+});
+
+test('asks for the write and no resume when the writer returns nothing', async () => {
+  const { returned } = await runDive([['synthesize', JSON_NULL]]);
+
+  assert.ok(isRecord(returned));
+  assert.match(String(returned.error), /write the returned content to the returned researchPath/u);
+  assert.match(String(returned.content), /verified 1 of 1/u);
 });
 
 test('ignores a refutation that arrives during synthesis', async () => {

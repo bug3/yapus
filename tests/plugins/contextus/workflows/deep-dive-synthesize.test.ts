@@ -1063,6 +1063,32 @@ test('puts an unanswered question that holds a line break on one line', async ()
   );
 });
 
+test('ends a note at its first sentence and not at an abbreviation', async () => {
+  const gaps = {
+    unreadAreas: ['Prices, e.g. Team or U.S. Enterprise vs. Free. Nobody looked.'],
+    unansweredQuestions: ['Does the U.S. release retry? Check the tests.'],
+    followUps: [],
+  };
+  const run = await runSmall(new Map([['completeness', gaps]]));
+  const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
+
+  assert.ok(synthesis.includes('- Unread: Prices, e.g. Team or U.S. Enterprise vs. Free.\n'));
+  assert.ok(synthesis.includes('- Unanswered: Does the U.S. release retry?\n'));
+});
+
+test('cuts a long note with no space inside its last word, between characters', async () => {
+  const gaps = {
+    unreadAreas: [`${ '重'.repeat(196) }🚀${ '試'.repeat(50) }`, `a ${ 'b'.repeat(300) }`],
+    unansweredQuestions: [],
+    followUps: [],
+  };
+  const run = await runSmall(new Map([['completeness', gaps]]));
+  const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
+
+  assert.ok(synthesis.includes(`- Unread: ${ '重'.repeat(196) }...\n`));
+  assert.ok(synthesis.includes(`- Unread: a ${ 'b'.repeat(195) }...\n`));
+});
+
 test('writes no Unanswered line for a question whose follow-up verified a claim', async () => {
   const run = await runSmall(LINKED_RUN_ANSWERS);
 

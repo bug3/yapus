@@ -129,6 +129,9 @@ const CLAIM_LIMIT = 15;
 const CLAIM_LENGTH = 240;
 const NOTE_LENGTH = 200;
 const ELLIPSIS = '...';
+// The mark that ends a sentence, not the one of an abbreviation: U.S., e.g.
+// or vs.
+const SENTENCE_END = /(?<!\b(?:\p{L}|vs))[.!?]\s+(?=\p{Lu})/u;
 const CODEX_VOTE_LIMIT = 8;
 const COURIER_LIMIT = 2;
 const COUNTER_CLAIM_LIMIT = 2;
@@ -896,6 +899,9 @@ const researched = await parallel(
 
 phase(STAGES.completeness.phase);
 
+// The questions the completeness agent reads as answered. A refutation that
+// comes later can take the last verified claim of one.
+const answered = researched.filter(hasVerifiedClaim);
 const gaps = await launchAgent('completeness', formatCompletenessPrompt(input, researched));
 
 // The follow-up round: the questions the completeness agent wrote from the
@@ -926,12 +932,10 @@ acceptingCodex = false;
 // `stats.stages` is the table launchAgent counts in, so the stats the run
 // returns hold its last workflow agent too.
 const stats = getStats(questionCounts, bothRoundsDropped, bothRounds, followedUp);
-const unmeasuredLines = listUnmeasuredLines(
-  bothRounds,
-  bothRoundsDropped,
-  gaps,
-  followUpQuestions,
-);
+const unmeasuredLines = [
+  ...answered.filter((question) => !hasVerifiedClaim(question)).map(formatReopenedLine),
+  ...listUnmeasuredLines(bothRounds, bothRoundsDropped, gaps, followUpQuestions),
+];
 const content = formatContent(bothRounds, unmeasuredLines, stats);
 
 // The file is named from what it holds: a run of other content writes
@@ -955,7 +959,10 @@ const synthesized = await launchAgent(
 // write, not a resume. The synthesize agent reads text written from pages, so
 // no text of its answer reaches the main agent or the log: its reason stays
 // in its transcript.
-if (synthesized?.outcome === FAILED) {
+//
+// With Codex a resume is no way on either: the cached answers come at once,
+// so the run would close before it takes the claims Codex brought.
+if (synthesized?.outcome === FAILED || (isHybrid && synthesized?.outcome !== WRITTEN)) {
   log('synthesize failed');
 
   return { error: WRITE_ERROR, researchPath, content, stats };
@@ -1099,6 +1106,11 @@ function formatLines(entries, absentLine) {
 // whole, so the time stays linear in the length of the text.
 function toOneLine(text) {
   return text.replace(/\s+/gu, (run) => (LINE_BREAK.test(run) ? ' ' : run)).trim();
+}
+
+// The form two copies of one text share, however an agent spaced its copy.
+function toSingleSpaces(text) {
+  return text.replace(/\s+/gu, ' ').trim();
 }
 
 // The paths of a list that a workflow agent may be handed: a path that may
@@ -1439,7 +1451,7 @@ async function readCodexClaims(answer, id) {
   }
 
   const digests = new Set(answer.digests.split(' '));
-  const isInAnswer = (text) => digests.has(getDigest(text.replace(/\s+/gu, ' ').trim()));
+  const isInAnswer = (text) => digests.has(getDigest(toSingleSpaces(text)));
 
   return {
     claims: copied.claims.filter(({ claim, url, quote }) => (
@@ -1912,9 +1924,13 @@ function shorten(text, limit) {
     return text;
   }
 
-  const prefix = text.slice(0, limit - ELLIPSIS.length + 1);
+  const length = limit - ELLIPSIS.length;
+  const words = text.slice(0, length + 1).replace(/\S*$/u, '').trimEnd();
 
-  return prefix.replace(/\S*$/u, '').trimEnd() + ELLIPSIS;
+  // A text with no space near the limit, such as a Chinese one, is cut inside
+  // its last word, though not inside a character.
+  return (words.length > length / 2 ? words : text.slice(0, length).replace(/\p{Cs}$/u, ''))
+    + ELLIPSIS;
 }
 
 function formatClaimLine({ text, source, mark, outcome, notShown, counterEvidence = {} }) {
@@ -1968,9 +1984,17 @@ function listUnmeasuredLines(researched, droppedQuestions, gaps, followUpQuestio
 }
 
 function formatNote(text) {
-  const end = text.search(/[.!?]\s/u);
+  const end = text.search(SENTENCE_END);
 
   return shorten(end < 0 ? text : text.slice(0, end + 1), NOTE_LENGTH);
+}
+
+function hasVerifiedClaim({ claims }) {
+  return countOutcome(claims, VERIFIED) > 0;
+}
+
+function formatReopenedLine({ text }) {
+  return `- Unanswered: ${ formatNote(text) } (what answered it was refuted later)`;
 }
 
 // In hybrid mode a question can gain a verified claim during completeness.
@@ -1981,8 +2005,8 @@ function listUnansweredLines(unansweredQuestions, researched, followUpQuestions)
     const followUpIds = followUpQuestions
       .filter(({ unanswered }) => unanswered === index + 1)
       .map(({ id }) => id);
-    const isAnswered = researched.some(({ id, text: asked, claims }) => (
-      (followUpIds.includes(id) || (isHybrid && asked === text)) && countOutcome(claims, VERIFIED) > 0
+    const isAnswered = researched.some((asked) => hasVerifiedClaim(asked) && (
+      followUpIds.includes(asked.id) || (isHybrid && toSingleSpaces(asked.text) === toSingleSpaces(text))
     ));
     const note = followUpIds.length === 0 ? '' : ` (followed up as ${ followUpIds.join(', ') }, nothing verified)`;
 
