@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { findCall, listLabels } from '../find-call.ts';
 import { FIXED_ARGS, JSON_NULL, SCRIPT_PATH } from '../get-fixed-answer.ts';
 import { runWorkflow } from '../run-workflow.ts';
@@ -27,10 +28,80 @@ const ANSWER = {
 const SUPPORTED = { evidence: 'Shown: retries\nVerdict: supported' } as const;
 const UNSUPPORTED = { evidence: 'Not shown: retries\nVerdict: unsupported' } as const;
 const EVIDENCE = `Not shown: Codex found against it: ${ COUNTER.claim } (${ COUNTER.url })`;
+const REFUTED = { ...ANSWER, verdict: 'refuted' } as const;
 const REFUTATION = [
-  ['codex-vote:Q1.C1', { ...ANSWER, verdict: 'refuted' }],
+  ['codex-vote:Q1.C1', REFUTED],
   ['codex-read:Q1.C1', { claims: [COUNTER], notChecked: [] }],
 ] as const;
+
+test('revises a verified claim when the refutation arrives during completeness', async () => {
+  const run = await refuteDuring('completeness');
+  const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
+
+  assert.match(findCall(run, 'completeness')?.prompt ?? '', /1 claims, 1 verified/u);
+  assert.ok(synthesis.includes(`not supported 1 of 3: ${ EVIDENCE }`));
+  assert.partialDeepStrictEqual(run.returned, {
+    stats: { verified: { web: 0 }, notSupported: { web: 1 }, codex: { refuted: 1, late: 0 } },
+  });
+});
+
+test('ignores a refutation that arrives during synthesis', async () => {
+  const run = await refuteDuring('synthesize');
+  const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
+
+  assert.match(synthesis, /verified 1 of 1/u);
+  assert.match(synthesis, /- Codex: .*1 late/u);
+  assert.deepEqual(listLabels(run, 'codex-read'), []);
+  assert.partialDeepStrictEqual(run.returned, {
+    stats: { verified: { web: 1 }, codex: { votes: 0, refuted: 0, late: 1 } },
+  });
+});
+
+test('finishes both rounds without either Codex gather', async () => {
+  const run = await runDive([
+    ['codex-gather', Promise.withResolvers<never>().promise],
+    ['completeness', { unreadAreas: [], unansweredQuestions: [], followUps: [QUESTION] }],
+    ['follow-up-web', { claims: [CLAIM], notChecked: [] }],
+    ['verify-web:F1.C1.v1', SUPPORTED],
+  ]);
+
+  assert.match(findCall(run, 'completeness')?.prompt ?? '', /1 claims, 1 verified/u);
+  assert.match(findCall(run, 'synthesize')?.prompt ?? '', /- Codex: .*2 late/u);
+  assert.partialDeepStrictEqual(run.returned, {
+    stats: { verified: { web: 2 }, codex: { claims: 0, late: 2 } },
+  });
+});
+
+test('keeps the first verification even if the Codex vote never returns', async () => {
+  const run = await runDive([['codex-vote', Promise.withResolvers<never>().promise]]);
+
+  assert.deepEqual(listLabels(run, 'verify'), ['verify-web:Q1.C1.v1']);
+  assert.match(findCall(run, 'synthesize')?.prompt ?? '', /verified 1 of 1/u);
+  assert.partialDeepStrictEqual(run.returned, { stats: { codex: { votes: 0, late: 1 } } });
+});
+
+test('counts each answer once while its last check is pending', async () => {
+  const pending = Promise.withResolvers<never>().promise;
+  const run = await runDive([
+    ['codex-gather:Q1', ANSWER],
+    ['codex-read:Q1', { claims: [COUNTER], notChecked: [NOTE] }],
+    ['verify-web:Q1.X1.v1', pending],
+    ...REFUTATION,
+    ['verify-web:Q1.C1.against1', SUPPORTED],
+    ['verify-web-third:Q1.C1.v3', pending],
+    ['completeness', setImmediate(JSON_NULL)],
+  ]);
+  const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
+
+  assert.ok(findCall(run, 'verify-web:Q1.X1.v1') !== undefined);
+  assert.ok(findCall(run, 'verify-web-third:Q1.C1.v3') !== undefined);
+  assert.match(synthesis, /verified 1 of 1/u);
+  assert.match(synthesis, /- Codex: .*2 late/u);
+  assert.ok(!synthesis.includes(NOTE));
+  assert.partialDeepStrictEqual(run.returned, {
+    stats: { codex: { claims: 0, votes: 0, refuted: 0, late: 2 } },
+  });
+});
 
 test('passes on from the reader only texts the answer holds', async () => {
   const run = await runDive([
@@ -95,6 +166,7 @@ test('takes stands as no reason for a second vote or a read', async () => {
 test('gives a third vote the evidence of a refutation a web agent verified', async () => {
   const run = await runDive([
     ...REFUTATION,
+    ['completeness', setImmediate(JSON_NULL)],
     ['verify-web:Q1.C1.against1', SUPPORTED],
     ['verify-web-third:Q1.C1.v3', UNSUPPORTED],
   ]);
@@ -114,6 +186,7 @@ test('gives a third vote the evidence of a refutation a web agent verified', asy
 test('keeps the counterclaim under a claim verified by the third vote', async () => {
   const run = await runDive([
     ...REFUTATION,
+    ['completeness', setImmediate(JSON_NULL)],
     ['verify-web:Q1.C1.against1', SUPPORTED],
     ['verify-web-third:Q1.C1.v3', SUPPORTED],
   ]);
@@ -132,6 +205,24 @@ test('keeps the checked counterclaim when both votes refute the claim', async ()
   const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
 
   assert.ok(synthesis.includes(`not supported 0 of 2: ${ EVIDENCE }`));
+});
+
+test('keeps the two third votes distinct when the first agent casts no vote', async () => {
+  const run = await runDive([
+    ...REFUTATION,
+    ['verify-web:Q1.C1.v1', JSON_NULL],
+    ['verify-web:Q1.C1.v2', SUPPORTED],
+    ['verify-web-third:Q1.C1.v3', SUPPORTED],
+    ['verify-web:Q1.C1.against1', SUPPORTED],
+    ['verify-web-third:Q1.C1.against.v3', UNSUPPORTED],
+    ['completeness', setImmediate(JSON_NULL)],
+  ]);
+
+  assert.deepEqual(listLabels(run, 'verify-web-third'), [
+    'verify-web-third:Q1.C1.against.v3',
+    'verify-web-third:Q1.C1.v3',
+  ]);
+  assert.match(findCall(run, 'synthesize')?.prompt ?? '', /not supported 0 of 2/u);
 });
 
 test('keeps the first vote when the evidence of a refutation does not hold', async () => {
@@ -212,9 +303,30 @@ test('seals the whole vote brief as four hex digits per UTF-16 unit', async () =
   );
 });
 
+// Release the vote on entry to the stage and let its checks run before
+// that stage answers on the next turn of the event loop.
+async function refuteDuring(stage: 'completeness' | 'synthesize'): Promise<WorkflowRun> {
+  const vote = Promise.withResolvers<typeof REFUTED>();
+
+  return await runDive([
+    ...REFUTATION,
+    ['codex-vote:Q1.C1', vote.promise],
+    ['verify-web:Q1.C1.against1', SUPPORTED],
+    ['verify-web-third:Q1.C1.v3', UNSUPPORTED],
+    [stage, setImmediate(stage === 'completeness' ? JSON_NULL : { outcome: 'written' })],
+  ], (label) => {
+    if (label === stage) {
+      vote.resolve(REFUTED);
+    }
+  });
+}
+
 // One web question and a claim its first verify agent supports, with answers
 // by label or stage for the calls each test changes.
-async function runDive(overrides: readonly (readonly [string, unknown])[]): Promise<WorkflowRun> {
+async function runDive(
+  overrides: readonly (readonly [string, unknown])[],
+  onCall?: (label: string) => void,
+): Promise<WorkflowRun> {
   const answers = new Map<string, unknown>([
     ['scope', { questions: [QUESTION] }],
     ['gather-web', { claims: [CLAIM], notChecked: [] }],
@@ -226,6 +338,8 @@ async function runDive(overrides: readonly (readonly [string, unknown])[]): Prom
   return await runWorkflow(SCRIPT_PATH, { ...FIXED_ARGS, hybrid: true }, (call) => {
     const label = String(call.options.label);
     const [stage = ''] = label.split(':');
+
+    onCall?.(label);
 
     return answers.get(label) ?? answers.get(stage) ?? JSON_NULL;
   });

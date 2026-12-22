@@ -845,7 +845,8 @@ const stageCounts = Object.fromEntries(
   Object.keys(STAGES).map((stageId) => [stageId, { launched: 0, returned: 0 }]),
 );
 let notLaunchedCount = 0;
-const codex = { claims: 0, verified: 0, votes: 0, refuted: 0 };
+const codex = { claims: 0, verified: 0, votes: 0, refuted: 0, late: 0 };
+let acceptingCodex = true;
 
 const input = readInput(args);
 
@@ -910,6 +911,9 @@ const bothRoundsDropped = [
   ...droppedQuestions,
   ...selectDroppedQuestions(followUps, input.lanes),
 ];
+
+// Close both rounds before taking any of the counts the file will hold.
+acceptingCodex = false;
 
 // `stats.stages` is the table launchAgent counts in, so the stats the run
 // returns hold its last workflow agent too.
@@ -1151,25 +1155,40 @@ async function researchQuestion(task, question, gatherStageId) {
     research.formatGatherPrompt(task, question),
     question.id,
   );
-  const codexGather = isHybrid && question.lane === WEB_LANE ? gatherWithCodex(question) : undefined;
+  const researched = {
+    id: question.id,
+    lane: question.lane,
+    text: toOneLine(question.question),
+    sources: question.sources,
+    claims: [],
+    unsearched: [],
+  };
+
+  if (isHybrid && question.lane === WEB_LANE) {
+    void trackCodex(gatherWithCodex(question), (copied) => {
+      researched.claims.push(...copied.claims);
+      researched.unsearched.push(...copied.notChecked.map(toOneLine));
+      researched.gatherLength ??= copied.gatherLength;
+      codex.claims += copied.claims.length;
+      codex.verified += countOutcome(copied.claims, VERIFIED);
+    });
+  }
+
   const gathered = await gathering;
   const found = gathered?.claims ?? [];
-  const checking = parallel(found.map((claim, index) => () => (
+  const checked = await parallel(found.map((claim, index) => () => (
     checkClaim(research, claim, `${ question.id }.C${ index + 1 }`, index)
   )));
-  const copied = codexGather === undefined ? undefined : await codexGather;
-  const additions = copied === undefined ? [] : await parallel(
-    copied.claims.map((claim, index) => () => (
-      checkClaim(research, claim, `${ question.id }.X${ index + 1 }`, found.length + index)
-    )),
-  );
-  const claims = [
-    ...await checking,
-    ...additions.map((claim) => ({ ...claim, mark: `${ claim.mark }, found by Codex` })),
-  ];
 
-  codex.claims += additions.length;
-  codex.verified += countOutcome(additions, VERIFIED);
+  // Keep Claude's claims first whichever gather finished first.
+  if (gathered !== undefined) {
+    researched.gatherLength = JSON.stringify(gathered).length;
+    researched.unsearched.unshift(...research.listUnsearched(gathered).map(toOneLine));
+  }
+
+  const { claims } = researched;
+
+  claims.unshift(...checked);
 
   const verified = countOutcome(claims, VERIFIED);
   const notSupported = countOutcome(claims, NOT_SUPPORTED);
@@ -1179,31 +1198,41 @@ async function researchQuestion(task, question, gatherStageId) {
     `${ question.id }: ${ claims.length } claims, ${ verified } verified, ${ notSupported } not supported, ${ undecided } undecided`,
   );
 
-  return {
-    id: question.id,
-    lane: question.lane,
-    text: toOneLine(question.question),
-    sources: question.sources,
-    // The JSON text of its structured answer is all the script sees of what
-    // a gather agent returned; a gather agent that returned nothing leaves no
-    // length.
-    gatherLength: JSON.stringify(gathered ?? copied)?.length,
-    unsearched: [
-      ...(gathered === undefined ? [] : research.listUnsearched(gathered)),
-      ...(copied?.notChecked ?? []),
-    ].map(toOneLine),
-    claims,
-  };
+  return researched;
+}
+
+// Count one answer through its last check. Neither parallel of questions
+// owns this promise, so a rejection must be handled here too.
+async function trackCodex(work, accept) {
+  codex.late += 1;
+
+  try {
+    const answer = await work;
+
+    if (acceptingCodex && answer !== undefined) {
+      accept(answer);
+    }
+  } catch (error) {
+    log(`Codex failed: ${ getFirstLine(error) }`);
+  } finally {
+    if (acceptingCodex) {
+      codex.late -= 1;
+    }
+  }
 }
 
 // One claim as the run keeps it: its text and its source as the research
 // file prints them, and what its verify agents made of it.
 async function checkClaim(research, claim, claimId, index) {
-  return {
-    text: toOneLine(claim.claim),
-    ...research.citeClaim(claim),
-    ...await research.verifyClaim(claim, claimId, index),
-  };
+  const checked = { text: toOneLine(claim.claim), ...research.citeClaim(claim) };
+  const judgment = await research.verifyClaim(claim, claimId, index, checked);
+
+  // A checked refutation can finish before Claude's own votes or after them.
+  if (checked.outcome === undefined) {
+    Object.assign(checked, judgment);
+  }
+
+  return checked;
 }
 
 // The source of a claim as the research file prints it, a file at its lines
@@ -1308,19 +1337,26 @@ async function gatherWithCodex({ id, question }) {
     '- Give at most 6 claims, first the one that would change the answer most, each a statement another agent can check, with the URL of a page you opened and a quote from it, word for word.',
     '- In answer give a JSON object alone: {"claims": [{"claim": "", "url": "", "quote": ""}], "notChecked": [""]}.',
   ].join('\n');
-  const answer = await launchCourier('codex-gather', prompt, id);
+  const answer = await launchAgent('codex-gather', prompt, id);
+  const copied = isCourierAnswer(answer) ? await readCodexClaims(answer, id) : undefined;
 
-  return answer === undefined ? undefined : await readCodexClaims(answer, id);
-}
-
-async function launchCourier(stageId, prompt, id) {
-  const answer = await launchAgent(stageId, prompt, id);
-
-  if (answer === undefined || answer.status === 'BLOCKED' || !CODEX_PATH.test(answer.path)) {
+  if (copied === undefined) {
     return undefined;
   }
 
-  return answer;
+  const claims = await parallel(copied.claims.map((claim, index) => () => (
+    checkClaim(LANE_RESEARCH.web, claim, `${ id }.X${ index + 1 }`)
+  )));
+
+  return {
+    claims: claims.map((claim) => ({ ...claim, mark: `${ claim.mark }, found by Codex` })),
+    notChecked: copied.notChecked,
+    gatherLength: JSON.stringify(copied).length,
+  };
+}
+
+function isCourierAnswer(answer) {
+  return answer !== undefined && answer.status !== 'BLOCKED' && CODEX_PATH.test(answer.path);
 }
 
 // The reader can read local files, and what it returns reaches agents that
@@ -1395,41 +1431,43 @@ async function verifyRepositoryClaim(claim, claimId) {
   return { ...judgeClaim([answer], REPOSITORY_QUORUM), file };
 }
 
-// A refutation that a web agent checked takes the second vote, even when
-// the first supported the claim. Without one, that first vote can decide it.
-async function verifyWebClaim(claim, claimId, index) {
+async function verifyWebClaim(claim, claimId, index, checked) {
   const prompt = formatWebVerifyPrompt(claim);
   const first = launchAgent('verify-web', prompt, `${ claimId }.v1`);
-  const against = isHybrid && index === 0 && stageCounts['codex-vote'].launched < CODEX_VOTE_LIMIT
-    ? await getCodexVote(claim, claimId)
-    : undefined;
+
+  if (isHybrid && index === 0 && stageCounts['codex-vote'].launched < CODEX_VOTE_LIMIT) {
+    void trackCodex(getCodexVote(claim, claimId, first), (vote) => {
+      codex.votes += 1;
+
+      if (vote.judgment !== undefined) {
+        codex.refuted += 1;
+        Object.assign(checked, vote.judgment);
+      }
+    });
+  }
+
   const firstAnswer = await first;
   const firstJudgment = judgeClaim([firstAnswer], WEB_FIRST_QUORUM);
 
-  if (against === undefined && firstJudgment.outcome === VERIFIED) {
+  if (firstJudgment.outcome === VERIFIED) {
     return firstJudgment;
   }
 
-  const secondAnswer = against ?? await launchAgent('verify-web', prompt, `${ claimId }.v2`);
-  // judgeClaim keeps the first negative vote. Keep the checked counterclaim
-  // even when the first agent also voted against the claim.
-  const twoAnswers = against === undefined ? [firstAnswer, secondAnswer] : [against, firstAnswer];
-  const secondJudgment = judgeClaim(twoAnswers, WEB_QUORUM);
+  const secondAnswer = await launchAgent('verify-web', prompt, `${ claimId }.v2`);
 
-  if (secondJudgment.outcome !== UNDECIDED || !twoAnswers.some(isVote)) {
-    return secondJudgment;
+  return await decideWebClaim(claimId, [firstAnswer, secondAnswer], prompt);
+}
+
+async function decideWebClaim(claimId, twoAnswers, prompt) {
+  const judgment = judgeClaim(twoAnswers, WEB_QUORUM);
+
+  if (judgment.outcome !== UNDECIDED || !twoAnswers.some(isVote)) {
+    return judgment;
   }
 
-  const thirdPrompt = against === undefined
-    ? prompt
-    : formatWebVerifyPrompt(claim, secondJudgment.evidence);
-  const thirdAnswer = await launchAgent('verify-web-third', thirdPrompt, `${ claimId }.v3`);
+  const thirdAnswer = await launchAgent('verify-web-third', prompt, `${ claimId }.v3`);
 
-  const judgment = judgeClaim([...twoAnswers, thirdAnswer], WEB_QUORUM);
-
-  return against !== undefined && judgment.outcome === VERIFIED
-    ? { ...judgment, counterEvidence: judgment.evidence }
-    : judgment;
+  return judgeClaim([...twoAnswers, thirdAnswer], WEB_QUORUM);
 }
 
 // A page can supply the claim and its URL. The courier holds Bash, so only
@@ -1456,17 +1494,15 @@ function formatCodexVotePrompt({ claim, url }) {
   return `${ CODEX_HEADER }\nsealed: ${ sealed.join('') }`;
 }
 
-async function getCodexVote(claim, claimId) {
-  const answer = await launchCourier('codex-vote', formatCodexVotePrompt(claim), claimId);
+async function getCodexVote(claim, claimId, first) {
+  const answer = await launchAgent('codex-vote', formatCodexVotePrompt(claim), claimId);
 
-  if (answer === undefined || !['stands', 'refuted'].includes(answer.verdict)) {
+  if (!isCourierAnswer(answer) || !['stands', 'refuted'].includes(answer.verdict)) {
     return undefined;
   }
 
-  codex.votes += 1;
-
   if (answer.verdict !== 'refuted') {
-    return undefined;
+    return {};
   }
 
   const copied = await readCodexClaims(answer, claimId);
@@ -1480,14 +1516,28 @@ async function getCodexVote(claim, claimId) {
   const held = checked.find((counter) => counter !== undefined);
 
   if (held === undefined) {
-    return undefined;
+    return {};
   }
 
-  codex.refuted += 1;
+  // Without a first vote both branches can need a third agent.
+  const firstAnswer = await first;
+  const comparisonId = isVote(firstAnswer) ? claimId : `${ claimId }.against`;
 
+  // judgeClaim keeps the first negative vote. Keep the checked counterclaim
+  // even when the first agent also voted against the claim.
   const evidence = `${ NOT_SHOWN_LABEL } Codex found against it: ${ toOneLine(held.claim) } (${ held.url })`;
+  const against = { evidence: `${ evidence }\n${ VERDICT_LINE_START }${ UNSUPPORTED }` };
+  const judgment = await decideWebClaim(
+    comparisonId,
+    [against, firstAnswer],
+    formatWebVerifyPrompt(claim, evidence),
+  );
 
-  return { evidence: `${ evidence }\n${ VERDICT_LINE_START }${ UNSUPPORTED }` };
+  if (judgment.outcome === VERIFIED) {
+    judgment.counterEvidence = judgment.evidence;
+  }
+
+  return { judgment };
 }
 
 function formatRepositoryVerifyPrompt(claim) {
@@ -1914,7 +1964,7 @@ function formatRunBlock(stats) {
     formatCountLine('Not supported', stats.notSupported),
     formatCountLine('Undecided', stats.undecided),
     ...(isHybrid ? [
-      `- Codex: ${ codex.claims } claims, ${ codex.verified } verified; ${ codex.votes } votes, ${ codex.refuted } refuted`,
+      `- Codex: ${ codex.claims } claims, ${ codex.verified } verified; ${ codex.votes } votes, ${ codex.refuted } refuted, ${ codex.late } late`,
     ] : []),
     `- Not launched at the limit of ${ RUN_AGENT_LIMIT } workflow agents: ${ stats.notLaunched }`,
     `- Claims not sent to a verify agent for their path: ${ stats.pathsRefused }`,
@@ -1983,6 +2033,13 @@ function formatSynthesizePrompt({ task, directory }, researchPath, content) {
 // the counts hold them all. `item` names the question, the claim or the vote
 // of the workflow agent, and a stage of one workflow agent has none.
 async function launchAgent(stageId, prompt, item) {
+  // After the cutoff a late answer opens no reader or further vote.
+  const isClosed = () => !acceptingCodex && stageId !== 'synthesize';
+
+  if (isClosed()) {
+    return undefined;
+  }
+
   const stageCount = stageCounts[stageId];
   const label = item === undefined ? stageId : `${ stageId }:${ item }`;
   let answer;
@@ -2005,7 +2062,7 @@ async function launchAgent(stageId, prompt, item) {
   }
 
   // The runtime gives null for a workflow agent that was skipped or died.
-  if (answer === null || answer === undefined) {
+  if (answer === null || answer === undefined || isClosed()) {
     return undefined;
   }
 
