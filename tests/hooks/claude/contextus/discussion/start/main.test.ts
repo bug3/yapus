@@ -65,7 +65,7 @@ test('prints the procedure with the check and agree lines of the session', (t) =
   ));
   assert.ok(run.stdout.includes(
     `\`bash ${ RUN_SH } claude/memento/decisions/record ${ RECORD_DIRECTORY } ${ dataDir } `
-      + `${ SESSION_ID } ${ projectRoot } agree --choice <c> --quote <line>\``,
+      + `${ SESSION_ID } ${ projectRoot } agree --choice <c> --answer <label>\``,
   ));
   assert.match(run.stdout, /\n- return: When the person returns, and what they want to find then\.\n$/u);
 });

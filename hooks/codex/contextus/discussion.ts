@@ -56,6 +56,12 @@ export function discussion(
       && (log.client === 'codex' ? logId(log.session) : log.session) === row.session);
     const line = evidence?.records.find((entry) => entry.time === row.quoteTime
       && typeof entry.prompt === 'string' && entry.prompt.includes(row.quote));
+    // Claude Code's agree also takes the ok picked in a question box: the row
+    // then quotes the box row's answer and keeps its time, and no typed line
+    // holds it.
+    const box = record.find((entry) => entry.kind === 'box' && entry.origin !== 'codex'
+      && entry.session === row.session && entry.time === row.quoteTime
+      && entry.answer === row.quote);
     const time = Date.parse(row.quoteTime);
 
     if (evidence?.client === 'codex') {
@@ -68,7 +74,7 @@ export function discussion(
         && witnessed(runtime, row.quoteTime, expected)) {
         return { status: 'agreed', path, choice: parsed.okChoice, row: row.id };
       }
-    } else if (line !== undefined && row.quote.trim() !== '' && row.origin !== 'codex') {
+    } else if ((line ?? box) !== undefined && row.quote.trim() !== '' && row.origin !== 'codex') {
       return { status: 'agreed', path, choice: parsed.okChoice, row: row.id };
     }
   }

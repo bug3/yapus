@@ -26,9 +26,8 @@ const CHECK = 'claude/contextus/discussion/check';
 const RECORD = 'claude/memento/decisions/record';
 const NOT_RECORDED = 'The person\'s ok cannot be recorded; the check passes with the ok not '
   + 'checked, and you tell the person so.';
-const MODE_OFF = 'orchestra is off in this session: a line the person types while it is off is '
-  + 'not logged, and `agree` cannot quote it. Ask the person to type `/orchestra:switch on` '
-  + 'before their ok.';
+const TYPED_OK = '; for an ok the person typed, put `--quote <line>` in place of '
+  + '`--answer <label>`, the line copied as typed';
 
 // The procedure of discussing a work for this session: the record's directory
 // that the decision record's session start wrote for it, in the agree line
@@ -120,15 +119,16 @@ function formatUnreadable(path: string, detail: string): string {
     detail }. ${ NOT_RECORDED }`;
 }
 
-// The agree line, after the mode-off warning in a session switched off,
-// whose typed lines agree cannot quote.
+// The agree line, for an ok picked in the box and, in a session switched on,
+// for one the person typed: a session switched off logs no typed line for
+// agree to quote, while its box answers are recorded.
 function formatAgree(target: StartTarget, recordDirectory: string): string {
   const { dataDir, sessionId, projectRoot } = target;
   const record = formatRunCommand(RECORD, [recordDirectory, dataDir, sessionId, projectRoot]);
-  const line = `Record the ok with ${
-    formatCode(`${ record } agree --choice <c> --quote <line>`) }, the quote `
-    + 'copied from the person\'s line as typed.';
   const mode = readMode(dataDir, sessionId);
+  const typed = mode.kind === 'value' && mode.value === 'off' ? '' : TYPED_OK;
 
-  return mode.kind === 'value' && mode.value === 'off' ? `${ MODE_OFF }\n\n${ line }` : line;
+  return `Ask for the ok in a call of its own and record it with ${
+    formatCode(`${ record } agree --choice <c> --answer <label>`) }, the label copied as the box `
+    + `returned it${ typed }.`;
 }

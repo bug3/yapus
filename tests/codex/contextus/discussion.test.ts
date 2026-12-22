@@ -60,7 +60,7 @@ function fixture(t: TestContext) {
     writeFileSync(path, `${ text }\n- Row ${ id }\n`);
   };
 
-  return { who, home, answer, cite };
+  return { who, home, choice: String(shown.choice), answer, cite };
 }
 
 test('accepts only the displayed text and a later witnessed chat answer in the same project',
@@ -185,4 +185,37 @@ test('ignores an agreement row of another project', (t) => {
 
   cite(elsewhere);
   assert.equal(discussion(who, PLAN, false).status, 'incomplete');
+});
+
+// The rows Claude Code writes for an ok picked in a question box: the box row
+// and the agreement row that quotes its answer and keeps its time.
+function pickOk({ who, home, choice }: ReturnType<typeof fixture>, answer: string): string {
+  const directory = join(home, '.yapus/user-data/decisions');
+  const time = new Date().toISOString();
+  const label = 'Approve (Recommended)';
+  const base = { project: who.project, session: 'claude-session' };
+
+  appendDecisionRow(directory, {
+    ...base, kind: 'box', question: 'Is the work agreed?', header: 'Ok',
+    options: [{ label, description: 'the build starts' }], multiSelect: false,
+    recommended: [label], answer, form: 'took-recommended',
+  }, time);
+
+  return appendDecisionRow(directory, {
+    ...base, kind: 'agreement', choice, quote: label, quoteTime: time,
+  }, time);
+}
+
+test('accepts an ok the person picked in a question box of Claude Code', (t) => {
+  const project = fixture(t);
+
+  project.cite(pickOk(project, 'Approve (Recommended)'));
+  assert.equal(discussion(project.who, PLAN, false).status, 'agreed');
+});
+
+test('refuses a Claude Code ok whose box was answered with something else', (t) => {
+  const project = fixture(t);
+
+  project.cite(pickOk(project, 'Change something'));
+  assert.equal(discussion(project.who, PLAN, false).status, 'incomplete');
 });
