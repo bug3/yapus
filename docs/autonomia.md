@@ -38,6 +38,8 @@ During a run a hook answers every tool call of the session and its subagents, so
 - When the session's model changes during a run, the run text tells the main agent to record the change, start no new stage and wait until the first model is back; no program checks it, and a run whose model does not come back waits until its time limit.
 - `/orchestra:switch off` does not end a run.
 
+With the [hybrid mode](/orchestra#hybrid-mode) on, the direction facts also ask for a companion unless one still runs: a Codex agent that is given the handover's words, the goals, the facts and the running subagents with their files, reads the branch's log, and says whether the work heads for the goals, what is stuck and what can start now. The main agent answers the facts without waiting for it, and the direction review stays as it is. When the mode was on at `/afk`, the run text also tells the main agent to give Codex, while a long step runs, a part on files nobody changes, in a worktree of its own, and to test and commit that change itself. A Codex agent counts toward the run's launches. The guard sees the call that starts Codex and not what Codex does: what it opens goes to OpenAI during the run, and Codex's own sandbox bounds its commands.
+
 The guard reads each tool call before it runs and treats the steps the restore point cannot undo:
 
 | Step | In a run |
