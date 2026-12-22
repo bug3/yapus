@@ -23,7 +23,8 @@ const READ_INDEX = 'Read a directory\'s index with Bash, grep "^description:"'
   + ' them; Grep and grep -r skip these git-ignored files; use `command grep -r`.';
 const ONE_WORK_ITEM = 'Project memory is in .yapus/memory: work 1 (open items), rules 0,'
   + ` reference 0. ${ READ_INDEX }`;
-const UPKEEP = 'When a lesson changes a rule of the same situation, rewrite that rule\'s file.'
+const UPKEEP = 'When the code contradicts a rule or an instruction, follow the code and repair '
+  + 'the line. When a lesson changes a rule of the same situation, rewrite that rule\'s file.'
   + ' When a work item is finished, move what it settled out first, a lesson already found to'
   + ' its one place and the rest to reference/, and delete its entry after, since a deleted file'
   + ' cannot be restored.';
@@ -216,7 +217,7 @@ test('keeps 60 rules within their share of 3,000 characters and counts the ones 
 
   assert.deepEqual(
     [blocks.join('\n\n').length, signpostLines.length, signpostLines.at(-1)],
-    [1945, 13, 'and 49 more'],
+    [2034, 13, 'and 49 more'],
   );
 });
 

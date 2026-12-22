@@ -34,7 +34,7 @@ const PAID_RUNS: TempFile = {
 const PROJECT_CUT = '.yapus/memory/rules/: 49 rules cut from this list by their group\'s share;'
   + ' read them all with grep "^description:" \'.yapus/memory/rules/\'*.md, then merge, shorten or'
   + ' remove rules until none is cut.';
-const UPKEEP_START = /^When a lesson changes a rule of the same situation, /u;
+const UPKEEP_START = /^When the code contradicts a rule or an instruction, /u;
 const TIDY = 'Tidy these when the task allows: ask the person about a work item that may be'
   + ' finished, and sort what MEMORY.md holds beyond every session\'s need; an edit to an open'
   + ' entry restarts its count.';
@@ -147,7 +147,7 @@ test('keeps every rule and leaves out the findings past the cap with their count
       findings.split('\n').length,
       findings.split('\n').at(-2),
     ],
-    [2977, 'rules/briefs.md: Keep a brief short', 43, 'and 39 more'],
+    [2964, 'rules/briefs.md: Keep a brief short', 41, 'and 41 more'],
   );
 });
 
@@ -271,11 +271,11 @@ test('keeps the person\'s rules within 30 percent of the room after the project\
 
   assert.deepEqual(
     [signposts.split('\n').length, signposts.split('\n').at(-1)],
-    [12, 'and 50 more'],
+    [11, 'and 51 more'],
   );
   assert.deepEqual(
     [personRules.split('\n').length, personRules.split('\n').at(-1)],
-    [8, 'and 54 more'],
+    [9, 'and 53 more'],
   );
 });
 

@@ -993,7 +993,7 @@ const LISTED_RULES: readonly TempFile[] = [...Array.from({ length: 59 }).keys()]
 const CONFIG_RULE = 'config-format.md';
 
 test('lesson in the project\'s rules lists the rules their group\'s share cuts', (t) => {
-  // Twelve of the sixty rules fit in the project's share, the saved rule's line being short.
+  // Eleven of the sixty rules fit in the project's share, the saved rule's line being short.
   const { project } = makeConfigProject(t, {
     project: [...LISTED_RULES, { path: `rules/${ CONFIG_RULE }`, text: RULE_TEXT }],
     person: [],
@@ -1013,7 +1013,7 @@ test('lesson in the project\'s rules lists the rules their group\'s share cuts',
       + `for this project: When a config is written: use YAML (${ RULE })\n`
       + 'After this save the list at the session\'s start would hold the lines below; merge, '
       + 'shorten or remove rules until the lines this save caused are gone:\n'
-      + '.yapus/memory/rules/: 48 rules cut from this list by their group\'s share; read them all'
+      + '.yapus/memory/rules/: 49 rules cut from this list by their group\'s share; read them all'
       + ' with grep "^description:" \'.yapus/memory/rules/\'*.md, then merge, shorten or remove'
       + ' rules until none is cut.\n',
   });
