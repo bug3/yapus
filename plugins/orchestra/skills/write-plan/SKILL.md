@@ -4,22 +4,39 @@ description: Have the plan of deep work written before its first edit, reviewed,
 allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/hybrid/lines:*)
 ---
 
-- Launch `orchestra:plan-writer` with the topic, the sources and the questions the plan must settle; it writes the plan to `.yapus/plans/<YYYY-MM>/<topic>/plan.md` in the project's root, or a deep sub-plan's to `sub-plans/<part>/plan.md` inside its master's directory, and you name its absolute path in every brief that rests on it. Name the work once: its branch carries the topic, and its worktrees, commands and texts carry the same name; when the name changes during the work, rename each of them in the same change.
-- When the topic's directory holds `agreement.md`, name its absolute path to the plan-writer as the first source, and ask the person no point it decides or defers to a rule: ask only what it leaves open.
-- On the plan-writer's first return, launch in one message, first and before the first edit, `orchestra:plan-reviewer` once on the plan file, its acceptance criteria and the person's exact words that set scope when the plan touches more than one module or a public interface, and always on a master plan, then the subagents that measure the facts it returns as unmeasured and run the probes and readings the plan names, the short ones together in one subagent, each working outside the repository.
-- When the plan-writer first returns the plan, read it against what the person said in the session while the plan-reviewer runs, and add each point it misses or contradicts to the defects you send the plan-writer, asking the person each one that is theirs to decide.
-- After the review, or at once when the plan needs none, ask the person the open decisions in one batch, in calls of up to four questions back to back with the most consequential first, then send the plan-writer the defects, the measurements and the answers in one message to fold each into the section it names.
-- Give a plan one review round: once its defects are folded, and once the person has answered the batch of open decisions, the question whether a master plan's cut and depths stand and the questions on names that these rules ask, start every slice or sub-plan the defects leave untouched; launch a second round only for a blocker the fold left open, naming the blocker and the slices or sub-plans it stops, and hold only those, never a part independent of the part under review.
-- Brief the plan-writer and fold each review defect by the plan-writer's own rules: one intent per commit, not per slice, and no need for the slice of approved text, README and versions on a slice whose code its criteria do not run, since its last id already lands it last.
-- When the plan-writer returns a master plan, or the work is one of its sub-plans, read `${CLAUDE_SKILL_DIR}/master-plan.md` too.
-- Give each finisher one slice of the plan, with the brief ORCH-5 names for it and, for a slice of a sub-plan, the sub-plan's id beside the slice's; launch at once every slice whose needed slices have landed and whose files are disjoint from each other's and from those of the running slices, each in a worktree and branch of its own from the tested tip of the landing branch, both named in the brief.
-- Start each long step of the plan in the background once the steps and slices it comes after are done, and launch in the same message every work its row names beside it, as many as are independent of it and of each other, not one; end your turn only when nothing independent is left, and never wait for a long step in a foreground script.
-- Land the finishers' commits on one branch in the plan's order, by a cherry-pick loop that stops at the first conflict, when a later slice needs them and at the end, the version commit after the reviews of the whole change below when any applies, not before every launch, and run the oracle on the landed tip; a slice whose finisher returns that it changed only files in the plan's directory has landed when it returns, with nothing to cherry-pick.
-- When you send a finisher back after its return, ask for new commits on top of its own or for a new branch from a named commit, never for a reset or an amend, name each file the request adds to its slice, and land its slice only after its last return.
-- When every slice of the plan has returned and any review of the whole change applies, `orchestra:diff-reviewer` on the whole diff of the landing branch, read from its merge base with the branch it was built on for a sub-plan built on the local branch of a sub-plan it waits for while that one is unmerged, or with no base once that one has merged, when the plan holds five or more slices or slices that share state or a code path, and each other review of the whole change that the person's, the project's or the session's instructions name, land every commit but the version commit, and for a sub-plan whose waited-for sub-plan has merged, bring the local copy of the project's default branch up to the remote's tip and have the default branch merged into its branch first, then start in one message every review that applies and wait for all of them; land the version commit after the commits that repair their findings, and run on the repaired tip each measurement the plan names for the whole.
-- Ask the person, with the question tool, only the open decisions on architecture, authentication, data migration, the shape of a public interface, a dependency or technology choice, or one the project's instructions leave to the person, and on a master plan the question whether its cut and depths stand: one question per decision, your recommendation first, its context inside the question; ask each name the person will type or see that the work adds and its agreement does not decide as a question of its own with alternatives, before the first finisher starts and never only inside a text put up for approval.
-- Ask each decision a slice's return leaves for the person in the turn that return arrives, while the other slices run, and make the answer a new slice that needs each slice that changes one of its files; hold no other slice for it, the slice of approved text included.
-- Take every other open decision as the plan recommends, and record it in Decisions as taken by you and open to the person's override.
-- Record each decision the person makes in Decisions as they make it, and update Status each time a slice returns, and the master plan's Status each time a sub-plan is done.
+Have the plan of deep work written, reviewed once, decided with the person and built slice by slice. When the plan-writer returns a master plan, or the work is one of its sub-plans, read `${CLAUDE_SKILL_DIR}/master-plan.md` too.
+
+## Write
+
+- Launch `orchestra:plan-writer` with the topic, the sources and the questions the plan must settle. It writes `.yapus/plans/<YYYY-MM>/<topic>/plan.md` in the project's root; name that absolute path in every brief that rests on the plan.
+- When the topic's directory holds `agreement.md`, name its absolute path to the plan-writer as the first source. What it decides, or defers to a rule, is no question for the person.
+- Brief the plan-writer, and have it fold in a review's defects, by its own rules: one intent for each commit, not for each slice, and no need of the slice of approved text, README and versions on a slice whose code its criteria do not run, since its last id lands it last.
+- The work has one name: its branch carries the topic, and its worktrees, commands and texts carry the same one. When the name changes, rename each of them in the same change.
+
+## Review once
+
+- When the plan-writer first returns the plan, launch in one message, before the first edit, `orchestra:plan-reviewer` on the plan file, its acceptance criteria and the person's exact words that set the scope, when the plan touches more than one module or a public interface; and the subagents that measure the facts it returned as unmeasured and run the probes and readings the plan names, the short ones together in one subagent, each working outside the repository.
+- While they run, read the plan against what the person said in the session. A point it misses or contradicts is a defect like the reviewer's; ask the person each one that is theirs to decide.
+- After the review, or at once when the plan needs none, ask the person the open decisions in one batch, and send the plan-writer the defects, the measurements and the answers in one message to fold in.
+- Once they are folded in, start every slice they left untouched. A second round is for a blocker the fold left open: name the blocker and the slices it stops, and hold only those.
+
+## Ask
+
+- The person decides on architecture, authentication, data migration, the shape of a public interface, a dependency or a technology, whatever the project's instructions leave to them, and each name they will type or see that the work adds. Give each decision a question of its own with its context inside, and each name one with alternatives, before the first finisher starts.
+- Take every other open decision as the plan recommends, and record it in Decisions as taken by you and open to their override. Record theirs as they make them.
+- Ask a decision that a slice's return leaves for the person in the turn that return arrives, while the other slices run. Its answer becomes a new slice that needs each slice that changes one of its files, and holds no other slice.
+
+## Build
+
+- Give each finisher one slice. Launch at once every slice whose needed slices have landed and whose files neither a running slice nor another one you launch changes, each in a worktree and a branch of its own from the tested tip of the landing branch, both named in its brief.
+- Start each long step in the background once what it comes after is done, and in the same message every work its row names beside it. End your turn only when nothing independent is left to start, and do not wait for a long step in a foreground script.
+- When you send a finisher back after its return, ask for new commits on top of its own or for a new branch from a named commit, since a reset or an amend loses what others built on. Name each file the request adds to its slice, and land the slice after its last return.
+- Update Status each time a slice returns.
+
+## Land
+
+- Land the finishers' commits on one branch in the plan's order, when a later slice needs them and at the end, by a cherry-pick loop that stops at the first conflict, and run the oracle on the landed tip. A slice that changed only files in the plan's directory has landed when it returns.
+- When every slice has returned, land all commits but the version commit, and start in one message every review of the whole change that applies: `orchestra:diff-reviewer` on the whole diff when the plan holds five or more slices or slices that share state or a code path, and each other review that the person's, the project's or the session's instructions name.
+- Land the version commit after the commits that repair their findings, and run on the repaired tip each measurement the plan names for the whole.
 
 !`bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/hybrid/lines "${CLAUDE_PLUGIN_DATA}" "${CLAUDE_SESSION_ID}" write-plan`

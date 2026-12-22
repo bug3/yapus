@@ -500,17 +500,19 @@ test('gives the plan writer the plan sections without the file and return lines'
     role: 'plan-writer', paths: [PLAN], criteria: 'Plan the cache',
   }));
 
-  assert.match(instructions, /^- Give the plan these sections in this order: Goal, Facts/m);
+  assert.match(instructions, /^Give the plan seven sections in this order: Goal, Facts/m);
   assert.match(instructions, /^- Acceptance: criteria numbered `A1` to `An`/m);
   assert.match(instructions,
     /^- Slices: a table of id \(`S1` to `Sn`, padded to the width/m);
-  assert.match(instructions, /^- When the work holds a long step/m);
-  assert.match(instructions, /^- When the brief names an `agreement.md`/m);
+  assert.match(instructions, /^A step that runs for many minutes outside a finisher/m);
+  assert.match(instructions, /^When the brief names an `agreement.md`/m);
+  assert.match(instructions, /^When the brief names a review of the plan, fold each defect/m);
+  assert.match(instructions, /^- Sub-plans is a table of id \(`SP1` to `SPn`\)/m);
   assert.ok(instructions.includes('`## Acceptance`'));
   assert.doesNotMatch(instructions, /Returns the plan's path/);
-  assert.doesNotMatch(instructions, /^- Before you write/m);
-  assert.doesNotMatch(instructions, /^- Write the plan to/m);
-  assert.doesNotMatch(instructions, /^- Return the plan's path/m);
+  assert.doesNotMatch(instructions, /^Read the sources the brief names/m);
+  assert.doesNotMatch(instructions, /^Write to `\.yapus/m);
+  assert.doesNotMatch(instructions, /^Return the plan's path/m);
   assert.doesNotMatch(instructions, /Claude Code tells/);
 });
 
