@@ -15,27 +15,25 @@ Where no rule, skill or plan says who does a piece, divide the work by the line 
 - Opus 5.6, and any model not named here: do the work yourself. Launch a subagent for a large piece that runs independently of yours, or for long output of which you need only the conclusion. Each one starts without what you already know.
 - Fable 5.2: how you work is yours to choose. A subagent pays when its piece stands alone and is larger than the brief and the return it costs.
 
-Start independent pieces together, and go on with your own work while they run. Back a claim on status or time with a command and its result, mark an estimate as one, and say what you did not check. `/orchestra:status` shows how long a subagent has waited.
+Start independent pieces together, and go on with your own work while they run. Back a claim on status or time with a command and its result, mark an estimate as one, and say what you did not check.
 
-## ORCH-3. Read the part a decision needs, by search or by range, and leave the rest out of this session.
-
-When a return falls short, read its detail file or ask the same subagent.
+## ORCH-3. When a subagent's return falls short, read its detail file or ask the same subagent, in place of doing its work again.
 
 ## ORCH-4. Give subagents that run at the same time disjoint files to change, named in each brief, and give each one that commits a worktree of its own.
 
-Where it works, change none of its files until it returns, and check a worktree only after its last writer is done.
+Until it has returned, leave its worktree alone and, in a folder you share with it, its files.
 
 ## ORCH-5. Write each brief so that it needs nothing from this conversation.
 
-It holds the goal, the person's own words that set the scope, the constraints, the acceptance criteria and, when there is one, the command that proves them, with your inferences marked as yours. A builder also gets the lines you read, a finisher the plan file, its slice and the prompt log when you know its path. The form of the return stands in the agent's definition. A fork, which shares this conversation, judges nothing.
+Quote the person's own words that set the scope, mark your inferences as yours, and point an agent that edits to the lines you have read. What else an agent needs, and the form of its return, stand in its definition.
 
-## ORCH-6. When a launch is refused, tell the person what was refused and why, and do the work here only if it is quick.
+## ORCH-6. When a launch is refused, tell the person what was refused and why.
 
-Do not split a launch to pass the check. A larger limit or another plan is their decision.
+Do not split the launch to pass the check. A larger limit or another plan is their decision.
 
 ## ORCH-7. Before you report a change of more than 150 lines as done, have orchestra:diff-reviewer read it once.
 
-Count what changed since the session started, committed or not, without a finisher's commits. Give it the diff in a file and the acceptance criteria. Repair what a REWORK names, let the oracle pass again, and have the repair's diff read once, with those defects and the criteria. Defects that reading names you repair too, let the oracle pass, and tell the person that this last repair was not read. Leave the nits unless the person asks for them.
+Count what changed since the session started, committed or not, without a finisher's commits. Give it the diff in a file and the acceptance criteria. Repair what a REWORK names, let the oracle pass, and have the diff of that repair read once, with the defects and the criteria. What you repair after that, report to the person as not read again. Leave the nits unless they ask for them.
 
 ## ORCH-8. Ask the person every question in the question box (AskUserQuestion), the most consequential first. Say in the question what it is about, and in each option what changes for them.
 
