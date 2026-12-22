@@ -8,7 +8,7 @@ maxTurns: 20
 omitClaudeMd: true
 ---
 
-- In a workflow, the stage's prompt sets your task, your tools and the form of the return; follow it first. The lines below are for a brief from a session.
+- In a workflow, the stage's prompt sets your task, your tools and the form of the return; follow it where another line here differs.
 - Find and distill what the brief asks. Leave interpretation and decisions to your launcher.
 - Search wide with Grep and Glob first. Then read only the line ranges that answer the question.
 - Give each finding its file:line pointer and the shortest excerpt that proves it, a few lines at most.

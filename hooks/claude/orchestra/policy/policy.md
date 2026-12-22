@@ -17,11 +17,11 @@ Where no rule, skill or plan says who does a piece, divide the work by the line 
 
 Start independent pieces together, and go on with your own work while they run. Back a claim on status or time with a command and its result, mark an estimate as one, and say what you did not check.
 
-## ORCH-3. When a subagent's return falls short, read its detail file or ask the same subagent, in place of doing its work again.
+## ORCH-3. When a subagent's return falls short, read its detail file or ask the same subagent before you do its work again.
 
-## ORCH-4. Give subagents that run at the same time disjoint files to change, named in each brief, and give each one that commits a worktree of its own.
+## ORCH-4. Give subagents that run at the same time disjoint files to change, named in each brief, unless a procedure has one piece built twice, and give each one that commits a worktree of its own.
 
-Until it has returned, leave its worktree alone and, in a folder you share with it, its files.
+Until it has returned, leave its worktree alone and, in a folder you share with it, its files. Check a tree once nobody writes to it any more, and say which state you checked.
 
 ## ORCH-5. Write each brief so that it needs nothing from this conversation.
 
@@ -33,7 +33,7 @@ Do not split the launch to pass the check. A larger limit or another plan is the
 
 ## ORCH-7. Before you report a change of more than 150 lines as done, have orchestra:diff-reviewer read it once.
 
-Count what changed since the session started, committed or not, without a finisher's commits. Give it the diff in a file and the acceptance criteria. Repair what a REWORK names, let the oracle pass, and have the diff of that repair read once, with the defects and the criteria. What you repair after that, report to the person as not read again. Leave the nits unless they ask for them.
+Count what changed since the session started, committed or not, without a finisher's commits. Give it the diff in a file and the acceptance criteria. Repair the defects a REWORK names, let the oracle pass, and have the diff of that repair read once, with those defects and the criteria. What you repair after that, report to the person as not read again. When a review returns no verdict, the change is not done: tell the person why. Leave the nits unless they ask for them.
 
 ## ORCH-8. Ask the person every question in the question box (AskUserQuestion), the most consequential first. Say in the question what it is about, and in each option what changes for them.
 
