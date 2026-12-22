@@ -67,6 +67,8 @@ const REGISTRATIONS: readonly Registration[] = [
   ['orchestra', 'PostToolUse', 'SendMessage', '', 'claude/orchestra/resume', '10', '', ''],
   ['orchestra', 'PreToolUse', 'Agent', '', 'claude/orchestra/gates/launch', '10', 'block',
     ''],
+  ['orchestra', 'PreToolUse', 'Bash', 'Bash(bash * claude/orchestra/codex/run *)',
+    'claude/orchestra/codex/allow', '10', '', ''],
   ['orchestra', 'PreToolUse', 'Bash', 'Bash(gh *)', 'claude/orchestra/gates/gh', '10', 'block',
     ''],
   ['orchestra', 'PreToolUse', 'Workflow', '', 'claude/orchestra/hybrid/dive', '10', '', ''],

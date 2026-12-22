@@ -7,6 +7,10 @@ interface Options {
   readonly account?: string;
   readonly limits?: Readonly<Record<string, unknown>>;
   readonly answer?: Readonly<Record<string, unknown>>;
+  readonly events?: string;
+  readonly stderr?: string;
+  readonly raw?: string;
+  readonly gate?: string;
   readonly delayMs?: number;
   readonly exitCode?: number;
 }
@@ -29,6 +33,13 @@ export function makeCodex(
   const { account = 'chatgpt', limits = LIMITS, answer = ANSWER } = options;
   const { delayMs = 0, exitCode = 0 } = options;
 
+  const raw = join(bin, 'answer.json');
+  const events = options.events ?? JSON.stringify({
+    type: 'turn.completed',
+    usage: { input_tokens: 41000, cached_input_tokens: 200, output_tokens: 203 },
+  });
+
+  writeFileSync(raw, options.raw ?? JSON.stringify(answer));
   writeFileSync(log, '');
   writeFileSync(join(bin, 'codex'), `#!${ process.execPath }
 const fs = require('node:fs');
@@ -56,12 +67,17 @@ if (args[0] === 'app-server') {
   });
 } else if (args[0] === 'exec') {
   log(fs.readFileSync(0, 'utf8'));
-  setTimeout(() => {
-    if (${ String(exitCode) }) process.exit(${ String(exitCode) });
-    const index = args.findIndex(arg => arg === '-o' || arg === '--output-last-message');
-    if (index >= 0) fs.writeFileSync(args[index + 1], JSON.stringify(${ JSON.stringify(answer) }));
-    console.log(JSON.stringify({ type: 'turn.completed',
-      usage: { input_tokens: 41000, cached_input_tokens: 200, output_tokens: 203 } }));
+  const gate = ${ JSON.stringify(options.gate ?? '') };
+  const until = Date.now() + 10000;
+  setTimeout(function finish() {
+    if (gate && !fs.existsSync(gate) && Date.now() < until) return setTimeout(finish, 5);
+    process.stderr.write(${ JSON.stringify(options.stderr ?? '') });
+    if (!${ String(exitCode) }) {
+      const index = args.findIndex(arg => arg === '-o' || arg === '--output-last-message');
+      if (index >= 0) fs.copyFileSync(${ JSON.stringify(raw) }, args[index + 1]);
+    }
+    console.log(${ JSON.stringify(events) });
+    process.exitCode = ${ String(exitCode) };
   }, ${ String(delayMs) });
 } else process.exit(1);
 `, { mode: 0o700 });

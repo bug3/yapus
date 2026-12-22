@@ -1,9 +1,7 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { readRecord } from '../../../../shared/files/read-record.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { isRecord } from '../../../../shared/is-record.ts';
-import { readTranscriptLines } from '../../../shared/transcript/read-transcript-lines.ts';
 import { blocked, type Job } from '../record/finish-job.ts';
 import type { Result } from '../record/read-job.ts';
 import schema from './answer-schema.json' with { type: 'json' };
@@ -11,18 +9,9 @@ import schema from './answer-schema.json' with { type: 'json' };
 const SUMMARY_LIMIT = 1500;
 const FNV_PRIME = 0x01000193;
 const FNV_OFFSET_BASIS = 0x811c9dc5;
-const URL = /https?:\/\/[^\s"<>\\]+/gu;
-
-export function readTokens(directory: string): number {
-  const events = readTranscriptLines(readFileSync(join(directory, 'events.jsonl'), 'utf8'));
-  const usage = events.findLast((event) => event.type === 'turn.completed')?.usage;
-
-  return isRecord(usage) && typeof usage.input_tokens === 'number'
-    && typeof usage.output_tokens === 'number' ? usage.input_tokens + usage.output_tokens : 0;
-}
 
 // Keep page text in the answer file. The courier holds Bash, so it sees
-// only a verdict word and URL digests for a web job.
+// only a verdict word and digests of text values for a web job.
 export function getAnswer(job: Job, tokens: number): Result {
   const { directory, model, effort, access } = job;
   const raw = readAnswer(directory);
@@ -43,7 +32,7 @@ export function getAnswer(job: Job, tokens: number): Result {
     verdict,
     ...isWeb ? [] : [summary.slice(0, SUMMARY_LIMIT)],
     `answer: ${ path } (${ String(answer.length) } characters)`,
-    ...isWeb ? [`links: ${ getLinks(answer) }`] : [],
+    ...isWeb ? digestLine(answer) : [],
     `model: ${ model }, effort ${ effort }, access ${ access }, ${ String(seconds) } s, `
       + `${ String(tokens) } tokens`,
     `job: ${ basename(directory) }`,
@@ -70,16 +59,39 @@ function readAnswer(directory: string): Readonly<Record<keyof typeof schema.prop
   }
 }
 
-function getLinks(answer: string): string {
-  return [...new Set(answer.match(URL))].map(getDigest).join(' ');
+function digestLine(answer: string): string[] {
+  const pending: unknown[] = [];
+  const texts = new Set<string>();
+
+  try {
+    pending.push(JSON.parse(answer));
+  } catch {
+    return [];
+  }
+
+  // Walk in document order without recursing on deeply nested page content.
+  while (pending.length > 0) {
+    const value = pending.pop();
+
+    if (typeof value === 'string') {
+      texts.add(value.replace(/\s+/gu, ' ').trim());
+    } else if (typeof value === 'object' && value !== null) {
+      for (const item of Object.values(value).reverse()) {
+        pending.push(item);
+      }
+    }
+  }
+
+  return [`digests: ${ [...texts].map(getDigest).join(' ') }`];
 }
 
 // Match deep-dive.js, including its use of UTF-16 units.
-function getDigest(url: string): string {
-  const hash = url.split('').reduce(
-    (hashed, unit) => Math.imul(hashed ^ unit.charCodeAt(0), FNV_PRIME),
-    FNV_OFFSET_BASIS,
-  );
+function getDigest(text: string): string {
+  let hash = FNV_OFFSET_BASIS;
+
+  for (let index = 0; index < text.length; index++) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), FNV_PRIME);
+  }
 
   return (hash >>> 0).toString(16).padStart(8, '0');
 }

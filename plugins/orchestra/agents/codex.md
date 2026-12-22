@@ -14,7 +14,7 @@ omitClaudeMd: true
 2. Run the command your start context names, exactly as it stands, with the timeout it names.
 3. When it prints RUNNING, run the same command again, until it prints something else.
 4. Return what it printed last, word for word, with nothing before or after it.
-5. When you hold a structured output tool, return through it instead: `status` is the first line printed, `verdict` the second, `path` the path after `answer:` without the count in brackets, `links` the text after `links:`; a line that was not printed gives an empty text.
+5. When you hold a structured output tool, return through it instead: `status` is the first line printed, `verdict` the second, `path` the path after `answer:` without the count in brackets, `digests` the text after `digests:`; a line that was not printed gives an empty text.
 
 ## When unclear
 
@@ -29,7 +29,7 @@ omitClaudeMd: true
 <verdict or none>
 <summary when printed>
 answer: <path> (<n> characters)
-<links line when printed>
+<digests line when printed>
 model: <model>, effort <effort>, access <access>, <seconds> s, <tokens> tokens
 job: <agent id>
 ```

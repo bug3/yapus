@@ -171,6 +171,12 @@ test('registers every orchestra hook', () => {
               timeout: 10,
               onFailure: 'block',
             },
+            {
+              type: 'command',
+              if: 'Bash(bash * claude/orchestra/codex/run *)',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/codex/allow',
+              timeout: 10,
+            },
           ],
         },
         // Every Write, since the gate judges the agent type and not the

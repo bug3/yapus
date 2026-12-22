@@ -1,19 +1,25 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { promisify } from 'node:util';
 import { getContext } from '../../../../../../hooks/claude/orchestra/codex/start/get-context.ts';
 import { makeCodex } from '../../../../../helpers/codex/make-codex.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { machinePaths } from '../../../../../helpers/store/machine-paths.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 
-test('runs the start command on the first user message in the session agent file', (t) => {
-  const { env, stateDirectory } = makeStateDirs(t, { plugin: 'orchestra', origin: 'inline' });
-  const { bin, log } = makeCodex(t);
-  const root = join(makeTempDir(t), "a person's folder");
+test('two programs run the start command once and replay it from a sibling', async (t) => {
+  const root = join(makeTempDir(t), "Ada's Client Files");
+  const home = join(root, 'home');
+  const configDirectory = join(home, '.claude');
+  const state = makeStateDirs(t, { plugin: 'orchestra', origin: 'inline', configDirectory });
+  const env = { ...state.env, HOME: home };
+  const { claudeState } = machinePaths({ home, configDirectory, origin: 'inline' });
+  const { bin, log } = makeCodex(t, { delayMs: 100 });
   const agents = join(root, 'chat', 'subagents');
-  const settings = join(stateDirectory, 'global', 'orchestra');
+  const settings = join(claudeState, 'global', 'orchestra');
   const context = getContext({
     agent_id: 'a1', session_id: 's1', cwd: root, transcript_path: join(root, 'chat.jsonl'),
   }, { ...env, CLAUDE_PROJECT_DIR: root });
@@ -36,14 +42,18 @@ test('runs the start command on the first user message in the session agent file
 
   assert.ok(command !== undefined);
 
-  const call = spawnSync('/bin/bash', ['-c', command], {
+  const bash = promisify(execFile);
+  const launch = () => bash('/bin/bash', ['-c', command], {
+    cwd: root,
     env: { ...env, PATH: bin, OPENAI_API_KEY: 'one', CODEX_API_KEY: 'two' },
-    encoding: 'utf8',
     timeout: 15000,
   });
+  const [call, second] = await Promise.all([launch(), launch()]);
   const calls = readFileSync(log, 'utf8');
 
-  assert.equal(call.status, 0, call.stderr);
+  assert.equal(second.stdout, call.stdout);
+  assert.equal(calls.match(/"exec"/gu)?.length, 1);
+  assert.equal(readFileSync(join(settings, 'agents.jsonl'), 'utf8').trim().split('\n').length, 1);
   assert.match(call.stdout, /^DONE\nnone\ndone\nanswer: .*\/answer.md \(3 characters\)/u);
   assert.match(calls, /You are a second mind.*\\n\\nLook here"/u);
   assert.doesNotMatch(calls, /OPENAI_API_KEY|CODEX_API_KEY|Ignore|use: hunt/u);
@@ -54,4 +64,22 @@ test('runs the start command on the first user message in the session agent file
   ]).slice(0, -1)));
   assert.ok(calls.includes(JSON.stringify(['-s', 'read-only', '-c', 'web_search="disabled"',
     '-C', root, '-']).slice(1)));
+
+  assert.ok(call.stdout.includes(`answer: ${ join(root, '.yapus/hybrid/s1/a1/answer.md') }`));
+
+  // Replay from a sibling worktree with an account that would refuse a new call.
+  const sibling = join(root, '..', 'sibling');
+  const other = makeCodex(t, { account: 'apiKey' });
+
+  mkdirSync(sibling);
+
+  const replay = await bash('/bin/bash', ['-c', command], {
+    cwd: sibling,
+    env: { ...env, PATH: `${ other.bin }:${ bin }`, CLAUDE_PROJECT_DIR: sibling },
+    timeout: 5000,
+  });
+
+  assert.equal(replay.stdout, call.stdout);
+  assert.equal(readFileSync(other.log, 'utf8'), '');
+  assert.equal(readFileSync(log, 'utf8'), calls);
 });

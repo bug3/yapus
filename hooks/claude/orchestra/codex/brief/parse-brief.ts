@@ -1,5 +1,5 @@
-import { realpathSync, statSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { existsSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, join, sep } from 'node:path';
 import { getPrintableText } from '../../../../shared/format-message.ts';
 
 export interface Brief {
@@ -85,8 +85,8 @@ export function parseBrief(text: string, projectRoot: string): Parsed {
       return refuse('folder', 'give an absolute directory');
     }
 
-    if (access === 'write' && realpathSync(folder) === realpathSync(projectRoot)) {
-      return refuse('folder', 'give a worktree of its own for write access');
+    if (access === 'write' && !isOwnCheckout(folder, projectRoot)) {
+      return refuse('folder', 'give the root of a worktree of its own for write access');
     }
   } catch {
     return refuse('folder', 'give a directory that exists');
@@ -104,4 +104,13 @@ export function parseBrief(text: string, projectRoot: string): Parsed {
   }
 
   return { brief: { use, access, effort, model, folder, question } };
+}
+
+// Codex writes everywhere under the folder, so it is the root of a checkout
+// that neither is nor holds the project, as a home folder would.
+function isOwnCheckout(folder: string, projectRoot: string): boolean {
+  const root = realpathSync(folder);
+
+  return existsSync(join(root, '.git')) && !`${ realpathSync(projectRoot) }${ sep }`
+    .startsWith(root.endsWith(sep) ? root : `${ root }${ sep }`);
 }

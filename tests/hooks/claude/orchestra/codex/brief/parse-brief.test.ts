@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseBrief } from '../../../../../../hooks/claude/orchestra/codex/brief/parse-brief.ts';
@@ -17,6 +18,9 @@ test('uses the defaults and keeps a header inside the question', () => {
 
 test('takes the headers in any order and a worktree for write access', (t) => {
   const folder = makeTempDir(t);
+
+  writeFileSync(join(folder, '.git'), 'gitdir: elsewhere');
+
   const text = `model: gpt-6.2-a\neffort: xhigh\nfolder: ${ folder }\naccess: write\nuse: a-2\nGo`;
 
   assert.deepEqual(parseBrief(text, ROOT), {
@@ -58,6 +62,20 @@ test('names the key and wrong value of an unsealed header', () => {
 test('asks for a worktree for write with no folder or the project itself', () => {
   assert.match(refusal('access: write\nGo'), /folder.*worktree/);
   assert.match(refusal(`access: write\nfolder: ${ ROOT }/.\nGo`), /folder.*worktree/);
+});
+
+test('refuses write access to a folder that is no checkout or that holds the project', (t) => {
+  const outer = makeTempDir(t);
+  const project = join(outer, 'project');
+
+  mkdirSync(project);
+  writeFileSync(join(outer, '.git'), 'gitdir: elsewhere');
+
+  const holding = parseBrief(`access: write\nfolder: ${ outer }\nGo`, project);
+  const plain = parseBrief(`access: write\nfolder: ${ project }\nGo`, ROOT);
+
+  assert.match(JSON.stringify(holding), /refusal.*worktree/u);
+  assert.match(JSON.stringify(plain), /refusal.*worktree/u);
 });
 
 test('refuses an empty question', () => {

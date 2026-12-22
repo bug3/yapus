@@ -1,13 +1,20 @@
 import { spawn } from 'node:child_process';
-import { closeSync, openSync, statSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { getPrintableText } from '../../../../shared/format-message.ts';
+import { isRecord } from '../../../../shared/is-record.ts';
+import {
+  type TranscriptLine,
+  readTranscriptLines,
+} from '../../../shared/transcript/read-transcript-lines.ts';
 import { blocked, finishJob, type Job } from '../record/finish-job.ts';
-import { getAnswer, readTokens } from './get-answer.ts';
+import { getAnswer } from './get-answer.ts';
 
 const MINUTE_MS = 60000;
 const LIMIT_MINUTES = { web: 10, read: 30, write: 60 } as const;
 const POLL_LIMIT_MS = 5 * MINUTE_MS;
 const CHECK_MS = 1000;
+const ERROR_LIMIT = 300;
 const SCHEMA = join(import.meta.dirname, 'answer-schema.json');
 
 export async function runJob(
@@ -16,19 +23,44 @@ export async function runJob(
   pollLimitMs = POLL_LIMIT_MS,
 ): Promise<void> {
   const status = await execute(job, env, pollLimitMs);
-  const tokens = readTokens(job.directory);
+  const events = readTranscriptLines(readFileSync(join(job.directory, 'events.jsonl'), 'utf8'));
+  const usage = events.findLast((event) => event.type === 'turn.completed')?.usage;
+  const tokens = isRecord(usage) && typeof usage.input_tokens === 'number'
+    && typeof usage.output_tokens === 'number' ? usage.input_tokens + usage.output_tokens : 0;
 
-  switch (status) {
-    case 'completed':
-      finishJob(job, getAnswer(job, tokens), tokens);
-      break;
-    case 'failed':
-      finishJob(job, blocked(job.directory, status, 'Codex did not finish the call'), tokens);
-      break;
-    case 'stopped':
-      finishJob(job, blocked(job.directory, status, 'Codex passed the job or poll limit'), tokens);
-      break;
+  if (status === 'completed') {
+    finishJob(job, getAnswer(job, tokens), tokens);
+  } else if (status === 'failed') {
+    const detail = job.access === 'web' ? '' : lastError(events);
+    const line = detail === '' ? 'Codex did not finish the call'
+      : `Codex did not finish the call: ${ detail }`;
+
+    finishJob(job, blocked(job.directory, 'failed', line), tokens);
+  } else {
+    const line = status === 'deadline'
+      ? `stopped after ${ String(LIMIT_MINUTES[job.access]) } minutes`
+      : 'stopped, no call asked for it in 5 minutes';
+
+    finishJob(job, blocked(job.directory, 'stopped', line), tokens);
   }
+}
+
+function lastError(events: readonly TranscriptLine[]): string {
+  for (const event of events.toReversed()) {
+    if (event.type !== 'error' && event.type !== 'turn.failed') {
+      continue;
+    }
+
+    const error = event.type === 'error' ? event : event.error;
+
+    if (isRecord(error) && typeof error.message === 'string') {
+      const [line = ''] = error.message.split(/[\r\n\u2028\u2029]/u, 1);
+
+      return getPrintableText(line.slice(0, ERROR_LIMIT)).slice(0, ERROR_LIMIT).toWellFormed();
+    }
+  }
+
+  return '';
 }
 
 function getArgs(job: Job): string[] {
@@ -43,6 +75,8 @@ function getArgs(job: Job): string[] {
     '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories',
     '--output-schema', SCHEMA, '--json', '-o', join(directory, 'raw.json'),
     '-m', model, '-c', `model_reasoning_effort="${ effort }"`, '-c', 'approval_policy="never"',
+    // The person's own config may open more folders to every Codex run.
+    '-c', 'sandbox_workspace_write.writable_roots=[]',
     '-s', access === 'write' ? 'workspace-write' : 'read-only', ...search, '-',
   ];
 }
@@ -51,7 +85,7 @@ function execute(
   job: Job,
   env: NodeJS.ProcessEnv,
   pollLimitMs: number,
-): Promise<'completed' | 'failed' | 'stopped'> {
+): Promise<'completed' | 'failed' | 'deadline' | 'idle'> {
   const { directory, access, startedAt } = job;
   const deadline = startedAt + LIMIT_MINUTES[access] * MINUTE_MS;
   const poll = join(directory, 'poll');
@@ -68,17 +102,29 @@ function execute(
   closeSync(events);
 
   return new Promise((resolve) => {
-    let isStopped = false;
+    const interval = Math.min(CHECK_MS, pollLimitMs);
+    let last = statSync(poll, { throwIfNoEntry: false })?.mtimeMs;
+    let watched = 0;
+    let stop: 'deadline' | 'idle' | undefined;
 
     const timer = setInterval(() => {
-      const last = statSync(poll, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+      const current = statSync(poll, { throwIfNoEntry: false })?.mtimeMs;
 
-      if (Date.now() >= deadline || Date.now() - last >= pollLimitMs) {
-        isStopped = true;
-        clearInterval(timer);
-        killGroup(child.pid);
+      // Count only ticks the job witnessed. Sleep advances the clock without polling.
+      watched = current === last ? watched + interval : 0;
+      last = current;
+
+      if (Date.now() >= deadline) {
+        stop = 'deadline';
+      } else if (watched >= pollLimitMs) {
+        stop = 'idle';
+      } else {
+        return;
       }
-    }, Math.min(CHECK_MS, pollLimitMs));
+
+      clearInterval(timer);
+      killGroup(child.pid);
+    }, interval);
 
     child.on('error', () => {
       clearInterval(timer);
@@ -88,11 +134,7 @@ function execute(
       clearInterval(timer);
       killGroup(child.pid);
 
-      if (isStopped) {
-        resolve('stopped');
-      } else {
-        resolve(code === 0 ? 'completed' : 'failed');
-      }
+      resolve(stop ?? (code === 0 ? 'completed' : 'failed'));
     });
   });
 }

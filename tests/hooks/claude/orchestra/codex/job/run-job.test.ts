@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { test } from 'node:test';
+import { readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { test, type TestContext } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { runJob } from '../../../../../../hooks/claude/orchestra/codex/job/run-job.ts';
+import type { Job } from '../../../../../../hooks/claude/orchestra/codex/record/finish-job.ts';
+import { readRecord } from '../../../../../../hooks/shared/files/read-record.ts';
+import { makeCodex } from '../../../../../helpers/codex/make-codex.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
-test('stops Codex and its child when the last poll is too old', async (t) => {
-  const directory = makeTempDir(t);
+test('stops Codex and its child after watching without a poll', async (t) => {
+  const job = prepare(t, 'read');
+  const { directory } = job;
   const bin = makeTempDir(t);
-  const dataDir = makeTempDir(t);
 
   writeFileSync(join(bin, 'codex'), `#!${ process.execPath }
 const child = require('node:child_process').spawn(process.execPath, [
@@ -17,17 +20,78 @@ const child = require('node:child_process').spawn(process.execPath, [
 ]);
 require('node:fs').writeFileSync('group', process.pid + ' ' + child.pid);
 `, { mode: 0o700 });
-  writeFileSync(join(directory, 'brief.md'), 'Look');
-  writeFileSync(join(directory, 'poll'), '');
-  await runJob({
-    directory, dataDir, folder: directory, startedAt: Date.now(), model: 'gpt-x', effort: 'high',
-    access: 'read', use: 'other',
-  }, { PATH: bin }, 1000);
+  await runJob(job, { PATH: bin }, 800);
 
   const [pid, child] = readFileSync(join(directory, 'group'), 'utf8').split(' ');
+  const result = readFileSync(join(directory, 'result.json'), 'utf8');
 
-  assert.match(readFileSync(join(directory, 'result.json'), 'utf8'), /"kind":"stopped"/u);
+  assert.match(result, /"kind":"stopped"/u);
+  assert.match(result, /stopped, no call asked for it in 5 minutes/u);
   await setTimeout(100);
   assert.throws(() => process.kill(Number(pid), 0), { code: 'ESRCH' });
   assert.throws(() => process.kill(Number(child), 0), { code: 'ESRCH' });
+});
+
+function prepare(t: TestContext, access: Job['access']): Job {
+  const directory = makeTempDir(t);
+
+  writeFileSync(join(directory, 'brief.md'), 'Look');
+  writeFileSync(join(directory, 'poll'), '');
+
+  return {
+    directory, dataDir: makeTempDir(t), folder: directory, startedAt: Date.now(),
+    model: 'gpt-x', effort: 'high', access, use: 'other',
+  };
+}
+
+test('sleep adds no missed polls and a changed poll restarts the count', async (t) => {
+  const job = prepare(t, 'read');
+  const { bin } = makeCodex(t);
+
+  t.mock.timers.enable({ apis: ['setInterval'] });
+
+  const pending = runJob(job, { PATH: bin }, 3000);
+
+  // Advance the wall clock independently of the ticks the job observes.
+  t.mock.method(Date, 'now', () => job.startedAt + 6 * 60000);
+  t.mock.timers.tick(2000);
+  utimesSync(join(job.directory, 'poll'), new Date(Date.now()), new Date(Date.now()));
+  t.mock.timers.tick(2000);
+  await pending;
+  assert.match(readFileSync(join(job.directory, 'result.json'), 'utf8'), /"kind":"answered"/u);
+});
+
+test('names the web job limit when it expires before the poll limit', async (t) => {
+  const job = prepare(t, 'web');
+  const { bin } = makeCodex(t);
+
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: job.startedAt + 10 * 60000 });
+
+  const pending = runJob(job, { PATH: bin });
+
+  t.mock.timers.tick(1000);
+  await pending;
+  assert.match(readFileSync(join(job.directory, 'result.json'), 'utf8'),
+    /stopped after 10 minutes/u);
+});
+
+test('adds only the printable first line of the last error for read and write', async (t) => {
+  const message = `fail\t${ 'x'.repeat(400) }`;
+  const error = JSON.stringify({ type: 'error', message: 'retry\nPRIVATE' });
+  const failed = JSON.stringify({ type: 'turn.failed', error: { message } });
+
+  for (const [access, events, expected] of [
+    ['read', [failed, error], 'retry'],
+    ['write', [error, failed], `fail<U+0009>${ 'x'.repeat(288) }`],
+  ] as const) {
+    const job = prepare(t, access);
+    const { bin } = makeCodex(t, { events: events.join('\n'), exitCode: 1 });
+
+    await runJob(job, { PATH: bin });
+
+    const { text } = readRecord(join(job.directory, 'result.json'));
+
+    assert.equal(text,
+      `BLOCKED\nnone\nCodex did not finish the call: ${ expected }\njob: ${ basename(job.directory) }`);
+  }
 });
