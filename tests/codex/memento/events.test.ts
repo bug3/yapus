@@ -73,6 +73,21 @@ test('passes a project rule once per context, only on a matching active turn', a
   assert.equal(await call('gh issue list'), undefined);
 });
 
+test('an event rule reaches the main thread as a rule, with no order to ignore it', async (t) => {
+  const { hook, start, input } = fixture(t);
+  const call = () => checkCommand({ ...hook,
+    input: { ...input, tool_name: 'Bash', tool_input: { command: 'gh issue list' } } });
+  const rule = 'Memory rule .yapus/memory/rules/open.md applies to this call:';
+
+  start('memento');
+  assert.deepEqual(await call(), { hookSpecificOutput: {
+    hookEventName: 'PreToolUse', additionalContext: `${ rule }\nopen-body`,
+  } });
+  assert.deepEqual(await call(), { hookSpecificOutput: {
+    hookEventName: 'PreToolUse', additionalContext: `${ rule } About open Read the file.`,
+  } });
+});
+
 test('only a reserved launch hands its matching event rule to the parent', async (t) => {
   const { hook, start, input } = fixture(t);
   const call = () => checkCommand({ ...hook, event: 'PostToolUse',
