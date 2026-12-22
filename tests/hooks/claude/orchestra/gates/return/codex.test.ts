@@ -108,6 +108,19 @@ test('asks for the stored text even on the third try and passes a fourth mismatc
   assert.deepEqual(session('wrong'), PASS);
 });
 
+test('counts the send-backs anew once the stored text has passed', (t) => {
+  const { session, end } = setup(t);
+
+  end();
+
+  const repeat = session('wrong');
+
+  session('wrong');
+  session('wrong');
+  assert.deepEqual(session(TEXT), PASS);
+  assert.deepEqual(session('wrong'), repeat);
+});
+
 test('leaves a reader with the same id alone', (t) => {
   const { reader, start } = setup(t);
 

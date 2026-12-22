@@ -97,3 +97,37 @@ test('adds only the printable first line of the last error for read and write', 
       + `job: ${ basename(job.directory) }`);
   }
 });
+
+test('says where the edits are when a writing Codex ends without a readable answer', async (t) => {
+  const job = prepare(t, 'write');
+  const { bin } = makeCodex(t, { raw: '{"status":"DONE"' });
+
+  await runJob(job, { PATH: bin });
+
+  assert.equal(readRecord(join(job.directory, 'result.json')).text,
+    'BLOCKED\nnone\nCodex gave no answer in the required form; its edits so far are in '
+    + `${ job.folder }\njob: ${ basename(job.directory) }`);
+});
+
+test('gives the answer back when the agent record cannot be written', async (t) => {
+  const job = prepare(t, 'read');
+  const dataDir = join(job.directory, 'brief.md');
+  const { bin } = makeCodex(t);
+
+  await assert.rejects(runJob({ ...job, dataDir }, { PATH: bin }), { code: 'ENOTDIR' });
+  assert.equal(readRecord(join(job.directory, 'result.json')).kind, 'answered');
+});
+
+test('stores a summary cut inside an emoji as the text it prints', async (t) => {
+  const job = prepare(t, 'read');
+  const summary = `${ 's'.repeat(1499) }🚀`;
+  const { bin } = makeCodex(t, {
+    answer: { status: 'DONE', verdict: 'none', summary, answer: 'yes' },
+  });
+
+  await runJob(job, { PATH: bin });
+
+  const { text } = readRecord(join(job.directory, 'result.json'));
+
+  assert.ok(typeof text === 'string' && text.isWellFormed());
+});

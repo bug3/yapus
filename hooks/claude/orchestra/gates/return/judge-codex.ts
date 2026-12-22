@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
 import { blocked } from '../../codex/record/finish-job.ts';
@@ -36,11 +36,15 @@ export function judgeCodex(
   const directory = prepareDirectory(projectRoot, sessionId, agentId);
   const text = job.kind === 'ended' ? getReturn(job.result, directory, stop) : NO_ANSWER;
 
+  const path = join(directory, 'send-backs');
+
   if (job.kind === 'ended' && (isWorkflow || text.trim() === stop.message?.trim())) {
+    // A later message to this courier starts a count of its own.
+    rmSync(path, { force: true });
+
     return { reason: '' };
   }
 
-  const path = join(directory, 'send-backs');
   const count = existsSync(path) ? Number(readFileSync(path, 'utf8')) : 0;
   const reason = 'not the stored text';
 

@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { readRecord } from '../../../../shared/files/read-record.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
-import { blocked, type Job } from '../record/finish-job.ts';
+import type { Job } from '../record/finish-job.ts';
 import type { Result } from '../record/read-job.ts';
 import schema from './answer-schema.json' with { type: 'json' };
 
@@ -11,13 +11,14 @@ const FNV_PRIME = 0x01000193;
 const FNV_OFFSET_BASIS = 0x811c9dc5;
 
 // Keep page text in the answer file. The courier holds Bash, so it sees
-// only a verdict word and digests of text values for a web job.
-export function getAnswer(job: Job, tokens: number): Result {
+// only a verdict word and digests of text values for a web job. An answer in
+// another form than the schema's gives undefined.
+export function getAnswer(job: Job, tokens: number): Result | undefined {
   const { directory, model, effort, access } = job;
   const raw = readAnswer(directory);
 
   if (raw === undefined) {
-    return blocked(directory, 'failed', 'Codex gave no answer in the required form');
+    return undefined;
   }
 
   const { status, summary, answer } = raw;
@@ -30,7 +31,9 @@ export function getAnswer(job: Job, tokens: number): Result {
   const text = [
     status,
     verdict,
-    ...isWeb ? [] : [summary.slice(0, SUMMARY_LIMIT)],
+    // A cut inside a character would print as another text than the stored
+    // one, which the return gate compares.
+    ...isWeb ? [] : [summary.slice(0, SUMMARY_LIMIT).toWellFormed()],
     `answer: ${ path } (${ String(answer.length) } characters)`,
     ...isWeb ? digestLine(answer) : [],
     `model: ${ model }, effort ${ effort }, access ${ access }, ${ String(seconds) } s, `

@@ -44,8 +44,17 @@ export function blocked(directory: string, kind: 'refused' | 'failed' | 'stopped
   };
 }
 
-// The result releases the caller, which can look up the row at once.
+// The result releases the caller, which can look up the row at once. A row
+// that cannot be written throws and holds no answer back.
 export function finishJob(job: Job, result: Result, tokens: number): void {
+  try {
+    recordJob(job, result, tokens);
+  } finally {
+    writeRecord(join(job.directory, 'result.json'), result);
+  }
+}
+
+function recordJob(job: Job, result: Result, tokens: number): void {
   const { directory, dataDir, use, access, effort, model } = job;
 
   if (result.kind !== 'refused') {
@@ -64,6 +73,4 @@ export function finishJob(job: Job, result: Result, tokens: number): void {
       durationMs: Date.parse(result.endedAt) - job.startedAt,
     });
   }
-
-  writeRecord(join(directory, 'result.json'), result);
 }

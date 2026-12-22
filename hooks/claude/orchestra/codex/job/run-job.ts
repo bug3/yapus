@@ -31,7 +31,10 @@ export async function runJob(
   const edits = job.access === 'write' ? `; its edits so far are in ${ job.folder }` : '';
 
   if (status === 'completed') {
-    finishJob(job, getAnswer(job, tokens), tokens);
+    const answer = getAnswer(job, tokens)
+      ?? blocked(job.directory, 'failed', `Codex gave no answer in the required form${ edits }`);
+
+    finishJob(job, answer, tokens);
   } else if (status === 'failed') {
     const detail = job.access === 'web' ? '' : lastError(events);
     const line = detail === '' ? 'Codex did not finish the call'
