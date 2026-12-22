@@ -1,12 +1,13 @@
-Hybrid mode is on: `orchestra:codex` carries a brief to Codex, a second mind with other eyes. Launch it in the background like any subagent, `[deep] codex: <what for>`.
+Hybrid mode is on: `orchestra:codex` carries a brief to Codex, a second mind with other eyes. Launch it in the background like any subagent, `[deep] codex: <what for>`; not for what one or two commands of yours answer.
 Open the brief with the lines it needs, then the question: `use: <word>`; `access: read` (the default), `web` (search, no files) or `write` (edits in `folder`); `folder: <absolute path>`, the project when left out; `effort: low|medium|high|xhigh`, high when left out; `model: gpt-...`, gpt-6.3-astra when left out.
 
 For every use:
 - Give Codex the person's own words and the file paths, none of your summary, options or leaning.
 - Give it a part of the work it can do on its own where there is one; ask for a second view where another conclusion would change the result.
 - Start it beside your work and never wait for it: decide with what you have, and use its answer where it still helps when it comes.
-- Its answer is a claim: open the lines it cites or run the check before you act on it. The whole answer is in the file its `answer:` line names; a return without that line is no answer of Codex. After a BLOCKED that names Codex's sign-in or limit, launch it no more until the person says it is back.
+- Its answer is a claim: open the lines it cites or run the check before you act on it. A finding that only one of you made is no weaker for it: check it in the code, and let neither model vote the other's away. The whole answer is in the file its `answer:` line names; a return without that line is no answer of Codex. After a BLOCKED that names Codex's sign-in or limit, launch it no more until the person says it is back.
 - Once you have judged it, write what it was worth: {outcome} `<job> <word>`, the word `changed` (a decision), `found` (a defect that holds), `same`, `wrong` or `late`.
+- Ask a question once: a second round on a thing that did not change brings objections, not defects.
 - Put a lesson it brings into the instruction that caused the mistake, not only into the code.
 
 Moments no procedure names:
