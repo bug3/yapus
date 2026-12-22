@@ -323,7 +323,7 @@ test('stores account refusals without executing or recording a job', async (t) =
   for (const [options, reason] of [
     [{ delayMs: 6000 }, /Codex did not answer: timed out after 5 seconds/u],
     [{ account: 'apiKey' }, /apiKey, which bills each call/u],
-    [{ limits: full }, /weekly limit is used up; it resets 2026-12-26T22:56Z/u],
+    [{ limits: full }, /weekly limit is used up; it resets 2026-12-26T22:57Z/u],
   ] as const) {
     const { call, record } = setup(t, 'Ask');
     const { bin, log } = makeCodex(t, options);

@@ -60,12 +60,13 @@ export async function applyHybrid(
   }
 
   if (codex.kind === 'blocked') {
-    return { kind: 'text', text: text + BLOCKED };
+    return { kind: 'text', text: text + BLOCKED + SENT };
   }
 
   const hunt = tryReadBugHunt(dataDir, sessionId);
-  const hint = hunt.kind === 'value' && hunt.value === 'off' ? HUNT_OFF : '';
-  const rules = inForce.value === 'on' && isOrchestraOn ? `\n${ formatRules(target) }` : '';
+  const isOn = inForce.value === 'on';
+  const hint = isOn && hunt.kind === 'value' && hunt.value === 'off' ? HUNT_OFF : '';
+  const rules = isOn && isOrchestraOn ? `\n${ formatRules(target) }` : '';
 
   return { kind: 'text', text: text + SENT + hint + rules };
 }

@@ -15,6 +15,7 @@ type Fields = Readonly<Record<string, unknown>>;
 const LIMIT_SECONDS = 5;
 const WEEK_MINUTES = 10080;
 const SHORT_MINUTES = 300;
+const MINUTE_MS = 60000;
 const ARGS = ['app-server', '--stdio', '--disable', 'plugins', '--disable', 'hooks'] as const;
 const CLIENT = { name: 'yapus', title: 'Yapus', version: '1.0.0' } as const;
 
@@ -137,20 +138,33 @@ function describeLimit({ ordinaryUsageAllowed, rateLimits }: Fields): CodexState
     return unanswered('missing weekly limit');
   }
 
-  const reset = `${ new Date(limit.resetsAt * 1000).toISOString().slice(0, 16) }Z`;
+  const name = limit.windowDurationMins === SHORT_MINUTES ? '5-hour' : 'weekly';
+  const reset = formatReset(limit.resetsAt);
 
-  if (full.length > 0 || ordinaryUsageAllowed === false
-    || typeof rateLimitReachedType === 'string') {
-    const name = limit.windowDurationMins === SHORT_MINUTES ? '5-hour' : 'weekly';
-
+  if (full.length > 0) {
     return blocked(`Codex's ${ name } limit is used up; it resets ${ reset }`);
+  }
+
+  if (ordinaryUsageAllowed === false || typeof rateLimitReachedType === 'string') {
+    const next = Math.min(...windows.map((window) => window.resetsAt)
+      .filter((resetsAt) => typeof resetsAt === 'number'));
+
+    return blocked('Codex refuses calls now, though no window it reports is at 100 percent; '
+      + `the next one resets ${ formatReset(next) }`);
   }
 
   return {
     kind: 'ready',
-    line: `Codex is ready: ${ String(limit.usedPercent) } percent of its weekly limit is used, `
+    line: `Codex is ready: ${ String(limit.usedPercent) } percent of its ${ name } limit is used, `
       + `reset ${ reset }`,
   };
+}
+
+// The next whole minute: a call at the printed time finds the window open.
+function formatReset(resetsAt: number): string {
+  const time = Math.ceil(resetsAt * 1000 / MINUTE_MS) * MINUTE_MS;
+
+  return `${ new Date(time).toISOString().slice(0, 16) }Z`;
 }
 
 function unanswered(detail: string): CodexState {

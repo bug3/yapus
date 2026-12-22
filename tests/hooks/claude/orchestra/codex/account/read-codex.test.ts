@@ -17,7 +17,7 @@ test('reports the weekly use and UTC reset when the weekly window is secondary',
 
   assert.deepEqual(await readCodex({ PATH: bin }), {
     kind: 'ready',
-    line: 'Codex is ready: 19 percent of its weekly limit is used, reset 2026-12-26T22:56Z',
+    line: 'Codex is ready: 19 percent of its weekly limit is used, reset 2026-12-26T22:57Z',
   });
 });
 
@@ -33,7 +33,7 @@ test('names the full window with the later reset even without a reached flag', a
     const { bin } = makeCodex(t, { limits: { rateLimits } });
 
     assert.deepEqual(await readCodex({ PATH: bin }), {
-      kind: 'blocked', line: "Codex's 5-hour limit is used up; it resets 2026-12-26T22:56Z",
+      kind: 'blocked', line: "Codex's 5-hour limit is used up; it resets 2026-12-26T22:57Z",
     });
   }
 
@@ -42,7 +42,7 @@ test('names the full window with the later reset even without a reached flag', a
   const { bin } = makeCodex(t, { limits: { rateLimits } });
 
   assert.deepEqual(await readCodex({ PATH: bin }), {
-    kind: 'blocked', line: "Codex's weekly limit is used up; it resets 2026-12-26T22:56Z",
+    kind: 'blocked', line: "Codex's weekly limit is used up; it resets 2026-12-26T22:57Z",
   });
 });
 
@@ -80,7 +80,31 @@ test('names the reset of the primary window when the limit is reached', async (t
   });
 
   assert.deepEqual(await readCodex({ PATH: bin }), {
-    kind: 'blocked', line: "Codex's weekly limit is used up; it resets 2026-12-26T22:56Z",
+    kind: 'blocked', line: "Codex's weekly limit is used up; it resets 2026-12-26T22:57Z",
+  });
+});
+
+test('names the 5-hour window when the account has no other', async (t) => {
+  const primary = { usedPercent: 90, windowDurationMins: 300, resetsAt: 1798325803 };
+  const { bin } = makeCodex(t, { limits: { rateLimits: { primary } } });
+
+  assert.deepEqual(await readCodex({ PATH: bin }), {
+    kind: 'ready',
+    line: 'Codex is ready: 90 percent of its 5-hour limit is used, reset 2026-12-26T22:57Z',
+  });
+});
+
+test('blames no window for a refusal while none is full', async (t) => {
+  const primary = { usedPercent: 90, windowDurationMins: 300, resetsAt: 1798000000 };
+  const secondary = { usedPercent: 19, windowDurationMins: 10080, resetsAt: 1798325803 };
+  const { bin } = makeCodex(t, {
+    limits: { ordinaryUsageAllowed: false, rateLimits: { primary, secondary } },
+  });
+
+  assert.deepEqual(await readCodex({ PATH: bin }), {
+    kind: 'blocked',
+    line: 'Codex refuses calls now, though no window it reports is at 100 percent; '
+      + 'the next one resets 2026-12-23T04:27Z',
   });
 });
 

@@ -25,7 +25,8 @@ test('keeps a session on over a global off even when Codex is blocked', (t) => {
   assert.deepEqual([on.status, off.status, show.status], [0, 0, 0]);
   assert.equal(on.stdout, `wrote ${ session }; this session's hybrid mode is on (session)\n`
     + 'Codex is not signed in; run codex login\n'
-    + 'The mode waits for Codex: turn it on again once Codex is back.\n');
+    + 'The mode waits for Codex: turn it on again once Codex is back.\n'
+    + 'What Codex is given and what it opens go to OpenAI.\n');
   assert.equal(off.stdout, `wrote ${ global }; this session's hybrid mode is on (session)\n`);
   assert.equal(show.stdout, 'hybrid: on (session)\nCodex is not signed in; run codex login\n');
 });
@@ -42,8 +43,22 @@ test('names the bug hunt switch at on, and only while the hunt is off', (t) => {
 
   const on = spawnSync(process.execPath, args, options);
 
-  assert.match(off.stdout, /2026-12-26T22:56Z\nWhat Codex is given and what it opens go to OpenAI\.\nThe bug hunt is off; \/orchestra:bug-hunt on /u);
+  assert.match(off.stdout, /2026-12-26T22:57Z\nWhat Codex is given and what it opens go to OpenAI\.\nThe bug hunt is off; \/orchestra:bug-hunt on /u);
   assert.match(on.stdout, /go to OpenAI\.\n\nHybrid mode is on/u);
+});
+
+test('promises no Codex hunter to a session whose own switch is off', (t) => {
+  const { pluginDataDir, env } = makeStateDirs(t, PLUGIN);
+  const { bin } = makeCodex(t);
+  const options = { env: { ...env, PATH: bin }, encoding: 'utf8', timeout: 10000 } as const;
+  const args = [MAIN, pluginDataDir, 's1'];
+
+  spawnSync(process.execPath, [...args, 'off'], options);
+
+  const on = spawnSync(process.execPath, [...args, 'on', '--global'], options);
+
+  assert.match(on.stdout, /this session's hybrid mode is off \(session\)/u);
+  assert.match(on.stdout, /go to OpenAI\.\n$/u);
 });
 
 test('shows every session by newest use, counting only the last word for each job', (t) => {
@@ -75,7 +90,7 @@ test('shows every session by newest use, counting only the last word for each jo
 
   assert.equal(show.status, 0, show.stderr);
   assert.equal(show.stdout, 'hybrid: off (default)\n'
-    + 'Codex is ready: 19 percent of its weekly limit is used, reset 2026-12-26T22:56Z\n'
+    + 'Codex is ready: 19 percent of its weekly limit is used, reset 2026-12-26T22:57Z\n'
     + 'hands: 1 call, 1 not judged\n'
     + 'blind-design: 4 calls, 2 changed, 1 same, 1 not judged\n');
 });
