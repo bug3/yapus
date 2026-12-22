@@ -35,7 +35,7 @@ Have the plan of deep work written, reviewed once, decided with the person and b
 
 ## Land
 
-- Land the finishers' commits on one branch in the plan's order, when a later slice needs them and at the end, by a cherry-pick loop that stops at the first conflict, and run the oracle on the landed tip. A slice that changed only files in the plan's directory has landed when it returns.
+- Land the finishers' commits on one branch in the plan's order, when a later slice needs them and at the end, by a cherry-pick loop that stops at the first conflict, and run the oracle on the landed tip. A slice that changed nothing, or only files in the plan's directory, has landed when it returns.
 - When every slice has returned, land all commits but the version commit, and start in one message every review of the whole change that applies: `orchestra:diff-reviewer` on the whole diff when the plan holds five or more slices or slices that share state or a code path, and each other review that the person's, the project's or the session's instructions name.
 - Land the version commit after the commits that repair their findings, and run on the repaired tip each measurement the plan names for the whole.
 

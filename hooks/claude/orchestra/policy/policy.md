@@ -33,7 +33,7 @@ Do not split the launch to pass the check. A larger limit or another plan is the
 
 ## ORCH-7. Before you report a change of more than 150 lines as done, have orchestra:diff-reviewer read it once.
 
-Count what changed since the session started, committed or not, without a finisher's commits. Give it the diff in a file and the acceptance criteria. Repair the defects a REWORK names, let the oracle pass, and have the diff of that repair read once, with those defects and the criteria. What you repair after that, report to the person as not read again. When a review returns no verdict, the change is not done: tell the person why. Leave the nits unless they ask for them.
+Count what changed since the session started, committed or not, without a finisher's commits. Give it the diff in a file and the acceptance criteria. Repair the defects it names, let the oracle pass, and have the diff of this first repair read once, with those defects and the criteria. What you repair after that, report to the person as not read again. When a review returns no verdict, the change is not done: tell the person why. Leave the nits unless they ask for them.
 
 ## ORCH-8. Ask the person every question in the question box (AskUserQuestion), the most consequential first. Say in the question what it is about, and in each option what changes for them.
 
