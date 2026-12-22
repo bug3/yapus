@@ -4,6 +4,12 @@ import { isSafeId } from '../../../../shared/is-safe-id.ts';
 // What a stop that lacks a field the gate judges by is refused with.
 export const MISSING_FIELDS = 'agent_type, last_assistant_message or stop_hook_active is missing';
 
+// A command of the Bash tool that Claude Code runs in the background.
+export interface RunningShell {
+  readonly id: string;
+  readonly command: string;
+}
+
 export interface Stop {
   readonly sessionId: string;
   readonly agentType: string;
@@ -19,6 +25,9 @@ export interface Stop {
   // The path of the subagent's transcript, a JSONL file; undefined when the
   // payload lacks it.
   readonly transcriptPath: string | undefined;
+  // Those of the whole session, not of the subagent alone; none when the
+  // payload lacks the list.
+  readonly runningShells: readonly RunningShell[];
 }
 
 export type Parsed =
@@ -45,6 +54,7 @@ export function parseStop(stdinText: string): Parsed {
     stop_hook_active: isRetry = false,
     agent_id: agentId,
     agent_transcript_path: transcriptPath,
+    background_tasks: tasks,
   } = payload;
 
   if (!isSafeId(sessionId)) {
@@ -68,8 +78,25 @@ export function parseStop(stdinText: string): Parsed {
       isRetry,
       agentId: typeof agentId === 'string' ? agentId : undefined,
       transcriptPath: typeof transcriptPath === 'string' ? transcriptPath : undefined,
+      runningShells: getRunningShells(tasks),
     },
   };
+}
+
+function getRunningShells(tasks: unknown): RunningShell[] {
+  return Array.isArray(tasks)
+    ? tasks.map((task) => getRunningShell(task)).filter((shell) => shell !== undefined)
+    : [];
+}
+
+function getRunningShell(task: unknown): RunningShell | undefined {
+  if (!isRecord(task) || task.type !== 'shell' || task.status !== 'running') {
+    return undefined;
+  }
+
+  const { id, command } = task;
+
+  return typeof id === 'string' && typeof command === 'string' ? { id, command } : undefined;
 }
 
 function makeFailure(reason: string): Parsed {

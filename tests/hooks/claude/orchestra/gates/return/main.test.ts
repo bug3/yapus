@@ -33,6 +33,35 @@ test('exits 2 and tells the subagent to shorten a first return over the cap', (t
   assert.match(hookRun.stderr, /^yapus orchestra return: the return has 12001 characters/);
 });
 
+test('exits 2 and tells a runner to wait for the command it started', (t) => {
+  const transcriptPath = join(makeTempDir(t), 'agent-a1.jsonl');
+  const call = { type: 'tool_use', id: 'toolu_1', name: 'Bash' };
+  const content = 'one\nCommand was moved to the background (ID: b1) after running for 180s.';
+  const result = { type: 'tool_result', tool_use_id: 'toolu_1', content };
+
+  writeFileSync(transcriptPath, [
+    JSON.stringify({ type: 'assistant', message: { content: [call] } }),
+    JSON.stringify({ type: 'user', message: { content: [result] } }),
+  ].join('\n'));
+
+  const hookRun = runHook(t, {
+    ...FIELDS,
+    agent_type: 'orchestra:runner',
+    agent_transcript_path: transcriptPath,
+    last_assistant_message: 'It still runs.',
+    background_tasks: [{
+      id: 'b1', type: 'shell', status: 'running', command: 'sleep 200\necho "EXIT=$?"',
+    }],
+  });
+
+  assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
+    2,
+    '',
+    '`sleep 200\necho "EXIT=$?"` still runs in the background; wait until it has ended, do not '
+      + 'start it again, then return the report of every command\n',
+  ]);
+});
+
 test('exits 0 with no output and no row for the stop of a workflow agent', (t) => {
   const tempDir = makeTempDir(t);
 

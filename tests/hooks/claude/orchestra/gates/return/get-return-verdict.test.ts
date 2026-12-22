@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { type TestContext, test } from 'node:test';
 import {
   getReturnVerdict,
 } from '../../../../../../hooks/claude/orchestra/gates/return/get-return-verdict.ts';
@@ -11,6 +11,10 @@ const FIELDS = { session_id: 's1', agent_type: 'orchestra:reader' };
 const SHORT = JSON.stringify({ ...FIELDS, last_assistant_message: 'a'.repeat(12000) });
 const LONG_FIELDS = { ...FIELDS, last_assistant_message: 'a'.repeat(12001) };
 const LONG = JSON.stringify(LONG_FIELDS);
+const RUNNER = { ...FIELDS, agent_type: 'orchestra:runner', last_assistant_message: 'STARTED' };
+const COMMAND = 'sleep 25; echo finished > done.txt';
+const WAIT = `\`${ COMMAND }\` still runs in the background; wait until it has ended, do not `
+  + 'start it again, then return the report of every command';
 
 test('passes a return at the cap and logs it', (t) => {
   const dataDir = makeTempDir(t);
@@ -146,6 +150,52 @@ test('passes a second return over the cap and logs its length', (t) => {
   );
 });
 
+test('sends back a runner whose own command still runs and says why in the log', (t) => {
+  const { dataDir, stop } = makeRunning(t);
+
+  assert.deepEqual(getReturnVerdict({ stdinText: stop(RUNNER), dataDir, time: 't' }), {
+    kind: 'repeat',
+    detail: WAIT,
+  });
+  assert.match(
+    readFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), 'utf8'),
+    /"allowed":false,"reason":"return while a command still runs"/,
+  );
+});
+
+test('names the cap too when the return of such a runner is over it', (t) => {
+  const { dataDir, stop } = makeRunning(t);
+  const long = stop({ ...RUNNER, last_assistant_message: 'a'.repeat(12001) });
+
+  assert.deepEqual(getReturnVerdict({ stdinText: long, dataDir, time: 't' }), {
+    kind: 'repeat',
+    detail: `${ WAIT }; the return has 12001 characters, over the cap of 12000; return the most `
+      + 'useful part, say what was cut and name the follow-up questions',
+  });
+});
+
+test('passes the second stop of a runner whose own command still runs', (t) => {
+  const { dataDir, stop } = makeRunning(t);
+  const retry = stop({ ...RUNNER, stop_hook_active: true });
+
+  assert.deepEqual(getReturnVerdict({ stdinText: retry, dataDir, time: 't' }), { kind: 'pass' });
+});
+
+test('passes a runner beside a command that another agent started', (t) => {
+  const { dataDir, stop } = makeRunning(t);
+  const foreign = { id: 'b2cd1zqiw', type: 'shell', status: 'running', command: 'sleep 60' };
+  const beside = stop({ ...RUNNER, background_tasks: [foreign] });
+
+  assert.deepEqual(getReturnVerdict({ stdinText: beside, dataDir, time: 't' }), { kind: 'pass' });
+});
+
+test('passes another agent whose own command still runs', (t) => {
+  const { dataDir, stop } = makeRunning(t);
+  const reader = stop({ ...RUNNER, agent_type: 'orchestra:reader' });
+
+  assert.deepEqual(getReturnVerdict({ stdinText: reader, dataDir, time: 't' }), { kind: 'pass' });
+});
+
 // A log written to an empty directory name would throw, so passing is the
 // proof that none was tried.
 test('judges without a log when the plugin data directory is empty', () => {
@@ -184,3 +234,29 @@ test('blocks a stop it cannot read', () => {
     detail: 'stdin is not JSON; the stop is blocked',
   });
 });
+
+// A stop of an agent whose transcript names the one running shell as its own.
+function makeRunning(t: TestContext) {
+  const dataDir = makeTempDir(t);
+  const transcriptPath = join(dataDir, 'agent.jsonl');
+  const call = { type: 'tool_use', id: 'toolu_1', name: 'Bash' };
+  const result = {
+    type: 'tool_result', tool_use_id: 'toolu_1',
+    content: 'Command running in background with ID: bx3ne6db8. Output is being written to: /x',
+  };
+  const lines = [
+    { type: 'assistant', message: { content: [call] } },
+    { type: 'user', message: { content: [result] } },
+  ];
+
+  writeFileSync(transcriptPath, lines.map((line) => JSON.stringify(line)).join('\n'));
+
+  return {
+    dataDir,
+    stop: (fields: object) => JSON.stringify({
+      agent_transcript_path: transcriptPath,
+      background_tasks: [{ id: 'bx3ne6db8', type: 'shell', status: 'running', command: COMMAND }],
+      ...fields,
+    }),
+  };
+}
