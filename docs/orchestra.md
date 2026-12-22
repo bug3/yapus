@@ -82,10 +82,11 @@ The mode needs the Codex CLI on `PATH`, signed in with a ChatGPT account through
 | the [bug hunt](#deep-work), when it is on | one of the two hunts, the other by `bug-hunter` | `bug-hunt` |
 | a [deep dive](/contextus#deep-dive) | more sources, and evidence against a claim | `deep-dive` |
 | the direction facts of an [`/afk` run](/autonomia#unattended-runs) | whether the work heads for the goals, what is stuck and what can start now | `companion` |
+| the end of a deep work | what in the session's record cost most, and the smallest change that would prevent it | `look-back` |
 
 The main agent launches `orchestra:codex` in the background with a description such as `[deep] codex: <what for>`, so it stands on the screen among the subagents. It is a Claude agent on Haiku that carries the brief to Codex and the answer back; outside a deep dive it counts toward the [launch budget](#launch-limits). The model is GPT-6.3 Astra unless the brief names another. The rules of the mode tell the main agent to give Codex the person's own words and none of its own view, to go on without waiting for the answer, to check the answer before it acts on it, and to record what it was worth. `/orchestra:hybrid` shows these outcomes per use, and `/orchestra:agent-report` counts the calls. The brief, the whole answer and Codex's events of each call stay in the project, in `.yapus/hybrid/<session id>/<agent id>/`, which git ignores.
 
-What leaves the machine: the brief, the person's words in it, and every file Codex opens go to OpenAI. Its sandbox does not keep it from opening files outside the project. It can write only when the brief says `access: write`, which the rules name for `hands` alone: in the folder the brief names, where the main agent is told to give a worktree and the project's own root is refused, and in the temporary folders. It cannot commit: the main agent tests the change and commits it. When it searches the web it holds no shell.
+What leaves the machine: the brief, the person's words in it, and every file Codex opens, for `look-back` the session's own transcript among them, go to OpenAI. Its sandbox does not keep it from opening files outside the project. It can write only when the brief says `access: write`, which the rules name for `hands` alone: in the folder the brief names, which must be a linked worktree of the project other than the session's, and in the temporary folders. It cannot commit: the main agent tests the change and commits it. When it searches the web it holds no shell.
 
 Limits:
 
