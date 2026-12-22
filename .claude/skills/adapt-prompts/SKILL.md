@@ -41,7 +41,7 @@ Add to `research.md` each advice that could change a text here, with its source,
 Take every text that reaches the model: agent definitions, skills, the prompts of workflows, what hooks put into a session or refuse with, the sentences in their code, the briefs of Codex workers, standards and project rules. Read each one with the tools its reader holds, on the installed version of Claude Code or Codex, for a terminal session, a headless one and a worktree beside the checkout. The looks:
 
 1. An order the reader cannot carry out, with its tools, in its session or at that moment.
-2. A false sentence on the program, a tool, a path or a command. Check it in the code, in the documentation or by running it.
+2. A false sentence on the program, a tool, a path or a command. Check it in the code, in the documentation or by running it, and say in which kind of session it ran: a headless trial shows nothing for a terminal.
 3. A choice that has no true answer in some case.
 4. Two texts one reader gets, or two parts of one text, that cannot both be obeyed.
 5. An order or a text that is meant for someone other than the one who gets it.
@@ -62,7 +62,7 @@ Write `inventory.json` before the first repair:
 
 ## 6. Repair
 
-- Repair a finding in every text that rests on the same fact, one intent a commit, with the tests that hold its words. Before every commit, the one that raises the versions included, run the check as `YAPUS_VERSIONS_BASE=HEAD npm run test:affected`: the versions tests read commits, so without it they fail from the first committed change of a plugin until its raise is committed.
+- Repair a finding in every text that rests on the same fact, one intent a commit, with the tests that hold its words. Before every commit run the check of `.claude/rules/test-loop.md`.
 - A guard on a step that cannot be undone, an approval the person keeps and a form a program reads keep their meaning.
 - Write one text for all its readers. Where one model needs something else, name the model in a line of that text, and carry no wording tuned on a small model to another one (<https://arxiv.org/html/2606.20512>). A refusal names what was refused and hints at no other way to do it (<https://arxiv.org/html/2611.37500>).
 - Change no model and no effort. When a source or a count speaks for another effort, propose it with what a trial would cost.
