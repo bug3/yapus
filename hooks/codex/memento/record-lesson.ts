@@ -41,8 +41,10 @@ const SORTING = [
     + '"next time <situation>, I meet this through <channel>" with the first channel, in this '
     + 'order, that can carry it: a check; a text loaded by its path or task; a rule handed at its '
     + 'call by its event: line; the list at the session\'s start. When a rule already answers a '
-    + 'correction, move that rule to the next channel that can carry it and stop sorting. '
-    + 'Otherwise take the first step that fits.',
+    + 'correction, stop sorting: move the rule to the next channel that can carry it when it had '
+    + 'not reached you, and record home nothing with its path in the reason when you had read it '
+    + 'and did not follow it, since another channel would not have helped. Otherwise take the '
+    + 'first step that fits.',
   '1. Nothing: the repository, git, a rule or the corrected row itself already holds it, it will '
     + 'not recur, obeying it would cost more than the mistake, or no channel can carry it. Repair '
     + 'a wrong or unread holder in place.',

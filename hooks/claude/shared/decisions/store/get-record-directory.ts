@@ -10,10 +10,10 @@ export const NO_CONFIG_DIRECTORY = 'the configuration directory, CLAUDE_CONFIG_D
   + '.claude under HOME, is not set or not an absolute path';
 
 // The person's decision record, one for every project and for Claude Code
-// and Codex: ~/.yapus/user-data/decisions, or undefined when the environment
-// names neither CLAUDE_CONFIG_DIR nor HOME, or names a relative one, which
-// each program would resolve against its own working directory and the
-// person's command refuses. Only a hook calls it and passes the directory
+// and Codex: ~/.yapus/user-data/decisions, or undefined when HOME is not an
+// absolute path, or CLAUDE_CONFIG_DIR is set and is not one: each program
+// would resolve a relative one against its own working directory, and the
+// person's command refuses it. Only a hook calls it and passes the directory
 // on, so a program the main agent runs never takes the record's place from its
 // own environment.
 export function getRecordDirectory(env: NodeJS.ProcessEnv): string | undefined {
