@@ -28,6 +28,8 @@ export async function runJob(
   const tokens = isRecord(usage) && typeof usage.input_tokens === 'number'
     && typeof usage.output_tokens === 'number' ? usage.input_tokens + usage.output_tokens : 0;
 
+  const edits = job.access === 'write' ? `; its edits so far are in ${ job.folder }` : '';
+
   if (status === 'completed') {
     finishJob(job, getAnswer(job, tokens), tokens);
   } else if (status === 'failed') {
@@ -35,15 +37,13 @@ export async function runJob(
     const line = detail === '' ? 'Codex did not finish the call'
       : `Codex did not finish the call: ${ detail }`;
 
-    finishJob(job, blocked(job.directory, 'failed', line), tokens);
+    finishJob(job, blocked(job.directory, 'failed', `${ line }${ edits }`), tokens);
   } else {
     const cause = status === 'deadline'
       ? `stopped after ${ String(LIMIT_MINUTES[job.access]) } minutes`
       : 'stopped, no call asked for it in 5 minutes';
-    const line = job.access === 'write' ? `${ cause }; its edits so far are in ${ job.folder }`
-      : cause;
 
-    finishJob(job, blocked(job.directory, 'stopped', line), tokens);
+    finishJob(job, blocked(job.directory, 'stopped', `${ cause }${ edits }`), tokens);
   }
 }
 

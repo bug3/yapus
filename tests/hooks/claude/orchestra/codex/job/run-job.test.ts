@@ -91,7 +91,9 @@ test('adds only the printable first line of the last error for read and write', 
 
     const { text } = readRecord(join(job.directory, 'result.json'));
 
-    assert.equal(text,
-      `BLOCKED\nnone\nCodex did not finish the call: ${ expected }\njob: ${ basename(job.directory) }`);
+    const edits = access === 'write' ? `; its edits so far are in ${ job.folder }` : '';
+
+    assert.equal(text, `BLOCKED\nnone\nCodex did not finish the call: ${ expected }${ edits }\n`
+      + `job: ${ basename(job.directory) }`);
   }
 });
