@@ -165,20 +165,24 @@ function describeFallBack(fallBack: FallBack): string {
 }
 
 async function runParts(tests: readonly string[]): Promise<number> {
-  const parts = [
-    runPart('tsc', ['node_modules/.bin/tsc', '-p', '.']),
-    runPart('eslint', ['node_modules/.bin/eslint', '--max-warnings', '0', '--flag',
-      'unstable_native_nodejs_ts_config', '.']),
-    runPart('tests', ['npm', 'run', 'test:files', '--', ...tests]),
-  ];
+  const parts: ReturnType<typeof runPart>[] = [];
   const interrupt = (): void => {
     for (const part of parts) {
       part.stop();
     }
   };
 
+  // Listen before the first part starts: a signal that finds no listener ends
+  // this process and leaves the parts running.
   process.on('SIGINT', interrupt);
   process.on('SIGTERM', interrupt);
+
+  parts.push(
+    runPart('tsc', ['node_modules/.bin/tsc', '-p', '.']),
+    runPart('eslint', ['node_modules/.bin/eslint', '--max-warnings', '0', '--flag',
+      'unstable_native_nodejs_ts_config', '.']),
+    runPart('tests', ['npm', 'run', 'test:files', '--', ...tests]),
+  );
 
   const reports = await Promise.all(parts.map((part) => part.report));
 
