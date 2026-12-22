@@ -17,6 +17,7 @@ import {
 import { getBoundPlan } from '../finish/read-plan-criteria.ts';
 import { readHandoverCommit } from '../landing/get-handover-commit.ts';
 import { getRunBranch, type RunBranch } from '../landing/get-run-branch.ts';
+import { isMasterPlan } from '../../../shared/plans/find-master-plan.ts';
 import { readFinishResults } from '../report/read-finish-files.ts';
 import {
   DONE_OUTCOMES,
@@ -301,8 +302,9 @@ function judgeItem(state: RunState, item: string, time: string): Recorded {
     return fail(`${ item } names no paths to judge; revise finish.json`);
   }
 
+  const plan = getBoundPlan(state, finish.list);
   const branch = getRunBranch(
-    { state, list: finish.list, plan: getBoundPlan(state, finish.list) },
+    { state, list: finish.list, plan },
     () => readHandoverCommit(runDirectory),
   );
 
@@ -315,7 +317,9 @@ function judgeItem(state: RunState, item: string, time: string): Recorded {
   const diff = getRunDiff(state, branch, listed.check.paths);
 
   if (diff === '') {
-    return fail(getEmptyDiffReason(state, item, branch));
+    return fail(plan?.text !== undefined && isMasterPlan(plan.text)
+      ? getMasterPlanReason(state, item)
+      : getEmptyDiffReason(state, item, branch));
   }
 
   const directory = join(runDirectory, RUN_FILES.judge);
@@ -544,6 +548,14 @@ function getAskRefusal(
     .map(({ cause, refused, remedy }) => `${ cause }: ${ refused.join(', ') }; ${ remedy }`);
 
   return refusals.length === 0 ? undefined : refusals.join('; ');
+}
+
+// Why a review item of a run with a master plan has an empty diff: its
+// sub-plans land in worktrees of their own, which no review reads.
+function getMasterPlanReason({ workRoot }: RunState, item: string): string {
+  return `the diff of ${ item } is empty: its paths did not change in ${ workRoot } since the `
+    + 'restore point, and with a master plan a review reads no other work tree; check the work of '
+    + 'a sub-plan with a command run in its worktree, and revise finish.json';
 }
 
 // Why the diff of the item on the run's branch, empty, gives the judge
