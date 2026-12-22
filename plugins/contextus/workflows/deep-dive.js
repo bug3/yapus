@@ -130,6 +130,7 @@ const CLAIM_LENGTH = 240;
 const NOTE_LENGTH = 200;
 const ELLIPSIS = '...';
 const CODEX_VOTE_LIMIT = 8;
+const COURIER_LIMIT = 2;
 const COUNTER_CLAIM_LIMIT = 2;
 const CODEX_HEADER = 'use: deep-dive\naccess: web\neffort: medium';
 // One absolute path of a folder without a line break or a `..` in it, then the
@@ -849,7 +850,10 @@ const stageCounts = Object.fromEntries(
   Object.keys(STAGES).map((stageId) => [stageId, { launched: 0, returned: 0 }]),
 );
 let notLaunchedCount = 0;
-const codex = { claims: 0, verified: 0, votes: 0, refuted: 0, late: 0 };
+const codex = { claims: 0, verified: 0, votes: 0, refuted: 0, counterclaims: 0, late: 0 };
+const waitingCouriers = [];
+let activeCouriers = 0;
+let requestedVotes = 0;
 let acceptingCodex = true;
 
 const input = readInput(args);
@@ -1170,11 +1174,7 @@ async function researchQuestion(task, question, gatherStageId) {
 
   if (isHybrid && question.lane === WEB_LANE) {
     void trackCodex(gatherWithCodex(question), (copied) => {
-      researched.claims.push(...copied.claims);
-      researched.unsearched.push(...copied.notChecked.map(toOneLine));
-      researched.gatherLength ??= copied.gatherLength;
-      codex.claims += copied.claims.length;
-      codex.verified += countOutcome(copied.claims, VERIFIED);
+      checkCodexClaims(researched, copied);
     });
   }
 
@@ -1205,8 +1205,8 @@ async function researchQuestion(task, question, gatherStageId) {
   return researched;
 }
 
-// Count one answer through its last check. Neither parallel of questions
-// owns this promise, so a rejection must be handled here too.
+// A gather answer gives way to one pending check per claim. A vote stays
+// pending through its comparison. Neither round waits for these promises.
 async function trackCodex(work, accept) {
   codex.late += 1;
 
@@ -1231,8 +1231,11 @@ async function checkClaim(research, claim, claimId, index) {
   const checked = { text: toOneLine(claim.claim), ...research.citeClaim(claim) };
   const judgment = await research.verifyClaim(claim, claimId, index, checked);
 
-  // A checked refutation can finish before Claude's own votes or after them.
-  if (checked.outcome === undefined) {
+  // A comparison can finish first. Claude's negative verdict still rules
+  // out a supporting comparison whichever finishes last.
+  const overruled = checked.outcome === VERIFIED && judgment.outcome === NOT_SUPPORTED;
+
+  if (checked.outcome === undefined || overruled) {
     Object.assign(checked, judgment);
   }
 
@@ -1327,6 +1330,30 @@ function formatWebGatherPrompt(question) {
   ].join('\n');
 }
 
+// Wait here, before agent() takes a place in the runtime. Hand the place
+// straight to the next courier, before any reader or check runs.
+async function launchCourier(stageId, prompt, id) {
+  if (activeCouriers === COURIER_LIMIT) {
+    await new Promise((resume) => {
+      waitingCouriers.push(resume);
+    });
+  } else {
+    activeCouriers += 1;
+  }
+
+  try {
+    return await launchAgent(stageId, prompt, id);
+  } finally {
+    const next = waitingCouriers.shift();
+
+    if (next === undefined) {
+      activeCouriers -= 1;
+    } else {
+      next();
+    }
+  }
+}
+
 async function gatherWithCodex({ id, question }) {
   const prompt = [
     CODEX_HEADER,
@@ -1342,22 +1369,45 @@ async function gatherWithCodex({ id, question }) {
     NOT_CHECKED_RULE,
     '- In answer give a JSON object alone: {"claims": [{"claim": "", "url": "", "quote": ""}], "notChecked": [""]}.',
   ].join('\n');
-  const answer = await launchAgent('codex-gather', prompt, id);
-  const copied = isCourierAnswer(answer) ? await readCodexClaims(answer, id) : undefined;
+  const answer = await launchCourier('codex-gather', prompt, id);
 
-  if (copied === undefined) {
-    return undefined;
+  return isCourierAnswer(answer) ? await readCodexClaims(answer, id) : undefined;
+}
+
+function checkCodexClaims(researched, copied) {
+  const { id, claims } = researched;
+  const keepNotes = () => {
+    researched.unsearched.push(...copied.notChecked.map(toOneLine));
+    researched.gatherLength ??= JSON.stringify(copied).length;
+  };
+
+  if (copied.claims.length === 0) {
+    keepNotes();
   }
 
-  const claims = await parallel(copied.claims.map((claim, index) => () => (
-    checkClaim(LANE_RESEARCH.web, claim, `${ id }.X${ index + 1 }`)
-  )));
+  let hasClaim = false;
 
-  return {
-    claims: claims.map((claim) => ({ ...claim, mark: `${ claim.mark }, found by Codex` })),
-    notChecked: copied.notChecked,
-    gatherLength: JSON.stringify(copied).length,
-  };
+  copied.claims.forEach((claim, index) => {
+    const check = checkClaim(LANE_RESEARCH.web, claim, `${ id }.X${ index + 1 }`);
+
+    void trackCodex(check, (checked) => {
+      if (!hasClaim) {
+        keepNotes();
+        hasClaim = true;
+      }
+
+      const next = claims.findIndex((other) => other.codexIndex > index);
+
+      checked.mark += ', found by Codex';
+      checked.codexIndex = index;
+      claims.splice(next === -1 ? claims.length : next, 0, checked);
+      codex.claims += 1;
+
+      if (checked.outcome === VERIFIED) {
+        codex.verified += 1;
+      }
+    });
+  });
 }
 
 function isCourierAnswer(answer) {
@@ -1440,14 +1490,18 @@ async function verifyWebClaim(claim, claimId, index, checked) {
   const prompt = formatWebVerifyPrompt(claim);
   const first = launchAgent('verify-web', prompt, `${ claimId }.v1`);
 
-  if (isHybrid && index === 0 && stageCounts['codex-vote'].launched < CODEX_VOTE_LIMIT) {
+  if (isHybrid && index === 0 && requestedVotes < CODEX_VOTE_LIMIT) {
+    requestedVotes += 1;
     void trackCodex(getCodexVote(claim, claimId, checked), (judgment) => {
       codex.votes += 1;
 
-      if (checked.counterEvidence !== undefined) {
+      if (judgment.outcome === NOT_SUPPORTED) {
         codex.refuted += 1;
-        Object.assign(checked, judgment);
+      } else if (checked.outcome === NOT_SUPPORTED) {
+        return;
       }
+
+      Object.assign(checked, judgment);
     });
   }
 
@@ -1500,7 +1554,7 @@ function formatCodexVotePrompt({ claim, url }) {
 }
 
 async function getCodexVote(claim, claimId, checked) {
-  const answer = await launchAgent('codex-vote', formatCodexVotePrompt(claim), claimId);
+  const answer = await launchCourier('codex-vote', formatCodexVotePrompt(claim), claimId);
 
   if (!isCourierAnswer(answer) || !['stands', 'refuted'].includes(answer.verdict)) {
     return undefined;
@@ -1520,6 +1574,7 @@ async function getCodexVote(claim, claimId, checked) {
     const vote = await launchAgent('verify-web', prompt, `${ claimId }.against${ index + 1 }`);
 
     if (acceptingCodex && readVerdict(vote)?.verdict === SUPPORTED) {
+      codex.counterclaims += 1;
       checked.counterEvidence ??= {};
       checked.counterEvidence[index] = `${ NOT_SHOWN_LABEL } Codex found against it: ${ toOneLine(counter.claim) } (${ counter.url })`;
     }
@@ -1965,7 +2020,7 @@ function formatRunBlock(stats) {
     formatCountLine('Not supported', stats.notSupported),
     formatCountLine('Undecided', stats.undecided),
     ...(isHybrid ? [
-      `- Codex: ${ codex.claims } claims, ${ codex.verified } verified; ${ codex.votes } votes, ${ codex.refuted } refuted, ${ codex.late } late`,
+      `- Codex: ${ codex.claims } claims, ${ codex.verified } verified; ${ codex.votes } votes, ${ codex.refuted } refuted, ${ codex.counterclaims } confirmed counterclaims, ${ codex.late } late (answers and claims not taken)`,
     ] : []),
     `- Not launched at the limit of ${ RUN_AGENT_LIMIT } workflow agents: ${ stats.notLaunched }`,
     `- Claims not sent to a verify agent for their path: ${ stats.pathsRefused }`,

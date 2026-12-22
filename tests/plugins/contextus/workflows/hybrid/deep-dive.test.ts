@@ -108,7 +108,7 @@ test('ignores a refutation that arrives during synthesis', async () => {
   });
 });
 
-test('finishes both rounds without either Codex gather', async () => {
+test('queues the follow-up vote behind gathers from both rounds', async () => {
   const run = await runDive([
     ['codex-gather', Promise.withResolvers<never>().promise],
     ['completeness', { unreadAreas: [], unansweredQuestions: [], followUps: [QUESTION] }],
@@ -117,10 +117,52 @@ test('finishes both rounds without either Codex gather', async () => {
   ]);
 
   assert.match(findCall(run, 'completeness')?.prompt ?? '', /1 claims, 1 verified/u);
-  assert.match(findCall(run, 'synthesize')?.prompt ?? '', /- Codex: .*2 late/u);
+  assert.deepEqual(listLabels(run, 'codex-vote'), ['codex-vote:Q1.C1']);
+  assert.match(findCall(run, 'synthesize')?.prompt ?? '', /- Codex: .*3 late/u);
   assert.partialDeepStrictEqual(run.returned, {
-    stats: { verified: { web: 2 }, codex: { claims: 0, late: 2 } },
+    stats: { verified: { web: 2 }, codex: { claims: 0, late: 3 } },
   });
+});
+
+test('starts couriers after their gathers and reuses a place during a read', async () => {
+  const pending = Promise.withResolvers<never>().promise;
+  const run = await runDive([
+    ['scope', { questions: [QUESTION, QUESTION, QUESTION] }],
+    ['gather-web', { claims: [], notChecked: [] }],
+    ['codex-gather', pending],
+    ['codex-gather:Q2', setImmediate(ANSWER)],
+    ['codex-read', pending],
+    ['completeness', setImmediate(JSON_NULL)],
+  ]);
+  const calls = run.calls.map(({ options }) => options.label);
+
+  assert.ok(calls.indexOf('gather-web:Q1') < calls.indexOf('codex-gather:Q1'));
+  assert.ok(calls.indexOf('gather-web:Q2') < calls.indexOf('codex-gather:Q2'));
+  assert.ok(calls.indexOf('gather-web:Q3') < calls.indexOf('codex-gather:Q3'));
+  assert.ok(calls.indexOf('completeness') < calls.indexOf('codex-gather:Q3'));
+  assert.ok(findCall(run, 'codex-read:Q2') !== undefined);
+});
+
+test('leaves couriers queued when both places free up during synthesis', async () => {
+  const run = await runDive([
+    ['scope', { questions: [QUESTION, QUESTION, QUESTION] }],
+    ['codex-gather', setImmediate(JSON_NULL)],
+    ['synthesize', setImmediate({ outcome: 'written' })],
+  ]);
+
+  assert.deepEqual(listLabels(run, 'codex'), ['codex-gather:Q1', 'codex-gather:Q2']);
+  assert.partialDeepStrictEqual(run.returned, { stats: { codex: { late: 6 } } });
+});
+
+test('reserves at most eight votes even when all of them wait behind gathers', async () => {
+  const questions = Array.from({ length: 9 }, () => QUESTION);
+  const run = await runDive([
+    ['scope', { questions }],
+    ['codex-gather', Promise.withResolvers<never>().promise],
+  ]);
+
+  assert.deepEqual(listLabels(run, 'codex-vote'), []);
+  assert.partialDeepStrictEqual(run.returned, { stats: { codex: { late: 17 } } });
 });
 
 test('keeps the first verification even if the Codex vote never returns', async () => {
@@ -131,7 +173,7 @@ test('keeps the first verification even if the Codex vote never returns', async 
   assert.partialDeepStrictEqual(run.returned, { stats: { codex: { votes: 0, late: 1 } } });
 });
 
-test('counts each answer once while its last check is pending', async () => {
+test('counts a pending claim and a pending comparison once each', async () => {
   const pending = Promise.withResolvers<never>().promise;
   const run = await runDive([
     ['codex-gather:Q1', ANSWER],
@@ -150,6 +192,29 @@ test('counts each answer once while its last check is pending', async () => {
   assert.ok(!synthesis.includes(NOTE));
   assert.partialDeepStrictEqual(run.returned, {
     stats: { codex: { claims: 0, votes: 0, refuted: 0, late: 2 } },
+  });
+});
+
+test('keeps five claims in order when check one finishes fifth and six never ends', async () => {
+  const claims = ['A', 'B', 'C', 'D', 'E', 'F'].map((claim) => ({ ...COUNTER, claim }));
+  const digests = `${ ANSWER.digests } c40bf6cc c70bfb85 c60bf9f2 c10bf213 c00bf080 c30bf539`;
+  const run = await runDive([
+    ['codex-gather:Q1', { ...ANSWER, digests }],
+    ['codex-read:Q1', { claims, notChecked: [] }],
+    ['verify-web', SUPPORTED],
+    ['verify-web:Q1.X1.v1', setImmediate(SUPPORTED)],
+    ['verify-web:Q1.X6.v1', Promise.withResolvers<never>().promise],
+    ['completeness', setImmediate(JSON_NULL)],
+  ]);
+  const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
+
+  assert.ok(findCall(run, 'verify-web:Q1.X6.v1') !== undefined);
+  assert.deepEqual(synthesis.match(/^- [A-F] (?=\| .*found by Codex)/gmu), [
+    '- A ', '- B ', '- C ', '- D ', '- E ',
+  ]);
+  assert.match(synthesis, /- Codex: 5 claims, 5 verified.*1 late \(answers and claims not taken\)/u);
+  assert.partialDeepStrictEqual(run.returned, {
+    stats: { verified: { web: 6 }, codex: { claims: 5, verified: 5, late: 1 } },
   });
 });
 
@@ -229,7 +294,9 @@ test('gives the comparison the evidence of a refutation a web agent verified', a
   assert.doesNotMatch(third, /only when the page says/u);
   assert.ok(third.includes(`## Evidence against it\n${ EVIDENCE }`));
   assert.ok(synthesis.includes(`not supported 0 of 1: Not shown: retries\n  ${ EVIDENCE }`));
-  assert.partialDeepStrictEqual(run.returned, { stats: { codex: { votes: 1, refuted: 1 } } });
+  assert.partialDeepStrictEqual(run.returned, {
+    stats: { codex: { votes: 1, refuted: 1, counterclaims: 1 } },
+  });
 });
 
 test('shortens a refutation and notes but keeps the full Codex counterclaim', async () => {
@@ -279,6 +346,40 @@ test('keeps both negative votes and the counterclaim when the comparison abstain
   const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
 
   assert.ok(synthesis.includes(`not supported 0 of 2: Not shown: retries\n  ${ EVIDENCE }`));
+  assert.partialDeepStrictEqual(run.returned, {
+    stats: { codex: { refuted: 0, counterclaims: 1 } },
+  });
+});
+
+test('keeps two negative votes before or after a supporting comparison', async () => {
+  const runs = await Promise.all([
+    [setImmediate(UNSUPPORTED), SUPPORTED],
+    [UNSUPPORTED, setImmediate(SUPPORTED)],
+  ].map(([second, comparison]) => runDive([
+    ...CHALLENGE,
+    ['verify-web:Q1.C1.v1', UNSUPPORTED],
+    ['verify-web:Q1.C1.v2', second],
+    [COMPARISON, comparison],
+    ['completeness', setImmediate(JSON_NULL)],
+  ])));
+
+  assert.ok(runs.every((run) => (findCall(run, 'synthesize')?.prompt ?? '').includes(
+    `not supported 0 of 2: Not shown: retries\n  ${ EVIDENCE }`,
+  )));
+});
+
+test('settles an open claim with a supporting comparison and counts no refutation', async () => {
+  const run = await runDive([
+    ...CHALLENGE,
+    ['verify-web:Q1.C1.v1', UNOPENED],
+    ['verify-web:Q1.C1.v2', UNOPENED],
+    [COMPARISON, SUPPORTED],
+    ['completeness', setImmediate(JSON_NULL)],
+  ]);
+
+  assert.partialDeepStrictEqual(run.returned, {
+    stats: { verified: { web: 1 }, codex: { refuted: 0, counterclaims: 1 } },
+  });
 });
 
 test('a supporting comparison settles the claim when the first page did not open', async () => {
@@ -333,6 +434,10 @@ test('compares and prints both confirmed counterclaims in one decision', async (
   assert.deepEqual(listLabels(run, 'verify-web-third'), [COMPARISON]);
   assert.ok(comparison.includes(`${ EVIDENCE }\n${ patch }`));
   assert.ok(synthesis.includes(`verified 1 of 1\n  ${ EVIDENCE }\n  ${ patch }`));
+  assert.match(synthesis, /1 votes, 0 refuted, 2 confirmed counterclaims/u);
+  assert.partialDeepStrictEqual(run.returned, {
+    stats: { codex: { refuted: 0, counterclaims: 2 } },
+  });
 });
 
 test('keeps a confirmed counterclaim while the other check is pending', async () => {
@@ -345,6 +450,9 @@ test('keeps a confirmed counterclaim while the other check is pending', async ()
 
   assert.ok(synthesis.includes(`${ PATCH.claim } (${ PATCH.url })`));
   assert.ok(!synthesis.includes(EVIDENCE));
+  assert.partialDeepStrictEqual(run.returned, {
+    stats: { codex: { refuted: 0, counterclaims: 1 } },
+  });
 });
 
 test('keeps the two third votes distinct when the first agent casts no vote', async () => {
