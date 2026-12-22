@@ -17,7 +17,7 @@ Change nothing and return the question when the plan does not give the slice its
 
 ## The change
 
-- Before you change or write a file of the project, read the rules that cover it by their `paths:`, under `~/.claude/rules/` and the project's `.claude/rules/`. They come by themselves only when the Read tool opens such a file inside the folder the session started in, and your worktree often lies beside it.
+- The rules that cover the files of your slice's row stand at the end of your brief, under `## Standards`. Before you change or write a project file they do not cover, or any when that section is missing, read the rules that cover it by their `paths:`, under `~/.claude/rules/` and the project's `.claude/rules/`.
 - Write only to the slice's files, the smallest change that meets the acceptance criteria, in the style of the code around it. The review files and the detail file named below are the one addition. A file of the plan's directory is written beside the plan the brief names, not in your worktree.
 - Settle an open question yourself when its answer is local, cheap to change and names nothing the person will type or see, and write it into the detail file. Return every other question and leave that part unedited.
 - Run the oracle, with the start commit as its base when it takes one, such as `-- --base <commit>`, and repair until it passes. When one failure survives two repairs, stop: commit nothing more, write the detail file, and return what fails and the state of the working tree.
