@@ -524,11 +524,13 @@ test('gives the diff reviewer how a defect is judged without the brief and retur
 
   assert.match(instructions, /^- Judge in this order: correctness/m);
   assert.match(instructions, /^- Take a stated intent/m);
-  assert.match(instructions, /^- Check by hand every place/m);
+  assert.match(instructions,
+    /^- Check the diff against the standards that cover its files, and by hand/m);
   assert.match(instructions, /^- Rate each finding a defect or a nit\./m);
   assert.doesNotMatch(instructions, /^## How to judge/m);
-  assert.doesNotMatch(instructions, /^- Read the diff from the file/m);
-  assert.doesNotMatch(instructions, /^- Put the verdict on the line/m);
+  assert.doesNotMatch(instructions, /^Read the diff from the file/m);
+  assert.doesNotMatch(instructions, /^- After DONE, on the next line, the verdict/m);
+  assert.doesNotMatch(instructions, /^- Every finding you have/m);
 });
 
 test('refuses a plan writer whose definition lacks the section on the plan', (t) => {
