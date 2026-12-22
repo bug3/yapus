@@ -9,7 +9,9 @@ import { readTranscriptStats } from './get-transcript-stats.ts';
 import { isWorkflowAgent } from './is-workflow-agent.ts';
 import { MISSING_FIELDS, parseStop, type RunningShell, type Stop } from './parse-stop.ts';
 
-const STILL_RUNS = 'return while a command still runs';
+// The reason logged for a stop sent back to wait; the agent report leaves
+// such a stop out of the returns.
+export const STILL_RUNS = 'return while a command still runs';
 
 export interface Input {
   readonly stdinText: string;

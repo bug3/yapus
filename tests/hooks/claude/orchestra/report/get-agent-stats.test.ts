@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  STILL_RUNS,
+} from '../../../../../hooks/claude/orchestra/gates/return/get-return-verdict.ts';
+import {
   type AgentStats,
   getAgentStats,
 } from '../../../../../hooks/claude/orchestra/report/get-agent-stats.ts';
@@ -208,6 +211,16 @@ test('leaves a return while a nested launch runs out of the return counts', () =
   const [, finisher] = getAgentStats([NESTED_LAUNCH, REVIEWER_END, FINISHER_STOP], WORDS);
 
   assert.deepEqual(getReturnCounts(finisher), [0, 0, 0, {}]);
+});
+
+test('leaves a stop sent back to wait for its command out of the return counts', () => {
+  const runner = { ...RETURN, subject: 'orchestra:runner', agentId: 'w' };
+  const [stats] = getAgentStats([
+    { ...runner, time: 't1', allowed: false, reason: STILL_RUNS, status: '', verdict: undefined },
+    { ...runner, time: 't2', allowed: true, reason: '', status: 'DONE', verdict: undefined },
+  ], WORDS);
+
+  assert.deepEqual(getReturnCounts(stats), [1, 0, 1, {}]);
 });
 
 test('counts a return after the nested subagent returned', () => {
