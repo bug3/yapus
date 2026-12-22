@@ -14,5 +14,5 @@ For every use:
 Moments no procedure names:
 - You are about to make a choice later steps build on, or look for a root cause: `use: blind-design`, with the problem and the paths, while you work out your own view; then write down where the two differ.
 - One check fails the second time: `use: second-diagnosis`, with the error and the diff, while you go on with your repair.
-- A long command runs: `use: hands`, `access: write`, a part on files nobody else changes, in a worktree of its own; Codex cannot commit, so you test and commit it. When it comes back BLOCKED, or is all the work still waits on, build the part yourself and drop Codex's.
+- A long command runs: `use: hands`, `access: write`, a part on files nobody else changes, in a worktree of its own; Codex cannot commit, so you test and commit it. When it comes back BLOCKED, or is all the work still waits on, build the part yourself, take whichever passes first and stop the other.
 - A deep work ends: `use: look-back`, with the path of this session's transcript (`projects/*/<session id>.jsonl` in the Claude configuration directory) and of the instructions it ran under: what cost most, which instruction allowed it or was there and not followed, and the one smallest change that would prevent it in other works too.
