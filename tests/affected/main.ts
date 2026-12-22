@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { lstatSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { readUtf8 } from '../helpers/read-utf8.ts';
@@ -24,7 +24,7 @@ const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const USAGE = `${ PROGRAM }: takes no argument or --base <commit>; `
   + 'run it as npm run test:affected [-- --base <commit>]';
 
-function main(): void {
+async function main(): Promise<void> {
   const input = readInput();
 
   if (input === undefined) {
@@ -79,7 +79,7 @@ function main(): void {
     return;
   }
 
-  process.exitCode = runTests(selection.tests);
+  process.exitCode = await runParts(selection.tests);
 }
 
 function readInput(): Input | undefined {
@@ -163,16 +163,81 @@ function describeFallBack(fallBack: FallBack): string {
   }
 }
 
-// The exit code of the selected test files' run: 0 when they pass, 2 when a
-// test fails or the run does not end in time.
-function runTests(tests: readonly string[]): number {
-  const run = spawnSync('npm', ['run', 'test:files', '--', ...tests], {
+async function runParts(tests: readonly string[]): Promise<number> {
+  const parts = [
+    runPart('tsc', ['node_modules/.bin/tsc', '-p', '.']),
+    runPart('eslint', ['node_modules/.bin/eslint', '--max-warnings', '0', '--flag',
+      'unstable_native_nodejs_ts_config', '.']),
+    runPart('tests', ['npm', 'run', 'test:files', '--', ...tests]),
+  ];
+  const interrupt = (): void => {
+    for (const part of parts) {
+      part.stop();
+    }
+  };
+
+  process.on('SIGINT', interrupt);
+  process.on('SIGTERM', interrupt);
+
+  const reports = await Promise.all(parts.map((part) => part.report));
+
+  process.off('SIGINT', interrupt);
+  process.off('SIGTERM', interrupt);
+
+  for (const report of reports.sort((a, b) => a.status - b.status)) {
+    process.stdout.write(report.output);
+  }
+
+  return reports.some((report) => report.status !== 0) ? 2 : 0;
+}
+
+function runPart(name: string, command: readonly string[]) {
+  // Merge both streams before buffering so their writes stay in order.
+  const child = spawn('/bin/sh', ['-c', 'exec "$@" 2>&1', PROGRAM, ...command], {
     cwd: ROOT,
-    stdio: 'inherit',
-    timeout: RUN_TIMEOUT_MS,
+    detached: true,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  let output = `${ PROGRAM }: ${ name }\n`;
+  let isDone = false;
+
+  function stop(): void {
+    if (isDone || child.pid === undefined) {
+      return;
+    }
+
+    // npm starts a shell and test workers. Stop the entire process group.
+    try {
+      process.kill(-child.pid, 'SIGKILL');
+    } catch (error) {
+      output += `${ String(error) }\n`;
+    }
+  }
+
+  const timer = setTimeout(stop, RUN_TIMEOUT_MS);
+  const report = new Promise<{ status: number; output: string }>((resolve) => {
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      output += chunk;
+    });
+    child.on('error', (error) => {
+      output += `${ String(error) }\n`;
+    });
+    child.on('close', (code, signal) => {
+      isDone = true;
+      clearTimeout(timer);
+
+      if (signal !== null) {
+        output += `${ PROGRAM }: ${ name } stopped by ${ signal }; rerun ${ name }\n`;
+      }
+
+      resolve({
+        status: code === 0 ? 0 : 2,
+        output: output.endsWith('\n') ? output : `${ output }\n`,
+      });
+    });
   });
 
-  return run.status === 0 ? 0 : 2;
+  return { report, stop };
 }
 
 function fail(message: string): void {
@@ -181,7 +246,7 @@ function fail(message: string): void {
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   fail(`${ PROGRAM }: ${ String(error) }; fix tests/affected or run npm test`);
 }
