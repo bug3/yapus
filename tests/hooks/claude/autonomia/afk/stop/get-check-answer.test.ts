@@ -43,10 +43,11 @@ const REVIEWED = {
 };
 const WORK = 'Nobody will answer a question now: take the first step of the run text\'s '
   + 'decision order that answers it (a step the guard skips or refuses, which you leave to the '
-  + 'guard, a step the agreement or the plan leaves to the person, an item that needs the '
-  + 'person\'s own act or a finish line out of reach after repair, each of these three asked on '
-  + 'its finish items with `record ask`, the agreement, the plan or the project, a precedent '
-  + '`record search` finds, your own recommendation), record a decision you take with '
+  + 'guard unless it names a retry, a step the agreement or the plan leaves to the person, an '
+  + 'item that needs the person\'s own act or a finish line out of reach after repair, each of '
+  + 'these three asked on its finish items with `record ask`, the agreement, the plan or the '
+  + 'project, a precedent `record search` finds, your own recommendation), record a decision you '
+  + 'take with '
   + '`record decide` and go on. A failed check is work to repair; in the three cases of the '
   + 'decision order that need the person, use `record ask` on its items instead, and the stop '
   + 'passes once every item that does not pass is asked or held. Run the finish check of the '
@@ -68,9 +69,10 @@ const BOUNDED = { timeout: 10000 };
 // A line of an item the guard kept from running as a file of the run, read
 // as its id and "run file".
 const RUN_FILE = /^(F\d+) guarded, not run: \S+ is a file of the run, .*$/u;
-const REVIEW_LIMIT = 'F1 has had three reviews past the launch limit: repair what the last '
-  + 'REWORK names and judge it again within the launch limit, or record with `record revise` a '
-  + 'command check that tests the same thing.';
+const REVIEW_LIMIT = 'F1 has had three reviews past the launch limit, and the run has no more '
+  + 'for it, whatever its line says: record with `record revise` a command check that tests the '
+  + 'same thing or, when no command can, repair what the last REWORK names and ask on the item '
+  + 'with `record ask`.';
 
 test('blocks a failing item with its lines and the reminder that a failure is work', async (t) => {
   const run = makeStopRun(t);
