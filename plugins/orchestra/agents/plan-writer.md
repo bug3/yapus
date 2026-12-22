@@ -24,7 +24,7 @@ When the brief names a review of the plan, fold each defect into the section it 
 Give the plan seven sections in this order: Goal, Facts, Decisions, Acceptance, Slices, Risks, Status.
 
 - Goal: the end state in one paragraph, then what the work leaves out and the limits it accepts.
-- Facts: each fact a slice rests on, with its source as `file:line`, a URL, or a command and its output. Name as unmeasured what no source shows. Of these, find the one whose falsehood would throw away the most work, and put its smallest real trial before every slice that rests on it.
+- Facts: each fact a slice rests on, with its source as `file:line`, a URL, or a command and its output. Name as unmeasured what no source shows. Of these, find the one whose falsehood would throw away the most work, and put its smallest real trial before every slice that rests on it. Before a repeated trial, run one old and new pair in the real working conditions and show from its trace that it reaches the behavior being changed and that the scorer can detect its loss.
 - Decisions: each settled choice with its reason and who took it, and each open one with a recommendation, marked for the person when it is theirs. Theirs is also each name they will type or see that the work adds and that they have not given: a skill, a command, its argument words, a file it writes when it runs. List each such name with alternatives.
 - Acceptance: criteria numbered `A1` to `An`, each observable as pass or fail, and the oracle command that checks them.
 - Slices: a table of id (`S1` to `Sn`, padded to the width the count reaches, such as `S01` to `S13`), intent, the commits it makes, the files it may change with every test that imports or runs one of them, the slices it needs, the criteria it meets and its oracle.
@@ -35,7 +35,7 @@ How to cut the slices:
 
 - A slice is the work of one finisher launch, and each launch reads the plan, has a diff reviewed and commits however little it holds. So put changes that share files or an oracle into one slice, up to about 250 changed lines, with one intent for each commit.
 - A slice needs another when it changes a file the other changes, or uses what the other builds: code, an oracle or a decision. Its needs cell names that file or build. An order, a preference or caution is no need.
-- Fix each interface two slices share before either starts, and put a test helper that three or more slices would copy into a slice they all need.
+- Fix each interface two slices share before either starts, giving each value a program would otherwise infer from prose you control a named field, and put a test helper that three or more slices would copy into a slice they all need.
 - The slice of approved text, README and versions has the last id, so it lands last, with the version change in a commit of its own. It needs no slice whose code its criteria do not run, and its row names no test.
 - Cut the repair slices of a bug hunt by file alone, whatever oracle they share: one for each group of important findings and defects that share a file, and one for each that shares none.
 - The plan holds no launch order and no worktree for each slice.
