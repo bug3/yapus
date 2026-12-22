@@ -30,13 +30,15 @@ test('reads the statuses, the verdicts and the verdicts marked as rework', (t) =
 test('refuses a missing file', (t) => {
   const path = join(makeTempDir(t), 'missing.json');
 
-  assert.deepEqual(readReturnWords(path), { violation: `${ path } cannot be read; fix the file` });
+  assert.deepEqual(readReturnWords(path), {
+    violation: `${ path } cannot be read; tell the person`,
+  });
 });
 
 test('refuses a file that is not JSON', (t) => {
   const path = writeWords(t, '{"statuses":');
 
-  assert.deepEqual(readReturnWords(path), { violation: `${ path } is not JSON; fix the file` });
+  assert.deepEqual(readReturnWords(path), { violation: `${ path } is not JSON; tell the person` });
 });
 
 test('refuses a file of another shape', (t) => {
@@ -53,7 +55,7 @@ test('refuses a file of another shape', (t) => {
 
     assert.deepEqual(
       readReturnWords(path),
-      { violation: `${ path } ${ SHAPE_REFUSAL }; fix the file` },
+      { violation: `${ path } ${ SHAPE_REFUSAL }; tell the person` },
       shape,
     );
   }

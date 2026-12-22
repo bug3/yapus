@@ -11,11 +11,17 @@ import { verifyClosure } from './verify-closure.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { continueWork } from '../../../shared/handoff/continue-work.ts';
 import { isSafeId } from '../../../shared/is-safe-id.ts';
-import { readLimit } from '../../../shared/settings/read-limit.ts';
+import { DEFAULT_LIMIT, readLimit } from '../../../shared/settings/read-limit.ts';
 import { countLaunches } from '../../shared/gates/launch/admit-launch.ts';
 import { HANDOFF } from '../../shared/gates/launch/inherited-budget.ts';
-import { resolveStateDirectory } from '../../../shared/state/resolve-state-directory.ts';
+import {
+  NO_STATE_DIRECTORY,
+  resolveStateDirectory,
+} from '../../../shared/state/resolve-state-directory.ts';
 import { type CheckEvidence, runCheck } from './run-check.ts';
+
+const NO_PLUGIN_DATA = `${ NO_STATE_DIRECTORY }; run the command as the context of the person's `
+  + 'request to hand the task over gives it, with its --plugin-data';
 
 try {
   const [session, ...args] = process.argv.slice(2);
@@ -38,11 +44,21 @@ try {
     ? { remaining: Math.max(0, limit.value - countLaunches(settings.path, session)) } : {};
 
   if (['release', 'claim'].includes(args[0] ?? '')) {
-    if (settings.kind !== 'resolved' || limit?.kind !== 'value') {
-      throw new Error('No verified Claude settings. Use the command supplied by Memento');
+    if (settings.kind !== 'resolved') {
+      throw new Error(settings.kind === 'invalid' ? settings.detail : NO_PLUGIN_DATA);
     }
 
-    verifyClosure(settings.path, session);
+    if (limit?.kind === 'invalid') {
+      throw new Error(`${ limit.path } holds no whole number; the person writes one there, `
+        + `such as ${ String(DEFAULT_LIMIT) }, then retry`);
+    }
+
+    const unseen = verifyClosure(settings.path, session);
+
+    if (unseen.length > 0) {
+      process.stderr.write(`Not checked: ${ unseen.join(', ') } leaves no return in the record; `
+        + 'make sure it has ended.\n');
+    }
   }
 
   // A checkpoint's words after -- name the check it runs and records.

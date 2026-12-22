@@ -60,7 +60,7 @@ test('exits 2 with one line on stderr when the program crashes', (t) => {
   const hookRun = runHook(env, COMPACT);
 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
-  assert.match(hookRun.stderr, /^yapus memento recall: crashed: .*; fix the hook\n$/u);
+  assert.match(hookRun.stderr, /^yapus memento recall: crashed: .*; tell the person\n$/u);
 });
 
 test('exits 0 through the bash entry point', (t) => {

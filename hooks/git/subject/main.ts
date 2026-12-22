@@ -19,7 +19,7 @@ async function main(): Promise<void> {
     stop(await getMessagesWithinLimit(readHookInput(), LIMIT_SECONDS));
   } catch (error) {
     stop([
-      formatMessage(`crashed: ${ getFirstLine(error) }; the commit is blocked, fix the hook`),
+      formatMessage(`crashed: ${ getFirstLine(error) }; the commit is blocked, tell the person`),
     ]);
   }
 }

@@ -27,7 +27,7 @@ async function main(): Promise<void> {
     recordVerdict(input);
     stop(undefined);
   } catch (error) {
-    stop(`crashed: ${ getFirstLine(error) }; fix the hook`);
+    stop(`crashed: ${ getFirstLine(error) }; tell the person`);
   }
 }
 

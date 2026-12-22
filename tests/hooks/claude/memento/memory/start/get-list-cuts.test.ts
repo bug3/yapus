@@ -42,8 +42,8 @@ test('lists the project\'s rules cut by their share with the count cut', (t) => 
 
   assert.deepEqual(getListCuts(projectRoot, undefined), [
     '.yapus/memory/rules/: 49 rules cut from this list by their group\'s share; read them all'
-    + ' with grep "^description:" \'.yapus/memory/rules/\'*.md, then merge, shorten or remove'
-    + ' rules until none is cut.',
+    + ' with grep "^description:" \'.yapus/memory/rules/\'*.md, then merge or shorten rules'
+    + ' until none is cut, and remove one only with the person\'s ok.',
   ]);
 });
 
@@ -59,8 +59,8 @@ test('lists the person\'s rules cut by their share under their absolute director
 
   assert.deepEqual(getListCuts(makeTempDir(t), join(personRoot, '.yapus', 'memory', 'rules')), [
     `${ directory }: 1 rules cut from this list by their group's share; read them all with grep`
-    + ` "^description:" '${ directory }'*.md, then merge, shorten or remove rules until none is`
-    + ' cut.',
+    + ` "^description:" '${ directory }'*.md, then merge or shorten rules until none is cut,`
+    + ' and remove one only with the person\'s ok.',
     `3 rule descriptions pass 150 characters, the longest in ${ directory }c.md; ${ SHORTEN }`,
   ]);
 });

@@ -73,7 +73,7 @@ test('exits 2 with one line on stderr when the program crashes', (t) => {
   const hookRun = runHook(env, COMPACT);
 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
-  assert.match(hookRun.stderr, /^yapus autonomia afk recall: crashed: .*; fix the hook\n$/u);
+  assert.match(hookRun.stderr, /^yapus autonomia afk recall: crashed: .*; tell the person\n$/u);
 });
 
 test('exits 2 with one line on stderr for a data dir that names no plugin', (t) => {

@@ -13,7 +13,7 @@ async function main(): Promise<void> {
 
     stop('kind' in input ? { kind: 'failure', detail: input.detail } : await getOutcome(input));
   } catch (error) {
-    stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the program` });
+    stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; tell the person` });
   }
 }
 

@@ -135,7 +135,10 @@ test('exits 2 and names the return words file it cannot read', (t) => {
   const run = runReport([makeTempDir(t)], {}, join(hooks, relative(HOOKS, MAIN)));
 
   assert.equal(run.status, 2);
-  assert.equal(run.stderr, `yapus orchestra report: ${ wordsPath } is not JSON; fix the file\n`);
+  assert.equal(
+    run.stderr,
+    `yapus orchestra report: ${ wordsPath } is not JSON; tell the person\n`,
+  );
 });
 
 function runReport(args: readonly string[], env: NodeJS.ProcessEnv, main = MAIN) {

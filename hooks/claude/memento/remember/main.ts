@@ -28,7 +28,7 @@ async function main(): Promise<void> {
 
     stop(input === undefined ? { kind: 'failure', detail: late } : getAnswer(input));
   } catch (error) {
-    stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
+    stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; tell the person` });
   }
 }
 
@@ -88,9 +88,14 @@ function showHandoff(raw: string, project: string): void {
   const plugin = quoteWord(process.env.CLAUDE_PLUGIN_DATA ?? '');
   const start = `node ${ quoteWord(command) } ${ session } --plugin-data ${ plugin }`;
   const additionalContext = isOutgoing
-    ? `Save the verified step with ${ start } checkpoint TASK PROMPT_LINE SUMMARY NEXT [IDS] `
-      + '[-- CHECK], which runs CHECK and records its exit. '
-      + `When writers close, use ${ start } release JOB GENERATION. Report ${ session }.`
+    ? `When the person asks to hand this task to Codex, save the verified step with ${ start } `
+      + 'checkpoint TASK PROMPT_LINE SUMMARY NEXT [IDS] [-- CHECK]: a short name of the task, the '
+      + `number of the line in .yapus/sessions/claude/*/*_${ session }.jsonl that holds the `
+      + 'prompt the task came from, what is done and verified, the next action, the ids of the '
+      + 'decisions of this session it rests on and a command, which it runs and records with its '
+      + 'exit. It prints an id and a generation. Once no subagent of yours runs, hand the task '
+      + `over with ${ start } release ID GENERATION and tell the person this session's id, ${
+        session }. When they ask something else, leave these commands alone.`
     : [
       data ?? 'No matching Yapus session. Ask for a local source id.',
       `For a selected checkpoint use ${ start } claim ${ query?.client ?? 'FROM' } SESSION [TASK].`,

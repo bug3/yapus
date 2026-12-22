@@ -14,7 +14,7 @@ async function main(): Promise<void> {
 
     stop(await getLine(projectDir, home, process.env));
   } catch (error) {
-    fail(`crashed: ${ getFirstLine(error) }; fix the hook`);
+    fail(`crashed: ${ getFirstLine(error) }; tell the person`);
   }
 }
 

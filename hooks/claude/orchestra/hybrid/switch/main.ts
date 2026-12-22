@@ -42,5 +42,5 @@ function fail(detail: string): void {
 try {
   await main();
 } catch (error) {
-  fail(`crashed: ${ getFirstLine(error) }; fix the program`);
+  fail(`crashed: ${ getFirstLine(error) }; tell the person`);
 }

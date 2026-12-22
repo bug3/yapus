@@ -954,7 +954,7 @@ test('refuses to judge an empty diff at the tip of a branch checked out nowhere'
   assert.equal(readRows(run).length, 6);
 });
 
-test('judges the work root of a master plan\'s run that names a branch elsewhere', (t) => {
+test('sends a master plan\'s sub-plan work to a command check when its diff is empty', (t) => {
   const run = makeNamingRun(t, LANDING);
   const state = { ...run.state, plan: PLAN, planSource: 'master' } as const;
   const directory = join(run.projectRoot, '.yapus', 'plans', PLAN);
@@ -966,9 +966,8 @@ test('judges the work root of a master plan\'s run that names a branch elsewhere
   assert.deepEqual(applyRecord(state, { kind: 'judge', item: 'F2' }, TIME), {
     kind: 'failure',
     detail: `the diff of F2 is empty: its paths did not change in ${ run.projectRoot } since the `
-      + 'restore point; the work is likely outside the main checkout, such as on a branch '
-      + 'in another worktree; name that branch as "branch" in finish.json, bring the work into '
-      + `${ run.projectRoot }, or revise finish.json`,
+      + 'restore point, and with a master plan a review reads no other work tree; check the work '
+      + 'of a sub-plan with a command run in its worktree, and revise finish.json',
   });
   assert.equal(readRows(run).length, 6);
 });

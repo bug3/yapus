@@ -53,6 +53,50 @@ test('removes the marker of the inherited budget when its work is released', (t)
   assert.deepEqual([markers, readdirSync(handoff.markers)], [[MARKER], []]);
 });
 
+test('names the launch limit file a person has to repair before a claim', (t) => {
+  const handoff = makeHandoff(t);
+  const path = getOrchestraPath(handoff, 'launch-limit');
+
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, 'many\n');
+  const run = runHandoff(handoff, ['claim', 'codex', WRITER, TASK]);
+
+  assert.equal(run.status, 2);
+  assert.equal(run.stderr, `Memento handoff failed. ${ path } holds no whole number; the person `
+    + 'writes one there, such as 60, then retry\n');
+});
+
+test('names the plugin data a claim lacks', (t) => {
+  const handoff = makeHandoff(t);
+  const env = { ...handoff.env, CLAUDE_PLUGIN_DATA: undefined };
+  const run = runHandoff({ ...handoff, env }, ['claim', 'codex', WRITER, TASK]);
+
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /^Memento handoff failed\. no state directory: .+ with its --plugin-data\n$/u);
+});
+
+test('says that it has not seen an agent of another plugin end, and releases', (t) => {
+  const handoff = makeHandoff(t);
+  const path = getOrchestraPath(handoff, 'agents.jsonl');
+
+  runHandoff(handoff, ['claim', 'codex', WRITER, TASK]);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${ JSON.stringify({
+    time: '2026-12-23T10:00:00.000Z',
+    hook: 'end',
+    sessionId: SESSION,
+    subject: 'claude-code-guide',
+    agentId: 'a1',
+    status: 'async_launched',
+    capped: false,
+  }) }\n`);
+  const run = runHandoff(handoff, ['release', handoff.task.id, '2']);
+
+  assert.equal(run.status, 0);
+  assert.equal(run.stderr, 'Not checked: claude-code-guide leaves no return in the record; make '
+    + 'sure it has ended.\n');
+});
+
 test('keeps the marker of the inherited budget when another work is released', (t) => {
   const handoff = makeHandoff(t);
   const claimed = runHandoff(handoff, ['claim', 'codex', WRITER, TASK]);
@@ -190,6 +234,11 @@ function writeLog(logs: string, name: string, fields: Readonly<Record<string, st
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${ JSON.stringify({ ...fields, time }) }\n`);
+}
+
+// A file of orchestra's machine-wide state in the session's state directory.
+function getOrchestraPath({ markers }: Handoff, name: string): string {
+  return join(markers, '..', '..', '..', 'global', 'orchestra', name);
 }
 
 // The handoff command of the Claude session, as Memento's skill runs it, with

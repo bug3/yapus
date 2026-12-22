@@ -46,7 +46,7 @@ async function main(): Promise<void> {
 
     stop(verdict);
   } catch (error) {
-    stop({ kind: 'deny', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
+    stop({ kind: 'deny', detail: `crashed: ${ getFirstLine(error) }; tell the person` });
   }
 }
 

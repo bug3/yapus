@@ -76,12 +76,15 @@ test('gives the decision order as five steps with the record lines they write', 
 
 test('gives the decision order\'s step 2 to a step only the person can take', () => {
   const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+  const record = `bash ${ RUN_SH } claude/autonomia/afk/record /data s1`;
 
   assert.ok(text.includes('\n2. A step only the person can take: a step the agreement or the '
     + 'plan leaves to the person, an item that cannot pass without the person\'s own act, such '
     + 'as their ok, or a finish line still out of reach after you repaired what you could. Do '
     + 'not take it and do not decide it: ask on the finish items that wait for it, as under '
-    + '"While the run lasts", and go on with the work that does not need it.\n'));
+    + '"While the run lasts", and go on with the work that does not need it. When no item waits '
+    + `for it, record it for the report with \`${ record } decide\` and the choice "left to the `
+    + 'person".\n'));
 });
 
 test('leaves to the person only the questions asked on finish items', () => {
@@ -195,10 +198,11 @@ test('has the start check R0 judged before the list is recorded as revision 0', 
     + 'goals, the finish list, the fences, the branch and the weekly limit\'s reading with its '
     + 'time, then start the work that does not need the list without waiting for an answer.\n'
     + '7. When the start check returns, restore omitted handover goals and repair the items for '
-    + 'each counter example its REWORK names, then record the '
-    + `list as revision 0: \`${ record } revise --reason "the finish list at the handover"\`; `
-    + `when the repair changed the list, run \`${ record } judge R0\` again and launch its review `
-    + 'the same way.\n\n'));
+    + 'each counter example its REWORK names. When that changed the list, have it checked a '
+    + 'second time the same way before you record it, since the goals stay as revision 0 has '
+    + 'them, and repair what this check names too. Then record the list as revision 0: '
+    + `\`${ record } revise --reason "the finish list at the handover"\`; when the second repair `
+    + `changed it, run \`${ record } judge R0\` once more and launch its review.\n\n`));
 });
 
 test('keeps the goals in a revision and launches the review a revision prints', () => {

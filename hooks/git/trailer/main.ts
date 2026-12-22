@@ -29,7 +29,7 @@ function main(): void {
 
     stop(addTrailers({ ...readTrailerInput(), isCodex }));
   } catch (error) {
-    stop(`crashed: ${ getFirstLine(error) }; the commit is blocked, fix the hook`);
+    stop(`crashed: ${ getFirstLine(error) }; the commit is blocked, tell the person`);
   }
 }
 

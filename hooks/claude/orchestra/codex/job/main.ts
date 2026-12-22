@@ -24,5 +24,5 @@ function fail(detail: string): void {
 try {
   await main();
 } catch (error) {
-  fail(`crashed: ${ getFirstLine(error) }; fix the job`);
+  fail(`crashed: ${ getFirstLine(error) }; tell the person`);
 }

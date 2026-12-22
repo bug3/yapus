@@ -43,7 +43,7 @@ function main(): void {
 
     stop(line);
   } catch (error) {
-    fail(`crashed: ${ getFirstLine(error) }; fix the hook`);
+    fail(`crashed: ${ getFirstLine(error) }; tell the person`);
   }
 }
 

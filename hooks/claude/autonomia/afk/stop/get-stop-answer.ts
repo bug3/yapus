@@ -174,7 +174,7 @@ function resetFallbacks(pluginDataDir: string): void {
 // state or the count cannot be read, the stop passes and the run stays as it
 // is.
 function getCrashAnswer({ stop, target, time }: RunStop, cause: string): StopAnswer {
-  const detail = `crashed: ${ cause }; fix the hook`;
+  const detail = `crashed: ${ cause }; tell the person`;
   let read: ReadRunState | undefined;
 
   try {
@@ -196,7 +196,7 @@ function getCrashAnswer({ stop, target, time }: RunStop, cause: string): StopAns
     return {
       kind: 'pass',
       detail: `crashed: ${ cause }; the count of crashes in a row cannot be kept, so the stop `
-        + 'is let through and the run stays active; fix the hook',
+        + 'is let through and the run stays active; tell the person',
     };
   }
 
@@ -204,7 +204,7 @@ function getCrashAnswer({ stop, target, time }: RunStop, cause: string): StopAns
     ? {
       kind: 'pass',
       detail: `crashed: ${ cause }; ${ String(crashes) } crashes in a row, so the stop is let `
-        + 'through and the run stays active; fix the hook',
+        + 'through and the run stays active; tell the person',
     }
     : { kind: 'block', reason: stopReasons.crashed(cause), detail, notice: undefined };
 }

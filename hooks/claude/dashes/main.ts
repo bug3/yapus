@@ -23,7 +23,8 @@ async function main(): Promise<void> {
       projectRoot: projectDir,
     }));
   } catch (error) {
-    stop([formatMessage(`crashed: ${ getFirstLine(error) }; the call is blocked, fix the hook`)]);
+    stop([formatMessage(`crashed: ${
+      getFirstLine(error) }; the call is blocked, tell the person`)]);
   }
 }
 

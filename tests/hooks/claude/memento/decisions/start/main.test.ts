@@ -196,7 +196,7 @@ test('writes the session\'s file when the context crashes', (t) => {
   assert.deepEqual([hookRun.status, hookRun.stdout, hookRun.stderr], [
     2,
     '',
-    `yapus memento decisions start: crashed: ${ CRASH }; fix the hook\n`,
+    `yapus memento decisions start: crashed: ${ CRASH }; tell the person\n`,
   ]);
   assert.deepEqual(
     readRecordFile(hookEnv),
@@ -215,7 +215,7 @@ test('joins the failed write to the crash line', (t) => {
 
   assert.deepEqual(rest, ['']);
   assertFileFailure(line.slice(0, line.indexOf('; crashed: ')), 'write', hookEnv);
-  assert.ok(line.endsWith(`; crashed: ${ CRASH }; fix the hook`));
+  assert.ok(line.endsWith(`; crashed: ${ CRASH }; tell the person`));
 });
 
 test('exits 0 with no output in a session switched off', (t) => {

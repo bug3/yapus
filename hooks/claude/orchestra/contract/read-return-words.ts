@@ -74,5 +74,5 @@ function isWord(word: unknown): word is string {
 }
 
 function makeViolation(path: string, reason: string): ReturnWordsViolation {
-  return { violation: `${ path } ${ reason }; fix the file` };
+  return { violation: `${ path } ${ reason }; tell the person` };
 }
