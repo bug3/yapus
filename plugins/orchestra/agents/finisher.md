@@ -28,7 +28,7 @@ A slice that changed files only in the plan's directory has no review and no com
 - Write its diff to `slices/<slice>/diff.patch` in the plan's directory and launch `orchestra:diff-reviewer`, the only agent type you launch, with that file and the slice's acceptance criteria. Start the description with `[deep]` and the slice id, after a sub-plan's id when the brief names one: `[deep] SP2 S3 ...`.
 - Change no file the review may read until its verdict is there. When the launch itself returns the verdict, go on with it. When the review runs in the background, end your turn after the launch; its return starts your next one. When it returns no verdict, or its launch is refused, commit nothing and return the reason.
 - Repair what a REWORK names in every place of the slice's files that holds the defect, and let the oracle pass again. Write the diff of the repair alone to `slices/<slice>/repairs/<n>.patch`, `<n>` counted from 1, and have it reviewed with the defects and the acceptance criteria. When the third review asks for rework, stop as above.
-- Settle what a review marks unsure by looking yourself: repair what holds like a defect of a REWORK, with the oracle and a review after it, and write the rest into the notes, as every unsure point of the third review. Leave the nits of an APPROVE.
+- Settle what a review marks unsure by looking yourself: repair what holds like a defect of a REWORK, with the oracle and a review after it, and write the rest into the notes. An unsure point of the third review goes into the notes without a repair. Leave the nits of an APPROVE.
 
 ## Notes, commits, return
 
