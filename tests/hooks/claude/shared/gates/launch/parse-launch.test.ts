@@ -21,6 +21,7 @@ test('reads a launch by the main agent', () => {
       model: undefined,
       effort: undefined,
     },
+    toolInput: MAIN_CALL.tool_input,
   });
 });
 

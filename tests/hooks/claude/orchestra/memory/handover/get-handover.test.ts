@@ -5,6 +5,7 @@ import { type TestContext, test } from 'node:test';
 import {
   type Call,
   getHandover,
+  getHandoverText,
 } from '../../../../../../hooks/claude/orchestra/memory/handover/get-handover.ts';
 import type { MemoryEvent } from '../../../../../../hooks/shared/memory/parse-event.ts';
 import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
@@ -53,6 +54,17 @@ test('hands a rule of the call as its body under the line that names its file', 
   assert.equal(
     getHandover(makeCall(t, projectDir), isFinisherLaunch),
     makeOutput(`${ HEADING_A }\nSay a.\n\nThen b.`),
+  );
+});
+
+test('gives the text of a hand-over without the object around it', (t) => {
+  const projectDir = makeMemoryProject(t, [
+    { path: 'rules/a.md', text: makeRule('About a.', FINISHER_EVENT, 'Say a.') },
+  ]);
+
+  assert.equal(
+    getHandoverText(makeCall(t, projectDir), isFinisherLaunch),
+    `${ HEADING_A }\nSay a.`,
   );
 });
 

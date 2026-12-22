@@ -24,7 +24,12 @@ export interface Launch {
 }
 
 export type Parsed =
-  | { readonly kind: 'launch'; readonly launch: Launch }
+  | {
+    readonly kind: 'launch';
+    readonly launch: Launch;
+    // The whole input of the Agent call.
+    readonly toolInput: Readonly<Record<string, unknown>>;
+  }
   | { readonly kind: 'failure'; readonly reason: string };
 
 // The Agent tool launches general-purpose when subagent_type is left out.
@@ -83,7 +88,7 @@ export function parseLaunch(stdinText: string): Parsed {
     effort: isRecord(effort) ? getString(effort.level) : undefined,
   };
 
-  return { kind: 'launch', launch };
+  return { kind: 'launch', launch, toolInput };
 }
 
 // A present agent_id marks the launch nested whatever its type, so a malformed

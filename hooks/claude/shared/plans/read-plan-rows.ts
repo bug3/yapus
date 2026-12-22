@@ -13,14 +13,20 @@ export interface PlanRow {
   // them.
   readonly waitsFor: readonly string[];
   // The paths of the row's files cell, in code spans or as plain text
-  // between commas, each glob cut at its first * (readFiles); undefined when
+  // between commas (readFiles), each glob cut at its first *; undefined when
   // the cell holds no path or the table no files column.
   readonly files: readonly string[] | undefined;
   readonly state: PlanState;
 }
 
+// A row as readPlanRows reads it.
+export interface WrittenRow extends PlanRow {
+  // The paths of files as the cell writes them, each glob whole.
+  readonly written: readonly string[] | undefined;
+}
+
 export type PlanRows =
-  | { readonly kind: 'master' | 'slices'; readonly rows: readonly PlanRow[] }
+  | { readonly kind: 'master' | 'slices'; readonly rows: readonly WrittenRow[] }
   // The plan has no Sub-plans table and, when it is no master plan, no Slices
   // table, or the table has no id column or no column for what a row waits
   // for.
@@ -94,11 +100,14 @@ export function readPlanRows(planText: string): PlanRows {
       return [];
     }
 
+    const written = readFiles(cells[filesColumn] ?? '');
+
     return [{
       id: first.id,
       label: first.written,
       waitsFor: [...new Set(readIds(cells[waitsColumn] ?? '').map(({ id }) => id))],
-      files: readFiles(cells[filesColumn] ?? ''),
+      files: written?.map(cutGlob),
+      written,
       state: cells.length < header.length ? UNKNOWN_STATE : states.get(first.id) ?? DEFAULT_STATE,
     }];
   });
@@ -149,7 +158,7 @@ function readIds(text: string): WrittenId[] {
   });
 }
 
-// The files of a cell, each glob cut at its first *: its code spans, or
+// The files of a cell as it writes them: its code spans, or
 // with none the parts of the cell between commas when each is one word that
 // holds a dot, a slash or a star, as a path does; undefined for any other
 // cell, such as "the docs" or "none".
@@ -158,10 +167,10 @@ function readFiles(cell: string): string[] | undefined {
   const parts = cell.split(LIST_BORDER).map((part) => part.trim());
 
   if (spans.length > 0) {
-    return spans.map(cutGlob);
+    return spans;
   }
 
-  return parts.every((part) => PLAIN_PATH.test(part)) ? parts.map(cutGlob) : undefined;
+  return parts.every((part) => PLAIN_PATH.test(part)) ? parts : undefined;
 }
 
 function cutGlob(path: string): string {
