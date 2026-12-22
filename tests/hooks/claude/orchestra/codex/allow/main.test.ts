@@ -3,7 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { getContext } from '../../../../../../hooks/claude/orchestra/codex/start/get-context.ts';
-import { RUN_SH } from '../../../../../../hooks/shared/shell/format-run-command.ts';
+import {
+  formatRunCommand,
+  RUN_SH,
+} from '../../../../../../hooks/shared/shell/format-run-command.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 
 test('allows only the Bash command from this courier start', (t) => {
@@ -21,17 +24,7 @@ test('allows only the Bash command from this courier start', (t) => {
     tool_input: { command: `  ${ command }\n` },
   };
 
-  function hook(input: string): string {
-    const call = spawnSync('bash', [RUN_SH, 'claude/orchestra/codex/allow'], {
-      env, input, encoding: 'utf8', timeout: 5000,
-    });
-
-    assert.equal(call.status, 0, call.stderr);
-
-    return call.stdout;
-  }
-
-  assert.deepEqual(JSON.parse(hook(JSON.stringify(payload))), {
+  assert.deepEqual(JSON.parse(hook(env, JSON.stringify(payload))), {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'allow',
@@ -45,8 +38,49 @@ test('allows only the Bash command from this courier start', (t) => {
     { tool_name: 'Write' }, { tool_input: { command: `${ command } && pwd` } },
     { hook_event_name: 'PostToolUse' }, { tool_input: {} }, { tool_input: { command: 1 } },
   ]) {
-    assert.equal(hook(JSON.stringify({ ...payload, ...change })), '');
+    assert.equal(hook(env, JSON.stringify({ ...payload, ...change })), '');
   }
 
-  assert.equal(hook('{'), '');
+  assert.equal(hook(env, '{'), '');
 });
+
+test('allows the exact outcome command for any agent of this session', (t) => {
+  const { env, stateDirectory } = makeStateDirs(t, { plugin: 'orchestra', origin: 'inline' });
+  const command = formatRunCommand('claude/orchestra/hybrid/outcome', [
+    stateDirectory, 's1', 'job-1', 'same',
+  ]);
+  const payload = {
+    session_id: 's1', tool_name: 'Bash', hook_event_name: 'PreToolUse',
+    tool_input: { command: `  ${ command }\n` },
+  };
+
+  for (const agent of [{}, { agent_type: 'orchestra:reader', agent_id: 'a2' }]) {
+    const output = hook(env, JSON.stringify({ ...payload, ...agent }));
+
+    assert.deepEqual(JSON.parse(output), {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'allow',
+        permissionDecisionReason: 'The agent is recording a Codex outcome for this session.',
+      },
+    });
+  }
+
+  for (const other of [
+    command.replace(' s1 ', ' s2 '), command.replace(stateDirectory, '/other'),
+    command.replace('job-1', 'bad_job'), command.replace('same', 'unknown'),
+    `${ command }; pwd`, `${ command } && pwd`,
+  ]) {
+    assert.equal(hook(env, JSON.stringify({ ...payload, tool_input: { command: other } })), '');
+  }
+});
+
+function hook(env: NodeJS.ProcessEnv, input: string): string {
+  const call = spawnSync('bash', [RUN_SH, 'claude/orchestra/codex/allow'], {
+    env, input, encoding: 'utf8', timeout: 5000,
+  });
+
+  assert.equal(call.status, 0, call.stderr);
+
+  return call.stdout;
+}
