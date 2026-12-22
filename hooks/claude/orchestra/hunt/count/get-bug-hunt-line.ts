@@ -2,13 +2,15 @@ import { limits } from '../../../../shared/orchestra/limits.ts';
 import {
   describeInvalidBugHunt, tryReadBugHunt,
 } from '../../../../shared/settings/read-bug-hunt.ts';
-import { toAgentType } from '../../../shared/to-agent-type.ts';
+import { getHybridLines } from '../../../shared/hybrid/get-hybrid-lines.ts';
+import { AGENT_PLUGIN, toAgentType } from '../../../shared/to-agent-type.ts';
+import { readCodex } from '../../codex/account/read-codex.ts';
 import { countCodeLines, countCodeLinesFromBase } from './count-code-lines.ts';
 
 // The most changed non-test code lines a change holds with no bug hunt, and
 // the bug-hunters a larger one gets; the one place of both numbers.
 const MOST_LINES = limits.huntLines;
-const BUG_HUNTERS = 'two';
+const BUG_HUNTERS = `two ${ toAgentType('bug-hunter') }`;
 
 export interface Change {
   readonly dataDir: string;
@@ -18,12 +20,12 @@ export interface Change {
   // The branch the change was built on, when the default branches do not hold
   // it yet; undefined counts from the nearest default branch.
   readonly base: string | undefined;
-  // The environment git runs with.
+  // The environment git and Codex run with.
   readonly env: NodeJS.ProcessEnv;
 }
 
 export type BugHuntLine =
-  | { readonly kind: 'line'; readonly text: string }
+  | { readonly kind: 'line'; readonly text: string; readonly range?: string }
   | { readonly kind: 'failure'; readonly detail: string };
 
 // The line that tells the main agent whether to launch the bug hunt on the
@@ -60,10 +62,42 @@ export function getBugHuntLine(change: Change): BugHuntLine {
   }
 
   const lines = `${ String(count.lines) } changed non-test code lines`;
-  const text = count.lines > MOST_LINES
-    ? `bug hunt: launch ${ BUG_HUNTERS } ${ toAgentType('bug-hunter') } on ${ count.range } `
-      + `(${ lines }, over ${ String(MOST_LINES) })`
-    : `bug hunt: none, ${ lines }, at most ${ String(MOST_LINES) }`;
 
-  return { kind: 'line', text };
+  if (count.lines <= MOST_LINES) {
+    return { kind: 'line', text: `bug hunt: none, ${ lines }, at most ${ String(MOST_LINES) }` };
+  }
+
+  const text = `bug hunt: launch ${ BUG_HUNTERS } on ${ count.range } `
+    + `(${ lines }, over ${ String(MOST_LINES) })`;
+
+  return { kind: 'line', text, range: count.range };
+}
+
+// Only a launch in hybrid mode checks Codex. A blocked account leaves both
+// bug-hunters in place and adds the reason.
+export async function getHuntInstructions(change: Change): Promise<BugHuntLine> {
+  const hunt = getBugHuntLine(change);
+
+  if (hunt.kind === 'failure' || hunt.range === undefined) {
+    return hunt;
+  }
+
+  const brief = getHybridLines(change, 'hunt');
+
+  if (brief === '') {
+    return hunt;
+  }
+
+  const codex = await readCodex(change.env);
+
+  if (codex.kind === 'blocked') {
+    const text = `${ hunt.text }\nCodex does not join this hunt: ${ codex.line }`;
+
+    return { kind: 'line', text };
+  }
+
+  const pair = `one ${ toAgentType('bug-hunter') } and one ${ AGENT_PLUGIN }:codex`;
+  const launch = hunt.text.replace(BUG_HUNTERS, pair);
+
+  return { kind: 'line', text: `${ launch }\n${ brief.replace('{range}', hunt.range) }` };
 }
