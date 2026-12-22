@@ -28,7 +28,7 @@ Have the plan of deep work written, reviewed once, decided with the person and b
 
 ## Build
 
-- Give each finisher one slice. Launch at once every slice whose needed slices have landed and whose files neither a running slice nor another one you launch changes, each in a worktree and a branch of its own from the tested tip of the landing branch, both named in its brief.
+- Give each finisher one slice, with the prompt log's path when you know it. Launch at once every slice whose needed slices have landed and whose files neither a running slice nor another one you launch changes, each in a worktree and a branch of its own from the tested tip of the landing branch, both named in its brief.
 - Start each long step in the background once what it comes after is done, and in the same message every work its row names beside it. End your turn only when nothing independent is left to start, and do not wait for a long step in a foreground script.
 - When you send a finisher back after its return, ask for new commits on top of its own or for a new branch from a named commit, since a reset or an amend loses what others built on. Name each file the request adds to its slice, and land the slice after its last return.
 - Update Status each time a slice returns.
