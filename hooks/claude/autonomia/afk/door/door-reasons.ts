@@ -1,11 +1,11 @@
 // The steps of the run text's decision order in short, for the door's and
 // the stop's reasons; their long form is the Decisions section of
 // command/run.md.
-export const DECISION_ORDER_STEPS = 'a step the guard skips or refuses, a step the agreement '
-  + 'or the plan leaves to the person, an item that needs the person\'s own act or a finish line '
-  + 'out of reach after repair, each of which you ask on its finish items with `record ask`, the '
-  + 'agreement, the plan or the project, a precedent `record search` finds, your own '
-  + 'recommendation';
+export const DECISION_ORDER_STEPS = 'a step the guard skips or refuses, which you leave to the '
+  + 'guard, a step the agreement or the plan leaves to the person, an item that needs the '
+  + 'person\'s own act or a finish line out of reach after repair, each of these three asked on '
+  + 'its finish items with `record ask`, the agreement, the plan or the project, a precedent '
+  + '`record search` finds, your own recommendation';
 
 // The run text's decision order in one clause, for a refused question.
 const ORDER = `take the first step of the run text's decision order that answers it: ${
@@ -15,11 +15,12 @@ const ORDER = `take the first step of the run text's decision order that answers
 // row number it adds to the guard's reason for a skip or a refusal an item
 // can be held on.
 export const doorReasons = {
-  question: (decide: string): string => `nobody is here to answer; ${ ORDER }; record it with `
-    + `\`${ decide }\` and that step's \`--source\`, and continue`,
+  question: (decide: string): string => `nobody is here to answer; ${ ORDER }; record a decision `
+    + `you take with \`${ decide }\` and that step's \`--source\`, and continue`,
   questions: (decide: string, rows: readonly number[]): string => 'nobody is here to answer; '
-    + `on each question, ${ ORDER }; record each with \`${ decide }\` and that step's `
-    + `\`--source\`, <n> being ${ joinRows(rows) } in the order of the questions, and continue`,
+    + `on each question, ${ ORDER }; record each decision you take with \`${ decide }\` `
+    + `and that step's \`--source\`, <n> being ${ joinRows(rows) } in the order of the questions, `
+    + 'and continue',
   decide: (record: string, question: string): string => `${ record } decide --question `
     + `${ question } --subject <text> --choice <text> --reason <text> --way-back <text>`,
   enterPlanMode: 'a run does not enter plan mode; plan in a file and go on',
