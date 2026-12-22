@@ -1,5 +1,7 @@
 import { isRecord } from '../../../shared/is-record.ts';
-import type { EndRow, LaunchRow, ResumeRow, ReturnRow, Row } from '../record-agent-row.ts';
+import type {
+  CodexRow, EndRow, LaunchRow, ResumeRow, ReturnRow, Row,
+} from '../record-agent-row.ts';
 
 export interface Rows {
   readonly rows: readonly Row[];
@@ -24,6 +26,7 @@ const READERS: Readonly<Record<string, Reader>> = {
   return: readReturn,
   end: readEnd,
   resume: readResume,
+  codex: readCodex,
 };
 
 // The rows in the text of the record file, one JSON line each.
@@ -146,6 +149,24 @@ function readResume(fields: Readonly<Record<string, unknown>>): ResumeRow | unde
     && typeof agentId === 'string' && typeof toolUseId === 'string';
 
   return hasFields ? { hook: 'resume', time, sessionId, agentId, toolUseId } : undefined;
+}
+
+function readCodex(fields: Readonly<Record<string, unknown>>): CodexRow | undefined {
+  const { time, sessionId, subject, agentId, use, model, effort, access, status } = fields;
+  const { tokens, durationMs } = fields;
+  const hasFields = typeof time === 'string' && typeof sessionId === 'string'
+    && subject === 'orchestra:codex' && typeof agentId === 'string' && typeof use === 'string'
+    && typeof model === 'string' && model.startsWith('gpt-')
+    && typeof effort === 'string' && typeof access === 'string'
+    && (status === 'answered' || status === 'failed' || status === 'stopped')
+    && typeof tokens === 'number' && typeof durationMs === 'number';
+
+  return hasFields
+    ? {
+      hook: 'codex', time, sessionId, subject, agentId, use, model, effort, access, status,
+      tokens, durationMs,
+    }
+    : undefined;
 }
 
 function getString(value: unknown): string | undefined {

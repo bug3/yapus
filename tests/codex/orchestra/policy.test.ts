@@ -16,7 +16,8 @@ const TASK = {
 } as const;
 
 test('binds one Codex role capability to every original agent', () => {
-  const files = readdirSync(join(SOURCE, 'plugins/orchestra/agents')).sort();
+  const files = readdirSync(join(SOURCE, 'plugins/orchestra/agents'))
+    .filter((file) => file !== 'codex.md').sort();
 
   assert.deepEqual(Object.keys(roles).map((name) => `${ name }.md`).sort(), files);
   assert.equal(roles['web-researcher'].mode, 'web');

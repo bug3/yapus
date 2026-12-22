@@ -74,6 +74,8 @@ const REGISTRATIONS: readonly Registration[] = [
   ['orchestra', 'SessionStart', SESSION, '', 'claude/orchestra/hunt/start', '30', '', ''],
   ['orchestra', 'SessionStart', SESSION, '', 'claude/orchestra/policy', '30', '', ''],
   ['orchestra', 'SubagentStart', '^orchestra:', '', 'claude/orchestra/contract', '10', '', ''],
+  ['orchestra', 'SubagentStart', '^orchestra:codex$', '', 'claude/orchestra/codex/start', '10',
+    '', ''],
   ['orchestra', 'SubagentStop', '^orchestra:|^fork$', '', 'claude/orchestra/gates/return', '10',
     'block', ''],
   ['ordo', 'PreToolUse', 'Write|Edit', '', 'claude/dashes', '10', 'block', ''],
@@ -90,7 +92,7 @@ const COMPONENTS: readonly Component[] = [
   ['memento', 'skills', 'organize'],
   ['memento', 'skills', 'upgrade'],
   ...[
-    'bug-hunter', 'builder', 'diff-reviewer', 'finisher', 'mcp-operator', 'plan-reviewer',
+    'bug-hunter', 'builder', 'codex', 'diff-reviewer', 'finisher', 'mcp-operator', 'plan-reviewer',
     'plan-writer', 'reader', 'research-writer', 'runner', 'web-researcher',
   ].map((name) => ['orchestra', 'agents', name] as const),
   ...[

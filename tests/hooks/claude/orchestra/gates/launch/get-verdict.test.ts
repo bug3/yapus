@@ -270,3 +270,42 @@ test('denies every launch naming an invalid mode file', (t) => {
   });
   assert.equal(existsSync(join(sessionDir, 'launches')), false);
 });
+
+const CODEX = JSON.stringify({
+  ...FIELDS, tool_input: { ...FIELDS.tool_input, subagent_type: 'orchestra:codex' },
+});
+const HYBRID_OFF = {
+  kind: 'deny',
+  detail: 'the hybrid mode is off in this session; the person turns it on with '
+    + '/orchestra:hybrid on',
+} as const;
+
+test('refuses Codex with the hybrid mode off', (t) => {
+  const dataDir = makeTempDir(t);
+
+  assert.deepEqual(getVerdict({ stdinText: CODEX, dataDir, time: 't' }), HYBRID_OFF);
+});
+
+test('refuses Codex with orchestra off even with the hybrid switch on', (t) => {
+  const dataDir = makeTempDir(t);
+  const folder = join(dataDir, 'global', 'orchestra');
+
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'hybrid'), 'on');
+  writeFileSync(join(folder, 'mode'), 'off');
+  assert.deepEqual(getVerdict({ stdinText: CODEX, dataDir, time: 't' }), HYBRID_OFF);
+});
+
+test('allows, counts and logs Codex with the hybrid mode on', (t) => {
+  const dataDir = makeTempDir(t);
+  const folder = join(dataDir, 'sessions', 's1', 'orchestra');
+
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'hybrid'), 'on');
+  assert.deepEqual(getVerdict({ stdinText: CODEX, dataDir, time: 't' }), { kind: 'allow' });
+  assert.equal(readFileSync(join(folder, 'launches.log'), 'utf8'), '+\n');
+  assert.match(
+    readFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), 'utf8'),
+    /"subject":"orchestra:codex","allowed":true/,
+  );
+});

@@ -214,6 +214,16 @@ test('registers every orchestra hook', () => {
             },
           ],
         },
+        {
+          matcher: '^orchestra:codex$',
+          hooks: [
+            {
+              type: 'command',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/codex/start',
+              timeout: 10,
+            },
+          ],
+        },
       ],
       SubagentStop: [
         {

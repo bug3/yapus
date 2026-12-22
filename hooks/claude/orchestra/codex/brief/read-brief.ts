@@ -1,0 +1,60 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { isRecord } from '../../../../shared/is-record.ts';
+import { getBlocks } from '../../../shared/transcript/get-blocks.ts';
+import { readTranscriptLines } from '../../../shared/transcript/read-transcript-lines.ts';
+
+const FRAME_END = 'The computed task text follows:';
+
+// The first user message in the agent's transcript. Only a workflow wraps
+// the task in a frame. A missing or unreadable brief gives an empty question.
+export function readBrief(transcript: string, agentId: string): string {
+  const agents = join(transcript.replace(/\.jsonl$/u, ''), 'subagents');
+  const file = `agent-${ agentId }.jsonl`;
+  const direct = join(agents, file);
+  const workflows = join(agents, 'workflows');
+
+  try {
+    if (existsSync(direct)) {
+      return firstMessage(direct);
+    }
+
+    const path = readdirSync(workflows).map((id) => join(workflows, id, file))
+      .find((entry) => existsSync(entry));
+
+    return path === undefined ? '' : unframe(firstMessage(path));
+  } catch {
+    return '';
+  }
+}
+
+function firstMessage(path: string): string {
+  const user = readTranscriptLines(readFileSync(path, 'utf8'))
+    .find((line) => line.type === 'user');
+
+  if (user === undefined || !isRecord(user.message)) {
+    return '';
+  }
+
+  return typeof user.message.content === 'string'
+    ? user.message.content
+    : getBlocks(user).filter((block) => block.type === 'text' && typeof block.text === 'string')
+      .map((block) => block.text).join('\n');
+}
+
+function unframe(message: string): string {
+  const end = message.indexOf(FRAME_END);
+
+  if (end < 0) {
+    return message;
+  }
+
+  const lines = message.slice(end + FRAME_END.length).split(/\r?\n/u);
+  const indent = lines.reduce((least, line) => {
+    const start = line.search(/\S/u);
+
+    return start < 0 ? least : Math.min(start, least);
+  }, Infinity);
+
+  return lines.map((line) => line.slice(indent)).join('\n').trim();
+}

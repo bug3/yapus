@@ -3,7 +3,7 @@ export const AGENT_PLUGIN = 'orchestra';
 
 // The agent definitions of the plugin's agents/ directory, by file name.
 export const ROSTER = [
-  'bug-hunter', 'builder', 'diff-reviewer', 'finisher', 'mcp-operator', 'plan-reviewer',
+  'bug-hunter', 'builder', 'codex', 'diff-reviewer', 'finisher', 'mcp-operator', 'plan-reviewer',
   'plan-writer', 'reader', 'research-writer', 'runner', 'web-researcher',
 ] as const;
 
