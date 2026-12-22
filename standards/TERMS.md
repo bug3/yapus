@@ -26,7 +26,7 @@ paths:
 
 ## TERM-6. Call a subagent that a workflow launched a workflow agent, and name one by its stage.
 
-## TERM-7. Call the file that defines a subagent an agent definition, and use agent type for the name a launch gives.
+## TERM-7. Call the file that defines a subagent an agent definition, and use agent type for the name by which a launch picks that definition.
 
 ## TERM-8. Call the place where the person and the main agent work the session; never write the session as the one that acts.
 
