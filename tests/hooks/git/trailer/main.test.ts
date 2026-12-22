@@ -32,7 +32,7 @@ test('exits 2 with one line for a missing message file', (t) => {
     [
       2,
       '',
-      "yapus trailer: git interpret-trailers failed: exit 128: fatal: could not read input file 'missing': No such file or directory; the commit is blocked, fix the hook\n",
+      "yapus trailer: git interpret-trailers failed: exit 128: fatal: could not read input file 'missing': No such file or directory; the commit is blocked, tell the person\n",
     ],
   );
 });
@@ -92,7 +92,7 @@ test('reports an unreadable Codex stamp as a crash that blocks the commit', (t) 
   const hookRun = runCodexHook(repository, home, messageFile);
 
   assert.equal(hookRun.status, 2);
-  assert.match(hookRun.stderr, /^yapus trailer: crashed: .+; the commit is blocked, fix the hook\n$/);
+  assert.match(hookRun.stderr, /^yapus trailer: crashed: .+; the commit is blocked, tell the person\n$/);
   assert.equal(readFileSync(messageFile, 'utf8'), MESSAGE);
 });
 

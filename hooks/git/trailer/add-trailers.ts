@@ -10,7 +10,7 @@ export interface TrailerInput {
   readonly limitSeconds: number;
 }
 
-const FIX_HOOK = 'the commit is blocked, fix the hook';
+const BLOCKED = 'the commit is blocked, tell the person';
 
 // Adds every trailer of the catalog, in its order, to the end of the message
 // file, and gives back the reason when it cannot. addIfDifferent leaves a
@@ -21,7 +21,7 @@ export function addTrailers(trailerInput: TrailerInput): string | undefined {
   const trailers = readTrailers(trailerInput.catalogPath);
 
   if (trailers === undefined) {
-    return `${ trailerInput.catalogPath } is not a JSON array of trailer lines; ${ FIX_HOOK }`;
+    return `${ trailerInput.catalogPath } is not a JSON array of trailer lines; ${ BLOCKED }`;
   }
 
   const args = [
@@ -39,7 +39,7 @@ export function addTrailers(trailerInput: TrailerInput): string | undefined {
 
   return run.status === 0
     ? undefined
-    : `git interpret-trailers failed: ${ getRunDetail(run) }; ${ FIX_HOOK }`;
+    : `git interpret-trailers failed: ${ getRunDetail(run) }; ${ BLOCKED }`;
 }
 
 function readTrailers(catalogPath: string): readonly string[] | undefined {

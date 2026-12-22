@@ -214,7 +214,7 @@ test('exits 2 with a one-line error on stderr when the plugin manifest is unread
 
   assert.equal(status, 2);
   assert.equal(stdout, '');
-  assert.match(stderr, /^yapus ordo check: crashed: [^\n]*; fix the hook\n$/);
+  assert.match(stderr, /^yapus ordo check: crashed: [^\n]*; tell the person\n$/);
 });
 
 test('says ordo is off in a project on the exclusion list', (t) => {

@@ -80,7 +80,7 @@ start_node() {
     2) exit 2 ;;
   esac
 
-  fail "hook $name failed with exit $status; fix the hook"
+  fail "hook $name failed with exit $status; tell the person"
 }
 
 # A program's shell step answers in the shell before Node starts. It is found

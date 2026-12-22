@@ -277,7 +277,7 @@ test('prints the one line that names return words that cannot be read', (t) => {
 
   assert.equal(
     getWaits({ dataDir, sessionId: 's1' }, NOW, readReturnWords(path)),
-    `${ path } is not JSON; fix the file\n`,
+    `${ path } is not JSON; tell the person\n`,
   );
 });
 

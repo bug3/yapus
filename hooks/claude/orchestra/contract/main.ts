@@ -9,7 +9,7 @@ function main(): void {
   try {
     stop(getContext(CONTRACT_PATH));
   } catch (error) {
-    stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
+    stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; tell the person` });
   }
 }
 

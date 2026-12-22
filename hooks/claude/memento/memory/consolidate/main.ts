@@ -48,7 +48,7 @@ function main(): void {
 
     stop(input === undefined ? [USAGE] : consolidate(input));
   } catch (error) {
-    stop([`crashed: ${ getFirstLine(error) }; fix the program`]);
+    stop([`crashed: ${ getFirstLine(error) }; tell the person`]);
   }
 }
 

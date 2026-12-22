@@ -55,7 +55,7 @@ function write(outcome: Outcome): void {
 function crash(error: unknown): never {
   writeSync(
     process.stderr.fd,
-    `${ formatMessage(PROGRAM, `crashed: ${ getFirstLine(error) }; fix the hook`) }\n`,
+    `${ formatMessage(PROGRAM, `crashed: ${ getFirstLine(error) }; tell the person`) }\n`,
   );
   process.exit(2);
 }

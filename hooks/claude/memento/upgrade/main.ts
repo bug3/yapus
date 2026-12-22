@@ -16,7 +16,7 @@ function main(): void {
 
     stop(projectRoot === undefined ? [USAGE] : upgrade(projectRoot));
   } catch (error) {
-    stop([`crashed: ${ getFirstLine(error) }; fix the program`]);
+    stop([`crashed: ${ getFirstLine(error) }; tell the person`]);
   }
 }
 

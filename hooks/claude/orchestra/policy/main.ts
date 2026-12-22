@@ -26,7 +26,7 @@ async function main(): Promise<void> {
       ? { kind: 'silence' }
       : getContext(POLICY_PATH));
   } catch (error) {
-    stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
+    stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; tell the person` });
   }
 }
 

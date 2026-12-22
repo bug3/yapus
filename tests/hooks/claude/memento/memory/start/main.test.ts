@@ -292,7 +292,7 @@ test('exits 2 with one line on stderr when the program crashes', (t) => {
   const hookRun = runHook(session);
 
   assert.deepEqual([hookRun.status, hookRun.stdout], [2, '']);
-  assert.match(hookRun.stderr, /^yapus memento memory start: crashed: .*; fix the hook\n$/u);
+  assert.match(hookRun.stderr, /^yapus memento memory start: crashed: .*; tell the person\n$/u);
 });
 
 // The session of a project: the caller's environment with the home, the

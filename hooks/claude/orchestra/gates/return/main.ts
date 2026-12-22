@@ -17,7 +17,7 @@ async function main(): Promise<void> {
       ? { kind: 'shorten', detail: `no input within ${ String(LIMIT_SECONDS) } seconds; retry` }
       : getReturnVerdict(input));
   } catch (error) {
-    stop({ kind: 'shorten', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
+    stop({ kind: 'shorten', detail: `crashed: ${ getFirstLine(error) }; tell the person` });
   }
 }
 

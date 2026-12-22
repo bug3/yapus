@@ -98,7 +98,7 @@ test('exits 2 and names the exit when the hook throws', (t) => {
   assert.equal(entryRun.status, 2);
   assert.match(
     entryRun.stderr,
-    /yapus run\.sh: hook stub failed with exit 1; fix the hook\n$/,
+    /yapus run\.sh: hook stub failed with exit 1; tell the person\n$/,
   );
 });
 
@@ -110,7 +110,7 @@ test('exits 2 when the hook is killed', (t) => {
   assert.equal(entryRun.status, 2);
   assert.match(
     entryRun.stderr,
-    /yapus run\.sh: hook stub failed with exit 137; fix the hook\n$/,
+    /yapus run\.sh: hook stub failed with exit 137; tell the person\n$/,
   );
 });
 
@@ -283,7 +283,7 @@ test('exits 2 and names the exit when a NODE_OPTIONS import fails after the chec
   const entryRun = run(sandbox, STUB, { input: '', env, cwd: sandbox });
 
   assert.equal(entryRun.status, 2);
-  assert.match(entryRun.stderr, /yapus run\.sh: hook stub failed with exit 1; fix the hook\n$/);
+  assert.match(entryRun.stderr, /yapus run\.sh: hook stub failed with exit 1; tell the person\n$/);
 });
 
 test('leaves the hook no pipe at descriptor 3, which a child of the hook could hold', (t) => {

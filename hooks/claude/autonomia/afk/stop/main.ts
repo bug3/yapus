@@ -29,7 +29,7 @@ async function main(): Promise<void> {
 
     stop(input === undefined ? { kind: 'pass', detail: late } : await getAnswer(input));
   } catch (error) {
-    stop({ kind: 'pass', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
+    stop({ kind: 'pass', detail: `crashed: ${ getFirstLine(error) }; tell the person` });
   }
 }
 

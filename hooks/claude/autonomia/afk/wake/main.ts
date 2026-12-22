@@ -32,7 +32,7 @@ async function main(): Promise<void> {
 
     stop('kind' in input ? { kind: 'rest', detail: input.detail } : await judgeWake(input, CLOCK));
   } catch (error) {
-    stop({ kind: 'rest', detail: `crashed: ${ getFirstLine(error) }; fix the hook` });
+    stop({ kind: 'rest', detail: `crashed: ${ getFirstLine(error) }; tell the person` });
   }
 }
 

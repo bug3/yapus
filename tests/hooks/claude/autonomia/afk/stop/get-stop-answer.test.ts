@@ -875,7 +875,7 @@ test('blocks with the cause when the hook crashes before the deadline', async (t
 
   assert.ok(answer.kind === 'block');
   assert.match(answer.reason, /^the afk stop hook crashed: .+\. The run goes on: /u);
-  assert.match(answer.detail ?? '', /^crashed: .+; fix the hook$/u);
+  assert.match(answer.detail ?? '', /^crashed: .+; tell the person$/u);
   assert.equal(answer.notice, undefined);
 });
 
@@ -894,7 +894,7 @@ test('passes the fourth crash in a row, naming the count, and keeps the run acti
   assert.deepEqual(answers.map(({ kind }) => kind), ['block', 'block', 'block', 'pass']);
   assert.match(
     answers[3]?.detail ?? '',
-    /^crashed: .+; 4 crashes in a row, so the stop is let through and the run stays active; fix the hook$/u,
+    /^crashed: .+; 4 crashes in a row, so the stop is let through and the run stays active; tell the person$/u,
   );
   assert.deepEqual(readRunState(run.dataDir, run.sessionId), { kind: 'run', state: run.state });
 });
@@ -1045,7 +1045,7 @@ test('passes a crash past the deadline', async (t) => {
   const answer = await getStopAnswer(getStopInput(run, getPastDeadline(run)));
 
   assert.equal(answer.kind, 'pass');
-  assert.match(answer.detail ?? '', /^crashed: .+; fix the hook$/u);
+  assert.match(answer.detail ?? '', /^crashed: .+; tell the person$/u);
 });
 
 test('passes a crash after the run has ended', async (t) => {
@@ -1061,7 +1061,7 @@ test('passes a crash after the run has ended', async (t) => {
   const answer = await getStopAnswer(getStopInput(run, time));
 
   assert.equal(answer.kind, 'pass');
-  assert.match(answer.detail ?? '', /^crashed: .+; fix the hook$/u);
+  assert.match(answer.detail ?? '', /^crashed: .+; tell the person$/u);
   assert.deepEqual(
     readRunState(run.dataDir, run.sessionId),
     { kind: 'run', state: { ...run.state, endedAt: time, endReason: 'time-limit' } },

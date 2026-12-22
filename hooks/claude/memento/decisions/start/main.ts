@@ -42,7 +42,7 @@ async function main(): Promise<void> {
     stop(getReply(getContext(input), writeFailure));
   } catch (error) {
     stop(getReply(
-      { kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the hook` },
+      { kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; tell the person` },
       writeFailure,
     ));
   }

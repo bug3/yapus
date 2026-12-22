@@ -31,7 +31,7 @@ async function main(): Promise<void> {
   try {
     stop(await getOutcome(process.argv.slice(2)));
   } catch (error) {
-    stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the program` });
+    stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; tell the person` });
   }
 }
 

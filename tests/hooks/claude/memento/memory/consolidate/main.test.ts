@@ -303,7 +303,7 @@ test('changes nothing when the list cannot be printed', (t) => {
   });
 
   assert.equal(run.status, 2);
-  assert.match(run.stderr, /^yapus memento organize: crashed: [^\n]*; fix the program\n$/u);
+  assert.match(run.stderr, /^yapus memento organize: crashed: [^\n]*; tell the person\n$/u);
   assert.deepEqual(readTrees(migration), before);
 });
 

@@ -34,7 +34,7 @@ async function main(): Promise<void> {
 
     stop(branchInput === undefined ? NO_STDIN : await getBranchViolation(branchInput));
   } catch (error) {
-    stop(`crashed: ${ getFirstLine(error) }; the branch is refused, fix the hook`);
+    stop(`crashed: ${ getFirstLine(error) }; the branch is refused, tell the person`);
   }
 }
 
