@@ -93,9 +93,39 @@ test('reads a target in each of the three directories', (t) => {
 });
 
 test('reads a step that carries another key', (t) => {
-  const steps = getSteps(read(makeMigration(t, [{ remove: 'a.md', why: 'git shows it' }])));
+  const steps = getSteps(read(makeMigration(t, [{ remove: 'a.md', note: 'git shows it' }])));
 
   assert.deepEqual(steps, [{ kind: 'remove', file: 'a.md' }]);
+});
+
+test('reads the reason of a move and of a removal', (t) => {
+  const steps = getSteps(read(makeMigration(t, [
+    { move: 'a.md', to: 'rules/a.md', why: 'a rule' },
+    { remove: 'b.md', why: 'git shows it' },
+  ])));
+
+  assert.deepEqual(steps, [
+    { kind: 'move', file: 'a.md', directory: 'rules', name: 'a', why: 'a rule' },
+    { kind: 'remove', file: 'b.md', why: 'git shows it' },
+  ]);
+});
+
+test('reads a reason with line breaks as one line', (t) => {
+  const steps = getSteps(read(makeMigration(t, [{ remove: 'a.md', why: ' git\n\tshows it\n' }])));
+
+  assert.deepEqual(steps, [{ kind: 'remove', file: 'a.md', why: 'git shows it' }]);
+});
+
+test('reads a reason that is blank or no text as none', (t) => {
+  const steps = getSteps(read(makeMigration(t, [
+    { remove: 'a.md', why: ' \n' },
+    { move: 'b.md', to: 'rules/b.md', why: 1 },
+  ])));
+
+  assert.deepEqual(steps, [
+    { kind: 'remove', file: 'a.md' },
+    { kind: 'move', file: 'b.md', directory: 'rules', name: 'b' },
+  ]);
 });
 
 test('keeps no index, no file of another ending, no directory and no link', (t) => {

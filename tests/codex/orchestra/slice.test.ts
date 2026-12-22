@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { reserve, settle, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import {
+  type Job, reserve, settle, snapshot,
+} from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { author, observeProposal } from '../../../hooks/codex/orchestra/jobs/observe-proposal.ts';
 import { readPlan } from '../../../hooks/codex/orchestra/plans/read-plan.ts';
 import { sliceState } from '../../../hooks/codex/orchestra/plans/slice-state.ts';
@@ -28,6 +30,8 @@ const AFTER = [
   'export function firstLetters(words: readonly string[]) {',
   '  return words.map((word) => word.slice(0, 1));', '}', '',
 ].join('\n');
+
+const PROPOSED = { verdict: 'PROPOSAL', text: PATCH };
 
 function linkedPlan(t: TestContext, text: string) {
   const lab = makeLab(t);
@@ -162,16 +166,33 @@ test('keeps the author of a proposal applied from a cwd that names the project b
 
 test('keeps the author of a proposal applied from a subdirectory with its paths translated',
   (t) => {
-    checkAuthor(makeLab(t), 'words.ts');
+    const { author: known, writer } = applyPatch(makeLab(t), 'words.ts', PROPOSED);
+
+    assert.equal(known, writer);
   });
 
 test('keeps the author of a proposal applied with absolute paths', (t) => {
   const lab = makeLab(t);
 
-  checkAuthor(lab, join(lab.cwd, FILE));
+  const { author: known, writer } = applyPatch(lab, join(lab.cwd, FILE), PROPOSED);
+
+  assert.equal(known, writer);
 });
 
-function checkAuthor(lab: ReturnType<typeof makeLab>, path: string): void {
+test('gives no author to a preview applied from beside its worker\'s questions', (t) => {
+  const { author: known } = applyPatch(makeLab(t), 'words.ts', {
+    verdict: 'QUESTIONS', text: 'QUESTIONS\nWhich library parses the words?', preview: PATCH,
+  });
+
+  assert.equal(known, undefined);
+});
+
+// The author on record after a finisher's job settled with the answer and the session applied
+// PATCH, its file named by path.
+function applyPatch(
+  lab: ReturnType<typeof makeLab>, path: string,
+  answer: Pick<Job, 'verdict' | 'text' | 'preview'>,
+): { readonly author?: string; readonly writer: string } {
   const start = join(lab.cwd, 'src');
   const runtime = join(lab.root, 'runtime');
   const directory = join(runtime, 'orchestra');
@@ -189,17 +210,16 @@ function checkAuthor(lab: ReturnType<typeof makeLab>, path: string): void {
     },
   };
 
-  settle(directory, writer.id, {
-    state: 'completed', verdict: 'PROPOSAL', generation: 1, text: PATCH,
-  });
+  settle(directory, writer.id, { state: 'completed', generation: 1, ...answer });
   observeProposal(hook);
   writeFileSync(join(lab.cwd, FILE), AFTER);
   observeProposal({ ...hook, event: 'PostToolUse', input: {
     ...hook.input, tool_response: `Exit code: 0\nOutput:\nSuccess.\nM ${ path }\n`,
   } });
 
-  assert.deepEqual(author(directory, [FILE], { initial: start, env: lab.env }),
-    { author: writer.id });
+  return {
+    ...author(directory, [FILE], { initial: start, env: lab.env }), writer: writer.id,
+  };
 }
 
 test('accepts a parent thread whose cwd names the project by a symlink', async (t) => {

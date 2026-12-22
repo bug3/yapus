@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   readPlanRows,
   toPlanId,
-} from '../../../../../hooks/claude/autonomia/plans/read-plan-rows.ts';
+} from '../../../../../hooks/claude/shared/plans/read-plan-rows.ts';
 
 test('reads the rows of a Sub-plans table with their waits and files', () => {
   const plan = [
@@ -29,9 +29,17 @@ test('reads the rows of a Sub-plans table with their waits and files', () => {
         label: 'SP1',
         waitsFor: [],
         files: ['hooks/a.ts', 'tests/a.test.ts'],
+        written: ['hooks/a.ts', 'tests/a.test.ts'],
         state: 'done',
       },
-      { id: 'SP2', label: 'SP2', waitsFor: ['SP1'], files: ['hooks/a.ts'], state: 'open' },
+      {
+        id: 'SP2',
+        label: 'SP2',
+        waitsFor: ['SP1'],
+        files: ['hooks/a.ts'],
+        written: ['hooks/a.ts'],
+        state: 'open',
+      },
     ],
   });
 });
@@ -59,8 +67,15 @@ test('reads the rows of the first Slices table with their needs', () => {
   assert.deepEqual(readPlanRows(plan), {
     kind: 'slices',
     rows: [
-      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'done' },
-      { id: 'S2', label: 'S2', waitsFor: ['S1'], files: ['b.ts'], state: 'open' },
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], written: ['a.ts'], state: 'done' },
+      {
+        id: 'S2',
+        label: 'S2',
+        waitsFor: ['S1'],
+        files: ['b.ts'],
+        written: ['b.ts'],
+        state: 'open',
+      },
     ],
   });
 });
@@ -90,11 +105,25 @@ test('reads the state of a row from list and table forms of Status', () => {
   assert.deepEqual(readPlanRows(plan), {
     kind: 'slices',
     rows: [
-      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'blocked' },
-      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'done' },
-      { id: 'S3', label: 'S3', waitsFor: [], files: ['c.ts'], state: 'unknown' },
-      { id: 'S4', label: 'S4', waitsFor: [], files: ['d.ts'], state: 'open' },
-      { id: 'S5', label: 'S5', waitsFor: [], files: ['e.ts'], state: 'open' },
+      {
+        id: 'S1',
+        label: 'S1',
+        waitsFor: [],
+        files: ['a.ts'],
+        written: ['a.ts'],
+        state: 'blocked',
+      },
+      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], written: ['b.ts'], state: 'done' },
+      {
+        id: 'S3',
+        label: 'S3',
+        waitsFor: [],
+        files: ['c.ts'],
+        written: ['c.ts'],
+        state: 'unknown',
+      },
+      { id: 'S4', label: 'S4', waitsFor: [], files: ['d.ts'], written: ['d.ts'], state: 'open' },
+      { id: 'S5', label: 'S5', waitsFor: [], files: ['e.ts'], written: ['e.ts'], state: 'open' },
     ],
   });
 });
@@ -116,8 +145,15 @@ test('reads no state word that stands before the row id in its Status line', () 
   assert.deepEqual(readPlanRows(plan), {
     kind: 'slices',
     rows: [
-      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'unknown' },
-      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'open' },
+      {
+        id: 'S1',
+        label: 'S1',
+        waitsFor: [],
+        files: ['a.ts'],
+        written: ['a.ts'],
+        state: 'unknown',
+      },
+      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], written: ['b.ts'], state: 'open' },
     ],
   });
 });
@@ -140,8 +176,15 @@ test('matches padded and unpadded ids across the table, the needs and Status', (
   assert.deepEqual(readPlanRows(plan), {
     kind: 'slices',
     rows: [
-      { id: 'S1', label: 'S01', waitsFor: [], files: ['a.ts'], state: 'done' },
-      { id: 'S10', label: 'S10', waitsFor: ['S1'], files: ['b.ts'], state: 'blocked' },
+      { id: 'S1', label: 'S01', waitsFor: [], files: ['a.ts'], written: ['a.ts'], state: 'done' },
+      {
+        id: 'S10',
+        label: 'S10',
+        waitsFor: ['S1'],
+        files: ['b.ts'],
+        written: ['b.ts'],
+        state: 'blocked',
+      },
     ],
   });
 });
@@ -159,8 +202,15 @@ test('gives unknown files for a cell with no code span and cuts a glob at its fi
   assert.deepEqual(readPlanRows(plan), {
     kind: 'slices',
     rows: [
-      { id: 'S1', label: 'S1', waitsFor: [], files: undefined, state: 'open' },
-      { id: 'S2', label: 'S2', waitsFor: [], files: ['hooks/codex/', 'plugins/'], state: 'open' },
+      { id: 'S1', label: 'S1', waitsFor: [], files: undefined, written: undefined, state: 'open' },
+      {
+        id: 'S2',
+        label: 'S2',
+        waitsFor: [],
+        files: ['hooks/codex/', 'plugins/'],
+        written: ['hooks/codex/**', 'plugins/*/plugin.json'],
+        state: 'open',
+      },
     ],
   });
 });
@@ -180,10 +230,24 @@ test('reads the paths of a files cell written as plain text separated by commas'
   assert.deepEqual(readPlanRows(plan), {
     kind: 'slices',
     rows: [
-      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts', 'tests/a.test.ts'], state: 'open' },
-      { id: 'S2', label: 'S2', waitsFor: [], files: ['hooks/codex/'], state: 'open' },
-      { id: 'S3', label: 'S3', waitsFor: [], files: undefined, state: 'open' },
-      { id: 'S4', label: 'S4', waitsFor: [], files: undefined, state: 'open' },
+      {
+        id: 'S1',
+        label: 'S1',
+        waitsFor: [],
+        files: ['a.ts', 'tests/a.test.ts'],
+        written: ['a.ts', 'tests/a.test.ts'],
+        state: 'open',
+      },
+      {
+        id: 'S2',
+        label: 'S2',
+        waitsFor: [],
+        files: ['hooks/codex/'],
+        written: ['hooks/codex/**'],
+        state: 'open',
+      },
+      { id: 'S3', label: 'S3', waitsFor: [], files: undefined, written: undefined, state: 'open' },
+      { id: 'S4', label: 'S4', waitsFor: [], files: undefined, written: undefined, state: 'open' },
     ],
   });
 });
@@ -226,10 +290,31 @@ test('reads a Status table\'s state column alone', () => {
   assert.deepEqual(readPlanRows(plan), {
     kind: 'slices',
     rows: [
-      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'blocked' },
-      { id: 'S2', label: 'S2', waitsFor: ['S1'], files: ['b.ts'], state: 'done' },
-      { id: 'S3', label: 'S3', waitsFor: [], files: ['c.ts'], state: 'unknown' },
-      { id: 'S4', label: 'S4', waitsFor: [], files: ['d.ts'], state: 'open' },
+      {
+        id: 'S1',
+        label: 'S1',
+        waitsFor: [],
+        files: ['a.ts'],
+        written: ['a.ts'],
+        state: 'blocked',
+      },
+      {
+        id: 'S2',
+        label: 'S2',
+        waitsFor: ['S1'],
+        files: ['b.ts'],
+        written: ['b.ts'],
+        state: 'done',
+      },
+      {
+        id: 'S3',
+        label: 'S3',
+        waitsFor: [],
+        files: ['c.ts'],
+        written: ['c.ts'],
+        state: 'unknown',
+      },
+      { id: 'S4', label: 'S4', waitsFor: [], files: ['d.ts'], written: ['d.ts'], state: 'open' },
     ],
   });
 });
@@ -254,9 +339,23 @@ test('reads a list item\'s state from the word after the row id alone', () => {
   assert.deepEqual(readPlanRows(plan), {
     kind: 'slices',
     rows: [
-      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'unknown' },
-      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'unknown' },
-      { id: 'S3', label: 'S3', waitsFor: [], files: ['c.ts'], state: 'done' },
+      {
+        id: 'S1',
+        label: 'S1',
+        waitsFor: [],
+        files: ['a.ts'],
+        written: ['a.ts'],
+        state: 'unknown',
+      },
+      {
+        id: 'S2',
+        label: 'S2',
+        waitsFor: [],
+        files: ['b.ts'],
+        written: ['b.ts'],
+        state: 'unknown',
+      },
+      { id: 'S3', label: 'S3', waitsFor: [], files: ['c.ts'], written: ['c.ts'], state: 'done' },
     ],
   });
 });
@@ -282,8 +381,15 @@ test('reads list items when Status opens with them, not with a table', () => {
   assert.deepEqual(readPlanRows(plan), {
     kind: 'slices',
     rows: [
-      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'done' },
-      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'blocked' },
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], written: ['a.ts'], state: 'done' },
+      {
+        id: 'S2',
+        label: 'S2',
+        waitsFor: [],
+        files: ['b.ts'],
+        written: ['b.ts'],
+        state: 'blocked',
+      },
     ],
   });
 });
@@ -313,8 +419,8 @@ test('reads the first Status table alone, not a later one', () => {
   assert.deepEqual(readPlanRows(plan), {
     kind: 'slices',
     rows: [
-      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'open' },
-      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'open' },
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], written: ['a.ts'], state: 'open' },
+      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], written: ['b.ts'], state: 'open' },
     ],
   });
 });
@@ -340,10 +446,31 @@ test('reads a row with a missing cell and two rows of one id as unknown', () => 
   assert.deepEqual(readPlanRows(plan), {
     kind: 'slices',
     rows: [
-      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], state: 'done' },
-      { id: 'S2', label: 'S2', waitsFor: [], files: ['b.ts'], state: 'unknown' },
-      { id: 'S2', label: 'S02', waitsFor: [], files: ['c.ts'], state: 'unknown' },
-      { id: 'S3', label: 'S3', waitsFor: [], files: ['d.ts'], state: 'unknown' },
+      { id: 'S1', label: 'S1', waitsFor: [], files: ['a.ts'], written: ['a.ts'], state: 'done' },
+      {
+        id: 'S2',
+        label: 'S2',
+        waitsFor: [],
+        files: ['b.ts'],
+        written: ['b.ts'],
+        state: 'unknown',
+      },
+      {
+        id: 'S2',
+        label: 'S02',
+        waitsFor: [],
+        files: ['c.ts'],
+        written: ['c.ts'],
+        state: 'unknown',
+      },
+      {
+        id: 'S3',
+        label: 'S3',
+        waitsFor: [],
+        files: ['d.ts'],
+        written: ['d.ts'],
+        state: 'unknown',
+      },
     ],
   });
 });

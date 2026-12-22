@@ -5,9 +5,8 @@ import { type TestContext, test } from 'node:test';
 import { getOutcome } from '../../../../../hooks/claude/memento/link/get-outcome.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
-const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
-  + 'CLAUDE_CONFIG_DIR nor HOME is';
-const FIX = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA or HOME is not set';
+const FIX = 'set HOME, or reinstall the plugin';
 
 const TIME = '2026-11-20T08:00:00.000Z';
 const PROMPT_LINE = '{"time":"2026-11-15T10:00:00.000Z","prompt":"go"}\n';

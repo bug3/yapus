@@ -7,7 +7,7 @@ import {
   isMasterPlan,
   readPlanSection,
   readSubPlansSection,
-} from '../../../../../hooks/claude/autonomia/plans/find-master-plan.ts';
+} from '../../../../../hooks/claude/shared/plans/find-master-plan.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
 test('reads a master plan it cannot read as none', (t) => {

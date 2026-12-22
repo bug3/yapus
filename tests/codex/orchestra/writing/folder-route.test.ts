@@ -670,6 +670,49 @@ test('falls back to a proposal under a read-only parent', async (t) => {
   assert.equal(existsSync(folderOf(lab, result.id)), false);
 });
 
+test('returns the questions of a proposing worker with no patch beside them', async (t) => {
+  const lab = setup(t);
+  const asked = 'QUESTIONS\nWhich library parses the words?';
+  const result = await launch(lab, start(lab, {}, 'read-only'), fake(() => asked).open);
+
+  assert.equal(result.state, 'completed');
+  assert.equal(result.verdict, 'QUESTIONS');
+  assert.equal(result.text, asked);
+  assert.equal('preview' in result, false);
+});
+
+test('keeps the patch after a proposing worker\'s questions apart, not to be applied',
+  async (t) => {
+    const lab = setup(t);
+    const asked = 'QUESTIONS\nWhich library parses the words?';
+    const worker = fake(() => `${ asked }\n\n${ PATCH }`);
+    const result = await launch(lab, start(lab, {}, 'read-only'), worker.open);
+
+    assert.equal(result.verdict, 'QUESTIONS');
+    assert.equal(result.text, asked);
+    assert.equal(result.preview, 'Do not apply this patch. Settle the questions, then start one '
+      + `job for the whole part.\n${ PATCH }`);
+  });
+
+test('fails a proposing worker whose patch after its questions is broken', async (t) => {
+  const lab = setup(t);
+  const broken = PATCH.replace('\n*** End Patch', '');
+  const worker = fake(() => `QUESTIONS\nWhich library parses the words?\n${ broken }`);
+  const result = await launch(lab, start(lab, {}, 'read-only'), worker.open);
+
+  assert.equal(result.state, 'failed');
+  assert.match(String(result.text), /^Incomplete answer/);
+});
+
+test('leaves the return of a reader that asks and quotes a patch in one text', async (t) => {
+  const lab = setup(t);
+  const answer = `QUESTIONS\nWhich of these changes?\n${ PATCH }`;
+  const result = await launch(lab, start(lab, { role: 'reader' }), fake(() => answer).open);
+
+  assert.equal(result.verdict, 'QUESTIONS');
+  assert.equal(result.text, answer);
+});
+
 test('fails a runner under a read-only parent with the parent\'s check to run', async (t) => {
   const lab = setup(t);
   const worker = fake(() => 'DONE\nexit: 0');

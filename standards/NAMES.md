@@ -5,7 +5,7 @@ paths:
 
 # Names
 
-## NAME-1. Name a file or folder you choose in lowercase letters and digits, the `T` and `Z` of a UTC time and an all-caps name such as `README.md` aside, with a hyphen between the words of a field and an underscore between the entry's own fields, and keep a number in the field of the noun it counts, padded to the width it will reach: `grep-skips-memory.md` holds one field, `19T08-15-02Z_<session id>.jsonl` two, and `reader-03.md` stands beside `reader-12.md`, not `reader-3.md`.
+## NAME-1. Name a file or folder you choose in lowercase letters and digits, the `T` and `Z` of a UTC time and an all-caps name such as `README.md` or `ISSUE_TEMPLATE`, which may hold an underscore, aside, with a hyphen between the words of a field and an underscore between the entry's own fields, and keep a number in the field of the noun it counts, padded to the width it will reach: `grep-skips-memory.md` holds one field, `19T08-15-02Z_<session id>.jsonl` two, and `reader-03.md` stands beside `reader-12.md`, not `reader-3.md`.
 
 ## NAME-2. Write a name that a tool, a language or a command lookup fixes as its owner fixes it, such as `README.md`, `SKILL.md`, `go.mod`, `Makefile`, a Python module, a Go file, a git hook or a command on `PATH`.
 

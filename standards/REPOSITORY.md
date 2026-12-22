@@ -20,4 +20,4 @@ paths:
 
 ## REPO-6. In a folder with subfolders, leave at the top only its entry file, the file that wires its subfolders together, the files more than one subfolder uses, the files a tool requires there and the file a reader opens first.
 
-## REPO-7. Keep a collection, files of one kind with one file per case, flat in one folder, and name its files so that related cases sort together.
+## REPO-7. Keep a collection, files of one kind with one file per case, flat in one folder, and name its files so that related cases sort together; give each kind a folder of its own when a folder would hold cases of several kinds.

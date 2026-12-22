@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { PlanRow } from '../../../../../../../hooks/claude/autonomia/plans/read-plan-rows.ts';
+import type { PlanRow } from '../../../../../../../hooks/claude/shared/plans/read-plan-rows.ts';
 import type {
   StoredRow,
 } from '../../../../../../../hooks/claude/shared/afk/record/read-run-rows.ts';

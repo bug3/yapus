@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, relative, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
-import { findMasterPlan } from '../../plans/find-master-plan.ts';
+import { findMasterPlan } from '../../../shared/plans/find-master-plan.ts';
 import { SUB_PLANS } from '../../../../shared/plan-link/get-plan-file.ts';
 import { getPlansDirectory } from '../../../../shared/plan-link/get-plans-directory.ts';
 import { isMonthName } from '../../../../shared/sessions/is-month-name.ts';

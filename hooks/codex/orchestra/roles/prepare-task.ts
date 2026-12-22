@@ -20,6 +20,9 @@ const ACCEPTANCE = '## Acceptance';
 // The headings of the sections a Codex worker shares with the Claude subagent of its role.
 const PLAN_FORM = '## The plan';
 const JUDGING = '## How to judge';
+// A line that belongs to a patch, not to the questions before it.
+const PATCH_MARKER =
+  /^[ \t]*\*\*\* (?:(?:Begin|End) Patch|(?:Add|Update|Delete) File:|Move to:)/m;
 
 export interface Prepared {
   readonly role: Role;
@@ -239,7 +242,10 @@ function outputFormat(role: Role): string {
     case 'finisher':
       return 'Return one apply_patch for named paths only. The parent applies and tests it. '
         + 'Write the patch as the whole text of the answer, from `*** Begin Patch` to '
-        + '`*** End Patch`.';
+        + '`*** End Patch`. When you leave a part out for an open question, put QUESTIONS alone '
+        + 'on the first line instead, then one question a line, each naming the part it holds '
+        + 'back, and last the patch of the other parts, when there are any, up to the end of the '
+        + 'answer.';
     case 'plan-reviewer':
       return 'Return GO or REVISE alone on the first line, then the file and line evidence. '
         + 'Judge from the sources alone and name what you needed and they lack.';
@@ -272,13 +278,9 @@ export function validateAnswer(task: Prepared, text: string): string {
     case 'plan-reviewer':
       return /^(GO|REVISE)(?:\n|$)/.exec(text)?.[1] ?? '';
 
-    case 'builder': {
-      return proposal(task, text);
-    }
-
-    case 'finisher': {
-      return proposal(task, text);
-    }
+    case 'builder':
+    case 'finisher':
+      return proposalVerdict(task, text);
 
     case 'plan-writer':
       return /^# .+/m.test(text) && text.split(/\r?\n/).includes(ACCEPTANCE) ? 'DRAFT' : '';
@@ -298,9 +300,36 @@ export function validateReturn(text: string): string {
   return /^(DONE|PARTIAL|QUESTIONS|BLOCKED)(?:\n|$)/.exec(text)?.[1] ?? '';
 }
 
-function proposal(task: Prepared, text: string): string {
+// The questions of a proposing worker's answer and, apart from them, the patch it wrote after
+// them, which its session must not apply.
+export function splitQuestions(answer: string): {
+  readonly text: string; readonly preview?: string;
+} {
+  const start = answer.search(PATCH_MARKER);
+
+  return start === -1 ? { text: answer }
+    : { text: answer.slice(0, start).trimEnd(), preview: answer.slice(start) };
+}
+
+function proposalVerdict(task: Prepared, answer: string): string {
+  const { text, preview } = splitQuestions(answer);
+
+  if (!/^QUESTIONS\r?\n\s*\S/.test(text)) {
+    return isProposal(task, answer) ? 'PROPOSAL' : '';
+  }
+
+  return preview === undefined || (isProposal(task, preview) && isOnePatch(preview))
+    ? 'QUESTIONS' : '';
+}
+
+function isProposal(task: Prepared, text: string): boolean {
   const patch = patchFiles(text);
 
   return patch.length > 0 && patch.every((file) => task.change.paths.includes(file.after)
-    && task.change.paths.includes(file.before)) ? 'PROPOSAL' : '';
+    && task.change.paths.includes(file.before));
+}
+
+// Two patches in a row, or text between them, still open and close as one patch does.
+function isOnePatch(text: string): boolean {
+  return text.match(/^\*\*\* (?:Begin|End) Patch\s*$/gm)?.length === 2;
 }

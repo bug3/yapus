@@ -11,6 +11,7 @@ import {
 
 const TEXTS = {
   created: 'created <mem path>.',
+  guideMark: 'For the model:',
   guide: 'no file at <moves path>; write under <mem path>, then <moves path>.',
   listed: 'listed',
   done: 'done; delete <backup> later',
@@ -26,18 +27,37 @@ test('prints a move as its file and its target and a removal as its file', () =>
   );
 });
 
-test('lists the steps in their order, then the kept files', () => {
+test('lists the steps in their order, each with its reason, then the kept files', () => {
   const lines = formatSteps({
     autoDirectory: '/c/projects/s/memory',
     steps: [
-      { kind: 'remove', file: 'b.md' },
-      { kind: 'move', file: 'a.md', directory: 'work', name: 'a' },
+      { kind: 'remove', file: 'b.md', why: 'git shows it' },
+      { kind: 'move', file: 'a.md', directory: 'work', name: 'a', why: 'work that goes on' },
     ],
     made: [],
     kept: ['c.md', 'd.md'],
   });
 
-  assert.deepEqual(lines, ['b.md removed', 'a.md -> work/a.md', 'c.md kept', 'd.md kept']);
+  assert.deepEqual(lines, [
+    'b.md removed: git shows it',
+    'a.md -> work/a.md: work that goes on',
+    'c.md kept',
+    'd.md kept',
+  ]);
+});
+
+test('says so for a move and a removal with no reason', () => {
+  const lines = formatSteps({
+    autoDirectory: '/c/projects/s/memory',
+    steps: [
+      { kind: 'move', file: 'a.md', directory: 'work', name: 'a' },
+      { kind: 'remove', file: 'b.md' },
+    ],
+    made: [],
+    kept: [],
+  });
+
+  assert.deepEqual(lines, ['a.md -> work/a.md: no reason given', 'b.md removed: no reason given']);
 });
 
 test('lists the steps a run before made first, each as its line and already made', () => {
@@ -45,16 +65,16 @@ test('lists the steps a run before made first, each as its line and already made
     autoDirectory: '/c/projects/s/memory',
     steps: [{ kind: 'remove', file: 'b.md' }],
     made: [
-      { kind: 'move', file: 'a.md', directory: 'rules', name: 'a-rule' },
+      { kind: 'move', file: 'a.md', directory: 'rules', name: 'a-rule', why: 'a rule' },
       { kind: 'remove', file: 'e.md' },
     ],
     kept: ['c.md'],
   });
 
   assert.deepEqual(lines, [
-    'a.md -> rules/a-rule.md, already made',
-    'e.md removed, already made',
-    'b.md removed',
+    'a.md -> rules/a-rule.md: a rule, already made',
+    'e.md removed: no reason given, already made',
+    'b.md removed: no reason given',
     'c.md kept',
   ]);
 });
@@ -81,10 +101,10 @@ test('fills the memory path of the created line', () => {
   assert.equal(formatCreated(TEXTS, '/p/.yapus/memory'), 'created /p/.yapus/memory.');
 });
 
-test('fills the memory path and both moves paths of the guide, the sorting under it', () => {
+test('fills the paths of the guide, its mark above it and the sorting under it', () => {
   assert.equal(
     formatGuide(TEXTS, { memoryDirectory: '/p/m', movesPath: '/p/m.json' }, 'the order\nline 1'),
-    'no file at /p/m.json; write under /p/m, then /p/m.json.\nthe order\nline 1',
+    'For the model:\nno file at /p/m.json; write under /p/m, then /p/m.json.\nthe order\nline 1',
   );
 });
 
@@ -101,7 +121,7 @@ test('keeps a dollar sign of a path as it is', () => {
     ],
     [
       'created /p$&/memory.',
-      'no file at /p$&/m.json; write under /p$&/m, then /p$&/m.json.\n',
+      'For the model:\nno file at /p$&/m.json; write under /p$&/m, then /p$&/m.json.\n',
       'done; delete /c$&/x later',
     ],
   );

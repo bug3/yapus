@@ -44,7 +44,12 @@ const STORED_TEXT = [
 ].join('\n');
 const B_TEXT = '---\ndescription: The b\n---\nb\n';
 const MOVED_TEXT = '---\ndescription: "The a rule, for a calls"\n---\n\nDo a.\n';
-const STEPS = [{ move: 'a.md', to: 'rules/a-rule.md' }, { remove: 'b.md' }] as const;
+const STEPS = [
+  { move: 'a.md', to: 'rules/a-rule.md', why: 'a rule for a calls' },
+  { remove: 'b.md' },
+] as const;
+const LIST = 'a.md -> rules/a-rule.md: a rule for a calls\nb.md removed: no reason given\n'
+  + 'c.md kept\n';
 const LISTED = 'no step is made; show this list to the person and make the steps only after their'
   + ' ok';
 const USAGE = `${ PROGRAM }: the arguments are not <project dir> [apply]; give the absolute path`
@@ -57,7 +62,7 @@ interface Migration {
   readonly home: string;
 }
 
-test('creates the memory directory, says so and prints the guide with the order', (t) => {
+test('creates the memory directory, says so and prints the mark, the guide and the order', (t) => {
   const migration = makeBareProject(t);
   const memoryDirectory = join(migration.projectRoot, '.yapus', 'memory');
   const run = runMigrate(t, migration, [migration.projectRoot]);
@@ -126,7 +131,7 @@ test('prints every step and every kept file and changes nothing without apply', 
 
   assert.deepEqual(
     [run.status, run.stderr, run.stdout],
-    [0, '', `a.md -> rules/a-rule.md\nb.md removed\nc.md kept\n${ LISTED }\n`],
+    [0, '', `${ LIST }${ LISTED }\n`],
   );
   assert.deepEqual(readTrees(migration), before);
 });
@@ -142,9 +147,8 @@ test('prints the backup, every step, every kept file and the done line with appl
       0,
       '',
       `backup: ${ migration.autoDirectory } -> ${ backupDirectory }\n`
-      + 'a.md -> rules/a-rule.md\nb.md removed\nc.md kept\n'
-      + 'done; give each rule that belongs to a gh command or a launch its event line, and '
-      + `delete ${ backupDirectory } once nothing is missing\n`,
+      + `${ LIST }done; give each rule that belongs to a gh command or a launch its event `
+      + `line, and delete ${ backupDirectory } once nothing is missing\n`,
     ],
   );
 });
@@ -214,19 +218,31 @@ test('prints the guide on a second apply and changes nothing', (t) => {
   assert.deepEqual(readTrees(migration), before);
 });
 
+test('prints a list longer than a pipe holds to its end', (t) => {
+  const why = 'x'.repeat(200000);
+  const migration = makeMigration(t, [{ remove: 'a.md', why }]);
+  const { status, stdout } = runMigrate(t, migration, [migration.projectRoot]);
+
+  assert.equal(status, 0);
+  assert.match(
+    stdout,
+    /^a\.md removed: x+\nb\.md kept\nc\.md kept\nno step is made; show this list to the person/u,
+  );
+});
+
 // The state an apply leaves that made its first two steps and failed at the
 // third: the moved file at its target, both sources gone, the backup of that
 // run and the moves file still in place.
 test('lists the steps a failed apply made as already made and makes the rest', (t) => {
   const migration = makeMigration(t, [
     { move: 'a.md', to: 'rules/a-rule.md' },
-    { remove: 'gone.md' },
+    { remove: 'gone.md', why: 'git shows it' },
     { remove: 'b.md' },
   ]);
   const memoryDirectory = join(migration.projectRoot, '.yapus', 'memory');
   const firstBackup = join(dirname(migration.autoDirectory), 'memory-backup', 'first-run');
-  const listed = 'a.md -> rules/a-rule.md, already made\ngone.md removed, already made\n'
-    + 'b.md removed\nc.md kept\n';
+  const listed = 'a.md -> rules/a-rule.md: no reason given, already made\n'
+    + 'gone.md removed: git shows it, already made\nb.md removed: no reason given\nc.md kept\n';
 
   rmSync(join(migration.autoDirectory, 'a.md'));
   mkdirSync(join(memoryDirectory, 'rules'));
@@ -534,8 +550,7 @@ test('names the step that failed, makes none after it and exits 2', (t) => {
     [run.status, run.stdout],
     [
       2,
-      `backup: ${ migration.autoDirectory } -> ${ findBackupDirectory(migration) }\n`
-      + 'a.md -> rules/a-rule.md\nb.md removed\nc.md kept\n',
+      `backup: ${ migration.autoDirectory } -> ${ findBackupDirectory(migration) }\n${ LIST }`,
     ],
   );
   assert.match(
@@ -633,15 +648,16 @@ function getPersonRules({ home }: Migration): string {
   return join(home, '.yapus', 'user-data', 'rules');
 }
 
-// What a run prints when the project has no moves file: the approved guide,
-// then the order a fact is sorted by.
+// What a run prints when the project has no moves file: the mark of the
+// guide, the approved guide, then the order a fact is sorted by.
 function getGuide(memoryDirectory: string, personRules: string): string {
   const movesPath = join(memoryDirectory, 'consolidation.json');
   const sorting = readSorting({ memory: memoryDirectory, personRules });
 
   assert.ok(sorting.kind === 'text');
 
-  return `${ PROGRAM }: no moves file at ${ movesPath }. With no auto memory to sort, nothing `
+  return 'Guide for the model, not for the person:\n'
+    + `${ PROGRAM }: no moves file at ${ movesPath }. With no auto memory to sort, nothing `
     + 'more is needed. Otherwise read MEMORY.md and every file of the auto memory directory whole '
     + 'and sort each fact in it by the order below. Where that order says to save without asking '
     + 'or to change a file that stays in auto memory, follow this text instead. Change no file '
@@ -649,11 +665,12 @@ function getGuide(memoryDirectory: string, personRules: string): string {
     + 'the backup is taken when the steps are made, and they drop the MEMORY.md lines of the '
     + 'files they move or remove. Write the parts of a file that holds more than one fact, or a '
     + `file with no one-line description, as new files under ${ memoryDirectory } and give that `
-    + 'file a remove step. Show the person one line per file, where it goes and why, and on '
-    + 'their own the files whose lesson goes to a check, the repository\'s own text or the '
-    + 'person\'s rules: give each a remove step, and after the person\'s ok make its change '
-    + 'yourself before the steps are applied; until then the file stays. Then write '
-    + `${ movesPath } as { "memoryDirectory": "<absolute path>", "steps": [ { "move": "<file>", `
-    + '"to": "<directory>/<name>.md" }, { "remove": "<file>" } ] }; a file no step names stays.\n'
+    + 'file a remove step. Give a remove step too to each file whose lesson goes to a check, the '
+    + 'repository\'s own text or the person\'s rules, with that place in its reason; after the '
+    + 'person\'s ok make that change yourself before the steps are applied, and until then the '
+    + `file stays. Then write ${ movesPath } as { "memoryDirectory": "<absolute path>", "steps": `
+    + '[ { "move": "<file>", "to": "<directory>/<name>.md", "why": "<the reason in a few words>" '
+    + '}, { "remove": "<file>", "why": "<the reason in a few words>" } ] } and run the command '
+    + 'again: it lists the steps with their reasons for the person. A file no step names stays.\n'
     + `${ sorting.text }\n`;
 }

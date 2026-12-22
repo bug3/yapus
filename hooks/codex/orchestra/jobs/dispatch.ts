@@ -14,7 +14,7 @@ import { reconnectNative } from '../native-role.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
 import { currentSlot } from './current-slot.ts';
 import {
-  prepareTask, type Prepared, validateAnswer, validateReturn,
+  prepareTask, type Prepared, splitQuestions, validateAnswer, validateReturn,
 } from '../roles/prepare-task.ts';
 import { type Selection, selectWorker } from '../roles/select-worker.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
@@ -39,6 +39,9 @@ const CHANGED = new RegExp('^(?:The diff is empty|Untracked files are outside th
   + '|Cannot review an incomplete|Resolve the staged and unstaged gitlink)');
 // The parent sandboxes under which a worker may write in a folder of its own.
 const WRITING_PARENTS: readonly string[] = ['workspace-write', 'danger-full-access'];
+// Tells the session, above the patch of a preview, what to do in place of applying it.
+const PREVIEW_NOTE = 'Do not apply this patch. Settle the questions, then start one job for the '
+  + 'whole part.';
 // Git's usual limit for a run, doubled for a check-ignore of many paths.
 const IGNORE_TIMEOUT_MS = 10000;
 
@@ -108,6 +111,8 @@ export async function dispatch(
     id, state: job.state, role: job.role, verdict: job.verdict, selection: job.selection,
     ...job.modelFallback === undefined ? {} : { modelFallback: job.modelFallback },
     text: name === 'result' ? job.text : undefined, shortened: job.shortened,
+    ...name === 'result' && job.preview !== undefined
+      ? { preview: `${ PREVIEW_NOTE }\n${ job.preview }` } : {},
     ...folderReply(job),
   };
 }
@@ -365,9 +370,11 @@ async function propose(request: Invocation, task: Prepared, work: Work): Promise
     },
   }, work);
 
+  const isAsking = task.writing?.fallback === 'proposal' && run.verdict === 'QUESTIONS';
+
   settle(directory, id, run.state === 'completed' ? {
-    generation, state: run.state, text: run.text, verdict: run.verdict,
-    shortened: run.isShortened,
+    generation, state: run.state, ...isAsking ? splitQuestions(run.text) : { text: run.text },
+    verdict: run.verdict, shortened: run.isShortened,
   } : { generation, state: run.state, text: run.text });
 }
 

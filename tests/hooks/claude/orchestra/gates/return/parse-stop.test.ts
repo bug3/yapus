@@ -18,6 +18,7 @@ test('reads a stop without stop_hook_active as a first stop', () => {
       isRetry: false,
       agentId: undefined,
       transcriptPath: undefined,
+      runningShells: [],
     },
   });
 });
@@ -39,6 +40,21 @@ test('reads the transcript path when the payload carries it', () => {
     [withPath.stop.transcriptPath, without.stop.transcriptPath],
     [path, undefined],
   );
+});
+
+test('reads the running shells of the task list and no subagent or ended shell', () => {
+  const shell = { id: 'bobozm3ph', type: 'shell', status: 'running', command: 'sleep 40' };
+  const parsed = parseStop(JSON.stringify({
+    ...FIELDS,
+    background_tasks: [
+      { id: 'adf7c6e2312e43795', type: 'subagent', status: 'running', agent_type: 'probe:worker' },
+      shell,
+      { ...shell, id: 'b2cd1zqiw', status: 'completed' },
+    ],
+  }));
+
+  assert.ok(parsed.kind === 'stop');
+  assert.deepEqual(parsed.stop.runningShells, [{ id: 'bobozm3ph', command: 'sleep 40' }]);
 });
 
 test('reads a stop with stop_hook_active as a retry', () => {

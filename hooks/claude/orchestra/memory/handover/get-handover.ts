@@ -42,7 +42,20 @@ export function findPersonRules(env: NodeJS.ProcessEnv): string | undefined {
   }
 }
 
-// The PreToolUse output that hands the main agent the rules of the project's
+// The PreToolUse output that holds the text getHandoverText gives, or undefined
+// when nothing is handed. Throws as getHandoverText does.
+export function getHandover(
+  call: Call,
+  isCalled: (event: MemoryEvent) => boolean,
+): string | undefined {
+  const additionalContext = getHandoverText(call, isCalled);
+
+  return additionalContext === undefined
+    ? undefined
+    : JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext } });
+}
+
+// The text that hands the main agent the rules of the project's
 // memory whose event the call is, in name order, and after them the person's
 // rules of the call, by their absolute paths so that a project rule of the
 // same name is handed apart, or undefined when nothing is handed: the project
@@ -56,7 +69,7 @@ export function findPersonRules(env: NodeJS.ProcessEnv): string | undefined {
 // line each, so the whole stays within MAX_CHARACTERS; when the lines alone
 // pass it, nothing is handed. Throws when the project's memory directory or
 // the texts file cannot be read.
-export function getHandover(
+export function getHandoverText(
   call: Call,
   isCalled: (event: MemoryEvent) => boolean,
 ): string | undefined {
@@ -86,9 +99,7 @@ export function getHandover(
 
   recordHanded(recordPath, handover.wholePaths);
 
-  return JSON.stringify({
-    hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: handover.text },
-  });
+  return handover.text;
 }
 
 // The person's rules, each under its absolute path; none without a rules

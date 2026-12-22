@@ -12,8 +12,7 @@ import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
 
-const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
-  + 'CLAUDE_CONFIG_DIR nor HOME is';
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA or HOME is not set';
 
 const RUN_SH = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks', 'run.sh');
 const SESSION_ID = '0f3c2a9e-6b1d-4c7a-9e2f-5d8b1a7c3e40';
@@ -113,8 +112,8 @@ const failures: readonly (readonly [string, Partial<Input>, string])[] = [
   [
     'no configuration directory',
     { configDirectory: undefined, recordDirectory: undefined },
-    'the configuration directory, CLAUDE_CONFIG_DIR or else .claude under HOME, is not set or '
-      + 'not an absolute path',
+    'HOME is not set or not an absolute path, or CLAUDE_CONFIG_DIR is set and not an absolute '
+      + 'path',
   ],
 ];
 

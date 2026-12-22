@@ -10,6 +10,10 @@ import { readFrontmatter } from './read-frontmatter.ts';
 // The ending of a memory file; a file of another ending is not read.
 const ENDING = '.md';
 
+// A path stands in a line a model reads, where a line break in it would start a
+// line of its own.
+const CONTROL = /\p{Cc}/u;
+
 const DIRECTORY_NAMES = DIRECTORIES.map((name) => `${ name }/`);
 
 // The reason of a file that is in none of the directories, which it names in
@@ -66,9 +70,9 @@ interface FileRead {
 // entry, also when another line of its frontmatter gives a problem: an event
 // of neither form is left out of the entry, and a successor or a plan that
 // names nothing stays as it is written. A rule's lines are read under rules/
-// alone and a plan under work/ alone. A name that starts with a dot, at any
-// depth, a file that is not Markdown and a link are not read. Throws when the
-// directory or a file in it cannot be read.
+// alone and a plan under work/ alone. A name that starts with a dot or holds a
+// control character, at any depth, a file that is not Markdown and a link are
+// not read. Throws when the directory or a file in it cannot be read.
 export function readEntries(projectRoot: string): Entries {
   const memoryDirectory = findMemoryDirectory(projectRoot);
 
@@ -148,7 +152,8 @@ function listMarkdownFiles(memoryDirectory: string): string[][] {
   return readdirSync(memoryDirectory, { recursive: true, withFileTypes: true })
     .filter((listing) => listing.isFile() && listing.name.endsWith(ENDING))
     .map((listing) => relative(memoryDirectory, join(listing.parentPath, listing.name)).split(sep))
-    .filter((segments) => segments.every((segment) => !segment.startsWith('.')));
+    .filter((segments) => segments.every((segment) => (
+      !segment.startsWith('.') && !CONTROL.test(segment))));
 }
 
 function getMemoryFile(path: string, segments: readonly string[]): MemoryFile | undefined {

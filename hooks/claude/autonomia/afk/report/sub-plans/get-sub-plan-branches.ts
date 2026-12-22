@@ -1,5 +1,5 @@
 import { type GitRun, runGit } from '../../../../../shared/git/run-git.ts';
-import { isMasterPlan, readSubPlansSection } from '../../../plans/find-master-plan.ts';
+import { isMasterPlan, readSubPlansSection } from '../../../../shared/plans/find-master-plan.ts';
 import type { BoundPlan } from '../../finish/read-plan-criteria.ts';
 import { type BranchPlace, readPlaces } from '../../landing/read-places.ts';
 import {

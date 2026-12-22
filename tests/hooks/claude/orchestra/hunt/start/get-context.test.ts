@@ -9,8 +9,7 @@ import {
 } from '../../../../../../hooks/claude/orchestra/hunt/start/get-context.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
-const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
-  + 'CLAUDE_CONFIG_DIR nor HOME is';
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA or HOME is not set';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
 const RUN_SH = join(HOOKS, 'run.sh');

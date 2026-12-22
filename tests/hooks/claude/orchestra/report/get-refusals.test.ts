@@ -59,6 +59,15 @@ test('names what the gate found in the return of a Codex courier', () => {
   assert.deepEqual(getRefusals([row]), [[reason, 1]]);
 });
 
+test('names a return while a command still ran by its own reason, apart from the cap', () => {
+  const reason = 'return while a command still runs';
+
+  assert.deepEqual(
+    getRefusals([RETURN, { ...RETURN, subject: 'orchestra:runner', reason }]),
+    [['return over the cap', 1], [reason, 1]],
+  );
+});
+
 test('counts a resume row as no refusal', () => {
   const resume: ResumeRow = {
     time: 't', hook: 'resume', sessionId: 's', agentId: 'a', toolUseId: 'toolu_1',

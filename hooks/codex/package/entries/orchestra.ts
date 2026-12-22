@@ -57,7 +57,9 @@ function orchestraSkills(): Skill[] {
         + `${ String(CAPACITY) } at a time. Then take one slice after another: land its job with `
         + 'its land command, or apply its proposal, write the detail it returns to notes.md in '
         + 'the plan directory, slices/s02/notes.md for slice S02, test it and get an independent '
-        + 'diff-reviewer verdict on it. Only when a local commit is authorized, use '
+        + 'diff-reviewer verdict on it. When a finisher that proposes returns QUESTIONS, settle '
+        + 'them or ask the person, then start one job for the whole part, the clear half '
+        + 'included; do not apply its preview. Only when a local commit is authorized, use '
         + 'status finish PLAN SLICE SUBJECT with just the reviewed files staged. Never push.' },
   ];
 }

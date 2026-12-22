@@ -23,6 +23,10 @@ import {
 import { getMovesPath, type Moves, readMoves } from './read-moves.ts';
 
 const PROGRAM = 'memento organize';
+// Written as a number: to read process.stdout.fd opens the stream, whose pipe
+// then takes only the first 64 KB of one write, and the person would give their
+// ok to a list that ends in its middle.
+const STDOUT = 1;
 const APPLY = 'apply';
 const USAGE = 'the arguments are not <project dir> [apply]; give the absolute path of the project '
   + 'and after it nothing or the word apply, nothing changed';
@@ -162,7 +166,7 @@ function apply(input: Input, texts: ConsolidateTexts, moves: Moves): readonly st
 
 // writeSync, because process.exit can drop a pending write to a pipe.
 function print(lines: readonly string[]): void {
-  writeSync(process.stdout.fd, lines.map((line) => `${ line }\n`).join(''));
+  writeSync(STDOUT, lines.map((line) => `${ line }\n`).join(''));
 }
 
 function stop(failures: readonly string[]): never {

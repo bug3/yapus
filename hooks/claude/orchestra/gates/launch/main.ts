@@ -3,6 +3,7 @@ import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getWithinLimit } from '../../../../shared/get-within-limit.ts';
+import { getConfigDirectory } from '../../../../shared/state/get-config-directory.ts';
 import {
   type InvalidState,
   resolveStateDirectory,
@@ -10,13 +11,20 @@ import {
 import {
   type Call,
   findPersonRules,
-  getHandover,
+  getHandoverText,
 } from '../../memory/handover/get-handover.ts';
+import { getStandards } from './standards/get-standards.ts';
 import { getVerdict, type Input, type Verdict } from './get-verdict.ts';
-import { parseLaunch } from '../../../shared/gates/launch/parse-launch.ts';
+import { type Parsed, parseLaunch } from '../../../shared/gates/launch/parse-launch.ts';
+import { isSessionOff } from '../../../shared/policy/is-session-off.ts';
 
 const PROGRAM = 'orchestra launch';
 const LIMIT_SECONDS = 5;
+// Written as a number: to read process.stdout.fd opens the stream, whose pipe
+// then takes only the first 64 KB of one write, and a prompt can pass that.
+const STDOUT = 1;
+
+type LaunchInput = Input & Call & { readonly configDir: string | undefined };
 
 async function main(): Promise<void> {
   try {
@@ -42,7 +50,7 @@ async function main(): Promise<void> {
   }
 }
 
-async function readInput(): Promise<(Input & Call) | InvalidState> {
+async function readInput(): Promise<LaunchInput | InvalidState> {
   const stdinText = await text(process.stdin);
   const state = resolveStateDirectory(process.env.CLAUDE_PLUGIN_DATA, process.env);
 
@@ -55,27 +63,72 @@ async function readInput(): Promise<(Input & Call) | InvalidState> {
     dataDir: state.kind === 'resolved' ? state.path : undefined,
     projectDir: process.env.CLAUDE_PROJECT_DIR,
     personRules: findPersonRules(process.env),
+    configDir: getConfigDirectory(process.env),
     time: new Date().toISOString(),
   };
 }
 
-// Writes the rules of the project's and the person's memory that name the
-// agent type of an allowed launch. An error in the reading or in the write
-// leaves the verdict as it is, so the hand-over adds no way to block a launch.
-function handOver(input: Input & Call): void {
-  try {
-    const parsed = parseLaunch(input.stdinText);
-    const handover = parsed.kind === 'failure'
-      ? undefined
-      : getHandover(input, (event) => (
-        event.kind === 'launch' && event.agentType === parsed.launch.subagentType
-      ));
+// Writes one object for an allowed launch: the rules of the project's and the
+// person's memory that name its agent type, and its input with the standards
+// of the files its task names. It holds no permission decision, so a question
+// the person would get stays. An error in either reading leaves the other as it
+// is, and an error in the write leaves the verdict, so the hand-over adds no way
+// to block a launch.
+function handOver(input: LaunchInput): void {
+  const parsed = parseLaunch(input.stdinText);
 
-    if (handover !== undefined) {
-      writeSync(process.stdout.fd, `${ handover }\n`);
-    }
+  if (parsed.kind === 'failure') {
+    return;
+  }
+
+  const additionalContext = getUnlessError(() => getHandoverText(input, (event) => (
+    event.kind === 'launch' && event.agentType === parsed.launch.subagentType
+  )));
+  const updatedInput = getUnlessError(() => getUpdatedInput(input, parsed));
+
+  if (additionalContext === undefined && updatedInput === undefined) {
+    return;
+  }
+
+  const output = {
+    hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext, updatedInput },
+  };
+
+  getUnlessError(() => writeSync(STDOUT, `${ JSON.stringify(output) }\n`));
+}
+
+// The whole input of the launch with the standards at the end of its prompt, or
+// undefined when none are given: no project, a session switched off, or as
+// getStandards says.
+function getUpdatedInput(
+  { stdinText, dataDir, projectDir, configDir }: LaunchInput,
+  { launch, toolInput }: Extract<Parsed, { kind: 'launch' }>,
+): Readonly<Record<string, unknown>> | undefined {
+  const { prompt } = toolInput;
+
+  if (
+    projectDir === undefined || projectDir === '' || typeof prompt !== 'string'
+    || isSessionOff(stdinText, dataDir)
+  ) {
+    return undefined;
+  }
+
+  const { subagentType: agentType, description } = launch;
+  const standards = getStandards(
+    { agentType, description, prompt, projectDir },
+    { configDir, projectDir },
+  );
+
+  return standards === undefined
+    ? undefined
+    : { ...toolInput, prompt: `${ prompt }\n\n${ standards }` };
+}
+
+function getUnlessError<Given>(get: () => Given): Given | undefined {
+  try {
+    return get();
   } catch {
-    // Nothing is handed.
+    return undefined;
   }
 }
 

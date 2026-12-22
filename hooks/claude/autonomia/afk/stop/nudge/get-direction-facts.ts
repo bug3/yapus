@@ -3,7 +3,7 @@ import { toOneLine } from '../../../../shared/afk/report/format-code.ts';
 import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
 import { toAgentType } from '../../../../shared/to-agent-type.ts';
 import type { FinishResults } from '../../../../../shared/afk/finish-limits.ts';
-import { type PlanRow, toPlanId } from '../../../plans/read-plan-rows.ts';
+import { type PlanRow, toPlanId } from '../../../../shared/plans/read-plan-rows.ts';
 import { getListRevision, judgeIds } from '../../record/judge/judge-ids.ts';
 import { type FileRead, OUTCOMES } from '../../report/read-finish-files.ts';
 import type { SessionLaunch } from '../../state/read-session-launches.ts';

@@ -30,20 +30,19 @@ const DATA_DIR_NAME = new RegExp(
 const GIVE_DATA_DIR = 'give the one Claude Code sets in CLAUDE_PLUGIN_DATA';
 
 // Why there is no state directory when it is unconfigured, for the programs
-// that name the case.
-export const NO_STATE_DIRECTORY = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or '
-  + 'neither CLAUDE_CONFIG_DIR nor HOME is';
+// that name the case. HOME is needed with CLAUDE_CONFIG_DIR set too, since
+// the directory lies under it.
+export const NO_STATE_DIRECTORY = 'no state directory: CLAUDE_PLUGIN_DATA or HOME is not set';
 
 // What the person does then.
-export const SET_STATE_DIRECTORY = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
+export const SET_STATE_DIRECTORY = 'set HOME, or reinstall the plugin';
 
 // The state directory of a plugin's data directory, CLAUDE_PLUGIN_DATA:
 // ~/.yapus/user-data/state/claude/<profile>/<origin>, the stateRoot of the
 // profile getProfileKey gives the configuration directory of
-// getConfigDirectory. Unconfigured when the data directory is unset or
-// empty, or no configuration directory or HOME is set; invalid when either
-// directory or HOME is relative or the data directory's name is not
-// <plugin>-<origin>.
+// getConfigDirectory. Unconfigured when the data directory or HOME is
+// unset or empty; invalid when either directory or HOME is relative or the
+// data directory's name is not <plugin>-<origin>.
 export function resolveStateDirectory(
   pluginDataDir: string | undefined,
   env: NodeJS.ProcessEnv,

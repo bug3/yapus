@@ -261,9 +261,8 @@ test('refuses a decision by precedents in a run whose state names no record dire
   assert.deepEqual(applyRecord(state, request, TIME), {
     kind: 'failure',
     detail: 'the run state names no decision record directory, since the run was started '
-      + 'by an older version or while the configuration directory, CLAUDE_CONFIG_DIR or else '
-      + '.claude under HOME, is not set or not an absolute path; decide without '
-      + 'precedents',
+      + 'by an older version or while HOME is not set or not an absolute path, or '
+      + 'CLAUDE_CONFIG_DIR is set and not an absolute path; decide without precedents',
   });
   assert.equal(readRows(run).length, 6);
 });
@@ -323,9 +322,9 @@ test('keeps the decision row and fails naming it when the run names no record di
     kind: 'failure',
     detail: "recorded decision row 7 in the run's record alone, not in the person's decision "
       + 'record: the run state names no decision record directory, since the run was started '
-      + 'by an older version or while the configuration directory, CLAUDE_CONFIG_DIR or '
-      + 'else .claude under HOME, is not set or not an absolute path; the report '
-      + 'lists the decision, go on',
+      + 'by an older version or while HOME is not set or not an absolute path, or '
+      + 'CLAUDE_CONFIG_DIR is set and not an absolute path; the report lists the decision, '
+      + 'go on',
   });
   assert.deepEqual(readRows(run).at(-1), { n: 7, time: TIME, kind: 'decision', ...DECISION });
 });
@@ -385,9 +384,8 @@ test('refuses a search in a run whose state names no record directory', (t) => {
   assert.deepEqual(applyRecord(state, { kind: 'search', groups: ['config'] }, TIME), {
     kind: 'failure',
     detail: 'the run state names no decision record directory, since the run was started '
-      + 'by an older version or while the configuration directory, CLAUDE_CONFIG_DIR or else '
-      + '.claude under HOME, is not set or not an absolute path; decide without '
-      + 'precedents',
+      + 'by an older version or while HOME is not set or not an absolute path, or '
+      + 'CLAUDE_CONFIG_DIR is set and not an absolute path; decide without precedents',
   });
 });
 

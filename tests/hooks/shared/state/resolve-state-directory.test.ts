@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  NO_STATE_DIRECTORY,
   resolveStateDirectory,
+  SET_STATE_DIRECTORY,
 } from '../../../../hooks/shared/state/resolve-state-directory.ts';
 import { machinePaths } from '../../../helpers/store/machine-paths.ts';
 
@@ -86,6 +88,13 @@ test('gives unconfigured when HOME is not set', () => {
     resolveStateDirectory(`${ DATA }/orchestra-yapus`, { CLAUDE_CONFIG_DIR: '/config' }),
     { kind: 'unconfigured' },
   );
+});
+
+test('names HOME in why there is no state directory and in what to do then', () => {
+  assert.deepEqual([NO_STATE_DIRECTORY, SET_STATE_DIRECTORY], [
+    'no state directory: CLAUDE_PLUGIN_DATA or HOME is not set',
+    'set HOME, or reinstall the plugin',
+  ]);
 });
 
 test('gives invalid for a relative HOME', () => {

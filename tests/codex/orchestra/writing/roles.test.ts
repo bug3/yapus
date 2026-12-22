@@ -45,6 +45,7 @@ test('briefs a builder in its folder to commit in place of committing nothing', 
   assert.match(writing.instructions, /Open with DONE, PARTIAL, QUESTIONS or BLOCKED\./);
   assert.match(task.instructions, /Use no tools and make no changes/);
   assert.match(task.instructions, /Write the smallest patch that meets the criteria/);
+  assert.match(task.instructions, /put QUESTIONS alone on the first line instead, /);
   assert.doesNotMatch(task.instructions, /Runs the oracle/);
 });
 

@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { type PlanRow, toPlanId } from '../../../plans/read-plan-rows.ts';
+import { type PlanRow, toPlanId } from '../../../../shared/plans/read-plan-rows.ts';
 import type { SessionLaunch } from '../../state/read-session-launches.ts';
 
 // The plan's rows at a stop: untold when no launch names a plan id among its
