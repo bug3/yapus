@@ -9,8 +9,7 @@ import {
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
-const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
-  + 'CLAUDE_CONFIG_DIR nor HOME is';
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA or HOME is not set';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', 'hooks');
 const MAIN = join(HOOKS, 'claude/orchestra/report/main.ts');

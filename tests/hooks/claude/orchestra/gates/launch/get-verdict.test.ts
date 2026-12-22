@@ -6,9 +6,8 @@ import { getVerdict } from '../../../../../../hooks/claude/orchestra/gates/launc
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 
-const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
-  + 'CLAUDE_CONFIG_DIR nor HOME is';
-const FIX = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA or HOME is not set';
+const FIX = 'set HOME, or reinstall the plugin';
 
 const FIELDS = {
   session_id: 's1',

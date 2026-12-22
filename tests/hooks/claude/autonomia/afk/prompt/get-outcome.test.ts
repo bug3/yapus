@@ -22,9 +22,8 @@ import {
   SESSION_ID as AFK_SESSION_ID,
 } from '../../../shared/afk/helpers/make-afk-run.ts';
 
-const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
-  + 'CLAUDE_CONFIG_DIR nor HOME is';
-const FIX = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA or HOME is not set';
+const FIX = 'set HOME, or reinstall the plugin';
 const SESSION_ID = 's1';
 const TIME = '2026-11-30T11:23:04.539Z';
 const TYPED = '/afk --hours 3 it\'s "done" when $HOME; echo `x` passes';

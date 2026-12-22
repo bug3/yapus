@@ -5,9 +5,8 @@ import { test } from 'node:test';
 import { getOutcome } from '../../../../../hooks/claude/orchestra/resume/get-outcome.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
-const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA is not set, or neither '
-  + 'CLAUDE_CONFIG_DIR nor HOME is';
-const FIX = 'set CLAUDE_CONFIG_DIR or HOME, or reinstall the plugin';
+const NO_STATE = 'no state directory: CLAUDE_PLUGIN_DATA or HOME is not set';
+const FIX = 'set HOME, or reinstall the plugin';
 
 const RESUMED = JSON.stringify({
   session_id: 's1',

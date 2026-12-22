@@ -198,8 +198,8 @@ test('fails without a record directory', (t) => {
 
   assert.deepEqual(getOutcome(input), {
     kind: 'failure',
-    detail: 'the configuration directory, CLAUDE_CONFIG_DIR or else .claude under HOME, is not '
-      + 'set or not an absolute path; the box answer is not written to the decision record',
+    detail: 'HOME is not set or not an absolute path, or CLAUDE_CONFIG_DIR is set and not an '
+      + 'absolute path; the box answer is not written to the decision record',
   });
 });
 
