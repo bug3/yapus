@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { formatRunCommand, RUN_SH } from '../../../../shared/shell/format-run-command.ts';
 import { formatCode, LINE_BREAK } from '../../../shared/afk/report/format-code.ts';
+import { getHybridLines } from '../../../shared/hybrid/get-hybrid-lines.ts';
 import { getSessionRecordPath } from '../../../shared/decisions/store/get-session-record-path.ts';
 import { readSessionRecord } from '../../decisions/store/read-session-record.ts';
 import { PLACEHOLDER, readTemplate } from '../../../shared/read-template.ts';
@@ -60,9 +61,11 @@ export function getStartText(target: StartTarget): StartText {
     return template;
   }
 
+  const hybrid = getHybridLines(target, 'discussion');
   const record = getOkRecording(target);
   const check = formatRunCommand(CHECK, [projectRoot, record.directory ?? '']);
   const values: ReadonlyMap<string, string> = new Map([
+    ['{hybrid}', hybrid === '' ? '' : ` ${ hybrid }`],
     ['{record}', record.text],
     ['{check}', formatCode(`${ check } <topic>`)],
     ['{kinds}', kinds.kinds.map(({ id, text }) => `- ${ id }: ${ text }`).join('\n')],

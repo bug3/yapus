@@ -10,6 +10,7 @@ import {
 import {
   SESSION_RECORD,
 } from '../../../../../../hooks/claude/shared/decisions/store/get-session-record-path.ts';
+import { HYBRID } from '../../../../../../hooks/shared/settings/hybrid/read-hybrid.ts';
 import { MODE } from '../../../../../../hooks/shared/settings/read-mode.ts';
 import {
   getSettingPath,
@@ -82,6 +83,7 @@ function fill(record: string, recordArgument: string): string {
   const kinds = KIND_LINES.join('\n');
 
   return TEMPLATE
+    .replace('{hybrid}', '')
     .replace('{record}', () => record)
     .replace('{check}', () => check)
     .replace('{kinds}', () => kinds);
@@ -104,6 +106,18 @@ test('gives the agree line and the check line with the directory the session fil
     kind: 'text',
     text: fill(formatAgreeLine(target), RECORD_DIRECTORY),
   });
+});
+
+test('adds the hybrid lines once at the end of step 2 in hybrid mode', (t) => {
+  const target = makeTarget(t);
+  const lines = readFileSync(join(HOOKS, 'claude/shared/hybrid/places/discussion.md'), 'utf8');
+
+  writeRecordFile(target.dataDir, RECORD_DIRECTORY);
+  writeSessionFile(target.dataDir, HYBRID, 'on');
+
+  const procedure = fill(formatAgreeLine(target), RECORD_DIRECTORY);
+
+  assert.equal(getText(target), procedure.replace('\n3. ', () => ` ${ lines }3. `));
 });
 
 test('puts the mode-off warning before the agree line in a session switched off', (t) => {
