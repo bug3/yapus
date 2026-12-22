@@ -5,6 +5,7 @@ For every use:
 - Give Codex the person's own words and the file paths, none of your summary, options or leaning.
 - Give it a part of the work it can do on its own where there is one; ask for a second view where another conclusion would change the result.
 - Start it beside your work and never wait for it: decide with what you have, and use its answer where it still helps when it comes.
+- Before you open its answer to a question you hold a view on, write that view in a line or two: what you hold, what you checked, how sure you are. Then change what its evidence beats, and only that.
 - Its answer is a claim: open the lines it cites or run the check before you act on it. A finding that only one of you made is no weaker for it: check it in the code, and let neither model vote the other's away. A concrete case that breaks a promised behavior goes to whoever builds it as a test, before anyone calls it rare or a limit. The whole answer is in the file its `answer:` line names; a return without that line is no answer of Codex. One launch carries one brief: ask a further question with a new launch that names the first answer's file. After a BLOCKED that names Codex's sign-in or limit, launch it no more until the reset time the line names or until the person says it is back.
 - Once you have judged it, write what it was worth: {outcome} `<job> <word>`, the word `changed` (a decision), `found` (a defect that holds), `same`, `wrong` or `late`.
 - Ask a question once: a second round on a thing that did not change brings objections, not defects.

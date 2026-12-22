@@ -94,6 +94,7 @@ Limits:
 - Each courier carries one brief. A follow-up after it finishes returns BLOCKED. Launch a new `orchestra:codex` and give it the previous answer's path.
 - A call ends after 10 minutes with web search, 30 when it reads and 60 when it writes, or 5 minutes after the subagent that carries it last asked for the answer, whichever comes first.
 - The return check sends the carrying subagent back while its call has not ended and, outside a deep dive, when its return differs from the one the program stored for the call; after three times the next return passes. A return with no `answer:` line is no answer of Codex.
+- Calls that run at once share the one sign-in of your Codex CLI. OpenAI advises one job at a time for a sign-in, and users have reported Codex signed out after two processes renewed it together; run `codex login` when a call says that Codex is not signed in.
 - A deep dive's calls get no recorded outcome; its research file shows what they brought.
 
 ### Launch Limits
