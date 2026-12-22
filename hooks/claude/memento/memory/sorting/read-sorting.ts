@@ -7,13 +7,13 @@ const SORTING_PATH = join(import.meta.dirname, 'sorting.md');
 const MEMORY_PATH_PLACEHOLDER = '<mem path>';
 const PERSON_RULES_PLACEHOLDER = '<person rules>';
 
-// What stands for the person's rules when no configuration directory is set,
-// where no move into them can be checked.
-const UNKNOWN_PERSON_RULES = 'an unknown directory: leave the source in place until '
-  + 'CLAUDE_CONFIG_DIR or HOME is set';
+// What stands for the person's rules when getPersonRules gives none, where no
+// move into them can be checked.
+const UNKNOWN_PERSON_RULES = 'an unknown directory: leave the source in place until HOME is an '
+  + 'absolute path, and CLAUDE_CONFIG_DIR too when it is set';
 
 // The project's memory directory, and the person's rules directory, undefined
-// when no configuration directory is set.
+// when getPersonRules gives none.
 export interface SortingPaths {
   readonly memory: string;
   readonly personRules: string | undefined;

@@ -124,7 +124,7 @@ const AGENTS_OF_FIXED_RUN = [
 ] as const;
 
 const RETURN_RULE =
-  '- Return through the structured output alone: it is the one form of return here, in place of any other your rules name.';
+  '- You are one stage of a workflow. Return through the structured output alone: it is the one form of return here, in place of any other your rules name.';
 
 // The label of one workflow agent of each stage that runs as a definition, in
 // the run on FIXED_ARGS.

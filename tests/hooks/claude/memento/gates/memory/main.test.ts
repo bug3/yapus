@@ -53,7 +53,7 @@ test('denies a new topic file on stdout at exit 0 with the whole reason', (t) =>
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
       permissionDecisionReason: [
-        'yapus memento memory: x.md is new in auto memory, which loads in every session; sort the fact first, and write no MEMORY.md line for it unless step 6 fits.',
+        'yapus memento memory: x.md is not written: it is new in auto memory, whose MEMORY.md loads in every session; sort the fact first, and write no MEMORY.md line for it unless step 6 fits.',
         sorting.text,
       ].join('\n'),
     },

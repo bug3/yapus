@@ -543,6 +543,19 @@ test('denies Grep and Glob to the reader of the answer', async () => {
   assert.ok(reader.prompt.includes(ANSWER.path));
 });
 
+test('gives the reader of the answer and the comparison the return rule once', async () => {
+  const run = await runDive([...CHALLENGE, ['completeness', setImmediate(JSON_NULL)]]);
+  const rule =
+    '- You are one stage of a workflow. Return through the structured output alone: it is the one form of return here, in place of any other your rules name.';
+
+  assert.deepEqual(
+    ['codex-read:Q1.C1', COMPARISON].map((label) => (
+      findCall(run, label)?.prompt.split('\n').filter((line) => line === rule).length
+    )),
+    [1, 1],
+  );
+});
+
 test('gives no courier a marker word from a page', async () => {
   const run = await runDive([]);
   const couriers = run.calls.filter((call) => call.options.agentType === 'orchestra:codex');

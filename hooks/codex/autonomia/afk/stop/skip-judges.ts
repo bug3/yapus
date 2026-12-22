@@ -11,7 +11,7 @@ const DIRECTION
 const UNJUDGED = /\n(F[1-9]\d*) unjudged: [^\n]*/gu;
 const ITEM_ID = /^F[1-9]\d*$/u;
 const QUESTION = 'Which command can check the review items, or what should remain for you?';
-const CAUSE = 'Codex has no SubagentStop verdict for a review item';
+const CAUSE = 'No hook on Codex records a verdict for a review item';
 const ASK_LIMIT_MS = 10000;
 
 // Keep the check and its notice. The imported Stop has already written

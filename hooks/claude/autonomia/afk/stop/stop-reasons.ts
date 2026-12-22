@@ -36,11 +36,11 @@ export const stopReasons = {
   busy: 'the afk run goes on, and a finish check of the run is still running. End your turn '
     + 'again once that check has ended; the Stop hook then runs the finish check.',
   work: 'Nobody will answer a question now: take the first step of the run text\'s decision '
-    + `order that answers it (${ DECISION_ORDER_STEPS }), record it with \`record decide\` and `
-    + 'go on. A failed check is work to repair; in the three cases of the decision order that '
-    + 'need the person, use `record ask` on its items instead, and the stop passes once every '
-    + 'item that does not pass is asked or held. Run the finish check of the run text as your '
-    + 'next step, then repair what it shows.',
+    + `order that answers it (${ DECISION_ORDER_STEPS }), record a decision you take with `
+    + '`record decide` and go on. A failed check is work to repair; in the three cases of the '
+    + 'decision order that need the person, use `record ask` on its items instead, and the stop '
+    + 'passes once every item that does not pass is asked or held. Run the finish check of the '
+    + 'run text as your next step, then repair what it shows.',
   crashed: (cause: string): string => `the afk stop hook crashed: ${ cause }. The run goes on: `
     + 'run the finish check of the run text as your next step and go on with the work.',
   ended: (head: string): string => 'the afk run has ended and its report is written. End your '

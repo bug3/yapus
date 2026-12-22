@@ -18,7 +18,7 @@ test('denies a new topic file and names the file and the memory directory', (t) 
   const verdict = getVerdict(input);
 
   assert.ok(verdict.kind === 'deny');
-  assert.match(verdict.reason, /^yapus memento memory: x\.md is new in auto memory,/u);
+  assert.match(verdict.reason, /^yapus memento memory: x\.md is not written:/u);
   assert.ok(verdict.reason.includes(
     `\n8. Anything else: ${ input.projectRoot ?? '' }/.yapus/memory/reference/<name>.md.\n`,
   ));
@@ -40,7 +40,7 @@ test('denies a new topic file and names an unknown directory for the person\'s r
 
   assert.ok(verdict.kind === 'deny');
   assert.ok(verdict.reason.includes(' <name>.md in an unknown directory: leave the source in '
-    + 'place until CLAUDE_CONFIG_DIR or HOME is set. Not for '));
+    + 'place until HOME is an absolute path, and CLAUDE_CONFIG_DIR too when it is set. Not for '));
 });
 
 test('allows a new topic file that says at the top level why every session needs it', (t) => {

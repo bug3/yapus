@@ -34,7 +34,7 @@ test('names an unknown directory for the person\'s rules when none is given', ()
   assert.ok(sorting.kind === 'text');
   assert.match(
     sorting.text,
-    /^5\. The person's rules: the lesson holds beyond this project: <name>\.md in an unknown directory: leave the source in place until CLAUDE_CONFIG_DIR or HOME is set\. Not for /mu,
+    /^5\. The person's rules: the lesson holds beyond this project: <name>\.md in an unknown directory: leave the source in place until HOME is an absolute path, and CLAUDE_CONFIG_DIR too when it is set\. Not for /mu,
   );
 });
 

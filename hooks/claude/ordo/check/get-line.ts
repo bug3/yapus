@@ -73,12 +73,12 @@ export function getLine(state: State): string | undefined {
 
   if (globalHooksPath !== undefined && globalHooksPath !== ownHooksPath) {
     return `yapus ordo: the global core.hooksPath is ${ globalHooksPath }, not its own;`
-      + ' resolve it by hand.';
+      + ' tell the person, who resolves it by hand.';
   }
 
   if (hasInjectedHooksPath(env)) {
     return 'yapus ordo: GIT_CONFIG_* sets core.hooksPath in this session;'
-      + ' retire that injection by hand.';
+      + ' tell the person, who retires that injection by hand.';
   }
 
   if (stamp !== pluginVersion) {

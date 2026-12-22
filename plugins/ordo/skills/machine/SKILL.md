@@ -1,6 +1,6 @@
 ---
 name: machine
-description: Install the yapus standards and git hooks into ~/.claude once for this machine
+description: Install the yapus standards into ~/.claude and the git hooks into ~/.yapus once for this machine
 allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" ordo/machine:*)
 ---
 

@@ -4,7 +4,7 @@
 
 > If an AI writes the code, what keeps it sound?
 
-**Standards and orchestration for coding with an AI agent.** yapus is a set of Claude Code plugins for keeping AI-written software sound and maintainable: standards for the work, an orchestrator that divides it among subagents, and the mechanisms that hold both.
+**Standards and orchestration for coding with an AI agent.** yapus is a set of Claude Code plugins for keeping AI-written software sound and maintainable: standards for the work, an orchestrator that divides a large task among subagents, and the mechanisms that hold both.
 
 <!-- #region codex -->
 **Codex** - The five Claude Code plugins also run in the Codex CLI as a [preview you install from a checkout](https://yapus.dev/codex). See the Codex commands and limits for [ordo](https://yapus.dev/codex#ordo), [memento](https://yapus.dev/codex#memento), [orchestra](https://yapus.dev/codex#orchestra), [contextus](https://yapus.dev/codex#contextus) and [autonomia](https://yapus.dev/codex#autonomia).
@@ -71,11 +71,11 @@ On request, `/contextus:deep-dive` gathers and checks the context of a large tas
 
 ### Context and Memory
 
-- **Context management** - the session holds what a decision needs: subagents do the reading, running and judging, and the edits of lines the main agent has not read. [More](https://yapus.dev/orchestra)
-- **Parallel work** - independent tasks launch together in the background, each subagent on its own files, while the main agent goes on with the work independent of them.
+- **Context management** - a subagent can take a large independent piece, or long output of which the main agent needs only the conclusion; where no plan or rule says who does a piece, that depends on the main agent's model. [More](https://yapus.dev/orchestra)
+- **Parallel work** - independent pieces start together, each subagent on its own files, while the main agent goes on with its own work.
 - **Return cap** - a subagent's return past 12,000 characters is sent back once to be shortened.
 - **Survives compaction** - after a compaction, the newest prompts you typed come back with the paths of the newest plans, within 5,400 characters. [More](https://yapus.dev/memento#prompt-log)
-- **Sorted memory** - Claude Code keeps notes across sessions, its auto memory, and loads them in every session. With `.yapus/memory` in a project, memento keeps auto memory for what every session needs and sorts every other fact into that directory: `work` for open items, `rules` for how to act in a named situation, `reference` for the rest. When you correct the agent or pass over its recommendation, it keeps the lesson in one place, a check, the repository's text, the project's memory or your rules for every project. [More](https://yapus.dev/memento#memory)
+- **Sorted memory** - Claude Code keeps notes across sessions, its auto memory, and loads their index, `MEMORY.md`, in every session. With `.yapus/memory` in a project, memento keeps auto memory for what every session needs and sorts every other fact into that directory: `work` for open items, `rules` for how to act in a named situation, `reference` for the rest. When you correct the agent or pass over its recommendation, it keeps the lesson in one place, a check, the repository's text, the project's memory or your rules for every project. [More](https://yapus.dev/memento#memory)
 - **Project memory** - `/memento:organize` creates `.yapus/memory` and sorts auto memory into it, after your ok.
 
 ### Independent Review

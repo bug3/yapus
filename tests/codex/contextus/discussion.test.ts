@@ -76,7 +76,9 @@ test('accepts only the displayed text and a later witnessed chat answer in the s
     };
 
     handleEvent(source, remember);
-    assert.throws(() => discussion(who, PLAN, true), /interactive/);
+    assert.throws(() => discussion(who, PLAN, true), /an afk run is active in this repository or/);
+    assert.throws(() => discussion(who, 'demo', false), /^Error: "demo" is not a plan of the form/);
+    assert.throws(() => agreementKey(who, 'demo'), /^Error: "demo" is not a plan of the form/);
     const open = discussion(who, PLAN, false);
 
     assert.ok(Array.isArray(open.questions) && open.questions.length === 5);
@@ -90,7 +92,7 @@ test('accepts only the displayed text and a later witnessed chat answer in the s
 
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
-    assert.throws(() => agreementKey(who, PLAN), /agreement/);
+    assert.throws(() => agreementKey(who, PLAN), /verified agreement: it is awaiting-person/);
     const preview = discussion(who, PLAN, false);
     const expected = String(preview.expected);
     const args = ['agree', '--choice', String(preview.choice), '--quote', expected];
@@ -155,7 +157,8 @@ test('names the file and line of a decision row it cannot read', (t) => {
   const checked = discussion(who, PLAN, false);
 
   assert.equal(checked.status, 'incomplete');
-  assert.ok(JSON.stringify(checked.problems).includes(`${ monthFile(home, id) }:2`));
+  assert.deepEqual(checked.problems,
+    [`Check the unreadable decision row at ${ monthFile(home, id) }:2`]);
 });
 
 test('stops waiting for the answer while a decision row cannot be read', (t) => {
@@ -185,6 +188,27 @@ test('ignores an agreement row of another project', (t) => {
 
   cite(elsewhere);
   assert.equal(discussion(who, PLAN, false).status, 'incomplete');
+});
+
+test('says how to get an ok it can verify when the session of a Codex ok left no record', (t) => {
+  const { who, home, choice, cite } = fixture(t);
+  const expected = `approve ${ choice }`;
+  const time = new Date().toISOString();
+  const id = appendDecisionRow(join(home, '.yapus/user-data/decisions'), {
+    kind: 'agreement', project: who.project, session: 'gone', quote: expected, quoteTime: time,
+    choice, origin: 'codex',
+  }, time);
+
+  cite(id);
+  const checked = discussion(who, PLAN, false);
+
+  assert.equal(checked.status, 'incomplete');
+  assert.deepEqual(checked.problems, [`The ok row ${ id } is not verified: the check finds no `
+    + 'answer of the person behind it in the records it can read or, for a Codex session, not the '
+    + `whole line "${ expected }" typed there after this check had shown the text in that `
+    + 'session, or the row quotes only a part of it. Take the row out from under ## Ok, run this '
+    + 'check again, show the text and have the person type that line in this session, then record '
+    + 'it with the whole line as --quote']);
 });
 
 // The rows Claude Code writes for an ok picked in a question box: the box row
@@ -217,5 +241,8 @@ test('refuses a Claude Code ok whose box was answered with something else', (t) 
   const project = fixture(t);
 
   project.cite(pickOk(project, 'Change something'));
-  assert.equal(discussion(project.who, PLAN, false).status, 'incomplete');
+  const checked = discussion(project.who, PLAN, false);
+
+  assert.equal(checked.status, 'incomplete');
+  assert.match(String(checked.problems), /^The ok row \S+ is not verified: /);
 });

@@ -183,6 +183,20 @@ test('a correction asks for its lesson and a lesson row names that correction', 
     [false, [id, 'codex']]);
 });
 
+test('a correction gives the opening of Claude Code\'s sorting order word for word', (t) => {
+  const { say, decide, hook, cwd } = fixture(t);
+  const sortingPath = join(
+    import.meta.dirname, '../../../hooks/claude/memento/memory/sorting/sorting.md',
+  );
+  const [opening] = /A lesson takes .+/.exec(readFileSync(sortingPath, 'utf8')) ?? [];
+
+  assert.ok(opening !== undefined);
+  say('twenty minutes');
+  const id = decide('correct', '--choice', '20', '--quote', 'twenty minutes');
+
+  assert.ok(addLessonAsks(hook, cwd, id).includes(`\n${ opening }\n`));
+});
+
 test('each later write names a correction of the session until it has a lesson', (t) => {
   const { say, decide, hook, cwd, lesson } = fixture(t);
 

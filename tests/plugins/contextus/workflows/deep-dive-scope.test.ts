@@ -46,7 +46,8 @@ const SCOPE_PROMPT = [
   "- Give one web question to the prior work elsewhere on the task's subject: the projects, papers, posts and discussions that already did or tried what the task does, and what came of them.",
   '- Bound each question so one workflow agent answers it in one launch: name the module, the behavior or the external subject it covers, and let no two questions overlap.',
   '- For a repository question, name the paths to start from when you know them.',
-  '- Return through the structured output alone: it is the one form of return here, in place of any other your rules name.',
+  '- Keep your reading small: search with narrow terms, and open a file only for the lines that tell what the task touches.',
+  '- You are one stage of a workflow. Return through the structured output alone: it is the one form of return here, in place of any other your rules name.',
   "- Look at the repository's layout before you split; change no file.",
 ].join('\n');
 

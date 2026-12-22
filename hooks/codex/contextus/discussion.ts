@@ -20,8 +20,15 @@ export function discussion(
   plan: string,
   isAfk: boolean,
 ): Fields {
-  if (isAfk || !validPlan(plan)) {
-    throw new Error('Use an interactive session and a YYYY-MM/topic plan');
+  if (isAfk) {
+    throw new Error('The discussion needs the person to answer, and an afk run is active in this '
+      + 'repository or in another Codex session: it waits until that run ends or the person types '
+      + '$autonomia:afk off in the session that holds it');
+  }
+
+  if (!validPlan(plan)) {
+    throw new Error(`"${ plan }" is not a plan of the form YYYY-MM/topic, the topic in at most `
+      + '64 lowercase letters, digits and single hyphens between them');
   }
 
   const { home, env, project, session } = source;
@@ -35,7 +42,8 @@ export function discussion(
   const isPresent = existsSync(path);
 
   if (isPresent && realpathSync(path) !== path) {
-    throw new Error('The agreement must be inside this project');
+    throw new Error(`${ path } leads through a link: the agreement must be a file of this `
+      + 'project');
   }
 
   const parsed = parseAgreement(isPresent ? readFileSync(path, 'utf8') : '');
@@ -97,10 +105,16 @@ export function discussion(
   }
 
   const unread = unreadable.map((line) => `Check the unreadable decision row at ${ line }`);
+  const unverified = `The ok row ${ parsed.ok?.row ?? '' } is not verified: the check finds no `
+    + 'answer of the person behind it in the records it can read or, for a Codex session, not the '
+    + `whole line "${ expected }" typed there after this check had shown the text in that `
+    + 'session, or the row quotes only a part of it. Take the row out from under ## Ok, run this '
+    + 'check again, show the text and have the person type that line in this session, then record '
+    + 'it with the whole line as --quote';
+  const problems = checked.kind === 'problems' ? [...unread, ...checked.problems] : unread;
 
   return {
     status: 'incomplete', path, questions: unanswered.slice(0, 5),
-    problems: checked.kind === 'problems' ? [...unread, ...checked.problems]
-      : [...unread, 'Missing verified human evidence'],
+    problems: problems.length > 0 ? problems : [unverified],
   };
 }

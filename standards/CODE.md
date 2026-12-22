@@ -51,4 +51,4 @@ paths:
 
 ## CODE-20. Wrap in `try` only code that can throw.
 
-## CODE-21. Keep data that more than one file uses, such as an object, a list, a query or a prompt, in a file of its own format, and have each user read it by path, or through a library built for that format when one exists; keep data that one file uses in that file, and when the runtime cannot read a file, keep the one copy in the code with a comment that says why.
+## CODE-21. Keep data that more than one file uses, such as an object, a list, a query or a prompt, in a file of its own format, and have each user read it by path, or through a library built for that format when one exists; when the runtime cannot read a file, keep the one copy in the code with a comment that says why; keep data that only one file uses in that file.

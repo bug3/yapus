@@ -144,6 +144,12 @@ test('ships the unattended run programs and their assets in Autonomia', () => {
   assert.ok(existsSync(join(programs, 'door/shell-step.sh')));
 });
 
+test('ships the folder briefs of the Codex workers in Orchestra', () => {
+  const folder = join(MARKET, 'plugins/orchestra/hooks/codex/orchestra/roles/folder');
+
+  assert.deepEqual(readdirSync(folder).sort(), ['builder.md', 'finisher.md', 'runner.md']);
+});
+
 test('blocks guard failures on both events and leaves Stop without onFailure', () => {
   const command = 'node "${PLUGIN_ROOT}/hooks/codex/autonomia/main.ts"';
   const guard = {

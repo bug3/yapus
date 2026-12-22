@@ -103,7 +103,7 @@ test('names an unknown directory for the person\'s rules where no configuration 
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.match(
     run.stdout,
-    / <name>\.md in an unknown directory: leave the source in place until CLAUDE_CONFIG_DIR or HOME is set\. Not for /u,
+    / <name>\.md in an unknown directory: leave the source in place until HOME is an absolute path, and CLAUDE_CONFIG_DIR too when it is set\. Not for /u,
   );
 });
 
@@ -643,8 +643,9 @@ function getGuide(memoryDirectory: string, personRules: string): string {
 
   return `${ PROGRAM }: no moves file at ${ movesPath }. With no auto memory to sort, nothing `
     + 'more is needed. Otherwise read MEMORY.md and every file of the auto memory directory whole '
-    + 'and sort each fact in it by the order below. Change no file of the auto memory directory '
-    + 'yourself: '
+    + 'and sort each fact in it by the order below. Where that order says to save without asking '
+    + 'or to change a file that stays in auto memory, follow this text instead. Change no file '
+    + 'of the auto memory directory yourself: '
     + 'the backup is taken when the steps are made, and they drop the MEMORY.md lines of the '
     + 'files they move or remove. Write the parts of a file that holds more than one fact, or a '
     + `file with no one-line description, as new files under ${ memoryDirectory } and give that `

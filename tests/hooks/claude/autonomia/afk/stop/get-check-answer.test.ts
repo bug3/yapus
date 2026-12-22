@@ -42,14 +42,15 @@ const REVIEWED = {
   fences: [],
 };
 const WORK = 'Nobody will answer a question now: take the first step of the run text\'s '
-  + 'decision order that answers it (a step the guard skips or refuses, a step the agreement or '
-  + 'the plan leaves to the person, an item that needs the person\'s own act or a finish line '
-  + 'out of reach after repair, each of which you ask on its finish items with `record ask`, '
-  + 'the agreement, the plan or the project, a precedent `record search` finds, your own '
-  + 'recommendation), record it with `record decide` and go on. A failed check is work to '
-  + 'repair; in the three cases of the decision order that need the person, use `record ask` on '
-  + 'its items instead, and the stop passes once every item that does not pass is asked or '
-  + 'held. Run the finish check of the run text as your next step, then repair what it shows.';
+  + 'decision order that answers it (a step the guard skips or refuses, which you leave to the '
+  + 'guard, a step the agreement or the plan leaves to the person, an item that needs the '
+  + 'person\'s own act or a finish line out of reach after repair, each of these three asked on '
+  + 'its finish items with `record ask`, the agreement, the plan or the project, a precedent '
+  + '`record search` finds, your own recommendation), record a decision you take with '
+  + '`record decide` and go on. A failed check is work to repair; in the three cases of the '
+  + 'decision order that need the person, use `record ask` on its items instead, and the stop '
+  + 'passes once every item that does not pass is asked or held. Run the finish check of the '
+  + 'run text as your next step, then repair what it shows.';
 const GO_ON = 'the afk run goes on: an item of the finish list fails that is neither asked nor '
   + 'held.';
 const APPROACH = '3 stops in a row changed neither the tree nor the finish results; record with '
