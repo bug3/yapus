@@ -1,6 +1,6 @@
 import { matchesPattern } from '../../../../../shared/ordo/matches-pattern.ts';
 import { toAgentType } from '../../../../shared/to-agent-type.ts';
-import { expandBraces, getFileType, getTaskFiles, type Task } from './get-task-files.ts';
+import { getFileType, getTaskFiles, type Task } from './get-task-files.ts';
 import { readRules, type RuleHomes } from './read-rules.ts';
 
 // The agents that change files and start without the rules of those files.
@@ -23,7 +23,7 @@ export function getStandards(
   const rules = readRules(homes);
   // The types the rules name: a file of another type is covered by its folder
   // or by a rule for every file alone.
-  const fileTypes = new Set(rules.flatMap(({ patterns }) => patterns).flatMap(expandBraces)
+  const fileTypes = new Set(rules.flatMap(({ patterns }) => patterns)
     .map(getFileType).filter((type) => type !== undefined));
   const files = getTaskFiles({ ...task, fileTypes });
   const covering = rules.filter(({ patterns }) => (

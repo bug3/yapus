@@ -90,10 +90,70 @@ test('reads every path of a prompt that does not say what may be changed', (t) =
   );
 });
 
-test('reads a file beside those that may be changed also when the prompt forbids it', (t) => {
+test('leaves out a file the prompt forbids to change behind those it may', (t) => {
+  const ban = 'Do not touch old/a.py, old/b.py.';
+
   assert.deepEqual(
-    getGiven(t, 'Change only src/a.ts. Do not touch old/a.py.\n\nThe form is that of old/a.sh.'),
-    ['names.md', 'python.md', 'typescript.md'],
+    [
+      getGiven(t, `Change only src/a.ts. ${ ban }`),
+      getGiven(t, 'Change only src/a.ts.\n\nNo other file may change: old/a.py is not yours.'),
+    ],
+    [['names.md', 'typescript.md'], ['names.md', 'typescript.md']],
+  );
+});
+
+test('reads every path when the line that says what may be changed names none', (t) => {
+  const prompt = '- Change only the start entries. Do not touch tests/a.sh.\n'
+    + '- They are in src/a.ts.';
+
+  assert.deepEqual(getGiven(t, prompt), ['names.md', 'tests.md', 'typescript.md']);
+});
+
+test('reads the lists under the headings below one that says what may be changed', (t) => {
+  const prompt = '## Files you may change\n\n### Code\n\n- src/a.ts\n\n### Tests\n\n- old/a.py\n\n'
+    + '## Read first\n\n- tests/a.sh\n';
+
+  assert.deepEqual(getGiven(t, prompt), ['names.md', 'python.md', 'typescript.md']);
+});
+
+test('reads a path in bold and one from the home folder', (t) => {
+  const machine = makeMachine(t, {});
+  const home = machine.env.HOME ?? '';
+
+  mkdirSync(join(home, 'lane/.git'), { recursive: true });
+
+  const hookRun = runHook(machine, makeInput(
+    'Files you may change:\n- **src/a.ts**: the reader\n- ~/lane/tests/a.py\n',
+  ));
+
+  assert.deepEqual(getNames(hookRun), ['names.md', 'python.md', 'tests.md', 'typescript.md']);
+});
+
+test('reads a path of a worktree inside the project from the root of the worktree', (t) => {
+  const machine = makeMachine(t, {});
+
+  mkdirSync(join(machine.projectDir, '.claude/worktrees/x/.git'), { recursive: true });
+
+  const hookRun = runHook(machine, makeInput('Change only .claude/worktrees/x/tests/a.py.'));
+
+  assert.deepEqual(getNames(hookRun), ['names.md', 'python.md', 'tests.md']);
+});
+
+test('reads the paths of a rule on one line, in a list and with a comment', (t) => {
+  const project = [
+    makeRule('braces.md', '  - "src/{api/v1,web}/**"\n'),
+    makeRule('comment.md', '  # the code\n  - src/** # all\n'),
+    { path: '.claude/rules/crlf.md', text: '---\r\npaths:\r\n  - "**/*.ts"\r\n---\r\n\r\nA.\r\n' },
+    { path: '.claude/rules/flow.md', text: '---\npaths: ["*.py", "**/*.{js,ts}"]\n---\n\nB.\n' },
+    { path: '.claude/rules/line.md', text: '---\npaths: old/**, src/**\nname: x\n---\n\nC.\n' },
+    { path: '.claude/rules/other.md', text: '---\npaths: "**/*.py"\n---\n\nD.\n' },
+    { path: '.claude/rules/quoted.md', text: '---\npaths: "*.py, **/*.ts"\n---\n\nE.\n' },
+  ];
+  const hookRun = runHook(makeMachine(t, { project }), makeInput('Change only src/web/a.ts.'));
+
+  assert.deepEqual(
+    getNames(hookRun),
+    ['braces.md', 'comment.md', 'crlf.md', 'flow.md', 'line.md', 'quoted.md'],
   );
 });
 
@@ -129,7 +189,6 @@ test('reads the list under a line that says what may be changed, whatever stands
       getGiven(t, `${ cited }## Files you may change\n\n### Code\n\n${ items }\n## Goal\n\nx`),
       getGiven(t, `${ cited }Files you may change\n${ items }`),
       getGiven(t, `${ cited }Touch ONLY:\n\n${ items }\nRead src/b.ts too.`),
-      getGiven(t, `${ cited }Files you may change:\n\nOthers work in src/.\n\n${ items }`),
       getGiven(t, `${ cited }You may change only these files.\n\n${ items }`),
     ],
     [
@@ -138,9 +197,70 @@ test('reads the list under a line that says what may be changed, whatever stands
       ['names.md', 'python.md', 'tests.md'],
       ['names.md', 'python.md', 'tests.md'],
       ['names.md', 'python.md', 'tests.md'],
-      ['names.md', 'python.md', 'tests.md'],
     ],
   );
+});
+
+test('reads each line that says which files may be changed, with the whole of its list', (t) => {
+  const both = 'Files to create: `src/new.ts`\n\nFiles to change: `old/a.py`\n\nRead tests/a.sh.';
+  const wrapped = 'Files you may change:\n- `old/a.py`,\n  `tests/a.sh`\n\nRead src/a.ts.';
+
+  assert.deepEqual(
+    [getGiven(t, both), getGiven(t, wrapped)],
+    [['names.md', 'python.md', 'typescript.md'], ['names.md', 'python.md', 'tests.md']],
+  );
+});
+
+test('reads an order or a label in bold as one that is plain', (t) => {
+  assert.deepEqual(
+    [
+      getGiven(t, '**Change only src/a.ts**'),
+      getGiven(t, '**Change only src/*.ts**'),
+      getGiven(t, '## Files you may change\n\n- src/a.ts\n\n**Read first:**\n- old/read.py'),
+    ],
+    [['names.md', 'typescript.md'], ['names.md', 'typescript.md'], ['names.md', 'typescript.md']],
+  );
+});
+
+test('reads a numbered heading or label with the list below it', (t) => {
+  const cited = 'Goal: port old/read.py.\n\n';
+
+  assert.deepEqual(
+    [
+      getGiven(t, `${ cited }## 2. Files you may change\n\n- src/a.ts`),
+      getGiven(t, `${ cited }### 2.1 Files you may change\n\n- src/a.ts`),
+      getGiven(t, `${ cited }2. Files you may change:\n- src/a.ts\n3. Read first: tests/a.sh`),
+    ],
+    [['names.md', 'typescript.md'], ['names.md', 'typescript.md'], ['names.md', 'typescript.md']],
+  );
+});
+
+test('leaves out what a line forbids, to its end, and reads the lines below it', (t) => {
+  const cited = 'Goal: port tests/a.sh.\n\n';
+  const items = '- src/a.ts: add the reader. Do not change its exports or tests/a.sh.\n- old/a.py';
+  const list = '- src/a.ts\n- old/a.py\n- Do not touch tests/a.sh. Do not add dependencies.';
+
+  assert.deepEqual(
+    [
+      getGiven(t, `${ cited }Files you may change:\n${ items }`),
+      getGiven(t, `${ cited }Files you may change:\n${ list }`),
+      getGiven(t, `${ cited }## Files you may change\n\nDo not edit anything else.\n\n${ items }`),
+      getGiven(t, `${ cited }Change only these files. Do not touch any other file:\n${ items }`),
+    ],
+    [
+      ['names.md', 'python.md', 'typescript.md'],
+      ['names.md', 'python.md', 'typescript.md'],
+      ['names.md', 'python.md', 'typescript.md'],
+      ['names.md', 'python.md', 'typescript.md'],
+    ],
+  );
+});
+
+test('ends a line that is itself an item at the next item of its list', (t) => {
+  const prompt = '- Files you may change:\n  - src/a.ts\n  - tests/a.sh\n'
+    + '- Read first: old/read.py';
+
+  assert.deepEqual(getGiven(t, prompt), ['names.md', 'tests.md', 'typescript.md']);
 });
 
 test('leaves out a list or a field that stands after the files that may be changed', (t) => {
@@ -332,9 +452,16 @@ test('gives a prompt longer than a pipe holds whole', (t) => {
   assert.deepEqual(getGiven(t, prompt), ['names.md', 'typescript.md']);
 });
 
+test('reads a path with too many choices in nested braces as it is written', (t) => {
+  const nested = `\`src/${ '{a,'.repeat(30) }b${ '}'.repeat(30) }.ts\``;
+
+  assert.deepEqual(getGiven(t, `Change only ${ nested }.`), ['names.md', 'typescript.md']);
+});
+
 test('reads a long prompt of many braces before its time limit', (t) => {
-  const words = 'no '.repeat(60000);
-  const prompt = `${ words }change only src/${ '{a,b}'.repeat(40) }.ts, src/a.ts\n\n${ words }`;
+  const numbers = 'a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w';
+  const prompt = `${ 'so '.repeat(60000) }change only src/${ `{${ numbers }}`.repeat(4) }.ts, `
+    + `src/${ '{a,b}'.repeat(40) }.ts\n\n${ 'no '.repeat(60000) }`;
   const machine = makeMachine(t, {});
   const hookRun = runHook(machine, makeInput(prompt));
 

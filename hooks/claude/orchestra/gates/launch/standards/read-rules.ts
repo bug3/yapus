@@ -4,10 +4,12 @@ import { readRecord } from '../../../../../shared/files/read-record.ts';
 import { isFile } from '../../../../../shared/memory/is-file.ts';
 import { readFrontmatter } from '../../../../../shared/memory/read-frontmatter.ts';
 import { matchesPattern } from '../../../../../shared/ordo/matches-pattern.ts';
+import { expandBraces } from './expand-braces.ts';
 
 export interface Rule {
   readonly fileName: string;
-  // The globs of its paths: list; none for a rule Claude Code always loads.
+  // The globs of its paths:, their braces expanded; none for a rule Claude Code
+  // always loads.
   readonly patterns: readonly string[];
   readonly body: string;
 }
@@ -25,10 +27,15 @@ const ENDING = '.md';
 const EXCLUDES_KEY = 'claudeMdExcludes';
 const SETTINGS = 'settings.json';
 const LOCAL_SETTINGS = 'settings.local.json';
-// The paths: key of a frontmatter with the list under it.
-const PATHS = /^paths:[ \t]*\n((?:[ \t]*-[ \t].*\n)+)/mu;
-// An entry of the list, in double quotes, in single quotes or in none.
-const ENTRY = /^[ \t]*-[ \t]+(?:"([^"]+)"|'([^']+)'|([^\s"']+))/gmu;
+const PATHS_KEY = /^paths:/mu;
+// A line of the list under the key: an entry, a comment or an empty one.
+const LISTED = /^\s*(?:-\s|#|$)/u;
+const COMMENT = /(?:^|\s)#.*$/u;
+const ENTRY_MARK = /^\s*-\s+/u;
+const FLOW_LIST = /^\s*\[(.*)\]\s*$/u;
+const QUOTE = /["']/gu;
+// A glob of a line; a comma in braces, also in braces inside others, parts none.
+const PATTERN = /(?:\{(?:[^{}]|\{[^{}]*\})*\}|[^,{}])+/gu;
 
 // The rules of the person and then of the project, by path, links to files
 // followed, without those the claudeMdExcludes of the person's or the project's
@@ -70,11 +77,24 @@ function listRules(folder: string): string[] {
 }
 
 function readRule(path: string): Rule {
-  const text = readFileSync(path, 'utf8');
+  const text = readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
   const { body } = readFrontmatter(text);
-  const [, list = ''] = PATHS.exec(text.slice(0, text.length - body.length)) ?? [];
-  const patterns = [...list.matchAll(ENTRY)]
-    .map(([, double, single, bare]) => double ?? single ?? bare ?? '');
+  const patterns = readPatterns(text.slice(0, text.length - body.length));
 
   return { fileName: basename(path), patterns, body: body.trim() };
+}
+
+// The globs of paths:, on the line of the key or in the list below it, each once
+// for every choice of its braces.
+function readPatterns(head: string): string[] {
+  const [, below = ''] = head.split(PATHS_KEY);
+  const [inline = '', ...lines] = below.split('\n');
+  const end = lines.findIndex((line) => !LISTED.test(line));
+
+  return [inline, ...lines.slice(0, end === -1 ? undefined : end)]
+    .map((line) => line.replace(COMMENT, '').replace(ENTRY_MARK, '').replace(FLOW_LIST, '$1'))
+    .flatMap((line) => line.replaceAll(QUOTE, '').match(PATTERN) ?? [])
+    .map((pattern) => pattern.trim())
+    .filter((pattern) => pattern !== '')
+    .flatMap(expandBraces);
 }
