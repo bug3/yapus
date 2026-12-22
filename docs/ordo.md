@@ -77,7 +77,7 @@ The command writes nothing while a path it would write or remove has an uncommit
 
 | Command | Effect |
 | --- | --- |
-| `/ordo:machine` | standards and git hooks into `~/.claude`, once per machine |
+| `/ordo:machine` | standards into `~/.claude` and git hooks into `~/.yapus`, once per machine |
 | `/ordo:upgrade` | installed standards and git hooks up to the plugin's version |
 | `/ordo:repo` | TypeScript setup of a new repository, upgrade of a set-up one in its recorded language |
 | `/ordo:repo go` | Go setup of a new repository |
