@@ -1,0 +1,6 @@
+With the hybrid mode on:
+
+- Before you launch the plan-writer, launch `orchestra:codex` with `use: blind-design`, the person's words, the problem and the paths, and no view of yours. Launch the plan-writer without waiting, and send it the path of the answer when it comes, or fold where the two differ in with the review's defects.
+- In the message that launches the plan-reviewer, launch `orchestra:codex` with `use: wrong-solution`, the acceptance criteria and the person's words: a solution that passes every criterion and still defeats what the person asked for. Close a gap it finds in the design or in a text, not with a new gate.
+- When slices start, launch for each slice that builds a behavior `orchestra:codex` with `use: blind-tests`, the requirement and the interface, and the order to open no file of the implementation: the scenarios an honest user meets. Hand them to the slice's finisher as a source of its tests, by a message when it already runs; hold those that come after its commit against the landed change yourself.
+- A slice whose files no other open slice shares may go to `orchestra:codex` with `use: hands` in place of a finisher: run its oracle, have its diff reviewed by `orchestra:diff-reviewer` and commit it yourself.
