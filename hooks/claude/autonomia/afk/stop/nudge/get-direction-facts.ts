@@ -64,6 +64,7 @@ const DIRECTION = 'direction';
 const BUILDERS: ReadonlySet<string> = new Set(['orchestra:finisher', 'orchestra:builder']);
 const PLAN_REVIEWER = 'orchestra:plan-reviewer';
 const RUN_PLAN = 'the run\'s plan';
+const SLICE_ID = /^S\d+$/u;
 const SUB_PLAN = /^SP\d+$/u;
 const NONE = 'none';
 const REVIEW_CRITERION = 'The work of the run since the handover heads toward every goal in '
@@ -271,8 +272,11 @@ function getDoneSince(done: readonly PlanRow[], last: StoredRow): PlanRow[] {
 function getLaunchLine(launches: readonly SessionLaunch[], last: StoredRow | undefined): string {
   const since = last === undefined ? Number.NEGATIVE_INFINITY : Date.parse(getTime(last));
   const after = getTopLevel(launches).filter((launch) => Date.parse(launch.time) > since);
+  // A Codex launch names a slice only when it builds it; a sub-plan's id alone
+  // stands on its reviews too.
   const building = after.filter(({ agentType, tags }) => BUILDERS.has(agentType)
-    || (agentType === toAgentType('codex') && tags.some((tag) => toPlanId(tag) !== undefined)))
+    || (agentType === toAgentType('codex')
+      && tags.some((tag) => SLICE_ID.test(toPlanId(tag) ?? ''))))
     .length;
   const reviews = after.filter(({ agentType }) => agentType === PLAN_REVIEWER).length;
 
