@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import {
+  RETURN_TYPES,
   verifyClosure,
 } from '../../../../../hooks/claude/memento/handoff/verify-closure.ts';
+import { getAgentsPath } from '../../../../../hooks/claude/orchestra/record-agent-row.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 
+const ROOT = join(import.meta.dirname, '..', '..', '..', '..', '..');
 const SESSION = 's1';
 const ROW = { time: '2026-12-17T10:00:00.000Z', sessionId: SESSION, subject: 'orchestra:builder' };
 // A background writer that was launched and returned DONE.
@@ -55,6 +58,67 @@ test('passes a session whose background writer returned', (t) => {
   assert.doesNotThrow(() => {
     verifyClosure(directory, SESSION);
   });
+});
+
+test('passes a session whose agent of another plugin left no return, naming its type', (t) => {
+  const directory = makeAgents(t, `${ CLOSED_WRITER }\n${ writeEnd('claude-code-guide') }\n`);
+
+  assert.deepEqual(verifyClosure(directory, SESSION), ['claude-code-guide']);
+});
+
+test('refuses a session whose own background agent has not returned, naming it', (t) => {
+  const directory = makeAgents(t, `${ CLOSED_WRITER }\n${ writeEnd('orchestra:builder') }\n`);
+
+  assert.throws(() => {
+    verifyClosure(directory, SESSION);
+  }, {
+    message: 'orchestra:builder a2 has left no return; wait for it or, when it has ended without '
+      + `one, as at its turn limit, remove line 4 of ${ getAgentsPath(directory) } while no other `
+      + 'session of that directory runs, then retry',
+  });
+});
+
+test('refuses a session whose agent returned with no status word, with a way out', (t) => {
+  const allowed = { ...ROW, allowed: true, reason: '' };
+  const launch = { ...allowed, hook: 'launch', description: 'build', toolUseId: 't2' };
+  const returned = { ...allowed, hook: 'return', agentId: 'a2', status: 'Waiting', length: 9 };
+  const directory = makeAgents(t, [
+    CLOSED_WRITER,
+    JSON.stringify(launch),
+    writeEnd('orchestra:builder'),
+    JSON.stringify(returned),
+    '',
+  ].join('\n'));
+
+  assert.throws(() => {
+    verifyClosure(directory, SESSION);
+  }, {
+    message: 'orchestra:builder a2 returned with none of DONE, PARTIAL, QUESTIONS, BLOCKED, so '
+      + 'it may still wait for something; ask it for its result or, when it does not run, '
+      + `remove line 4 and 5 of ${ getAgentsPath(directory) } while no other session of that `
+      + 'directory runs, then retry',
+  });
+});
+
+test('refuses a session whose launch left no end row, with a way out', (t) => {
+  const launch = JSON.stringify({
+    ...ROW, hook: 'launch', allowed: true, reason: '', description: 'build', toolUseId: 't2',
+  });
+  const directory = makeAgents(t, `${ CLOSED_WRITER }\n${ launch }\n`);
+
+  assert.throws(() => {
+    verifyClosure(directory, SESSION);
+  }, {
+    message: 'the launch of orchestra:builder left no end; check that it does not run, remove '
+      + `line 4 of ${ getAgentsPath(directory) } while no other session of that directory `
+      + 'runs, then retry',
+  });
+});
+
+test('names the types whose return the hooks of orchestra record', () => {
+  const text = readFileSync(join(ROOT, 'plugins', 'orchestra', 'hooks', 'hooks.json'), 'utf8');
+
+  assert.ok(text.includes(`"matcher": ${ JSON.stringify(RETURN_TYPES.source) }`));
 });
 
 test('refuses a session with damaged rows after its first row, naming each line', (t) => {
@@ -158,6 +222,19 @@ test('passes a session whose record holds a row of an older form before its firs
     verifyClosure(directory, SESSION);
   });
 });
+
+// The end row of a background subagent of the type, which left no return row.
+function writeEnd(subject: string): string {
+  return JSON.stringify({
+    ...ROW,
+    subject,
+    hook: 'end',
+    toolUseId: 't2',
+    agentId: 'a2',
+    status: 'async_launched',
+    capped: false,
+  });
+}
 
 // A state directory whose agent record holds the text.
 function makeAgents(t: TestContext, text: string): string {
