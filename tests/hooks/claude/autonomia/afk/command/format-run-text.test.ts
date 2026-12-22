@@ -36,7 +36,7 @@ test('fills every placeholder of the run text', () => {
 
 test('leaves the long step unchanged with hybrid mode off', () => {
   const template = readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8');
-  const step = template.split('\n').find((line) => line.startsWith('- Start each long step'));
+  const step = template.split('\n').find((line) => line.includes('{hybrid}'));
 
   assert.ok(step !== undefined);
   assert.equal(formatRunText(step, FACTS), step.replace('{hybrid}', ''));
