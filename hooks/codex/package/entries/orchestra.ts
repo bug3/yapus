@@ -14,11 +14,15 @@ export function orchestra(): Entry {
     server: 'hooks/codex/orchestra/mcp/main.ts',
     files: [
       'hooks/codex/orchestra/commands/main.ts',
-      ...readdirSync(join(SOURCE, 'plugins/orchestra/agents')).filter((file) =>
-        file.endsWith('.md')).map((file) => `plugins/orchestra/agents/${ file }`),
+      ...markdown('plugins/orchestra/agents'), ...markdown('hooks/codex/orchestra/roles/folder'),
       ...standards(), 'hooks/shared/discussion/point-kinds.json',
     ],
   };
+}
+
+function markdown(directory: string): string[] {
+  return readdirSync(join(SOURCE, directory)).filter((file) => file.endsWith('.md'))
+    .map((file) => `${ directory }/${ file }`);
 }
 
 function orchestraSkills(): Skill[] {
