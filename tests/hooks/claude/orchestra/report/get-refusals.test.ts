@@ -51,6 +51,14 @@ test('counts refused launches by reason and sent-back returns as one reason, mos
   assert.deepEqual(refusals, [['return over the cap', 2], [LAUNCH.reason, 1], ['other', 1]]);
 });
 
+test('names what the gate found in the return of a Codex courier', () => {
+  const reason = 'not the stored text';
+
+  const row = { ...RETURN, subject: 'orchestra:codex', reason };
+
+  assert.deepEqual(getRefusals([row]), [[reason, 1]]);
+});
+
 test('counts a resume row as no refusal', () => {
   const resume: ResumeRow = {
     time: 't', hook: 'resume', sessionId: 's', agentId: 'a', toolUseId: 'toolu_1',

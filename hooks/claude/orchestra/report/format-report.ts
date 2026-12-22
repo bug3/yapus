@@ -71,7 +71,8 @@ function formatCodex(jobs: readonly CodexRow[]): string[] {
       String(ends.get('failed')?.length ?? 0),
       String(ends.get('stopped')?.length ?? 0),
       formatNumber(getMedian(calls.map((call) => call.durationMs / MS_PER_SECOND))),
-      formatNumber(getMedian(calls.map((call) => call.tokens))),
+      // A stopped call ends before Codex counts its tokens and holds a 0.
+      formatNumber(getMedian(calls.map((call) => call.tokens).filter((tokens) => tokens > 0))),
     ];
   });
 

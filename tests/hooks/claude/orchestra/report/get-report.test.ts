@@ -53,7 +53,7 @@ test('reports Codex calls by use independently of courier completions', () => {
   const reading = { words: WORDS, bugHunt: 'off' } as const;
   const markdown = getReport('/d/agents.jsonl', lines.join('\n'), reading);
 
-  assert.ok(markdown.includes('| hands | 3 | 1 | 1 | 1 | 10 | 4923 |'));
+  assert.ok(markdown.includes('| hands | 3 | 1 | 1 | 1 | 10 | 5962 |'));
   assert.ok(markdown.includes('| hunt | 1 | 1 | 0 | 0 | 3 | 200 |'));
   assert.doesNotMatch(getReport('/d/agents.jsonl', TEXT, reading), /## Codex/u);
 });
