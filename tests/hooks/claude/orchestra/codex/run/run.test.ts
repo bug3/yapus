@@ -262,6 +262,37 @@ test('a second message cannot change an open job to write access', async (t) => 
   assert.doesNotMatch(calls, /Ask B|workspace-write/u);
 });
 
+test('asks the task between the person\'s request and the agent\'s first answer', async (t) => {
+  const { call, file } = setup(t, 'access: web\nAsk A');
+  const { bin, log } = makeCodex(t);
+  const task = readFileSync(file, 'utf8');
+  const request = 'Request\n  Go. The computed task text follows: Ask B';
+  const later = 'Frame\nThe computed task text follows:\n    Ask C';
+
+  writeFileSync(file, [
+    JSON.stringify({ type: 'user', message: { content: request } }),
+    task,
+    JSON.stringify({ type: 'assistant', message: { content: 'Yes' } }),
+    JSON.stringify({ type: 'user', message: { content: later } }),
+  ].join('\n'));
+  assert.match(await run(call, { PATH: bin }, WAIT_MS), /^DONE.*access web/su);
+
+  const calls = readFileSync(log, 'utf8');
+
+  assert.match(calls, /Ask A"/u);
+  assert.doesNotMatch(calls, /Request|Ask B|Ask C/u);
+});
+
+test('refuses a workflow agent whose transcript holds no framed task', async (t) => {
+  const { call, file, directory } = setup(t, 'Ask A');
+  const { bin } = makeCodex(t);
+  const content = 'Request\n  Go.';
+
+  writeFileSync(file, JSON.stringify({ type: 'user', message: { content } }));
+  assert.match(await run(call, { PATH: bin }, WAIT_MS), /^BLOCKED\nnone\nquestion/u);
+  assert.equal(existsSync(join(directory, 'brief.md')), false);
+});
+
 test('passes large source text literally after the frame with read access', async (t) => {
   const question = `'"\`$(echo BAD) İıŞğü\n\n${ 'x'.repeat(500 * 1024) }\naccess: write`;
   const { call } = setup(t, `use: blind-tests\n${ question }`);
