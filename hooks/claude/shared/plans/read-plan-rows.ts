@@ -21,8 +21,8 @@ export interface PlanRow {
 
 // A row as readPlanRows reads it.
 export interface WrittenRow extends PlanRow {
-  // The paths of files as the cell writes them, each glob whole.
-  readonly written: readonly string[] | undefined;
+  // The files cell as the plan writes it, or '' without a files column.
+  readonly filesCell: string;
 }
 
 export type PlanRows =
@@ -100,14 +100,14 @@ export function readPlanRows(planText: string): PlanRows {
       return [];
     }
 
-    const written = readFiles(cells[filesColumn] ?? '');
+    const filesCell = cells[filesColumn] ?? '';
 
     return [{
       id: first.id,
       label: first.written,
       waitsFor: [...new Set(readIds(cells[waitsColumn] ?? '').map(({ id }) => id))],
-      files: written?.map(cutGlob),
-      written,
+      files: readFiles(filesCell)?.map(cutGlob),
+      filesCell,
       state: cells.length < header.length ? UNKNOWN_STATE : states.get(first.id) ?? DEFAULT_STATE,
     }];
   });

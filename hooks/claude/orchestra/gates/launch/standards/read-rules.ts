@@ -28,14 +28,15 @@ const EXCLUDES_KEY = 'claudeMdExcludes';
 const SETTINGS = 'settings.json';
 const LOCAL_SETTINGS = 'settings.local.json';
 const PATHS_KEY = /^paths:/mu;
-// A line of the list under the key: an entry, a comment or an empty one.
-const LISTED = /^\s*(?:-\s|#|$)/u;
-const COMMENT = /(?:^|\s)#.*$/u;
-const ENTRY_MARK = /^\s*-\s+/u;
-const FLOW_LIST = /^\s*\[(.*)\]\s*$/u;
-const QUOTE = /["']/gu;
-// A glob of a line; a comma in braces, also in braces inside others, parts none.
-const PATTERN = /(?:\{(?:[^{}]|\{[^{}]*\})*\}|[^,{}])+/gu;
+// Where its value ends: at the next key or at the line that closes the head.
+const NEXT_KEY = /\n(?=---|[\w-]+:)/u;
+const COMMENT = /(?:^|\s)#.*$/gmu;
+const ENTRY_MARK = /^[ \t]*-\s+/gmu;
+const FLOW_LIST = /^\s*\[([\s\S]*)\]\s*$/u;
+const QUOTES = /^["']|["']$/gu;
+// A glob of the value; a comma in braces, also in braces inside others, parts
+// none.
+const PATTERN = /(?:\{(?:[^{}]|\{[^{}]*\})*\}|[^,\n{}])+/gu;
 
 // The rules of the person and then of the project, by path, links to files
 // followed, without those the claudeMdExcludes of the person's or the project's
@@ -88,13 +89,11 @@ function readRule(path: string): Rule {
 // for every choice of its braces.
 function readPatterns(head: string): string[] {
   const [, below = ''] = head.split(PATHS_KEY);
-  const [inline = '', ...lines] = below.split('\n');
-  const end = lines.findIndex((line) => !LISTED.test(line));
+  const [value = ''] = below.split(NEXT_KEY, 1);
+  const globs = value.replaceAll(COMMENT, '').replaceAll(ENTRY_MARK, '')
+    .replace(FLOW_LIST, '$1').match(PATTERN) ?? [];
 
-  return [inline, ...lines.slice(0, end === -1 ? undefined : end)]
-    .map((line) => line.replace(COMMENT, '').replace(ENTRY_MARK, '').replace(FLOW_LIST, '$1'))
-    .flatMap((line) => line.replaceAll(QUOTE, '').match(PATTERN) ?? [])
-    .map((pattern) => pattern.trim())
-    .filter((pattern) => pattern !== '')
+  return globs.map((glob) => glob.trim().replaceAll(QUOTES, ''))
+    .filter((glob) => glob !== '')
     .flatMap(expandBraces);
 }

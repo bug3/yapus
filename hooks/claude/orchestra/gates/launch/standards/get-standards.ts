@@ -1,6 +1,7 @@
 import { matchesPattern } from '../../../../../shared/ordo/matches-pattern.ts';
 import { toAgentType } from '../../../../shared/to-agent-type.ts';
-import { getFileType, getTaskFiles, type Task } from './get-task-files.ts';
+import { getFileType } from './get-file-type.ts';
+import { getTaskFiles, type Task } from './get-task-files.ts';
 import { readRules, type RuleHomes } from './read-rules.ts';
 
 // The agents that change files and start without the rules of those files.
