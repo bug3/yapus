@@ -511,7 +511,7 @@ test('gives the plan writer the plan sections without the file and return lines'
   assert.doesNotMatch(instructions, /^- Before you write/m);
   assert.doesNotMatch(instructions, /^- Write the plan to/m);
   assert.doesNotMatch(instructions, /^- Return the plan's path/m);
-  assert.doesNotMatch(instructions, /Claude Code refuses/);
+  assert.doesNotMatch(instructions, /Claude Code tells/);
 });
 
 test('gives the diff reviewer how a defect is judged without the brief and return lines', (t) => {

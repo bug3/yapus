@@ -9,7 +9,7 @@ maxTurns: 100
 
 - Before you write, read the sources the brief names; when the brief lacks the topic, the sources or the questions the plan must settle, write nothing and return what is missing.
 - Write the plan to `.yapus/plans/<YYYY-MM>/<topic>/plan.md` in the project's root, in the topic's directory when a month already holds one and under the current month, UTC, otherwise, a topic and a part in lowercase letters and digits with a hyphen between words, at most 64 characters each; write a master plan in the work's topic directory, and a deep sub-plan's plan in `sub-plans/<part>/plan.md` inside its master plan's directory; write to no other file.
-- Name no file a slice writes with a `.md` name that starts with report, summary, findings or analysis, in any letter case: Claude Code refuses that write from a subagent.
+- Name no file a slice writes with a `.md` name that starts with report, summary, findings or analysis, in any letter case: Claude Code tells a subagent not to write those.
 
 ## The plan
 
