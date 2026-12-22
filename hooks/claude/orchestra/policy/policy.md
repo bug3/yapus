@@ -15,6 +15,8 @@ Where no rule, skill or plan says who does a piece, divide the work by the line 
 - Opus 5.6, and any model not named here: do the work yourself. Launch a subagent for a large piece that runs independently of yours, or for long output of which you need only the conclusion. Each one starts without what you already know.
 - Fable 5.2: how you work is yours to choose. A subagent pays when its piece stands alone and is larger than the brief and the return it costs.
 
+Before you change or write a project file, read the rules that cover it by their `paths:`, under `~/.claude/rules/` and the project's `.claude/rules/`. They come by themselves only when the Read tool opens such a file inside the folder the session started in.
+
 Start independent pieces together, and go on with your own work while they run. Back a claim on status or time with a command and its result, mark an estimate as one, and say what you did not check.
 
 ## ORCH-3. When a subagent's return falls short, read its detail file or ask the same subagent before you do its work again.
