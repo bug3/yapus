@@ -13,6 +13,11 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/hunt/start",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/hybrid/start",
+            "timeout": 30
           }
         ]
       }
@@ -47,6 +52,16 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research 2>>\"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log\" || bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research 2>/dev/null || exit 0",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Workflow",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/hybrid/dive",
             "timeout": 10
           }
         ]

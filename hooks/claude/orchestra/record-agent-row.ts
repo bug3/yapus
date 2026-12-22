@@ -93,7 +93,16 @@ export interface CodexRow extends Base {
   readonly durationMs: number;
 }
 
-export type Row = LaunchRow | ReturnRow | EndRow | ResumeRow | CodexRow;
+export const OUTCOMES = ['changed', 'found', 'same', 'wrong', 'late'] as const;
+
+export interface OutcomeRow extends Base {
+  readonly hook: 'outcome';
+  readonly agentId: string;
+  readonly use: string;
+  readonly outcome: typeof OUTCOMES[number];
+}
+
+export type Row = LaunchRow | ReturnRow | EndRow | ResumeRow | CodexRow | OutcomeRow;
 
 export const AGENTS: Leaf = { plugin: 'orchestra', name: 'agents.jsonl' };
 

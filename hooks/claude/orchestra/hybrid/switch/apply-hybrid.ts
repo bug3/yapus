@@ -6,6 +6,8 @@ import {
 import { readMode } from '../../../../shared/settings/read-mode.ts';
 import { writeSetting } from '../../../../shared/settings/write-setting.ts';
 import { readCodex } from '../../codex/account/read-codex.ts';
+import { formatRules } from '../format-rules.ts';
+import { getCounts } from './get-counts.ts';
 
 const MODE_OFF = '; orchestra is off in this session, so the mode does not run';
 const BLOCKED = 'The mode waits for Codex: turn it on again once Codex is back.\n';
@@ -38,7 +40,8 @@ export async function applyHybrid(
 
   const label = path === undefined ? 'hybrid: ' : "this session's hybrid mode is ";
   const mode = readMode(dataDir, sessionId);
-  const note = mode.kind === 'value' && mode.value === 'on' ? '' : MODE_OFF;
+  const isOrchestraOn = mode.kind === 'value' && mode.value === 'on';
+  const note = isOrchestraOn ? '' : MODE_OFF;
   const first = `${ prefix }${ label }${ inForce.value } (${ inForce.source })${ note }\n`;
 
   if (change?.choice === 'off') {
@@ -46,7 +49,17 @@ export async function applyHybrid(
   }
 
   const codex = await readCodex(env);
-  const warning = change !== undefined && codex.kind === 'blocked' ? BLOCKED : '';
+  const text = `${ first }${ codex.line }\n`;
 
-  return { kind: 'text', text: `${ first }${ codex.line }\n${ warning }` };
+  if (change === undefined) {
+    return { kind: 'text', text: text + getCounts(dataDir) };
+  }
+
+  if (codex.kind === 'blocked') {
+    return { kind: 'text', text: text + BLOCKED };
+  }
+
+  const rules = inForce.value === 'on' && isOrchestraOn ? `\n${ formatRules(target) }` : '';
+
+  return { kind: 'text', text: text + rules };
 }

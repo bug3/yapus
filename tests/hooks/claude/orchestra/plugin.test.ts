@@ -141,6 +141,11 @@ test('registers every orchestra hook', () => {
               command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/hunt/start',
               timeout: 30,
             },
+            {
+              type: 'command',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/hybrid/start',
+              timeout: 30,
+            },
           ],
         },
       ],
@@ -176,6 +181,16 @@ test('registers every orchestra hook', () => {
             {
               type: 'command',
               command: RESEARCH_GATE_COMMAND,
+              timeout: 10,
+            },
+          ],
+        },
+        {
+          matcher: 'Workflow',
+          hooks: [
+            {
+              type: 'command',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/hybrid/dive',
               timeout: 10,
             },
           ],
