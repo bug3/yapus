@@ -40,8 +40,18 @@ function main(): string {
 
   requireOwners(runtime, initial, ['orchestra', 'memento', 'contextus']);
 
-  if (key === undefined || mode.kind !== 'value' || mode.value === 'off' || extra.length > 0) {
-    throw new Error('Verify the project and Orchestra. Supply the plan or run id');
+  if (key === undefined || extra.length > 0) {
+    throw new Error('The command takes discussion <YYYY-MM/topic>, deep-dive <run id> or '
+      + 'dive-report <run id> [<session id>]');
+  }
+
+  if (mode.kind !== 'value') {
+    throw new Error(`${ mode.path } holds neither on nor off, so whether Orchestra is on in this `
+      + 'session cannot be read');
+  }
+
+  if (mode.value === 'off') {
+    throw new Error('Orchestra is off in this session, and the command needs it on');
   }
 
   if (command === 'discussion') {

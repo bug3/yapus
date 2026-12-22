@@ -12,7 +12,8 @@ export function agreementKey(
   plan: string,
 ): string {
   if (!validPlan(plan)) {
-    throw new Error('Name an existing YYYY-MM/topic plan');
+    throw new Error(`"${ plan }" is not a plan of the form YYYY-MM/topic, the topic in at most `
+      + '64 lowercase letters, digits and single hyphens between them');
   }
 
   const path = getAgreementPath(source.project, plan);
@@ -20,7 +21,7 @@ export function agreementKey(
 
   if (lstatSync(directory, { throwIfNoEntry: false })?.isDirectory() !== true
     || realpathSync(directory) !== directory) {
-    throw new Error('Use an existing plan directory without links');
+    throw new Error(`${ directory } is not an existing plan directory reached without a link`);
   }
 
   const file = lstatSync(path, { throwIfNoEntry: false });
@@ -30,13 +31,14 @@ export function agreementKey(
   }
 
   if (!file.isFile()) {
-    throw new Error('Use a regular project agreement');
+    throw new Error(`${ path } is not a regular file`);
   }
 
   const checked = discussion({ ...source, readOnly: true }, plan, false);
 
   if (checked.status !== 'agreed') {
-    throw new Error('Obtain a verified agreement through contextus:discussion first');
+    throw new Error(`${ path } is not a verified agreement: it is `
+      + `${ String(checked.status) }. Settle it through contextus:discussion first`);
   }
 
   return hashText(JSON.stringify([path, checked.choice, checked.row]));
