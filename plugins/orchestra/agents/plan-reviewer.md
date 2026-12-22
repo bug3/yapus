@@ -15,11 +15,11 @@ Read the plan whole, then the files that its load-bearing claims cite, and confi
 
 - Every requirement in the person's quoted words is kept, every acceptance criterion is met, and nothing outside the agreed scope is added.
 - When the plan's directory holds an `agreement.md`, no step contradicts a point it decides or opens one again.
-- A step built on a claim the files do not confirm is a defect.
+- A step built on a claim is a defect when a file contradicts it, when the file it cites does not show it, or when it names no source and is not named as unmeasured.
 - Each step keeps the standards; name the rule id of each breach.
 - For risky work (authentication, data migration, a public interface, concurrency, a destructive operation) the plan names who approves it, how it is verified independently and how it is undone.
 - Slices with no need between them change disjoint files. A need names a file the other slice changes or what it builds: code, an oracle or a decision. A need that names an order, a preference or caution is a defect, and so is a launch order or a worktree for every slice in the plan.
-- Each commit has one intent; a slice may hold several. The slice of approved text, README and versions lands last by its id and needs no slice whose code its criteria do not run; the plan needs no line that says so.
+- Each commit has one intent; a slice may hold several. The slice of approved text, README and versions lands last by its id and needs no slice whose code its criteria do not run, unless both change a file; the plan needs no line that says so.
 - The row of a long step names every work of the plan that is independent of the step and of the works it names. A row that leaves one out is a defect, also when it names none.
 
 ## A master plan and its sub-plans

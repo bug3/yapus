@@ -379,12 +379,13 @@ test('names another branch', () => {
   );
 });
 
-test('gives a detached HEAD the master plan clause', () => {
+test('has a run on a detached HEAD open a branch, or keep it with a master plan', () => {
   assert.equal(
     formatRunText('{branch}', { ...FACTS, branch: { kind: 'detached' } }),
-    'none, HEAD is detached. With a master plan, instead keep the checkout on the detached '
-      + 'HEAD, commit nothing on it and build each sub-plan in a worktree on the branch its '
-      + 'Sub-plans row names.',
+    'none, HEAD is detached. Before your first commit, open a branch named by the project\'s '
+      + 'convention and name it in your next message. With a master plan, instead keep the '
+      + 'checkout on the detached HEAD, commit nothing on it and build each sub-plan in a '
+      + 'worktree on the branch its Sub-plans row names.',
   );
 });
 
@@ -438,7 +439,8 @@ test('says the first 2 API steps are let through and a nested session with a key
     formatRunText('{api-steps}', { ...FACTS, state }),
     '2: commands whose line names an API key are let through, each recorded for the report, '
       + 'until that many have been let through; later ones are skipped as money. A nested '
-      + '`claude` session that carries a key is always skipped as money.',
+      + '`claude` session that carries a key is always skipped as money, and so is the check of '
+      + 'a finish item that names a key: such an item can only be held.',
   );
 });
 

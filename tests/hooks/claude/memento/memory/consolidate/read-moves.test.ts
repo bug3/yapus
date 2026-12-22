@@ -456,7 +456,7 @@ test('fails on a target that is in the memory directory already', (t) => {
 
   assert.deepEqual(getDetails(read(migration)), [
     `step 1 moves a.md to rules/a.md, which exists in ${ memoryDirectory }; `
-    + `choose another name or remove that file, ${ NO_STEP_MADE }`,
+    + `choose another name, ${ NO_STEP_MADE }`,
   ]);
 });
 
@@ -469,7 +469,7 @@ test('fails on a target that is a link leading nowhere', (t) => {
 
   assert.deepEqual(getDetails(read(migration)), [
     `step 1 moves a.md to rules/a.md, which exists in ${ memoryDirectory }; `
-    + `choose another name or remove that file, ${ NO_STEP_MADE }`,
+    + `choose another name, ${ NO_STEP_MADE }`,
   ]);
 });
 

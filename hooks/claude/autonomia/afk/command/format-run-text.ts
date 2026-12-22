@@ -57,6 +57,8 @@ const HOUR_MS = 60 * 60 * MS_PER_SECOND;
 // the background.
 const BASH_TIMEOUT_SECONDS = 600;
 const HUNDREDTHS = 100;
+const OPEN_BRANCH = 'Before your first commit, open a branch named by the project\'s convention '
+  + 'and name it in your next message';
 
 // The run text with this run's facts in place of its placeholders: the
 // deadline, the run directory, the record and finish command lines with
@@ -159,14 +161,14 @@ function describeBranch(branch: Branch): string {
       return `${ formatCode(branch.name) }; commit on it. ${
         describeMasterPlanBranch(formatCode(branch.name)) }`;
     case 'detached':
-      return `none, HEAD is detached. ${ describeMasterPlanBranch('the detached HEAD') }`;
+      return `none, HEAD is detached. ${ OPEN_BRANCH }. ${
+        describeMasterPlanBranch('the detached HEAD') }`;
   }
 }
 
 function describeDefaultBranch(name: string): string {
-  return `${ name }, the default branch. Before your first commit, open a branch named by `
-    + "the project's convention and name it in your next message; no commit of this run "
-    + `lands on ${ name }. ${ describeMasterPlanBranch(name) }`;
+  return `${ name }, the default branch. ${ OPEN_BRANCH }; no commit of this run lands on ${
+    name }. ${ describeMasterPlanBranch(name) }`;
 }
 
 // The run text holds no fact of whether the plan is a master plan, so every
@@ -207,7 +209,8 @@ function describeApiSteps(state: RunState): string {
 
   return `${ steps }: commands whose line names an API key are let through, each recorded for `
     + 'the report, until that many have been let through; later ones are skipped as money. A '
-    + 'nested `claude` session that carries a key is always skipped as money.';
+    + 'nested `claude` session that carries a key is always skipped as money, and so is the '
+    + 'check of a finish item that names a key: such an item can only be held.';
 }
 
 function describeBugHunt(bugHunt: ResolvedSetting<BugHunt>): string {

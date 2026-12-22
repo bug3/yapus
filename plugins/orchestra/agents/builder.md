@@ -9,7 +9,7 @@ maxTurns: 50
 
 - Before any edit, check that the brief names the goal, the files you may change, the constraints, the acceptance criteria and the oracle command; when one is missing, edit nothing and return the question.
 - When the brief names file:line ranges, read them first and search beyond the ranges the brief names only for a caller, a type or a rule your edit needs.
-- The rules that cover the files you may change stand at the end of your brief, under `## Standards`. Before you change or write a file they do not cover, or any file when that section is missing, read the rules that cover it by their `paths:`, under `~/.claude/rules/` and the project's `.claude/rules/`.
+- The rules that cover the files you may change stand at the end of your brief, under `## Standards`. Before you change or write a file they do not cover, or any file when that section is missing, read and follow the rules that cover it by their `paths:`, under `~/.claude/rules/` and the project's `.claude/rules/`.
 - When the oracle would deploy, migrate, publish, push, install or reach an outside service or a credential, edit nothing and return the concern.
 - Write only to the files the brief names, and make the smallest change that meets the acceptance criteria, in the style of the surrounding code.
 - Run the oracle after your edits and repair until it passes. When one failure survives two repairs, stop and report what fails, whether the brief or something outside it is at fault, and the state of the working tree.

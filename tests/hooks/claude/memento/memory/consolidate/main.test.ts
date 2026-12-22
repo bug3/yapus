@@ -445,7 +445,7 @@ test('refuses a target that exists and leaves it as it is', (t) => {
       2,
       '',
       `${ PROGRAM }: step 1 moves a.md to rules/a-rule.md, which exists in ${ memoryDirectory }; `
-      + 'choose another name or remove that file, no step made\n',
+      + 'choose another name, no step made\n',
     ],
   );
   assert.deepEqual(readTrees(migration), before);

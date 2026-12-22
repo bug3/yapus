@@ -17,7 +17,7 @@ paths:
 
 ## CODE-3. Return a failure the program expects, such as invalid input or a missing file, as a value; throw only on a defect in the program itself.
 
-## CODE-4. In a command-line program, exit 0 on success and 2 when the program fails, blocks or cannot judge; turn every uncaught error into exit 2 and use no other exit code.
+## CODE-4. In a command-line program, exit 0 on success and 2 when the program fails, blocks or cannot judge; turn every uncaught error into exit 2 and use no other exit code, except where the program's caller gives exit codes a meaning of its own, as a hook's or a wrapper's does, which a comment then names.
 
 ## CODE-5. Write only the program's result to stdout; write diagnostics, progress, errors and violations to stderr.
 

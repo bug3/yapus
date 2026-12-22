@@ -2,10 +2,10 @@
 // the stop's reasons; their long form is the Decisions section of
 // command/run.md.
 export const DECISION_ORDER_STEPS = 'a step the guard skips or refuses, which you leave to the '
-  + 'guard, a step the agreement or the plan leaves to the person, an item that needs the '
-  + 'person\'s own act or a finish line out of reach after repair, each of these three asked on '
-  + 'its finish items with `record ask`, the agreement, the plan or the project, a precedent '
-  + '`record search` finds, your own recommendation';
+  + 'guard unless it names a retry, a step the agreement or the plan leaves to the person, an '
+  + 'item that needs the person\'s own act or a finish line out of reach after repair, each of '
+  + 'these three asked on its finish items with `record ask`, the agreement, the plan or the '
+  + 'project, a precedent `record search` finds, your own recommendation';
 
 // The run text's decision order in one clause, for a refused question.
 const ORDER = `take the first step of the run text's decision order that answers it: ${

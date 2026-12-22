@@ -28,9 +28,10 @@ export const stopReasons = {
   refused: (cause: string): string => 'the afk run goes on, and the finish check refuses '
     + `finish.json: ${ cause }.`,
   reviewLimit: (id: string, reviews: number): string => `${ id } has had `
-    + `${ getNumberWord(reviews) } reviews past the launch limit: `
-    + 'repair what the last REWORK names and judge it again within the launch limit, or record '
-    + 'with `record revise` a command check that tests the same thing.',
+    + `${ getNumberWord(reviews) } reviews past the launch limit, and the run has no more for it, `
+    + 'whatever its line says: record with `record revise` a command check that tests the same '
+    + 'thing or, when no command can, repair what the last REWORK names and ask on the item with '
+    + '`record ask`.',
   approach: (stops: number): string => `${ String(stops) } stops in a row changed neither the `
     + 'tree nor the finish results; record with `record decide` the other approach you take now.',
   busy: 'the afk run goes on, and a finish check of the run is still running. End your turn '

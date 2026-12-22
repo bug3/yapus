@@ -349,7 +349,7 @@ function checkStep(written: WrittenStep, position: number, state: State): Checke
     ? [
       getDetail(
         `${ getMoved(written, position) }, which exists in ${ state.memoryDirectory }`,
-        'choose another name or remove that file',
+        'choose another name',
       ),
     ]
     : [];

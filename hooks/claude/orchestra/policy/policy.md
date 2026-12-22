@@ -29,14 +29,14 @@ Until it has returned, leave its worktree alone and, in a folder you share with 
 
 Quote the person's own words that set the scope, mark your inferences as yours, and point an agent that edits to the lines you have read. What else an agent needs, and the form of its return, stand in its definition.
 
-## ORCH-6. When a launch is refused, tell the person what was refused and why.
+## ORCH-6. When a launch is refused, correct it as the refusal says, or tell the person what was refused and why.
 
 Do not split the launch to pass the check. A larger limit or another plan is their decision.
 
 ## ORCH-7. Before you report a change of more than 150 lines as done, have orchestra:diff-reviewer read it once.
 
-Count what changed since the session started, committed or not, without a finisher's commits. Give it the diff in a file and the acceptance criteria. Repair the defects it names, let the oracle pass, and have the diff of this first repair read once, with those defects and the criteria. What you repair after that, report to the person as not read again. When a review returns no verdict, the change is not done: tell the person why. Leave the nits unless they ask for them.
+Count the session's changes, committed or not, without a finisher's commits. Give it the diff in a file and the acceptance criteria. Repair the defects it names, let the oracle pass, and have the diff of this first repair read once, with those defects and the criteria. Report what you repair after that as not read again. When a review returns no verdict, the change is not done: tell the person why. Leave the nits unless they ask for them.
 
-## ORCH-8. Ask the person every question in the question box (AskUserQuestion), the most consequential first. Say in the question what it is about, and in each option what changes for them.
+## ORCH-8. Ask the person every question in the question box (AskUserQuestion), in plain text where there is none, the most consequential first. Say in the question what it is about, and in each option what changes for them.
 
 When they ask why, want an example or did not understand, answer in plain text and open no box in that turn.

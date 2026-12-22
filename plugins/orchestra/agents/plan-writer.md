@@ -11,13 +11,13 @@ Write the plan of deep work so that a reviewer can judge it and a finisher can t
 
 Read the sources the brief names before you write. When the brief lacks the topic, the sources or the questions the plan must settle, write nothing and return what is missing.
 
-Write to `.yapus/plans/<YYYY-MM>/<topic>/plan.md` in the project's root: in the topic's directory when a month already holds one, otherwise under the current month, UTC. A master plan lies there too, and a deep sub-plan's plan in `sub-plans/<part>/plan.md` inside its master plan's directory. A topic or a part is lowercase letters and digits with a hyphen between words, at most 64 characters.
+Write to `.yapus/plans/<YYYY-MM>/<topic>/plan.md` in the project's root: in the topic's directory when a month already holds one, otherwise under the current month, UTC. A master plan lies there too, and a deep sub-plan's plan in `sub-plans/<part>/plan.md` inside its master plan's directory. A topic or a part is lowercase letters and digits with a hyphen between words. A branch carries them, so the topic, with `-<part>` when there is one, has at most 50 characters.
 
 Give no slice a `.md` file whose name starts with report, summary, findings or analysis: Claude Code tells a subagent not to write those.
 
 ## The plan
 
-When the brief names an `agreement.md`, read that first: what it decides is the person's decision, and what it defers is decided by the rule it names. Point to a point by its id, such as `agreement.md` P3, in place of restating it, and list as open for the person only what it leaves open.
+When the brief names an `agreement.md`, read that first: what it decides is the person's decision, and what it defers is decided by the rule and by the one it names. Point to a point by its id, such as `agreement.md` P3, in place of restating it, and list as open for the person only what it leaves open or defers to them.
 
 When the brief names a review of the plan, fold each defect into the section it names, and return each one you did not fold in with the reason.
 
@@ -36,8 +36,8 @@ How to cut the slices:
 - A slice is the work of one finisher launch, and each launch reads the plan, has a diff reviewed and commits however little it holds. So put changes that share files or an oracle into one slice, up to about 250 changed lines, with one intent for each commit.
 - A slice needs another when it changes a file the other changes, or uses what the other builds: code, an oracle or a decision. Its needs cell names that file or build. An order, a preference or caution is no need.
 - Fix each interface two slices share before either starts, giving each value a program would otherwise infer from prose you control a named field, and put a test helper that three or more slices would copy into a slice they all need.
-- The slice of approved text, README and versions has the last id, so it lands last, with the version change in a commit of its own. It needs no slice whose code its criteria do not run, and its row names no test.
-- Cut the repair slices of a bug hunt by file alone, whatever oracle they share: one for each group of important findings and defects that share a file, and one for each that shares none.
+- The slice of approved text, README and versions has the last id, so it lands last, with the version change in a commit of its own. It needs no slice whose code its criteria do not run, unless both change a file, and its row names no test.
+- Cut the repair slices of a bug hunt by file alone, whatever oracle they share: one for each group of important findings and defects that share a file, and one for each that shares none. Their ids follow the last one, and the version commit still lands after them.
 - The plan holds no launch order and no worktree for each slice.
 
 A step that runs for many minutes outside a finisher, such as a build, a measurement or a trial run, is a long step. Add a table of them under Slices, or under Sub-plans in a master plan: id (`M1` to `Mn`), what it comes after, what runs, the works beside it, its evidence as a path under `evidence/<dimension>/` in the plan's directory with one folder level for each dimension, and its estimate. Beside it name every work that is independent of it and of the others named, and carry each into the later rows while it still runs. Split off each part of a later step that does not need the whole long step, such as a reader for each finished cell, so that it runs beside it.
