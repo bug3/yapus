@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs';
+import { sep } from 'node:path';
 import { runGit } from '../../../../shared/git/run-git.ts';
 
 export interface SessionPaths {
@@ -12,7 +13,8 @@ const ASKED = [
 
 // The real path of a folder a writing Codex may have: the root of a linked
 // worktree of the project's own repository. Both the opening and current
-// checkouts of the session are reserved. Other folders give undefined.
+// checkouts of the session are reserved, and so is a worktree that holds one
+// of them. Other folders give undefined.
 export function getOwnWorktree(
   folder: string,
   { projectRoot, cwd }: SessionPaths,
@@ -22,12 +24,15 @@ export function getOwnWorktree(
   const [top, gitDirectory, common] = readCheckout(root, env);
   const [projectTop, , projectCommon] = readCheckout(realpathSync(projectRoot), env);
 
-  if (top !== root || top === projectTop || gitDirectory === common || common !== projectCommon) {
+  if (top !== root || gitDirectory === common || common !== projectCommon) {
     return undefined;
   }
 
-  return cwd !== projectRoot && readCheckout(realpathSync(cwd), env)[0] === top
-    ? undefined : root;
+  const currentTop = cwd === projectRoot ? projectTop : readCheckout(realpathSync(cwd), env)[0];
+  const isReserved = [projectTop, currentTop]
+    .some((reserved) => reserved !== undefined && `${ reserved }${ sep }`.startsWith(root + sep));
+
+  return isReserved ? undefined : root;
 }
 
 // The checkout's root, its git directory and the one its repository's

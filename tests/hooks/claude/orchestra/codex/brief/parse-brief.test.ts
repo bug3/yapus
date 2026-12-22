@@ -95,6 +95,18 @@ test('refuses write access outside a linked worktree of the project', (t) => {
   assert.ok('refusal' in parseBrief(`access: write\nfolder: ${ project }\nGo`, folder));
 });
 
+test('refuses write access to a worktree that holds the session\'s own', (t) => {
+  const { project, folder } = makeWorktree(t);
+  const inner = join(folder, 'trees', 'inner');
+  const beside = `${ inner }-2`;
+
+  runGit(['worktree', 'add', '--quiet', inner], project);
+  runGit(['worktree', 'add', '--quiet', beside], project);
+
+  assert.ok('refusal' in parseBrief(`access: write\nfolder: ${ folder }\nGo`, inner));
+  assert.ok('brief' in parseBrief(`access: write\nfolder: ${ inner }\nGo`, beside));
+});
+
 test('refuses an empty question', () => {
   assert.match(refusal('effort: high\n\n'), /question/);
 });
