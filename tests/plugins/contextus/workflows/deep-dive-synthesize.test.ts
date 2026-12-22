@@ -55,11 +55,11 @@ const COMPLETENESS_PROMPT = [
 
 // The digest is FNV-1a of 32 bits over the UTF-16 units of CONTENT below,
 // worked out by a program apart from the script.
-const RESEARCH_PATH = '.yapus/plans/2026-11/return-retry/research/0f53d831.md';
+const RESEARCH_PATH = '.yapus/plans/2026-11/return-retry/research/ba620d70.md';
 const BLOCKS = [
   '## Not supported',
   '',
-  '- The return gate keeps a count of send-backs for each session. | `hooks/claude/gates/return/main.ts:12` | not supported 0 of 1: Not shown: a count of send-backs. main.ts:12 reads the payload; the file holds no count of send-backs.',
+  '- The return gate keeps a count of send-backs for each session. | `hooks/claude/gates/return/main.ts:12` | not supported 0 of 1: Not shown: a count of send-backs.',
   '',
   '## Unverified',
   '',
@@ -96,6 +96,7 @@ const BLOCKS = [
   '- Undecided: 1 (1 repository, 0 web)',
   '- Not launched at the limit of 1000 workflow agents: 0',
   '- Claims not sent to a verify agent for their path: 0',
+  "- This run's `journal.jsonl` holds the full evidence for each check.",
   '- Gather returns: 3, the longest 475 characters',
   '',
   '| Source | Assigned | Claims | Verified | Not supported |',
@@ -113,7 +114,7 @@ const REPOSITORY_LANE_ARGS = { ...FIXED_ARGS, lanes: ['repository'] } as const;
 const REPOSITORY_LANE_BLOCKS = [
   '## Not supported',
   '',
-  '- The return gate keeps a count of send-backs for each session. | `hooks/claude/gates/return/main.ts:12` | not supported 0 of 1: Not shown: a count of send-backs. main.ts:12 reads the payload; the file holds no count of send-backs.',
+  '- The return gate keeps a count of send-backs for each session. | `hooks/claude/gates/return/main.ts:12` | not supported 0 of 1: Not shown: a count of send-backs.',
   '',
   '## Unverified',
   '',
@@ -150,6 +151,7 @@ const REPOSITORY_LANE_BLOCKS = [
   '- Undecided: 1 (1 repository, 0 web)',
   '- Not launched at the limit of 1000 workflow agents: 0',
   '- Claims not sent to a verify agent for their path: 0',
+  "- This run's `journal.jsonl` holds the full evidence for each check.",
   '- Gather returns: 2, the longest 463 characters',
   '',
   '| Source | Assigned | Claims | Verified | Not supported |',
@@ -183,7 +185,7 @@ const SYNTHESIZE_PROMPT = [
   'Add a retry limit to the return gate',
   '',
   '## File',
-  ".yapus/plans/2026-11/return-retry/research/0f53d831.md, under the project's root",
+  ".yapus/plans/2026-11/return-retry/research/ba620d70.md, under the project's root",
   '',
   CONTENT,
   '',
@@ -220,8 +222,8 @@ const FOLLOW_UP_VERIFIED_CLAIMS = [
 const FOLLOW_UP_BLOCKS = [
   '## Not supported',
   '',
-  '- The return gate keeps a count of send-backs for each session. | `hooks/claude/gates/return/main.ts:12` | not supported 0 of 1: Not shown: a count of send-backs. main.ts:12 reads the payload; the file holds no count of send-backs.',
-  '- The verdict tests count the send-backs of a session. | `tests/hooks/claude/gates/return/get-return-verdict.test.ts:40` | not supported 0 of 1: Not shown: a count of send-backs. get-return-verdict.test.ts:40 tests a return under the limit.',
+  '- The return gate keeps a count of send-backs for each session. | `hooks/claude/gates/return/main.ts:12` | not supported 0 of 1: Not shown: a count of send-backs.',
+  '- The verdict tests count the send-backs of a session. | `tests/hooks/claude/gates/return/get-return-verdict.test.ts:40` | not supported 0 of 1: Not shown: a count of send-backs.',
   '',
   '## Unverified',
   '',
@@ -258,6 +260,7 @@ const FOLLOW_UP_BLOCKS = [
   '- Undecided: 2 (2 repository, 0 web)',
   '- Not launched at the limit of 1000 workflow agents: 0',
   '- Claims not sent to a verify agent for their path: 0',
+  "- This run's `journal.jsonl` holds the full evidence for each check.",
   '- Gather returns: 5, the longest 672 characters',
   '',
   '| Source | Assigned | Claims | Verified | Not supported |',
@@ -429,6 +432,7 @@ const SMALL_RUN_RUN_BLOCK = [
   '- Undecided: 0 (0 repository, 0 web)',
   '- Not launched at the limit of 1000 workflow agents: 0',
   '- Claims not sent to a verify agent for their path: 0',
+  "- This run's `journal.jsonl` holds the full evidence for each check.",
   '- Gather returns: 1, the longest 170 characters',
   '',
   '| Source | Assigned | Claims | Verified | Not supported |',
@@ -741,7 +745,7 @@ test('launches one synthesize agent as research-writer, denied 31 tools by name'
 // The script loads no module, so the agent type of its synthesize row and the
 // form of the path it names stand there apart from the research gate; the two
 // tests below fail when either side changes alone. The path is taken from the
-// run whose digest, 0x0f905d3f, begins with a zero, so a DIGEST_LENGTH below 8
+// run whose digest, 0x06d1e574, begins with a zero, so a DIGEST_LENGTH below 8
 // as well as above it changes the name the gate judges.
 test('launches the synthesize agent as the agent type the research gate judges', async () => {
   const run = await runWorkflow(SCRIPT_PATH, FIXED_ARGS, getFixedAnswer);
@@ -751,7 +755,7 @@ test('launches the synthesize agent as the agent type the research gate judges',
 
 test('returns a research path the research gate allows under an empty root', async (t) => {
   const root = makeTempDir(t);
-  const gaps = { unreadAreas: ['area 20'], unansweredQuestions: [], followUps: [] };
+  const gaps = { unreadAreas: ['area 30'], unansweredQuestions: [], followUps: [] };
   const run = await runSmall(new Map([['completeness', gaps]]));
 
   assert.ok(isRecord(run.returned));
@@ -1047,7 +1051,7 @@ test('puts an unread area that holds a line break on one line', async () => {
 test('puts an unanswered question that holds a line break on one line', async () => {
   const gaps = {
     unreadAreas: [],
-    unansweredQuestions: ['Who calls the gate,\n  and when?'],
+    unansweredQuestions: ['Who calls the gate,\n  and when? Check the tests.'],
     followUps: [],
   };
 
@@ -1233,15 +1237,15 @@ test('names another file with no gather answer when the Unmeasured block differs
   assert.match(readFileLine(changedRun), FILE_LINE_FORM);
 });
 
-// The digest of the content with the unread area `area 20` is 0x0f905d3f,
+// The digest of the content with the unread area `area 30` is 0x06d1e574,
 // worked out by a program apart from the script.
 test('writes a digest that begins with a zero in 8 characters', async () => {
-  const gaps = { unreadAreas: ['area 20'], unansweredQuestions: [], followUps: [] };
+  const gaps = { unreadAreas: ['area 30'], unansweredQuestions: [], followUps: [] };
 
   const run = await runSmall(new Map([['completeness', gaps]]));
 
   assert.partialDeepStrictEqual(run.returned, {
-    researchPath: '.yapus/plans/2026-11/return-retry/research/0f905d3f.md',
+    researchPath: '.yapus/plans/2026-11/return-retry/research/06d1e574.md',
   });
 });
 

@@ -232,6 +232,30 @@ test('gives the comparison the evidence of a refutation a web agent verified', a
   assert.partialDeepStrictEqual(run.returned, { stats: { codex: { votes: 1, refuted: 1 } } });
 });
 
+test('shortens a refutation and notes but keeps the full Codex counterclaim', async () => {
+  const long = 'retry '.repeat(45).trimEnd();
+  const counter = { ...COUNTER, claim: long };
+  const notChecked = [long, 'Skipped v2.1. Later.'];
+  const evidence = `Shown: v3\n  Not shown: ${ long }\nNot shown: v2\nVerdict: unsupported`;
+  const run = await runDive([
+    ...CHALLENGE,
+    ['gather-web', { claims: [{ ...CLAIM, claim: long }], notChecked }],
+    ['codex-vote:Q1.C1', { ...REFUTED, digests: `${ ANSWER.digests } 5df97cc1` }],
+    ['codex-read:Q1.C1', { claims: [counter], notChecked: [] }],
+    ['completeness', setImmediate(JSON_NULL)],
+    [COMPARISON, { evidence }],
+  ]);
+  const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
+
+  assert.ok(synthesis.includes([
+    `- ${ 'retry '.repeat(38) }retry... | <${ CLAIM.url }> | not supported 0 of 1: Not shown: ${ 'retry '.repeat(30) }retry...`,
+    `  Not shown: Codex found against it: ${ long } (${ COUNTER.url })`,
+  ].join('\n')));
+  assert.ok(synthesis.includes(`- Not checked (Q1): ${ 'retry '.repeat(32) }retry...\n`));
+  assert.ok(synthesis.includes('- Not checked (Q1): Skipped v2.1.\n'));
+  assert.match(findCall(run, 'codex-gather:Q1')?.prompt ?? '', /notChecked, give at most five distinct notes/u);
+});
+
 test('keeps the counterclaim under a claim verified by the comparison', async () => {
   const run = await runDive([
     ...CHALLENGE,

@@ -96,7 +96,7 @@ const UNSUPPORTED = {
   evidence: 'Not shown: the fact.\nThe source says otherwise.\nVerdict: unsupported',
 } as const;
 const UNSUPPORTED_FIRST = {
-  evidence: 'Not shown: the stop.\nThe page\nnames no stop.\nVerdict: unsupported',
+  evidence: 'Shown: hook.\nNot shown: the stop.\nNot shown: limit.\nVerdict: unsupported',
 } as const;
 const UNOPENED = {
   evidence: 'Not shown: the source.\nThe source is not there.\nVerdict: unopened',
@@ -119,7 +119,7 @@ const VERDICT_LINE_CASES = [
   [
     'with an unsupported line and a line break',
     'Shown: the line.\nThe line leaves it out.\nVerdict: unsupported\n',
-    'not supported 0 of 1: Shown: the line. The line leaves it out.',
+    'not supported 0 of 1',
     'unsupported',
   ],
   [
@@ -410,6 +410,7 @@ const WIDE_RUN_RUN_BLOCK = [
   '- Undecided: 95 (0 repository, 95 web)',
   '- Not launched at the limit of 1000 workflow agents: 190',
   '- Claims not sent to a verify agent for their path: 0',
+  "- This run's `journal.jsonl` holds the full evidence for each check.",
   '- Gather returns: 12, the longest 6823 characters',
   '',
   '| Source | Assigned | Claims | Verified | Not supported |',
@@ -499,7 +500,7 @@ test('cites a range of lines of a repository claim in its verify prompt and bloc
     /\n## Cited source\nx\.js:557-577\n\n/u,
   );
   assert.deepEqual(listClaimLines(run), [
-    '- The gate runs. | `x.js:557-577` | not supported 0 of 1: Not shown: the fact. The source says otherwise.',
+    '- The gate runs. | `x.js:557-577` | not supported 0 of 1: Not shown: the fact.',
   ]);
 });
 
@@ -508,7 +509,7 @@ test('cites a repository claim whose last line is its first at that line alone',
 
   assert.match(findCall(run, 'verify-repo:Q1.C1')?.prompt ?? '', /\n## Cited source\nx\.js:557\n\n/u);
   assert.deepEqual(listClaimLines(run), [
-    '- The gate runs. | `x.js:557` | not supported 0 of 1: Not shown: the fact. The source says otherwise.',
+    '- The gate runs. | `x.js:557` | not supported 0 of 1: Not shown: the fact.',
   ]);
 });
 
@@ -517,7 +518,7 @@ test('cites a repository claim whose last line comes before its first at its fir
 
   assert.match(findCall(run, 'verify-repo:Q1.C1')?.prompt ?? '', /\n## Cited source\nx\.js:557\n\n/u);
   assert.deepEqual(listClaimLines(run), [
-    '- The gate runs. | `x.js:557` | not supported 0 of 1: Not shown: the fact. The source says otherwise.',
+    '- The gate runs. | `x.js:557` | not supported 0 of 1: Not shown: the fact.',
   ]);
 });
 
@@ -704,7 +705,7 @@ test('marks a repository claim with an unsupported verdict as not supported 0 of
   const run = await runClaim('repository', [UNSUPPORTED]);
 
   assert.deepEqual(listClaimLines(run), [
-    `${ REPOSITORY_CLAIM_LINE } | not supported 0 of 1: Not shown: the fact. The source says otherwise.`,
+    `${ REPOSITORY_CLAIM_LINE } | not supported 0 of 1: Not shown: the fact.`,
   ]);
 });
 
@@ -780,7 +781,7 @@ test('marks a web claim with two unsupported votes as not supported 0 of 2', asy
   const run = await runClaim('web', [UNSUPPORTED, UNSUPPORTED]);
 
   assert.deepEqual(listClaimLines(run), [
-    `${ WEB_CLAIM_LINE } | not supported 0 of 2: Not shown: the fact. The source says otherwise.`,
+    `${ WEB_CLAIM_LINE } | not supported 0 of 2: Not shown: the fact.`,
   ]);
 });
 
@@ -794,7 +795,7 @@ test('marks a web claim with an unsupported third vote as not supported 1 of 3',
   const run = await runClaim('web', [UNSUPPORTED, SUPPORTED, UNSUPPORTED]);
 
   assert.deepEqual(listClaimLines(run), [
-    `${ WEB_CLAIM_LINE } | not supported 1 of 3: Not shown: the fact. The source says otherwise.`,
+    `${ WEB_CLAIM_LINE } | not supported 1 of 3: Not shown: the fact.`,
   ]);
 });
 
@@ -829,11 +830,11 @@ test('marks a web claim with no vote cast as undecided 0 of 0, with no third', a
   assert.deepEqual(listLabels(run, 'verify'), ['verify-web:Q1.C1.v1', 'verify-web:Q1.C1.v2']);
 });
 
-test('prints the first evidence against a claim not supported on one line', async () => {
+test('prints only the first failed fact of the first vote against a claim', async () => {
   const run = await runClaim('web', [UNSUPPORTED_FIRST, SUPPORTED, UNSUPPORTED]);
 
   assert.deepEqual(listClaimLines(run), [
-    `${ WEB_CLAIM_LINE } | not supported 1 of 3: Not shown: the stop. The page names no stop.`,
+    `${ WEB_CLAIM_LINE } | not supported 1 of 3: Not shown: the stop.`,
   ]);
 });
 
@@ -954,7 +955,7 @@ test('names the claims whose path was refused in the Run block', async () => {
   const run = await runPaths(MIXED_PATHS);
 
   assert.equal(
-    readBlock(run, 'Run', 'Rules').split('\n').at(-6),
+    readBlock(run, 'Run', 'Rules').split('\n').find((line) => line.startsWith('- Claims not ')),
     '- Claims not sent to a verify agent for their path: 5',
   );
 });
