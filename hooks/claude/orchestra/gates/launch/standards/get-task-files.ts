@@ -4,6 +4,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { readPlanRows, toPlanId } from '../../../../shared/plans/read-plan-rows.ts';
 import { toAgentType } from '../../../../shared/to-agent-type.ts';
 import { expandBraces } from './expand-braces.ts';
+import { getFileType } from './get-file-type.ts';
 
 export interface Task {
   readonly agentType: string;
@@ -54,7 +55,6 @@ const WORD = /`([^`\s]+)`|((?:\{[^{}\s"'`]*\}|[^\s`'"(){},;|])+)/gu;
 // The brackets of a Markdown link, the stars of bold text and the marks that end
 // a sentence or a label; the stars of `**/a/**` stay.
 const WORD_EDGE = /^(?:\[|\*\*(?!\/))+|(?:[\].:!?]|(?<!\/)\*\*)+$/gu;
-const FILE_TYPE = /\.([a-z][a-z\d]*)$/iu;
 // A worktree Claude Code makes inside the project.
 const OWN_WORKTREE = /^\.claude\/worktrees\/[^/]+\//u;
 const HOME = /^~(?=\/)/u;
@@ -152,11 +152,6 @@ function getPaths(text: string, { projectDir, fileTypes }: Task): string[] {
 function getWords(text: string): string[] {
   return [...text.matchAll(WORD)]
     .map(([, span, word]) => span ?? (word ?? '').replace(WORD_EDGE, ''));
-}
-
-// The file type a name or a glob ends in, or undefined when it ends in none.
-export function getFileType(path: string): string | undefined {
-  return FILE_TYPE.exec(path)?.[1];
 }
 
 // The path without the line a colon names after it, expanded.
