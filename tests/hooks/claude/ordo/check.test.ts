@@ -84,7 +84,7 @@ test('names the conflict without a command when the global hooks path is foreign
 
   assert.equal(
     getContext(stdout),
-    'yapus ordo: the global core.hooksPath is /elsewhere/hooks, not its own; resolve it by hand.',
+    'yapus ordo: the global core.hooksPath is /elsewhere/hooks, not its own; tell the person, who resolves it by hand.',
   );
 });
 
@@ -98,7 +98,7 @@ test('names the conflict without a command when the environment injects a hooks 
 
   assert.equal(
     getContext(stdout),
-    'yapus ordo: GIT_CONFIG_* sets core.hooksPath in this session; retire that injection by hand.',
+    'yapus ordo: GIT_CONFIG_* sets core.hooksPath in this session; tell the person, who retires that injection by hand.',
   );
 });
 
