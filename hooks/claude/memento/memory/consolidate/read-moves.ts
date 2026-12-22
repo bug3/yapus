@@ -25,11 +25,21 @@ interface Target {
   readonly name: string;
 }
 
+// Why a step is made, on one line, where the moves file says it.
+interface Reason {
+  readonly why?: string;
+}
+
+interface Removal extends Reason {
+  readonly kind: 'remove';
+  readonly file: string;
+}
+
 // One change to a topic file of the auto memory directory: a move into the
 // project's memory, as <directory>/<name>.md, or a removal.
 export type Step =
-  | ({ readonly kind: 'move'; readonly file: string } & Target)
-  | { readonly kind: 'remove'; readonly file: string };
+  | ({ readonly kind: 'move'; readonly file: string } & Reason & Target)
+  | Removal;
 
 // A moves file whose every step can be made or was made by a run before.
 export interface Moves {
@@ -55,13 +65,13 @@ export type ReadMoves =
   | Failure;
 
 // A move as the moves file writes it, its target not yet read.
-interface WrittenMove {
+interface WrittenMove extends Reason {
   readonly kind: 'move';
   readonly file: string;
   readonly to: string;
 }
 
-type WrittenStep = WrittenMove | { readonly kind: 'remove'; readonly file: string };
+type WrittenStep = WrittenMove | Removal;
 
 interface Written {
   readonly kind: 'written';
@@ -113,8 +123,8 @@ export function getMovesPath(projectRoot: string): string {
 // that is no topic file there, a target is of another form, is named twice
 // or exists, or a moved file holds no description on one line. A step a run
 // before this one made is no failure: a move whose file is gone and whose
-// target is there, a removal whose file is gone. A step may carry other
-// keys. Changes nothing.
+// target is there, a removal whose file is gone. A step may carry its reason
+// as why, and other keys. Changes nothing.
 export function readMoves(projectRoot: string, configDirectory: string | undefined): ReadMoves {
   const movesPath = getMovesPath(projectRoot);
   let movesText: string;
@@ -222,14 +232,24 @@ function parseStep(step: unknown): WrittenStep | undefined {
   }
 
   const { move, to, remove } = step;
+  const reason = readReason(step.why);
 
   if (typeof remove === 'string' && move === undefined && to === undefined) {
-    return { kind: 'remove', file: remove };
+    return { kind: 'remove', file: remove, ...reason };
   }
 
   return typeof move === 'string' && typeof to === 'string' && remove === undefined
-    ? { kind: 'move', file: move, to }
+    ? { kind: 'move', file: move, to, ...reason }
     : undefined;
+}
+
+// The reason of a step on one line, since the list holds one line per step.
+// A why that is no text or an empty one reads as none, so a moves file
+// written before steps held a reason stays valid whatever its why holds.
+function readReason(why: unknown): Reason {
+  const line = typeof why === 'string' ? why.replace(/\s+/gu, ' ').trim() : '';
+
+  return line === '' ? {} : { why: line };
 }
 
 // The auto memory directory the moves file names, as its path leads to it,
@@ -321,7 +341,10 @@ function checkStep(written: WrittenStep, position: number, state: State): Checke
     };
   }
 
-  const step = { kind: 'move', file, ...checked.target } as const;
+  const { why } = written;
+  const step = {
+    kind: 'move', file, ...checked.target, ...(why === undefined ? {} : { why }),
+  } as const;
   const taken = checked.isThere
     ? [
       getDetail(
