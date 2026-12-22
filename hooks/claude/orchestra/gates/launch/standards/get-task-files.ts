@@ -5,6 +5,7 @@ import { readPlanRows, toPlanId } from '../../../../shared/plans/read-plan-rows.
 import { toAgentType } from '../../../../shared/to-agent-type.ts';
 import { expandBraces } from './expand-braces.ts';
 import { getFileType } from './get-file-type.ts';
+import { listFiles, type Place } from './list-files.ts';
 
 export interface Task {
   readonly agentType: string;
@@ -24,7 +25,7 @@ const SLICE = /\bS\d\w*/u;
 const STORE = '.yapus';
 const REPOSITORY = '.git';
 
-const CHANGE = '(?:change|create|edit|modify|touch|write)';
+const CHANGE = '(?:add|change|create|edit|modify|touch|update|write)';
 const BULLET = '(?:[-*+]|\\d+[.)])[ \\t]+';
 // The line that says which files the task may change, as a heading, an item, a
 // label or an order, numbered or in bold too: `## Files you may change`, `Files
@@ -32,15 +33,16 @@ const BULLET = '(?:[-*+]|\\d+[.)])[ \\t]+';
 // indentation and the bullet.
 const SAID = new RegExp(
   '^(#*)([ \\t]*)(?:([-*+]|\\d+[.)])[ \\t]+)?(?:[>*_\\d.)-][ \\t]*)*(?:constraints: )?'
-  + `(?:files? to|(?:files? )?you may(?: only)?|(?=${ CHANGE } only\\b)) ?${ CHANGE }\\b`,
+  + `(?:files? to|(?:files? )?you may(?: only)?|only|(?=${ CHANGE } only\\b)) ?${ CHANGE }\\b`,
   'gimu',
 );
 // An item of a list with the indented lines below it.
 const ITEM = new RegExp(`^[ \\t]*${ BULLET }.*(?:\\n[ \\t]+\\S.*)*`, 'gmu');
-// The rest of a line from the first sentence that forbids something, such as `Do
-// not touch b.ts`.
+// What a sentence forbids, such as `Do not touch b.ts`, to its end, to the end of
+// the parentheses it stands in or to the end of its line.
 const FORBIDDEN = new RegExp(
-  `(?:^[ \\t]*(?:${ BULLET })?|[.;!?][ \\t]+)[*_]*(?:do not|don't|never|no other)\\b.*`,
+  `(?:^[ \\t]*(?:${ BULLET })?|[.;!?][ \\t]+|\\()[*_]*(?:do not|don't|never|no (?:file|other))\\b`
+  + '(?:\\([^)\\n]*\\)|[^)\\n])*?(?=(?<!e\\.g|i\\.e)[.!?](?:\\*\\*|_)?(?:\\s|$)|\\)|$)',
   'gimu',
 );
 // Where the block of such a line ends: at a line that opens with a label, and
@@ -48,6 +50,7 @@ const FORBIDDEN = new RegExp(
 // indented line behind it.
 const NEXT_LABEL = '\\n(?=[*_]*[A-Z][^\\n.:]{0,60}:(?:\\s|[*_]))';
 const NO_ITEM = `\\n#|\\n[ \\t]*\\n(?!\\s*${ BULLET }|[ \\t]+\\S)`;
+const HEADING_MARKS = /^[ \t]*#+/mu;
 
 // A word of the prompt: a code span without a space, else a run of the
 // characters a path is written in, a group of braces with its commas included.
@@ -60,30 +63,33 @@ const OWN_WORKTREE = /^\.claude\/worktrees\/[^/]+\//u;
 const HOME = /^~(?=\/)/u;
 
 // The files the task names, each from the root of its repository, a glob as it
-// is written. For a finisher they are the files cell of its slice's row, in the
-// first plan its prompt names that holds the row. For a builder, and for a
-// finisher whose row cannot be read, they are the paths of the blocks that say
-// which files it may change (getScope), or every path of the prompt when none
-// names one. A file under .yapus/ or in no repository is left out. Reads the
-// plan and asks for paths on the disk.
+// is written. For a finisher they are what the files cell of its slice's row
+// names and does not forbid, in the first plan its prompt names that holds the
+// row. For a builder, and for a finisher whose row cannot be read or names no
+// file, they are the paths of the blocks that say which files it may change
+// (getScope), or every path of the prompt when none names one. Beside a folder
+// that a row or a block names stand the files in it (listFiles). A file under
+// .yapus/ or in no repository is left out. Reads the plan, asks for paths on the
+// disk and runs git for a folder.
 export function getTaskFiles(task: Task): string[] {
-  const paths = readSliceFiles(task) ?? getPromptPaths(task);
-  const files = paths.map((path) => getRepositoryPath(path, task.projectDir))
-    .filter((path) => path !== undefined)
-    .filter((path) => path !== '' && !path.split('/').includes(STORE));
+  const row = getRowPaths(task);
+  const named = row.length > 0 ? row : getScopedPaths(task);
+  const places = (named.length > 0 ? named : getPaths(task.prompt, task))
+    .flatMap((path) => getPlace(path, task.projectDir))
+    .filter(({ path }) => path !== '' && !path.split('/').includes(STORE));
+  const inside = named.length > 0 ? places.flatMap(listFiles) : [];
 
-  return [...new Set(files)];
+  return [...new Set([...places.map(({ path }) => path), ...inside])];
 }
 
-// The paths of the slice's row, or undefined when the task is no finisher's or
-// its row cannot be read.
-function readSliceFiles({
-  agentType, description, prompt, projectDir,
-}: Task): string[] | undefined {
+// The paths of the slice's row; none when the task is no finisher's or its row
+// cannot be read or names no path.
+function getRowPaths(task: Task): string[] {
+  const { agentType, description, prompt, projectDir } = task;
   const id = toPlanId((SLICE.exec(description) ?? SLICE.exec(prompt))?.[0] ?? '');
 
   if (agentType !== FINISHER || id === undefined) {
-    return undefined;
+    return [];
   }
 
   const plans = new Set(getWords(prompt).flatMap(expandPath)
@@ -94,12 +100,12 @@ function readSliceFiles({
     const read = readPlanRows(readText(plan));
     const row = read.kind === 'none' ? undefined : read.rows.find((known) => known.id === id);
 
-    if (row?.written !== undefined) {
-      return row.written.flatMap(expandPath);
+    if (row !== undefined) {
+      return getPaths(row.filesCell.replaceAll(FORBIDDEN, ''), task);
     }
   }
 
-  return undefined;
+  return [];
 }
 
 // An unreadable plan reads as one without rows.
@@ -111,25 +117,28 @@ function readText(path: string): string {
   }
 }
 
-function getPromptPaths(task: Task): string[] {
-  const scoped = [...task.prompt.matchAll(SAID)]
+function getScopedPaths(task: Task): string[] {
+  return [...task.prompt.matchAll(SAID)]
     .flatMap((said) => getPaths(getScope(task.prompt, said), task));
-
-  return scoped.length > 0 ? scoped : getPaths(task.prompt, task);
 }
 
 // The block of a line that says which files the task may change, without what it
-// forbids: the rest of that line and the list below it, or the whole block when
-// it holds no list.
+// forbids.
 function getScope(prompt: string, said: RegExpExecArray): string {
   const [match, { length: level } = '', { length: depth } = '', bullet] = said;
   const [block = ''] = prompt.slice(said.index + match.length)
     .split(getBlockEnd(level, depth, bullet), 1);
-  const allowed = block.replaceAll(FORBIDDEN, '');
-  const [line = ''] = allowed.split('\n', 1);
-  const items = allowed.match(ITEM);
 
-  return items === null ? allowed : [line, ...items].join('\n');
+  return block.replaceAll(FORBIDDEN, '').split(HEADING_MARKS).map(getListed).join('\n');
+}
+
+// The first line of a section and the list in it, or the whole section when it
+// holds no list.
+function getListed(section: string): string {
+  const [line = ''] = section.split('\n', 1);
+  const items = section.match(ITEM);
+
+  return items === null ? section : [line, ...items].join('\n');
 }
 
 // A heading's block is its section with the deeper headings; an item's ends at
@@ -154,9 +163,9 @@ function getWords(text: string): string[] {
     .map(([, span, word]) => span ?? (word ?? '').replace(WORD_EDGE, ''));
 }
 
-// The path without the line a colon names after it, expanded.
+// The path without the line that a colon or a # names after it, expanded.
 function expandPath(written: string): string[] {
-  const [path = ''] = written.split(':');
+  const [path = ''] = written.split(/[:#]/u);
 
   return expandBraces(path.replace(HOME, () => homedir()));
 }
@@ -176,17 +185,18 @@ function isPath(word: string, projectDir: string, fileTypes: ReadonlySet<string>
 
 // The path from the project's root, or from the root of a worktree Claude Code
 // made in it; for one outside the project from the nearest folder above that
-// holds a .git, or undefined when there is none. The slash that ends a folder
-// stays.
-function getRepositoryPath(path: string, projectDir: string): string | undefined {
+// holds a .git, or none when there is no such folder. The slash that ends a
+// folder stays.
+function getPlace(path: string, projectDir: string): Place[] {
   const absolute = resolve(projectDir, path);
   const inProject = relative(projectDir, absolute);
   const isOutside = inProject === '..' || inProject.startsWith('../');
   const root = isOutside ? findRepository(dirname(absolute)) : projectDir;
+  const slash = path.endsWith('/') ? '/' : '';
 
   return root === undefined
-    ? undefined
-    : `${ relative(root, absolute).replace(OWN_WORKTREE, '') }${ path.endsWith('/') ? '/' : '' }`;
+    ? []
+    : [{ root, path: `${ relative(root, absolute).replace(OWN_WORKTREE, '') }${ slash }` }];
 }
 
 function findRepository(folder: string): string | undefined {

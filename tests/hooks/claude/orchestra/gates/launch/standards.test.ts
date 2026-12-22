@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-  chmodSync, mkdirSync, realpathSync, symlinkSync, writeFileSync,
+  chmodSync, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
-import { makeTempRepo, type TempFile } from '../../../../../helpers/make-temp-repo.ts';
+import {
+  initRepo, makeTempRepo, type TempFile,
+} from '../../../../../helpers/make-temp-repo.ts';
+import { runGit } from '../../../../../helpers/run-git.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 
 const MAIN = join(
@@ -146,6 +149,7 @@ test('reads the paths of a rule on one line, in a list and with a comment', (t) 
     { path: '.claude/rules/crlf.md', text: '---\r\npaths:\r\n  - "**/*.ts"\r\n---\r\n\r\nA.\r\n' },
     { path: '.claude/rules/flow.md', text: '---\npaths: ["*.py", "**/*.{js,ts}"]\n---\n\nB.\n' },
     { path: '.claude/rules/line.md', text: '---\npaths: old/**, src/**\nname: x\n---\n\nC.\n' },
+    { path: '.claude/rules/lines.md', text: '---\npaths: [\n  a.py, # a\n  "src/**"\n]\n---\nF.' },
     { path: '.claude/rules/other.md', text: '---\npaths: "**/*.py"\n---\n\nD.\n' },
     { path: '.claude/rules/quoted.md', text: '---\npaths: "*.py, **/*.ts"\n---\n\nE.\n' },
   ];
@@ -153,7 +157,7 @@ test('reads the paths of a rule on one line, in a list and with a comment', (t) 
 
   assert.deepEqual(
     getNames(hookRun),
-    ['braces.md', 'comment.md', 'crlf.md', 'flow.md', 'line.md', 'quoted.md'],
+    ['braces.md', 'comment.md', 'crlf.md', 'flow.md', 'line.md', 'lines.md', 'quoted.md'],
   );
 });
 
@@ -263,6 +267,87 @@ test('ends a line that is itself an item at the next item of its list', (t) => {
   assert.deepEqual(getGiven(t, prompt), ['names.md', 'tests.md', 'typescript.md']);
 });
 
+test('reads the files of each deeper heading, in a list or not', (t) => {
+  const prompt = '## Files you may change\n\n### Code\n\nold/a.py\n\n### Tests\n\n- tests/a.sh\n';
+
+  assert.deepEqual(getGiven(t, prompt), ['names.md', 'python.md', 'tests.md']);
+});
+
+test('leaves out a whole sentence that forbids something and reads on behind it', (t) => {
+  assert.deepEqual(
+    [
+      getGiven(t, 'Files you may change: old/a.py. Do not rename it. Also edit src/a.ts.'),
+      getGiven(t, 'Files you may change: old/a.py. **Do not rename it.** Also edit src/a.ts.'),
+      getGiven(t, 'Change only old/a.py. Do not touch the reader (src/a.ts) or tests/a.sh.'),
+      getGiven(t, 'Change only old/a.py. Do not touch what is built, e.g. src/a.ts.'),
+      getGiven(t, 'Change only old/a.py (the reader; do not rename it), src/a.ts'),
+      getGiven(t, 'Change only old/a.py (do not rename it. Its type stands in src/a.ts).'),
+      getGiven(t, 'Only change old/a.py (do not touch src/a.ts#L4).'),
+    ],
+    [
+      ['names.md', 'python.md', 'typescript.md'],
+      ['names.md', 'python.md', 'typescript.md'],
+      ['names.md', 'python.md'],
+      ['names.md', 'python.md'],
+      ['names.md', 'python.md', 'typescript.md'],
+      ['names.md', 'python.md', 'typescript.md'],
+      ['names.md', 'python.md'],
+    ],
+  );
+});
+
+test('gives the rules of the files in a folder the task may change, tracked or new', (t) => {
+  const plan = makePlan(['| S2 | hooks/**, `src/state/`. Do not touch tests/a.sh | none |']);
+  const machine = makeTracked(
+    t, ['src/state/a.ts', 'tests/a.sh'],
+    [
+      plan, { path: 'hooks/a/b.py', text: '' },
+      { path: '.gitignore', text: 'built.py\n' }, { path: 'src/built.py', text: '' },
+    ],
+  );
+  const row = makeInput(`Finish S2 of ${ PLAN }.`, FINISHER);
+  const folders = makeInput('Files you may change: `src/**`, `tests/`');
+  const typed = makeInput('Files you may change: `src/**/*.md`');
+
+  assert.deepEqual(
+    [row, folders, typed].map((input) => getNames(runHook(machine, input))),
+    [
+      ['names.md', 'python.md', 'typescript.md'],
+      ['names.md', 'tests.md', 'typescript.md'],
+      ['names.md'],
+    ],
+  );
+});
+
+test('reads a folder that is not there yet as the nearest one above it but the root', (t) => {
+  const machine = makeTracked(t, ['src/a.ts', 'old/a.py']);
+
+  assert.deepEqual(
+    ['src/state/new/**', 'tools/**'].map((folder) => (
+      getNames(runHook(machine, makeInput(`Files to create: \`${ folder }\``)))
+    )),
+    [['names.md', 'typescript.md'], ['names.md']],
+  );
+});
+
+test('runs no command that the configuration of a repository names', (t) => {
+  const machine = makeTracked(t, ['src/a.ts']);
+  const marker = join(machine.configDir, 'marker');
+
+  runGit(['config', 'core.fsmonitor', `touch ${ marker }; false`], machine.projectDir);
+
+  const names = getNames(runHook(machine, makeInput('Files you may change: `src/`')));
+
+  assert.deepEqual([names, existsSync(marker)], [['names.md', 'typescript.md'], false]);
+});
+
+test('reads no files of a folder that a brief without such a line names', (t) => {
+  const machine = makeTracked(t, ['src/a.ts', 'old/a.py']);
+  const input = makeInput('Repair old/a.py the way src/ does it.');
+
+  assert.deepEqual(getNames(runHook(machine, input)), ['names.md', 'python.md']);
+});
+
 test('leaves out a list or a field that stands after the files that may be changed', (t) => {
   assert.deepEqual(
     [
@@ -323,6 +408,14 @@ test('gives a finisher the rules of the files its slice\'s row names alone', (t)
     [getNames(runHook(machine, named)), getNames(runHook(machine, tagged))],
     [['names.md', 'python.md', 'tests.md'], ['names.md', 'typescript.md']],
   );
+});
+
+test('reads the files a row names as plain words beside its code spans', (t) => {
+  const plan = makePlan(['| S2 | `tests/a.sh`, both package.json (new) and old/a.py | none |']);
+  const machine = makeMachine(t, { project: [...RULES, plan] });
+  const hookRun = runHook(machine, makeInput(`Finish S2 of ${ PLAN }.`, FINISHER));
+
+  assert.deepEqual(getNames(hookRun), ['names.md', 'python.md', 'tests.md', 'typescript.md']);
 });
 
 test('gives a finisher the rules of its prompt\'s files when its row cannot be read', (t) => {
@@ -542,6 +635,19 @@ function makeMachine(t: TestContext, { project = RULES, config = [] }: Setup): M
     configDir,
     stateDirectory,
   };
+}
+
+// A machine whose project is a repository that tracks the paths.
+function makeTracked(
+  t: TestContext, paths: readonly string[], files: readonly TempFile[] = [],
+): Machine {
+  const tracked = paths.map((path) => ({ path, text: '' }));
+  const machine = makeMachine(t, { project: [...RULES, ...files, ...tracked] });
+
+  initRepo(machine.projectDir, []);
+  runGit(['add', '--', ...paths], machine.projectDir);
+
+  return machine;
 }
 
 function writeFiles(root: string, files: readonly TempFile[]): void {
