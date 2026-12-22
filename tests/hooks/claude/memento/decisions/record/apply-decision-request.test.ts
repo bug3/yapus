@@ -312,6 +312,44 @@ test('agree refuses a quote no line of the session holds and writes nothing', (t
   assert.equal(readRows(project).length, 1);
 });
 
+test('agree-box writes an agreement row with the box answer and its time', (t) => {
+  const project = makeProject(t, []);
+
+  appendRow(project, { ...BOX, answer: 'JSON (Recommended)', form: 'took-recommended' });
+
+  const boxTime = readRows(project)[1]?.time;
+  const applied = apply(project, {
+    kind: 'agree-box',
+    choice: 'agreement 0123456789ab',
+    answer: 'JSON (Recommended)',
+  });
+
+  assert.deepEqual(applied, { kind: 'text', text: 'recorded agreement row 2026-12:3\n' });
+  assert.deepEqual(readRows(project)[2], {
+    id: '2026-12:3',
+    n: 3,
+    time: NOW,
+    project: project.target.projectRoot,
+    session: PERSON_SESSION,
+    kind: 'agreement',
+    choice: 'agreement 0123456789ab',
+    quote: 'JSON (Recommended)',
+    quoteTime: boxTime,
+  });
+});
+
+test('agree-box refuses with no box answer of the session and writes nothing', (t) => {
+  const project = makeProject(t, [ANSWER]);
+  const applied = apply(project, {
+    kind: 'agree-box',
+    choice: 'agreement 0123456789ab',
+    answer: 'JSON (Recommended)',
+  });
+
+  assert.equal(applied.kind, 'failure');
+  assert.equal(readRows(project).length, 1);
+});
+
 test('decide keeps a quote holding a no-break space as given', (t) => {
   const typed = { time: ANSWER.time, prompt: 'use YAML here' };
   const project = makeProject(t, [EARLIER, typed]);

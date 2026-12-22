@@ -115,8 +115,9 @@ export interface ModelRow extends Base {
 }
 
 // The person's ok to one text of an agreement, its choice naming that text,
-// with the part of the typed line quoted and that line's time. It approves
-// that text alone, so it asks for no rule and is no precedent.
+// with the part of the typed line quoted and that line's time, or the answer
+// and the time of the box row it was picked in. It approves that text alone,
+// so it asks for no rule and is no precedent.
 export interface AgreementRow extends Base {
   readonly kind: 'agreement';
   readonly choice: string;

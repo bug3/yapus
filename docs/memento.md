@@ -31,15 +31,16 @@ A decision the person types and a correction of the main agent are written by th
 | --- | --- |
 | `decide --question <q> --choice <c> --quote <line>` | a decision the person typed, unless it left the main agent's recommendation |
 | `agree --choice <c> --quote <line>` | the person's ok to an agreement of `/contextus:discussion`, which asks for no lesson and which `record search` does not show |
+| `agree --choice <c> --answer <label>` | the same ok picked in a question box: the label the session's last box was answered with |
 | `correct --choice <c> --quote <line> [--question <q>] [--corrects <id>]` | a correction of the main agent or of an earlier row, or a typed answer that left the main agent's recommendation |
 | `confirm <n> --quote <line> [--run <run directory name>]` | the person's `<n> ok` to a run's report |
 | `correct <n> --choice <c> --quote <line> [--run <run directory name>]` | the person's `<n> -> <choice>` to a run's report |
 | `lesson <id> --home nothing\|check\|repository\|work\|project\|person --reason <why> [--path <file>]` | where the lesson of a correction, or of a box answer that left the recommendation, went, with no quote and with `--path` for every home but nothing |
 | `sorting` | no row, only the steps to sort a lesson |
 
-Each quote must be part of a line the person typed in the session, as the prompt log holds it, every Unicode space in the quote and the line, such as a no-break space, read as a plain space, and for an answer to a report or a correction by id, a line typed after the row it answers or corrects; the command refuses any other quote. A line typed while orchestra is switched off is not logged and cannot be quoted, and a session that starts switched off is not given the command.
+Each quote must be part of a line the person typed in the session, as the prompt log holds it, every Unicode space in the quote and the line, such as a no-break space, read as a plain space, and for an answer to a report or a correction by id, a line typed after the row it answers or corrects; the command refuses any other quote. An `--answer` must be the answer of the last question box the session answered in Claude Code, as its box row holds it, and the one recommended option of a single-select box, and one box answer gives one ok; the command refuses another option, the person's own text, a box of another session and an answer that already gave an ok. A line typed while orchestra is switched off is not logged and cannot be quoted, and a session that starts switched off is not given the command.
 
-While the person is present the main agent does not search the record; the person's command reads it only to find the row an answer or a lesson binds to and the session's rows still without a lesson, and the check of `/contextus:discussion` only to find the row of the person's ok and a correction of it. An `/afk` run reads it through its own search, as [Decisions of a Run](/autonomia#decisions-of-a-run) describes, and lists its decisions in its report for the person to answer.
+While the person is present the main agent does not search the record; the person's command reads it only to find the row an answer or a lesson binds to and the session's rows still without a lesson, and for an ok picked in a question box the session's last box row and its earlier oks, and the check of `/contextus:discussion` only to find the row of the person's ok and a correction of it. An `/afk` run reads it through its own search, as [Decisions of a Run](/autonomia#decisions-of-a-run) describes, and lists its decisions in its report for the person to answer.
 
 The person answers the decisions of a run's report by number, in the run's session or a later one:
 

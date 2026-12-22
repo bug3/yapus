@@ -135,8 +135,9 @@ test('exits 2 with the usage that names the lesson word for a lesson with no rea
     recordRun.stderr,
     'yapus memento decisions record: usage: memento decisions record <recordDirectory> '
       + '<dataDir> <sessionId> <projectRoot> followed by one of: decide --question <text> '
-      + '--choice <text> --quote <text>; agree --choice <text> --quote <text>; correct --choice '
-      + '<text> --quote <text> [--question <text>] [--corrects <id>]; correct <n> --choice <text> '
+      + '--choice <text> --quote <text>; agree --choice <text> --quote <text>; agree --choice '
+      + '<text> --answer <label>; correct --choice <text> --quote <text> [--question <text>] '
+      + '[--corrects <id>]; correct <n> --choice <text> '
       + '--quote <text> [--run <run directory name>]; confirm <n> --quote <text> [--run <run '
       + 'directory name>]; lesson <id> --home nothing|check|repository|work|project|person '
       + '--reason <text> [--path <path>]; sorting\n',

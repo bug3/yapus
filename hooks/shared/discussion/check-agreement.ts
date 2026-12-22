@@ -29,9 +29,9 @@ const EVIDENCE_FORM = '; evidence: <the command, or what the person will see>';
 // names none, and the ok. With the record's rows, an ok that is missing, or
 // cites a row that is missing, not an agreement row, of another choice than
 // the text's okChoice, named by a correction, or followed in its session by a
-// correction typed after its quoted line that names no row, is a problem; with
-// the record unreached, the ok is not checked and the agreement is agreed
-// without it.
+// correction typed after its quoted line or box answer that names no row, is a
+// problem; with the record unreached, the ok is not checked and the agreement
+// is agreed without it.
 // Reads nothing and writes nothing.
 export function checkAgreement(
   parsed: ParsedAgreement,

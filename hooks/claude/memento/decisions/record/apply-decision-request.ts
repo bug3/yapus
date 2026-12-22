@@ -21,6 +21,7 @@ import { getListCuts } from '../../memory/start/get-list-cuts.ts';
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { findQuotedLine } from '../../../../shared/decisions/find-quoted-line.ts';
 import { getHarnessDirectory } from '../../../../shared/sessions/get-session-path.ts';
+import { findBoxOk } from './find-box-ok.ts';
 import { findRunDecision, type RunDecision } from './find-run-decision.ts';
 import type { DecisionRequest } from '../../../../shared/decisions/parse-decision-args.ts';
 
@@ -63,7 +64,8 @@ export type Applied =
   | { readonly kind: 'failure'; readonly detail: string };
 
 // The fields every row the command writes carries: the project, the session,
-// the quote and the time of the line that holds it.
+// the quote and the time of the line that holds it, or of the box row whose
+// answer it is.
 interface QuotedBase {
   readonly project: string;
   readonly session: string;
@@ -124,6 +126,7 @@ type Placed =
 // other request writes one row at the ISO time and returns the lines the
 // main agent reads, or why nothing was written. A lesson is checked as
 // applyLesson describes. Other rows quote the prompt log and keep the line's
+// time; an ok picked in a question box quotes the box row and keeps its
 // time. An answer to a row must come after it. A run answer also reads the
 // run index and record.jsonl. Each write names earlier corrections still
 // without a lesson in this session. Only a correction with none pending
@@ -146,24 +149,25 @@ export function applyDecisionRequest(
 
 function applyQuoted(target: DecisionTarget, request: QuotedRequest, time: string): Applied {
   const { recordDirectory, sessionId, projectRoot } = target;
-  const logs = getHarnessDirectory(projectRoot, 'claude');
-  const quoted = findQuotedLine(logs, sessionId, request.quote);
-
-  if (quoted.kind === 'failure') {
-    return quoted;
-  }
-
   const read = readRecord(recordDirectory);
 
   if (read.kind === 'failure') {
     return read;
   }
 
+  const said = request.kind === 'agree-box'
+    ? findBoxOk(read.rows, sessionId, request.answer)
+    : findQuotedLine(getHarnessDirectory(projectRoot, 'claude'), sessionId, request.quote);
+
+  if (said.kind === 'failure') {
+    return said;
+  }
+
   const base = {
     project: projectRoot,
     session: sessionId,
-    quote: request.quote,
-    quoteTime: quoted.time,
+    quote: request.kind === 'agree-box' ? request.answer : request.quote,
+    quoteTime: said.time,
   };
   const built = getRow({ target, base, rows: read.rows }, request);
 
@@ -525,6 +529,7 @@ function getRow(context: Context, request: QuotedRequest): NewRow {
     }
 
     case 'agree':
+    case 'agree-box':
       return { kind: 'row', row: { ...context.base, kind: 'agreement', choice: request.choice } };
 
     case 'correct':
