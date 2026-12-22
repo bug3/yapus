@@ -1,11 +1,12 @@
 import { type LessonHome, lessonHomes } from './decision-row-kinds.ts';
 
 // What the person's command asks to write: a decision the person typed; the
-// person's ok to an agreement; a correction, of a row the record holds or of
-// none; a correction or a confirmation of a decision row of an afk run, the
-// run named by its directory's name or else the session's last run of the
-// project, or the project's last run when the session has none; or where the
-// lesson of a row went, which quotes no line the person typed.
+// person's ok to an agreement, typed or picked in a question box; a
+// correction, of a row the record holds or of none; a correction or a
+// confirmation of a decision row of an afk run, the run named by its
+// directory's name or else the session's last run of the project, or the
+// project's last run when the session has none; or where the lesson of a row
+// went, which quotes no line the person typed.
 // The sorting request prints the lesson steps without writing a row.
 export type DecisionRequest =
   | { readonly kind: 'sorting' }
@@ -19,6 +20,11 @@ export type DecisionRequest =
     readonly kind: 'agree';
     readonly choice: string;
     readonly quote: string;
+  }
+  | {
+    readonly kind: 'agree-box';
+    readonly choice: string;
+    readonly answer: string;
   }
   | {
     readonly kind: 'correct';
@@ -57,8 +63,9 @@ export type ParsedDecision =
 
 const ROW_NUMBER = /^[1-9]\d*$/u;
 const QUOTE = '--quote';
+const ANSWER = '--answer';
 const DECIDE_VALUES = new Set(['--question', '--choice', QUOTE]);
-const AGREE_VALUES = new Set(['--choice', QUOTE]);
+const AGREE_VALUES = new Set(['--choice', QUOTE, ANSWER]);
 const CORRECT_VALUES = new Set(['--choice', QUOTE, '--question', '--corrects']);
 const CORRECT_RUN_VALUES = new Set(['--choice', QUOTE, '--run']);
 const CONFIRM_RUN_VALUES = new Set([QUOTE, '--run']);
@@ -69,6 +76,7 @@ const NO_QUOTE: ParsedDecision = { kind: 'no-quote' };
 // The arguments after the project root: a word and its own arguments.
 //   decide --question <text> --choice <text> --quote <text>
 //   agree --choice <text> --quote <text>
+//   agree --choice <text> --answer <label>
 //   correct --choice <text> --quote <text> [--question <text>] [--corrects <id>]
 //   correct <n> --choice <text> --quote <text> [--run <run directory name>]
 //   confirm <n> --quote <text> [--run <run directory name>]
@@ -118,9 +126,17 @@ function parseAgree(args: readonly string[]): ParsedDecision {
   const values = readOptions(args, AGREE_VALUES);
   const choice = values?.get('--choice');
   const quote = values?.get(QUOTE);
+  const answer = values?.get(ANSWER);
 
-  if (values === undefined || choice === undefined) {
+  if (
+    values === undefined || choice === undefined
+    || (quote !== undefined && answer !== undefined)
+  ) {
     return USAGE;
+  }
+
+  if (answer !== undefined) {
+    return { kind: 'request', request: { kind: 'agree-box', choice, answer } };
   }
 
   return quote === undefined

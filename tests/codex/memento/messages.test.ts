@@ -338,6 +338,14 @@ test('the quoted record refuses a lesson by name and writes nothing', (t) => {
   assert.equal(existsSync(join(home, '.yapus/user-data/decisions')), false);
 });
 
+test('refuses an ok picked in a question box with the words it records', (t) => {
+  const { decide } = fixture(t);
+
+  assert.throws(() => decide('agree', '--choice', 'a', '--answer', 'Approve'), {
+    message: 'Use decide, agree or correct with an exact --quote from this session',
+  });
+});
+
 test('refuses a confirmation of a run\'s row with the words it records', (t) => {
   const { decide } = fixture(t);
 

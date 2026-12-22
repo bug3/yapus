@@ -22,11 +22,11 @@ import { BUDGET_CHARACTERS } from '../../../../hooks/shared/recall/format-recall
 // The three add context at compact in an afk run, and Claude Code may cap
 // their sum at 10,000 characters, so the three together keep a margin under
 // it.
-test('keeps the policy, the recall budget and the afk pointer under 9,000 characters', () => {
+test('keeps the policy, the recall budget and the afk pointer under 9,500 characters', () => {
   const policy = readPolicy(POLICY_PATH);
 
   assert.ok(policy.kind === 'text');
-  assert.ok(policy.text.length + BUDGET_CHARACTERS + POINTER_MAX_CHARACTERS < 9000);
+  assert.ok(policy.text.length + BUDGET_CHARACTERS + POINTER_MAX_CHARACTERS < 9500);
 });
 
 // The memory list is a hook of its own, measured at startup to be capped

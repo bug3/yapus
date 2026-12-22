@@ -23,6 +23,19 @@ test('reads agree with its choice and quote in any order', () => {
   });
 });
 
+test('reads agree with the answer of a question box in place of a quote', () => {
+  const answer = ['--answer', 'Approve (Recommended)'];
+
+  assert.deepEqual(parseDecisionArgs(['agree', ...answer, '--choice', 'agreement 0123456789ab']), {
+    kind: 'request',
+    request: {
+      kind: 'agree-box',
+      choice: 'agreement 0123456789ab',
+      answer: 'Approve (Recommended)',
+    },
+  });
+});
+
 test('reads correct with and without its question and the id it corrects', () => {
   assert.deepEqual(parseDecisionArgs(['correct', '--choice', 'YAML', ...QUOTE]), {
     kind: 'request',
@@ -99,6 +112,9 @@ test('is the usage for anything else', () => {
     ['agree', ...QUOTE],
     ['agree', '--question', 'Which?', '--choice', 'a', ...QUOTE],
     ['agree', '2', '--choice', 'a', ...QUOTE],
+    ['agree', '--choice', 'a', '--answer', 'Approve', ...QUOTE],
+    ['agree', '--answer', 'Approve'],
+    ['decide', '--question', 'Which?', '--choice', 'a', '--answer', 'Approve'],
     ['correct', '--choice', 'YAML', ...QUOTE, '--run', 'r'],
     ['correct', '2', '--choice', 'YAML', ...QUOTE, '--corrects', '2026-12:1'],
     ['confirm', ...QUOTE],

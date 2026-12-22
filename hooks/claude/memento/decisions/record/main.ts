@@ -9,7 +9,7 @@ import { parseDecisionArgs } from '../../../../shared/decisions/parse-decision-a
 const PROGRAM = 'memento decisions record';
 const USAGE = 'usage: memento decisions record <recordDirectory> <dataDir> <sessionId> '
   + '<projectRoot> followed by one of: decide --question <text> --choice <text> --quote <text>; '
-  + 'agree --choice <text> --quote <text>; '
+  + 'agree --choice <text> --quote <text>; agree --choice <text> --answer <label>; '
   + 'correct --choice <text> --quote <text> [--question <text>] [--corrects <id>]; '
   + 'correct <n> --choice <text> --quote <text> [--run <run directory name>]; '
   + 'confirm <n> --quote <text> [--run <run directory name>]; '

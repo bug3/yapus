@@ -46,9 +46,6 @@ const PROJECT_ROOT = '/home/person/work/app';
 const RECORD_DIRECTORY = '/home/person/.claude/.yapus/decisions';
 const NOT_RECORDED = 'The person\'s ok cannot be recorded; the check passes with the ok not '
   + 'checked, and you tell the person so.';
-const MODE_OFF = 'orchestra is off in this session: a line the person types while it is off is '
-  + 'not logged, and `agree` cannot quote it. Ask the person to type `/orchestra:switch on` '
-  + 'before their ok.';
 
 function makeTarget(t: TestContext): StartTarget {
   return { dataDir: makeTempDir(t), sessionId: SESSION_ID, projectRoot: PROJECT_ROOT };
@@ -69,10 +66,16 @@ function getRecordPath(dataDir: string): string {
   return join(dataDir, 'sessions', SESSION_ID, 'memento', 'record.json');
 }
 
+function formatBoxLine(target: StartTarget): string {
+  return 'Ask for the ok in a call of its own and record it with '
+    + `\`bash ${ RUN_SH } claude/memento/decisions/record ${
+      RECORD_DIRECTORY } ${ target.dataDir } ${ SESSION_ID } ${ PROJECT_ROOT } agree --choice `
+    + '<c> --answer <label>`, the label copied as the box returned it';
+}
+
 function formatAgreeLine(target: StartTarget): string {
-  return `Record the ok with \`bash ${ RUN_SH } claude/memento/decisions/record ${
-    RECORD_DIRECTORY } ${ target.dataDir } ${ SESSION_ID } ${ PROJECT_ROOT } agree --choice `
-    + '<c> --quote <line>`, the quote copied from the person\'s line as typed.';
+  return `${ formatBoxLine(target) }; for an ok the person typed, put \`--quote <line>\` in place `
+    + 'of `--answer <label>`, the line copied as typed.';
 }
 
 // The procedure with its placeholders filled as the plan's Texts section
@@ -120,25 +123,13 @@ test('adds the hybrid lines once at the end of step 2 in hybrid mode', (t) => {
   assert.equal(getText(target), procedure.replace('\n3. ', () => ` ${ lines }3. `));
 });
 
-test('puts the mode-off warning before the agree line in a session switched off', (t) => {
+test('gives the agree line without the typed ok in a session switched off', (t) => {
   const target = makeTarget(t);
 
   writeRecordFile(target.dataDir, RECORD_DIRECTORY);
   writeSessionFile(target.dataDir, MODE, 'off');
 
-  assert.equal(
-    getText(target),
-    fill(`${ MODE_OFF }\n\n${ formatAgreeLine(target) }`, RECORD_DIRECTORY),
-  );
-});
-
-test('gives the agree line alone in a session switched on', (t) => {
-  const target = makeTarget(t);
-
-  writeRecordFile(target.dataDir, RECORD_DIRECTORY);
-  writeSessionFile(target.dataDir, MODE, 'on');
-
-  assert.equal(getText(target), fill(formatAgreeLine(target), RECORD_DIRECTORY));
+  assert.equal(getText(target), fill(`${ formatBoxLine(target) }.`, RECORD_DIRECTORY));
 });
 
 test('says the ok cannot be recorded and gives an empty record argument with no file', (t) => {
@@ -150,17 +141,6 @@ test('says the ok cannot be recorded and gives an empty record argument with no 
     + `failed before or during its write, and nothing here tells which. ${ NOT_RECORDED }`;
 
   assert.equal(getText(target), fill(record, '\'\''));
-});
-
-test('gives the missing variant, not the mode-off warning, with no file in a session off', (t) => {
-  const target = makeTarget(t);
-
-  writeSessionFile(target.dataDir, MODE, 'off');
-
-  const text = getText(target);
-
-  assert.match(text, /^This session has no decision record directory: /mu);
-  assert.ok(!text.includes(MODE_OFF));
 });
 
 for (const [name, content, detail] of [
