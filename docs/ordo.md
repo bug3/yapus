@@ -5,7 +5,7 @@ description: How ordo installs the yapus standards and git hooks on the machine 
 
 ## ordo
 
-ordo installs the yapus standards and git hooks on the machine and the yapus setup in a repository; `/ordo:upgrade` and `/ordo:repo` bring them up to the plugin's version. A standard is a file of numbered rules, such as `CODE-4`; every standard but PRINCIPLES.md names the file paths it applies to.
+ordo installs the yapus standards and git hooks on the machine and the yapus setup in a repository; `/ordo:upgrade` and `/ordo:repo` bring them up to the plugin's version. A standard is a file of numbered rules, such as `CODE-4`; every standard but PRINCIPLES.md names the file paths it applies to. Claude Code loads such a standard by itself when its Read tool opens a matching file inside the folder the session started in. For a file read through the shell, or in a worktree beside the checkout, it loads none; there orchestra's rules and the definitions of its `builder` and `finisher` have the agent read the standards that cover a file before it changes the file.
 
 `/ordo:machine` writes the standards into `~/.claude/rules/yapus/ordo/` and the git hooks into `~/.yapus/ordo/hooks/git`. It sets the global `core.hooksPath` to those hooks when it is unset, refuses when another one is set, and prints the steps that undo it.
 
