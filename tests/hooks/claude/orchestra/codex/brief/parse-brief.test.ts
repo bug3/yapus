@@ -1,11 +1,30 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from 'node:test';
-import { parseBrief } from '../../../../../../hooks/claude/orchestra/codex/brief/parse-brief.ts';
+import { test, type TestContext } from 'node:test';
+import {
+  parseBrief as parse,
+} from '../../../../../../hooks/claude/orchestra/codex/brief/parse-brief.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
+import { getCallerGitEnv, runGit } from '../../../../../helpers/run-git.ts';
 
 const ROOT = import.meta.dirname;
+
+function parseBrief(text: string, projectRoot: string): ReturnType<typeof parse> {
+  return parse(text, projectRoot, getCallerGitEnv(process.env));
+}
+
+// A repository with one commit and a linked worktree beside it.
+function makeWorktree(t: TestContext) {
+  const project = realpathSync(makeTempRepo(t));
+  const folder = join(realpathSync(makeTempDir(t)), 'tree');
+
+  runGit(['commit', '--quiet', '--allow-empty', '-m', 'start'], project);
+  runGit(['worktree', 'add', '--quiet', folder], project);
+
+  return { project, folder };
+}
 
 test('uses the defaults and keeps a header inside the question', () => {
   assert.deepEqual(parseBrief('Why?\naccess: write', ROOT), {
@@ -17,13 +36,10 @@ test('uses the defaults and keeps a header inside the question', () => {
 });
 
 test('takes the headers in any order and a worktree for write access', (t) => {
-  const folder = makeTempDir(t);
-
-  writeFileSync(join(folder, '.git'), 'gitdir: elsewhere');
-
+  const { project, folder } = makeWorktree(t);
   const text = `model: gpt-6.2-a\neffort: xhigh\nfolder: ${ folder }\naccess: write\nuse: a-2\nGo`;
 
-  assert.deepEqual(parseBrief(text, ROOT), {
+  assert.deepEqual(parseBrief(text, project), {
     brief: { access: 'write', use: 'a-2', folder, effort: 'xhigh', model: 'gpt-6.2-a',
       question: 'Go' },
   });
@@ -64,18 +80,19 @@ test('asks for a worktree for write with no folder or the project itself', () =>
   assert.match(refusal(`access: write\nfolder: ${ ROOT }/.\nGo`), /folder.*worktree/);
 });
 
-test('refuses write access to a folder that is no checkout or that holds the project', (t) => {
-  const outer = makeTempDir(t);
-  const project = join(outer, 'project');
+test('refuses write access outside a linked worktree of the project', (t) => {
+  const { project, folder } = makeWorktree(t);
+  const inner = join(folder, 'inner');
 
-  mkdirSync(project);
-  writeFileSync(join(outer, '.git'), 'gitdir: elsewhere');
+  mkdirSync(inner);
 
-  const holding = parseBrief(`access: write\nfolder: ${ outer }\nGo`, project);
-  const plain = parseBrief(`access: write\nfolder: ${ project }\nGo`, ROOT);
+  const refused = [project, inner, makeWorktree(t).folder, makeTempDir(t), '/'];
+  const parsed = refused.map((path) =>
+    parseBrief(`access: write\nfolder: ${ path }\nGo`, project));
 
-  assert.match(JSON.stringify(holding), /refusal.*worktree/u);
-  assert.match(JSON.stringify(plain), /refusal.*worktree/u);
+  assert.ok(parsed.every((result) => 'refusal' in result && result.refusal.includes('worktree')));
+  // The main checkout stays closed to a session that works in a worktree.
+  assert.ok('refusal' in parseBrief(`access: write\nfolder: ${ project }\nGo`, folder));
 });
 
 test('refuses an empty question', () => {

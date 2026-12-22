@@ -105,7 +105,7 @@ async function check(call: Call, env: NodeJS.ProcessEnv): Promise<ReturnType<typ
     return { refusal: HYBRID_OFF };
   }
 
-  const parsed = parseBrief(readBrief(call.transcript, call.agentId), call.projectRoot);
+  const parsed = parseBrief(readBrief(call.transcript, call.agentId), call.projectRoot, env);
 
   if ('refusal' in parsed) {
     return parsed;

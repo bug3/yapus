@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
@@ -8,6 +10,7 @@ import { run } from '../../../../../../hooks/claude/orchestra/codex/run/run.ts';
 import { readRows } from '../../../../../../hooks/claude/orchestra/report/read-rows.ts';
 import { makeCodex } from '../../../../../helpers/codex/make-codex.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { runGit } from '../../../../../helpers/run-git.ts';
 
 const WAIT_MS = 10000;
 
@@ -66,13 +69,15 @@ test('starts one job from two calls and records one row the report reads', async
 });
 
 test('prints RUNNING at a short wait, then prints the stored result again', async (t) => {
-  const folder = makeTempDir(t);
-
-  writeFileSync(join(folder, '.git'), 'gitdir: elsewhere');
-
+  const folder = join(realpathSync(makeTempDir(t)), 'tree');
   const { call } = setup(t, `access: write\nfolder: ${ folder }\neffort: low\nmodel: gpt-x\nGo`);
   const { bin, log } = makeCodex(t, { delayMs: 100 });
-  const env = { PATH: bin };
+  const env = { PATH: `${ bin }:${ process.env.PATH ?? '' }` };
+  const author = ['-c', 'user.name=a', '-c', 'user.email=a@example.invalid'];
+
+  runGit(['init', '--quiet'], call.projectRoot);
+  runGit([...author, 'commit', '--quiet', '--allow-empty', '-m', 'start'], call.projectRoot);
+  runGit(['worktree', 'add', '--quiet', folder], call.projectRoot);
 
   assert.equal(await run(call, env, 1), 'RUNNING: run the same command again');
 

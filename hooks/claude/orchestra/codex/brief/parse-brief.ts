@@ -1,6 +1,7 @@
-import { existsSync, realpathSync, statSync } from 'node:fs';
-import { isAbsolute, join, sep } from 'node:path';
+import { statSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { getPrintableText } from '../../../../shared/format-message.ts';
+import { getOwnWorktree } from './get-own-worktree.ts';
 
 export interface Brief {
   readonly use: string;
@@ -15,7 +16,7 @@ type Parsed = { readonly brief: Brief } | { readonly refusal: string };
 
 const HEADER = /^(use|access|folder|effort|model|sealed):(.*)$/u;
 
-export function parseBrief(text: string, projectRoot: string): Parsed {
+export function parseBrief(text: string, projectRoot: string, env: NodeJS.ProcessEnv): Parsed {
   const lines = text.split(/\r?\n/u);
   const headers = new Map<string, string>();
   let duplicate: string | undefined;
@@ -45,7 +46,8 @@ export function parseBrief(text: string, projectRoot: string): Parsed {
   const access = headers.get('access') ?? 'read';
   const effort = headers.get('effort') ?? 'high';
   const model = headers.get('model') ?? 'gpt-6.3-astra';
-  const folder = headers.get('folder') ?? projectRoot;
+  const named = headers.get('folder') ?? projectRoot;
+  let folder: string | undefined = named;
   const plain = lines.slice(index).join('\n').trim();
 
   function refuse(key: string, reason: string): Parsed {
@@ -81,15 +83,19 @@ export function parseBrief(text: string, projectRoot: string): Parsed {
   }
 
   try {
-    if (!isAbsolute(folder) || !statSync(folder).isDirectory()) {
+    if (!isAbsolute(named) || !statSync(named).isDirectory()) {
       return refuse('folder', 'give an absolute directory');
     }
 
-    if (access === 'write' && !isOwnCheckout(folder, projectRoot)) {
-      return refuse('folder', 'give the root of a worktree of its own for write access');
+    if (access === 'write') {
+      folder = getOwnWorktree(named, projectRoot, env);
     }
   } catch {
     return refuse('folder', 'give a directory that exists');
+  }
+
+  if (folder === undefined) {
+    return refuse('folder', 'give a worktree of this project of its own for write access');
   }
 
   if (sealed !== undefined && (plain !== '' || !/^(?:[0-9a-f]{4})+$/u.test(sealed))) {
@@ -104,13 +110,4 @@ export function parseBrief(text: string, projectRoot: string): Parsed {
   }
 
   return { brief: { use, access, effort, model, folder, question } };
-}
-
-// Codex writes everywhere under the folder, so it is the root of a checkout
-// that neither is nor holds the project, as a home folder would.
-function isOwnCheckout(folder: string, projectRoot: string): boolean {
-  const root = realpathSync(folder);
-
-  return existsSync(join(root, '.git')) && !`${ realpathSync(projectRoot) }${ sep }`
-    .startsWith(root.endsWith(sep) ? root : `${ root }${ sep }`);
 }
