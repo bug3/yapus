@@ -113,6 +113,29 @@ test('builder proposals stay inside named files and never apply themselves', (t)
   assert.equal(task.writing?.fallback, 'proposal');
 });
 
+test('a proposing worker may ask, alone or before one patch of the named files', (t) => {
+  const lab = makeLab(t);
+  const task = prepareTask({
+    env: lab.env, plugin: SOURCE, initial: lab.cwd, runtime: lab.root,
+    session: 'root', profile: lab.codex, call: 'builder', name: 'start',
+    model: 'current', effort: 'medium', mode: 'read-only',
+    args: { role: 'builder', paths: ['src/words.ts'], criteria: 'Return initials' },
+  });
+  const asked = 'QUESTIONS\nWhich library parses the words?\n';
+
+  assert.equal(validateAnswer(task, asked), 'QUESTIONS');
+  assert.equal(validateAnswer(task, asked + PATCH), 'QUESTIONS');
+  assert.equal(validateAnswer(task, (asked + PATCH).replaceAll('\n', '\r\n')), 'QUESTIONS');
+  assert.equal(validateAnswer(task, 'QUESTIONS'), '');
+  assert.equal(validateAnswer(task, `QUESTIONS\n${ PATCH }`), '');
+  assert.equal(validateAnswer(task, `Which library?\n${ PATCH }`), '');
+  assert.equal(validateAnswer(task, asked + PATCH.replace('words.ts', 'escape.ts')), '');
+  assert.equal(validateAnswer(task, asked + PATCH.replace('*** Begin Patch\n', '')), '');
+  assert.equal(validateAnswer(task, asked + PATCH.replace('\n*** End Patch', '')), '');
+  assert.equal(validateAnswer(task, `${ asked }${ PATCH }\nWhich name?`), '');
+  assert.equal(validateAnswer(task, `${ asked }${ PATCH }\nWhich name?\n${ PATCH }`), '');
+});
+
 // The briefs of workers without tools, in place of definitions that order a run or a write.
 test('a proposal and a research brief order nothing their worker has no tool for', (t) => {
   const lab = makeLab(t);

@@ -27,9 +27,11 @@ export function getTools(): readonly object[] {
         criteria: { type: 'string',
           description: 'The whole task: the goal, the limits, the decisions taken, the acceptance '
             + 'criteria and, for a builder, the oracle command. The worker knows nothing else of '
-            + 'this session. No conversation history. A proposal leaves out, without saying so, '
-            + 'each part whose design, architecture, authentication, migration or dependency '
-            + 'question the criteria leave open, and a task with no other part fails.' },
+            + 'this session. No conversation history. A proposal leaves out each part whose '
+            + 'design, architecture, authentication, migration or dependency question the '
+            + 'criteria leave open. The verdict is then QUESTIONS, the text of the result asks '
+            + 'them, and its preview, when there is one, holds the patch of the other parts, not '
+            + 'to be applied.' },
       }, required: ['role', 'criteria'], additionalProperties: false,
     } : {
       type: 'object', properties: { id: { type: 'string' } },

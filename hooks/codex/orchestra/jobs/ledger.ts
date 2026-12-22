@@ -44,6 +44,8 @@ interface Change {
   readonly state: 'running' | 'completed' | 'failed' | 'cancelled' | 'unknown';
   readonly generation: number;
   readonly text?: string;
+  // The patch that came with a proposing worker's questions.
+  readonly preview?: string;
   readonly verdict?: string;
   readonly thread?: string;
   readonly shortened?: boolean;
@@ -59,6 +61,7 @@ export interface Job extends Request {
   readonly started: number;
   readonly updated: number;
   readonly text?: string;
+  readonly preview?: string;
   readonly verdict?: string;
   readonly thread?: string;
   readonly shortened?: boolean;
