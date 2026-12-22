@@ -30,8 +30,9 @@ export type ReturnVerdict =
 
 // The courier must deliver the stored answer. Other agents keep the length
 // cap on the first try and pass without a message in a workflow. A runner is
-// also sent back, once, while a command it started still runs: its report
-// would lack that command's exit code.
+// also sent back, once, while a command it started still runs, but for one that
+// passed a limit it had set (getOwnTasks): its report would lack that command's
+// exit code.
 export function getReturnVerdict(input: Input): ReturnVerdict {
   const parsed = parseStop(input.stdinText);
 

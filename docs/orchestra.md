@@ -40,7 +40,7 @@ A `builder` and a `finisher` start with the rules that cover the files of their 
 | `research-writer` | the research file of a deep dive, from the claims the run checked |
 | `codex` | one brief carried to Codex and its answer back, in the [hybrid mode](#hybrid-mode) alone |
 
-Each subagent launched as `orchestra:<name>` receives a return contract at its start: a return written as text opens with DONE, PARTIAL, QUESTIONS or BLOCKED and stays within 12,000 characters, about 3,000 tokens, so one return cannot flood the session. A longer return is sent back once to be shortened and passes on the second try. A `runner` that returns while a command it started still runs in the background is sent back once to wait for it. A workflow agent answers a script through a structured answer, which the limit does not bind and the gate does not judge.
+Each subagent launched as `orchestra:<name>` receives a return contract at its start: a return written as text opens with DONE, PARTIAL, QUESTIONS or BLOCKED and stays within 12,000 characters, about 3,000 tokens, so one return cannot flood the session. A longer return is sent back once to be shortened and passes on the second try. A `runner` that returns while a command it started still runs in the background is sent back once to wait for it, unless the command passed a time limit the runner had set. A workflow agent answers a script through a structured answer, which the limit does not bind and the gate does not judge.
 
 ### Deep Work
 

@@ -16,6 +16,9 @@ const STARTED_RESULT = 'Command running in background with ID: bobozm3ph. Output
 const MOVED_RESULT = 'Mon Dec 21 23:45:09 UTC 2026\nCommand was moved to the background '
   + '(ID: b9mrg1tiw) after running for 180s. Output is being written to: '
   + '/tmp/tasks/b9mrg1tiw.output.';
+const TIMED_OUT_RESULT = 'scan of 41 shelves started\nCommand did not complete within its 120s '
+  + 'timeout and was moved to the background (ID: b9mrg1tiw). Output is being written to: '
+  + '/tmp/tasks/b9mrg1tiw.output.';
 
 test('finds a command the subagent started in the background', (t) => {
   const path = writeTranscript(t, [makeCall('Bash'), makeResult(STARTED_RESULT)]);
@@ -27,6 +30,19 @@ test('finds a command that was moved to the background after it had printed', (t
   const path = writeTranscript(t, [makeCall('Bash'), makeResult(MOVED_RESULT)]);
 
   assert.deepEqual(getOwnTasks([MOVED], path), [MOVED]);
+});
+
+test('finds a command that was moved to the background at the time limit of the tool', (t) => {
+  const path = writeTranscript(t, [makeCall('Bash'), makeResult(TIMED_OUT_RESULT)]);
+
+  assert.deepEqual(getOwnTasks([MOVED], path), [MOVED]);
+});
+
+test('leaves out a command that passed a time limit its call had set', (t) => {
+  const call = makeCall('Bash', { command: MOVED.command, timeout: 120000 });
+  const path = writeTranscript(t, [call, makeResult(TIMED_OUT_RESULT)]);
+
+  assert.deepEqual(getOwnTasks([MOVED], path), []);
 });
 
 test('leaves out a command that another agent of the session started', (t) => {
@@ -62,8 +78,11 @@ test('finds none without a transcript it can read', (t) => {
   );
 });
 
-function makeCall(name: string): object {
-  return { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_1', name }] } };
+function makeCall(name: string, input: object = {}): object {
+  return {
+    type: 'assistant',
+    message: { content: [{ type: 'tool_use', id: 'toolu_1', name, input }] },
+  };
 }
 
 function makeResult(content: string): object {
