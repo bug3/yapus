@@ -8,13 +8,19 @@ import {
 
 const FRAME_END = 'The computed task text follows:';
 
-// The first user message in the agent's transcript. Only a workflow wraps
-// the task in a frame. A missing or unreadable brief gives an empty question.
+// The task the agent was launched with: its first user message, or the framed
+// one in a workflow. Claude Code can put the person's request before that one,
+// in words that may hold the frame's own, so the last framed message before the
+// agent's first answer counts. A missing or unreadable brief gives an empty
+// question, as does a workflow with no framed task: any other text would go to
+// Codex as the question.
 export function readBrief(transcript: string, agentId: string): string {
   const { lines, isWorkflow } = readAgent(transcript, agentId);
-  const text = messageText(lines.find((line) => line.type === 'user'));
+  const answerIndex = lines.findIndex((line) => line.type === 'assistant');
+  const opening = answerIndex < 0 ? lines : lines.slice(0, answerIndex);
+  const messages = opening.filter((line) => line.type === 'user').map((line) => messageText(line));
 
-  return isWorkflow ? unframe(text) : text;
+  return (isWorkflow ? readFramedTask(messages) : messages[0]) ?? '';
 }
 
 function readAgent(transcript: string, agentId: string) {
@@ -35,8 +41,8 @@ function readAgent(transcript: string, agentId: string) {
   }
 }
 
-function messageText(user: TranscriptLine | undefined): string {
-  if (user === undefined || !isRecord(user.message)) {
+function messageText(user: TranscriptLine): string {
+  if (!isRecord(user.message)) {
     return '';
   }
 
@@ -46,13 +52,14 @@ function messageText(user: TranscriptLine | undefined): string {
       .map((block) => block.text).join('\n');
 }
 
+function readFramedTask(messages: readonly string[]): string | undefined {
+  const framed = messages.findLast((message) => message.includes(FRAME_END));
+
+  return framed === undefined ? undefined : unframe(framed);
+}
+
 function unframe(message: string): string {
   const end = message.indexOf(FRAME_END);
-
-  if (end < 0) {
-    return message;
-  }
-
   const lines = message.slice(end + FRAME_END.length).split(/\r?\n/u);
   const indent = lines.reduce((least, line) => {
     const start = line.search(/\S/u);
