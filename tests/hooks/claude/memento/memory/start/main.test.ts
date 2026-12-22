@@ -217,7 +217,7 @@ test('keeps 60 rules within their share of 3,000 characters and counts the ones 
 
   assert.deepEqual(
     [blocks.join('\n\n').length, signpostLines.length, signpostLines.at(-1)],
-    [2034, 13, 'and 49 more'],
+    [2068, 13, 'and 49 more'],
   );
 });
 

@@ -32,8 +32,8 @@ const PAID_RUNS: TempFile = {
   text: '---\ndescription: "Ask before a paid run"\n---\n',
 };
 const PROJECT_CUT = '.yapus/memory/rules/: 49 rules cut from this list by their group\'s share;'
-  + ' read them all with grep "^description:" \'.yapus/memory/rules/\'*.md, then merge, shorten or'
-  + ' remove rules until none is cut.';
+  + ' read them all with grep "^description:" \'.yapus/memory/rules/\'*.md, then merge or'
+  + ' shorten rules until none is cut, and remove one only with the person\'s ok.';
 const UPKEEP_START = /^When a line misstates the code, /u;
 const TIDY = 'Tidy these when the task allows: ask the person about a work item that may be'
   + ' finished, and sort what MEMORY.md holds beyond every session\'s need; an edit to an open'

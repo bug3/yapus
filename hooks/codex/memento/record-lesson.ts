@@ -71,9 +71,9 @@ const SORTING = [
     + 'the change when the person agrees.',
   'For steps 4 and 5, save now without asking; when a rule has the same situation, rewrite that '
     + 'file; keep the description within 150 characters and the rules within the 12 entries the '
-    + 'session\'s start lists; merge, shorten or remove rules until they are. Give a rule whose '
-    + 'situation is a gh command or an agent launch a frontmatter line event: "gh <group> '
-    + '<action>" or event: "launch <agent type>".',
+    + 'session\'s start lists; merge or shorten rules until they are, and remove one only with '
+    + 'the person\'s ok. Give a rule whose situation is a gh command or an agent launch a '
+    + 'frontmatter line event: "gh <group> <action>" or event: "launch <agent type>".',
   'Start every memory file with frontmatter description: "<what it holds and when to read it>", '
     + 'for a rule "When <situation>: <action>"; <name> is lowercase letters, digits and hyphens.',
 ].join('\n');

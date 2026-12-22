@@ -34,7 +34,8 @@ const LESSON_ONLY = 'record a lesson only for a correction or a box answer that 
   + 'recommendation';
 const SHOW_LINE = 'Show the person this line:';
 const CUTS_LINE = 'After this save the list at the session\'s start would hold the lines below; '
-  + 'merge, shorten or remove rules until the lines this save caused are gone:';
+  + 'merge or shorten rules until the lines this save caused are gone, and remove one only with '
+  + 'the person\'s ok:';
 const SORTING_COMMAND = '`sorting`';
 const STEPS_LINE = 'The steps are under the first correction\'s output. Run '
   + `${ SORTING_COMMAND } to print them again.`;

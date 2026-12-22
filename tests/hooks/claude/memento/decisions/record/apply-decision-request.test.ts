@@ -1061,11 +1061,12 @@ test('lesson in the project\'s rules lists the rules their group\'s share cuts',
     kind: 'text',
     text: 'recorded lesson row 2026-12:2 for row 2026-12:1\nShow the person this line:\nLesson '
       + `for this project: When a config is written: use YAML (${ RULE })\n`
-      + 'After this save the list at the session\'s start would hold the lines below; merge, '
-      + 'shorten or remove rules until the lines this save caused are gone:\n'
+      + 'After this save the list at the session\'s start would hold the lines below; merge or '
+      + 'shorten rules until the lines this save caused are gone, and remove one only with the '
+      + 'person\'s ok:\n'
       + '.yapus/memory/rules/: 49 rules cut from this list by their group\'s share; read them all'
-      + ' with grep "^description:" \'.yapus/memory/rules/\'*.md, then merge, shorten or remove'
-      + ' rules until none is cut.\n',
+      + ' with grep "^description:" \'.yapus/memory/rules/\'*.md, then merge or shorten rules'
+      + ' until none is cut, and remove one only with the person\'s ok.\n',
   });
 });
 
@@ -1089,8 +1090,9 @@ test('lesson in the person\'s rules lists a description past the limit by its pa
     kind: 'text',
     text: 'recorded lesson row 2026-12:2 for row 2026-12:1\nShow the person this line:\nLesson '
       + `for every project: ${ description } (${ rule })\n`
-      + 'After this save the list at the session\'s start would hold the lines below; merge, '
-      + 'shorten or remove rules until the lines this save caused are gone:\n'
+      + 'After this save the list at the session\'s start would hold the lines below; merge or '
+      + 'shorten rules until the lines this save caused are gone, and remove one only with the '
+      + 'person\'s ok:\n'
       + `1 rule descriptions pass 150 characters, the longest in ${ rule }; shorten each to its `
       + 'situation and action, and move the rest into its file\'s body.\n',
   });
