@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { makeTempDir } from '../helpers/make-temp-dir.ts';
 
 const MAIN = join(import.meta.dirname, 'main.ts');
@@ -72,19 +74,46 @@ test('an interrupt stops all three commands and the test worker', (t) => {
   const run = runParts(dir, 'interrupt');
 
   assert.equal(run.status, 2);
+  assertEnded(dir);
+});
 
+test('ends every part with the process group a caller kills', { timeout: 10_000 }, async (t) => {
+  const dir = makeTempDir(t);
+  const { command, args, env } = prepareParts(dir, 'hang');
+  const child = spawn(command, args, { env, detached: true, stdio: 'ignore' });
+  const closed = once(child, 'close');
+  const workerPath = join(dir, 'worker.pid');
+
+  while (!existsSync(workerPath) || readFileSync(workerPath, 'utf8') === '') {
+    assert.ok(typeof child.exitCode !== 'number', 'the run ended before its parts started');
+    await setTimeout(20);
+  }
+
+  process.kill(-Number(child.pid), 'SIGKILL');
+  await closed;
+  await setTimeout(100);
+  assertEnded(dir);
+});
+
+function assertEnded(dir: string): void {
   for (const name of [...PARTS, 'worker']) {
     const pid = Number(readFileSync(join(dir, `${ name }.pid`), 'utf8'));
 
     assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
   }
-});
+}
 
 function block(name: string): string {
   return `test:affected: ${ name === 'npm' ? 'tests' : name }\n${ name } start\n${ name } end\n`;
 }
 
 function runParts(dir: string, scenario: string) {
+  const { command, args, env } = prepareParts(dir, scenario);
+
+  return spawnSync(command, args, { encoding: 'utf8', env, timeout: 10_000 });
+}
+
+function prepareParts(dir: string, scenario: string) {
   symlinkSync(join(import.meta.dirname, '..'), join(dir, 'tests'));
   mkdirSync(join(dir, 'node_modules'));
   symlinkSync(dir, join(dir, 'node_modules', '.bin'));
@@ -112,14 +141,14 @@ for part in tsc eslint npm; do
 done
 if [ "${ name }" = npm ]; then
   [ "$*" = "run test:files -- ${ FILE }" ] || exit 1
-  if [ "$SCENARIO" = interrupt ]; then
+  if [ "$SCENARIO" = interrupt ] || [ "$SCENARIO" = hang ]; then
     sleep 5 &
     echo $! > worker.pid
-    kill -INT "$PPID"
+    [ "$SCENARIO" = hang ] || kill -INT "$PPID"
     wait
   fi
 fi
-if [ "$SCENARIO" = interrupt ]; then exec sleep 5; fi
+if [ "$SCENARIO" = interrupt ] || [ "$SCENARIO" = hang ]; then exec sleep 5; fi
 echo ${ name } end >&2
 [ "$SCENARIO" != ${ name } ]
 `, { mode: 0o755 });
@@ -127,9 +156,9 @@ echo ${ name } end >&2
 
   const main = join(dir, 'tests', 'affected', 'main.ts');
 
-  return spawnSync(process.execPath, ['--preserve-symlinks-main', main, '--base', 'HEAD'], {
-    encoding: 'utf8',
+  return {
+    command: process.execPath,
+    args: ['--preserve-symlinks-main', main, '--base', 'HEAD'],
     env: { ...process.env, PATH: `${ dir }:/bin:/usr/bin`, STUBS: dir, SCENARIO: scenario },
-    timeout: 10_000,
-  });
+  };
 }

@@ -19,6 +19,7 @@ const ROOT = join(import.meta.dirname, '..', '..');
 const DEFAULT_BRANCH_REF = 'refs/remotes/origin/HEAD';
 const GIT_TIMEOUT_MS = 10000;
 const RUN_TIMEOUT_MS = 900000;
+const PS_TIMEOUT_MS = 5000;
 // The whole tree's listing and diff fit; git's output past it fails the run.
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const USAGE = `${ PROGRAM }: takes no argument or --base <commit>; `
@@ -192,10 +193,11 @@ async function runParts(tests: readonly string[]): Promise<number> {
 }
 
 function runPart(name: string, command: readonly string[]) {
-  // Merge both streams before buffering so their writes stay in order.
+  // Merge both streams before buffering so their writes stay in order. The
+  // part stays in this process group: a caller that kills the group, such as
+  // the finish check of an /afk run at its limit, ends the part too.
   const child = spawn('/bin/sh', ['-c', 'exec "$@" 2>&1', PROGRAM, ...command], {
     cwd: ROOT,
-    detached: true,
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   let output = `${ PROGRAM }: ${ name }\n`;
@@ -206,11 +208,13 @@ function runPart(name: string, command: readonly string[]) {
       return;
     }
 
-    // npm starts a shell and test workers. Stop the entire process group.
-    try {
-      process.kill(-child.pid, 'SIGKILL');
-    } catch (error) {
-      output += `${ String(error) }\n`;
+    // npm starts a shell and test workers, which outlive it.
+    for (const pid of [child.pid, ...listDescendants(child.pid)]) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch (error) {
+        output += `${ String(error) }\n`;
+      }
     }
   }
 
@@ -238,6 +242,20 @@ function runPart(name: string, command: readonly string[]) {
   });
 
   return { report, stop };
+}
+
+// The processes under one, each before those it started; none without ps.
+function listDescendants(root: number): readonly number[] {
+  const run = spawnSync('ps', ['-axo', 'pid=,ppid='], {
+    encoding: 'utf8', timeout: PS_TIMEOUT_MS,
+  });
+  const rows = (run.status === 0 ? run.stdout : '').trim().split('\n')
+    .map((line) => line.trim().split(/\s+/u).map(Number));
+  const listUnder = (parent: number): number[] => rows
+    .filter(([, ppid]) => ppid === parent)
+    .flatMap(([pid = 0]) => [pid, ...listUnder(pid)]);
+
+  return listUnder(root);
 }
 
 function fail(message: string): void {
