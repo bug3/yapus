@@ -34,7 +34,7 @@ const PAID_RUNS: TempFile = {
 const PROJECT_CUT = '.yapus/memory/rules/: 49 rules cut from this list by their group\'s share;'
   + ' read them all with grep "^description:" \'.yapus/memory/rules/\'*.md, then merge, shorten or'
   + ' remove rules until none is cut.';
-const UPKEEP_START = /^When the code contradicts a rule or an instruction, /u;
+const UPKEEP_START = /^When a line misstates the code, /u;
 const TIDY = 'Tidy these when the task allows: ask the person about a work item that may be'
   + ' finished, and sort what MEMORY.md holds beyond every session\'s need; an edit to an open'
   + ' entry restarts its count.';
