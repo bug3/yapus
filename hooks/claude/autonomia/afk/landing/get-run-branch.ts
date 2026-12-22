@@ -1,5 +1,5 @@
 import { runGit } from '../../../../shared/git/run-git.ts';
-import { isMasterPlan } from '../../plans/find-master-plan.ts';
+import { isMasterPlan } from '../../../shared/plans/find-master-plan.ts';
 import type { BoundPlan } from '../finish/read-plan-criteria.ts';
 import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
 import type { FinishList } from '../../../../shared/afk/finish-limits.ts';

@@ -11,7 +11,7 @@ import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
 import { countLaunches } from '../../../../shared/gates/launch/admit-launch.ts';
 import { getHybridLines } from '../../../../shared/hybrid/get-hybrid-lines.ts';
 import { readLimit } from '../../../../../shared/settings/read-limit.ts';
-import { type PlanRows, readPlanRows, toPlanId } from '../../../plans/read-plan-rows.ts';
+import { type PlanRows, readPlanRows, toPlanId } from '../../../../shared/plans/read-plan-rows.ts';
 import { type BoundPlan, getBoundPlan } from '../../finish/read-plan-criteria.ts';
 import { appendRunRow } from '../../record/append-run-row.ts';
 import { readAskedReviews } from '../../record/judge/read-asked-reviews.ts';

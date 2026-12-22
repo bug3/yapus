@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   readPlanRows,
   toPlanId,
-} from '../../../../../hooks/claude/autonomia/plans/read-plan-rows.ts';
+} from '../../../../../hooks/claude/shared/plans/read-plan-rows.ts';
 
 test('reads the rows of a Sub-plans table with their waits and files', () => {
   const plan = [

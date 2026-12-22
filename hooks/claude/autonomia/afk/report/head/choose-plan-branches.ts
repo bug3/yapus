@@ -1,6 +1,6 @@
 import { isDefaultBranch } from '../../../../shared/afk/state/get-default-branches.ts';
-import { isMasterPlan } from '../../../plans/find-master-plan.ts';
-import { readPlanRows } from '../../../plans/read-plan-rows.ts';
+import { isMasterPlan } from '../../../../shared/plans/find-master-plan.ts';
+import { readPlanRows } from '../../../../shared/plans/read-plan-rows.ts';
 import type { RunBranch } from '../../landing/get-run-branch.ts';
 import type { CountedBranch, PlanBranchReads } from './count-branch-commits.ts';
 

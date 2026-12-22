@@ -1,5 +1,5 @@
 import { runGit } from '../../../../../shared/git/run-git.ts';
-import { toPlanId } from '../../../plans/read-plan-rows.ts';
+import { toPlanId } from '../../../../shared/plans/read-plan-rows.ts';
 
 // A branch whose commits since the handover count: its name as the head
 // shows it, its tip, and the ref or commit its commits count from.
