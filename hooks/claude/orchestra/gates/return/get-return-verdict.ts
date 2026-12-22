@@ -1,10 +1,12 @@
+import { toAgentType } from '../../../shared/to-agent-type.ts';
+import { judgeCodex, type Judgment } from './judge-codex.ts';
 import { RETURN_CAP_CHARACTERS } from '../../contract/get-context.ts';
 import type { ReturnRow } from '../../record-agent-row.ts';
 import { recordAgentRow } from '../../record-agent-row.ts';
 import type { TranscriptStats } from './get-transcript-stats.ts';
 import { readTranscriptStats } from './get-transcript-stats.ts';
 import { isWorkflowAgent } from './is-workflow-agent.ts';
-import { MISSING_FIELDS, parseStop } from './parse-stop.ts';
+import { MISSING_FIELDS, parseStop, type Stop } from './parse-stop.ts';
 
 export interface Input {
   readonly stdinText: string;
@@ -13,16 +15,16 @@ export interface Input {
   // subagent back for good.
   readonly dataDir: string | undefined;
   readonly time: string;
+  readonly projectRoot?: string | undefined;
 }
 
 export type ReturnVerdict =
   | { readonly kind: 'pass' }
+  | { readonly kind: 'repeat'; readonly detail: string }
   | { readonly kind: 'shorten'; readonly detail: string };
 
-// Whether the subagent's return may reach the session: within the cap,
-// or past it on the second try, which passes so the subagent cannot loop. A
-// workflow agent returns to its script and stops with no message, so its
-// stop passes with nothing judged and nothing logged.
+// The courier must deliver the stored answer. Other agents keep the length
+// cap on the first try and pass without a message in a workflow.
 export function getReturnVerdict(input: Input): ReturnVerdict {
   const parsed = parseStop(input.stdinText);
 
@@ -32,8 +34,21 @@ export function getReturnVerdict(input: Input): ReturnVerdict {
 
   const { stop } = parsed;
   const { message } = stop;
+  const isWorkflow = stop.transcriptPath !== undefined && isWorkflowAgent(stop.transcriptPath);
 
-  if (stop.transcriptPath !== undefined && isWorkflowAgent(stop.transcriptPath)) {
+  if (stop.agentType === toAgentType('codex')) {
+    const judgment = judgeCodex(stop, input.projectRoot ?? stop.cwd, isWorkflow);
+
+    if (!isWorkflow || judgment.reason !== '') {
+      record(input, stop, judgment);
+    }
+
+    return judgment.detail === undefined
+      ? { kind: 'pass' }
+      : { kind: 'repeat', detail: judgment.detail };
+  }
+
+  if (isWorkflow) {
     return { kind: 'pass' };
   }
 
@@ -44,6 +59,25 @@ export function getReturnVerdict(input: Input): ReturnVerdict {
   const { length } = message;
   const isOver = length > RETURN_CAP_CHARACTERS;
   const isSentBack = isOver && !stop.isRetry;
+  const reason = isOver ? `${ String(length) } characters` : '';
+
+  if (!isSentBack) {
+    record(input, stop, { reason });
+
+    return { kind: 'pass' };
+  }
+
+  const detail = `the return has ${ String(length) } characters, over the cap of `
+    + `${ String(RETURN_CAP_CHARACTERS) }; return the most useful part, say what was cut `
+    + 'and name the follow-up questions';
+
+  record(input, stop, { reason, detail });
+
+  return { kind: 'shorten', detail };
+}
+
+function record(input: Input, stop: Stop, judgment: Judgment): void {
+  const message = stop.message ?? '';
 
   if (input.dataDir !== undefined && input.dataDir !== '') {
     recordAgentRow(input.dataDir, {
@@ -51,24 +85,15 @@ export function getReturnVerdict(input: Input): ReturnVerdict {
       hook: 'return',
       sessionId: stop.sessionId,
       subject: stop.agentType,
-      allowed: !isSentBack,
-      reason: isOver ? `${ String(length) } characters` : '',
+      allowed: judgment.detail === undefined,
+      reason: judgment.reason,
       agentId: stop.agentId,
       status: getFirstWord(message, 0) ?? '',
       verdict: getFirstWord(message, 1),
-      length,
+      length: message.length,
       ...getTotals(readTranscriptStats(stop.transcriptPath)),
     });
   }
-
-  return isSentBack
-    ? {
-      kind: 'shorten',
-      detail: `the return has ${ String(length) } characters, over the cap of `
-        + `${ String(RETURN_CAP_CHARACTERS) }; return the most useful part, say what was cut `
-        + 'and name the follow-up questions',
-    }
-    : { kind: 'pass' };
 }
 
 // The first word of the message's non-empty line at index, or undefined
