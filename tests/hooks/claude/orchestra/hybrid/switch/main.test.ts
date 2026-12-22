@@ -42,8 +42,8 @@ test('names the bug hunt switch at on, and only while the hunt is off', (t) => {
 
   const on = spawnSync(process.execPath, args, options);
 
-  assert.match(off.stdout, /2026-12-26T22:56Z\nThe bug hunt is off; \/orchestra:bug-hunt on /u);
-  assert.match(on.stdout, /2026-12-26T22:56Z\n\nHybrid mode is on/u);
+  assert.match(off.stdout, /2026-12-26T22:56Z\nWhat Codex is given and what it opens go to OpenAI\.\nThe bug hunt is off; \/orchestra:bug-hunt on /u);
+  assert.match(on.stdout, /go to OpenAI\.\n\nHybrid mode is on/u);
 });
 
 test('shows every session by newest use, counting only the last word for each job', (t) => {

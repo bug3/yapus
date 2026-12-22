@@ -47,9 +47,9 @@ function setup(t: TestContext) {
     start: () => {
       writeFileSync(join(directory, 'job.json'), '{}');
     },
-    end: (endedAt = 't') => {
+    end: (endedAt = 't', kind = 'answered') => {
       writeFileSync(join(directory, 'result.json'), JSON.stringify({
-        kind: 'answered', text: TEXT, status: 'DONE', verdict: 'none', endedAt,
+        kind, text: TEXT, status: 'DONE', verdict: 'none', endedAt,
       }));
     },
     log: () => readFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), 'utf8'),
@@ -136,4 +136,12 @@ test('asks for a new launch after a second question, and not after hook feedback
   assert.ok(verdict.kind === 'repeat');
   assert.match(verdict.detail, /BLOCKED\nnone\nThis agent carried one brief; its answer stands in/u);
   assert.deepEqual(session(verdict.detail.slice(verdict.detail.indexOf('BLOCKED'))), PASS);
+
+  end('2026-12-22T01:16:45.736Z', 'refused');
+
+  const refused = session(TEXT);
+
+  assert.ok(refused.kind === 'repeat');
+  assert.match(refused.detail, /brought no answer\. Launch a new orchestra:codex with the whole/u);
+  assert.doesNotMatch(refused.detail, /answer\.md/u);
 });

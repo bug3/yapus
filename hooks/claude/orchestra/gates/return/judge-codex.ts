@@ -60,9 +60,15 @@ export function judgeCodex(
 // The text the program stored or, after a second question, the way to ask
 // it: the courier would answer it itself or give the first answer again.
 function getReturn(result: Result, directory: string, stop: Stop): string {
-  return hasFollowUp(stop.transcriptPath, result.endedAt)
-    ? blocked(directory, 'refused', 'This agent carried one brief; its answer stands in '
-      + `${ join(directory, 'answer.md') }. Launch a new orchestra:codex for the next question `
-      + 'and name that file in it.').text
-    : result.text;
+  if (!hasFollowUp(stop.transcriptPath, result.endedAt)) {
+    return result.text;
+  }
+
+  const carried = result.kind === 'answered'
+    ? `This agent carried one brief; its answer stands in ${ join(directory, 'answer.md') }. `
+      + 'Launch a new orchestra:codex for the next question and name that file in it.'
+    : 'This agent carried one brief and brought no answer. Launch a new orchestra:codex with the '
+      + 'whole brief.';
+
+  return blocked(directory, 'refused', carried).text;
 }

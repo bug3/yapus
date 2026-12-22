@@ -37,9 +37,11 @@ export async function runJob(
 
     finishJob(job, blocked(job.directory, 'failed', line), tokens);
   } else {
-    const line = status === 'deadline'
+    const cause = status === 'deadline'
       ? `stopped after ${ String(LIMIT_MINUTES[job.access]) } minutes`
       : 'stopped, no call asked for it in 5 minutes';
+    const line = job.access === 'write' ? `${ cause }; its edits so far are in ${ job.folder }`
+      : cause;
 
     finishJob(job, blocked(job.directory, 'stopped', line), tokens);
   }

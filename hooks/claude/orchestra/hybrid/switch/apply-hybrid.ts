@@ -11,6 +11,7 @@ import { formatRules } from '../format-rules.ts';
 import { getCounts } from './get-counts.ts';
 
 const MODE_OFF = '; orchestra is off in this session, so the mode does not run';
+const SENT = 'What Codex is given and what it opens go to OpenAI.\n';
 const HUNT_OFF = 'The bug hunt is off; /orchestra:bug-hunt on has one Opus and one Codex read '
   + 'a plan\'s whole change.\n';
 const BLOCKED = 'The mode waits for Codex: turn it on again once Codex is back.\n';
@@ -66,5 +67,5 @@ export async function applyHybrid(
   const hint = hunt.kind === 'value' && hunt.value === 'off' ? HUNT_OFF : '';
   const rules = inForce.value === 'on' && isOrchestraOn ? `\n${ formatRules(target) }` : '';
 
-  return { kind: 'text', text: text + hint + rules };
+  return { kind: 'text', text: text + SENT + hint + rules };
 }

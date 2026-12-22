@@ -26,9 +26,10 @@ function main(): void {
   }
 }
 
+// A skill whose shell line fails does not load at all, so a failure here
+// costs the mode's lines and leaves the exit code at 0.
 function fail(detail: string): void {
   process.stderr.write(`${ formatMessage(PROGRAM, detail) }\n`);
-  process.exitCode = 2;
 }
 
 try {
