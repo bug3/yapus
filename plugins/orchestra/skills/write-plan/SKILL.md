@@ -1,6 +1,7 @@
 ---
 name: write-plan
 description: Have the plan of deep work written before its first edit, reviewed, decided with the person and built slice by slice. Use when ORCH-1 rates a task deep or the person asks for a plan.
+allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/hybrid/lines:*)
 ---
 
 - Launch `orchestra:plan-writer` with the topic, the sources and the questions the plan must settle; it writes the plan to `.yapus/plans/<YYYY-MM>/<topic>/plan.md` in the project's root, or a deep sub-plan's to `sub-plans/<part>/plan.md` inside its master's directory, and you name its absolute path in every brief that rests on it. Name the work once: its branch carries the topic, and its worktrees, commands and texts carry the same name; when the name changes during the work, rename each of them in the same change.
@@ -22,3 +23,5 @@ description: Have the plan of deep work written before its first edit, reviewed,
 - Ask each decision a slice's return leaves for the person in the turn that return arrives, while the other slices run, and make the answer a new slice that needs each slice that changes one of its files; hold no other slice for it, the slice of approved text included.
 - Take every other open decision as the plan recommends, and record it in Decisions as taken by you and open to the person's override.
 - Record each decision the person makes in Decisions as they make it, and update Status each time a slice returns, and the master plan's Status each time a sub-plan is done.
+
+!`bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/hybrid/lines "${CLAUDE_PLUGIN_DATA}" "${CLAUDE_SESSION_ID}" write-plan`
