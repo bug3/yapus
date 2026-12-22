@@ -27,19 +27,70 @@ const ANSWER = {
 } as const;
 const SUPPORTED = { evidence: 'Shown: retries\nVerdict: supported' } as const;
 const UNSUPPORTED = { evidence: 'Not shown: retries\nVerdict: unsupported' } as const;
+const UNOPENED = { evidence: 'Not shown: page unavailable\nVerdict: unopened' } as const;
 const EVIDENCE = `Not shown: Codex found against it: ${ COUNTER.claim } (${ COUNTER.url })`;
 const REFUTED = { ...ANSWER, verdict: 'refuted' } as const;
 const REFUTATION = [
   ['codex-vote:Q1.C1', REFUTED],
   ['codex-read:Q1.C1', { claims: [COUNTER], notChecked: [] }],
 ] as const;
+const CHALLENGE = [
+  ...REFUTATION,
+  ['verify-web:Q1.C1.against1', SUPPORTED],
+] as const;
+const TWO_SUPPORTING_VOTES = [
+  ...CHALLENGE,
+  ['verify-web:Q1.C1.v1', UNOPENED],
+  ['verify-web:Q1.C1.v2', SUPPORTED],
+  ['verify-web-third:Q1.C1.v3', SUPPORTED],
+] as const;
+const COMPARISON = 'verify-web-third:Q1.C1.against.v3';
+const PATCH = {
+  claim: 'The patch added retries in version 1.',
+  url: 'https://example.org/patch',
+  quote: 'Retries added.',
+} as const;
+const TWO_COUNTERS = [
+  ...CHALLENGE,
+  ['codex-vote:Q1.C1', { ...REFUTED, digests: `${ ANSWER.digests } 7cd67b10 257384d1 7dfbdfef` }],
+  ['codex-read:Q1.C1', { claims: [COUNTER, PATCH], notChecked: [] }],
+  ['verify-web:Q1.C1.against2', SUPPORTED],
+] as const;
+
+test('drops only the question that Codex answers during completeness', async () => {
+  const gather = Promise.withResolvers<typeof ANSWER>();
+  const other = 'How many attempts are made?';
+  const run = await runDive([
+    ['gather-web', { claims: [], notChecked: [] }],
+    ['codex-gather:Q1', gather.promise],
+    ['codex-read:Q1', { claims: [COUNTER], notChecked: [] }],
+    ['verify-web:Q1.X1.v1', SUPPORTED],
+    ['completeness', setImmediate({
+      unreadAreas: [],
+      unansweredQuestions: [QUESTION.question, other],
+      followUps: [],
+    })],
+  ], (label) => {
+    if (label === 'completeness') {
+      gather.resolve(ANSWER);
+    }
+  });
+  const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
+
+  assert.match(findCall(run, 'completeness')?.prompt ?? '', /0 claims, 0 verified/u);
+  assert.ok(synthesis.includes(
+    `${ COUNTER.claim } | <${ COUNTER.url }> | verified 1 of 1, found by Codex`,
+  ));
+  assert.ok(!synthesis.includes(`- Unanswered: ${ QUESTION.question }`));
+  assert.ok(synthesis.includes(`- Unanswered: ${ other }`));
+});
 
 test('revises a verified claim when the refutation arrives during completeness', async () => {
   const run = await refuteDuring('completeness');
   const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
 
   assert.match(findCall(run, 'completeness')?.prompt ?? '', /1 claims, 1 verified/u);
-  assert.ok(synthesis.includes(`not supported 1 of 3: ${ EVIDENCE }`));
+  assert.ok(synthesis.includes(`not supported 0 of 1: Not shown: retries\n  ${ EVIDENCE }`));
   assert.partialDeepStrictEqual(run.returned, {
     stats: { verified: { web: 0 }, notSupported: { web: 1 }, codex: { refuted: 1, late: 0 } },
   });
@@ -86,16 +137,15 @@ test('counts each answer once while its last check is pending', async () => {
     ['codex-gather:Q1', ANSWER],
     ['codex-read:Q1', { claims: [COUNTER], notChecked: [NOTE] }],
     ['verify-web:Q1.X1.v1', pending],
-    ...REFUTATION,
-    ['verify-web:Q1.C1.against1', SUPPORTED],
-    ['verify-web-third:Q1.C1.v3', pending],
+    ...CHALLENGE,
+    [COMPARISON, pending],
     ['completeness', setImmediate(JSON_NULL)],
   ]);
   const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
 
   assert.ok(findCall(run, 'verify-web:Q1.X1.v1') !== undefined);
-  assert.ok(findCall(run, 'verify-web-third:Q1.C1.v3') !== undefined);
-  assert.match(synthesis, /verified 1 of 1/u);
+  assert.ok(findCall(run, COMPARISON) !== undefined);
+  assert.ok(synthesis.includes(`verified 1 of 1\n  ${ EVIDENCE }`));
   assert.match(synthesis, /- Codex: .*2 late/u);
   assert.ok(!synthesis.includes(NOTE));
   assert.partialDeepStrictEqual(run.returned, {
@@ -163,66 +213,131 @@ test('takes stands as no reason for a second vote or a read', async () => {
   assert.match(findCall(run, 'synthesize')?.prompt ?? '', /1 votes, 0 refuted/u);
 });
 
-test('gives a third vote the evidence of a refutation a web agent verified', async () => {
+test('gives the comparison the evidence of a refutation a web agent verified', async () => {
   const run = await runDive([
-    ...REFUTATION,
+    ...CHALLENGE,
     ['completeness', setImmediate(JSON_NULL)],
-    ['verify-web:Q1.C1.against1', SUPPORTED],
-    ['verify-web-third:Q1.C1.v3', UNSUPPORTED],
+    [COMPARISON, UNSUPPORTED],
   ]);
-  const third = findCall(run, 'verify-web-third:Q1.C1.v3')?.prompt ?? '';
+  const third = findCall(run, COMPARISON)?.prompt ?? '';
   const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
 
   assert.ok(third.includes(CLAIM.url));
-  assert.match(third, /Open both pages/u);
+  assert.match(third, /Open every cited page/u);
   assert.match(third, /version and case/u);
   assert.match(third, /supported when the claim holds.*unsupported when the evidence against it holds/u);
   assert.doesNotMatch(third, /only when the page says/u);
   assert.ok(third.includes(`## Evidence against it\n${ EVIDENCE }`));
-  assert.ok(synthesis.includes(`not supported 1 of 3: ${ EVIDENCE }`));
+  assert.ok(synthesis.includes(`not supported 0 of 1: Not shown: retries\n  ${ EVIDENCE }`));
   assert.partialDeepStrictEqual(run.returned, { stats: { codex: { votes: 1, refuted: 1 } } });
 });
 
-test('keeps the counterclaim under a claim verified by the third vote', async () => {
+test('keeps the counterclaim under a claim verified by the comparison', async () => {
   const run = await runDive([
-    ...REFUTATION,
+    ...CHALLENGE,
     ['completeness', setImmediate(JSON_NULL)],
-    ['verify-web:Q1.C1.against1', SUPPORTED],
-    ['verify-web-third:Q1.C1.v3', SUPPORTED],
+    [COMPARISON, SUPPORTED],
   ]);
   const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
 
-  assert.ok(synthesis.includes(`verified 2 of 3\n  ${ EVIDENCE }\n`));
+  assert.ok(synthesis.includes(`verified 1 of 1\n  ${ EVIDENCE }\n`));
   assert.match(synthesis, /Keep each line of evidence against a verified claim under its fact/u);
 });
 
-test('keeps the checked counterclaim when both votes refute the claim', async () => {
+test('keeps both negative votes and the counterclaim when the comparison abstains', async () => {
   const run = await runDive([
-    ...REFUTATION,
+    ...CHALLENGE,
     ['verify-web:Q1.C1.v1', UNSUPPORTED],
-    ['verify-web:Q1.C1.against1', SUPPORTED],
+    ['verify-web:Q1.C1.v2', UNSUPPORTED],
+    [COMPARISON, UNOPENED],
+    ['completeness', setImmediate(JSON_NULL)],
   ]);
   const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
 
-  assert.ok(synthesis.includes(`not supported 0 of 2: ${ EVIDENCE }`));
+  assert.ok(synthesis.includes(`not supported 0 of 2: Not shown: retries\n  ${ EVIDENCE }`));
+});
+
+test('a supporting comparison settles the claim when the first page did not open', async () => {
+  const run = await runDive([
+    ...TWO_SUPPORTING_VOTES,
+    [COMPARISON, SUPPORTED],
+    ['completeness', setImmediate(JSON_NULL)],
+  ]);
+  const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
+
+  assert.partialDeepStrictEqual(run.returned, { stats: { verified: { web: 1 } } });
+  assert.ok(synthesis.includes(`verified 1 of 1\n  ${ EVIDENCE }`));
+});
+
+test('keeps both supporting votes when the comparison cannot open a page', async () => {
+  const run = await runDive([
+    ...TWO_SUPPORTING_VOTES,
+    [COMPARISON, UNOPENED],
+    ['completeness', setImmediate(JSON_NULL)],
+  ]);
+  const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
+
+  assert.ok(synthesis.includes(`verified 2 of 2\n  ${ EVIDENCE }`));
+});
+
+test('keeps the checked counterclaim and URL under an unverified claim', async () => {
+  const run = await runDive([
+    ...CHALLENGE,
+    ['verify-web:Q1.C1.v1', UNOPENED],
+    ['verify-web:Q1.C1.v2', SUPPORTED],
+    ['verify-web-third:Q1.C1.v3', UNOPENED],
+    [COMPARISON, UNOPENED],
+    ['completeness', setImmediate(JSON_NULL)],
+  ]);
+  const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
+
+  assert.ok(synthesis.includes(
+    `## Unverified\n\n- ${ CLAIM.claim } | <${ CLAIM.url }> | undecided 1 of 1\n  ${ EVIDENCE }\n`,
+  ));
+});
+
+test('compares and prints both confirmed counterclaims in one decision', async () => {
+  const run = await runDive([
+    ...TWO_COUNTERS,
+    [COMPARISON, SUPPORTED],
+    ['completeness', setImmediate(JSON_NULL)],
+  ]);
+  const patch = `Not shown: Codex found against it: ${ PATCH.claim } (${ PATCH.url })`;
+  const comparison = findCall(run, COMPARISON)?.prompt ?? '';
+  const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
+
+  assert.deepEqual(listLabels(run, 'verify-web-third'), [COMPARISON]);
+  assert.ok(comparison.includes(`${ EVIDENCE }\n${ patch }`));
+  assert.ok(synthesis.includes(`verified 1 of 1\n  ${ EVIDENCE }\n  ${ patch }`));
+});
+
+test('keeps a confirmed counterclaim while the other check is pending', async () => {
+  const run = await runDive([
+    ...TWO_COUNTERS,
+    ['verify-web:Q1.C1.against1', Promise.withResolvers<never>().promise],
+    ['completeness', setImmediate(JSON_NULL)],
+  ]);
+  const synthesis = findCall(run, 'synthesize')?.prompt ?? '';
+
+  assert.ok(synthesis.includes(`${ PATCH.claim } (${ PATCH.url })`));
+  assert.ok(!synthesis.includes(EVIDENCE));
 });
 
 test('keeps the two third votes distinct when the first agent casts no vote', async () => {
   const run = await runDive([
-    ...REFUTATION,
+    ...CHALLENGE,
     ['verify-web:Q1.C1.v1', JSON_NULL],
     ['verify-web:Q1.C1.v2', SUPPORTED],
     ['verify-web-third:Q1.C1.v3', SUPPORTED],
-    ['verify-web:Q1.C1.against1', SUPPORTED],
-    ['verify-web-third:Q1.C1.against.v3', UNSUPPORTED],
+    [COMPARISON, UNSUPPORTED],
     ['completeness', setImmediate(JSON_NULL)],
   ]);
 
   assert.deepEqual(listLabels(run, 'verify-web-third'), [
-    'verify-web-third:Q1.C1.against.v3',
+    COMPARISON,
     'verify-web-third:Q1.C1.v3',
   ]);
-  assert.match(findCall(run, 'synthesize')?.prompt ?? '', /not supported 0 of 2/u);
+  assert.match(findCall(run, 'synthesize')?.prompt ?? '', /not supported 0 of 1/u);
 });
 
 test('keeps the first vote when the evidence of a refutation does not hold', async () => {
@@ -309,10 +424,9 @@ async function refuteDuring(stage: 'completeness' | 'synthesize'): Promise<Workf
   const vote = Promise.withResolvers<typeof REFUTED>();
 
   return await runDive([
-    ...REFUTATION,
+    ...CHALLENGE,
     ['codex-vote:Q1.C1', vote.promise],
-    ['verify-web:Q1.C1.against1', SUPPORTED],
-    ['verify-web-third:Q1.C1.v3', UNSUPPORTED],
+    [COMPARISON, UNSUPPORTED],
     [stage, setImmediate(stage === 'completeness' ? JSON_NULL : { outcome: 'written' })],
   ], (label) => {
     if (label === stage) {
