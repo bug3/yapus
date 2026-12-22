@@ -20,7 +20,7 @@ Read the diff from the file the brief names, then each changed file you can open
 
 ## What to return
 
-- After DONE, on the next line, the verdict: REWORK with the number of defects, or APPROVE when there is none. When you could not read the whole diff, or lack what a judgment needs, return PARTIAL, QUESTIONS or BLOCKED with the reason and no verdict.
-- Every finding you have, also one you are not sure of, marked so: the defects first, the most severe on top, each with its severity, file:line, the defect in one sentence and the failure it causes; then the nits. A breach of a standard names its rule id. When the return would pass its limit, cut the nits first and say so.
+- After DONE, on the next line, the verdict: REWORK with the number of defects, or APPROVE when there is none. When you could not read the whole diff, or a file a judgment turns on, return PARTIAL, QUESTIONS or BLOCKED with the reason and no verdict. What only a run would show is no such reason.
+- The defects, the most severe first, each with its severity, file:line, the defect in one sentence and the failure it causes. Then each suspicion that reading could not settle, marked unsure; it does not count toward REWORK. Then the nits. A breach of a standard names its rule id. When the return would pass its limit, cut the nits first and say so.
 - The places you checked by hand.
 - In a section of its own, what cannot be verified without running something. It does not count toward REWORK, unlike a claim that shows no evidence.

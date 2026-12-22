@@ -532,7 +532,6 @@ test('gives the diff reviewer how a defect is judged without the brief and retur
   assert.doesNotMatch(instructions, /^## How to judge/m);
   assert.doesNotMatch(instructions, /^Read the diff from the file/m);
   assert.doesNotMatch(instructions, /^- After DONE, on the next line, the verdict/m);
-  assert.doesNotMatch(instructions, /^- Every finding you have/m);
 });
 
 test('refuses a plan writer whose definition lacks the section on the plan', (t) => {
