@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { recordAgentRow } from '../../../../../../hooks/claude/orchestra/record-agent-row.ts';
@@ -27,6 +28,22 @@ test('keeps a session on over a global off even when Codex is blocked', (t) => {
     + 'The mode waits for Codex: turn it on again once Codex is back.\n');
   assert.equal(off.stdout, `wrote ${ global }; this session's hybrid mode is on (session)\n`);
   assert.equal(show.stdout, 'hybrid: on (session)\nCodex is not signed in; run codex login\n');
+});
+
+test('names the bug hunt switch at on, and only while the hunt is off', (t) => {
+  const { pluginDataDir, stateDirectory, env } = makeStateDirs(t, PLUGIN);
+  const { bin } = makeCodex(t);
+  const options = { env: { ...env, PATH: bin }, encoding: 'utf8', timeout: 10000 } as const;
+  const args = [MAIN, pluginDataDir, 's1', 'on'];
+  const off = spawnSync(process.execPath, args, options);
+
+  mkdirSync(join(stateDirectory, 'global', 'orchestra'), { recursive: true });
+  writeFileSync(join(stateDirectory, 'global', 'orchestra', 'bug-hunt'), 'on');
+
+  const on = spawnSync(process.execPath, args, options);
+
+  assert.match(off.stdout, /2026-12-26T22:56Z\nThe bug hunt is off; \/orchestra:bug-hunt on /u);
+  assert.match(on.stdout, /2026-12-26T22:56Z\n\nHybrid mode is on/u);
 });
 
 test('shows every session by newest use, counting only the last word for each job', (t) => {

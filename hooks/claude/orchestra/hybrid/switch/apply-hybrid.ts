@@ -3,6 +3,7 @@ import type { SettingChange } from '../../../../shared/settings/parse-change.ts'
 import {
   describeInvalidHybrid, HYBRID, type Hybrid, tryReadHybrid,
 } from '../../../../shared/settings/hybrid/read-hybrid.ts';
+import { tryReadBugHunt } from '../../../../shared/settings/read-bug-hunt.ts';
 import { readMode } from '../../../../shared/settings/read-mode.ts';
 import { writeSetting } from '../../../../shared/settings/write-setting.ts';
 import { readCodex } from '../../codex/account/read-codex.ts';
@@ -10,6 +11,8 @@ import { formatRules } from '../format-rules.ts';
 import { getCounts } from './get-counts.ts';
 
 const MODE_OFF = '; orchestra is off in this session, so the mode does not run';
+const HUNT_OFF = 'The bug hunt is off; /orchestra:bug-hunt on has one Opus and one Codex read '
+  + 'a plan\'s whole change.\n';
 const BLOCKED = 'The mode waits for Codex: turn it on again once Codex is back.\n';
 
 export type Applied =
@@ -59,7 +62,9 @@ export async function applyHybrid(
     return { kind: 'text', text: text + BLOCKED };
   }
 
+  const hunt = tryReadBugHunt(dataDir, sessionId);
+  const hint = hunt.kind === 'value' && hunt.value === 'off' ? HUNT_OFF : '';
   const rules = inForce.value === 'on' && isOrchestraOn ? `\n${ formatRules(target) }` : '';
 
-  return { kind: 'text', text: text + rules };
+  return { kind: 'text', text: text + hint + rules };
 }
