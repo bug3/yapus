@@ -94,7 +94,7 @@ const COMPONENTS: readonly Component[] = [
     'plan-writer', 'reader', 'research-writer', 'runner', 'web-researcher',
   ].map((name) => ['orchestra', 'agents', name] as const),
   ...[
-    'agent-limit', 'agent-report', 'bug-hunt', 'status', 'switch', 'write-plan',
+    'agent-limit', 'agent-report', 'bug-hunt', 'hybrid', 'status', 'switch', 'write-plan',
   ].map((name) => ['orchestra', 'skills', name] as const),
   ...['exclude', 'include', 'machine', 'repo', 'upgrade']
     .map((name) => ['ordo', 'skills', name] as const),

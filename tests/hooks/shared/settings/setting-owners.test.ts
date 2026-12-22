@@ -21,6 +21,7 @@ import { LAUNCHES } from '../../../../hooks/claude/shared/gates/launch/admit-lau
 import { HANDOFF } from '../../../../hooks/claude/shared/gates/launch/inherited-budget.ts';
 import { ROLES } from '../../../../hooks/codex/orchestra/roles/select-worker.ts';
 import { BUG_HUNT } from '../../../../hooks/shared/settings/read-bug-hunt.ts';
+import { HYBRID } from '../../../../hooks/shared/settings/hybrid/read-hybrid.ts';
 import { LIMIT } from '../../../../hooks/shared/settings/read-limit.ts';
 import { MODE } from '../../../../hooks/shared/settings/read-mode.ts';
 import type { Leaf } from '../../../../hooks/shared/settings/resolve-setting.ts';
@@ -29,7 +30,7 @@ import type { Leaf } from '../../../../hooks/shared/settings/resolve-setting.ts'
 // also the one autonomia's run start writes, and ROLES the one Codex's worker
 // selection reads.
 const LEAVES: readonly Leaf[] = [
-  MODE, LIMIT, BUG_HUNT, AGENTS, HANDOVERS, LAUNCHES, ROLES,
+  MODE, LIMIT, BUG_HUNT, HYBRID, AGENTS, HANDOVERS, LAUNCHES, ROLES,
   STATE, PROMPT, LIMIT_RECORD, ACTIVE_MARKER, RUN_INDEX,
   HEADS, CRASHES, LAST_STOP, FALLBACKS, FAILURES,
   SESSION_RECORD, HANDOFF,
@@ -40,6 +41,7 @@ test('names the plugin that owns each setting and state leaf', () => {
     'orchestra mode',
     'orchestra launch-limit',
     'orchestra bug-hunt',
+    'orchestra hybrid',
     'orchestra agents.jsonl',
     'orchestra handovers',
     'orchestra launches',
