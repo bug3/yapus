@@ -218,9 +218,6 @@ test('prints the guide on a second apply and changes nothing', (t) => {
   assert.deepEqual(readTrees(migration), before);
 });
 
-// The state an apply leaves that made its first two steps and failed at the
-// third: the moved file at its target, both sources gone, the backup of that
-// run and the moves file still in place.
 test('prints a list longer than a pipe holds to its end', (t) => {
   const why = 'x'.repeat(200000);
   const migration = makeMigration(t, [{ remove: 'a.md', why }]);
@@ -233,6 +230,9 @@ test('prints a list longer than a pipe holds to its end', (t) => {
   );
 });
 
+// The state an apply leaves that made its first two steps and failed at the
+// third: the moved file at its target, both sources gone, the backup of that
+// run and the moves file still in place.
 test('lists the steps a failed apply made as already made and makes the rest', (t) => {
   const migration = makeMigration(t, [
     { move: 'a.md', to: 'rules/a-rule.md' },
