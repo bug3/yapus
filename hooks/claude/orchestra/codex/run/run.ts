@@ -8,7 +8,7 @@ import { isHybridOn } from '../../../../shared/settings/hybrid/is-hybrid-on.ts';
 import { HYBRID_OFF } from '../../gates/launch/get-refusal.ts';
 import { readCodex } from '../account/read-codex.ts';
 import { type Brief, parseBrief } from '../brief/parse-brief.ts';
-import { hasFollowUp, readBrief } from '../brief/read-brief.ts';
+import { readBrief } from '../brief/read-brief.ts';
 import { blocked, finishJob, loadJob } from '../record/finish-job.ts';
 import { prepareDirectory, readJob } from '../record/read-job.ts';
 import type { Call } from './parse-call.ts';
@@ -24,15 +24,7 @@ export async function run(call: Call, env: NodeJS.ProcessEnv, waitMs = WAIT_MS):
   const state = readJob(projectRoot, sessionId, agentId);
 
   if (state.kind === 'ended') {
-    if (!hasFollowUp(call.transcript, agentId, state.result.endedAt)) {
-      return state.result.text;
-    }
-
-    const directory = prepareDirectory(projectRoot, sessionId, agentId);
-    const path = join(directory, 'answer.md');
-
-    return refuse(directory, `This agent carried one brief; its answer stands in ${ path }. `
-      + 'Launch a new orchestra:codex for the next question and name that file in it.');
+    return state.result.text;
   }
 
   const directory = prepareDirectory(projectRoot, sessionId, agentId);

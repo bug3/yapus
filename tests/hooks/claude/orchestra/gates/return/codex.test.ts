@@ -35,15 +35,21 @@ function setup(t: TestContext) {
   }
 
   return {
-    session: (message: string) => judge({ last_assistant_message: message }),
+    session: (message: string) => judge({
+      last_assistant_message: message, agent_transcript_path: join(projectRoot, 'agent.jsonl'),
+    }),
+    transcript: (lines: readonly object[]) => {
+      writeFileSync(join(projectRoot, 'agent.jsonl'), lines.map((line) => JSON.stringify(line))
+        .join('\n'));
+    },
     workflow: () => judge({ agent_transcript_path: join(projectRoot, 'agent-a1.jsonl') }),
     reader: () => judge({ agent_type: 'orchestra:reader', last_assistant_message: 'DONE' }),
     start: () => {
       writeFileSync(join(directory, 'job.json'), '{}');
     },
-    end: () => {
+    end: (endedAt = 't') => {
       writeFileSync(join(directory, 'result.json'), JSON.stringify({
-        kind: 'answered', text: TEXT, status: 'DONE', verdict: 'none', endedAt: 't',
+        kind: 'answered', text: TEXT, status: 'DONE', verdict: 'none', endedAt,
       }));
     },
     log: () => readFileSync(join(dataDir, 'global', 'orchestra', 'agents.jsonl'), 'utf8'),
@@ -107,4 +113,27 @@ test('leaves a reader with the same id alone', (t) => {
 
   start();
   assert.deepEqual(reader(), PASS);
+});
+
+test('asks for a new launch after a second question, and not after hook feedback', (t) => {
+  const { session, end, transcript } = setup(t);
+  const later = { type: 'user', timestamp: '2026-12-22T01:16:49.307Z', isMeta: true } as const;
+  const feedback = { ...later, message: { content: 'Stop hook feedback:\nreturn exactly' } };
+  // As Claude Code 2.1.354 records a SendMessage to a subagent.
+  const sent = {
+    ...later, origin: { kind: 'coordinator' },
+    message: { content: 'The coordinator sent a message while you were working:\nAnd 2 + 2?' },
+  };
+
+  end('2026-12-22T01:16:45.736Z');
+  transcript([feedback, { ...sent, timestamp: '2026-12-22T01:16:40.000Z' }]);
+  assert.deepEqual(session(TEXT), PASS);
+
+  transcript([feedback, sent]);
+
+  const verdict = session(TEXT);
+
+  assert.ok(verdict.kind === 'repeat');
+  assert.match(verdict.detail, /BLOCKED\nnone\nThis agent carried one brief; its answer stands in/u);
+  assert.deepEqual(session(verdict.detail.slice(verdict.detail.indexOf('BLOCKED'))), PASS);
 });

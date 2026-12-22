@@ -17,26 +17,6 @@ export function readBrief(transcript: string, agentId: string): string {
   return isWorkflow ? unframe(text) : text;
 }
 
-// Claude records tools and hook retries as user turns too.
-export function hasFollowUp(transcript: string, agentId: string, endedAt: string): boolean {
-  const end = Date.parse(endedAt);
-
-  return readAgent(transcript, agentId).lines.some((line) => {
-    if (line.type !== 'user' || line.isMeta === true || line.toolUseResult !== undefined
-      || typeof line.timestamp !== 'string' || !(Date.parse(line.timestamp) > end)) {
-      return false;
-    }
-
-    if (getBlocks(line).some((block) => block.type === 'tool_result')) {
-      return false;
-    }
-
-    const text = messageText(line).trim();
-
-    return text !== '' && !/^(?:SubagentStop|Stop) hook feedback:/u.test(text);
-  });
-}
-
 function readAgent(transcript: string, agentId: string) {
   const agents = join(transcript.replace(/\.jsonl$/u, ''), 'subagents');
   const file = `agent-${ agentId }.jsonl`;

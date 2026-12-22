@@ -75,6 +75,10 @@ function getArgs(job: Job): string[] {
     '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories',
     '--output-schema', SCHEMA, '--json', '-o', join(directory, 'raw.json'),
     '-m', model, '-c', `model_reasoning_effort="${ effort }"`, '-c', 'approval_policy="never"',
+    // A config layer other than the person's, such as the repository's, may
+    // widen the sandbox too.
+    '-c', 'sandbox_workspace_write.writable_roots=[]',
+    '-c', 'sandbox_workspace_write.network_access=false',
     '-s', access === 'write' ? 'workspace-write' : 'read-only', ...search, '-',
   ];
 }

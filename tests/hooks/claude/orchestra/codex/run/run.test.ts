@@ -93,11 +93,12 @@ test('prints RUNNING at a short wait, then prints the stored result again', asyn
 
   assert.match(answer, /^DONE/u);
   assert.match(calls, /"exec","--ignore-user-config","--no-subagents"/u);
-  assert.doesNotMatch(calls, /writable_roots/u);
   assert.equal(await run(call, env, WAIT_MS), answer);
   assert.equal(readFileSync(log, 'utf8'), calls);
   assert.ok(calls.includes(JSON.stringify([
     '-m', 'gpt-x', '-c', 'model_reasoning_effort="low"', '-c', 'approval_policy="never"',
+    '-c', 'sandbox_workspace_write.writable_roots=[]',
+    '-c', 'sandbox_workspace_write.network_access=false',
     '-s', 'workspace-write', '-c', 'web_search="disabled"', '-C', folder, '-',
   ]).slice(1)));
 });
@@ -124,46 +125,6 @@ test('gives only digests for distinct normalized JSON text values in web answers
   ]).slice(1)));
   assert.doesNotMatch(calls, /"-C"/u);
   assert.match(calls, /"exec","--ignore-user-config","--no-subagents"/u);
-});
-
-test('blocks a later question but replays the answer after hook feedback and tools', async (t) => {
-  const { call, file, directory, record } = setup(t, 'Ask');
-  const { bin, log } = makeCodex(t);
-  const env = { PATH: bin };
-  const first = await run(call, env, WAIT_MS);
-  const job = readJob(call.projectRoot, call.sessionId, call.agentId);
-  const rows = readFileSync(record, 'utf8');
-  const calls = readFileSync(log, 'utf8');
-  const path = join(directory, 'answer.md');
-
-  assert.ok(job.kind === 'ended');
-  const timestamp = new Date(Date.parse(job.result.endedAt) + 1).toISOString();
-
-  for (const line of [
-    { timestamp: job.result.endedAt, message: { content: 'At the end' } },
-    { timestamp, isMeta: true, message: { content: 'Try again' } },
-    { timestamp, message: { content: 'SubagentStop hook feedback:\nTry again' } },
-    { timestamp, message: { content: [
-      { type: 'tool_result', content: first }, { type: 'text', text: 'Tool reminder' },
-    ] } },
-  ]) {
-    appendFileSync(file, `\n${ JSON.stringify({ type: 'user', ...line }) }`);
-  }
-
-  assert.equal(await run(call, env, WAIT_MS), first);
-
-  const message = { content: [{ type: 'text', text: 'What else?' }] };
-  const expected = `BLOCKED\nnone\nThis agent carried one brief; its answer stands in ${ path }. `
-    + 'Launch a new orchestra:codex for the next question and name that file in it.\njob: a1';
-
-  appendFileSync(file, `\n${ JSON.stringify({ type: 'user', timestamp, message }) }`);
-  assert.equal(await run(call, env, WAIT_MS), expected);
-  const stored = readJob(call.projectRoot, call.sessionId, call.agentId);
-
-  assert.ok(stored.kind === 'ended' && stored.result.text === expected);
-  assert.equal(readFileSync(path, 'utf8'), 'yes');
-  assert.equal(readFileSync(record, 'utf8'), rows);
-  assert.equal(readFileSync(log, 'utf8'), calls);
 });
 
 test('marks a dead job without a result failed', async (t) => {

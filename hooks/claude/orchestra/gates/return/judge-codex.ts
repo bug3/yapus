@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
-import { prepareDirectory, readJob } from '../../codex/record/read-job.ts';
+import { blocked } from '../../codex/record/finish-job.ts';
+import { prepareDirectory, readJob, type Result } from '../../codex/record/read-job.ts';
+import { hasFollowUp } from './has-follow-up.ts';
 import type { Stop } from './parse-stop.ts';
 
 const MAX_SEND_BACKS = 3;
@@ -31,12 +33,14 @@ export function judgeCodex(
   }
 
   const job = readJob(projectRoot, sessionId, agentId);
+  const directory = prepareDirectory(projectRoot, sessionId, agentId);
+  const text = job.kind === 'ended' ? getReturn(job.result, directory, stop) : NO_ANSWER;
 
-  if (job.kind === 'ended' && (isWorkflow || job.result.text.trim() === stop.message?.trim())) {
+  if (job.kind === 'ended' && (isWorkflow || text.trim() === stop.message?.trim())) {
     return { reason: '' };
   }
 
-  const path = join(prepareDirectory(projectRoot, sessionId, agentId), 'send-backs');
+  const path = join(directory, 'send-backs');
   const count = existsSync(path) ? Number(readFileSync(path, 'utf8')) : 0;
   const reason = 'not the stored text';
 
@@ -50,7 +54,15 @@ export function judgeCodex(
     return { reason, detail: AGAIN };
   }
 
-  const text = job.kind === 'ended' ? job.result.text : NO_ANSWER;
-
   return { reason, detail: `return exactly this text and nothing else:\n${ text }` };
+}
+
+// The text the program stored or, after a second question, the way to ask
+// it: the courier would answer it itself or give the first answer again.
+function getReturn(result: Result, directory: string, stop: Stop): string {
+  return hasFollowUp(stop.transcriptPath, result.endedAt)
+    ? blocked(directory, 'refused', 'This agent carried one brief; its answer stands in '
+      + `${ join(directory, 'answer.md') }. Launch a new orchestra:codex for the next question `
+      + 'and name that file in it.').text
+    : result.text;
 }
