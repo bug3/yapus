@@ -18,6 +18,7 @@ import type { ReadyWork } from './get-ready-work.ts';
 // when asking failed.
 export interface DirectionInput {
   readonly time: string;
+  readonly companion: string;
   readonly state: RunState;
   readonly rows: readonly StoredRow[];
   readonly plan: { readonly kind: 'master' | 'slices'; readonly rows: readonly PlanRow[] }
@@ -63,6 +64,7 @@ const DIRECTION = 'direction';
 const BUILDERS: ReadonlySet<string> = new Set(['orchestra:finisher', 'orchestra:builder']);
 const PLAN_REVIEWER = 'orchestra:plan-reviewer';
 const RUN_PLAN = 'the run\'s plan';
+const SLICE_ID = /^S\d+$/u;
 const SUB_PLAN = /^SP\d+$/u;
 const NONE = 'none';
 const REVIEW_CRITERION = 'The work of the run since the handover heads toward every goal in '
@@ -89,7 +91,7 @@ export function isDirectionDue(
 // reason with the answer the main agent gives, and the line the screen shows;
 // first the verdict of a direction review that came after the last row the
 // last check read (getReadBound), as do the revisions it counts, and last
-// the launch of the review the facts ask for, when they ask for one.
+// the review the facts ask for, when due, and the companion in hybrid mode.
 // Counts read top-level launches alone. Reads nothing but its arguments.
 export function getDirectionFacts(input: DirectionInput): DirectionFacts {
   const { time, rows, plan, work } = input;
@@ -108,6 +110,7 @@ export function getDirectionFacts(input: DirectionInput): DirectionFacts {
     ...getRepeatLines(input.launches),
     getRevisionLine(rows, last),
     ...getAskLines(input.review, input.reviewCause),
+    ...(input.companion === '' ? [] : [input.companion]),
   ];
 
   return {
@@ -269,7 +272,12 @@ function getDoneSince(done: readonly PlanRow[], last: StoredRow): PlanRow[] {
 function getLaunchLine(launches: readonly SessionLaunch[], last: StoredRow | undefined): string {
   const since = last === undefined ? Number.NEGATIVE_INFINITY : Date.parse(getTime(last));
   const after = getTopLevel(launches).filter((launch) => Date.parse(launch.time) > since);
-  const building = after.filter(({ agentType }) => BUILDERS.has(agentType)).length;
+  // A Codex launch names a slice only when it builds it; a sub-plan's id alone
+  // stands on its reviews too.
+  const building = after.filter(({ agentType, tags }) => BUILDERS.has(agentType)
+    || (agentType === toAgentType('codex')
+      && tags.some((tag) => SLICE_ID.test(toPlanId(tag) ?? ''))))
+    .length;
   const reviews = after.filter(({ agentType }) => agentType === PLAN_REVIEWER).length;
 
   return `- Launches since the last check: ${ String(building) } for building, `

@@ -104,6 +104,7 @@ test('is the usage for anything else', () => {
     ['confirm', ...QUOTE],
     ['confirm', '0', ...QUOTE],
     ['confirm', '2', '--choice', 'YAML', ...QUOTE],
+    ['sorting', '2026-12:4'],
     ['lesson', '2026-12:4', '--home', 'nothing'],
     ['lesson', '2026-12:4', '--home', 'nothing', '--reason', ' '],
     ['lesson', '2026-12:4', '--home', 'rules', '--reason', 'r'],

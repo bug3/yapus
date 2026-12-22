@@ -22,6 +22,7 @@ const FACTS: RunFacts = {
   sessionId: 's1',
   branch: { kind: 'other', name: 'feat/x' },
   bugHunt: { kind: 'value', value: 'off', source: 'default', path: '/data/bug-hunt' },
+  hybrid: '',
   hasPlanFile: false,
   agreement: undefined,
 };
@@ -31,6 +32,14 @@ test('fills every placeholder of the run text', () => {
 
   assert.doesNotMatch(text, /\{[a-z-]+\}/u);
   assert.match(text, /^- Deadline: 2026-11-30T23:23:04\.539Z, 12 hours after the handover\.$/mu);
+});
+
+test('leaves the long step unchanged with hybrid mode off', () => {
+  const template = readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8');
+  const step = template.split('\n').find((line) => line.includes('{hybrid}'));
+
+  assert.ok(step !== undefined);
+  assert.equal(formatRunText(step, FACTS), step.replace('{hybrid}', ''));
 });
 
 test('fills the limits the run is held to', () => {
@@ -177,7 +186,10 @@ test('has the start check R0 judged before the list is recorded as revision 0', 
   assert.ok(text.includes(`\n5. Run \`${ record } judge R0\` and launch `
     + '`orchestra:diff-reviewer` in the background as the line it prints says, with the '
     + 'description `[standard] judge R0`, and give it the handover text below verbatim when the '
-    + 'run has one: it answers whether a goal the person asked for is missing from the goals or '
+    + 'run has one. When the handover text is missing or names no goal, also give the reviewer, '
+    + 'verbatim, the agreement\'s finish points or, with no agreement, the person\'s lines in the '
+    + 'conversation that set the scope. The reviewer answers whether a goal the person asked for '
+    + 'is missing from the goals or '
     + 'a goal can stay unreached when every item passes, and names the counter example.\n'
     + '6. Open your next message with the '
     + 'goals, the finish list, the fences, the branch and the weekly limit\'s reading with its '

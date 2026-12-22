@@ -51,6 +51,19 @@ test('prints the defaults and no launches for an empty data dir', (t) => {
   );
 });
 
+test('prints the hybrid mode after the bug hunt when on', (t) => {
+  const { pluginDataDir, stateDirectory, env } = makeStateDirs(t, PLUGIN);
+  const dir = join(stateDirectory, 'sessions', 's1', 'orchestra');
+
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'hybrid'), 'on');
+  assert.equal(
+    runStatus([pluginDataDir, 's1'], makeTempDir(t), env).stdout,
+    'mode: on (default)\nbug hunt: off (default)\nhybrid: on (session)\n'
+      + 'launch limit: 60 (default)\nlaunches this session: 0\n',
+  );
+});
+
 test('prints the global mode, bug hunt and limit with the source global', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
 

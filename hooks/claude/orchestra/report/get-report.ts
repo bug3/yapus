@@ -29,6 +29,7 @@ export function getReport(path: string, text: string, { words, bugHunt }: Readin
     first: times[0],
     last: times.at(-1),
     stats,
+    codex: rows.filter((row) => row.hook === 'codex'),
     findings: getFindings({ stats, rework: getRework(rows, words), sessions, bugHunt }),
     refusals: getRefusals(rows),
   });

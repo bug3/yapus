@@ -3,16 +3,16 @@ import { isAbsolute } from 'node:path';
 import { formatMessage } from '../../../../shared/format-message.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { getTarget } from '../../../../shared/settings/get-target.ts';
-import { type BugHuntLine, getBugHuntLine } from './get-bug-hunt-line.ts';
+import { type BugHuntLine, getHuntInstructions } from './get-bug-hunt-line.ts';
 
 const PROGRAM = 'orchestra hunt count';
 const USAGE = 'usage: orchestra hunt count <dataDir> <sessionId> <projectRoot> <tip> [<base>]; '
   + 'give a data dir, an id of letters, digits and hyphens, an absolute project path, the tip '
   + 'of the change and, when one is needed, the branch it was built on, and nothing else';
 
-function main(): void {
+async function main(): Promise<void> {
   try {
-    stop(getOutcome(process.argv.slice(2), process.env));
+    stop(await getOutcome(process.argv.slice(2), process.env));
   } catch (error) {
     stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; fix the program` });
   }
@@ -22,7 +22,10 @@ function main(): void {
 // environment, so the switch is read where the status reads it; the data dir
 // is the state directory the printed command carries, taken as given. git
 // runs with the environment.
-function getOutcome(args: readonly string[], env: NodeJS.ProcessEnv): BugHuntLine {
+async function getOutcome(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+): Promise<BugHuntLine> {
   const [dataDir, sessionId, projectRoot = '', tip = '', base, ...extra] = args;
   const target = getTarget(dataDir, sessionId);
 
@@ -36,7 +39,7 @@ function getOutcome(args: readonly string[], env: NodeJS.ProcessEnv): BugHuntLin
     return { kind: 'failure', detail: USAGE };
   }
 
-  return getBugHuntLine({ ...target, projectRoot, tip, base, env });
+  return getHuntInstructions({ ...target, projectRoot, tip, base, env });
 }
 
 function stop(outcome: BugHuntLine): never {
@@ -57,4 +60,4 @@ function write(outcome: BugHuntLine): 0 | 2 {
   }
 }
 
-main();
+await main();

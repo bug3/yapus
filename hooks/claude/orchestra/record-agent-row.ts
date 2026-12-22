@@ -81,7 +81,28 @@ export interface ResumeRow {
   readonly toolUseId: string;
 }
 
-export type Row = LaunchRow | ReturnRow | EndRow | ResumeRow;
+export interface CodexRow extends Base {
+  readonly hook: 'codex';
+  readonly agentId: string;
+  readonly use: string;
+  readonly model: string;
+  readonly effort: string;
+  readonly access: string;
+  readonly status: 'answered' | 'failed' | 'stopped';
+  readonly tokens: number;
+  readonly durationMs: number;
+}
+
+export const OUTCOMES = ['changed', 'found', 'same', 'wrong', 'late'] as const;
+
+export interface OutcomeRow extends Base {
+  readonly hook: 'outcome';
+  readonly agentId: string;
+  readonly use: string;
+  readonly outcome: typeof OUTCOMES[number];
+}
+
+export type Row = LaunchRow | ReturnRow | EndRow | ResumeRow | CodexRow | OutcomeRow;
 
 export const AGENTS: Leaf = { plugin: 'orchestra', name: 'agents.jsonl' };
 

@@ -1,3 +1,5 @@
+import { getMedian } from '../../shared/report/get-median.ts';
+import type { CodexRow } from '../record-agent-row.ts';
 import type { AgentStats } from './get-agent-stats.ts';
 import type { Finding } from './get-findings.ts';
 
@@ -8,6 +10,7 @@ export interface Report {
   readonly sessions: number;
   readonly first: string | undefined;
   readonly last: string | undefined;
+  readonly codex: readonly CodexRow[];
   readonly stats: readonly AgentStats[];
   readonly findings: readonly Finding[];
   readonly refusals: readonly (readonly [string, number])[];
@@ -17,6 +20,9 @@ const AGENT_HEAD: readonly string[] = [
   'agent type', 'launches', 'refused', 'completed', 'capped', 'no return', 'returns', 'sent back',
   'contract words', 'verdicts', 'wall median s', 'tokens median', 'tool calls median',
 ];
+const CODEX_HEAD = [
+  'use', 'calls', 'answered', 'failed', 'stopped', 'wall median s', 'tokens median',
+] as const;
 const FINDING_HEAD: readonly string[] = ['rule', 'agent type', 'value', 'n', 'threshold', 'state'];
 const REFUSAL_HEAD: readonly string[] = ['reason', 'count'];
 const MS_PER_SECOND = 1000;
@@ -39,6 +45,7 @@ export function formatReport(report: Report): string {
     '',
     ...formatTable(AGENT_HEAD, report.stats.map(formatStats)),
     '',
+    ...formatCodex(report.codex),
     '## Reading rules',
     '',
     ...formatTable(FINDING_HEAD, report.findings.map(formatFinding)),
@@ -48,6 +55,28 @@ export function formatReport(report: Report): string {
     ...(report.refusals.length === 0 ? ['No refusals.'] : formatRefusals(report.refusals)),
     '',
   ].join('\n');
+}
+
+function formatCodex(jobs: readonly CodexRow[]): string[] {
+  if (jobs.length === 0) {
+    return [];
+  }
+
+  const rows = Array.from(Map.groupBy(jobs, (job) => job.use), ([use, calls]) => {
+    const ends = Map.groupBy(calls, (call) => call.status);
+
+    return [
+      use, String(calls.length),
+      String(ends.get('answered')?.length ?? 0),
+      String(ends.get('failed')?.length ?? 0),
+      String(ends.get('stopped')?.length ?? 0),
+      formatNumber(getMedian(calls.map((call) => call.durationMs / MS_PER_SECOND))),
+      // A stopped call ends before Codex counts its tokens and holds a 0.
+      formatNumber(getMedian(calls.map((call) => call.tokens).filter((tokens) => tokens > 0))),
+    ];
+  });
+
+  return ['## Codex calls', '', ...formatTable(CODEX_HEAD, rows), ''];
 }
 
 function formatStats(stats: AgentStats): string[] {

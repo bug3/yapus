@@ -36,6 +36,7 @@ Each subagent is launched as `orchestra:<name>`, or as a `fork` when the work ne
 | `diff-reviewer` | an APPROVE or REWORK verdict on a finished diff |
 | `bug-hunter` | Claude Code's `/code-review` on the whole change of a plan, its findings in a file |
 | `research-writer` | the research file of a deep dive, from the claims the run checked |
+| `codex` | one brief carried to Codex and its answer back, in the [hybrid mode](#hybrid-mode) alone |
 
 Each subagent launched as `orchestra:<name>` receives a return contract at its start: a return written as text opens with DONE, PARTIAL, QUESTIONS or BLOCKED and stays within 12,000 characters, about 3,000 tokens, so one return cannot flood the session. A longer return is sent back once to be shortened and passes on the second try. A workflow agent answers a script through a structured answer, which the limit does not bind and the gate does not judge.
 
@@ -64,6 +65,38 @@ The bug hunt is off by default; `/orchestra:bug-hunt on` turns it on. While it i
 
 Outside deep work, a change of more than 150 lines goes once to `orchestra:diff-reviewer` before the main agent reports it done; the repair of a REWORK goes once to a review of its own diff alone, with the REWORK's defects and the task's acceptance criteria, and when that review asks for rework too, the main agent repairs what it names, launches no third review and names to the person the repair that went unreviewed and each limit that stays.
 
+### Hybrid Mode
+
+In the hybrid mode Codex, OpenAI's coding agent, works beside the Claude agents of a Claude Code session: it thinks a question through on its own, researches, reviews and builds, so that a second model can see what the first one missed. The mode is off until `/orchestra:hybrid on`, and no other part of yapus needs Codex: with the mode off the main agent is told of it only by the line of `orchestra:codex` in its agent list. A session of the Codex CLI itself runs [yapus for Codex](/codex) instead.
+
+The mode needs the Codex CLI on `PATH`, signed in with a ChatGPT account through `codex login`. A sign-in that bills each call, such as an API key, is refused, and `OPENAI_API_KEY` and `CODEX_API_KEY` are not passed to Codex. `/orchestra:hybrid on` says whether Codex is ready and how much of its weekly limit is used, or what is missing, and that what Codex is given and opens goes to OpenAI. While Codex is missing, signed out or at its limit, a launch returns BLOCKED with the reason and the work goes on with the Claude agents; type `/orchestra:hybrid on` again once Codex is back. A session already at work in the mode launches it again by itself after the reset of a used-up window. With orchestra off the mode waits. If hybrid mode is on when you run `/orchestra:switch on`, its rules follow the orchestra policy.
+
+| Moment | Codex's part | `use` |
+| --- | --- | --- |
+| a [discussion](/contextus#discussion) | what in the person's words can be read two ways, and where an unattended run would stop | `discussion-reader` |
+| before a plan, a choice later steps build on or the search for a root cause | a design or a diagnosis of its own, without the main agent's view | `blind-design` |
+| the plan review | a solution that passes every acceptance criterion and still defeats what the person asked for | `wrong-solution` |
+| the start of a slice that builds a behavior | scenarios from the requirement and the interface, the implementation unread | `blind-tests` |
+| a check that fails the second time | a second diagnosis, beside the main agent's repair | `second-diagnosis` |
+| a long command, or a slice whose files no other open slice shares | a part of the work, built in a worktree of its own | `hands` |
+| the [bug hunt](#deep-work), when it is on | one of the two hunts, the other by `bug-hunter` | `bug-hunt` |
+| a [deep dive](/contextus#deep-dive) | more sources, and evidence against a claim | `deep-dive` |
+| the direction facts of an [`/afk` run](/autonomia#unattended-runs) | whether the work heads for the goals, what is stuck and what can start now | `companion` |
+| the end of a deep work | what in the session's record cost most, and the smallest change that would prevent it | `look-back` |
+
+The main agent launches `orchestra:codex` in the background as `[deep] codex: <what for>`. When Codex builds a slice, the description starts with its id after the depth, as in `[deep] S3 codex: <what for>`, so `/afk` sees the slice as started. It is a Claude agent on Haiku that carries the brief to Codex and the answer back; outside a deep dive it counts toward the [launch budget](#launch-limits). The model is GPT-6.3 Astra unless the brief names another. The rules of the mode tell the main agent to give Codex the person's own words and none of its own view, to go on without waiting for the answer, to check the answer before it acts on it, and to record what it was worth. `/orchestra:hybrid` shows these outcomes per use, and `/orchestra:agent-report` shows calls per use, how many answered, failed or stopped, and median seconds and tokens. The brief, the whole answer and Codex's events of each call stay in the project, in `.yapus/hybrid/<session id>/<agent id>/`, which git ignores.
+
+OpenAI receives the brief, the person's words in it and the files Codex opens, including the session transcript for `look-back`. Each job ignores the user's Codex configuration, including its MCP servers and shell network permissions, and cannot launch subagents. Its sandbox does not keep it from opening files outside the project. With `access: write` for `hands`, Codex can write in temporary folders and in a linked worktree of the project. The main checkout, the checkout where the session opened, the one it currently works in and a worktree that holds one of them are all refused. The main agent tests and commits the change because Codex cannot commit. When it searches the web it holds no shell.
+
+Limits:
+
+- A full 5-hour or weekly window blocks a call. If both are full, Codex reports the later reset.
+- Each courier carries one brief. A follow-up after it finishes returns BLOCKED. Launch a new `orchestra:codex` and give it the previous answer's path.
+- A call ends after 10 minutes with web search, 30 when it reads and 60 when it writes, or 5 minutes after the subagent that carries it last asked for the answer, whichever comes first.
+- The return check sends the carrying subagent back while its call has not ended and, outside a deep dive, when its return differs from the one the program stored for the call; after three times the next return passes. A return with no `answer:` line is no answer of Codex.
+- Calls that run at once share the one sign-in of your Codex CLI. OpenAI advises one job at a time for a sign-in, and users have reported Codex signed out after two processes renewed it together; run `codex login` when a call says that Codex is not signed in.
+- A deep dive's calls get no recorded outcome; its research file shows what they brought.
+
 ### Launch Limits
 
 The launch budget is the number of subagent launches admitted in one session. orchestra counts the launches of a session and refuses the one past the budget.
@@ -78,21 +111,24 @@ orchestra records every launch and return verdict in `agents.jsonl` in the [shar
 
 ### Commands
 
-Off means no rules at the session's start, no check on its launches, no bug hunt text, at the start or from `/orchestra:bug-hunt on`, which still writes its setting, and in memento no prompt written or given back, no memory refusal, list or hand-over and no decision record command named at the start; the question box is still written to the [decision record](/memento#decision-record). After `/orchestra:switch on`, the bug hunt text comes at the next compaction or resume without a fork, which keep the session's id; a new session or `/clear` takes a new id, so only what `/orchestra:switch` and `/orchestra:bug-hunt` set with `--global` carries over to it.
+Off means no rules at the session's start, no check on its launches, no bug hunt text, at the start or from `/orchestra:bug-hunt on`, which still writes its setting, and in memento no prompt written or given back, no memory refusal, list or hand-over and no decision record command named at the start; the question box is still written to the [decision record](/memento#decision-record). After `/orchestra:switch on`, the bug hunt text comes at the next compaction or resume without a fork, which keep the session's id; a new session or `/clear` takes a new id, so only what a command set with `--global` carries over to it.
 
 | Command | Effect |
 | --- | --- |
 | `/orchestra:switch off` | orchestra off for the session, or with `--global` for every session |
 | `/orchestra:switch on` | orchestra back on |
-| `/orchestra:status` | the mode, the bug hunt switch and the limit in force, the session's launches, the tool calls its background subagents wait on |
+| `/orchestra:status` | the mode, the bug hunt switch, the hybrid mode unless it is off and the limit in force, the session's launches, the tool calls its background subagents wait on |
 | `/orchestra:agent-limit <n>` | the launch budget for the session, or with `--global` for every session |
 | `/orchestra:bug-hunt on` | the bug hunt on for the session, or with `--global` for every session |
 | `/orchestra:bug-hunt off` | the bug hunt off, its default |
-| `/orchestra:agent-report` | the record's counts per agent type |
+| `/orchestra:hybrid on` | the [hybrid mode](#hybrid-mode) on for the session, or with `--global` for every session, and whether Codex is ready |
+| `/orchestra:hybrid off` | the hybrid mode off, its default |
+| `/orchestra:hybrid` | the hybrid mode in force, Codex's state and what its answers were worth per use |
+| `/orchestra:agent-report` | the record's counts per agent type and Codex calls per use |
 | `/orchestra:write-plan` | the deep work flow, from the plan to the slices |
 
 ### Shared State
 
-orchestra, memento, contextus and autonomia keep the settings and records they share in `~/.yapus/user-data/state/claude/<profile>/<origin>/`: `<profile>` is `default` for `~/.claude` and the sha256 of the real path of `CLAUDE_CONFIG_DIR` when that names another directory, and `<origin>` is `yapus` for an install from the yapus marketplace and `inline` for a load by `--plugin-dir`. It holds the mode, the launch budget and the bug hunt switch, each for one session in `sessions/<session>/<plugin>/` or for every session in `global/<plugin>/`, the files of each session, the logs of launches and hand-overs, the agent record `agents.jsonl` and the list of `/afk` runs. Each plugin keeps its own error logs, and autonomia the marker of an active run and the `/afk` prompt its hook hands to its command, in the data directory Claude Code gives the plugin. The marker names the state directory the run started with, so autonomia's hooks find the run even when a later process names another configuration directory. When the state directory comes from a configuration directory or a data directory that is not an absolute path, the return check and the gh check write the cause to stderr and judge as they do with no state directory, writing nothing there; every other program that needs the state directory names the cause and writes nothing. Nothing of an install from before the [division into these plugins](/from-delegator) carries over.
+orchestra, memento, contextus and autonomia keep the settings and records they share in `~/.yapus/user-data/state/claude/<profile>/<origin>/`: `<profile>` is `default` for `~/.claude` and the sha256 of the real path of `CLAUDE_CONFIG_DIR` when that names another directory, and `<origin>` is `yapus` for an install from the yapus marketplace and `inline` for a load by `--plugin-dir`. It holds the mode, the launch budget, the bug hunt switch and the hybrid switch, each for one session in `sessions/<session>/<plugin>/` or for every session in `global/<plugin>/`, the files of each session, the logs of launches and hand-overs, the agent record `agents.jsonl` and the list of `/afk` runs. Each plugin keeps its own error logs, and autonomia the marker of an active run and the `/afk` prompt its hook hands to its command, in the data directory Claude Code gives the plugin. The marker names the state directory the run started with, so autonomia's hooks find the run even when a later process names another configuration directory. When the state directory comes from a configuration directory or a data directory that is not an absolute path, the return check and the gh check write the cause to stderr and judge as they do with no state directory, writing nothing there; every other program that needs the state directory names the cause and writes nothing. Nothing of an install from before the [division into these plugins](/from-delegator) carries over.
 
 Outside `~/.yapus` and the data directory a harness gives a plugin, yapus writes a file into `~/.claude` or `~/.codex` only when the harness loads it from that fixed place and no plugin or hook can supply it, such as the standards of ordo. It leaves the files a person also edits, such as `CLAUDE.md` and `settings.json`, as they are, but for the sandbox grant in Codex's `config.toml` that a person asks for with `--writable-roots`.

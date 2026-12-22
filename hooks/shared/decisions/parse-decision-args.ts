@@ -6,7 +6,9 @@ import { type LessonHome, lessonHomes } from './decision-row-kinds.ts';
 // run named by its directory's name or else the session's last run of the
 // project, or the project's last run when the session has none; or where the
 // lesson of a row went, which quotes no line the person typed.
+// The sorting request prints the lesson steps without writing a row.
 export type DecisionRequest =
+  | { readonly kind: 'sorting' }
   | {
     readonly kind: 'decide';
     readonly question: string;
@@ -71,6 +73,7 @@ const NO_QUOTE: ParsedDecision = { kind: 'no-quote' };
 //   correct <n> --choice <text> --quote <text> [--run <run directory name>]
 //   confirm <n> --quote <text> [--run <run directory name>]
 //   lesson <id> --home <home> --reason <text> [--path <path>]
+//   sorting
 // Each option at most once, in any order, and every text not blank.
 export function parseDecisionArgs(args: readonly string[]): ParsedDecision {
   const [word, ...rest] = args;
@@ -86,6 +89,8 @@ export function parseDecisionArgs(args: readonly string[]): ParsedDecision {
       return row === undefined ? parseCorrect(rest) : parseCorrectRun(row, afterFirst);
     case 'confirm':
       return row === undefined ? USAGE : parseConfirmRun(row, afterFirst);
+    case 'sorting':
+      return rest.length === 0 ? { kind: 'request', request: { kind: 'sorting' } } : USAGE;
     case 'lesson':
       return isRowId(first) ? parseLesson(first, afterFirst) : USAGE;
     case undefined:

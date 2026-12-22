@@ -12,6 +12,7 @@ const REPORT: Report = {
   sessions: 1,
   first: 't1',
   last: 't3',
+  codex: [],
   stats: [{
     agent: 'orchestra:runner',
     launches: 1,

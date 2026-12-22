@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "DONE",
+        "PARTIAL",
+        "QUESTIONS",
+        "BLOCKED"
+      ]
+    },
+    "verdict": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "answer": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "verdict",
+    "summary",
+    "answer"
+  ],
+  "additionalProperties": false
+}

@@ -141,6 +141,11 @@ test('registers every orchestra hook', () => {
               command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/hunt/start',
               timeout: 30,
             },
+            {
+              type: 'command',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/hybrid/start',
+              timeout: 30,
+            },
           ],
         },
       ],
@@ -166,6 +171,18 @@ test('registers every orchestra hook', () => {
               timeout: 10,
               onFailure: 'block',
             },
+            {
+              type: 'command',
+              if: 'Bash(bash * claude/orchestra/codex/run *)',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/codex/allow',
+              timeout: 10,
+            },
+            {
+              type: 'command',
+              if: 'Bash(bash * claude/orchestra/hybrid/outcome *)',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/codex/allow',
+              timeout: 10,
+            },
           ],
         },
         // Every Write, since the gate judges the agent type and not the
@@ -176,6 +193,16 @@ test('registers every orchestra hook', () => {
             {
               type: 'command',
               command: RESEARCH_GATE_COMMAND,
+              timeout: 10,
+            },
+          ],
+        },
+        {
+          matcher: 'Workflow',
+          hooks: [
+            {
+              type: 'command',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/hybrid/dive',
               timeout: 10,
             },
           ],
@@ -210,6 +237,16 @@ test('registers every orchestra hook', () => {
             {
               type: 'command',
               command: CONTRACT_COMMAND,
+              timeout: 10,
+            },
+          ],
+        },
+        {
+          matcher: '^orchestra:codex$',
+          hooks: [
+            {
+              type: 'command',
+              command: 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/codex/start',
               timeout: 10,
             },
           ],

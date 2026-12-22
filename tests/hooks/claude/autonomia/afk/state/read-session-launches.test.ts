@@ -11,6 +11,9 @@ import {
   type LaunchRow,
   type ReturnRow,
 } from '../../../../../../hooks/claude/orchestra/record-agent-row.ts';
+import {
+  getReadyWork,
+} from '../../../../../../hooks/claude/autonomia/afk/stop/nudge/get-ready-work.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const LAUNCH: LaunchRow = {
@@ -56,6 +59,22 @@ test('reads an allowed launch of the session with its time, type and id tokens',
       tags: ['SP2', 'S3'],
       isNested: false,
     }],
+  });
+});
+
+test('a Codex slice reserves its files while an untagged question reserves none', (t) => {
+  const codex = { ...LAUNCH, subject: 'orchestra:codex' };
+  const dataDir = writeRecord(t, [
+    JSON.stringify({ ...codex, description: '[deep] S3 codex: build the reader' }),
+    JSON.stringify({ ...codex, description: '[deep] codex: suggest tests for S5' }),
+  ]);
+  const rows = ['S3', 'S4', 'S5'].map((id) => ({
+    id, label: id, waitsFor: [], state: 'open' as const,
+    files: [id === 'S5' ? 'other.ts' : 'reader.ts'],
+  }));
+
+  assert.deepEqual(getReadyWork(rows, getLaunches(dataDir)), {
+    kind: 'read', done: [], ready: [rows[2]],
   });
 });
 

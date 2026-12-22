@@ -7,6 +7,7 @@ export const MISSING_FIELDS = 'agent_type, last_assistant_message or stop_hook_a
 export interface Stop {
   readonly sessionId: string;
   readonly agentType: string;
+  readonly cwd?: string;
   // The subagent's return; undefined when the payload lacks it.
   readonly message: string | undefined;
   // Claude Code sets stop_hook_active when a stop hook already sent the
@@ -62,6 +63,7 @@ export function parseStop(stdinText: string): Parsed {
     stop: {
       sessionId,
       agentType,
+      ...typeof payload.cwd === 'string' ? { cwd: payload.cwd } : {},
       message,
       isRetry,
       agentId: typeof agentId === 'string' ? agentId : undefined,

@@ -51,23 +51,10 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // plan mode the report is written as it stands and the stop passes;
 // past the deadline, compared strictly as the door compares it, the run
 // ends as time-limit, unless a background subagent runs, which keeps it
-// active; when the nudge (getNudge) has a block due, the run's direction
-// facts about every 30 minutes, else a ready block naming the plan's ready
-// rows no earlier block named, the finish check below runs at once, whatever
-// background task runs, as the shell task's check below while only a shell
-// task runs, and a check that is done ends the run with no block
-// of the nudge, unless a background subagent or workflow runs, which the run
-// never ends under: the stop then passes with the report and the run ends at
-// a later stop; a run another hook ended meanwhile stays ended; a check that
-// finds the run waiting for the person lets the stop pass as a wait, with no
-// block of the nudge; any other check gives the nudge's block after the
-// check's own reason, and when that
-// gives nothing the check's answer stands, the stop passing with the report
-// while a background task runs; the nudge gives way to the rest of this
-// order when it has nothing due or a read fails;
-// while a background subagent or workflow runs the report is
-// written as it stands and the stop passes, since the task's completion
-// starts a new turn; while the run waits for the person on a last finish
+// active. While a background subagent or workflow runs, give the direction
+// facts or ready rows if due (getNudge), else write the report and pass.
+// The task's completion starts a new turn, so the finish check can wait.
+// With no nudge due, while the run waits for the person on a last finish
 // check that still stands (getWaiting) the report is written as it stands
 // and the stop passes with no check, so the run stays open until the
 // person's next line or its deadline; while only a background shell task
@@ -76,7 +63,8 @@ const NOT_A_STOP = 'stdin is not a Stop or StopFailure input with session_id; th
 // turn, and otherwise the stop passes as with a subagent, as a wait when the
 // check finds the run waiting (isWaitingOn), or is blocked with the nudge's
 // block when one is due and the check finds the run neither done nor
-// waiting; else the finish check decides,
+// waiting. With no task running, a due block follows the finish check
+// reason only when the check blocks. Otherwise the finish check decides,
 // and a check whose every item passes, is held or is asked, one asked, lets
 // the stop pass as a wait too. A stop that passes as a wait starts the count
 // of unchanged stops again (resetUnchangedStops).

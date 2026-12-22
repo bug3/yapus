@@ -1,5 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { isRecord } from '../../../shared/is-record.ts';
-import type { EndRow, LaunchRow, ResumeRow, ReturnRow, Row } from '../record-agent-row.ts';
+import { getAgentsPath, OUTCOMES } from '../record-agent-row.ts';
+import type {
+  CodexRow, EndRow, LaunchRow, OutcomeRow, ResumeRow, ReturnRow, Row,
+} from '../record-agent-row.ts';
 
 export interface Rows {
   readonly rows: readonly Row[];
@@ -24,7 +28,27 @@ const READERS: Readonly<Record<string, Reader>> = {
   return: readReturn,
   end: readEnd,
   resume: readResume,
+  codex: readCodex,
+  outcome: readOutcome,
 };
+
+// All sessions in record order, skipping damaged lines. A missing record
+// has no rows; other read errors throw.
+export function readAgentRows(dataDir: string): readonly Row[] {
+  let text: string;
+
+  try {
+    text = readFileSync(getAgentsPath(dataDir), 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return [];
+    }
+
+    throw error;
+  }
+
+  return readRows(text).rows;
+}
 
 // The rows in the text of the record file, one JSON line each.
 export function readRows(text: string): Rows {
@@ -146,6 +170,36 @@ function readResume(fields: Readonly<Record<string, unknown>>): ResumeRow | unde
     && typeof agentId === 'string' && typeof toolUseId === 'string';
 
   return hasFields ? { hook: 'resume', time, sessionId, agentId, toolUseId } : undefined;
+}
+
+function readCodex(fields: Readonly<Record<string, unknown>>): CodexRow | undefined {
+  const { time, sessionId, subject, agentId, use, model, effort, access, status } = fields;
+  const { tokens, durationMs } = fields;
+  const hasFields = typeof time === 'string' && typeof sessionId === 'string'
+    && subject === 'orchestra:codex' && typeof agentId === 'string' && typeof use === 'string'
+    && typeof model === 'string' && model.startsWith('gpt-')
+    && typeof effort === 'string' && typeof access === 'string'
+    && (status === 'answered' || status === 'failed' || status === 'stopped')
+    && typeof tokens === 'number' && typeof durationMs === 'number';
+
+  return hasFields
+    ? {
+      hook: 'codex', time, sessionId, subject, agentId, use, model, effort, access, status,
+      tokens, durationMs,
+    }
+    : undefined;
+}
+
+function readOutcome(fields: Readonly<Record<string, unknown>>): OutcomeRow | undefined {
+  const { time, sessionId, subject, agentId, use } = fields;
+  const outcome = OUTCOMES.find((word) => word === fields.outcome);
+  const hasFields = typeof time === 'string' && typeof sessionId === 'string'
+    && subject === 'orchestra:codex' && typeof agentId === 'string' && typeof use === 'string'
+    && outcome !== undefined;
+
+  return hasFields
+    ? { hook: 'outcome', time, sessionId, subject, agentId, use, outcome }
+    : undefined;
 }
 
 function getString(value: unknown): string | undefined {

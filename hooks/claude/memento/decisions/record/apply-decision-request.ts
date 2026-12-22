@@ -33,6 +33,9 @@ const LESSON_ONLY = 'record a lesson only for a correction or a box answer that 
 const SHOW_LINE = 'Show the person this line:';
 const CUTS_LINE = 'After this save the list at the session\'s start would hold the lines below; '
   + 'merge, shorten or remove rules until the lines this save caused are gone:';
+const SORTING_COMMAND = '`sorting`';
+const STEPS_LINE = 'The steps are under the first correction\'s output. Run '
+  + `${ SORTING_COMMAND } to print them again.`;
 const REINSTALL = 'reinstall the plugin';
 // The description a memory file of a work item and of a rule starts with, as
 // the memory start lists it.
@@ -84,7 +87,7 @@ type ReadRecord =
   | { readonly kind: 'rows'; readonly rows: readonly DecisionRecordRow[] }
   | { readonly kind: 'failure'; readonly detail: string };
 
-type QuotedRequest = Exclude<DecisionRequest, { kind: 'lesson' }>;
+type QuotedRequest = Exclude<DecisionRequest, { kind: 'lesson' | 'sorting' }>;
 
 type LessonRequest = Extract<DecisionRequest, { kind: 'lesson' }>;
 
@@ -117,23 +120,25 @@ type Placed =
   | { readonly kind: 'placed'; readonly report: string | undefined }
   | Failure;
 
-// Writes the request's row to the person's record at the ISO time and returns
-// the lines the main agent reads, or why nothing was written. A lesson row
-// is checked and written as applyLesson does. Every other row quotes a line
-// the person typed in the session and keeps that line's time; a confirmation
-// of a run's decision row, and a correction that names a row by its id or a
-// run's decision row by its number, quote a line typed after that row. A
-// correction adds the line asking for its lesson. Every write then names the
-// session's earlier corrections that have no lesson recorded, and
-// either ask is followed by the sorting text, read before the row is written,
-// so a text it cannot read writes nothing. Reads the prompt log, the person's
-// record and, for a run's row, the run index and the run's record.jsonl;
-// writes one row.
+// Sorting returns the steps without reading or writing the record. Every
+// other request writes one row at the ISO time and returns the lines the
+// main agent reads, or why nothing was written. A lesson is checked as
+// applyLesson describes. Other rows quote the prompt log and keep the line's
+// time. An answer to a row must come after it. A run answer also reads the
+// run index and record.jsonl. Each write names earlier corrections still
+// without a lesson in this session. Only a correction with none pending
+// reads the steps, before writing so a failed read leaves no row.
 export function applyDecisionRequest(
   target: DecisionTarget,
   request: DecisionRequest,
   time: string,
 ): Applied {
+  if (request.kind === 'sorting') {
+    const sorting = readLessonSorting(target);
+
+    return sorting.kind === 'failure' ? sorting : { kind: 'text', text: `${ sorting.text }\n` };
+  }
+
   return request.kind === 'lesson'
     ? applyLesson(target, request, time)
     : applyQuoted(target, request, time);
@@ -160,7 +165,6 @@ function applyQuoted(target: DecisionTarget, request: QuotedRequest, time: strin
     quote: request.quote,
     quoteTime: quoted.time,
   };
-  const rules = getRulesDirectories(recordDirectory, projectRoot);
   const built = getRow({ target, base, rows: read.rows }, request);
 
   if (built.kind === 'failure') {
@@ -169,8 +173,8 @@ function applyQuoted(target: DecisionTarget, request: QuotedRequest, time: strin
 
   const { kind } = built.row;
   const unsorted = getUnsorted(read.rows, sessionId);
-  const sorting = kind === 'correction' || unsorted.length > 0
-    ? readLessonSorting(projectRoot, rules)
+  const sorting = kind === 'correction' && unsorted.length === 0
+    ? readLessonSorting(target)
     : undefined;
 
   if (sorting?.kind === 'failure') {
@@ -191,9 +195,8 @@ function applyQuoted(target: DecisionTarget, request: QuotedRequest, time: strin
   const answers = built.answers === undefined ? '' : ` ${ built.answers }`;
   const lines = [
     `recorded ${ kind } row ${ id }${ answers }`,
-    ...kind === 'correction' ? [getLessonLine(id)] : [],
+    ...kind === 'correction' ? [getLessonLine(id), sorting?.text ?? STEPS_LINE] : [],
     ...getReminder(unsorted),
-    ...sorting === undefined ? [] : [sorting.text],
   ];
 
   return { kind: 'text', text: lines.map((line) => `${ line }\n`).join('') };
@@ -210,19 +213,17 @@ function getUnsorted(rows: readonly DecisionRecordRow[], sessionId: string): rea
     .map(({ id }) => id);
 }
 
-// The line naming the session's rows with no lesson, none when there are
-// none; the sorting text follows it, since the text printed after each row
-// is gone after a compaction.
 function getReminder(unsorted: readonly string[]): readonly string[] {
   return unsorted.length === 0 ? [] : [
-    `Rows of this session with no lesson recorded: ${ unsorted.join(', ') }; sort each by the `
-      + 'steps printed after it and record it with lesson <id>.',
+    `Rows of this session with no lesson recorded: ${ unsorted.join(', ') }; run `
+      + `${ SORTING_COMMAND } for the steps and record each with lesson <id>.`,
   ];
 }
 
 // The sorting text with the project's memory and the person's rules in its
 // placeholders, or why the plugin's text cannot be read.
-function readLessonSorting(projectRoot: string, rules: RulesDirectories): Sorting {
+function readLessonSorting({ recordDirectory, projectRoot }: DecisionTarget): Sorting {
+  const rules = getRulesDirectories(recordDirectory, projectRoot);
   const sorting = readSorting({
     memory: getMemoryDirectory(projectRoot),
     personRules: rules.person,
@@ -250,8 +251,7 @@ function getLessonLine(id: string): string {
 // Reads the person's record, the file and, for a rule, the rules the memory
 // start lists; writes one row. Returns the lines the person is shown, then for
 // a rule the findings the start would list after the save, then the reminder
-// of the session's other rows with no lesson and the sorting text, or why
-// nothing was written.
+// of the session's other rows with no lesson, or why nothing was written.
 function applyLesson(target: DecisionTarget, request: LessonRequest, time: string): Applied {
   const { recordDirectory, sessionId, projectRoot } = target;
   const rules = getRulesDirectories(recordDirectory, projectRoot);
@@ -268,14 +268,6 @@ function applyLesson(target: DecisionTarget, request: LessonRequest, time: strin
   }
 
   const unsorted = getUnsorted(read.rows, sessionId).filter((id) => id !== request.row);
-  const sorting = unsorted.length > 0
-    ? readLessonSorting(projectRoot, rules)
-    : undefined;
-
-  if (sorting?.kind === 'failure') {
-    return sorting;
-  }
-
   const placed = placeLesson(target, request);
 
   if (placed.kind === 'failure') {
@@ -307,7 +299,6 @@ function applyLesson(target: DecisionTarget, request: LessonRequest, time: strin
     ...placed.report === undefined ? [] : [SHOW_LINE, placed.report],
     ...getCutLines(home, projectRoot, rules),
     ...getReminder(unsorted),
-    ...sorting === undefined ? [] : [sorting.text],
   ];
 
   return { kind: 'text', text: lines.map((line) => `${ line }\n`).join('') };

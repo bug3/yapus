@@ -39,6 +39,25 @@ test('reports the extent, the agent types, the rules and the refusals of a recor
   assert.match(markdown, /\n\| start the description with the depth in brackets \| 1 \|\n$/u);
 });
 
+test('reports Codex calls by use independently of courier completions', () => {
+  const call = {
+    hook: 'codex', subject: 'orchestra:codex', sessionId: 's1', time: '2026-10-24T16:02:00Z',
+    use: 'hands', access: 'write', model: 'gpt-x', effort: 'high', status: 'answered',
+    tokens: 4923, durationMs: 10000,
+  };
+  const lines = [
+    call, { ...call, status: 'failed', tokens: 0, durationMs: 1000 },
+    { ...call, status: 'stopped', tokens: 7000, durationMs: 60000 },
+    { ...call, use: 'hunt', tokens: 200, durationMs: 3000 },
+  ].map((job, id) => JSON.stringify({ ...job, agentId: String(id) }));
+  const reading = { words: WORDS, bugHunt: 'off' } as const;
+  const markdown = getReport('/d/agents.jsonl', lines.join('\n'), reading);
+
+  assert.ok(markdown.includes('| hands | 3 | 1 | 1 | 1 | 10 | 5962 |'));
+  assert.ok(markdown.includes('| hunt | 1 | 1 | 0 | 0 | 3 | 200 |'));
+  assert.doesNotMatch(getReport('/d/agents.jsonl', TEXT, reading), /## Codex/u);
+});
+
 test('names the bug-hunter an unused agent type only while the bug hunt is on', () => {
   const off = getReport('/d/agents.jsonl', TEXT, { words: WORDS, bugHunt: 'off' });
   const on = getReport('/d/agents.jsonl', TEXT, { words: WORDS, bugHunt: 'on' });

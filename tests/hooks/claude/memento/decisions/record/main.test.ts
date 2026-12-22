@@ -139,7 +139,7 @@ test('exits 2 with the usage that names the lesson word for a lesson with no rea
       + '<text> --quote <text> [--question <text>] [--corrects <id>]; correct <n> --choice <text> '
       + '--quote <text> [--run <run directory name>]; confirm <n> --quote <text> [--run <run '
       + 'directory name>]; lesson <id> --home nothing|check|repository|work|project|person '
-      + '--reason <text> [--path <path>]\n',
+      + '--reason <text> [--path <path>]; sorting\n',
   );
 });
 
@@ -150,4 +150,15 @@ test('exits 2 naming the cause for a quote the session\'s prompt log does not ho
   assert.deepEqual([recordRun.status, recordRun.stdout], [2, '']);
   assert.match(recordRun.stderr, /holds the quote "in YAML"; quote the person's words as typed\n$/u);
   assert.equal(existsSync(session.recordDirectory), false);
+});
+
+test('sorting prints the steps with the resolved rules directory and writes no row', (t) => {
+  const session = makeSession(t);
+  const recordRun = runRecord(session, ['sorting']);
+
+  assert.deepEqual([recordRun.status, recordRun.stderr], [0, '']);
+  assert.ok(recordRun.stdout.includes(
+    `<name>.md in ${ join(dirname(session.recordDirectory), 'rules') }. `,
+  ));
+  assert.deepEqual(readDecisionRows(session.recordDirectory).rows, []);
 });

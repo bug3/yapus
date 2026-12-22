@@ -13,6 +13,11 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/hunt/start",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/hybrid/start",
+            "timeout": 30
           }
         ]
       }
@@ -38,6 +43,18 @@
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/gh",
             "timeout": 10,
             "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "if": "Bash(bash * claude/orchestra/codex/run *)",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/codex/allow",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Bash(bash * claude/orchestra/hybrid/outcome *)",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/codex/allow",
+            "timeout": 10
           }
         ]
       },
@@ -47,6 +64,16 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research 2>>\"${CLAUDE_PLUGIN_DATA}/research-gate-errors.log\" || bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/gates/research 2>/dev/null || exit 0",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Workflow",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/hybrid/dive",
             "timeout": 10
           }
         ]
@@ -81,6 +108,16 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/contract",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "^orchestra:codex$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/runtime/run.sh\" claude/orchestra/codex/start",
             "timeout": 10
           }
         ]

@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { POLICY_PATH, readPolicy } from '../policy/get-context.ts';
 import { MODE, readMode } from '../../../shared/settings/read-mode.ts';
 import { writeSetting } from '../../../shared/settings/write-setting.ts';
+import { tryReadHybrid } from '../../../shared/settings/hybrid/read-hybrid.ts';
+import { formatRules } from '../hybrid/format-rules.ts';
 import type { ModeChange } from './parse-args.ts';
 
 const OFF_PATH = join(import.meta.dirname, 'off.md');
@@ -32,13 +34,16 @@ export function applyMode(dataDir: string, sessionId: string, change: ModeChange
     return policy;
   }
 
+  const hybrid = tryReadHybrid(dataDir, sessionId);
+  const rules = inForce.kind === 'value' && hybrid.kind === 'value' && hybrid.value === 'on'
+    ? `\n${ formatRules({ dataDir, sessionId }) }` : '';
   const state = inForce.kind === 'value'
     ? `this session is on (${ inForce.source })`
     : `${ inForce.path } holds no mode, so the rules apply`;
 
   return {
     kind: 'text',
-    text: `${ describeWrite(path, state) }\n${ policy.text }`,
+    text: `${ describeWrite(path, state) }\n${ policy.text }${ rules }`,
   };
 }
 

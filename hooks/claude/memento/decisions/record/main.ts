@@ -14,7 +14,7 @@ const USAGE = 'usage: memento decisions record <recordDirectory> <dataDir> <sess
   + 'correct <n> --choice <text> --quote <text> [--run <run directory name>]; '
   + 'confirm <n> --quote <text> [--run <run directory name>]; '
   + 'lesson <id> --home nothing|check|repository|work|project|person --reason <text> '
-  + '[--path <path>]';
+  + '[--path <path>]; sorting';
 const NO_QUOTE = 'no --quote; quote the words of the person\'s line this row records, as typed';
 
 function main(): void {

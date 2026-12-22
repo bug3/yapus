@@ -127,6 +127,17 @@ test('reads a resume row', () => {
   assert.deepEqual(readRows(toText(RESUME)), { rows: [RESUME], skipped: 0 });
 });
 
+test('reads a Codex outcome and skips a word outside the five judgments', () => {
+  const row = {
+    time: 't5', hook: 'outcome', sessionId: 's', subject: 'orchestra:codex',
+    agentId: 'a1', use: 'blind-design', outcome: 'changed',
+  };
+
+  assert.deepEqual(readRows(toText(row, { ...row, outcome: 'maybe' })), {
+    rows: [row], skipped: 1,
+  });
+});
+
 test('skips a resume row without an agent id or a call id', () => {
   const text = toText({ ...RESUME, agentId: undefined }, { ...RESUME, toolUseId: 3 });
 

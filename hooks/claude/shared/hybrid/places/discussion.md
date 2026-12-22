@@ -1,0 +1,1 @@
+Now, beside this step, launch `orchestra:codex` with `use: discussion-reader` and the person's words as typed, nothing of yours: what in them can be read two ways, and at what would a run with nobody present stop? Put your points to the person without waiting for it; what it finds goes into the next points or into the agreement.

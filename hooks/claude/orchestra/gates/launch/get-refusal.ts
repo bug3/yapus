@@ -1,15 +1,17 @@
 import { ROSTER, toAgentType } from '../../../shared/to-agent-type.ts';
 import type { Launch } from '../../../shared/gates/launch/parse-launch.ts';
 
+export const HYBRID_OFF = 'the hybrid mode is off in this session; the person turns it on with '
+  + '/orchestra:hybrid on';
+
 // The Claude Code agent types that stand in for an agent type of the roster.
 export const STAND_INS: readonly string[] = [
   'claude', 'Explore', 'general-purpose', 'Plan',
 ];
 
-// The roster types a stand-in refusal offers: the research-writer is left
-// out, since only the deep-dive workflow launches it.
+// Neither a workflow-only agent nor an opt-in agent is a general substitute.
 const OFFERED_TYPES: readonly string[] = ROSTER
-  .filter((name) => name !== 'research-writer')
+  .filter((name) => name !== 'research-writer' && name !== 'codex')
   .map((name) => toAgentType(name));
 const DEPTH_TAG = /^\[(quick|standard|deep)\] /;
 const FINISHER = toAgentType('finisher');

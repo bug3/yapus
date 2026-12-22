@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { makeCodex } from '../../../../../helpers/codex/make-codex.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeTempRepo } from '../../../../../helpers/make-temp-repo.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
@@ -47,30 +48,76 @@ function writeSessionSwitch(dataDir: string, text: string): void {
   writeFileSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra', 'bug-hunt'), text);
 }
 
-function runCount(args: readonly string[]): SpawnSyncReturns<string> {
+function turnHybridOn(dataDir: string): void {
+  writeFileSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra', 'hybrid'), 'on');
+}
+
+function runCount(args: readonly string[], env = process.env): SpawnSyncReturns<string> {
   return spawnSync(
     'bash',
     [RUN_SH, PROGRAM, ...args],
-    { encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
+    { env, encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
   );
 }
 
-function runOnChange(change: Change): SpawnSyncReturns<string> {
-  return runCount([change.dataDir, SESSION_ID, change.projectRoot, BRANCH]);
+function runOnChange(change: Change, bin = ''): SpawnSyncReturns<string> {
+  const path = [bin, process.env.PATH].filter((part) => part !== '').join(':');
+  const env = { ...process.env, PATH: path };
+
+  return runCount([change.dataDir, SESSION_ID, change.projectRoot, BRANCH], env);
 }
 
-test('prints the launch line at 334 counted lines with the switch on', (t) => {
+test('launches two bug-hunters without starting Codex with hybrid off', (t) => {
   const change = makeChange(t, 334);
+  const { bin, log } = makeCodex(t);
 
   writeSessionSwitch(change.dataDir, 'on');
 
-  const run = runOnChange(change);
+  const run = runOnChange(change, bin);
 
+  assert.equal(readFileSync(log, 'utf8'), '');
   assert.deepEqual([run.status, run.stderr], [0, '']);
   assert.equal(
     run.stdout,
     `bug hunt: launch two orchestra:bug-hunter on ${ change.range } `
       + '(334 changed non-test code lines, over 333)\n',
+  );
+});
+
+test('launches one bug-hunter and one ready Codex with the counted range in its brief', (t) => {
+  const change = makeChange(t, 334);
+  const { bin } = makeCodex(t);
+  const path = join(HOOKS, 'claude/shared/hybrid/places/hunt.md');
+  const brief = readFileSync(path, 'utf8').replace('{range}', change.range);
+
+  writeSessionSwitch(change.dataDir, 'on');
+  turnHybridOn(change.dataDir);
+
+  const run = runOnChange(change, bin);
+
+  assert.deepEqual([run.status, run.stderr], [0, '']);
+  assert.equal(
+    run.stdout,
+    `bug hunt: launch one orchestra:bug-hunter and one orchestra:codex on ${ change.range } `
+      + `(334 changed non-test code lines, over 333)\n${ brief }`,
+  );
+});
+
+test('launches two bug-hunters and says why Codex cannot join', (t) => {
+  const change = makeChange(t, 334);
+  const { bin } = makeCodex(t, { account: 'signed-out' });
+
+  writeSessionSwitch(change.dataDir, 'on');
+  turnHybridOn(change.dataDir);
+
+  const run = runOnChange(change, bin);
+
+  assert.deepEqual([run.status, run.stderr], [0, '']);
+  assert.equal(
+    run.stdout,
+    `bug hunt: launch two orchestra:bug-hunter on ${ change.range } `
+      + '(334 changed non-test code lines, over 333)\n'
+      + 'Codex does not join this hunt: Codex is not signed in; run codex login\n',
   );
 });
 
@@ -97,12 +144,15 @@ test('prints the off line with its source when the switch is off by default', (t
 });
 
 test('prints the off line without reading git when the session switch is off', (t) => {
-  const dataDir = makeTempDir(t);
+  const change = { dataDir: makeTempDir(t), projectRoot: makeTempDir(t), range: '' };
+  const { bin, log } = makeCodex(t);
 
-  writeSessionSwitch(dataDir, 'off');
+  writeSessionSwitch(change.dataDir, 'off');
+  turnHybridOn(change.dataDir);
 
-  const run = runCount([dataDir, SESSION_ID, makeTempDir(t), BRANCH]);
+  const run = runOnChange(change, bin);
 
+  assert.equal(readFileSync(log, 'utf8'), '');
   assert.deepEqual(
     [run.status, run.stdout, run.stderr],
     [0, 'bug hunt: none, the switch is off (session)\n', ''],

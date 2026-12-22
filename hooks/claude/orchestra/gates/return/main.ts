@@ -34,6 +34,7 @@ async function readInput(): Promise<Input> {
 
   return {
     stdinText,
+    projectRoot: process.env.CLAUDE_PROJECT_DIR,
     dataDir: state.kind === 'resolved' ? state.path : undefined,
     time: new Date().toISOString(),
   };
@@ -49,6 +50,10 @@ function write(verdict: ReturnVerdict): 0 | 2 {
   switch (verdict.kind) {
     case 'pass':
       return 0;
+    case 'repeat':
+      writeSync(process.stderr.fd, `${ verdict.detail }\n`);
+
+      return 2;
     case 'shorten':
       writeSync(process.stderr.fd, `${ formatMessage(PROGRAM, verdict.detail) }\n`);
 

@@ -29,6 +29,7 @@ export interface RunFacts {
   readonly dataDir: string;
   readonly sessionId: string;
   readonly branch: Branch;
+  readonly hybrid: string;
   readonly bugHunt: ResolvedSetting<BugHunt>;
   // Whether the run's plan, or a candidate plan, holds its plan.md: the
   // prompt log names a topic once any file of it is written, such as its
@@ -77,6 +78,7 @@ export function formatRunText(template: string, facts: RunFacts): string {
     ['{nested}', describeNested(state)],
     ['{api-steps}', describeApiSteps(state)],
     ['{bug-hunt}', describeBugHunt(facts.bugHunt)],
+    ['{hybrid}', facts.hybrid === '' ? '' : ` ${ facts.hybrid }`],
     ['{text}', state.text === undefined ? 'None.' : formatCodeBlock(state.text, '').join('\n')],
     ['{max-seconds}', String(finishLimits.maxSeconds)],
     ['{default-seconds}', String(finishLimits.defaultSeconds)],

@@ -1,7 +1,9 @@
 import { admitLaunch } from '../../../shared/gates/launch/admit-launch.ts';
-import { getRefusal } from './get-refusal.ts';
+import { getRefusal, HYBRID_OFF } from './get-refusal.ts';
 import { recordAgentRow } from '../../record-agent-row.ts';
 import { type Launch, parseLaunch } from '../../../shared/gates/launch/parse-launch.ts';
+import { toAgentType } from '../../../shared/to-agent-type.ts';
+import { isHybridOn } from '../../../../shared/settings/hybrid/is-hybrid-on.ts';
 import { readMode } from '../../../../shared/settings/read-mode.ts';
 import {
   NO_STATE_DIRECTORY,
@@ -57,9 +59,14 @@ export function getVerdict(input: Input): Verdict {
   return reason === undefined ? { kind: 'allow' } : { kind: 'deny', detail: reason };
 }
 
-// Why the launch is refused, or undefined. In off nothing is checked or
-// counted, so the session keeps its budget for when the person switches on.
+// In off only the courier is refused. Other launches spend no budget.
 function getReason(dataDir: string, launch: Launch): string | undefined {
+  if (launch.subagentType === toAgentType('codex')) {
+    return isHybridOn(dataDir, launch.sessionId)
+      ? getRefusal(launch) ?? admitLaunch(dataDir, launch)
+      : HYBRID_OFF;
+  }
+
   const mode = readMode(dataDir, launch.sessionId);
 
   if (mode.kind === 'invalid') {

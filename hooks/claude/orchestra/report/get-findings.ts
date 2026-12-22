@@ -40,7 +40,7 @@ export const MIN_SESSIONS = 30;
 
 const PLAN_REVIEWER = toAgentType('plan-reviewer');
 const BUG_HUNTER = toAgentType('bug-hunter');
-const RESEARCH_WRITER = toAgentType('research-writer');
+const UNWATCHED = [toAgentType('research-writer'), toAgentType('codex')] as const;
 
 // The two plan-reviewer verdicts the GO rate weighs; return-words.json holds
 // every verdict word.
@@ -183,7 +183,8 @@ function makeRateFinding(
 function getUnusedFindings(measured: Measured): Finding[] {
   const launched = new Set(measured.stats.filter((stats) => stats.launches > 0)
     .map((stats) => stats.agent));
-  const unwatched = measured.bugHunt === 'on' ? [RESEARCH_WRITER] : [RESEARCH_WRITER, BUG_HUNTER];
+  // The record does not tell which sessions had hybrid mode on.
+  const unwatched = measured.bugHunt === 'on' ? UNWATCHED : [...UNWATCHED, BUG_HUNTER];
   const watched = ROSTER_AGENTS.filter((agent) => !unwatched.includes(agent));
 
   return watched
