@@ -8,7 +8,7 @@ paths:
 
 # Data
 
-## DATA-1. Use JSON for data a program reads; use another format only where the tool that reads the file requires it.
+## DATA-1. Use JSON for data a program reads; use another format only where the tool that reads the file requires it, or for text such as a prompt or a query, which has a format of its own.
 
 ## DATA-2. Change a file a tool generates, such as a lockfile, only by running that tool.
 
