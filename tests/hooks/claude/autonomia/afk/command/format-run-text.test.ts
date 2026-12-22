@@ -22,6 +22,7 @@ const FACTS: RunFacts = {
   sessionId: 's1',
   branch: { kind: 'other', name: 'feat/x' },
   bugHunt: { kind: 'value', value: 'off', source: 'default', path: '/data/bug-hunt' },
+  hybrid: '',
   hasPlanFile: false,
   agreement: undefined,
 };
@@ -31,6 +32,14 @@ test('fills every placeholder of the run text', () => {
 
   assert.doesNotMatch(text, /\{[a-z-]+\}/u);
   assert.match(text, /^- Deadline: 2026-11-30T23:23:04\.539Z, 12 hours after the handover\.$/mu);
+});
+
+test('leaves the long step unchanged with hybrid mode off', () => {
+  const template = readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8');
+  const step = template.split('\n').find((line) => line.startsWith('- Start each long step'));
+
+  assert.ok(step !== undefined);
+  assert.equal(formatRunText(step, FACTS), step.replace('{hybrid}', ''));
 });
 
 test('fills the limits the run is held to', () => {

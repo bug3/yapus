@@ -8,6 +8,7 @@ import {
   getDefaultBranches,
   isDefaultBranch,
 } from '../../../shared/afk/state/get-default-branches.ts';
+import { getHybridLines } from '../../../shared/hybrid/get-hybrid-lines.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import {
   type Branch,
@@ -127,6 +128,7 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
   // an unreadable bug hunt switch stops the start instead of leaving a run
   // whose text was never printed.
   const template = readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8');
+  const hybrid = getHybridLines(target, 'run');
   const defaultBranches = getDefaultBranches(workRoot, request.env);
   const bugHunt = tryReadBugHunt(dataDir, sessionId);
 
@@ -162,6 +164,7 @@ function start(target: Target, projectRoot: string, request: StartRequest): Outc
     sessionId,
     branch,
     bugHunt,
+    hybrid,
     hasPlanFile: isPlanWritten(projectRoot, started.state),
     agreement,
   };

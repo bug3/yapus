@@ -18,6 +18,7 @@ import type { ReadyWork } from './get-ready-work.ts';
 // when asking failed.
 export interface DirectionInput {
   readonly time: string;
+  readonly companion: string;
   readonly state: RunState;
   readonly rows: readonly StoredRow[];
   readonly plan: { readonly kind: 'master' | 'slices'; readonly rows: readonly PlanRow[] }
@@ -89,7 +90,7 @@ export function isDirectionDue(
 // reason with the answer the main agent gives, and the line the screen shows;
 // first the verdict of a direction review that came after the last row the
 // last check read (getReadBound), as do the revisions it counts, and last
-// the launch of the review the facts ask for, when they ask for one.
+// the review the facts ask for, when due, and the companion in hybrid mode.
 // Counts read top-level launches alone. Reads nothing but its arguments.
 export function getDirectionFacts(input: DirectionInput): DirectionFacts {
   const { time, rows, plan, work } = input;
@@ -108,6 +109,7 @@ export function getDirectionFacts(input: DirectionInput): DirectionFacts {
     ...getRepeatLines(input.launches),
     getRevisionLine(rows, last),
     ...getAskLines(input.review, input.reviewCause),
+    ...(input.companion === '' ? [] : [input.companion]),
   ];
 
   return {

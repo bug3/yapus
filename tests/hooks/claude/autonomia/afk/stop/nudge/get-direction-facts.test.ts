@@ -24,6 +24,7 @@ const ANSWER = 'Answer with one direction row now: `record direction --stand "<w
   + '--previous for the first row, then go on with the work.';
 const NO_PLAN: DirectionInput = {
   time: STOP,
+  companion: '',
   state: STATE,
   rows: [],
   plan: undefined,

@@ -305,6 +305,22 @@ test('gives no direction facts at a stop sooner than 30 minutes after the start'
   assert.deepEqual(readRunRows(run.state.runDirectory), []);
 });
 
+test('gives the companion line once before the direction answer in hybrid mode', (t) => {
+  const run = makeStopRun(t);
+  const dir = join(run.dataDir, 'sessions', run.sessionId, 'orchestra');
+  const path = join(import.meta.dirname, '../../../../../../../hooks/claude/shared/hybrid');
+  const companion = readFileSync(join(path, 'places/direction.md'), 'utf8');
+
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'hybrid'), 'on\n');
+
+  const nudge = getRunNudge(run, getLater(run, 30));
+
+  assert.ok(nudge.kind === 'block');
+  assert.equal(nudge.reason.split(companion.trimEnd()).length, 2);
+  assert.ok(nudge.reason.includes(`\n${ companion }Answer with one direction row now:`));
+});
+
 test('gives the direction facts of a run with no plan', (t) => {
   const run = makeStopRun(t);
   const nudge = getRunNudge(run, getLater(run, 30));

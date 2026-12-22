@@ -9,6 +9,7 @@ import {
 import { readRunRows, type StoredRow } from '../../../../shared/afk/record/read-run-rows.ts';
 import type { RunState } from '../../../../shared/afk/state/read-run-state.ts';
 import { countLaunches } from '../../../../shared/gates/launch/admit-launch.ts';
+import { getHybridLines } from '../../../../shared/hybrid/get-hybrid-lines.ts';
 import { readLimit } from '../../../../../shared/settings/read-limit.ts';
 import { type PlanRows, readPlanRows, toPlanId } from '../../../plans/read-plan-rows.ts';
 import { type BoundPlan, getBoundPlan } from '../../finish/read-plan-criteria.ts';
@@ -155,6 +156,7 @@ function giveFacts(
     work,
     launches,
     results: readFinishResults(runDirectory),
+    companion: getHybridLines(runStop.target, 'direction'),
   };
   let review: DirectionAsk | undefined;
   let reviewCause: string | undefined;

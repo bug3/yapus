@@ -65,6 +65,20 @@ test('starts a run and prints the run text with the run\'s facts', (t) => {
   );
 });
 
+test('adds the hands brief once at the end of the long step in hybrid mode', (t) => {
+  const start = makeStart(t);
+  const dir = join(start.dataDir, 'sessions', SESSION_ID, 'orchestra');
+  const hands = readFileSync(join(HOOKS, 'claude/shared/hybrid/places/run.md'), 'utf8');
+
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'hybrid'), 'on\n');
+
+  const { stdout } = runCommand(start, '/afk');
+
+  assert.equal(stdout.split(hands.trimEnd()).length, 2);
+  assert.ok(stdout.includes(`instead of waiting in a foreground script. ${ hands }`));
+});
+
 test('keeps the record directory of the prompt file in the run state', (t) => {
   const start = makeStart(t);
 
