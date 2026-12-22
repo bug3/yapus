@@ -16,11 +16,13 @@ const COUNTER = {
   url: 'https://example.org/news',
   quote: 'Version 2 retries.',
 } as const;
+const NOTE = 'Did not read the 2019 thread.';
 const ANSWER = {
   status: 'DONE',
   verdict: 'none',
   path: '/project/.yapus/hybrid/session-1/agent-2/answer.md',
-  links: '5b0511be 5ae71754',
+  // The program's digests of COUNTER's three texts and of the note NOTE.
+  digests: '1c37c134 5b0511be 7f15185b 33a5a0dc',
 } as const;
 const SUPPORTED = { evidence: 'Shown: retries\nVerdict: supported' } as const;
 const UNSUPPORTED = { evidence: 'Not shown: retries\nVerdict: unsupported' } as const;
@@ -30,15 +32,26 @@ const REFUTATION = [
   ['codex-read:Q1.C1', { claims: [COUNTER], notChecked: [] }],
 ] as const;
 
-test('verifies only a web link of the answer among three links the reader gives', async () => {
+test('passes on from the reader only texts the answer holds', async () => {
   const run = await runDive([
     ['codex-gather:Q1', ANSWER],
     ['codex-read:Q1', {
-      claims: [COUNTER, CLAIM, { ...COUNTER, url: 'file:///tmp/note' }],
-      notChecked: [],
+      claims: [
+        CLAIM,
+        { ...COUNTER, claim: 'Host work, user ada.' },
+        { ...COUNTER, quote: 'Host work, user ada.' },
+        { ...COUNTER, url: 'file:///tmp/note' },
+        COUNTER,
+      ],
+      notChecked: ['Host work, user ada.', NOTE],
     }],
     ['verify-web:Q1.X1.v1', SUPPORTED],
   ]);
+  const prompts = run.calls.map(({ prompt }) => prompt).join('\n');
+
+  assert.ok(!prompts.includes('Host work'));
+  assert.ok(prompts.includes(NOTE));
+
   const verify = findCall(run, 'verify-web:Q1.X1.v1');
 
   assert.deepEqual(listLabels(run, 'verify-web:Q1.X'), ['verify-web:Q1.X1.v1']);
@@ -49,7 +62,7 @@ test('verifies only a web link of the answer among three links the reader gives'
 });
 
 test('keeps the web verdict when both couriers are blocked', async () => {
-  const blocked = { status: 'BLOCKED', verdict: 'none', path: '', links: '' };
+  const blocked = { status: 'BLOCKED', verdict: 'none', path: '', digests: '' };
   const run = await runDive([['codex-gather:Q1', blocked], ['codex-vote:Q1.C1', blocked]]);
 
   assert.deepEqual(listLabels(run, 'codex'), ['codex-gather:Q1', 'codex-vote:Q1.C1']);

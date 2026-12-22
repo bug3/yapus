@@ -722,9 +722,9 @@ const COURIER_SCHEMA = {
     status: { type: 'string', enum: ['DONE', 'PARTIAL', 'QUESTIONS', 'BLOCKED'] },
     verdict: { type: 'string' },
     path: { type: 'string' },
-    links: { type: 'string', pattern: '^([0-9a-f]{8}( [0-9a-f]{8})*)?$' },
+    digests: { type: 'string', pattern: '^([0-9a-f]{8}( [0-9a-f]{8})*)?$' },
   },
-  required: ['status', 'verdict', 'path', 'links'],
+  required: ['status', 'verdict', 'path', 'digests'],
   additionalProperties: false,
 };
 
@@ -1318,8 +1318,10 @@ async function launchCourier(stageId, prompt, id) {
   return answer;
 }
 
-// The reader can read local files. Only a URL whose digest came from the
-// web answer may reach a verify agent that opens pages.
+// The reader can read local files, and what it returns reaches agents that
+// open pages. The program that ran Codex gave a digest of each text in the
+// answer, so a text the answer does not hold, such as one a planted page had
+// the reader copy from elsewhere, goes no further.
 async function readCodexClaims(answer, id) {
   const prompt = [
     'Copy the claims of one file.',
@@ -1340,11 +1342,14 @@ async function readCodexClaims(answer, id) {
     return undefined;
   }
 
-  const links = new Set(answer.links.split(' '));
+  const digests = new Set(answer.digests.split(' '));
+  const isInAnswer = (text) => digests.has(getDigest(text.replace(/\s+/gu, ' ').trim()));
 
   return {
-    claims: copied.claims.filter(({ url }) => WEB_LINK.test(url) && links.has(getDigest(url))),
-    notChecked: copied.notChecked,
+    claims: copied.claims.filter(({ claim, url, quote }) => (
+      WEB_LINK.test(url) && [claim, url, quote].every(isInAnswer)
+    )),
+    notChecked: copied.notChecked.filter(isInAnswer),
   };
 }
 
