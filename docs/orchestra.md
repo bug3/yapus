@@ -23,6 +23,8 @@ The main agent may raise the depth on the way; lowering it is left to the person
 
 Each subagent is launched as `orchestra:<name>`, or as a `fork`, which starts with the session's conversation. The launch check refuses the built-in agent types that stand in for the roster (`general-purpose`, `Explore`, `Plan`, `claude`), and a subagent launches no other subagent, except a finisher that launches the diff reviewer for its own diff; the `/code-review` a bug-hunter calls runs as a subagent of the bug-hunter.
 
+A `builder` and a `finisher` start with the rules that cover the files of their task. The launch check reads which files those are, in the plan's row of a finisher's slice and in what a builder's brief says may be changed, or else every file it names, and puts each rules file under `~/.claude/rules/` and the project's `.claude/rules/` whose `paths:` match one of them at the end of the agent's prompt. So an agent that changes Python files alone starts without the TypeScript standard. A task that names no file starts without rules, and a launch goes on as it is when the rules or the plan cannot be read; the agent then looks the rules up itself, as it does for a file its task does not name. When a hook of another plugin rewrites the same prompt, one of the two texts is lost.
+
 | Agent definition | Job |
 | --- | --- |
 | `builder` | decided edits against an oracle, until it passes, starting from the file:line ranges its brief names |
@@ -38,7 +40,7 @@ Each subagent is launched as `orchestra:<name>`, or as a `fork`, which starts wi
 | `research-writer` | the research file of a deep dive, from the claims the run checked |
 | `codex` | one brief carried to Codex and its answer back, in the [hybrid mode](#hybrid-mode) alone |
 
-Each subagent launched as `orchestra:<name>` receives a return contract at its start: a return written as text opens with DONE, PARTIAL, QUESTIONS or BLOCKED and stays within 12,000 characters, about 3,000 tokens, so one return cannot flood the session. A longer return is sent back once to be shortened and passes on the second try. A workflow agent answers a script through a structured answer, which the limit does not bind and the gate does not judge.
+Each subagent launched as `orchestra:<name>` receives a return contract at its start: a return written as text opens with DONE, PARTIAL, QUESTIONS or BLOCKED and stays within 12,000 characters, about 3,000 tokens, so one return cannot flood the session. A longer return is sent back once to be shortened and passes on the second try. A `runner` that returns while a command it started still runs in the background is sent back once to wait for it. A workflow agent answers a script through a structured answer, which the limit does not bind and the gate does not judge.
 
 ### Deep Work
 
