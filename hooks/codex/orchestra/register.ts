@@ -8,6 +8,7 @@ import { type Fields, field, readRecord } from '../../shared/files/read-record.t
 import { context, deny, isActive } from '../session/run-hook.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 import { nativeAgent } from '../package/agents/native-agent.ts';
+import { CAPACITY } from './jobs/ledger.ts';
 import { admitNative, isNative } from './native-role.ts';
 
 const PREFIX = 'mcp__yapus_orchestra__';
@@ -60,15 +61,21 @@ export function register(hook: Hook): Fields | undefined {
   if (event === 'SessionStart') {
     return context(event, [
       'Yapus Orchestra is active. Do quick, decided one-file work with one check here.',
-      'For standard work edit known lines directly. Use managed roles for independent work.',
+      'For standard work edit known lines directly. Give independent work to managed roles, '
+        + `up to ${ String(CAPACITY) } at a time, and go on with your own while they run.`,
       'For deep work write a plan, review shared or public changes and schedule disjoint slices.',
-      'Escalate after two failed checks or a REWORK on a repair. Never split to bypass a limit.',
+      'After two failed checks or a REWORK on a repair, treat the work as deep. '
+        + 'Never split to bypass a limit.',
+      'Go on until the request is met and checked, and name each reversible assumption you take. '
+        + 'Ask the person before a change of scope, a step that cannot be undone or a decision '
+        + 'that is theirs.',
       'Use the Orchestra MCP start tool and poll result with its job id.',
       'Only with the person present and no run active, '
         + `spawn_agent may start ${ nativeAgent.operator.name }.`,
       'When spawn_agent takes task_name, use a distinct name of lowercase letters, digits and _.',
       'On macOS builder and finisher commit in a job folder and runner runs its check there.',
-      'Land a job with its land command, check it and have it reviewed. Else apply its proposal.',
+      'Land a job with its land command, or apply the patch it proposes, then check the work '
+        + 'and have it reviewed.',
       'Under workspace-write a land command writes .git and asks for approval. Report a refusal.',
       'Use the status skill to run a named check. Use original MCP approvals for other tools.',
       'Only an independent APPROVE on the current diff counts. Do not expose prior conversations.',

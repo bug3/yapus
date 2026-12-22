@@ -25,7 +25,9 @@ export function reviewTask(request: Invocation, change: Change, judging: string)
     'Only report defects demonstrated by the evidence. Keep each finding to one line.',
     judging,
     ...rules.map((rule) => rule.body),
-    'Return exactly APPROVE, or REWORK followed by one path:line defect per line.',
+    'Return exactly APPROVE, or REWORK followed by one path:line defect per line. Every path is '
+      + 'one the diff names, also when the defect is a change it lacks. Leave out nits and the '
+      + 'list of what you checked.',
     'If the evidence is incomplete, return INCOMPLETE. Never infer that a test passed.',
   ].join('\n\n');
 

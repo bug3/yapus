@@ -8,7 +8,8 @@ export function getTools(): readonly object[] {
     description: name === 'start'
       ? 'Start a fresh worker. On macOS builder and finisher commit in a job folder of their '
         + 'own and runner runs its check in one; elsewhere builder and finisher return a '
-        + 'proposal. The parent lands or applies, tests and reviews the work.'
+        + 'proposal. The parent lands or applies the work, tests it and has a diff-reviewer '
+        + 'judge it.'
       : `Orchestra job ${ name }. Use the id returned by start. A pending result is not approval.`,
     annotations: { readOnlyHint: name !== 'cancel', destructiveHint: false, openWorldHint: false },
     inputSchema: name === 'start' ? {
@@ -18,8 +19,17 @@ export function getTools(): readonly object[] {
         tool: { type: 'string' }, call: { type: 'string' }, command: { type: 'string' },
         plan: { type: 'string' },
         work: { type: 'string' }, slice: { type: 'string' }, base: { type: 'string' },
-        paths: { type: 'array', items: { type: 'string' } },
-        criteria: { type: 'string', description: 'Acceptance criteria. No conversation history.' },
+        paths: { type: 'array', items: { type: 'string' },
+          description: 'Relative file paths. A reader, a plan-writer, a plan-reviewer and a '
+            + 'research-writer see these files alone, and a builder or finisher may change no '
+            + 'other. A diff-reviewer and a bug-hunter read the whole diff instead, a runner '
+            + 'reads its folder, and a web-researcher takes no paths.' },
+        criteria: { type: 'string',
+          description: 'The whole task: the goal, the limits, the decisions taken, the acceptance '
+            + 'criteria and, for a builder, the oracle command. The worker knows nothing else of '
+            + 'this session. No conversation history. A proposal leaves out, without saying so, '
+            + 'each part whose design, architecture, authentication, migration or dependency '
+            + 'question the criteria leave open, and a task with no other part fails.' },
       }, required: ['role', 'criteria'], additionalProperties: false,
     } : {
       type: 'object', properties: { id: { type: 'string' } },
