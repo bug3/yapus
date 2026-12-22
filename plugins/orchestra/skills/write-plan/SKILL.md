@@ -9,8 +9,8 @@ Have the plan of deep work written, reviewed once, decided with the person and b
 ## Write
 
 - Launch `orchestra:plan-writer` with the topic, the sources and the questions the plan must settle. It writes `.yapus/plans/<YYYY-MM>/<topic>/plan.md` in the project's root; name that absolute path in every brief that rests on the plan.
-- When the topic's directory holds `agreement.md`, name its absolute path to the plan-writer as the first source. What it decides, or defers to a rule, is no question for the person.
-- Brief the plan-writer, and have it fold in a review's defects, by its own rules: one intent for each commit, not for each slice, and no need of the slice of approved text, README and versions on a slice whose code its criteria do not run, since its last id lands it last.
+- When the topic's directory holds `agreement.md`, name its absolute path to the plan-writer as the first source. What it decides, or defers to a rule or to you, is no question for the person; ask what it defers to them when its moment comes.
+- Brief the plan-writer, and have it fold in a review's defects, by its own rules: one intent for each commit, not for each slice, and no need of the slice of approved text, README and versions on a slice whose code its criteria do not run and with which it shares no file, since its last id lands it last.
 - The work has one name: its branch carries the topic, and its worktrees, commands and texts carry the same one. When the name changes, rename each of them in the same change.
 
 ## Review once
@@ -18,11 +18,11 @@ Have the plan of deep work written, reviewed once, decided with the person and b
 - When the plan-writer first returns the plan, launch in one message, before the first edit, `orchestra:plan-reviewer` on the plan file, its acceptance criteria and the person's exact words that set the scope, when the plan touches more than one module or a public interface; and the subagents that measure the facts it returned as unmeasured and run the probes and readings the plan names, the short ones together in one subagent, each working outside the repository.
 - While they run, read the plan against what the person said in the session. A point it misses or contradicts is a defect like the reviewer's; ask the person each one that is theirs to decide.
 - After the review, or at once when the plan needs none, ask the person the open decisions in one batch, and send the plan-writer the defects, the measurements and the answers in one message to fold in.
-- Once they are folded in, start every slice they left untouched. A second round is for a blocker the fold left open: name the blocker and the slices it stops, and hold only those.
+- Once they are folded in, start building. A second round is for a blocker the fold left open: name the blocker and the slices it stops, and hold only those.
 
 ## Ask
 
-- The person decides on architecture, authentication, data migration, the shape of a public interface, a dependency or a technology, whatever the project's instructions leave to them, and each name they will type or see that the work adds. Give each decision a question of its own with its context inside, and each name one with alternatives, before the first finisher starts.
+- The person decides on architecture, authentication, data migration, the shape of a public interface, a dependency or a technology, whatever the project's instructions or `agreement.md` leave to them, and each name they will type or see that the work adds and `agreement.md` does not settle. Give each decision a question of its own with its context inside, and each name one with alternatives, before the first finisher starts.
 - Take every other open decision as the plan recommends, and record it in Decisions as taken by you and open to their override. Record theirs as they make them.
 - Ask a decision that a slice's return leaves for the person in the turn that return arrives, while the other slices run. Its answer becomes a new slice that needs each slice that changes one of its files, and holds no other slice.
 
