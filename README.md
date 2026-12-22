@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | **ordo** | the standards and git hooks for a machine; lint, CI and commit checks for a repository | `/ordo:machine`, `/ordo:repo`, `/ordo:upgrade`, `/ordo:exclude`, `/ordo:include` |
 | **memento** | keeps what you typed and decided and what the project learned, and brings it back when it matters | `/memento:organize`, `/memento:upgrade` |
-| **orchestra** | rates a task, plans deep work, hands it to a fixed roster of subagents, limits their launches, has their work reviewed | `/orchestra:write-plan`, `/orchestra:status`, `/orchestra:switch`, `/orchestra:agent-limit`, `/orchestra:agent-report`, `/orchestra:bug-hunt` |
+| **orchestra** | rates a task, plans deep work, hands it to a fixed roster of subagents, limits their launches, has their work reviewed | `/orchestra:write-plan`, `/orchestra:status`, `/orchestra:switch`, `/orchestra:agent-limit`, `/orchestra:agent-report`, `/orchestra:bug-hunt`, `/orchestra:hybrid` |
 | **contextus** | agrees a deep work with you point by point; checks claims against their sources | `/contextus:discussion`, `/contextus:deep-dive`, `/contextus:dive-report` |
 | **autonomia** | keeps a session working toward a finish list while you are away, under a guard, with a record and an undo | `/afk`, `/afk undo` |
 <!-- #endregion plugins -->
@@ -36,6 +36,7 @@
 | `diff-reviewer` | APPROVE or REWORK on a diff |
 | `bug-hunter` | `/code-review` on a plan's whole change |
 | `research-writer` | the research file of a deep dive |
+| `codex` | one brief to Codex, in the hybrid mode |
 
 </details>
 
@@ -82,6 +83,7 @@ On request, `/contextus:deep-dive` gathers and checks the context of a large tas
 - **Plan review** - before any edit, a subagent that never saw the conversation judges a plan such as one that touches more than one module or a public interface.
 - **Diff review** - a subagent returns APPROVE or REWORK on a finished diff: each slice that changes a file outside the plan's directory, and outside a plan a change of more than 150 lines.
 - **Bug hunt** - `/orchestra:bug-hunt on` adds Claude Code's `/code-review` on a plan's whole change once a count of its changed lines passes a limit; off by default.
+- **Hybrid mode** - if you have the Codex CLI and a ChatGPT sign-in, `/orchestra:hybrid on` sets Codex beside the Claude agents, for example for a design of its own, a second diagnosis or a part of the build; the briefs and what Codex opens go to OpenAI; off by default. [More](https://yapus.dev/orchestra#hybrid-mode)
 
 ### Cost Control
 
