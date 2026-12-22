@@ -32,7 +32,7 @@ function setup(t: TestContext, question: string) {
 
     writeFileSync(file, JSON.stringify({ type: 'user', message: { content } }));
 
-    return { dataDir, projectRoot, transcript, sessionId: 's1', agentId };
+    return { dataDir, projectRoot, cwd: projectRoot, transcript, sessionId: 's1', agentId };
   }
 
   return {
@@ -70,7 +70,8 @@ test('starts one job from two calls and records one row the report reads', async
 
 test('prints RUNNING at a short wait, then prints the stored result again', async (t) => {
   const folder = join(realpathSync(makeTempDir(t)), 'tree');
-  const { call } = setup(t, `access: write\nfolder: ${ folder }\neffort: low\nmodel: gpt-x\nGo`);
+  const brief = `access: write\nfolder: ${ folder }\neffort: low\nmodel: gpt-x\nGo`;
+  const { call, add } = setup(t, brief);
   const { bin, log } = makeCodex(t, { delayMs: 100 });
   const env = { PATH: `${ bin }:${ process.env.PATH ?? '' }` };
   const author = ['-c', 'user.name=a', '-c', 'user.email=a@example.invalid'];
@@ -79,17 +80,24 @@ test('prints RUNNING at a short wait, then prints the stored result again', asyn
   runGit([...author, 'commit', '--quiet', '--allow-empty', '-m', 'start'], call.projectRoot);
   runGit(['worktree', 'add', '--quiet', folder], call.projectRoot);
 
+  const cwd = join(folder, 'inner');
+
+  mkdirSync(cwd);
+  assert.match(await run({ ...add('a2', brief), cwd }, env, WAIT_MS),
+    /^BLOCKED\nnone\nfolder: .*worktree/u);
+  assert.equal(readFileSync(log, 'utf8'), '');
   assert.equal(await run(call, env, 1), 'RUNNING: run the same command again');
 
   const answer = await run(call, env, WAIT_MS);
   const calls = readFileSync(log, 'utf8');
 
   assert.match(answer, /^DONE/u);
+  assert.match(calls, /"exec","--ignore-user-config","--no-subagents"/u);
+  assert.doesNotMatch(calls, /writable_roots/u);
   assert.equal(await run(call, env, WAIT_MS), answer);
   assert.equal(readFileSync(log, 'utf8'), calls);
   assert.ok(calls.includes(JSON.stringify([
     '-m', 'gpt-x', '-c', 'model_reasoning_effort="low"', '-c', 'approval_policy="never"',
-    '-c', 'sandbox_workspace_write.writable_roots=[]',
     '-s', 'workspace-write', '-c', 'web_search="disabled"', '-C', folder, '-',
   ]).slice(1)));
 });
@@ -115,6 +123,47 @@ test('gives only digests for distinct normalized JSON text values in web answers
     '-s', 'read-only', '--disable', 'shell_tool', '-c', 'web_search="live"', '-',
   ]).slice(1)));
   assert.doesNotMatch(calls, /"-C"/u);
+  assert.match(calls, /"exec","--ignore-user-config","--no-subagents"/u);
+});
+
+test('blocks a later question but replays the answer after hook feedback and tools', async (t) => {
+  const { call, file, directory, record } = setup(t, 'Ask');
+  const { bin, log } = makeCodex(t);
+  const env = { PATH: bin };
+  const first = await run(call, env, WAIT_MS);
+  const job = readJob(call.projectRoot, call.sessionId, call.agentId);
+  const rows = readFileSync(record, 'utf8');
+  const calls = readFileSync(log, 'utf8');
+  const path = join(directory, 'answer.md');
+
+  assert.ok(job.kind === 'ended');
+  const timestamp = new Date(Date.parse(job.result.endedAt) + 1).toISOString();
+
+  for (const line of [
+    { timestamp: job.result.endedAt, message: { content: 'At the end' } },
+    { timestamp, isMeta: true, message: { content: 'Try again' } },
+    { timestamp, message: { content: 'SubagentStop hook feedback:\nTry again' } },
+    { timestamp, message: { content: [
+      { type: 'tool_result', content: first }, { type: 'text', text: 'Tool reminder' },
+    ] } },
+  ]) {
+    appendFileSync(file, `\n${ JSON.stringify({ type: 'user', ...line }) }`);
+  }
+
+  assert.equal(await run(call, env, WAIT_MS), first);
+
+  const message = { content: [{ type: 'text', text: 'What else?' }] };
+  const expected = `BLOCKED\nnone\nThis agent carried one brief; its answer stands in ${ path }. `
+    + 'Launch a new orchestra:codex for the next question and name that file in it.\njob: a1';
+
+  appendFileSync(file, `\n${ JSON.stringify({ type: 'user', timestamp, message }) }`);
+  assert.equal(await run(call, env, WAIT_MS), expected);
+  const stored = readJob(call.projectRoot, call.sessionId, call.agentId);
+
+  assert.ok(stored.kind === 'ended' && stored.result.text === expected);
+  assert.equal(readFileSync(path, 'utf8'), 'yes');
+  assert.equal(readFileSync(record, 'utf8'), rows);
+  assert.equal(readFileSync(log, 'utf8'), calls);
 });
 
 test('marks a dead job without a result failed', async (t) => {

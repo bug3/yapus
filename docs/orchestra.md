@@ -69,7 +69,7 @@ Outside deep work, a change of more than 150 lines goes once to `orchestra:diff-
 
 In the hybrid mode Codex, OpenAI's coding agent, works beside the Claude agents of a Claude Code session: it thinks a question through on its own, researches, reviews and builds, so that a second model can see what the first one missed. The mode is off until `/orchestra:hybrid on`, and no other part of yapus needs Codex: with the mode off the main agent is told of it only by the line of `orchestra:codex` in its agent list. A session of the Codex CLI itself runs [yapus for Codex](/codex) instead.
 
-The mode needs the Codex CLI on `PATH`, signed in with a ChatGPT account through `codex login`. A sign-in that bills each call, such as an API key, is refused, and `OPENAI_API_KEY` and `CODEX_API_KEY` are not passed to Codex. `/orchestra:hybrid on` says whether Codex is ready and how much of its weekly limit is used, or what is missing. While Codex is missing, signed out or at its limit, a launch returns BLOCKED with the reason and the work goes on with the Claude agents; once Codex is back, type `/orchestra:hybrid on` again. With orchestra off the mode does not run.
+The mode needs the Codex CLI on `PATH`, signed in with a ChatGPT account through `codex login`. A sign-in that bills each call, such as an API key, is refused, and `OPENAI_API_KEY` and `CODEX_API_KEY` are not passed to Codex. `/orchestra:hybrid on` says whether Codex is ready and how much of its weekly limit is used, or what is missing. While Codex is missing, signed out or at its limit, a launch returns BLOCKED with the reason and the work goes on with the Claude agents; once Codex is back, type `/orchestra:hybrid on` again. With orchestra off the mode waits. If hybrid mode is on when you run `/orchestra:switch on`, its rules follow the orchestra policy.
 
 | Moment | Codex's part | `use` |
 | --- | --- | --- |
@@ -84,13 +84,14 @@ The mode needs the Codex CLI on `PATH`, signed in with a ChatGPT account through
 | the direction facts of an [`/afk` run](/autonomia#unattended-runs) | whether the work heads for the goals, what is stuck and what can start now | `companion` |
 | the end of a deep work | what in the session's record cost most, and the smallest change that would prevent it | `look-back` |
 
-The main agent launches `orchestra:codex` in the background with a description such as `[deep] codex: <what for>`, so it stands on the screen among the subagents. It is a Claude agent on Haiku that carries the brief to Codex and the answer back; outside a deep dive it counts toward the [launch budget](#launch-limits). The model is GPT-6.3 Astra unless the brief names another. The rules of the mode tell the main agent to give Codex the person's own words and none of its own view, to go on without waiting for the answer, to check the answer before it acts on it, and to record what it was worth. `/orchestra:hybrid` shows these outcomes per use, and `/orchestra:agent-report` counts the calls. The brief, the whole answer and Codex's events of each call stay in the project, in `.yapus/hybrid/<session id>/<agent id>/`, which git ignores.
+The main agent launches `orchestra:codex` in the background as `[deep] codex: <what for>`. When Codex builds a slice, the description starts with its id after the depth, as in `[deep] S3 codex: <what for>`, so `/afk` sees the slice as started. It is a Claude agent on Haiku that carries the brief to Codex and the answer back; outside a deep dive it counts toward the [launch budget](#launch-limits). The model is GPT-6.3 Astra unless the brief names another. The rules of the mode tell the main agent to give Codex the person's own words and none of its own view, to go on without waiting for the answer, to check the answer before it acts on it, and to record what it was worth. `/orchestra:hybrid` shows these outcomes per use, and `/orchestra:agent-report` shows calls per use, how many answered, failed or stopped, and median seconds and tokens. The brief, the whole answer and Codex's events of each call stay in the project, in `.yapus/hybrid/<session id>/<agent id>/`, which git ignores.
 
-What leaves the machine: the brief, the person's words in it, and every file Codex opens, for `look-back` the session's own transcript among them, go to OpenAI. Its sandbox does not keep it from opening files outside the project. It can write only when the brief says `access: write`, which the rules name for `hands` alone: in the folder the brief names, which must be a linked worktree of the project other than the session's, and in the temporary folders. It cannot commit: the main agent tests the change and commits it. When it searches the web it holds no shell.
+OpenAI receives the brief, the person's words in it and the files Codex opens, including the session transcript for `look-back`. Each job ignores the user's Codex configuration, including its MCP servers and shell network permissions, and cannot launch subagents. Its sandbox does not keep it from opening files outside the project. With `access: write` for `hands`, Codex can write in temporary folders and in a linked worktree of the project. The main checkout, the checkout where the session opened and the one it currently works in are all refused. The main agent tests and commits the change because Codex cannot commit. When it searches the web it holds no shell.
 
 Limits:
 
-- Every call spends the weekly limit of the ChatGPT account.
+- A full 5-hour or weekly window blocks a call. If both are full, Codex reports the later reset.
+- Each courier carries one brief. A follow-up after it finishes returns BLOCKED. Launch a new `orchestra:codex` and give it the previous answer's path.
 - A call ends after 10 minutes with web search, 30 when it reads and 60 when it writes, or 5 minutes after the subagent that carries it last asked for the answer, whichever comes first.
 - The return check sends the carrying subagent back while its call has not ended and, outside a deep dive, when its return differs from the one the program stored for the call; after three times the next return passes. A return with no `answer:` line is no answer of Codex.
 - A deep dive's calls get no recorded outcome; its research file shows what they brought.
@@ -122,7 +123,7 @@ Off means no rules at the session's start, no check on its launches, no bug hunt
 | `/orchestra:hybrid on` | the [hybrid mode](#hybrid-mode) on for the session, or with `--global` for every session, and whether Codex is ready |
 | `/orchestra:hybrid off` | the hybrid mode off, its default |
 | `/orchestra:hybrid` | the hybrid mode in force, Codex's state and what its answers were worth per use |
-| `/orchestra:agent-report` | the record's counts per agent type |
+| `/orchestra:agent-report` | the record's counts per agent type and Codex calls per use |
 | `/orchestra:write-plan` | the deep work flow, from the plan to the slices |
 
 ### Shared State

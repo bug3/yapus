@@ -9,7 +9,8 @@ async function main(): Promise<void> {
   const call = parseCall(process.argv.slice(2));
 
   if (call === undefined) {
-    fail(`usage: ${ PROGRAM } <state dir> <session id> <agent id> <project root> <transcript>`);
+    fail(`usage: ${ PROGRAM } <state dir> <session id> <agent id> <project root> `
+      + '<transcript> <cwd>');
 
     return;
   }

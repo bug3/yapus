@@ -8,7 +8,7 @@ import { isHybridOn } from '../../../../shared/settings/hybrid/is-hybrid-on.ts';
 import { HYBRID_OFF } from '../../gates/launch/get-refusal.ts';
 import { readCodex } from '../account/read-codex.ts';
 import { type Brief, parseBrief } from '../brief/parse-brief.ts';
-import { readBrief } from '../brief/read-brief.ts';
+import { hasFollowUp, readBrief } from '../brief/read-brief.ts';
 import { blocked, finishJob, loadJob } from '../record/finish-job.ts';
 import { prepareDirectory, readJob } from '../record/read-job.ts';
 import type { Call } from './parse-call.ts';
@@ -24,7 +24,15 @@ export async function run(call: Call, env: NodeJS.ProcessEnv, waitMs = WAIT_MS):
   const state = readJob(projectRoot, sessionId, agentId);
 
   if (state.kind === 'ended') {
-    return state.result.text;
+    if (!hasFollowUp(call.transcript, agentId, state.result.endedAt)) {
+      return state.result.text;
+    }
+
+    const directory = prepareDirectory(projectRoot, sessionId, agentId);
+    const path = join(directory, 'answer.md');
+
+    return refuse(directory, `This agent carried one brief; its answer stands in ${ path }. `
+      + 'Launch a new orchestra:codex for the next question and name that file in it.');
   }
 
   const directory = prepareDirectory(projectRoot, sessionId, agentId);
@@ -40,9 +48,7 @@ export async function run(call: Call, env: NodeJS.ProcessEnv, waitMs = WAIT_MS):
       }
 
       if ('refusal' in pending) {
-        const refusal = blocked(directory, 'refused', pending.refusal);
-
-        writeRecord(join(directory, 'result.json'), refusal);
+        refuse(directory, pending.refusal);
       } else {
         start(directory, dataDir, { brief: pending.brief, env });
       }
@@ -50,6 +56,14 @@ export async function run(call: Call, env: NodeJS.ProcessEnv, waitMs = WAIT_MS):
   }
 
   return wait(call, directory, waitMs);
+}
+
+function refuse(directory: string, reason: string): string {
+  const refusal = blocked(directory, 'refused', reason);
+
+  writeRecord(join(directory, 'result.json'), refusal);
+
+  return refusal.text;
 }
 
 async function wait(call: Call, directory: string, waitMs: number): Promise<string> {
@@ -105,7 +119,7 @@ async function check(call: Call, env: NodeJS.ProcessEnv): Promise<ReturnType<typ
     return { refusal: HYBRID_OFF };
   }
 
-  const parsed = parseBrief(readBrief(call.transcript, call.agentId), call.projectRoot, env);
+  const parsed = parseBrief(readBrief(call.transcript, call.agentId), call, env);
 
   if ('refusal' in parsed) {
     return parsed;

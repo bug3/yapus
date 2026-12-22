@@ -1,25 +1,33 @@
 import { realpathSync } from 'node:fs';
 import { runGit } from '../../../../shared/git/run-git.ts';
 
+export interface SessionPaths {
+  readonly projectRoot: string;
+  readonly cwd: string;
+}
+
 const ASKED = [
   'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir',
 ] as const;
 
 // The real path of a folder a writing Codex may have: the root of a linked
-// worktree of the project's own repository, other than the one the session
-// works in. Anything else gives undefined, the main checkout and another
-// repository among them, since no person approves the write.
+// worktree of the project's own repository. Both the opening and current
+// checkouts of the session are reserved. Other folders give undefined.
 export function getOwnWorktree(
   folder: string,
-  projectRoot: string,
+  { projectRoot, cwd }: SessionPaths,
   env: NodeJS.ProcessEnv,
 ): string | undefined {
   const root = realpathSync(folder);
   const [top, gitDirectory, common] = readCheckout(root, env);
   const [projectTop, , projectCommon] = readCheckout(realpathSync(projectRoot), env);
 
-  return top === root && top !== projectTop && gitDirectory !== common && common === projectCommon
-    ? root : undefined;
+  if (top !== root || top === projectTop || gitDirectory === common || common !== projectCommon) {
+    return undefined;
+  }
+
+  return cwd !== projectRoot && readCheckout(realpathSync(cwd), env)[0] === top
+    ? undefined : root;
 }
 
 // The checkout's root, its git directory and the one its repository's

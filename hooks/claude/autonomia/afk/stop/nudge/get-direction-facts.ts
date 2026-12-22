@@ -271,7 +271,9 @@ function getDoneSince(done: readonly PlanRow[], last: StoredRow): PlanRow[] {
 function getLaunchLine(launches: readonly SessionLaunch[], last: StoredRow | undefined): string {
   const since = last === undefined ? Number.NEGATIVE_INFINITY : Date.parse(getTime(last));
   const after = getTopLevel(launches).filter((launch) => Date.parse(launch.time) > since);
-  const building = after.filter(({ agentType }) => BUILDERS.has(agentType)).length;
+  const building = after.filter(({ agentType, tags }) => BUILDERS.has(agentType)
+    || (agentType === toAgentType('codex') && tags.some((tag) => toPlanId(tag) !== undefined)))
+    .length;
   const reviews = after.filter(({ agentType }) => agentType === PLAN_REVIEWER).length;
 
   return `- Launches since the last check: ${ String(building) } for building, `

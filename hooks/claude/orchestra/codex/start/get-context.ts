@@ -24,7 +24,7 @@ export function getCommand(payload: unknown, env: NodeJS.ProcessEnv): string | u
 
   const call = parseCall([
     state.path, payload.session_id, payload.agent_id,
-    env.CLAUDE_PROJECT_DIR ?? payload.cwd, payload.transcript_path,
+    env.CLAUDE_PROJECT_DIR ?? payload.cwd, payload.transcript_path, payload.cwd,
   ]);
 
   if (call === undefined) {
@@ -32,6 +32,6 @@ export function getCommand(payload: unknown, env: NodeJS.ProcessEnv): string | u
   }
 
   return formatRunCommand('claude/orchestra/codex/run', [
-    call.dataDir, call.sessionId, call.agentId, call.projectRoot, call.transcript,
+    call.dataDir, call.sessionId, call.agentId, call.projectRoot, call.transcript, call.cwd,
   ]);
 }

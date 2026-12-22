@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { getPrintableText } from '../../../../shared/format-message.ts';
-import { getOwnWorktree } from './get-own-worktree.ts';
+import { getOwnWorktree, type SessionPaths } from './get-own-worktree.ts';
 
 export interface Brief {
   readonly use: string;
@@ -16,7 +16,11 @@ type Parsed = { readonly brief: Brief } | { readonly refusal: string };
 
 const HEADER = /^(use|access|folder|effort|model|sealed):(.*)$/u;
 
-export function parseBrief(text: string, projectRoot: string, env: NodeJS.ProcessEnv): Parsed {
+export function parseBrief(
+  text: string,
+  session: SessionPaths,
+  env: NodeJS.ProcessEnv,
+): Parsed {
   const lines = text.split(/\r?\n/u);
   const headers = new Map<string, string>();
   let duplicate: string | undefined;
@@ -46,7 +50,7 @@ export function parseBrief(text: string, projectRoot: string, env: NodeJS.Proces
   const access = headers.get('access') ?? 'read';
   const effort = headers.get('effort') ?? 'high';
   const model = headers.get('model') ?? 'gpt-6.3-astra';
-  const named = headers.get('folder') ?? projectRoot;
+  const named = headers.get('folder') ?? session.projectRoot;
   let folder: string | undefined = named;
   const plain = lines.slice(index).join('\n').trim();
 
@@ -88,7 +92,7 @@ export function parseBrief(text: string, projectRoot: string, env: NodeJS.Proces
     }
 
     if (access === 'write') {
-      folder = getOwnWorktree(named, projectRoot, env);
+      folder = getOwnWorktree(named, session, env);
     }
   } catch {
     return refuse('folder', 'give a directory that exists');

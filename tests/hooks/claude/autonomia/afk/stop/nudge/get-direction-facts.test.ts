@@ -154,13 +154,15 @@ test('counts top-level building and plan review launches since the last check', 
     getLaunch('orchestra:finisher', '2026-12-20T10:05:00.000Z'),
     getLaunch('orchestra:finisher', '2026-12-20T10:15:00.000Z'),
     getLaunch('orchestra:builder', '2026-12-20T10:16:00.000Z'),
+    getLaunch('orchestra:codex', '2026-12-20T10:16:00.000Z', ['S3']),
+    getLaunch('orchestra:codex', '2026-12-20T10:16:00.000Z'),
     getLaunch('orchestra:plan-reviewer', '2026-12-20T10:17:00.000Z'),
     getLaunch('orchestra:diff-reviewer', '2026-12-20T10:18:00.000Z', ['F1']),
     { ...getLaunch('orchestra:builder', '2026-12-20T10:19:00.000Z'), isNested: true },
   ];
 
   assert.ok(getLines(getDirectionFacts({ ...NO_PLAN, rows, launches }).reason)
-    .includes('- Launches since the last check: 2 for building, 1 plan reviews.'));
+    .includes('- Launches since the last check: 3 for building, 1 plan reviews.'));
 });
 
 test('counts a launch at the time of a check in that check\'s interval alone', () => {

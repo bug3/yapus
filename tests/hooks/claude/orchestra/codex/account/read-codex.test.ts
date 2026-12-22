@@ -21,6 +21,31 @@ test('reports the weekly use and UTC reset when the weekly window is secondary',
   });
 });
 
+test('names the full window with the later reset even without a reached flag', async (t) => {
+  const short = { usedPercent: 100, windowDurationMins: 300, resetsAt: 1798325803 };
+  const week = { usedPercent: 19, windowDurationMins: 10080, resetsAt: 1798400000 };
+
+  for (const rateLimits of [
+    { primary: short, secondary: week, rateLimitReachedType: 'rateLimitReached' },
+    { primary: week, secondary: short },
+    { primary: short, secondary: { ...week, usedPercent: 100, resetsAt: 1798000000 } },
+  ]) {
+    const { bin } = makeCodex(t, { limits: { rateLimits } });
+
+    assert.deepEqual(await readCodex({ PATH: bin }), {
+      kind: 'blocked', line: "Codex's 5-hour limit is used up; it resets 2026-12-26T22:56Z",
+    });
+  }
+
+  const rateLimits = { primary: { ...short, resetsAt: 1798000000 },
+    secondary: { ...week, usedPercent: 100, resetsAt: 1798325803 } };
+  const { bin } = makeCodex(t, { limits: { rateLimits } });
+
+  assert.deepEqual(await readCodex({ PATH: bin }), {
+    kind: 'blocked', line: "Codex's weekly limit is used up; it resets 2026-12-26T22:56Z",
+  });
+});
+
 test('names the CLI to install when PATH holds no codex', async (t) => {
   assert.deepEqual(await readCodex({ PATH: makeTempDir(t) }), {
     kind: 'blocked',

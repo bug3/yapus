@@ -1,4 +1,4 @@
-Hybrid mode is on: `orchestra:codex` carries a brief to Codex, a second mind with other eyes. Launch it in the background like any subagent, `[deep] codex: <what for>`; not for what one or two commands of yours answer.
+Hybrid mode is on: `orchestra:codex` carries a brief to Codex, a second mind with other eyes. Launch it in the background as `[deep] codex: <what for>`. When it builds a slice, put the slice id first, as in `[deep] S3 codex: <what for>`. Skip what one or two commands of yours answer.
 Open the brief with the lines it needs, then the question: `use: <word>`; `access: read` (the default), `web` (search, no files) or `write` (edits in `folder`); `folder: <absolute path>`, the project when left out; `effort: low|medium|high|xhigh`, high when left out; `model: gpt-...`, gpt-6.3-astra when left out.
 
 For every use:

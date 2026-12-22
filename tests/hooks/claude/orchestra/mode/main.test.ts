@@ -24,6 +24,20 @@ test('writes on for the session and prints the policy', (t) => {
   assert.equal(run.stdout, `wrote ${ path }; this session is on (session)\n${ POLICY }`);
 });
 
+test('prints the hybrid rules after the policy when orchestra comes back on', (t) => {
+  const { pluginDataDir, stateDirectory, env } = makeStateDirs(t, PLUGIN);
+  const cwd = makeTempDir(t);
+  const dir = join(stateDirectory, 'sessions', 's1', 'orchestra');
+
+  runMode([pluginDataDir, 's1', 'off'], cwd, env);
+  writeFileSync(join(dir, 'hybrid'), 'on');
+  const run = runMode([pluginDataDir, 's1', 'on'], cwd, env);
+
+  assert.equal(run.status, 0);
+  assert.ok(run.stdout.includes(`${ POLICY }\nHybrid mode is on`));
+  assert.ok(run.stdout.includes(`claude/orchestra/hybrid/outcome ${ stateDirectory } s1`));
+});
+
 test('writes off for the session and prints the off line', (t) => {
   const { pluginDataDir, stateDirectory: dataDir, env } = makeStateDirs(t, PLUGIN);
   const path = join(dataDir, 'sessions', 's1', 'orchestra', 'mode');

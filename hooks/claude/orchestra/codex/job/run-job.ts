@@ -70,13 +70,11 @@ function getArgs(job: Job): string[] {
     : ['-c', 'web_search="disabled"', '-C', folder];
 
   return [
-    'exec', '--skip-git-repo-check', '--ephemeral',
+    'exec', '--ignore-user-config', '--no-subagents', '--skip-git-repo-check', '--ephemeral',
     '--disable', 'plugins', '--disable', 'hooks', '--disable', 'apps',
     '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories',
     '--output-schema', SCHEMA, '--json', '-o', join(directory, 'raw.json'),
     '-m', model, '-c', `model_reasoning_effort="${ effort }"`, '-c', 'approval_policy="never"',
-    // The person's own config may open more folders to every Codex run.
-    '-c', 'sandbox_workspace_write.writable_roots=[]',
     '-s', access === 'write' ? 'workspace-write' : 'read-only', ...search, '-',
   ];
 }

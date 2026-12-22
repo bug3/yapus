@@ -14,10 +14,11 @@ type Fields = Readonly<Record<string, unknown>>;
 
 const LIMIT_SECONDS = 5;
 const WEEK_MINUTES = 10080;
+const SHORT_MINUTES = 300;
 const ARGS = ['app-server', '--stdio', '--disable', 'plugins', '--disable', 'hooks'] as const;
 const CLIENT = { name: 'yapus', title: 'Yapus', version: '1.0.0' } as const;
 
-// Reads the account and, for a ChatGPT sign-in, the weekly limit from the
+// Reads the account and, for a ChatGPT sign-in, the usage limits from the
 // codex on env's PATH within five seconds. Never throws.
 export async function readCodex(env: NodeJS.ProcessEnv): Promise<CodexState> {
   try {
@@ -124,25 +125,30 @@ function otherAccount(type: string): CodexState {
 }
 
 function describeLimit({ ordinaryUsageAllowed, rateLimits }: Fields): CodexState {
-  const { primary, secondary } = isRecord(rateLimits) ? rateLimits : {};
-  const weekly = [primary, secondary].find((window) =>
-    isRecord(window) && window.windowDurationMins === WEEK_MINUTES) ?? primary;
+  const { primary, secondary, rateLimitReachedType } = isRecord(rateLimits) ? rateLimits : {};
+  const windows = [primary, secondary].filter(isRecord);
+  const full = windows.filter((window) => typeof window.usedPercent === 'number'
+    && window.usedPercent >= 100);
+  const weekly = windows.find((window) => window.windowDurationMins === WEEK_MINUTES) ?? primary;
+  const limit = full.toSorted((a, b) => Number(b.resetsAt) - Number(a.resetsAt))[0] ?? weekly;
 
-  if (!isRecord(weekly) || typeof weekly.usedPercent !== 'number'
-    || typeof weekly.resetsAt !== 'number') {
+  if (!isRecord(limit) || typeof limit.usedPercent !== 'number'
+    || typeof limit.resetsAt !== 'number') {
     return unanswered('missing weekly limit');
   }
 
-  const reset = `${ new Date(weekly.resetsAt * 1000).toISOString().slice(0, 16) }Z`;
+  const reset = `${ new Date(limit.resetsAt * 1000).toISOString().slice(0, 16) }Z`;
 
-  if (ordinaryUsageAllowed === false || weekly.usedPercent >= 100
-    || (isRecord(rateLimits) && typeof rateLimits.rateLimitReachedType === 'string')) {
-    return blocked(`Codex's weekly limit is used up; it resets ${ reset }`);
+  if (full.length > 0 || ordinaryUsageAllowed === false
+    || typeof rateLimitReachedType === 'string') {
+    const name = limit.windowDurationMins === SHORT_MINUTES ? '5-hour' : 'weekly';
+
+    return blocked(`Codex's ${ name } limit is used up; it resets ${ reset }`);
   }
 
   return {
     kind: 'ready',
-    line: `Codex is ready: ${ String(weekly.usedPercent) } percent of its weekly limit is used, `
+    line: `Codex is ready: ${ String(limit.usedPercent) } percent of its weekly limit is used, `
       + `reset ${ reset }`,
   };
 }

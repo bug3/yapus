@@ -12,7 +12,7 @@ import { getCallerGitEnv, runGit } from '../../../../../helpers/run-git.ts';
 const ROOT = import.meta.dirname;
 
 function parseBrief(text: string, projectRoot: string): ReturnType<typeof parse> {
-  return parse(text, projectRoot, getCallerGitEnv(process.env));
+  return parse(text, { projectRoot, cwd: projectRoot }, getCallerGitEnv(process.env));
 }
 
 // A repository with one commit and a linked worktree beside it.

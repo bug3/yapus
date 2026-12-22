@@ -21,7 +21,8 @@ test('two programs run the start command once and replay it from a sibling', asy
   const agents = join(root, 'chat', 'subagents');
   const settings = join(claudeState, 'global', 'orchestra');
   const context = getContext({
-    agent_id: 'a1', session_id: 's1', cwd: root, transcript_path: join(root, 'chat.jsonl'),
+    agent_id: 'a1', session_id: 's1', cwd: join(root, 'inner'),
+    transcript_path: join(root, 'chat.jsonl'),
   }, { ...env, CLAUDE_PROJECT_DIR: root });
 
   assert.ok(context !== undefined);
@@ -41,6 +42,7 @@ test('two programs run the start command once and replay it from a sibling', asy
   const [, , command] = context.split('\n');
 
   assert.ok(command !== undefined);
+  assert.match(command, /Client Files\/inner'$/u);
 
   const bash = promisify(execFile);
   const launch = () => bash('/bin/bash', ['-c', command], {
@@ -58,7 +60,8 @@ test('two programs run the start command once and replay it from a sibling', asy
   assert.match(calls, /You are a second mind.*\\n\\nLook here"/u);
   assert.doesNotMatch(calls, /OPENAI_API_KEY|CODEX_API_KEY|Ignore|use: hunt/u);
   assert.ok(calls.includes(JSON.stringify([
-    'exec', '--skip-git-repo-check', '--ephemeral', '--disable', 'plugins', '--disable', 'hooks',
+    'exec', '--ignore-user-config', '--no-subagents', '--skip-git-repo-check', '--ephemeral',
+    '--disable', 'plugins', '--disable', 'hooks',
     '--disable', 'apps', '--disable', 'multi_agent', '--disable', 'multi_agent_v2',
     '--disable', 'memories', '--output-schema',
   ]).slice(0, -1)));
