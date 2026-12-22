@@ -38,7 +38,7 @@ Add to `research.md` each advice that could change a text here, with its source,
 
 ## 5. Read every text as its reader
 
-Take every text that reaches the model: agent definitions, skills, the prompts of workflows, what hooks put into a session or refuse with, the sentences in their code, the briefs of Codex workers, standards and project rules. Read each one with the tools its reader holds, on the installed version of Claude Code or Codex, for a terminal session, a headless one and a worktree beside the checkout. Look for these, in this order:
+Take every text that reaches the model: agent definitions, skills, the prompts of workflows, what hooks put into a session or refuse with, the sentences in their code, the briefs of Codex workers, standards and project rules. Read each one with the tools its reader holds, on the installed version of Claude Code or Codex, for a terminal session, a headless one and a worktree beside the checkout. The looks:
 
 1. An order the reader cannot carry out, with its tools, in its session or at that moment.
 2. A false sentence on the program, a tool, a path or a command. Check it in the code, in the documentation or by running it.
@@ -49,11 +49,16 @@ Take every text that reaches the model: agent definitions, skills, the prompts o
 
 Leave style alone where no source or count asks for a change.
 
+Read twice:
+
+- Yourself, one text at a time. Put each order and each claim of a text to every look and write its row before you open the next text. Correct the row when a later text or a reviewer shows a fault in it.
+- Then by reviewers who know none of your findings. Write the texts into groups of up to about 30,000 characters, each group a file in `groups/` of the run's directory, every text under its path, and of code only the sentences that reach the model, each with its line. Group by the agent that gets the texts, split what one agent gets by the moment it arrives, and put a text that several agents get into a group of each. Launch one `orchestra:diff-reviewer` a group, all in one message, and tell it which agent gets these texts and when: the group's file stands for the diff, everything in it is in force and to be judged whole, looks 1 to 5 are the criteria, and the run's other files stay closed. Look 4 between two groups stays yours. Check what they return as look 2 says and add what holds. When the groups outnumber the launches left, two kept for step 8, take the texts that most sessions get first and name the rest in the pull request.
+
 Write `inventory.json` before the first repair:
 
 `{ "model": "<id>", "texts": [{ "path", "readers", "verdict", "reason" }], "findings": [{ "path", "quote", "fault", "source", "action" }] }`
 
-`verdict` is `changed` or `kept`, `quote` is copied from the text, `fault` says what goes wrong and for whom, `action` is `repair` or `proposal`. A folder whose texts all stay is one row with a glob.
+`verdict` is `changed` or `kept`, `quote` is copied from the text, `fault` says what goes wrong and for whom, `action` is `repair` or `proposal`. Each text that holds an order or a claim is a row of its own; files that hold none are one row with a glob.
 
 ## 6. Repair
 
