@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
@@ -59,6 +59,18 @@ function linked(lab: Lab): string {
   writeFileSync(plan, `# Primary\n\n\`\`\`yapus-slices\n${ JSON.stringify(steps) }\n\`\`\`\n`);
 
   return worktree;
+}
+
+// A plugin root that holds the definition of role alone, its headings taken out.
+function withoutHeadings(lab: Lab, role: string): string {
+  const root = join(lab.root, 'plugin');
+  const path = join('plugins/orchestra/agents', `${ role }.md`);
+
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path),
+    readFileSync(join(SOURCE, path), 'utf8').replaceAll(/^## .*\n/gm, ''));
+
+  return root;
 }
 
 function touch(file: string): void {
@@ -500,6 +512,42 @@ test('gives the plan writer the plan sections without the file and return lines'
   assert.doesNotMatch(instructions, /^- Write the plan to/m);
   assert.doesNotMatch(instructions, /^- Return the plan's path/m);
   assert.doesNotMatch(instructions, /Claude Code refuses/);
+});
+
+test('gives the diff reviewer how a defect is judged without the brief and return lines', (t) => {
+  const lab = makeLab(t);
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'changed\n');
+  const { instructions } = prepareTask(task(lab, lab.cwd, {
+    role: 'diff-reviewer', criteria: 'Check the change.',
+  }));
+
+  assert.match(instructions, /^- Judge in this order: correctness/m);
+  assert.match(instructions, /^- Take a stated intent/m);
+  assert.match(instructions, /^- Check by hand every place/m);
+  assert.match(instructions, /^- Rate each finding a defect or a nit\./m);
+  assert.doesNotMatch(instructions, /^## How to judge/m);
+  assert.doesNotMatch(instructions, /^- Read the diff from the file/m);
+  assert.doesNotMatch(instructions, /^- Put the verdict on the line/m);
+});
+
+test('refuses a plan writer whose definition lacks the section on the plan', (t) => {
+  const lab = makeLab(t);
+  const request = task(lab, lab.cwd, {
+    role: 'plan-writer', paths: [PLAN], criteria: 'Plan the cache',
+  });
+
+  assert.throws(() => prepareTask({ ...request, plugin: withoutHeadings(lab, 'plan-writer') }),
+    /Missing text under ## The plan/);
+});
+
+test('refuses a diff reviewer whose definition lacks the section on judging', (t) => {
+  const lab = makeLab(t);
+  const request = task(lab, lab.cwd, { role: 'diff-reviewer', criteria: 'Check the change.' });
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'changed\n');
+  assert.throws(() => prepareTask({ ...request, plugin: withoutHeadings(lab, 'diff-reviewer') }),
+    /Missing text under ## How to judge/);
 });
 
 test('reads a builder source from the repository root in a session started below it', (t) => {

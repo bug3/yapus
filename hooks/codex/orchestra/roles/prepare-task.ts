@@ -17,9 +17,9 @@ import { isRole, type Role, roles } from './roles.ts';
 import { sources } from './sources.ts';
 
 const ACCEPTANCE = '## Acceptance';
-// The lines of the plan writer's definition on reading the brief, the plan file it writes, its
-// return and a refusal of Claude Code.
-const CLAUDE_LINES = /^- (?:Before you write|Write the plan to|Return )|Claude Code/;
+// The headings of the sections a Codex worker shares with the Claude subagent of its role.
+const PLAN_FORM = '## The plan';
+const JUDGING = '## How to judge';
 
 export interface Prepared {
   readonly role: Role;
@@ -63,17 +63,19 @@ export function prepareTask(request: Invocation): Prepared {
     throw new Error('Keep the role brief within 8000 characters');
   }
 
+  const path = join(plugin, 'plugins/orchestra/agents', `${ role }.md`);
+  const source = readFileSync(path, 'utf8');
+
   if (role === 'diff-reviewer') {
     const change = readChange(initial, env, typeof args.base === 'string' ? args.base : undefined);
 
     return {
-      role, timeout, webSearch, change, structured: false, ...reviewTask(request, change),
+      role, timeout, webSearch, change, structured: false,
+      ...reviewTask(request, change, section(source, JUDGING)),
     };
   }
 
   const change = readSources(request, role);
-  const path = join(plugin, 'plugins/orchestra/agents', `${ role }.md`);
-  const source = readFileSync(path, 'utf8');
   const contract = roleContract(role, source);
 
   if (contract === undefined) {
@@ -184,21 +186,34 @@ function readSources(request: Invocation, role: Role): Prepared['change'] {
 }
 
 // The plan writer's definition tells a Claude subagent to write the plan file and return its
-// path, in its description and in some body lines; the worker writes no file and returns the
-// draft, so it gets the other body lines alone.
+// path, in its description and outside one section; the worker writes no file and returns the
+// draft, so it gets the section on the plan's form alone.
 function roleContract(role: Role, source: string): string | undefined {
   if (role === 'bug-hunter') {
     return 'Inspect the Git diff for regressions with file and line evidence.';
   }
 
   if (role === 'plan-writer') {
-    const form = source.split('\n')
-      .filter((line) => line.startsWith('- ') && !CLAUDE_LINES.test(line));
-
-    return form.length === 0 ? undefined : form.join('\n');
+    return section(source, PLAN_FORM);
   }
 
   return /^description: "(.+)"$/m.exec(source)?.[1];
+}
+
+// The text under a heading of a definition, up to the next heading. Throws when there is none, so
+// that no worker starts without it.
+function section(source: string, heading: string): string {
+  const lines = source.split('\n');
+  const start = lines.indexOf(heading) + 1;
+  const end = lines.findIndex((line, index) => index >= start && line.startsWith('## '));
+  const text = start === 0 ? ''
+    : lines.slice(start, end === -1 ? undefined : end).join('\n').trim();
+
+  if (text === '') {
+    throw new Error(`Missing text under ${ heading } in the role's definition`);
+  }
+
+  return text;
 }
 
 function outputFormat(role: Role): string {
