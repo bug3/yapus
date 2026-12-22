@@ -7,4 +7,4 @@ allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/contextus
 
 !`bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/contextus/dive $ARGUMENTS`
 
-Show the report above to the person as it is; add nothing.
+When the person asked for this, show them the report above as it is and add nothing. When you ran it for a step of your own, take from the report what the step needs and go on.
