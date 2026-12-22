@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { appendDecisionRow } from '../../../../shared/decisions/append-decision-row.ts';
@@ -21,6 +21,7 @@ import { getListCuts } from '../../memory/start/get-list-cuts.ts';
 import { readDecisionRows } from '../../../../shared/decisions/read-decision-rows.ts';
 import { findQuotedLine } from '../../../../shared/decisions/find-quoted-line.ts';
 import { getHarnessDirectory } from '../../../../shared/sessions/get-session-path.ts';
+import { findPathInWorktree } from './find-path-in-worktree.ts';
 import { findBoxOk } from './find-box-ok.ts';
 import { findRunDecision, type RunDecision } from './find-run-decision.ts';
 import type { DecisionRequest } from '../../../../shared/decisions/parse-decision-args.ts';
@@ -119,7 +120,7 @@ type FileHome =
 
 // The line the person is shown of where the lesson went, none for nothing.
 type Placed =
-  | { readonly kind: 'placed'; readonly report: string | undefined }
+  | { readonly kind: 'placed'; readonly report: string | undefined; readonly path?: string }
   | Failure;
 
 // Sorting returns the steps without reading or writing the record. Every
@@ -278,7 +279,8 @@ function applyLesson(target: DecisionTarget, request: LessonRequest, time: strin
     return placed;
   }
 
-  const { home, path, reason } = request;
+  const { home, reason } = request;
+  const path = placed.path ?? request.path;
   let id: string;
 
   try {
@@ -364,7 +366,9 @@ function checkTaught(row: DecisionRecordRow | undefined, id: string): Failure | 
 }
 
 // The line the person is shown of the lesson's file, or why the file is not
-// one its home takes. A path is read from the project root.
+// one its home takes. A path is read from the project root. A file of the
+// repository may lie in another of its worktrees, where a branch is built; its
+// row then keeps the path it has from the project root once that has merged.
 function placeLesson(target: DecisionTarget, request: LessonRequest): Placed {
   const { home, path } = request;
 
@@ -385,11 +389,20 @@ function placeLesson(target: DecisionTarget, request: LessonRequest): Placed {
   const fileHome = getFileHome(home, target);
   const file = resolve(target.projectRoot, path);
 
+  if (fileHome.kind === 'repository' && isFile(file)) {
+    const landing = findPathInWorktree(realpathSync(file), realpathSync(target.projectRoot));
+
+    if (landing !== undefined) {
+      return { kind: 'placed', report: fileHome.report(landing), path: landing };
+    }
+  }
+
   if (!isUnder(file, fileHome.directory)) {
     return {
       kind: 'failure',
-      detail: `${ path } is not under ${ fileHome.directory }, where a lesson of home ${ home } `
-        + 'goes; give a path there',
+      detail: `${ path } is not under ${ fileHome.directory }${
+        fileHome.kind === 'repository' ? ' or another worktree of its repository' : ''
+      }, where a lesson of home ${ home } goes; give a path there`,
     };
   }
 

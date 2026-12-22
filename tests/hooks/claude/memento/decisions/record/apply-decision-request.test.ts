@@ -49,6 +49,7 @@ import {
   getSessionPath,
 } from '../../../../../../hooks/shared/sessions/get-session-path.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
+import { runGit } from '../../../../../helpers/run-git.ts';
 import type { TempFile } from '../../../../../helpers/make-temp-repo.ts';
 import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
 import { makeDecisionRecord } from '../../../shared/decisions/helpers/make-decision-record.ts';
@@ -907,6 +908,17 @@ function writeText(root: string, path: string, text: string): void {
   writeFileSync(file, text);
 }
 
+const REPOSITORY_LESSON = { kind: 'lesson', home: 'repository', reason: 'r' } as const;
+
+// Makes the project a repository with one commit and adds the worktree.
+function addWorktree({ target: { projectRoot } }: Project, worktree: string): void {
+  runGit(['init', '--quiet'], projectRoot);
+  runGit(['config', 'user.name', 'Test'], projectRoot);
+  runGit(['config', 'user.email', 'test@example.invalid'], projectRoot);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'start'], projectRoot);
+  runGit(['worktree', 'add', '--quiet', worktree], projectRoot);
+}
+
 function getLessonRow(project: Project, lessonOf: string, fields: object): object {
   return {
     id: '2026-12:3',
@@ -1483,9 +1495,78 @@ test('lesson in the repository refuses a path above the project root', (t) => {
 
   assert.deepEqual(applied, {
     kind: 'failure',
-    detail: `../CLAUDE.md is not under ${ project.target.projectRoot }, where a lesson of home `
-      + 'repository goes; give a path there',
+    detail: `../CLAUDE.md is not under ${ project.target.projectRoot } or another worktree of its `
+      + 'repository, where a lesson of home repository goes; give a path there',
   });
+});
+
+test('lesson in another worktree of the repository keeps the path it lands on', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const worktree = join(makeTempDir(t), 'built');
+
+  addWorktree(project, worktree);
+  writeText(worktree, 'docs/guide.md', 'text\n');
+  const path = join(worktree, 'docs', 'guide.md');
+  const applied = apply(project, { ...REPOSITORY_LESSON, row: correction, path });
+
+  assert.equal(applied.kind, 'text');
+  assert.deepEqual(readRows(project)[2], getLessonRow(project, correction, {
+    home: 'repository', path: join('docs', 'guide.md'), reason: 'r',
+  }));
+});
+
+test('lesson in a worktree inside the project keeps the path it lands on', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const inside = join('.claude', 'worktrees', 'built');
+
+  addWorktree(project, join(project.target.projectRoot, inside));
+  writeText(join(project.target.projectRoot, inside), 'docs/guide.md', 'text\n');
+  const path = join(inside, 'docs', 'guide.md');
+
+  apply(project, { ...REPOSITORY_LESSON, row: correction, path });
+
+  assert.deepEqual(readRows(project)[2], getLessonRow(project, correction, {
+    home: 'repository', path: join('docs', 'guide.md'), reason: 'r',
+  }));
+});
+
+test('lesson of a project in a subdirectory refuses a file above it in its own worktree', (t) => {
+  const project = makeProject(t, []);
+  const correction = appendCorrection(project);
+  const root = project.target.projectRoot;
+  const projectRoot = join(root, 'packages', 'a');
+
+  runGit(['init', '--quiet'], root);
+  mkdirSync(projectRoot, { recursive: true });
+  writeText(root, 'CLAUDE.md', 'text\n');
+  const applied = applyDecisionRequest({ ...project.target, projectRoot }, {
+    ...REPOSITORY_LESSON, row: correction, path: '../../CLAUDE.md',
+  }, NOW);
+
+  assert.equal(applied.kind, 'failure');
+  assert.equal(readRows(project).length, 2);
+});
+
+test('lesson in the repository refuses a file of another repository', (t) => {
+  const project = makeProject(t, []);
+  const other = makeTempDir(t);
+  const correction = appendCorrection(project);
+
+  runGit(['init', '--quiet'], project.target.projectRoot);
+  runGit(['init', '--quiet'], other);
+  writeText(other, 'docs/guide.md', 'text\n');
+  const applied = apply(project, {
+    kind: 'lesson',
+    row: correction,
+    home: 'check',
+    path: join(other, 'docs', 'guide.md'),
+    reason: 'r',
+  });
+
+  assert.equal(applied.kind, 'failure');
+  assert.equal(readRows(project).length, 2);
 });
 
 test('lesson refuses a path that is not a file and creates no memory', (t) => {
