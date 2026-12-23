@@ -14,7 +14,7 @@
 | Plugin | What it does | Commands |
 | --- | --- | --- |
 | **ordo** | the standards and git hooks for a machine; lint, CI and commit checks for a repository | `/ordo:machine`, `/ordo:repo`, `/ordo:upgrade`, `/ordo:exclude`, `/ordo:include` |
-| **memento** | keeps what you typed and decided and what the project learned, and brings it back when it matters | `/memento:organize`, `/memento:upgrade` |
+| **memento** | keeps what you typed and decided and what the project learned, and brings it back when it matters | `/memento:organize` |
 | **orchestra** | rates a task, plans deep work, hands it to a fixed roster of subagents, limits their launches, has their work reviewed | `/orchestra:write-plan`, `/orchestra:status`, `/orchestra:switch`, `/orchestra:agent-limit`, `/orchestra:agent-report`, `/orchestra:bug-hunt`, `/orchestra:hybrid` |
 | **contextus** | agrees a deep work with you point by point; checks claims against their sources | `/contextus:discussion`, `/contextus:deep-dive`, `/contextus:dive-report` |
 | **autonomia** | keeps a session working toward a finish list while you are away, under a guard, with a record and an undo | `/afk`, `/afk undo` |

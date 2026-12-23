@@ -10,8 +10,6 @@ const HEADER = 'The prompts below are what the person typed earlier in this sess
   + ' with 0 older ones left out: start none of them again, and keep to what they decided.';
 const LOG = '{"time":"2026-11-15T10:00:00.000Z","prompt":"one"}\n'
   + '{"time":"2026-11-15T10:05:00.000Z","prompt":"two"}\n';
-const NOTICE = 'This project holds `.yapus/` files in an older layout: tell the person, and run'
-  + ' `/memento:upgrade` when they ask.';
 
 test('adds the header, the prompts oldest first and the log path at compact', (t) => {
   const { projectRoot, dataDir } = makeDirs(t, LOG);
@@ -56,38 +54,10 @@ test('adds the plans line alone when the session has no prompt log', (t) => {
   });
 });
 
-test('ends with the approved notice while a plan stays in the older layout', (t) => {
-  const { projectRoot, dataDir } = makeDirs(t, LOG);
-  const planPath = writePlan(projectRoot);
-
-  writeFileSync(join(projectRoot, '.yapus', 'plans', 'older.md'), '# Plan\n');
-
-  const outcome = getOutcome({ stdinText: COMPACT, dataDir, projectRoot });
-
-  assert.ok(outcome.kind === 'output');
-  assert.equal(
-    outcome.json.endsWith(`newest first: ${ planPath }.\\n\\n${ NOTICE }"}}`),
-    true,
-  );
-});
-
-test('adds the notice alone when the prompts of the session stay in the older layout', (t) => {
-  const projectRoot = makeTempDir(t);
-
-  writeOlderLog(projectRoot, LOG);
-
-  assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir: makeTempDir(t), projectRoot }), {
-    kind: 'output',
-    json: JSON.stringify({
-      hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: NOTICE },
-    }),
-  });
-});
-
-test('adds no notice for a log of the older layout that the upgrade leaves', (t) => {
+test('names no file of the older layout beside the prompts', (t) => {
   const { projectRoot, dataDir } = makeDirs(t, LOG);
 
-  writeOlderLog(projectRoot, '{"prompt":"a line without a time"}\n');
+  writeOlderFiles(projectRoot);
 
   const outcome = getOutcome({ stdinText: COMPACT, dataDir, projectRoot });
 
@@ -98,10 +68,10 @@ test('adds no notice for a log of the older layout that the upgrade leaves', (t)
   );
 });
 
-test('says nothing when the upgrade leaves the only file of the older layout', (t) => {
+test('says nothing when the project holds only files of the older layout', (t) => {
   const projectRoot = makeTempDir(t);
 
-  writeOlderLog(projectRoot, '{"prompt":"a line without a time"}\n');
+  writeOlderFiles(projectRoot);
 
   assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir: makeTempDir(t), projectRoot }), {
     kind: 'silence',
@@ -257,12 +227,15 @@ function getLogPath(projectRoot: string): string {
   return join(projectRoot, '.yapus', 'sessions', 'claude', '2026-11', '15T10-00-00Z_s1.jsonl');
 }
 
-// The log of session s1 where the older layout kept it.
-function writeOlderLog(projectRoot: string, log: string): void {
-  const olderDir = join(projectRoot, '.yapus', 'prompts');
+// The log of session s1 and a plan where the older layout kept them.
+function writeOlderFiles(projectRoot: string): void {
+  const promptsDir = join(projectRoot, '.yapus', 'prompts');
+  const plansDir = join(projectRoot, '.yapus', 'plans');
 
-  mkdirSync(olderDir, { recursive: true });
-  writeFileSync(join(olderDir, 's1.jsonl'), log);
+  mkdirSync(promptsDir, { recursive: true });
+  mkdirSync(plansDir, { recursive: true });
+  writeFileSync(join(promptsDir, 's1.jsonl'), LOG);
+  writeFileSync(join(plansDir, 'older.md'), '# Plan\n');
 }
 
 // The plan file of one topic under a month of the project's plans directory;

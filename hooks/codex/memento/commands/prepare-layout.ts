@@ -4,40 +4,25 @@ import { join } from 'node:path';
 import { readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { parseLines } from '../../../shared/handoff/session-log.ts';
+import { getMemoryDirectory } from '../../../shared/memory/get-memory-directory.ts';
 import { prepareMemoryDirectory } from '../../../shared/memory/prepare-memory-directory.ts';
 import { findSessionFile } from '../../../shared/sessions/find-session-file.ts';
 import { getHarnessDirectory } from '../../../shared/sessions/get-session-path.ts';
-import { applyMoves } from '../../../shared/upgrade/apply-moves.ts';
-import { findMoves } from '../../../shared/upgrade/find-moves.ts';
 import { getDigest } from '../../package/get-digest.ts';
 import { witnessed } from '../../session/prompt-proof.ts';
 import type { Source } from '../record-choice.ts';
 
-export function prepareLayout(
-  owner: Source,
-  project: string,
-  request: { action: string; accepted?: string },
-): string {
-  const { action, accepted } = request;
-  const root = join(project, '.yapus');
-  const folders = action === 'upgrade' ? ['prompts', 'plans', 'sessions'] : ['memory'];
-  const found = action === 'upgrade' ? findMoves(project) : undefined;
-  const proposal = found ?? {
-    moves: ['Create missing work, rules and reference directories'], left: [],
-  };
-  const before = folders.filter((name) => existsSync(join(root, name))).map((name) => {
-    const directory = join(root, name);
+const MOVES: readonly string[] = ['Create missing work, rules and reference directories'];
 
-    if (realpathSync(directory) !== directory) {
-      throw new Error('Refusing a linked memory or project history directory');
-    }
+export function prepareLayout(owner: Source, project: string, accepted?: string): string {
+  const memory = getMemoryDirectory(project);
 
-    return { name, hash: getDigest(directory) };
-  });
-  // Consent itself appends a prompt, so only its source log changes between
-  // preview and apply. Upgrade never overwrites a session file.
-  const affected = before.filter(({ name }) => name !== 'sessions');
-  const digest = createHash('sha256').update(JSON.stringify([project, action, proposal, affected]))
+  if (existsSync(memory) && realpathSync(memory) !== memory) {
+    throw new Error('Refusing a linked memory directory');
+  }
+
+  const hash = existsSync(memory) ? getDigest(memory) : undefined;
+  const digest = createHash('sha256').update(JSON.stringify([project, MOVES, hash]))
     .digest('hex').slice(0, 16);
   const preview = join(owner.runtime, 'memento/layout.json');
 
@@ -45,7 +30,7 @@ export function prepareLayout(
     writeRecord(preview, { digest, time: Date.now() });
 
     return JSON.stringify({
-      ...proposal, digest, confirmation: `Confirm in chat with "approve ${ digest }"`,
+      moves: MOVES, digest, confirmation: `Confirm in chat with "approve ${ digest }"`,
     });
   }
 
@@ -64,28 +49,21 @@ export function prepareLayout(
 
   mkdirSync(backup, { recursive: true, mode: 0o700 });
 
-  for (const { name, hash } of before) {
-    const copy = join(backup, name);
+  if (hash !== undefined) {
+    const copy = join(backup, 'memory');
 
-    cpSync(join(root, name), copy, { recursive: true, errorOnExist: true, force: false });
+    cpSync(memory, copy, { recursive: true, errorOnExist: true, force: false });
 
     if (getDigest(copy) !== hash) {
       throw new Error('Backup differs from source. Preview again');
     }
   }
 
-  // A log or plan that arrived after its folder was backed up has no
-  // approval and no backup, so only the approved moves run.
-  if (found !== undefined && JSON.stringify(findMoves(project)) !== JSON.stringify(found)) {
-    throw new Error(`Moves differ from the approved preview. Backup ${ backup }. Preview again`);
-  }
-
-  const applied = found === undefined ? prepareMemoryDirectory(project)
-    : applyMoves(project, found.moves);
+  const applied = prepareMemoryDirectory(project);
 
   if (applied.kind === 'failure') {
     throw new Error(`${ applied.detail }. Backup ${ backup }`);
   }
 
-  return JSON.stringify({ status: applied.kind, backup, left: proposal.left });
+  return JSON.stringify({ status: applied.kind, backup });
 }

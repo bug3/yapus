@@ -36,7 +36,6 @@ Then rewrite what you wrote with the old prefix:
 | `/delegator:bug-hunt` | `/orchestra:bug-hunt` |
 | `/delegator:agent-report` | `/orchestra:agent-report` |
 | `/delegator:write-plan` | `/orchestra:write-plan` |
-| `/delegator:upgrade` | `/memento:upgrade` |
 | `/delegator:consolidate-memory` | `/memento:organize` |
 | `/delegator:discussion` | `/contextus:discussion` |
 | `/delegator:deep-dive` | `/contextus:deep-dive` |

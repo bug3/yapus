@@ -9,7 +9,6 @@ import { formatRecall } from '../../shared/recall/format-recall.ts';
 import { readPrompts } from '../../shared/recall/read-prompts.ts';
 import { readPlans } from '../../shared/sessions/read-plans.ts';
 import { machineStore, personRulesDirectory } from '../../shared/store/layout/machine-store.ts';
-import { findMoves } from '../../shared/upgrade/find-moves.ts';
 import type { Hook } from '../session/read-hook.ts';
 import type { Project } from '../../shared/history/project-identity.ts';
 
@@ -18,7 +17,6 @@ const TEXTS = {
   pathLine: 'Session log {path}',
   plansLine: 'Recent plan paths {plans}',
   cutMark: '[cut]',
-  notice: 'Older Yapus layout. Preview memento:upgrade before changing it.',
 } as const;
 
 // The most rules the start lists, the project's before the person's.
@@ -54,7 +52,6 @@ export function recall(hook: Hook, project: Project, path?: string): string {
     const prompts = read?.kind === 'prompts' ? read.prompts : [];
     const summary = formatRecall(TEXTS, prompts, {
       logPath: path ?? '', planPaths: plans.kind === 'plans' ? plans.paths : [],
-      hasOlderLayout: findMoves(project.primary).moves.length > 0,
     });
 
     if (work.length > 0) {

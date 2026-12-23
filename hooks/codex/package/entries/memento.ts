@@ -17,7 +17,6 @@ function memorySkills(): Skill[] {
   return [
     { name: 'organize', program, guidance,
       description: 'Prepare the project work, rules and reference memory directories.' },
-    { name: 'upgrade', program, guidance },
     { name: 'record', program,
       description: 'Record an exact typed choice or correction from this Codex thread, '
         + 'or where its lesson went.',

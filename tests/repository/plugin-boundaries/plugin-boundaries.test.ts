@@ -97,7 +97,6 @@ const COMPONENTS: readonly Component[] = [
   ['contextus', 'skills', 'dive-report'],
   ['contextus', 'workflows', 'deep-dive'],
   ['memento', 'skills', 'organize'],
-  ['memento', 'skills', 'upgrade'],
   ...[
     'bug-hunter', 'builder', 'codex', 'diff-reviewer', 'finisher', 'mcp-operator', 'plan-reviewer',
     'plan-writer', 'reader', 'research-writer', 'runner', 'web-researcher',

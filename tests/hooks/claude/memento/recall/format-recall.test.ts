@@ -7,10 +7,9 @@ const TEXTS = {
   cutMark: '[cut]',
   pathLine: 'P {path}',
   plansLine: 'L {plans}.',
-  notice: 'N',
 };
 const TIME = '2026-11-15T10:00:00.000Z';
-const NO_PLANS = { logPath: '/p', planPaths: [], hasOlderLayout: false };
+const NO_PLANS = { logPath: '/p', planPaths: [] };
 
 test('returns every prompt whole, oldest first, between the header and the path', () => {
   const prompts = [{ time: TIME, prompt: 'one' }, { time: TIME, prompt: 'two\nlines' }];
@@ -98,38 +97,6 @@ test('counts the plans line inside the budget and leaves out one more prompt', (
 
   assert.deepEqual(
     [withoutPlans.startsWith('H 0\n\nold'), recall?.startsWith('H 1\n\nmid'), recall?.length],
-    [true, true, 3627],
-  );
-});
-
-test('ends with the notice after the plans line when the project holds an older layout', () => {
-  const recall = formatRecall(TEXTS, [{ time: TIME, prompt: 'go' }], {
-    logPath: '/p',
-    planPaths: ['/r/a.md'],
-    hasOlderLayout: true,
-  });
-
-  assert.equal(recall, `H 0\n\n${ TIME }\ngo\n\nP /p\n\nL /r/a.md.\n\nN`);
-});
-
-test('returns the notice alone when no prompt is logged and there is no plan path', () => {
-  assert.equal(formatRecall(TEXTS, [], { ...NO_PLANS, hasOlderLayout: true }), 'N');
-});
-
-// Three prompts of 1,780 characters fit with the path line alone and not with
-// a notice of 44 characters beside it.
-test('counts the notice inside the budget and leaves out one more prompt', () => {
-  const texts = { ...TEXTS, notice: 'N'.repeat(44) };
-  const prompts = [
-    { time: 'old', prompt: 'x'.repeat(1780) },
-    { time: 'mid', prompt: 'y'.repeat(1780) },
-    { time: 'new', prompt: 'z'.repeat(1780) },
-  ];
-  const recall = formatRecall(texts, prompts, { ...NO_PLANS, hasOlderLayout: true });
-  const withoutNotice = formatRecall(texts, prompts, NO_PLANS) ?? '';
-
-  assert.deepEqual(
-    [withoutNotice.startsWith('H 0\n\nold'), recall?.startsWith('H 1\n\nmid'), recall?.length],
     [true, true, 3627],
   );
 });

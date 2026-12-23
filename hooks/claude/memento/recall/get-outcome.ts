@@ -4,7 +4,6 @@ import { getPlansDirectory } from '../../../shared/plan-link/get-plans-directory
 import { findSessionFile } from '../../../shared/sessions/find-session-file.ts';
 import { getHarnessDirectory } from '../../../shared/sessions/get-session-path.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
-import { findMoves } from '../../../shared/upgrade/find-moves.ts';
 import { BUDGET_CHARACTERS, formatRecall } from '../../../shared/recall/format-recall.ts';
 import { parseStart } from '../../shared/recall/parse-start.ts';
 import { readPlans } from '../../../shared/sessions/read-plans.ts';
@@ -31,9 +30,9 @@ const COMPACT = 'compact';
 const NOT_RECALLED = 'the prompts are not recalled';
 
 // The SessionStart output that gives the session's typed prompts back after a
-// compaction, with the project's plan files and the notice of an older
-// layout, or why it cannot. Another source, a session switched off and a
-// session with no prompt, no plan and no older layout are silence.
+// compaction, with the project's plan files, or why it cannot. Another
+// source, a session switched off and a session with no prompt and no plan are
+// silence.
 export function getOutcome(input: Input): Outcome {
   const parsed = parseStart(input.stdinText);
 
@@ -96,11 +95,8 @@ function recall(projectRoot: string, logPath: string | undefined): Outcome {
   }
 
   const prompts = logged.kind === 'prompts' ? logged.prompts : [];
-  // The layout is older while the upgrade has a move to make; a file it would
-  // leave needs the person's hand, and the upgrade's last run named it.
-  const hasOlderLayout = findMoves(projectRoot).moves.length > 0;
 
-  if (prompts.length === 0 && plans.paths.length === 0 && !hasOlderLayout) {
+  if (prompts.length === 0 && plans.paths.length === 0) {
     return { kind: 'silence' };
   }
 
@@ -111,7 +107,7 @@ function recall(projectRoot: string, logPath: string | undefined): Outcome {
   }
 
   // The path is written only beside a prompt, and a prompt comes from a file.
-  const paths = { logPath: logPath ?? '', planPaths: plans.paths, hasOlderLayout };
+  const paths = { logPath: logPath ?? '', planPaths: plans.paths };
   const additionalContext = formatRecall(read.texts, prompts, paths);
 
   if (additionalContext === undefined) {

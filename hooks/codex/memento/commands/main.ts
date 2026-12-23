@@ -44,10 +44,8 @@ async function main(): Promise<string> {
     return addLessonAsks(source, project.primary, recordChoice(source, project.primary, args));
   }
 
-  if (action === 'organize' || action === 'upgrade') {
-    return prepareLayout(source, project.primary, {
-      action, ...args[0] === undefined ? {} : { accepted: args[0] },
-    });
+  if (action === 'organize') {
+    return prepareLayout(source, project.primary, args[0]);
   }
 
   if (action === 'handoff') {
@@ -79,7 +77,7 @@ async function main(): Promise<string> {
     return continueWork(current, args);
   }
 
-  throw new Error('Use organize, upgrade, record or handoff');
+  throw new Error('Use organize, record or handoff');
 }
 
 try {
