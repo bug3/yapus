@@ -10,7 +10,7 @@ import { type Fields, field } from '../../../shared/files/read-record.ts';
 import { withoutGitVariables } from '../../../shared/git/run-git.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import type { Invocation } from '../register.ts';
-import { launchClaude } from '../hybrid/launch.ts';
+import { launchClaude } from '../hybrid/launch-claude.ts';
 import { reconnectNative } from '../native-role.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
 import { currentSlot } from './current-slot.ts';

@@ -9,7 +9,7 @@ import { context, deny, isActive } from '../session/run-hook.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 import { nativeAgent } from '../package/agents/native-agent.ts';
 import { CAPACITY } from './jobs/ledger.ts';
-import { hybridRules } from './hybrid/rules.ts';
+import { hybridRules } from './hybrid/hybrid-rules.ts';
 import { admitNative, isNative } from './native-role.ts';
 
 const PREFIX = 'mcp__yapus_orchestra__';

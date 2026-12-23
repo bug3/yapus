@@ -9,9 +9,9 @@ import { currentSlot } from '../jobs/current-slot.ts';
 import type { Jobs } from '../jobs/dispatch.ts';
 import { CAPACITY, reserve, settle } from '../jobs/ledger.ts';
 import type { Invocation } from '../register.ts';
-import { askClaude, checkSubscription } from './claude.ts';
+import { askClaude, checkSubscription } from './ask-claude.ts';
 import { proposal } from './proposal.ts';
-import { prepareClaude } from './task.ts';
+import { prepareClaude } from './prepare-claude.ts';
 
 const DISABLED = 'Claude hybrid mode is off or unreadable. Continue with Codex';
 

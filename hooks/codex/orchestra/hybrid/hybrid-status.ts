@@ -7,8 +7,8 @@ import { isHybridOn } from '../../../shared/settings/hybrid/is-hybrid-on.ts';
 import { codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import { allowsClaude } from '../../autonomia/afk/read-session-run.ts';
 import { agentReport } from '../commands/agent-report.ts';
-import { checkSubscription } from './claude.ts';
-import { NOTICE, RULES } from './rules.ts';
+import { checkSubscription } from './ask-claude.ts';
+import { NOTICE, RULES } from './hybrid-rules.ts';
 
 export async function hybridStatus(
   directory: string, session: string, env: NodeJS.ProcessEnv,
