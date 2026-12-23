@@ -9,7 +9,7 @@ import type { Hook } from '../../../session/read-hook.ts';
 import { context } from '../../../session/run-hook.ts';
 import { afkPlaces, holdMarker, programEnv } from '../afk-places.ts';
 import { checkHooks } from '../host/check-hooks.ts';
-import { checkHost } from '../host/check-host.ts';
+import { checkHost, type HostCheck } from '../host/check-host.ts';
 import { findClaudeRun } from '../host/find-claude-run.ts';
 import { type Account, readAccount } from '../host/read-account.ts';
 import { clearStaleMarker, markRepository, unmarkRepository } from '../mark-repository.ts';
@@ -29,6 +29,7 @@ type Ran =
   | { readonly kind: 'refused'; readonly reason: string };
 
 type Start = Extract<Handover, { readonly kind: 'start' }>;
+type Host = Extract<HostCheck, { readonly kind: 'pass' }>;
 
 interface StartRequest {
   readonly handover: Start;
@@ -64,6 +65,9 @@ const NO_TRANSCRIPT = '$autonomia:afk does not start: this session keeps no tran
   + 'run it without --ephemeral, then type $autonomia:afk again';
 const NEVER_NOTICE = 'Under the approval policy never, a write the sandbox rejects is not asked '
   + 'for: the run records it with decide and stops the steps that rest on it.';
+const FULL_ACCESS_NOTICE = 'Warning! Using danger-full-access disables the Codex sandbox. '
+  + 'Commands can change files outside the project. The AFK guard checks commands but cannot '
+  + 'see everything a script does.';
 
 // The answer to a typed prompt, as Claude Code's /afk gives it, through its
 // prompt and command programs run on Codex's state: $autonomia:afk (or $afk,
@@ -129,7 +133,7 @@ function toClaudeCommand(hook: Hook, prompt: string): string | undefined {
   return CODEX_COMMAND.test(prompt) ? prompt.replace(CODEX_COMMAND, CLAUDE_COMMAND) : undefined;
 }
 
-// A start the host cannot bound is refused before anything is written; a
+// The host and hook checks must pass before anything is written. A
 // stale repository marker is cleared before the start, and the run's own is
 // written after it.
 async function answerStart(hook: Hook, prompt: string, start: StartRequest): Promise<Fields> {
@@ -152,13 +156,13 @@ async function answerStart(hook: Hook, prompt: string, start: StartRequest): Pro
   }
 
   return withRunLock(afkPlaces(hook.env).stateDir, hook.session,
-    () => startRun(hook, prompt, { handover: start.handover, billing: host.billing }));
+    () => startRun(hook, prompt, { handover: start.handover, host }));
 }
 
 function startRun(
   hook: Hook,
   prompt: string,
-  { handover, billing }: { readonly handover: Start; readonly billing: Account },
+  { handover, host }: { readonly handover: Start; readonly host: Host },
 ): Fields {
   const { env, initial } = hook;
   const prior = readOwnRun(hook);
@@ -186,7 +190,7 @@ function startRun(
 
   const run = readActiveRun(hook);
 
-  return started(hook, run, { billing, unmarked: markRun(hook, run) });
+  return started(hook, run, host);
 }
 
 // The first line of the error that kept the run's repository marker from
@@ -394,25 +398,20 @@ function readActiveRun(hook: Hook): SessionRun {
   return read.run;
 }
 
-// The person learns the run, its deadline and its run text, with the notice
-// that a rejected write is not asked for under the approval policy never and
-// the one that the repository marker could not be written; the session gets
-// the preface and the run text's path, never the run text, which can pass
-// Codex's limit of added context.
-function started(
-  hook: Hook,
-  run: SessionRun,
-  { billing, unmarked }: { readonly billing: Account; readonly unmarked: string | undefined },
-): Fields {
+// The run text can exceed Codex's context limit, so give its path.
+function started(hook: Hook, run: SessionRun, { billing, sandbox }: Host): Fields {
+  const unmarked = markRun(hook, run);
   const runText = join(run.runDirectory, RUN_TEXT_FILE);
   const note = readNote();
+  const risk = sandbox === 'danger-full-access' ? ` ${ FULL_ACCESS_NOTICE }` : '';
 
   const kind = billing === SUBSCRIPTION ? 'a ChatGPT sign-in'
     : `\`${ billing }\`, not a ChatGPT sign-in, so the run's steps can be billed`;
   const preface = 'An Autonomia run started in this Codex session. Before anything else, read '
     + `the whole run text at \`${ runText }\`. `
-    + `Billing: the Codex account is ${ kind }.\n\n${ note }`;
-  const notice = hook.input.permission_mode === NEVER_ASKS ? ` ${ NEVER_NOTICE }` : '';
+    + `Billing: the Codex account is ${ kind }.${ risk }\n\n${ note }`;
+  const notice = risk === '' && hook.input.permission_mode === NEVER_ASKS
+    ? ` ${ NEVER_NOTICE }` : risk;
   const warning = unmarked === undefined ? '' : ' The repository marker could not be written, so '
     + `Claude Code is not kept from starting in this repository: ${ unmarked }`;
 

@@ -205,7 +205,7 @@ test('passes a start on a ChatGPT sign-in with its billing', async (t) => {
   const hook = makeHook(place, writeTranscript(t, [turnContext('workspace-write')]));
 
   assert.deepEqual(await checkHost(hook, START, account('chatgpt')), {
-    kind: 'pass', billing: 'chatgpt',
+    kind: 'pass', billing: 'chatgpt', sandbox: 'workspace-write',
   });
 });
 
@@ -245,7 +245,9 @@ test('passes each account with its billing once paid steps are allowed', async (
   const hook = makeHook(place, writeTranscript(t, [turnContext('workspace-write')]));
 
   for (const kind of BILLED) {
-    assert.deepEqual(await checkHost(hook, PAID, account(kind)), { kind: 'pass', billing: kind });
+    assert.deepEqual(await checkHost(hook, PAID, account(kind)), {
+      kind: 'pass', billing: kind, sandbox: 'workspace-write',
+    });
   }
 });
 
@@ -259,25 +261,29 @@ test('refuses an account it cannot read unless paid steps are allowed', async (t
       + 'closed), so the run\'s steps can be billed; sign in with ChatGPT, or allow paid steps '
       + 'with --api-steps <n>',
   });
-  assert.deepEqual(await checkHost(hook, PAID, unread), { kind: 'pass', billing: 'unknown' });
+  assert.deepEqual(await checkHost(hook, PAID, unread), {
+    kind: 'pass', billing: 'unknown', sandbox: 'workspace-write',
+  });
 });
 
-test('refuses danger-full-access and a missing turn context before reading the account',
+test('passes danger-full-access with the sandbox for the start notice', async (t) => {
+  const place = makePlace(t);
+  const hook = makeHook(place, writeTranscript(t, [turnContext('danger-full-access', 'never')]));
+
+  assert.deepEqual(await checkHost(hook, START, account('chatgpt')), {
+    kind: 'pass', billing: 'chatgpt', sandbox: 'danger-full-access',
+  });
+});
+
+test('refuses an unknown sandbox or missing turn context before reading the account',
   async (t) => {
     const place = makePlace(t);
     const never = () => assert.fail('the account was read');
+    const unknown = writeTranscript(t, [
+      turnContext('danger-full-access', 'never'), turnContext('unknown', 'never'),
+    ]);
 
-    assert.deepEqual(await checkHost(
-      makeHook(place, writeTranscript(t, [turnContext('danger-full-access', 'never')])),
-      PAID, never,
-    ), {
-      kind: 'refuse',
-      reason: '$autonomia:afk does not start: the sandbox is danger-full-access, so nothing '
-        + 'bounds the run\'s writes; start Codex with --sandbox workspace-write, then type '
-        + '$autonomia:afk again',
-    });
-
-    for (const transcript of [undefined, join(place.home, 'missing.jsonl')]) {
+    for (const transcript of [unknown, undefined, join(place.home, 'missing.jsonl')]) {
       assert.deepEqual(await checkHost(makeHook(place, transcript), PAID, never), {
         kind: 'refuse',
         reason: '$autonomia:afk does not start: this session\'s sandbox cannot be read from its '
@@ -334,7 +340,7 @@ test('reads the account of a throwaway Codex home through its server', live, asy
   assert.equal(check.kind, 'refuse');
   assert.match(check.reason, /the account is custom-provider,/u);
   assert.deepEqual(await checkHost(hook, PAID, () => readAccount(lab.cwd, lab.env)), {
-    kind: 'pass', billing: 'custom-provider',
+    kind: 'pass', billing: 'custom-provider', sandbox: 'workspace-write',
   });
 });
 
