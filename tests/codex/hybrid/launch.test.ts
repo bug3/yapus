@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { checkCommand } from '../../../hooks/codex/orchestra/check-command.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
 import { snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { field } from '../../../hooks/shared/files/read-record.ts';
@@ -124,4 +125,43 @@ test('a hybrid reservation can be cancelled through the ordinary job controls', 
 
   await dispatch(lab.request('cancel', { id }), lab.jobs);
   assert.equal((await lab.result({ id })).state, 'cancelled');
+});
+
+test('a later edit invalidates the Claude proposal before the patch tool runs', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  lab.answer(BUILD);
+  const job = await lab.start('hands', PATHS);
+  const answer = await lab.result(job);
+  const hook = {
+    env: lab.env, runtime: lab.root, initial: lab.cwd, root: lab.root, home: lab.root,
+    plugin: 'orchestra', version: '1', dependencies: [], session: lab.target.sessionId,
+    event: 'PreToolUse', input: {
+      tool_name: 'apply_patch', tool_input: { command: answer.text }, tool_use_id: 'apply',
+      cwd: lab.cwd,
+    },
+  };
+
+  assert.equal(answer.verdict, 'PROPOSAL');
+  assert.equal(await checkCommand(hook), undefined);
+  writeFileSync(join(lab.cwd, SOURCE), `${ BEFORE }new work\n`);
+  assert.match(JSON.stringify(await checkCommand(hook)), /"permissionDecision":"deny"/);
+  assert.equal((await lab.result(job)).state, 'stale');
+});
+
+test('a malformed login response and an unknown plan both stop before the brief', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  writeFileSync(lab.status, 'not a login');
+  assert.equal((await lab.result(await lab.start('blind-design'))).verdict, 'BLOCKED');
+  writeRecord(lab.status, {
+    loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty',
+    subscriptionType: 'unknown',
+  });
+  const second = await lab.start('blind-design', {}, 'second');
+
+  assert.equal((await lab.result(second)).verdict, 'BLOCKED');
+  assert.equal(existsSync(lab.input), false);
 });

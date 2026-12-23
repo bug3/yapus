@@ -21,10 +21,18 @@ export function getStaleRefusal(hook: Hook): string | undefined {
   }
 
   const { command, root, jobs } = applied;
+  const proposals = jobs.filter((job) => job.use === 'hands');
+
+  // Claude proposes complete files, so even a matching update hunk may leave changes
+  // outside it that the job never read.
+  if (proposals.length > 0 && !proposals.some((job) => isCurrentProposal(root, job))) {
+    return 'The files of this Claude proposal changed. Read them and start the job again';
+  }
+
   const lost = Array.from(command.matchAll(WHOLE_FILE), ([, path = '']) => path)
     .filter((path) => existsSync(resolve(hook.initial, path)));
 
-  if (lost.length === 0 || jobs.some((job) => isCurrent(root, job))) {
+  if (lost.length === 0 || jobs.some((job) => isCurrentProposal(root, job))) {
     return undefined;
   }
 
@@ -43,7 +51,7 @@ function findApplied(hook: Hook): AppliedPatch | undefined {
 
 // Whether the job's files are as its worker read them; a file that can no longer be read as
 // a source, such as one that became a link, is not.
-function isCurrent(root: string, { paths, tree }: Job): boolean {
+export function isCurrentProposal(root: string, { paths, tree }: Job): boolean {
   try {
     return sources(root, paths, true).tree === tree;
   } catch {

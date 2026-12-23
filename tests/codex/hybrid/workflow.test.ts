@@ -62,11 +62,14 @@ test('a hunt gets the actual diff and cannot issue a Codex approval', async (t) 
   lab.enable();
   writeFileSync(join(lab.cwd, 'src/words.ts'), 'export const changed = true;\n');
   lab.answer('APPROVE');
-  const answer = await lab.result(await lab.start('bug-hunt'));
+  const job = await lab.start('bug-hunt');
+  const answer = await lab.result(job);
 
   assert.match(field(lab.recorded(), 'stdin'), /\+export const changed/);
   assert.equal(answer.verdict, 'DONE');
   assert.equal(answer.role, 'claude');
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'another change');
+  assert.equal((await lab.result(job)).state, 'stale');
 });
 
 test('an active AFK opt-out prevents even the account probe', async (t) => {

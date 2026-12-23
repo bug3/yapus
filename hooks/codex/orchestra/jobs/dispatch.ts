@@ -14,6 +14,7 @@ import { launchClaude } from '../hybrid/launch-claude.ts';
 import { reconnectNative } from '../native-role.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
 import { currentSlot } from './current-slot.ts';
+import { isCurrentProposal } from './get-stale-refusal.ts';
 import {
   prepareTask, type Prepared, splitQuestions, validateAnswer, validateReturn,
 } from '../roles/prepare-task.ts';
@@ -111,8 +112,15 @@ export async function dispatch(
     };
   }
 
-  if (job.verdict !== undefined && ['diff-reviewer', 'bug-hunter'].includes(job.role)
-    && !isCurrent(request, job)) {
+  if (job.use === 'hands' && job.verdict === 'PROPOSAL'
+    && !isCurrentProposal(projectIdentity(request.initial, request.env).directory, job)) {
+    return { id, state: 'stale', detail: 'Claude proposal sources changed. Start again' };
+  }
+
+  const isReview = job.verdict !== undefined && ['diff-reviewer', 'bug-hunter'].includes(job.role);
+  const isHunt = job.use === 'bug-hunt' && job.state === 'completed';
+
+  if ((isReview || isHunt) && !isCurrent(request, job)) {
     // The findings of a REWORK stay open after the tree changed, as after a commit.
     return { id, state: 'stale', detail: 'The reviewed tree changed. Request a new review',
       ...name === 'result' && job.verdict === 'REWORK' ? { text: job.text } : {} };

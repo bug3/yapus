@@ -51,6 +51,8 @@ export function launchClaude(request: Invocation, jobs: Jobs, limit: number): Fi
   const generation = slot?.generation ?? 1;
   const { id, kind } = reserve(directory, {
     call, role: 'claude', use, generation, tree: change.tree, paths: change.paths,
+    ...typeof args.base === 'string' ? { base: args.base } : {},
+    ...change.content === undefined ? {} : { content: change.content },
     limit, capacity: CAPACITY, ...slot === undefined ? {} : { slot },
     ...typeof args.slice === 'string' ? { slice: args.slice } : {},
   });
