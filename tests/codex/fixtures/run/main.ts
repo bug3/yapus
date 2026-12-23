@@ -25,6 +25,8 @@ const env = {
   YAPUS_CLAUDE_LIVE: isClaude ? '1' : '0',
   YAPUS_VERSIONS_BASE: process.env.YAPUS_VERSIONS_BASE,
   YAPUS_CODEX_BIN: process.env.YAPUS_CODEX_BIN,
+  // For the test files alone: the labs give their clients an environment of their own.
+  NODE_COMPILE_CACHE: join(tmpdir(), 'yapus', 'node'),
 };
 
 try {

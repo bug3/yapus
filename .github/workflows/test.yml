@@ -46,6 +46,9 @@ jobs:
           SHELLCHECK_SHA256: "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
         run: "curl -fsSL -o $RUNNER_TEMP/shellcheck.tar.xz $SHELLCHECK_URL && echo \"$SHELLCHECK_SHA256  $RUNNER_TEMP/shellcheck.tar.xz\" | sha256sum -c - && tar -xJf $RUNNER_TEMP/shellcheck.tar.xz -C $RUNNER_TEMP && echo $RUNNER_TEMP/shellcheck-v0.12.0 >> $GITHUB_PATH"
       - run: "npm ci --no-audit"
+      # The tests write hundreds of small repositories. A set TMPDIR also turns on Node's
+      # compile cache, which test:files keeps in it.
+      - run: "mkdir $RUNNER_TEMP/ram && sudo mount -t tmpfs -o size=8g,mode=1777 tmpfs $RUNNER_TEMP/ram && echo TMPDIR=$RUNNER_TEMP/ram >> $GITHUB_ENV"
       # The version check's base: a pull request's base commit, or a push's previous commit.
       - run: "files=$(node tests/parts/main.ts all ${{ matrix.part }}/${{ strategy.job-total }}) && npm run test:files -- $files"
         env:
@@ -78,6 +81,8 @@ jobs:
           CODEX_SHA256: "2cb8bcc392ab7d5a18e767bbd7350fbd88d499ada25d6ba7baaf33dc10b70cb2"
         run: "curl -fsSL -o $RUNNER_TEMP/codex.tar.gz $CODEX_URL && echo \"$CODEX_SHA256  $RUNNER_TEMP/codex.tar.gz\" | sha256sum -c - && mkdir $RUNNER_TEMP/codex && tar -xzf $RUNNER_TEMP/codex.tar.gz -C $RUNNER_TEMP/codex"
       - run: "npm ci --no-audit"
+      # As in the job above.
+      - run: "mkdir $RUNNER_TEMP/ram && sudo mount -t tmpfs -o size=8g,mode=1777 tmpfs $RUNNER_TEMP/ram && echo TMPDIR=$RUNNER_TEMP/ram >> $GITHUB_ENV"
       # The version check's base, as in the job above.
       - run: "files=$(node tests/parts/main.ts live ${{ matrix.part }}/${{ strategy.job-total }}) && npm run test:codex:live -- $files"
         env:
