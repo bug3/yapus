@@ -30,7 +30,8 @@ const LISTING_CALL = new RegExp(
   'gu',
 );
 const PROCESS_CALL = new RegExp(
-  String.raw`(?<![${ WORD }$.])(?:spawnSync|spawn|execFileSync|execFile|execSync|exec|fork)\(`,
+  String.raw`(?<![${ WORD }$.])(?:spawnSync|spawn|execFileSync|execFile|execSync|exec|fork`
+    + String.raw`|spawnWithInput|execWithInput)\(`,
   'gu',
 );
 const JOIN_CALL = new RegExp(String.raw`(?<![${ WORD }$])join\(`, 'gu');

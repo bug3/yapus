@@ -60,6 +60,12 @@ test('reaches every file of a quoted product folder a program is started on', ()
   assert.deepEqual(read(TEST, code), { paths: DOCS, isUnknown: false });
 });
 
+test('reaches every file of a product folder a program with an input is started on', () => {
+  const code = "spawnWithInput('demo', ['docs'], { input });\nexecWithInput('demo', [], {});\n";
+
+  assert.deepEqual(read(TEST, code), { paths: DOCS, isUnknown: false });
+});
+
 test('reads a program argument past a string that holds a bracket and a comma', () => {
   const code = "execFileSync('demo', ['),', 'docs'], { cwd: ROOT });\n";
 
