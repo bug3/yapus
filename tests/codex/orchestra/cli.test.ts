@@ -21,10 +21,12 @@ import { runGit } from '../../helpers/run-git.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { type Lab, live, makeLab } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
+import { runTurns } from '../fixtures/turns/run-turns.ts';
 import { type Probe, type Step } from '../fixtures/start-provider.ts';
 import { toolReplies } from '../fixtures/tool-replies.ts';
 
 const NAMESPACE = 'mcp__yapus_orchestra';
+const REQUEST = 'Orchestra requires an independent diff review';
 
 function request(lab: Lab, initial: string): Invocation {
   return {
@@ -184,3 +186,56 @@ test('shortens a long reader return once in the same job', live, async (t) => {
   assert.equal(replies.at(-1)?.state, 'completed');
   assert.equal(replies.at(-1)?.verdict, 'DONE');
 });
+
+const TASKS = [
+  { prompt: 'fixture-task: change the words', cmd: 'yes a | head -148 > src/words.ts' },
+  { prompt: 'fixture-task: repair the words', cmd: 'yes b | head -148 > src/words.ts' },
+] as const;
+
+// A session that runs the command of each task once and then does what each stop asks: it starts
+// a diff-reviewer, waits for its answer and ends its turn. Every review returns REWORK.
+function obey({ messages }: Probe): Step {
+  const body = messages.at(-1) ?? '';
+
+  if (!body.includes('fixture-task')) {
+    return { text: 'REWORK\nsrc/words.ts:3 drops the last word' };
+  }
+
+  const task = TASKS.find(({ prompt, cmd }) => body.includes(prompt) && !body.includes(cmd));
+
+  if (task !== undefined) {
+    return { name: 'exec_command', args: { cmd: task.cmd } };
+  }
+
+  const replies = toolReplies(body);
+  const started = replies.filter((reply) => reply.state === 'reserved');
+  const done = replies.filter((reply) => reply.state === 'completed');
+
+  if (started.length > done.length) {
+    return { namespace: NAMESPACE, name: 'result', args: { id: started.at(-1)?.id } };
+  }
+
+  return body.split(REQUEST).length - 1 > started.length ? { namespace: NAMESPACE, name: 'start',
+    args: { role: 'diff-reviewer', criteria: 'Keep every word.' } } : 'finish';
+}
+
+test('asks once for the review of a change over two later questions and again after a repair',
+  live, async (t) => {
+    const lab = makeLab(t);
+    const [change, repair] = TASKS;
+    const prompts = [change.prompt, 'what does the change do?', 'and why?', repair.prompt];
+    const { entries } = await runTurns(lab, obey,
+      { prompts, install: () => installYapus(lab, 'orchestra') });
+    const sessions = runtimeRoot(lab.env.HOME ?? '', codexKeys(lab.env));
+    const { jobs } = snapshot(join(sessions, readdirSync(sessions)[0] ?? '', 'orchestra'));
+    const stops = entries.filter(({ event }) => event === 'stop');
+    const notices = stops.filter(({ kind }) => kind === 'warning');
+
+    assert.deepEqual(stops.filter(({ text }) => text.startsWith(REQUEST)).map(({ turn }) => turn),
+      [0, 3]);
+    assert.deepEqual(jobs.map(({ role, verdict }) => [role, verdict]),
+      [['diff-reviewer', 'REWORK'], ['diff-reviewer', 'REWORK']]);
+    assert.deepEqual(notices.map(({ turn }) => turn), [1, 2]);
+    assert.equal(notices[0]?.text, 'Orchestra: No APPROVE covers this change. Its review '
+      + `returned REWORK on src/words.ts:3 (job ${ jobs[0]?.id ?? '' }).`);
+  });

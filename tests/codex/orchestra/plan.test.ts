@@ -10,6 +10,7 @@ import { prepareTask, validateAnswer } from '../../../hooks/codex/orchestra/role
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
+import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import {
@@ -64,16 +65,51 @@ function huntSlice(lab: Lab, start: Hook): string {
   return commit;
 }
 
-// Two bug hunts finished with DONE on tree in the session's ledger.
-function finishedHunts(lab: Lab, tree: string): void {
+// The session's ledger with these jobs alone, each finished unless it says otherwise.
+function writeJobs(lab: Lab, jobs: readonly Fields[]): void {
   const job = {
-    call: 'bug-hunter', role: 'bug-hunter', tree, state: 'completed', verdict: 'DONE',
-    generation: 1, pid: 1, started: 1, updated: 1, capacity: 1, limit: 1,
+    state: 'completed', generation: 1, pid: 1, started: 1, updated: 1, capacity: 1, limit: 1,
   };
 
   writeRecord(ledger(join(lab.root, 'orchestra')), {
-    format: 1, denied: 0, repeats: 0, jobs: [{ ...job, id: 'a' }, { ...job, id: 'b' }],
+    format: 1, denied: 0, repeats: 0,
+    jobs: jobs.map((fields) => ({ ...job, call: fields.role, ...fields })),
   });
+}
+
+// Two bug hunts finished with DONE on tree in the session's ledger.
+function finishedHunts(lab: Lab, tree: string): void {
+  const hunt = { role: 'bug-hunter', tree, verdict: 'DONE' };
+
+  writeJobs(lab, [{ ...hunt, id: 'a' }, { ...hunt, id: 'b' }]);
+}
+
+const FINDINGS = 'REWORK\nsrc/words.ts:3 drops the last word\nsrc/words.ts:9 repeats a word';
+
+// A finished diff review of the lab's present change from HEAD, as the start tool records it.
+function reviewJob(lab: Lab, verdict: 'APPROVE' | 'REWORK'): Fields {
+  const { tree, content } = readChange(lab.cwd, lab.env);
+
+  return { id: 'a', role: 'diff-reviewer', tree, content, verdict,
+    text: verdict === 'REWORK' ? FINDINGS : verdict };
+}
+
+const OPEN = 'Orchestra: No APPROVE covers this change. Its review returned REWORK on '
+  + 'src/words.ts:3, src/words.ts:9 (job a).';
+const UNFINISHED = 'Orchestra: No APPROVE covers this change. Asked for and not finished: '
+  + 'an independent diff review.';
+
+// src/words.ts as count lines of word, uncommitted.
+function writeWords(directory: string, count: number, word = 'a'): void {
+  writeFileSync(join(directory, 'src/words.ts'), `${ word }\n`.repeat(count));
+}
+
+// Every change of the files Git tracks as one commit; returns its id.
+function commitAll(directory: string): string {
+  runGit(['-c', 'user.name=Lab', '-c', 'user.email=test@example.invalid', 'commit', '-qam',
+    'feat(project): add words'], directory);
+
+  return runGit(['rev-parse', 'HEAD'], directory).trim();
 }
 
 test('reads a runnable slice schedule and flags a plan that needs approval', (t) => {
@@ -556,4 +592,129 @@ test('the stop gate sets its baseline at the first stop without one and keeps it
   writeFileSync(join(lab.cwd, 'src/words.ts'), 'b\n'.repeat(151));
   stopReview({ ...start, input: { source: 'compact' } });
   assert.equal(stopReview(stop)?.decision, 'block');
+});
+
+test('the stop gate asks once for a change that got REWORK and names the open findings each turn',
+  (t) => {
+    const lab = makeLab(t);
+    const stop = { ...gate(lab), event: 'Stop' };
+
+    stopReview(gate(lab));
+    writeWords(lab.cwd, 148);
+    assert.equal(stopReview(stop)?.decision, 'block');
+    writeJobs(lab, [reviewJob(lab, 'REWORK')]);
+    assert.deepEqual([stopReview(stop), stopReview(stop)],
+      [{ systemMessage: OPEN }, { systemMessage: OPEN }]);
+  });
+
+test('the stop gate asks for no second review when the session got a REWORK before a stop',
+  (t) => {
+    const lab = makeLab(t);
+
+    stopReview(gate(lab));
+    writeWords(lab.cwd, 148);
+    writeJobs(lab, [reviewJob(lab, 'REWORK')]);
+    assert.deepEqual(stopReview({ ...gate(lab), event: 'Stop' }), { systemMessage: OPEN });
+  });
+
+test('the stop gate says each turn that no review finished when one failed or never ran', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 148);
+  assert.equal(stopReview(stop)?.decision, 'block');
+  assert.deepEqual(stopReview(stop), { systemMessage: UNFINISHED });
+  writeJobs(lab, [{ ...reviewJob(lab, 'REWORK'), state: 'failed', verdict: '', text: 'late' }]);
+  assert.deepEqual(stopReview(stop), { systemMessage: UNFINISHED });
+});
+
+test('the stop gate asks again once the content changes, also with the same line counts', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 200);
+  assert.equal(stopReview(stop)?.decision, 'block');
+  writeWords(lab.cwd, 200, 'b');
+  assert.equal(stopReview(stop)?.decision, 'block');
+  assert.deepEqual(stopReview(stop), { systemMessage: UNFINISHED });
+});
+
+test('the stop gate asks again once an untracked file changes', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+  const file = join(lab.cwd, 'src/new.ts');
+
+  stopReview(gate(lab));
+  writeFileSync(file, 'a\n'.repeat(151));
+  assert.equal(stopReview(stop)?.decision, 'block');
+  assert.equal(stopReview(stop)?.decision, undefined);
+  writeFileSync(file, 'bc\n'.repeat(151));
+  assert.equal(stopReview(stop)?.decision, 'block');
+});
+
+test('the stop gate carries no old APPROVE to new content', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 200);
+  writeJobs(lab, [reviewJob(lab, 'APPROVE')]);
+  assert.equal(stopReview(stop), undefined);
+  writeWords(lab.cwd, 200, 'b');
+  assert.equal(stopReview(stop)?.decision, 'block');
+});
+
+test('the stop gate takes an APPROVE for the same content once it is committed', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 200);
+  assert.equal(stopReview(stop)?.decision, 'block');
+  writeJobs(lab, [reviewJob(lab, 'APPROVE')]);
+  commitAll(lab.cwd);
+  assert.equal(stopReview(stop), undefined);
+});
+
+test('the stop gate asks for the review of a repair that falls below the threshold after REWORK',
+  (t) => {
+    const lab = makeLab(t);
+    const stop = { ...gate(lab), event: 'Stop' };
+
+    stopReview(gate(lab));
+    writeWords(lab.cwd, 148);
+    assert.equal(stopReview(stop)?.decision, 'block');
+    const first = reviewJob(lab, 'REWORK');
+
+    writeJobs(lab, [first]);
+    writeWords(lab.cwd, 20);
+    assert.equal(stopReview(stop)?.decision, 'block');
+    writeJobs(lab, [first, { ...reviewJob(lab, 'REWORK'), id: 'b' }]);
+    writeWords(lab.cwd, 10);
+    assert.equal(stopReview(stop)?.decision, 'block');
+    writeJobs(lab, [first, { ...reviewJob(lab, 'APPROVE'), id: 'c' }]);
+    assert.equal(stopReview(stop), undefined);
+  });
+
+test('the stop gate asks for the review of a small repair when the session asked for the first',
+  (t) => {
+    const lab = makeLab(t);
+
+    stopReview(gate(lab));
+    writeWords(lab.cwd, 148);
+    writeJobs(lab, [reviewJob(lab, 'REWORK')]);
+    writeWords(lab.cwd, 20);
+    assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
+  });
+
+test('the stop gate asks for the bug hunts of a change whose review returned REWORK', (t) => {
+  const lab = makeLab(t);
+
+  huntSlice(lab, gate(lab));
+  writeWords(lab.cwd, 400, 'b');
+  writeJobs(lab, [reviewJob(lab, 'REWORK')]);
+  assert.match(String(stopReview({ ...gate(lab), event: 'Stop' })?.reason),
+    /^Orchestra requires two independent bug hunts\. /);
 });

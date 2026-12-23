@@ -1,6 +1,7 @@
 import { closeSync, existsSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { readRecord, type Fields } from '../../../shared/files/read-record.ts';
+import { hashText } from '../../../shared/files/hash-text.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { type GitRun, runGit } from '../../../shared/git/run-git.ts';
@@ -10,9 +11,9 @@ import { sumLines } from '../../../shared/orchestra/sum-lines.ts';
 import { readBugHunt } from '../../../shared/settings/read-bug-hunt.ts';
 import { projectDirectory, codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import type { Hook } from '../../session/read-hook.ts';
-import { snapshot } from '../jobs/ledger.ts';
+import { type Job, snapshot } from '../jobs/ledger.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
-import { readChange } from '../review/read-change.ts';
+import { type Change, readChange } from '../review/read-change.ts';
 import { type Policy, policy } from './policy.ts';
 
 const STATUS = ['status', '--porcelain=v2', '-z', '--no-renames', '--untracked-files=all',
@@ -25,19 +26,21 @@ const NEWLINE = 10;
 const FILE_READ_BYTES = 1024 * 1024;
 const STOP_READ_BYTES = 4 * FILE_READ_BYTES;
 const UNREAD_LINES = Number.MAX_SAFE_INTEGER;
+// The places of a REWORK that a notice names.
+const PLACES = 5;
 const UNCOVERED = 'Orchestra stop review is off for this session. The tree held uncommitted '
   + 'changes before Orchestra saw it. Request reviews through the start tool, or commit and '
   + 'start a new session.';
 
 type Git = (args: readonly string[]) => GitRun;
 
-// The tree a review must match, absent when the change cannot be read whole, with the gap.
+// What a review must match, absent when the change cannot be read whole, with the gap.
 interface Read {
-  readonly tree?: string;
+  readonly change?: Change;
   readonly gap: string;
 }
 
-const NO_TREE: Read = { gap: '' };
+const UNREAD: Read = { gap: '' };
 
 // The numstat record of one new file, the bytes read for it and its path when unread.
 interface Counted {
@@ -46,9 +49,11 @@ interface Counted {
   readonly unread?: string;
 }
 
-// The numstat records of the new files, the paths left unread and the bytes left to read.
+// The numstat records of the new files, their stamps, the paths left unread and the bytes left
+// to read.
 interface Additions {
   readonly rows: string;
+  readonly stamps: readonly string[];
   readonly unread: readonly string[];
   readonly left: number;
 }
@@ -163,18 +168,16 @@ function baseline(git: Git, initial: string, env: NodeJS.ProcessEnv): Fields {
 // The numstat records of the untracked files that are new or changed since the baseline,
 // with the files left unread. A file that cannot be found is never taken as unchanged.
 function additions(git: Git, root: string, known: Fields): Additions {
-  return untrackedPaths(listing(git)).filter((path) => {
-    const now = stamp(root, path);
+  return untrackedPaths(listing(git)).map((path) => ({ path, now: stamp(root, path) }))
+    .filter(({ path, now }) => now === '' || known[path] !== now)
+    .reduce<Additions>(({ rows, stamps, unread: missed, left }, { path, now }) => {
+      const counted = addition(root, path, Math.min(FILE_READ_BYTES, left));
 
-    return now === '' || known[path] !== now;
-  }).reduce<Additions>(({ rows, unread: missed, left }, path) => {
-    const counted = addition(root, path, Math.min(FILE_READ_BYTES, left));
-
-    return {
-      rows: rows + counted.row, left: left - counted.size,
-      unread: counted.unread === undefined ? missed : [...missed, counted.unread],
-    };
-  }, { rows: '', unread: [], left: STOP_READ_BYTES });
+      return {
+        rows: rows + counted.row, stamps: [...stamps, now], left: left - counted.size,
+        unread: counted.unread === undefined ? missed : [...missed, counted.unread],
+      };
+    }, { rows: '', stamps: [], unread: [], left: STOP_READ_BYTES });
 }
 
 // The commits of the project's finished slices, read where sliceState keeps their records.
@@ -213,11 +216,10 @@ function paths(numstat: string): string[] {
   return numstat.split('\0').filter(Boolean).map((entry) => entry.split('\t').slice(2).join('\t'));
 }
 
-// The tree a review of the change from base matches, or the gap that keeps Git from
-// reading the change whole.
-function readTree(hook: Hook, base: string, tip: string): Read {
+// The change from base that a review matches, or the gap that keeps Git from reading it whole.
+function readWhole(hook: Hook, base: string, tip: string): Read {
   try {
-    return { tree: readChange(hook.initial, hook.env, base === tip ? undefined : base).tree,
+    return { change: readChange(hook.initial, hook.env, base === tip ? undefined : base),
       gap: '' };
   } catch (error) {
     // No review can match a diff that cannot be read whole, so the block names its gap.
@@ -225,8 +227,52 @@ function readTree(hook: Hook, base: string, tip: string): Read {
   }
 }
 
-// The reviews the policy asks for a change of these numstat records.
-function rulesOf(numstat: string, isHunt: boolean): Policy {
+// Whether a finished job of the role read this change. An answer on another content, also one
+// with the same line counts, never covers it.
+function covers(job: Job, role: string, change: Change | undefined): boolean {
+  return change !== undefined && job.role === role && job.state === 'completed'
+    && (job.tree === change.tree
+      || (job.content !== undefined && job.content === change.content));
+}
+
+// The places a REWORK names, for the person, with the job that holds the findings.
+function findings({ id, text = '' }: Job): string {
+  const places = text.split('\n').slice(1).flatMap((line) =>
+    /^(.+?:[1-9]\d*) /.exec(line)?.[1] ?? []);
+  const more = places.length > PLACES ? ` and ${ String(places.length - PLACES) } more` : '';
+
+  return `REWORK on ${ places.slice(0, PLACES).join(', ') }${ more } (job ${ id })`;
+}
+
+// What tells a change from another that needs the same reviews: the diff's own text, or its
+// numstat when Git does not give the text, with the state of each new file.
+function changeKey(git: Git, base: string, additional: readonly string[]): string {
+  let text = '';
+
+  try {
+    text = git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames',
+      '--submodule=short', base, '--']).stdout;
+  } catch {
+    // The numstat among the additional parts stands in for a text Git did not finish.
+  }
+
+  return hashText(JSON.stringify([base, text, ...additional]));
+}
+
+// Whether the session was already asked for each missing review of this very change.
+function wasAsked(asked: unknown, change: string, missing: readonly string[]): boolean {
+  if (!isRecord(asked) || !Array.isArray(asked.reviews)) {
+    return false;
+  }
+
+  const reviews: readonly unknown[] = asked.reviews;
+
+  return asked.change === change && missing.every((review) => reviews.includes(review));
+}
+
+// The reviews the policy asks for a change of these numstat records; isOwed when an earlier
+// state of it was reviewed and not approved.
+function rulesOf(numstat: string, isHunt: boolean, isOwed: boolean): Policy {
   const entries = numstat.split('\0').filter(Boolean);
   const lines = entries.reduce((total, entry) => {
     const [added, deleted] = entry.split('\t');
@@ -236,7 +282,7 @@ function rulesOf(numstat: string, isHunt: boolean): Policy {
 
   return policy({
     files: entries.length, modules: 1, slices: 1, changed: lines, checks: 1, decided: true,
-    code: sumLines(numstat), failures: 0, bugHunt: isHunt,
+    code: sumLines(numstat), failures: 0, bugHunt: isHunt, risk: isOwed,
     // A file left unread is never taken as a plan, since read it may be binary.
     planOnly: entries.every((entry) => /^\d+\t\d+\t\.yapus\/plans\//.test(entry)
       && !entry.startsWith(`${ String(UNREAD_LINES) }\t`)),
@@ -299,11 +345,12 @@ export function stopReview(hook: Hook): Fields | undefined {
   }
 
   let untrackedRows = '';
+  let stamps: readonly string[] = [];
   let unreadPaths: readonly string[] = [];
   let omission = '';
 
   try {
-    ({ rows: untrackedRows, unread: unreadPaths } = additions(git, project.directory,
+    ({ rows: untrackedRows, stamps, unread: unreadPaths } = additions(git, project.directory,
       isRecord(untracked) ? untracked : {}));
   } catch (error) {
     // The tracked diff still counts, and the next stop lists the untracked files again.
@@ -313,56 +360,73 @@ export function stopReview(hook: Hook): Fields | undefined {
   // The person reads once a session that new files went uncounted; the record of it
   // changes nothing in the gate.
   const isUntold = omission !== '' && start.uncountedNoticed !== true;
-  const pass = (): Fields | undefined => {
-    if (!isUntold) {
-      return undefined;
+  const told: Fields = isUntold ? { uncountedNoticed: true } : {};
+  // Lets the turn end. A notice reaches the person alone and costs no model request.
+  const pass = (notice = ''): Fields | undefined => {
+    const message = [notice, isUntold ? omission : ''].filter((part) => part !== '').join(' ');
+
+    if (isUntold) {
+      writeRecord(file, { ...start, ...told });
     }
 
-    writeRecord(file, { ...start, uncountedNoticed: true });
-
-    return { systemMessage: omission };
+    return message === '' ? undefined : { systemMessage: message };
   };
   const numstat = diff + untrackedRows;
   const huntNumstat = huntDiff + untrackedRows;
-  const rules = rulesOf(numstat, isHunt);
-  const hunters = huntBase === base ? rules.hunters : rulesOf(huntNumstat, isHunt).hunters;
+  const { jobs } = snapshot(directory);
+  // A repair is read whatever its size, until the session's last review is an APPROVE.
+  const isOwed = jobs.findLast((job) => job.role === 'diff-reviewer'
+    && job.state === 'completed')?.verdict === 'REWORK';
+  const rules = rulesOf(numstat, isHunt, isOwed);
+  const hunters = huntBase === base ? rules.hunters
+    : rulesOf(huntNumstat, isHunt, false).hunters;
 
   if (!rules.review && hunters === 0) {
     return pass();
   }
 
-  const { jobs } = snapshot(directory);
   const tip = head.stdout.trim();
   // After a failed listing no review can match, and a second listing could use up the
   // hook's time, so the tracked change blocks with the gap named.
   const isListed = omission === '';
-  const reviewRead = rules.review && isListed ? readTree(hook, base, tip) : NO_TREE;
-  const latest = jobs.findLast((job) => job.tree === reviewRead.tree
-    && job.state === 'completed' && job.role === 'diff-reviewer');
-  const isReviewMissing = rules.review && latest?.verdict !== 'APPROVE';
+  const reviewRead = rules.review && isListed ? readWhole(hook, base, tip) : UNREAD;
+  const review = jobs.findLast((job) => covers(job, 'diff-reviewer', reviewRead.change)
+    && (job.verdict === 'APPROVE' || job.verdict === 'REWORK'));
+  // A REWORK answers the request, and asking again would only have the same change read again.
+  // It approves nothing: the person reads at each stop that the findings are open.
+  const isReviewMissing = rules.review && review === undefined;
   // A second read of the change could use up the hook's time too, so while the review is
   // missing the hunts' own range stays unread and the block asks for the hunts as well.
   const isShared = huntBase === base && rules.review;
   const isHuntRead = hunters > 0 && isListed && !isShared && !isReviewMissing;
-  let huntRead = isShared ? reviewRead : NO_TREE;
+  let huntRead = isShared ? reviewRead : UNREAD;
 
   if (isHuntRead) {
-    huntRead = readTree(hook, huntBase, tip);
+    huntRead = readWhole(hook, huntBase, tip);
   }
 
-  const hunts = jobs.filter((job) => job.tree === huntRead.tree && job.state === 'completed'
-    && job.role === 'bug-hunter' && job.verdict === 'DONE');
+  const hunts = jobs.filter((job) => covers(job, 'bug-hunter', huntRead.change)
+    && job.verdict === 'DONE');
   const isHuntMissing = hunts.length < hunters;
-
-  if (!isReviewMissing && !isHuntMissing) {
-    return pass();
-  }
-
   const missing = [
     ...isReviewMissing ? ['an independent diff review'] : [],
     ...isHuntMissing ? ['two independent bug hunts'] : [],
   ];
   const gap = [...new Set([reviewRead.gap, huntRead.gap])].join('');
+  const change = changeKey(git, base, [huntBase, huntNumstat, ...stamps]);
+  const isOpen = review?.verdict === 'REWORK';
+
+  if (missing.length === 0 || wasAsked(start.asked, change, missing)) {
+    const notice = [
+      ...isOpen || isReviewMissing ? ['No APPROVE covers this change.'] : [],
+      ...isOpen ? [`Its review returned ${ findings(review) }.`] : [],
+      ...missing.length > 0
+        ? [`Asked for and not finished: ${ missing.join(' and ') }.`, gap.trimEnd()] : [],
+    ].filter((part) => part !== '');
+
+    return pass(notice.length === 0 ? '' : `Orchestra: ${ notice.join(' ') }`);
+  }
+
   const bases = isReviewMissing && isHuntMissing && huntBase !== base
     ? `base ${ base } for the diff review, base ${ huntBase } for the bug hunts`
     : `base ${ isReviewMissing ? base : huntBase }`;
@@ -376,9 +440,7 @@ export function stopReview(hook: Hook): Fields | undefined {
       + `Take each out of the change and use the start tool (${ bases }), `
       + 'or report the gap and stop.';
 
-  if (isUntold) {
-    writeRecord(file, { ...start, uncountedNoticed: true });
-  }
+  writeRecord(file, { ...start, ...told, asked: { change, reviews: missing } });
 
   const unreadLine = unreadPaths.length === 0 ? '' : 'New files Orchestra could not read '
     + `within its bounds count as a large change: ${ unreadPaths.join(', ') }. `;

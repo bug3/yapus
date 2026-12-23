@@ -234,6 +234,7 @@ function launch(request: Invocation, jobs: Jobs, open: typeof openWorker): Field
   const admission = reserve(directory, {
     call, role, selection, limit, capacity: CAPACITY, generation, tree: change.tree,
     paths: change.paths,
+    ...change.content === undefined ? {} : { content: change.content },
     ...slot === undefined ? {} : { slot },
     ...role === 'diff-reviewer' ? author(directory, change.paths, request) : {},
     ...change.planDigest === undefined ? {} : {

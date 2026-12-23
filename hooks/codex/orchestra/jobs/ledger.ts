@@ -40,6 +40,7 @@ interface Request {
   readonly limit: number;
   readonly capacity: number;
   readonly tree: string;
+  readonly content?: string;
   readonly generation: number;
 }
 
