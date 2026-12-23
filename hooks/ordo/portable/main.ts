@@ -57,7 +57,11 @@ function main(): readonly string[] {
   if (config !== undefined && existsSync(getRulesDirectory(config))) {
     const text = execFileSync(process.execPath, [
       join(root, 'hooks/ordo/exclusion/main.ts'), project.directory, action,
-    ], { env, encoding: 'utf8', timeout: 10000 });
+    ], {
+      env, encoding: 'utf8', timeout: 10000,
+      // See hooks/shared/git/run-git.ts.
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
 
     return [text.trimEnd()];
   }

@@ -22,6 +22,7 @@ import {
   type ReadyCommands,
 } from './get-ready-commands.ts';
 import type { Commit, MovedBranches, ReportFacts } from './get-report-facts.ts';
+import { getRevisedNote } from './get-revised-note.ts';
 import { OUTCOMES } from './read-finish-files.ts';
 import type { ReportRow } from './read-report-rows.ts';
 import type { SubPlanBranch } from './sub-plans/get-sub-plan-branches.ts';
@@ -306,12 +307,14 @@ function getLaunchLine(facts: ReportFacts): string {
   return `${ label }${ entries.length === 0 ? 'none' : entries.join(', ') }.`;
 }
 
-// The weekly limit's last reading at the start and at the end, each with its
+// The weekly limit's first reading at the start and its last at the end, each with its
 // time and lines, or why it was not read: a run that has not ended has no end
 // reading, and /afk off and /afk undo, which both give the end off, end a run
 // without one.
 function getLimitLine(facts: ReportFacts, rows: readonly LimitRow[]): string {
-  const start = rows.findLast(({ phase }) => phase === 'start');
+  const starts = rows.filter(({ phase }) => phase === 'start');
+  // A later reading holds what the run has spent by then.
+  const start = starts.find((row) => 'lines' in row) ?? starts.at(-1);
   const end = rows.findLast(({ phase }) => phase === 'end');
   const startPart = start === undefined
     ? `not read at the start: ${ NO_READING }`
@@ -630,10 +633,7 @@ function getFenceCounts(facts: ReportFacts): string {
 // verified.
 function getOutcomeLine(facts: ReportFacts): string {
   const end = facts.endReason === undefined ? RUNNING : getEndWords(facts.endReason);
-  const { results } = facts.finish;
-  const counts = facts.endReason === 'time-limit'
-    ? getTimeLimitCounts(results)
-    : getCounts(results);
+  const counts = facts.endReason === 'time-limit' ? getTimeLimitCounts(facts) : getCounts(facts);
   const isVerified = facts.goalCheck.kind === 'verified';
 
   if (facts.endReason === 'off') {
@@ -651,17 +651,19 @@ function getOutcomeLine(facts: ReportFacts): string {
 // The counts at a time limit, which runs no final check: the line says so and
 // dates the last check by its start, without milliseconds; a run that never
 // checked says only that.
-function getTimeLimitCounts(results: ReportFacts['finish']['results']): string {
+function getTimeLimitCounts(facts: ReportFacts): string {
+  const { results } = facts.finish;
+
   switch (results.kind) {
     case 'absent':
-      return getCounts(results);
+      return getCounts(facts);
     case 'invalid':
-      return `${ NO_FINAL_CHECK }; ${ getCounts(results) }`;
+      return `${ NO_FINAL_CHECK }; ${ getCounts(facts) }`;
 
     case 'read': {
       const time = formatTime(results.value.checkedAt);
 
-      return `${ NO_FINAL_CHECK }; the last check, at ${ time }, found ${ getCounts(results) }`;
+      return `${ NO_FINAL_CHECK }; the last check, at ${ time }, found ${ getCounts(facts) }`;
     }
   }
 }
@@ -689,7 +691,9 @@ function getHeldCount(results: ReportFacts['finish']['results']): number {
     : 0;
 }
 
-function getCounts(results: ReportFacts['finish']['results']): string {
+function getCounts(facts: ReportFacts): string {
+  const { results } = facts.finish;
+
   switch (results.kind) {
     case 'absent':
       return 'no finish check has run';
@@ -707,7 +711,8 @@ function getCounts(results: ReportFacts['finish']['results']): string {
         .map(({ outcome, count }) => `${ String(count) } ${ outcome }`);
       const text = counts.length === 0 ? '0' : counts.join(', ');
 
-      return `${ text } of ${ String(items.length) } finish items`;
+      return `${ text } of ${ String(items.length) } finish items${
+        getRevisedNote(facts.rows.rows, results.value) }`;
     }
   }
 }

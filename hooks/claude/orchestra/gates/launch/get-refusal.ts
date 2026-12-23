@@ -5,7 +5,7 @@ import { readMode } from '../../../../shared/settings/read-mode.ts';
 const HYBRID_OFF = 'the hybrid mode is off in this session; the person turns it on with '
   + '/orchestra:hybrid on';
 const ORCHESTRA_OFF = 'orchestra is off in this session, and the hybrid mode with it; the person '
-  + 'turns it on with /orchestra:switch on';
+  + 'turns them on with /orchestra:switch on and /orchestra:hybrid on';
 
 // The Claude Code agent types that stand in for an agent type of the roster.
 export const STAND_INS: readonly string[] = [
@@ -20,8 +20,8 @@ const DEPTH_TAG = /^\[(quick|standard|deep)\] /;
 const FINISHER = toAgentType('finisher');
 const REVIEWER = toAgentType('diff-reviewer');
 
-// Why no Codex runs in a session isHybridOn answers no for, with the switch
-// that is off; the hybrid one when the mode cannot be read.
+// Why no Codex runs in a session isHybridOn answers no for, with the switches
+// to turn on; the hybrid one when the mode cannot be read.
 export function getCodexOffReason(dataDir: string, sessionId: string): string {
   try {
     const mode = readMode(dataDir, sessionId);

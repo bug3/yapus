@@ -3,7 +3,9 @@ import { dirname, join } from 'node:path';
 import { getHooksPath } from '../../shared/hooks-path/get-hooks-path.ts';
 import { getStampPath } from '../../shared/hooks-path/get-stamp-path.ts';
 import { hasInjectedHooksPath } from '../../shared/hooks-path/has-injected-hooks-path.ts';
-import { readGlobalHooksPath } from '../../shared/hooks-path/read-global-hooks-path.ts';
+import {
+  FIND_HOOKS_PATH, readGlobalHooksPath,
+} from '../../shared/hooks-path/read-global-hooks-path.ts';
 import { readPluginVersion } from '../../shared/read-plugin-version.ts';
 import { writeGlobalHooksPath } from '../machine/hooks-path/write-global-hooks-path.ts';
 import { copyHooks } from '../machine/write-hooks.ts';
@@ -20,8 +22,12 @@ export function installMachine(
   const target = getHooksPath(home);
   const configured = readGlobalHooksPath();
 
-  if (hasInjectedHooksPath(env) || (configured !== undefined && configured !== target)) {
+  if (hasInjectedHooksPath(env)) {
     throw new Error('Foreign core.hooksPath. Check the existing Git setup first');
+  }
+
+  if (configured !== undefined && configured !== target) {
+    throw new Error(`The global core.hooksPath is ${ configured }; ${ FIND_HOOKS_PATH }`);
   }
 
   if (mode === 'upgrade' && !isShared) {

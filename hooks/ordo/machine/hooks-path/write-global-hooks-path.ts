@@ -8,7 +8,11 @@ export function writeGlobalHooksPath(hooksPath: string): void {
   const writeRun = spawnSync(
     'git',
     ['config', '--global', 'core.hooksPath', hooksPath],
-    { encoding: 'utf8', timeout: GIT_TIMEOUT_MS },
+    {
+      encoding: 'utf8', timeout: GIT_TIMEOUT_MS,
+      // See hooks/shared/git/run-git.ts.
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
   );
 
   if (writeRun.status !== 0) {

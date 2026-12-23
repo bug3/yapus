@@ -9,7 +9,6 @@ import type {
   RevisionRow,
   SkipRow,
 } from '../state/run-row-kinds.ts';
-import { type FinishResults, isAfterCheck } from '../../../../shared/afk/finish-limits.ts';
 import { formatCode, formatCodeBlock, toOneLine } from '../../../shared/afk/report/format-code.ts';
 import {
   formatAskItems,
@@ -22,6 +21,7 @@ import {
 } from './format-head.ts';
 import type { FenceChange } from './get-fence-changes.ts';
 import type { RecordIds, ReportFacts } from './get-report-facts.ts';
+import { getRevisedNote } from './get-revised-note.ts';
 import type { ReportRow } from './read-report-rows.ts';
 
 const NONE = 'None.';
@@ -182,14 +182,6 @@ function formatRecordId(row: DecisionRow, recordIds: RecordIds): string[] {
   }
 
   return [`${ ITEM_INDENT }- Your decision record: ${ recordIds.ids.get(row.n) ?? NOT_WRITTEN }.`];
-}
-
-// What the line of the finish check adds when finish.json was revised after
-// it, since the texts below are then the revised ones and the outcomes are not.
-function getRevisedNote(rows: readonly ReportRow[], results: FinishResults): string {
-  const revision = filterKind(rows, 'revision').findLast((row) => isAfterCheck(results, row));
-
-  return revision === undefined ? '' : `, before row ${ String(revision.n) } revised the list`;
 }
 
 // The last finish check's outcome of each item, with its exit code and the

@@ -69,7 +69,7 @@ export function runGitWithin(
       env: clean(env),
       timeout: timeoutMs,
       maxBuffer: MAX_OUTPUT_BYTES,
-      // Codex's sandbox on Linux refuses the shutdown with which Node ends a stdin pipe.
+      // In Codex's sandbox on Linux a child that gets a stdin pipe fails with EPERM.
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
