@@ -11,6 +11,8 @@ const LEFT_NEXT = {
   denial: 'The retry adds what fits.',
   context: 'Request the explicit paths separately before editing.',
 } as const;
+// Stands once a model request was seen in this context, so that the hook of requests runs.
+const REQUESTED = 'requested';
 const RETRY_NOTE = 'Delivery unconfirmed: this patch was written before these rules. '
   + 'Request an independent review.';
 
@@ -38,6 +40,8 @@ export function delivery(hook: Hook): string {
 
 // Parallel calls within a single response cannot have seen each other's feedback.
 export function advance(directory: string): void {
+  writeFileSync(join(directory, REQUESTED), '', { mode: 0o600 });
+
   for (const name of readdirSync(directory).filter((file) => file.endsWith('.pending'))) {
     const path = join(directory, name);
 
@@ -64,8 +68,11 @@ export function supply(
   }
 
   const key = digest([paths, rules.map(({ version }) => version)]);
-  // One denial per patch and rule set; its retry gets the rules left out as context.
-  const isDenial = request.patch && firstAttempt(join(directory, `${ key }.retry`));
+  // A patch and rule set is declined until a model request has carried the rules, so a second
+  // patch of the same response is no retry. Its retry gets the rules left out as context.
+  const isDenial = request.patch && !existsSync(join(directory, `${ key }.retry.sent`))
+    && (firstAttempt(join(directory, `${ key }.retry.pending`))
+      || existsSync(join(directory, REQUESTED)));
   let remaining = CONTEXT_BYTES;
   const sent = missing.filter(({ body }) => {
     const bytes = Buffer.byteLength(body) + 2;

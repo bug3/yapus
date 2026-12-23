@@ -61,6 +61,27 @@ test('asks for a review when the retry adds every rule the denial left out', (t)
   });
 });
 
+test('calls of one response do not count each other\'s rules as delivered', (t) => {
+  const { root } = makeLab(t);
+  const rules = [{ id: 'X', version: '1', body: 'ok' }];
+  const request = { patch: true, paths: ['a'] };
+
+  advance(root);
+  assert.equal(supply(root, rules, request).block, true);
+  assert.equal(supply(root, rules, request).block, true);
+  advance(root);
+  assert.equal(supply(root, rules, request).block, false);
+});
+
+test('declines a patch once where no hook of model requests runs', (t) => {
+  const { root } = makeLab(t);
+  const rules = [{ id: 'X', version: '1', body: 'ok' }];
+  const request = { patch: true, paths: ['a'] };
+
+  assert.equal(supply(root, rules, request).block, true);
+  assert.equal(supply(root, rules, request).block, false);
+});
+
 test('selects repository globs only in Yapus itself', (t) => {
   const lab = makeLab(t);
   const paths = ['hooks/git/forward'];
