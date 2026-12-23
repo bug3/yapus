@@ -1,21 +1,22 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { toAgentInstall } from '../../../docs/.vitepress/llms/write-llms.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 // Resolved as Node does, so a git worktree under the checkout, which has no
 // node_modules of its own, builds the site with the checkout's.
-const VITEPRESS = join(
-  dirname(createRequire(import.meta.url).resolve('vitepress/package.json')),
-  'bin',
-  'vitepress.js',
-);
+const PACKAGE = dirname(createRequire(import.meta.url).resolve('vitepress/package.json'));
+const VITEPRESS = join(PACKAGE, 'bin', 'vitepress.js');
 const BUILD_TIMEOUT_MS = 120000;
+// What VitePress writes under docs/.vitepress.
+const BUILD_LEFTOVERS: readonly string[] = ['.temp', 'cache', 'dist'];
 const HOME_PAGE = 'index.html';
 const NOT_FOUND_PAGE = '404.html';
 const LLMS = 'llms.txt';
@@ -85,17 +86,23 @@ interface ReadmeLink {
   readonly fragment: string | undefined;
 }
 
-// One build serves every test in the file; its output stays out of the
-// repository.
-const OUT_DIR = mkdtempSync(join(tmpdir(), 'yapus-site-'));
+// One build serves every test in the file. It builds a copy of the site's
+// sources, since VitePress writes docs/.vitepress/.temp beside them and names
+// no option for another place, so two runs in one checkout would delete each
+// other's files.
+const SITE_DIR = mkdtempSync(join(tmpdir(), 'yapus-site-'));
+const OUT_DIR = join(SITE_DIR, 'out');
+
+copySources();
+
 const build = spawnSync(process.execPath, [VITEPRESS, 'build', 'docs', '--outDir', OUT_DIR], {
-  cwd: ROOT,
+  cwd: SITE_DIR,
   encoding: 'utf8',
   timeout: BUILD_TIMEOUT_MS,
 });
 
 after(() => {
-  rmSync(OUT_DIR, { recursive: true, force: true });
+  rmSync(SITE_DIR, { recursive: true, force: true });
 });
 
 test('builds the site with exit code 0', () => {
@@ -269,6 +276,19 @@ test('shows the logo in the nav, as the favicon and in the README', () => {
   assert.ok(readme.includes(README_LOGO));
   assert.ok(existsSync(join(ROOT, README_LOGO)));
 });
+
+// docs without what a build or a dev server of the checkout left in it, the
+// files its pages and its config read outside it, and a link to the packages
+// the build resolves from its own directory.
+function copySources(): void {
+  cpSync(join(ROOT, 'docs'), join(SITE_DIR, 'docs'), {
+    recursive: true,
+    filter: (path) => !BUILD_LEFTOVERS.includes(basename(path)),
+  });
+  cpSync(join(ROOT, 'standards'), join(SITE_DIR, 'standards'), { recursive: true });
+  cpSync(README, join(SITE_DIR, 'README.md'));
+  symlinkSync(dirname(PACKAGE), join(SITE_DIR, 'node_modules'));
+}
 
 function getPages(): string[] {
   return [...SECTION_PAGES, ...getStandardPages()];
