@@ -475,7 +475,8 @@ function land(request: Invocation, ended: Ended, work: Work): void {
   }
 
   const ignored = ignoredPaths(request, landing?.untracked ?? []);
-  const left = landing?.left.filter((path) => !ignored.includes(path)) ?? [];
+  const ignoredNames = new Set(ignored);
+  const left = landing?.left.filter((path) => !ignoredNames.has(path)) ?? [];
   const judged = judge(ended, landing, left);
 
   if (landing !== undefined) {
