@@ -28,7 +28,7 @@ test('shares the Claude Markdown dash and exact digest rules', () => {
 
 test('exempts a research file of the project\'s plan store, read from the hook\'s cwd', () => {
   const patch = (after: string) => [
-    { before: after, after, added: ['a \u2014 b'], isDeleted: false },
+    { before: after, after, added: ['a \u2014 b'], isAdded: false, isDeleted: false },
   ];
 
   assert.equal(dashViolation(patch('.yapus/plans/2026-12/t/research/83aa1d54.md'), '/r', '/r'),
@@ -46,7 +46,7 @@ test('reads a research path from a subdirectory and a linked cwd against the rea
   const link = join(makeTempDir(t), 'link');
   const file = '.yapus/plans/2026-12/t/research/83aa1d54.md';
   const patch = (after: string) => [
-    { before: after, after, added: ['a \u2014 b'], isDeleted: false },
+    { before: after, after, added: ['a \u2014 b'], isAdded: false, isDeleted: false },
   ];
 
   mkdirSync(join(root, 'docs'));

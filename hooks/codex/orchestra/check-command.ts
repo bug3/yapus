@@ -8,6 +8,7 @@ import { deny } from '../session/run-hook.ts';
 import { readMode } from '../../shared/settings/read-mode.ts';
 import { eventRules } from './event-rules.ts';
 import { stopReview } from './plans/stop-review.ts';
+import { getStaleRefusal } from './jobs/get-stale-refusal.ts';
 import { observeProposal } from './jobs/observe-proposal.ts';
 import { observeTool } from './jobs/observe-tool.ts';
 import { settingRequest } from './commands/setting-request.ts';
@@ -66,6 +67,14 @@ export async function checkCommand(hook: Hook): Promise<Fields | undefined> {
       && CONTROLS.includes(input.tool_name.split('__').at(-1) ?? '');
 
     return isControl ? register(hook) : undefined;
+  }
+
+  if (hook.event === 'PreToolUse') {
+    const stale = getStaleRefusal(hook);
+
+    if (stale !== undefined) {
+      return deny(stale);
+    }
   }
 
   if (hook.event === 'PreToolUse' || hook.event === 'PostToolUse') {
