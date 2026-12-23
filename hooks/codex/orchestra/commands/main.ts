@@ -35,7 +35,8 @@ function main(): string {
   }
 
   if (action === 'status' && args[0] === 'run' && args[1] === '--') {
-    const evidence = runCheck(directory, args.slice(2), { cwd, env });
+    // Where it is called, since a package's check can differ from the root's of the same name.
+    const evidence = runCheck(directory, args.slice(2), { cwd: process.cwd(), env });
 
     if (evidence.exit !== 0) {
       process.exitCode = 2;

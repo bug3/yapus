@@ -130,7 +130,7 @@ function folderReply(job: Job): Fields {
     return {};
   }
 
-  const { tree, git, branch, base, head, commits, replay } = folder;
+  const { tree, git, branch, onto, base, head, commits, replay } = folder;
   const hasCommits = (commits?.length ?? 0) > 0;
   const paths = replay !== undefined && 'paths' in replay ? replay.paths : job.paths;
 
@@ -139,8 +139,18 @@ function folderReply(job: Job): Fields {
     ...job.role !== 'runner' && job.state === 'completed' && head !== undefined && hasCommits
       && paths !== undefined && paths.length > 0 && (replay === undefined || 'paths' in replay)
       && /^[0-9a-f]{40,64}$/.test(base) && /^[0-9a-f]{40,64}$/.test(head)
-      ? { land: landingCommand(base, head, paths) } : {},
+      ? { land: `${ destinationCheck(onto) }${ landingCommand(base, head, paths) }` } : {},
   };
+}
+
+// The person can switch the checkout while a worker runs, and two branches at one base pass
+// every comparison with it. A branch name may hold a quote, never a line break.
+function destinationCheck(onto: string | undefined): string {
+  return onto === undefined ? '' : `onto='${ onto.replaceAll("'", "'\\''") }' && `
+    + '{ [ "$(git symbolic-ref --quiet HEAD)" = "$onto" ] || { printf '
+    + "'yapus orchestra: this landing is for %s, and the checkout is not on it; switch to it, "
+    + "or set onto to what git symbolic-ref HEAD prints to land here\\n' "
+    + '"${onto:-a detached HEAD}" >&2; false; }; } && ';
 }
 
 // Check the index and checkout at replay time. A rename must never redirect the pick.
