@@ -18,6 +18,7 @@ import {
 } from '../roles/prepare-task.ts';
 import { type Selection, selectWorker } from '../roles/select-worker.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
+import { isSameChange } from '../review/is-same-change.ts';
 import { readChange } from '../review/read-change.ts';
 import { sources } from '../roles/sources.ts';
 import {
@@ -111,7 +112,9 @@ export async function dispatch(
 
   if (job.verdict !== undefined && ['diff-reviewer', 'bug-hunter'].includes(job.role)
     && !isCurrent(request, job)) {
-    return { id, state: 'stale', detail: 'The reviewed tree changed. Request a new review' };
+    // The findings of a REWORK stay open after the tree changed, as after a commit.
+    return { id, state: 'stale', detail: 'The reviewed tree changed. Request a new review',
+      ...name === 'result' && job.verdict === 'REWORK' ? { text: job.text } : {} };
   }
 
   return {
@@ -184,7 +187,7 @@ function landingCommand(base: string, head: string, paths: readonly string[]): s
 // current tree; a Git run that fails or runs out of time shows nothing and throws on.
 function isCurrent(request: Invocation, job: Job): boolean {
   try {
-    return readChange(request.initial, request.env, job.base).tree === job.tree;
+    return isSameChange(job, readChange(request.initial, request.env, job.base));
   } catch (error) {
     if (CHANGED.test(getFirstLine(error))) {
       return false;
@@ -234,6 +237,7 @@ function launch(request: Invocation, jobs: Jobs, open: typeof openWorker): Field
   const admission = reserve(directory, {
     call, role, selection, limit, capacity: CAPACITY, generation, tree: change.tree,
     paths: change.paths,
+    ...change.content === undefined ? {} : { content: change.content },
     ...slot === undefined ? {} : { slot },
     ...role === 'diff-reviewer' ? author(directory, change.paths, request) : {},
     ...change.planDigest === undefined ? {} : {

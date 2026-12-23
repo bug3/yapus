@@ -26,14 +26,15 @@ test('does not count a preview as delivery or loop on the omitted rule', (t) => 
 test('adds the rules a denial left out to the retry context and names the rest', (t) => {
   const { root } = makeLab(t);
   const rules = [
-    { id: 'X', version: '1', body: 'ok' },
+    { id: 'X', version: '1', body: 'x'.repeat(19000) },
     { id: 'Y', version: '2', body: 'y'.repeat(8000) },
     { id: 'Z', version: '3', body: 'z'.repeat(22000) },
   ];
   const request = { patch: true, paths: ['a'] };
 
   assert.deepEqual(supply(root, rules, request), {
-    block: true, text: 'ok\n\nRules that did not fit: Y, Z. The retry adds what fits as context.',
+    block: true, text: `${ 'x'.repeat(19000) }\n\n`
+      + 'Rules that did not fit: Y, Z. The retry adds what fits.',
   });
   advance(root);
   assert.deepEqual(supply(root, rules, request), {
@@ -46,7 +47,8 @@ test('adds the rules a denial left out to the retry context and names the rest',
 test('asks for a review when the retry adds every rule the denial left out', (t) => {
   const { root } = makeLab(t);
   const rules = [
-    { id: 'X', version: '1', body: 'ok' }, { id: 'Y', version: '2', body: 'y'.repeat(8000) },
+    { id: 'X', version: '1', body: 'x'.repeat(19000) },
+    { id: 'Y', version: '2', body: 'y'.repeat(8000) },
   ];
   const request = { patch: true, paths: ['a'] };
 
@@ -57,6 +59,37 @@ test('asks for a review when the retry adds every rule the denial left out', (t)
     text: `${ 'y'.repeat(8000) }\n\nDelivery unconfirmed: this patch was written before `
       + 'these rules. Request an independent review.',
   });
+});
+
+test('calls of one response do not count each other\'s rules as delivered', (t) => {
+  const { root } = makeLab(t);
+  const rules = [{ id: 'X', version: '1', body: 'ok' }];
+  const request = { patch: true, paths: ['a'] };
+
+  advance(root);
+  assert.equal(supply(root, rules, request).block, true);
+  assert.equal(supply(root, rules, request).block, true);
+  advance(root);
+  assert.equal(supply(root, rules, request).block, false);
+});
+
+test('lets a patch pass after three denials when no model request is seen again', (t) => {
+  const { root } = makeLab(t);
+  const rules = [{ id: 'X', version: '1', body: 'ok' }];
+  const request = { patch: true, paths: ['a'] };
+
+  advance(root);
+  assert.deepEqual([1, 2, 3, 4].map(() => supply(root, rules, request).block),
+    [true, true, true, false]);
+});
+
+test('declines a patch once where no hook of model requests runs', (t) => {
+  const { root } = makeLab(t);
+  const rules = [{ id: 'X', version: '1', body: 'ok' }];
+  const request = { patch: true, paths: ['a'] };
+
+  assert.equal(supply(root, rules, request).block, true);
+  assert.equal(supply(root, rules, request).block, false);
 });
 
 test('selects repository globs only in Yapus itself', (t) => {

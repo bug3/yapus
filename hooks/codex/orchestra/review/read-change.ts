@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { runGit } from '../../../shared/git/run-git.ts';
+import { hashText } from '../../../shared/files/hash-text.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { encodeHeaders } from './encode-headers.ts';
 
@@ -9,6 +10,9 @@ export interface Change {
   readonly paths: readonly string[];
   readonly text: string;
   readonly tree: string;
+  // What the change is, whether it is staged, unstaged or committed since its base; absent while
+  // the index holds another version of a file than the checkout, which the diff does not show.
+  readonly content?: string;
 }
 
 const MAX_BYTES = 128 * 1024;
@@ -185,5 +189,7 @@ export function readChange(cwd: string, env: NodeJS.ProcessEnv, base?: string): 
   const tree = createHash('sha256').update(head).update(raw).update(index)
     .update(status).digest('hex');
 
-  return { paths, text, tree };
+  const isSplit = status.split('\0').some((row) => /^[12] [^.][^.] /.test(row));
+
+  return { paths, text, tree, ...isSplit ? {} : { content: hashText(raw) } };
 }

@@ -10,6 +10,7 @@ import { prepareTask, validateAnswer } from '../../../hooks/codex/orchestra/role
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
+import type { Fields } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import {
@@ -33,16 +34,26 @@ function gate(lab: Lab): Hook {
   };
 }
 
-// The hook with a git ahead of the real one on PATH that runs action in place of each
-// status listing; a kill by signal throws in the runner as a timeout does.
-function failingStatus(hook: Hook, action: string): Hook {
+// The hook with a git ahead of the real one on PATH that runs action in place of each call of
+// the command, by default the status listing; a kill by signal throws in the runner as a
+// timeout does.
+function failingStatus(hook: Hook, action: string, command = 'status'): Hook {
   const bin = join(hook.runtime, 'bin');
 
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" status "*) ${ action };; esac\n`
-    + 'PATH="${PATH#*:}" exec git "$@"\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" ${ command } "*) ${ action };; `
+    + 'esac\nPATH="${PATH#*:}" exec git "$@"\n', { mode: 0o755 });
 
   return { ...hook, env: { ...hook.env, PATH: `${ bin }:${ hook.env.PATH ?? '' }` } };
+}
+
+// The bug hunt switched on and the session's baseline set.
+function startHunt(start: Hook): void {
+  const hunt = join(codexStateRoot(start.env), 'global', 'orchestra', 'bug-hunt');
+
+  mkdirSync(dirname(hunt), { recursive: true });
+  writeFileSync(hunt, 'on');
+  stopReview(start);
 }
 
 // The bug hunt switched on, the baseline set and a finished slice of 334 code lines
@@ -50,11 +61,8 @@ function failingStatus(hook: Hook, action: string): Hook {
 function huntSlice(lab: Lab, start: Hook): string {
   const project = projectIdentity(lab.cwd, lab.env).id;
   const records = join(projectDirectory(start.home, project), 'slices/plan');
-  const hunt = join(codexStateRoot(start.env), 'global', 'orchestra', 'bug-hunt');
 
-  mkdirSync(dirname(hunt), { recursive: true });
-  writeFileSync(hunt, 'on');
-  stopReview(start);
+  startHunt(start);
   writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(334));
   runGit(['commit', '-qam', 'feat(project): add words'], lab.cwd);
   const commit = runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
@@ -64,16 +72,90 @@ function huntSlice(lab: Lab, start: Hook): string {
   return commit;
 }
 
-// Two bug hunts finished with DONE on tree in the session's ledger.
-function finishedHunts(lab: Lab, tree: string): void {
+// The session's ledger with these jobs alone, each finished unless it says otherwise.
+function writeJobs(lab: Lab, jobs: readonly Fields[]): void {
   const job = {
-    call: 'bug-hunter', role: 'bug-hunter', tree, state: 'completed', verdict: 'DONE',
-    generation: 1, pid: 1, started: 1, updated: 1, capacity: 1, limit: 1,
+    state: 'completed', generation: 1, pid: 1, started: 1, updated: 1, capacity: 1, limit: 1,
   };
 
   writeRecord(ledger(join(lab.root, 'orchestra')), {
-    format: 1, denied: 0, repeats: 0, jobs: [{ ...job, id: 'a' }, { ...job, id: 'b' }],
+    format: 1, denied: 0, repeats: 0,
+    jobs: jobs.map((fields) => ({ ...job, call: fields.role, ...fields })),
   });
+}
+
+// Two bug hunts finished with DONE on tree in the session's ledger.
+function finishedHunts(lab: Lab, tree: string): void {
+  const hunt = { role: 'bug-hunter', tree, verdict: 'DONE' };
+
+  writeJobs(lab, [{ ...hunt, id: 'a' }, { ...hunt, id: 'b' }]);
+}
+
+const FINDINGS = 'REWORK\nsrc/words.ts:3 drops the last word\nsrc/words.ts:9 repeats a word';
+
+// A finished diff review of the lab's present change from HEAD, as the start tool records it.
+function reviewJob(lab: Lab, verdict: 'APPROVE' | 'REWORK'): Fields {
+  const { tree, content, paths } = readChange(lab.cwd, lab.env);
+
+  return { id: 'a', role: 'diff-reviewer', tree, content, paths, verdict,
+    text: verdict === 'REWORK' ? FINDINGS : verdict };
+}
+
+const OPEN = 'Orchestra: No APPROVE covers this change. Its review returned REWORK on '
+  + 'src/words.ts:3, src/words.ts:9 (job a).';
+const UNFINISHED = 'Orchestra: No APPROVE covers this change. Asked for and not finished: '
+  + 'an independent diff review.';
+
+// src/words.ts as count lines of word, uncommitted.
+function writeWords(directory: string, count: number, word = 'a'): void {
+  writeFileSync(join(directory, 'src/words.ts'), `${ word }\n`.repeat(count));
+}
+
+// Every change of the files Git tracks as one commit of this author; returns its id.
+function commitAll(directory: string, author = 'test'): string {
+  runGit(['-c', `user.name=${ author }`, '-c', `user.email=${ author }@example.invalid`,
+    'commit', '-qam', 'feat(project): add words'], directory);
+
+  return runGit(['rev-parse', 'HEAD'], directory).trim();
+}
+
+// A repository the lab fetches from, cloned from it.
+function makeRemote(lab: Lab): string {
+  const remote = join(lab.root, 'remote');
+
+  runGit(['clone', '-q', lab.cwd, remote], lab.root);
+  runGit(['remote', 'add', 'origin', remote], lab.cwd);
+
+  return remote;
+}
+
+// Lands the ref on the branch the remote has checked out, with the options of git merge.
+function mergeOnRemote(remote: string, options: readonly string[]): void {
+  runGit(['-c', 'user.name=other', '-c', 'user.email=other@example.invalid', 'merge', '-q',
+    '-m', 'feat(project): merge words', ...options], remote);
+}
+
+// The lab's branch moved to what the remote's checkout holds, as git pull does it.
+function fastForward(lab: Lab): string {
+  runGit(['fetch', '-q', 'origin', 'HEAD:refs/remotes/origin/main'], lab.cwd);
+  runGit(['merge', '-q', '--ff-only', 'refs/remotes/origin/main'], lab.cwd);
+
+  return runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+}
+
+// A commit of 200 lines the session made on a branch of its checkout, which it then left for
+// the branch it started on; the remote knows the commit.
+function leaveBranch(lab: Lab): string {
+  const main = runGit(['branch', '--show-current'], lab.cwd).trim();
+  const remote = makeRemote(lab);
+
+  runGit(['switch', '-qc', 'feat/words'], lab.cwd);
+  writeWords(lab.cwd, 200, 'b');
+  commitAll(lab.cwd);
+  runGit(['fetch', '-q', lab.cwd, 'feat/words:feat/words'], remote);
+  runGit(['switch', '-q', main], lab.cwd);
+
+  return remote;
 }
 
 test('reads a runnable slice schedule and flags a plan that needs approval', (t) => {
@@ -556,4 +638,310 @@ test('the stop gate sets its baseline at the first stop without one and keeps it
   writeFileSync(join(lab.cwd, 'src/words.ts'), 'b\n'.repeat(151));
   stopReview({ ...start, input: { source: 'compact' } });
   assert.equal(stopReview(stop)?.decision, 'block');
+});
+
+test('the stop gate asks once for a change that got REWORK and names the open findings each turn',
+  (t) => {
+    const lab = makeLab(t);
+    const stop = { ...gate(lab), event: 'Stop' };
+
+    stopReview(gate(lab));
+    writeWords(lab.cwd, 148);
+    assert.equal(stopReview(stop)?.decision, 'block');
+    writeJobs(lab, [reviewJob(lab, 'REWORK')]);
+    assert.deepEqual([stopReview(stop), stopReview(stop)],
+      [{ systemMessage: OPEN }, { systemMessage: OPEN }]);
+  });
+
+test('the stop gate asks for no second review when the session got a REWORK before a stop',
+  (t) => {
+    const lab = makeLab(t);
+
+    stopReview(gate(lab));
+    writeWords(lab.cwd, 148);
+    writeJobs(lab, [reviewJob(lab, 'REWORK')]);
+    assert.deepEqual(stopReview({ ...gate(lab), event: 'Stop' }), { systemMessage: OPEN });
+  });
+
+test('the stop gate says each turn that no review finished when one failed or never ran', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 148);
+  assert.equal(stopReview(stop)?.decision, 'block');
+  assert.deepEqual(stopReview(stop), { systemMessage: UNFINISHED });
+  writeJobs(lab, [{ ...reviewJob(lab, 'REWORK'), state: 'failed', verdict: '', text: 'late' }]);
+  assert.deepEqual(stopReview(stop), { systemMessage: UNFINISHED });
+});
+
+test('the stop gate asks again once the content changes, also with the same line counts', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 200);
+  assert.equal(stopReview(stop)?.decision, 'block');
+  writeWords(lab.cwd, 200, 'b');
+  assert.equal(stopReview(stop)?.decision, 'block');
+  assert.deepEqual(stopReview(stop), { systemMessage: UNFINISHED });
+});
+
+test('the stop gate asks again once an untracked file changes', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+  const file = join(lab.cwd, 'src/new.ts');
+
+  stopReview(gate(lab));
+  writeFileSync(file, 'a\n'.repeat(151));
+  assert.equal(stopReview(stop)?.decision, 'block');
+  assert.equal(stopReview(stop)?.decision, undefined);
+  writeFileSync(file, 'bc\n'.repeat(151));
+  assert.equal(stopReview(stop)?.decision, 'block');
+});
+
+test('the stop gate asks once for a new file that is staged and committed later', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+
+  stopReview(gate(lab));
+  writeFileSync(join(lab.cwd, 'src/new.ts'), 'a\n'.repeat(151));
+  assert.equal(stopReview(stop)?.decision, 'block');
+  runGit(['add', 'src/new.ts'], lab.cwd);
+  assert.deepEqual(stopReview(stop), { systemMessage: UNFINISHED });
+  commitAll(lab.cwd);
+  assert.deepEqual(stopReview(stop), { systemMessage: UNFINISHED });
+});
+
+test('the stop gate carries no old APPROVE to new content', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 200);
+  writeJobs(lab, [reviewJob(lab, 'APPROVE')]);
+  assert.equal(stopReview(stop), undefined);
+  writeWords(lab.cwd, 200, 'b');
+  assert.equal(stopReview(stop)?.decision, 'block');
+});
+
+test('the stop gate takes no APPROVE while the index holds another version of the file', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 200);
+  writeJobs(lab, [reviewJob(lab, 'APPROVE')]);
+  writeWords(lab.cwd, 200, 'b');
+  runGit(['add', '.'], lab.cwd);
+  writeWords(lab.cwd, 200);
+  assert.equal(stopReview(stop)?.decision, 'block');
+});
+
+test('the stop gate keeps a repair owed when an APPROVE read another file', (t) => {
+  const lab = makeLab(t);
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 148);
+  const rework = reviewJob(lab, 'REWORK');
+
+  writeWords(lab.cwd, 20);
+  commitAll(lab.cwd);
+  writeFileSync(join(lab.cwd, 'src/other.ts'), 'a\n');
+  runGit(['add', '.'], lab.cwd);
+  writeJobs(lab, [rework, { ...reviewJob(lab, 'APPROVE'), id: 'b' }]);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
+});
+
+test('the stop gate keeps an earlier repair owed after a later REWORK is closed', (t) => {
+  const lab = makeLab(t);
+  const other = { tree: '', paths: ['src/other.ts'] };
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 148);
+  const rework = reviewJob(lab, 'REWORK');
+
+  writeWords(lab.cwd, 20);
+  writeJobs(lab, [rework,
+    { ...rework, ...other, content: 'b', id: 'b', text: 'REWORK\nsrc/other.ts:1 repeats a word' },
+    { ...rework, ...other, content: 'c', id: 'c', verdict: 'APPROVE', text: 'APPROVE' }]);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
+});
+
+test('the stop gate closes a REWORK whose repair took the named file out of the change', (t) => {
+  const lab = makeLab(t);
+  const debug = join(lab.cwd, 'src/debug.ts');
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 20);
+  writeFileSync(debug, 'a\n');
+  runGit(['add', '.'], lab.cwd);
+  const rework = { ...reviewJob(lab, 'REWORK'), text: 'REWORK\nsrc/debug.ts:1 leave this out' };
+
+  runGit(['rm', '-qf', 'src/debug.ts'], lab.cwd);
+  writeJobs(lab, [rework, { ...reviewJob(lab, 'APPROVE'), id: 'b' }]);
+  writeWords(lab.cwd, 21);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' }), undefined);
+});
+
+test('the stop gate takes an APPROVE for the same content once it is committed', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 200);
+  assert.equal(stopReview(stop)?.decision, 'block');
+  writeJobs(lab, [reviewJob(lab, 'APPROVE')]);
+  commitAll(lab.cwd);
+  assert.equal(stopReview(stop), undefined);
+});
+
+test('the stop gate asks for the review of a repair that falls below the threshold after REWORK',
+  (t) => {
+    const lab = makeLab(t);
+    const stop = { ...gate(lab), event: 'Stop' };
+
+    stopReview(gate(lab));
+    writeWords(lab.cwd, 148);
+    assert.equal(stopReview(stop)?.decision, 'block');
+    const first = reviewJob(lab, 'REWORK');
+
+    writeJobs(lab, [first]);
+    writeWords(lab.cwd, 20);
+    assert.equal(stopReview(stop)?.decision, 'block');
+    writeJobs(lab, [first, { ...reviewJob(lab, 'REWORK'), id: 'b' }]);
+    writeWords(lab.cwd, 10);
+    assert.equal(stopReview(stop)?.decision, 'block');
+    writeJobs(lab, [first, { ...reviewJob(lab, 'APPROVE'), id: 'c' }]);
+    assert.equal(stopReview(stop), undefined);
+  });
+
+test('the stop gate asks for the review of a small repair when the session asked for the first',
+  (t) => {
+    const lab = makeLab(t);
+
+    stopReview(gate(lab));
+    writeWords(lab.cwd, 148);
+    writeJobs(lab, [reviewJob(lab, 'REWORK')]);
+    writeWords(lab.cwd, 20);
+    assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
+  });
+
+test('the stop gate asks for the bug hunts of a change whose review returned REWORK', (t) => {
+  const lab = makeLab(t);
+
+  huntSlice(lab, gate(lab));
+  writeWords(lab.cwd, 400, 'b');
+  writeJobs(lab, [reviewJob(lab, 'REWORK')]);
+  assert.match(String(stopReview({ ...gate(lab), event: 'Stop' })?.reason),
+    /^Orchestra requires two independent bug hunts\. /);
+});
+
+test('the stop gate leaves out commits a fast-forward brought from the remote', (t) => {
+  const lab = makeLab(t);
+
+  stopReview(gate(lab));
+  writeWords(makeRemote(lab), 200);
+  commitAll(join(lab.root, 'remote'), 'other');
+  fastForward(lab);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' }), undefined);
+});
+
+test('the stop gate leaves out a merge commit of the remote and what follows it', (t) => {
+  const lab = makeLab(t);
+  const remote = makeRemote(lab);
+
+  stopReview(gate(lab));
+  runGit(['switch', '-qc', 'feat/other'], remote);
+  writeWords(remote, 200);
+  commitAll(remote, 'other');
+  runGit(['switch', '-q', '-'], remote);
+  mergeOnRemote(remote, ['--no-ff', 'feat/other']);
+  writeWords(remote, 200, 'c');
+  commitAll(remote, 'other');
+  fastForward(lab);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' }), undefined);
+});
+
+test('the stop gate counts every commit when Git does not say which ones a remote holds', (t) => {
+  const lab = makeLab(t);
+
+  stopReview(gate(lab));
+  writeWords(makeRemote(lab), 200);
+  commitAll(join(lab.root, 'remote'), 'other');
+  fastForward(lab);
+  assert.equal(stopReview(failingStatus({ ...gate(lab), event: 'Stop' }, 'exit 1', 'rev-list'))
+    ?.decision, 'block');
+});
+
+test('the stop gate counts the session\'s own commit, also once it is pushed', (t) => {
+  const lab = makeLab(t);
+  const revision = runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 200);
+  runGit(['update-ref', 'refs/remotes/origin/main', commitAll(lab.cwd)], lab.cwd);
+  assert.match(String(stopReview({ ...gate(lab), event: 'Stop' })?.reason),
+    new RegExp(`independent diff review.*base ${ revision }`));
+});
+
+test('the stop gate counts the session\'s own commit that lies after commits from the remote',
+  (t) => {
+    const lab = makeLab(t);
+
+    stopReview(gate(lab));
+    writeWords(makeRemote(lab), 200);
+    commitAll(join(lab.root, 'remote'), 'other');
+    const tip = fastForward(lab);
+
+    writeWords(lab.cwd, 200, 'b');
+    commitAll(lab.cwd);
+    assert.match(String(stopReview({ ...gate(lab), event: 'Stop' })?.reason),
+      new RegExp(`independent diff review.*base ${ tip }`));
+  });
+
+test('the stop gate counts the session\'s own commit that a merge on the remote brings back',
+  (t) => {
+    const lab = makeLab(t);
+
+    stopReview(gate(lab));
+    mergeOnRemote(leaveBranch(lab), ['--no-ff', 'feat/words']);
+    fastForward(lab);
+    assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
+  });
+
+test('the stop gate counts the session\'s own work that a squash on the remote lands', (t) => {
+  const lab = makeLab(t);
+
+  stopReview(gate(lab));
+  const remote = leaveBranch(lab);
+
+  runGit(['merge', '-q', '--squash', 'feat/words'], remote);
+  commitAll(remote, 'other');
+  fastForward(lab);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
+});
+
+test('the stop gate counts a local branch merged by a fast-forward', (t) => {
+  const lab = makeLab(t);
+  const linked = join(lab.root, 'linked');
+
+  stopReview(gate(lab));
+  runGit(['worktree', 'add', '-qb', 'feat/words', linked], lab.cwd);
+  writeWords(linked, 200);
+  commitAll(linked);
+  runGit(['merge', '-q', '--ff-only', 'feat/words'], lab.cwd);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
+});
+
+test('the stop gate leaves out commits from the remote when it counts for the bug hunts', (t) => {
+  const lab = makeLab(t);
+
+  startHunt(gate(lab));
+  const remote = makeRemote(lab);
+
+  writeWords(remote, 400, 'c');
+  commitAll(remote, 'other');
+  fastForward(lab);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' }), undefined);
 });

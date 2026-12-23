@@ -18,6 +18,7 @@ import { hashText } from '../../shared/files/hash-text.ts';
 import { advance, delivery, supply } from './delivery.ts';
 import { dashViolation } from './paths/dash-violation.ts';
 import { patchFiles } from '../session/patch-files.ts';
+import { namedFiles } from './paths/named-files.ts';
 import { promptPaths } from './paths/prompt-paths.ts';
 import { readArrayCheck, type Silence } from './paths/read-array-check.ts';
 import { shellPaths } from './paths/shell-paths.ts';
@@ -33,6 +34,8 @@ interface Located {
   readonly silence: Silence | undefined;
 }
 
+const DECLINED = 'No rule is broken. Ordo added the rules for these files to the context: '
+  + 'check the patch against them, then send it again.';
 const UNKNOWN = 'Ordo could not establish the file list. Give explicit paths and review the diff.';
 // The most paths a prompt, a shell command or Git status gives rule selection.
 const MAX_PATHS = 100;
@@ -113,7 +116,7 @@ export function applyRules(hook: Hook): Fields | undefined {
   const { text, block: shouldBlock } = supply(directory, rules, request);
 
   if (shouldBlock) {
-    return deny(`Ordo found rules for this change. Read them and retry once.\n${ text }\nRetry`);
+    return declineWith(text);
   }
 
   if (isStart) {
@@ -128,6 +131,15 @@ export function applyRules(hook: Hook): Fields | undefined {
     .filter((part) => part !== '').join('\n');
 
   return reply === '' ? undefined : context(event, reply);
+}
+
+// The denial of a patch that came before its rules. The client shows the reason in red and gives
+// the context to the model alone, also when the call is declined.
+function declineWith(rules: string): Fields {
+  return { hookSpecificOutput: {
+    hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: DECLINED,
+    additionalContext: rules,
+  } };
 }
 
 function getPaths(hook: Hook, command: unknown): string[] | Error | undefined {
@@ -148,7 +160,7 @@ function getPaths(hook: Hook, command: unknown): string[] | Error | undefined {
 
   if (event === 'PreToolUse') {
     if (input.tool_name === 'Bash' && typeof command === 'string') {
-      return shellPaths(command) ?? [];
+      return shellPaths(command) ?? namedFiles(command, shellDirectory(hook));
     }
 
     return input.tool_name === 'apply_patch' ? [] : undefined;

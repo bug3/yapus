@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import ts from 'typescript';
+import { runGit } from '../../helpers/run-git.ts';
 import { RULE } from '../fixtures/install-probe.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { BEFORE, type Lab, live, makeLab, PATCH } from '../fixtures/make-lab.ts';
@@ -40,7 +41,14 @@ test('the type check catches a working implementation with a mutable parameter',
   assert.equal(isReadonly(BEFORE.replace('string[]', 'readonly string[]')), true);
 });
 
-for (const cmd of ['cat src/words.ts', 'cat src/words.ts && echo done']) {
+// The hook's denials that stand in a request, each with the reason the client gives the model.
+function denials(body = ''): string[] {
+  return [...body.matchAll(/Command blocked by PreToolUse hook: ((?:[^"\\\\]|\\\\.)*)/g)]
+    .map((match) => match[1] ?? '');
+}
+
+for (const cmd of ['cat src/words.ts', 'cat src/words.ts && echo done',
+  "sed -n '1,9p' src/words.ts | head -5; git status --short", 'cat src/{words,other}.ts']) {
   test(`Ordo delivers the rule before the first edit after ${ cmd }`, live, async (t) => {
     const lab = makeLab(t);
     const read = { name: 'exec_command', args: { cmd } };
@@ -54,6 +62,34 @@ for (const cmd of ['cat src/words.ts', 'cat src/words.ts && echo done']) {
     checkWords(lab);
   });
 }
+
+test('Ordo delivers the rule before the first edit of a file read in a sibling worktree', live,
+  async (t) => {
+    const lab = makeLab(t);
+    const linked = join(lab.root, 'linked');
+    const words = join(linked, 'src/words.ts');
+
+    runGit(['worktree', 'add', '-qb', 'feat/words', linked], lab.cwd);
+    const read = { name: 'exec_command',
+      args: { cmd: "sed -n '1,9p' src/words.ts; git status --short", workdir: linked } };
+    const patch = PATCH.replace('src/words.ts', words);
+    const probe = await runScenario(lab, [read, { patch }, 'finish'],
+      { install, sandbox: 'danger-full-access' });
+
+    assert.deepEqual(probe.messages.map((body) => body.includes(RULE)), [false, true, true]);
+    assert.deepEqual(denials(probe.messages.at(-1)), [], probe.log);
+    assert.equal(isReadonly(readFileSync(words, 'utf8')), true);
+  });
+
+test('Ordo delivers the rule before the first edit of a file the prompt names', live,
+  async (t) => {
+    const lab = makeLab(t);
+    const probe = await runScenario(lab, ['patch', 'finish'],
+      { install, prompt: 'fixture-task: take a readonly list in src/words.ts' });
+
+    assert.deepEqual(probe.messages.map((body) => body.includes(RULE)), [true, true]);
+    assert.deepEqual(probe.edited, [false, true], probe.log);
+  });
 
 test('a body-only patch brings the declaration back to the reading agent', live, async (t) => {
   const lab = makeLab(t);
@@ -74,14 +110,29 @@ test('a body-only patch brings the declaration back to the reading agent', live,
   checkWords(lab);
 });
 
-test('a rejected first patch carries TS-3 in the rejection and succeeds on retry',
+test('a rejected first patch gives one line as its reason and TS-3 as context before the retry',
   live, async (t) => {
     const lab = makeLab(t);
     const probe = await runScenario(lab, ['patch', 'patch', 'finish'], { install });
 
     assert.deepEqual(probe.edited, [false, false, true], probe.log);
     assert.equal(probe.messages[1]?.includes(RULE), true);
+    assert.deepEqual(denials(probe.messages.at(-1)), ['No rule is broken. Ordo added the rules '
+      + 'for these files to the context: check the patch against them, then send it again']);
     checkWords(lab);
+  });
+
+test('a Markdown dash is declined at every try, also after the rules were delivered', live,
+  async (t) => {
+    const lab = makeLab(t);
+    const patch = '*** Begin Patch\n*** Add File: notes.md\n+a \u2014 b\n*** End Patch';
+    const probe = await runScenario(lab, [{ patch }, { patch }, 'finish'],
+      { install, prompt: 'fixture-task: write notes.md' });
+
+    assert.match(probe.messages[0] ?? '', /MD-3\./);
+    assert.deepEqual(denials(probe.messages.at(-1)).map((reason) =>
+      reason.startsWith('notes.md addition 1 has U+2014')), [true, true], probe.log);
+    assert.equal(existsSync(join(lab.cwd, 'notes.md')), false);
   });
 
 test('without trust the same code passes while no rule reaches the model', live, async (t) => {

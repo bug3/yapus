@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { applyRules } from '../../../hooks/codex/ordo/apply-rules.ts';
+import { namedFiles } from '../../../hooks/codex/ordo/paths/named-files.ts';
 import { shellPaths } from '../../../hooks/codex/ordo/paths/shell-paths.ts';
 import { buildMarket } from '../../../hooks/codex/package/build-market.ts';
 import { readHook } from '../../../hooks/codex/session/read-hook.ts';
@@ -104,4 +106,50 @@ test('never infers a safe read from scripts, substitutions or partial parsing', 
   assert.equal(shellPaths('cat file.ts | node change.ts'), undefined);
   assert.equal(shellPaths('sed -i s/A/B/ src/a.ts'), undefined);
   assert.equal(shellPaths('rg PATTERN'), undefined);
+});
+
+// The lab's checkout with src/a.ts, src/b.md and nested/src/a.ts beside its src/words.ts.
+function makeFiles(t: TestContext): string {
+  const { cwd } = makeLab(t);
+
+  mkdirSync(join(cwd, 'nested/src'), { recursive: true });
+  writeFileSync(join(cwd, 'src/a.ts'), '');
+  writeFileSync(join(cwd, 'src/b.md'), '');
+  writeFileSync(join(cwd, 'nested/src/a.ts'), '');
+
+  return cwd;
+}
+
+test('names the files of a command that mixes reads, pipes and other programs', (t) => {
+  const cwd = makeFiles(t);
+
+  assert.deepEqual(namedFiles(
+    "sed -n '1,9p' src/a.ts | head -5; git diff HEAD -- \"src/b.md\" > out.txt\nnode src/words.ts",
+    cwd,
+  ), ['src/a.ts', 'src/b.md', 'src/words.ts'].map((path) => join(cwd, path)));
+  assert.deepEqual(namedFiles('git show HEAD:src/a.ts', cwd), [join(cwd, 'src/a.ts')]);
+});
+
+test('names each file of a brace list', (t) => {
+  const cwd = makeFiles(t);
+
+  assert.deepEqual(namedFiles('cat src/{a.ts,b.md,absent.ts}', cwd),
+    [join(cwd, 'src/a.ts'), join(cwd, 'src/b.md')]);
+});
+
+test('names files from the directories a command enters', (t) => {
+  const cwd = makeFiles(t);
+
+  assert.deepEqual(namedFiles('cat src/a.ts; cd nested && cat src/a.ts', cwd),
+    [join(cwd, 'src/a.ts'), join(cwd, 'nested/src/a.ts')]);
+  assert.deepEqual(namedFiles('git -C nested log -p src/a.ts', cwd),
+    [join(cwd, 'nested/src/a.ts')]);
+  assert.deepEqual(namedFiles('git -C nested status; (cd src && pwd); cat src/words.ts', cwd),
+    [join(cwd, 'src/words.ts')]);
+});
+
+test('names no directory, absent file or word too long for a name', (t) => {
+  const cwd = makeFiles(t);
+
+  assert.deepEqual(namedFiles(`ls src nested absent.ts ${ 'x'.repeat(5000) }`, cwd), []);
 });

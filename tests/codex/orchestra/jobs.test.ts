@@ -184,6 +184,36 @@ test('reads a finished review as stale once a commit empties its diff', async (t
   });
 });
 
+test('reads a review from a base as current once the same content is committed', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const base = runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'export const count = 1;\n');
+  const { tree, content = '' } = readChange(lab.cwd, lab.env, base);
+  const { id } = reserve(dir, { ...START, role: 'diff-reviewer', tree, content, base });
+
+  settle(dir, id, { generation: 1, state: 'completed', verdict: 'APPROVE', text: 'APPROVE' });
+  runGit(['commit', '-qam', 'test(project): land the reviewed change'], lab.cwd);
+  assert.equal((await dispatch(call(lab, 'result', id), new Map())).verdict, 'APPROVE');
+});
+
+test('gives the findings of a stale REWORK, which a commit leaves open', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'export const count = 1;\n');
+  const { tree } = readChange(lab.cwd, lab.env);
+  const { id } = reserve(dir, { ...START, role: 'diff-reviewer', tree });
+  const text = 'REWORK\nsrc/words.ts:1 drops the function';
+
+  settle(dir, id, { generation: 1, state: 'completed', verdict: 'REWORK', text });
+  runGit(['commit', '-qam', 'test(project): land the reviewed change'], lab.cwd);
+  const reply = await dispatch(call(lab, 'result', id), new Map());
+
+  assert.deepEqual([reply.state, reply.text], ['stale', text]);
+});
+
 test('writes a job unknown once its controller process is gone and keeps its reservation',
   async (t) => {
     const lab = makeLab(t);
