@@ -38,17 +38,7 @@ function material(request: Invocation, use: Use): Change | Snapshot {
       throw new Error('Claude bug-hunt reads the whole diff. Omit paths');
     }
 
-    const change = readChange(initial, env, typeof args.base === 'string' ? args.base : undefined);
-    const run = readSessionRun(codexStateRoot(env), request.session);
-    const path = join(request.runtime, 'autonomia/hunts', hashText(request.call));
-    const proof = existsSync(path) ? readRecord(path) : undefined;
-
-    if ((run.kind === 'active' || proof !== undefined)
-      && (run.kind !== 'active' || proof?.runId !== run.run.runId || proof.tree !== change.tree)) {
-      throw new Error('The AFK guard did not verify this diff. Start a new Claude hunt');
-    }
-
-    return change;
+    return readChange(initial, env, typeof args.base === 'string' ? args.base : undefined);
   } else if (args.paths !== undefined || use === 'hands') {
     return sources(projectIdentity(initial, env).directory, args.paths, use === 'hands');
   }
@@ -69,6 +59,18 @@ export function prepareClaude(request: Invocation): Task {
   }
 
   const change = material(request, use);
+
+  if (change.paths.length > 0) {
+    const run = readSessionRun(codexStateRoot(request.env), request.session);
+    const path = join(request.runtime, 'autonomia/claude', hashText(request.call));
+    const proof = existsSync(path) ? readRecord(path) : undefined;
+    const tree = use === 'bug-hunt' ? change.tree : hashText(JSON.stringify(change.paths));
+
+    if ((run.kind === 'active' || proof !== undefined)
+      && (run.kind !== 'active' || proof?.runId !== run.run.runId || proof.tree !== tree)) {
+      throw new Error('The AFK guard did not verify these sources. Start a new Claude task');
+    }
+  }
 
   if (change.paths.some((path) => isPrivatePath(path) || PRIVATE.test(path))) {
     throw new Error('Do not send private state or credential files to Claude');

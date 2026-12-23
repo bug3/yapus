@@ -132,11 +132,20 @@ async function execute(
       const proposalFolder = join(directory, `proposal-${ id }`);
       const text = proposal(answer, task.files ?? [], proposalFolder);
 
-      settle(directory, id, {
-        generation, state: 'completed', verdict: 'PROPOSAL', text, proposalFolder,
-      });
+      try {
+        settle(directory, id, {
+          generation, state: 'completed', verdict: 'PROPOSAL', text, proposalFolder,
+          transmit: check,
+        });
+      } catch (error) {
+        rmSync(proposalFolder, { recursive: true, force: true });
+
+        throw error;
+      }
     } else {
-      settle(directory, id, { generation, state: 'completed', verdict: 'DONE', text: answer });
+      settle(directory, id, {
+        generation, state: 'completed', verdict: 'DONE', text: answer, transmit: check,
+      });
     }
   } catch (error) {
     const cause: unknown = watch?.signal.aborted === true ? watch.signal.reason : error;

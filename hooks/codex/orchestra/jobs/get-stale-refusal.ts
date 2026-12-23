@@ -16,23 +16,30 @@ const WHOLE_FILE = /^\*\*\* (?:(?:Add|Delete) File|Move to): (.+)$/gm;
 export function getStaleRefusal(hook: Hook): string | undefined {
   const applied = findApplied(hook);
 
-  if (applied === undefined || applied.jobs.length === 0) {
+  if (applied === undefined) {
     return undefined;
   }
 
   const { command, root, jobs } = applied;
-  const proposals = jobs.filter((job) => job.use === 'hands');
+  const current = new Map<string, boolean>();
+  const fresh = (job: Job): boolean => {
+    const isFresh = current.get(job.id) ?? isCurrentProposal(root, job);
+
+    current.set(job.id, isFresh);
+
+    return isFresh;
+  };
 
   // Claude proposes complete files, so even a matching update hunk may leave changes
   // outside it that the job never read.
-  if (proposals.length > 0 && !proposals.some((job) => isCurrentProposal(root, job))) {
+  if (applied.matching.some((group) => group.length > 0 && !group.some(fresh))) {
     return 'The files of this Claude proposal changed. Read them and start the job again';
   }
 
   const lost = Array.from(command.matchAll(WHOLE_FILE), ([, path = '']) => path)
     .filter((path) => existsSync(resolve(hook.initial, path)));
 
-  if (lost.length === 0 || jobs.some((job) => isCurrentProposal(root, job))) {
+  if (jobs.length === 0 || lost.length === 0 || jobs.some(fresh)) {
     return undefined;
   }
 

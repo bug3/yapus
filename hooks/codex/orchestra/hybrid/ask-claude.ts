@@ -43,10 +43,17 @@ function invoke(place: Place, args: readonly string[], brief?: Brief) {
   const timeout = brief === undefined ? LOGIN_MS : ANSWER_MS;
 
   return new Promise<unknown>((resolve, reject) => {
+    let failure: Error | undefined;
     const child = execFile('claude', args, {
       cwd: place.cwd, env: place.env, timeout, killSignal: 'SIGKILL', encoding: 'utf8',
       maxBuffer: MAX_OUTPUT,
     }, (error, stdout) => {
+      if (failure !== undefined) {
+        reject(failure);
+
+        return;
+      }
+
       if (error !== null) {
         reject(new Error('Claude failed or reached a limit. Check the CLI, sign-in and quota'));
 
@@ -71,8 +78,8 @@ function invoke(place: Place, args: readonly string[], brief?: Brief) {
       place.signal.removeEventListener('abort', stop);
     });
     child.stdin?.on('error', () => {
-      child.kill('SIGKILL');
-      reject(new Error('Claude did not receive the whole request'));
+      failure ??= new Error('Claude did not receive the whole request');
+      stop();
     });
     child.once('spawn', () => {
       try {
@@ -86,8 +93,8 @@ function invoke(place: Place, args: readonly string[], brief?: Brief) {
           });
         }
       } catch (error) {
-        child.kill('SIGKILL');
-        reject(error instanceof Error ? error : new Error('Claude start failed'));
+        failure = error instanceof Error ? error : new Error('Claude start failed');
+        stop();
       }
     });
   });

@@ -14,6 +14,7 @@ export interface AppliedPatch {
   readonly root: string;
   // The completed jobs whose proposal is this patch.
   readonly jobs: readonly Job[];
+  readonly matching: readonly (readonly Job[])[];
 }
 
 // The patch the session itself applies in the directory it started in, with the jobs that
@@ -31,18 +32,25 @@ export function findProposals({ input, initial, runtime, env }: Hook): AppliedPa
   const { command } = args;
   const root = projectIdentity(initial, env).directory;
   const proposed = rebasePatch(command, initial, root).trim();
-  const parts = edits(proposed);
-  const jobs = snapshot(join(runtime, 'orchestra')).jobs.filter((job) =>
-    job.verdict === 'PROPOSAL' && job.state === 'completed' && job.text !== undefined
-      && (job.text.trim() === proposed || (job.use === 'hands' && parts.length > 0
-        && parts.every((part) => edits(job.text ?? '').includes(part)))));
+  const proposals = snapshot(join(runtime, 'orchestra')).jobs.filter((job) =>
+    job.verdict === 'PROPOSAL' && job.state === 'completed' && job.text !== undefined);
+  const jobs = proposals.filter((job) => job.text?.trim() === proposed);
+  const parts = new Map<string, Job[]>();
 
-  return { command, call, root, jobs };
+  for (const job of proposals.filter((entry) => entry.use === 'hands')) {
+    for (const edit of edits(job.text ?? '')) {
+      parts.set(edit, [...parts.get(edit) ?? [], job]);
+    }
+  }
+
+  const matching = edits(proposed).map((edit) => parts.get(edit) ?? []);
+
+  return { command, call, root, jobs, matching };
 }
 
 // A person can apply only the files they have reviewed from a multi-file Claude proposal.
 function edits(patch: string): string[] {
-  return patch.replaceAll('\r\n', '\n').split(/^(?=\*\*\* (?:Add File:|Update File:|End Patch))/mu)
+  return patch.replaceAll('\r\n', '\n').split(/^(?=\*\*\* (?:\w+ File:|End Patch))/mu)
     .slice(1, -1);
 }
 

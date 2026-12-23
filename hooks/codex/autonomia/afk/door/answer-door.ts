@@ -102,7 +102,7 @@ function* doorCalls(hook: Hook, runId: string | undefined): Generator<Fields | s
           return;
         }
 
-        writeRecord(join(hook.runtime, 'autonomia/hunts', hashText(input.tool_use_id)),
+        writeRecord(join(hook.runtime, 'autonomia/claude', hashText(input.tool_use_id)),
           { runId, tree: reads.tree });
       }
     }
@@ -138,7 +138,7 @@ function claudePaths({ initial, env }: Hook, args: Fields): Scope | undefined {
 
   return Array.isArray(paths) && paths.length > 0
     && paths.every((path: unknown) => typeof path === 'string' && validPath(path))
-    ? { paths } : undefined;
+    ? { paths, tree: hashText(JSON.stringify(paths)) } : undefined;
 }
 
 function claudeReads(hook: Hook, args: Fields): {
