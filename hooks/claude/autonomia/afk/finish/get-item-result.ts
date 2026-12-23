@@ -190,9 +190,10 @@ function checkReview({ id, text }: FinishItem, check: ReviewCheck, run: ItemRun)
 }
 
 // An unjudged review item, with a tail naming the reviewer that read the
-// diff of its last judge row when no verdict of that reviewer on the item
-// follows: the rows cannot tell a reviewer still running from one whose return
-// held no verdict line the record could read, so the tail names both.
+// diff of its last judge row when no verdict of that reviewer follows; one on
+// another item shows that it read this diff to compare. The rows cannot tell a
+// reviewer still running from one whose return held no verdict line the record
+// could read, so the tail names both.
 function getUnjudged(id: string, rows: readonly StoredRow[]): CheckedResult {
   const judged = rows.findLast((row) => row.kind === 'judge' && row.fields.item === id);
   const reader = judged === undefined
@@ -200,12 +201,17 @@ function getUnjudged(id: string, rows: readonly StoredRow[]): CheckedResult {
     : rows.findLast(({ n, kind, fields }) => n > judged.n && kind === 'judge-agent'
       && fields.item === id && typeof fields.agentId === 'string'
       && !rows.some((row) => row.n > n && row.kind === 'verdict'
-        && row.fields.item === id && row.fields.agentId === fields.agentId));
+        && row.fields.agentId === fields.agentId));
   const agentId = reader?.fields.agentId;
+  const diff = judged?.fields.diff;
 
-  return reader === undefined || typeof agentId !== 'string'
+  return reader === undefined || typeof agentId !== 'string' || typeof diff !== 'string'
     ? { id, outcome: 'unjudged' }
-    : { id, outcome: 'unjudged', tail: finishReasons.noVerdict(id, reader.n, agentId) };
+    : {
+      id,
+      outcome: 'unjudged',
+      tail: finishReasons.noVerdict({ id, row: reader.n, agentId, diff }),
+    };
 }
 
 // The judge word refuses with the same words (apply-record.ts), so a run that

@@ -57,9 +57,10 @@ const SKIPPED = 'the guard skips this command, so the finish check does not run 
 // The tail of F2 unjudged after reviewer a7 read its diff, as row 2
 // records, and left no verdict.
 const NO_VERDICT = 'row 2 records that reviewer a7 read this diff, and no verdict of it follows; '
-  + 'a reviewer still running and one whose return held no readable verdict line look alike '
-  + 'here; once it has returned, ask it for its verdict line plain, APPROVE or REWORK first on '
-  + 'the line after its status word, or judge F2 again with record judge F2';
+  + 'a reviewer still running, one whose return held no readable verdict line and one whose task '
+  + 'names several diffs look alike here; once it has returned, name the diff file judge_F2.diff '
+  + 'alone to it and ask for its verdict line plain, APPROVE or REWORK first on the line after '
+  + 'its status word, or judge F2 again with record judge F2';
 // Guard rows: rows 1 and 2 hold an item whose check is their command.
 const GUARD_ROWS = [
   row(1, 'skip', { guard: 'others', command: PUSH, reason: 'r' }),
@@ -250,7 +251,7 @@ test('adds no tail of no verdict when the reviewer\'s verdict follows its read',
   return assertReview(run, rows, { id: 'F2', outcome: 'unjudged' });
 });
 
-test('names a reviewer with no verdict though its verdict on another item follows', (t) => {
+test('adds no tail of no verdict for a reviewer whose verdict on another item follows', (t) => {
   const run = makeReviewRun(t);
   const rows = [
     judge(1),
@@ -258,7 +259,7 @@ test('names a reviewer with no verdict though its verdict on another item follow
     row(3, 'verdict', { item: 'F3', verdict: 'APPROVE', hash: 'h', agentId: 'a7' }),
   ];
 
-  return assertReview(run, rows, { id: 'F2', outcome: 'unjudged', tail: NO_VERDICT });
+  return assertReview(run, rows, { id: 'F2', outcome: 'unjudged' });
 });
 
 test('adds no tail of no verdict when the reviewer read before the last judge row', (t) => {

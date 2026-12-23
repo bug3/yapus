@@ -27,11 +27,19 @@ export const finishReasons = {
   backup: (path: string, more: number): string => `this command removes or overwrites ${ path }`
     + `${ more === 0 ? '' : ` and ${ String(more) } more` }, which the restore point does not `
     + 'hold; write a finish command that leaves them alone',
-  noVerdict: (id: string, row: number, agentId: string): string => `row ${ String(row) } `
+  // The path stands in it, since a verdict goes to the diff whose path the
+  // reviewer's last such message holds; an item's id names none.
+  noVerdict: ({ id, row, agentId, diff }: {
+    readonly id: string;
+    readonly row: number;
+    readonly agentId: string;
+    readonly diff: string;
+  }): string => `row ${ String(row) } `
     + `records that reviewer ${ agentId } read this diff, and no verdict of it follows; a `
-    + 'reviewer still running and one whose return held no readable verdict line look alike '
-    + 'here; once it has returned, ask it for its verdict line plain, APPROVE or REWORK first '
-    + `on the line after its status word, or judge ${ id } again with record judge ${ id }`,
+    + 'reviewer still running, one whose return held no readable verdict line and one whose task '
+    + `names several diffs look alike here; once it has returned, name the diff file ${ diff } `
+    + 'alone to it and ask for its verdict line plain, APPROVE or REWORK first on the line after '
+    + `its status word, or judge ${ id } again with record judge ${ id }`,
   item: {
     pass: (id: string): string => `${ id } pass`,
     held: (id: string): string => `${ id } held`,
