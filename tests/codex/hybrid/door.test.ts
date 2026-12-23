@@ -83,8 +83,21 @@ test('the hunt must match the diff the AFK guard read for this call', (t) => {
   assert.equal(startClaude(place, args), undefined);
   assert.deepEqual(prepareClaude(request).change.paths, ['tracked.txt']);
   assert.throws(() => prepareClaude({ ...request, call: 'other' }), /AFK guard/);
+  writeFileSync(join(place.repo, 'tracked.txt'), 'different contents\n');
+  assert.throws(() => prepareClaude(request), /AFK guard/);
   writeFileSync(join(place.repo, RESTRICTED), 'unapproved change\n');
   assert.throws(() => prepareClaude(request), /AFK guard/);
+});
+
+test('the AFK door refuses a hunt with no tool call ID', (t) => {
+  const place = startRun(t);
+  const hook = makeHook(place, '', {
+    hook_event_name: EVENT, tool_name: 'mcp__yapus_orchestra__start',
+    tool_input: { role: 'claude', use: 'bug-hunt', criteria: 'Check the change' },
+  });
+
+  writeFileSync(join(place.repo, 'tracked.txt'), 'changed\n');
+  assert.match(JSON.stringify(answerDoor({ ...hook, event: EVENT })), /cannot read the source/);
 });
 
 test('AFK refuses a Claude bug hunt when a rename starts in a protected place', (t) => {

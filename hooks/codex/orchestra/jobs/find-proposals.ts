@@ -31,10 +31,19 @@ export function findProposals({ input, initial, runtime, env }: Hook): AppliedPa
   const { command } = args;
   const root = projectIdentity(initial, env).directory;
   const proposed = rebasePatch(command, initial, root).trim();
+  const parts = edits(proposed);
   const jobs = snapshot(join(runtime, 'orchestra')).jobs.filter((job) =>
-    job.verdict === 'PROPOSAL' && job.state === 'completed' && job.text?.trim() === proposed);
+    job.verdict === 'PROPOSAL' && job.state === 'completed' && job.text !== undefined
+      && (job.text.trim() === proposed || (job.use === 'hands' && parts.length > 0
+        && parts.every((part) => edits(job.text ?? '').includes(part)))));
 
   return { command, call, root, jobs };
+}
+
+// A person can apply only the files they have reviewed from a multi-file Claude proposal.
+function edits(patch: string): string[] {
+  return patch.replaceAll('\r\n', '\n').split(/^(?=\*\*\* (?:Add File:|Update File:|End Patch))/mu)
+    .slice(1, -1);
 }
 
 // A worker names a patch's files from the top of the worktree, while the patch tool reads them

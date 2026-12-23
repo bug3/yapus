@@ -51,7 +51,8 @@ if (args.includes('auth')) {
     stdin, args, env: process.env, cwd: process.cwd(), pid: process.pid
   }));
   if (fs.existsSync(__dirname + '/slow')) {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1900);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10000);
+    fs.writeFileSync(__dirname + '/finished', 'returned');
   }
   process.stdout.write(fs.readFileSync(__dirname + '/reply.json'));
 }

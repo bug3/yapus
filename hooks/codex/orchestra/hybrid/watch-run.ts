@@ -1,4 +1,4 @@
-import { readSessionRun } from '../../autonomia/afk/read-session-run.ts';
+import { readSessionRun, type SessionRunState } from '../../autonomia/afk/read-session-run.ts';
 
 const POLL_MS = 500;
 const STOPPED = 'The AFK run ended, changed or reached its deadline';
@@ -11,8 +11,10 @@ interface Watch {
 
 // Before sending and publishing, verify the run that admitted this task still owns it.
 // The timer also stops a CLI waiting for a response when the person ends the run.
-export function watchRun(root: string, session: string, signal: AbortSignal): Watch {
-  const initial = readSessionRun(root, session);
+export function watchRun(root: string, session: string, job: {
+  readonly signal: AbortSignal; readonly initial: SessionRunState;
+}): Watch {
+  const { signal, initial } = job;
 
   if (initial.kind === 'invalid') {
     throw new Error('Check the AFK state before launching Claude');

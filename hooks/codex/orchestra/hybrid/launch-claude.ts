@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { isHybridOn } from '../../../shared/settings/hybrid/is-hybrid-on.ts';
 import { codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
-import { allowsClaude } from '../../autonomia/afk/read-session-run.ts';
+import { allowsClaude, readSessionRun } from '../../autonomia/afk/read-session-run.ts';
 import type { Fields } from '../../../shared/files/read-record.ts';
 import { currentSlot } from '../jobs/current-slot.ts';
 import type { Jobs } from '../jobs/dispatch.ts';
@@ -31,6 +31,7 @@ function refusal({ env, session }: Invocation): string | undefined {
 }
 
 interface Job {
+  readonly initial: ReturnType<typeof readSessionRun>;
   readonly id: string;
   readonly directory: string;
   readonly generation: number;
@@ -38,6 +39,7 @@ interface Job {
 }
 
 export function launchClaude(request: Invocation, jobs: Jobs, limit: number): Fields {
+  const initial = readSessionRun(codexStateRoot(request.env), request.session);
   const blocked = refusal(request);
 
   if (blocked !== undefined) {
@@ -62,7 +64,7 @@ export function launchClaude(request: Invocation, jobs: Jobs, limit: number): Fi
     const controller = new AbortController();
 
     jobs.set(id, controller);
-    void execute(request, task, { directory, id, generation, signal: controller.signal })
+    void execute(request, task, { directory, id, generation, initial, signal: controller.signal })
       .catch((error: unknown) => {
         process.stderr.write(`Claude job state unresolved. ${ getFirstLine(error) }\n`);
       }).finally(() => jobs.delete(id));
@@ -79,9 +81,10 @@ async function execute(
   let watch: ReturnType<typeof watchRun> | undefined;
 
   try {
-    watch = watchRun(codexStateRoot(request.env), request.session, signal);
+    watch = watchRun(codexStateRoot(request.env), request.session, job);
     const { check } = watch;
 
+    check();
     cwd = mkdtempSync(join(directory, 'claude-'));
     const place = { cwd, env: request.env, signal: watch.signal };
 
@@ -95,18 +98,25 @@ async function execute(
 
     const answer = await askClaude(place, {
       ...task,
-      started() {
-        check();
+      started(send) {
+        const transmit = () => {
+          if (prepareClaude(request).change.tree !== task.change.tree) {
+            throw new Error('The sources changed before sending. Start again');
+          }
 
-        if (prepareClaude(request).change.tree !== task.change.tree) {
-          throw new Error('The sources changed before sending. Start again');
-        }
+          const stopped = refusal(request);
 
-        if (!settle(directory, id, { generation, state: 'running', sent: true })) {
+          if (stopped !== undefined) {
+            throw new Error(stopped);
+          }
+
+          check();
+          send();
+        };
+
+        if (!settle(directory, id, { generation, state: 'running', sent: true, transmit })) {
           throw new Error('Lost Claude job reservation');
         }
-
-        check();
       },
     });
 

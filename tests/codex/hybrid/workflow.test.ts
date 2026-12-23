@@ -19,8 +19,10 @@ import {
 import { fixture } from './fixture.ts';
 
 const QUESTIONS = [
-  'discussion-reader', 'blind-design', 'wrong-solution', 'blind-tests', 'second-diagnosis',
-  'companion', 'look-back',
+  ['discussion-reader', /ambiguities/], ['blind-design', /independent design/],
+  ['wrong-solution', /passes the plan/], ['blind-tests', /requirements and interface/],
+  ['second-diagnosis', /repeated failure/], ['companion', /progress with the goals/],
+  ['look-back', /avoidable cost/],
 ] as const;
 
 test('each of the ten uses has one request, and each text task gives Claude its own brief',
@@ -29,15 +31,17 @@ test('each of the ten uses has one request, and each text task gives Claude its 
 
     lab.enable();
     assert.deepEqual(Object.keys(uses).sort(),
-      [...QUESTIONS, 'hands', 'bug-hunt', 'deep-dive'].sort());
-    await Promise.all(QUESTIONS.map(async (use) => {
+      [...QUESTIONS.map(([use]) => use), 'hands', 'bug-hunt', 'deep-dive'].sort());
+    await Promise.all(QUESTIONS.map(async ([use, expected]) => {
       await t.test(use, async () => {
         const answer = await lab.result(await lab.start(use, {}, use));
 
         assert.equal(answer.verdict, 'DONE');
         const brief: unknown = JSON.parse(field(lab.recorded(), 'stdin'));
 
-        assert.partialDeepStrictEqual(brief, { use, task: uses[use] });
+        assert.partialDeepStrictEqual(brief, { use, criteria: 'Find the defect' });
+        assert.ok(typeof brief === 'object' && brief !== null && 'task' in brief);
+        assert.match(String(brief.task), expected);
         assert.equal(answer.use, use);
       });
     }));
@@ -68,6 +72,7 @@ test('the web task gets search and the public question alone', async (t) => {
 
   assert.equal(answer.verdict, 'DONE');
   assert.match(JSON.stringify(input.args), /WebSearch/);
+  assert.partialDeepStrictEqual(JSON.parse(field(input, 'stdin')), { criteria });
   assert.doesNotMatch(field(input, 'stdin'), /"sources":|firstLetters/);
 });
 
@@ -134,6 +139,7 @@ test('the AFK deadline stops a Claude answer already in progress', async (t) => 
 
   assert.ok(typeof pid === 'number');
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+  assert.equal(existsSync(join(lab.root, 'finished')), false);
 });
 
 function turnOn(place: Place) {

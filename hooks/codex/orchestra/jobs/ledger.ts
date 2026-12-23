@@ -52,6 +52,7 @@ interface Replacement {
 }
 
 interface Change {
+  readonly transmit?: () => void;
   readonly sent?: true;
   readonly proposalFolder?: string;
   readonly state: 'running' | 'completed' | 'failed' | 'cancelled' | 'unknown';
@@ -361,7 +362,11 @@ export function settle(directory: string, id: string, change: Change): boolean {
       return false;
     }
 
-    const updated = { ...old, ...change, updated: Date.now() };
+    // A refusal after waiting for the ledger lock must leave an unsent job refundable.
+    const { transmit, ...fields } = change;
+
+    transmit?.();
+    const updated = { ...old, ...fields, updated: Date.now() };
 
     if ((old.slot !== undefined || old.role === 'claude')
       && old.state === 'reserved' && isRefund(updated)) {

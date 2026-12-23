@@ -18,7 +18,7 @@ interface Place {
 
 interface Brief {
   readonly input: string;
-  readonly started: () => void;
+  readonly started: (send: () => void) => void;
 }
 
 // The two calls must see the same login. No provider, shell startup, inherited API key,
@@ -77,8 +77,14 @@ function invoke(place: Place, args: readonly string[], brief?: Brief) {
     child.once('spawn', () => {
       try {
         place.signal.throwIfAborted();
-        brief?.started();
-        child.stdin?.end(brief?.input);
+
+        if (brief === undefined) {
+          child.stdin?.end();
+        } else {
+          brief.started(() => {
+            child.stdin?.end(brief.input);
+          });
+        }
       } catch (error) {
         child.kill('SIGKILL');
         reject(error instanceof Error ? error : new Error('Claude start failed'));

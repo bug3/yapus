@@ -192,14 +192,17 @@ test('a later edit invalidates the Claude proposal before the patch tool runs', 
   const lab = fixture(t);
 
   lab.enable();
-  lab.answer(BUILD);
-  const job = await lab.start('hands', PATHS);
+  lab.answer(JSON.stringify({ files: [
+    { path: SOURCE, text: 'new contents\n' }, { path: 'other.ts', text: 'other\n' },
+  ] }));
+  const job = await lab.start('hands', { paths: [SOURCE, 'other.ts'] });
   const answer = await lab.result(job);
+  const part = `${ field(answer, 'text').split('*** Add File:')[0] ?? '' }*** End Patch`;
   const hook = {
     env: lab.env, runtime: lab.root, initial: lab.cwd, root: lab.root, home: lab.root,
     plugin: 'orchestra', version: '1', dependencies: [], session: lab.target.sessionId,
     event: 'PreToolUse', input: {
-      tool_name: 'apply_patch', tool_input: { command: answer.text }, tool_use_id: 'apply',
+      tool_name: 'apply_patch', tool_input: { command: part }, tool_use_id: 'apply',
       cwd: lab.cwd,
     },
   };
@@ -208,6 +211,9 @@ test('a later edit invalidates the Claude proposal before the patch tool runs', 
   assert.equal(await checkCommand(hook), undefined);
   writeFileSync(join(lab.cwd, SOURCE), `${ BEFORE }new work\n`);
   assert.match(JSON.stringify(await checkCommand(hook)), /"permissionDecision":"deny"/);
+  assert.match(JSON.stringify(await checkCommand({
+    ...hook, input: { ...hook.input, tool_input: { command: answer.text } },
+  })), /"permissionDecision":"deny"/);
   assert.equal((await lab.result(job)).state, 'stale');
 });
 
