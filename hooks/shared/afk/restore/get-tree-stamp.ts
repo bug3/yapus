@@ -95,6 +95,8 @@ function runGit(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv): s
   const invocation = env.GIT_INDEX_FILE === undefined ? args : [...PRIVATE_INDEX, ...args];
   const run = spawnSync('git', invocation, {
     cwd, encoding: 'utf8', env, timeout: GIT_TIMEOUT_MS,
+    // See hooks/shared/git/run-git.ts.
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
   // Claude's refusal and report text identify the operation without scratch options.
   const command = args[0] === 'write-tree' ? 'git write-tree' : `git ${ args.join(' ') }`;

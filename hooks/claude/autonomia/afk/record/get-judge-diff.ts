@@ -140,6 +140,8 @@ export function getTreeDiff(
     env: Object.fromEntries(kept),
     timeout: GIT_TIMEOUT_MS,
     maxBuffer: MAX_OUTPUT_BYTES,
+    // See hooks/shared/git/run-git.ts.
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
 
   if (run.error !== undefined) {

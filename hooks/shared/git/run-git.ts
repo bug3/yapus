@@ -69,6 +69,8 @@ export function runGitWithin(
       env: clean(env),
       timeout: timeoutMs,
       maxBuffer: MAX_OUTPUT_BYTES,
+      // In Codex's sandbox on Linux a child that gets a stdin pipe fails with EPERM.
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
 
     if (run.error !== undefined) {

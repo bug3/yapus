@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { checkCommand } from '../../../hooks/codex/orchestra/check-command.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
-import {
-  type Job, reserve, settle, snapshot,
-} from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { reserve, settle, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { invocation, register } from '../../../hooks/codex/orchestra/register.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
@@ -19,22 +17,21 @@ import { workDirectory, workRecord } from '../../../hooks/shared/history/work-re
 import {
   codexRuntime, codexStateRoot, machineStore, userData,
 } from '../../../hooks/shared/store/layout/machine-store.ts';
-import {
-  writeRunState,
-} from '../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
+import { writeRunState } from '../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
 import { getRunState } from '../../hooks/claude/shared/afk/helpers/make-afk-run.ts';
-import { installYapus } from '../fixtures/install-yapus.ts';
-import { live, makeLab } from '../fixtures/make-lab.ts';
-import { nativeSteps, type Version, VERSIONS } from '../fixtures/native-steps.ts';
-import { runScenario } from '../fixtures/run-scenario.ts';
-import type { Step } from '../fixtures/start-provider.ts';
+import { makeLab } from '../fixtures/make-lab.ts';
+import { type Version, VERSIONS } from '../fixtures/native-steps.ts';
+import { operatorSpawn } from './native-role/operator-spawn.ts';
 
+const TYPE = operatorSpawn.agent_type;
+const SPAWN = { agent_type: TYPE, message: operatorSpawn.message } as const;
+const V2_SPAWN = operatorSpawn;
 const META = '_meta';
+
 const TURN = 'x-codex-turn-metadata';
-const TYPE = 'orchestra:mcp-operator';
-const SPAWN = { agent_type: TYPE, message: 'Use the probe' } as const;
+
 const CHILD = { agent_type: TYPE, agent_id: 'child' } as const;
-const V2_SPAWN = { ...SPAWN, task_name: 'operator' } as const;
+
 const V2_CALL = { tool_name: 'collaborationspawn_agent', tool_input: V2_SPAWN } as const;
 
 function setup(t: TestContext) {
@@ -241,51 +238,6 @@ test('accepts a corrected return for the child bound by the spawn response', asy
   await stop('missing');
   assert.equal(await stop('DONE\nEvidence', true), undefined);
   assert.equal(snapshot(directory).jobs[0]?.verdict, 'DONE');
-});
-
-async function operatorScenario(t: TestContext, version: Version): Promise<void> {
-  const lab = makeLab(t);
-  const bridge = join(import.meta.dirname, '../fixtures/bridge/main.ts');
-  let root: string | undefined;
-  let parent = 0;
-  let child = 0;
-  const steps: readonly Step[] = ['probe', { text: 'missing' }, { text: 'DONE\nfixture-mcp' }];
-  const probe = await runScenario(lab, ({ messages }, thread) => {
-    root ??= thread;
-
-    if (thread !== root) {
-      return steps[child++] ?? 'finish';
-    }
-
-    const ids = nativeSteps.agentIds(messages.at(-1) ?? '');
-
-    if (++parent === 1) {
-      return nativeSteps.spawnCall(version, V2_SPAWN);
-    }
-
-    return parent === 2 && ids.length > 0 ? nativeSteps.waitCall(version, ids) : 'finish';
-  }, { version, install() {
-    installYapus(lab, 'orchestra');
-    appendFileSync(join(lab.codex, 'config.toml'), '\n[mcp_servers.labtool]\ncommand = "node"\n'
-      + `args = [${ JSON.stringify(bridge) }]\n`);
-  } });
-
-  assert.match(readFileSync(join(lab.root, 'home/bridge'), 'utf8'), /probe/);
-  assert.match(probe.messages.at(-1) ?? '', /DONE.*fixture-mcp/);
-  assert.equal(child, 3);
-  assert.ok(root !== undefined);
-  const [job] = snapshot(join(codexRuntime(lab.env, root), 'orchestra')).jobs;
-
-  assert.equal(job?.state, 'completed');
-  assert.equal(job.verdict, 'DONE');
-}
-
-test('a v1 native operator calls labtool and corrects a missing verdict', live, async (t) => {
-  await operatorScenario(t, 'v1');
-});
-
-test('a v2 native operator calls labtool and corrects a missing verdict', live, async (t) => {
-  await operatorScenario(t, 'v2');
 });
 
 const CAP = 'collab spawn failed: agent thread limit reached';
@@ -512,80 +464,6 @@ test('passes a parent tool call over an unreadable ledger and refuses a launch',
   writeFileSync(join(settings, 'mode'), 'off');
   assert.equal(await shellCall(event, transcript), undefined);
 });
-
-// The parent's script: its first step, then a step built from the children's ids, then the end.
-async function liveJobs(t: TestContext, version: Version, options: {
-  readonly first: Step; readonly next: (ids: readonly string[]) => Step;
-  readonly child: readonly Step[]; readonly config?: string;
-}): Promise<readonly Job[]> {
-  const lab = makeLab(t);
-  const children = new Map<string, number>();
-  let root: string | undefined;
-  let parent = 0;
-
-  await runScenario(lab, ({ messages }, thread) => {
-    root ??= thread;
-
-    if (thread !== root) {
-      const index = children.get(thread) ?? 0;
-
-      children.set(thread, index + 1);
-
-      return options.child[index] ?? 'finish';
-    }
-
-    const ids = nativeSteps.agentIds(messages.at(-1) ?? '');
-
-    if (++parent === 1) {
-      return options.first;
-    }
-
-    return parent === 2 && ids.length > 0 ? options.next(ids) : 'finish';
-  }, { version, install() {
-    installYapus(lab, 'orchestra');
-    appendFileSync(join(lab.codex, 'config.toml'), options.config ?? '');
-  } });
-
-  assert.ok(root !== undefined);
-
-  return snapshot(join(codexRuntime(lab.env, root), 'orchestra')).jobs;
-}
-
-// Two operators in one response under a cap of one thread; the first child still runs when the
-// second spawn asks for a thread.
-function capRun(version: Version) {
-  return {
-    first: { batch: [nativeSteps.spawnCall(version, V2_SPAWN),
-      nativeSteps.spawnCall(version, { ...V2_SPAWN, task_name: 'second' })] },
-    next: (ids: readonly string[]) => nativeSteps.waitCall(version, ids),
-    child: [{ name: 'exec_command', args: { cmd: 'sleep 3' } }, { text: 'DONE\nfixture-child' }],
-    config: '\n[agents]\nmax_threads = 1\n',
-  } as const;
-}
-
-// One operator whose child sleeps until the parent stops it.
-function interruptRun(version: Version) {
-  return {
-    first: nativeSteps.spawnCall(version, V2_SPAWN),
-    next: ([id]: readonly string[]) => nativeSteps.stopCall(version, String(id)),
-    child: [{ name: 'exec_command', args: { cmd: 'sleep 20' } }, { text: 'DONE\nlate' }],
-  } as const;
-}
-
-for (const version of VERSIONS) {
-  test(`a ${ version } spawn past Codex's thread cap frees its place`, live, async (t) => {
-    const jobs = await liveJobs(t, version, capRun(version));
-
-    assert.deepEqual(jobs.map((job) => job.state), ['completed', 'failed']);
-    assert.match(String(jobs[1]?.text), /thread limit/);
-  });
-
-  test(`a ${ version } interrupt ends its running operator`, live, async (t) => {
-    const jobs = await liveJobs(t, version, interruptRun(version));
-
-    assert.deepEqual(jobs.map((job) => job.state), ['cancelled']);
-  });
-}
 
 test('never admits an uncounted operator with Orchestra switched off', async (t) => {
   const { hook, directory } = setup(t);

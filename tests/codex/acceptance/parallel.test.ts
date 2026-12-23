@@ -66,6 +66,7 @@ test('the reading child alone sees a rule-only marker and its brief stays out of
   live, async (t) => {
     const lab = makeLab(t);
     const marker = randomUUID();
+    let hasRead = false;
     const probe = await runScenario(lab, ({ messages }) => {
       const body = messages.at(-1) ?? '';
 
@@ -73,12 +74,14 @@ test('the reading child alone sees a rule-only marker and its brief stays out of
         return 'spawn';
       }
 
+      // The run ends with the parent, so the parent stays until the child has read.
       if (body.includes('fixture-task')) {
-        return body.includes('"exec_command"') ? 'finish'
-          : { name: 'exec_command', args: { cmd: 'sleep 1' } };
+        return hasRead ? 'finish' : { name: 'exec_command', args: { cmd: 'sleep 1' } };
       }
 
-      return body.includes('"exec_command"') ? 'finish' : 'read';
+      hasRead ||= body.includes('"exec_command"');
+
+      return hasRead ? 'finish' : 'read';
     }, { install() {
       const directory = installYapus(lab, 'ordo');
 
