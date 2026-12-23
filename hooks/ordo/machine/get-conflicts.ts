@@ -32,7 +32,10 @@ export function getConflicts(
       ? [`${ stamp } exists; the person can run /ordo:upgrade or ask for it`]
       : [],
     ...standing.map((path) => `${ path } exists; remove it first`),
-    ...isForeign ? [`the global core.hooksPath is ${ globalHooksPath }; unset it first`] : [],
+    ...isForeign
+      ? [`the global core.hooksPath is ${ globalHooksPath }; unset it first, in the file that `
+        + 'git config --global --includes --show-origin --get core.hooksPath names']
+      : [],
     ...hasInjectedHooksPath(env)
       ? ['GIT_CONFIG_* sets core.hooksPath (the old agent layer); retire it first']
       : [],
