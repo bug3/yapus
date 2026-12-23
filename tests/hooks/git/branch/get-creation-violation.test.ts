@@ -11,8 +11,8 @@ const NEW_REPO: BranchFacts = {
   getRemoteRefs: () => [],
 };
 const BAD_REFUSAL =
-  'branch `bad` is not `<type>/<slug>` (type from types.json, slug of lowercase letters, '
-  + 'digits and hyphens, at most 50); name it so';
+  'branch `bad` is not `<type>/<slug>` (type from types.json, slug of lowercase letters '
+  + 'and digits, a single hyphen between words, at most 50); name it so';
 
 test('refuses a new branch not named <type>/<slug>', () => {
   assert.equal(getCreationViolation('refs/heads/bad', NEW_REPO, TYPES), BAD_REFUSAL);

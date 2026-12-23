@@ -174,7 +174,8 @@ test('refuses a label outside the catalog', (t) => {
       CATALOGS,
     ),
     '`gh pr create` names the label "nope", which is not in the label catalog; '
-    + 'use a label the catalog labels.json lists',
+    + 'use `type: ` with a type of types.json, `scope: ` with a scope of scopes.json, or a '
+    + 'label labels.json lists',
   );
 });
 

@@ -7,7 +7,7 @@ import {
   hasRef, makeBranchRepo, makeUnbornRepo, runAgentGit, runHumanGit,
 } from './make-branch-repo.ts';
 
-const BAD_NAME_REFUSAL = /^yapus branch: branch `Bad_Name` is not `<type>\/<slug>` \(type from \S+types\.json, slug of lowercase letters, digits and hyphens, at most 50\); name it so$/m;
+const BAD_NAME_REFUSAL = /^yapus branch: branch `Bad_Name` is not `<type>\/<slug>` \(type from \S+types\.json, slug of lowercase letters and digits, a single hyphen between words, at most 50\); name it so$/m;
 const BAD_REFUSAL = /^yapus branch: branch `bad` is not `<type>\/<slug>` /m;
 
 test('refuses an agent git checkout -b of a branch not named <type>/<slug>', (t) => {

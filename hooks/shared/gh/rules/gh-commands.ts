@@ -151,7 +151,8 @@ export const ghCommands = {
       + 'rewrite it',
     unknownLabel: (command: string, label: string): string =>
       `\`${ command }\` names the label ${ JSON.stringify(label) }, which is not in the label `
-      + 'catalog; use a label the catalog labels.json lists',
+      + 'catalog; use `type: ` with a type of types.json, `scope: ` with a scope of scopes.json, '
+      + 'or a label labels.json lists',
     titleLabels: (command: string, expected: readonly string[]): string =>
       `the type, scope and breaking-change labels of \`${ command }\` must be exactly `
       + `${ expected.map((label) => `\`${ label }\``).join(', ') }, as its title says, `
