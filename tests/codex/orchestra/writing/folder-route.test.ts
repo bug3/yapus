@@ -503,6 +503,30 @@ test('takes a file the main checkout ignores as no leftover and names it', async
   assert.match(String(result.text), /^Ignored by the main checkout and not taken: dist\/words\.js$/m);
 });
 
+// The names pass the 1 MiB Node keeps of a command's output by default.
+test('takes thousands of files the main checkout ignores as no leftover', async (t) => {
+  const lab = setup(t);
+  const long = 'x'.repeat(200);
+  const names = Array(6000).keys()
+    .map((index) => `dist/${ String(index).padStart(4, '0') }${ long }`).toArray();
+
+  writeFileSync(join(lab.cwd, '.gitignore'), 'dist/\n');
+  runGit(['add', '.gitignore'], lab.cwd);
+  runGit(['commit', '-qm', 'chore(project): ignore the build output'], lab.cwd);
+  const worker = fake((access) => {
+    commitIn(access, [['src/words.ts', AFTER]]);
+    mkdirSync(join(writeIn(access, []).cwd, 'dist'));
+    writeIn(access, names.map((name) => [name, ''] as const));
+
+    return 'DONE\nCommitted and built.';
+  });
+  const result = await launch(lab, start(lab, {}), worker.open);
+
+  assert.equal(result.verdict, 'COMMITTED');
+  assert.match(String(result.text),
+    /^Ignored by the main checkout and not taken: dist\/0000x+, .* and 5990 more$/m);
+});
+
 test('counts a file that only the worker\'s own ignore rule covers as left', async (t) => {
   const lab = setup(t);
   const worker = fake((access) => {

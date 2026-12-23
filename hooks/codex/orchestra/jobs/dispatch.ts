@@ -44,6 +44,10 @@ const PREVIEW_NOTE = 'Do not apply this patch. Settle the questions, then start 
   + 'whole part.';
 // Git's usual limit for a run, doubled for a check-ignore of many paths.
 const IGNORE_TIMEOUT_MS = 10000;
+// The names of a build's or an install's output, tens of thousands of files.
+const IGNORE_OUTPUT_BYTES = 64 * 1024 * 1024;
+// The names a note of the result holds before it counts the rest.
+const NAMED_FILES = 10;
 
 // The worker's opener is a parameter for the tests, which fake the worker.
 export async function dispatch(
@@ -494,7 +498,7 @@ function land(request: Invocation, ended: Ended, work: Work): void {
   }
 
   if (ignored.length > 0) {
-    notes.push(`Ignored by the main checkout and not taken: ${ ignored.join(', ') }`);
+    notes.push(`Ignored by the main checkout and not taken: ${ nameFirst(ignored) }`);
   }
 
   if (run.hasRun && task.writing?.fallback === 'parent-check') {
@@ -558,6 +562,13 @@ function judge(ended: Ended, landing: Landing | undefined, left: readonly string
     : { state: 'completed', verdict: 'COMMITTED', problems };
 }
 
+function nameFirst(paths: readonly string[]): string {
+  const rest = paths.length - NAMED_FILES;
+
+  return rest > 0
+    ? `${ paths.slice(0, NAMED_FILES).join(', ') } and ${ String(rest) } more` : paths.join(', ');
+}
+
 // The leftovers the main checkout's own ignore rules cover, such as a check's build output,
 // read in the main repository: a rule the worker wrote in its folder decides nothing, and a
 // path the main index tracks is no ignored file. Not runGit, whose literal pathspecs
@@ -571,7 +582,7 @@ function ignoredPaths(request: Invocation, left: readonly string[]): string[] {
     const { directory } = projectIdentity(request.initial, request.env);
     const read = spawnWithInput('git', ['check-ignore', '--stdin', '-z'], {
       cwd: directory, env: withoutGitVariables(request.env), input: left.join('\0'),
-      encoding: 'utf8', timeout: IGNORE_TIMEOUT_MS,
+      encoding: 'utf8', timeout: IGNORE_TIMEOUT_MS, maxBuffer: IGNORE_OUTPUT_BYTES,
     });
 
     return read.error === undefined && (read.status === 0 || read.status === 1)
