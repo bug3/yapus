@@ -94,7 +94,11 @@ test('prints the tail of a reviewer that left no verdict beneath the unjudged li
     results: {
       checkedAt: '2026-11-30T12:00:00.000Z',
       stamp: 'abc',
-      items: [{ id: 'F1', outcome: 'unjudged', tail: finishReasons.noVerdict('F1', 2, 'a7') }],
+      items: [{
+        id: 'F1',
+        outcome: 'unjudged',
+        tail: finishReasons.noVerdict({ id: 'F1', row: 2, agentId: 'a7', diff: '/d/F1.diff' }),
+      }],
     },
     isDone: false,
   });
@@ -103,9 +107,9 @@ test('prints the tail of a reviewer that left no verdict beneath the unjudged li
     'F1 unjudged: no review of its text and diff as they are now; judge it with record judge F1',
     '    row 2 records that reviewer a7 read this diff, and no verdict of it follows; a reviewer '
       + 'still running, one whose return held no readable verdict line and one whose task names '
-      + 'several diffs look alike here; once it has returned, name this diff alone to it and ask '
-      + 'for its verdict line plain, APPROVE or REWORK first on the line after its status word, '
-      + 'or judge F1 again with record judge F1',
+      + 'several diffs look alike here; once it has returned, name the diff file /d/F1.diff alone '
+      + 'to it and ask for its verdict line plain, APPROVE or REWORK first on the line after its '
+      + 'status word, or judge F1 again with record judge F1',
     '0 of 1 items pass or are held',
     '',
   ].join('\n'));

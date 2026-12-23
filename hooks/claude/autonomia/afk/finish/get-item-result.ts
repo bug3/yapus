@@ -203,10 +203,15 @@ function getUnjudged(id: string, rows: readonly StoredRow[]): CheckedResult {
       && !rows.some((row) => row.n > n && row.kind === 'verdict'
         && row.fields.agentId === fields.agentId));
   const agentId = reader?.fields.agentId;
+  const diff = judged?.fields.diff;
 
-  return reader === undefined || typeof agentId !== 'string'
+  return reader === undefined || typeof agentId !== 'string' || typeof diff !== 'string'
     ? { id, outcome: 'unjudged' }
-    : { id, outcome: 'unjudged', tail: finishReasons.noVerdict(id, reader.n, agentId) };
+    : {
+      id,
+      outcome: 'unjudged',
+      tail: finishReasons.noVerdict({ id, row: reader.n, agentId, diff }),
+    };
 }
 
 // The judge word refuses with the same words (apply-record.ts), so a run that
