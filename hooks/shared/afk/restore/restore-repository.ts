@@ -10,7 +10,7 @@ import {
   utimesSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { RestorePoint } from './record-restore-point.ts';
 import { getAfkDirectory } from '../get-run-directory.ts';
 import { getGit, type Git } from './get-git.ts';
@@ -41,6 +41,15 @@ const UNBORN = /^0+$/u;
 export interface Detached {
   readonly path: string;
   readonly branch: string;
+}
+
+// The ignore rules at a commit: those of its .gitignore files and, of the ones
+// it lacks that are gone from the work tree, those that ignore themselves,
+// which stood there unseen: the path of each, relative to the repository's
+// top, and the file that holds its text.
+export interface RulesAt {
+  readonly commit: string;
+  readonly lost: readonly { readonly path: string; readonly copy: string }[];
 }
 
 // A work tree with a branch checked out: its path, the commit HEAD is on and
@@ -131,7 +140,7 @@ function isInside(directory: string, path: string): boolean {
 // of these files, which the run created.
 export function getRemovedByRestore(
   git: Git,
-  commit: string,
+  rules: RulesAt,
   paths: readonly string[],
 ): ReadonlySet<string> {
   if (paths.length === 0) {
@@ -151,7 +160,7 @@ export function getRemovedByRestore(
   const indexed = top.run(['cat-file', '--batch-check'], {
     input: plain.map((path) => `${ INDEX_ENTRY }${ path }\n`).join(''),
   }).split('\n');
-  const ignoredThen = getIgnoredByCommit(git, commit, plain);
+  const ignoredThen = getIgnoredByCommit(git, rules, plain);
 
   return new Set(plain.filter((path, index) =>
     (indexed[index] !== `${ INDEX_ENTRY }${ path }${ MISSING }` || !ignoredNow.has(path))
@@ -183,11 +192,11 @@ function getTopGit(git: Git): Git {
 // core.excludesFile. check-ignore reads them in a temporary work tree that
 // holds the commit's .gitignore files alone, and with an empty index, so a
 // path the present rules or index treat otherwise is judged as at the commit.
-// A .gitignore the commit lacks, such as one that ignores itself, adds no
-// rule. A git command that fails throws with git's first line.
+// A .gitignore the commit lacks adds no rule unless it is one of lost that
+// ignores itself. A git command that fails throws with git's first line.
 function getIgnoredByCommit(
   git: Git,
-  commit: string,
+  { commit, lost }: RulesAt,
   paths: readonly string[],
 ): ReadonlySet<string> {
   if (paths.length === 0) {
@@ -214,12 +223,27 @@ function getIgnoredByCommit(
       });
     }
 
-    const ignored = rules.read([...repository, 'check-ignore', '--no-index', '-z', '--stdin'], {
-      indexFile: join(tempDirectory, 'empty-index'),
-      input: paths.map((path) => `${ path }${ NUL }`).join(''),
-    });
+    const check = (asked: readonly string[]): ReadonlySet<string> => new Set(
+      asked.length === 0 ? [] : rules.read(
+        [...repository, 'check-ignore', '--no-index', '-z', '--stdin'], {
+          indexFile: join(tempDirectory, 'empty-index'),
+          input: asked.map((path) => `${ path }${ NUL }`).join(''),
+        },
+      ).stdout.split(NUL).filter((path) => path !== ''),
+    );
 
-    return new Set(ignored.stdout.split(NUL).filter((path) => path !== ''));
+    for (const { path, copy } of lost) {
+      const place = join(workTree, path);
+
+      mkdirSync(dirname(place), { recursive: true });
+      copyFileSync(copy, place);
+
+      if (!check([path]).has(path)) {
+        rmSync(place);
+      }
+    }
+
+    return check(paths);
   } finally {
     rmSync(tempDirectory, { recursive: true, force: true });
   }
@@ -357,7 +381,7 @@ function restoreWorkingTree(git: Git, commit: string, kept: readonly string[]): 
       '-z',
       commit,
     ], { indexFile }).stdout.split(NUL).filter((path) => path !== '');
-    const ignored = getIgnoredByCommit(git, commit, lacked);
+    const ignored = getIgnoredByCommit(git, { commit, lost: [] }, lacked);
 
     if (ignored.size > 0) {
       getTopGit(git).run(['update-index', '--force-remove', '-z', '--stdin'], {

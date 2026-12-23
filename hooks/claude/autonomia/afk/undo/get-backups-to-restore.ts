@@ -1,5 +1,5 @@
-import { lstatSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import type { Git } from '../../../../shared/afk/restore/get-git.ts';
@@ -14,6 +14,7 @@ export const UNDO_DIRECTORY_PREFIX = 'undo_';
 export const MISSING_OBJECT = ' missing';
 
 const PARENT = '..';
+const IGNORE_FILE = '.gitignore';
 // What git cat-file --batch-check gives in place of the type of a repository
 // a tree holds nested in it.
 const NESTED_REPOSITORY = 'submodule';
@@ -77,7 +78,7 @@ export function getBackupsToRestore(git: Git, source: BackupSource): BackupsToRe
     ...absent.filter((original) => recorded.has(original))
       .map((original) => ({ original, copy: undefined })),
   ];
-  const covered = getCoveredOriginals(git, source, candidates.map(({ original }) => original));
+  const covered = getCoveredOriginals(git, source, candidates);
   const checked = candidates
     .filter(({ original }) => !covered.has(original))
     .map((backup) => ({ backup, reason: getBackupRefusal(source, backup) }));
@@ -167,21 +168,26 @@ function findRealPath(path: string): string | undefined {
 function getCoveredOriginals(
   git: Git,
   source: BackupSource,
-  originals: readonly string[],
+  backups: readonly Backup[],
 ): ReadonlySet<string> {
   const top = realpathSync(resolve(source.projectRoot, git.run(['rev-parse', '--show-cdup'])));
-  const inside = originals.flatMap((original) => {
+  const inside = backups.flatMap(({ original, copy }) => {
     const path = relative(top, resolve(original));
     const isInside = path !== '' && path.split(sep)[0] !== PARENT && !isAbsolute(path)
       && !path.includes('\n');
 
-    return isInside ? [{ original, path }] : [];
+    return isInside ? [{ original, copy, path }] : [];
   });
   const types = getObjectTypes(git, source.commit, inside.flatMap(({ path }) =>
     [path, ...getParents(path)]));
   const lacked = inside.filter(({ path }) => types.get(path) === undefined
     && !getParents(path).some((parent) => types.get(parent) === NESTED_REPOSITORY));
-  const removed = getRemovedByRestore(git, source.commit, lacked.map(({ path }) => path));
+  const lost = lacked.flatMap(({ original, copy, path }) =>
+    basename(path) === IGNORE_FILE && copy !== undefined && !existsSync(original)
+      && lstatSync(copy, { throwIfNoEntry: false })?.isFile() === true
+      && getBackupRefusal(source, { original, copy }) === undefined ? [{ path, copy }] : []);
+  const removed = getRemovedByRestore(git, { commit: source.commit, lost },
+    lacked.map(({ path }) => path));
 
   return new Set([
     ...inside.filter(({ path }) => types.get(path) !== undefined),
