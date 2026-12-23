@@ -7,10 +7,18 @@ set -u
 # git/forward, and its refusal stops the commit too. On an agent's commit
 # (Claude Code or registered Codex) a message that passes then gets the trailers of
 # git/trailer/trailers.json, and a failure to add them stops the commit too.
+# Where Node is not on PATH, as in a Git client started outside a shell, neither
+# step can run: the hook warns, and only the repository's own hook can refuse.
 
 if ! dir=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd); then
   printf '%s\n' 'yapus commit-msg: cannot find its own directory; reinstall yapus' >&2
   exit 2
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  printf '%s\n' 'yapus commit-msg: node not found, so the commit message was not checked; put Node 24 or newer on the PATH of your Git client' >&2
+  bash "$dir/forward" commit-msg "$@"
+  exit $?
 fi
 
 bash "$dir/../run.sh" git/subject "$@"
