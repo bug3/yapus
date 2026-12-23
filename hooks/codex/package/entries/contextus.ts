@@ -17,6 +17,8 @@ function contextSkills(): Skill[] {
     { name: 'discussion', program,
       description: 'Agree deep work with the person before research and planning.',
       guidance: 'Append YYYY-MM/topic, a topic in lowercase words joined by hyphens. '
+        + 'With hybrid on ask Claude (use discussion-reader) about ambiguous requirements. '
+        + 'Only the person decides. '
         + 'Ask at most five unresolved questions at a time. '
         + 'Keep agreement.md under that plan with ## Work, ## Points and ## Ok. '
         + 'Use one "- P1. KIND, agreed: TEXT; evidence: CHECK; source: SOURCE" per kind, '
@@ -27,6 +29,8 @@ function contextSkills(): Skill[] {
     { name: 'deep-dive', program,
       description: 'Check repository and web claims in independent conversations.',
       guidance: 'Verify any existing agreement with contextus:discussion first. '
+        + 'With hybrid on use Claude deep-dive for public questions only. Check its URLs '
+        + 'as leads in the web lane. A Claude answer alone establishes no claim. '
         + 'Call the Orchestra dive tool with a topic plan YYYY-MM/topic and 3 to 12 '
         + 'questions. Give each a question and allowed repository paths, or use lane "web" '
         + 'with a public question and no paths. Keep project content out of web questions. '

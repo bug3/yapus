@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { answerDoor } from '../../../hooks/codex/autonomia/afk/door/answer-door.ts';
+import { agentReport } from '../../../hooks/codex/orchestra/commands/agent-report.ts';
+import { uses } from '../../../hooks/codex/orchestra/hybrid/uses.ts';
+import { reserve } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { writeRunState } from '../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
+import { field } from '../../../hooks/shared/files/read-record.ts';
+import { HYBRID } from '../../../hooks/shared/settings/hybrid/read-hybrid.ts';
+import { writeSetting } from '../../../hooks/shared/settings/write-setting.ts';
+import { getRunState } from '../../hooks/claude/shared/afk/helpers/make-afk-run.ts';
+import {
+  makeHook, makePlace, readRun, SESSION, stateDir, type, type Place,
+} from '../autonomia/hooks/helpers/make-place.ts';
+import { fixture } from './fixture.ts';
+
+const QUESTIONS = [
+  'discussion-reader', 'blind-design', 'wrong-solution', 'blind-tests', 'second-diagnosis',
+  'companion', 'look-back',
+] as const;
+
+test('each of the ten uses has one request, and each text task gives Claude its own brief',
+  async (t) => {
+    const lab = fixture(t);
+
+    lab.enable();
+    assert.deepEqual(Object.keys(uses).sort(),
+      [...QUESTIONS, 'hands', 'bug-hunt', 'deep-dive'].sort());
+    await Promise.all(QUESTIONS.map(async (use) => {
+      await t.test(use, async () => {
+        const answer = await lab.result(await lab.start(use, {}, use));
+
+        assert.equal(answer.verdict, 'DONE');
+        assert.match(field(lab.recorded(), 'stdin'), new RegExp(use));
+        assert.equal(answer.use, use);
+      });
+    }));
+    const report = agentReport(lab.directory);
+
+    assert.equal(report.starts, QUESTIONS.length);
+    assert.equal(report.completed, QUESTIONS.length);
+    assert.partialDeepStrictEqual(report.hybridUses, { companion: { calls: 1, answered: 1 } });
+  });
+
+test('the web task gets search and the public question alone', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  const answer = await lab.result(await lab.start('deep-dive'));
+  const input = lab.recorded();
+
+  assert.equal(answer.verdict, 'DONE');
+  assert.match(JSON.stringify(input.args), /WebSearch/);
+  assert.doesNotMatch(field(input, 'stdin'), /"sources":|firstLetters/);
+});
+
+test('a hunt gets the actual diff and cannot issue a Codex approval', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  writeFileSync(join(lab.cwd, 'src/words.ts'), 'export const changed = true;\n');
+  lab.answer('APPROVE');
+  const answer = await lab.result(await lab.start('bug-hunt'));
+
+  assert.match(field(lab.recorded(), 'stdin'), /\+export const changed/);
+  assert.equal(answer.verdict, 'DONE');
+  assert.equal(answer.role, 'claude');
+});
+
+test('an active AFK opt-out prevents even the account probe', async (t) => {
+  const lab = fixture(t);
+  const { dataDir, sessionId } = lab.target;
+
+  lab.enable();
+  writeRunState(dataDir, sessionId, {
+    ...getRunState(lab.cwd, sessionId, new Date().toISOString()), nestedSessions: false,
+  });
+  assert.match(JSON.stringify(await lab.start('companion')), /BLOCKED.*no-nested/);
+  assert.equal(existsSync(lab.log), false);
+});
+
+function turnOn(place: Place) {
+  writeSetting({ dataDir: stateDir(place), sessionId: SESSION }, HYBRID,
+    { choice: 'on', isGlobal: false });
+}
+
+function door(place: Place, tool: string, args: Readonly<Record<string, unknown>>) {
+  const hook = makeHook(place, '', {
+    hook_event_name: 'PreToolUse', tool_name: `mcp__yapus_orchestra__${ tool }`,
+    tool_input: args,
+  });
+
+  return answerDoor({ ...hook, event: 'PreToolUse' });
+}
+
+test('packaged AFK gives the Claude task to the subscription guard and keeps other MCP checks',
+  async (t) => {
+    const place = makePlace(t);
+
+    turnOn(place);
+    await type(place, '$autonomia:afk work');
+    const note = readFileSync(join(readRun(place).runDirectory, 'run.md'), 'utf8');
+
+    assert.match(note, /role claude.*hands/);
+    assert.doesNotMatch(note, /orchestra:codex/);
+    assert.equal(door(place, 'start', { role: 'claude', use: 'companion' }), undefined);
+    assert.match(JSON.stringify(door(place, 'start', { role: 'builder' })), /deny/);
+    assert.match(JSON.stringify(door(place, 'result', { id: 'not-a-job' })), /deny/);
+    const { id } = reserve(join(place.home, 'runtime/orchestra'), {
+      role: 'claude', call: 'a', use: 'companion', capacity: 4, limit: 5,
+      generation: 1, tree: '',
+    });
+
+    assert.equal(door(place, 'result', { id }), undefined);
+  });
+
+test('an explicit opt-out keeps the AFK run free of hybrid directions', async (t) => {
+  const place = makePlace(t);
+
+  turnOn(place);
+  await type(place, '$autonomia:afk --no-nested work');
+  const note = readFileSync(join(readRun(place).runDirectory, 'run.md'), 'utf8');
+
+  assert.doesNotMatch(note, /role claude.*hands/);
+  assert.match(JSON.stringify(door(place, 'start', { role: 'claude', use: 'companion' })),
+    /--no-nested/);
+});

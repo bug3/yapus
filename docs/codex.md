@@ -52,7 +52,7 @@ In a session, call a skill by its full name, such as `$ordo:machine`:
 | --- | --- |
 | ordo | `ordo:machine`, `ordo:upgrade`, `ordo:repo`, `ordo:exclude`, `ordo:include` |
 | memento | `memento:organize`, `memento:record`, `memento:handoff` |
-| orchestra | `orchestra:write-plan`, `orchestra:status`, `orchestra:switch`, `orchestra:agent-limit`, `orchestra:agent-report`, `orchestra:bug-hunt` |
+| orchestra | `orchestra:write-plan`, `orchestra:status`, `orchestra:switch`, `orchestra:agent-limit`, `orchestra:agent-report`, `orchestra:bug-hunt`, `orchestra:hybrid` |
 | contextus | `contextus:discussion`, `contextus:deep-dive`, `contextus:dive-report` |
 | autonomia | `autonomia:afk` |
 

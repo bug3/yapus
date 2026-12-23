@@ -3,6 +3,33 @@
 <!-- #endregion row -->
 
 <!-- #region section -->
+#### Hybrid mode
+
+Codex stays the main agent. To ask Claude Code for a second opinion, type `$orchestra:hybrid on` on its own, then try “Ask Claude to design tests from the interface in src/parser.ts.” The switch is off by default. Use `$orchestra:hybrid off` to stop new tasks. Append `--global` to either choice to set the default for your Codex profile. A session choice wins. Turning Orchestra off suspends hybrid work.
+
+**What leaves the machine.** Anthropic receives the brief, including any of your words in it, and the selected file contents. A bug hunt sends the whole diff. A web task sends a public question and can run web searches. Keep secrets out of briefs, files and diffs. Check your account's extra usage setting before enabling hybrid mode. The subscription check cannot tell whether you have enabled extra spending.
+
+Install the Claude CLI on `PATH` and sign in to a Claude subscription. The CLI must support [restricted mode and safe mode](https://code.claude.com/docs/en/cli-reference). Orchestra checks the login before each task and passes no API keys or provider overrides from the shell. Claude runs in a fresh directory with session saving off. Local settings, tools that run commands and MCP tools are disabled. Organization policies and managed hooks can still apply.
+
+Type `$orchestra:hybrid` for the effective choice, readiness and counts by use. A failed login, a limit or a missing CLI leaves Codex to continue. Check `$orchestra:agent-report` for the job ID, duration and verdict. Each task takes an Orchestra launch. The main agent chooses when to ask Claude and checks its answer.
+
+| When | Claude's task | Use |
+| --- | --- | --- |
+| Before agreement | Ambiguities in the request | `discussion-reader` |
+| Before a design or diagnosis | Independent approach | `blind-design` |
+| Plan review | Counterexample to the criteria | `wrong-solution` |
+| Before implementation | Tests from the interface | `blind-tests` |
+| Repeated failure | Second diagnosis | `second-diagnosis` |
+| Disjoint work | File changes for review | `hands` |
+| Bug hunt | Defects in the diff | `bug-hunt` |
+| Public research | Sources to verify | `deep-dive` |
+| AFK direction check | Blockers and next steps | `companion` |
+| End of deep work | Avoidable costs | `look-back` |
+
+For `hands`, Orchestra writes Claude's proposed contents only into a separate job folder. It returns a patch for the main agent to check, apply and test. Claude has no direct write access to your checkout. The ordinary Codex review requirements still apply. A Claude answer cannot approve a change.
+
+#### Codex workers
+
 orchestra has the session rate a task `quick`, `standard` or `deep`, as in Claude Code. A change is `quick` when its approach is decided, it touches one file with one check, carries no risk and changes at most 150 lines; the session makes it itself. Beyond that the session may still edit lines it has read, and independent work goes to managed workers, each a separate Codex conversation that orchestra starts and follows through its tools `start`, `status`, `result`, `cancel` and `reconnect`. You can update the CLI during a session. Before sending work, orchestra verifies the parent session, the provider, the worker's permissions, read-only or a folder of its own with no network, and its web search: live for the `web-researcher`, off for every other worker. Orchestra denies `spawn_agents_on_csv`, `resume_agent` and every `spawn_agent` call except the MCP operator launch below.
 
 | Worker | Returns |

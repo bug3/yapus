@@ -1,6 +1,10 @@
+import { join } from 'node:path';
 import type { Fields } from '../../../../shared/files/read-record.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
+import { isHybridOn } from '../../../../shared/settings/hybrid/is-hybrid-on.ts';
+import { isUse } from '../../../orchestra/hybrid/uses.ts';
+import { snapshot } from '../../../orchestra/jobs/ledger.ts';
 import type { Hook } from '../../../session/read-hook.ts';
 import { afkPlaces, holdMarker, programEnv } from '../afk-places.ts';
 import { prepareRun } from '../read-session-run.ts';
@@ -12,6 +16,10 @@ import { toDoorCalls } from './to-door-calls.ts';
 const LIMIT_MS = 50000;
 const PERMISSION_REQUEST = 'PermissionRequest';
 const DENY = 'deny';
+const START = 'mcp__yapus_orchestra__start';
+const CONTROLS: readonly string[] = [
+  'mcp__yapus_orchestra__result', 'mcp__yapus_orchestra__status', 'mcp__yapus_orchestra__cancel',
+];
 const UNREADABLE_PATCH = 'the afk guard cannot read which files this patch writes, so a run '
   + 'refuses it; send a patch that opens with *** Begin Patch, ends with *** End Patch and names '
   + 'each file on an Add, Update or Delete File line, and write every line that starts with *** '
@@ -37,6 +45,13 @@ export function answerDoor(hook: Hook): Fields | undefined {
     return undefined;
   }
 
+  // Only a known Claude job can be read or stopped here, even after the switch goes off.
+  // These operations address the local ledger and controller and cannot start another task.
+  if (run.kind === 'active' && Date.now() < Date.parse(run.run.deadline)
+    && isClaudeControl(hook)) {
+    return undefined;
+  }
+
   const release = holdMarker(places, new Date().toISOString());
 
   try {
@@ -44,6 +59,33 @@ export function answerDoor(hook: Hook): Fields | undefined {
   } finally {
     release();
   }
+}
+
+function isClaudeControl({ input, runtime }: Hook): boolean {
+  const { tool_name: name, tool_input: args } = input;
+
+  return typeof name === 'string' && CONTROLS.includes(name) && isRecord(args)
+    && typeof args.id === 'string' && snapshot(join(runtime, 'orchestra')).jobs
+    .some((job) => job.id === args.id && job.role === 'claude' && isUse(job.use));
+}
+
+// The ordinary nested-session guard checks the login at handover, --no-nested and the
+// deadline. Check each supplied source as a read too. Dispatch checks the current login
+// and both switches again before sending the brief.
+function claudeCalls({ input, env, session }: Hook): readonly Fields[] | undefined {
+  const args = input.tool_input;
+
+  if (input.tool_name !== START || !isRecord(args) || args.role !== 'claude'
+    || !isUse(args.use) || !isHybridOn(afkPlaces(env).stateDir, session)) {
+    return undefined;
+  }
+
+  const paths: unknown[] = Array.isArray(args.paths) ? args.paths : [];
+
+  return [
+    { ...input, tool_name: 'Bash', tool_input: { command: 'claude -p' } },
+    ...paths.map((path) => ({ ...input, tool_name: 'Read', tool_input: { file_path: path } })),
+  ];
 }
 
 function judgeCalls(hook: Hook): Fields | undefined {
@@ -58,7 +100,7 @@ function judgeCalls(hook: Hook): Fields | undefined {
   const programInput = { env: programEnv(env, initial) };
   let answer: Fields | undefined;
 
-  for (const call of calls.calls) {
+  for (const call of claudeCalls(hook) ?? calls.calls) {
     const stdin = JSON.stringify(call);
 
     answer = askDoor({ ...programInput, stdin, limitMs: Math.max(1, deadline - Date.now()) });

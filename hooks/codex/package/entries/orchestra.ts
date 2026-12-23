@@ -51,6 +51,8 @@ function orchestraSkills(): Skill[] {
     { name: 'write-plan', program,
       description: 'Draft and review a deep task plan and check the slice schedule.',
       guidance: 'Use the plan-writer role for a draft. '
+        + 'With hybrid on ask Claude for blind-design before the draft and wrong-solution '
+        + 'at review. For each behavior get blind-tests from the interface alone. '
         + 'Save the agreed plan in the parent as plan.md in its topic directory, '
         + 'a deep sub-plan as sub-plans/part/plan.md inside its master. '
         + 'Declare a fenced yapus-slices JSON array of {id,files,needs} records in plan.md. '
