@@ -17,7 +17,8 @@ import { getGit, type Git } from './get-git.ts';
 import { readRefsUnder, type RefCommand, runRefTransaction } from './move-refs.ts';
 
 const RECORDED_REFS = ['refs/heads', 'refs/tags'];
-const IGNORE_FILES = ':(glob)**/.gitignore';
+const IGNORE_FILE = '.gitignore';
+const IGNORE_FILES = `:(glob)**/${ IGNORE_FILE }`;
 const NUL = '\0';
 // git cat-file --batch-check's answer for an object it does not have ends
 // with this.
@@ -192,8 +193,9 @@ function getTopGit(git: Git): Git {
 // core.excludesFile. check-ignore reads them in a temporary work tree that
 // holds the commit's .gitignore files alone, and with an empty index, so a
 // path the present rules or index treat otherwise is judged as at the commit.
-// A .gitignore the commit lacks adds no rule unless it is one of lost that
-// ignores itself. A git command that fails throws with git's first line.
+// A .gitignore the commit lacks adds no rule unless it ignores itself and is
+// one of lost or of getStandingRules. A git command that fails throws with
+// git's first line.
 function getIgnoredByCommit(
   git: Git,
   { commit, lost }: RulesAt,
@@ -232,8 +234,12 @@ function getIgnoredByCommit(
       ).stdout.split(NUL).filter((path) => path !== ''),
     );
 
-    for (const { path, copy } of lost) {
+    for (const { path, copy } of [...lost, ...getStandingRules(git, paths)]) {
       const place = join(workTree, path);
+
+      if (existsSync(place)) {
+        continue;
+      }
 
       mkdirSync(dirname(place), { recursive: true });
       copyFileSync(copy, place);
@@ -247,6 +253,25 @@ function getIgnoredByCommit(
   } finally {
     rmSync(tempDirectory, { recursive: true, force: true });
   }
+}
+
+// The .gitignore files in the directories above the paths, the outer ones
+// first, that stand in the work tree outside the index: one that ignores
+// itself is in no commit, and the restore leaves it where it stands.
+function getStandingRules(git: Git, paths: readonly string[]): RulesAt['lost'] {
+  const top = getTopGit(git);
+  const tracked = new Set(top.read(['ls-files', '-z', '--', IGNORE_FILES]).stdout.split(NUL));
+  const places = new Set(paths.flatMap((path) => {
+    const names = path.split(sep).slice(0, -1);
+
+    return [IGNORE_FILE, ...names.map((name, index) =>
+      join(...names.slice(0, index), name, IGNORE_FILE))];
+  }));
+
+  return [...places]
+    .map((path) => ({ path, copy: join(top.cwd, path) }))
+    .filter(({ path, copy }) => !tracked.has(path) && existsSync(copy)
+      && lstatSync(copy).isFile());
 }
 
 // The deletes run in a transaction before the one of the updates, since git
