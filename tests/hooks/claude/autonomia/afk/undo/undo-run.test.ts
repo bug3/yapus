@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import {
+  appendFileSync,
   copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -626,6 +628,72 @@ test('undoes a run in a project with a nested repository that ignores files of i
   assert.equal(readFileSync(ignored, 'utf8'), 'ignored\n');
 });
 
+test('undoes, and undoes again, a run that began to ignore a nested repository', (t) => {
+  const handover = makeHandover(t, true, nestVendor);
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  runGit(['rm', '--quiet', '--cached', 'vendor'], root);
+  appendFileSync(join(root, '.gitignore'), 'vendor/\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.equal(readFileSync(join(root, 'vendor', 'lib.c'), 'utf8'), 'nested\n');
+});
+
+test('undoes, and undoes again, a run that stopped ignoring a nested repository', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    nestVendor(root);
+    appendFileSync(join(root, '.gitignore'), 'vendor/\n');
+  });
+  const root = handover.run.projectRoot;
+  const rules = readFileSync(join(root, '.gitignore'), 'utf8');
+
+  writeFileSync(join(root, '.gitignore'), rules.replace('vendor/\n', ''));
+  workAsTheRun(handover);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.equal(readFileSync(join(root, 'vendor', 'lib.c'), 'utf8'), 'nested\n');
+});
+
+test('refuses to delete an ignored link above the place of a nested repository', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'libs'));
+    nestVendor(join(root, 'libs'));
+  });
+  const root = handover.run.projectRoot;
+  const elsewhere = makeTempDir(t);
+
+  workAsTheRun(handover);
+  runGit(['rm', '--quiet', '--cached', 'libs/vendor'], root);
+  rmSync(join(root, 'libs'), { recursive: true });
+  symlinkSync(elsewhere, join(root, 'libs'));
+  appendFileSync(join(root, '.gitignore'), 'libs\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'refused');
+  assert.equal(readlinkSync(join(root, 'libs')), elsewhere);
+});
+
+test('keeps at a second undo a file of a folder that began to ignore itself', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, '.cache'));
+    writeFileSync(join(root, '.cache', 'data'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+  const data = join(root, '.cache', 'data');
+
+  workAsTheRun(handover);
+  runGit(['rm', '--quiet', '--cached', '.cache/data'], root);
+  writeFileSync(join(root, '.cache', '.gitignore'), '*\n');
+  writeFileSync(data, 'run\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(readFileSync(data, 'utf8'), 'handover\n');
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.equal(readFileSync(data, 'utf8'), 'run\n');
+});
+
 test('undoes, and undoes again, a run that put a file in the place of a directory', (t) => {
   const handover = makeHandover(t, true, (root) => {
     mkdirSync(join(root, 'guide'));
@@ -1118,6 +1186,17 @@ function workAsTheRun(handover: Handover): void {
   writeFileSync(handover.outside, 'outside run\n');
   backUp(handover, handover.outside);
   writeFileSync(handover.outside, 'outside run again\n');
+}
+
+// Makes vendor/, a repository of its own with one commit, in the directory.
+function nestVendor(directory: string): void {
+  const vendor = join(directory, 'vendor');
+
+  mkdirSync(vendor);
+  writeFileSync(join(vendor, 'lib.c'), 'nested\n');
+  runGit(['init', '--quiet'], vendor);
+  runGit(['add', 'lib.c'], vendor);
+  runGit([...NESTED_IDENTITY, 'commit', '--quiet', '--message', 'nested'], vendor);
 }
 
 // Copies the file into backups/ under its absolute path, numbered by its
