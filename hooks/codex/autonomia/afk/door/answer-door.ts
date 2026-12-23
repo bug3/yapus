@@ -1,11 +1,14 @@
 import { join } from 'node:path';
 import type { Fields } from '../../../../shared/files/read-record.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
+import { projectIdentity } from '../../../../shared/history/project-identity.ts';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { isHybridOn } from '../../../../shared/settings/hybrid/is-hybrid-on.ts';
 import { isUse } from '../../../orchestra/hybrid/uses.ts';
 import { snapshot } from '../../../orchestra/jobs/ledger.ts';
+import { readChange } from '../../../orchestra/review/read-change.ts';
 import type { Hook } from '../../../session/read-hook.ts';
+import { validPath } from '../../../session/valid-path.ts';
 import { afkPlaces, holdMarker, programEnv } from '../afk-places.ts';
 import { prepareRun } from '../read-session-run.ts';
 import { type ProgramInput, runProgram } from '../run-program.ts';
@@ -25,14 +28,16 @@ const UNREADABLE_PATCH = 'the afk guard cannot read which files this patch write
   + 'each file on an Add, Update or Delete File line, and write every line that starts with *** '
   + 'as one of those, a Move to line right under its Update File line or *** End of File, with '
   + 'no space before or after the line or its path';
+const UNREADABLE_SCOPE = 'the afk guard cannot read the source scope for this Claude task; '
+  + 'check the project paths or the complete Git diff and retry';
 
 // The answer of Claude Code's afk door to a Codex PreToolUse or
 // PermissionRequest of the session's active run, through each call
-// toDoorCalls makes of it: the first refusal as the door gives it, so a patch
+// doorCalls makes of it: the first refusal as the door gives it, so a patch
 // is refused when any of its paths is; a PermissionRequest's allow as the
 // door gives it; no answer for a PreToolUse it allows, which Codex runs as
-// called. A patch whose paths cannot be read is refused. With no run or an ended one, no program
-// runs and nothing is answered; a run state that is not one goes to the
+// called. A patch or Claude task whose paths cannot be read is refused. With no run or an
+// ended one, no program runs and nothing is answered; a run state that is not one goes to the
 // door, which fails on it. A door run that fails or passes the time limit
 // throws, which the hook's registration turns into a block in a repository
 // with a Codex run.
@@ -69,38 +74,85 @@ function isClaudeControl({ input, runtime }: Hook): boolean {
     .some((job) => job.id === args.id && job.role === 'claude' && isUse(job.use));
 }
 
-// The ordinary nested-session guard checks the login at handover, --no-nested and the
-// deadline. Check each supplied source as a read too. Dispatch checks the current login
-// and both switches again before sending the brief.
-function claudeCalls({ input, env, session }: Hook): readonly Fields[] | undefined {
+// Yield the nested-session check before reading the scope. Dispatch checks the current
+// login and both switches again before sending the brief.
+function* doorCalls(hook: Hook): Generator<Fields | string> {
+  const { input, env, session } = hook;
   const args = input.tool_input;
 
-  if (input.tool_name !== START || !isRecord(args) || args.role !== 'claude'
-    || !isUse(args.use) || !isHybridOn(afkPlaces(env).stateDir, session)) {
-    return undefined;
+  if (input.tool_name === START && isRecord(args) && args.role === 'claude'
+    && isUse(args.use) && isHybridOn(afkPlaces(env).stateDir, session)) {
+    yield { ...input, tool_name: 'Bash', tool_input: { command: 'claude -p' } };
+    const reads = claudeReads(hook, args);
+
+    if (reads === undefined) {
+      yield UNREADABLE_SCOPE;
+    } else {
+      yield* reads;
+    }
+
+    return;
   }
 
-  const paths: unknown[] = Array.isArray(args.paths) ? args.paths : [];
-
-  return [
-    { ...input, tool_name: 'Bash', tool_input: { command: 'claude -p' } },
-    ...paths.map((path) => ({ ...input, tool_name: 'Read', tool_input: { file_path: path } })),
-  ];
-}
-
-function judgeCalls(hook: Hook): Fields | undefined {
-  const { env, event, initial, input } = hook;
   const calls = toDoorCalls(input);
 
   if (calls.kind === 'unreadable') {
-    return deny(event, UNREADABLE_PATCH);
+    yield UNREADABLE_PATCH;
+  } else {
+    yield* calls.calls;
+  }
+}
+
+function claudePaths({ initial, env }: Hook, args: Fields): readonly string[] | undefined {
+  const { use, paths, base } = args;
+
+  if (use === 'bug-hunt') {
+    return paths !== undefined || (base !== undefined && typeof base !== 'string')
+      ? undefined : readChange(initial, env, base).paths;
   }
 
+  if (paths === undefined) {
+    return use === 'hands' ? undefined : [];
+  }
+
+  return Array.isArray(paths) && paths.length > 0
+    && paths.every((path: unknown) => typeof path === 'string' && validPath(path))
+    ? paths : undefined;
+}
+
+function claudeReads(hook: Hook, args: Fields): readonly Fields[] | undefined {
+  const { initial, env, input } = hook;
+  let paths: readonly string[] | undefined;
+  let directory: string;
+
+  try {
+    paths = claudePaths(hook, args);
+
+    if (paths === undefined || paths.length === 0) {
+      return paths === undefined ? undefined : [];
+    }
+
+    ({ directory } = projectIdentity(initial, env));
+  } catch {
+    return undefined;
+  }
+
+  return paths.map((path) => ({
+    ...input, tool_name: 'Read', tool_input: { file_path: join(directory, path) },
+  }));
+}
+
+function judgeCalls(hook: Hook): Fields | undefined {
+  const { env, event, initial } = hook;
   const deadline = Date.now() + LIMIT_MS;
   const programInput = { env: programEnv(env, initial) };
   let answer: Fields | undefined;
 
-  for (const call of claudeCalls(hook) ?? calls.calls) {
+  for (const call of doorCalls(hook)) {
+    if (typeof call === 'string') {
+      return deny(event, call);
+    }
+
     const stdin = JSON.stringify(call);
 
     answer = askDoor({ ...programInput, stdin, limitMs: Math.max(1, deadline - Date.now()) });
