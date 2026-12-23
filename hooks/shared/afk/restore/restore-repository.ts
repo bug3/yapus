@@ -45,9 +45,9 @@ export interface Detached {
 }
 
 // The ignore rules at a commit: those of its .gitignore files and, of the ones
-// it lacks that are gone from the work tree, those that ignore themselves,
-// which stood there unseen: the path of each, relative to the repository's
-// top, and the file that holds its text.
+// it lacks, those that ignore themselves, which stood there unseen: the path
+// of each, relative to the repository's top, and the file that holds its text.
+// A caller names the ones gone from the work tree.
 export interface RulesAt {
   readonly commit: string;
   readonly lost: readonly { readonly path: string; readonly copy: string }[];
@@ -137,8 +137,11 @@ function isInside(directory: string, path: string): boolean {
 // add -A takes, tracked in the index or not ignored by the present rules and
 // below no link, file or repository nested now, that the commit's own ignore
 // rules do not ignore either. A file ignored at the handover or now stays.
-// restoreWorkingTree removes by this rule, and the undo leaves out the copies
-// of these files, which the run created.
+// The undo leaves out the copies of these files, which the run created.
+// restoreWorkingTree removes by this rule too, but for the .gitignore files
+// the commit lacks: it also removes a file the index holds that one of them
+// ignores, since the recorded state holds that file, and the undo puts the
+// copy of one that stood at the commit back after it.
 export function getRemovedByRestore(
   git: Git,
   rules: RulesAt,
@@ -161,7 +164,8 @@ export function getRemovedByRestore(
   const indexed = top.run(['cat-file', '--batch-check'], {
     input: plain.map((path) => `${ INDEX_ENTRY }${ path }\n`).join(''),
   }).split('\n');
-  const ignoredThen = getIgnoredByCommit(git, rules, plain);
+  const lost = [...rules.lost, ...getStandingRules(git, plain)];
+  const ignoredThen = getIgnoredByCommit(git, { commit: rules.commit, lost }, plain);
 
   return new Set(plain.filter((path, index) =>
     (indexed[index] !== `${ INDEX_ENTRY }${ path }${ MISSING }` || !ignoredNow.has(path))
@@ -193,9 +197,8 @@ function getTopGit(git: Git): Git {
 // core.excludesFile. check-ignore reads them in a temporary work tree that
 // holds the commit's .gitignore files alone, and with an empty index, so a
 // path the present rules or index treat otherwise is judged as at the commit.
-// A .gitignore the commit lacks adds no rule unless it ignores itself and is
-// one of lost or of getStandingRules. A git command that fails throws with
-// git's first line.
+// A .gitignore the commit lacks adds no rule unless it is one of lost that
+// ignores itself. A git command that fails throws with git's first line.
 function getIgnoredByCommit(
   git: Git,
   { commit, lost }: RulesAt,
@@ -234,7 +237,7 @@ function getIgnoredByCommit(
       ).stdout.split(NUL).filter((path) => path !== ''),
     );
 
-    for (const { path, copy } of [...lost, ...getStandingRules(git, paths)]) {
+    for (const { path, copy } of lost) {
       const place = join(workTree, path);
 
       // Not existsSync, which misses a link to nowhere the copy would follow.
@@ -375,12 +378,11 @@ function restoreHead(git: Git, target: RestorePoint): void {
 // read-tree --reset -u on a temporary index that holds every file git does
 // not ignore, so it removes those the commit lacks and writes the others; the
 // index starts as a copy of the repository's, so unchanged files are not
-// written again. A file the commit lacks that its own ignore rules ignore
-// leaves that index first, so the files it removes are those
-// getRemovedByRestore names. The copy keeps the index's times: with a later
-// time, git takes a file changed in the second the index was written as
-// unchanged, and leaves the run's content in place (20 of 20 such files, git
-// 2.56).
+// written again. A file the commit lacks that the .gitignore files it holds
+// ignore leaves that index first, so it stays. The copy keeps the index's
+// times: with a later time, git takes a file changed in the second the index
+// was written as unchanged, and leaves the run's content in place (20 of 20
+// such files, git 2.56).
 function restoreWorkingTree(git: Git, commit: string, kept: readonly string[]): void {
   const indexPath = resolve(git.cwd, git.run(['rev-parse', '--git-path', 'index']));
   const tempDirectory = mkdtempSync(join(tmpdir(), TEMP_PREFIX));

@@ -40,10 +40,10 @@ type CheckedResult = ItemResult & { readonly outcome: 'pass' | AskedFrom };
 // guarded, with why; any other runs from the run's work root within its limit.
 // A review passes or fails by the last verdict row on the item's text and the
 // diff of its paths on the run's branch (getRunDiff) as they are now
-// (hashReview), and is unjudged without one, with the reviewer that left no verdict as its
-// tail (getUnjudged), or, with why as its tail, when the repository does not
-// hold the branch finish.json names. An item whose check the guard
-// kept from running is held
+// (hashReview), and is unjudged without one, with the reviewer that left no
+// verdict as its tail (getUnjudged), or, with why as its tail, when the
+// repository does not hold the branch finish.json names. An item whose check
+// the guard kept from running is held
 // when a hold row ties it to a guard row getHoldRefusal lets hold it;
 // an item whose check ran is never held. An item that neither passes nor is
 // held is asked while a live ask of the record (getLiveAsks) names it, with
