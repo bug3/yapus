@@ -24,6 +24,9 @@ import {
 import {
   getRestoreTreeRef,
 } from '../../../../../../hooks/claude/autonomia/afk/record/get-judge-diff.ts';
+import {
+  hashReview,
+} from '../../../../../../hooks/claude/autonomia/afk/record/judge/hash-review.ts';
 import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
 import { type AfkRun, makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
@@ -818,7 +821,7 @@ test('writes the diff of a review item and a judge row with its hash', (t) => {
     kind: 'judge',
     item: 'F2',
     diff: path,
-    hash: hashText(diff),
+    hash: hashReview('the guide reads well', diff),
   });
 });
 
@@ -857,7 +860,7 @@ test('writes the diff of a review item changed in the work root of a two-root ru
     kind: 'judge',
     item: 'F2',
     diff: path,
-    hash: hashText(diff),
+    hash: hashReview('the guide reads well', diff),
   });
   assert.equal(readFileSync(join(run.projectRoot, 'docs', 'guide.md'), 'utf8'), 'old\n');
 });
@@ -896,7 +899,7 @@ test('writes the diff of a named branch of another worktree, uncommitted work in
     kind: 'judge',
     item: 'F2',
     diff: path,
-    hash: hashText(diff),
+    hash: hashReview('the guide reads well', diff),
   });
 });
 
