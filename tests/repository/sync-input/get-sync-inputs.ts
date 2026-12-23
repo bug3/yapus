@@ -9,8 +9,9 @@ const MAX_DEPTH = 5;
 // own, as "<path>:<line>: <function>". Node's write of it can stall
 // (hooks/shared/spawn/spawn-with-input.ts), so such a call goes through
 // spawnWithInput or execWithInput. Options are read where the call holds
-// them, and through a constant or a function of the same file. Limit: options
-// another file builds are not seen.
+// them, and through a constant or a declared function of the same file. Limit:
+// options that an arrow function, a parameter or another file gives, and a
+// call through the module's name, are not seen.
 export function getSyncInputs(path: string, text: string): string[] {
   const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, false);
   const nodes = getNodes(file);
