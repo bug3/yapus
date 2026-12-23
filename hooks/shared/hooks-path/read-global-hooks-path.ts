@@ -7,7 +7,11 @@ const UNSET_STATUS = 1;
 // The global core.hooksPath in the form git expands, or undefined when unset;
 // throws when git fails any other way.
 export function readGlobalHooksPath(): string | undefined {
-  const readRun = spawnSync('git', READ_ARGS, { encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
+  const readRun = spawnSync('git', READ_ARGS, {
+    encoding: 'utf8', timeout: GIT_TIMEOUT_MS,
+    // See hooks/shared/git/run-git.ts.
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
 
   if (readRun.status === UNSET_STATUS) {
     return undefined;

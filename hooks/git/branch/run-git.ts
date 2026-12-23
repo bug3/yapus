@@ -41,6 +41,8 @@ export function runGit(args: readonly string[], place: Place): GitRun | GitFailu
     encoding: 'utf8',
     timeout,
     maxBuffer: MAX_OUTPUT_BYTES,
+    // See hooks/shared/git/run-git.ts.
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
 
   if (run.error !== undefined) {

@@ -69,6 +69,8 @@ export function runGitWithin(
       env: clean(env),
       timeout: timeoutMs,
       maxBuffer: MAX_OUTPUT_BYTES,
+      // Codex's sandbox on Linux refuses the shutdown with which Node ends a stdin pipe.
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
 
     if (run.error !== undefined) {
