@@ -3,12 +3,11 @@ import {
   existsSync,
   lstatSync,
   openSync,
-  readdirSync,
   realpathSync,
   renameSync,
   rmSync,
 } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { readRunRows } from '../../../shared/afk/record/read-run-rows.ts';
 import { getRestorePointRef } from '../restore-point/get-restore-point-ref.ts';
 import {
@@ -22,6 +21,7 @@ import {
 } from '../../../../shared/afk/get-run-directory.ts';
 import { getActiveRefusal } from './get-active-refusal.ts';
 import { getIgnoredBlock } from './get-ignored-block.ts';
+import { getListedPath } from './get-listed-path.ts';
 import {
   type Backup,
   getBackupsToRestore,
@@ -393,38 +393,27 @@ function recordReplaced(
   writeEndPoint(path, replaced);
 }
 
-// The files, by their real path, that stand in the work tree and that target
-// holds and recorded lacks: git took them for the point recorded only when it
-// does not ignore them. One below a link or a file is left out, since the
-// restore writes nothing through it, and so is one that stands under a name of
-// another letter case, which a volume that ignores case finds too: recorded
-// holds that file by its own name.
+// The files, by their real path, that stand in the work tree where target
+// holds one and that recorded lacks: git took them for the point recorded
+// only when it does not ignore them. One below a link or a file is left out,
+// since the restore writes nothing through it. Each is looked up in recorded
+// by the name it stands under, in one Unicode form, since a volume may keep
+// another than git.
 function getUnrecordedFiles(git: Git, recorded: string, target: string): readonly string[] {
   const top = realpathSync(resolve(git.cwd, git.run(['rev-parse', '--show-cdup'])));
+  const held = new Set(git.read([
+    'ls-tree', '-r', '--full-tree', '--name-only', '-z', recorded,
+  ]).stdout.split(NUL).map((path) => path.normalize()));
 
-  const standing = git.read([
+  return git.read([
     'diff-tree', '-r', '--no-relative', '--no-renames', '--name-only', '--diff-filter=A', '-z',
     recorded, target,
   ]).stdout.split(NUL)
     .filter((path) => path !== '' && getOriginalRefusal(join(top, path)) === undefined
-      && lstatSync(join(top, path), { throwIfNoEntry: false }) !== undefined);
-  const names = new Map([...new Set(standing.map((path) => dirname(path)))]
-    .map((directory) => [directory, readNames(top, directory)] as const));
-
-  return standing
-    .filter((path) => names.get(dirname(path))?.has(basename(path).normalize()) === true)
+      && lstatSync(join(top, path), { throwIfNoEntry: false }) !== undefined)
+    .map((path) => getListedPath(top, path))
+    .filter((path) => !held.has(path.normalize()))
     .map((path) => join(top, path));
-}
-
-// The names in the directory, given relative to top, or none when it stands
-// under another letter case itself. In one Unicode form, since a volume may
-// keep another than git.
-function readNames(top: string, directory: string): ReadonlySet<string> {
-  const real = realpathSync.native(join(top, directory));
-  const isNamedSo = real.normalize()
-    === join(realpathSync.native(top), directory).normalize();
-
-  return new Set(isNamedSo ? readdirSync(real).map((name) => name.normalize()) : []);
 }
 
 // Throws naming the objects of the point git no longer has.

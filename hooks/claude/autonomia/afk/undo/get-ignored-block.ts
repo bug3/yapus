@@ -1,6 +1,7 @@
 import { existsSync, lstatSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { getGit, type Git } from '../../../../shared/afk/restore/get-git.ts';
+import { getListedPath } from './get-listed-path.ts';
 
 const NUL = '\0';
 // How a line of git diff --raw opens when the commit has a nested repository
@@ -75,7 +76,8 @@ function readMissing(top: Git, commit: string): readonly Missing[] {
 // What stands in the way of the path: the first entry from the top that is no
 // folder where the path needs one, or the path itself when it is a folder,
 // which git leaves as it is where the commit has a nested repository; none
-// otherwise. From the top, since a path below a link would be read behind it.
+// otherwise. From the top, since a path below a link would be read behind it,
+// and by the name it stands under (getListedPath), which git asks for.
 function findStanding(top: string, { path, isNested }: Missing): string[] {
   const names = path.split('/');
   const parents = names.slice(0, -1).map((name, index) =>
@@ -85,11 +87,11 @@ function findStanding(top: string, { path, isNested }: Missing): string[] {
     const entry = lstatSync(join(top, parent), { throwIfNoEntry: false });
 
     if (entry?.isDirectory() !== true) {
-      return entry === undefined ? [] : [parent];
+      return entry === undefined ? [] : [getListedPath(top, parent)];
     }
   }
 
   const entry = lstatSync(join(top, path), { throwIfNoEntry: false });
 
-  return !isNested && entry?.isDirectory() === true ? [path] : [];
+  return !isNested && entry?.isDirectory() === true ? [getListedPath(top, path)] : [];
 }

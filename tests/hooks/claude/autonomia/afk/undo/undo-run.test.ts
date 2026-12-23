@@ -71,6 +71,10 @@ const FILES = [
   { path: 'kept.md', text: 'handover\n' },
 ];
 
+// Runs a test only where a file answers to its name in another letter case, as
+// on the volumes of macOS by default.
+const CASELESS = { skip: !existsSync(import.meta.filename.toUpperCase()) };
+
 interface Handover {
   readonly run: AfkRun;
   readonly ignored: string;
@@ -513,6 +517,93 @@ test('gives a folder the run renamed in letter case alone its name of each state
   assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
   assert.ok(readdirSync(root).includes('GUIDE'));
   assert.deepEqual(readdirSync(join(root, 'GUIDE')), ['page.md']);
+});
+
+test('gives back an ignored file that stood in the place of one of another letter case', (t) => {
+  const handover = makeHandover(t);
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  runGit(['mv', 'tracked.md', 'aside.md'], root);
+  runGit(['rm', '--quiet', '--cached', 'aside.md'], root);
+  renameSync(join(root, 'aside.md'), join(root, 'TRACKED.md'));
+  writeFileSync(join(root, 'TRACKED.md'), 'run\n');
+  appendFileSync(join(root, '.gitignore'), 'TRACKED.md\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(readText(join(root, 'tracked.md')), 'staged\n');
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.equal(readText(join(root, 'TRACKED.md')), 'run\n');
+  assert.deepEqual(
+    readdirSync(root).filter((name) => name.toLowerCase() === 'tracked.md'), ['TRACKED.md'],
+  );
+});
+
+test('gives back an ignored file of a folder renamed in letter case alone', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'guide'));
+    writeFileSync(join(root, 'guide', 'page.md'), 'handover\n');
+    runGit(['add', 'guide'], root);
+  });
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  runGit(['rm', '--quiet', '--cached', 'guide/page.md'], root);
+  renameSync(join(root, 'guide'), join(root, 'aside'));
+  renameSync(join(root, 'aside'), join(root, 'GUIDE'));
+  writeFileSync(join(root, 'GUIDE', 'page.md'), 'run\n');
+  appendFileSync(join(root, '.gitignore'), 'GUIDE\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(readText(join(root, 'guide', 'page.md')), 'handover\n');
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.equal(readText(join(root, 'GUIDE', 'page.md')), 'run\n');
+});
+
+test('refuses to delete an ignored folder named as a file but for letter case', CASELESS, (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    writeFileSync(join(root, 'BUILD'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  runGit(['rm', '--quiet', 'BUILD'], root);
+  mkdirSync(join(root, 'build'));
+  writeFileSync(join(root, 'build', 'out.log'), 'run\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'refused');
+  assert.equal(readText(join(root, 'build', 'out.log')), 'run\n');
+});
+
+test('refuses to delete a repository named as a file but for letter case', CASELESS, (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    writeFileSync(join(root, 'VENDOR'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  runGit(['rm', '--quiet', 'VENDOR'], root);
+  nestVendor(root);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'refused');
+  assert.equal(existsSync(join(root, 'vendor', '.git')), true);
+});
+
+test('refuses to delete an ignored link named as a folder but for letter case', CASELESS, (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'GUIDE'));
+    writeFileSync(join(root, 'GUIDE', 'page.md'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+  const elsewhere = makeTempDir(t);
+
+  workAsTheRun(handover);
+  runGit(['rm', '--quiet', '-r', 'GUIDE'], root);
+  symlinkSync(elsewhere, join(root, 'guide'));
+  appendFileSync(join(root, '.gitignore'), 'guide\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'refused');
+  assert.equal(readlinkSync(join(root, 'guide')), elsewhere);
 });
 
 test('undoes twice a run that renamed a link in letter case alone', (t) => {
