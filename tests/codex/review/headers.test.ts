@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { execWithInput } from '../../../hooks/shared/spawn/spawn-with-input.ts';
 import type { Invocation } from '../../../hooks/codex/orchestra/register.ts';
 import { prepareTask } from '../../../hooks/codex/orchestra/roles/prepare-task.ts';
 import { shouldShorten } from '../../../hooks/codex/orchestra/worker/should-shorten.ts';
@@ -193,7 +193,7 @@ test('checks a populated gitlink removed from the index without module metadata'
   runGit(['add', '-f', 'dep'], cwd);
   assert.match(readChange(cwd, env).text, /120000/);
   runGit(['update-index', '--force-remove', 'dep'], cwd);
-  execFileSync('git', ['update-index', '--index-info'], {
+  execWithInput('git', ['update-index', '--index-info'], {
     cwd, env, timeout: 5000, input: `160000 ${ id } 2\tdep\n160000 ${ staged } 3\tdep\n`,
   });
   assert.throws(() => readChange(cwd, env), /incomplete/i);
@@ -310,7 +310,7 @@ test('rejects an invalid UTF-8 path in the Git index without relying on the file
   const header = Buffer.from(`100644 ${ id }\tsrc/invalid-`);
   const input = Buffer.concat([header, Buffer.from([255, 0])]);
 
-  execFileSync('git', ['update-index', '-z', '--index-info'], {
+  execWithInput('git', ['update-index', '-z', '--index-info'], {
     cwd: lab.cwd, env: lab.env, input, timeout: 5000,
   });
   writeFileSync(join(lab.cwd, 'src/words.ts'), 'ok\n');

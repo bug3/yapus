@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { makeMemoryProject } from '../../../../../helpers/memory/make-memory-project.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
@@ -66,7 +66,7 @@ test('exits 2 and names a plugin data directory that names no plugin', (t) => {
 });
 
 test('exits 0 through the bash entry point for a roster launch', (t) => {
-  const entryRun = spawnSync('bash', [RUN_SH, 'claude/orchestra/gates/launch'], {
+  const entryRun = spawnWithInput('bash', [RUN_SH, 'claude/orchestra/gates/launch'], {
     encoding: 'utf8',
     env: makeHook(t).env,
     input: JSON.stringify(CALL),
@@ -226,7 +226,7 @@ test('exits 0 with no error line when the rule cannot be written to stdout', (t)
     closeSync(unwritable);
   });
 
-  const hookRun = spawnSync(process.execPath, [MAIN], {
+  const hookRun = spawnWithInput(process.execPath, [MAIN], {
     cwd: env.TMPDIR,
     encoding: 'utf8',
     env,
@@ -253,7 +253,7 @@ function makeProjectEnv(t: TestContext, files: readonly TempFile[]): NodeJS.Proc
 // In the test's own directory, so a hook that takes an empty data directory
 // for the working directory writes nothing into the repository.
 function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
-  return spawnSync(process.execPath, [MAIN], {
+  return spawnWithInput(process.execPath, [MAIN], {
     cwd: env.TMPDIR,
     encoding: 'utf8',
     env,

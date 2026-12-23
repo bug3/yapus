@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { HYBRID } from '../../../../../../hooks/shared/settings/hybrid/read-hybrid.ts';
 import { writeSetting } from '../../../../../../hooks/shared/settings/write-setting.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
@@ -20,7 +20,7 @@ function run(t: TestContext, args: unknown, name = DIVE): string {
     choice: 'on', isGlobal: false,
   });
 
-  const call = spawnSync(process.execPath, [MAIN], {
+  const call = spawnWithInput(process.execPath, [MAIN], {
     input, env, encoding: 'utf8', timeout: 10000,
   });
 

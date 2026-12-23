@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { execWithInput } from '../../hooks/shared/spawn/spawn-with-input.ts';
 import { listAllFiles, listFiles, listModules } from './list-files.ts';
 import { makeTempDir } from './make-temp-dir.ts';
 import { makeTempRepo } from './make-temp-repo.ts';
@@ -78,7 +78,7 @@ test('skips a file the caller\'s global excludes hide, whatever git variables it
   writeFileSync(excludes, 'hidden.md\n');
   writeFileSync(globalConfig, `[core]\n\texcludesFile = ${ excludes }\n`);
 
-  const listing = execFileSync(
+  const listing = execWithInput(
     process.execPath,
     ['--input-type=module', '-e', LIST_ALL, LIST_FILES_URL, root],
     {

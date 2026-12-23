@@ -3,6 +3,7 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import {
   readDecisionRows,
 } from '../../../../../../hooks/shared/decisions/read-decision-rows.ts';
@@ -88,7 +89,7 @@ function readCommand(session: Session): string {
 }
 
 function runStart(session: Session): SpawnSyncReturns<string> {
-  return spawnSync('bash', [RUN_SH, 'claude/memento/decisions/start'], {
+  return spawnWithInput('bash', [RUN_SH, 'claude/memento/decisions/start'], {
     encoding: 'utf8',
     env: session.env,
     input: STARTUP,

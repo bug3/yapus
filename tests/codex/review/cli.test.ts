@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { execWithInput } from '../../../hooks/shared/spawn/spawn-with-input.ts';
 import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
 import { getSettingPath } from '../../../hooks/shared/settings/resolve-setting.ts';
 import { runGit } from '../../helpers/run-git.ts';
@@ -33,7 +33,7 @@ function prepare(lab: Lab, isBroken: boolean): void {
 }
 
 function oracle(lab: Lab): string {
-  return execFileSync(process.execPath, ['--input-type=module', '-e', `
+  return execWithInput(process.execPath, ['--input-type=module', '-e', `
     import { decimal } from './src/words.ts';
     process.stdout.write(decimal(Object.freeze(['12', '08', '10'])).join(','));
   `], { env: lab.env, cwd: lab.cwd, timeout: 5000, encoding: 'utf8' });

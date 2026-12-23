@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import {
   readSorting,
 } from '../../../../../../hooks/claude/memento/memory/sorting/read-sorting.ts';
@@ -208,7 +208,7 @@ test('writes no file when it denies, passes or fails', (t) => {
 
 test('denies a new topic file through the bash entry point', (t) => {
   const gate = makeGate(t, makeMemoryProject(t, []), []);
-  const entryRun = spawnSync('bash', [RUN_SH, 'claude/memento/gates/memory'], {
+  const entryRun = spawnWithInput('bash', [RUN_SH, 'claude/memento/gates/memory'], {
     cwd: gate.projectRoot,
     encoding: 'utf8',
     env: gate.env,
@@ -257,7 +257,7 @@ function makeGate(t: TestContext, projectRoot: string, files: readonly TempFile[
 }
 
 function runGate(gate: Gate, stdinText: string) {
-  return spawnSync(process.execPath, [MAIN], {
+  return spawnWithInput(process.execPath, [MAIN], {
     cwd: gate.projectRoot,
     encoding: 'utf8',
     env: gate.env,

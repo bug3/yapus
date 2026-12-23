@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process';
 import { posix } from 'node:path';
+import { execWithInput } from '../../../hooks/shared/spawn/spawn-with-input.ts';
 import { getGitEnv } from '../../helpers/run-git.ts';
 
 const MARKETPLACE = '.claude-plugin/marketplace.json';
@@ -346,7 +346,7 @@ function runGitText(root: string, args: readonly string[]): string | undefined {
 }
 
 function runGit(root: string, args: readonly string[], input: string): Buffer {
-  return execFileSync('git', args, {
+  return execWithInput('git', args, {
     cwd: root,
     env: getGitEnv(process.env),
     input,

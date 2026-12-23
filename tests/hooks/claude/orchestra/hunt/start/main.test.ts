@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
@@ -132,7 +132,7 @@ test('exits 0 through the bash entry point', (t) => {
 
   writeSessionFile(hookEnv.dataDir, 'bug-hunt', 'on');
 
-  const entryRun = spawnSync('bash', [RUN_SH, 'claude/orchestra/hunt/start'], {
+  const entryRun = spawnWithInput('bash', [RUN_SH, 'claude/orchestra/hunt/start'], {
     encoding: 'utf8',
     env: hookEnv.env,
     input: STARTUP,
@@ -144,7 +144,7 @@ test('exits 0 through the bash entry point', (t) => {
 });
 
 function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
-  return spawnSync(process.execPath, [MAIN], {
+  return spawnWithInput(process.execPath, [MAIN], {
     cwd: env.TMPDIR,
     encoding: 'utf8',
     env,

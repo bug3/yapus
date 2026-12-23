@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { execWithInput } from '../../../hooks/shared/spawn/spawn-with-input.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { appendDecisionRow } from '../../../hooks/shared/decisions/append-decision-row.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
@@ -23,7 +24,7 @@ const PROMPT = "Geçenlerde Claude'da önbelleği değiştiriyorduk, devam edeli
 const TIME = '2026-12-14T12:00:00Z';
 
 function claude(lab: Lab, session: string, prompt: string): string {
-  return execFileSync(process.execPath, [join(SOURCE, 'hooks/claude/memento/remember/main.ts')], {
+  return execWithInput(process.execPath, [join(SOURCE, 'hooks/claude/memento/remember/main.ts')], {
     cwd: lab.cwd, env: { ...lab.env, CLAUDE_PROJECT_DIR: lab.cwd, CLAUDE_PLUGIN_DATA:
       join(lab.root, 'claude/plugins/data/memento-inline') },
     input: JSON.stringify({ session_id: session, prompt }), encoding: 'utf8', timeout: 5000,

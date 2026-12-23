@@ -15,6 +15,7 @@ import {
 } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { spawnWithInput } from '../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { writeRunState } from '../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
 import type { RunState } from '../../../../hooks/claude/shared/afk/state/read-run-state.ts';
 import {
@@ -1310,7 +1311,7 @@ function runInState(
   mkdirSync(fixture.pluginDataDir, { recursive: true });
   run.state.arrange?.(fixture);
 
-  const commandRun = spawnSync('bash', ['-c', command], {
+  const commandRun = spawnWithInput('bash', ['-c', command], {
     encoding: 'utf8',
     env: {
       ...run.compileCache === false ? getEnvWithoutCompileCache(process.env) : process.env,
@@ -1407,7 +1408,7 @@ function runBroken(
   mkdirSync(join(root, 'runtime'));
   broken.arrange?.(join(root, 'runtime'));
 
-  return spawnSync(BASH, ['-c', run.command], {
+  return spawnWithInput(BASH, ['-c', run.command], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -1423,7 +1424,7 @@ function runBroken(
 // A registered command run under the shell named, bash unless a test names
 // another, with the plugin's root and data dir.
 function runRegistered(command: string, plugin: Plugin, shell = 'bash'): SpawnSyncReturns<string> {
-  return spawnSync(shell, ['-c', command], {
+  return spawnWithInput(shell, ['-c', command], {
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PLUGIN_ROOT: plugin.root, CLAUDE_PLUGIN_DATA: plugin.dataDir },
     input: '',

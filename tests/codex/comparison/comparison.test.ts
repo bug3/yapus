@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { execWithInput } from '../../../hooks/shared/spawn/spawn-with-input.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { claudeSession } from '../fixtures/claude/claude-session.ts';
@@ -56,7 +56,7 @@ async function measure(t: TestContext, trial: Trial): Promise<void> {
   }));
   assert.equal(hasRule, arm !== 'bare');
   assert.equal(isCorrect, true);
-  execFileSync(process.execPath, ['--input-type=module', '-e', [
+  execWithInput(process.execPath, ['--input-type=module', '-e', [
     "import assert from 'node:assert/strict';",
     "import * as words from './src/words.ts';", example.oracle,
   ].join('\n')], { cwd: lab.cwd, env: lab.env, timeout: 5000 });

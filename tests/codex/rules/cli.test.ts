@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import ts from 'typescript';
+import { execWithInput } from '../../../hooks/shared/spawn/spawn-with-input.ts';
 import { RULE } from '../fixtures/install-probe.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { BEFORE, type Lab, live, makeLab, PATCH } from '../fixtures/make-lab.ts';
@@ -26,7 +26,7 @@ function checkWords(lab: Lab): void {
   const source = readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8');
 
   assert.equal(isReadonly(source), true);
-  execFileSync(process.execPath, ['--input-type=module', '-e', `
+  execWithInput(process.execPath, ['--input-type=module', '-e', `
     import { firstLetters } from './src/words.ts';
     import assert from 'node:assert/strict';
     assert.deepEqual(firstLetters([]), []);

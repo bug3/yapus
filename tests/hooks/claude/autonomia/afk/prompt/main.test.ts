@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import {
   getPromptPath,
@@ -203,7 +204,7 @@ function runHook(hook: Hook, payload: Readonly<Record<string, string>>): SpawnSy
 }
 
 function runHookText(hook: Hook, input: string): SpawnSyncReturns<string> {
-  return spawnSync('bash', [RUN_SH, 'claude/autonomia/afk/prompt'], {
+  return spawnWithInput('bash', [RUN_SH, 'claude/autonomia/afk/prompt'], {
     encoding: 'utf8',
     input,
     env: {
@@ -224,7 +225,7 @@ function runWithPath(
   path: string,
   program: { readonly args: readonly string[]; readonly input: string },
 ): SpawnSyncReturns<string> {
-  return spawnSync('bash', [RUN_SH, ...program.args], {
+  return spawnWithInput('bash', [RUN_SH, ...program.args], {
     encoding: 'utf8',
     input: program.input,
     env: {

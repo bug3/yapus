@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import type { SpawnSyncReturns } from 'node:child_process';
 import {
   appendFileSync,
   chmodSync,
@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../hooks/shared/spawn/spawn-with-input.ts';
 import {
   readDecisionRows,
 } from '../../../../hooks/shared/decisions/read-decision-rows.ts';
@@ -158,7 +159,7 @@ test('decision capture, the afk door and afk recall go on in a session switched 
   const policy = runProgram(session, 'claude/orchestra/policy', {
     input: { session_id: SESSION_ID, hook_event_name: 'SessionStart', source: 'startup' },
   });
-  const capture = spawnSync('bash', [RUN_SH, 'claude/memento/decisions/capture'], {
+  const capture = spawnWithInput('bash', [RUN_SH, 'claude/memento/decisions/capture'], {
     cwd: projectRoot,
     encoding: 'utf8',
     env: session.env,
@@ -388,7 +389,7 @@ function makeCall(event: string, tool: string, toolInput: object): object {
 // A program run through run.sh in the session's project, with its arguments
 // and its stdin.
 function runProgram(session: Session, program: string, run: Run): SpawnSyncReturns<string> {
-  return spawnSync('bash', [RUN_SH, program, ...run.args ?? []], {
+  return spawnWithInput('bash', [RUN_SH, program, ...run.args ?? []], {
     cwd: session.projectRoot,
     encoding: 'utf8',
     env: session.env,

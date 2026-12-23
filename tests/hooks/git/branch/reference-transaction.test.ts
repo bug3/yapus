@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { makeLinkedWorktree } from '../../../helpers/exclusion/make-linked-worktree.ts';
 import { makeListingHome } from '../../../helpers/exclusion/make-listing-home.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
@@ -136,7 +137,7 @@ test('passes shellcheck with no findings', () => {
 function runHook(t: TestContext, { state, who }: HookRun) {
   const tempDir = makeTempDir(t);
 
-  return spawnSync(BASH, [HOOK, state], {
+  return spawnWithInput(BASH, [HOOK, state], {
     cwd: tempDir,
     encoding: 'utf8',
     input: MALFORMED_CREATION,

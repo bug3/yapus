@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { execWithInput } from '../../hooks/shared/spawn/spawn-with-input.ts';
 import { makeTempDir } from './make-temp-dir.ts';
 import { makeTempRepo } from './make-temp-repo.ts';
 import { getCallerGitEnv, getGitEnv, runGit } from './run-git.ts';
@@ -99,7 +99,7 @@ test('lists the repository in cwd whatever git variables and config the caller h
   mkdirSync(join(xdgConfigHome, 'git'));
   writeFileSync(join(xdgConfigHome, 'git', 'ignore'), 'ignored.md\n');
 
-  const listing = execFileSync(
+  const listing = execWithInput(
     process.execPath,
     ['--input-type=module', '-e', LIST_UNTRACKED, RUN_GIT_URL, repoA],
     {

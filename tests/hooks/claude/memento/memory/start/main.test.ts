@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
@@ -324,7 +324,7 @@ function makeSession(
 }
 
 function runHook({ env, stdinText }: Pick<Session, 'env' | 'stdinText'>) {
-  return spawnSync('bash', [RUN_SH, HOOK_NAME], {
+  return spawnWithInput('bash', [RUN_SH, HOOK_NAME], {
     encoding: 'utf8',
     env,
     input: stdinText,

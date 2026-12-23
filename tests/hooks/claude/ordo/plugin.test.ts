@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { DASHES } from '../../../../hooks/shared/ordo/get-dash-lines.ts';
 import {
   getEnvWithoutCompileCache,
@@ -544,7 +545,7 @@ function runRegisteredCommand(
   );
   const projectEnv = project === undefined ? {} : { CLAUDE_PROJECT_DIR: project };
 
-  return spawnSync('bash', ['-c', COMMAND], {
+  return spawnWithInput('bash', ['-c', COMMAND], {
     encoding: 'utf8',
     env: { ...sessionEnv, ...projectEnv, CLAUDE_PLUGIN_ROOT: PLUGIN, HOME: home, TMPDIR: tempDir },
     input: stdinText,
@@ -719,7 +720,7 @@ function runBroken(
   mkdirSync(join(root, 'runtime'));
   broken.arrange?.(join(root, 'runtime'));
 
-  return spawnSync(BASH, ['-c', COMMAND], {
+  return spawnWithInput(BASH, ['-c', COMMAND], {
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PLUGIN_ROOT: root, ...broken.env?.(t) },
     input: stdinText,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', 'hooks', 'claude');
@@ -41,7 +41,7 @@ test('exits 2 for stdin that is not JSON', (t) => {
 });
 
 test('exits 2 through the bash entry point for a Write that adds a dash', (t) => {
-  const entryRun = spawnSync('bash', [RUN_SH, 'claude/dashes'], {
+  const entryRun = spawnWithInput('bash', [RUN_SH, 'claude/dashes'], {
     encoding: 'utf8',
     env: makeHookEnv(t),
     input: DASH_WRITE,
@@ -55,7 +55,7 @@ test('exits 2 through the bash entry point for a Write that adds a dash', (t) =>
 });
 
 function runHook(t: TestContext, stdinText: string) {
-  return spawnSync(process.execPath, [MAIN], {
+  return spawnWithInput(process.execPath, [MAIN], {
     encoding: 'utf8',
     env: makeHookEnv(t),
     input: stdinText,

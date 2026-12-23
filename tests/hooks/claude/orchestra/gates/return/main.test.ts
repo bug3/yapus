@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
 
@@ -99,7 +99,7 @@ test('exits 2 with no row for a stop without a message that has no meta file', (
 test('exits 0 naming a data dir that names no plugin and writes no row', (t) => {
   const tempDir = makeTempDir(t);
   const { stateDirectory, env } = makeStateDirs(t, PLUGIN);
-  const hookRun = spawnSync(process.execPath, [MAIN], {
+  const hookRun = spawnWithInput(process.execPath, [MAIN], {
     cwd: tempDir,
     encoding: 'utf8',
     env: { ...env, HOME: tempDir, TMPDIR: tempDir, CLAUDE_PLUGIN_DATA: tempDir },
@@ -156,7 +156,7 @@ test('exits 0 for the stop of a workflow agent under a relative config directory
 
 test('exits 0 through the bash entry point for a return within the cap', (t) => {
   const tempDir = makeTempDir(t);
-  const entryRun = spawnSync('bash', [RUN_SH, 'claude/orchestra/gates/return'], {
+  const entryRun = spawnWithInput('bash', [RUN_SH, 'claude/orchestra/gates/return'], {
     cwd: tempDir,
     encoding: 'utf8',
     env: { ...makeStateDirs(t, PLUGIN).env, HOME: tempDir, TMPDIR: tempDir },
@@ -172,7 +172,7 @@ test('exits 0 through the bash entry point for a return within the cap', (t) => 
 function runHook(t: TestContext, fields: object) {
   const tempDir = makeTempDir(t);
 
-  return spawnSync(process.execPath, [MAIN], {
+  return spawnWithInput(process.execPath, [MAIN], {
     cwd: tempDir,
     encoding: 'utf8',
     env: { ...makeStateDirs(t, PLUGIN).env, HOME: tempDir, TMPDIR: tempDir },
@@ -187,7 +187,7 @@ function runHook(t: TestContext, fields: object) {
 function runUnderRelativeConfig(t: TestContext, fields: object) {
   const tempDir = makeTempDir(t);
   const { stateDirectory, env } = makeStateDirs(t, PLUGIN);
-  const hookRun = spawnSync(process.execPath, [MAIN], {
+  const hookRun = spawnWithInput(process.execPath, [MAIN], {
     cwd: tempDir,
     encoding: 'utf8',
     env: { ...env, HOME: tempDir, TMPDIR: tempDir, CLAUDE_CONFIG_DIR: RELATIVE_CONFIG },
@@ -201,7 +201,7 @@ function runUnderRelativeConfig(t: TestContext, fields: object) {
 // The stop Claude Code 2.1.330 sends for a workflow agent: no last message,
 // and a transcript path whose meta file is META_FILE in the same directory.
 function runStopWithoutMessage(tempDir: string, env: NodeJS.ProcessEnv) {
-  return spawnSync(process.execPath, [MAIN], {
+  return spawnWithInput(process.execPath, [MAIN], {
     cwd: tempDir,
     encoding: 'utf8',
     env: { ...env, HOME: tempDir, TMPDIR: tempDir },

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import type {
   BoxRow,
 } from '../../../../../../hooks/shared/decisions/decision-row-kinds.ts';
@@ -159,7 +159,7 @@ test('exits 0 with the cause as a systemMessage and asks for no rule when the re
 
 test('exits 0 through the bash entry point and writes the rows', (t) => {
   const hookEnv = makeHookEnv(t);
-  const entryRun = spawnSync('bash', [RUN_SH, PROGRAM], {
+  const entryRun = spawnWithInput('bash', [RUN_SH, PROGRAM], {
     encoding: 'utf8',
     env: hookEnv.env,
     input: makeBoxInput(RECOMMENDED),
@@ -175,7 +175,7 @@ test('exits 0 through the bash entry point and writes the rows', (t) => {
 });
 
 function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
-  return spawnSync(process.execPath, [MAIN], {
+  return spawnWithInput(process.execPath, [MAIN], {
     cwd: env.TMPDIR,
     encoding: 'utf8',
     env,
