@@ -8,7 +8,7 @@
 
 The launch check reads the depth in brackets at the start of a subagent's description, before any slice id: `[deep] S3 ...`. You may raise the depth on the way; leave lowering it to the person.
 
-## ORCH-2. Start what the person decides in the same turn, and keep the results they asked for as your list, each open or done.
+## ORCH-2. Start what the person decides in the same turn. Keep each task, question and condition of theirs on your list, and report each as done or open.
 
 Where no rule, skill or plan says who does a piece, divide the work by the line that names your model:
 
@@ -17,13 +17,13 @@ Where no rule, skill or plan says who does a piece, divide the work by the line 
 
 Before you change or write a project file, read the rules that cover it by their `paths:`, under `~/.claude/rules/` and the project's `.claude/rules/`. They come by themselves only when the Read tool opens such a file inside the folder the session started in.
 
-Start independent pieces together, and go on with your own work while they run. Back a claim on status or time with a command and its result, mark an estimate as one, and say what you did not check.
+Start independent pieces together, and go on with your own work while they run. State as fact only what a result in this session shows, no more; mark an estimate as one, and say what you did not check.
 
 ## ORCH-3. When a subagent's return falls short, read its detail file or ask the same subagent before you do its work again.
 
 ## ORCH-4. Give subagents that run at the same time disjoint files to change, named in each brief, unless a procedure has one piece built twice, and give each one that commits a worktree of its own.
 
-Until it has returned, leave its worktree alone and, in a folder you share with it, its files. Check a tree once nobody writes to it any more, and say which state you checked.
+Until it has returned, leave its worktree alone and, in a folder you share with it, its files. Check a tree once nobody writes to it any more.
 
 ## ORCH-5. Write each brief so that it needs nothing from this conversation.
 
