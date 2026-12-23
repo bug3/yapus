@@ -255,9 +255,10 @@ function getIgnoredAt(
     let kept = check(asked);
 
     for (const round of getRounds(sources)) {
-      // Not existsSync, which misses a link to nowhere the copy would follow.
-      const placed = round.filter(({ path }) =>
-        lstatSync(join(workTree, path), { throwIfNoEntry: false }) === undefined);
+      // One below a file of rules cannot have stood beside it. Not existsSync,
+      // which misses a link to nowhere the copy would follow.
+      const placed = round.filter(({ path }) => isBelowPlainDirectories(workTree, path)
+        && lstatSync(join(workTree, path), { throwIfNoEntry: false }) === undefined);
 
       for (const { path, copy } of placed) {
         mkdirSync(dirname(join(workTree, path)), { recursive: true });

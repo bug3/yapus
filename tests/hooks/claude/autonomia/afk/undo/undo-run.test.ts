@@ -964,6 +964,20 @@ test('puts back a folder that ignored itself until the run changed its rules', (
   assert.deepEqual([rules, data].map(readText), ['*\n', 'handover\n']);
 });
 
+test('undoes a run that put a folder with rules in the place of a file of rules', (t) => {
+  const handover = makeHandover(t);
+  const root = handover.run.projectRoot;
+  const rules = join(root, '.gitignore');
+
+  rmSync(rules);
+  mkdirSync(rules);
+  writeFileSync(join(rules, '.gitignore'), 'x\n');
+  writeFileSync(join(root, 'kept.md'), 'run\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.deepEqual([readText(rules), readText(join(root, 'kept.md'))], ['*.log\n', 'handover\n']);
+});
+
 test('leaves a file the run never touched in a folder whose rules the run deleted', (t) => {
   const handover = makeHandover(t, true, (root) => {
     mkdirSync(join(root, '.cache'));
