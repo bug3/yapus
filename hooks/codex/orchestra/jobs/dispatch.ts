@@ -28,7 +28,8 @@ import { runTurn } from '../worker/run-turn.ts';
 import { author } from './observe-proposal.ts';
 import { localAnswer } from './observe-tool.ts';
 import {
-  CAPACITY, isOrphaned, isPending, type Job, NATIVE_ROLE, recordOpening, reserve, settle, snapshot,
+  CAPACITY, endLost, isOrphaned, isPending, type Job, NATIVE_ROLE, recordOpening, reserve, settle,
+  snapshot,
 } from './ledger.ts';
 
 export type Jobs = Map<string, AbortController>;
@@ -67,6 +68,8 @@ export async function dispatch(
   if (!['status', 'result', 'cancel', 'reconnect'].includes(name)) {
     throw new Error('Unknown Orchestra operation');
   }
+
+  endLost(directory);
 
   const id = field(args, 'id');
   const find = () => snapshot(directory).jobs.find((job) => job.id === id);

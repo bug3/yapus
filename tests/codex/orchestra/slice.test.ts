@@ -13,7 +13,7 @@ import { openWorker } from '../../../hooks/codex/orchestra/worker/open-worker.ts
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
 import { runGit } from '../../helpers/run-git.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
-import { live, makeLab, PATCH } from '../fixtures/make-lab.ts';
+import { BEFORE, live, makeLab, PATCH } from '../fixtures/make-lab.ts';
 import { runScenario } from '../fixtures/run-scenario.ts';
 import type { Probe, Step } from '../fixtures/start-provider.ts';
 import { toolReplies } from '../fixtures/tool-replies.ts';
@@ -164,6 +164,17 @@ test('keeps the author of a proposal applied from a cwd that names the project b
       { author: writer.id });
   });
 
+test('names the last finisher that gave the same proposal as its author', (t) => {
+  const lab = makeLab(t);
+
+  applyPatch(lab, 'words.ts', PROPOSED);
+  writeFileSync(join(lab.cwd, FILE), BEFORE);
+
+  const { author: known, writer } = applyPatch(lab, 'words.ts', { ...PROPOSED, call: 'again' });
+
+  assert.equal(known, writer);
+});
+
 test('keeps the author of a proposal applied from a subdirectory with its paths translated',
   (t) => {
     const { author: known, writer } = applyPatch(makeLab(t), 'words.ts', PROPOSED);
@@ -191,13 +202,14 @@ test('gives no author to a preview applied from beside its worker\'s questions',
 // PATCH, its file named by path.
 function applyPatch(
   lab: ReturnType<typeof makeLab>, path: string,
-  answer: Pick<Job, 'verdict' | 'text' | 'preview'>,
+  { call = 'writer', ...answer }: Pick<Job, 'verdict' | 'text' | 'preview'>
+    & { readonly call?: string },
 ): { readonly author?: string; readonly writer: string } {
   const start = join(lab.cwd, 'src');
   const runtime = join(lab.root, 'runtime');
   const directory = join(runtime, 'orchestra');
   const writer = reserve(directory, {
-    role: 'finisher', call: 'writer', tree: sources(lab.cwd, [FILE], true).tree,
+    role: 'finisher', call, tree: sources(lab.cwd, [FILE], true).tree,
     generation: 1, limit: 10, capacity: 2, paths: [FILE],
   });
   const applied = PATCH.replace(`File: ${ FILE }`, `File: ${ path }`);

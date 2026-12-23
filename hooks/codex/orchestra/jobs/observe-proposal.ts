@@ -21,9 +21,11 @@ export function observeProposal(hook: Hook): void {
 
   try {
     const applied = findProposals(hook);
-    const [job] = applied?.jobs ?? [];
+    // A slice given again, as after a clarified plan, can bring the same patch: the last
+    // finisher that proposed it read the present plan.
+    const job = applied?.jobs.findLast(({ role }) => role === 'finisher') ?? applied?.jobs.at(-1);
 
-    if (applied === undefined || job?.paths === undefined || applied.jobs.length !== 1) {
+    if (applied === undefined || job?.paths === undefined) {
       return;
     }
 
