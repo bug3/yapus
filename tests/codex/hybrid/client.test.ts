@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { getStaleRefusal } from '../../../hooks/codex/orchestra/jobs/get-stale-refusal.ts';
 import { hybridStatus } from '../../../hooks/codex/orchestra/hybrid/hybrid-status.ts';
 import { reserve, settle, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { sources } from '../../../hooks/codex/orchestra/roles/sources.ts';
 import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
 import { hashText } from '../../../hooks/shared/files/hash-text.ts';
 import { field } from '../../../hooks/shared/files/read-record.ts';
@@ -48,12 +49,24 @@ test('a mixed patch retains the protection of a Claude file addition', async (t)
     '*** Add File: other.ts\n+other\n*** End Patch');
 
   writeFileSync(join(lab.cwd, path), 'later\n');
-  assert.match(String(getStaleRefusal({
+  const hook = {
     root: lab.root, runtime: lab.root, home: lab.root, plugin: 'orchestra', version: '1',
     dependencies: [], initial: lab.cwd, session: lab.target.sessionId, env: lab.env,
     event: 'PreToolUse', input: { tool_name: 'apply_patch', tool_input: { command },
       tool_use_id: 'apply', cwd: lab.cwd },
-  })), /changed/);
+  };
+
+  assert.match(String(getStaleRefusal(hook)), /changed/);
+  const paths = [path, 'other.ts'];
+  const { id } = reserve(lab.directory, {
+    role: 'builder', call: 'new', generation: 1, limit: 2, capacity: 1, paths,
+    tree: sources(lab.cwd, paths, true).tree,
+  });
+
+  settle(lab.directory, id, {
+    generation: 1, state: 'completed', verdict: 'PROPOSAL', text: command,
+  });
+  assert.equal(getStaleRefusal(hook), undefined);
 });
 
 test('a hunt and a web search transmit their respective instructions', async (t) => {

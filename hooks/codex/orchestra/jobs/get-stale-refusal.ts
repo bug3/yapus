@@ -30,8 +30,10 @@ export function getStaleRefusal(hook: Hook): string | undefined {
     return isFresh;
   };
 
-  // Claude proposes complete files, so even a matching update hunk may leave changes
-  // outside it that the job never read.
+  if (jobs.some(fresh)) {
+    return undefined;
+  }
+
   if (applied.matching.some((group) => group.length > 0 && !group.some(fresh))) {
     return 'The files of this Claude proposal changed. Read them and start the job again';
   }
@@ -39,7 +41,7 @@ export function getStaleRefusal(hook: Hook): string | undefined {
   const lost = Array.from(command.matchAll(WHOLE_FILE), ([, path = '']) => path)
     .filter((path) => existsSync(resolve(hook.initial, path)));
 
-  if (jobs.length === 0 || lost.length === 0 || jobs.some(fresh)) {
+  if (jobs.length === 0 || lost.length === 0) {
     return undefined;
   }
 

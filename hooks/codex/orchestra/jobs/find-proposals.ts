@@ -50,7 +50,8 @@ export function findProposals({ input, initial, runtime, env }: Hook): AppliedPa
 
 // A person can apply only the files they have reviewed from a multi-file Claude proposal.
 function edits(patch: string): string[] {
-  return patch.replaceAll('\r\n', '\n').split(/^(?=\*\*\* (?:\w+ File:|End Patch))/mu)
+  return patch.replaceAll('\r\n', '\n').replaceAll('\n*** End of File\n', '\n')
+    .split(/^(?=\*\*\* (?:\w+ File:|End Patch))/mu)
     .slice(1, -1);
 }
 
