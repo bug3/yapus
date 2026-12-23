@@ -1,7 +1,7 @@
-import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { spawnWithInput } from '../../../shared/spawn/spawn-with-input.ts';
 import { codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import { dive } from '../../contextus/research/dive.ts';
 import { readLimit } from '../../../shared/settings/read-limit.ts';
@@ -569,7 +569,7 @@ function ignoredPaths(request: Invocation, left: readonly string[]): string[] {
 
   try {
     const { directory } = projectIdentity(request.initial, request.env);
-    const read = spawnSync('git', ['check-ignore', '--stdin', '-z'], {
+    const read = spawnWithInput('git', ['check-ignore', '--stdin', '-z'], {
       cwd: directory, env: withoutGitVariables(request.env), input: left.join('\0'),
       encoding: 'utf8', timeout: IGNORE_TIMEOUT_MS,
     });

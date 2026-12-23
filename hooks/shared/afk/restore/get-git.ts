@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawnWithInput } from '../../spawn/spawn-with-input.ts';
 import { getCallerGitEnv } from './get-caller-git-env.ts';
 import { PRIVATE_INDEX } from './get-tree-stamp.ts';
 
@@ -41,7 +41,7 @@ export function getGit(cwd: string): Git {
   const spawn = (statuses: readonly number[]) =>
     (args: readonly string[], options: GitOptions = {}): GitRun => {
       const invocation = options.indexFile === undefined ? args : [...PRIVATE_INDEX, ...args];
-      const run = spawnSync('git', invocation, {
+      const run = spawnWithInput('git', invocation, {
         cwd,
         encoding: 'utf8',
         env: options.indexFile === undefined ? env : { ...env, GIT_INDEX_FILE: options.indexFile },
