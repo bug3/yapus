@@ -5,6 +5,7 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -479,6 +480,53 @@ test('takes no absent entry of refs_end.json that no backup row names', (t) => {
       'keep me\n',
     ],
   );
+});
+
+test('gives a file the run renamed in letter case alone its name of each state', (t) => {
+  const handover = makeHandover(t);
+  const root = handover.run.projectRoot;
+  const readNames = (): readonly string[] =>
+    readdirSync(root).filter((name) => name.toLowerCase() === 'kept.md');
+
+  runGit(['mv', 'kept.md', 'KEPT.md'], root);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.deepEqual(readNames(), ['kept.md']);
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.deepEqual(readNames(), ['KEPT.md']);
+});
+
+test('gives a folder the run renamed in letter case alone its name of each state', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'guide'));
+    writeFileSync(join(root, 'guide', 'page.md'), 'handover\n');
+    runGit(['add', 'guide'], root);
+  });
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  runGit(['mv', 'guide', 'aside'], root);
+  runGit(['mv', 'aside', 'GUIDE'], root);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(readText(join(root, 'guide', 'page.md')), 'handover\n');
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.ok(readdirSync(root).includes('GUIDE'));
+  assert.deepEqual(readdirSync(join(root, 'GUIDE')), ['page.md']);
+});
+
+test('undoes twice a run that renamed a link in letter case alone', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    symlinkSync('kept.md', join(root, 'link'));
+    runGit(['add', 'link'], root);
+  });
+  const root = handover.run.projectRoot;
+
+  runGit(['mv', 'link', 'LINK'], root);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.equal(readlinkSync(join(root, 'LINK')), 'kept.md');
 });
 
 test('undoes again when git no longer has the commit the first undo restored', (t) => {
