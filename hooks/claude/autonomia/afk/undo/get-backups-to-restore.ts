@@ -1,9 +1,12 @@
 import { lstatSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import type { Git } from '../../../../shared/afk/restore/get-git.ts';
-import { getRemovedByRestore } from '../../../../shared/afk/restore/restore-repository.ts';
+import {
+  getRemovedByRestore,
+  type RulesAt,
+} from '../../../../shared/afk/restore/restore-repository.ts';
 
 // The directories under backups/ that hold what an undo overwrote start with
 // this; the guard's copies lie outside them.
@@ -14,6 +17,7 @@ export const UNDO_DIRECTORY_PREFIX = 'undo_';
 export const MISSING_OBJECT = ' missing';
 
 const PARENT = '..';
+const IGNORE_FILE = '.gitignore';
 // What git cat-file --batch-check gives in place of the type of a repository
 // a tree holds nested in it.
 const NESTED_REPOSITORY = 'submodule';
@@ -51,6 +55,8 @@ export interface Skipped {
 
 export interface BackupsToRestore {
   readonly backups: readonly Backup[];
+  // The copies of .gitignore files the commit lacks, for restoreRepository.
+  readonly lost: RulesAt['lost'];
   readonly skipped: readonly Skipped[];
 }
 
@@ -77,13 +83,14 @@ export function getBackupsToRestore(git: Git, source: BackupSource): BackupsToRe
     ...absent.filter((original) => recorded.has(original))
       .map((original) => ({ original, copy: undefined })),
   ];
-  const covered = getCoveredOriginals(git, source, candidates.map(({ original }) => original));
+  const { covered, lost } = getCoveredOriginals(git, source, candidates);
   const checked = candidates
     .filter(({ original }) => !covered.has(original))
     .map((backup) => ({ backup, reason: getBackupRefusal(source, backup) }));
 
   return {
     backups: checked.flatMap(({ backup, reason }) => reason === undefined ? [backup] : []),
+    lost,
     skipped: [
       ...checked.flatMap(({ backup, reason }) =>
         reason === undefined ? [] : [{ original: backup.original, reason }]),
@@ -160,33 +167,44 @@ function findRealPath(path: string): string | undefined {
 // The originals inside the repository that the restore of the working tree
 // brings back as the commit holds them: those whose path the commit holds,
 // and those it lacks that lie in no repository the commit holds nested and
-// that the restore removes, by getRemovedByRestore, since the commit holds
-// every such file that existed, so the run created them. A backup row
+// that getRemovedByRestore names among the guard's copies, since the commit
+// holds every such file that existed, so the run created them. With them, as
+// lost, the copies of the .gitignore files the commit lacks. A backup row
 // records the real path of its original, so the repository's top is taken by
 // its real path too.
 function getCoveredOriginals(
   git: Git,
   source: BackupSource,
-  originals: readonly string[],
-): ReadonlySet<string> {
+  backups: readonly Backup[],
+): { readonly covered: ReadonlySet<string>; readonly lost: RulesAt['lost'] } {
   const top = realpathSync(resolve(source.projectRoot, git.run(['rev-parse', '--show-cdup'])));
-  const inside = originals.flatMap((original) => {
+  const inside = backups.flatMap(({ original, copy }) => {
     const path = relative(top, resolve(original));
     const isInside = path !== '' && path.split(sep)[0] !== PARENT && !isAbsolute(path)
       && !path.includes('\n');
 
-    return isInside ? [{ original, path }] : [];
+    return isInside ? [{ original, copy, path }] : [];
   });
   const types = getObjectTypes(git, source.commit, inside.flatMap(({ path }) =>
     [path, ...getParents(path)]));
   const lacked = inside.filter(({ path }) => types.get(path) === undefined
     && !getParents(path).some((parent) => types.get(parent) === NESTED_REPOSITORY));
-  const removed = getRemovedByRestore(git, source.commit, lacked.map(({ path }) => path));
+  // The copy is the file of the commit's time, also when another stands there.
+  const lost = lacked.flatMap(({ original, copy, path }) =>
+    basename(path) === IGNORE_FILE && copy !== undefined
+      && lstatSync(copy, { throwIfNoEntry: false })?.isFile() === true
+      && getBackupRefusal(source, { original, copy }) === undefined ? [{ path, copy }] : []);
+  // An undo copied only files that stood in the state it replaced.
+  const removed = source.from === undefined
+    ? getRemovedByRestore(git, { commit: source.commit, lost }, lacked.map(({ path }) => path))
+    : new Set<string>();
 
-  return new Set([
+  const covered = new Set([
     ...inside.filter(({ path }) => types.get(path) !== undefined),
     ...lacked.filter(({ path }) => removed.has(path)),
   ].map(({ original }) => original));
+
+  return { covered, lost };
 }
 
 // The directories above path, relative to the same top, nearest the top
