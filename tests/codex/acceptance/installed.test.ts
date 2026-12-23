@@ -22,10 +22,11 @@ test('the client discovers five hook owners, their timeouts, the skills and the 
     assert.ok(surface.skills.includes('ordo:machine'));
     assert.ok(surface.skills.includes('memento:handoff'));
     assert.ok(surface.skills.includes('orchestra:agent-limit'));
+    assert.ok(surface.skills.includes('orchestra:hybrid'));
     assert.ok(surface.skills.includes('contextus:deep-dive'));
     assert.ok(surface.skills.includes('autonomia:afk'));
     assert.deepEqual(surface.trust, ['untrusted']);
-    assert.equal(surface.skills.length, 18);
+    assert.equal(surface.skills.length, 19);
     assert.deepEqual(surface.errors, []);
     assert.deepEqual(surface.warnings, []);
   });
