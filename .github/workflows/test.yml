@@ -47,15 +47,14 @@ jobs:
         env:
           YAPUS_VERSIONS_BASE: "${{ github.event.pull_request.base.sha || github.event.before }}"
   codex:
-    # The tests against the real Codex CLI, which call no model. A writing worker
-    # gets a folder of its own on macOS alone. A macOS runner can take ten minutes
-    # to start, so those tests run on a push to main and keep no pull request waiting.
-    runs-on: "${{ matrix.system }}"
+    # The tests against the real Codex CLI, which call no model. Those of a writing
+    # worker's own folder need macOS and are skipped here: GitHub found no macOS
+    # runner within 15 minutes, so they are run by hand before a merge.
+    runs-on: "ubuntu-latest"
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        system: "${{ fromJSON(github.event_name == 'push' && '[\"ubuntu-latest\", \"macos-15\"]' || '[\"ubuntu-latest\"]') }}"
         part: [1, 2, 3]
     steps:
       # The version check compares HEAD with an older commit, so it needs the history.
@@ -69,15 +68,14 @@ jobs:
       # Node before the one set up above. The tests give it a home with no profile.
       - run: "home=$(mktemp -d) && own=$(HOME=$home bash -lc 'command -v node') && node=$(command -v node) && { [ \"$own\" = \"$node\" ] || sudo ln -sf \"$node\" \"$own\"; } && [ \"$(HOME=$home bash -lc 'node --version')\" = \"$(node --version)\" ]"
       # Codex's sandbox on Linux needs user namespaces, which the runner restricts.
-      - if: "runner.os == 'Linux'"
-        run: "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
+      - run: "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
       - env:
-          CODEX_URL: "https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-package-${{ runner.os == 'Linux' && 'x86_64-unknown-linux-musl' || 'aarch64-apple-darwin' }}.tar.gz"
-          CODEX_SHA256: "${{ runner.os == 'Linux' && '2cb8bcc392ab7d5a18e767bbd7350fbd88d499ada25d6ba7baaf33dc10b70cb2' || '5f97f7d00c22de7823bfd2da5561a0f76c444749b7b0917fd6ffaa33831934b1' }}"
-        run: "curl -fsSL -o $RUNNER_TEMP/codex.tar.gz $CODEX_URL && echo \"$CODEX_SHA256  $RUNNER_TEMP/codex.tar.gz\" | shasum -a 256 -c - && mkdir $RUNNER_TEMP/codex && tar -xzf $RUNNER_TEMP/codex.tar.gz -C $RUNNER_TEMP/codex"
+          CODEX_URL: "https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-package-x86_64-unknown-linux-musl.tar.gz"
+          CODEX_SHA256: "2cb8bcc392ab7d5a18e767bbd7350fbd88d499ada25d6ba7baaf33dc10b70cb2"
+        run: "curl -fsSL -o $RUNNER_TEMP/codex.tar.gz $CODEX_URL && echo \"$CODEX_SHA256  $RUNNER_TEMP/codex.tar.gz\" | sha256sum -c - && mkdir $RUNNER_TEMP/codex && tar -xzf $RUNNER_TEMP/codex.tar.gz -C $RUNNER_TEMP/codex"
       - run: "npm ci --no-audit"
       # The version check's base, as in the job above.
-      - run: "npm run test:codex:live -- --test-shard=${{ matrix.part }}/3 'tests/codex/**/*.test.ts'"
+      - run: "npm run test:codex:live -- --test-shard=${{ matrix.part }}/${{ strategy.job-total }} 'tests/codex/**/*.test.ts'"
         env:
           YAPUS_CODEX_BIN: "${{ runner.temp }}/codex/bin/codex"
           YAPUS_VERSIONS_BASE: "${{ github.event.pull_request.base.sha || github.event.before }}"
