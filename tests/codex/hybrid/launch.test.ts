@@ -3,11 +3,13 @@ import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkCommand } from '../../../hooks/codex/orchestra/check-command.ts';
+import { agentReport } from '../../../hooks/codex/orchestra/commands/agent-report.ts';
 import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
 import { snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { field } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { MODE } from '../../../hooks/shared/settings/read-mode.ts';
+import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
 import { writeSetting } from '../../../hooks/shared/settings/write-setting.ts';
 import { BEFORE } from '../fixtures/make-lab.ts';
 import { fixture } from './fixture.ts';
@@ -56,6 +58,34 @@ test('a billed account cannot receive the task or appear in an error', async (t)
   assert.equal(existsSync(lab.input), false);
 });
 
+test('a failed account check leaves a launch for the next task', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  writeSetting(lab.target, LIMIT, { choice: 1, isGlobal: false });
+  const account = readFileSync(lab.status);
+
+  writeRecord(lab.status, { loggedIn: false });
+  assert.equal((await lab.result(await lab.start('blind-design'))).verdict, 'BLOCKED');
+  writeFileSync(lab.status, account);
+  const second = await lab.start('blind-design', {}, 'retry');
+
+  assert.equal(second.state, 'reserved');
+  assert.equal((await lab.result(second)).verdict, 'DONE');
+  assert.equal((await lab.start('blind-design', {}, 'last')).state, 'over-limit');
+});
+
+test('a completed advisory answer is stale once its input changes', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  const job = await lab.start('blind-tests', PATHS);
+
+  assert.equal((await lab.result(job)).verdict, 'DONE');
+  writeFileSync(join(lab.cwd, SOURCE), 'new work');
+  assert.equal((await lab.result(job)).state, 'stale');
+});
+
 test('sends the scoped text through stdin, without credentials, shell, MCP or client settings',
   async (t) => {
     const lab = fixture(t);
@@ -70,6 +100,7 @@ test('sends the scoped text through stdin, without credentials, shell, MCP or cl
     assert.match(field(input, 'stdin'), /firstLetters/);
     assert.doesNotMatch(lab.calls().join(''), /firstLetters|Find the defect/);
     assert.doesNotMatch(JSON.stringify(input.env), /ANTHROPIC|OAUTH|EXTRA/);
+    assert.partialDeepStrictEqual(input.env, { USER: 'login-name' });
     assert.notEqual(input.cwd, lab.cwd);
     assert.ok(Array.isArray(input.args));
     assert.ok(input.args.includes('--restricted') && input.args.includes('--safe-mode'));
@@ -115,6 +146,7 @@ test('hands blocks an overlapping writer and discards a stale proposal', async (
   assert.equal((await lab.start('hands', PATHS, 'second')).state, 'busy');
   writeFileSync(join(lab.cwd, SOURCE), 'new work');
   assert.match(String((await lab.result(job)).text), /changed/);
+  assert.equal(existsSync(lab.input), false);
 });
 
 test('a hybrid reservation can be cancelled through the ordinary job controls', async (t) => {
@@ -163,5 +195,32 @@ test('a malformed login response and an unknown plan both stop before the brief'
   const second = await lab.start('blind-design', {}, 'second');
 
   assert.equal((await lab.result(second)).verdict, 'BLOCKED');
+  assert.equal(existsSync(lab.input), false);
+});
+
+test('an unrecognized key source refuses the job before the brief is sent', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  writeRecord(lab.status, {
+    loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty',
+    subscriptionType: 'max', apiKeySource: {},
+  });
+  assert.equal((await lab.result(await lab.start('blind-design'))).verdict, 'BLOCKED');
+  assert.equal(existsSync(lab.input), false);
+});
+
+test('a missing task executable after login is not counted as a start', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  writeFileSync(join(lab.root, 'vanish'), '');
+  lab.env.PATH = lab.root;
+  symlinkSync(process.execPath, join(lab.root, 'node'));
+  writeFileSync(join(lab.root, 'git'), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+  const answer = await lab.result(await lab.start('blind-design'));
+
+  assert.equal(answer.verdict, 'BLOCKED');
+  assert.equal(agentReport(lab.directory).starts, 0);
   assert.equal(existsSync(lab.input), false);
 });

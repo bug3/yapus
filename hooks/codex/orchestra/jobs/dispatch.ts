@@ -112,9 +112,13 @@ export async function dispatch(
     };
   }
 
-  if (job.use === 'hands' && job.verdict === 'PROPOSAL'
-    && !isCurrentProposal(projectIdentity(request.initial, request.env).directory, job)) {
-    return { id, state: 'stale', detail: 'Claude proposal sources changed. Start again' };
+  if (job.role === 'claude' && job.state === 'completed'
+    && job.use !== 'bug-hunt' && job.paths !== undefined && job.paths.length > 0) {
+    const root = projectIdentity(request.initial, request.env).directory;
+
+    if (!isCurrentProposal(root, job)) {
+      return { id, state: 'stale', detail: 'Claude sources changed. Start again' };
+    }
   }
 
   const isReview = job.verdict !== undefined && ['diff-reviewer', 'bug-hunter'].includes(job.role);

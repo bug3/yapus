@@ -23,6 +23,7 @@ function makeFixture(t: TestContext) {
   const lab = makeLab(t);
   const { root, cwd, codex } = lab;
   const env: NodeJS.ProcessEnv = { ...lab.env, PATH: `${ root }:${ lab.env.PATH ?? '' }`,
+    USER: 'login-name',
     ANTHROPIC_API_KEY: 'test', ANTHROPIC_AUTH_TOKEN: 'test', CLAUDE_CODE_OAUTH_TOKEN: 'test',
     ANTHROPIC_BASE_URL: 'https://example.invalid', EXTRA: 'private' };
   const session = 'hybrid-session';
@@ -42,11 +43,15 @@ const args = process.argv.slice(2);
 fs.appendFileSync(__dirname + '/calls', JSON.stringify(args) + '\\n');
 if (args.includes('auth')) {
   process.stdout.write(fs.readFileSync(__dirname + '/account.json'));
+  if (fs.existsSync(__dirname + '/vanish')) fs.unlinkSync(__filename);
 } else {
   const stdin = fs.readFileSync(0, 'utf8');
   fs.writeFileSync(__dirname + '/input.json', JSON.stringify({
     stdin, args, env: process.env, cwd: process.cwd()
   }));
+  if (fs.existsSync(__dirname + '/slow')) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1900);
+  }
   process.stdout.write(fs.readFileSync(__dirname + '/reply.json'));
 }
 `, { mode: 0o700 });

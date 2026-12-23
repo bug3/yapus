@@ -357,7 +357,8 @@ export function settle(directory: string, id: string, change: Change): boolean {
 
     const updated = { ...old, ...change, updated: Date.now() };
 
-    if (old.slot !== undefined && old.state === 'reserved' && change.state === 'failed') {
+    if ((old.slot !== undefined || old.role === 'claude')
+      && old.state === 'reserved' && change.state === 'failed') {
       return refundStart(directory, saved, updated) !== undefined;
     }
 
@@ -417,17 +418,24 @@ function refundStart(root: string, saved: Saved, failed: Job): Saved | undefined
   const { id } = failed;
   const job = saved.jobs.find((entry) => entry.id === id);
 
-  if (job?.slot === undefined) {
+  if (job === undefined) {
     return undefined;
   }
 
   const { pid, slot } = job;
-  const directory = workDirectory(slot.store);
   const retired = {
     format: saved.format, denied: saved.denied, repeats: saved.repeats,
     jobs: saved.jobs.filter((entry) => entry.id !== id),
     failedStarts: [...saved.failedStarts ?? [], failed],
   };
+
+  if (slot === undefined) {
+    writeRecord(ledger(root), retired);
+
+    return retired;
+  }
+
+  const directory = workDirectory(slot.store);
 
   return withLock(directory, () => {
     const work = workRecord(slot.store, slot.id);

@@ -8,6 +8,8 @@ import { uses } from '../../../hooks/codex/orchestra/hybrid/uses.ts';
 import { reserve } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { writeRunState } from '../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
 import { field } from '../../../hooks/shared/files/read-record.ts';
+import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
+import { hashText } from '../../../hooks/shared/files/hash-text.ts';
 import { HYBRID } from '../../../hooks/shared/settings/hybrid/read-hybrid.ts';
 import { writeSetting } from '../../../hooks/shared/settings/write-setting.ts';
 import { getRunState } from '../../hooks/claude/shared/afk/helpers/make-afk-run.ts';
@@ -46,9 +48,19 @@ test('each of the ten uses has one request, and each text task gives Claude its 
 
 test('the web task gets search and the public question alone', async (t) => {
   const lab = fixture(t);
+  const criteria = 'Which Node versions include the test runner?';
+  const id = `dive-${ 'a'.repeat(64) }`;
 
   lab.enable();
-  const answer = await lab.result(await lab.start('deep-dive'));
+  await assert.rejects(lab.start('deep-dive', { criteria }), /web question/);
+  writeRecord(join(lab.root, 'contextus', id, 'state.json'), {
+    id, state: 'running', publicQuestions: [hashText(JSON.stringify([lab.cwd, criteria]))],
+  });
+  await assert.rejects(lab.start('deep-dive', {
+    criteria: `${ criteria }\nPrivate project note`,
+  }), /web question/);
+  assert.equal(existsSync(lab.log), false);
+  const answer = await lab.result(await lab.start('deep-dive', { criteria }));
   const input = lab.recorded();
 
   assert.equal(answer.verdict, 'DONE');
@@ -82,6 +94,39 @@ test('an active AFK opt-out prevents even the account probe', async (t) => {
   });
   assert.match(JSON.stringify(await lab.start('companion')), /BLOCKED.*no-nested/);
   assert.equal(existsSync(lab.log), false);
+});
+
+test('ending AFK while Claude authenticates stops transmission', async (t) => {
+  const lab = fixture(t);
+  const { dataDir, sessionId } = lab.target;
+  const state = getRunState(lab.cwd, sessionId, new Date().toISOString());
+
+  lab.enable();
+  writeRunState(dataDir, sessionId, state);
+  const job = await lab.start('companion');
+
+  writeRunState(dataDir, sessionId, {
+    ...state, endedAt: new Date().toISOString(), endReason: 'off',
+  });
+  assert.equal((await lab.result(job)).verdict, 'BLOCKED');
+  assert.equal(existsSync(lab.input), false);
+});
+
+test('the AFK deadline stops a Claude answer already in progress', async (t) => {
+  const lab = fixture(t);
+  const { dataDir, sessionId } = lab.target;
+  const state = getRunState(lab.cwd, sessionId, new Date().toISOString());
+
+  lab.enable();
+  writeFileSync(join(lab.root, 'slow'), '');
+  writeRunState(dataDir, sessionId, {
+    ...state, deadline: new Date(Date.now() + 1200).toISOString(),
+  });
+  const answer = await lab.result(await lab.start('companion'));
+
+  assert.equal(existsSync(lab.input), true);
+  assert.equal(answer.verdict, 'BLOCKED');
+  assert.match(String(answer.text), /AFK/);
 });
 
 function turnOn(place: Place) {

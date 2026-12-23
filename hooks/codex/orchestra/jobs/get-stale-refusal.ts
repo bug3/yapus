@@ -51,9 +51,9 @@ function findApplied(hook: Hook): AppliedPatch | undefined {
 
 // Whether the job's files are as its worker read them; a file that can no longer be read as
 // a source, such as one that became a link, is not.
-export function isCurrentProposal(root: string, { paths, tree }: Job): boolean {
+export function isCurrentProposal(root: string, { paths, tree, use }: Job): boolean {
   try {
-    return sources(root, paths, true).tree === tree;
+    return sources(root, paths, use === undefined || use === 'hands').tree === tree;
   } catch {
     return false;
   }

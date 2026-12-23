@@ -12,6 +12,7 @@ import type { Invocation } from '../register.ts';
 import { askClaude, checkSubscription } from './ask-claude.ts';
 import { proposal } from './proposal.ts';
 import { prepareClaude } from './prepare-claude.ts';
+import { watchRun } from './watch-run.ts';
 
 const DISABLED = 'Claude hybrid mode is off or unreadable. Continue with Codex';
 
@@ -75,24 +76,39 @@ async function execute(
 ): Promise<void> {
   const { directory, id, generation, signal } = job;
   let cwd: string | undefined;
+  let watch: ReturnType<typeof watchRun> | undefined;
 
   try {
+    watch = watchRun(codexStateRoot(request.env), request.session, signal);
+    const { check } = watch;
+
     cwd = mkdtempSync(join(directory, 'claude-'));
-    const place = { cwd, env: request.env, signal };
+    const place = { cwd, env: request.env, signal: watch.signal };
 
     await checkSubscription(place);
-    signal.throwIfAborted();
+    check();
     const blocked = refusal(request);
 
-    if (blocked !== undefined || !settle(directory, id, {
-      generation, state: 'running', sent: true,
-    })) {
-      throw new Error(blocked ?? 'Lost Claude job reservation');
+    if (blocked !== undefined) {
+      throw new Error(blocked);
     }
 
-    const answer = await askClaude(place, task);
+    const answer = await askClaude(place, {
+      ...task,
+      started() {
+        check();
 
-    signal.throwIfAborted();
+        if (prepareClaude(request).change.tree !== task.change.tree) {
+          throw new Error('The sources changed before sending. Start again');
+        }
+
+        if (!settle(directory, id, { generation, state: 'running', sent: true })) {
+          throw new Error('Lost Claude job reservation');
+        }
+      },
+    });
+
+    check();
 
     if (prepareClaude(request).change.tree !== task.change.tree) {
       throw new Error('The sources changed. Discard the answer and start again');
@@ -109,11 +125,15 @@ async function execute(
       settle(directory, id, { generation, state: 'completed', verdict: 'DONE', text: answer });
     }
   } catch (error) {
+    const cause: unknown = watch?.signal.aborted === true ? watch.signal.reason : error;
+
     settle(directory, id, {
       generation, state: signal.aborted ? 'cancelled' : 'failed',
-      verdict: 'BLOCKED', text: `${ getFirstLine(error) }. Continue with Codex`,
+      verdict: 'BLOCKED', text: `${ getFirstLine(cause) }. Continue with Codex`,
     });
   } finally {
+    watch?.close();
+
     if (cwd !== undefined) {
       rmSync(cwd, { recursive: true, force: true });
     }

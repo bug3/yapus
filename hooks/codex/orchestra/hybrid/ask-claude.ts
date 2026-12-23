@@ -16,6 +16,11 @@ interface Place {
   readonly signal: AbortSignal;
 }
 
+interface Brief {
+  readonly input: string;
+  readonly started: () => void;
+}
+
 // The two calls must see the same login. No provider, shell startup, inherited API key,
 // plugin settings or alternative service endpoint from the parent.
 function environment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -28,12 +33,14 @@ function environment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
   return {
     HOME: home, PATH: path.split(delimiter).filter((entry) => isAbsolute(entry)).join(delimiter),
+    // On macOS the CLI looks up its Keychain login under USER.
+    USER: env.USER,
     CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SAFE_MODE: '1', DISABLE_AUTOUPDATER: '1',
   };
 }
 
-function invoke(place: Place, args: readonly string[], input?: string) {
-  const timeout = input === undefined ? LOGIN_MS : ANSWER_MS;
+function invoke(place: Place, args: readonly string[], brief?: Brief) {
+  const timeout = brief === undefined ? LOGIN_MS : ANSWER_MS;
 
   return new Promise<unknown>((resolve, reject) => {
     const child = execFile('claude', args, {
@@ -56,7 +63,16 @@ function invoke(place: Place, args: readonly string[], input?: string) {
       child.kill('SIGKILL');
       reject(new Error('Claude did not receive the whole request'));
     });
-    child.stdin?.end(input);
+    child.once('spawn', () => {
+      try {
+        place.signal.throwIfAborted();
+        brief?.started();
+        child.stdin?.end(brief?.input);
+      } catch (error) {
+        child.kill('SIGKILL');
+        reject(error instanceof Error ? error : new Error('Claude start failed'));
+      }
+    });
   });
 }
 
@@ -66,21 +82,21 @@ export async function checkSubscription(place: Place): Promise<void> {
 
   if (!isRecord(status) || status.loggedIn !== true || status.authMethod !== 'claude.ai'
     || status.apiProvider !== 'firstParty' || typeof status.subscriptionType !== 'string'
-    || !PLANS.includes(status.subscriptionType) || typeof status.apiKeySource === 'string') {
+    || !PLANS.includes(status.subscriptionType) || status.apiKeySource !== undefined) {
     throw new Error('Claude subscription not verified. Sign in with a Claude subscription');
   }
 }
 
 // In print mode an empty built-in tool list does not remove MCP tools.
 export async function askClaude(
-  place: Place, task: { readonly input: string; readonly use: string },
+  place: Place, task: Brief & { readonly use: string },
 ): Promise<string> {
   const tools = task.use === 'deep-dive' ? ['WebSearch', '--allowedTools', 'WebSearch'] : [''];
   const answer = await invoke({ ...place, env: environment(place.env) }, [
     ...ISOLATION, '-p', '--output-format', 'json', '--no-session-persistence',
     '--strict-mcp-config', '--disallowedTools', 'mcp__*', '--disable-slash-commands',
     '--permission-mode', 'dontAsk', '--tools', ...tools, '--system-prompt', PROMPT,
-  ], task.input);
+  ], task);
 
   if (!isRecord(answer) || answer.type !== 'result' || answer.subtype !== 'success'
     || answer.is_error !== false || typeof answer.result !== 'string'
