@@ -36,7 +36,19 @@ function getMessages(transcriptPath: string | undefined): readonly string[] {
     return [];
   }
 
-  return readTranscriptLines(text).filter(({ type }) => type === 'user').map(getText);
+  return readTranscriptLines(text).map((line) => line.type === 'user'
+    ? getText(line) : getQueuedText(line));
+}
+
+// The text of a message that reached the agent while it worked, which the
+// transcript holds as an attachment; '' for any other line. The notice that a
+// task of the agent's own ended is stored the same way, and nobody sent it.
+function getQueuedText({ attachment }: TranscriptLine): string {
+  return isRecord(attachment) && attachment.type === 'queued_command'
+    && isRecord(attachment.origin) && attachment.origin.kind !== 'task-notification'
+    && typeof attachment.prompt === 'string'
+    ? attachment.prompt
+    : '';
 }
 
 // The text of a line's message, a string or a list of blocks, without its tool results.

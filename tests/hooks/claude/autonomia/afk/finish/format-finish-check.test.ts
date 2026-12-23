@@ -102,9 +102,10 @@ test('prints the tail of a reviewer that left no verdict beneath the unjudged li
   assert.equal(text, [
     'F1 unjudged: no review of its text and diff as they are now; judge it with record judge F1',
     '    row 2 records that reviewer a7 read this diff, and no verdict of it follows; a reviewer '
-      + 'still running and one whose return held no readable verdict line look alike here; once '
-      + 'it has returned, ask it for its verdict line plain, APPROVE or REWORK first on the line '
-      + 'after its status word, or judge F1 again with record judge F1',
+      + 'still running, one whose return held no readable verdict line and one whose task names '
+      + 'several diffs look alike here; once it has returned, name this diff alone to it and ask '
+      + 'for its verdict line plain, APPROVE or REWORK first on the line after its status word, '
+      + 'or judge F1 again with record judge F1',
     '0 of 1 items pass or are held',
     '',
   ].join('\n'));

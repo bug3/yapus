@@ -57,9 +57,10 @@ const SKIPPED = 'the guard skips this command, so the finish check does not run 
 // The tail of F2 unjudged after reviewer a7 read its diff, as row 2
 // records, and left no verdict.
 const NO_VERDICT = 'row 2 records that reviewer a7 read this diff, and no verdict of it follows; '
-  + 'a reviewer still running and one whose return held no readable verdict line look alike '
-  + 'here; once it has returned, ask it for its verdict line plain, APPROVE or REWORK first on '
-  + 'the line after its status word, or judge F2 again with record judge F2';
+  + 'a reviewer still running, one whose return held no readable verdict line and one whose task '
+  + 'names several diffs look alike here; once it has returned, name this diff alone to it and '
+  + 'ask for its verdict line plain, APPROVE or REWORK first on the line after its status word, '
+  + 'or judge F2 again with record judge F2';
 // Guard rows: rows 1 and 2 hold an item whose check is their command.
 const GUARD_ROWS = [
   row(1, 'skip', { guard: 'others', command: PUSH, reason: 'r' }),

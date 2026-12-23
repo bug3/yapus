@@ -144,14 +144,38 @@ test('records no verdict when the reviewer did not read the diff its task names'
   });
 });
 
-test('writes the verdict for the diff read last when the transcript cannot be read', (t) => {
+test('writes the verdict for the diff that a message sent to a working reviewer names', (t) => {
   const run = makeRun(t);
-  const task = join(run.state.runDirectory, 'missing.jsonl');
+  const task = writeTranscript(run, [
+    asked('Judge the diff file /d/F5.diff against this.'),
+    queued('Judge /d/F6.diff instead.', 'coordinator'),
+    queued('<task-notification>/d/F5.diff</task-notification>', 'task-notification'),
+  ]);
 
-  appendRows(run, [judge('R1'), judge('R2'), read('R1'), read('R2')]);
+  appendRows(run, [judge('F5'), judge('F6'), read('F5'), read('F6')]);
   recordVerdict(getInput(run, 'DONE\nAPPROVE', { agentId: 'a2', task }));
 
+  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'F6' });
+});
+
+test('writes the verdict for the one diff that was read when the task is not known', (t) => {
+  const run = makeRun(t);
+
+  appendRows(run, [judge('R2'), read('R2')]);
+  recordVerdict(getInput(run, 'DONE\nAPPROVE', { agentId: 'a2', task: '/missing.jsonl' }));
+
   assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'R2' });
+});
+
+test('records no verdict when the task is not known and two diffs were read', (t) => {
+  const run = makeRun(t);
+
+  appendRows(run, [judge('R1'), judge('R2'), read('R1'), read('R2')]);
+
+  assert.deepEqual(
+    recordVerdict(getInput(run, 'DONE\nAPPROVE', { agentId: 'a2', task: '/missing.jsonl' })),
+    { kind: 'none', why: 'agent a2 read the diffs of R1, R2, and no task of it names one' },
+  );
 });
 
 test('reads APPROVE on the line after the status word past blank lines', (t) => {
@@ -290,6 +314,11 @@ function appendRows(
 // A message sent to the reviewer, as its transcript holds it.
 function asked(text: string) {
   return { type: 'user', message: { role: 'user', content: text } } as const;
+}
+
+// A message that reached the reviewer while it worked, as its transcript holds it.
+function queued(prompt: string, kind: string) {
+  return { type: 'attachment', attachment: { type: 'queued_command', prompt, origin: { kind } } };
 }
 
 function writeTranscript(run: AfkRun, lines: readonly object[]): string {

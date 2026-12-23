@@ -21,11 +21,11 @@ export type RecordedVerdict =
 
 // Writes a verdict row when a reviewer's return judges a finish item of the
 // session's active run: the item whose diff its task names, since a reviewer can
-// open another's to compare, or that of its last judge-agent row when the task
-// is not known; the hash of the last judge row of that item before the reviewer
-// read the diff; and the verdict on the line after the status word. A return
-// without a verdict line, on a task of several diffs, or of a reviewer that did
-// not read the diff, records nothing.
+// open another's to compare, or the only one it read when the task is not known;
+// the hash of the last judge row of that item before the reviewer read the diff;
+// and the verdict on the line after the status word. A return without a verdict
+// line, on a task of several diffs, or of a reviewer that did not read the diff,
+// records nothing.
 export function recordVerdict(input: Input): RecordedVerdict {
   const stop = parseStop(input.stdinText);
 
@@ -37,9 +37,9 @@ export function recordVerdict(input: Input): RecordedVerdict {
     return none(NO_STATE_DIRECTORY);
   }
 
-  const read = readRunState(input.dataDir, stop.sessionId);
+  const runRead = readRunState(input.dataDir, stop.sessionId);
 
-  if (read.kind !== 'run' || read.state.endedAt !== undefined) {
+  if (runRead.kind !== 'run' || runRead.state.endedAt !== undefined) {
     return none('the session has no active afk run');
   }
 
@@ -49,7 +49,7 @@ export function recordVerdict(input: Input): RecordedVerdict {
     return none('the return has no APPROVE or REWORK on the line after its status word');
   }
 
-  const { runDirectory } = read.state;
+  const { runDirectory } = runRead.state;
   const rows = readRunRows(runDirectory);
   const items = getTaskItems(stop.transcriptPath, rows);
 
@@ -59,9 +59,17 @@ export function recordVerdict(input: Input): RecordedVerdict {
   }
 
   const [named] = items;
-  const reader = rows.findLast((row) => row.kind === 'judge-agent'
+  const readings = rows.filter((row) => row.kind === 'judge-agent'
     && row.fields.agentId === stop.agentId
     && (named === undefined || row.fields.item === named));
+  const read = new Set(readings.map(({ fields }) => fields.item));
+
+  if (read.size > 1) {
+    return none(`agent ${ stop.agentId } read the diffs of ${ [...read].join(', ') }, and no `
+      + 'task of it names one');
+  }
+
+  const reader = readings.at(-1);
   const item = reader?.fields.item;
   const judged = reader === undefined
     ? undefined
