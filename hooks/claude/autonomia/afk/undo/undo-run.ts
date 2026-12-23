@@ -20,6 +20,7 @@ import {
   RUN_FILES,
 } from '../../../../shared/afk/get-run-directory.ts';
 import { getActiveRefusal } from './get-active-refusal.ts';
+import { getIgnoredBlock } from './get-ignored-block.ts';
 import {
   type Backup,
   getBackupsToRestore,
@@ -271,6 +272,12 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
   const resumed = stopped === undefined ? undefined : `${ ref }/${ resumeName }`;
 
   checkObjects(git, target);
+
+  const block = getIgnoredBlock(git, target.workingTree);
+
+  if (block !== undefined) {
+    return { kind: 'refused', reason: block };
+  }
 
   if (stopped === undefined) {
     // Under the lock, refs under next with no refs_next.json are those of an
