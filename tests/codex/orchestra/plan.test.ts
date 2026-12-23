@@ -112,6 +112,26 @@ function commitAll(directory: string): string {
   return runGit(['rev-parse', 'HEAD'], directory).trim();
 }
 
+// A repository the lab fetches from, cloned from it, with a commit of 200 lines the lab lacks.
+function makeRemote(lab: Lab): string {
+  const remote = join(lab.root, 'remote');
+
+  runGit(['clone', '-q', lab.cwd, remote], lab.root);
+  runGit(['remote', 'add', 'origin', remote], lab.cwd);
+  writeWords(remote, 200);
+  commitAll(remote);
+
+  return remote;
+}
+
+// The lab's branch moved to what the remote's checkout holds, as git pull does it.
+function fastForward(lab: Lab): string {
+  runGit(['fetch', '-q', 'origin', 'HEAD:refs/remotes/origin/main'], lab.cwd);
+  runGit(['merge', '-q', '--ff-only', 'refs/remotes/origin/main'], lab.cwd);
+
+  return runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+}
+
 test('reads a runnable slice schedule and flags a plan that needs approval', (t) => {
   const lab = makeLab(t);
   const file = join(lab.cwd, PATH);
@@ -717,4 +737,82 @@ test('the stop gate asks for the bug hunts of a change whose review returned REW
   writeJobs(lab, [reviewJob(lab, 'REWORK')]);
   assert.match(String(stopReview({ ...gate(lab), event: 'Stop' })?.reason),
     /^Orchestra requires two independent bug hunts\. /);
+});
+
+test('the stop gate leaves out commits a fast-forward brought from the remote', (t) => {
+  const lab = makeLab(t);
+
+  stopReview(gate(lab));
+  makeRemote(lab);
+  fastForward(lab);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' }), undefined);
+});
+
+test('the stop gate counts the session\'s own commit, also once it is pushed', (t) => {
+  const lab = makeLab(t);
+  const revision = runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 200);
+  runGit(['update-ref', 'refs/remotes/origin/main', commitAll(lab.cwd)], lab.cwd);
+  assert.match(String(stopReview({ ...gate(lab), event: 'Stop' })?.reason),
+    new RegExp(`independent diff review.*base ${ revision }`));
+});
+
+test('the stop gate counts the session\'s own commit that lies after commits from the remote',
+  (t) => {
+    const lab = makeLab(t);
+
+    stopReview(gate(lab));
+    makeRemote(lab);
+    const tip = fastForward(lab);
+
+    writeWords(lab.cwd, 200, 'b');
+    commitAll(lab.cwd);
+    assert.match(String(stopReview({ ...gate(lab), event: 'Stop' })?.reason),
+      new RegExp(`independent diff review.*base ${ tip }`));
+  });
+
+test('the stop gate counts the session\'s own commit that a merge on the remote brings back',
+  (t) => {
+    const lab = makeLab(t);
+    const main = runGit(['branch', '--show-current'], lab.cwd).trim();
+
+    stopReview(gate(lab));
+    runGit(['switch', '-qc', 'feat/words'], lab.cwd);
+    writeWords(lab.cwd, 200, 'b');
+    commitAll(lab.cwd);
+    runGit(['clone', '-q', '-b', main, lab.cwd, join(lab.root, 'remote')], lab.root);
+    runGit(['remote', 'add', 'origin', join(lab.root, 'remote')], lab.cwd);
+    runGit(['-c', 'user.name=Lab', '-c', 'user.email=test@example.invalid', 'merge', '-q',
+      '--no-ff', '-m', 'feat(project): merge words', 'origin/feat/words'],
+    join(lab.root, 'remote'));
+    runGit(['switch', '-q', main], lab.cwd);
+    fastForward(lab);
+    assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
+  });
+
+test('the stop gate counts a local branch merged by a fast-forward', (t) => {
+  const lab = makeLab(t);
+  const linked = join(lab.root, 'linked');
+
+  stopReview(gate(lab));
+  runGit(['worktree', 'add', '-qb', 'feat/words', linked], lab.cwd);
+  writeWords(linked, 200);
+  commitAll(linked);
+  runGit(['merge', '-q', '--ff-only', 'feat/words'], lab.cwd);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
+});
+
+test('the stop gate leaves out commits from the remote when it counts for the bug hunts', (t) => {
+  const lab = makeLab(t);
+
+  huntSlice(lab, gate(lab));
+  runGit(['reset', '-q', '--hard', 'HEAD~1'], lab.cwd);
+  const remote = makeRemote(lab);
+
+  writeWords(remote, 400, 'c');
+  commitAll(remote);
+  fastForward(lab);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' }), undefined);
 });

@@ -15,6 +15,7 @@ import { type Job, snapshot } from '../jobs/ledger.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
 import { type Change, readChange } from '../review/read-change.ts';
 import { type Policy, policy } from './policy.ts';
+import { readSessionCommits, reviewBase } from './review-base.ts';
 
 const STATUS = ['status', '--porcelain=v2', '-z', '--no-renames', '--untracked-files=all',
 ] as const;
@@ -193,17 +194,6 @@ function sliceCommits(home: string, project: string): unknown[] {
     .map((name) => readRecord(join(records, name)).commit);
 }
 
-// The review starts past the slice commits that follow the start revision one after
-// another. Any other commit ends that run, so no commit without a review leaves the diff.
-function pastSlices(revision: string, log: string, finished: readonly unknown[]): string {
-  return log.split('\n').filter(Boolean).reduce((base, line) => {
-    const [commit, ...parents] = line.split(' ');
-    const isNext = parents.length === 1 && parents[0] === base && finished.includes(commit);
-
-    return isNext && commit !== undefined ? commit : base;
-  }, revision);
-}
-
 // The numstat records of the tracked change from base, or undefined when Git fails.
 function numstatFrom(git: Git, base: string): string | undefined {
   const diff = git(['diff', '--numstat', '-z', '--no-renames', base, '--']);
@@ -330,13 +320,13 @@ export function stopReview(hook: Hook): Fields | undefined {
   }
 
   const project = projectIdentity(initial, env);
-  const log = git(['log', '--first-parent', '--reverse', '--format=%H %P', `${ revision }..HEAD`]);
-  const base = pastSlices(revision, log.stdout, sliceCommits(home, project.id));
+  const commits = readSessionCommits(git, revision);
+  const base = reviewBase(commits, sliceCommits(home, project.id));
   const hunt = readBugHunt(codexStateRoot(env), session);
   const isHunt = hunt.kind === 'value' && hunt.value === 'on';
-  // The diff review starts past the finished slices. The bug hunts count the whole change
-  // from the start revision, as Claude Code's hunt counts every slice of a plan.
-  const huntBase = isHunt ? revision : base;
+  // The diff review starts past the finished slices. The bug hunts count the session's whole
+  // change, as Claude Code's hunt counts every slice of a plan.
+  const huntBase = isHunt ? reviewBase(commits) : base;
   const diff = numstatFrom(git, base);
   const huntDiff = huntBase === base ? diff : numstatFrom(git, huntBase);
 
