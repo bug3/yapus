@@ -17,7 +17,7 @@ Where no rule, skill or plan says who does a piece, divide the work by the line 
 
 Before you change or write a project file, read the rules that cover it by their `paths:`, under `~/.claude/rules/` and the project's `.claude/rules/`. They come by themselves only when the Read tool opens such a file inside the folder the session started in.
 
-Start independent pieces together, and go on with your own work while they run. State as fact only what a result in this session shows, no more; mark an estimate as one, and say what you did not check.
+Start independent pieces together, and go on with your own work while they run. State as fact only what a result in this session shows, and name that result; mark estimates, and say what you did not check.
 
 ## ORCH-3. When a subagent's return falls short, read its detail file or ask the same subagent before you do its work again.
 
