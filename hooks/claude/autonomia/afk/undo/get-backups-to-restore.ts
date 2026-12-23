@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, realpathSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
@@ -182,8 +182,9 @@ function getCoveredOriginals(
     [path, ...getParents(path)]));
   const lacked = inside.filter(({ path }) => types.get(path) === undefined
     && !getParents(path).some((parent) => types.get(parent) === NESTED_REPOSITORY));
+  // The copy is the file of the commit's time, also when another stands there.
   const lost = lacked.flatMap(({ original, copy, path }) =>
-    basename(path) === IGNORE_FILE && copy !== undefined && !existsSync(original)
+    basename(path) === IGNORE_FILE && copy !== undefined
       && lstatSync(copy, { throwIfNoEntry: false })?.isFile() === true
       && getBackupRefusal(source, { original, copy }) === undefined ? [{ path, copy }] : []);
   const removed = getRemovedByRestore(git, { commit: source.commit, lost },
