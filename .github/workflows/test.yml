@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: ["types", "lint -- --concurrency 4"]
+        check: ["types", "lint -- --concurrency 4 hooks", "lint -- --concurrency 4 . --ignore-pattern 'hooks/**'"]
     steps:
       - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
       - uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" # v7.1.0
@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       # The version check compares HEAD with an older commit, so it needs the history.
       - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
@@ -79,8 +79,7 @@ jobs:
         run: "curl -fsSL -o $RUNNER_TEMP/codex.tar.gz $CODEX_URL && echo \"$CODEX_SHA256  $RUNNER_TEMP/codex.tar.gz\" | sha256sum -c - && mkdir $RUNNER_TEMP/codex && tar -xzf $RUNNER_TEMP/codex.tar.gz -C $RUNNER_TEMP/codex"
       - run: "npm ci --no-audit"
       # The version check's base, as in the job above.
-      # A live test waits for its client more than it computes, so more files run at once.
-      - run: "files=$(node tests/parts/main.ts live ${{ matrix.part }}/${{ strategy.job-total }}) && npm run test:codex:live -- --test-concurrency=6 $files"
+      - run: "files=$(node tests/parts/main.ts live ${{ matrix.part }}/${{ strategy.job-total }}) && npm run test:codex:live -- --test-concurrency=3 $files"
         env:
           YAPUS_CODEX_BIN: "${{ runner.temp }}/codex/bin/codex"
           YAPUS_VERSIONS_BASE: "${{ github.event.pull_request.base.sha || github.event.before }}"
