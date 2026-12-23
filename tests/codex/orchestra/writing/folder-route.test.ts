@@ -115,7 +115,7 @@ function folderOf(lab: Lab, id: unknown): string {
 
 function hasRef(lab: Lab, id: unknown): boolean {
   return spawnSync('git', ['show-ref', '--verify', '--quiet', `refs/yapus/jobs/${ String(id) }`],
-    { cwd: lab.cwd, env: getGitEnv(process.env) }).status === 0;
+    { cwd: lab.cwd, env: getGitEnv(process.env), timeout: 10000 }).status === 0;
 }
 
 function writeIn(access: Access, files: readonly (readonly [string, string])[]): Folder {

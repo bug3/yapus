@@ -380,6 +380,7 @@ function createRefs(root: string, names: readonly string[], object: string): voi
       cwd: root,
       env: getGitEnv(process.env),
       input: lines.join(''),
+      timeout: 10000,
     });
   }
 }

@@ -869,7 +869,7 @@ function failLinks(t: TestContext, code: string): void {
 
 // git with args in cwd, given input on stdin, in the tests' git environment.
 function runGitWithInput(args: readonly string[], cwd: string, input: string): void {
-  execFileSync('git', args, { cwd, input, env: getGitEnv(process.env) });
+  execFileSync('git', args, { cwd, input, env: getGitEnv(process.env), timeout: 10000 });
 }
 
 function writeLaunches(dataDir: string, count: number): void {

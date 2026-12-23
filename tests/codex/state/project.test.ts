@@ -13,7 +13,7 @@ function stageName(cwd: string, name: Buffer): void {
   const [entry = ''] = runGit(['ls-files', '--stage', 'src/words.ts'], cwd).split('\t');
 
   execFileSync('git', ['update-index', '-z', '--index-info'], {
-    cwd, env: getGitEnv(process.env),
+    cwd, env: getGitEnv(process.env), timeout: 10000,
     input: Buffer.concat([Buffer.from(`${ entry }\t`), name, Buffer.from([0])]),
   });
 }

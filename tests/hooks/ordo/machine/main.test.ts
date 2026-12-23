@@ -191,6 +191,7 @@ test('sets the global hooks path to the installed directory and prints its undo'
   const { home, installRun } = runInstall(t, 'machine');
   const hooksPath = spawnSync('git', ['config', '--global', '--get', 'core.hooksPath'], {
     encoding: 'utf8', env: makeEnv(home),
+    timeout: 10000,
   });
 
   assert.equal(
