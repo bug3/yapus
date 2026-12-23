@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
-  chmodSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync,
+  chmodSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
@@ -14,10 +14,7 @@ import { getGitEnv } from '../../helpers/run-git.ts';
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 const COMMIT_MSG = join(ROOT, 'hooks', 'git', 'commit-msg');
 const SUBPROCESS_TIMEOUT_MS = 10000;
-const BASH = execFileSync('/bin/sh', ['-c', 'command -v bash'], {
-  encoding: 'utf8',
-  timeout: SUBPROCESS_TIMEOUT_MS,
-}).trim();
+const BASH = findProgram('bash');
 const EXECUTE_BITS = 0o111;
 const NO_EDITOR = ':';
 const SCISSORS = '# ------------------------ >8 ------------------------';
@@ -28,6 +25,9 @@ const VALID_MESSAGE = 'feat(hooks): add a check\n';
 // A subject the check refuses, so a pass shows the check did not run.
 const UNCHECKED_MESSAGE = 'update the readme\n';
 const REFUSING_HOOK = '#!/bin/sh\nexit 1\n';
+const NODE_WARNING =
+  'yapus commit-msg: node not found, so the commit message was not checked; '
+  + 'put Node 24 or newer on the PATH of your Git client\n';
 
 interface CommitMsgRun {
   readonly messageText: string;
@@ -163,6 +163,25 @@ test('checks the subject in a listed repository when the list is not JSON', (t) 
   assert.match(messageRun.stderr, /^yapus subject: /);
 });
 
+test('warns and lets a commit through unchecked when node is not on PATH', (t) => {
+  const messageRun = runCommitMsgWithoutNode(t, makeTempRepo(t));
+
+  assert.deepEqual(
+    [messageRun.status, messageRun.stderr, messageRun.messageAfter],
+    [0, NODE_WARNING, UNCHECKED_MESSAGE],
+  );
+});
+
+test('stops a commit by the repository\'s own commit-msg hook when node is not on PATH', (t) => {
+  const repository = makeTempRepo(t);
+
+  addRefusingHook(repository);
+
+  const messageRun = runCommitMsgWithoutNode(t, repository);
+
+  assert.deepEqual([messageRun.status, messageRun.stderr], [1, NODE_WARNING]);
+});
+
 test('is executable, since git skips a hook that is not', () => {
   assert.notEqual(statSync(COMMIT_MSG).mode & EXECUTE_BITS, 0);
 });
@@ -212,6 +231,38 @@ function runAgentCommitMsg(t: TestContext, { directory, listText }: AgentCommitM
   });
 
   return { ...hookRun, messageAfter: readFileSync(messageFile, 'utf8') };
+}
+
+// The hook run as git runs it in directory, as a human, with UNCHECKED_MESSAGE
+// and a PATH that holds the programs the hook calls and no node; the message
+// file as the hook left it.
+function runCommitMsgWithoutNode(t: TestContext, directory: string) {
+  const tempDir = makeTempDir(t);
+  const bin = join(tempDir, 'bin');
+  const messageFile = join(tempDir, 'COMMIT_EDITMSG');
+
+  mkdirSync(bin);
+  symlinkSync(BASH, join(bin, 'bash'));
+  symlinkSync(findProgram('dirname'), join(bin, 'dirname'));
+  symlinkSync(findProgram('git'), join(bin, 'git'));
+  writeFileSync(messageFile, UNCHECKED_MESSAGE);
+
+  const hookRun = spawnSync(BASH, [COMMIT_MSG, messageFile], {
+    cwd: directory,
+    encoding: 'utf8',
+    env: { ...getGitEnv(process.env), HOME: tempDir, PATH: bin, TMPDIR: tempDir, ...HUMAN },
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  });
+
+  return { ...hookRun, messageAfter: readFileSync(messageFile, 'utf8') };
+}
+
+// The path of a program the shell finds on PATH.
+function findProgram(name: string): string {
+  return execFileSync('/bin/sh', ['-c', `command -v ${ name }`], {
+    encoding: 'utf8',
+    timeout: SUBPROCESS_TIMEOUT_MS,
+  }).trim();
 }
 
 // The exclusion list that holds the repository's real root.
