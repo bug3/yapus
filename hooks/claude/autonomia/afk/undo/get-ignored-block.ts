@@ -1,9 +1,8 @@
-import { lstatSync, type Stats } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { lstatSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { getGit, type Git } from '../../../../shared/afk/restore/get-git.ts';
 
 const NUL = '\0';
-const CURRENT = '.';
 
 // Why the undo may not restore the commit's files yet, or undefined: a
 // folder stands where the commit has a file, or a file or a link where it has
@@ -28,31 +27,23 @@ export function getIgnoredBlock(git: Git, commit: string): string | undefined {
       + 'the undo changed nothing';
 }
 
-// What stands in the way of the path: the path itself when it is a folder, or
-// the file or link its nearest standing parent is; none otherwise.
+// What stands in the way of the path: the first entry from the top that is no
+// folder where the path needs one, or the path itself when it is a folder;
+// none otherwise. From the top, since a path below a link would be read
+// behind it.
 function findStanding(top: string, path: string): string[] {
-  const entry = findEntry(join(top, path));
+  const names = path.split('/');
+  const parents = names.slice(0, -1).map((name, index) =>
+    [...names.slice(0, index), name].join('/'));
 
-  if (entry !== undefined) {
-    return entry.isDirectory() ? [path] : [];
+  for (const parent of parents) {
+    const entry = lstatSync(join(top, parent), { throwIfNoEntry: false });
+
+    if (entry?.isDirectory() !== true) {
+      return entry === undefined ? [] : [parent];
+    }
   }
 
-  let parent = dirname(path);
-
-  while (parent !== CURRENT && findEntry(join(top, parent)) === undefined) {
-    parent = dirname(parent);
-  }
-
-  return parent === CURRENT || findEntry(join(top, parent))?.isDirectory() === true
-    ? [] : [parent];
-}
-
-// The entry at the path, a link not followed; none where nothing stands or a
-// parent is no folder.
-function findEntry(path: string): Stats | undefined {
-  try {
-    return lstatSync(path);
-  } catch {
-    return undefined;
-  }
+  return lstatSync(join(top, path), { throwIfNoEntry: false })?.isDirectory() === true
+    ? [path] : [];
 }
