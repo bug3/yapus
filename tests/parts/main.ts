@@ -7,9 +7,14 @@ const ROOT = join(import.meta.dirname, '..', '..');
 const USAGE = 'tests/parts: takes all|live <part>/<count>, such as all 1/10';
 // A file whose tests run against the real Codex CLI takes them as `live` from this module.
 const LIVE = /import \{[^}]*\blive\b[^}]*\} from '[^']*fixtures\/make-lab\.ts'/;
-const PATTERNS = { all: 'tests/**/*.test.ts', live: 'tests/codex/**/*.test.ts' } as const;
+const SUITES = {
+  all: { pattern: 'tests/**/*.test.ts', atOnce: 4 },
+  // Six at once starved CI's machine: one test took 45 seconds in place of 24.
+  live: { pattern: 'tests/codex/**/*.test.ts', atOnce: 3 },
+} as const;
 
-// Prints the test files of one part, a line each, for CI's jobs to run.
+// Prints what node --test takes to run one part, a line each, for CI's jobs: how many files
+// run at once, then the files.
 function main(): void {
   const [suite, wanted = '', ...extra] = process.argv.slice(2);
   const part = readPart(wanted);
@@ -21,14 +26,17 @@ function main(): void {
     return;
   }
 
-  const found = globSync(PATTERNS[suite], { cwd: ROOT });
+  const { pattern, atOnce } = SUITES[suite];
+  const found = globSync(pattern, { cwd: ROOT });
   const files = suite === 'all' ? found
     : found.filter((file) => LIVE.test(readFileSync(join(ROOT, file), 'utf8')));
 
-  process.stdout.write(`${ getPart(files, long[suite], part).join('\n') }\n`);
+  const named = getPart(files, long[suite], { ...part, atOnce });
+
+  process.stdout.write(`${ [`--test-concurrency=${ String(atOnce) }`, ...named].join('\n') }\n`);
 }
 
-function readPart(text: string): Part | undefined {
+function readPart(text: string): Omit<Part, 'atOnce'> | undefined {
   const [, number, count] = /^([1-9]\d*)\/([1-9]\d*)$/.exec(text) ?? [];
   const part = { number: Number(number), count: Number(count) };
 
