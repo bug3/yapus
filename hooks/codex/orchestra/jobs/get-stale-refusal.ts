@@ -1,10 +1,13 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { patchFiles } from '../../session/patch-files.ts';
 import type { Hook } from '../../session/read-hook.ts';
 import { sources } from '../roles/sources.ts';
 import { type AppliedPatch, findProposals } from './find-proposals.ts';
 import type { Job } from './ledger.ts';
+
+// The headers after which the patch tool writes or deletes a whole file; a move writes over
+// its destination. A content line opens with a sign or a space, so none reads as a header.
+const WHOLE_FILE = /^\*\*\* (?:(?:Add|Delete) File|Move to): (.+)$/gm;
 
 // The reason to refuse a patch before it runs, or undefined: a worker proposed it, it deletes
 // or writes over a whole file that stands, and the files of its job changed since the worker
@@ -18,10 +21,7 @@ export function getStaleRefusal(hook: Hook): string | undefined {
   }
 
   const { command, root, jobs } = applied;
-  // A move writes over its destination, whose lines the patch never names.
-  const lost = patchFiles(command)
-    .filter(({ before, after, isAdded, isDeleted }) => isAdded || isDeleted || after !== before)
-    .map(({ after }) => after)
+  const lost = Array.from(command.matchAll(WHOLE_FILE), ([, path = '']) => path)
     .filter((path) => existsSync(resolve(hook.initial, path)));
 
   if (lost.length === 0 || jobs.some((job) => isCurrent(root, job))) {
