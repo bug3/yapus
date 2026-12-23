@@ -8,8 +8,9 @@ on:
 permissions:
   contents: "read"
 
-# The owner's bound for the whole run is one minute, so each job is kept near 45
-# seconds and the files are spread by tests/parts.
+# The owner's bound for the whole run is one minute. The tests run on ARM machines,
+# where the same parts took 52 seconds in place of 74, and tests/parts spreads the
+# files. Two runs at once stay near the 20 jobs GitHub runs at a time.
 jobs:
   check:
     runs-on: "ubuntu-latest"
@@ -31,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       # The version check compares HEAD with an older commit, so it needs the history.
       - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
@@ -62,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       # The version check compares HEAD with an older commit, so it needs the history.
       - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
