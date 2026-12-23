@@ -5,17 +5,15 @@ import { findClaudeRun } from './find-claude-run.ts';
 import type { Account } from './read-account.ts';
 import { readTranscript } from './read-transcript.ts';
 
-// A start the host can bound, with the account it bills, unknown when paid
-// steps are allowed and the account cannot be read, or the reason it cannot
-// start.
+// A start carries the sandbox for the notice and the account it bills.
+// The account may be unknown only when paid steps are allowed.
 export type HostCheck =
-  | { readonly kind: 'pass'; readonly billing: Account }
+  | { readonly kind: 'pass'; readonly billing: Account; readonly sandbox: string }
   | { readonly kind: 'refuse'; readonly reason: string };
 
 type Start = Extract<Handover, { readonly kind: 'start' }>;
 
 const SUBSCRIPTION = 'chatgpt';
-const UNBOUNDED = 'danger-full-access';
 const UNWRITABLE = 'read-only';
 const NEVER_ASKS = 'never';
 const APPROVALS: readonly string[] = ['on-request', NEVER_ASKS, 'granular'];
@@ -24,9 +22,7 @@ const NOT_STARTED = '$autonomia:afk does not start';
 const PAID_WAY = 'sign in with ChatGPT, or allow paid steps with --api-steps <n>';
 
 // Whether the session of the hook may start the handover's run now: refused
-// under the sandbox danger-full-access of the transcript's last turn context,
-// which --dangerously-bypass-approvals-and-sandbox also sets, or with no such
-// context to read; under an approval policy a run does not support; under the
+// with no readable turn context, under an unsupported approval policy or in the
 // sandbox read-only when no approval is asked, where the run can write
 // nothing; while a Claude Code run is active in the repository the run would
 // work in; or, with no paid step allowed, on an account other than a ChatGPT
@@ -42,11 +38,6 @@ export async function checkHost(
   if (context === undefined) {
     return refuse('this session\'s sandbox cannot be read from its transcript, so the run\'s '
       + 'writes cannot be bounded; start a new session, then type $autonomia:afk again');
-  }
-
-  if (context.sandbox === UNBOUNDED) {
-    return refuse(`the sandbox is ${ UNBOUNDED }, so nothing bounds the run's writes; start `
-      + 'Codex with --sandbox workspace-write, then type $autonomia:afk again');
   }
 
   if (!APPROVALS.includes(context.approvalPolicy)) {
@@ -75,12 +66,16 @@ export async function checkHost(
   try {
     billing = await readAccount();
   } catch (error) {
-    return handover.apiSteps > 0 ? { kind: 'pass', billing: UNKNOWN }
-      : refuse(`the account cannot be read (${ getFirstLine(error) }), so the run's steps `
+    if (handover.apiSteps === 0) {
+      return refuse(`the account cannot be read (${ getFirstLine(error) }), so the run's steps `
         + `can be billed; ${ PAID_WAY }`);
+    }
+
+    billing = UNKNOWN;
   }
 
-  return billing === SUBSCRIPTION || handover.apiSteps > 0 ? { kind: 'pass', billing }
+  return billing === SUBSCRIPTION || handover.apiSteps > 0
+    ? { kind: 'pass', billing, sandbox: context.sandbox }
     : refuse(`the account is ${ billing }, not a ChatGPT sign-in, so the run's steps can be `
       + `billed; ${ PAID_WAY }`);
 }

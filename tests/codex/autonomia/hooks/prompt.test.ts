@@ -63,6 +63,26 @@ test('points the session to the saved run text within the context limit', async 
   assert.match(readFileSync(runText, 'utf8'), /^# \/afk run\n/u);
   assert.equal(context.includes('# /afk run'), false);
   assert.match(getMessage(answer), /^\$autonomia:afk started the run /u);
+  assert.doesNotMatch(getMessage(answer), /danger-full-access/u);
+});
+
+test('warns the person and the main agent when starting without a sandbox', async (t) => {
+  const place = makePlace(t);
+
+  writeFileSync(place.transcript, JSON.stringify({
+    type: 'turn_context',
+    payload: { approval_policy: 'never', sandbox_policy: { type: 'danger-full-access' } },
+  }));
+
+  const answer = await type(place, '$autonomia:afk go', {
+    input: { permission_mode: 'bypassPermissions' },
+  });
+
+  assert.match(getMessage(answer), /^\$autonomia:afk started the run /u);
+  assert.match(getMessage(answer), /danger-full-access disables the Codex sandbox/u);
+  assert.match(getContext(answer), /danger-full-access disables the Codex sandbox/u);
+  assert.doesNotMatch(getMessage(answer), /a write the sandbox rejects/u);
+  assert.equal(readSessionRun(stateDir(place), SESSION).kind, 'active');
 });
 
 test('names a billed account kind in the preface of a start with paid steps', async (t) => {
