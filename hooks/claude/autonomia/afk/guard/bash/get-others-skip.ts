@@ -26,12 +26,14 @@ const GET = 'GET';
 // is a run and `gh pr merge list` a merge, whatever their arguments read. An
 // action not listed as a read, or a group gh adds later, skips.
 const GH_READ_WORDS: readonly string[] = ['view', 'list', 'status', 'diff', 'checks'];
+// The group whose every action reads: code, commits, issues, prs and repos.
+const GH_SEARCH = 'search';
 const GH_GROUPS: ReadonlyMap<string, readonly string[]> = new Map([
   ['alias', []], ['attestation', []], ['auth', []], ['cache', []],
   ['codespace', ['ports']], ['config', []], ['extension', []], ['gist', []], ['gpg-key', []],
   ['issue', []], ['label', []], ['org', []], ['pr', []], ['project', []], ['release', []],
   ['repo', ['deploy-key', 'autolink', 'gitignore', 'license']], ['ruleset', []], ['run', []],
-  ['search', []], ['secret', []], ['ssh-key', []], ['variable', []], ['workflow', []],
+  ['secret', []], ['ssh-key', []], ['variable', []], ['workflow', []],
 ]);
 // The options of gh before its action that take the next word as value.
 const GH_VALUED_OPTIONS: readonly string[] = ['-R', '--repo'];
@@ -102,13 +104,14 @@ function getGhSkip(command: Command): string | undefined {
     return isGhApiRead(subcommand.args) ? undefined : others.ghApi;
   }
 
-  return GH_READ_WORDS.includes(readGhAction(command.args)) ? undefined : others.gh;
+  const words = readOperands(command.args, GH_VALUED_OPTIONS).map(({ text }) => text);
+
+  return words[0] === GH_SEARCH || GH_READ_WORDS.includes(readGhAction(words))
+    ? undefined : others.gh;
 }
 
 // The action word of a gh command, after its group and subgroup.
-function readGhAction(args: readonly Word[]): string {
-  const [first = '', second = '', third = ''] = readOperands(args, GH_VALUED_OPTIONS)
-    .map(({ text }) => text);
+function readGhAction([first = '', second = '', third = '']: readonly string[]): string {
   const subgroups = GH_GROUPS.get(first);
 
   if (subgroups === undefined) {
