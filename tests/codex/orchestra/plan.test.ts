@@ -753,6 +753,37 @@ test('the stop gate keeps a repair owed when an APPROVE read another file', (t) 
   assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
 });
 
+test('the stop gate keeps an earlier repair owed after a later REWORK is closed', (t) => {
+  const lab = makeLab(t);
+  const other = { tree: '', paths: ['src/other.ts'] };
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 148);
+  const rework = reviewJob(lab, 'REWORK');
+
+  writeWords(lab.cwd, 20);
+  writeJobs(lab, [rework,
+    { ...rework, ...other, content: 'b', id: 'b', text: 'REWORK\nsrc/other.ts:1 repeats a word' },
+    { ...rework, ...other, content: 'c', id: 'c', verdict: 'APPROVE', text: 'APPROVE' }]);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
+});
+
+test('the stop gate closes a REWORK whose repair took the named file out of the change', (t) => {
+  const lab = makeLab(t);
+  const debug = join(lab.cwd, 'src/debug.ts');
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 20);
+  writeFileSync(debug, 'a\n');
+  runGit(['add', '.'], lab.cwd);
+  const rework = { ...reviewJob(lab, 'REWORK'), text: 'REWORK\nsrc/debug.ts:1 leave this out' };
+
+  runGit(['rm', '-qf', 'src/debug.ts'], lab.cwd);
+  writeJobs(lab, [rework, { ...reviewJob(lab, 'APPROVE'), id: 'b' }]);
+  writeWords(lab.cwd, 21);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' }), undefined);
+});
+
 test('the stop gate takes an APPROVE for the same content once it is committed', (t) => {
   const lab = makeLab(t);
   const stop = { ...gate(lab), event: 'Stop' };

@@ -232,21 +232,18 @@ function placesOf({ text = '' }: Job): string[] {
     /^(.+?:[1-9]\d*) /.exec(line)?.[1] ?? []);
 }
 
-// Whether the last REWORK stands: no later APPROVE read every file its findings name, so an
-// APPROVE of another part of the change leaves the repair owed.
-function isReworkOpen(jobs: readonly Job[]): boolean {
+// Whether a REWORK stands: no later APPROVE read every file its findings name and the change
+// still touches, so an APPROVE of another part of the change leaves the repair owed.
+function isReworkOpen(jobs: readonly Job[], touched: readonly string[]): boolean {
   const reviews = jobs.filter((job) => job.role === 'diff-reviewer' && job.state === 'completed');
-  const last = reviews.findLastIndex((job) => job.verdict === 'REWORK');
-  const rework = reviews[last];
 
-  if (rework === undefined) {
-    return false;
-  }
+  return reviews.some((rework, index) => {
+    const files = placesOf(rework).map((place) => place.slice(0, place.lastIndexOf(':')))
+      .filter((path) => touched.includes(path));
 
-  const files = placesOf(rework).map((place) => place.slice(0, place.lastIndexOf(':')));
-
-  return !reviews.slice(last + 1).some((job) => job.verdict === 'APPROVE'
-    && files.every((path) => job.paths?.includes(path) === true));
+    return rework.verdict === 'REWORK' && !reviews.slice(index + 1).some((job) =>
+      job.verdict === 'APPROVE' && files.every((path) => job.paths?.includes(path) === true));
+  });
 }
 
 // The places of a REWORK, for the person, with the job that holds the findings.
@@ -393,8 +390,8 @@ export function stopReview(hook: Hook): Fields | undefined {
   const numstat = diff + untrackedRows;
   const huntNumstat = huntDiff + untrackedRows;
   const { jobs } = snapshot(directory);
-  // A repair is read whatever its size, until an APPROVE closes the REWORK.
-  const rules = rulesOf(numstat, isHunt, isReworkOpen(jobs));
+  // A repair is read whatever its size, until an APPROVE closes each REWORK.
+  const rules = rulesOf(numstat, isHunt, isReworkOpen(jobs, paths(numstat)));
   const hunters = huntBase === base ? rules.hunters
     : rulesOf(huntNumstat, isHunt, false).hunters;
 
