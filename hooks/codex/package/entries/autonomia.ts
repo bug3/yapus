@@ -21,6 +21,11 @@ export function adaptAutonomia(root: string): void {
   adapt(join(programs, 'command/run.md'), [
     ['# /afk run\n', `# /afk run\n\n${ readNote() }`],
   ]);
+  // Claude's usage window cannot tell Codex how much of its own account remains.
+  adapt(join(programs, 'stop/main.ts'), [
+    ["import { runClaude } from '../limit/read-weekly-limit.ts';\n", ''],
+    ['    readLimit: runClaude,\n', ''],
+  ]);
   // Only the command knows which indexed run it actually restored.
   adapt(join(programs, 'command/words/get-word-outcome.ts'), [
     ['text: `${ ending.head }${ formatUndone(found.name, outcome, workTree) }`',

@@ -156,14 +156,10 @@ async function answerStart(hook: Hook, prompt: string, start: StartRequest): Pro
   }
 
   return withRunLock(afkPlaces(hook.env).stateDir, hook.session,
-    () => startRun(hook, prompt, { handover: start.handover, host }));
+    () => startRun(hook, prompt, host));
 }
 
-function startRun(
-  hook: Hook,
-  prompt: string,
-  { handover, host }: { readonly handover: Start; readonly host: Host },
-): Fields {
+function startRun(hook: Hook, prompt: string, host: Host): Fields {
   const { env, initial } = hook;
   const prior = readOwnRun(hook);
 
@@ -177,12 +173,7 @@ function startRun(
 
   clearStaleMarker(initial, env, new Date().toISOString());
 
-  // Both record limit and Stop consult the nested-session switch before
-  // running claude -p /usage, even on a machine with a Claude subscription.
-  const command = handover.nestedSessions
-    ? prompt.replace(/^\/(?:autonomia:)?afk\b/u, '$& --no-nested')
-    : prompt;
-  const ran = runWords(hook, command);
+  const ran = runWords(hook, prompt);
 
   if (ran.kind === 'refused') {
     return message(hook, toCodexWords(ran.reason));

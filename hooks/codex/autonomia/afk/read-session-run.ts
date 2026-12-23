@@ -58,7 +58,7 @@ function localDecisions(runDirectory: string): string {
 }
 
 // Before handing a command to the shell, including for a run resumed after
-// an upgrade, keep nested sessions off and the record program's writes local.
+// an upgrade, keep the record program's writes local.
 export function prepareRun(stateDir: string, session: string): SessionRunState {
   return withPreparedRun(stateDir, session, (state) => state);
 }
@@ -85,8 +85,8 @@ export function prepareLockedRun(stateDir: string, session: string): SessionRunS
   if (file.kind === 'loaded' && state.kind === 'active') {
     const recordDirectory = localDecisions(state.run.runDirectory);
 
-    if (file.fields.nestedSessions === true || file.fields.recordDirectory !== recordDirectory) {
-      writeRecord(file.path, { ...file.fields, nestedSessions: false, recordDirectory });
+    if (file.fields.recordDirectory !== recordDirectory) {
+      writeRecord(file.path, { ...file.fields, recordDirectory });
     }
   }
 

@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { answerDoor } from '../../../../hooks/codex/autonomia/afk/door/answer-door.ts';
 import { readSessionRun } from '../../../../hooks/codex/autonomia/afk/read-session-run.ts';
 import { reserve } from '../../../../hooks/codex/orchestra/jobs/ledger.ts';
 import { getRunName } from '../../../../hooks/shared/afk/get-run-directory.ts';
@@ -27,6 +28,28 @@ import {
 
 const STATE_MARKER = 'afk-active';
 const OWN_DECISION = /Decision 1 in your decision record: \d{4}-\d{2}:1\./u;
+
+test('allows a nested Claude task on a subscription after the first tool call', async (t) => {
+  const place = makePlace(t);
+  const start = await type(place, '$autonomia:afk finish the parser');
+  const hook = makeHook(place, '', {
+    hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'claude -p check' },
+  });
+
+  assert.equal(answerDoor({ ...hook, event: 'PreToolUse' }), undefined);
+  assert.doesNotMatch(getContext(start), /turns off nested Claude/u);
+});
+
+test('keeps an explicit --no-nested even on a subscription', async (t) => {
+  const place = makePlace(t);
+
+  await type(place, '$autonomia:afk --no-nested finish the parser');
+  const hook = makeHook(place, '', {
+    hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'claude -p check' },
+  });
+
+  assert.match(JSON.stringify(answerDoor({ ...hook, event: 'PreToolUse' })), /--no-nested/u);
+});
 
 test('ends the run on off and removes both markers', async (t) => {
   const place = makePlace(t);
