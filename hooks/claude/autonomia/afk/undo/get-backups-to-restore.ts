@@ -167,10 +167,10 @@ function findRealPath(path: string): string | undefined {
 // The originals inside the repository that the restore of the working tree
 // brings back as the commit holds them: those whose path the commit holds,
 // and those it lacks that lie in no repository the commit holds nested and
-// that the restore removes, by getRemovedByRestore, since the commit holds
-// every such file that existed, so the run created them. A backup row
-// records the real path of its original, so the repository's top is taken by
-// its real path too.
+// that getRemovedByRestore names, since the commit holds every such file that
+// existed, so the run created them. With them, as lost, the copies of the
+// .gitignore files the commit lacks. A backup row records the real path of its
+// original, so the repository's top is taken by its real path too.
 function getCoveredOriginals(
   git: Git,
   source: BackupSource,
