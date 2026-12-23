@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import ts from 'typescript';
@@ -110,14 +110,29 @@ test('a body-only patch brings the declaration back to the reading agent', live,
   checkWords(lab);
 });
 
-test('a rejected first patch carries TS-3 in the rejection and succeeds on retry',
+test('a rejected first patch gives one line as its reason and TS-3 as context before the retry',
   live, async (t) => {
     const lab = makeLab(t);
     const probe = await runScenario(lab, ['patch', 'patch', 'finish'], { install });
 
     assert.deepEqual(probe.edited, [false, false, true], probe.log);
     assert.equal(probe.messages[1]?.includes(RULE), true);
+    assert.deepEqual(denials(probe.messages.at(-1)), ['No rule is broken. Ordo added the rules '
+      + 'for these files to the context: check the patch against them, then send it again']);
     checkWords(lab);
+  });
+
+test('a Markdown dash is declined at every try, also after the rules were delivered', live,
+  async (t) => {
+    const lab = makeLab(t);
+    const patch = '*** Begin Patch\n*** Add File: notes.md\n+a \u2014 b\n*** End Patch';
+    const probe = await runScenario(lab, [{ patch }, { patch }, 'finish'],
+      { install, prompt: 'fixture-task: write notes.md' });
+
+    assert.match(probe.messages[0] ?? '', /MD-3\./);
+    assert.deepEqual(denials(probe.messages.at(-1)).map((reason) =>
+      reason.startsWith('notes.md addition 1 has U+2014')), [true, true], probe.log);
+    assert.equal(existsSync(join(lab.cwd, 'notes.md')), false);
   });
 
 test('without trust the same code passes while no rule reaches the model', live, async (t) => {

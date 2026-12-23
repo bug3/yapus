@@ -74,6 +74,18 @@ test('selects rules for a read in a sibling worktree', (t) => {
   assert.ok(emit('PreToolUse', 'Bash', `cat ${ path }/src/words.ts`).includes(RULE));
 });
 
+test('gives one line as the reason of a rule denial and the rules as context', (t) => {
+  const emit = session(t);
+
+  emit('SessionStart');
+  const answer = emit('PreToolUse', 'apply_patch', PATCH);
+
+  assert.match(answer, new RegExp('"permissionDecision":"deny","permissionDecisionReason":'
+    + '"No rule is broken\\. Ordo added the rules for these files to the context: '
+    + 'check the patch against them, then send it again\\.","additionalContext":"# '));
+  assert.ok(answer.includes(RULE));
+});
+
 test('a shell command that names no file brings no rules', (t) => {
   const emit = session(t);
 

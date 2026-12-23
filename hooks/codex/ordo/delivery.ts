@@ -7,10 +7,8 @@ import { writeRecord } from '../../shared/files/write-record.ts';
 import type { Rule } from './select-rules.ts';
 
 const CONTEXT_BYTES = 20000;
-// A tool denial takes a shorter path through the client than additionalContext.
-const REASON_BYTES = 7200;
 const LEFT_NEXT = {
-  denial: 'The retry adds what fits as context.',
+  denial: 'The retry adds what fits.',
   context: 'Request the explicit paths separately before editing.',
 } as const;
 const RETRY_NOTE = 'Delivery unconfirmed: this patch was written before these rules. '
@@ -68,7 +66,7 @@ export function supply(
   const key = digest([paths, rules.map(({ version }) => version)]);
   // One denial per patch and rule set; its retry gets the rules left out as context.
   const isDenial = request.patch && firstAttempt(join(directory, `${ key }.retry`));
-  let remaining = isDenial ? REASON_BYTES : CONTEXT_BYTES;
+  let remaining = CONTEXT_BYTES;
   const sent = missing.filter(({ body }) => {
     const bytes = Buffer.byteLength(body) + 2;
 
