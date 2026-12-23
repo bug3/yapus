@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { getHooksPath } from '../../shared/hooks-path/get-hooks-path.ts';
 import { getStampPath } from '../../shared/hooks-path/get-stamp-path.ts';
 import { hasInjectedHooksPath } from '../../shared/hooks-path/has-injected-hooks-path.ts';
+import { FIND_HOOKS_PATH } from '../../shared/hooks-path/read-global-hooks-path.ts';
 
 // What stops an install or an upgrade into home, one sentence each; empty when
 // nothing does. An upgrade needs the stamp and ignores the rules directories;
@@ -32,7 +33,9 @@ export function getConflicts(
       ? [`${ stamp } exists; the person can run /ordo:upgrade or ask for it`]
       : [],
     ...standing.map((path) => `${ path } exists; remove it first`),
-    ...isForeign ? [`the global core.hooksPath is ${ globalHooksPath }; unset it first`] : [],
+    ...isForeign
+      ? [`the global core.hooksPath is ${ globalHooksPath }; ${ FIND_HOOKS_PATH }`]
+      : [],
     ...hasInjectedHooksPath(env)
       ? ['GIT_CONFIG_* sets core.hooksPath (the old agent layer); retire it first']
       : [],

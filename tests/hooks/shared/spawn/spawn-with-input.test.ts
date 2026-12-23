@@ -50,7 +50,11 @@ test('leaves no file of the input behind', (t) => {
   const saved = process.env.TMPDIR;
 
   t.after(() => {
-    process.env.TMPDIR = saved;
+    if (saved === undefined) {
+      delete process.env.TMPDIR;
+    } else {
+      process.env.TMPDIR = saved;
+    }
   });
   process.env.TMPDIR = directory;
   spawnWithInput('cat', [], { input: 'x', timeout: TIMEOUT_MS });

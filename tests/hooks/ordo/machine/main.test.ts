@@ -213,6 +213,28 @@ test('refuses a foreign global hooks path and writes nothing', (t) => {
   assert.equal(readFileSync(join(home, '.gitconfig'), 'utf8'), config);
 });
 
+test('refuses a foreign hooks path that an included file sets and writes nothing', (t) => {
+  const config = '[include]\n\tpath = ~/shared.gitconfig\n';
+  const { home, installRun } = runInstall(t, 'machine', { arrange: (homeDir) => {
+    writeFileSync(join(homeDir, '.gitconfig'), config);
+    writeFileSync(join(homeDir, 'shared.gitconfig'), '[core]\n\thooksPath = /elsewhere\n');
+  } });
+
+  assert.equal(installRun.status, 2);
+  assert.match(installRun.stderr, /\/elsewhere.*--includes --show-origin/);
+  assert.equal(existsSync(join(home, '.claude')), false);
+  assert.equal(readFileSync(join(home, '.gitconfig'), 'utf8'), config);
+});
+
+test('installs beside an included file that sets no hooks path', (t) => {
+  const { installRun } = runInstall(t, 'machine', { arrange: (homeDir) => {
+    writeFileSync(join(homeDir, '.gitconfig'), '[include]\n\tpath = ~/shared.gitconfig\n');
+    writeFileSync(join(homeDir, 'shared.gitconfig'), '[user]\n\tname = Shared\n');
+  } });
+
+  assert.equal(installRun.status, 0, installRun.stderr);
+});
+
 test('refuses a hooks path injected through the environment and writes nothing', (t) => {
   const { home, installRun } = runInstall(t, 'machine', { extraEnv: {
     GIT_CONFIG_COUNT: '2',

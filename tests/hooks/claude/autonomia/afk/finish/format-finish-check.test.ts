@@ -55,9 +55,9 @@ test('prints a line for each item, the tail of a failing command and the count',
     'F5 fail, ended by a signal',
     'F6 guarded, not run: git push sends commits off the machine',
     'F7 pass',
-    'F8 fail: the review of its diff as it is now asks for rework; repair what it names, then '
-      + 'judge it again with record judge F8',
-    'F9 unjudged: no review of its diff as it is now; judge it with record judge F9',
+    'F8 fail: the review of its text and diff as they are now asks for rework; repair what it '
+      + 'names, then judge it again with record judge F8',
+    'F9 unjudged: no review of its text and diff as they are now; judge it with record judge F9',
     'F10 fail: the run has time left for its goal, and the item passes from '
       + '2026-11-30T23:15:00.000Z on; go on with that goal until then',
     '3 of 10 items pass or are held',
@@ -80,7 +80,7 @@ test('prints the reason of an unjudged item beneath its line', () => {
   });
 
   assert.equal(text, [
-    'F1 unjudged: no review of its diff as it is now; judge it with record judge F1',
+    'F1 unjudged: no review of its text and diff as they are now; judge it with record judge F1',
     `    ${ reason }`,
     '0 of 1 items pass or are held',
     '',
@@ -100,7 +100,7 @@ test('prints the tail of a reviewer that left no verdict beneath the unjudged li
   });
 
   assert.equal(text, [
-    'F1 unjudged: no review of its diff as it is now; judge it with record judge F1',
+    'F1 unjudged: no review of its text and diff as they are now; judge it with record judge F1',
     '    row 2 records that reviewer a7 read this diff, and no verdict of it follows; a reviewer '
       + 'still running and one whose return held no readable verdict line look alike here; once '
       + 'it has returned, ask it for its verdict line plain, APPROVE or REWORK first on the line '

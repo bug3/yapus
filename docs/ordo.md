@@ -58,7 +58,7 @@ The repository's own `commit-msg` hook, which the global hooks path hides, runs 
 
 Where Node is not on `PATH`, as in some graphical Git clients, the hook warns and lets the commit through unchecked; the repository's own hook still runs.
 
-When an agent runs git (`CLAUDECODE=1`), a commit subject that passes gets the trailers `Assisted-by: Claude Code` and `Co-authored-by: yapus <noreply@yapus.dev>`, and git refuses a new branch not named `<type>/<slug>`: the type from `hooks/shared/catalogs/types.json`, the slug of lowercase letters, digits and hyphens, at most 50 characters.
+When an agent runs git (`CLAUDECODE=1`), a commit subject that passes gets the trailers `Assisted-by: Claude Code` and `Co-authored-by: yapus <noreply@yapus.dev>`, and git refuses a new branch not named `<type>/<slug>`: the type from `hooks/shared/catalogs/types.json`, the slug of lowercase letters and digits with a single hyphen between words, at most 50 characters.
 
 ### Repository Setup
 

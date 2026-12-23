@@ -46,6 +46,20 @@ test('a foreign hook path refuses both installers without writing anything', (t)
   assert.equal(existsSync(join(home, '.yapus')), false);
 });
 
+test('Codex refuses a foreign hook path of an included file and says how to find it', (t) => {
+  const { cli, home, git } = setup(t);
+  const shared = join(home, 'shared.gitconfig');
+
+  writeFileSync(shared, '[core]\n\thooksPath = /other\n');
+  git('config', '--global', 'include.path', shared);
+
+  const install = cli('machine');
+
+  assert.equal(install.status, 2);
+  assert.match(install.stderr, /\/other.*--includes --show-origin/);
+  assert.equal(existsSync(join(home, '.yapus')), false);
+});
+
 test('forwards each commit once and attributes only active callers', (t) => {
   const { cli, home, git, agent, cwd, activate } = setup(t);
   const hook = join(cwd, '.git/hooks/commit-msg');

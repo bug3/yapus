@@ -1670,10 +1670,29 @@ test('says that the last finish check came before the last revision of the list'
   writeFileSync(join(run.state.runDirectory, 'finish-results.json'),
     JSON.stringify({ ...RESULTS, lastRow: 3 }));
 
-  const { path } = writeReport(run.state, getRestorePoint(run), process.env);
+  const { head, path } = writeReport(run.state, getRestorePoint(run), process.env);
 
   assert.match(getSection(readFileSync(path, 'utf8'), 'Finish items'),
     /^Finish check of 2026-11-30T20:00:00\.000Z, before row 4 revised the list:/u);
+  assert.match(head, /^afk run .* of 3 finish items, before row 4 revised the list/u);
+});
+
+test('gives the first reading of the weekly limit as the one at the start', (t) => {
+  const run = makeAfkRun(t);
+  const limit = (n: number, reading: object): string => JSON.stringify({
+    n, time: 't', kind: 'limit', phase: 'start', ...reading,
+  });
+
+  writeFileSync(join(run.state.runDirectory, 'record.jsonl'), [
+    limit(1, { cause: 'claude -p /usage exited 1' }),
+    limit(2, { lines: ['Current week (all models): 45% used'] }),
+    limit(3, { lines: ['Current week (all models): 46% used'] }),
+    '',
+  ].join('\n'));
+
+  const { head } = writeReport(run.state, getRestorePoint(run), process.env);
+
+  assert.match(head, /^- Weekly limit: at the start, t, Current week \(all models\): 45% used;/mu);
 });
 
 test('gives the work root\'s branch alone its lines when it holds a named branch\'s tip', (t) => {
