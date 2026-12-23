@@ -1,5 +1,5 @@
 import { admitLaunch } from '../../../shared/gates/launch/admit-launch.ts';
-import { getRefusal, HYBRID_OFF } from './get-refusal.ts';
+import { getCodexOffReason, getRefusal } from './get-refusal.ts';
 import { recordAgentRow } from '../../record-agent-row.ts';
 import { type Launch, parseLaunch } from '../../../shared/gates/launch/parse-launch.ts';
 import { toAgentType } from '../../../shared/to-agent-type.ts';
@@ -64,7 +64,7 @@ function getReason(dataDir: string, launch: Launch): string | undefined {
   if (launch.subagentType === toAgentType('codex')) {
     return isHybridOn(dataDir, launch.sessionId)
       ? getRefusal(launch) ?? admitLaunch(dataDir, launch)
-      : HYBRID_OFF;
+      : getCodexOffReason(dataDir, launch.sessionId);
   }
 
   const mode = readMode(dataDir, launch.sessionId);

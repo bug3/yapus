@@ -172,6 +172,25 @@ test('omits the digest line for web prose even when it includes a URL', async (t
   assert.match(await run(call, { PATH: bin }, WAIT_MS), /^DONE\nyes\nanswer: .*\nmodel:/u);
 });
 
+test('keeps the verdict of a web job that is a word in capitals', async (t) => {
+  const { call } = setup(t, 'access: web\nLook');
+  const { bin } = makeCodex(t, {
+    answer: { status: 'DONE', verdict: 'REVISE', summary: '', answer: 'It lacks the feature.' },
+  });
+
+  assert.match(await run(call, { PATH: bin }, WAIT_MS), /^DONE\nREVISE\nanswer: /u);
+});
+
+test('takes a finished job with no text in its answer for one with no answer', async (t) => {
+  const { call } = setup(t, 'Look');
+  const { bin } = makeCodex(t, {
+    answer: { status: 'DONE', verdict: 'none', summary: 'Review complete', answer: ' ' },
+  });
+
+  assert.equal(await run(call, { PATH: bin }, WAIT_MS),
+    'BLOCKED\nnone\nCodex gave no answer in the required form\njob: a1');
+});
+
 test('keeps three simultaneous briefs, answers and rows separate', async (t) => {
   const { add, record } = setup(t, '');
   const jobs = ['A', 'B', 'C'].map((id) => {

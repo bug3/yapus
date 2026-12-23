@@ -55,6 +55,8 @@ const POINT_LINE = new RegExp(
   'u',
 );
 
+// A line that opens as a point does, whatever follows.
+const POINT_START = /^- (P[1-9]\d*)\. /u;
 const OK_LINE = /^- Row (\d{4}-\d{2}:[1-9]\d*)$/u;
 const SOURCE = '; source: ';
 const EVIDENCE = '; evidence: ';
@@ -72,7 +74,8 @@ const RULE_FORM = `${ RULE }<the rule or the moment that decides it>${ DECIDES_F
 // Reads the form of agreement.md: a Work section with a line, a Points
 // section of point lines with distinct ids and the fields their states need,
 // and an Ok section of at most one row line; a point that breaks its form is
-// a problem and not a point. Whether the points cover the kinds and the ok
+// a problem and not a point, and so is a point line in another section, which
+// would otherwise stay open unseen. Whether the points cover the kinds and the ok
 // row holds is checkAgreement's to judge.
 export function parseAgreement(text: string): ParsedAgreement {
   const lines = readLines(text);
@@ -90,9 +93,19 @@ export function parseAgreement(text: string): ParsedAgreement {
       ...(hasHeading(lines, POINTS) ? [] : [{ detail: `no ${ POINTS } section` }]),
       ...readings.flatMap((reading) => reading.kind === 'problem' ? [reading.problem] : []),
       ...repeats,
+      ...getStrayProblems(lines),
       ...getOkProblems(lines),
     ],
   };
+}
+
+function getStrayProblems(lines: readonly SectionLine[]): readonly AgreementProblem[] {
+  return lines.filter(({ heading }) => heading !== POINTS).flatMap(({ line, text }) => {
+    const id = POINT_START.exec(text)?.[1];
+
+    return id === undefined
+      ? [] : [{ line, detail: `${ id } stands outside ${ POINTS }; move it there` }];
+  });
 }
 
 // A problem on each line of the point line form whose id an earlier such line

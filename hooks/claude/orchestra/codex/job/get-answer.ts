@@ -7,15 +7,19 @@ import type { Result } from '../record/read-job.ts';
 import schema from './answer-schema.json' with { type: 'json' };
 
 const SUMMARY_LIMIT = 1500;
+const DONE = 'DONE';
+// A web job's verdict reaches the courier only as one word of letters.
+const WEB_VERDICT = /^[a-z-]{1,20}$/iu;
 const FNV_PRIME = 0x01000193;
 const FNV_OFFSET_BASIS = 0x811c9dc5;
 
 // Keep page text in the answer file. The courier holds Bash, so it sees
 // only a verdict word and digests of text values for a web job. An answer in
-// another form than the schema's gives undefined.
+// another form than the schema's, or a DONE with no text in it, gives
+// undefined; the work of a write job is its edits, so its text may be blank.
 export function getAnswer(job: Job, tokens: number): Result | undefined {
   const { directory, model, effort, access } = job;
-  const raw = readAnswer(directory);
+  const raw = readAnswer(directory, access);
 
   if (raw === undefined) {
     return undefined;
@@ -27,7 +31,7 @@ export function getAnswer(job: Job, tokens: number): Result | undefined {
   const seconds = Math.round((endedAt.getTime() - job.startedAt) / 1000);
   const isWeb = access === 'web';
   const word = getFirstLine(raw.verdict).trim();
-  const verdict = word === '' || (isWeb && !/^[a-z-]{1,20}$/u.test(raw.verdict)) ? 'none' : word;
+  const verdict = word === '' || (isWeb && !WEB_VERDICT.test(raw.verdict)) ? 'none' : word;
   const text = [
     status,
     verdict,
@@ -46,8 +50,10 @@ export function getAnswer(job: Job, tokens: number): Result | undefined {
   return { kind: 'answered', status, verdict, text, endedAt: endedAt.toISOString() };
 }
 
-function readAnswer(directory: string): Readonly<Record<keyof typeof schema.properties, string>>
-  | undefined {
+function readAnswer(
+  directory: string,
+  access: Job['access'],
+): Readonly<Record<keyof typeof schema.properties, string>> | undefined {
   try {
     const raw = readRecord(join(directory, 'raw.json'));
     const { status, verdict, summary, answer } = raw;
@@ -55,6 +61,7 @@ function readAnswer(directory: string): Readonly<Record<keyof typeof schema.prop
     return typeof status === 'string' && schema.properties.status.enum.includes(status)
       && typeof verdict === 'string' && typeof summary === 'string' && typeof answer === 'string'
       && Object.keys(raw).length === schema.required.length
+      && (status !== DONE || access === 'write' || answer.trim() !== '')
       ? { status, verdict, summary, answer }
       : undefined;
   } catch {

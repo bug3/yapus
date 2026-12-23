@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import {
   chmodSync, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import {
@@ -606,7 +606,7 @@ function readOutput({ stdout }: { readonly stdout: string }): Readonly<Record<st
 }
 
 function runHook(machine: Machine, toolInput: Readonly<Record<string, unknown>>) {
-  return spawnSync(process.execPath, [MAIN], {
+  return spawnWithInput(process.execPath, [MAIN], {
     cwd: machine.env.TMPDIR,
     encoding: 'utf8',
     env: machine.env,

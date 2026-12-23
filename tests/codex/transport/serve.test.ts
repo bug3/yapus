@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { spawnWithInput } from '../../../hooks/shared/spawn/spawn-with-input.ts';
 
 const SERVER = join(import.meta.dirname, '../../../hooks/codex/orchestra/mcp/main.ts');
 const PING = '{"jsonrpc":"2.0","id":1,"method":"ping"}';
 const PONG = { jsonrpc: '2.0', id: 1, result: {} };
 
 function serveLines(input: string): { replies: unknown[]; status: number | null } {
-  const run = spawnSync(process.execPath, [SERVER], { input, encoding: 'utf8', timeout: 10_000 });
+  const run = spawnWithInput(process.execPath, [SERVER], {
+    input, encoding: 'utf8', timeout: 10_000,
+  });
   const replies = run.stdout.split('\n').filter((line) => line !== '')
     .map((line): unknown => JSON.parse(line));
 

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
-  chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync,
+  chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -65,6 +66,47 @@ test('checks the plugin listing without probing the CLI version', (t) => {
   }), /Unexpected Codex plugin listing/);
 });
 
+// A Codex that lists ordo, installed and enabled from the market it names, for
+// the two listings doctor reads.
+function listOrdo(lab: Lab): { readonly cli: string; readonly directory: string } {
+  const directory = join(lab.root, 'market');
+  const cli = join(lab.root, 'listing-codex');
+  const { version } = plugin('ordo');
+
+  buildCurrent(directory);
+  cpSync(join(currentMarket(directory), 'plugins/ordo'),
+    join(lab.codex, 'plugins/cache/yapus/ordo', version), { recursive: true });
+
+  const marketplaces = [{ name: 'yapus', root: realpathSync(currentMarket(directory)) }];
+  const installed = [{ name: 'ordo', version, enabled: true }];
+
+  writeFileSync(cli, [
+    '#!/bin/sh', 'case "$2" in',
+    `marketplace) echo '${ JSON.stringify({ marketplaces }) }' ;;`,
+    `*) echo '${ JSON.stringify({ installed }) }' ;;`, 'esac',
+  ].join('\n'), { mode: 0o700 });
+
+  return { cli, directory };
+}
+
+test('doctor outside a session points to a session for the check of the hooks', (t) => {
+  const lab = makeLab(t);
+  const { cli, directory } = listOrdo(lab);
+  const [report] = managePlugins({ ...lab, cli }, { action: 'doctor', directory, name: 'ordo' });
+
+  assert.match(report ?? '',
+    /^ordo [\d.]+ installed\. Run doctor from a Codex session to check that its hooks run\.$/);
+});
+
+test('doctor in a session no hook left its mark in calls the hook unverified', (t) => {
+  const lab = makeLab(t);
+  const { cli, directory } = listOrdo(lab);
+  const env = { ...lab.env, CODEX_THREAD_ID: 'unmarked' };
+  const [report] = managePlugins({ cli, env }, { action: 'doctor', directory, name: 'ordo' });
+
+  assert.match(report ?? '', /^ordo [\d.]+ installed\. Hook unverified\. Review \/hooks/);
+});
+
 test('installs dependencies once without claiming trust and retains history on removal',
   live, (t) => {
     const lab = makeLab(t);
@@ -74,7 +116,7 @@ test('installs dependencies once without claiming trust and retains history on r
     const report = managePlugins(lab, { action: 'doctor', directory, name });
 
     assert.equal(again.filter((line) => line.includes('already installed')).length, 4);
-    assert.equal(report.filter((line) => line.includes('unverified')).length, 4);
+    assert.equal(report.filter((line) => line.includes('Run doctor from')).length, 4);
     assert.equal(existsSync(join(lab.root, 'claude')), false);
     assert.equal(existsSync(join(lab.root, 'home/.claude')), false);
     const limit = getSettingPath(codexStateRoot(lab.env), LIMIT);
@@ -119,7 +161,7 @@ test('doctor and remove work again after a build at the missing marketplace path
   renameSync(directory, join(lab.root, 'offline'));
   buildCurrent(directory);
   assert.match(managePlugins(lab, { action: 'doctor', directory, name: 'ordo' }).join('\n'),
-    /^ordo [\d.]+ installed\. Hook unverified\./);
+    /^ordo [\d.]+ installed\. Run doctor from a Codex session/);
   assert.deepEqual(managePlugins(lab, { action: 'remove', directory, name: 'ordo' }),
     ['ordo removed. Yapus history retained.']);
 });

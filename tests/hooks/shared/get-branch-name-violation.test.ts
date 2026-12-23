@@ -6,7 +6,7 @@ const TYPES = { path: 'c/types.json', words: ['feat', 'fix'] };
 
 function refusalOf(name: string): string {
   return `branch \`${ name }\` is not \`<type>/<slug>\` (type from c/types.json, slug of `
-    + 'lowercase letters, digits and hyphens, at most 50); name it so';
+    + 'lowercase letters and digits, a single hyphen between words, at most 50); name it so';
 }
 
 test('passes a listed type and a slug', () => {

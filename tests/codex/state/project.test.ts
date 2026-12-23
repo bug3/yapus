@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { execWithInput } from '../../../hooks/shared/spawn/spawn-with-input.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { treeStamp } from '../../../hooks/shared/history/tree-stamp.ts';
 import { getGitEnv, runGit } from '../../helpers/run-git.ts';
@@ -12,8 +13,8 @@ import { makeLab } from '../fixtures/make-lab.ts';
 function stageName(cwd: string, name: Buffer): void {
   const [entry = ''] = runGit(['ls-files', '--stage', 'src/words.ts'], cwd).split('\t');
 
-  execFileSync('git', ['update-index', '-z', '--index-info'], {
-    cwd, env: getGitEnv(process.env),
+  execWithInput('git', ['update-index', '-z', '--index-info'], {
+    cwd, env: getGitEnv(process.env), timeout: 10000,
     input: Buffer.concat([Buffer.from(`${ entry }\t`), name, Buffer.from([0])]),
   });
 }

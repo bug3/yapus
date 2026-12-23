@@ -41,6 +41,7 @@ import { getListDiff } from './judge/get-list-diff.ts';
 import { getListRevision } from './judge/judge-ids.ts';
 import { getListBase } from './judge/get-list-base.ts';
 import { getMissingReviews, getRevisionReview } from './judge/get-revision-review.ts';
+import { hashReview } from './judge/hash-review.ts';
 import {
   type ClaudeRunner,
   readWeeklyLimit,
@@ -324,7 +325,7 @@ function judgeItem(state: RunState, item: string, time: string): Recorded {
 
   const directory = join(runDirectory, RUN_FILES.judge);
   const path = join(directory, `${ item }.diff`);
-  const hash = hashText(diff);
+  const hash = hashReview(listed.text, diff);
 
   mkdirSync(directory, { recursive: true });
   writeFileSync(path, diff);

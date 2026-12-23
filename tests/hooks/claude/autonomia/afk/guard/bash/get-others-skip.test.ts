@@ -59,7 +59,6 @@ test('skips every command that sends a change off the machine', () => {
     ['gh pr co list', others.gh],
     ['gh release delete view', others.gh],
     ['gh repo deploy-key add list', others.gh],
-    ['gh search issues list', others.gh],
     ['gh run rerun 9', others.gh],
   ];
 
@@ -83,6 +82,8 @@ test('passes reads and commands that send nothing off the machine', () => {
     'gh run view 9 --log',
     'gh repo deploy-key list',
     'gh repo gitignore view Node',
+    'gh search issues "stdin hang" --repo o/r',
+    'gh search prs merge',
     'gh run view 9',
     'gh workflow list',
     'gh workflow view checks',

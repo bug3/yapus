@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import {
   countStopFailures,
   readStopFailures,
@@ -283,7 +284,7 @@ function getPastState(): { deadline: string } {
 }
 
 function runHook(env: NodeJS.ProcessEnv, fields: object) {
-  return spawnSync('bash', [RUN_SH, 'claude/autonomia/afk/stop'], {
+  return spawnWithInput('bash', [RUN_SH, 'claude/autonomia/afk/stop'], {
     cwd: import.meta.dirname,
     encoding: 'utf8',
     env,

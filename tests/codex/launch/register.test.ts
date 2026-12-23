@@ -10,6 +10,8 @@ import { type Lab, makeLab } from '../fixtures/make-lab.ts';
 
 const META = '_meta';
 const TURN = 'x-codex-turn-metadata';
+// The transcript Codex names in a session under --ephemeral.
+const EPHEMERAL: unknown = JSON.parse('null');
 
 test('requires a matching turn, tool, call, project and arguments from the hook', (t) => {
   const lab = makeLab(t);
@@ -70,7 +72,7 @@ test('requires a matching turn, tool, call, project and arguments from the hook'
 
 interface Spelling {
   readonly root: string;
-  readonly transcript: string;
+  readonly transcript: unknown;
   readonly workspace: string;
 }
 
@@ -106,6 +108,16 @@ function registered(lab: Lab, spelling: Spelling) {
 
   return { denial: register(hook), call: () => invocation(params, env) };
 }
+
+test('refuses a tool of a session that keeps no transcript and names that as the cause', (t) => {
+  const lab = makeLab(t);
+  const { denial } = registered(lab, {
+    root: join(lab.codex, 'plugins/cache/yapus/orchestra/1'), transcript: EPHEMERAL,
+    workspace: lab.cwd,
+  });
+
+  assert.match(JSON.stringify(denial), /"deny".*keeps no transcript.*without --ephemeral/);
+});
 
 test('registers a plugin root reached through a symlink by its real path', (t) => {
   const lab = makeLab(t);

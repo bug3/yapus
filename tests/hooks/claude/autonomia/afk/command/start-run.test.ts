@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs, {
   existsSync,
@@ -13,6 +13,7 @@ import fs, {
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { execWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { admitLaunch } from '../../../../../../hooks/claude/shared/gates/launch/admit-launch.ts';
 import type { Launch } from '../../../../../../hooks/claude/shared/gates/launch/parse-launch.ts';
@@ -869,7 +870,7 @@ function failLinks(t: TestContext, code: string): void {
 
 // git with args in cwd, given input on stdin, in the tests' git environment.
 function runGitWithInput(args: readonly string[], cwd: string, input: string): void {
-  execFileSync('git', args, { cwd, input, env: getGitEnv(process.env) });
+  execWithInput('git', args, { cwd, input, env: getGitEnv(process.env), timeout: 10000 });
 }
 
 function writeLaunches(dataDir: string, count: number): void {

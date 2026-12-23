@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -275,6 +275,40 @@ test('refuses an untracked file on a touched path', (t) => {
   assert.deepEqual(getProjectPlan(repo, templates, makeGitEnv(t)), {
     refusals: [
       'eslint.config.ts has an uncommitted or untracked change; commit or stash it first',
+    ],
+  });
+});
+
+test('refuses a committed link on a path it writes, whose file git cannot give back', (t) => {
+  const repo = makeTempRepo(t);
+  const shared = join(makeTempDir(t), 'shared.ts');
+
+  writeFileSync(shared, 'mine');
+  symlinkSync(shared, join(repo, 'eslint.config.ts'));
+  commitFiles(repo, [
+    ['README.md', 'x'],
+  ]);
+
+  assert.deepEqual(getProjectPlan(repo, templates, makeGitEnv(t)), {
+    refusals: [
+      'eslint.config.ts is a symbolic link; put what it names in its place first, since the '
+        + 'change would go through it',
+    ],
+  });
+});
+
+test('refuses a committed link to a folder above a path it writes', (t) => {
+  const repo = makeTempRepo(t);
+
+  symlinkSync(makeTempDir(t), join(repo, '.claude'));
+  commitFiles(repo, [
+    ['README.md', 'x'],
+  ]);
+
+  assert.deepEqual(getProjectPlan(repo, templates, makeGitEnv(t)), {
+    refusals: [
+      '.claude is a symbolic link; put what it names in its place first, since the change would '
+        + 'go through it',
     ],
   });
 });

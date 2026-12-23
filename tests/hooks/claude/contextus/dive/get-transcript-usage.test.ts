@@ -204,6 +204,7 @@ test('counts a WebFetch call written twice under one id once', () => {
   ));
 
   assert.deepEqual(usage.fetches, Object.fromEntries([['a.example', { fetches: 1, failed: 1 }]]));
+  assert.deepEqual(usage.tools, Object.fromEntries([['WebFetch', 1]]));
 });
 
 test('reads the host of a fetch up to the first /, ?, # or :, lowercased, whole with @', () => {

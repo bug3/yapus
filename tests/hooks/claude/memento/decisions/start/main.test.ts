@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { isRecord } from '../../../../../../hooks/shared/is-record.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../helpers/state/make-state-dirs.ts';
@@ -260,7 +260,7 @@ test('exits 2 with one line on stderr when the plugin directory holds a line bre
 
   cpSync(HOOKS, hooks, { recursive: true });
 
-  const hookRun = spawnSync(process.execPath, [join(hooks, MAIN_PATH)], {
+  const hookRun = spawnWithInput(process.execPath, [join(hooks, MAIN_PATH)], {
     encoding: 'utf8',
     env: makeHookEnv(t).env,
     input: STARTUP,
@@ -276,7 +276,7 @@ test('exits 2 with one line on stderr when the plugin directory holds a line bre
 });
 
 test('exits 0 through the bash entry point', (t) => {
-  const entryRun = spawnSync('bash', [RUN_SH, 'claude/memento/decisions/start'], {
+  const entryRun = spawnWithInput('bash', [RUN_SH, 'claude/memento/decisions/start'], {
     encoding: 'utf8',
     env: makeHookEnv(t).env,
     input: STARTUP,
@@ -287,7 +287,7 @@ test('exits 0 through the bash entry point', (t) => {
 });
 
 function runHook(env: NodeJS.ProcessEnv, stdinText: string, main = MAIN) {
-  return spawnSync(process.execPath, [main], {
+  return spawnWithInput(process.execPath, [main], {
     cwd: env.TMPDIR,
     encoding: 'utf8',
     env,

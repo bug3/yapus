@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { MODE } from '../../../../../../hooks/shared/settings/read-mode.ts';
 import { writeSetting } from '../../../../../../hooks/shared/settings/write-setting.ts';
 import { makeCodex } from '../../../../../helpers/codex/make-codex.ts';
@@ -15,7 +16,7 @@ const INPUT = JSON.stringify({ session_id: 's1', source: 'startup' });
 
 test('gives no rules with the hybrid mode off', (t) => {
   const { env } = makeStateDirs(t, PLUGIN);
-  const run = spawnSync(process.execPath, [MAIN], {
+  const run = spawnWithInput(process.execPath, [MAIN], {
     input: INPUT, env, encoding: 'utf8', timeout: 10000,
   });
 
@@ -27,7 +28,7 @@ test('gives the rules of hybrid on at startup until orchestra is off', (t) => {
   const { bin } = makeCodex(t);
   const options = { env: { ...env, PATH: bin }, encoding: 'utf8', timeout: 10000 } as const;
   const on = spawnSync(process.execPath, [SWITCH, pluginDataDir, 's1', 'on', '--global'], options);
-  const start = spawnSync(process.execPath, [MAIN], { ...options, input: INPUT });
+  const start = spawnWithInput(process.execPath, [MAIN], { ...options, input: INPUT });
 
   assert.match(on.stdout, /\n\nHybrid mode is on:/u);
   assert.match(start.stdout, /"hookEventName":"SessionStart".*"additionalContext":"Hybrid mode/u);
@@ -36,7 +37,7 @@ test('gives the rules of hybrid on at startup until orchestra is off', (t) => {
     choice: 'off', isGlobal: false,
   });
 
-  const run = spawnSync(process.execPath, [MAIN], { ...options, input: INPUT });
+  const run = spawnWithInput(process.execPath, [MAIN], { ...options, input: INPUT });
 
   assert.deepEqual([run.status, run.stdout, run.stderr], [0, '', '']);
 });

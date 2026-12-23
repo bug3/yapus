@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 
 const HOOKS = join(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'hooks');
@@ -107,7 +107,7 @@ test('refuses the writer a research file of another root', (t) => {
 
 test('refuses the writer every path when the project\'s root is not set', (t) => {
   const root = makeTempDir(t);
-  const gateRun = spawnSync(process.execPath, [MAIN], {
+  const gateRun = spawnWithInput(process.execPath, [MAIN], {
     cwd: root,
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PROJECT_DIR: undefined },
@@ -287,7 +287,7 @@ test('writes no file when it allows, refuses or fails', (t) => {
 
 test('refuses the writer a Write to the project\'s settings through the bash entry point', (t) => {
   const root = makeTempDir(t);
-  const entryRun = spawnSync('bash', [RUN_SH, 'claude/orchestra/gates/research'], {
+  const entryRun = spawnWithInput('bash', [RUN_SH, 'claude/orchestra/gates/research'], {
     cwd: root,
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PROJECT_DIR: root },
@@ -331,7 +331,7 @@ function judgeFrom(root: string, cwd: string, filePath: string): unknown {
 }
 
 function runGate(root: string, stdinText: string) {
-  return spawnSync(process.execPath, [MAIN], {
+  return spawnWithInput(process.execPath, [MAIN], {
     cwd: root,
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PROJECT_DIR: root },

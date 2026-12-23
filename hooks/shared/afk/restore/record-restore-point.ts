@@ -1,4 +1,5 @@
-import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import type { SpawnSyncReturns } from 'node:child_process';
+import { spawnWithInput } from '../../spawn/spawn-with-input.ts';
 import { getCallerGitEnv } from './get-caller-git-env.ts';
 import { getIndexStamp, getTreeStamp } from './get-tree-stamp.ts';
 
@@ -172,7 +173,7 @@ function getCommitArgs(tree: string, parent: string | undefined, message: string
 function getGit(cwd: string): Git {
   const env = getCallerGitEnv(process.env);
   const spawn = (args: readonly string[], input?: string): SpawnSyncReturns<string> =>
-    spawnSync('git', args, {
+    spawnWithInput('git', args, {
       cwd,
       encoding: 'utf8',
       env,

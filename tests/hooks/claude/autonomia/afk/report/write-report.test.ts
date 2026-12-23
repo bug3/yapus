@@ -28,6 +28,9 @@ import {
 } from '../../../../../../hooks/claude/orchestra/record-agent-row.ts';
 import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../helpers/run-git.ts';
+import {
+  recordRestorePoint,
+} from '../../../../../../hooks/shared/afk/restore/record-restore-point.ts';
 import { type AfkRun, makeAfkRun } from '../../../shared/afk/helpers/make-afk-run.ts';
 import { addLandingWorktree } from '../helpers/make-landing-run.ts';
 import { getRunName } from '../../../../../../hooks/shared/afk/get-run-directory.ts';
@@ -1619,6 +1622,58 @@ test('gives the work root\'s branch no lines beside a named branch with no own c
       + '&& git push -u origin feat/landing && gh pr create --fill`',
     '- Merge, once the checks pass: `gh pr merge feat/landing`',
   ]);
+});
+
+test('pushes the named branch, not the work root\'s, when the run committed on neither', (t) => {
+  const run = makeAfkRun(t);
+  const root = run.projectRoot;
+  const landing = addLandingWorktree(t, run, LANDING);
+
+  runGit(['switch', '--quiet', '--create', WORK], root);
+  runGit(['commit', '--quiet', '--allow-empty', '--message', 'the person\'s own'], root);
+
+  const restorePoint = getRestorePoint(run);
+
+  writeBranchList(run, LANDING);
+
+  const lines = getLandingLines(writeReport(run.state, restorePoint, process.env).head);
+
+  assert.equal(lines.some((line) => line.includes(`push -u origin ${ WORK }`)), false);
+  assert.equal(lines.some((line) => line.includes(`cd ${ landing }`)), true);
+});
+
+test('writes the report of a run in a repository with no commit yet', (t) => {
+  const run = makeAfkRun(t);
+  const root = run.projectRoot;
+
+  runGit(['checkout', '--quiet', '--orphan', 'feat/first'], root);
+
+  const point = recordRestorePoint(root, `refs/yapus/afk/${ run.state.runId }`);
+  const restorePoint = {
+    commit: point.index, workTree: point.workingTree, branch: point.branch,
+  };
+  const { path } = writeReport(run.state, restorePoint, process.env);
+
+  assert.equal(getSection(readFileSync(path, 'utf8'), 'Commits since the handover'), 'None.');
+});
+
+test('says that the last finish check came before the last revision of the list', (t) => {
+  const run = makeAfkRun(t);
+  const revision = (n: number): string => JSON.stringify({
+    n, time: 't', kind: 'revision', hash: 'h', reason: 'F1 asks for more',
+  });
+
+  writeFileSync(
+    join(run.state.runDirectory, 'record.jsonl'),
+    `${ revision(1) }\n${ revision(4) }\n`,
+  );
+  writeFileSync(join(run.state.runDirectory, 'finish-results.json'),
+    JSON.stringify({ ...RESULTS, lastRow: 3 }));
+
+  const { path } = writeReport(run.state, getRestorePoint(run), process.env);
+
+  assert.match(getSection(readFileSync(path, 'utf8'), 'Finish items'),
+    /^Finish check of 2026-11-30T20:00:00\.000Z, before row 4 revised the list:/u);
 });
 
 test('gives the work root\'s branch alone its lines when it holds a named branch\'s tip', (t) => {

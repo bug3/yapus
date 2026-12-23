@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import {
   getRunStatePath,
 } from '../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
@@ -55,7 +55,7 @@ test('exits 0 with the cause on stderr when the run state cannot be read', (t) =
 
 test('exits 0 with no output on stdin that is not JSON', (t) => {
   const run = makeStopRun(t);
-  const hookRun = spawnSync('bash', [RUN_SH, 'claude/autonomia/afk/wake'], {
+  const hookRun = spawnWithInput('bash', [RUN_SH, 'claude/autonomia/afk/wake'], {
     cwd: import.meta.dirname,
     encoding: 'utf8',
     env: run.env,
@@ -74,7 +74,7 @@ function runWake(run: AfkRun) {
     error: 'server_error',
   };
 
-  return spawnSync('bash', [RUN_SH, 'claude/autonomia/afk/wake'], {
+  return spawnWithInput('bash', [RUN_SH, 'claude/autonomia/afk/wake'], {
     cwd: import.meta.dirname,
     encoding: 'utf8',
     env: run.env,

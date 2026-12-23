@@ -84,6 +84,17 @@ test('gives a problem on its line for a line not of the point form', () => {
   }]);
 });
 
+test('gives a problem for a point that stands in a section of its own', () => {
+  const parsed = parseAgreement([
+    ...WORK, '## Points', PLAIN, '## Deferred', '- P9. money, deferred: whether to pay', ...OK,
+  ].join('\n'));
+  const lines = [...WORK, '## Points', PLAIN, '## Deferred'];
+
+  assert.deepEqual(parsed.problems, [{
+    line: lines.length + 1, detail: 'P9 stands outside ## Points; move it there',
+  }]);
+});
+
 test('gives a problem naming the first line for an id given twice', () => {
   const parsed = parseAgreement(agreement([PLAIN, '- P2. names, not arising: no name']));
 

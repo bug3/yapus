@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import {
   closeSync,
   mkdirSync,
@@ -10,6 +9,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { makeMemoryProject } from '../../../../../../helpers/memory/make-memory-project.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../../../helpers/state/make-state-dirs.ts';
@@ -35,7 +35,7 @@ interface HookRun {
 }
 
 function runHook(cwd: string, input: string, env: NodeJS.ProcessEnv): HookRun {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [MAIN], {
+  const { status, stdout, stderr } = spawnWithInput(process.execPath, [MAIN], {
     cwd,
     encoding: 'utf8',
     env,
@@ -238,7 +238,7 @@ test('exits 0 with no error line when the rule cannot be written to stdout', (t)
     closeSync(unwritable);
   });
 
-  const { status, stderr } = spawnSync(process.execPath, [MAIN], {
+  const { status, stderr } = spawnWithInput(process.execPath, [MAIN], {
     cwd: dir,
     encoding: 'utf8',
     env,

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { execWithInput } from '../../../hooks/shared/spawn/spawn-with-input.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { getGitEnv, runGit } from '../../helpers/run-git.ts';
 
@@ -15,7 +16,7 @@ export function unpackTree(temp: string, ref: string): string {
   ], { ...options, cwd: SOURCE });
 
   mkdirSync(path);
-  execFileSync('tar', ['-xf', '-'], { ...options, input: archive, cwd: path });
+  execWithInput('tar', ['-xf', '-'], { ...options, input: archive, cwd: path });
 
   return path;
 }

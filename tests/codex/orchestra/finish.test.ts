@@ -332,7 +332,7 @@ test('a finish commits the approved index when its environment names another ind
   const other = { GIT_INDEX_FILE: join(lab.root, 'index') };
   const helper = { ...getGitEnv(process.env), ...other };
 
-  execFileSync('git', ['read-tree', 'HEAD'], { cwd, env: helper });
+  execFileSync('git', ['read-tree', 'HEAD'], { cwd, env: helper, timeout: 10000 });
 
   const commit = finishSlice({ ...where, env: { ...lab.env, ...other } }, ARGS);
 

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import {
   chmodSync, existsSync, readdirSync, readFileSync, realpathSync, statSync, utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { execWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import {
   getRestorePointRef,
 } from '../../../../../../hooks/claude/autonomia/afk/restore-point/get-restore-point-ref.ts';
@@ -158,7 +158,7 @@ test('the Claude diagnostic keeps the Git operation name on a working tree failu
     'PATH="$ACTUAL" exec git "$@"', '',
   ].join('\n'), { mode: 0o700 });
 
-  const diagnostic = execFileSync(process.execPath, ['--input-type=module', '-e', [
+  const diagnostic = execWithInput(process.execPath, ['--input-type=module', '-e', [
     `import { getTreeStamp } from ${ JSON.stringify(source.href) };`,
     'try { getTreeStamp(process.cwd()); } catch (error) { console.log(error.message); }',
   ].join('\n')], {
@@ -376,10 +376,11 @@ function createRefs(root: string, names: readonly string[], object: string): voi
     const lines = names.slice(start, start + REFS_PER_SETUP)
       .map((name) => `create ${ name } ${ object }\n`);
 
-    execFileSync('git', ['update-ref', '--stdin'], {
+    execWithInput('git', ['update-ref', '--stdin'], {
       cwd: root,
       env: getGitEnv(process.env),
       input: lines.join(''),
+      timeout: 10000,
     });
   }
 }

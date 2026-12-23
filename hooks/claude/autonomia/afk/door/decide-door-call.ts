@@ -5,7 +5,7 @@ import { backUpPaths } from '../guard/tools/back-up-paths.ts';
 import { getToolVerdict } from '../guard/tools/get-tool-verdict.ts';
 import { appendRunRow, appendRunRowWithin } from '../record/append-run-row.ts';
 import { readFinishList } from '../../../shared/afk/record/read-finish-list.ts';
-import { readRunRows } from '../../../shared/afk/record/read-run-rows.ts';
+import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import type { RefuseRow } from '../state/run-row-kinds.ts';
 import { doorReasons } from './door-reasons.ts';
@@ -26,6 +26,14 @@ interface Step {
 interface GuardedStep extends Step {
   readonly apiSteps: number;
   readonly judgeKeySkipped: () => GuardVerdict;
+}
+
+// The reviewer that reads the judge diff of an item, and whether from its
+// first line.
+interface Reader {
+  readonly item: string;
+  readonly agentId: string;
+  readonly isFromTop: boolean;
 }
 
 const ALLOW: Decision = { kind: 'allow' };
@@ -81,7 +89,7 @@ export function decideDoorCall(
   const item = getJudgeItem(call, runDirectory);
 
   if (item !== undefined && call.agentId !== undefined) {
-    recordJudgeAgent(step, { item, agentId: call.agentId });
+    recordJudgeAgent(step, { item, agentId: call.agentId, isFromTop: isFromTop(call) });
 
     return ALLOW;
   }
@@ -204,20 +212,41 @@ function claimApiStep(call: DoorCall, step: GuardedStep): Decision {
   return n === undefined ? answerVerdict(step.judgeKeySkipped(), call, step) : ALLOW;
 }
 
-// A judge-agent row tying the reviewer to the item it reads, unless the
-// reviewer's last such row names the item already (a long diff read in
-// parts).
-function recordJudgeAgent(
-  { runDirectory, time }: Step,
-  reader: { readonly item: string; readonly agentId: string },
-): void {
+// A judge-agent row tying the reviewer to the item it reads, unless its last
+// such row names the item and this is a further part of the same reading. A
+// new reading, of a reviewer sent back, follows a later judge row of the item
+// when it starts at the diff's first line, since a later part alone may belong
+// to a diff that changed while it was read, and with no such row its verdict.
+function recordJudgeAgent({ runDirectory, time }: Step, reader: Reader): void {
   const { item, agentId } = reader;
-  const last = readRunRows(runDirectory)
-    .findLast((row) => row.kind === 'judge-agent' && row.fields.agentId === agentId);
 
-  if (last?.fields.item !== item) {
+  if (isNewReading(readRunRows(runDirectory), reader)) {
     appendRunRow(runDirectory, { kind: 'judge-agent', item, agentId }, time);
   }
+}
+
+function isNewReading(
+  rows: readonly StoredRow[],
+  { item, agentId, isFromTop: isTop }: Reader,
+): boolean {
+  const last = rows.findLast(({ kind, fields }) =>
+    kind === 'judge-agent' && fields.agentId === agentId);
+
+  if (last?.fields.item !== item) {
+    return true;
+  }
+
+  const later = rows.filter(({ n }) => n > last.n);
+  const isJudgedAgain = later.some(({ kind, fields }) => kind === 'judge' && fields.item === item);
+
+  return isJudgedAgain
+    ? isTop
+    : later.some(({ kind, fields }) => kind === 'verdict' && fields.agentId === agentId);
+}
+
+// Whether a Read starts at the file's first line, as it does with no offset.
+function isFromTop({ input }: DoorCall): boolean {
+  return typeof input.offset !== 'number' || input.offset <= 1;
 }
 
 function getQuestionReason(record: string, rows: readonly number[]): string {

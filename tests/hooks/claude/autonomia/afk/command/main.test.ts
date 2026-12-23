@@ -3,6 +3,7 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { startRun } from '../../../../../../hooks/claude/autonomia/afk/command/start-run.ts';
 import {
   writePromptFile,
@@ -733,7 +734,7 @@ function runPromptHook(
   prompt: string,
   roots: { readonly projectRoot: string; readonly cwd: string },
 ): SpawnSyncReturns<string> {
-  return spawnSync('bash', [RUN_SH, 'claude/autonomia/afk/prompt'], {
+  return spawnWithInput('bash', [RUN_SH, 'claude/autonomia/afk/prompt'], {
     encoding: 'utf8',
     input: JSON.stringify({ session_id: SESSION_ID, prompt, cwd: roots.cwd }),
     env: { ...start.env, CLAUDE_PROJECT_DIR: roots.projectRoot },

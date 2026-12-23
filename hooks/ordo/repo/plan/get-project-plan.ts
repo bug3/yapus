@@ -4,6 +4,7 @@ import { getProjectDirectory } from '../../../shared/hooks-path/get-project-dire
 import type { Template } from '../files/read-templates.ts';
 import type { Language } from '../language/languages.ts';
 import { getGitignoreText } from './get-gitignore-text.ts';
+import { getLinkRefusals } from './get-link-refusals.ts';
 import { getRefusals } from './get-refusals.ts';
 import { getRootRefusal } from './get-root-refusal.ts';
 import { getScopes } from './get-scopes.ts';
@@ -105,13 +106,16 @@ function getPlan(root: string, env: NodeJS.ProcessEnv, input: PlanInput): PlanRe
     ...isInstall ? GITIGNORE_WRITES[language](root) : [],
     ...isInstall ? [{ target: LANGUAGE_RECORD, text: `${ language }\n` }] : [],
   ];
+  const written = [...writes.map(({ target }) => target), ...PACKAGE_PATHS[language], STAMP];
   const touched = [
     ...writes.map(({ target }) => target),
     ...removals,
     ...PACKAGE_PATHS[language],
     STAMP,
   ];
-  const refusals = getRefusals(root, touched, env);
+  const linkRefusals = getLinkRefusals(root, { written, removed: removals });
+  // git gives no status of a path beyond a link.
+  const refusals = linkRefusals.length > 0 ? linkRefusals : getRefusals(root, touched, env);
 
   if (refusals.length > 0) {
     return { refusals };

@@ -109,6 +109,20 @@ test('says where the edits are when a writing Codex ends without a readable answ
     + `${ job.folder }\njob: ${ basename(job.directory) }`);
 });
 
+test('keeps the summary of a writing Codex that leaves its answer blank', async (t) => {
+  const job = prepare(t, 'write');
+  const { bin } = makeCodex(t, {
+    answer: { status: 'DONE', verdict: 'none', summary: 'Repaired a.ts', answer: '' },
+  });
+
+  await runJob(job, { PATH: bin });
+
+  const { kind, text } = readRecord(join(job.directory, 'result.json'));
+
+  assert.equal(kind, 'answered');
+  assert.match(String(text), /^DONE\nnone\nRepaired a\.ts\nanswer: /u);
+});
+
 test('gives the answer back when the agent record cannot be written', async (t) => {
   const job = prepare(t, 'read');
   const dataDir = join(job.directory, 'brief.md');

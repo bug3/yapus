@@ -4,7 +4,7 @@ import { maskApiKeys } from '../guard/bash/get-money-skip.ts';
 import type { RunBranch } from '../landing/get-run-branch.ts';
 import { getRunDiff } from '../record/get-judge-diff.ts';
 import { getLiveAsks } from '../record/get-live-asks.ts';
-import { hashText } from '../../../../shared/files/hash-text.ts';
+import { hashReview } from '../record/judge/hash-review.ts';
 import type { StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import type {
   AskedFrom,
@@ -38,12 +38,12 @@ type CheckedResult = ItemResult & { readonly outcome: 'pass' | AskedFrom };
 // skipped MCP call, is guarded by that row and never handed to bash; a
 // command the Bash guard would skip, refuse or back up does not run and is
 // guarded, with why; any other runs from the run's work root within its limit.
-// A review passes or fails by the item's last verdict row while the diff of
-// its paths on the run's branch (getRunDiff) hashes as that verdict's does,
-// and is unjudged otherwise, with the reviewer that left no verdict as its
-// tail (getUnjudged), or, with why as its tail, when the repository does not
-// hold the branch finish.json names. An item whose check the guard
-// kept from running is held
+// A review passes or fails by the last verdict row on the item's text and the
+// diff of its paths on the run's branch (getRunDiff) as they are now
+// (hashReview), and is unjudged without one, with the reviewer that left no
+// verdict as its tail (getUnjudged), or, with why as its tail, when the
+// repository does not hold the branch finish.json names. An item whose check
+// the guard kept from running is held
 // when a hold row ties it to a guard row getHoldRefusal lets hold it;
 // an item whose check ran is never held. An item that neither passes nor is
 // held is asked while a live ask of the record (getLiveAsks) names it, with
@@ -53,7 +53,7 @@ export async function getItemResult(item: FinishItem, run: ItemRun): Promise<Ite
   const { id, check } = item;
   const result = check.kind === 'command'
     ? await checkCommand(id, check, run)
-    : checkReview(id, check, run);
+    : checkReview(item, check, run);
 
   if (result.outcome === 'pass') {
     return result;
@@ -132,23 +132,25 @@ function getGuardReason(id: string, verdict: Exclude<GuardVerdict, { kind: 'pass
   }
 }
 
-function checkReview(id: string, check: ReviewCheck, run: ItemRun): CheckedResult {
+function checkReview({ id, text }: FinishItem, check: ReviewCheck, run: ItemRun): CheckedResult {
   const { state, rows, branch } = run;
-  const verdict = rows.findLast((row) => row.kind === 'verdict' && row.fields.item === id);
 
   if (branch.kind === 'missing') {
     return { id, outcome: 'unjudged', tail: getMissingBranchReason(branch.name) };
   }
 
-  if (verdict === undefined) {
+  if (!rows.some((row) => row.kind === 'verdict' && row.fields.item === id)) {
     return getUnjudged(id, rows);
   }
 
-  if (verdict.fields.hash !== hashText(getRunDiff(state, branch, check.paths))) {
-    return getUnjudged(id, rows);
-  }
+  // A reviewer of an older diff can return after the one of this diff.
+  const hash = hashReview(text, getRunDiff(state, branch, check.paths));
+  const verdict = rows.findLast(({ kind, fields }) =>
+    kind === 'verdict' && fields.item === id && fields.hash === hash);
 
-  return { id, outcome: verdict.fields.verdict === 'APPROVE' ? 'pass' : 'fail' };
+  return verdict === undefined
+    ? getUnjudged(id, rows)
+    : { id, outcome: verdict.fields.verdict === 'APPROVE' ? 'pass' : 'fail' };
 }
 
 // An unjudged review item, with a tail naming the reviewer that read the

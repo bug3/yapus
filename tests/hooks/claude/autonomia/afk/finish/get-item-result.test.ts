@@ -17,7 +17,9 @@ import {
   getJudgeDiff,
   getRestoreTreeRef,
 } from '../../../../../../hooks/claude/autonomia/afk/record/get-judge-diff.ts';
-import { hashText } from '../../../../../../hooks/shared/files/hash-text.ts';
+import {
+  hashReview,
+} from '../../../../../../hooks/claude/autonomia/afk/record/judge/hash-review.ts';
 import {
   readRunRows,
   type StoredRow,
@@ -150,6 +152,21 @@ test('fails a review whose last verdict asks for rework of the diff as it is now
   const rows = [verdict(1, 'APPROVE', hashDiff(run)), verdict(2, 'REWORK', hashDiff(run))];
 
   return assertReview(run, rows, { id: 'F2', outcome: 'fail' });
+});
+
+test('keeps the verdict on the diff as it is now when one on an older diff comes later', (t) => {
+  const run = makeReviewRun(t);
+  const rows = [verdict(1, 'APPROVE', hashDiff(run)), verdict(2, 'REWORK', 'an older hash')];
+
+  return assertReview(run, rows, { id: 'F2', outcome: 'pass' });
+});
+
+test('leaves a review unjudged when the item asks for more than its verdict judged', async (t) => {
+  const run = makeReviewRun(t);
+  const rows = [verdict(1, 'APPROVE', hashDiff(run))];
+  const item = { ...REVIEW, text: `${ REVIEW.text } and explains its exit codes` };
+
+  assert.equal((await getItemResult(item, at(run, rows))).outcome, 'unjudged');
 });
 
 test('leaves a review unjudged when its paths changed after the last verdict', (t) => {
@@ -550,7 +567,7 @@ function writeLandingWork(root: string): void {
 }
 
 function hashDiff(run: AfkRun): string {
-  return hashText(getJudgeDiff(run.projectRoot, run.state.runId, ['docs/**']));
+  return hashReview(REVIEW.text, getJudgeDiff(run.projectRoot, run.state.runId, ['docs/**']));
 }
 
 function command(text: string, limitSeconds = 60): FinishItem {

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { spawnWithInput } from '../../../hooks/shared/spawn/spawn-with-input.ts';
 import { SOURCE } from '../../../hooks/codex/package/resolve-plugins.ts';
 import { remember } from '../../../hooks/codex/memento/remember.ts';
 import type { Hook } from '../../../hooks/codex/session/read-hook.ts';
@@ -36,7 +37,7 @@ function scenario(t: TestContext) {
   const handoff = (session: string, ...args: string[]) => spawnSync(process.execPath,
     [join(SOURCE, 'hooks/claude/memento/handoff/main.ts'), session, ...args],
     { cwd, env, encoding: 'utf8', timeout: 10000 });
-  const claude = (session: string, prompt: string) => spawnSync(process.execPath,
+  const claude = (session: string, prompt: string) => spawnWithInput(process.execPath,
     [join(SOURCE, 'hooks/claude/memento/remember/main.ts')], {
       cwd, env, encoding: 'utf8', timeout: 10000,
       input: JSON.stringify({ session_id: session, prompt }),

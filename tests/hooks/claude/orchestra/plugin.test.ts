@@ -13,6 +13,7 @@ import {
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
+import { spawnWithInput } from '../../../../hooks/shared/spawn/spawn-with-input.ts';
 import {
   CONTRACT_PATH,
   getContext,
@@ -281,7 +282,7 @@ test('refuses the research writer a Write to a project file with orchestra alone
     tool_name: 'Write',
     tool_input: { file_path: join(root, 'notes.md'), content: 'text\n' },
   });
-  const decisions = readWriteCommands().map((command) => readDecision(spawnSync(
+  const decisions = readWriteCommands().map((command) => readDecision(spawnWithInput(
     'bash',
     ['-c', String(command)],
     {
@@ -788,7 +789,7 @@ function runSubagentStart(
   const [file, args] = stdin === 'closed'
     ? ['/bin/sh', ['-c', 'exec "$@" <&-', 'sh', shell, ...shellArgs]]
     : [shell, shellArgs];
-  const { error, status, stdout, stderr } = spawnSync(file, args, {
+  const { error, status, stdout, stderr } = spawnWithInput(file, args, {
     encoding: 'utf8',
     env: { ...baseEnv, ...env, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: makeTempDir(t) },
     ...stdin === undefined ? { input: payload } : { stdio: ['ignore', 'pipe', 'pipe'] },
@@ -1038,7 +1039,7 @@ interface Write {
 // A Write command run as the write says.
 function runWrite(command: string, plugin: Plugin, write: Write): Answer {
   const { shell, payload, project, env, baseEnv = process.env } = write;
-  const commandRun = spawnSync(shell, ['-c', command], {
+  const commandRun = spawnWithInput(shell, ['-c', command], {
     encoding: 'utf8',
     env: {
       ...baseEnv,
@@ -1090,7 +1091,7 @@ function makeFailingPlugin(
 // A registered command run under the shell named, bash unless a test names
 // another, with the plugin's root and data dir.
 function runRegistered(command: string, plugin: Plugin, shell = 'bash'): SpawnSyncReturns<string> {
-  return spawnSync(shell, ['-c', command], {
+  return spawnWithInput(shell, ['-c', command], {
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PLUGIN_ROOT: plugin.root, CLAUDE_PLUGIN_DATA: plugin.dataDir },
     input: '',

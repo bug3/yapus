@@ -3,6 +3,7 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { spawnWithInput } from '../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { makeTempDir } from '../../../helpers/make-temp-dir.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
@@ -142,7 +143,7 @@ test('exits 0 from the remember command when run.sh exits 2', (t) => {
   mkdirSync(join(pluginRoot, 'runtime'));
   writeFileSync(join(pluginRoot, 'runtime', 'run.sh'), 'exit 2\n');
 
-  const commandRun = spawnSync('/bin/sh', ['-c', REMEMBER_COMMAND], {
+  const commandRun = spawnWithInput('/bin/sh', ['-c', REMEMBER_COMMAND], {
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PLUGIN_ROOT: pluginRoot },
     input: '',
@@ -250,7 +251,7 @@ function makeFailingPlugin(
 // A registered command run under the shell named, bash unless a test names
 // another, with the plugin's root and data dir.
 function runRegistered(command: string, plugin: Plugin, shell = 'bash'): SpawnSyncReturns<string> {
-  return spawnSync(shell, ['-c', command], {
+  return spawnWithInput(shell, ['-c', command], {
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PLUGIN_ROOT: plugin.root, CLAUDE_PLUGIN_DATA: plugin.dataDir },
     input: '',

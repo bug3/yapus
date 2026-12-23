@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { makeTempDir } from '../../../../helpers/make-temp-dir.ts';
 import { makeStateDirs } from '../../../../helpers/state/make-state-dirs.ts';
 
@@ -36,7 +36,7 @@ test('exits 2 and names the reason for stdin it cannot read', (t) => {
 });
 
 test('exits 0 through the bash entry point for an ended launch', (t) => {
-  const entryRun = spawnSync('bash', [RUN_SH, 'claude/orchestra/end'], {
+  const entryRun = spawnWithInput('bash', [RUN_SH, 'claude/orchestra/end'], {
     encoding: 'utf8',
     env: makeHook(t).env,
     input: END,
@@ -61,7 +61,7 @@ test('exits 2 with one line on stderr for a data dir that names no plugin', (t) 
 // In the test's own directory, so a hook that takes an empty data directory
 // for the working directory writes nothing into the repository.
 function runHook(env: NodeJS.ProcessEnv, stdinText: string) {
-  return spawnSync(process.execPath, [MAIN], {
+  return spawnWithInput(process.execPath, [MAIN], {
     cwd: env.TMPDIR,
     encoding: 'utf8',
     env,

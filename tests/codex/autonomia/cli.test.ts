@@ -7,6 +7,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test, type TestContext } from 'node:test';
+import { spawnWithInput } from '../../../hooks/shared/spawn/spawn-with-input.ts';
 import { afkPlaces } from '../../../hooks/codex/autonomia/afk/afk-places.ts';
 import { answerHook } from '../../../hooks/codex/autonomia/afk/answer-hook.ts';
 import { answerPrompt } from '../../../hooks/codex/autonomia/afk/prompt/answer-prompt.ts';
@@ -71,7 +72,7 @@ function makePluginRoot(t: TestContext): string {
 
 // Runs the autonomia hook at the path with the stdin, as Codex runs it.
 function runHook(path: string, place: Place, stdin: string) {
-  return spawnSync(process.execPath, [path], {
+  return spawnWithInput(process.execPath, [path], {
     cwd: place.projectRoot, env: place.env, input: stdin, encoding: 'utf8', timeout: 60000,
   });
 }

@@ -3,6 +3,7 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { chmodSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import {
   readRunState,
 } from '../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
@@ -174,7 +175,7 @@ function runHook(
   programArgs: readonly string[],
   input: string,
 ): SpawnSyncReturns<string> {
-  return spawnSync('bash', [RUN_SH, ...programArgs], {
+  return spawnWithInput('bash', [RUN_SH, ...programArgs], {
     encoding: 'utf8',
     env: hookEnv.env,
     input,

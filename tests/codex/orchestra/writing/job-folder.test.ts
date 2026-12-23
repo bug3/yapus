@@ -67,7 +67,7 @@ function commit(folder: Folder, files: readonly (readonly [string, string])[]): 
 
 function hasRef(lab: Lab, ref: string): boolean {
   return spawnSync('git', ['show-ref', '--verify', '--quiet', ref], {
-    cwd: lab.cwd, env: getGitEnv(process.env),
+    cwd: lab.cwd, env: getGitEnv(process.env), timeout: 10000,
   }).status === 0;
 }
 

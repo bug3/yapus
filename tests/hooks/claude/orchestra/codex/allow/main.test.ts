@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { spawnWithInput } from '../../../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { getContext } from '../../../../../../hooks/claude/orchestra/codex/start/get-context.ts';
 import {
   formatRunCommand,
@@ -76,7 +76,7 @@ test('allows the exact outcome command for any agent of this session', (t) => {
 });
 
 function hook(env: NodeJS.ProcessEnv, input: string): string {
-  const call = spawnSync('bash', [RUN_SH, 'claude/orchestra/codex/allow'], {
+  const call = spawnWithInput('bash', [RUN_SH, 'claude/orchestra/codex/allow'], {
     env, input, encoding: 'utf8', timeout: 5000,
   });
 

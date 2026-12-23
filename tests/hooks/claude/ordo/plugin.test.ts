@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { DASHES } from '../../../../hooks/shared/ordo/get-dash-lines.ts';
 import {
   getEnvWithoutCompileCache,
@@ -118,6 +119,8 @@ interface CommandOptions {
   readonly stdinText: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly baseEnv?: NodeJS.ProcessEnv;
+  // A temporary directory of its own when left out.
+  readonly home?: string;
 }
 
 type StandInOptions = Omit<CommandOptions, 'baseEnv'>;
@@ -172,7 +175,7 @@ test('exits 0 on a Write that adds a dash in a project on the exclusion list', (
   assert.deepEqual([commandRun.status, commandRun.stderr], [0, '']);
 });
 
-test('reads a Write larger than the pipe buffer and exits 0 in a listed project', (t) => {
+test('reads a Write larger than the pipe buffer and exits 0 in a listed project', async (t) => {
   const project = makeTempRepo(t);
   const home = makeListingHome(t, [realpathSync(project)]);
   const content = `${ 'a'.repeat(LARGE_WRITE_BYTES) }${ EM_DASH }\n`;
@@ -180,7 +183,10 @@ test('reads a Write larger than the pipe buffer and exits 0 in a listed project'
     tool_name: 'Write',
     tool_input: { file_path: '/r/a.md', content },
   });
-  const commandRun = runRegisteredCommand(t, home, { project, stdinText });
+  // Through a pipe, which breaks when the hook ends before it has read it.
+  const commandRun = await runCommandAsync(t, COMMAND, {
+    plugin: PLUGIN, stdinText, env: { CLAUDE_PROJECT_DIR: project }, home,
+  });
 
   assert.deepEqual([commandRun.error, commandRun.status, commandRun.stderr], [undefined, 0, '']);
 });
@@ -544,7 +550,7 @@ function runRegisteredCommand(
   );
   const projectEnv = project === undefined ? {} : { CLAUDE_PROJECT_DIR: project };
 
-  return spawnSync('bash', ['-c', COMMAND], {
+  return spawnWithInput('bash', ['-c', COMMAND], {
     encoding: 'utf8',
     env: { ...sessionEnv, ...projectEnv, CLAUDE_PLUGIN_ROOT: PLUGIN, HOME: home, TMPDIR: tempDir },
     input: stdinText,
@@ -556,7 +562,7 @@ function runRegisteredCommand(
 // variables of env over baseEnv, the test's own unless given, in a session with
 // no project directory, no exclusion list and no LC_ALL but one env gives.
 function runCommand(t: TestContext, command: string, run: CommandOptions) {
-  return spawnSync('bash', ['-c', command], getRunOptions(t, run));
+  return spawnWithInput('bash', ['-c', command], getRunOptions(t, run));
 }
 
 // What runCommand answers, without blocking the test's process. Its error is
@@ -626,7 +632,7 @@ async function mapPooled<Worker, Answer>(
 // own, the session's environment and stdinText as stdin.
 function getRunOptions(
   t: TestContext,
-  { plugin, stdinText, env = {}, baseEnv = process.env }: CommandOptions,
+  { plugin, stdinText, env = {}, baseEnv = process.env, home }: CommandOptions,
 ) {
   const sessionEnv = Object.fromEntries(
     Object.entries(baseEnv)
@@ -639,7 +645,7 @@ function getRunOptions(
       ...sessionEnv,
       ...env,
       CLAUDE_PLUGIN_ROOT: plugin,
-      HOME: makeTempDir(t),
+      HOME: home ?? makeTempDir(t),
       TMPDIR: makeTempDir(t),
     },
     input: stdinText,
@@ -719,7 +725,7 @@ function runBroken(
   mkdirSync(join(root, 'runtime'));
   broken.arrange?.(join(root, 'runtime'));
 
-  return spawnSync(BASH, ['-c', COMMAND], {
+  return spawnWithInput(BASH, ['-c', COMMAND], {
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PLUGIN_ROOT: root, ...broken.env?.(t) },
     input: stdinText,

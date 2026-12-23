@@ -15,5 +15,6 @@ export function getBranchNameViolation(name: string, types: Catalog): string | u
   return isNamed
     ? undefined
     : `branch \`${ name }\` is not \`<type>/<slug>\` (type from ${ types.path }, slug of `
-      + `lowercase letters, digits and hyphens, at most ${ String(MAX_SLUG_LENGTH) }); name it so`;
+      + `lowercase letters and digits, a single hyphen between words, at most ${
+        String(MAX_SLUG_LENGTH) }); name it so`;
 }

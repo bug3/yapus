@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { spawnWithInput } from '../../hooks/shared/spawn/spawn-with-input.ts';
 import {
   getEnvWithoutCompileCache,
 } from '../helpers/compile-cache/get-env-without-compile-cache.ts';
@@ -499,7 +500,7 @@ function makeStepSandbox(t: TestContext, step: string, stubSource = ECHO_HOOK): 
 function run(sandbox: string, hookName: string, options: RunOptions) {
   const { input, env, cwd, runSh = join(sandbox, 'run.sh'), args = [] } = options;
 
-  return spawnSync(
+  return spawnWithInput(
     BASH,
     [runSh, hookName, ...args],
     {

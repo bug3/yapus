@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { execWithInput } from '../../../hooks/shared/spawn/spawn-with-input.ts';
 import { setup } from './setup.ts';
 
 test('excludes linked worktrees from rules, dashes, gh and Git and restores all four', (t) => {
@@ -14,7 +14,7 @@ test('excludes linked worktrees from rules, dashes, gh and Git and restores all 
   const run = (name: string, tool: string, command: string) => {
     const directory = join(plugin, '..', name);
 
-    return execFileSync(process.execPath, [join(directory, 'hooks/codex', name, 'main.ts')], {
+    return execWithInput(process.execPath, [join(directory, 'hooks/codex', name, 'main.ts')], {
       cwd: linked, env: { ...env, PLUGIN_ROOT: directory }, encoding: 'utf8', timeout: 10000,
       input: JSON.stringify({
         hook_event_name: 'PreToolUse', cwd: linked, session_id: 'linked', tool_name: tool,
