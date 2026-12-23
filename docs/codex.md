@@ -51,7 +51,7 @@ In a session, call a skill by its full name, such as `$ordo:machine`:
 | Plugin | Skills |
 | --- | --- |
 | ordo | `ordo:machine`, `ordo:upgrade`, `ordo:repo`, `ordo:exclude`, `ordo:include` |
-| memento | `memento:organize`, `memento:upgrade`, `memento:record`, `memento:handoff` |
+| memento | `memento:organize`, `memento:record`, `memento:handoff` |
 | orchestra | `orchestra:write-plan`, `orchestra:status`, `orchestra:switch`, `orchestra:agent-limit`, `orchestra:agent-report`, `orchestra:bug-hunt` |
 | contextus | `contextus:discussion`, `contextus:deep-dive`, `contextus:dive-report` |
 | autonomia | `autonomia:afk` |

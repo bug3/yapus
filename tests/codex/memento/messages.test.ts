@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import fs, {
+import {
   appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync,
 } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { prepareLayout } from '../../../hooks/codex/memento/commands/prepare-layout.ts';
@@ -436,11 +435,11 @@ test('organize previews before accepting, verifies a backup and preserves prior 
   mkdirSync(dirname(existing), { recursive: true });
   writeFileSync(existing, 'prior\n');
   say('organize');
-  const preview = prepareLayout(hook, cwd, { action: 'organize' });
+  const preview = prepareLayout(hook, cwd);
   const digest = /"digest":"([a-f0-9]+)"/.exec(preview)?.[1];
 
   assert.ok(digest !== undefined);
-  const run = () => prepareLayout(hook, cwd, { action: 'organize', accepted: digest });
+  const run = () => prepareLayout(hook, cwd, digest);
 
   assert.throws(run, /explicit approval/);
   assert.equal(existsSync(join(cwd, '.yapus/memory/work')), false);
@@ -455,59 +454,21 @@ test('organize previews before accepting, verifies a backup and preserves prior 
   assert.equal(existsSync(join(cwd, '.yapus/memory/reference')), true);
 });
 
-test('upgrade keeps the old session id and takes an independent copy', (t) => {
-  const { hook, cwd, say } = fixture(t);
-  const source = join(cwd, '.yapus/prompts/prior.jsonl');
+test('a session start says nothing about files of the older layout', (t) => {
+  const { cwd, send, say } = fixture(t);
+  const olderLog = join(cwd, '.yapus/prompts/prior.jsonl');
+  const olderPlan = join(cwd, '.yapus/plans/older.md');
 
-  mkdirSync(dirname(source), { recursive: true });
-  const prior = { time: new Date(DEC).toISOString(), prompt: 'old' };
+  say('one');
+  const without = send('SessionStart', { source: 'compact' });
 
-  writeFileSync(source, `${ JSON.stringify(prior) }\n`);
-  say('upgrade');
-  const preview = prepareLayout(hook, cwd, { action: 'upgrade' });
-  const digest = /"digest":"([a-f0-9]+)"/.exec(preview)?.[1];
+  mkdirSync(dirname(olderLog), { recursive: true });
+  mkdirSync(dirname(olderPlan), { recursive: true });
+  writeFileSync(olderLog, `${ JSON.stringify({ time: DEC, prompt: 'old' }) }\n`);
+  writeFileSync(olderPlan, '# Older\n');
 
-  assert.ok(digest !== undefined);
-  say(`approve ${ digest }`, new Date(Date.now() + 1000).toISOString());
-  const report = prepareLayout(hook, cwd, { action: 'upgrade', accepted: digest });
-
-  assert.match(report, /backup/);
-  assert.equal(findSessionFile(getHarnessDirectory(cwd, 'claude'), 'prior').kind, 'file');
-  assert.equal(existsSync(source), false);
-});
-
-test('upgrade stops a log move the approval did not list', (t) => {
-  const { hook, cwd, say } = fixture(t);
-  const folder = join(cwd, '.yapus/prompts');
-  const late = join(folder, 'late.jsonl');
-  const copy = fs.cpSync;
-  const line = (prompt: string) => `${ JSON.stringify({ time: DEC, prompt }) }\n`;
-
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 'prior.jsonl'), line('old'));
-  say('upgrade');
-  const preview = prepareLayout(hook, cwd, { action: 'upgrade' });
-  const digest = /"digest":"([a-f0-9]+)"/.exec(preview)?.[1];
-
-  assert.ok(digest !== undefined);
-  say(`approve ${ digest }`, new Date(Date.now() + 1000).toISOString());
-  // A log that arrives once its folder is backed up.
-  const backup = t.mock.method(fs, 'cpSync', (...args: Parameters<typeof fs.cpSync>) => {
-    copy(...args);
-    writeFileSync(late, line('late'));
-  });
-
-  syncBuiltinESMExports();
-
-  try {
-    assert.throws(() => prepareLayout(hook, cwd, { action: 'upgrade', accepted: digest }),
-      /Moves differ/);
-  } finally {
-    backup.mock.restore();
-    syncBuiltinESMExports();
-  }
-
-  assert.equal(existsSync(late), true);
+  assert.match(JSON.stringify(without), /one/);
+  assert.deepEqual(send('SessionStart', { source: 'compact' }), without);
 });
 
 test('a failed patch cannot link a preexisting matching plan', (t) => {

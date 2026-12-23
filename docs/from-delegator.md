@@ -5,7 +5,7 @@ description: How to move from delegator to orchestra, memento, contextus and aut
 
 ## Moving from delegator
 
-The work **delegator** did is now divided among four plugins: **orchestra** for the plan, the subagents and the reviews, **memento** for the prompt log, the memory and the decision record, **contextus** for the discussion and the research before a plan, and **autonomia** for the unattended run. **ordo** stays as it was. The commands kept their names, with one change: `consolidate-memory` is now `organize`.
+The work **delegator** did is now divided among four plugins: **orchestra** for the plan, the subagents and the reviews, **memento** for the prompt log, the memory and the decision record, **contextus** for the discussion and the research before a plan, and **autonomia** for the unattended run. **ordo** stays as it was. The commands kept their names, with two changes: `consolidate-memory` is now `organize`, and `upgrade` is gone.
 
 ### Steps
 
@@ -36,7 +36,6 @@ Then rewrite what you wrote with the old prefix:
 | `/delegator:bug-hunt` | `/orchestra:bug-hunt` |
 | `/delegator:agent-report` | `/orchestra:agent-report` |
 | `/delegator:write-plan` | `/orchestra:write-plan` |
-| `/delegator:upgrade` | `/memento:upgrade` |
 | `/delegator:consolidate-memory` | `/memento:organize` |
 | `/delegator:discussion` | `/contextus:discussion` |
 | `/delegator:deep-dive` | `/contextus:deep-dive` |

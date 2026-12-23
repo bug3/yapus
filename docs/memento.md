@@ -11,7 +11,7 @@ memento keeps the prompt log, the project's memory and the decision record. `/or
 
 The prompt log keeps what the person typed, so a compaction does not lose it. memento writes each prompt, with its time, as one JSON line to the session's file, `.yapus/sessions/<harness>/<YYYY-MM>/<DD>T<HH-MM-SS>Z_<session id>.jsonl`, `<harness>` being `claude` under the directory a Claude Code session opened in and `codex` under the main checkout for Codex, whose session id is its thread id, named for the UTC time of the session's first prompt. A write to a file in a plan's directory adds a line that names the plan and the file. Right after a compaction it gives the session those prompts back, the newest that fit in 5,400 characters, with the paths of the five newest plans in `.yapus/plans/`.
 
-It creates the sessions directory with a `.gitignore` that keeps it out of git; the person changes that file to keep their prompts in git. `/memento:upgrade` moves the files of an older layout, `.yapus/prompts/` and the plans directly in `.yapus/plans/`, into this one and prints each move.
+It creates the sessions directory with a `.gitignore` that keeps it out of git; the person changes that file to keep their prompts in git.
 
 ### Memory
 
@@ -69,5 +69,4 @@ Limits of the decision record:
 
 | Command | Effect |
 | --- | --- |
-| `/memento:upgrade` | the `.yapus/` files of an older layout moved into the present one |
 | `/memento:organize` | `.yapus/memory` created and the steps that sort the auto memory into it, made after the person's ok, with the changes for a lesson that goes to a check, the repository's text or the person's rules |
