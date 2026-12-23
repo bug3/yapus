@@ -9,6 +9,7 @@ import { context, deny, isActive } from '../session/run-hook.ts';
 import { writeRecord } from '../../shared/files/write-record.ts';
 import { nativeAgent } from '../package/agents/native-agent.ts';
 import { CAPACITY } from './jobs/ledger.ts';
+import { hybridRules } from './hybrid/rules.ts';
 import { admitNative, isNative } from './native-role.ts';
 
 const PREFIX = 'mcp__yapus_orchestra__';
@@ -82,6 +83,7 @@ export function register(hook: Hook): Fields | undefined {
       'Under workspace-write a land command writes .git and asks for approval. Report a refusal.',
       'Use the status skill to run a named check. Use original MCP approvals for other tools.',
       'Only an independent APPROVE on the current diff counts. Do not expose prior conversations.',
+      ...hybridRules(hook.env, hook.session),
     ].join('\n'));
   }
 

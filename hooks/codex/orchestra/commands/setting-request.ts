@@ -4,15 +4,16 @@ import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { parseChange } from '../../../shared/settings/parse-change.ts';
 import { BUG_HUNT } from '../../../shared/settings/read-bug-hunt.ts';
+import { HYBRID } from '../../../shared/settings/hybrid/read-hybrid.ts';
 import { LIMIT } from '../../../shared/settings/read-limit.ts';
 import { MODE } from '../../../shared/settings/read-mode.ts';
 import type { Setting } from '../../../shared/settings/resolve-setting.ts';
 import type { Hook } from '../../session/read-hook.ts';
 import { typed } from '../../session/prompt-proof.ts';
 
-const COMMAND = /^(?:[$/])?(?:orchestra:)?(agent-limit|switch|bug-hunt)\s+((?:--global\s+)?(?:on|off|\d+)(?:\s+--global)?)$/;
+const COMMAND = /^(?:[$/])?(?:orchestra:)?(agent-limit|switch|bug-hunt|hybrid)\s+((?:--global\s+)?(?:on|off|\d+)(?:\s+--global)?)$/;
 const SKILLS: readonly (readonly [string, Setting<string | number>])[] = [
-  ['agent-limit', LIMIT], ['switch', MODE], ['bug-hunt', BUG_HUNT],
+  ['agent-limit', LIMIT], ['switch', MODE], ['bug-hunt', BUG_HUNT], ['hybrid', HYBRID],
 ];
 
 // The desktop skill picker sends a link to the selected installed skill.

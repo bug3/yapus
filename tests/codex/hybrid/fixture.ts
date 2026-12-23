@@ -22,7 +22,7 @@ export function fixture(t: TestContext): ReturnType<typeof makeFixture> {
 function makeFixture(t: TestContext) {
   const lab = makeLab(t);
   const { root, cwd, codex } = lab;
-  const env = { ...lab.env, PATH: `${ root }:${ lab.env.PATH ?? '' }`,
+  const env: NodeJS.ProcessEnv = { ...lab.env, PATH: `${ root }:${ lab.env.PATH ?? '' }`,
     ANTHROPIC_API_KEY: 'test', ANTHROPIC_AUTH_TOKEN: 'test', CLAUDE_CODE_OAUTH_TOKEN: 'test',
     ANTHROPIC_BASE_URL: 'https://example.invalid', EXTRA: 'private' };
   const session = 'hybrid-session';

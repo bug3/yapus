@@ -34,6 +34,12 @@ function orchestraSkills(): Skill[] {
   return [
     { name: 'switch', program, guidance },
     { name: 'agent-limit', program, guidance },
+    { name: 'hybrid', program,
+      description: 'Show or switch Claude Code tasks in Codex Orchestra.',
+      guidance: 'With no arguments show the effective setting and results. '
+        + 'Only on a direct request append on or off and optional --global. '
+        + 'Show the data sent to Anthropic, subscription status and any refusal. '
+        + 'Use the returned hybrid rules only when ready.' },
     { name: 'bug-hunt', program, guidance,
       description: 'Switch two independent reviews of large code changes on or off.' },
     { name: 'status', program,

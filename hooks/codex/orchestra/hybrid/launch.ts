@@ -82,7 +82,9 @@ async function execute(
     signal.throwIfAborted();
     const blocked = refusal(request);
 
-    if (blocked !== undefined || !settle(directory, id, { generation, state: 'running' })) {
+    if (blocked !== undefined || !settle(directory, id, {
+      generation, state: 'running', sent: true,
+    })) {
       throw new Error(blocked ?? 'Lost Claude job reservation');
     }
 

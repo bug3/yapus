@@ -52,6 +52,7 @@ interface Replacement {
 }
 
 interface Change {
+  readonly sent?: true;
   readonly proposalFolder?: string;
   readonly state: 'running' | 'completed' | 'failed' | 'cancelled' | 'unknown';
   readonly generation: number;
@@ -66,6 +67,7 @@ interface Change {
 }
 
 export interface Job extends Request {
+  readonly sent?: true;
   readonly proposalFolder?: string;
   readonly id: string;
   readonly state: 'reserved' | Change['state'];
