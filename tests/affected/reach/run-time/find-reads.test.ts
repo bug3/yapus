@@ -12,9 +12,12 @@ const PLUGIN: readonly string[] = [
   'plugins/demo/skills/one/SKILL.md',
 ];
 const HOOKS: readonly string[] = ['hooks/demo/a.ts'];
+const GIT_HOOKS: readonly string[] = ['hooks/git/branch/main.ts', 'hooks/git/commit-msg'];
 const RULES: readonly string[] = ['.claude/rules/demo.md'];
 const TESTS: readonly string[] = [TEST, 'tests/demo/b.ts'];
-const TREE = makeTree([...STANDARDS, ...DOCS, ...PLUGIN, ...HOOKS, ...RULES, ...TESTS]);
+const TREE = makeTree([
+  ...STANDARDS, ...DOCS, ...PLUGIN, ...HOOKS, ...GIT_HOOKS, ...RULES, ...TESTS,
+]);
 const NAMES_ROOT = "const ROOT = join(import.meta.dirname, '..', '..');\n";
 const NONE = { paths: [], isUnknown: false };
 
@@ -70,6 +73,13 @@ test('reads a program argument past a string that holds a bracket and a comma', 
   const code = "execFileSync('demo', ['),', 'docs'], { cwd: ROOT });\n";
 
   assert.deepEqual(read(TEST, code), { paths: DOCS, isUnknown: false });
+});
+
+test('reaches the git hooks from a test that has git run them', () => {
+  const code = "runGit(['config', 'core.hooksPath', HOOKS], repo);\n";
+
+  assert.deepEqual(read(TEST, code), { paths: GIT_HOOKS, isUnknown: false });
+  assert.deepEqual(read('hooks/demo/a.ts', code), NONE);
 });
 
 test('reaches nothing for a program started on a folder the tree does not hold', () => {

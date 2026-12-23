@@ -51,6 +51,11 @@ const CONSTANT = /^[A-Z][A-Z0-9_]*$/u;
 // outside the repository.
 const TEMPORARY = /(?:tmpdir|mkdtempSync|mkdtemp|makeTempDir|makeTempRepo)\(/u;
 const REGEXP_SPECIALS = /[.*+?^${}()|[\]\\/]/gu;
+// A test that names git's setting for its hooks folder has git run those of the
+// repository.
+const HOOKS_SETTING = 'core.hooksPath';
+const GIT_HOOKS_FOLDER = 'hooks/git';
+const TESTS_START = 'tests/';
 const OWN_FOLDER = 'import.meta.dirname';
 const ROOT_FOLDER = '.';
 // Definitions read through one another up to this depth, so a cycle ends.
@@ -69,7 +74,8 @@ const MAX_DEPTH = 5;
 // - a join of segments naming a folder and then a value built at run time,
 //   such as join(root, 'plugins', name, 'plugin.json'), reaches the files it
 //   can name, and a `${ROOT}/folder/${name}` template every file under the
-//   folder.
+//   folder;
+// - a test that names core.hooksPath reaches every file under hooks/git.
 // Pure.
 export function findReads(file: TextFile, tree: TreeIndex): Reads {
   if (!CODE_EXTENSIONS.some((extension) => file.path.endsWith(extension))) {
@@ -85,6 +91,8 @@ export function findReads(file: TextFile, tree: TreeIndex): Reads {
     ...findCalls(file.code, JOIN_CALL).flatMap((args) => findBuiltPaths(file, args, tree)),
     ...[...file.code.matchAll(ROOT_TEMPLATE)]
       .flatMap((match) => getFiles(normalizePath(match[1] ?? ''), tree)),
+    ...file.path.startsWith(TESTS_START) && file.code.includes(HOOKS_SETTING)
+      ? getFiles(GIT_HOOKS_FOLDER, tree) : [],
   ];
 
   return { paths: [...new Set(paths)], isUnknown };
