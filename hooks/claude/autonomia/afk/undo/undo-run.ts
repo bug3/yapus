@@ -50,7 +50,7 @@ import {
   saveOriginals,
 } from './restore-backups.ts';
 import {
-  type Detached, restoreRepository,
+  type Detached, restoreRepository, type RestoreTarget,
 } from '../../../../shared/afk/restore/restore-repository.ts';
 
 // The state an undo under way replaces, kept under this ref name until it
@@ -290,7 +290,8 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
     recordReplaced(undo, target, { ref: resumed, path });
   }
 
-  const { files, detached } = finishUndo(undo, target, {
+  const state = { ...target, lost: selected.lost, isIndexCopied: end !== undefined };
+  const { files, detached } = finishUndo(undo, state, {
     from: next,
     to: endRef,
     aside: previousEnd,
@@ -315,7 +316,7 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
 }
 
 // Brings back the target and the backups, then moves next to end.
-function finishUndo(undo: Undo, target: RestorePoint, move: RefMove): Finished {
+function finishUndo(undo: Undo, target: RestoreTarget, move: RefMove): Finished {
   const detached = restoreRepository(
     undo.git,
     target,

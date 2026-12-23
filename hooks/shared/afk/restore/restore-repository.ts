@@ -51,7 +51,15 @@ export interface Detached {
 export interface RulesAt {
   readonly commit: string;
   readonly lost: readonly { readonly path: string; readonly copy: string }[];
+  // Whether the caller holds a copy of every file that stood at the commit's
+  // time, that the index holds now and the commit lacks, as an undo's own
+  // state does; without a copy, such a file did not stand then.
+  readonly isIndexCopied: boolean;
 }
+
+// A state to restore: the point git keeps of it, and the ignore rules of its
+// time that the point lacks.
+export type RestoreTarget = RestorePoint & Partial<Omit<RulesAt, 'commit'>>;
 
 // A work tree with a branch checked out: its path, the commit HEAD is on and
 // the branch's ref.
@@ -65,8 +73,8 @@ interface Checkout {
 // refs/tags/ (a ref target does not hold is deleted), HEAD, the working tree
 // and the index. Each step sets values, so taking it again changes nothing. The
 // working tree gets target's working tree commit: of the files it lacks,
-// those git add -A takes are removed, unless the .gitignore files it holds
-// ignore them, and the rest stay, and so does
+// those git add -A takes are removed, unless the state's ignore rules may
+// have kept them out of the commit, and the rest stay, and so does
 // every file under the directory of runs of git's cwd, the work root, as
 // written and at its real path, and under runs, the directory of runs the run
 // directory lies in, at its real path, each real path when it lies inside the
@@ -78,7 +86,7 @@ interface Checkout {
 // detached are returned.
 export function restoreRepository(
   git: Git,
-  target: RestorePoint,
+  target: RestoreTarget,
   runs?: string,
 ): readonly Detached[] {
   const detached = restoreFilesAndRefs(git, target, runs);
@@ -93,14 +101,14 @@ export function restoreRepository(
 // Leave the live index to the caller when it holds an exact physical backup.
 export function restoreFilesAndRefs(
   git: Git,
-  target: RestorePoint,
+  target: RestoreTarget,
   runs?: string,
 ): readonly Detached[] {
   const kept = getKeptPaths(git, runs);
   const detached = restoreRefs(git, target.refs);
 
   restoreHead(git, target);
-  restoreWorkingTree(git, target.workingTree, kept);
+  restoreWorkingTree(git, target, kept);
 
   return detached;
 }
@@ -139,10 +147,6 @@ function isInside(directory: string, path: string): boolean {
 // below no link, file or repository nested now, that the commit's own ignore
 // rules do not ignore either. A file ignored at the handover or now stays.
 // The undo leaves out the copies of these files, which the run created.
-// restoreWorkingTree removes by this rule too, but for the .gitignore files
-// the commit lacks: it also removes a file the index holds that one of them
-// ignores, since the recorded state holds that file, and the undo puts the
-// copy of one that stood at the commit back after it, when it has one.
 export function getRemovedByRestore(
   git: Git,
   rules: RulesAt,
@@ -165,8 +169,7 @@ export function getRemovedByRestore(
   const indexed = top.run(['cat-file', '--batch-check'], {
     input: plain.map((path) => `${ INDEX_ENTRY }${ path }\n`).join(''),
   }).split('\n');
-  const lost = [...rules.lost, ...getStandingRules(git, plain)];
-  const ignoredThen = getIgnoredByCommit(git, { commit: rules.commit, lost }, plain);
+  const ignoredThen = getIgnoredByCommit(git, rules, plain);
 
   return new Set(plain.filter((path, index) =>
     (indexed[index] !== `${ INDEX_ENTRY }${ path }${ MISSING }` || !ignoredNow.has(path))
@@ -198,11 +201,13 @@ function getTopGit(git: Git): Git {
 // core.excludesFile. check-ignore reads them in a temporary work tree that
 // holds the commit's .gitignore files alone, and with an empty index, so a
 // path the present rules or index treat otherwise is judged as at the commit.
-// A .gitignore the commit lacks adds no rule unless it is one of lost that
-// ignores itself. A git command that fails throws with git's first line.
+// A .gitignore the commit lacks adds no rule unless it is one of lost, or of
+// getStandingRules where lost has none, and is itself ignored, by the ones
+// above it or its own rules: the commit would hold it otherwise. A git command
+// that fails throws with git's first line.
 function getIgnoredByCommit(
   git: Git,
-  { commit, lost }: RulesAt,
+  { commit, lost, isIndexCopied }: RulesAt,
   paths: readonly string[],
 ): ReadonlySet<string> {
   if (paths.length === 0) {
@@ -238,19 +243,20 @@ function getIgnoredByCommit(
       ).stdout.split(NUL).filter((path) => path !== ''),
     );
 
-    for (const { path, copy } of lost) {
-      const place = join(workTree, path);
-
+    for (const round of getRounds([lost, getStandingRules(git, paths, isIndexCopied)])) {
       // Not existsSync, which misses a link to nowhere the copy would follow.
-      if (lstatSync(place, { throwIfNoEntry: false }) !== undefined) {
-        continue;
+      const placed = round.filter(({ path }) =>
+        lstatSync(join(workTree, path), { throwIfNoEntry: false }) === undefined);
+
+      for (const { path, copy } of placed) {
+        mkdirSync(dirname(join(workTree, path)), { recursive: true });
+        copyFileSync(copy, join(workTree, path));
       }
 
-      mkdirSync(dirname(place), { recursive: true });
-      copyFileSync(copy, place);
+      const kept = check(placed.map(({ path }) => path));
 
-      if (!check([path]).has(path)) {
-        rmSync(place);
+      for (const { path } of placed.filter((rule) => !kept.has(rule.path))) {
+        rmSync(join(workTree, path));
       }
     }
 
@@ -260,12 +266,27 @@ function getIgnoredByCommit(
   }
 }
 
-// The .gitignore files in the directories above the paths, the outer ones
-// first, that stand in the work tree outside the index: one that ignores
-// itself is in no commit, and the restore leaves it where it stands.
-function getStandingRules(git: Git, paths: readonly string[]): RulesAt['lost'] {
+// The rules of the sources in the order they are tried: those of one depth and
+// source together, since none of them ignores another, the outer depths first,
+// and in each depth the earlier source first.
+function getRounds(sources: readonly RulesAt['lost'][]): readonly RulesAt['lost'][] {
+  const getDepth = (path: string): number => path.split(sep).length;
+  const depths = new Set(sources.flat().map(({ path }) => getDepth(path)));
+
+  return [...depths].toSorted((one, other) => one - other).flatMap((depth) =>
+    sources.map((rules) => rules.filter(({ path }) => getDepth(path) === depth)));
+}
+
+// The .gitignore files that stand in the directories above the paths, which
+// may have stood there at the commit's time, unseen by git; not one the index
+// holds when a copy would show that.
+function getStandingRules(
+  git: Git,
+  paths: readonly string[],
+  isIndexCopied: boolean,
+): RulesAt['lost'] {
   const top = getTopGit(git);
-  const tracked = new Set(top.read(['ls-files', '-z', '--', IGNORE_FILES]).stdout.split(NUL));
+  const tracked = isIndexCopied ? readIndexed(top) : new Set<string>();
   const places = new Set(paths.flatMap((path) => {
     const names = path.split(sep).slice(0, -1);
 
@@ -277,6 +298,11 @@ function getStandingRules(git: Git, paths: readonly string[]): RulesAt['lost'] {
     .map((path) => ({ path, copy: join(top.cwd, path) }))
     .filter(({ path, copy }) => !tracked.has(path) && existsSync(copy)
       && lstatSync(copy).isFile());
+}
+
+// Every path the index holds, relative to the repository's top.
+function readIndexed(top: Git): ReadonlySet<string> {
+  return new Set(top.read(['ls-files', '-z']).stdout.split(NUL));
 }
 
 // The deletes run in a transaction before the one of the updates, since git
@@ -379,12 +405,15 @@ function restoreHead(git: Git, target: RestorePoint): void {
 // read-tree --reset -u on a temporary index that holds every file git does
 // not ignore, so it removes those the commit lacks and writes the others; the
 // index starts as a copy of the repository's, so unchanged files are not
-// written again. A file the commit lacks that the .gitignore files it holds
-// ignore leaves that index first, so it stays. The copy keeps the index's
+// written again. A file the commit lacks that the state's rules ignore leaves
+// that index first, so it stays: it may have stood there unseen. One the
+// index holds is still removed when the caller holds its copy, since without
+// a copy it did not stand there. The copy of the index keeps the index's
 // times: with a later time, git takes a file changed in the second the index
 // was written as unchanged, and leaves the run's content in place (20 of 20
 // such files, git 2.56).
-function restoreWorkingTree(git: Git, commit: string, kept: readonly string[]): void {
+function restoreWorkingTree(git: Git, target: RestoreTarget, kept: readonly string[]): void {
+  const { workingTree: commit, lost = [], isIndexCopied = false } = target;
   const indexPath = resolve(git.cwd, git.run(['rev-parse', '--git-path', 'index']));
   const tempDirectory = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
   const indexFile = join(tempDirectory, 'index');
@@ -410,7 +439,9 @@ function restoreWorkingTree(git: Git, commit: string, kept: readonly string[]): 
       '-z',
       commit,
     ], { indexFile }).stdout.split(NUL).filter((path) => path !== '');
-    const ignored = getIgnoredByCommit(git, { commit, lost: [] }, lacked);
+    const copied = isIndexCopied ? readIndexed(getTopGit(git)) : new Set<string>();
+    const ignored = getIgnoredByCommit(git, { commit, lost, isIndexCopied },
+      lacked.filter((path) => !copied.has(path)));
 
     if (ignored.size > 0) {
       getTopGit(git).run(['update-index', '--force-remove', '-z', '--stdin'], {

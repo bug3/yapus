@@ -3,7 +3,10 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import type { StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { RUN_FILES } from '../../../../shared/afk/get-run-directory.ts';
 import type { Git } from '../../../../shared/afk/restore/get-git.ts';
-import { getRemovedByRestore } from '../../../../shared/afk/restore/restore-repository.ts';
+import {
+  getRemovedByRestore,
+  type RulesAt,
+} from '../../../../shared/afk/restore/restore-repository.ts';
 
 // The directories under backups/ that hold what an undo overwrote start with
 // this; the guard's copies lie outside them.
@@ -52,6 +55,8 @@ export interface Skipped {
 
 export interface BackupsToRestore {
   readonly backups: readonly Backup[];
+  // The copies of .gitignore files the commit lacks, for restoreRepository.
+  readonly lost: RulesAt['lost'];
   readonly skipped: readonly Skipped[];
 }
 
@@ -78,13 +83,14 @@ export function getBackupsToRestore(git: Git, source: BackupSource): BackupsToRe
     ...absent.filter((original) => recorded.has(original))
       .map((original) => ({ original, copy: undefined })),
   ];
-  const covered = getCoveredOriginals(git, source, candidates);
+  const { covered, lost } = getCoveredOriginals(git, source, candidates);
   const checked = candidates
     .filter(({ original }) => !covered.has(original))
     .map((backup) => ({ backup, reason: getBackupRefusal(source, backup) }));
 
   return {
     backups: checked.flatMap(({ backup, reason }) => reason === undefined ? [backup] : []),
+    lost,
     skipped: [
       ...checked.flatMap(({ backup, reason }) =>
         reason === undefined ? [] : [{ original: backup.original, reason }]),
@@ -169,7 +175,7 @@ function getCoveredOriginals(
   git: Git,
   source: BackupSource,
   backups: readonly Backup[],
-): ReadonlySet<string> {
+): { readonly covered: ReadonlySet<string>; readonly lost: RulesAt['lost'] } {
   const top = realpathSync(resolve(source.projectRoot, git.run(['rev-parse', '--show-cdup'])));
   const inside = backups.flatMap(({ original, copy }) => {
     const path = relative(top, resolve(original));
@@ -187,13 +193,15 @@ function getCoveredOriginals(
     basename(path) === IGNORE_FILE && copy !== undefined
       && lstatSync(copy, { throwIfNoEntry: false })?.isFile() === true
       && getBackupRefusal(source, { original, copy }) === undefined ? [{ path, copy }] : []);
-  const removed = getRemovedByRestore(git, { commit: source.commit, lost },
-    lacked.map(({ path }) => path));
+  const rules = { commit: source.commit, lost, isIndexCopied: source.from !== undefined };
+  const removed = getRemovedByRestore(git, rules, lacked.map(({ path }) => path));
 
-  return new Set([
+  const covered = new Set([
     ...inside.filter(({ path }) => types.get(path) !== undefined),
     ...lacked.filter(({ path }) => removed.has(path)),
   ].map(({ original }) => original));
+
+  return { covered, lost };
 }
 
 // The directories above path, relative to the same top, nearest the top

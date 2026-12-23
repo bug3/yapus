@@ -787,6 +787,61 @@ test('puts back a folder that ignored itself until the run changed its rules', (
   assert.deepEqual([rules, data].map(readText), ['*\n', 'handover\n']);
 });
 
+test('leaves a file the run never touched in a folder whose rules the run deleted', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, '.cache'));
+    writeFileSync(join(root, '.cache', '.gitignore'), '*\n');
+    writeFileSync(join(root, '.cache', 'model.bin'), 'handover\n');
+  });
+  const root = realpathSync(handover.run.projectRoot);
+  const rules = join(root, '.cache', '.gitignore');
+
+  workAsTheRun(handover);
+  backUp(handover, rules);
+  rmSync(rules);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(readText(rules), '*\n');
+  assert.equal(readText(join(root, '.cache', 'model.bin')), 'handover\n');
+});
+
+test('leaves an ignored file of the handover that the run added by force', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, '.cache'));
+    writeFileSync(join(root, '.cache', '.gitignore'), '*\n');
+    writeFileSync(join(root, '.cache', 'data'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  runGit(['add', '--force', '.cache'], root);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(readText(join(root, '.cache', '.gitignore')), '*\n');
+  assert.equal(readText(join(root, '.cache', 'data')), 'handover\n');
+});
+
+test('puts back a file that only an ignore file an outer one ignores had kept from git', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'pkg', 'sub'), { recursive: true });
+    writeFileSync(join(root, 'pkg', '.gitignore'), '.gitignore\n');
+    writeFileSync(join(root, 'pkg', 'sub', '.gitignore'), 'data\n');
+    writeFileSync(join(root, 'pkg', 'sub', 'data'), 'handover\n');
+  });
+  const root = realpathSync(handover.run.projectRoot);
+  const rules = join(root, 'pkg', 'sub', '.gitignore');
+  const data = join(root, 'pkg', 'sub', 'data');
+
+  workAsTheRun(handover);
+  backUp(handover, rules);
+  writeFileSync(rules, '*.log\n');
+  backUp(handover, data);
+  writeFileSync(data, 'run\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.deepEqual([rules, data].map(readText), ['data\n', 'handover\n']);
+});
+
 test('keeps at a second undo a file of a folder that began to ignore itself', (t) => {
   const handover = makeHandover(t, true, (root) => {
     mkdirSync(join(root, '.cache'));
