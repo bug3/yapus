@@ -700,6 +700,19 @@ test('the stop gate asks again once an untracked file changes', (t) => {
   assert.equal(stopReview(stop)?.decision, 'block');
 });
 
+test('the stop gate asks once for a new file that is staged and committed later', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+
+  stopReview(gate(lab));
+  writeFileSync(join(lab.cwd, 'src/new.ts'), 'a\n'.repeat(151));
+  assert.equal(stopReview(stop)?.decision, 'block');
+  runGit(['add', 'src/new.ts'], lab.cwd);
+  assert.deepEqual(stopReview(stop), { systemMessage: UNFINISHED });
+  commitAll(lab.cwd);
+  assert.deepEqual(stopReview(stop), { systemMessage: UNFINISHED });
+});
+
 test('the stop gate carries no old APPROVE to new content', (t) => {
   const lab = makeLab(t);
   const stop = { ...gate(lab), event: 'Stop' };
@@ -710,6 +723,34 @@ test('the stop gate carries no old APPROVE to new content', (t) => {
   assert.equal(stopReview(stop), undefined);
   writeWords(lab.cwd, 200, 'b');
   assert.equal(stopReview(stop)?.decision, 'block');
+});
+
+test('the stop gate takes no APPROVE while the index holds another version of the file', (t) => {
+  const lab = makeLab(t);
+  const stop = { ...gate(lab), event: 'Stop' };
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 200);
+  writeJobs(lab, [reviewJob(lab, 'APPROVE')]);
+  writeWords(lab.cwd, 200, 'b');
+  runGit(['add', '.'], lab.cwd);
+  writeWords(lab.cwd, 200);
+  assert.equal(stopReview(stop)?.decision, 'block');
+});
+
+test('the stop gate keeps a repair owed when an APPROVE read another file', (t) => {
+  const lab = makeLab(t);
+
+  stopReview(gate(lab));
+  writeWords(lab.cwd, 148);
+  const rework = reviewJob(lab, 'REWORK');
+
+  writeWords(lab.cwd, 20);
+  commitAll(lab.cwd);
+  writeFileSync(join(lab.cwd, 'src/other.ts'), 'a\n');
+  runGit(['add', '.'], lab.cwd);
+  writeJobs(lab, [rework, { ...reviewJob(lab, 'APPROVE'), id: 'b' }]);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
 });
 
 test('the stop gate takes an APPROVE for the same content once it is committed', (t) => {

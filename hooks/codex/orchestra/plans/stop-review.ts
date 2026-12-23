@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { closeSync, existsSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { readRecord, type Fields } from '../../../shared/files/read-record.ts';
@@ -13,6 +14,7 @@ import { projectDirectory, codexStateRoot } from '../../../shared/store/layout/m
 import type { Hook } from '../../session/read-hook.ts';
 import { type Job, snapshot } from '../jobs/ledger.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
+import { isSameChange } from '../review/is-same-change.ts';
 import { type Change, readChange } from '../review/read-change.ts';
 import { type Policy, policy } from './policy.ts';
 import { readSessionCommits, reviewBase } from './review-base.ts';
@@ -50,11 +52,9 @@ interface Counted {
   readonly unread?: string;
 }
 
-// The numstat records of the new files, their stamps, the paths left unread and the bytes left
-// to read.
+// The numstat records of the new files, the paths left unread and the bytes left to read.
 interface Additions {
   readonly rows: string;
-  readonly stamps: readonly string[];
   readonly unread: readonly string[];
   readonly left: number;
 }
@@ -169,16 +169,18 @@ function baseline(git: Git, initial: string, env: NodeJS.ProcessEnv): Fields {
 // The numstat records of the untracked files that are new or changed since the baseline,
 // with the files left unread. A file that cannot be found is never taken as unchanged.
 function additions(git: Git, root: string, known: Fields): Additions {
-  return untrackedPaths(listing(git)).map((path) => ({ path, now: stamp(root, path) }))
-    .filter(({ path, now }) => now === '' || known[path] !== now)
-    .reduce<Additions>(({ rows, stamps, unread: missed, left }, { path, now }) => {
-      const counted = addition(root, path, Math.min(FILE_READ_BYTES, left));
+  return untrackedPaths(listing(git)).filter((path) => {
+    const now = stamp(root, path);
 
-      return {
-        rows: rows + counted.row, stamps: [...stamps, now], left: left - counted.size,
-        unread: counted.unread === undefined ? missed : [...missed, counted.unread],
-      };
-    }, { rows: '', stamps: [], unread: [], left: STOP_READ_BYTES });
+    return now === '' || known[path] !== now;
+  }).reduce<Additions>(({ rows, unread: missed, left }, path) => {
+    const counted = addition(root, path, Math.min(FILE_READ_BYTES, left));
+
+    return {
+      rows: rows + counted.row, left: left - counted.size,
+      unread: counted.unread === undefined ? missed : [...missed, counted.unread],
+    };
+  }, { rows: '', unread: [], left: STOP_READ_BYTES });
 }
 
 // The commits of the project's finished slices, read where sliceState keeps their records.
@@ -221,32 +223,58 @@ function readWhole(hook: Hook, base: string, tip: string): Read {
 // with the same line counts, never covers it.
 function covers(job: Job, role: string, change: Change | undefined): boolean {
   return change !== undefined && job.role === role && job.state === 'completed'
-    && (job.tree === change.tree
-      || (job.content !== undefined && job.content === change.content));
+    && isSameChange(job, change);
 }
 
-// The places a REWORK names, for the person, with the job that holds the findings.
-function findings({ id, text = '' }: Job): string {
-  const places = text.split('\n').slice(1).flatMap((line) =>
+// The path:line places a REWORK names.
+function placesOf({ text = '' }: Job): string[] {
+  return text.split('\n').slice(1).flatMap((line) =>
     /^(.+?:[1-9]\d*) /.exec(line)?.[1] ?? []);
-  const more = places.length > PLACES ? ` and ${ String(places.length - PLACES) } more` : '';
-
-  return `REWORK on ${ places.slice(0, PLACES).join(', ') }${ more } (job ${ id })`;
 }
 
-// What tells a change from another that needs the same reviews: the diff's own text, or its
-// numstat when Git does not give the text, with the state of each new file.
-function changeKey(git: Git, base: string, additional: readonly string[]): string {
-  let text = '';
+// Whether the last REWORK stands: no later APPROVE read every file its findings name, so an
+// APPROVE of another part of the change leaves the repair owed.
+function isReworkOpen(jobs: readonly Job[]): boolean {
+  const reviews = jobs.filter((job) => job.role === 'diff-reviewer' && job.state === 'completed');
+  const last = reviews.findLastIndex((job) => job.verdict === 'REWORK');
+  const rework = reviews[last];
 
-  try {
-    text = git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames',
-      '--submodule=short', base, '--']).stdout;
-  } catch {
-    // The numstat among the additional parts stands in for a text Git did not finish.
+  if (rework === undefined) {
+    return false;
   }
 
-  return hashText(JSON.stringify([base, text, ...additional]));
+  const files = placesOf(rework).map((place) => place.slice(0, place.lastIndexOf(':')));
+
+  return !reviews.slice(last + 1).some((job) => job.verdict === 'APPROVE'
+    && files.every((path) => job.paths?.includes(path) === true));
+}
+
+// The places of a REWORK, for the person, with the job that holds the findings.
+function findings(job: Job): string {
+  const places = placesOf(job);
+  const more = places.length > PLACES ? ` and ${ String(places.length - PLACES) } more` : '';
+
+  return `REWORK on ${ places.slice(0, PLACES).join(', ') }${ more } (job ${ job.id })`;
+}
+
+// What tells a change from another that needs the same reviews: its base and what each path it
+// touches holds now, staged, committed or not tracked yet. A file past the read bounds, and a
+// path that is no file, stand by their size and time.
+function changeKey(root: string, base: string, touched: readonly string[]): string {
+  let left = STOP_READ_BYTES;
+  const marks = [...new Set(touched)].sort().map((path) => {
+    const file = join(root, path);
+    const entry = lstatSync(file, { throwIfNoEntry: false });
+    const bytes = entry?.isFile() === true && entry.size <= Math.min(FILE_READ_BYTES, left)
+      ? readBounded(file, entry.size) : undefined;
+
+    left -= bytes?.length ?? 0;
+
+    return [path, entry?.mode, bytes === undefined ? stamp(root, path)
+      : createHash('sha256').update(bytes).digest('hex')];
+  });
+
+  return hashText(JSON.stringify([base, marks]));
 }
 
 // Whether the session was already asked for each missing review of this very change.
@@ -337,12 +365,11 @@ export function stopReview(hook: Hook): Fields | undefined {
   }
 
   let untrackedRows = '';
-  let stamps: readonly string[] = [];
   let unreadPaths: readonly string[] = [];
   let omission = '';
 
   try {
-    ({ rows: untrackedRows, stamps, unread: unreadPaths } = additions(git, project.directory,
+    ({ rows: untrackedRows, unread: unreadPaths } = additions(git, project.directory,
       isRecord(untracked) ? untracked : {}));
   } catch (error) {
     // The tracked diff still counts, and the next stop lists the untracked files again.
@@ -366,10 +393,8 @@ export function stopReview(hook: Hook): Fields | undefined {
   const numstat = diff + untrackedRows;
   const huntNumstat = huntDiff + untrackedRows;
   const { jobs } = snapshot(directory);
-  // A repair is read whatever its size, until the session's last review is an APPROVE.
-  const isOwed = jobs.findLast((job) => job.role === 'diff-reviewer'
-    && job.state === 'completed')?.verdict === 'REWORK';
-  const rules = rulesOf(numstat, isHunt, isOwed);
+  // A repair is read whatever its size, until an APPROVE closes the REWORK.
+  const rules = rulesOf(numstat, isHunt, isReworkOpen(jobs));
   const hunters = huntBase === base ? rules.hunters
     : rulesOf(huntNumstat, isHunt, false).hunters;
 
@@ -405,7 +430,7 @@ export function stopReview(hook: Hook): Fields | undefined {
     ...isHuntMissing ? ['two independent bug hunts'] : [],
   ];
   const gap = [...new Set([reviewRead.gap, huntRead.gap])].join('');
-  const change = changeKey(git, base, [huntBase, huntNumstat, ...stamps]);
+  const change = changeKey(project.directory, `${ base } ${ huntBase }`, paths(huntNumstat));
   const isOpen = review?.verdict === 'REWORK';
 
   if (missing.length === 0 || wasAsked(start.asked, change, missing)) {
