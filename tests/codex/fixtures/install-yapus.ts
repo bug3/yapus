@@ -10,6 +10,8 @@ const MARKET = 'local market';
 const CONFIG = 'config.toml';
 // Stands for a lab's root in the config of a kept installation.
 const LAB = '<lab>';
+// The CLI may still be closing its files after it exits.
+const REMOVE = { recursive: true, force: true, maxRetries: 5, retryDelay: 80 } as const;
 
 // Installs the plugin, or all for yapus, in the lab as a person does, and returns the market.
 // In a live run the client installs each choice once, in the folder YAPUS_INSTALLED names, and
@@ -49,7 +51,7 @@ function keep(lab: Lab, name: string, store: string): void {
   mkdirSync(env.HOME);
   mkdirSync(codex);
   install({ root, cli: lab.cli, env }, name);
-  rmSync(join(codex, 'tmp'), { recursive: true, force: true });
+  rmSync(join(codex, 'tmp'), REMOVE);
 
   const config = join(codex, CONFIG);
 
@@ -63,7 +65,7 @@ function keep(lab: Lab, name: string, store: string): void {
       throw error;
     }
 
-    rmSync(root, { recursive: true });
+    rmSync(root, REMOVE);
   }
 }
 

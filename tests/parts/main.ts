@@ -33,6 +33,15 @@ function main(): void {
 
   const named = getPart(files, long[suite], { ...part, atOnce });
 
+  // node --test with no file runs its default patterns, which is no part.
+  if (named.length === 0) {
+    process.stderr.write(`tests/parts: no file is left for ${ suite } ${ wanted }; `
+      + 'use fewer parts\n');
+    process.exitCode = 2;
+
+    return;
+  }
+
   process.stdout.write(`${ [`--test-concurrency=${ String(atOnce) }`, ...named].join('\n') }\n`);
 }
 

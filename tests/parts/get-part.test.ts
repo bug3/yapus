@@ -48,6 +48,13 @@ test('prints this file among all files', () => {
   assert.match(run('all', '1/1').stdout, /^tests\/parts\/get-part\.test\.ts$/m);
 });
 
+test('refuses a part with no file left, which node --test would take for every file', () => {
+  const { status, stdout, stderr } = run('live', '999/999');
+
+  assert.deepEqual([status, stdout], [2, '']);
+  assert.match(stderr, /no file is left for live 999\/999; use fewer parts/);
+});
+
 test('refuses a part past the count', () => {
   const { status, stdout, stderr } = run('all', '4/3');
 
