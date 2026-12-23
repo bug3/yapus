@@ -382,6 +382,21 @@ test('runs a typed handover past a refused write and a failing stop to its repor
   });
 });
 
+test('warns at a full access start and guards the run files until the run finishes', live,
+  async (t) => {
+    const lab = makeLab(t);
+    const ran = await runScenario(lab, scripted(lab, [writeList, revise, writeRunFile, patch]), {
+      prompt: START, sandbox: 'danger-full-access', install: await reviewedInstallation(lab),
+      control: true,
+    });
+
+    assert.match(textsOf(ran).find((text) => text.startsWith(PREFACE)) ?? '',
+      /danger-full-access disables the Codex sandbox/u);
+    assert.match(outputOf(ran, 3), /^Command blocked by PreToolUse hook: .*refused\.txt/u);
+    assert.equal(existsSync(join(lab.cwd, '.yapus/afk/refused.txt')), false);
+    assert.equal(runOf(lab, threadOf(ran)).endReason, 'finished');
+  });
+
 test('ends a run that waits on an ask when off is typed', { ...live, timeout: 120000 },
   async (t) => {
     const lab = makeLab(t);
