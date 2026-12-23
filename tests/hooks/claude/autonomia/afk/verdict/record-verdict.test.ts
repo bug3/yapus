@@ -78,6 +78,75 @@ test('writes a verdict row for a direction review with its judge row\'s hash', (
   });
 });
 
+test('keeps the verdict with the review that waits when an older diff is compared', (t) => {
+  const run = makeRun(t);
+
+  appendRows(run, [
+    judge('R1'), read('R1', 'a2'), verdict('R1', 'a2'),
+    judge('R2'), read('R2', 'a3'), read('R1', 'a3'),
+  ]);
+  recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a3'));
+
+  assert.partialDeepStrictEqual(readRows(run).at(-1), {
+    kind: 'verdict', item: 'R2', hash: 'R2', agentId: 'a3',
+  });
+});
+
+test('gives the verdict to the diff opened first when two that were read wait', (t) => {
+  const run = makeRun(t);
+
+  appendRows(run, [judge('F5'), judge('F6'), read('F5', 'a2'), read('F6', 'a2')]);
+  recordVerdict(getInput(run, 'DONE\nREWORK', 'a2'));
+
+  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'F5' });
+});
+
+test('gives the verdict to an item judged after a reading that brought no verdict', (t) => {
+  const run = makeRun(t);
+
+  appendRows(run, [judge('F5'), read('F5', 'a2'), judge('F6'), read('F6', 'a2')]);
+  recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a2'));
+
+  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'F6' });
+});
+
+test('takes a late verdict on an older diff of the item for no answer to the new one', (t) => {
+  const run = makeRun(t);
+
+  appendRows(run, [
+    judge('R1'), read('R1', 'a2'), verdict('R1', 'a2'),
+    judge('F6', 'old'), read('F6', 'a3'), judge('F6', 'new'),
+    read('R1', 'a4'), read('F6', 'a4'), verdict('F6', 'a3', 'old'),
+  ]);
+  recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a4'));
+
+  assert.partialDeepStrictEqual(readRows(run).at(-1), {
+    kind: 'verdict', item: 'F6', hash: 'new', agentId: 'a4',
+  });
+});
+
+test('gives a verdict repeated with no new reading to the item of the last one', (t) => {
+  const run = makeRun(t);
+
+  appendRows(run, [
+    judge('R1'), judge('R2'), read('R2', 'a2'), read('R1', 'a2'), verdict('R2', 'a2'),
+  ]);
+  recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a2'));
+
+  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'R2' });
+});
+
+test('gives the next verdict of a reviewer sent on to another item to that item', (t) => {
+  const run = makeRun(t);
+
+  appendRows(run, [
+    judge('F5'), judge('F6'), read('F6', 'a2'), verdict('F6', 'a2'), read('F5', 'a2'),
+  ]);
+  recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a2'));
+
+  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'F5' });
+});
+
 test('reads APPROVE on the line after the status word past blank lines', (t) => {
   const run = makeRun(t);
 
@@ -192,6 +261,28 @@ function makeRun(t: TestContext): AfkRun {
   writeFileSync(join(run.state.runDirectory, 'record.jsonl'), `${ rows.join('\n') }\n`);
 
   return run;
+}
+
+// The rows of a review: its diff written, a reviewer's Read of it, and the verdict. The hash of
+// an item's diff is the item's id unless the test names one.
+function judge(item: string, hash = item) {
+  return { kind: 'judge', item, diff: `/d/${ item }.diff`, hash } as const;
+}
+
+function read(item: string, agentId: string) {
+  return { kind: 'judge-agent', item, agentId } as const;
+}
+
+function verdict(item: string, agentId: string, hash = item) {
+  return { kind: 'verdict', item, verdict: 'APPROVE', hash, agentId } as const;
+}
+
+function appendRows(
+  run: AfkRun, rows: readonly ReturnType<typeof judge | typeof read | typeof verdict>[],
+): void {
+  for (const row of rows) {
+    appendRunRow(run.state.runDirectory, row, TIME);
+  }
 }
 
 function getInput(run: AfkRun, message: string, agentId = 'a1') {

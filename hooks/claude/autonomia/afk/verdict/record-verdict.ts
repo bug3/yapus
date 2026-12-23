@@ -1,7 +1,7 @@
 import { isRecord } from '../../../../shared/is-record.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
 import { appendRunRow } from '../record/append-run-row.ts';
-import { readRunRows } from '../../../shared/afk/record/read-run-rows.ts';
+import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 import type { VerdictRow } from '../state/run-row-kinds.ts';
 import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
@@ -19,9 +19,9 @@ export type RecordedVerdict =
   | { readonly kind: 'none'; readonly why: string };
 
 // Writes a verdict row when a reviewer's return judges a finish item of the
-// session's active run: the item its judge-agent row names, the hash of the
-// last judge row of that item before the reviewer read the diff, and the
-// verdict on the line after the status word. A return without a verdict
+// session's active run: the item getReading finds among the diffs it read, the
+// hash of the last judge row of that item before the reviewer read the diff,
+// and the verdict on the line after the status word. A return without a verdict
 // line, or of a reviewer that read no item's diff, records nothing.
 export function recordVerdict(input: Input): RecordedVerdict {
   const stop = parseStop(input.stdinText);
@@ -47,14 +47,8 @@ export function recordVerdict(input: Input): RecordedVerdict {
   }
 
   const { runDirectory } = read.state;
-  const rows = readRunRows(runDirectory);
-  const reader = rows.findLast((row) => row.kind === 'judge-agent'
-    && row.fields.agentId === stop.agentId);
-  const item = reader?.fields.item;
-  const judged = reader === undefined
-    ? undefined
-    : rows.findLast((row) => row.n < reader.n && row.kind === 'judge' && row.fields.item === item);
-  const hash = judged?.fields.hash;
+  const judged = getReading(readRunRows(runDirectory), stop.agentId);
+  const { item, hash } = judged?.fields ?? {};
 
   if (typeof item !== 'string' || typeof hash !== 'string') {
     return none(`agent ${ stop.agentId } read no judge diff of the run`);
@@ -68,6 +62,39 @@ export function recordVerdict(input: Input): RecordedVerdict {
   );
 
   return { kind: 'recorded', n };
+}
+
+// The judge row of the diff the agent's return is about. A reviewer can open
+// another item's diff to compare, so of the diffs it read since its last
+// verdict one that waits for a verdict counts before one that has its own, and
+// of several the first it opened: an item it never judged must get no APPROVE.
+// A diff judged only after that reading was sent to it later, and counts in
+// its place. A return with no reading since the last verdict repeats it.
+function getReading(rows: readonly StoredRow[], agentId: string): StoredRow | undefined {
+  const ofAgent = rows.filter(({ fields }) => fields.agentId === agentId);
+  const reads = ofAgent.filter(({ kind }) => kind === 'judge-agent');
+  const last = ofAgent.findLast(({ kind }) => kind === 'verdict');
+  const since = reads.filter(({ n }) => last === undefined || n > last.n);
+  const own = since.length > 0 ? since
+    : reads.filter(({ fields }) => fields.item === last?.fields.item);
+  const readings = own.flatMap((read) => {
+    const judged = rows.findLast(({ n, kind, fields }) =>
+      n < read.n && kind === 'judge' && fields.item === read.fields.item);
+
+    return judged === undefined ? [] : [{ read, judged }];
+  });
+  const waiting = readings.filter(({ judged }) => !hasVerdict(rows, judged));
+  const [first, ...others] = waiting.length > 0 ? waiting : readings;
+
+  return others.reduce((chosen, next) =>
+    chosen !== undefined && next.judged.n > chosen.read.n ? next : chosen, first)?.judged;
+}
+
+// Whether a verdict on this very diff followed its judge row; one on an older
+// diff of the item answers nothing.
+function hasVerdict(rows: readonly StoredRow[], { n: judgedAt, fields }: StoredRow): boolean {
+  return rows.some((row) => row.n > judgedAt && row.kind === 'verdict'
+    && row.fields.item === fields.item && row.fields.hash === fields.hash);
 }
 
 interface Stop {
