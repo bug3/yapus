@@ -162,6 +162,7 @@ export interface ReportFacts {
   readonly subPlans: SubPlanBranches;
 }
 
+const UP_TO_HEAD = '..HEAD';
 const RESTORE_REF_PREFIX = 'refs/yapus/afk';
 
 // The plan the run is bound to, undefined when it has none, or the first line
@@ -527,6 +528,7 @@ function readOnLanding(
   reads: FenceReads,
 ): LandingFacts {
   const root = reads.sources.projectRoot;
+  const commits = readCommits(root, [getCommitRange(landing, restorePoint)]);
 
   return {
     landing,
@@ -534,14 +536,16 @@ function readOnLanding(
       reads.fences,
       landing.kind === 'elsewhere' ? { ...reads.sources, landing } : reads.sources,
     ),
-    commits: readCommits(root, [getCommitRange(landing, restorePoint)]),
+    commits,
     rootCommits: landing.kind === 'elsewhere'
       ? readCommits(
         root,
         [`${ restorePoint.rootBase }..HEAD`, '--not', `refs/heads/${ landing.name }`],
       )
       : [],
-    heldCommits: landing.kind === 'elsewhere' && holdsTip(root, landing.name)
+    // A named branch with no commit of the run was not taken by HEAD, though
+    // its tip can be an ancestor of HEAD since before the handover.
+    heldCommits: landing.kind === 'elsewhere' && commits.length > 0 && holdsTip(root, landing.name)
       ? readCommits(root, [`${ restorePoint.rootBase }..HEAD`])
       : undefined,
   };
@@ -605,9 +609,15 @@ function getRecordIds(state: RunState): RecordIds {
   };
 }
 
-// The commits git log gives for the revisions in root, newest first.
+// The commits git log gives for the revisions in root, newest first; none for
+// a range up to HEAD on a branch with no commit yet.
 function readCommits(root: string, revisions: readonly string[]): Commit[] {
-  return getLines(root, ['log', '--format=%h%x09%s', ...revisions]).map(readCommit);
+  const isUnborn = revisions.some((revision) => revision.endsWith(UP_TO_HEAD))
+    && runGit(['rev-parse', '--quiet', '--verify', 'HEAD'], root, process.env).status !== 0;
+
+  return isUnborn
+    ? []
+    : getLines(root, ['log', '--format=%h%x09%s', ...revisions]).map(readCommit);
 }
 
 function readCommit(line: string): Commit {
