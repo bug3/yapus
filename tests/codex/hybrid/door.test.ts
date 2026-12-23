@@ -3,6 +3,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { answerDoor } from '../../../hooks/codex/autonomia/afk/door/answer-door.ts';
+import { prepareClaude } from '../../../hooks/codex/orchestra/hybrid/prepare-claude.ts';
 import { doorReasons } from '../../../hooks/claude/autonomia/afk/door/door-reasons.ts';
 import { guardReasons } from '../../../hooks/claude/autonomia/afk/guard/bash/guard-reasons.ts';
 import { writeRunState } from '../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
@@ -45,6 +46,7 @@ function startRun(t: TestContext): Place {
 function startClaude(place: Place, args: Fields, initial = place.repo): Fields | undefined {
   const hook = makeHook(place, '', {
     cwd: initial, hook_event_name: EVENT, tool_name: 'mcp__yapus_orchestra__start',
+    tool_use_id: 'call',
     tool_input: { role: 'claude', criteria: 'Check the change', ...args },
   });
 
@@ -66,6 +68,23 @@ test('AFK lets a Claude bug hunt read an ordinary change', (t) => {
   writeFileSync(join(place.repo, 'tracked.txt'), 'changed\n');
 
   assert.equal(startClaude(place, { use: 'bug-hunt' }), undefined);
+});
+
+test('the hunt must match the diff the AFK guard read for this call', (t) => {
+  const place = startRun(t);
+  const args = { role: 'claude', use: 'bug-hunt', criteria: 'Check the change' };
+  const request = {
+    ...makeHook(place, '', {}), args, name: 'start', call: 'call', model: 'test', effort: 'high',
+    mode: 'workspace-write', profile: place.home,
+  };
+
+  writeFileSync(join(place.repo, 'tracked.txt'), 'new work\n');
+  assert.throws(() => prepareClaude(request), /AFK guard/);
+  assert.equal(startClaude(place, args), undefined);
+  assert.deepEqual(prepareClaude(request).change.paths, ['tracked.txt']);
+  assert.throws(() => prepareClaude({ ...request, call: 'other' }), /AFK guard/);
+  writeFileSync(join(place.repo, RESTRICTED), 'unapproved change\n');
+  assert.throws(() => prepareClaude(request), /AFK guard/);
 });
 
 test('AFK refuses a Claude bug hunt when a rename starts in a protected place', (t) => {

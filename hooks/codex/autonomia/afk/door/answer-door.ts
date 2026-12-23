@@ -1,4 +1,6 @@
 import { join } from 'node:path';
+import { hashText } from '../../../../shared/files/hash-text.ts';
+import { writeRecord } from '../../../../shared/files/write-record.ts';
 import type { Fields } from '../../../../shared/files/read-record.ts';
 import { getFirstLine } from '../../../../shared/get-first-line.ts';
 import { projectIdentity } from '../../../../shared/history/project-identity.ts';
@@ -54,13 +56,15 @@ export function answerDoor(hook: Hook): Fields | undefined {
   // These operations address the local ledger and controller and cannot start another task.
   if (run.kind === 'active' && Date.now() < Date.parse(run.run.deadline)
     && isClaudeControl(hook)) {
-    return undefined;
+    return hook.event === PERMISSION_REQUEST ? { hookSpecificOutput: {
+      hookEventName: hook.event, decision: { behavior: 'allow' },
+    } } : undefined;
   }
 
   const release = holdMarker(places, new Date().toISOString());
 
   try {
-    return judgeCalls(hook);
+    return judgeCalls(hook, run.kind === 'active' ? run.run.runId : undefined);
   } finally {
     release();
   }
@@ -76,7 +80,7 @@ function isClaudeControl({ input, runtime }: Hook): boolean {
 
 // Yield the nested-session check before reading the scope. Dispatch checks the current
 // login and both switches again before sending the brief.
-function* doorCalls(hook: Hook): Generator<Fields | string> {
+function* doorCalls(hook: Hook, runId: string | undefined): Generator<Fields | string> {
   const { input, env, session } = hook;
   const args = input.tool_input;
 
@@ -88,7 +92,19 @@ function* doorCalls(hook: Hook): Generator<Fields | string> {
     if (reads === undefined) {
       yield UNREADABLE_SCOPE;
     } else {
-      yield* reads;
+      yield* reads.calls;
+
+      // A denial stops the iterator before it can authorize this snapshot.
+      if (reads.tree !== undefined && hook.event === 'PreToolUse') {
+        if (typeof input.tool_use_id !== 'string' || runId === undefined) {
+          yield UNREADABLE_SCOPE;
+
+          return;
+        }
+
+        writeRecord(join(hook.runtime, 'autonomia/hunts', hashText(input.tool_use_id)),
+          { runId, tree: reads.tree });
+      }
     }
 
     return;
@@ -103,33 +119,40 @@ function* doorCalls(hook: Hook): Generator<Fields | string> {
   }
 }
 
-function claudePaths({ initial, env }: Hook, args: Fields): readonly string[] | undefined {
+interface Scope {
+  readonly paths: readonly string[];
+  readonly tree?: string;
+}
+
+function claudePaths({ initial, env }: Hook, args: Fields): Scope | undefined {
   const { use, paths, base } = args;
 
   if (use === 'bug-hunt') {
     return paths !== undefined || (base !== undefined && typeof base !== 'string')
-      ? undefined : readChange(initial, env, base).paths;
+      ? undefined : readChange(initial, env, base);
   }
 
   if (paths === undefined) {
-    return use === 'hands' ? undefined : [];
+    return use === 'hands' ? undefined : { paths: [] };
   }
 
   return Array.isArray(paths) && paths.length > 0
     && paths.every((path: unknown) => typeof path === 'string' && validPath(path))
-    ? paths : undefined;
+    ? { paths } : undefined;
 }
 
-function claudeReads(hook: Hook, args: Fields): readonly Fields[] | undefined {
+function claudeReads(hook: Hook, args: Fields): {
+  readonly calls: readonly Fields[]; readonly tree?: string;
+} | undefined {
   const { initial, env, input } = hook;
-  let paths: readonly string[] | undefined;
+  let scope: Scope | undefined;
   let directory: string;
 
   try {
-    paths = claudePaths(hook, args);
+    scope = claudePaths(hook, args);
 
-    if (paths === undefined || paths.length === 0) {
-      return paths === undefined ? undefined : [];
+    if (scope === undefined || scope.paths.length === 0) {
+      return scope === undefined ? undefined : { calls: [] };
     }
 
     ({ directory } = projectIdentity(initial, env));
@@ -137,18 +160,20 @@ function claudeReads(hook: Hook, args: Fields): readonly Fields[] | undefined {
     return undefined;
   }
 
-  return paths.map((path) => ({
+  const calls = scope.paths.map((path) => ({
     ...input, tool_name: 'Read', tool_input: { file_path: join(directory, path) },
   }));
+
+  return { calls, ...scope.tree === undefined ? {} : { tree: scope.tree } };
 }
 
-function judgeCalls(hook: Hook): Fields | undefined {
+function judgeCalls(hook: Hook, runId: string | undefined): Fields | undefined {
   const { env, event, initial } = hook;
   const deadline = Date.now() + LIMIT_MS;
   const programInput = { env: programEnv(env, initial) };
   let answer: Fields | undefined;
 
-  for (const call of doorCalls(hook)) {
+  for (const call of doorCalls(hook, runId)) {
     if (typeof call === 'string') {
       return deny(event, call);
     }

@@ -1,6 +1,10 @@
-import { field } from '../../../shared/files/read-record.ts';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { field, readRecord } from '../../../shared/files/read-record.ts';
 import { hashText } from '../../../shared/files/hash-text.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
+import { codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
+import { readSessionRun } from '../../autonomia/afk/read-session-run.ts';
 import { hasPublicQuestion } from '../../contextus/research/dive-store.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
 import { readChange, type Change } from '../review/read-change.ts';
@@ -34,7 +38,17 @@ function material(request: Invocation, use: Use): Change | Snapshot {
       throw new Error('Claude bug-hunt reads the whole diff. Omit paths');
     }
 
-    return readChange(initial, env, typeof args.base === 'string' ? args.base : undefined);
+    const change = readChange(initial, env, typeof args.base === 'string' ? args.base : undefined);
+    const run = readSessionRun(codexStateRoot(env), request.session);
+    const path = join(request.runtime, 'autonomia/hunts', hashText(request.call));
+    const proof = existsSync(path) ? readRecord(path) : undefined;
+
+    if ((run.kind === 'active' || proof !== undefined)
+      && (run.kind !== 'active' || proof?.runId !== run.run.runId || proof.tree !== change.tree)) {
+      throw new Error('The AFK guard did not verify this diff. Start a new Claude hunt');
+    }
+
+    return change;
   } else if (args.paths !== undefined || use === 'hands') {
     return sources(projectIdentity(initial, env).directory, args.paths, use === 'hands');
   }
