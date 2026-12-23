@@ -49,13 +49,13 @@ test('carries the bytes of the name check', () => {
   );
 });
 
-test('takes every line of the workflow but its test run from test.yml', () => {
+test('takes every line of the workflow but its machine and test run from test.yml', () => {
   const lines = readFileSync(join(ROOT, '.github', 'workflows', 'test.yml'), 'utf8').split('\n');
   const workflow = findText('.github/workflows/yapus.yml') ?? '';
 
   assert.deepEqual(
     workflow.split('\n').filter((line) => !lines.includes(line)),
-    ['      - run: "npm test"'],
+    ['    runs-on: "ubuntu-latest"', '      - run: "npm test"'],
   );
 });
 

@@ -8,12 +8,12 @@ on:
 permissions:
   contents: "read"
 
-# The owner's bound for the whole run is one minute. The tests run on ARM machines,
-# where the same parts took 52 seconds in place of 74, and tests/parts spreads the
-# files. GitHub runs 20 jobs at a time, so a second run beside this one waits.
+# The owner's bound for the whole run is one minute. Every job runs on an ARM machine:
+# the same parts took 52 seconds there in place of 74, and no job waited more than 8
+# seconds for one, while x64 jobs waited up to 23. tests/parts spreads the files. GitHub runs 20 jobs at a time, so a second run beside this one waits.
 jobs:
   check:
-    runs-on: "ubuntu-latest"
+    runs-on: "ubuntu-24.04-arm"
     timeout-minutes: 10
     strategy:
       fail-fast: false
