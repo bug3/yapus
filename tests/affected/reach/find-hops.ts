@@ -144,12 +144,17 @@ function getLiterals(code: string): string[] {
 }
 
 // Paths a program builds from quoted segments, as
-// join(dir, '..', 'hooks', 'main.ts').
+// join(dir, '..', 'hooks', 'main.ts'): without the parent steps, which often
+// climb to the root, and with them, which can lead to a folder beside the
+// file's.
 function getJoinedSegments(code: string): string[] {
-  return [...code.matchAll(SEGMENTS)].map(([run]) => [...run.matchAll(SEGMENT)]
-    .map((match) => match[1] ?? '')
-    .filter((segment) => segment !== '.' && segment !== '..')
-    .join('/'));
+  return [...code.matchAll(SEGMENTS)].flatMap(([run]) => {
+    const segments = [...run.matchAll(SEGMENT)].map((match) => match[1] ?? '')
+      .filter((segment) => segment !== '.');
+    const below = segments.filter((segment) => segment !== '..').join('/');
+
+    return segments[0] === '..' && below !== '' ? [below, segments.join('/')] : [below];
+  });
 }
 
 function resolveLiteral(path: string, literal: string, tree: TreeIndex): string[] {

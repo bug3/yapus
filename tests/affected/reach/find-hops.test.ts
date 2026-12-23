@@ -204,6 +204,13 @@ test('finds a root path joined from segments whatever parent steps lead them', (
   assert.deepEqual(findHops(makeFile(TEST, text), tree), ['standards/DEMO.md']);
 });
 
+test('finds a path joined from segments that lead to a folder beside the file\'s', () => {
+  const tree = makeTree(['tests/demo/job/main.ts']);
+  const code = "const JOB = join(import.meta.dirname, '..', 'job', 'main.ts');\n";
+
+  assert.deepEqual(findHops(makeFile(TEST, code), tree), ['tests/demo/job/main.ts']);
+});
+
 test('finds no joined path when a name breaks the quoted segments', () => {
   const tree = makeTree(['standards/DEMO.md']);
   const text = "const page = join(dir, 'standards', name, 'DEMO.md');\n";
