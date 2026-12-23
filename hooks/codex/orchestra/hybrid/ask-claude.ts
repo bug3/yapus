@@ -44,7 +44,8 @@ function invoke(place: Place, args: readonly string[], brief?: Brief) {
 
   return new Promise<unknown>((resolve, reject) => {
     const child = execFile('claude', args, {
-      ...place, timeout, killSignal: 'SIGKILL', encoding: 'utf8', maxBuffer: MAX_OUTPUT,
+      cwd: place.cwd, env: place.env, timeout, killSignal: 'SIGKILL', encoding: 'utf8',
+      maxBuffer: MAX_OUTPUT,
     }, (error, stdout) => {
       if (error !== null) {
         reject(new Error('Claude failed or reached a limit. Check the CLI, sign-in and quota'));
@@ -59,6 +60,16 @@ function invoke(place: Place, args: readonly string[], brief?: Brief) {
       }
     });
 
+    // Node reports an aborted execFile before the process is reaped. Kill it and await
+    // the ordinary callback before the job gives back its place.
+    const stop = () => {
+      child.kill('SIGKILL');
+    };
+
+    place.signal.addEventListener('abort', stop, { once: true });
+    child.once('close', () => {
+      place.signal.removeEventListener('abort', stop);
+    });
     child.stdin?.on('error', () => {
       child.kill('SIGKILL');
       reject(new Error('Claude did not receive the whole request'));

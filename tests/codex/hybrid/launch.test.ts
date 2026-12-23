@@ -129,11 +129,38 @@ test('hands rejects files outside its scope and never writes outside its job', a
   const lab = fixture(t);
 
   lab.enable();
-  lab.answer(JSON.stringify({ files: [{ path: '../escape', text: 'bad' }] }));
+  lab.answer(JSON.stringify({ files: [{ path: 'src/unselected.ts', text: 'new\n' }] }));
   const answer = await lab.result(await lab.start('hands', PATHS));
 
   assert.equal(answer.verdict, 'BLOCKED');
+  assert.match(String(answer.text), /not a selected path/);
   assert.doesNotMatch(JSON.stringify(answer), /Begin Patch/);
+});
+
+test('hands returns patch headers relative to a nested session', async (t) => {
+  const lab = fixture(t);
+  const initial = join(lab.cwd, 'src');
+  const args = { role: 'claude', use: 'hands', criteria: 'Update words', ...PATHS };
+
+  lab.enable();
+  lab.answer(BUILD);
+  const { id } = await dispatch({ ...lab.request('start', args), initial }, lab.jobs);
+  const answer = await dispatch({ ...lab.request('result', { id }), initial }, lab.jobs);
+
+  assert.equal(answer.verdict, 'PROPOSAL');
+  assert.match(field(answer, 'text'), /\*\*\* Update File: words.ts\n/);
+});
+
+test('missing isolation support blocks before Claude receives the brief', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  writeFileSync(join(lab.root, 'unsupported'), '');
+  const answer = await lab.result(await lab.start('blind-design', PATHS));
+
+  assert.equal(answer.verdict, 'BLOCKED');
+  assert.match(field(answer, 'text'), /CLI.*Continue with Codex/);
+  assert.equal(existsSync(lab.input), false);
 });
 
 test('hands blocks an overlapping writer and discards a stale proposal', async (t) => {
@@ -153,10 +180,12 @@ test('a hybrid reservation can be cancelled through the ordinary job controls', 
   const lab = fixture(t);
 
   lab.enable();
+  writeSetting(lab.target, LIMIT, { choice: 1, isGlobal: false });
   const { id } = await lab.start('second-diagnosis', PATHS);
 
   await dispatch(lab.request('cancel', { id }), lab.jobs);
   assert.equal((await lab.result({ id })).state, 'cancelled');
+  assert.equal((await lab.result(await lab.start('companion', {}, 'next'))).verdict, 'DONE');
 });
 
 test('a later edit invalidates the Claude proposal before the patch tool runs', async (t) => {

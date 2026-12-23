@@ -41,13 +41,14 @@ function makeFixture(t: TestContext) {
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(__dirname + '/calls', JSON.stringify(args) + '\\n');
+if (args.includes('--restricted') && fs.existsSync(__dirname + '/unsupported')) process.exit(2);
 if (args.includes('auth')) {
   process.stdout.write(fs.readFileSync(__dirname + '/account.json'));
   if (fs.existsSync(__dirname + '/vanish')) fs.unlinkSync(__filename);
 } else {
   const stdin = fs.readFileSync(0, 'utf8');
   fs.writeFileSync(__dirname + '/input.json', JSON.stringify({
-    stdin, args, env: process.env, cwd: process.cwd()
+    stdin, args, env: process.env, cwd: process.cwd(), pid: process.pid
   }));
   if (fs.existsSync(__dirname + '/slow')) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1900);

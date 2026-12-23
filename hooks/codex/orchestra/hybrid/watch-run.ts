@@ -37,7 +37,7 @@ export function watchRun(root: string, session: string, signal: AbortSignal): Wa
   const timer = run === undefined ? undefined : setTimeout(() => {
     controller.abort(new Error(STOPPED));
   }, Math.max(0, Date.parse(run.deadline) - Date.now()));
-  const poll = run === undefined ? undefined : setInterval(() => {
+  const poll = setInterval(() => {
     try {
       check();
     } catch (error) {

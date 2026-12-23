@@ -143,6 +143,11 @@ function isNativeRoute({ route, role }: {
   return route === 'native' || (route === undefined && role === NATIVE_ROLE);
 }
 
+function isRefund(job: unknown): job is Job {
+  return isJob(job) && (job.state === 'failed'
+    || (job.state === 'cancelled' && job.role === 'claude' && job.sent !== true));
+}
+
 function readLedger(directory: string): Saved {
   const file = ledger(directory);
 
@@ -154,10 +159,10 @@ function readLedger(directory: string): Saved {
   const { failedStarts, refund } = saved;
 
   if (saved.format !== 1 || !Array.isArray(saved.jobs) || !saved.jobs.every(isJob)
-    || (refund !== undefined && (!isJob(refund) || refund.state !== 'failed'
+    || (refund !== undefined && (!isRefund(refund)
       || !saved.jobs.some((job) => job.id === refund.id && job.state === 'reserved')))
     || (failedStarts !== undefined && (!Array.isArray(failedStarts)
-      || !failedStarts.every((job: unknown) => isJob(job) && job.state === 'failed')))
+      || !failedStarts.every(isRefund)))
     || typeof saved.denied !== 'number' || typeof saved.repeats !== 'number') {
     throw new Error('Invalid Orchestra ledger. Reconcile before launching');
   }
@@ -337,7 +342,8 @@ export function settle(directory: string, id: string, change: Change): boolean {
     const saved = recover(directory, current);
 
     if (current.refund?.id === id) {
-      return change.state === 'failed' && change.generation === current.refund.generation;
+      return change.state === current.refund.state
+        && change.generation === current.refund.generation;
     }
 
     const old = saved.jobs.find((job) => job.id === id);
@@ -358,7 +364,7 @@ export function settle(directory: string, id: string, change: Change): boolean {
     const updated = { ...old, ...change, updated: Date.now() };
 
     if ((old.slot !== undefined || old.role === 'claude')
-      && old.state === 'reserved' && change.state === 'failed') {
+      && old.state === 'reserved' && isRefund(updated)) {
       return refundStart(directory, saved, updated) !== undefined;
     }
 

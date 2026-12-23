@@ -35,13 +35,16 @@ test('each of the ten uses has one request, and each text task gives Claude its 
         const answer = await lab.result(await lab.start(use, {}, use));
 
         assert.equal(answer.verdict, 'DONE');
-        assert.match(field(lab.recorded(), 'stdin'), new RegExp(use));
+        const brief: unknown = JSON.parse(field(lab.recorded(), 'stdin'));
+
+        assert.partialDeepStrictEqual(brief, { use, task: uses[use] });
         assert.equal(answer.use, use);
       });
     }));
     const report = agentReport(lab.directory);
 
     assert.equal(report.starts, QUESTIONS.length);
+    assert.equal(new Set(Object.values(uses)).size, 10);
     assert.equal(report.completed, QUESTIONS.length);
     assert.partialDeepStrictEqual(report.hybridUses, { companion: { calls: 1, answered: 1 } });
   });
@@ -127,6 +130,10 @@ test('the AFK deadline stops a Claude answer already in progress', async (t) => 
   assert.equal(existsSync(lab.input), true);
   assert.equal(answer.verdict, 'BLOCKED');
   assert.match(String(answer.text), /AFK/);
+  const { pid } = lab.recorded();
+
+  assert.ok(typeof pid === 'number');
+  assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 });
 
 function turnOn(place: Place) {
@@ -162,6 +169,12 @@ test('packaged AFK gives the Claude task to the subscription guard and keeps oth
     });
 
     assert.equal(door(place, 'result', { id }), undefined);
+    const hook = makeHook(place, '', {
+      tool_name: 'mcp__yapus_orchestra__cancel', tool_input: { id },
+    });
+
+    assert.match(JSON.stringify(answerDoor({ ...hook, event: 'PermissionRequest' })),
+      /"behavior":"allow"/);
   });
 
 test('an explicit opt-out keeps the AFK run free of hybrid directions', async (t) => {

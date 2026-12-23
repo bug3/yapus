@@ -15,6 +15,7 @@ import { reconnectNative } from '../native-role.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
 import { currentSlot } from './current-slot.ts';
 import { isCurrentProposal } from './get-stale-refusal.ts';
+import { rebasePatch } from './find-proposals.ts';
 import {
   prepareTask, type Prepared, splitQuestions, validateAnswer, validateReturn,
 } from '../roles/prepare-task.ts';
@@ -134,11 +135,18 @@ export async function dispatch(
     id, state: job.state, role: job.role, verdict: job.verdict, selection: job.selection,
     ...job.use === undefined ? {} : { use: job.use, proposalFolder: job.proposalFolder },
     ...job.modelFallback === undefined ? {} : { modelFallback: job.modelFallback },
-    text: name === 'result' ? job.text : undefined, shortened: job.shortened,
+    text: name === 'result' ? returnedText(request, job) : undefined, shortened: job.shortened,
     ...name === 'result' && job.preview !== undefined
       ? { preview: `${ PREVIEW_NOTE }\n${ job.preview }` } : {},
     ...folderReply(job),
   };
+}
+
+// Keep checkout-relative paths in the ledger for attribution, but the patch tool applies
+// the text at the session's initial directory.
+function returnedText({ initial, env }: Invocation, job: Job): string | undefined {
+  return job.use === 'hands' && job.verdict === 'PROPOSAL' && job.text !== undefined
+    ? rebasePatch(job.text, projectIdentity(initial, env).directory, initial) : job.text;
 }
 
 // The folder a job recorded, while it is on disk, and, once the job completed with commits,

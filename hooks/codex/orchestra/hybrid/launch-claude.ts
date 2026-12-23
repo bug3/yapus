@@ -105,6 +105,8 @@ async function execute(
         if (!settle(directory, id, { generation, state: 'running', sent: true })) {
           throw new Error('Lost Claude job reservation');
         }
+
+        check();
       },
     });
 
@@ -113,6 +115,8 @@ async function execute(
     if (prepareClaude(request).change.tree !== task.change.tree) {
       throw new Error('The sources changed. Discard the answer and start again');
     }
+
+    check();
 
     if (task.use === 'hands') {
       const proposalFolder = join(directory, `proposal-${ id }`);

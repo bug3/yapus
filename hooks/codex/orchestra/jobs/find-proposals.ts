@@ -30,7 +30,7 @@ export function findProposals({ input, initial, runtime, env }: Hook): AppliedPa
 
   const { command } = args;
   const root = projectIdentity(initial, env).directory;
-  const proposed = fromRoot(command, root, initial).trim();
+  const proposed = rebasePatch(command, initial, root).trim();
   const jobs = snapshot(join(runtime, 'orchestra')).jobs.filter((job) =>
     job.verdict === 'PROPOSAL' && job.state === 'completed' && job.text?.trim() === proposed);
 
@@ -40,7 +40,7 @@ export function findProposals({ input, initial, runtime, env }: Hook): AppliedPa
 // A worker names a patch's files from the top of the worktree, while the patch tool reads them
 // from the directory the session started in; the patch the session applied, with its paths
 // named from the top, is the one to match.
-function fromRoot(command: string, root: string, start: string): string {
+export function rebasePatch(command: string, start: string, root: string): string {
   return command.split('\n').map((line) => {
     const match = PATCH_PATH.exec(line);
 

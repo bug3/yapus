@@ -481,6 +481,7 @@ test('only mixed dives change id with the web model and give live search to web 
     assert.equal(hasPublicQuestion(lab.root, lab.cwd, 'Public release?'), true);
     assert.equal(hasPublicQuestion(lab.root, lab.cwd, 'Public release? extra'), false);
     assert.equal(hasPublicQuestion(lab.root, lab.root, 'Public release?'), false);
+    assert.equal(hasPublicQuestion(join(lab.root, 'other'), lab.cwd, 'Public release?'), false);
     assert.ok(QUESTIONS[0] !== undefined);
     assert.equal(hasPublicQuestion(lab.root, lab.cwd, QUESTIONS[0].question), false);
     assert.deepEqual(first.counts, { supported: 1, unsupported: 0, unverified: 3 });
