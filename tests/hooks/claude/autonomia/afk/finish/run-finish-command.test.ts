@@ -89,6 +89,19 @@ test('ends the wait at the limit when a process outside the group holds the outp
   assert.ok(Date.now() - started < QUICK_MS);
 });
 
+test('ends the wait soon after the shell though a process outside the group holds the output', {
+  timeout: 20000,
+}, async (t) => {
+  const ran = await runFinishCommand(
+    "node -e \"require('node:child_process').spawn('sleep', ['30'], "
+      + "{ detached: true, stdio: ['ignore', 1, 2] }).unref()\"; echo done",
+    at(makeTempDir(t)),
+    600,
+  );
+
+  assert.deepEqual(ran, { kind: 'exit', exitCode: 0, tail: 'done' });
+});
+
 test('times out near the limit when a process outside the group holds the output', async (t) => {
   const started = Date.now();
   const ran = await runFinishCommand(

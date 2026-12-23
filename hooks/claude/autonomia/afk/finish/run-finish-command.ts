@@ -15,6 +15,7 @@ const KEPT_BYTES = 64 * 1024;
 // The time after the limit for the output already written to be read before
 // the streams are dropped.
 const DRAIN_MS = 200;
+const EXIT_DRAIN_MS = 3000;
 const KILL = 'SIGKILL';
 // The group is gone (ESRCH), or, on macOS, holds only processes that have
 // exited and wait to be reaped (EPERM): either way nothing is left to kill.
@@ -68,14 +69,20 @@ export async function runFinishCommand(
 
     // A process outside the group may still hold the output open, whether
     // the shell exited before the limit or was killed at it; dropping the
-    // streams DRAIN_MS after the limit then ends the wait.
-    const timer = setTimeout(() => {
-      isTimedOut = !hasExited;
-      killGroup(pid);
+    // streams then ends the wait: DRAIN_MS after the limit, or EXIT_DRAIN_MS
+    // after the exit, which leaves the output written before it time to be
+    // read.
+    const dropAfter = (ms: number): void => {
+      clearTimeout(drop);
       drop = setTimeout(() => {
         child.stdout.destroy();
         child.stderr.destroy();
-      }, DRAIN_MS);
+      }, ms);
+    };
+    const timer = setTimeout(() => {
+      isTimedOut = !hasExited;
+      killGroup(pid);
+      dropAfter(DRAIN_MS);
     }, limitSeconds * MS_PER_SECOND);
 
     child.on('error', (error) => {
@@ -88,6 +95,10 @@ export async function runFinishCommand(
       hasExited = true;
       exitCode = code ?? undefined;
       killGroup(pid);
+
+      if (!isTimedOut) {
+        dropAfter(EXIT_DRAIN_MS);
+      }
     });
     child.on('close', () => {
       const tail = getTail(kept.toString('utf8'));
