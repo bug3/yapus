@@ -205,17 +205,18 @@ function claimApiStep(call: DoorCall, step: GuardedStep): Decision {
 }
 
 // A judge-agent row tying the reviewer to the item it reads, unless the
-// reviewer's last such row names the item already (a long diff read in
-// parts).
+// reviewer's last such row names the item already and no verdict of it
+// follows (a long diff read in parts). A reviewer sent back after its verdict
+// reads the diff of a later judge row, which its next verdict is for.
 function recordJudgeAgent(
   { runDirectory, time }: Step,
   reader: { readonly item: string; readonly agentId: string },
 ): void {
   const { item, agentId } = reader;
-  const last = readRunRows(runDirectory)
-    .findLast((row) => row.kind === 'judge-agent' && row.fields.agentId === agentId);
+  const last = readRunRows(runDirectory).findLast(({ kind, fields }) =>
+    (kind === 'judge-agent' || kind === 'verdict') && fields.agentId === agentId);
 
-  if (last?.fields.item !== item) {
+  if (last?.kind !== 'judge-agent' || last.fields.item !== item) {
     appendRunRow(runDirectory, { kind: 'judge-agent', item, agentId }, time);
   }
 }

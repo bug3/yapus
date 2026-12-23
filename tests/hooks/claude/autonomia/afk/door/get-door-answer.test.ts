@@ -277,6 +277,32 @@ test('ties the reviewer to an item again when it reads another item between', as
   assert.deepEqual(readRows(afkRun).map(({ item }) => item), ['F1', 'F2', 'F1']);
 });
 
+test('ties a reviewer sent back after its verdict to the item again, by one row', async (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const { runDirectory } = afkRun.state;
+  const judge = join(runDirectory, 'judge');
+  const read = {
+    tool_name: 'Read',
+    agent_id: 'a1',
+    agent_type: REVIEWER,
+    tool_input: { file_path: join(judge, 'F2.diff') },
+  };
+  const verdict = {
+    kind: 'verdict', item: 'F2', verdict: 'REWORK', hash: 'h1', agentId: 'a1',
+  } as const;
+
+  mkdirSync(judge);
+  writeFileSync(join(judge, 'F2.diff'), 'diff\n');
+  await ask(read);
+  appendRunRow(runDirectory, verdict, '2026-01-01T00:00:00.000Z');
+  await ask(read);
+  await ask(read);
+
+  assert.deepEqual(readRows(afkRun).map(({ kind }) => kind), [
+    'judge-agent', 'verdict', 'judge-agent',
+  ]);
+});
+
 test('ties the reviewer to a review of the finish list by its id R<n>', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const judge = join(afkRun.state.runDirectory, 'judge');
