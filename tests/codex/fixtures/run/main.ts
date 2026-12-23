@@ -27,10 +27,16 @@ const env = {
   YAPUS_CODEX_BIN: process.env.YAPUS_CODEX_BIN,
   // For the test files alone: the labs give their clients an environment of their own.
   NODE_COMPILE_CACHE: join(tmpdir(), 'yapus', 'node'),
+  // Where the labs' installations are kept, for the length of this run.
+  YAPUS_INSTALLED: join(ROOT, 'installed'),
 };
 
 try {
-  for (const path of [env.HOME, env.CODEX_HOME, env.CLAUDE_CONFIG_DIR, env.TMPDIR]) {
+  const folders = [
+    env.HOME, env.CODEX_HOME, env.CLAUDE_CONFIG_DIR, env.TMPDIR, env.YAPUS_INSTALLED,
+  ];
+
+  for (const path of folders) {
     mkdirSync(path, { mode: 0o700 });
   }
 
