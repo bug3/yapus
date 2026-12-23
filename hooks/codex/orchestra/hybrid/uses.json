@@ -1,0 +1,12 @@
+{
+  "discussion-reader": "Identify ambiguities and decisions that would stop unattended work.",
+  "blind-design": "Propose an independent design or root cause and a way to test it.",
+  "wrong-solution": "Find a solution that passes the plan but defeats the stated goal.",
+  "blind-tests": "Derive cases from the requirements and interface without the implementation.",
+  "second-diagnosis": "Explain the repeated failure and propose a check that distinguishes causes.",
+  "hands": "Build the requested change only in the named files. Return only JSON {\"files\":[{\"path\":\"...\",\"text\":\"complete new file contents\"}]}. Omit unchanged files.",
+  "bug-hunt": "Find reproducible defects in the change. Cite paths and failing cases.",
+  "deep-dive": "Search public sources for evidence and counterexamples. Cite exact URLs.",
+  "companion": "Compare progress with the goals. Identify a blocker and work that can start now.",
+  "look-back": "Find the largest avoidable cost and one instruction change that would prevent it."
+}

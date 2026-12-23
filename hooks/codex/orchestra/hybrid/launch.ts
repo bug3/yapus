@@ -1,0 +1,117 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { isHybridOn } from '../../../shared/settings/hybrid/is-hybrid-on.ts';
+import { codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
+import { allowsClaude } from '../../autonomia/afk/read-session-run.ts';
+import type { Fields } from '../../../shared/files/read-record.ts';
+import { currentSlot } from '../jobs/current-slot.ts';
+import type { Jobs } from '../jobs/dispatch.ts';
+import { CAPACITY, reserve, settle } from '../jobs/ledger.ts';
+import type { Invocation } from '../register.ts';
+import { askClaude, checkSubscription } from './claude.ts';
+import { proposal } from './proposal.ts';
+import { prepareClaude } from './task.ts';
+
+const DISABLED = 'Claude hybrid mode is off or unreadable. Continue with Codex';
+
+function refusal({ env, session }: Invocation): string | undefined {
+  const root = codexStateRoot(env);
+
+  if (!isHybridOn(root, session)) {
+    return DISABLED;
+  }
+
+  if (!allowsClaude(root, session)) {
+    return 'Claude blocked by the AFK run. Check --no-nested, the deadline and run state';
+  }
+
+  return undefined;
+}
+
+interface Job {
+  readonly id: string;
+  readonly directory: string;
+  readonly generation: number;
+  readonly signal: AbortSignal;
+}
+
+export function launchClaude(request: Invocation, jobs: Jobs, limit: number): Fields {
+  const blocked = refusal(request);
+
+  if (blocked !== undefined) {
+    return { state: 'failed', verdict: 'BLOCKED', text: blocked };
+  }
+
+  const { args, runtime, call } = request;
+  const directory = join(runtime, 'orchestra');
+  const task = prepareClaude(request);
+  const { use, change } = task;
+  const slot = currentSlot(request);
+  const generation = slot?.generation ?? 1;
+  const { id, kind } = reserve(directory, {
+    call, role: 'claude', use, generation, tree: change.tree, paths: change.paths,
+    limit, capacity: CAPACITY, ...slot === undefined ? {} : { slot },
+    ...typeof args.slice === 'string' ? { slice: args.slice } : {},
+  });
+
+  if (kind === 'reserved') {
+    const controller = new AbortController();
+
+    jobs.set(id, controller);
+    void execute(request, task, { directory, id, generation, signal: controller.signal })
+      .catch((error: unknown) => {
+        process.stderr.write(`Claude job state unresolved. ${ getFirstLine(error) }\n`);
+      }).finally(() => jobs.delete(id));
+  }
+
+  return { id, state: kind };
+}
+
+async function execute(
+  request: Invocation, task: ReturnType<typeof prepareClaude>, job: Job,
+): Promise<void> {
+  const { directory, id, generation, signal } = job;
+  let cwd: string | undefined;
+
+  try {
+    cwd = mkdtempSync(join(directory, 'claude-'));
+    const place = { cwd, env: request.env, signal };
+
+    await checkSubscription(place);
+    signal.throwIfAborted();
+    const blocked = refusal(request);
+
+    if (blocked !== undefined || !settle(directory, id, { generation, state: 'running' })) {
+      throw new Error(blocked ?? 'Lost Claude job reservation');
+    }
+
+    const answer = await askClaude(place, task);
+
+    signal.throwIfAborted();
+
+    if (prepareClaude(request).change.tree !== task.change.tree) {
+      throw new Error('The sources changed. Discard the answer and start again');
+    }
+
+    if (task.use === 'hands') {
+      const proposalFolder = join(directory, `proposal-${ id }`);
+      const text = proposal(answer, task.files ?? [], proposalFolder);
+
+      settle(directory, id, {
+        generation, state: 'completed', verdict: 'PROPOSAL', text, proposalFolder,
+      });
+    } else {
+      settle(directory, id, { generation, state: 'completed', verdict: 'DONE', text: answer });
+    }
+  } catch (error) {
+    settle(directory, id, {
+      generation, state: signal.aborted ? 'cancelled' : 'failed',
+      verdict: 'BLOCKED', text: `${ getFirstLine(error) }. Continue with Codex`,
+    });
+  } finally {
+    if (cwd !== undefined) {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  }
+}

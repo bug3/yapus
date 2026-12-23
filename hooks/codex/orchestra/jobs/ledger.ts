@@ -9,6 +9,7 @@ import { readRecord } from '../../../shared/files/read-record.ts';
 import { writeRecord } from '../../../shared/files/write-record.ts';
 import { withLock } from '../../../shared/files/with-lock.ts';
 import type { Selection } from '../roles/select-worker.ts';
+import type { Use } from '../hybrid/uses.ts';
 import type { Folder, Landing } from '../worker/job-folder.ts';
 
 export const CAPACITY = 4;
@@ -26,6 +27,7 @@ export const NATIVE_ROLE = 'mcp-operator';
 type Recorded = Folder & Partial<Landing>;
 
 interface Request {
+  readonly use?: Use;
   readonly selection?: Selection;
   readonly slot?: WorkSlot;
   readonly paths?: readonly string[];
@@ -50,6 +52,7 @@ interface Replacement {
 }
 
 interface Change {
+  readonly proposalFolder?: string;
   readonly state: 'running' | 'completed' | 'failed' | 'cancelled' | 'unknown';
   readonly generation: number;
   readonly text?: string;
@@ -63,6 +66,7 @@ interface Change {
 }
 
 export interface Job extends Request {
+  readonly proposalFolder?: string;
   readonly id: string;
   readonly state: 'reserved' | Change['state'];
   // Native children are identified by thread, never by the short-lived hook process.
@@ -269,7 +273,8 @@ export function reserve(directory: string, request: Request): Admission {
     const limit = slot === undefined ? request.limit : Math.min(request.limit,
       jobs.length + (workRecord(slot.store, slot.id).remaining ?? 0));
     const isFull = jobs.length >= limit;
-    const isWriter = request.role === 'builder' || request.role === 'finisher';
+    const isWriter = request.role === 'builder' || request.role === 'finisher'
+      || request.use === 'hands';
     const hasOverlap = isWriter && jobs.some((job) => isPending(job)
       && job.paths?.some((path) => request.paths?.includes(path) === true) === true);
 

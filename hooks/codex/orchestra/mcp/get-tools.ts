@@ -1,4 +1,5 @@
 import { roles } from '../roles/roles.ts';
+import { uses } from '../hybrid/uses.ts';
 
 const NAMES = ['start', 'status', 'result', 'cancel', 'reconnect'] as const;
 
@@ -14,7 +15,10 @@ export function getTools(): readonly object[] {
     annotations: { readOnlyHint: name !== 'cancel', destructiveHint: false, openWorldHint: false },
     inputSchema: name === 'start' ? {
       type: 'object', properties: {
-        role: { type: 'string', enum: Object.keys(roles) },
+        role: { type: 'string', enum: [...Object.keys(roles), 'claude'] },
+        use: { type: 'string', enum: Object.keys(uses),
+          description: 'Required for claude only, when hybrid is on. Anthropic receives the '
+            + 'brief and selected files, or the diff for bug-hunt. Omit paths for deep-dive.' },
         depth: { type: 'string', enum: ['standard', 'deep'] },
         tool: { type: 'string' }, call: { type: 'string' }, command: { type: 'string' },
         plan: { type: 'string' },

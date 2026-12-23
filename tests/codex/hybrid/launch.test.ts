@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { dispatch } from '../../../hooks/codex/orchestra/jobs/dispatch.ts';
+import { snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { field } from '../../../hooks/shared/files/read-record.ts';
+import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
+import { MODE } from '../../../hooks/shared/settings/read-mode.ts';
+import { writeSetting } from '../../../hooks/shared/settings/write-setting.ts';
+import { BEFORE } from '../fixtures/make-lab.ts';
+import { fixture } from './fixture.ts';
+
+const SOURCE = 'src/words.ts';
+const PATHS = { paths: [SOURCE] };
+const BUILD = JSON.stringify({ files: [{ path: SOURCE, text: 'export const words = [];\n' }] });
+
+test('off by default, or Orchestra off, starts no Claude process', async (t) => {
+  const lab = fixture(t);
+
+  assert.match(JSON.stringify(await lab.start('discussion-reader')), /BLOCKED.*hybrid/i);
+  lab.enable();
+  writeSetting(lab.target, MODE, { choice: 'off', isGlobal: false });
+  await assert.rejects(lab.start('hands', PATHS), /disabled/);
+  assert.equal(existsSync(lab.log), false);
+  assert.equal(snapshot(lab.directory).jobs.length, 0);
+});
+
+test('refuses unknown uses, private paths, links and project files in web work', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  symlinkSync(SOURCE, join(lab.cwd, 'link'));
+  await assert.rejects(lab.start('shell'), /use/);
+  await assert.rejects(lab.start('hands'), /paths/);
+  await assert.rejects(lab.start('hands', { paths: ['.env'] }), /private/);
+  await assert.rejects(lab.start('blind-tests', { paths: ['.yapus/sessions/x'] }), /private/);
+  await assert.rejects(lab.start('hands', { paths: ['link'] }), /regular/);
+  await assert.rejects(lab.start('deep-dive', PATHS), /public/);
+  assert.equal(existsSync(lab.log), false);
+});
+
+test('a billed account cannot receive the task or appear in an error', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  writeRecord(lab.status, { loggedIn: true, authMethod: 'api_key', apiProvider: 'firstParty',
+    email: 'test@example.invalid' });
+  const answer = await lab.result(await lab.start('blind-design', PATHS));
+
+  assert.equal(answer.verdict, 'BLOCKED');
+  assert.match(String(answer.text), /subscription/);
+  assert.doesNotMatch(JSON.stringify(answer), /example.invalid/);
+  assert.equal(lab.calls().length, 1);
+  assert.equal(existsSync(lab.input), false);
+});
+
+test('sends the scoped text through stdin, without credentials, shell, MCP or client settings',
+  async (t) => {
+    const lab = fixture(t);
+
+    lab.enable();
+    const job = await lab.start('blind-design', PATHS);
+    const answer = await lab.result(job);
+    const input = lab.recorded();
+
+    assert.equal(answer.text, 'evidence');
+    assert.equal(answer.verdict, 'DONE');
+    assert.match(field(input, 'stdin'), /firstLetters/);
+    assert.doesNotMatch(lab.calls().join(''), /firstLetters|Find the defect/);
+    assert.doesNotMatch(JSON.stringify(input.env), /ANTHROPIC|OAUTH|EXTRA/);
+    assert.notEqual(input.cwd, lab.cwd);
+    assert.ok(Array.isArray(input.args));
+    assert.ok(input.args.includes('--restricted') && input.args.includes('--safe-mode'));
+    assert.ok(input.args.includes('--strict-mcp-config') && input.args.includes('mcp__*'));
+    assert.equal(input.args[input.args.indexOf('--tools') + 1], '');
+    assert.equal((await lab.start('blind-design', PATHS)).state, 'duplicate');
+    assert.equal(lab.calls().length, 2);
+  });
+
+test('hands returns a scoped proposal from its own folder without touching the checkout',
+  async (t) => {
+    const lab = fixture(t);
+
+    lab.enable();
+    lab.answer(BUILD);
+    const answer = await lab.result(await lab.start('hands', PATHS));
+
+    assert.equal(answer.verdict, 'PROPOSAL', String(answer.text));
+    assert.match(String(answer.text), /\*\*\* Update File: src\/words.ts\n@@/);
+    assert.equal(readFileSync(join(lab.cwd, SOURCE), 'utf8'), BEFORE);
+    assert.equal(readFileSync(join(field(answer, 'proposalFolder'), SOURCE), 'utf8'),
+      'export const words = [];\n');
+  });
+
+test('hands rejects files outside its scope and never writes outside its job', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  lab.answer(JSON.stringify({ files: [{ path: '../escape', text: 'bad' }] }));
+  const answer = await lab.result(await lab.start('hands', PATHS));
+
+  assert.equal(answer.verdict, 'BLOCKED');
+  assert.doesNotMatch(JSON.stringify(answer), /Begin Patch/);
+});
+
+test('hands blocks an overlapping writer and discards a stale proposal', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  lab.answer(BUILD);
+  const job = await lab.start('hands', PATHS);
+
+  assert.equal((await lab.start('hands', PATHS, 'second')).state, 'busy');
+  writeFileSync(join(lab.cwd, SOURCE), 'new work');
+  assert.match(String((await lab.result(job)).text), /changed/);
+});
+
+test('a hybrid reservation can be cancelled through the ordinary job controls', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  const { id } = await lab.start('second-diagnosis', PATHS);
+
+  await dispatch(lab.request('cancel', { id }), lab.jobs);
+  assert.equal((await lab.result({ id })).state, 'cancelled');
+});

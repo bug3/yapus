@@ -10,6 +10,7 @@ import { type Fields, field } from '../../../shared/files/read-record.ts';
 import { withoutGitVariables } from '../../../shared/git/run-git.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import type { Invocation } from '../register.ts';
+import { launchClaude } from '../hybrid/launch.ts';
 import { reconnectNative } from '../native-role.ts';
 import { readMode } from '../../../shared/settings/read-mode.ts';
 import { currentSlot } from './current-slot.ts';
@@ -119,6 +120,7 @@ export async function dispatch(
 
   return {
     id, state: job.state, role: job.role, verdict: job.verdict, selection: job.selection,
+    ...job.use === undefined ? {} : { use: job.use, proposalFolder: job.proposalFolder },
     ...job.modelFallback === undefined ? {} : { modelFallback: job.modelFallback },
     text: name === 'result' ? job.text : undefined, shortened: job.shortened,
     ...name === 'result' && job.preview !== undefined
@@ -220,6 +222,11 @@ function launch(request: Invocation, jobs: Jobs, open: typeof openWorker): Field
   }
 
   const limit = setting.value;
+
+  if (args.role === 'claude') {
+    return launchClaude(request, jobs, limit);
+  }
+
   const task = prepareTask(request);
   const { role, change } = task;
 

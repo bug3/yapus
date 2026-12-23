@@ -34,6 +34,8 @@ type StateFile =
   | { readonly kind: 'loaded'; readonly path: string; readonly fields: Fields & RunFields };
 
 interface RunFields {
+  readonly nestedSessions: boolean;
+  readonly billing: { readonly authMethod: string; readonly apiProvider: string };
   readonly runId: string;
   readonly runDirectory: string;
   readonly projectRoot: string;
@@ -50,6 +52,21 @@ interface RunFields {
 // read throws, as there.
 export function readSessionRun(stateDir: string, session: string): SessionRunState {
   return describeRun(readStateFile(stateDir, session));
+}
+
+// A Claude job needs both the run's permission and its own fresh sign-in check.
+export function allowsClaude(stateDir: string, session: string): boolean {
+  const file = readStateFile(stateDir, session);
+
+  if (file.kind !== 'loaded') {
+    return file.kind === 'none';
+  }
+
+  const { fields } = file;
+
+  return typeof fields.endedAt === 'string' || (fields.nestedSessions
+    && fields.billing.authMethod === 'claude.ai' && fields.billing.apiProvider === 'firstParty'
+    && Date.now() < Date.parse(fields.deadline));
 }
 
 // The imported record program writes its model rows here, inside the run.
