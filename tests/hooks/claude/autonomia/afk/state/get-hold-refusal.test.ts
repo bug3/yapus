@@ -84,6 +84,16 @@ test('refuses to hold an item whose check the guard lets run', () => {
   );
 });
 
+test('refuses to hold an item that waits for the run\'s time', () => {
+  const timed: FinishItem = { id: 'F3', text: 'the time left', check: { kind: 'time-used' } };
+
+  assert.equal(
+    getHoldRefusal({ item: timed, isGuarded: true }, 1, ROWS),
+    'F3 waits for the run\'s time alone, which no guard keeps from it, so it is never held; go '
+      + 'on with its goal',
+  );
+});
+
 test('refuses to hold a review item on any row', () => {
   const review: FinishItem = {
     id: 'F2',

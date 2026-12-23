@@ -21,17 +21,24 @@ import { runFinishCommand } from './run-finish-command.ts';
 // The run an item is checked in, the rows of its record, the environment a
 // command is both judged by the guard under and run in, the state directory,
 // which the guard keeps writes out of as it does the plugin's data directory
-// the run state records, and the branch a review's diff is read on.
+// the run state records, the branch a review's diff is read on, and the ISO
+// time of the check.
 export interface ItemRun {
   readonly state: RunState;
   readonly rows: readonly StoredRow[];
   readonly env: NodeJS.ProcessEnv;
   readonly dataDir: string;
   readonly branch: RunBranch;
+  readonly time: string;
 }
 
 // The result of an item's own check, before a hold or an ask.
 type CheckedResult = ItemResult & { readonly outcome: 'pass' | AskedFrom };
+
+// The last part of a run, left for its last reviews and its report, as a
+// share of the run's time and as the most it takes of a long run.
+const LAST_SHARE = 0.1;
+const MAX_LAST_MS = 45 * 60 * 1000;
 
 // The outcome of one item of finish.json. A command that is the
 // text of a skip row of the run, such as the tool and JSON input of a
@@ -42,18 +49,17 @@ type CheckedResult = ItemResult & { readonly outcome: 'pass' | AskedFrom };
 // diff of its paths on the run's branch (getRunDiff) as they are now
 // (hashReview), and is unjudged without one, with the reviewer that left no
 // verdict as its tail (getUnjudged), or, with why as its tail, when the
-// repository does not hold the branch finish.json names. An item whose check
-// the guard kept from running is held
+// repository does not hold the branch finish.json names. A check of the run's
+// time passes from getTimeUsedAt on, and fails before with that time as its
+// tail. An item whose check the guard kept from running is held
 // when a hold row ties it to a guard row getHoldRefusal lets hold it;
 // an item whose check ran is never held. An item that neither passes nor is
 // held is asked while a live ask of the record (getLiveAsks) names it, with
 // the outcome of its check kept as askedFrom, by which the hold word judges
 // it; an ask made before the last revision of finish.json names none.
 export async function getItemResult(item: FinishItem, run: ItemRun): Promise<ItemResult> {
-  const { id, check } = item;
-  const result = check.kind === 'command'
-    ? await checkCommand(id, check, run)
-    : checkReview(item, check, run);
+  const { id } = item;
+  const result = await checkItem(item, run);
 
   if (result.outcome === 'pass') {
     return result;
@@ -66,6 +72,36 @@ export async function getItemResult(item: FinishItem, run: ItemRun): Promise<Ite
   return isAsked(id, run.rows)
     ? { ...result, outcome: 'asked', askedFrom: result.outcome }
     : result;
+}
+
+async function checkItem(item: FinishItem, run: ItemRun): Promise<CheckedResult> {
+  const { id, check } = item;
+
+  switch (check.kind) {
+    case 'command':
+      return checkCommand(id, check, run);
+    case 'review':
+      return checkReview(item, check, run);
+    case 'time-used':
+      return checkTime(id, run);
+  }
+}
+
+function checkTime(id: string, { state, time }: ItemRun): CheckedResult {
+  const usedAt = getTimeUsedAt(state);
+
+  return Date.parse(time) >= Date.parse(usedAt)
+    ? { id, outcome: 'pass' }
+    : { id, outcome: 'fail', tail: usedAt };
+}
+
+// The ISO time from which the run's time counts as used: a tenth of it before
+// the deadline, and 45 minutes before it at most.
+function getTimeUsedAt({ startedAt, deadline }: RunState): string {
+  const end = Date.parse(deadline);
+  const last = Math.min((end - Date.parse(startedAt)) * LAST_SHARE, MAX_LAST_MS);
+
+  return new Date(end - last).toISOString();
 }
 
 async function checkCommand(

@@ -22,13 +22,20 @@ export interface ReviewCheck {
   readonly paths: readonly string[];
 }
 
+// A check of the run's clock: it passes in the run's last part alone, so a
+// goal that asks for the time left is not reached while the run still has it.
+// It holds no field, so no list can give it a second way to pass.
+export interface TimeCheck {
+  readonly kind: 'time-used';
+}
+
 // An item of the finish list, F1 to Fn, with the id of the plan's acceptance
 // criterion it checks, when it checks one.
 export interface FinishItem {
   readonly id: string;
   readonly text: string;
   readonly criterion?: string;
-  readonly check: CommandCheck | ReviewCheck;
+  readonly check: CommandCheck | ReviewCheck | TimeCheck;
 }
 
 // Something the person said to leave alone, with the globs it covers.

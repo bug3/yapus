@@ -8,6 +8,7 @@ import { getListRevision, judgeIds } from '../../record/judge/judge-ids.ts';
 import { type FileRead, OUTCOMES } from '../../report/read-finish-files.ts';
 import type { SessionLaunch } from '../../state/read-session-launches.ts';
 import { getDirectionNotice, stopReasons } from '../stop-reasons.ts';
+import { formatTimeLeft } from './format-time-left.ts';
 import type { ReadyWork } from './get-ready-work.ts';
 
 // What the direction check reads at a stop: the stop's ISO time, the run's
@@ -55,7 +56,6 @@ export interface DirectionFacts {
 }
 
 const MINUTE_MS = 60 * 1000;
-const HOUR_MS = 60 * MINUTE_MS;
 // The time after the last direction check, or the run's start, at whose
 // first stop the facts are due.
 const INTERVAL_MS = 30 * MINUTE_MS;
@@ -68,8 +68,11 @@ const SLICE_ID = /^S\d+$/u;
 const SUB_PLAN = /^SP\d+$/u;
 const NONE = 'none';
 const REVIEW_CRITERION = 'The work of the run since the handover heads toward every goal in '
-  + 'finish.json; REWORK names each goal no finished slice, landed commit or passing item moves '
-  + 'toward, and each plan row or finish item that pulls away from a goal.';
+  + 'finish.json, and its time goes to them; REWORK names each goal no finished slice, landed '
+  + 'commit or passing item moves toward, each plan row or finish item that pulls away from a '
+  + 'goal, each goal that asks for the time left while the direction rows head for an early end, '
+  + 'and each goal, or part of one the person named, that waits with no row saying when its turn '
+  + 'comes while one part took an hour or more, by the times of the rows and the commits.';
 
 // Whether the direction facts are due at the stop's time: 30 minutes or more
 // after the time of the run's last direction check row, or after its start
@@ -103,7 +106,7 @@ export function getDirectionFacts(input: DirectionInput): DirectionFacts {
   const lines = [
     ...getVerdictLines(rows, last),
     ...getPreviousLines(rows),
-    getTimeLine(input),
+    `- ${ formatTimeLeft(input.state, time) }`,
     getFinishLine(input.results, counts),
     ...getPlanLines(input, done, last),
     getLaunchLine(input.launches, last),
@@ -186,16 +189,6 @@ function getPreviousLines(rows: readonly StoredRow[]): string[] {
 
   return [`- Your last direction row, at ${ formatMinute(getTime(last)) }, promised: `
     + `${ toOneLine(getText(last.fields.next)) }.`];
-}
-
-function getTimeLine({ time, state }: DirectionInput): string {
-  const left = Math.max(0, Date.parse(state.deadline) - Date.parse(time));
-  const hours = Math.floor(left / HOUR_MS);
-  const minutes = Math.floor((left % HOUR_MS) / MINUTE_MS);
-  const total = (Date.parse(state.deadline) - Date.parse(state.startedAt)) / HOUR_MS;
-
-  return `- Time left: ${ String(hours) } h ${ String(minutes) } min of `
-    + `${ String(Math.round(total * 100) / 100) } h.`;
 }
 
 function getFinishLine(results: FileRead<FinishResults>, counts: string): string {

@@ -10,6 +10,7 @@ import {
   type FinishList,
   type Goal,
   type ReviewCheck,
+  type TimeCheck,
 } from '../../../../shared/afk/finish-limits.ts';
 
 export type ReadFinishList =
@@ -132,20 +133,25 @@ function parseItem(value: unknown): FinishItem | undefined {
   return typeof criterion === 'string' ? { id, text, criterion, check } : undefined;
 }
 
-function parseCheck(value: unknown): CommandCheck | ReviewCheck | undefined {
+function parseCheck(value: unknown): CommandCheck | ReviewCheck | TimeCheck | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
 
   const { kind, command, limitSeconds = finishLimits.defaultSeconds, paths } = value;
 
-  if (kind === 'command') {
-    return typeof command === 'string' && typeof limitSeconds === 'number'
-      ? { kind, command, limitSeconds }
-      : undefined;
+  switch (kind) {
+    case 'command':
+      return typeof command === 'string' && typeof limitSeconds === 'number'
+        ? { kind, command, limitSeconds }
+        : undefined;
+    case 'review':
+      return isStrings(paths) ? { kind, paths } : undefined;
+    case 'time-used':
+      return { kind };
+    default:
+      return undefined;
   }
-
-  return kind === 'review' && isStrings(paths) ? { kind, paths } : undefined;
 }
 
 function parseFence(value: unknown): Fence | undefined {

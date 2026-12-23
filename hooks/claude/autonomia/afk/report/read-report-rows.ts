@@ -234,20 +234,29 @@ function readApiStep(fields: Fields, base: Base): ApiStepRow | undefined {
   return typeof command === 'string' ? { ...base, kind: 'api-step', command } : undefined;
 }
 
-// A direction row with its stand, drift and next, and its previous when it
-// holds one.
+// A direction row with its stand, drift and next, and its spent and previous
+// when it holds them.
 function readDirection(fields: Fields, base: Base): DirectionRow | undefined {
-  const { stand, drift, next, previous } = fields;
+  const { stand, spent, drift, next, previous } = fields;
   const hasFields = typeof stand === 'string' && typeof drift === 'string'
     && typeof next === 'string';
 
-  if (!hasFields || (previous !== undefined && typeof previous !== 'string')) {
+  if (
+    !hasFields || (spent !== undefined && typeof spent !== 'string')
+    || (previous !== undefined && typeof previous !== 'string')
+  ) {
     return undefined;
   }
 
-  const row: DirectionRow = { ...base, kind: 'direction', stand, drift, next };
-
-  return previous === undefined ? row : { ...row, previous };
+  return {
+    ...base,
+    kind: 'direction',
+    stand,
+    ...(spent === undefined ? {} : { spent }),
+    drift,
+    next,
+    ...(previous === undefined ? {} : { previous }),
+  };
 }
 
 // A limit row of its phase with its lines or, in their place, its cause.

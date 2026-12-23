@@ -2,6 +2,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RUN_FILES } from '../../../../../shared/afk/get-run-directory.ts';
 import type { FinishList } from '../../../../../shared/afk/finish-limits.ts';
+import type { StoredRow } from '../../../../shared/afk/record/read-run-rows.ts';
+import { toOneLine } from '../../../../shared/afk/report/format-code.ts';
 import { readRestorePoint } from '../../../../../shared/afk/restore/read-restore-point.ts';
 import { hashText } from '../../../../../shared/files/hash-text.ts';
 import { runGit } from '../../../../../shared/git/run-git.ts';
@@ -27,26 +29,36 @@ import {
 } from '../../report/head/count-branch-commits.ts';
 import { getSubPlanBranches } from '../../report/sub-plans/get-sub-plan-branches.ts';
 import { getRestorePointRef } from '../../restore-point/get-restore-point-ref.ts';
+import { formatTimeLeft } from './format-time-left.ts';
 
 // What a direction review judges: the run's state, its finish list as it
 // stands with its text, the text revision 0 keeps, undefined when none
-// does, and the plan the run is bound to, undefined with none.
+// does, the plan the run is bound to, undefined with none, the rows of its
+// record and the ISO time the review is asked at.
 export interface DirectionDiffInput {
   readonly state: RunState;
   readonly list: FinishList;
   readonly text: string;
   readonly start: string | undefined;
   readonly plan: BoundPlan | undefined;
+  readonly rows: readonly StoredRow[];
+  readonly time: string;
 }
 
 const COMMENT = '# ';
 const NO_BRANCH = 'No branch of the plan moved since the handover.';
+const NO_ROW = 'No direction row yet.';
+const NOT_TOLD = 'not told';
+// The record's rows are in UTC, so the commits beside them are too.
+const UTC = { TZ: 'UTC' };
+const LOG = ['log', '--date=format-local:%Y-%m-%dT%H:%M:%SZ', '--format=%h %cd %s'];
 const SUCCESS = 0;
 
 // Writes judge/<id>.diff of the direction review and gives its path and the
-// hash of its text: as comment lines, for each of the plan's branches
-// (listPlanBranches) that moved since its base, git log --format='%h %s'
-// and git diff --stat from that base, then the unified diff of finish.json
+// hash of its text: as comment lines, the time the run has left, the main
+// agent's direction rows (getRowLines) and, for each of the plan's branches
+// (listPlanBranches) that moved since its base, git log with each commit's
+// time and git diff --stat from that base, then the unified diff of finish.json
 // from revision 0's text, from nothing when no revision keeps one, to the
 // text as it stands, with the goals as context. Git runs with env in the
 // run's work root; a git command that fails, or a restore point that cannot
@@ -57,7 +69,11 @@ export function writeDirectionDiff(
   env: NodeJS.ProcessEnv,
 ): { readonly path: string; readonly hash: string } {
   const { runDirectory } = input.state;
-  const lines = getBranchLines(input, env).map((line) => `${ COMMENT }${ line }\n`).join('');
+  const lines = [
+    formatTimeLeft(input.state, input.time),
+    ...getRowLines(input.rows),
+    ...getBranchLines(input, env),
+  ].map((line) => `${ COMMENT }${ line }\n`).join('');
   const diff = `${ lines }${ getListDiff(input.start, input.text) }`;
   const directory = join(runDirectory, RUN_FILES.judge);
   const path = join(directory, `${ id }.diff`);
@@ -68,13 +84,28 @@ export function writeDirectionDiff(
   return { path, hash: hashText(diff) };
 }
 
+// Each direction row by its time, with what it says the time went to, its
+// drift and what it said comes next, which the times of the commits below can
+// be held against; one line that says there is none otherwise.
+function getRowLines(rows: readonly StoredRow[]): string[] {
+  const lines = rows.filter(({ kind }) => kind === 'direction').map(({ fields }) => {
+    const { time, spent = NOT_TOLD, drift, next } = fields;
+
+    return toOneLine(`Direction row at ${ String(time) }: spent: ${ String(spent) }; `
+      + `drift: ${ String(drift) }; next: ${ String(next) }`);
+  });
+
+  return lines.length === 0 ? [NO_ROW] : lines;
+}
+
 // The log and the diff stat of each of the plan's branches that moved since
 // its base, under a line that names it and its base; one line that says
 // none moved otherwise.
 function getBranchLines(input: DirectionDiffInput, env: NodeJS.ProcessEnv): string[] {
-  const git = (args: readonly string[]): string => runGitIn(input.state.workRoot, args, env);
+  const git = (args: readonly string[]): string =>
+    runGitIn(input.state.workRoot, args, { ...env, ...UTC });
   const lines = listPlanBranches(input, git, env).flatMap(({ name, tip, base }) => {
-    const log = git(['log', '--format=%h %s', `${ base }..${ tip }`]);
+    const log = git([...LOG, `${ base }..${ tip }`]);
 
     if (log.trim() === '') {
       return [];

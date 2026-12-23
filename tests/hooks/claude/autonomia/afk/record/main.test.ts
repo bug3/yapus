@@ -311,7 +311,8 @@ test('appends a direction row through the bash entry point and names it', (t) =>
     'bash',
     [
       RUN_SH, 'claude/autonomia/afk/record', run.dataDir, run.sessionId,
-      'direction', '--stand', 'G1 is half built', '--drift', 'none', '--next', 'start S3',
+      'direction', '--stand', 'G1 is half built', '--spent', 'G1: 30', '--drift', 'none',
+      '--next', 'start S3',
     ],
     { cwd: run.projectRoot, encoding: 'utf8', timeout: SUBPROCESS_TIMEOUT_MS },
   );
@@ -326,6 +327,7 @@ test('appends a direction row through the bash entry point and names it', (t) =>
     time: getTime(row),
     kind: 'direction',
     stand: 'G1 is half built',
+    spent: 'G1: 30',
     drift: 'none',
     next: 'start S3',
   });
@@ -337,7 +339,8 @@ test('names the limit and direction words in the usage', (t) => {
 
   assert.equal(recordRun.status, 2);
   assert.ok(recordRun.stderr.includes(
-    '; limit; direction --stand <text> --drift <text> --next <text> [--previous <text>]',
+    '; limit; direction --stand <text> --spent <text> --drift <text> --next <text> '
+      + '[--previous <text>]',
   ));
 });
 

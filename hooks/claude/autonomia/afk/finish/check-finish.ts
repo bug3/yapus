@@ -69,7 +69,7 @@ async function checkList(state: RunState, context: FinishContext): Promise<Finis
   const items: ItemResult[] = [];
 
   for (const item of list.items) {
-    items.push(await getItemResult(item, { state, rows, env, dataDir, branch }));
+    items.push(await getItemResult(item, { state, rows, env, dataDir, branch, time }));
   }
 
   const lastRow = rows.reduce((highest, { n }) => Math.max(highest, n), 0);

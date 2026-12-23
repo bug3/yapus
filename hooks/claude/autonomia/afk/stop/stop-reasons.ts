@@ -16,7 +16,8 @@ export const stopReasons = {
       + 'with the goals of the handover in finish.json.',
     ...lines,
     'Answer with one direction row now: `record direction --stand "<where the run stands '
-      + 'against each goal>" --drift "<the drift, or none>" --next "<what changes next>" '
+      + 'against each goal>" --spent "<the minutes since your last row, or since the handover, '
+      + 'on each goal and on what>" --drift "<the drift, or none>" --next "<what changes next>" '
       + '--previous "<whether the change your last row promised happened>"`, leaving out '
       + '--previous for the first row, then go on with the work.',
   ].join('\n'),

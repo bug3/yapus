@@ -74,7 +74,7 @@ test('writes the plan\'s moved branches as comments, then finish.json from revis
   assert.equal(written.path, join(run.state.runDirectory, 'judge', 'D1.diff'));
   assert.equal(written.hash, hashText(text));
   assert.deepEqual(
-    lines.slice(0, 2),
+    lines.slice(2, 4),
     [`# feat/x, since ${ handover }:`, `# ${ first } feat: add a`],
   );
   assert.ok(lines.includes(`# feat/x-s02, since ${ handover }:`));
@@ -130,7 +130,7 @@ test('counts the named branch elsewhere from its copy at the handover', (t) => {
   const text = readFileSync(written.path, 'utf8');
 
   assert.deepEqual(
-    text.split('\n').slice(0, 2),
+    text.split('\n').slice(2, 4),
     [`# feat/x, since ${ copy }:`, `# ${ after } feat: after the handover`],
   );
   assert.ok(!text.includes('before the handover'));
@@ -152,7 +152,7 @@ test('reads the work root\'s branch beside the branch finish.json names elsewher
   ).split('\n');
 
   assert.deepEqual(
-    lines.slice(0, 2),
+    lines.slice(2, 4),
     [`# feat/x, since ${ handover }:`, `# ${ landed } feat: add a`],
   );
   assert.ok(lines.includes(`# wip, since ${ handover }:`));
@@ -190,7 +190,7 @@ test('counts a branch the work root switched to from its copy at the handover', 
   const text = readFileSync(writeDiff(run).path, 'utf8');
 
   assert.deepEqual(
-    text.split('\n').slice(0, 2),
+    text.split('\n').slice(2, 4),
     [`# feat/x, since ${ copy }:`, `# ${ after } feat: after the handover`],
   );
   assert.ok(!text.includes('before the handover'));
@@ -208,7 +208,7 @@ test('reads every moved branch with no branch named and the work root on a defau
   const lines = readFileSync(writeDiff(run, { plan: SINGLE_PLAN }).path, 'utf8').split('\n');
 
   assert.deepEqual(
-    lines.slice(0, 2),
+    lines.slice(2, 4),
     [`# feat/y, since ${ handover }:`, `# ${ landed } feat: add y`],
   );
 });
@@ -228,7 +228,7 @@ test('reads the work root\'s branch alone with no plan and no branch named', (t)
   const text = readFileSync(writeDiff(run).path, 'utf8');
 
   assert.deepEqual(
-    text.split('\n').slice(0, 2),
+    text.split('\n').slice(2, 4),
     [`# ${ start }, since ${ handover }:`, `# ${ own } feat: add w`],
   );
   assert.ok(!text.includes('add y'));
@@ -239,10 +239,34 @@ test('says no branch moved, and diffs finish.json from nothing with no revision 
   const run = makeStopRun(t);
   const text = readFileSync(writeDiff(run, { start: undefined }).path, 'utf8');
 
-  assert.deepEqual(text.split('\n').slice(0, 3), [
+  assert.deepEqual(text.split('\n').slice(0, 5), [
+    '# Time left: 12 h 0 min of 12 h.',
+    '# No direction row yet.',
     '# No branch of the plan moved since the handover.',
     '--- /dev/null',
     '+++ b/finish.json',
+  ]);
+});
+
+test('opens with the time left and what each direction row says the time went to', (t) => {
+  const run = makeStopRun(t);
+  const startedAt = '2026-12-20T00:00:00.000Z';
+  const state = { ...run.state, startedAt, deadline: '2026-12-20T08:00:00.000Z' };
+  const early = { time: '2026-12-20T01:15:00.000Z', drift: 'none', next: 'end\nthe run' };
+  const late = { ...early, time: '2026-12-20T02:19:00.000Z', spent: 'G8: 64, all on undo' };
+  const rows = [
+    { n: 1, kind: 'direction', fields: early },
+    { n: 2, kind: 'check', fields: early },
+    { n: 3, kind: 'direction', fields: late },
+  ];
+  const time = '2026-12-20T03:27:00.000Z';
+  const text = readFileSync(writeDiff(run, { state, rows, time }).path, 'utf8');
+
+  assert.deepEqual(text.split('\n').slice(0, 3), [
+    '# Time left: 4 h 33 min of 8 h.',
+    '# Direction row at 2026-12-20T01:15:00.000Z: spent: not told; drift: none; next: end the run',
+    '# Direction row at 2026-12-20T02:19:00.000Z: spent: G8: 64, all on undo; drift: none; '
+      + 'next: end the run',
   ]);
 });
 
@@ -260,18 +284,22 @@ function writeDiff(
     text: `${ JSON.stringify(list, undefined, 2) }\n`,
     start: `${ JSON.stringify(START_LIST, undefined, 2) }\n`,
     plan: undefined,
+    rows: [],
+    time: run.state.startedAt,
     ...input,
   }, process.env);
 }
 
 // Commits a new file of that name with the subject, and gives the commit's
-// short hash.
+// short hash and its time in UTC.
 function commit(run: AfkRun, name: string, subject: string): string {
   writeFileSync(join(run.projectRoot, name), `${ name }\n`);
   git(run.projectRoot, ['add', name]);
   git(run.projectRoot, ['commit', '--quiet', '--message', subject]);
 
-  return git(run.projectRoot, ['rev-parse', '--short', 'HEAD']);
+  const [hash = '', time = ''] = git(run.projectRoot, ['log', '-1', '--format=%h %cI']).split(' ');
+
+  return `${ hash } ${ new Date(time).toISOString().replace('.000Z', 'Z') }`;
 }
 
 function git(root: string, args: readonly string[]): string {

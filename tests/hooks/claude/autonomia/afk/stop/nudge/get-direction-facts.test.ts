@@ -19,7 +19,9 @@ const START = '2026-12-20T10:00:00.000Z';
 const STOP = '2026-12-20T10:31:20.000Z';
 const STATE = getRunState('/project', 'session', START);
 const ANSWER = 'Answer with one direction row now: `record direction --stand "<where the run '
-  + 'stands against each goal>" --drift "<the drift, or none>" --next "<what changes next>" '
+  + 'stands against each goal>" --spent "<the minutes since your last row, or since the '
+  + 'handover, on each goal and on what>" --drift "<the drift, or none>" --next "<what changes '
+  + 'next>" '
   + '--previous "<whether the change your last row promised happened>"`, leaving out '
   + '--previous for the first row, then go on with the work.';
 const NO_PLAN: DirectionInput = {

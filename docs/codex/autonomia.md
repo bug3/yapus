@@ -18,7 +18,7 @@ The hook acts on the line you type before the model reads it. It starts, ends or
 
 **Goals and direction.** The main agent puts your goals in `finish.json` in your words, with ids `G1` to `Gn`, and records revision 0 with `record revise`. A revision that changes those goals is refused. The report opens with the finish counts, the reason the goals remain unverified and the goals themselves. It also shows the last direction row, reviews, launches by agent type and the absence of weekly readings.
 
-About every 30 minutes the Stop hook checks the finish list before giving the main agent the direction facts. A run that finishes or waits for you gets no direction prompt. The main agent answers with `record direction`. Each answer after the first uses `--previous` to say whether the promised change happened.
+About every 30 minutes the Stop hook checks the finish list before giving the main agent the direction facts. A run that finishes or waits for you gets no direction prompt. The main agent answers with `record direction`. Each answer uses `--spent` to say how many minutes went to each goal and on what, and each one after the first uses `--previous` to say whether the promised change happened.
 
 For a bound plan, the Stop hook reads the plan row ids in the `slice` field of orchestra jobs started since the handover. Once a job names a row, the hook can name ready rows whose dependencies are done and whose files do not overlap work in progress. It names each ready row once. A ready prompt between direction checks needs a launch left. The main agent starts the work or records why it waits.
 

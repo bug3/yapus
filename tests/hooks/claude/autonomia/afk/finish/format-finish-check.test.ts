@@ -21,6 +21,7 @@ const ITEMS: readonly FinishItem[] = [
   review('F7'),
   review('F8'),
   review('F9'),
+  { id: 'F10', text: 'the time left goes to defects', check: { kind: 'time-used' } },
 ];
 const RESULTS: readonly ItemResult[] = [
   { id: 'F1', outcome: 'pass', exitCode: 0, tail: 'all good' },
@@ -32,6 +33,7 @@ const RESULTS: readonly ItemResult[] = [
   { id: 'F7', outcome: 'pass' },
   { id: 'F8', outcome: 'fail' },
   { id: 'F9', outcome: 'unjudged' },
+  { id: 'F10', outcome: 'fail', tail: '2026-11-30T23:15:00.000Z' },
 ];
 
 test('prints a line for each item, the tail of a failing command and the count', () => {
@@ -56,7 +58,9 @@ test('prints a line for each item, the tail of a failing command and the count',
     'F8 fail: the review of its diff as it is now asks for rework; repair what it names, then '
       + 'judge it again with record judge F8',
     'F9 unjudged: no review of its diff as it is now; judge it with record judge F9',
-    '3 of 9 items pass or are held',
+    'F10 fail: the run has time left for its goal, and the item passes from '
+      + '2026-11-30T23:15:00.000Z on; go on with that goal until then',
+    '3 of 10 items pass or are held',
     '',
   ].join('\n'));
 });

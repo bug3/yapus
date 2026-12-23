@@ -200,7 +200,7 @@ test('keeps revision zero goals through a revision that asks for a judge', async
 
 test('records direction answers and requires the outcome of the previous change', async (t) => {
   const place = makePlace(t);
-  const words = 'direction --stand started --drift none --next test';
+  const words = 'direction --stand started --spent 30 --drift none --next test';
 
   await type(place, '$autonomia:afk finish the parser');
   assert.equal(record(place, words).status, 0);

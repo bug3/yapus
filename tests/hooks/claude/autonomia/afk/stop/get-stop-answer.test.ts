@@ -624,6 +624,27 @@ test('ends the run as finished when every item passes and blocks with the head',
   );
 });
 
+test('keeps a run whose time is not used, and ends it in its last part', async (t) => {
+  const run = makeStopRun(t);
+
+  writeFinish(run, {
+    items: [
+      ...PASSING.items,
+      { id: 'F2', text: 'the time left goes to defects', check: { kind: 'time-used' } },
+    ],
+    fences: [],
+  });
+  const early = await getStopAnswer(getStopInput(run, getLater(run, 20)));
+  const late = await getStopAnswer(getStopInput(run, getLater(run, (11 * 60) + 15)));
+
+  assert.ok(early.kind === 'block' && late.kind === 'block');
+  assert.match(early.reason, /^F2 fail: the run has time left for its goal, and the item passes /mu);
+  assert.equal(
+    late.notice,
+    'The /afk run has ended (finished); this session is no longer in afk mode.',
+  );
+});
+
 test('ends the run as held when every failing item is held', async (t) => {
   const run = makeStopRun(t);
   const time = run.state.startedAt;
