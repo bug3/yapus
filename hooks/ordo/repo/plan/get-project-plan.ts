@@ -113,7 +113,9 @@ function getPlan(root: string, env: NodeJS.ProcessEnv, input: PlanInput): PlanRe
     ...PACKAGE_PATHS[language],
     STAMP,
   ];
-  const refusals = [...getLinkRefusals(root, written), ...getRefusals(root, touched, env)];
+  const linkRefusals = getLinkRefusals(root, { written, removed: removals });
+  // git gives no status of a path beyond a link.
+  const refusals = linkRefusals.length > 0 ? linkRefusals : getRefusals(root, touched, env);
 
   if (refusals.length > 0) {
     return { refusals };

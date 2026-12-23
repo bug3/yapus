@@ -291,8 +291,24 @@ test('refuses a committed link on a path it writes, whose file git cannot give b
 
   assert.deepEqual(getProjectPlan(repo, templates, makeGitEnv(t)), {
     refusals: [
-      'eslint.config.ts is a symbolic link; put a file in its place first, since the write would '
-        + 'go to the file it names',
+      'eslint.config.ts is a symbolic link; put what it names in its place first, since the '
+        + 'change would go through it',
+    ],
+  });
+});
+
+test('refuses a committed link to a folder above a path it writes', (t) => {
+  const repo = makeTempRepo(t);
+
+  symlinkSync(makeTempDir(t), join(repo, '.claude'));
+  commitFiles(repo, [
+    ['README.md', 'x'],
+  ]);
+
+  assert.deepEqual(getProjectPlan(repo, templates, makeGitEnv(t)), {
+    refusals: [
+      '.claude is a symbolic link; put what it names in its place first, since the change would '
+        + 'go through it',
     ],
   });
 });
