@@ -245,6 +245,88 @@ test('commits a builder\'s work in its folder, which the landing command applies
   assert.equal(readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8'), AFTER);
 });
 
+// Runs a job's landing command in the main checkout, as the session does.
+function landReply(lab: Lab, reply: Fields) {
+  return spawnSync('sh', ['-c', String(reply.land)], {
+    cwd: lab.cwd, encoding: 'utf8', env: getGitEnv(process.env), timeout: 10000,
+  });
+}
+
+function committing(): Fake {
+  return fake((access) => {
+    commitIn(access, [['src/words.ts', AFTER]]);
+
+    return 'DONE';
+  });
+}
+
+test('refuses to land on another branch than the one the job started on', async (t) => {
+  const lab = setup(t);
+
+  runGit(['switch', '-qc', 'feat/started'], lab.cwd);
+
+  const reply = await launch(lab, start(lab, {}), committing().open);
+
+  runGit(['switch', '-qc', 'feat/other'], lab.cwd);
+
+  const run = landReply(lab, reply);
+
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /feat\/started/);
+  assert.equal(runGit(['status', '--porcelain'], lab.cwd), '');
+});
+
+test('lands once the checkout is back on the branch the job started on', async (t) => {
+  const lab = setup(t);
+
+  runGit(['switch', '-qc', 'feat/started'], lab.cwd);
+
+  const reply = await launch(lab, start(lab, {}), committing().open);
+
+  runGit(['switch', '-qc', 'feat/other'], lab.cwd);
+  runGit(['switch', '-q', 'feat/started'], lab.cwd);
+
+  assert.equal(landReply(lab, reply).status, 0);
+  assert.equal(readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8'), AFTER);
+});
+
+test('lands on another branch once the command names that branch', async (t) => {
+  const lab = setup(t);
+
+  runGit(['switch', '-qc', 'feat/started'], lab.cwd);
+
+  const reply = await launch(lab, start(lab, {}), committing().open);
+  const retargeted = String(reply.land)
+    .replace("onto='refs/heads/feat/started'", "onto='refs/heads/feat/other'");
+
+  runGit(['switch', '-qc', 'feat/other'], lab.cwd);
+
+  assert.equal(landReply(lab, { land: retargeted }).status, 0);
+  assert.equal(readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8'), AFTER);
+});
+
+test('lands on a branch whose name holds a quote', async (t) => {
+  const lab = setup(t);
+
+  runGit(['switch', '-qc', "feat/it's"], lab.cwd);
+
+  const reply = await launch(lab, start(lab, {}), committing().open);
+
+  assert.equal(landReply(lab, reply).status, 0);
+  assert.equal(readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8'), AFTER);
+});
+
+test('lands a job that started on a detached HEAD', async (t) => {
+  const lab = setup(t);
+
+  runGit(['switch', '-q', '--detach'], lab.cwd);
+
+  const reply = await launch(lab, start(lab, {}), committing().open);
+
+  assert.equal(landReply(lab, reply).status, 0);
+  assert.equal(readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8'), AFTER);
+});
+
 function refusedRange(lab: Lab, reply: Fields, diagnosis: RegExp): void {
   assert.equal(reply.state, 'failed');
   assert.equal(reply.verdict, undefined);

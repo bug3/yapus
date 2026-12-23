@@ -31,6 +31,9 @@ export interface Folder {
   readonly tmp: string;
   readonly base: string;
   readonly branch: string;
+  // The ref the main checkout stood on at the start, empty on a detached HEAD; a job
+  // recorded before orchestra kept it has none.
+  readonly onto?: string;
 }
 
 export type Opened = { readonly kind: 'opened'; readonly folder: Folder }
@@ -136,9 +139,11 @@ export function openFolder(where: Where): Opened {
   }
 
   const root = jobFolder(directory, job);
+  // It exits 1 on a detached HEAD.
+  const onto = runGitWithin(GIT_TIMEOUT_MS)(['symbolic-ref', '--quiet', 'HEAD'], top, env);
   const folder: Folder = {
     root, tree: join(root, 'tree'), git: join(root, 'git'), tmp: join(root, 'tmp'), base,
-    branch: `yapus/${ role }/${ job }`,
+    branch: `yapus/${ role }/${ job }`, onto: onto.status === 0 ? onto.stdout.trim() : '',
   };
 
   try {
