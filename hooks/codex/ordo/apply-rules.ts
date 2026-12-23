@@ -18,6 +18,7 @@ import { hashText } from '../../shared/files/hash-text.ts';
 import { advance, delivery, supply } from './delivery.ts';
 import { dashViolation } from './paths/dash-violation.ts';
 import { patchFiles } from '../session/patch-files.ts';
+import { namedFiles } from './paths/named-files.ts';
 import { promptPaths } from './paths/prompt-paths.ts';
 import { readArrayCheck, type Silence } from './paths/read-array-check.ts';
 import { shellPaths } from './paths/shell-paths.ts';
@@ -148,7 +149,7 @@ function getPaths(hook: Hook, command: unknown): string[] | Error | undefined {
 
   if (event === 'PreToolUse') {
     if (input.tool_name === 'Bash' && typeof command === 'string') {
-      return shellPaths(command) ?? [];
+      return shellPaths(command) ?? namedFiles(command, shellDirectory(hook));
     }
 
     return input.tool_name === 'apply_patch' ? [] : undefined;

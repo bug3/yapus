@@ -74,6 +74,25 @@ test('selects rules for a read in a sibling worktree', (t) => {
   assert.ok(emit('PreToolUse', 'Bash', `cat ${ path }/src/words.ts`).includes(RULE));
 });
 
+test('a shell command that names no file brings no rules', (t) => {
+  const emit = session(t);
+
+  emit('SessionStart');
+  assert.doesNotMatch(emit('PreToolUse', 'Bash', 'git status --short; npm test | tail -3'),
+    /TS-3\./);
+  assert.doesNotMatch(emit('PreToolUse', 'Bash', 'cat src/absent.ts; ls src'), /TS-3\./);
+});
+
+test('selects rules for a file that a compound command names in a sibling worktree', (t) => {
+  const lab = makeLab(t);
+  const emit = session(t, lab);
+  const path = worktree(lab);
+
+  emit('SessionStart');
+  assert.ok(emit('PreToolUse', 'Bash', `cd ${ path } && git status; head src/words.ts | cat`)
+    .includes(RULE));
+});
+
 test('selects rules for a read under a symlinked working directory', (t) => {
   const lab = makeLab(t);
   const link = join(lab.root, 'link');

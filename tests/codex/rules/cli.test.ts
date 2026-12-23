@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import ts from 'typescript';
+import { runGit } from '../../helpers/run-git.ts';
 import { RULE } from '../fixtures/install-probe.ts';
 import { installYapus } from '../fixtures/install-yapus.ts';
 import { BEFORE, type Lab, live, makeLab, PATCH } from '../fixtures/make-lab.ts';
@@ -40,7 +41,14 @@ test('the type check catches a working implementation with a mutable parameter',
   assert.equal(isReadonly(BEFORE.replace('string[]', 'readonly string[]')), true);
 });
 
-for (const cmd of ['cat src/words.ts', 'cat src/words.ts && echo done']) {
+// The hook's denials that stand in a request, each with the reason the client gives the model.
+function denials(body = ''): string[] {
+  return [...body.matchAll(/Command blocked by PreToolUse hook: ((?:[^"\\\\]|\\\\.)*)/g)]
+    .map((match) => match[1] ?? '');
+}
+
+for (const cmd of ['cat src/words.ts', 'cat src/words.ts && echo done',
+  "sed -n '1,9p' src/words.ts | head -5; git status --short", 'cat src/{words,other}.ts']) {
   test(`Ordo delivers the rule before the first edit after ${ cmd }`, live, async (t) => {
     const lab = makeLab(t);
     const read = { name: 'exec_command', args: { cmd } };
@@ -54,6 +62,34 @@ for (const cmd of ['cat src/words.ts', 'cat src/words.ts && echo done']) {
     checkWords(lab);
   });
 }
+
+test('Ordo delivers the rule before the first edit of a file read in a sibling worktree', live,
+  async (t) => {
+    const lab = makeLab(t);
+    const linked = join(lab.root, 'linked');
+    const words = join(linked, 'src/words.ts');
+
+    runGit(['worktree', 'add', '-qb', 'feat/words', linked], lab.cwd);
+    const read = { name: 'exec_command',
+      args: { cmd: "sed -n '1,9p' src/words.ts; git status --short", workdir: linked } };
+    const patch = PATCH.replace('src/words.ts', words);
+    const probe = await runScenario(lab, [read, { patch }, 'finish'],
+      { install, sandbox: 'danger-full-access' });
+
+    assert.deepEqual(probe.messages.map((body) => body.includes(RULE)), [false, true, true]);
+    assert.deepEqual(denials(probe.messages.at(-1)), [], probe.log);
+    assert.equal(isReadonly(readFileSync(words, 'utf8')), true);
+  });
+
+test('Ordo delivers the rule before the first edit of a file the prompt names', live,
+  async (t) => {
+    const lab = makeLab(t);
+    const probe = await runScenario(lab, ['patch', 'finish'],
+      { install, prompt: 'fixture-task: take a readonly list in src/words.ts' });
+
+    assert.deepEqual(probe.messages.map((body) => body.includes(RULE)), [true, true]);
+    assert.deepEqual(probe.edited, [false, true], probe.log);
+  });
 
 test('a body-only patch brings the declaration back to the reading agent', live, async (t) => {
   const lab = makeLab(t);
