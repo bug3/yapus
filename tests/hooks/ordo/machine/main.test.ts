@@ -221,7 +221,7 @@ test('refuses a foreign hooks path that an included file sets and writes nothing
   } });
 
   assert.equal(installRun.status, 2);
-  assert.match(installRun.stderr, /\/elsewhere/);
+  assert.match(installRun.stderr, /\/elsewhere.*--includes --show-origin/);
   assert.equal(existsSync(join(home, '.claude')), false);
   assert.equal(readFileSync(join(home, '.gitconfig'), 'utf8'), config);
 });

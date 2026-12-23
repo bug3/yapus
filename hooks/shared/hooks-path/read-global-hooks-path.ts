@@ -7,6 +7,10 @@ const READ_ARGS = [
 ];
 const UNSET_STATUS = 1;
 
+// What tells the person how to find the file that sets the path, which a refusal ends with.
+export const FIND_HOOKS_PATH = 'unset it first, in the file that git config --global --includes '
+  + '--show-origin --get core.hooksPath names';
+
 // The global core.hooksPath in the form git expands, from the global config or a file it
 // includes, or undefined when unset; throws when git fails any other way.
 export function readGlobalHooksPath(): string | undefined {
