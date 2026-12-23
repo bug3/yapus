@@ -25,7 +25,7 @@ test('the client discovers five hook owners, their timeouts, the skills and the 
     assert.ok(surface.skills.includes('contextus:deep-dive'));
     assert.ok(surface.skills.includes('autonomia:afk'));
     assert.deepEqual(surface.trust, ['untrusted']);
-    assert.equal(surface.skills.length, 19);
+    assert.equal(surface.skills.length, 18);
     assert.deepEqual(surface.errors, []);
     assert.deepEqual(surface.warnings, []);
   });
