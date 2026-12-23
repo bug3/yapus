@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { readRecord, field } from '../../../../hooks/shared/files/read-record.ts';
 import type { Lab } from '../make-lab.ts';
 
-const VERIFIED = ['2.1.348', '2.1.351', '2.1.352'] as const;
+const VERIFIED = ['2.1.348', '2.1.351', '2.1.352', '2.1.356'] as const;
 
 export type Arm = 'bare' | 'ordo' | 'yapus';
 
