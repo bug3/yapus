@@ -42,7 +42,6 @@ test('takes the guard\'s first copy of each original outside the commit', (t) =>
         { original: join(outside, 'bin'), copy: join(backups, '5', 'bin') },
         { original: join(outside, 'absolute'), copy: join(backups, '7', 'abs') },
       ],
-      lost: [],
       skipped: [
         { original: join(outside, 'planted.txt'), reason: COPY_OUTSIDE },
         { original: join(outside, 'linked.txt'), reason: COPY_OUTSIDE },
@@ -80,7 +79,6 @@ test('takes the copies of the undo it names and the absent files a row names', (
         },
         { original: join(outside, 'gone.txt'), copy: undefined },
       ],
-      lost: [],
       skipped: [{
         original: join(outside, 'unnamed.txt'),
         reason: 'it is to be removed, and no backup row of this run names it',
@@ -130,7 +128,7 @@ test('takes every copy as outside when backups/ is itself a link', (t) => {
       from: undefined,
       commit: 'HEAD',
     }),
-    { backups: [], lost: [], skipped: [{ original, reason: COPY_OUTSIDE }] },
+    { backups: [], skipped: [{ original, reason: COPY_OUTSIDE }] },
   );
 });
 

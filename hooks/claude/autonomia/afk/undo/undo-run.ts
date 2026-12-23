@@ -1,9 +1,7 @@
 import {
   closeSync,
   existsSync,
-  lstatSync,
   openSync,
-  realpathSync,
   renameSync,
   rmSync,
 } from 'node:fs';
@@ -20,7 +18,6 @@ import {
   RUN_FILES,
 } from '../../../../shared/afk/get-run-directory.ts';
 import { getActiveRefusal } from './get-active-refusal.ts';
-import { getIgnoredBlock } from './get-ignored-block.ts';
 import {
   type Backup,
   getBackupsToRestore,
@@ -50,7 +47,7 @@ import {
   saveOriginals,
 } from './restore-backups.ts';
 import {
-  type Detached, restoreRepository, type RestoreTarget,
+  type Detached, restoreRepository,
 } from '../../../../shared/afk/restore/restore-repository.ts';
 
 // The state an undo under way replaces, kept under this ref name until it
@@ -67,7 +64,6 @@ const REFS_FILE_PREFIX = 'refs_';
 // One undo at a time in a repository, in its git common dir.
 const UNDO_LOCK = 'yapus-afk-undo.lock';
 const EXISTS = 'EEXIST';
-const NUL = '\0';
 // The files git keeps while an operation waits for the person, each under the
 // git directory of the work tree, with the operation's name and the command
 // that ends it, as the start refuses the same states; an am session keeps
@@ -273,25 +269,16 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
 
   checkObjects(git, target);
 
-  const block = getIgnoredBlock(git, target.workingTree);
-
-  if (block !== undefined) {
-    return { kind: 'refused', reason: block };
-  }
-
   if (stopped === undefined) {
     // Under the lock, refs under next with no refs_next.json are those of an
     // undo that stopped before it changed anything.
     deleteRefs(git, next);
-    recordReplaced(undo, target, { ref: next, path: nextPath });
+    recordReplaced(undo, next, nextPath);
   } else if (resumed !== undefined) {
-    const path = join(runDirectory, `${ REFS_FILE_PREFIX }${ resumeName }.json`);
-
-    recordReplaced(undo, target, { ref: resumed, path });
+    recordReplaced(undo, resumed, join(runDirectory, `${ REFS_FILE_PREFIX }${ resumeName }.json`));
   }
 
-  const state = { ...target, lost: selected.lost, restored: end?.restored };
-  const { files, detached } = finishUndo(undo, state, {
+  const { files, detached } = finishUndo(undo, target, {
     from: next,
     to: endRef,
     aside: previousEnd,
@@ -316,7 +303,7 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
 }
 
 // Brings back the target and the backups, then moves next to end.
-function finishUndo(undo: Undo, target: RestoreTarget, move: RefMove): Finished {
+function finishUndo(undo: Undo, target: RestorePoint, move: RefMove): Finished {
   const detached = restoreRepository(
     undo.git,
     target,
@@ -362,15 +349,9 @@ function getFileRefusal(git: Git, points: readonly KeptPoint[]): string | undefi
 }
 
 // Records the state the undo is about to replace under the ref and in the
-// file at path, with a copy of each file it will put back, and of each file
-// the restore of target will write over that git ignores by now and the
-// recorded state therefore lacks, in a directory backups/undo_<time>/ of its
-// own.
-function recordReplaced(
-  undo: Undo,
-  target: RestorePoint,
-  { ref, path }: { readonly ref: string; readonly path: string },
-): void {
+// file at path, with a copy of each file it will put back in a directory
+// backups/undo_<time>/ of its own.
+function recordReplaced(undo: Undo, ref: string, path: string): void {
   const { projectRoot, runDirectory, time } = undo.request;
   const backups = `${ UNDO_DIRECTORY_PREFIX }${ getRunId(time) }`;
   const undoDirectory = join(runDirectory, RUN_FILES.backups, backups);
@@ -381,32 +362,10 @@ function recordReplaced(
   }
 
   const point = recordRestorePoint(projectRoot, ref);
-  const originals = new Set(undo.backups.map(({ original }) => original));
-  const ignored = getUnrecordedFiles(undo.git, point.workingTree, target.workingTree)
-    .filter((original) => !originals.has(original))
-    .map((original): Backup => ({ original, copy: undefined }));
-  const absent = saveOriginals([...undo.backups, ...ignored],
-    { runDirectory, undoDirectory, time });
-  const replaced: EndPoint = { point, backups, absent, restored: target.workingTree };
+  const absent = saveOriginals(undo.backups, { runDirectory, undoDirectory, time });
+  const replaced: EndPoint = { point, backups, absent };
 
   writeEndPoint(path, replaced);
-}
-
-// The files, by their real path, that stand in the work tree and that target
-// holds and recorded lacks: git took them for the point recorded only when it
-// does not ignore them. One below a link or a file is left out, since the
-// restore writes nothing through it.
-function getUnrecordedFiles(git: Git, recorded: string, target: string): readonly string[] {
-  const top = realpathSync(resolve(git.cwd, git.run(['rev-parse', '--show-cdup'])));
-
-  return git.read([
-    'diff-tree', '-r', '--no-relative', '--no-renames', '--name-only', '--diff-filter=A', '-z',
-    recorded, target,
-  ]).stdout.split(NUL)
-    .filter((path) => path !== '')
-    .map((path) => join(top, path))
-    .filter((path) => getOriginalRefusal(path) === undefined
-      && lstatSync(path, { throwIfNoEntry: false }) !== undefined);
 }
 
 // Throws naming the objects of the point git no longer has.

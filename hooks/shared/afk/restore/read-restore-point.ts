@@ -4,9 +4,6 @@ import type { RestorePoint } from './record-restore-point.ts';
 import type { Git } from './get-git.ts';
 import { readRefsUnder } from './move-refs.ts';
 
-// A full object id: SHA-1 or SHA-256 in hex.
-export const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
-
 const REFS = 'refs/';
 const HEADS = 'refs/heads/';
 const KEPT_REFS = [HEADS, 'refs/tags/'];
@@ -14,6 +11,8 @@ const KEPT_REFS = [HEADS, 'refs/tags/'];
 // refuses in every ref name.
 // eslint-disable-next-line no-control-regex -- the control characters are the point.
 const UNSAFE_NAME = /[\u0000-\u0020\u007f]/u;
+// A full object id: SHA-1 or SHA-256 in hex.
+const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 
 // The restore point a JSON file holds in the form writeRestorePoint writes;
 // throws naming the file when it is not JSON or is of another form, and with
