@@ -48,14 +48,14 @@ jobs:
           YAPUS_VERSIONS_BASE: "${{ github.event.pull_request.base.sha || github.event.before }}"
   codex:
     # The tests against the real Codex CLI, which call no model. A writing worker
-    # gets a folder of its own on macOS alone. Its tests wait for no pull request,
-    # since a macOS runner can take ten minutes to start: they run on main.
+    # gets a folder of its own on macOS alone. A macOS runner can take ten minutes
+    # to start, so those tests run on a push to main and keep no pull request waiting.
     runs-on: "${{ matrix.system }}"
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        system: ["ubuntu-latest", "macos-15"]
+        system: "${{ fromJSON(github.event_name == 'push' && '[\"ubuntu-latest\", \"macos-15\"]' || '[\"ubuntu-latest\"]') }}"
         part: [1, 2, 3]
     steps:
       # The version check compares HEAD with an older commit, so it needs the history.
@@ -66,8 +66,8 @@ jobs:
         with:
           node-version: "24"
       # Codex runs a command in a login shell, whose PATH can put the runner's own
-      # Node before the one set up above.
-      - run: "own=$(bash -lc 'command -v node') && node=$(command -v node) && { [ \"$own\" = \"$node\" ] || sudo ln -sf \"$node\" \"$own\"; } && bash -lc 'node --version'"
+      # Node before the one set up above. The tests give it a home with no profile.
+      - run: "home=$(mktemp -d) && own=$(HOME=$home bash -lc 'command -v node') && node=$(command -v node) && { [ \"$own\" = \"$node\" ] || sudo ln -sf \"$node\" \"$own\"; } && [ \"$(HOME=$home bash -lc 'node --version')\" = \"$(node --version)\" ]"
       # Codex's sandbox on Linux needs user namespaces, which the runner restricts.
       - if: "runner.os == 'Linux'"
         run: "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
