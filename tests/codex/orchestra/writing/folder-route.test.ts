@@ -290,6 +290,21 @@ test('lands once the checkout is back on the branch the job started on', async (
   assert.equal(readFileSync(join(lab.cwd, 'src/words.ts'), 'utf8'), AFTER);
 });
 
+test('refuses to land on a branch a job that started on a detached HEAD', async (t) => {
+  const lab = setup(t);
+
+  runGit(['switch', '-q', '--detach'], lab.cwd);
+
+  const reply = await launch(lab, start(lab, {}), committing().open);
+
+  runGit(['switch', '-qc', 'feat/other'], lab.cwd);
+
+  const run = landReply(lab, reply);
+
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /a detached HEAD/);
+});
+
 test('lands on another branch once the command names that branch', async (t) => {
   const lab = setup(t);
 
@@ -297,7 +312,7 @@ test('lands on another branch once the command names that branch', async (t) => 
 
   const reply = await launch(lab, start(lab, {}), committing().open);
   const retargeted = String(reply.land)
-    .replace("onto='refs/heads/feat/started'", "onto='refs/heads/feat/other'");
+    .replace("onto='refs/heads/feat/started'", 'onto=$(git symbolic-ref HEAD)');
 
   runGit(['switch', '-qc', 'feat/other'], lab.cwd);
 

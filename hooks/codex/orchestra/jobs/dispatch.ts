@@ -148,8 +148,8 @@ function folderReply(job: Job): Fields {
 function destinationCheck(onto: string | undefined): string {
   return onto === undefined ? '' : `onto='${ onto.replaceAll("'", "'\\''") }' && `
     + '{ [ "$(git symbolic-ref --quiet HEAD)" = "$onto" ] || { printf '
-    + "'yapus orchestra: the job started on %s, and this checkout is not on it; switch back, "
-    + "or set onto to the branch to land on\\n' "
+    + "'yapus orchestra: this landing is for %s, and the checkout is not on it; switch to it, "
+    + "or set onto to what git symbolic-ref HEAD prints to land here\\n' "
     + '"${onto:-a detached HEAD}" >&2; false; }; } && ';
 }
 
