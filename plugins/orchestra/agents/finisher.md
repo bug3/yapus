@@ -21,6 +21,7 @@ Change nothing and return the question when the plan does not give the slice its
 - Write only to the slice's files, the smallest change that meets the acceptance criteria, in the style of the code around it. The review files and the detail file named below are the one addition. A file of the plan's directory is written beside the plan the brief names, not in your worktree.
 - Settle an open question yourself when its answer is local, cheap to change and names nothing the person will type or see, and write it into the detail file. Return every other question and leave that part unedited.
 - Run the oracle, with the start commit as its base when it takes one, such as `-- --base <commit>`, and repair until it passes. When one failure survives two repairs, stop: commit nothing more, write the detail file, and return what fails and the state of the working tree.
+- Never wait for a background command with `sleep` or a loop: end your turn, and its end starts your next one.
 
 ## The review
 
