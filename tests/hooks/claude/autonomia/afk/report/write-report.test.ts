@@ -2128,7 +2128,7 @@ test('lists the last direction row, the direction reviews and the weekly limit r
     { ...verdict, n: 7, item: 'D2', verdict: 'REWORK' },
     {
       ...direction, n: 8, time: '2026-12-20T02:00:00.000Z', stand: 'G1 half done',
-      next: 'start S3', previous: 'S2 started',
+      spent: 'G1: 30', next: 'start S3', previous: 'S2 started',
     },
     {
       n: 9, time: '2026-12-20T03:00:00.000Z', kind: 'limit', phase: 'end',
@@ -2162,7 +2162,7 @@ test('lists the last direction row, the direction reviews and the weekly limit r
       ],
       [
         '- Row 2, 2026-12-20T01:30:00.000Z: G1 not started; drift: none; next: start S2',
-        '- Row 8, 2026-12-20T02:00:00.000Z: G1 half done; drift: none; next: start S3; '
+        '- Row 8, 2026-12-20T02:00:00.000Z: G1 half done; spent: G1: 30; drift: none; next: start S3; '
           + 'previous: S2 started',
       ].join('\n'),
     ],

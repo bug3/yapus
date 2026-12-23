@@ -68,8 +68,11 @@ const SLICE_ID = /^S\d+$/u;
 const SUB_PLAN = /^SP\d+$/u;
 const NONE = 'none';
 const REVIEW_CRITERION = 'The work of the run since the handover heads toward every goal in '
-  + 'finish.json; REWORK names each goal no finished slice, landed commit or passing item moves '
-  + 'toward, and each plan row or finish item that pulls away from a goal.';
+  + 'finish.json, and its time goes to them; REWORK names each goal no finished slice, landed '
+  + 'commit or passing item moves toward, each plan row or finish item that pulls away from a '
+  + 'goal, each goal that asks for the time left while the direction rows head for an early end, '
+  + 'and each goal, or part of one the person named, that waits with no row saying when its turn '
+  + 'comes while one part took an hour or more, by the times of the rows and the commits.';
 
 // Whether the direction facts are due at the stop's time: 30 minutes or more
 // after the time of the run's last direction check row, or after its start

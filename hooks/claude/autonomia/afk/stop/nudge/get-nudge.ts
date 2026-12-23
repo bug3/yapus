@@ -259,6 +259,8 @@ function askReview(
     text: finish.text,
     start: typeof first === 'string' ? first : undefined,
     plan,
+    rows,
+    time,
   }, env);
 
   appendRunRow(state.runDirectory, { kind: JUDGE, item: id, diff: path, hash }, time);

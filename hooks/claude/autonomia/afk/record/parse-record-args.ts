@@ -16,7 +16,8 @@ export type RecordRequest =
   | ({ readonly kind: 'ask' } & Omit<AskRow, 'n' | 'time' | 'kind'>)
   | { readonly kind: 'search'; readonly groups: readonly string[] }
   | { readonly kind: 'limit' }
-  | ({ readonly kind: 'direction' } & Omit<DirectionRow, 'n' | 'time' | 'kind'>);
+  | ({ readonly kind: 'direction'; readonly spent: string }
+    & Omit<DirectionRow, 'n' | 'time' | 'kind' | 'spent'>);
 
 // The source of a decide that names none.
 const DEFAULT_SOURCE = 'recommendation';
@@ -35,7 +36,7 @@ const DECIDE_VALUES = new Set([
 ]);
 const REVISE_VALUES = new Set(['--reason']);
 const ASK_VALUES = new Set(['--question', '--reason', '--source']);
-const DIRECTION_VALUES = new Set(['--stand', '--drift', '--next', '--previous']);
+const DIRECTION_VALUES = new Set(['--stand', '--spent', '--drift', '--next', '--previous']);
 
 // The arguments after the session id: a word and its own arguments.
 //   decide --subject <text> --choice <text> --reason <text> --way-back <text>
@@ -47,7 +48,8 @@ const DIRECTION_VALUES = new Set(['--stand', '--drift', '--next', '--previous'])
 //   ask F<n> [F<n> ...] --question <text> --reason <text> [--source agreement|plan]
 //   search <group> [<group> ...], each group of words one argument
 //   limit
-//   direction --stand <text> --drift <text> --next <text> [--previous <text>]
+//   direction --stand <text> --spent <text> --drift <text> --next <text>
+//     [--previous <text>]
 // Each option at most once, in any order, and every text not empty; anything
 // else is not a request.
 export function parseRecordArgs(args: readonly string[]): RecordRequest | undefined {
@@ -172,13 +174,20 @@ function parseAsk(args: readonly string[]): RecordRequest | undefined {
 function parseDirection(args: readonly string[]): RecordRequest | undefined {
   const values = readOptions(args, DIRECTION_VALUES);
   const stand = values?.get('--stand');
+  const spent = values?.get('--spent');
   const drift = values?.get('--drift');
   const next = values?.get('--next');
   const previous = values?.get('--previous');
 
-  return stand === undefined || drift === undefined || next === undefined
-    ? undefined
-    : { kind: 'direction', stand, drift, next, ...(previous === undefined ? {} : { previous }) };
+  if (
+    stand === undefined || spent === undefined || drift === undefined || next === undefined
+  ) {
+    return undefined;
+  }
+
+  const row = { kind: 'direction', stand, spent, drift, next } as const;
+
+  return previous === undefined ? row : { ...row, previous };
 }
 
 function parseSearch(groups: readonly string[]): RecordRequest | undefined {

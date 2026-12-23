@@ -185,6 +185,8 @@ export interface CheckRow extends Base {
 export interface DirectionRow extends Base {
   readonly kind: 'direction';
   readonly stand: string;
+  // Absent from a row an older version wrote.
+  readonly spent?: string;
   readonly drift: string;
   readonly next: string;
   readonly previous?: string;

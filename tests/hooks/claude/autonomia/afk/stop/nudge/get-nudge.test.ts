@@ -392,8 +392,12 @@ test('asks for a direction review an hour after the start, and again an hour lat
     + 'launch orchestra:diff-reviewer now, in the background, with the description '
     + `"[standard] judge D1", the diff file ${ path }, the plan ${ getPlanPath(run) } and `
     + 'the acceptance criterion: The work of the run since the handover heads toward every goal '
-    + 'in finish.json; REWORK names each goal no finished slice, landed commit or passing item '
-    + 'moves toward, and each plan row or finish item that pulls away from a goal.');
+    + 'in finish.json, and its time goes to them; REWORK names each goal no finished slice, '
+    + 'landed commit or passing item moves toward, each plan row or finish item that pulls away '
+    + 'from a goal, each goal that asks for the time left while the direction rows head for an '
+    + 'early end, and each goal, or part of one the person named, that waits with no row saying '
+    + 'when its turn comes while one part took an hour or more, by the times of the rows and the '
+    + 'commits.');
   assert.ok(!sooner.reason.includes('Direction review'));
   assert.match(later.reason, /- Direction review D2, asked for hour, idle: /u);
 
@@ -407,7 +411,7 @@ test('asks for a direction review an hour after the start, and again an hour lat
     { n: 3, kind: 'judge', fields: { item: 'D1', diff: path, hash } },
     { n: 4, kind: 'check', fields: { scope: 'direction', review, read: 2 } },
   ]);
-  assert.match(readFileSync(path, 'utf8'), /^# No branch of the plan moved since the handover\.\n--- \/dev\/null\n/u);
+  assert.match(readFileSync(path, 'utf8'), /^# Time left: 11 h 0 min of 12 h\.\n# No direction row yet\.\n# No branch of the plan moved since the handover\.\n--- \/dev\/null\n/u);
 });
 
 test('asks for a direction review at a threshold the last review did not hold', (t) => {

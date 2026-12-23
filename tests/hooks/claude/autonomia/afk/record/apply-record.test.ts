@@ -95,7 +95,12 @@ const REVISION_CRITERION = 'After this revision every goal in the goals of finis
   + 'fence, a changed branch or a changed order of the command items lets the list pass without, '
   + 'with that counter example. A goal that asks for the run\'s time, such as to go on with other '
   + 'work in the time left, is reached only with an item whose check is {"kind":"time-used"}.';
-const DIRECTION = { stand: 'G1 is half built', drift: 'none', next: 'start S3' } as const;
+const DIRECTION = {
+  stand: 'G1 is half built',
+  spent: 'G1: 30',
+  drift: 'none',
+  next: 'start S3',
+} as const;
 const WEEK_LINES = [
   'Current week (all models): 31% used, resets Dec 24',
   'Current week (Opus): 12% used, resets Dec 24',

@@ -88,12 +88,14 @@ function formatRevision(row: RevisionRow, index: number): string {
 }
 
 // A direction row by its number and time, with its stand, drift, next and,
-// when it holds one, previous.
+// when it holds them, spent and previous.
 function formatDirection(row: DirectionRow): string {
   const previous = row.previous === undefined ? '' : `; previous: ${ toOneLine(row.previous) }`;
 
+  const spent = row.spent === undefined ? '' : `spent: ${ toOneLine(row.spent) }; `;
+
   return `- Row ${ String(row.n) }, ${ toOneLine(row.time) }: ${ toOneLine(row.stand) }; `
-    + `drift: ${ toOneLine(row.drift) }; next: ${ toOneLine(row.next) }${ previous }`;
+    + `${ spent }drift: ${ toOneLine(row.drift) }; next: ${ toOneLine(row.next) }${ previous }`;
 }
 
 // Those that change a public interface first, then those without precedent,

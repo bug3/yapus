@@ -101,19 +101,20 @@ test('reads an API step row with its command and counts one without as unread', 
   assert.deepEqual(readReportRows(path), { rows: [step], unread: 1, liveAsks: [], asks: [] });
 });
 
-test('reads direction rows, a previous when given, and counts one without next unread', (t) => {
+test('reads direction rows, spent and previous when given, counting broken ones unread', (t) => {
   const first = { n: 1, time: 't', kind: 'direction', stand: 's', drift: 'none', next: 'S3' };
-  const second = { ...first, n: 2, previous: 'S3 started' };
+  const second = { ...first, n: 2, spent: 'G1: 30', previous: 'S3 started' };
   const path = writeRecord(t, [
     first,
     second,
     { ...first, n: 3, next: undefined },
     { ...first, n: 4, previous: 1 },
+    { ...first, n: 5, spent: 30 },
   ]);
 
   assert.deepEqual(
     readReportRows(path),
-    { rows: [first, second], unread: 2, liveAsks: [], asks: [] },
+    { rows: [first, second], unread: 3, liveAsks: [], asks: [] },
   );
 });
 
