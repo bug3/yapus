@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { uptime } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { agentReport } from '../../../hooks/codex/orchestra/commands/agent-report.ts';
@@ -20,7 +21,7 @@ import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
 import { projectIdentity } from '../../../hooks/shared/history/project-identity.ts';
 import { treeStamp } from '../../../hooks/shared/history/tree-stamp.ts';
 import {
-  openWork, updateWork, workRecord,
+  openWork, updateWork, workDirectory, workRecord,
 } from '../../../hooks/shared/history/work-record.ts';
 import { readMode } from '../../../hooks/shared/settings/read-mode.ts';
 import { codexStateRoot } from '../../../hooks/shared/store/layout/machine-store.ts';
@@ -33,6 +34,24 @@ const START = {
 } as const;
 const BASE = 'a'.repeat(40);
 const HEAD = 'b'.repeat(40);
+const HOUR_MS = 3600000;
+const MACHINE_START = Date.now() - uptime() * 1000;
+const BEFORE_START = MACHINE_START - HOUR_MS;
+// Within the time the clock may be off by.
+const JUST_BEFORE_START = MACHINE_START - 30000;
+
+// Writes the time and the controller of every job's last record, as a ledger read after a
+// restart holds them. The controller's pid is in use by default, by the test's own parent.
+function backdate(directory: string, { updated, pid = process.ppid }: {
+  readonly updated: number; readonly pid?: number;
+}): void {
+  const { jobs, ...rest } = snapshot(directory);
+
+  writeRecord(ledger(directory), {
+    ...rest,
+    jobs: jobs.map((job) => ({ ...job, updated, ...job.pid === undefined ? {} : { pid } })),
+  });
+}
 
 // A job's folder on disk under the lab's runtime, as openFolder lays it out.
 function folderIn(lab: Lab) {
@@ -180,6 +199,126 @@ test('writes a job unknown once its controller process is gone and keeps its res
     assert.equal(reserve(dir, { ...START, call: 'spent', limit: 1 }).kind, 'over-limit');
     assert.equal(agentReport(dir).pending, 1);
   });
+
+test('frees the place of a job that a restart of the machine ended', async (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const { id } = reserve(dir, START);
+
+  settle(dir, id, { generation: 1, state: 'running', thread: 'lost' });
+  backdate(dir, { updated: BEFORE_START });
+
+  const reply = await dispatch(call(lab, 'status', id), new Map());
+
+  assert.equal(reply.state, 'failed');
+  assert.match(String(snapshot(dir).jobs[0]?.text), /restarted/);
+  assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'reserved');
+  assert.equal(snapshot(dir).jobs.length, 2);
+});
+
+test('starts a job once a restart ended every job that held a place', (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+
+  reserve(dir, { ...START, paths: ['src/first.ts'] });
+  reserve(dir, { ...START, call: 'second', paths: ['src/second.ts'] });
+  backdate(dir, { updated: BEFORE_START });
+
+  assert.equal(reserve(dir, { ...START, call: 'third' }).kind, 'reserved');
+});
+
+test('frees a job left unknown before the restart', (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const { id } = reserve(dir, START);
+
+  settle(dir, id, { generation: 1, state: 'unknown' });
+  backdate(dir, { updated: BEFORE_START });
+
+  assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'reserved');
+});
+
+test('frees a job written just before a quick restart once its controller is gone', (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const { pid } = spawnSync(process.execPath, ['--version']);
+
+  reserve(dir, START);
+  backdate(dir, { updated: JUST_BEFORE_START, pid });
+
+  assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'reserved');
+});
+
+test('keeps a job this controller runs, whatever the clock says', (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+
+  reserve(dir, START);
+  backdate(dir, { updated: BEFORE_START, pid: process.pid });
+
+  assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'busy');
+});
+
+test('keeps a native job written before the restart', (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+
+  reserve(dir, { ...START, route: 'native' });
+  backdate(dir, { updated: BEFORE_START });
+
+  assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'busy');
+});
+
+test('keeps the place of a job written since the machine started', (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const { id } = reserve(dir, START);
+
+  settle(dir, id, { generation: 1, state: 'unknown' });
+
+  assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'busy');
+});
+
+test('lets the work of a job that a restart ended be handed over', async (t) => {
+  const lab = makeLab(t);
+  const project = projectIdentity(lab.cwd, lab.env);
+  const store = { project: project.id, base: lab.root };
+  const work = openWork(store, {
+    source: { client: 'codex', session: 'fresh', line: 1 }, task: 'cache', decisions: [],
+    next: 'check', summary: 'ttl',
+  }, { stamp: treeStamp(project, lab.env), remaining: 2 });
+  const dir = join(lab.root, 'orchestra');
+  const { id } = reserve(dir, { ...START, slot: {
+    store, id: work.id, generation: work.generation, client: 'codex', session: 'fresh',
+  } });
+
+  settle(dir, id, { generation: 1, state: 'running', thread: 'lost' });
+  backdate(dir, { updated: BEFORE_START });
+  // The work record holds the pid of the same controller.
+  writeRecord(join(workDirectory(store), `${ work.id }.json`),
+    { ...workRecord(store, work.id), processes: [process.ppid] });
+  await dispatch(call(lab, 'status', id), new Map());
+
+  assert.deepEqual(workRecord(store, work.id).processes, []);
+  assert.equal(workRecord(store, work.id).remaining, 1);
+});
+
+test('frees the place of a lost job whose work record is gone', (t) => {
+  const lab = makeLab(t);
+  const dir = join(lab.root, 'orchestra');
+  const slot = {
+    store: { project: 'none', base: lab.root }, id: 'gone', generation: 1,
+    client: 'codex', session: 'fresh',
+  } as const;
+
+  reserve(dir, START);
+  backdate(dir, { updated: BEFORE_START });
+  const { jobs, ...rest } = snapshot(dir);
+
+  writeRecord(ledger(dir), { ...rest, jobs: jobs.map((job) => ({ ...job, slot })) });
+
+  assert.equal(reserve(dir, { ...START, call: 'again' }).kind, 'reserved');
+});
 
 test('lists a job whose controller process is gone with the folder it recorded', async (t) => {
   const lab = makeLab(t);
