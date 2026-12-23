@@ -81,7 +81,10 @@ export function getTranscriptUsage(text: string): TranscriptUsage {
       .values(),
   ];
   const times = lines.flatMap(getTimes);
-  const calls = assistantLines.flatMap(getBlocks).flatMap(getCalls);
+  const calls = [
+    ...new Map(assistantLines.flatMap((line) => getBlocks(line).flatMap(getCalls)
+      .map((call) => [getCallKey(line, call), call] as const))).values(),
+  ];
   const errors = new Map<unknown, string>(lines.flatMap(getBlocks).flatMap(getErrors));
   // A call written on two lines is one call.
   const fetches = new Map(
@@ -108,6 +111,14 @@ export function getTranscriptUsage(text: string): TranscriptUsage {
     ),
     fetches: countFetches(fetches, failedIds),
   };
+}
+
+// One key for a call written on two lines of one response; a call with no id
+// stands for itself.
+function getCallKey({ message }: TranscriptLine, { id, name }: Call): unknown {
+  return id === undefined
+    ? Symbol(name)
+    : JSON.stringify([isRecord(message) ? message.id : undefined, id, name]);
 }
 
 function getResponses(line: TranscriptLine): Response[] {
