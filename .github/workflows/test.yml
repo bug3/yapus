@@ -10,7 +10,7 @@ permissions:
 
 # The owner's bound for the whole run is one minute. The tests run on ARM machines,
 # where the same parts took 52 seconds in place of 74, and tests/parts spreads the
-# files. Two runs at once stay near the 20 jobs GitHub runs at a time.
+# files. GitHub runs 20 jobs at a time, so a second run beside this one waits.
 jobs:
   check:
     runs-on: "ubuntu-latest"
@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       # The version check compares HEAD with an older commit, so it needs the history.
       - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
@@ -57,13 +57,13 @@ jobs:
   codex:
     # The tests against the real Codex CLI, which call no model. Those of a writing
     # worker's own folder need macOS and are skipped here: GitHub found no macOS
-    # runner within 15 minutes, so they are run by hand before a merge.
+    # runner within 15 minutes. npm run test:codex:live runs them on a Mac.
     runs-on: "ubuntu-24.04-arm"
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        part: [1, 2, 3, 4, 5, 6, 7]
     steps:
       # The version check compares HEAD with an older commit, so it needs the history.
       - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
