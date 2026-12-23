@@ -95,6 +95,21 @@ for (const value of MALFORMED) {
   });
 }
 
+test('reads a check of the run\'s time and drops any other way to pass it names', (t) => {
+  const runDirectory = makeTempDir(t);
+  const item = { id: 'F1', text: 'the time left goes to defects' };
+  const check = { kind: 'time-used', command: 'true', limitSeconds: 9 };
+
+  writeFileSync(
+    join(runDirectory, 'finish.json'),
+    JSON.stringify({ items: [{ ...item, check }], fences: [] }),
+  );
+  const read = readFinishList(runDirectory);
+
+  assert.ok(read.kind === 'list');
+  assert.deepEqual(read.list.items, [{ ...item, check: { kind: 'time-used' } }]);
+});
+
 test('reads the branch the finish list names', (t) => {
   const runDirectory = makeTempDir(t);
   const text = JSON.stringify({ branch: 'feat/x', ...LIST });

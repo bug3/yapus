@@ -38,7 +38,12 @@ export function getHoldRefusal(
   const row = rows.find((candidate) => candidate.n === n);
   const named = `row ${ String(n) }`;
 
-  if (check.kind !== 'command') {
+  if (check.kind === 'time-used') {
+    return `${ id } waits for the run's time alone, which no guard keeps from it, so it is never `
+      + 'held; go on with its goal';
+  }
+
+  if (check.kind === 'review') {
     return `${ id } is a review item, which is never held; revise finish.json so the step it `
       + 'cannot pass without is its check, run the finish check, then hold it';
   }

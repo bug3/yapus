@@ -45,6 +45,11 @@ const REVIEW: FinishItem = {
 };
 // REVIEW on the files at the top of the tree.
 const LANDING_REVIEW: FinishItem = { ...REVIEW, check: { kind: 'review', paths: ['*.md'] } };
+const TIMED: FinishItem = {
+  id: 'F3',
+  text: 'the time left goes to defects',
+  check: { kind: 'time-used' },
+};
 const PUSH = 'git push origin main';
 const SKIPPED = 'the guard skips this command, so the finish check does not run it; run it once '
   + 'as a Bash call, which the guard records as a skip row, then hold F1 with record hold F1 '
@@ -83,6 +88,36 @@ test('fails a command that exits otherwise, with its exit code and output', asyn
     await getItemResult(command('echo broken; exit 4'), at(run)),
     { id: 'F1', outcome: 'fail', exitCode: 4, tail: 'broken' },
   );
+});
+
+test('fails an item on the run\'s time until the last 45 minutes of a long run', async (t) => {
+  const run = makeRun(t);
+  const state = {
+    ...run.state,
+    startedAt: '2026-11-30T00:00:00.000Z',
+    deadline: '2026-11-30T08:00:00.000Z',
+  };
+  const timed = { ...at(run), state };
+  const early = await getItemResult(TIMED, { ...timed, time: '2026-11-30T07:14:59.000Z' });
+  const late = await getItemResult(TIMED, { ...timed, time: '2026-11-30T07:15:00.000Z' });
+
+  assert.deepEqual(early, { id: 'F3', outcome: 'fail', tail: '2026-11-30T07:15:00.000Z' });
+  assert.deepEqual(late, { id: 'F3', outcome: 'pass' });
+});
+
+test('passes an item on the run\'s time in the last tenth of a short run', async (t) => {
+  const run = makeRun(t);
+  const state = {
+    ...run.state,
+    startedAt: '2026-11-30T00:00:00.000Z',
+    deadline: '2026-11-30T01:00:00.000Z',
+  };
+  const timed = { ...at(run), state };
+  const early = await getItemResult(TIMED, { ...timed, time: '2026-11-30T00:53:59.000Z' });
+  const late = await getItemResult(TIMED, { ...timed, time: '2026-11-30T00:54:00.000Z' });
+
+  assert.equal(early.outcome, 'fail');
+  assert.equal(late.outcome, 'pass');
 });
 
 test('times out a command past its limit', async (t) => {
@@ -554,6 +589,7 @@ function at(run: AfkRun, rows: readonly StoredRow[] = []): ItemRun {
     env: getCallerGitEnv(process.env),
     dataDir: run.dataDir,
     branch: WORK_ROOT,
+    time: TIME,
   };
 }
 

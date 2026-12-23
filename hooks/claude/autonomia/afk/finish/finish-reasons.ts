@@ -43,6 +43,8 @@ export const finishReasons = {
     guarded: (id: string, reason: string): string => `${ id } guarded, not run: ${ reason }`,
     rework: (id: string): string => `${ id } fail: the review of its diff as it is now asks `
       + `for rework; repair what it names, then judge it again with record judge ${ id }`,
+    timeLeft: (id: string, usedAt: string): string => `${ id } fail: the run has time left for `
+      + `its goal, and the item passes from ${ usedAt } on; go on with that goal until then`,
     unjudged: (id: string): string => `${ id } unjudged: no review of its diff as it is now; `
       + `judge it with record judge ${ id }`,
   },

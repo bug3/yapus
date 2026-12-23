@@ -59,15 +59,19 @@ const NO_RECORD_DIRECTORY = 'the run state names no decision record directory, s
   + `started by an older version or while ${ NO_CONFIG_DIRECTORY }`;
 const WITHOUT_PRECEDENTS = 'decide without precedents';
 const NO_GOAL = 'finish.json names no goal; write the goals of the handover into "goals" first';
+// What both criteria below say of a goal without an end of its own, so that a
+// revision cannot put back the way around the start check refuses.
+const TIME_RULE = 'A goal that asks for the run\'s time, such as to go on with other work in the '
+  + 'time left, is reached only with an item whose check is {"kind":"time-used"}.';
 // The acceptance criteria of the start check R0 and of a revision review.
 const START_CRITERION = 'Every goal in the goals of finish.json is reached when every item '
   + 'passes; REWORK names each goal that a list where every item passes can leave unreached, '
   + 'and each goal of the supplied handover text missing from the goals, with that counter '
-  + 'example.';
+  + `example. ${ TIME_RULE }`;
 const REVISION_CRITERION = 'After this revision every goal in the goals of finish.json is still '
   + 'reached when every item passes; REWORK names each goal that a removed or changed item or '
   + 'fence, a changed branch or a changed order of the command items lets the list pass without, '
-  + 'with that counter example.';
+  + `with that counter example. ${ TIME_RULE }`;
 
 type RecordRead =
   | { readonly kind: 'read'; readonly rows: readonly DecisionRecordRow[] }

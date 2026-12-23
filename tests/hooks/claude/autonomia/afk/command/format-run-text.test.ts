@@ -178,8 +178,19 @@ test('asks finish.json for the goals of the handover in the person\'s own words'
   assert.ok(text.includes('in the form below:\n   - in `goals`, each goal of the handover in the '
     + 'person\'s own words, from the handover text, the agreement or the conversation, its id '
     + '`G1` to `Gn`; the goals stay as revision 0 has them;\n   - with a plan,'));
-  assert.ok(text.includes('  "branch": "feat/help-option",\n  "goals": [{ "id": "G1", "text": '
-    + '"the help names the new option" }],\n  "items": [\n'));
+  assert.ok(text.includes('  "branch": "feat/help-option",\n  "goals": [\n    { "id": "G1", '
+    + '"text": "the help names the new option" },\n    { "id": "G2", "text": "use the time left '
+    + 'to repair defects" }\n  ],\n  "items": [\n'));
+});
+
+test('gives a goal that asks for the run\'s time an item no other check stands in for', () => {
+  const text = formatRunText(readFileSync(RUN_TEXT_TEMPLATE_PATH, 'utf8'), FACTS);
+
+  assert.ok(text.includes('\n   - for a goal that asks for the run\'s time, such as to go on with '
+    + 'optimizations and defects in the time left, an item whose check is '
+    + '`{ "kind": "time-used" }` beside the items that check what the work brings. '));
+  assert.ok(text.includes('\n- Once only a `time-used` item is left, its goal is the run\'s main '
+    + 'work, not what is left over. '));
 });
 
 test('has the start check R0 judged before the list is recorded as revision 0', () => {

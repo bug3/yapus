@@ -88,11 +88,13 @@ const GOALS = [{ id: 'G1', text: 'the help names the option' }];
 const START_CRITERION = 'Every goal in the goals of finish.json is reached when every item '
   + 'passes; REWORK names each goal that a list where every item passes can leave unreached, '
   + 'and each goal of the supplied handover text missing from the goals, with that counter '
-  + 'example.';
+  + 'example. A goal that asks for the run\'s time, such as to go on with other work in the time '
+  + 'left, is reached only with an item whose check is {"kind":"time-used"}.';
 const REVISION_CRITERION = 'After this revision every goal in the goals of finish.json is still '
   + 'reached when every item passes; REWORK names each goal that a removed or changed item or '
   + 'fence, a changed branch or a changed order of the command items lets the list pass without, '
-  + 'with that counter example.';
+  + 'with that counter example. A goal that asks for the run\'s time, such as to go on with other '
+  + 'work in the time left, is reached only with an item whose check is {"kind":"time-used"}.';
 const DIRECTION = { stand: 'G1 is half built', drift: 'none', next: 'start S3' } as const;
 const WEEK_LINES = [
   'Current week (all models): 31% used, resets Dec 24',

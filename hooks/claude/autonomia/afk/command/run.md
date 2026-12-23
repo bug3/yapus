@@ -24,7 +24,8 @@ The person handed this session over and is away until the run ends. Work on your
    - with a master plan, which holds `## Sub-plans` in place of slices, read each sub-plan where this text reads a slice: one item for each Sub-plans row, its check command run in that sub-plan's worktree, and one item that every sub-plan reads done in the master plan's Status in place of the slices' item;
    - with an agreement beside the plan, one item for each finish point it decides that no acceptance criterion covers, its id, such as `P1`, in `criterion` and its evidence as the check;
    - with no plan, one item for each piece of work the conversation left open;
-   - with handover text, items for what the text asks.
+   - with handover text, items for what the text asks;
+   - for a goal that asks for the run's time, such as to go on with optimizations and defects in the time left, an item whose check is `{ "kind": "time-used" }` beside the items that check what the work brings. It passes in the last tenth of the run alone, 45 minutes at most, and no other check stands in for it: a list of what was found and left lets the run end early.
 3. Check each item with a command where one can check it; otherwise with a review of the paths its work changes. With a master plan a review reads the run's own work tree alone, so check a sub-plan's work with a command run in its worktree. Work that git does not show, such as an answer to the person or a file it ignores, leaves a review nothing to read: write the result to a file and check that file with a command.
 4. Write into `fences` what the agreement's agreed `out` points, the handover text and the conversation said to leave alone, each with the globs it covers, or none when it names no path.
 5. Run `{record} judge R0` and launch `orchestra:diff-reviewer` in the background as the line it prints says, with the description `[standard] judge R0`, and give it the handover text below verbatim when the run has one. When the handover text is missing or names no goal, also give the reviewer, verbatim, the agreement's finish points or, with no agreement, the person's lines in the conversation that set the scope. The reviewer answers whether a goal the person asked for is missing from the goals or a goal can stay unreached when every item passes, and names the counter example.
@@ -36,10 +37,14 @@ Item ids run `F1` to `Fn`; `limitSeconds` runs from 1 to {max-seconds}, is {defa
 ```json
 {
   "branch": "feat/help-option",
-  "goals": [{ "id": "G1", "text": "the help names the new option" }],
+  "goals": [
+    { "id": "G1", "text": "the help names the new option" },
+    { "id": "G2", "text": "use the time left to repair defects" }
+  ],
   "items": [
     { "id": "F1", "text": "the tests pass", "criterion": "A1", "check": { "kind": "command", "command": "npm test", "limitSeconds": 600 } },
-    { "id": "F2", "text": "the help text names the new option", "check": { "kind": "review", "paths": ["docs/**"] } }
+    { "id": "F2", "text": "the help text names the new option", "check": { "kind": "review", "paths": ["docs/**"] } },
+    { "id": "F3", "text": "the time left goes to repairing defects", "check": { "kind": "time-used" } }
   ],
   "fences": [{ "text": "leave the legacy importer alone", "paths": ["src/legacy/**"] }]
 }
@@ -68,6 +73,7 @@ Record the decision with `{record} decide --subject <text> --choice <text> --rea
 - A failed check is work to repair, or in the three cases of the decision order's step 2 a question to ask. Hold an item only when the guard skips its own check, or refuses it for the size of its copies: `{record} hold F<n> <row>`, with the row number the guard named. When an item cannot pass without a step the guard skipped, make that step the item's check with `{record} revise`, run the finish check, then hold it.
 - Ask with `{record} ask F<n> [F<n> ...] --question <text> --reason <text>`, one ask for every item the same question holds, with `--source agreement` or `--source plan` and the point's id or the plan's line in `--reason` when one of them leaves the step to the person, and with no `--source` for your own finding, which the report marks as such. A revision of `finish.json` ends every ask made before it: ask again on each item that still waits. Never revise an item so that it passes without the person. While every item that does not pass is asked or held, the Stop hook lets your stop pass and the run waits, open until its deadline: end your turn with a message that names each question. A line the person types ends the wait; answer it, run the finish check and go on.
 - Change `finish.json` only together with `{record} revise --reason <text>`; the report shows every revision first. Keep `goals` as revision 0 has them: `revise` refuses a list that changes them. When a revision removes or changes an item or a fence, changes the branch or the order of the command items, or follows a REWORK, `revise` prints the launch of its review, `[standard] judge R<n>`: launch it at once, in the background.
+- Once only a `time-used` item is left, its goal is the run's main work, not what is left over. Share the time left among the parts the person named and start the next search as soon as one ends. A branch that has grown large gets a second branch for what comes next. Leave a part that has taken an hour, with its open cases written down, for one that has had no time. Ask on the item only when something outside the work stops you, such as the weekly limit, never because a search found nothing.
 - For a review item, run `{record} judge F<n>` and launch `orchestra:diff-reviewer` as the line it prints says, with the description `[standard] judge F<n>`. The verdict counts while the item's paths stay as they were judged.
 - The run may launch {run-launches} subagents, more when the session's own limit is higher. When a launch is refused at it, go on in this session without new subagents; a judge launch still passes {judge-launches} times past the limit for each review item, and for each review of the list or the direction, `R<n>` or `D<n>`, while that review waits for its verdict, {asked-judge-launches} of these in all.
 - Do not enter plan mode; plan in a file and go on.

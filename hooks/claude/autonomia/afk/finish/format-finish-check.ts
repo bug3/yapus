@@ -41,14 +41,18 @@ function formatItem(item: FinishItem, result: ItemResult): readonly string[] {
       return [words.unjudged(id), ...tail];
     case 'timeout':
       return [words.timeout(id, check.kind === 'command' ? check.limitSeconds : 0), ...tail];
-    case 'fail':
-      if (check.kind === 'review') {
-        return [words.rework(id)];
-      }
 
-      return [
-        result.exitCode === undefined ? words.signal(id) : words.exit(id, result.exitCode),
-        ...tail,
-      ];
+    case 'fail':
+      switch (check.kind) {
+        case 'review':
+          return [words.rework(id)];
+        case 'time-used':
+          return [words.timeLeft(id, result.tail ?? '')];
+        case 'command':
+          return [
+            result.exitCode === undefined ? words.signal(id) : words.exit(id, result.exitCode),
+            ...tail,
+          ];
+      }
   }
 }
