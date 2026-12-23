@@ -17,6 +17,7 @@ import {
 import {
   SESSION_RECORD,
 } from '../../../../hooks/claude/shared/decisions/store/get-session-record-path.ts';
+import { RUN_SESSION } from '../../../../hooks/claude/shared/afk/state/read-run-link.ts';
 import { LAUNCHES } from '../../../../hooks/claude/shared/gates/launch/admit-launch.ts';
 import { HANDOFF } from '../../../../hooks/claude/shared/gates/launch/inherited-budget.ts';
 import { ROLES } from '../../../../hooks/codex/orchestra/roles/select-worker.ts';
@@ -31,7 +32,7 @@ import type { Leaf } from '../../../../hooks/shared/settings/resolve-setting.ts'
 // selection reads.
 const LEAVES: readonly Leaf[] = [
   MODE, LIMIT, BUG_HUNT, HYBRID, AGENTS, HANDOVERS, LAUNCHES, ROLES,
-  STATE, PROMPT, LIMIT_RECORD, ACTIVE_MARKER, RUN_INDEX,
+  STATE, PROMPT, LIMIT_RECORD, ACTIVE_MARKER, RUN_INDEX, RUN_SESSION,
   HEADS, CRASHES, LAST_STOP, FALLBACKS, FAILURES,
   SESSION_RECORD, HANDOFF,
 ];
@@ -51,6 +52,7 @@ test('names the plugin that owns each setting and state leaf', () => {
     'autonomia afk-launch-limit.json',
     'autonomia afk-active',
     'autonomia afk-runs.jsonl',
+    'autonomia afk-session.json',
     'autonomia afk-stop-heads.json',
     'autonomia afk-stop-crashes',
     'autonomia afk-stop.json',

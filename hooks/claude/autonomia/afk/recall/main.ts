@@ -16,7 +16,7 @@ async function main(): Promise<void> {
     const input = await getWithinLimit(readInput(), LIMIT_SECONDS);
     const late = `no input within ${ String(LIMIT_SECONDS) } seconds; ${ NOT_GIVEN_BACK }`;
 
-    stop(input === undefined ? { kind: 'failure', detail: late } : getAnswer(input));
+    stop(input === undefined ? { kind: 'failure', detail: late } : await getAnswer(input));
   } catch (error) {
     stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; tell the person` });
   }
@@ -37,7 +37,7 @@ async function readInput(): Promise<Input | InvalidState> {
 }
 
 // The program's answer, or its failure when the state directory is invalid.
-function getAnswer(input: Input | InvalidState): Outcome {
+async function getAnswer(input: Input | InvalidState): Promise<Outcome> {
   return 'kind' in input ? { kind: 'failure', detail: input.detail } : getOutcome(input);
 }
 

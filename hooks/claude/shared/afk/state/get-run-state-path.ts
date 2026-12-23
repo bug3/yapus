@@ -1,5 +1,7 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { getSettingPath, type Leaf } from '../../../../shared/settings/resolve-setting.ts';
+import { isOtherRun, readRunLink } from './read-run-link.ts';
 
 export const STATE: Leaf = { plugin: 'autonomia', name: 'afk.json' };
 
@@ -12,9 +14,20 @@ export const ACTIVE_MARKER: Leaf = { plugin: 'autonomia', name: 'afk-active' };
 export const RUN_INDEX: Leaf = { plugin: 'autonomia', name: 'afk-runs.jsonl' };
 
 // The run state of the session: the session's afk.json, at the path
-// getSettingPath gives.
+// getSettingPath gives; without one, the afk.json of the earlier session
+// whose run this session goes on with, while that file still holds the run
+// the session's link names.
 export function getRunStatePath(dataDir: string, sessionId: string): string {
-  return getSettingPath(dataDir, STATE, sessionId);
+  const own = getSettingPath(dataDir, STATE, sessionId);
+  const link = existsSync(own) ? undefined : readRunLink(dataDir, sessionId);
+
+  if (link === undefined) {
+    return own;
+  }
+
+  const linked = getSettingPath(dataDir, STATE, link.session);
+
+  return isOtherRun(linked, link.runId) ? own : linked;
 }
 
 // The handover text the prompt hook took as typed: the session's

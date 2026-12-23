@@ -11,6 +11,17 @@ test('reads the session id and the source of a SessionStart payload', () => {
   });
 });
 
+test('reads the transcript a SessionStart payload names', () => {
+  const stdinText = JSON.stringify({
+    session_id: 's1', source: 'fork', transcript_path: '/p/s1.jsonl',
+  });
+
+  assert.deepEqual(parseStart(stdinText), {
+    kind: 'start',
+    start: { sessionId: 's1', source: 'fork', transcriptPath: '/p/s1.jsonl' },
+  });
+});
+
 test('names what is wrong with a payload it cannot use', () => {
   assert.deepEqual(
     [

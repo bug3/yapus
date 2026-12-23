@@ -1,6 +1,7 @@
 import { relative } from 'node:path';
 import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 import { parseStart } from '../../../shared/recall/parse-start.ts';
+import { followRun } from './follow-run.ts';
 import { getPointer, type Pointer, POINTER_PATH } from './get-pointer.ts';
 
 export interface Input {
@@ -14,27 +15,37 @@ export type Outcome =
   | { readonly kind: 'silence' }
   | { readonly kind: 'failure'; readonly detail: string };
 
-// A compaction drops the run text from the context; no other start does.
+// A compaction drops the run text from the context.
 const COMPACT = 'compact';
+// The starts at which Claude Code can go on with a session under a new id.
+const CONTINUING: readonly string[] = ['fork', 'resume'];
 const NOT_GIVEN_BACK = 'the afk run is not given back';
 
 // The SessionStart output that gives an active run's pointer back after a
-// compaction, or why it cannot: its run directory relative to the project
-// root, or absolute when the run's work root is another directory and the
-// pointer fits. Another source, no data dir, no run and an ended run are
+// compaction or when the session goes on with an earlier session's run under
+// a new id (followRun), or why it cannot: its run directory relative to the
+// project root, or absolute when the run's work root is another directory and
+// the pointer fits. Another source, no data dir, no run and an ended run are
 // silence, whatever orchestra's mode.
-export function getOutcome({ stdinText, dataDir }: Input): Outcome {
+export async function getOutcome({ stdinText, dataDir }: Input): Promise<Outcome> {
   const parsed = parseStart(stdinText);
 
   if (parsed.kind === 'failure') {
     return makeFailure(`${ parsed.reason }; ${ NOT_GIVEN_BACK }`);
   }
 
-  const { sessionId, source } = parsed.start;
+  const { sessionId, source, transcriptPath } = parsed.start;
 
   // The start of a run writes its state in the data dir, so with none there
   // is no run.
-  if (source !== COMPACT || dataDir === undefined || dataDir === '') {
+  if (dataDir === undefined || dataDir === '') {
+    return { kind: 'silence' };
+  }
+
+  const isFollowing = CONTINUING.includes(source) && transcriptPath !== undefined
+    && await followRun(dataDir, { sessionId, transcriptPath });
+
+  if (source !== COMPACT && !isFollowing) {
     return { kind: 'silence' };
   }
 

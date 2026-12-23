@@ -37,6 +37,7 @@ import { getCallerGitEnv } from '../../../../shared/afk/restore/get-caller-git-e
 import { parseMarker } from '../state/get-run-state-directory.ts';
 import { withMarkerLock } from '../state/with-marker-lock.ts';
 import { getActiveMarkerPath } from '../../../shared/afk/state/get-run-state-path.ts';
+import { RUN_SESSION } from '../../../shared/afk/state/read-run-link.ts';
 import type { Billing, RunState } from '../../../shared/afk/state/read-run-state.ts';
 import { getTreeStamp } from '../../../../shared/afk/restore/get-tree-stamp.ts';
 import { writeRunState } from '../state/write-run-state.ts';
@@ -167,6 +168,9 @@ export function startRun(start: RunStart): StartedRun {
     endedAt: undefined,
     endReason: undefined,
   };
+
+  // A run of the session's own ends the link to an earlier session's run.
+  rmSync(getSettingPath(dataDir, RUN_SESSION, sessionId), { force: true });
 
   const statePath = writeRunState(dataDir, sessionId, state);
 

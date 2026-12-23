@@ -31,6 +31,12 @@ import {
 import {
   writeRunState,
 } from '../../../../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
+import {
+  RUN_SESSION,
+} from '../../../../../../../hooks/claude/shared/afk/state/read-run-link.ts';
+import {
+  getSettingPath,
+} from '../../../../../../../hooks/shared/settings/resolve-setting.ts';
 import { recordAgentRow } from '../../../../../../../hooks/claude/orchestra/record-agent-row.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../../helpers/run-git.ts';
@@ -89,6 +95,38 @@ test('ends the run for the reason given and puts back the launch limit', (t) => 
     ],
   );
   assert.match(ended.head, new RegExp(`^afk run ${ run.state.runId }: time limit, `, 'u'));
+});
+
+test('ends a run through a session it went on in, for every session of the run', (t) => {
+  const run = makeRunWithPoint(t);
+  const { dataDir, sessionId, state } = run;
+  const link = getSettingPath(dataDir, RUN_SESSION, 'second');
+  const first = join(dataDir, 'sessions', sessionId, 'orchestra');
+  const second = join(dataDir, 'sessions', 'second', 'orchestra');
+
+  writeRunState(dataDir, sessionId, { ...state, launchesBefore: 5 });
+  mkdirSync(dirname(link), { recursive: true });
+  writeFileSync(link, JSON.stringify({ session: sessionId, runId: state.runId }));
+  mkdirSync(first, { recursive: true });
+  mkdirSync(second, { recursive: true });
+  writeFileSync(join(first, 'launch-limit'), '100\n');
+  recordLaunchLimit(dataDir, sessionId, '205\n');
+  writeFileSync(join(first, 'launch-limit'), '205\n');
+  writeFileSync(join(first, 'launches.log'), '+\n'.repeat(8));
+  writeFileSync(join(second, 'launch-limit'), '50\n');
+  recordLaunchLimit(dataDir, 'second', '197\n');
+  writeFileSync(join(second, 'launch-limit'), '197\n');
+  writeFileSync(join(second, 'launches.log'), '+\n'.repeat(4));
+
+  const ended = endRun({ ...run, sessionId: 'second' }, getEnding(run, 'finished'));
+  const read = readRunState(dataDir, sessionId);
+
+  assert.equal(ended.kind, 'ended');
+  assert.equal(read.kind === 'run' && read.state.endReason, 'finished');
+  assert.ok(existsSync(join(state.runDirectory, 'return.md')));
+  // Each limit as it was, raised by the launches of the run in that session.
+  assert.equal(readFileSync(join(first, 'launch-limit'), 'utf8'), '103\n');
+  assert.equal(readFileSync(join(second, 'launch-limit'), 'utf8'), '54\n');
 });
 
 test('raises the launch limit by the run\'s launches, leaving those left at the handover', (t) => {

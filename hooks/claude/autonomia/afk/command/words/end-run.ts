@@ -7,7 +7,14 @@ import { getHandoverCommit } from '../../landing/get-handover-commit.ts';
 import type { RestorePoint } from '../../report/get-report-facts.ts';
 import { writeReport } from '../../report/write-report.ts';
 import { getRunName, RUN_FILES } from '../../../../../shared/afk/get-run-directory.ts';
-import { getActiveMarkerPath } from '../../../../shared/afk/state/get-run-state-path.ts';
+import { isSafeId } from '../../../../../shared/is-safe-id.ts';
+import { listSessionRecords } from '../../../../../shared/settings/list-session-records.ts';
+import {
+  getActiveMarkerPath,
+  getRunStatePath,
+  LIMIT_RECORD,
+} from '../../../../shared/afk/state/get-run-state-path.ts';
+import { readRunLink } from '../../../../shared/afk/state/read-run-link.ts';
 import {
   type EndReason,
   readRunState,
@@ -78,10 +85,13 @@ export function endRun(target: Target, ending: RunEnding): EndedRun {
 
   const state: RunState = { ...read.state, endedAt: time, endReason };
   const runName = getRunName(state.runDirectory);
-  const runLaunches = countLaunches(dataDir, sessionId) - state.launchesBefore;
+  const sessions = listRunSessions(target);
 
   writeRunState(dataDir, sessionId, state);
-  restoreLaunchLimit(dataDir, sessionId, runLaunches);
+
+  for (const id of sessions) {
+    restoreLaunchLimit(dataDir, id, countRunLaunches(dataDir, id, state));
+  }
 
   try {
     return { kind: 'ended', runName, head: writeReport(state, getReportPoint(state), env).head };
@@ -90,6 +100,26 @@ export function endRun(target: Target, ending: RunEnding): EndedRun {
   } finally {
     removeActiveMarker(target, pluginDataDir, time);
   }
+}
+
+// The session and every other one the run went on in or came from: those with
+// a launch limit record whose run state is this run's.
+function listRunSessions({ dataDir, sessionId }: Target): string[] {
+  const statePath = getRunStatePath(dataDir, sessionId);
+  const others = listSessionRecords(dataDir)
+    .filter(({ id, plugin, name }) => plugin === LIMIT_RECORD.plugin && name === LIMIT_RECORD.name
+      && isSafeId(id) && id !== sessionId && getRunStatePath(dataDir, id) === statePath)
+    .map(({ id }) => id);
+
+  return [sessionId, ...others];
+}
+
+// The launches of the session that are the run's: all of a session the run
+// went on in, and those after the handover of the one that started it.
+function countRunLaunches(dataDir: string, sessionId: string, state: RunState): number {
+  const before = readRunLink(dataDir, sessionId) === undefined ? state.launchesBefore : 0;
+
+  return countLaunches(dataDir, sessionId) - before;
 }
 
 // The restore point as the report takes it, with the handover commit.
