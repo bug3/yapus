@@ -5,7 +5,7 @@ import { readMode } from '../../../../shared/settings/read-mode.ts';
 const HYBRID_OFF = 'the hybrid mode is off in this session; the person turns it on with '
   + '/orchestra:hybrid on';
 const ORCHESTRA_OFF = 'orchestra is off in this session, and the hybrid mode with it; the person '
-  + 'turns it on with /orchestra:switch on';
+  + 'turns them on with /orchestra:switch on and /orchestra:hybrid on';
 
 // The Claude Code agent types that stand in for an agent type of the roster.
 export const STAND_INS: readonly string[] = [
