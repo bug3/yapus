@@ -362,10 +362,12 @@ export function settle(directory: string, id: string, change: Change): boolean {
       return false;
     }
 
-    // A refusal after waiting for the ledger lock must leave an unsent job refundable.
     const { transmit, ...fields } = change;
 
-    transmit?.();
+    if (change.state !== 'running') {
+      transmit?.();
+    }
+
     const updated = { ...old, ...fields, updated: Date.now() };
 
     if ((old.slot !== undefined || old.role === 'claude')
@@ -382,6 +384,17 @@ export function settle(directory: string, id: string, change: Change): boolean {
     const jobs = saved.jobs.map((job) => job.id === id ? updated : job);
 
     writeRecord(ledger(directory), { ...saved, jobs });
+
+    // Persist the charge first. A refusal before sending restores the reservation.
+    if (change.state === 'running' && transmit !== undefined) {
+      try {
+        transmit();
+      } catch (error) {
+        writeRecord(ledger(directory), saved);
+
+        throw error;
+      }
+    }
 
     return true;
   });

@@ -3,6 +3,9 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { getStaleRefusal } from '../../../hooks/codex/orchestra/jobs/get-stale-refusal.ts';
+import { hybridStatus } from '../../../hooks/codex/orchestra/hybrid/hybrid-status.ts';
+import { reserve, settle, snapshot } from '../../../hooks/codex/orchestra/jobs/ledger.ts';
+import { LIMIT } from '../../../hooks/shared/settings/read-limit.ts';
 import { hashText } from '../../../hooks/shared/files/hash-text.ts';
 import { field } from '../../../hooks/shared/files/read-record.ts';
 import { writeRecord } from '../../../hooks/shared/files/write-record.ts';
@@ -15,6 +18,22 @@ import { toolReplies } from '../fixtures/tool-replies.ts';
 import { fixture } from './fixture.ts';
 
 const NAMESPACE = 'mcp__yapus_orchestra';
+
+test('a launch is stored before sending and restored if sending is refused', (t) => {
+  const { directory } = fixture(t);
+  const { id } = reserve(directory, {
+    role: 'claude', call: 'a', generation: 1, limit: 1, capacity: 1, tree: '',
+  });
+
+  assert.throws(() => settle(directory, id, {
+    generation: 1, state: 'running', sent: true, transmit() {
+      assert.equal(snapshot(directory).jobs[0]?.sent, true);
+
+      throw new Error('switch off');
+    },
+  }), /switch off/);
+  assert.equal(snapshot(directory).jobs[0]?.state, 'reserved');
+});
 
 test('a mixed patch retains the protection of a Claude file addition', async (t) => {
   const lab = fixture(t);
@@ -51,6 +70,11 @@ test('a hunt and a web search transmit their respective instructions', async (t)
   });
   await lab.result(await lab.start('deep-dive', { criteria }, 'search'));
   assert.match(field(lab.recorded(), 'stdin'), /Search public sources/);
+  writeSetting(lab.target, LIMIT, { choice: 2, isGlobal: false });
+  const status = await hybridStatus(lab.directory, lab.target.sessionId, lab.env);
+
+  assert.equal(status.ready, false);
+  assert.match(field(status, 'reason'), /launch limit/);
 });
 
 test('Codex starts and reads a Claude task through the installed Orchestra server', live,

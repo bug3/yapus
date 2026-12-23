@@ -4,9 +4,11 @@ import type { Fields } from '../../../shared/files/read-record.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
 import { tryReadHybrid } from '../../../shared/settings/hybrid/read-hybrid.ts';
 import { isHybridOn } from '../../../shared/settings/hybrid/is-hybrid-on.ts';
+import { readLimit } from '../../../shared/settings/read-limit.ts';
 import { codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import { allowsClaude } from '../../autonomia/afk/read-session-run.ts';
 import { agentReport } from '../commands/agent-report.ts';
+import { splitByCharge } from '../jobs/ledger.ts';
 import { checkSubscription } from './ask-claude.ts';
 import { NOTICE, RULES } from './hybrid-rules.ts';
 
@@ -23,6 +25,12 @@ export async function hybridStatus(
 
   if (!allowsClaude(root, session)) {
     return { ...report, ready: false, reason: 'AFK does not allow a Claude session' };
+  }
+
+  const limit = readLimit(root, session);
+
+  if (limit.kind !== 'value' || splitByCharge(directory).charged.length >= limit.value) {
+    return { ...report, ready: false, reason: 'Check the Orchestra launch limit' };
   }
 
   const cwd = mkdtempSync(join(directory, 'check-'));
