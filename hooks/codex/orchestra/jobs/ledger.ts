@@ -14,7 +14,8 @@ import type { Folder, Landing } from '../worker/job-folder.ts';
 export const CAPACITY = 4;
 
 const SECOND_MS = 1000;
-// The clock may be set by some seconds between a job's last write and the restart.
+// The clock may be set by some seconds around a restart, so a job written that close to it is
+// lost only once its controller is seen gone.
 const CLOCK_MARGIN_MS = 60000;
 const LOST = 'The machine restarted while this worker ran. Its folder, when the result names one, '
   + 'holds what it left. Start the job again.';
@@ -199,10 +200,14 @@ export function isOrphaned(job: Job): boolean {
 }
 
 // Whether the machine restarted after the job was last written. That ended its controller and
-// its worker both, whatever process holds the pid now.
+// its worker both, whatever process holds the pid now. A job of this very process runs, also
+// after the clock was set forward.
 function isLost(job: Job): boolean {
-  return job.pid !== undefined && isPending(job)
-    && job.updated < Date.now() - uptime() * SECOND_MS - CLOCK_MARGIN_MS;
+  const started = Date.now() - uptime() * SECOND_MS;
+
+  return job.pid !== undefined && job.pid !== process.pid && isPending(job)
+    && job.updated < started
+    && (job.updated < started - CLOCK_MARGIN_MS || isOrphaned(job));
 }
 
 // Fails every job a restart of the machine ended, which no process is left to settle. Each
@@ -219,16 +224,27 @@ export function endLost(directory: string): void {
         return job;
       }
 
-      // A slot whose work another session took since has nothing left to give back.
-      if (job.slot !== undefined) {
-        workSlot(job.slot, 'finish', job.pid);
-      }
+      giveBackSlot(job);
 
       return { ...job, state: 'failed', text: LOST, updated: Date.now() };
     });
 
     writeRecord(ledger(directory), { ...saved, jobs });
   });
+}
+
+// A slot whose work another session took since, or whose record cannot be read, has nothing
+// left to give back, and keeps no other job of the ledger waiting.
+function giveBackSlot({ slot, pid }: Job): void {
+  if (slot === undefined) {
+    return;
+  }
+
+  try {
+    workSlot(slot, 'finish', pid);
+  } catch {
+    // The pid it leaves behind is of a process from before the restart.
+  }
 }
 
 export function reserve(directory: string, request: Request): Admission {

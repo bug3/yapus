@@ -65,11 +65,11 @@ export async function dispatch(
     return launch(request, jobs, open);
   }
 
-  endLost(directory);
-
   if (!['status', 'result', 'cancel', 'reconnect'].includes(name)) {
     throw new Error('Unknown Orchestra operation');
   }
+
+  endLost(directory);
 
   const id = field(args, 'id');
   const find = () => snapshot(directory).jobs.find((job) => job.id === id);
