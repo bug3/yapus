@@ -397,8 +397,8 @@ function getUnrecordedFiles(git: Git, recorded: string, target: string): readonl
   ]).stdout.split(NUL)
     .filter((path) => path !== '')
     .map((path) => join(top, path))
-    .filter((path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined
-      && getOriginalRefusal(path) === undefined);
+    .filter((path) => getOriginalRefusal(path) === undefined
+      && lstatSync(path, { throwIfNoEntry: false }) !== undefined);
 }
 
 // Throws naming the objects of the point git no longer has.
