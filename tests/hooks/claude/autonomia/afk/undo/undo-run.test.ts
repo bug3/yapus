@@ -675,25 +675,55 @@ test('refuses to delete an ignored link above the place of a nested repository',
   assert.equal(readlinkSync(join(root, 'libs')), elsewhere);
 });
 
-for (const [state, ...command] of [
-  ['the run added', 'add', 'vendor'],
-  ['git does not track', 'rm', '--quiet', '--cached', 'vendor'],
-] as const) {
-  test(`refuses to delete a nested repository ${ state } where the handover had a file`, (t) => {
-    const handover = makeHandover(t, true, (root) => {
-      writeFileSync(join(root, 'vendor'), 'handover\n');
-    });
-    const root = handover.run.projectRoot;
-
-    workAsTheRun(handover);
-    rmSync(join(root, 'vendor'));
-    nestVendor(root);
-    runGit(command, root);
-
-    assert.equal(undo(handover, FIRST_UNDO).kind, 'refused');
-    assert.equal(existsSync(join(root, 'vendor', '.git')), true);
+test('refuses to delete a nested repository that stands where the handover had a file', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    writeFileSync(join(root, 'vendor'), 'handover\n');
   });
-}
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  rmSync(join(root, 'vendor'));
+  nestVendor(root);
+  runGit(['rm', '--quiet', '--cached', 'vendor'], root);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'refused');
+  assert.equal(existsSync(join(root, 'vendor', '.git')), true);
+});
+
+test('refuses to delete a nested repository the run added in the place of a file', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    writeFileSync(join(root, 'vendor'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  rmSync(join(root, 'vendor'));
+  nestVendor(root);
+  runGit(['add', 'vendor'], root);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'refused');
+  assert.equal(existsSync(join(root, 'vendor', '.git')), true);
+});
+
+test('removes at a second undo a file the run deleted from a folder that ignores itself', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'htmlcov'));
+    writeFileSync(join(root, 'htmlcov', 'old.html'), 'handover\n');
+    runGit(['add', 'htmlcov'], root);
+  });
+  const root = handover.run.projectRoot;
+  const old = join(root, 'htmlcov', 'old.html');
+
+  workAsTheRun(handover);
+  runGit(['rm', '--quiet', 'htmlcov/old.html'], root);
+  mkdirSync(join(root, 'htmlcov'), { recursive: true });
+  writeFileSync(join(root, 'htmlcov', '.gitignore'), '*\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(readFileSync(old, 'utf8'), 'handover\n');
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.equal(existsSync(old), false);
+});
 
 test('writes nothing through a .gitignore the handover held as a link to nowhere', (t) => {
   const rules = join(makeTempDir(t), 'rules');
