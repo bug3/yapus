@@ -842,6 +842,52 @@ test('puts back a file that only an ignore file an outer one ignores had kept fr
   assert.deepEqual([rules, data].map(readText), ['data\n', 'handover\n']);
 });
 
+test('leaves an ignored file that an ignore file the run made would show', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'data'));
+    writeFileSync(join(root, 'data', 'model.log'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  writeFileSync(join(root, 'data', '.gitignore'), '*\n!model.log\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(readText(join(root, 'data', 'model.log')), 'handover\n');
+});
+
+test('leaves at a second undo an ignored file added by force after the first', (t) => {
+  const handover = makeHandover(t);
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  writeFileSync(join(root, 'env.log'), 'run\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  runGit(['add', '--force', 'env.log'], root);
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.equal(readText(join(root, 'env.log')), 'run\n');
+});
+
+test('keeps through two undos an ignored file whose folder showed it until the run', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'data'));
+    writeFileSync(join(root, 'data', '.gitignore'), '*\n!model.log\n');
+    writeFileSync(join(root, 'data', 'model.log'), 'handover\n');
+  });
+  const root = realpathSync(handover.run.projectRoot);
+  const rules = join(root, 'data', '.gitignore');
+
+  workAsTheRun(handover);
+  runGit(['rm', '--quiet', '-r', '--cached', 'data'], root);
+  backUp(handover, rules);
+  rmSync(rules);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.equal(readText(join(root, 'data', 'model.log')), 'handover\n');
+});
+
 test('keeps at a second undo a file of a folder that began to ignore itself', (t) => {
   const handover = makeHandover(t, true, (root) => {
     mkdirSync(join(root, '.cache'));
