@@ -1,6 +1,7 @@
 import { field } from '../../../shared/files/read-record.ts';
 import { hashText } from '../../../shared/files/hash-text.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
+import { hasPublicQuestion } from '../../contextus/research/dive-store.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
 import { readChange, type Change } from '../review/read-change.ts';
 import type { Invocation } from '../register.ts';
@@ -23,6 +24,10 @@ function material(request: Invocation, use: Use): Change | Snapshot {
   if (use === 'deep-dive') {
     if (args.paths !== undefined || args.base !== undefined) {
       throw new Error('Give Claude a public question without project paths or a base');
+    }
+
+    if (!hasPublicQuestion(request.runtime, initial, field(args, 'criteria'))) {
+      throw new Error('Use an exact public web question from a Contextus dive in this session');
     }
   } else if (use === 'bug-hunt') {
     if (args.paths !== undefined) {

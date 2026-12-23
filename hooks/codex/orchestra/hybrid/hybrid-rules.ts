@@ -17,8 +17,8 @@ export const RULES = [
   'Use hands for disjoint files. Give paths and a slice id when applicable. Check the '
     + 'proposal against the sources before applying it, then test and review the change.',
   'For a bug hunt use bug-hunt without paths alongside the required Codex reviewers. '
-    + 'Only independent Codex approvals count. For public web questions use deep-dive '
-    + 'without paths and check each cited source in the dive.',
+    + 'Only independent Codex approvals count. After starting a Contextus dive, use deep-dive '
+    + 'without paths and give its exact public web question as criteria. Verify cited sources.',
   'Use companion at AFK direction checks unless one runs, and look-back at the end of '
     + 'deep work with a summary of costs. Respect --no-nested.',
 ].join('\n');

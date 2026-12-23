@@ -19,7 +19,7 @@ import { runTurn, type WebAction } from '../../orchestra/worker/run-turn.ts';
 import { requireOwners } from '../../session/require-owners.ts';
 import { type Answer, MAX_CLAIMS, type Stage } from './check-claim.ts';
 import {
-  cachedStage, diveReport, diveStore, type Observer, pendingDive, unresolvedDetail,
+  cachedStage, diveReport, diveStore, type Observer, pendingDive, publicQuestion, unresolvedDetail,
 } from './dive-store.ts';
 import { needsClarification, readReply } from './judge.ts';
 import { research } from './research.ts';
@@ -256,6 +256,8 @@ async function start(
     const state = {
       plan: plan.plan, project, model: primary.model, effort: primary.effort, synthesis, web,
       id, started: Date.now(), proof, scope: plan.id, groups,
+      publicQuestions: plan.questions.flatMap((question) => question.lane === 'web'
+        ? [publicQuestion(request.initial, question.question)] : []),
     };
 
     // Publish the dive id only after writing its state.

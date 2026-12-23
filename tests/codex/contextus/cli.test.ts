@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { dive, INSTRUCTIONS } from '../../../hooks/codex/contextus/research/dive.ts';
 import {
-  diveReport, diveStore, readFindings,
+  diveReport, diveStore, hasPublicQuestion, readFindings,
 } from '../../../hooks/codex/contextus/research/dive-store.ts';
 import { researchFile } from '../../../hooks/codex/contextus/research/research-file.ts';
 import { researchProof } from '../../../hooks/codex/contextus/research/research-proof.ts';
@@ -478,6 +478,11 @@ test('only mixed dives change id with the web model and give live search to web 
     const first = await finish(mixed);
 
     assert.equal(first.web, 'used');
+    assert.equal(hasPublicQuestion(lab.root, lab.cwd, 'Public release?'), true);
+    assert.equal(hasPublicQuestion(lab.root, lab.cwd, 'Public release? extra'), false);
+    assert.equal(hasPublicQuestion(lab.root, lab.root, 'Public release?'), false);
+    assert.ok(QUESTIONS[0] !== undefined);
+    assert.equal(hasPublicQuestion(lab.root, lab.cwd, QUESTIONS[0].question), false);
     assert.deepEqual(first.counts, { supported: 1, unsupported: 0, unverified: 3 });
     writeRecord(join(codexStateRoot(lab.env), 'global', 'orchestra', 'codex-roles.json'), {
       format: 1, profile: lab.codex, parent: 'isolated',
