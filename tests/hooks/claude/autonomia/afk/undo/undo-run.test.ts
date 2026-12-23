@@ -570,7 +570,7 @@ test('refuses to delete an ignored folder that stands where the handover had a f
   assert.deepEqual([outcome, readSnapshot(handover)], [{
     kind: 'refused',
     reason: `${ join(root, 'out') } holds files git ignores and stands where the restore puts `
-      + 'other files, so the undo would delete them for good; move it away, then type /afk undo '
+      + 'other files, so the undo would delete it for good; move it away, then type /afk undo '
       + 'again; the undo changed nothing',
   }, before]);
   assert.equal(readFileSync(join(root, 'out', 'notes'), 'utf8'), 'the only copy\n');
@@ -674,6 +674,26 @@ test('refuses to delete an ignored link above the place of a nested repository',
   assert.equal(undo(handover, FIRST_UNDO).kind, 'refused');
   assert.equal(readlinkSync(join(root, 'libs')), elsewhere);
 });
+
+for (const [state, ...command] of [
+  ['the run added', 'add', 'vendor'],
+  ['git does not track', 'rm', '--quiet', '--cached', 'vendor'],
+] as const) {
+  test(`refuses to delete a nested repository ${ state } where the handover had a file`, (t) => {
+    const handover = makeHandover(t, true, (root) => {
+      writeFileSync(join(root, 'vendor'), 'handover\n');
+    });
+    const root = handover.run.projectRoot;
+
+    workAsTheRun(handover);
+    rmSync(join(root, 'vendor'));
+    nestVendor(root);
+    runGit(command, root);
+
+    assert.equal(undo(handover, FIRST_UNDO).kind, 'refused');
+    assert.equal(existsSync(join(root, 'vendor', '.git')), true);
+  });
+}
 
 test('keeps at a second undo a file of a folder that began to ignore itself', (t) => {
   const handover = makeHandover(t, true, (root) => {
