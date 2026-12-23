@@ -1,10 +1,11 @@
 import { isRecord } from '../../../../shared/is-record.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
 import { appendRunRow } from '../record/append-run-row.ts';
-import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
+import { readRunRows } from '../../../shared/afk/record/read-run-rows.ts';
 import { readRunState } from '../../../shared/afk/state/read-run-state.ts';
 import type { VerdictRow } from '../state/run-row-kinds.ts';
 import { NO_STATE_DIRECTORY } from '../../../../shared/state/resolve-state-directory.ts';
+import { getTaskItems } from './get-task-items.ts';
 
 export interface Input {
   readonly stdinText: string;
@@ -19,10 +20,12 @@ export type RecordedVerdict =
   | { readonly kind: 'none'; readonly why: string };
 
 // Writes a verdict row when a reviewer's return judges a finish item of the
-// session's active run: the first of the diffs getCandidates gives, by its item
-// and hash, and the verdict on the line after the status word. A return without
-// a verdict line, of a reviewer that read no item's diff, or with an APPROVE
-// that could mean several, records nothing.
+// session's active run: the item whose diff its task names, since a reviewer can
+// open another's to compare, or that of its last judge-agent row when the task
+// is not known; the hash of the last judge row of that item before the reviewer
+// read the diff; and the verdict on the line after the status word. A return
+// without a verdict line, on a task of several diffs, or of a reviewer that did
+// not read the diff, records nothing.
 export function recordVerdict(input: Input): RecordedVerdict {
   const stop = parseStop(input.stdinText);
 
@@ -47,22 +50,29 @@ export function recordVerdict(input: Input): RecordedVerdict {
   }
 
   const { runDirectory } = read.state;
-  const { agentId } = stop;
-  const candidates = getCandidates(readRunRows(runDirectory), agentId);
-  const { item, hash } = candidates[0]?.fields ?? {};
+  const rows = readRunRows(runDirectory);
+  const items = getTaskItems(stop.transcriptPath, rows);
+
+  if (items.length > 1) {
+    return none(`the task of agent ${ stop.agentId } names the diffs of ${ items.join(', ') }, `
+      + 'and one return holds one verdict');
+  }
+
+  const [named] = items;
+  const reader = rows.findLast((row) => row.kind === 'judge-agent'
+    && row.fields.agentId === stop.agentId
+    && (named === undefined || row.fields.item === named));
+  const item = reader?.fields.item;
+  const judged = reader === undefined
+    ? undefined
+    : rows.findLast((row) => row.n < reader.n && row.kind === 'judge' && row.fields.item === item);
+  const hash = judged?.fields.hash;
 
   if (typeof item !== 'string' || typeof hash !== 'string') {
-    return none(`agent ${ agentId } read no judge diff of the run`);
+    return none(`agent ${ stop.agentId } read no judge diff of the run`);
   }
 
-  // A wrong APPROVE would pass an item nobody judged, a wrong REWORK only has it read again.
-  if (candidates.length > 1 && verdict === 'APPROVE') {
-    const items = candidates.map(({ fields }) => String(fields.item)).join(', ');
-
-    return none(`agent ${ agentId } read the diffs of ${ items } and its APPROVE names none; `
-      + 'judge each with a reviewer of its own');
-  }
-
+  const { agentId } = stop;
   const n = appendRunRow(
     runDirectory,
     { kind: 'verdict', item, verdict, hash, agentId },
@@ -72,43 +82,11 @@ export function recordVerdict(input: Input): RecordedVerdict {
   return { kind: 'recorded', n };
 }
 
-// The rows that name the diffs the agent's return can be about, by item in the
-// order it opened them, each with the version it read last. A reviewer can open
-// another item's diff to compare, so of the diffs it read since its last verdict
-// those that wait for a verdict stand for all, when there are any. A return with
-// no reading since that verdict repeats it.
-function getCandidates(rows: readonly StoredRow[], agentId: string): readonly StoredRow[] {
-  const ofAgent = rows.filter(({ fields }) => fields.agentId === agentId);
-  const last = ofAgent.findLast(({ kind }) => kind === 'verdict');
-  const reads = ofAgent.filter(({ n, kind }) =>
-    kind === 'judge-agent' && (last === undefined || n > last.n));
-
-  if (reads.length === 0) {
-    return last === undefined ? [] : [last];
-  }
-
-  const judged = new Map(reads.flatMap((read) => {
-    const judge = rows.findLast(({ n, kind, fields }) =>
-      n < read.n && kind === 'judge' && fields.item === read.fields.item);
-
-    return judge === undefined ? [] : [[judge.fields.item, judge] as const];
-  }));
-  const waiting = [...judged.values()].filter((judge) => !hasVerdict(rows, judge));
-
-  return waiting.length > 0 ? waiting : [...judged.values()];
-}
-
-// Whether a verdict on this very diff followed its judge row; one on an older
-// diff of the item answers nothing.
-function hasVerdict(rows: readonly StoredRow[], { n: judgedAt, fields }: StoredRow): boolean {
-  return rows.some((row) => row.n > judgedAt && row.kind === 'verdict'
-    && row.fields.item === fields.item && row.fields.hash === fields.hash);
-}
-
 interface Stop {
   readonly sessionId: string;
   readonly agentId: string;
   readonly message: string;
+  readonly transcriptPath: string | undefined;
 }
 
 function parseStop(stdinText: string): Stop | undefined {
@@ -128,10 +106,12 @@ function parseStop(stdinText: string): Stop | undefined {
     session_id: sessionId,
     agent_id: agentId,
     last_assistant_message: message,
+    agent_transcript_path: path,
   } = payload;
+  const transcriptPath = typeof path === 'string' ? path : undefined;
 
   return isSafeId(sessionId) && typeof agentId === 'string' && typeof message === 'string'
-    ? { sessionId, agentId, message }
+    ? { sessionId, agentId, message, transcriptPath }
     : undefined;
 }
 

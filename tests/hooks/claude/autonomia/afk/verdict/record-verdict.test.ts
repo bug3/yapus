@@ -46,7 +46,9 @@ test('writes a verdict row for a review of the finish list with its judge row\'s
 
   appendRunRow(runDirectory, { kind: 'judge', item: 'R1', diff: '/d/R1.diff', hash: 'r1' }, TIME);
   appendRunRow(runDirectory, { kind: 'judge-agent', item: 'R1', agentId: 'a2' }, TIME);
-  const recorded = recordVerdict(getInput(run, 'DONE\nREWORK: G1 can stay unreached', 'a2'));
+  const recorded = recordVerdict(
+    getInput(run, 'DONE\nREWORK: G1 can stay unreached', { agentId: 'a2' }),
+  );
 
   assert.deepEqual(recorded, { kind: 'recorded', n: 8 });
   assert.deepEqual(readRows(run).at(-1), {
@@ -66,7 +68,7 @@ test('writes a verdict row for a direction review with its judge row\'s hash', (
 
   appendRunRow(runDirectory, { kind: 'judge', item: 'D1', diff: '/d/D1.diff', hash: 'd1' }, TIME);
   appendRunRow(runDirectory, { kind: 'judge-agent', item: 'D1', agentId: 'a3' }, TIME);
-  const recorded = recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a3'));
+  const recorded = recordVerdict(getInput(run, 'DONE\nAPPROVE', { agentId: 'a3' }));
 
   assert.deepEqual(recorded, { kind: 'recorded', n: 8 });
   assert.partialDeepStrictEqual(readRows(run).at(-1), {
@@ -78,89 +80,78 @@ test('writes a verdict row for a direction review with its judge row\'s hash', (
   });
 });
 
-test('keeps the verdict with the review that waits when an older diff is compared', (t) => {
+test('writes the verdict for the diff the task names when another was opened after it', (t) => {
   const run = makeRun(t);
+  const task = writeTranscript(run, [asked('Judge the diff file /d/R2.diff against this.')]);
 
-  appendRows(run, [
-    judge('R1'), read('R1', 'a2'), verdict('R1', 'a2'),
-    judge('R2'), read('R2', 'a3'), read('R1', 'a3'),
-  ]);
-  recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a3'));
+  appendRows(run, [judge('R1'), judge('R2'), read('R2'), read('R1')]);
+  recordVerdict(getInput(run, 'DONE\nAPPROVE', { agentId: 'a2', task }));
 
   assert.partialDeepStrictEqual(readRows(run).at(-1), {
-    kind: 'verdict', item: 'R2', hash: 'R2', agentId: 'a3',
+    kind: 'verdict', item: 'R2', hash: 'R2', agentId: 'a2',
   });
 });
 
-test('gives a REWORK to the diff opened first when two that were read wait', (t) => {
+test('writes the verdict for the diff a later message names', (t) => {
   const run = makeRun(t);
+  const task = writeTranscript(run, [
+    asked('Judge the diff file /d/R2.diff against this.'),
+    asked('Now judge /d/F6.diff.'),
+    asked('Give your verdict line plain.'),
+  ]);
 
-  appendRows(run, [judge('F5'), judge('F6'), read('F5', 'a2'), read('F6', 'a2')]);
-  recordVerdict(getInput(run, 'DONE\nREWORK', 'a2'));
+  appendRows(run, [judge('R2'), judge('F6'), read('R2'), read('F6'), read('R2')]);
+  recordVerdict(getInput(run, 'DONE\nREWORK', { agentId: 'a2', task }));
 
-  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'F5' });
+  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'F6' });
 });
 
-test('records no APPROVE when two diffs that were read wait, since it names neither', (t) => {
+test('takes a path in what a tool gave back for no task', (t) => {
   const run = makeRun(t);
+  const task = writeTranscript(run, [
+    asked('Judge the diff file /d/R2.diff against this.'),
+    { type: 'user', message: { role: 'user', content: [
+      { type: 'tool_result', content: [{ type: 'text', text: '/d/R1.diff' }] },
+    ] } },
+  ]);
 
-  appendRows(run, [judge('F5'), judge('F6'), read('F5', 'a2'), read('F6', 'a2')]);
+  appendRows(run, [judge('R1'), judge('R2'), read('R2'), read('R1')]);
+  recordVerdict(getInput(run, 'DONE\nAPPROVE', { agentId: 'a2', task }));
 
-  assert.deepEqual(recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a2')), {
+  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'R2' });
+});
+
+test('records no verdict for a task that names two diffs', (t) => {
+  const run = makeRun(t);
+  const task = writeTranscript(run, [asked('Judge /d/R3.diff and, after it, /d/R4.diff.')]);
+
+  appendRows(run, [judge('R3'), judge('R4'), read('R3'), read('R4')]);
+
+  assert.deepEqual(recordVerdict(getInput(run, 'DONE\nAPPROVE', { agentId: 'a2', task })), {
     kind: 'none',
-    why: 'agent a2 read the diffs of F5, F6 and its APPROVE names none; judge each with a '
-      + 'reviewer of its own',
+    why: 'the task of agent a2 names the diffs of R3, R4, and one return holds one verdict',
   });
 });
 
-test('takes the newer diff of an item that was read twice with no verdict between', (t) => {
+test('records no verdict when the reviewer did not read the diff its task names', (t) => {
   const run = makeRun(t);
+  const task = writeTranscript(run, [asked('Judge the diff file /d/R2.diff against this.')]);
 
-  appendRows(run, [judge('F5', 'old'), read('F5', 'a2'), judge('F5', 'new'), read('F5', 'a2')]);
-  recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a2'));
+  appendRows(run, [judge('R1'), judge('R2'), read('R1')]);
 
-  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', hash: 'new' });
-});
-
-test('takes a late verdict on an older diff of the item for no answer to the new one', (t) => {
-  const run = makeRun(t);
-
-  appendRows(run, [
-    judge('R1'), read('R1', 'a2'), verdict('R1', 'a2'),
-    judge('F6', 'old'), read('F6', 'a3'), judge('F6', 'new'),
-    read('R1', 'a4'), read('F6', 'a4'), verdict('F6', 'a3', 'old'),
-  ]);
-  recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a4'));
-
-  assert.partialDeepStrictEqual(readRows(run).at(-1), {
-    kind: 'verdict', item: 'F6', hash: 'new', agentId: 'a4',
+  assert.deepEqual(recordVerdict(getInput(run, 'DONE\nAPPROVE', { agentId: 'a2', task })), {
+    kind: 'none', why: 'agent a2 read no judge diff of the run',
   });
 });
 
-test('gives a verdict repeated with no new reading to the diff of the last one', (t) => {
+test('writes the verdict for the diff read last when the transcript cannot be read', (t) => {
   const run = makeRun(t);
+  const task = join(run.state.runDirectory, 'missing.jsonl');
 
-  // The first diff of F6 was read and never answered.
-  appendRows(run, [
-    judge('F6', 'old'), read('F6', 'a2'), judge('F6', 'new'), read('F6', 'a2'),
-    judge('R1'), read('R1', 'a2'), verdict('F6', 'a2', 'new'),
-  ]);
-  recordVerdict(getInput(run, 'DONE\nREWORK', 'a2'));
+  appendRows(run, [judge('R1'), judge('R2'), read('R1'), read('R2')]);
+  recordVerdict(getInput(run, 'DONE\nAPPROVE', { agentId: 'a2', task }));
 
-  assert.partialDeepStrictEqual(readRows(run).at(-1), {
-    kind: 'verdict', item: 'F6', verdict: 'REWORK', hash: 'new',
-  });
-});
-
-test('gives the next verdict of a reviewer sent on to another item to that item', (t) => {
-  const run = makeRun(t);
-
-  appendRows(run, [
-    judge('F5'), judge('F6'), read('F6', 'a2'), verdict('F6', 'a2'), read('F5', 'a2'),
-  ]);
-  recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a2'));
-
-  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'F5' });
+  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'R2' });
 });
 
 test('reads APPROVE on the line after the status word past blank lines', (t) => {
@@ -230,7 +221,7 @@ const IGNORED = [
 for (const [name, message, agentId] of IGNORED) {
   test(`records nothing for ${ name }`, (t) => {
     const run = makeRun(t);
-    const recorded = recordVerdict(getInput(run, message, agentId));
+    const recorded = recordVerdict(getInput(run, message, { agentId }));
 
     assert.equal(recorded.kind, 'none');
     assert.equal(readRows(run).length, ROWS.length);
@@ -279,35 +270,47 @@ function makeRun(t: TestContext): AfkRun {
   return run;
 }
 
-// The rows of a review: its diff written, a reviewer's Read of it, and the verdict. The hash of
-// an item's diff is the item's id unless the test names one.
-function judge(item: string, hash = item) {
-  return { kind: 'judge', item, diff: `/d/${ item }.diff`, hash } as const;
+// The rows of a diff written for review, its hash the item's id, and of agent a2's Read of it.
+function judge(item: string) {
+  return { kind: 'judge', item, diff: `/d/${ item }.diff`, hash: item } as const;
 }
 
-function read(item: string, agentId: string) {
-  return { kind: 'judge-agent', item, agentId } as const;
-}
-
-function verdict(item: string, agentId: string, hash = item) {
-  return { kind: 'verdict', item, verdict: 'APPROVE', hash, agentId } as const;
+function read(item: string) {
+  return { kind: 'judge-agent', item, agentId: 'a2' } as const;
 }
 
 function appendRows(
-  run: AfkRun, rows: readonly ReturnType<typeof judge | typeof read | typeof verdict>[],
+  run: AfkRun, rows: readonly ReturnType<typeof judge | typeof read>[],
 ): void {
   for (const row of rows) {
     appendRunRow(run.state.runDirectory, row, TIME);
   }
 }
 
-function getInput(run: AfkRun, message: string, agentId = 'a1') {
+// A message sent to the reviewer, as its transcript holds it.
+function asked(text: string) {
+  return { type: 'user', message: { role: 'user', content: text } } as const;
+}
+
+function writeTranscript(run: AfkRun, lines: readonly object[]): string {
+  const path = join(run.state.runDirectory, 'agent-a2.jsonl');
+
+  writeFileSync(path, lines.map((line) => `${ JSON.stringify(line) }\n`).join(''));
+
+  return path;
+}
+
+function getInput(
+  run: AfkRun, message: string,
+  { agentId = 'a1', task }: { readonly agentId?: string; readonly task?: string } = {},
+) {
   return {
     stdinText: JSON.stringify({
       session_id: run.sessionId,
       agent_id: agentId,
       agent_type: 'orchestra:diff-reviewer',
       last_assistant_message: message,
+      agent_transcript_path: task,
     }),
     dataDir: run.dataDir,
     time: TIME,
