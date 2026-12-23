@@ -21,11 +21,15 @@ const FINISHER = toAgentType('finisher');
 const REVIEWER = toAgentType('diff-reviewer');
 
 // Why no Codex runs in a session isHybridOn answers no for, with the switch
-// that is off.
+// that is off; the hybrid one when the mode cannot be read.
 export function getCodexOffReason(dataDir: string, sessionId: string): string {
-  const mode = readMode(dataDir, sessionId);
+  try {
+    const mode = readMode(dataDir, sessionId);
 
-  return mode.kind === 'value' && mode.value === 'off' ? ORCHESTRA_OFF : HYBRID_OFF;
+    return mode.kind === 'value' && mode.value === 'off' ? ORCHESTRA_OFF : HYBRID_OFF;
+  } catch {
+    return HYBRID_OFF;
+  }
 }
 
 // Why the launch breaks the roster's rules, or undefined when it keeps them.

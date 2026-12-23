@@ -285,6 +285,13 @@ test('refuses Codex with the hybrid mode off', (t) => {
   assert.deepEqual(getVerdict({ stdinText: CODEX, dataDir, time: 't' }), HYBRID_OFF);
 });
 
+test('refuses Codex by the hybrid mode when the mode of orchestra cannot be read', (t) => {
+  const dataDir = makeTempDir(t);
+
+  mkdirSync(join(dataDir, 'global', 'orchestra', 'mode'), { recursive: true });
+  assert.deepEqual(getVerdict({ stdinText: CODEX, dataDir, time: 't' }), HYBRID_OFF);
+});
+
 test('refuses Codex with orchestra off even with the hybrid switch on', (t) => {
   const dataDir = makeTempDir(t);
   const folder = join(dataDir, 'global', 'orchestra');
