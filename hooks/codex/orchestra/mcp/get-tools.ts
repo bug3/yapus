@@ -12,9 +12,10 @@ export function getTools(): readonly object[] {
         + 'proposal. The parent lands or applies the work, tests it and has a diff-reviewer '
         + 'judge it.'
       : `Orchestra job ${ name }. Use the id returned by start. A pending result is not approval.`,
+    // A start reads the checkout and keeps output in job storage. Applying a proposal
+    // is a separate operation. The brief can leave the machine.
     annotations: {
-      readOnlyHint: name !== 'start' && name !== 'cancel', destructiveHint: false,
-      openWorldHint: name === 'start',
+      readOnlyHint: name !== 'cancel', destructiveHint: false, openWorldHint: name === 'start',
     },
     inputSchema: name === 'start' ? {
       type: 'object', properties: {
