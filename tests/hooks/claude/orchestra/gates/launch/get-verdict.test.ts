@@ -292,7 +292,11 @@ test('refuses Codex with orchestra off even with the hybrid switch on', (t) => {
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'hybrid'), 'on');
   writeFileSync(join(folder, 'mode'), 'off');
-  assert.deepEqual(getVerdict({ stdinText: CODEX, dataDir, time: 't' }), HYBRID_OFF);
+  assert.deepEqual(getVerdict({ stdinText: CODEX, dataDir, time: 't' }), {
+    kind: 'deny',
+    detail: 'orchestra is off in this session, and the hybrid mode with it; the person turns it '
+      + 'on with /orchestra:switch on',
+  });
 });
 
 test('allows, counts and logs Codex with the hybrid mode on', (t) => {

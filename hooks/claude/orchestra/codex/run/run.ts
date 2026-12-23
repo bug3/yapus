@@ -5,7 +5,7 @@ import { setTimeout } from 'node:timers/promises';
 import { withLock } from '../../../../shared/files/with-lock.ts';
 import { writeRecord } from '../../../../shared/files/write-record.ts';
 import { isHybridOn } from '../../../../shared/settings/hybrid/is-hybrid-on.ts';
-import { HYBRID_OFF } from '../../gates/launch/get-refusal.ts';
+import { getCodexOffReason } from '../../gates/launch/get-refusal.ts';
 import { readCodex } from '../account/read-codex.ts';
 import { type Brief, parseBrief } from '../brief/parse-brief.ts';
 import { readBrief } from '../brief/read-brief.ts';
@@ -108,7 +108,7 @@ function recover(call: Call, directory: string): string | undefined {
 
 async function check(call: Call, env: NodeJS.ProcessEnv): Promise<ReturnType<typeof parseBrief>> {
   if (!isHybridOn(call.dataDir, call.sessionId)) {
-    return { refusal: HYBRID_OFF };
+    return { refusal: getCodexOffReason(call.dataDir, call.sessionId) };
   }
 
   const parsed = parseBrief(readBrief(call.transcript, call.agentId), call, env);
