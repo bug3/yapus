@@ -856,6 +856,41 @@ test('leaves an ignored file that an ignore file the run made would show', (t) =
   assert.equal(readText(join(root, 'data', 'model.log')), 'handover\n');
 });
 
+test('leaves a file that a new ignore file shows below the one that had hidden it', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'pkg', 'sub'), { recursive: true });
+    writeFileSync(join(root, 'pkg', '.gitignore'), '.gitignore\ndata\n');
+    writeFileSync(join(root, 'pkg', 'sub', 'data'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  writeFileSync(join(root, 'pkg', 'sub', '.gitignore'), '!data\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(readText(join(root, 'pkg', 'sub', 'data')), 'handover\n');
+});
+
+test('leaves a file whose ignore file a new one above it shows', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'pkg', 'lib', 'sub'), { recursive: true });
+    writeFileSync(join(root, 'pkg', '.gitignore'), '.gitignore\n');
+    writeFileSync(join(root, 'pkg', 'lib', 'sub', '.gitignore'), 'data\n');
+    writeFileSync(join(root, 'pkg', 'lib', 'sub', 'data'), 'handover\n');
+  });
+  const root = realpathSync(handover.run.projectRoot);
+  const rules = join(root, 'pkg', 'lib', 'sub', '.gitignore');
+
+  workAsTheRun(handover);
+  writeFileSync(join(root, 'pkg', 'lib', '.gitignore'), '!sub/.gitignore\n');
+  backUp(handover, rules);
+  writeFileSync(rules, '*.log\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(readText(rules), 'data\n');
+  assert.equal(readText(join(root, 'pkg', 'lib', 'sub', 'data')), 'handover\n');
+});
+
 test('leaves at a second undo an ignored file added by force after the first', (t) => {
   const handover = makeHandover(t);
   const root = handover.run.projectRoot;
