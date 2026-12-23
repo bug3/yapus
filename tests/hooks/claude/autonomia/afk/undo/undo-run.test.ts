@@ -679,6 +679,7 @@ test('keeps at a second undo a file of a folder that began to ignore itself', (t
   const handover = makeHandover(t, true, (root) => {
     mkdirSync(join(root, '.cache'));
     writeFileSync(join(root, '.cache', 'data'), 'handover\n');
+    runGit(['add', '.cache/data'], root);
   });
   const root = handover.run.projectRoot;
   const data = join(root, '.cache', 'data');
