@@ -35,6 +35,8 @@ export function addTrailers(trailerInput: TrailerInput): string | undefined {
     env: trailerInput.env,
     encoding: 'utf8',
     timeout: trailerInput.limitSeconds * 1000,
+    // See hooks/shared/git/run-git.ts.
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
 
   return run.status === 0

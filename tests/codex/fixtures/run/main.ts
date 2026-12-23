@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 const ROOT = realpathSync(mkdtempSync(join(tmpdir(), 'yapus-live-')));
 const args = process.argv.slice(2);
+const { TMPDIR } = process.env;
 const isClaude = args[0] === '--claude';
 const isComparison = args[0] === '--compare';
 
@@ -25,10 +26,20 @@ const env = {
   YAPUS_CLAUDE_LIVE: isClaude ? '1' : '0',
   YAPUS_VERSIONS_BASE: process.env.YAPUS_VERSIONS_BASE,
   YAPUS_CODEX_BIN: process.env.YAPUS_CODEX_BIN,
+  // For the test files alone, by the rule of test:files: the labs give their clients an
+  // environment of their own.
+  NODE_COMPILE_CACHE: TMPDIR === undefined || TMPDIR === '' ? undefined
+    : join(TMPDIR, 'yapus', 'node'),
+  // Where the labs' installations are kept, for the length of this run.
+  YAPUS_INSTALLED: join(ROOT, 'installed'),
 };
 
 try {
-  for (const path of [env.HOME, env.CODEX_HOME, env.CLAUDE_CONFIG_DIR, env.TMPDIR]) {
+  const folders = [
+    env.HOME, env.CODEX_HOME, env.CLAUDE_CONFIG_DIR, env.TMPDIR, env.YAPUS_INSTALLED,
+  ];
+
+  for (const path of folders) {
     mkdirSync(path, { mode: 0o700 });
   }
 

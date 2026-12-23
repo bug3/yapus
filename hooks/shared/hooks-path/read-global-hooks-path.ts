@@ -14,7 +14,11 @@ export const FIND_HOOKS_PATH = 'unset it first, in the file that git config --gl
 // The global core.hooksPath in the form git expands, from the global config or a file it
 // includes, or undefined when unset; throws when git fails any other way.
 export function readGlobalHooksPath(): string | undefined {
-  const readRun = spawnSync('git', READ_ARGS, { encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
+  const readRun = spawnSync('git', READ_ARGS, {
+    encoding: 'utf8', timeout: GIT_TIMEOUT_MS,
+    // See hooks/shared/git/run-git.ts.
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
 
   if (readRun.status === UNSET_STATUS) {
     return undefined;

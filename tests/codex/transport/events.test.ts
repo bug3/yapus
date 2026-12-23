@@ -41,6 +41,7 @@ test('E8 denying once makes the rule visible before the write', live, async (t) 
 
 test('E9 a native child has its own prompt and the second spawn is blocked', live, async (t) => {
   const lab = makeLab(t);
+  let hasRead = false;
   const probe = await runScenario(lab, ({ messages }) => {
     const last = messages.at(-1) ?? '';
 
@@ -49,11 +50,13 @@ test('E9 a native child has its own prompt and the second spawn is blocked', liv
         return 'spawn';
       }
 
-      return last.includes('exec_command') ? 'finish' : { name: 'exec_command',
-        args: { cmd: 'sleep 1' } };
+      // The run ends with the parent, so the parent stays until the child has read.
+      return hasRead ? 'finish' : { name: 'exec_command', args: { cmd: 'sleep 1' } };
     }
 
-    return last.includes('exec_command') ? 'finish' : 'read';
+    hasRead ||= last.includes('exec_command');
+
+    return hasRead ? 'finish' : 'read';
   });
 
   assert.equal(probe.events.filter((event) => event === 'SubagentStart').length, 1, probe.log);
