@@ -34,16 +34,26 @@ function gate(lab: Lab): Hook {
   };
 }
 
-// The hook with a git ahead of the real one on PATH that runs action in place of each
-// status listing; a kill by signal throws in the runner as a timeout does.
-function failingStatus(hook: Hook, action: string): Hook {
+// The hook with a git ahead of the real one on PATH that runs action in place of each call of
+// the command, by default the status listing; a kill by signal throws in the runner as a
+// timeout does.
+function failingStatus(hook: Hook, action: string, command = 'status'): Hook {
   const bin = join(hook.runtime, 'bin');
 
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" status "*) ${ action };; esac\n`
-    + 'PATH="${PATH#*:}" exec git "$@"\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" ${ command } "*) ${ action };; `
+    + 'esac\nPATH="${PATH#*:}" exec git "$@"\n', { mode: 0o755 });
 
   return { ...hook, env: { ...hook.env, PATH: `${ bin }:${ hook.env.PATH ?? '' }` } };
+}
+
+// The bug hunt switched on and the session's baseline set.
+function startHunt(start: Hook): void {
+  const hunt = join(codexStateRoot(start.env), 'global', 'orchestra', 'bug-hunt');
+
+  mkdirSync(dirname(hunt), { recursive: true });
+  writeFileSync(hunt, 'on');
+  stopReview(start);
 }
 
 // The bug hunt switched on, the baseline set and a finished slice of 334 code lines
@@ -51,11 +61,8 @@ function failingStatus(hook: Hook, action: string): Hook {
 function huntSlice(lab: Lab, start: Hook): string {
   const project = projectIdentity(lab.cwd, lab.env).id;
   const records = join(projectDirectory(start.home, project), 'slices/plan');
-  const hunt = join(codexStateRoot(start.env), 'global', 'orchestra', 'bug-hunt');
 
-  mkdirSync(dirname(hunt), { recursive: true });
-  writeFileSync(hunt, 'on');
-  stopReview(start);
+  startHunt(start);
   writeFileSync(join(lab.cwd, 'src/words.ts'), 'a\n'.repeat(334));
   runGit(['commit', '-qam', 'feat(project): add words'], lab.cwd);
   const commit = runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
@@ -88,9 +95,9 @@ const FINDINGS = 'REWORK\nsrc/words.ts:3 drops the last word\nsrc/words.ts:9 rep
 
 // A finished diff review of the lab's present change from HEAD, as the start tool records it.
 function reviewJob(lab: Lab, verdict: 'APPROVE' | 'REWORK'): Fields {
-  const { tree, content } = readChange(lab.cwd, lab.env);
+  const { tree, content, paths } = readChange(lab.cwd, lab.env);
 
-  return { id: 'a', role: 'diff-reviewer', tree, content, verdict,
+  return { id: 'a', role: 'diff-reviewer', tree, content, paths, verdict,
     text: verdict === 'REWORK' ? FINDINGS : verdict };
 }
 
@@ -104,24 +111,28 @@ function writeWords(directory: string, count: number, word = 'a'): void {
   writeFileSync(join(directory, 'src/words.ts'), `${ word }\n`.repeat(count));
 }
 
-// Every change of the files Git tracks as one commit; returns its id.
-function commitAll(directory: string): string {
-  runGit(['-c', 'user.name=Lab', '-c', 'user.email=test@example.invalid', 'commit', '-qam',
-    'feat(project): add words'], directory);
+// Every change of the files Git tracks as one commit of this author; returns its id.
+function commitAll(directory: string, author = 'test'): string {
+  runGit(['-c', `user.name=${ author }`, '-c', `user.email=${ author }@example.invalid`,
+    'commit', '-qam', 'feat(project): add words'], directory);
 
   return runGit(['rev-parse', 'HEAD'], directory).trim();
 }
 
-// A repository the lab fetches from, cloned from it, with a commit of 200 lines the lab lacks.
+// A repository the lab fetches from, cloned from it.
 function makeRemote(lab: Lab): string {
   const remote = join(lab.root, 'remote');
 
   runGit(['clone', '-q', lab.cwd, remote], lab.root);
   runGit(['remote', 'add', 'origin', remote], lab.cwd);
-  writeWords(remote, 200);
-  commitAll(remote);
 
   return remote;
+}
+
+// Lands the ref on the branch the remote has checked out, with the options of git merge.
+function mergeOnRemote(remote: string, options: readonly string[]): void {
+  runGit(['-c', 'user.name=other', '-c', 'user.email=other@example.invalid', 'merge', '-q',
+    '-m', 'feat(project): merge words', ...options], remote);
 }
 
 // The lab's branch moved to what the remote's checkout holds, as git pull does it.
@@ -130,6 +141,21 @@ function fastForward(lab: Lab): string {
   runGit(['merge', '-q', '--ff-only', 'refs/remotes/origin/main'], lab.cwd);
 
   return runGit(['rev-parse', 'HEAD'], lab.cwd).trim();
+}
+
+// A commit of 200 lines the session made on a branch of its checkout, which it then left for
+// the branch it started on; the remote knows the commit.
+function leaveBranch(lab: Lab): string {
+  const main = runGit(['branch', '--show-current'], lab.cwd).trim();
+  const remote = makeRemote(lab);
+
+  runGit(['switch', '-qc', 'feat/words'], lab.cwd);
+  writeWords(lab.cwd, 200, 'b');
+  commitAll(lab.cwd);
+  runGit(['fetch', '-q', lab.cwd, 'feat/words:feat/words'], remote);
+  runGit(['switch', '-q', main], lab.cwd);
+
+  return remote;
 }
 
 test('reads a runnable slice schedule and flags a plan that needs approval', (t) => {
@@ -743,9 +769,37 @@ test('the stop gate leaves out commits a fast-forward brought from the remote', 
   const lab = makeLab(t);
 
   stopReview(gate(lab));
-  makeRemote(lab);
+  writeWords(makeRemote(lab), 200);
+  commitAll(join(lab.root, 'remote'), 'other');
   fastForward(lab);
   assert.equal(stopReview({ ...gate(lab), event: 'Stop' }), undefined);
+});
+
+test('the stop gate leaves out a merge commit of the remote and what follows it', (t) => {
+  const lab = makeLab(t);
+  const remote = makeRemote(lab);
+
+  stopReview(gate(lab));
+  runGit(['switch', '-qc', 'feat/other'], remote);
+  writeWords(remote, 200);
+  commitAll(remote, 'other');
+  runGit(['switch', '-q', '-'], remote);
+  mergeOnRemote(remote, ['--no-ff', 'feat/other']);
+  writeWords(remote, 200, 'c');
+  commitAll(remote, 'other');
+  fastForward(lab);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' }), undefined);
+});
+
+test('the stop gate counts every commit when Git does not say which ones a remote holds', (t) => {
+  const lab = makeLab(t);
+
+  stopReview(gate(lab));
+  writeWords(makeRemote(lab), 200);
+  commitAll(join(lab.root, 'remote'), 'other');
+  fastForward(lab);
+  assert.equal(stopReview(failingStatus({ ...gate(lab), event: 'Stop' }, 'exit 1', 'rev-list'))
+    ?.decision, 'block');
 });
 
 test('the stop gate counts the session\'s own commit, also once it is pushed', (t) => {
@@ -764,7 +818,8 @@ test('the stop gate counts the session\'s own commit that lies after commits fro
     const lab = makeLab(t);
 
     stopReview(gate(lab));
-    makeRemote(lab);
+    writeWords(makeRemote(lab), 200);
+    commitAll(join(lab.root, 'remote'), 'other');
     const tip = fastForward(lab);
 
     writeWords(lab.cwd, 200, 'b');
@@ -776,21 +831,24 @@ test('the stop gate counts the session\'s own commit that lies after commits fro
 test('the stop gate counts the session\'s own commit that a merge on the remote brings back',
   (t) => {
     const lab = makeLab(t);
-    const main = runGit(['branch', '--show-current'], lab.cwd).trim();
 
     stopReview(gate(lab));
-    runGit(['switch', '-qc', 'feat/words'], lab.cwd);
-    writeWords(lab.cwd, 200, 'b');
-    commitAll(lab.cwd);
-    runGit(['clone', '-q', '-b', main, lab.cwd, join(lab.root, 'remote')], lab.root);
-    runGit(['remote', 'add', 'origin', join(lab.root, 'remote')], lab.cwd);
-    runGit(['-c', 'user.name=Lab', '-c', 'user.email=test@example.invalid', 'merge', '-q',
-      '--no-ff', '-m', 'feat(project): merge words', 'origin/feat/words'],
-    join(lab.root, 'remote'));
-    runGit(['switch', '-q', main], lab.cwd);
+    mergeOnRemote(leaveBranch(lab), ['--no-ff', 'feat/words']);
     fastForward(lab);
     assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
   });
+
+test('the stop gate counts the session\'s own work that a squash on the remote lands', (t) => {
+  const lab = makeLab(t);
+
+  stopReview(gate(lab));
+  const remote = leaveBranch(lab);
+
+  runGit(['merge', '-q', '--squash', 'feat/words'], remote);
+  commitAll(remote, 'other');
+  fastForward(lab);
+  assert.equal(stopReview({ ...gate(lab), event: 'Stop' })?.decision, 'block');
+});
 
 test('the stop gate counts a local branch merged by a fast-forward', (t) => {
   const lab = makeLab(t);
@@ -807,12 +865,11 @@ test('the stop gate counts a local branch merged by a fast-forward', (t) => {
 test('the stop gate leaves out commits from the remote when it counts for the bug hunts', (t) => {
   const lab = makeLab(t);
 
-  huntSlice(lab, gate(lab));
-  runGit(['reset', '-q', '--hard', 'HEAD~1'], lab.cwd);
+  startHunt(gate(lab));
   const remote = makeRemote(lab);
 
   writeWords(remote, 400, 'c');
-  commitAll(remote);
+  commitAll(remote, 'other');
   fastForward(lab);
   assert.equal(stopReview({ ...gate(lab), event: 'Stop' }), undefined);
 });

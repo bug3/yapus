@@ -294,7 +294,8 @@ export function stopReview(hook: Hook): Fields | undefined {
   // with the switch off gets one at its first stop, and a compaction keeps the first one.
   // A file that was untracked at the baseline is no work of the session until it changes.
   if (!existsSync(file)) {
-    writeRecord(file, { revision: head.stdout.trim(), ...baseline(git, initial, env) });
+    writeRecord(file, { revision: head.stdout.trim(), time: Math.floor(Date.now() / 1000),
+      ...baseline(git, initial, env) });
   }
 
   if (event !== 'Stop' || hook.input.stop_hook_active === true) {
@@ -320,7 +321,8 @@ export function stopReview(hook: Hook): Fields | undefined {
   }
 
   const project = projectIdentity(initial, env);
-  const commits = readSessionCommits(git, revision);
+  const commits = readSessionCommits(git, revision,
+    typeof start.time === 'number' ? start.time : 0);
   const base = reviewBase(commits, sliceCommits(home, project.id));
   const hunt = readBugHunt(codexStateRoot(env), session);
   const isHunt = hunt.kind === 'value' && hunt.value === 'on';

@@ -4,6 +4,8 @@ type Git = (args: readonly string[]) => GitRun;
 
 interface Commit {
   readonly id: string;
+  // The author's time and address, which an amend, a rebase and a cherry-pick keep.
+  readonly author: string;
   readonly parents: readonly string[];
 }
 
@@ -22,29 +24,44 @@ const MOVE = new RegExp([
   '^(?:rebase|pull)\\b[^:(]*\\((?:start|finish)\\): ',
 ].join('|'));
 
-// A commit is incoming when a remote-tracking branch holds it and the reflog of this checkout
-// does not show it was made here. Without a reflog that reaches HEAD no commit is.
-export function readSessionCommits(git: Git, revision: string): SessionCommits {
+// since is the session's start in seconds. A commit is incoming when a remote-tracking branch
+// holds it and it is not the session's, told by the reflog of this checkout and the author of
+// what was made here. No commit is incoming where Git does not answer, where the reflog does
+// not reach HEAD, or where a commit made here is gone from HEAD's history: a squash on the
+// remote may have landed it under another author time.
+export function readSessionCommits(git: Git, revision: string, since: number): SessionCommits {
   const range = `${ revision }..HEAD`;
-  const commits = lines(git, ['log', '--topo-order', '--reverse', '--format=%H %P', range])
-    .map((line) => {
-      const [id = '', ...parents] = line.split(' ').filter(Boolean);
-
-      return { id, parents };
-    });
+  const commits = (rows(git, ['log', '--topo-order', '--reverse',
+    '--format=%H%x09%at %ae%x09%P', range]) ?? [])
+    .map(([id = '', author = '', parents = '']) =>
+      ({ id, author, parents: parents.split(' ').filter(Boolean) }));
+  const none = { revision, commits, incoming: new Set<string>() };
 
   if (commits.length === 0) {
-    return { revision, commits, incoming: new Set() };
+    return none;
   }
 
-  const local = new Set(lines(git, ['rev-list', range, '--not', '--remotes']));
-  const moves = lines(git, ['log', '--walk-reflogs', '--format=%H %gs', 'HEAD', '--'])
-    .map((line) => ({ id: line.split(' ', 1)[0], subject: line.slice(line.indexOf(' ') + 1) }));
-  const made = new Set(moves.filter(({ subject }) => !MOVE.test(subject)).map(({ id }) => id));
-  const isLogged = moves.some(({ id }) => id === commits.at(-1)?.id);
+  const local = rows(git, ['rev-list', range, '--not', '--remotes']);
+  const moves = rows(git, ['log', '--walk-reflogs', '--date=unix',
+    '--format=%H%x09%gd%x09%at %ae%x09%gs', 'HEAD', '--']);
 
-  return { revision, commits, incoming: new Set(isLogged
-    ? commits.map(({ id }) => id).filter((id) => !local.has(id) && !made.has(id)) : []) };
+  if (local === undefined || moves?.some(([id]) => id === commits.at(-1)?.id) !== true) {
+    return none;
+  }
+
+  const own = new Set(moves.filter(([id, selector = '', , ...subject]) => id !== revision
+    && Number(/@\{(\d+)\}$/.exec(selector)?.[1] ?? Infinity) >= since
+    && !MOVE.test(subject.join('\t'))).map(([, , author]) => author));
+  const held = new Set<string | undefined>(commits.map(({ author }) => author));
+
+  if ([...own].some((author) => !held.has(author))) {
+    return none;
+  }
+
+  const unsent = new Set(local.map(([id]) => id));
+
+  return { revision, commits, incoming: new Set(commits
+    .filter(({ id, author }) => !unsent.has(id) && !own.has(author)).map(({ id }) => id)) };
 }
 
 // The commit a review starts from: the last one on the first-parent line from the start revision
@@ -59,12 +76,33 @@ export function reviewBase(
     known.set(id, (incoming.has(id) || (parents.length === 1 && finished.includes(id)))
       && parents.every((parent) => known.get(parent) !== false)), new Map());
 
-  return commits.reduce((base, { id, parents }) =>
-    parents[0] === base && settled.get(id) === true ? id : base, revision);
+  return firstParents(revision, commits).find((id) => settled.get(id) === true) ?? revision;
 }
 
-function lines(git: Git, args: readonly string[]): string[] {
-  const run = git(args);
+// The first-parent line from HEAD down to the commit after revision, or nothing when the line
+// does not lead there.
+function firstParents(revision: string, commits: readonly Commit[]): string[] {
+  const first = new Map(commits.map(({ id, parents }) => [id, parents[0]]));
+  const line: string[] = [];
+  let id = commits.at(-1)?.id;
 
-  return run.status === 0 ? run.stdout.split('\n').filter(Boolean) : [];
+  while (id !== undefined && first.has(id)) {
+    line.push(id);
+    id = first.get(id);
+  }
+
+  return id === revision ? line : [];
+}
+
+// The tab-separated fields of each line Git writes, or undefined when it does not finish or
+// ends with an error.
+function rows(git: Git, args: readonly string[]): string[][] | undefined {
+  try {
+    const run = git(args);
+
+    return run.status === 0
+      ? run.stdout.split('\n').filter(Boolean).map((line) => line.split('\t')) : undefined;
+  } catch {
+    return undefined;
+  }
 }
