@@ -590,6 +590,42 @@ test('refuses to delete an ignored file that stands where the handover had a fol
   assert.equal(readFileSync(guide, 'utf8'), 'the only copy\n');
 });
 
+test('refuses to delete an ignored link that stands where the handover had a folder', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'guide'));
+    writeFileSync(join(root, 'guide', 'page.md'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+  const elsewhere = makeTempDir(t);
+
+  workAsTheRun(handover);
+  rmSync(join(root, 'guide'), { recursive: true });
+  writeFileSync(join(elsewhere, 'page.md'), 'moved\n');
+  symlinkSync(elsewhere, join(root, 'guide'));
+  writeFileSync(join(root, '.gitignore'), 'guide\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'refused');
+  assert.equal(readFileSync(join(root, 'guide', 'page.md'), 'utf8'), 'moved\n');
+});
+
+test('undoes a run in a project with a nested repository that ignores files of its own', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'vendor', 'node_modules'), { recursive: true });
+    writeFileSync(join(root, 'vendor', '.gitignore'), 'node_modules/\n');
+    writeFileSync(join(root, 'vendor', 'node_modules', 'x'), 'ignored\n');
+    runGit(['init', '--quiet'], join(root, 'vendor'));
+    runGit(['add', '.gitignore'], join(root, 'vendor'));
+    runGit([...NESTED_IDENTITY, 'commit', '--quiet', '--message', 'nested'], join(root, 'vendor'));
+  });
+  const ignored = join(handover.run.projectRoot, 'vendor', 'node_modules', 'x');
+
+  workAsTheRun(handover);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.equal(readFileSync(ignored, 'utf8'), 'ignored\n');
+});
+
 test('undoes, and undoes again, a run that put a file in the place of a directory', (t) => {
   const handover = makeHandover(t, true, (root) => {
     mkdirSync(join(root, 'guide'));
