@@ -31,6 +31,8 @@ const THREAD = 'thread-1';
 interface HookRun {
   readonly state: string;
   readonly who: NodeJS.ProcessEnv;
+  // One line that would create refs/heads/bad when left out.
+  readonly updates?: string;
 }
 
 interface BranchRun {
@@ -55,6 +57,26 @@ test('passes an agent\'s possible branch creation to the branch check', (t) => {
 
   assert.equal(hookRun.status, 2);
   assert.match(hookRun.stderr, /^yapus branch: ref line 1 is not /);
+});
+
+// Git holds its locks while the hook reads, so a clone or a fetch of a
+// repository with many tags waits for it.
+test('lets an agent\'s transaction of 10000 tags through within the time limit', (t) => {
+  const updates = Array(10000).keys().map((index) =>
+    `${ '0'.repeat(40) } ${ '1'.repeat(40) } refs/tags/v${ String(index) }\n`).toArray().join('');
+  const hookRun = runHook(t, { state: 'prepared', who: AGENT, updates });
+
+  assert.deepEqual([hookRun.error, hookRun.status, hookRun.stderr], [undefined, 0, '']);
+});
+
+test('hands every line of a transaction with a branch among tags to the check', (t) => {
+  const tag = `${ '0'.repeat(40) } ${ '1'.repeat(40) } refs/tags/v1\n`;
+  const hookRun = runHook(t, {
+    state: 'prepared', who: AGENT, updates: `${ tag }${ tag }${ MALFORMED_CREATION }`,
+  });
+
+  assert.equal(hookRun.status, 2);
+  assert.match(hookRun.stderr, /^yapus branch: ref line 3 is not /);
 });
 
 test('lets an agent create a branch unchecked in a listed repository', (t) => {
@@ -132,15 +154,15 @@ test('passes shellcheck with no findings', () => {
   assert.deepEqual([shellcheckRun.status, shellcheckRun.stdout], [0, '']);
 });
 
-// The hook run as git runs it, with the state and one ref line that would
-// create refs/heads/bad; getGitEnv drops the caller's CLAUDECODE.
-function runHook(t: TestContext, { state, who }: HookRun) {
+// The hook run as git runs it, with the state and the ref lines; getGitEnv
+// drops the caller's CLAUDECODE.
+function runHook(t: TestContext, { state, who, updates = MALFORMED_CREATION }: HookRun) {
   const tempDir = makeTempDir(t);
 
   return spawnWithInput(BASH, [HOOK, state], {
     cwd: tempDir,
     encoding: 'utf8',
-    input: MALFORMED_CREATION,
+    input: updates,
     env: { ...getGitEnv(process.env), HOME: tempDir, TMPDIR: tempDir, ...who },
     timeout: SUBPROCESS_TIMEOUT_MS,
   });
