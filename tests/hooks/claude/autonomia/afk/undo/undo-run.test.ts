@@ -550,6 +550,25 @@ test('leaves out a file the run made and removed under rules git would have seen
   assert.equal(existsSync(build), false);
 });
 
+test('undoes, and undoes again, a run that put a file in the place of a directory', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'guide'));
+    writeFileSync(join(root, 'guide', 'page.md'), 'handover\n');
+  });
+  const guide = join(handover.run.projectRoot, 'guide');
+
+  workAsTheRun(handover);
+  rmSync(guide, { recursive: true });
+  writeFileSync(guide, 'run\n');
+  undo(handover, FIRST_UNDO);
+
+  const first = readFileSync(join(guide, 'page.md'), 'utf8');
+
+  undo(handover, SECOND_UNDO);
+
+  assert.deepEqual([first, readFileSync(guide, 'utf8')], ['handover\n', 'run\n']);
+});
+
 test('gives back at a second undo a file git ignores since the handover', (t) => {
   const handover = makeHandover(t, true, (root) => {
     writeFileSync(join(root, 'settings.txt'), 'handover\n');
