@@ -219,15 +219,20 @@ function diagnose(env: NodeJS.ProcessEnv, key: string, installed?: Fields): stri
 
   const id = env.CODEX_THREAD_ID;
 
-  if (id !== undefined) {
-    const stamp = join(codexRuntime(env, id), key, 'active.json');
+  // A hook leaves its mark under the session's id, which Codex gives only to
+  // the commands of that session.
+  if (id === undefined) {
+    return `${ key } ${ version } installed. Run doctor from a Codex session to check that its `
+      + 'hooks run.';
+  }
 
-    if (existsSync(stamp)) {
-      const active = readRecord(stamp);
+  const stamp = join(codexRuntime(env, id), key, 'active.json');
 
-      if (active.format === 1 && active.version === version && typeof active.turn === 'string') {
-        return `${ key } ${ version } hook ran for this thread`;
-      }
+  if (existsSync(stamp)) {
+    const active = readRecord(stamp);
+
+    if (active.format === 1 && active.version === version && typeof active.turn === 'string') {
+      return `${ key } ${ version } hook ran for this thread`;
     }
   }
 
