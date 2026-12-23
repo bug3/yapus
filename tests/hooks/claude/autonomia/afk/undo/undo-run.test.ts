@@ -514,6 +514,67 @@ test('puts back a file the handover\'s rules ignore after the run changed the ru
   );
 });
 
+test('puts back a directory that ignored itself and that the run removed whole', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, '.cache'));
+    writeFileSync(join(root, '.cache', '.gitignore'), '*\n');
+    writeFileSync(join(root, '.cache', 'data'), 'handover\n');
+  });
+  const cache = join(realpathSync(handover.run.projectRoot), '.cache');
+
+  workAsTheRun(handover);
+  backUp(handover, join(cache, 'data'));
+  backUp(handover, join(cache, '.gitignore'));
+  rmSync(cache, { recursive: true });
+  undo(handover, FIRST_UNDO);
+
+  assert.deepEqual(
+    [readFileSync(join(cache, 'data'), 'utf8'), readFileSync(join(cache, '.gitignore'), 'utf8')],
+    ['handover\n', '*\n'],
+  );
+});
+
+test('leaves out a file the run made and removed under rules git would have seen', (t) => {
+  const handover = makeHandover(t);
+  const build = join(realpathSync(handover.run.projectRoot), 'build');
+
+  workAsTheRun(handover);
+  mkdirSync(build);
+  writeFileSync(join(build, '.gitignore'), '*.o\n');
+  writeFileSync(join(build, 'a.o'), 'run\n');
+  backUp(handover, join(build, '.gitignore'));
+  backUp(handover, join(build, 'a.o'));
+  rmSync(build, { recursive: true });
+  undo(handover, FIRST_UNDO);
+
+  assert.equal(existsSync(build), false);
+});
+
+test('gives back at a second undo a file git ignores since the handover', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    writeFileSync(join(root, 'settings.txt'), 'handover\n');
+    runGit(['add', 'settings.txt'], root);
+    runGit(['commit', '-q', '-m', 'settings'], root);
+  });
+  const root = handover.run.projectRoot;
+  const settings = join(root, 'settings.txt');
+
+  workAsTheRun(handover);
+  runGit(['rm', '-q', '--cached', 'settings.txt'], root);
+  writeFileSync(join(root, '.gitignore'), 'settings.txt\n');
+  writeFileSync(settings, 'the person\'s only copy\n');
+  undo(handover, FIRST_UNDO);
+
+  const first = readFileSync(settings, 'utf8');
+
+  undo(handover, SECOND_UNDO);
+
+  assert.deepEqual(
+    [first, readFileSync(settings, 'utf8')],
+    ['handover\n', 'the person\'s only copy\n'],
+  );
+});
+
 test('puts back a file in a directory that ignores itself, as the restore leaves it', (t) => {
   const handover = makeHandover(t, true, (root) => {
     mkdirSync(join(root, '.cache'));
