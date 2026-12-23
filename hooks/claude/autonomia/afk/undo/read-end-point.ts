@@ -1,7 +1,10 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isRecord } from '../../../../shared/is-record.ts';
 import type { RestorePoint } from '../../../../shared/afk/restore/record-restore-point.ts';
-import { parseRestorePoint } from '../../../../shared/afk/restore/read-restore-point.ts';
+import {
+  OBJECT_ID,
+  parseRestorePoint,
+} from '../../../../shared/afk/restore/read-restore-point.ts';
 
 // The files in the run directory, beside refs.json, that hold the state the
 // last undo replaced, and the state an undo under way replaces until it ends.
@@ -14,12 +17,14 @@ const STAGING_SUFFIX = '.new';
 
 // The state an undo replaced: its restore point, whose objects git keeps
 // under a ref of its own, the name of the directory under backups/ that
-// holds the contents it overwrote, and the files it put back that did not
-// exist before it, which a later undo removes again.
+// holds the contents it overwrote, the files it put back that did not exist
+// before it, which a later undo removes again, and the working tree commit of
+// the state it restored, which an earlier version left out.
 export interface EndPoint {
   readonly point: RestorePoint;
   readonly backups: string;
   readonly absent: readonly string[];
+  readonly restored?: string | undefined;
 }
 
 // The end point the file holds; undefined when there is no file. A file that
@@ -71,10 +76,11 @@ function parseEndPoint(text: string): EndPoint | undefined {
   }
 
   const point = parseRestorePoint(value.point);
-  const { backups, absent } = value;
+  const { backups, absent, restored } = value;
 
   return point !== undefined && typeof backups === 'string' && Array.isArray(absent)
     && absent.every((path) => typeof path === 'string')
-    ? { point, backups, absent }
+    && (restored === undefined || (typeof restored === 'string' && OBJECT_ID.test(restored)))
+    ? { point, backups, absent, restored }
     : undefined;
 }
