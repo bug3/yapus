@@ -47,7 +47,7 @@ export interface Detached {
 // The ignore rules at a commit: those of its .gitignore files and, of the ones
 // it lacks, those that ignore themselves, which stood there unseen: the path
 // of each, relative to the repository's top, and the file that holds its text.
-// A caller names the ones gone from the work tree.
+// A caller names the ones it holds a copy of.
 export interface RulesAt {
   readonly commit: string;
   readonly lost: readonly { readonly path: string; readonly copy: string }[];
@@ -65,7 +65,8 @@ interface Checkout {
 // refs/tags/ (a ref target does not hold is deleted), HEAD, the working tree
 // and the index. Each step sets values, so taking it again changes nothing. The
 // working tree gets target's working tree commit: of the files it lacks,
-// those getRemovedByRestore names are removed and the rest stay, and so does
+// those git add -A takes are removed, unless the .gitignore files it holds
+// ignore them, and the rest stay, and so does
 // every file under the directory of runs of git's cwd, the work root, as
 // written and at its real path, and under runs, the directory of runs the run
 // directory lies in, at its real path, each real path when it lies inside the
@@ -141,7 +142,7 @@ function isInside(directory: string, path: string): boolean {
 // restoreWorkingTree removes by this rule too, but for the .gitignore files
 // the commit lacks: it also removes a file the index holds that one of them
 // ignores, since the recorded state holds that file, and the undo puts the
-// copy of one that stood at the commit back after it.
+// copy of one that stood at the commit back after it, when it has one.
 export function getRemovedByRestore(
   git: Git,
   rules: RulesAt,

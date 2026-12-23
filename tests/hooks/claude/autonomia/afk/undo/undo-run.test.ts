@@ -746,6 +746,47 @@ test('writes nothing through a .gitignore the handover held as a link to nowhere
   assert.equal(readlinkSync(join(root, '.cache', '.gitignore')), rules);
 });
 
+test('gives back at a second undo a folder whose rules the run made to ignore it', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, '.cache'));
+    writeFileSync(join(root, '.cache', '.gitignore'), '*.log\n');
+    writeFileSync(join(root, '.cache', 'data'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+  const rules = join(root, '.cache', '.gitignore');
+  const data = join(root, '.cache', 'data');
+
+  workAsTheRun(handover);
+  runGit(['rm', '--quiet', '-r', '--cached', '.cache'], root);
+  writeFileSync(rules, '*\n');
+  writeFileSync(data, 'run\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.deepEqual([rules, data].map(readText), ['*.log\n', 'handover\n']);
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.deepEqual([rules, data].map(readText), ['*\n', 'run\n']);
+});
+
+test('puts back a folder that ignored itself until the run changed its rules', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, '.cache'));
+    writeFileSync(join(root, '.cache', '.gitignore'), '*\n');
+    writeFileSync(join(root, '.cache', 'data'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+  const rules = join(realpathSync(root), '.cache', '.gitignore');
+  const data = join(realpathSync(root), '.cache', 'data');
+
+  workAsTheRun(handover);
+  backUp(handover, rules);
+  writeFileSync(rules, '*.log\n');
+  backUp(handover, data);
+  writeFileSync(data, 'run\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.deepEqual([rules, data].map(readText), ['*\n', 'handover\n']);
+});
+
 test('keeps at a second undo a file of a folder that began to ignore itself', (t) => {
   const handover = makeHandover(t, true, (root) => {
     mkdirSync(join(root, '.cache'));
@@ -1258,6 +1299,10 @@ function workAsTheRun(handover: Handover): void {
   writeFileSync(handover.outside, 'outside run\n');
   backUp(handover, handover.outside);
   writeFileSync(handover.outside, 'outside run again\n');
+}
+
+function readText(path: string): string {
+  return readFileSync(path, 'utf8');
 }
 
 // Makes vendor/, a repository of its own with one commit, in the directory.
