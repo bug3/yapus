@@ -550,6 +550,46 @@ test('leaves out a file the run made and removed under rules git would have seen
   assert.equal(existsSync(build), false);
 });
 
+test('refuses to delete an ignored folder that stands where the handover had a file', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    writeFileSync(join(root, 'out'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  rmSync(join(root, 'out'));
+  mkdirSync(join(root, 'out'));
+  writeFileSync(join(root, '.gitignore'), 'out/\n');
+  writeFileSync(join(root, 'out', 'notes'), 'the only copy\n');
+
+  const before = readSnapshot(handover);
+  const outcome = undo(handover, FIRST_UNDO);
+
+  assert.deepEqual([outcome, readSnapshot(handover)], [{
+    kind: 'refused',
+    reason: `${ join(root, 'out') } holds files git ignores and stands where the restore puts `
+      + 'other files, so the undo would delete them for good; move it away, then type /afk undo '
+      + 'again; the undo changed nothing',
+  }, before]);
+  assert.equal(readFileSync(join(root, 'out', 'notes'), 'utf8'), 'the only copy\n');
+});
+
+test('refuses to delete an ignored file that stands where the handover had a folder', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'guide'));
+    writeFileSync(join(root, 'guide', 'page.md'), 'handover\n');
+  });
+  const guide = join(handover.run.projectRoot, 'guide');
+
+  workAsTheRun(handover);
+  rmSync(guide, { recursive: true });
+  writeFileSync(join(handover.run.projectRoot, '.gitignore'), 'guide\n');
+  writeFileSync(guide, 'the only copy\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'refused');
+  assert.equal(readFileSync(guide, 'utf8'), 'the only copy\n');
+});
+
 test('undoes, and undoes again, a run that put a file in the place of a directory', (t) => {
   const handover = makeHandover(t, true, (root) => {
     mkdirSync(join(root, 'guide'));
