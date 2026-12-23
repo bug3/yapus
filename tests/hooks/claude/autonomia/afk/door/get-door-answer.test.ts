@@ -330,6 +330,37 @@ test('ties a reviewer sent back without a verdict again when it reads a later di
   ]);
 });
 
+test('ties a reviewer sent back after its verdict to a later diff from its top', async (t) => {
+  const { afkRun, ask } = makeFixture(t);
+  const { runDirectory } = afkRun.state;
+  const judge = join(runDirectory, 'judge');
+  const readFrom = (offset: number) => ({
+    tool_name: 'Read',
+    agent_id: 'a1',
+    agent_type: REVIEWER,
+    tool_input: { file_path: join(judge, 'F2.diff'), offset },
+  });
+  const verdict = {
+    kind: 'verdict', item: 'F2', verdict: 'REWORK', hash: 'h1', agentId: 'a1',
+  } as const;
+  const judged = { kind: 'judge', item: 'F2', diff: 'F2.diff', hash: 'h2' } as const;
+
+  mkdirSync(judge);
+  writeFileSync(join(judge, 'F2.diff'), 'diff\n');
+  await ask(readFrom(1));
+  appendRunRow(runDirectory, verdict, '2026-01-01T00:00:00.000Z');
+  appendRunRow(runDirectory, judged, '2026-01-01T00:01:00.000Z');
+  // Its verdict on the later diff must not count on a part of it alone.
+  await ask(readFrom(400));
+  assert.deepEqual(readRows(afkRun).map(({ kind }) => kind), ['judge-agent', 'verdict', 'judge']);
+
+  await ask(readFrom(1));
+  await ask(readFrom(400));
+  assert.deepEqual(readRows(afkRun).map(({ kind }) => kind), [
+    'judge-agent', 'verdict', 'judge', 'judge-agent',
+  ]);
+});
+
 test('ties the reviewer to a review of the finish list by its id R<n>', async (t) => {
   const { afkRun, ask } = makeFixture(t);
   const judge = join(afkRun.state.runDirectory, 'judge');

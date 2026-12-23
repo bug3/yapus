@@ -5,7 +5,7 @@ import { backUpPaths } from '../guard/tools/back-up-paths.ts';
 import { getToolVerdict } from '../guard/tools/get-tool-verdict.ts';
 import { appendRunRow, appendRunRowWithin } from '../record/append-run-row.ts';
 import { readFinishList } from '../../../shared/afk/record/read-finish-list.ts';
-import { readRunRows } from '../../../shared/afk/record/read-run-rows.ts';
+import { readRunRows, type StoredRow } from '../../../shared/afk/record/read-run-rows.ts';
 import type { RunState } from '../../../shared/afk/state/read-run-state.ts';
 import type { RefuseRow } from '../state/run-row-kinds.ts';
 import { doorReasons } from './door-reasons.ts';
@@ -214,21 +214,34 @@ function claimApiStep(call: DoorCall, step: GuardedStep): Decision {
 
 // A judge-agent row tying the reviewer to the item it reads, unless its last
 // such row names the item and this is a further part of the same reading. A
-// new reading, of a reviewer sent back, follows its verdict, or a later judge
-// row of the item when it starts at the diff's first line: a later part alone
-// may belong to a diff that changed while it was read.
+// new reading, of a reviewer sent back, follows a later judge row of the item
+// when it starts at the diff's first line, since a later part alone may belong
+// to a diff that changed while it was read, and with no such row its verdict.
 function recordJudgeAgent({ runDirectory, time }: Step, reader: Reader): void {
-  const { item, agentId, isFromTop: isTop } = reader;
-  const rows = readRunRows(runDirectory);
-  const last = rows.findLast(({ kind, fields }) =>
-    kind === 'judge-agent' && fields.agentId === agentId);
-  const isRead = last?.fields.item === item && !rows.some(({ n, kind, fields }) => n > last.n
-    && ((kind === 'verdict' && fields.agentId === agentId)
-      || (isTop && kind === 'judge' && fields.item === item)));
+  const { item, agentId } = reader;
 
-  if (!isRead) {
+  if (isNewReading(readRunRows(runDirectory), reader)) {
     appendRunRow(runDirectory, { kind: 'judge-agent', item, agentId }, time);
   }
+}
+
+function isNewReading(
+  rows: readonly StoredRow[],
+  { item, agentId, isFromTop: isTop }: Reader,
+): boolean {
+  const last = rows.findLast(({ kind, fields }) =>
+    kind === 'judge-agent' && fields.agentId === agentId);
+
+  if (last?.fields.item !== item) {
+    return true;
+  }
+
+  const later = rows.filter(({ n }) => n > last.n);
+  const isJudgedAgain = later.some(({ kind, fields }) => kind === 'judge' && fields.item === item);
+
+  return isJudgedAgain
+    ? isTop
+    : later.some(({ kind, fields }) => kind === 'verdict' && fields.agentId === agentId);
 }
 
 // Whether a Read starts at the file's first line, as it does with no offset.
