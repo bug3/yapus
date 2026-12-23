@@ -695,6 +695,27 @@ for (const [state, ...command] of [
   });
 }
 
+test('writes nothing through a .gitignore the handover held as a link to nowhere', (t) => {
+  const rules = join(makeTempDir(t), 'rules');
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, '.cache'));
+    symlinkSync(rules, join(root, '.cache', '.gitignore'));
+  });
+  const root = handover.run.projectRoot;
+  const data = join(realpathSync(root), '.cache', 'data');
+
+  workAsTheRun(handover);
+  runGit(['rm', '--quiet', '.cache/.gitignore'], root);
+  mkdirSync(join(root, '.cache'), { recursive: true });
+  writeFileSync(join(root, '.cache', '.gitignore'), '*\n');
+  writeFileSync(data, 'run\n');
+  backUp(handover, data);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(existsSync(rules), false);
+  assert.equal(readlinkSync(join(root, '.cache', '.gitignore')), rules);
+});
+
 test('keeps at a second undo a file of a folder that began to ignore itself', (t) => {
   const handover = makeHandover(t, true, (root) => {
     mkdirSync(join(root, '.cache'));

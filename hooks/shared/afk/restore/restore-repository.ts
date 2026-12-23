@@ -237,7 +237,8 @@ function getIgnoredByCommit(
     for (const { path, copy } of [...lost, ...getStandingRules(git, paths)]) {
       const place = join(workTree, path);
 
-      if (existsSync(place)) {
+      // Not existsSync, which misses a link to nowhere the copy would follow.
+      if (lstatSync(place, { throwIfNoEntry: false }) !== undefined) {
         continue;
       }
 
