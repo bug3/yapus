@@ -23,6 +23,8 @@ const NUL = '\0';
 // git cat-file --batch-check's answer for an object it does not have ends
 // with this.
 const MISSING = ' missing';
+// What it gives as the type of a commit.
+const COMMIT = 'commit';
 const TEMP_PREFIX = 'yapus-undo-';
 // The name of a path's stage 0 entry in the index, for git cat-file.
 const INDEX_ENTRY = ':0:';
@@ -51,16 +53,16 @@ export interface Detached {
 export interface RulesAt {
   readonly commit: string;
   readonly lost: readonly { readonly path: string; readonly copy: string }[];
-  // Whether an undo recorded the state: a file the index holds and the commit
-  // lacks then has a copy or did not stand at that time. Limit: one that
-  // entered the index after that undo, or that the run made again under a rule
-  // that ignores it, is taken for the same.
-  readonly isIndexCopied: boolean;
 }
 
-// A state to restore: the point git keeps of it, and the ignore rules of its
-// time that the point lacks.
-export type RestoreTarget = RestorePoint & Partial<Omit<RulesAt, 'commit'>>;
+// A state to restore: the point git keeps of it, with lost as RulesAt has it.
+// For a state an undo replaced, restored is the working tree commit that undo
+// restored: a file restored holds and this state's commit lacks has a copy
+// the caller puts back, or did not stand in this state.
+export interface RestoreTarget extends RestorePoint {
+  readonly lost?: RulesAt['lost'];
+  readonly restored?: string | undefined;
+}
 
 // A work tree with a branch checked out: its path, the commit HEAD is on and
 // the branch's ref.
@@ -170,11 +172,11 @@ export function getRemovedByRestore(
   const indexed = top.run(['cat-file', '--batch-check'], {
     input: plain.map((path) => `${ INDEX_ENTRY }${ path }\n`).join(''),
   }).split('\n');
-  const { byState } = getIgnoredAt(git, rules, plain);
+  const ignoredThen = getIgnoredAt(git, rules, plain);
 
   return new Set(plain.filter((path, index) =>
     (indexed[index] !== `${ INDEX_ENTRY }${ path }${ MISSING }` || !ignoredNow.has(path))
-    && !byState.has(path)));
+    && !ignoredThen.has(path)));
 }
 
 // Whether each directory above path, from top, is a directory that holds no
@@ -199,21 +201,21 @@ function getTopGit(git: Git): Git {
 
 // Of the paths, relative to the repository's top, the ones the commit's ignore
 // rules ignore: its .gitignore files, with the repository's info/exclude and
-// core.excludesFile; and those with the ones that a .gitignore the commit
-// lacks may have ignored: one of lost, or of getStandingRules where lost has
-// none, that is itself ignored, since the commit would hold it otherwise. Such
-// a file may have come later, so it only adds paths: its ! lines take none
-// away. check-ignore reads the rules in a temporary work tree that holds
-// .gitignore files alone, and with an empty index, so a path the present rules
-// or index treat otherwise is judged as at the commit. A git command that
-// fails throws with git's first line.
+// core.excludesFile; and the ones that a .gitignore the commit lacks may have
+// ignored: one of lost, or one that stands now where lost has none, but for a
+// path of notThen, that is itself ignored, since the commit would hold it
+// otherwise. Such a file may have come later, so it only adds paths: its !
+// lines take none away. check-ignore reads the rules in a temporary work tree
+// that holds .gitignore files alone, and with an empty index, so a path the
+// present rules or index treat otherwise is judged as at the commit. A git
+// command that fails throws with git's first line.
 function getIgnoredAt(
   git: Git,
-  { commit, lost, isIndexCopied }: RulesAt,
+  { commit, lost, notThen = new Set() }: RulesAt & { readonly notThen?: ReadonlySet<string> },
   paths: readonly string[],
-): IgnoredAt {
+): ReadonlySet<string> {
   if (paths.length === 0) {
-    return { byCommit: new Set(), byState: new Set() };
+    return new Set();
   }
 
   const gitDirectory = git.run(['rev-parse', '--absolute-git-dir']);
@@ -245,12 +247,12 @@ function getIgnoredAt(
       ).stdout.split(NUL).filter((path) => path !== ''),
     );
 
-    const byCommit = check(paths);
-    const sources = [lost, getStandingRules(git, paths, isIndexCopied)];
+    const standing = getStandingRules(git, paths).filter(({ path }) => !notThen.has(path));
+    const sources = [lost, standing];
     const asked = [...paths, ...sources.flat().map(({ path }) => path)];
     // What each round finds ignored stays so: the lines of a later round's
     // files, which may be newer than the state, take nothing away.
-    let byState = check(asked);
+    let kept = check(asked);
 
     for (const round of getRounds(sources)) {
       // Not existsSync, which misses a link to nowhere the copy would follow.
@@ -265,25 +267,18 @@ function getIgnoredAt(
       const ignored = check(placed.map(({ path }) => path));
 
       for (const { path } of placed) {
-        if (!ignored.has(path) && !byState.has(path)) {
+        if (!ignored.has(path) && !kept.has(path)) {
           rmSync(join(workTree, path));
         }
       }
 
-      byState = new Set([...byState, ...check(asked)]);
+      kept = new Set([...kept, ...check(asked)]);
     }
 
-    return { byCommit, byState };
+    return kept;
   } finally {
     rmSync(tempDirectory, { recursive: true, force: true });
   }
-}
-
-// The paths ignored at a commit's time, by the .gitignore files it holds and
-// also by those it may lack.
-interface IgnoredAt {
-  readonly byCommit: ReadonlySet<string>;
-  readonly byState: ReadonlySet<string>;
 }
 
 // The rules of the sources in the order they are tried: those of one depth and
@@ -298,15 +293,9 @@ function getRounds(sources: readonly RulesAt['lost'][]): readonly RulesAt['lost'
 }
 
 // The .gitignore files that stand in the directories above the paths, which
-// may have stood there at the commit's time, unseen by git; not one the index
-// holds when a copy would show that.
-function getStandingRules(
-  git: Git,
-  paths: readonly string[],
-  isIndexCopied: boolean,
-): RulesAt['lost'] {
+// may have stood there at another time, unseen by git.
+function getStandingRules(git: Git, paths: readonly string[]): RulesAt['lost'] {
   const top = getTopGit(git);
-  const tracked = isIndexCopied ? readIndexed(top) : new Set<string>();
   const places = new Set(paths.flatMap((path) => {
     const names = path.split(sep).slice(0, -1);
 
@@ -316,13 +305,17 @@ function getStandingRules(
 
   return [...places]
     .map((path) => ({ path, copy: join(top.cwd, path) }))
-    .filter(({ path, copy }) => !tracked.has(path) && existsSync(copy)
-      && lstatSync(copy).isFile());
+    .filter(({ copy }) => existsSync(copy) && lstatSync(copy).isFile());
 }
 
-// Every path the index holds, relative to the repository's top.
-function readIndexed(top: Git): ReadonlySet<string> {
-  return new Set(top.read(['ls-files', '-z']).stdout.split(NUL));
+// Every path the commit holds, relative to the repository's top; none when git
+// has no such commit, as no ref keeps it once a later undo is done.
+function readHeld(git: Git, commit: string): ReadonlySet<string> {
+  const [, type] = git.run(['cat-file', '--batch-check'], { input: `${ commit }\n` }).split(' ');
+
+  return new Set(type !== COMMIT ? [] : git.read([
+    'ls-tree', '-r', '--full-tree', '--name-only', '-z', commit,
+  ]).stdout.split(NUL));
 }
 
 // The deletes run in a transaction before the one of the updates, since git
@@ -427,13 +420,13 @@ function restoreHead(git: Git, target: RestorePoint): void {
 // index starts as a copy of the repository's, so unchanged files are not
 // written again. A file the commit lacks that the state's rules may have
 // ignored leaves that index first, so it stays: it may have stood there
-// unseen. For one the index holds the commit's own rules alone decide when an
-// undo recorded the state (isIndexCopied). The copy of the index keeps the
-// index's times: with a later time, git takes a file changed in the second the
-// index was written as unchanged, and leaves the run's content in place (20 of
-// 20 such files, git 2.56).
+// unseen. One that target.restored holds is removed, for the reason
+// RestoreTarget gives. The copy of the index keeps the index's times: with a
+// later time, git takes a file changed in the second the index was written as
+// unchanged, and leaves the run's content in place (20 of 20 such files, git
+// 2.56).
 function restoreWorkingTree(git: Git, target: RestoreTarget, kept: readonly string[]): void {
-  const { workingTree: commit, lost = [], isIndexCopied = false } = target;
+  const { workingTree: commit, lost = [], restored } = target;
   const indexPath = resolve(git.cwd, git.run(['rev-parse', '--git-path', 'index']));
   const tempDirectory = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
   const indexFile = join(tempDirectory, 'index');
@@ -459,14 +452,14 @@ function restoreWorkingTree(git: Git, target: RestoreTarget, kept: readonly stri
       '-z',
       commit,
     ], { indexFile }).stdout.split(NUL).filter((path) => path !== '');
-    const copied = isIndexCopied ? readIndexed(getTopGit(git)) : new Set<string>();
-    const { byCommit, byState } = getIgnoredAt(git, { commit, lost, isIndexCopied }, lacked);
-    const ignored = lacked.filter((path) => (copied.has(path) ? byCommit : byState).has(path));
+    const notThen = restored === undefined ? new Set<string>() : readHeld(git, restored);
+    const ignored = getIgnoredAt(git, { commit, lost, notThen },
+      lacked.filter((path) => !notThen.has(path)));
 
-    if (ignored.length > 0) {
+    if (ignored.size > 0) {
       getTopGit(git).run(['update-index', '--force-remove', '-z', '--stdin'], {
         indexFile,
-        input: ignored.map((path) => `${ path }${ NUL }`).join(''),
+        input: [...ignored].map((path) => `${ path }${ NUL }`).join(''),
       });
     }
 

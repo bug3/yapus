@@ -481,6 +481,25 @@ test('takes no absent entry of refs_end.json that no backup row names', (t) => {
   );
 });
 
+test('undoes again when git no longer has the commit the first undo restored', (t) => {
+  const handover = makeHandover(t);
+  const path = join(handover.run.state.runDirectory, 'refs_end.json');
+
+  workAsTheRun(handover);
+
+  const during = readSnapshot(handover);
+
+  undo(handover, FIRST_UNDO);
+
+  const end = readEndPoint(path);
+
+  assert.ok(end !== undefined);
+  writeEndPoint(path, { ...end, restored: PRUNED });
+
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.deepEqual(readSnapshot(handover), during);
+});
+
 test('leaves out the first copy of a file the run created, then changed', (t) => {
   const handover = makeHandover(t);
   const before = readSnapshot(handover);
@@ -725,6 +744,25 @@ test('removes at a second undo a file the run deleted from a folder that ignores
   assert.equal(existsSync(old), false);
 });
 
+test('removes at a second undo a deleted file that an inner ignore file had shown', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, 'pkg', 'sub'), { recursive: true });
+    writeFileSync(join(root, 'pkg', '.gitignore'), '.gitignore\ndata\n');
+    writeFileSync(join(root, 'pkg', 'sub', '.gitignore'), '!data\n');
+    writeFileSync(join(root, 'pkg', 'sub', 'data'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+  const data = join(root, 'pkg', 'sub', 'data');
+
+  workAsTheRun(handover);
+  runGit(['rm', '--quiet', 'pkg/sub/data'], root);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(readText(data), 'handover\n');
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.equal(existsSync(data), false);
+});
+
 test('writes nothing through a .gitignore the handover held as a link to nowhere', (t) => {
   const rules = join(makeTempDir(t), 'rules');
   const handover = makeHandover(t, true, (root) => {
@@ -902,6 +940,41 @@ test('leaves at a second undo an ignored file added by force after the first', (
   runGit(['add', '--force', 'env.log'], root);
   assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
   assert.equal(readText(join(root, 'env.log')), 'run\n');
+});
+
+test('leaves at a second undo a file only its own folder ignores, added after the first', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, '.cache'));
+    writeFileSync(join(root, '.cache', '.gitignore'), '*\n');
+    writeFileSync(join(root, '.cache', 'data'), 'handover\n');
+  });
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  runGit(['add', '--force', '.cache/data'], root);
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.equal(readText(join(root, '.cache', 'data')), 'handover\n');
+});
+
+test('leaves at a second undo an ignored file the run made where the index held one', (t) => {
+  const handover = makeHandover(t, true, (root) => {
+    mkdirSync(join(root, '.cache'));
+    writeFileSync(join(root, '.cache', 'data'), 'handover\n');
+    runGit(['add', '.cache/data'], root);
+    rmSync(join(root, '.cache', 'data'));
+  });
+  const root = handover.run.projectRoot;
+
+  workAsTheRun(handover);
+  mkdirSync(join(root, '.cache'), { recursive: true });
+  writeFileSync(join(root, '.cache', '.gitignore'), '*\n');
+  writeFileSync(join(root, '.cache', 'data'), 'run\n');
+
+  assert.equal(undo(handover, FIRST_UNDO).kind, 'undone');
+  assert.equal(undo(handover, SECOND_UNDO).kind, 'undone');
+  assert.equal(readText(join(root, '.cache', 'data')), 'run\n');
 });
 
 test('keeps through two undos an ignored file whose folder showed it until the run', (t) => {

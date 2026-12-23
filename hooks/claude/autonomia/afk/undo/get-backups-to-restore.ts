@@ -167,10 +167,11 @@ function findRealPath(path: string): string | undefined {
 // The originals inside the repository that the restore of the working tree
 // brings back as the commit holds them: those whose path the commit holds,
 // and those it lacks that lie in no repository the commit holds nested and
-// that getRemovedByRestore names, since the commit holds every such file that
-// existed, so the run created them. With them, as lost, the copies of the
-// .gitignore files the commit lacks. A backup row records the real path of its
-// original, so the repository's top is taken by its real path too.
+// that getRemovedByRestore names among the guard's copies, since the commit
+// holds every such file that existed, so the run created them. With them, as
+// lost, the copies of the .gitignore files the commit lacks. A backup row
+// records the real path of its original, so the repository's top is taken by
+// its real path too.
 function getCoveredOriginals(
   git: Git,
   source: BackupSource,
@@ -193,8 +194,10 @@ function getCoveredOriginals(
     basename(path) === IGNORE_FILE && copy !== undefined
       && lstatSync(copy, { throwIfNoEntry: false })?.isFile() === true
       && getBackupRefusal(source, { original, copy }) === undefined ? [{ path, copy }] : []);
-  const rules = { commit: source.commit, lost, isIndexCopied: source.from !== undefined };
-  const removed = getRemovedByRestore(git, rules, lacked.map(({ path }) => path));
+  // An undo copied only files that stood in the state it replaced.
+  const removed = source.from === undefined
+    ? getRemovedByRestore(git, { commit: source.commit, lost }, lacked.map(({ path }) => path))
+    : new Set<string>();
 
   const covered = new Set([
     ...inside.filter(({ path }) => types.get(path) !== undefined),

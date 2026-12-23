@@ -290,7 +290,7 @@ function undoLocked(git: Git, request: UndoRequest, ref: string): UndoOutcome {
     recordReplaced(undo, target, { ref: resumed, path });
   }
 
-  const state = { ...target, lost: selected.lost, isIndexCopied: end !== undefined };
+  const state = { ...target, lost: selected.lost, restored: end?.restored };
   const { files, detached } = finishUndo(undo, state, {
     from: next,
     to: endRef,
@@ -387,7 +387,7 @@ function recordReplaced(
     .map((original): Backup => ({ original, copy: undefined }));
   const absent = saveOriginals([...undo.backups, ...ignored],
     { runDirectory, undoDirectory, time });
-  const replaced: EndPoint = { point, backups, absent };
+  const replaced: EndPoint = { point, backups, absent, restored: target.workingTree };
 
   writeEndPoint(path, replaced);
 }
