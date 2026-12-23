@@ -1,6 +1,6 @@
-import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnWithInput } from '../../../shared/spawn/spawn-with-input.ts';
 
 // run.sh beside hooks/codex in the repository and in the Codex market alike.
 const RUN_SCRIPT = join(import.meta.dirname, '../../../run.sh');
@@ -49,7 +49,7 @@ export function runProgram(
     encoding: 'utf8', maxBuffer: MAX_OUTPUT_BYTES,
   } as const;
   const name = `${ PROGRAM_FOLDER }/${ program }`;
-  const run = spawnSync('bash', [RUN_SCRIPT, name, ...words], options);
+  const run = spawnWithInput('bash', [RUN_SCRIPT, name, ...words], options);
   const code = errorCode(run.error);
 
   if (code === MISSING) {

@@ -59,8 +59,8 @@ export function execWithInput(
     execFileSync(command, args, { ...options, stdio }));
 }
 
-// Runs start with the stdio given, its stdin the open file of the input; with
-// no input, with the stdio as it was given.
+// Runs start with the stdio given, 'pipe' when it is left out, its stdin the
+// open file of the input; with no input, with that stdio as it is.
 function withStdin<Result>(
   input: SpawnInput | undefined,
   stdio: StdioOptions = 'pipe',
