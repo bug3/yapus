@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { uptime } from 'node:os';
 import { join } from 'node:path';
 import { workDirectory, workRecord } from '../../../shared/history/work-record.ts';
 import { workSlot, type WorkSlot } from '../../../shared/history/work-slot.ts';
@@ -11,6 +12,12 @@ import type { Selection } from '../roles/select-worker.ts';
 import type { Folder, Landing } from '../worker/job-folder.ts';
 
 export const CAPACITY = 4;
+
+const SECOND_MS = 1000;
+// The clock may be set by some seconds between a job's last write and the restart.
+const CLOCK_MARGIN_MS = 60000;
+const LOST = 'The machine restarted while this worker ran. Its folder, when the result names one, '
+  + 'holds what it left. Start the job again.';
 
 export const NATIVE_ROLE = 'mcp-operator';
 
@@ -191,7 +198,42 @@ export function isOrphaned(job: Job): boolean {
   }
 }
 
+// Whether the machine restarted after the job was last written. That ended its controller and
+// its worker both, whatever process holds the pid now.
+function isLost(job: Job): boolean {
+  return job.pid !== undefined && isPending(job)
+    && job.updated < Date.now() - uptime() * SECOND_MS - CLOCK_MARGIN_MS;
+}
+
+// Fails every job a restart of the machine ended, which no process is left to settle. Each
+// keeps its launch and its folder and gives back its place, its paths and its work slot.
+export function endLost(directory: string): void {
+  if (!readLedger(directory).jobs.some(isLost)) {
+    return;
+  }
+
+  withLock(directory, () => {
+    const saved = recover(directory, readLedger(directory));
+    const jobs = saved.jobs.map((job): Job => {
+      if (!isLost(job)) {
+        return job;
+      }
+
+      // A slot whose work another session took since has nothing left to give back.
+      if (job.slot !== undefined) {
+        workSlot(job.slot, 'finish', job.pid);
+      }
+
+      return { ...job, state: 'failed', text: LOST, updated: Date.now() };
+    });
+
+    writeRecord(ledger(directory), { ...saved, jobs });
+  });
+}
+
 export function reserve(directory: string, request: Request): Admission {
+  endLost(directory);
+
   return withLock(directory, () => {
     const saved = recover(directory, readLedger(directory));
     const { jobs } = saved;
