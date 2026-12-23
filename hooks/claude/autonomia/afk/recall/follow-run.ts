@@ -1,5 +1,5 @@
 import {
-  closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync,
+  closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -9,20 +9,20 @@ import {
   getSessionsDirectory,
   listSessionRecords,
 } from '../../../../shared/settings/list-session-records.ts';
-import { LIMIT } from '../../../../shared/settings/read-limit.ts';
+import { LIMIT, readLimit } from '../../../../shared/settings/read-limit.ts';
 import { getSettingPath } from '../../../../shared/settings/resolve-setting.ts';
 import { STATE } from '../../../shared/afk/state/get-run-state-path.ts';
 import {
   readRunLink, RUN_SESSION, type RunLink,
 } from '../../../shared/afk/state/read-run-link.ts';
 import { readRunState, type RunState } from '../../../shared/afk/state/read-run-state.ts';
+import { countLaunches } from '../../../shared/gates/launch/admit-launch.ts';
 import { recordLaunchLimit } from '../command/words/record-launch-limit.ts';
 
 // A session as its start reports it.
 export interface Started {
   readonly sessionId: string;
   readonly transcriptPath: string;
-  readonly time: string;
 }
 
 interface ActiveRun {
@@ -46,13 +46,13 @@ const CONTINUED = 'continued-in';
 // stays as it is. The launch limit of the run is set for the session too; the
 // end of the run takes it back from each of its sessions.
 export async function followRun(dataDir: string, started: Started): Promise<boolean> {
-  const { sessionId, transcriptPath, time } = started;
+  const { sessionId, transcriptPath } = started;
 
   if (readRunState(dataDir, sessionId).kind !== 'absent') {
     return false;
   }
 
-  const candidates = listRuns(dataDir, time)
+  const candidates = listRuns(dataDir)
     .map((run) => ({ ...run, transcript: join(dirname(transcriptPath), `${ run.id }.jsonl`) }))
     .filter(({ transcript }) => existsSync(transcript));
 
@@ -80,9 +80,10 @@ export async function followRun(dataDir: string, started: Started): Promise<bool
   }
 }
 
-// The sessions with an active run before its deadline, those that started
-// one and those linked to one; a state that cannot be read counts as none.
-function listRuns(dataDir: string, time: string): ActiveRun[] {
+// The sessions with a run that has not ended, those that started one and
+// those linked to one: past its deadline a run is active still, until a stop
+// ends it. A state that cannot be read counts as none.
+function listRuns(dataDir: string): ActiveRun[] {
   if (!existsSync(getSessionsDirectory(dataDir))) {
     return [];
   }
@@ -97,7 +98,7 @@ function listRuns(dataDir: string, time: string): ActiveRun[] {
       const read = readRunState(dataDir, id);
 
       return read.kind === 'run' && read.state.endedAt === undefined
-        && Date.parse(time) <= Date.parse(read.state.deadline) ? [{ id, state: read.state }] : [];
+        ? [{ id, state: read.state }] : [];
     } catch {
       return [];
     }
@@ -144,19 +145,21 @@ function link(dataDir: string, sessionId: string, { id, state }: ActiveRun): voi
   carryLaunchLimit(dataDir, sessionId, id);
 }
 
-// The limit the run set for the session it goes on from, recorded as a start
-// records it.
+// What the run may still launch in the session it goes on from, set as the
+// limit of the new session and recorded as a start records it, so a new id
+// gives the run no launch more.
 function carryLaunchLimit(dataDir: string, sessionId: string, earlier: string): void {
-  const from = getSettingPath(dataDir, LIMIT, earlier);
+  const limit = readLimit(dataDir, earlier);
 
-  if (!existsSync(from)) {
+  if (limit.kind !== 'value') {
     return;
   }
 
-  const limit = readFileSync(from, 'utf8');
-  const to = getSettingPath(dataDir, LIMIT, sessionId);
+  const left = Math.max(0, limit.value - countLaunches(dataDir, earlier));
+  const text = `${ String(left + countLaunches(dataDir, sessionId)) }\n`;
+  const path = getSettingPath(dataDir, LIMIT, sessionId);
 
-  recordLaunchLimit(dataDir, sessionId, limit);
-  mkdirSync(dirname(to), { recursive: true });
-  writeFileSync(to, limit);
+  recordLaunchLimit(dataDir, sessionId, text);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
 }

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { isRecord } from '../../../../shared/is-record.ts';
 import { isSafeId } from '../../../../shared/is-safe-id.ts';
 import { getSettingPath, type Leaf } from '../../../../shared/settings/resolve-setting.ts';
@@ -23,11 +23,13 @@ export function readRunLink(dataDir: string, sessionId: string): RunLink | undef
     ? { session: link.session, runId: link.runId } : undefined;
 }
 
-// Whether the run state at the path is of the run.
-export function isStateOfRun(path: string, runId: string): boolean {
+// Whether the run state at the path is of another run than runId, or gone. A
+// file that stands and is no run state is not: its reader has to say so, since
+// an active run would otherwise go on with no guard.
+export function isOtherRun(path: string, runId: string): boolean {
   const state = readJson(path);
 
-  return isRecord(state) && state.runId === runId;
+  return isRecord(state) ? state.runId !== runId : !existsSync(path);
 }
 
 function readJson(path: string): unknown {

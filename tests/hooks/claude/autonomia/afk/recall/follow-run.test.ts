@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import {
-  recordLaunchLimit,
   restoreLaunchLimit,
 } from '../../../../../../hooks/claude/autonomia/afk/command/words/record-launch-limit.ts';
 import { followRun } from '../../../../../../hooks/claude/autonomia/afk/recall/follow-run.ts';
@@ -12,6 +13,9 @@ import { getOutcome } from '../../../../../../hooks/claude/autonomia/afk/recall/
 import {
   writeRunState,
 } from '../../../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
+import {
+  STATE as RUN_STATE,
+} from '../../../../../../hooks/claude/shared/afk/state/get-run-state-path.ts';
 import {
   readRunState,
 } from '../../../../../../hooks/claude/shared/afk/state/read-run-state.ts';
@@ -51,9 +55,7 @@ function continueIn({ projects }: Place, from: string, to: string): void {
 }
 
 function follow({ dataDir, projects }: Place, sessionId: string): Promise<boolean> {
-  return followRun(dataDir, {
-    sessionId, transcriptPath: join(projects, `${ sessionId }.jsonl`), time: NOW,
-  });
+  return followRun(dataDir, { sessionId, transcriptPath: join(projects, `${ sessionId }.jsonl`) });
 }
 
 function readRunId({ dataDir }: Place, sessionId: string): string | undefined {
@@ -133,16 +135,33 @@ test('leaves a run that began after the sessions parted', async (t) => {
   assert.equal(await follow(place, 'second'), false);
 });
 
-test('waits for nothing when no run is active before its deadline', async (t) => {
+test('waits for nothing when every run has ended', async (t) => {
   const place = makeRun(t);
   const start = performance.now();
-  const isFollowing = await followRun(place.dataDir, {
-    sessionId: 'second', transcriptPath: join(place.projects, 'second.jsonl'),
-    time: '2026-12-19T20:00:00.000Z',
-  });
 
-  assert.equal(isFollowing, false);
+  writeRunState(place.dataDir, 'first', { ...STATE, ...ENDED });
+
+  assert.equal(await follow(place, 'second'), false);
   assert.ok(performance.now() - start < 1000);
+});
+
+test('follows a run past its deadline, which a stop has still to end', async (t) => {
+  const place = makeRun(t);
+
+  writeRunState(place.dataDir, 'first', { ...STATE, deadline: '2026-12-18T15:00:00.000Z' });
+  continueIn(place, 'first', 'second');
+
+  assert.equal(await follow(place, 'second'), true);
+});
+
+test('gives a damaged run state to the new session too, as invalid', async (t) => {
+  const place = makeRun(t);
+
+  continueIn(place, 'first', 'second');
+  await follow(place, 'second');
+  writeFileSync(getSettingPath(place.dataDir, RUN_STATE, 'first'), '{');
+
+  assert.equal(readRunState(place.dataDir, 'second').kind, 'invalid');
 });
 
 test('waits for a continuation row that is written late', async (t) => {
@@ -155,20 +174,20 @@ test('waits for a continuation row that is written late', async (t) => {
   assert.equal(await following, true);
 });
 
-test('carries the launch limit of the run once, also when the session is resumed', async (t) => {
+test('carries what the run may still launch, once, also after a resume', async (t) => {
   const place = makeRun(t);
   const { dataDir } = place;
-  const limit = getSettingPath(dataDir, LIMIT, 'first');
+  const [first, second] = ['first', 'second'].map((id) => getSettingPath(dataDir, LIMIT, id));
 
-  mkdirSync(dirname(limit), { recursive: true });
-  recordLaunchLimit(dataDir, 'first', '200\n');
-  writeFileSync(limit, '200\n');
+  mkdirSync(dirname(String(first)), { recursive: true });
+  writeFileSync(String(first), '200\n');
+  writeFileSync(join(dirname(String(first)), 'launches.log'), '+\n'.repeat(12));
   continueIn(place, 'first', 'second');
 
   assert.deepEqual([await follow(place, 'second'), await follow(place, 'second')], [true, false]);
-  assert.equal(readFileSync(getSettingPath(dataDir, LIMIT, 'second'), 'utf8'), '200\n');
+  assert.equal(readFileSync(String(second), 'utf8'), '188\n');
   restoreLaunchLimit(dataDir, 'second', 0);
-  assert.throws(() => readFileSync(getSettingPath(dataDir, LIMIT, 'second')), /ENOENT/);
+  assert.equal(existsSync(String(second)), false);
 });
 
 test('answers a fork that goes on with a run with the pointer to its run text', async (t) => {
@@ -181,7 +200,6 @@ test('answers a fork that goes on with a run with the pointer to its run text', 
       session_id: 'second', source: 'fork', transcript_path: join(place.projects, 'second.jsonl'),
     }),
     dataDir: place.dataDir,
-    time: NOW,
   });
 
   assert.equal(outcome.kind, 'output');
@@ -195,7 +213,6 @@ test('answers a resume under the same id with silence', async (t) => {
       session_id: 'first', source: 'resume', transcript_path: join(place.projects, 'first.jsonl'),
     }),
     dataDir: place.dataDir,
-    time: NOW,
   });
 
   assert.deepEqual(outcome, { kind: 'silence' });

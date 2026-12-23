@@ -8,7 +8,6 @@ export interface Input {
   readonly stdinText: string;
   // The state directory taken from CLAUDE_PLUGIN_DATA.
   readonly dataDir: string | undefined;
-  readonly time: string;
 }
 
 export type Outcome =
@@ -28,7 +27,7 @@ const NOT_GIVEN_BACK = 'the afk run is not given back';
 // project root, or absolute when the run's work root is another directory and
 // the pointer fits. Another source, no data dir, no run and an ended run are
 // silence, whatever orchestra's mode.
-export async function getOutcome({ stdinText, dataDir, time }: Input): Promise<Outcome> {
+export async function getOutcome({ stdinText, dataDir }: Input): Promise<Outcome> {
   const parsed = parseStart(stdinText);
 
   if (parsed.kind === 'failure') {
@@ -44,7 +43,7 @@ export async function getOutcome({ stdinText, dataDir, time }: Input): Promise<O
   }
 
   const isFollowing = CONTINUING.includes(source) && transcriptPath !== undefined
-    && await followRun(dataDir, { sessionId, transcriptPath, time });
+    && await followRun(dataDir, { sessionId, transcriptPath });
 
   if (source !== COMPACT && !isFollowing) {
     return { kind: 'silence' };

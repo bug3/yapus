@@ -33,7 +33,6 @@ async function readInput(): Promise<Input | InvalidState> {
   return {
     stdinText,
     dataDir: state.kind === 'resolved' ? state.path : undefined,
-    time: new Date().toISOString(),
   };
 }
 
