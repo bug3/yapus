@@ -92,7 +92,7 @@ test('keeps the verdict with the review that waits when an older diff is compare
   });
 });
 
-test('gives the verdict to the diff opened first when two that were read wait', (t) => {
+test('gives a REWORK to the diff opened first when two that were read wait', (t) => {
   const run = makeRun(t);
 
   appendRows(run, [judge('F5'), judge('F6'), read('F5', 'a2'), read('F6', 'a2')]);
@@ -101,13 +101,25 @@ test('gives the verdict to the diff opened first when two that were read wait', 
   assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'F5' });
 });
 
-test('gives the verdict to an item judged after a reading that brought no verdict', (t) => {
+test('records no APPROVE when two diffs that were read wait, since it names neither', (t) => {
   const run = makeRun(t);
 
-  appendRows(run, [judge('F5'), read('F5', 'a2'), judge('F6'), read('F6', 'a2')]);
+  appendRows(run, [judge('F5'), judge('F6'), read('F5', 'a2'), read('F6', 'a2')]);
+
+  assert.deepEqual(recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a2')), {
+    kind: 'none',
+    why: 'agent a2 read the diffs of F5, F6 and its APPROVE names none; judge each with a '
+      + 'reviewer of its own',
+  });
+});
+
+test('takes the newer diff of an item that was read twice with no verdict between', (t) => {
+  const run = makeRun(t);
+
+  appendRows(run, [judge('F5', 'old'), read('F5', 'a2'), judge('F5', 'new'), read('F5', 'a2')]);
   recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a2'));
 
-  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'F6' });
+  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', hash: 'new' });
 });
 
 test('takes a late verdict on an older diff of the item for no answer to the new one', (t) => {
@@ -125,15 +137,19 @@ test('takes a late verdict on an older diff of the item for no answer to the new
   });
 });
 
-test('gives a verdict repeated with no new reading to the item of the last one', (t) => {
+test('gives a verdict repeated with no new reading to the diff of the last one', (t) => {
   const run = makeRun(t);
 
+  // The first diff of F6 was read and never answered.
   appendRows(run, [
-    judge('R1'), judge('R2'), read('R2', 'a2'), read('R1', 'a2'), verdict('R2', 'a2'),
+    judge('F6', 'old'), read('F6', 'a2'), judge('F6', 'new'), read('F6', 'a2'),
+    judge('R1'), read('R1', 'a2'), verdict('F6', 'a2', 'new'),
   ]);
-  recordVerdict(getInput(run, 'DONE\nAPPROVE', 'a2'));
+  recordVerdict(getInput(run, 'DONE\nREWORK', 'a2'));
 
-  assert.partialDeepStrictEqual(readRows(run).at(-1), { kind: 'verdict', item: 'R2' });
+  assert.partialDeepStrictEqual(readRows(run).at(-1), {
+    kind: 'verdict', item: 'F6', verdict: 'REWORK', hash: 'new',
+  });
 });
 
 test('gives the next verdict of a reviewer sent on to another item to that item', (t) => {

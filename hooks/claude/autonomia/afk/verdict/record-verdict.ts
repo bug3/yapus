@@ -19,10 +19,10 @@ export type RecordedVerdict =
   | { readonly kind: 'none'; readonly why: string };
 
 // Writes a verdict row when a reviewer's return judges a finish item of the
-// session's active run: the item getReading finds among the diffs it read, the
-// hash of the last judge row of that item before the reviewer read the diff,
-// and the verdict on the line after the status word. A return without a verdict
-// line, or of a reviewer that read no item's diff, records nothing.
+// session's active run: the first of the diffs getCandidates gives, by its item
+// and hash, and the verdict on the line after the status word. A return without
+// a verdict line, of a reviewer that read no item's diff, or with an APPROVE
+// that could mean several, records nothing.
 export function recordVerdict(input: Input): RecordedVerdict {
   const stop = parseStop(input.stdinText);
 
@@ -47,14 +47,22 @@ export function recordVerdict(input: Input): RecordedVerdict {
   }
 
   const { runDirectory } = read.state;
-  const judged = getReading(readRunRows(runDirectory), stop.agentId);
-  const { item, hash } = judged?.fields ?? {};
+  const { agentId } = stop;
+  const candidates = getCandidates(readRunRows(runDirectory), agentId);
+  const { item, hash } = candidates[0]?.fields ?? {};
 
   if (typeof item !== 'string' || typeof hash !== 'string') {
-    return none(`agent ${ stop.agentId } read no judge diff of the run`);
+    return none(`agent ${ agentId } read no judge diff of the run`);
   }
 
-  const { agentId } = stop;
+  // A wrong APPROVE would pass an item nobody judged, a wrong REWORK only has it read again.
+  if (candidates.length > 1 && verdict === 'APPROVE') {
+    const items = candidates.map(({ fields }) => String(fields.item)).join(', ');
+
+    return none(`agent ${ agentId } read the diffs of ${ items } and its APPROVE names none; `
+      + 'judge each with a reviewer of its own');
+  }
+
   const n = appendRunRow(
     runDirectory,
     { kind: 'verdict', item, verdict, hash, agentId },
@@ -64,30 +72,30 @@ export function recordVerdict(input: Input): RecordedVerdict {
   return { kind: 'recorded', n };
 }
 
-// The judge row of the diff the agent's return is about. A reviewer can open
-// another item's diff to compare, so of the diffs it read since its last
-// verdict one that waits for a verdict counts before one that has its own, and
-// of several the first it opened: an item it never judged must get no APPROVE.
-// A diff judged only after that reading was sent to it later, and counts in
-// its place. A return with no reading since the last verdict repeats it.
-function getReading(rows: readonly StoredRow[], agentId: string): StoredRow | undefined {
+// The rows that name the diffs the agent's return can be about, by item in the
+// order it opened them, each with the version it read last. A reviewer can open
+// another item's diff to compare, so of the diffs it read since its last verdict
+// those that wait for a verdict stand for all, when there are any. A return with
+// no reading since that verdict repeats it.
+function getCandidates(rows: readonly StoredRow[], agentId: string): readonly StoredRow[] {
   const ofAgent = rows.filter(({ fields }) => fields.agentId === agentId);
-  const reads = ofAgent.filter(({ kind }) => kind === 'judge-agent');
   const last = ofAgent.findLast(({ kind }) => kind === 'verdict');
-  const since = reads.filter(({ n }) => last === undefined || n > last.n);
-  const own = since.length > 0 ? since
-    : reads.filter(({ fields }) => fields.item === last?.fields.item);
-  const readings = own.flatMap((read) => {
-    const judged = rows.findLast(({ n, kind, fields }) =>
+  const reads = ofAgent.filter(({ n, kind }) =>
+    kind === 'judge-agent' && (last === undefined || n > last.n));
+
+  if (reads.length === 0) {
+    return last === undefined ? [] : [last];
+  }
+
+  const judged = new Map(reads.flatMap((read) => {
+    const judge = rows.findLast(({ n, kind, fields }) =>
       n < read.n && kind === 'judge' && fields.item === read.fields.item);
 
-    return judged === undefined ? [] : [{ read, judged }];
-  });
-  const waiting = readings.filter(({ judged }) => !hasVerdict(rows, judged));
-  const [first, ...others] = waiting.length > 0 ? waiting : readings;
+    return judge === undefined ? [] : [[judge.fields.item, judge] as const];
+  }));
+  const waiting = [...judged.values()].filter((judge) => !hasVerdict(rows, judge));
 
-  return others.reduce((chosen, next) =>
-    chosen !== undefined && next.judged.n > chosen.read.n ? next : chosen, first)?.judged;
+  return waiting.length > 0 ? waiting : [...judged.values()];
 }
 
 // Whether a verdict on this very diff followed its judge row; one on an older
