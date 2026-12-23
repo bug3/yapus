@@ -17,6 +17,9 @@ const TURN = 'x-codex-turn-metadata';
 // From an installed plugin's root, plugins/cache/yapus/<plugin>/<version>, to
 // the Codex home it is installed in.
 const HOME_FROM_PLUGIN = '../../../../..';
+// The profile is checked against the place of the session's transcript.
+const NO_TRANSCRIPT = 'Orchestra cannot tell this session\'s Codex profile: the session keeps no '
+  + 'transcript, as under codex exec --ephemeral. Start it without --ephemeral.';
 
 export interface Invocation {
   readonly call: string;
@@ -103,6 +106,10 @@ export function register(hook: Hook): Fields | undefined {
   if (receipt?.turn !== turn || receipt.version !== version || receipt.initial !== initial
     || !isRecord(input.tool_input) || input.agent_id !== undefined) {
     return deny('Missing Orchestra startup or user turn. Verify hooks and restart.');
+  }
+
+  if (input.transcript_path === undefined || input.transcript_path === null) {
+    return deny(NO_TRANSCRIPT);
   }
 
   const call = field(input, 'tool_use_id');
