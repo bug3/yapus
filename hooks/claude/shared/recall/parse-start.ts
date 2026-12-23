@@ -5,6 +5,7 @@ import { isSafeId } from '../../../shared/is-safe-id.ts';
 export interface Start {
   readonly sessionId: string;
   readonly source: string;
+  readonly transcriptPath?: string;
 }
 
 export type Parsed =
@@ -24,7 +25,7 @@ export function parseStart(stdinText: string): Parsed {
     return makeFailure('stdin is not a JSON object');
   }
 
-  const { session_id: sessionId, source } = payload;
+  const { session_id: sessionId, source, transcript_path: transcriptPath } = payload;
 
   if (!isSafeId(sessionId)) {
     return makeFailure('session_id is not letters, digits and hyphens');
@@ -34,7 +35,9 @@ export function parseStart(stdinText: string): Parsed {
     return makeFailure('source is not a string');
   }
 
-  return { kind: 'start', start: { sessionId, source } };
+  const transcript = typeof transcriptPath === 'string' ? { transcriptPath } : {};
+
+  return { kind: 'start', start: { sessionId, source, ...transcript } };
 }
 
 function makeFailure(reason: string): Parsed {

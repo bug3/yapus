@@ -19,16 +19,17 @@ import { makeTempDir } from '../../../../../helpers/make-temp-dir.ts';
 import { getRunState } from '../../../shared/afk/helpers/make-afk-run.ts';
 
 const SESSION_ID = 's1';
+const TIME = '2026-11-30T12:00:00.000Z';
 const STATE = getRunState('/work/app', SESSION_ID, '2026-11-30T11:23:04.539Z');
 const COMPACT = makeStart('compact');
 
-test('adds the pointer to the run text and the run directory at compact in a run', (t) => {
+test('adds the pointer to the run text and the run directory at compact in a run', async (t) => {
   const dataDir = writeState(t, STATE);
   const pointer = 'An /afk run is active in this session. Read its run text again before your'
     + ' next step: `.yapus/afk/claude/2026-11/s1/30T11-23-04Z/run.md`. Its files are in'
     + ' `.yapus/afk/claude/2026-11/s1/30T11-23-04Z` under the project root.';
 
-  assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir }), {
+  assert.deepEqual(await getOutcome({ stdinText: COMPACT, dataDir, time: TIME }), {
     kind: 'output',
     json: JSON.stringify({
       hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: pointer },
@@ -38,7 +39,7 @@ test('adds the pointer to the run text and the run directory at compact in a run
 
 // A session id is 36 characters, so the run directory of the pointer has the
 // same length under any project root.
-test('adds the pointer within 400 characters under a project root of 300', (t) => {
+test('adds the pointer within 400 characters under a project root of 300', async (t) => {
   const projectRoot = `/${ 'p'.repeat(299) }`;
   const sessionId = '0'.repeat(36);
   const state = getRunState(projectRoot, sessionId, '2026-11-30T11:23:04.539Z');
@@ -53,7 +54,7 @@ test('adds the pointer within 400 characters under a project root of 300', (t) =
 
   const stdinText = JSON.stringify({ session_id: sessionId, source: 'compact' });
 
-  assert.deepEqual(getOutcome({ stdinText, dataDir }), {
+  assert.deepEqual(await getOutcome({ stdinText, dataDir, time: TIME }), {
     kind: 'output',
     json: JSON.stringify({
       hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: pointer },
@@ -62,13 +63,13 @@ test('adds the pointer within 400 characters under a project root of 300', (t) =
   assert.ok(pointer.length <= MAX_CHARACTERS);
 });
 
-test('adds the pointer by absolute paths in a run whose work root is another directory', (t) => {
+test('adds the pointer by absolute paths in a run with another work root', async (t) => {
   const dataDir = writeState(t, { ...STATE, workRoot: '/work/app-worktree' });
   const pointer = 'An /afk run is active in this session. Read its run text again before your'
     + ' next step: `/work/app/.yapus/afk/claude/2026-11/s1/30T11-23-04Z/run.md`. Its files are in'
     + ' `/work/app/.yapus/afk/claude/2026-11/s1/30T11-23-04Z` under the project root.';
 
-  assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir }), {
+  assert.deepEqual(await getOutcome({ stdinText: COMPACT, dataDir, time: TIME }), {
     kind: 'output',
     json: JSON.stringify({
       hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: pointer },
@@ -78,7 +79,7 @@ test('adds the pointer by absolute paths in a run whose work root is another dir
 
 // Two absolute run directories under a state root of 66 characters pass 400,
 // so the pointer gives them under the project root.
-test('adds the pointer under the project root in a two-root run of a long root', (t) => {
+test('adds the pointer under the project root in a two-root run of a long root', async (t) => {
   const projectRoot = `/${ 'p'.repeat(65) }`;
   const sessionId = '0'.repeat(36);
   const state = getRunState(projectRoot, sessionId, '2026-11-30T11:23:04.539Z');
@@ -93,7 +94,7 @@ test('adds the pointer under the project root in a two-root run of a long root',
 
   const stdinText = JSON.stringify({ session_id: sessionId, source: 'compact' });
 
-  assert.deepEqual(getOutcome({ stdinText, dataDir }), {
+  assert.deepEqual(await getOutcome({ stdinText, dataDir, time: TIME }), {
     kind: 'output',
     json: JSON.stringify({
       hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: pointer },
@@ -102,67 +103,74 @@ test('adds the pointer under the project root in a two-root run of a long root',
 });
 
 // The afk hooks act on the run state alone, whatever orchestra's mode.
-test('adds the pointer while orchestra is off in the session', (t) => {
+test('adds the pointer while orchestra is off in the session', async (t) => {
   const dataDir = writeState(t, STATE);
 
   mkdirSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra'), { recursive: true });
   writeFileSync(join(dataDir, 'sessions', SESSION_ID, 'orchestra', 'mode'), 'off\n');
 
-  assert.equal(getOutcome({ stdinText: COMPACT, dataDir }).kind, 'output');
+  assert.equal((await getOutcome({ stdinText: COMPACT, dataDir, time: TIME })).kind, 'output');
 });
 
 for (const source of ['startup', 'resume', 'clear']) {
-  test(`is silent at ${ source } in a run`, (t) => {
+  test(`is silent at ${ source } in a run`, async (t) => {
     const dataDir = writeState(t, STATE);
 
-    assert.deepEqual(getOutcome({ stdinText: makeStart(source), dataDir }), { kind: 'silence' });
+    assert.deepEqual(await getOutcome({ stdinText: makeStart(source), dataDir, time: TIME }), {
+      kind: 'silence',
+    });
   });
 }
 
-test('is silent at compact with no run', (t) => {
-  assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir: makeTempDir(t) }), {
+test('is silent at compact with no run', async (t) => {
+  assert.deepEqual(await getOutcome({ stdinText: COMPACT, dataDir: makeTempDir(t), time: TIME }), {
     kind: 'silence',
   });
 });
 
-test('is silent at compact after the run ended', (t) => {
+test('is silent at compact after the run ended', async (t) => {
   const ended: RunState = { ...STATE, endedAt: '2026-11-30T12:00:00.000Z', endReason: 'off' };
 
-  assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir: writeState(t, ended) }), {
+  const dataDir = writeState(t, ended);
+
+  assert.deepEqual(await getOutcome({ stdinText: COMPACT, dataDir, time: TIME }), {
     kind: 'silence',
   });
 });
 
 for (const dataDir of [undefined, '']) {
-  test(`is silent at compact with a data dir of ${ String(dataDir) }`, () => {
-    assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir }), { kind: 'silence' });
+  test(`is silent at compact with a data dir of ${ String(dataDir) }`, async () => {
+    assert.deepEqual(await getOutcome({ stdinText: COMPACT, dataDir, time: TIME }), {
+      kind: 'silence',
+    });
   });
 }
 
-test('fails naming the state file when it is not a run state', (t) => {
+test('fails naming the state file when it is not a run state', async (t) => {
   const dataDir = makeTempDir(t);
   const path = getRunStatePath(dataDir, SESSION_ID);
 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, '{"runId":');
 
-  assert.deepEqual(getOutcome({ stdinText: COMPACT, dataDir }), {
+  assert.deepEqual(await getOutcome({ stdinText: COMPACT, dataDir, time: TIME }), {
     kind: 'failure',
     detail: `${ path } is not a run state; the afk run is not given back`,
   });
 });
 
-test('fails on stdin that is not JSON', (t) => {
-  assert.deepEqual(getOutcome({ stdinText: '{', dataDir: makeTempDir(t) }), {
+test('fails on stdin that is not JSON', async (t) => {
+  assert.deepEqual(await getOutcome({ stdinText: '{', dataDir: makeTempDir(t), time: TIME }), {
     kind: 'failure',
     detail: 'stdin is not JSON; the afk run is not given back',
   });
 });
 
-test('fails with the pointer\'s cause when the pointer passes 400 characters', (t) => {
+test('fails with the pointer\'s cause when the pointer passes 400 characters', async (t) => {
   const runDirectory = join(STATE.projectRoot, 'd'.repeat(MAX_CHARACTERS));
   const long: RunState = { ...STATE, runDirectory };
-  const outcome = getOutcome({ stdinText: COMPACT, dataDir: writeState(t, long) });
+  const dataDir = writeState(t, long);
+  const outcome = await getOutcome({ stdinText: COMPACT, dataDir, time: TIME });
 
   assert.ok(outcome.kind === 'failure');
   assert.match(

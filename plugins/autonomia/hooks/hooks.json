@@ -2,7 +2,7 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "compact",
+        "matcher": "compact|fork|resume",
         "hooks": [
           {
             "type": "command",

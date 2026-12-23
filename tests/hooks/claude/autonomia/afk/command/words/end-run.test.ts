@@ -31,6 +31,13 @@ import {
 import {
   writeRunState,
 } from '../../../../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
+import {
+  RUN_SESSION,
+} from '../../../../../../../hooks/claude/shared/afk/state/read-run-link.ts';
+import { LIMIT } from '../../../../../../../hooks/shared/settings/read-limit.ts';
+import {
+  getSettingPath,
+} from '../../../../../../../hooks/shared/settings/resolve-setting.ts';
 import { recordAgentRow } from '../../../../../../../hooks/claude/orchestra/record-agent-row.ts';
 import { makeTempDir } from '../../../../../../helpers/make-temp-dir.ts';
 import { runGit } from '../../../../../../helpers/run-git.ts';
@@ -89,6 +96,29 @@ test('ends the run for the reason given and puts back the launch limit', (t) => 
     ],
   );
   assert.match(ended.head, new RegExp(`^afk run ${ run.state.runId }: time limit, `, 'u'));
+});
+
+test('ends a run through a session it went on in, for every session of the run', (t) => {
+  const run = makeRunWithPoint(t);
+  const link = getSettingPath(run.dataDir, RUN_SESSION, 'second');
+  const limits = [run.sessionId, 'second'].map((id) => getSettingPath(run.dataDir, LIMIT, id));
+
+  mkdirSync(dirname(link), { recursive: true });
+  writeFileSync(link, JSON.stringify({ session: run.sessionId, runId: run.state.runId }));
+
+  for (const [index, id] of [run.sessionId, 'second'].entries()) {
+    recordLaunchLimit(run.dataDir, id, '200\n');
+    mkdirSync(dirname(limits[index] ?? ''), { recursive: true });
+    writeFileSync(limits[index] ?? '', '200\n');
+  }
+
+  const ended = endRun({ ...run, sessionId: 'second' }, getEnding(run, 'finished'));
+  const read = readRunState(run.dataDir, run.sessionId);
+
+  assert.equal(ended.kind, 'ended');
+  assert.equal(read.kind === 'run' && read.state.endReason, 'finished');
+  assert.deepEqual(limits.map((path) => existsSync(path)), [false, false]);
+  assert.ok(existsSync(join(run.state.runDirectory, 'return.md')));
 });
 
 test('raises the launch limit by the run\'s launches, leaving those left at the handover', (t) => {

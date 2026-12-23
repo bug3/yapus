@@ -17,7 +17,9 @@ import { delimiter, dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { spawnWithInput } from '../../../../hooks/shared/spawn/spawn-with-input.ts';
 import { writeRunState } from '../../../../hooks/claude/autonomia/afk/state/write-run-state.ts';
+import { RUN_SESSION } from '../../../../hooks/claude/shared/afk/state/read-run-link.ts';
 import type { RunState } from '../../../../hooks/claude/shared/afk/state/read-run-state.ts';
+import { getSettingPath } from '../../../../hooks/shared/settings/resolve-setting.ts';
 import {
   getEnvWithoutCompileCache,
 } from '../../../helpers/compile-cache/get-env-without-compile-cache.ts';
@@ -146,6 +148,20 @@ const RUN_STATES: readonly AfkState[] = [
     name: 'the session\'s active run with no marker',
     arrange: (fixture) => {
       writeState(fixture, SESSION);
+    },
+    reachesNode: true,
+    withNode: true,
+  },
+  {
+    name: 'a session that goes on with an earlier session\'s active run, with no marker',
+    arrange: (fixture) => {
+      writeState(fixture, 'earlier');
+
+      const link = getSettingPath(fixture.stateDirectory, RUN_SESSION, SESSION);
+      const { runId } = getRunState(join(fixture.root, 'project'), 'earlier', STARTED);
+
+      mkdirSync(dirname(link), { recursive: true });
+      writeFileSync(link, JSON.stringify({ session: 'earlier', runId }));
     },
     reachesNode: true,
     withNode: true,
@@ -336,7 +352,7 @@ test('registers every autonomia hook', () => {
     hooks: {
       SessionStart: [
         {
-          matcher: 'compact',
+          matcher: 'compact|fork|resume',
           hooks: [
             {
               type: 'command',

@@ -6,7 +6,8 @@ set -u
 # the stdin and exits 0 alone when the data directory is an absolute
 # autonomia-<origin> that holds no marker, the configuration directory is
 # $HOME/.claude, whose profile is default, with HOME absolute and no ..
-# segment, the call opens with a session id, a prompt holds no afk, and the
+# segment, the call opens with a session id, a prompt holds no afk, no link to
+# an earlier session's run stands in the session's directory, and the
 # nearest of the session's run state and its directories that exists is a
 # directory that can be searched; else it hands the call on to Node.
 #
@@ -63,6 +64,7 @@ if [ -n "$afk_k" ] && [ -d "$afk_d" ] && [ -x "$afk_d" ] \
 
   # A prompt that holds no afk can be no /afk prompt.
   if [ -n "$afk_k" ] && [ ${#afk_i} -le 128 ] \
+    && ! [ -e "${afk_f%/*}/afk-session.json" ] && ! [ -L "${afk_f%/*}/afk-session.json" ] \
     && ! [ -e "$afk_d/afk-active" ] && ! [ -L "$afk_d/afk-active" ] \
     && case $name in */prompt) case $afk_p in *afk*) false ;; esac ;; esac; then
     for afk_x in "$afk_f" "${afk_f%/*}" "$afk_s/$afk_i" "$afk_s" "${afk_s%/*}" \
