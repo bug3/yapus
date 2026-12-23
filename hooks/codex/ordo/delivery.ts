@@ -13,6 +13,9 @@ const LEFT_NEXT = {
 } as const;
 // Stands once a model request was seen in this context, so that the hook of requests runs.
 const REQUESTED = 'requested';
+// The most denials of one patch and rule set with no model request seen between them, one where
+// none was ever seen: should the hook of requests stop running, a patch still passes.
+const DENIALS = ['1', '2', '3'] as const;
 const RETRY_NOTE = 'Delivery unconfirmed: this patch was written before these rules. '
   + 'Request an independent review.';
 
@@ -70,9 +73,9 @@ export function supply(
   const key = digest([paths, rules.map(({ version }) => version)]);
   // A patch and rule set is declined until a model request has carried the rules, so a second
   // patch of the same response is no retry. Its retry gets the rules left out as context.
-  const isDenial = request.patch && !existsSync(join(directory, `${ key }.retry.sent`))
-    && (firstAttempt(join(directory, `${ key }.retry.pending`))
-      || existsSync(join(directory, REQUESTED)));
+  const isDenial = request.patch && !existsSync(join(directory, `${ key }.1.sent`))
+    && DENIALS.slice(0, existsSync(join(directory, REQUESTED)) ? DENIALS.length : 1)
+      .some((attempt) => firstAttempt(join(directory, `${ key }.${ attempt }.pending`)));
   let remaining = CONTEXT_BYTES;
   const sent = missing.filter(({ body }) => {
     const bytes = Buffer.byteLength(body) + 2;

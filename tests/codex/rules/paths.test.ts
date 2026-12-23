@@ -144,6 +144,8 @@ test('names files from the directories a command enters', (t) => {
     [join(cwd, 'src/a.ts'), join(cwd, 'nested/src/a.ts')]);
   assert.deepEqual(namedFiles('git -C nested log -p src/a.ts', cwd),
     [join(cwd, 'nested/src/a.ts')]);
+  assert.deepEqual(namedFiles('git -C nested status; (cd src && pwd); cat src/words.ts', cwd),
+    [join(cwd, 'src/words.ts')]);
 });
 
 test('names no directory, absent file or word too long for a name', (t) => {

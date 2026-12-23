@@ -14,12 +14,15 @@ export function namedFiles(command: string, start: string): string[] {
   const files = new Set<string>();
   let directory = start;
 
+  // A subshell and git -C leave the directory again, so a word is also read from the start.
   for (const [index, word] of words.entries()) {
-    const path = resolve(directory, word);
+    const kind = ENTERS.some((name) => name === words[index - 1]) ? 'directory' : 'file';
+    const path = [directory, start].map((from) => resolve(from, word))
+      .find((candidate) => isKind(candidate, kind));
 
-    if (isKind(path, 'directory') && ENTERS.some((name) => name === words[index - 1])) {
+    if (path !== undefined && kind === 'directory') {
       directory = path;
-    } else if (isKind(path, 'file')) {
+    } else if (path !== undefined) {
       files.add(path);
     }
   }

@@ -73,6 +73,16 @@ test('calls of one response do not count each other\'s rules as delivered', (t) 
   assert.equal(supply(root, rules, request).block, false);
 });
 
+test('lets a patch pass after three denials when no model request is seen again', (t) => {
+  const { root } = makeLab(t);
+  const rules = [{ id: 'X', version: '1', body: 'ok' }];
+  const request = { patch: true, paths: ['a'] };
+
+  advance(root);
+  assert.deepEqual([1, 2, 3, 4].map(() => supply(root, rules, request).block),
+    [true, true, true, false]);
+});
+
 test('declines a patch once where no hook of model requests runs', (t) => {
   const { root } = makeLab(t);
   const rules = [{ id: 'X', version: '1', body: 'ok' }];
