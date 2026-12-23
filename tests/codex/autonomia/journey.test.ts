@@ -68,8 +68,8 @@ const FINISH_LIST = JSON.stringify({
 }, undefined, 2);
 const GOES_ON = 'the afk run goes on: an item of the finish list fails that is neither asked '
   + 'nor held.\nF1 fail, exit 1\n';
-const FINISH_CRASH = 'afk finish: crashed: git add -A in ';
-const NO_TEMPORARY_FILE = 'error: unable to create temporary file: Operation not permitted';
+// The sandbox refuses the write with an error of its own on each system.
+const FINISH_CRASH = /afk finish: crashed: git add -A in \S+: error: unable to create temporary file: /;
 
 // The session's run as Claude Code's programs wrote it in the lab.
 function runOf(lab: Lab, thread: string): RunState {
@@ -345,7 +345,7 @@ test('runs a typed handover past a refused write and a failing stop to its repor
   });
 
   await t.test('fails the finish program inside the sandbox, which cannot write in .git', () => {
-    assert.ok(outputOf(ran, 7).includes(`${ FINISH_CRASH }${ lab.cwd }: ${ NO_TEMPORARY_FILE }`));
+    assert.match(outputOf(ran, 7), FINISH_CRASH);
   });
 
   await t.test('ends the run once the item passes, with its report and no marker', () => {
