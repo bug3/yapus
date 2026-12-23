@@ -292,13 +292,13 @@ test('answers a typed command through codex exec and starts nothing', live, asyn
     assertNothingStarted(lab);
   });
 
-  await t.test('refuses a start under the sandbox danger-full-access', async () => {
+  await t.test('checks billing even under danger-full-access', async () => {
     const probe = await runScenario(lab, ['finish'], {
-      prompt: '$autonomia:afk --hours 1 --api-steps 1 do the work',
+      prompt: '$autonomia:afk --hours 1 do the work',
       sandbox: 'danger-full-access', install,
     });
 
-    assert.match(probe.messages[0] ?? '', /\$autonomia:afk does not start: the sandbox is danger-full-access, so nothing bounds the run's writes/u,
+    assert.match(probe.messages[0] ?? '', /\$autonomia:afk does not start: the account is custom-provider, not a ChatGPT sign-in/u,
       probe.log.slice(-750));
     assertNothingStarted(lab);
   });
