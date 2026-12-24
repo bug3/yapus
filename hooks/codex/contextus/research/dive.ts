@@ -29,7 +29,9 @@ import { scope } from './scope.ts';
 export const INSTRUCTIONS = {
   gather: 'Answer one question using only its supplied source files. Return JSON '
     + '{"claims":[{"claim":"...","path":"...","line":1,"endLine":1,"excerpt":"..."}]}. '
-    + 'Add "complete":true only if every requested fact is covered. Quote exact lines from 1. '
+    + 'Add "complete":true only if every requested fact is covered. '
+    + 'Each source line starts with its number and a tab. Cite those numbers. '
+    + 'Copy the excerpt as whole lines without the numbers. '
     + 'Split compound claims by fact and source. '
     + `Report only the decisive evidence, at most ${ String(MAX_CLAIMS) } claims. `
     + 'Return an empty array for missing evidence.',

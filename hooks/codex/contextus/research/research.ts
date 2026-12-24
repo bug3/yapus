@@ -1,7 +1,7 @@
 import { sources } from '../../orchestra/roles/sources.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import {
-  type Ask, checkClaim, checkWebClaim, citations, webCitations,
+  type Ask, checkClaim, checkWebClaim, citations, sourceLines, webCitations,
 } from './check-claim.ts';
 import type { Finding } from './research-file.ts';
 import {
@@ -82,9 +82,11 @@ export async function research(cwd: string, plan: Scope, ask: Ask): Promise<Find
 
   async function files(question: RepositoryQuestion, id: string): Promise<Finding[]> {
     const selected = sources(cwd, question.paths);
+    const numbered = selected.files.map(({ path, text }) =>
+      ({ path, lines: text === undefined ? [] : numberLines(text) }));
     const response = await ask({
       mode: 'gather', label: `gather-repo:${ id }`,
-      input: JSON.stringify({ question: question.question, sources: selected.text }),
+      input: JSON.stringify({ question: question.question, sources: numbered }),
     });
     const { claims, omitted } = citations(response.reply);
     const findings: Finding[] = [];
@@ -124,4 +126,9 @@ export async function research(cwd: string, plan: Scope, ask: Ask): Promise<Find
 
     return findings;
   }
+}
+
+// The gatherer cites these numbers, so they count the lines that the check counts.
+function numberLines(text: string): string[] {
+  return sourceLines(text).map((line, index) => `${ String(index + 1) }\t${ line }`);
 }
