@@ -56,17 +56,19 @@ test('shows a run that waits with its questions, until a row of the run ends the
   assert.deepEqual(readStatus(stateDir, SESSION), { phase: 'active', ...run });
 });
 
-test('shows an active run when its waiting.json is damaged', (t) => {
-  const stateDir = makeTempDir(t);
-  const projectRoot = join(stateDir, 'project');
+for (const text of ['', '{"since":', 'null', '[]', '{"since":1}']) {
+  test(`shows an active run when its waiting.json holds ${ JSON.stringify(text) }`, (t) => {
+    const stateDir = makeTempDir(t);
+    const projectRoot = join(stateDir, 'project');
+    const directory = runDirectoryOf(projectRoot);
 
-  writeRunState(stateDir, SESSION, getRunState(projectRoot, SESSION, STARTED_AT));
-  mkdirSync(runDirectoryOf(projectRoot), { recursive: true });
-  writeFileSync(join(runDirectoryOf(projectRoot), 'waiting.json'), '{"since":1}');
-  assert.equal(readStatus(stateDir, SESSION).phase, 'active');
-  writeFileSync(join(runDirectoryOf(projectRoot), 'waiting.json'), '{"since":');
-  assert.equal(readStatus(stateDir, SESSION).phase, 'active');
-});
+    writeRunState(stateDir, SESSION, getRunState(projectRoot, SESSION, STARTED_AT));
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'waiting.json'), text);
+
+    assert.equal(readStatus(stateDir, SESSION).phase, 'active');
+  });
+}
 
 test('shows the report in the run directory of an ended run', (t) => {
   const stateDir = makeTempDir(t);

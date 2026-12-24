@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   appendRunRow,
   type NewRow,
 } from '../../../../../../hooks/claude/autonomia/afk/record/append-run-row.ts';
+import {
+  writeWait,
+} from '../../../../../../hooks/claude/autonomia/afk/stop/active/write-wait.ts';
 import {
   getStopAnswer,
 } from '../../../../../../hooks/claude/autonomia/afk/stop/get-stop-answer.ts';
@@ -70,7 +73,7 @@ test('writes a damaged wait file anew and shows the wait', async (t) => {
   assert.equal(readWait(run.state.runDirectory)?.since, STOPPED_AT);
 });
 
-test('lets the stop pass with no notice when the wait cannot be written', async (t) => {
+test('lets the stop pass with no notice when the wait cannot be read', async (t) => {
   const run = makeStopRun(t, { state: { startedAt: STOPPED_AT, deadline: DEADLINE } });
 
   writeFinish(run, LIST);
@@ -79,6 +82,25 @@ test('lets the stop pass with no notice when the wait cannot be written', async 
 
   assert.deepEqual(await getStopAnswer(getStopInput(run, STOPPED_AT)),
     { kind: 'pass', detail: undefined, notice: undefined });
+});
+
+test('gives no notice and no failure when the wait cannot be written', (t) => {
+  const run = makeStopRun(t);
+  const { runDirectory } = run.state;
+
+  writeFinish(run, LIST);
+  writeFileSync(join(runDirectory, 'finish-results.json'), JSON.stringify({
+    checkedAt: STOPPED_AT, lastRow: 1, stamp: 'tree', items: [{ id: 'F1', outcome: 'asked' }],
+  }));
+  assert.match(writeWait(runDirectory, STOPPED_AT) ?? '', /^AFK is waiting/u);
+  rmSync(join(runDirectory, 'waiting.json'));
+  chmodSync(runDirectory, 0o500);
+  const notice = writeWait(runDirectory, STOPPED_AT);
+
+  // Before the directory is removed.
+  chmodSync(runDirectory, 0o700);
+  assert.equal(notice, undefined);
+  assert.equal(existsSync(join(runDirectory, 'waiting.json')), false);
 });
 
 test('prints the notice of a wait alone as systemMessage at exit 0', (t) => {
