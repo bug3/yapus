@@ -8,6 +8,7 @@ import { getCheckAnswer, getEndReasonWithoutWait } from '../get-check-answer.ts'
 import { getWaiting } from '../get-waiting.ts';
 import { isPastDeadline } from '../is-past-deadline.ts';
 import { markHeadGiven } from './mark-head-given.ts';
+import { writeWait } from './write-wait.ts';
 import { getNudge } from '../nudge/get-nudge.ts';
 import type { StopInput } from '../parse-stop-input.ts';
 import { getEndNotice, type StopEndReason, stopReasons } from '../stop-reasons.ts';
@@ -15,10 +16,15 @@ import { writeCurrentReport } from '../write-current-report.ts';
 
 // The stop is let through or blocked with the reason the model reads; the
 // detail is a line for the hook's error log, which the model never reads, and
-// the notice a line the person sees once on screen, set only on the block of
-// the stop that ends the run and on the block with the run's direction facts.
+// the notice what the person sees on screen, set only on the block of the stop
+// that ends the run, on the block with the run's direction facts and on each
+// stop that passes as a wait.
 export type StopAnswer =
-  | { readonly kind: 'pass'; readonly detail: string | undefined }
+  | {
+    readonly kind: 'pass';
+    readonly detail: string | undefined;
+    readonly notice?: string | undefined;
+  }
   | {
     readonly kind: 'block';
     readonly reason: string;
@@ -68,16 +74,14 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
   }
 
   if (nudge.kind !== 'due' && getWaiting(state)) {
-    resetUnchangedStops(target, state.runId);
-
-    return passWithReport(target, state, env);
+    return wait(runStop, state, passWithReport(target, state, env));
   }
 
   if (stop.isShellRunning) {
     const endReason = await getEndReasonWithoutWait(state, runStop);
 
     if (endReason === 'wait') {
-      resetUnchangedStops(target, state.runId);
+      return wait(runStop, state, passWithReport(target, state, env));
     }
 
     const given = endReason === undefined && nudge.kind === 'due' ? nudge.give() : NONE;
@@ -86,7 +90,7 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
       return { kind: 'block', reason: given.reason, detail: undefined, notice: given.notice };
     }
 
-    return endReason === undefined || endReason === 'wait'
+    return endReason === undefined
       ? passWithReport(target, state, env)
       : end(runStop, state, endReason);
   }
@@ -99,9 +103,9 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
     case 'ended':
       return PASS;
     case 'wait':
-      resetUnchangedStops(target, state.runId);
-
-      return { kind: 'pass', detail: describeUnreported(answer.unreported) };
+      return wait(runStop, state, {
+        kind: 'pass', detail: describeUnreported(answer.unreported),
+      });
 
     case 'block': {
       const given = nudge.kind === 'due' ? nudge.give() : NONE;
@@ -114,6 +118,14 @@ export async function judgeStop(runStop: RunStop, state: RunState): Promise<Stop
       };
     }
   }
+}
+
+// The stop that lets a waiting run rest: the count of unchanged stops starts
+// again, and the person sees what the run waits for.
+function wait({ target, time }: RunStop, state: RunState, pass: StopAnswer): StopAnswer {
+  resetUnchangedStops(target, state.runId);
+
+  return { ...pass, notice: writeWait(state.runDirectory, time) };
 }
 
 function passWithReport(target: Target, state: RunState, env: NodeJS.ProcessEnv): StopAnswer {

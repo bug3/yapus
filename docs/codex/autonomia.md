@@ -11,7 +11,7 @@
 | `--hours <n>` after `$autonomia:afk`, before the text | a time limit of `n` hours, as in Claude Code |
 | `--no-nested` | no nested Claude sessions, including hybrid tasks |
 | `--api-steps <n>` after `$autonomia:afk`, before the text | the first `n` commands that name an API key let through, as in Claude Code; on an account that is not a ChatGPT sign-in, needed for a start |
-| `$autonomia:afk status` | the session's run shown; starts nothing |
+| `$autonomia:afk status` | the session's run shown as active, waiting for you with its open questions, or ended; starts nothing |
 | `$autonomia:afk off` | the run ended, with its report |
 | `$autonomia:afk undo` | the repository back at the handover of the newest run; typed again, back at the state the last undo replaced |
 

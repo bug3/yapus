@@ -1,5 +1,7 @@
 import { DECISION_ORDER_STEPS } from '../door/door-reasons.ts';
 import { getNumberWord } from '../report/get-number-word.ts';
+import type { Wait } from '../../../../shared/afk/read-wait.ts';
+import { toOneLine } from '../../../shared/afk/report/format-code.ts';
 import type { EndReason } from '../../../shared/afk/state/read-run-state.ts';
 
 // An end the Stop hook makes; off comes from /afk off and /afk undo alone.
@@ -59,6 +61,22 @@ export const stopReasons = {
 export function getEndNotice(endReason: StopEndReason): string {
   return `The /afk run has ended (${ getEndWords(endReason) }); this session is no longer in `
     + 'afk mode.';
+}
+
+// The lines the person sees on screen at each stop the run waits at: since
+// when, by the machine's clock, the finish check's counts, each question with
+// the items it holds, and what ends the wait.
+export function getWaitNotice({ since, passed, held, total, asks }: Wait): string {
+  const clock = new Date(since)
+    .toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const counts = `${ String(passed) } of ${ String(total) } checks pass${
+    held === 0 ? '' : `, ${ String(held) } held` }`;
+
+  return [
+    `AFK is waiting for you since ${ clock }. ${ counts }.`,
+    ...asks.map(({ items, question }) => `${ items.join(', ') }: ${ toOneLine(question) }`),
+    'Type an answer to go on, or /afk off to end the run.',
+  ].join('\n');
 }
 
 // The line the person sees on screen beside the direction facts: the finish
