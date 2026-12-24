@@ -164,7 +164,7 @@ test('packaged AFK gives the Claude task to the subscription guard and keeps oth
     await type(place, '$autonomia:afk work');
     const note = readFileSync(join(readRun(place).runDirectory, 'run.md'), 'utf8');
 
-    assert.match(note, /role claude.*hands/);
+    assert.match(note, /no plan slice names.*role claude.*hands/);
     assert.doesNotMatch(note, /orchestra:codex/);
     assert.equal(door(place, 'start', { role: 'claude', use: 'companion' }), undefined);
     assert.match(JSON.stringify(door(place, 'start', { role: 'builder' })), /deny/);

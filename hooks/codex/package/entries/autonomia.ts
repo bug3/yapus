@@ -20,8 +20,9 @@ export function adaptAutonomia(root: string): void {
   const places = join(root, 'hooks/claude/shared/hybrid/places');
 
   mkdirSync(places, { recursive: true });
-  writeFileSync(join(places, 'run.md'), 'For disjoint work use Orchestra start with role claude, '
-    + 'use hands, the slice and paths. Review its proposal before applying and testing it.');
+  writeFileSync(join(places, 'run.md'), 'While such a step runs and a part is left on files '
+    + 'that no plan slice names and nobody changes, use Orchestra start with role claude, '
+    + 'use hands and its paths. Review its proposal before applying and testing it.');
   writeFileSync(join(places, 'direction.md'), '- Unless one still runs, use Orchestra start with '
     + 'role claude, use companion. Give goals, progress and blockers without private logs. '
     + 'Continue the direction check without waiting for the answer.');

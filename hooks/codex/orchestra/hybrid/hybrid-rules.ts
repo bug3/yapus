@@ -14,8 +14,9 @@ export const RULES = [
   'Use discussion-reader before agreement, blind-design before a design or diagnosis, '
     + 'wrong-solution to challenge a plan, blind-tests before implementing a behavior and '
     + 'second-diagnosis when a check fails twice.',
-  'Use hands for disjoint files. Give paths and a slice id when applicable. Check the '
-    + 'proposal against the sources before applying it, then test and review the change.',
+  'Use hands with paths for files that no plan slice names and nobody else changes. A plan '
+    + 'slice goes to a finisher. Check the proposal against the sources before applying it, '
+    + 'then test and review the change.',
   'For a bug hunt use bug-hunt without paths alongside the required Codex reviewers. '
     + 'Only independent Codex approvals count. After starting a Contextus dive, use deep-dive '
     + 'without paths and give its exact public web question as criteria. Verify cited sources.',

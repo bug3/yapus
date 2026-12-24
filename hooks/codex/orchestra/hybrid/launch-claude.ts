@@ -57,7 +57,6 @@ export function launchClaude(request: Invocation, jobs: Jobs, limit: number): Fi
     ...typeof args.base === 'string' ? { base: args.base } : {},
     ...change.content === undefined ? {} : { content: change.content },
     limit, capacity: CAPACITY, ...slot === undefined ? {} : { slot },
-    ...typeof args.slice === 'string' ? { slice: args.slice } : {},
   });
 
   if (kind === 'reserved') {

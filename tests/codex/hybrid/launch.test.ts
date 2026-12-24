@@ -61,6 +61,15 @@ test('names each credential file a Claude task would send and starts nothing', a
   assert.equal(existsSync(lab.log), false);
 });
 
+test('refuses a plan slice, which only a finisher can complete', async (t) => {
+  const lab = fixture(t);
+
+  lab.enable();
+  await assert.rejects(lab.start('hands', { ...PATHS, slice: 'S1' }), /slice goes to a finisher/);
+  assert.equal(existsSync(lab.log), false);
+  assert.equal(snapshot(lab.directory).jobs.length, 0);
+});
+
 test('a hunt whose diff holds a credential file starts nothing', async (t) => {
   const lab = fixture(t);
 

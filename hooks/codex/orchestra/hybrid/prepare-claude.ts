@@ -61,6 +61,12 @@ export function prepareClaude(request: Invocation): Task {
     throw new Error('Select a Claude use and a brief of up to 8000 characters without a command');
   }
 
+  // The finish of a slice takes the work of a finisher alone, and AFK reads a job that names a
+  // slice as the launch of that slice.
+  if (args.slice !== undefined) {
+    throw new Error('Leave the slice out of a Claude task. A plan slice goes to a finisher');
+  }
+
   const change = material(request, use);
 
   if (change.paths.length > 0) {

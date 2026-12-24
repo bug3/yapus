@@ -22,13 +22,13 @@ Keep the same account active during a task. The CLI checks the subscription and 
 | Plan review | Counterexample to the criteria | `wrong-solution` |
 | Before implementation | Tests from the interface | `blind-tests` |
 | Repeated failure | Second diagnosis | `second-diagnosis` |
-| Disjoint work | File changes for review | `hands` |
+| Work outside the plan's slices | File changes for review | `hands` |
 | Bug hunt | Defects in the diff | `bug-hunt` |
 | Public research | Sources to verify | `deep-dive` |
 | AFK direction check | Blockers and next steps | `companion` |
 | End of deep work | Avoidable costs | `look-back` |
 
-For `hands`, Orchestra writes Claude's proposed contents only into a separate job folder. It accepts UTF-8 files with LF endings and a final newline. An update that ends with a blank line is refused. Orchestra returns a patch for the main agent to check, apply and test. Claude has no direct write access to your checkout. The ordinary Codex review requirements still apply. A Claude answer cannot approve a change.
+For `hands`, Orchestra writes Claude's proposed contents only into a separate job folder. It accepts UTF-8 files with LF endings and a final newline. An update that ends with a blank line is refused. Orchestra returns a patch for the main agent to check, apply and test. Claude has no direct write access to your checkout. Orchestra refuses a Claude task that names a plan slice: only a `finisher` can complete one. The ordinary Codex review requirements still apply. A Claude answer cannot approve a change.
 
 #### Codex workers
 
