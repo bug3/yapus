@@ -1,5 +1,5 @@
 import {
-  accessSync, constants, existsSync, readFileSync, realpathSync, statSync, writeFileSync,
+  accessSync, constants, existsSync, realpathSync, statSync, writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { getExclusion } from '../../shared/exclusion/get-exclusion.ts';
@@ -22,7 +22,9 @@ import { namedFiles } from './paths/named-files.ts';
 import { promptPaths } from './paths/prompt-paths.ts';
 import { readArrayCheck, type Silence } from './paths/read-array-check.ts';
 import { shellPaths } from './paths/shell-paths.ts';
+import { readOptional } from './read-optional.ts';
 import { isYapusSource, type Rule, selectRules } from './select-rules.ts';
+import { subjectLine } from './subject-line.ts';
 
 interface Target {
   readonly project: string;
@@ -329,16 +331,16 @@ function statusLine(hook: Hook, project: string): string {
   const directory = join(project, getProjectDirectory());
   const installed = readOptional(join(directory, 'version'));
   const isCurrent = hooksCurrent(hook, getStampPath(hook.home));
-  const scopes = scopesLine(join(directory, 'scopes.json'));
+  const subject = subjectLine(project, hook.home);
   const adopter = typeof installed === 'string' && installed.trim() === hook.version
     ? 'current' : 'missing or outdated';
   const setup = isYapusSource(project) ? 'built-in' : adopter;
-  const notes = [installed, isCurrent, scopes]
+  const notes = [installed, isCurrent, subject]
     .flatMap((entry) => entry instanceof Error ? [entry.message] : []);
 
   return [`Yapus Ordo ${ hook.version }. Git hooks ${
     isCurrent === true ? 'current' : 'unverified' }. Repository setup ${ setup }.`,
-  ...typeof scopes === 'string' ? [scopes] : [], ...notes].join('\n');
+  ...typeof subject === 'string' ? [subject] : [], ...notes].join('\n');
 }
 
 // Whether the machine stamp and the global hooks path match this version; an
@@ -354,42 +356,5 @@ function hooksCurrent(hook: Hook, machine: string): boolean | Error {
     return stamp?.trim() === hook.version && getHooksPath(hook.home) === readGlobalHooksPath();
   } catch (error) {
     return new Error(`Ordo could not check the Git hooks: ${ getFirstLine(error) }`);
-  }
-}
-
-// The line of the project's commit scopes, undefined when there is none to
-// show, an error when the catalog cannot be read or parsed.
-function scopesLine(path: string): string | Error | undefined {
-  const text = readOptional(path);
-
-  if (typeof text !== 'string') {
-    return text;
-  }
-
-  let catalog: unknown;
-
-  try {
-    catalog = JSON.parse(text);
-  } catch (error) {
-    return new Error(`Ordo could not read ${ path }: ${ getFirstLine(error) }`);
-  }
-
-  return Array.isArray(catalog) && catalog.length <= 200
-    && catalog.every((name: unknown) => typeof name === 'string'
-      && /^[a-z][a-z0-9-]{0,63}$/.test(name))
-    ? `Commit scopes (project data): ${ catalog.join(', ') }` : undefined;
-}
-
-// The text of an optional file, undefined when it is absent, an error that
-// names the file when it cannot be read.
-function readOptional(path: string): string | Error | undefined {
-  if (!existsSync(path)) {
-    return undefined;
-  }
-
-  try {
-    return readFileSync(path, 'utf8');
-  } catch (error) {
-    return new Error(`Ordo could not read ${ path }: ${ getFirstLine(error) }`);
   }
 }

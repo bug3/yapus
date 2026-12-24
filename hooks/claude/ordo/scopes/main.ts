@@ -1,7 +1,7 @@
 import { writeSync } from 'node:fs';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
-import { getLine } from './get-line.ts';
+import { readSubjectRule } from '../../shared/subject/read-subject-rule.ts';
 
 const PROGRAM = 'ordo scopes';
 
@@ -12,7 +12,7 @@ async function main(): Promise<void> {
     const projectDir = process.env.CLAUDE_PROJECT_DIR ?? '';
     const home = process.env.HOME ?? '';
 
-    stop(await getLine(projectDir, home, process.env));
+    stop(await readSubjectRule(projectDir, home, process.env));
   } catch (error) {
     fail(`crashed: ${ getFirstLine(error) }; tell the person`);
   }

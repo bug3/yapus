@@ -17,8 +17,9 @@ export type Context =
   | { readonly kind: 'failure'; readonly detail: string };
 
 // The SubagentStart output that gives a subagent the return contract at
-// path, with the return cap filled in, or why it cannot.
-export function getContext(path: string): Context {
+// path, with the return cap filled in and the rules added as lines of its
+// list, or why it cannot.
+export function getContext(path: string, rules: readonly string[] = []): Context {
   let contract: string;
 
   try {
@@ -31,7 +32,8 @@ export function getContext(path: string): Context {
     return { kind: 'failure', detail: `${ path } does not hold ${ CAP_PLACEHOLDER } once` };
   }
 
-  const additionalContext = contract.replace(CAP_PLACEHOLDER, String(RETURN_CAP_CHARACTERS));
+  const additionalContext = contract.replace(CAP_PLACEHOLDER, String(RETURN_CAP_CHARACTERS))
+    + rules.map((rule) => `- ${ rule }\n`).join('');
   const hookSpecificOutput = { hookEventName: 'SubagentStart', additionalContext };
 
   return { kind: 'output', json: JSON.stringify({ hookSpecificOutput }) };

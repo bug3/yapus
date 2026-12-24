@@ -10,6 +10,7 @@ import {
 import type { Invocation } from '../../../../hooks/codex/orchestra/register.ts';
 import { sources } from '../../../../hooks/codex/orchestra/roles/sources.ts';
 import { SOURCE } from '../../../../hooks/codex/package/resolve-plugins.ts';
+import { writeRecord } from '../../../../hooks/shared/files/write-record.ts';
 import { runGit } from '../../../helpers/run-git.ts';
 import { type Lab, makeLab } from '../../fixtures/make-lab.ts';
 
@@ -47,6 +48,41 @@ test('briefs a builder in its folder to commit in place of committing nothing', 
   assert.match(task.instructions, /Write the smallest patch that meets the criteria/);
   assert.match(task.instructions, /put QUESTIONS alone on the first line instead, /);
   assert.doesNotMatch(task.instructions, /Runs the oracle/);
+});
+
+test('gives a builder that commits in its folder the rule of the commit subject', (t) => {
+  const lab = makeLab(t);
+  const catalog = join(lab.cwd, '.claude/yapus/ordo/scopes.json');
+  const stamp = { format: 1, epoch: 'started', turn: 'new', initial: lab.cwd };
+  const start = request(lab, {
+    role: 'builder', paths: ['src/words.ts'], criteria: 'Return initials',
+  });
+
+  mkdirSync(dirname(catalog), { recursive: true });
+  writeFileSync(catalog, '["words"]');
+  assert.doesNotMatch(prepareTask(start).writing?.instructions ?? '', /Commit subject:/);
+  writeRecord(join(lab.root, 'orchestra/active.json'), stamp);
+  writeRecord(join(lab.root, 'ordo/active.json'), stamp);
+  const task = prepareTask(start);
+
+  assert.match(task.writing?.instructions ?? '', /^Commit subject: .* Scopes: words; a new /m);
+  assert.doesNotMatch(task.instructions, /Commit subject:/);
+});
+
+test('gives a plan-writer the rule of the commit subject', (t) => {
+  const lab = makeLab(t);
+  const catalog = join(lab.cwd, '.claude/yapus/ordo/scopes.json');
+  const stamp = { format: 1, epoch: 'started', turn: 'new', initial: lab.cwd };
+
+  mkdirSync(dirname(catalog), { recursive: true });
+  writeFileSync(catalog, '["words"]');
+  writeRecord(join(lab.root, 'orchestra/active.json'), stamp);
+  writeRecord(join(lab.root, 'ordo/active.json'), stamp);
+  const task = prepareTask(request(lab, {
+    role: 'plan-writer', paths: [PLAN], criteria: 'Plan the initials function',
+  }));
+
+  assert.match(task.instructions, /^Commit subject: .* Scopes: words; a new /m);
 });
 
 test('briefs a finisher in its folder to commit the slice once its oracle passes', (t) => {

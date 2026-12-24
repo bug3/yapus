@@ -45,6 +45,14 @@ test('names the catalog of an unknown verb', () => {
   ]);
 });
 
+test('names the catalog alone when a word of it is too long to list', () => {
+  const scopes = { path: 'c/scopes.json', words: ['a'.repeat(65), 'hooks'] };
+
+  assert.deepEqual(getSubjectViolations('feat(lint): add a check', { ...CATALOGS, scopes }), [
+    'scope "lint" is not in c/scopes.json; use a listed one',
+  ]);
+});
+
 test('names every unknown part at once', () => {
   assert.deepEqual(getSubjectViolations('fix(lint-2): drop a check', CATALOGS), [
     'type "fix" is not listed; use one of: feat (c/types.json)',

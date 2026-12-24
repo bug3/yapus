@@ -1,4 +1,5 @@
 import type { Catalog } from '../read-catalog.ts';
+import { canListWords } from './can-list-words.ts';
 import { readSubjectParts } from './read-subject-parts.ts';
 
 // git's autosquash prefixes, which may stack.
@@ -15,7 +16,9 @@ const GENERATED_SUBJECTS = new RegExp(
     '^Squashed commit of the following:$',
   ].join('|'),
 );
-const MAX_LENGTH = 72;
+
+export const MAX_LENGTH = 72;
+
 const CHARACTERS = new Intl.Segmenter();
 
 export interface Catalogs {
@@ -86,7 +89,11 @@ function getUnknownWordViolations(
   word: string,
   { path, words }: Catalog,
 ): string[] {
-  return words.includes(word)
-    ? []
-    : [`${ partName } "${ word }" is not listed; use one of: ${ words.join(', ') } (${ path })`];
+  if (words.includes(word)) {
+    return [];
+  }
+
+  return canListWords(words)
+    ? [`${ partName } "${ word }" is not listed; use one of: ${ words.join(', ') } (${ path })`]
+    : [`${ partName } "${ word }" is not in ${ path }; use a listed one`];
 }

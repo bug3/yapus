@@ -58,7 +58,8 @@ const isRoot = process.getuid?.() === 0;
 
 const CONTRACT_PROGRAM = 'claude/orchestra/contract';
 // The SubagentStart command: run.sh, whose shell step prints the contract as
-// the program renders it, so a subagent start runs no Node.
+// the program renders it, so that the start of an agent that words no commit
+// subject runs no Node.
 const CONTRACT_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/runtime/run.sh" claude/orchestra/contract';
 const SUBAGENT_START = JSON.stringify({
   session_id: 's1',
@@ -625,6 +626,34 @@ test('answers a subagent start as the contract program without its shell step', 
   assert.match(alone.stdout, /"hookEventName":"SubagentStart".*within 12000 characters/);
 });
 
+// An agent that words commit subjects gets the program's answer, which adds
+// the subject's rule in a project whose commits are judged.
+test('answers a finisher start as the contract program, with the subject rule', (t) => {
+  const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const start = {
+    payload: SUBAGENT_START.replace('orchestra:reader', 'orchestra:finisher'),
+    env: { CLAUDE_PROJECT_DIR: ROOT, HOME: makeTempDir(t) },
+  };
+  const answer = runSubagentStart(t, { ...start, root: withStep });
+  const alone = runSubagentStart(t, { ...start, root: withoutStep });
+
+  assert.deepEqual(answer, alone);
+  assert.equal(alone.status, 0);
+  assert.match(alone.stdout, /within 12000 characters.*\\n- Commit subject: type\(scope\): verb /);
+});
+
+test('gives a finisher the contract alone with no node on PATH', (t) => {
+  const { withStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
+  const answer = runSubagentStart(t, {
+    root: withStep,
+    payload: SUBAGENT_START.replace('orchestra:reader', 'orchestra:finisher'),
+    env: { PATH: makeNoNodePath(t) },
+  });
+
+  assert.deepEqual([answer.status, answer.stdout], [0, `${ renderContract() }\n`]);
+  assert.match(answer.stderr, /^yapus run\.sh: node not found; install Node /);
+});
+
 // The step holds the one copy of the contract as the program renders it, and
 // prints it alone: a stand-in of the program never runs.
 test('prints the contract as the program renders it in the shell step alone', (t) => {
@@ -641,8 +670,7 @@ test('prints the contract as the program renders it in the shell step alone', (t
 // A payload past a pipe buffer is read whole before the answer: with all but
 // its last byte written, the step has printed nothing, and once the last byte
 // is written and stdin closed, writing it has not failed and the answer is
-// the program's answer to a small start. The program reads no stdin, so a
-// write that large fails against it.
+// the program's answer to a small start.
 test('reads a subagent start larger than a pipe buffer before it answers', async (t) => {
   const payload = JSON.stringify({ hook_event_name: 'SubagentStart', pad: LARGE_CONTENT });
   const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
@@ -685,7 +713,7 @@ function makeNoNodePath(t: TestContext): string {
 
 // Under an exported errexit a failed read would end run.sh before the print,
 // so the step goes on past a cat that fails on a closed stdin and past no cat
-// on PATH, and answers as the program, which reads no stdin.
+// on PATH, and answers as the program, which needs none for a reader's start.
 test('answers a start as the contract program with errexit exported and stdin closed', (t) => {
   const { withStep, withoutStep } = makeStepRuntime(t, CONTRACT_PROGRAM);
   const start = { env: { SHELLOPTS: 'errexit' }, stdin: 'closed' } as const;

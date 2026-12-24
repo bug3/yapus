@@ -18,6 +18,16 @@ test('outputs the contract as SubagentStart context with the cap filled in', (t)
   });
 });
 
+test('adds each rule as a line of the contract\'s list', (t) => {
+  const path = makeContract(t, '- within {return-cap} characters\n');
+
+  assert.deepEqual(getContext(path, ['one', 'two']), {
+    kind: 'output',
+    json: '{"hookSpecificOutput":{"hookEventName":"SubagentStart",'
+      + '"additionalContext":"- within 12000 characters\\n- one\\n- two\\n"}}',
+  });
+});
+
 test('fails on a contract that is not on disk', (t) => {
   const context = getContext(join(makeTempDir(t), 'gone.md'));
 
