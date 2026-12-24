@@ -74,4 +74,4 @@ From the next session on, the orchestration rules open every session, and orches
 
 In every repository on the machine, git refuses a commit whose subject is not `type(scope): verb ...`.
 
-At the start of a session in a set-up repository, ordo lists the repository's commit scopes.
+At the start of a session, ordo gives the agent the rule of the commit subject with the types, the verbs and the repository's scopes, so that its first commit can pass.

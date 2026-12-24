@@ -27,7 +27,7 @@ test('refuses a commit whose verb is not in the catalog', (t) => {
   });
 
   assert.equal(commitRun.status, 1);
-  assert.match(commitRun.stderr, /^yapus subject: verb "fixed" is not in \S+verbs\.json; /m);
+  assert.match(commitRun.stderr, /^yapus subject: verb "fixed" is not listed; use one of: accept, .*verbs\.json\)$/m);
 });
 
 test('lets a commit through whose subject keeps the rule', (t) => {

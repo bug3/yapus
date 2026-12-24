@@ -141,6 +141,29 @@ test('checks the changes of the worktree an opaque shell command ran in', (t) =>
   assert.ok(inside('PostToolUse', 'Bash', 'node edit.js').includes(RULE));
 });
 
+test('gives the rule of the commit subject at a start in a project with scopes', (t) => {
+  const lab = makeLab(t);
+  const emit = session(t, lab);
+  const catalog = join(lab.cwd, '.claude/yapus/ordo/scopes.json');
+
+  assert.doesNotMatch(emit('SessionStart'), /Commit subject:/);
+  mkdirSync(dirname(catalog), { recursive: true });
+  writeFileSync(catalog, '["words"]');
+  assert.match(emit('SessionStart'), /Commit subject: .* Verbs: accept, .* Scopes: words; a new /);
+});
+
+test('names a scope catalog out of order at a start, which stops every commit', (t) => {
+  const lab = makeLab(t);
+  const emit = session(t, lab);
+  const catalog = join(lab.cwd, '.claude/yapus/ordo/scopes.json');
+
+  mkdirSync(dirname(catalog), { recursive: true });
+  writeFileSync(catalog, '["docs", "3d"]');
+  assert.ok(emit('SessionStart').includes(`${ catalog } is not a sorted array`));
+  writeFileSync(catalog, '["3d", "docs"]');
+  assert.match(emit('SessionStart'), /Commit subject: .* Scopes: 3d, docs; a new /);
+});
+
 test('keeps the start rules when the commit scope catalog is not JSON', (t) => {
   const lab = makeLab(t);
   const emit = session(t, lab);
@@ -151,7 +174,7 @@ test('keeps the start rules when the commit scope catalog is not JSON', (t) => {
   const start = emit('SessionStart');
 
   assert.match(start, /P-1\./);
-  assert.ok(start.includes(`could not read ${ catalog }`));
+  assert.ok(start.includes(`${ catalog } is not JSON; blocked until the catalog is fixed`));
 });
 
 test('keeps the start rules when the machine stamp cannot be read', (t) => {

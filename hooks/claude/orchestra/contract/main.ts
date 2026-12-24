@@ -1,13 +1,21 @@
 import { writeSync } from 'node:fs';
+import { text } from 'node:stream/consumers';
 import { formatMessage } from '../../../shared/format-message.ts';
 import { getFirstLine } from '../../../shared/get-first-line.ts';
+import { getWithinLimit } from '../../../shared/get-within-limit.ts';
 import { type Context, CONTRACT_PATH, getContext } from './get-context.ts';
+import { readRules } from './read-rules.ts';
 
 const PROGRAM = 'orchestra contract';
+const LIMIT_SECONDS = 5;
 
-function main(): void {
+async function main(): Promise<void> {
   try {
-    stop(getContext(CONTRACT_PATH));
+    const { CLAUDE_PROJECT_DIR: projectDir = '', HOME: home = '' } = process.env;
+    const stdinText = await getWithinLimit(text(process.stdin), LIMIT_SECONDS) ?? '';
+    const rules = await readRules(stdinText, { projectDir, home, env: process.env });
+
+    stop(getContext(CONTRACT_PATH, rules));
   } catch (error) {
     stop({ kind: 'failure', detail: `crashed: ${ getFirstLine(error) }; tell the person` });
   }
@@ -32,4 +40,4 @@ function write(context: Context): 0 | 2 {
   }
 }
 
-main();
+await main();

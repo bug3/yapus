@@ -13,7 +13,7 @@ At the start of every session, ordo reports when it is not installed on the mach
 
 During a session, ordo refuses a Write or Edit that puts a Unicode dash other than the ASCII hyphen into a Markdown file, except into a deep-dive research file, `.yapus/plans/<YYYY-MM>/<topic>/research/<digest>.md` in the session's project, whose dashes come from the sources it quotes.
 
-`/ordo:exclude` turns ordo off in the session's project and its worktrees: it adds the repository's root to `~/.yapus/ordo/excluded.json` and a `claudeMdExcludes` entry for the ordo standards to the project's `.claude/settings.local.json`. There the git hooks check no subject or branch and add no trailer, the repository's own hooks still run, the dashes check and the scopes line are off, and orchestra judges no `gh pr create` or `gh issue create` form. `/ordo:include` takes both out.
+`/ordo:exclude` turns ordo off in the session's project and its worktrees: it adds the repository's root to `~/.yapus/ordo/excluded.json` and a `claudeMdExcludes` entry for the ordo standards to the project's `.claude/settings.local.json`. There the git hooks check no subject or branch and add no trailer, the repository's own hooks still run, the dashes check and the line with the commit subject's rule are off, and orchestra judges no `gh pr create` or `gh issue create` form. `/ordo:include` takes both out.
 
 ### Standards
 
@@ -40,6 +40,8 @@ During a session, ordo refuses a Write or Edit that puts a Unicode dash other th
 ### Git Hooks
 
 The commit hook refuses a subject that is not `type(scope): verb ...` with each word listed in a catalog, or that is longer than 72 characters. The type and verb catalogs ship with the hooks (`hooks/shared/catalogs/`); the scopes come from the repository's `.claude/yapus/ordo/scopes.json`, and a repository without one accepts any scope of the form. A `!` before the colon marks a breaking change.
+
+At the start of a session, ordo gives the main agent this rule in one line, with the listed words and a bound of 9 words after the colon. orchestra gives the same line to a `finisher` and a `plan-writer`. A project without a scope catalog gets the line once the hooks are installed on the machine.
 
 Two subjects from this repository's history that pass:
 

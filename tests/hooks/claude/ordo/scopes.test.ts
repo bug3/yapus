@@ -12,23 +12,55 @@ const RUN = join(import.meta.dirname, '..', '..', '..', '..', 'hooks', 'run.sh')
 const SUBPROCESS_TIMEOUT_MS = 20000;
 // Sorts before any temporary directory, so a list that ends with it is unsorted.
 const INVALID_ORDER_ROOT = '/a/one';
+const RULE = 'Commit subject: type(scope): verb ..., at most 72 characters in all; keep it to 9 '
+  + 'words after the colon. Types: chore, docs, feat, fix, refactor, revert, test. Verbs: accept, '
+  + 'add, be, cover, drop, exempt, find, fold, ignore, isolate, judge, keep, list, move, narrow, '
+  + 'read, register, remove, rename, run, split, stop, update, write.';
+const NEW_SCOPE = 'a new scope enters .claude/yapus/ordo/scopes.json in the commit that first '
+  + 'uses it.';
 
-test('shows the scopes of the project catalog as one line', (t) => {
+test('shows the subject rule with the scopes of the project catalog as one line', (t) => {
   const project = makeProject(t, '["api", "cli", "docs"]');
   const { status, stdout } = runScopes(t, project);
 
   assert.equal(status, 0);
   assert.equal(
     getContext(stdout),
-    'Commit scopes of this repository (.claude/yapus/ordo/scopes.json): api, cli, docs;'
-      + ' a new scope enters that file in the commit that first uses it.',
+    `${ RULE } Scopes: api, cli, docs; ${ NEW_SCOPE }`,
   );
 });
 
-test('stays silent when the project has no scope catalog', (t) => {
+test('stays silent without a scope catalog while the hooks are not installed', (t) => {
   const { status, stdout } = runScopes(t, makeTempDir(t));
 
   assert.deepEqual([status, stdout], [0, '']);
+});
+
+test('stays silent without a scope catalog when HOME is unset', (t) => {
+  const { status, stdout } = runScopes(t, makeTempDir(t), { home: '' });
+
+  assert.deepEqual([status, stdout], [0, '']);
+});
+
+test('shows the rule with any scope once the hooks are installed', (t) => {
+  const { status, stdout } = runScopes(t, makeTempDir(t), { home: makeInstalledHome(t) });
+
+  assert.equal(status, 0);
+  assert.equal(getContext(stdout), `${ RULE } Scopes: any lowercase word.`);
+});
+
+test('shows the scopes that yapus keeps beside its hooks', (t) => {
+  const project = makeTempDir(t);
+  const catalogs = join(project, 'hooks', 'shared', 'catalogs');
+
+  mkdirSync(catalogs, { recursive: true });
+  writeFileSync(join(catalogs, 'scopes.json'), '["agents", "bash"]');
+
+  assert.equal(
+    getContext(runScopes(t, project).stdout),
+    `${ RULE } Scopes: agents, bash; a new scope enters hooks/shared/catalogs/scopes.json in the `
+      + 'commit that first uses it.',
+  );
 });
 
 test('shows the violation when the catalog is not sorted', (t) => {
@@ -62,8 +94,7 @@ test('shows only the ordo catalog when the project also holds another', (t) => {
   assert.equal(status, 0);
   assert.equal(
     getContext(stdout),
-    'Commit scopes of this repository (.claude/yapus/ordo/scopes.json): api;'
-      + ' a new scope enters that file in the commit that first uses it.',
+    `${ RULE } Scopes: api; ${ NEW_SCOPE }`,
   );
 });
 
@@ -89,8 +120,7 @@ test('shows the scopes in a project off the exclusion list', (t) => {
   assert.equal(status, 0);
   assert.equal(
     getContext(stdout),
-    'Commit scopes of this repository (.claude/yapus/ordo/scopes.json): api;'
-      + ' a new scope enters that file in the commit that first uses it.',
+    `${ RULE } Scopes: api; ${ NEW_SCOPE }`,
   );
 });
 
@@ -105,10 +135,19 @@ test('shows the scopes when the exclusion list is invalid', (t) => {
   assert.equal(status, 0);
   assert.equal(
     getContext(stdout),
-    'Commit scopes of this repository (.claude/yapus/ordo/scopes.json): api;'
-      + ' a new scope enters that file in the commit that first uses it.',
+    `${ RULE } Scopes: api; ${ NEW_SCOPE }`,
   );
 });
+
+// A home with the stamp that /ordo:machine leaves.
+function makeInstalledHome(t: TestContext): string {
+  const home = makeTempDir(t);
+
+  mkdirSync(join(home, '.yapus', 'ordo'), { recursive: true });
+  writeFileSync(join(home, '.yapus', 'ordo', 'version'), '0.0.0\n');
+
+  return home;
+}
 
 // A project with the scope catalog at the place ordo reads.
 function makeProject(t: TestContext, catalogText: string): string {

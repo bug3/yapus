@@ -44,6 +44,8 @@
   "shared/store/layout/get-profile-key.ts",
   "shared/store/layout/harness-homes.ts",
   "shared/store/layout/machine-store.ts",
+  "shared/subject/can-list-words.ts",
   "shared/subject/get-subject-violations.ts",
+  "shared/subject/parse-catalog.ts",
   "shared/subject/read-subject-parts.ts"
 ]
