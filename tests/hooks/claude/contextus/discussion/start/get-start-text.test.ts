@@ -111,7 +111,7 @@ test('gives the agree line and the check line with the directory the session fil
   });
 });
 
-test('adds the hybrid lines once at the end of step 2 in hybrid mode', (t) => {
+test('adds the hybrid lines once before step 1 in hybrid mode', (t) => {
   const target = makeTarget(t);
   const lines = readFileSync(join(HOOKS, 'claude/shared/hybrid/places/discussion.md'), 'utf8');
 
@@ -120,7 +120,7 @@ test('adds the hybrid lines once at the end of step 2 in hybrid mode', (t) => {
 
   const procedure = fill(formatAgreeLine(target), RECORD_DIRECTORY);
 
-  assert.equal(getText(target), procedure.replace('\n3. ', () => ` ${ lines }3. `));
+  assert.equal(getText(target), procedure.replace('\n\n1. ', () => ` ${ lines }\n1. `));
 });
 
 test('gives the agree line without the typed ok in a session switched off', (t) => {

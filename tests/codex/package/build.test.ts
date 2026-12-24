@@ -170,6 +170,15 @@ test('blocks guard failures on both events and leaves Stop without onFailure', (
   });
 });
 
+test('ships the discussion skill with the reader first and its wait', () => {
+  const skill = readFileSync(join(MARKET, 'plugins/contextus/skills/discussion/SKILL.md'), 'utf8');
+
+  assert.ok(skill.includes('With hybrid on start Claude (use discussion-reader) first, with the '
+    + 'person’s words as typed and nothing of yours. Write your own points before you poll its '
+    + 'answer. Before your first question, or the ok when none comes first, wait for that answer '
+    + 'at most 60 seconds once your points are ready.'));
+});
+
 test('ships the afk skill with the hook and status guidance', () => {
   const skill = readFileSync(join(MARKET, 'plugins/autonomia/skills/afk/SKILL.md'), 'utf8');
 

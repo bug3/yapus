@@ -17,7 +17,11 @@ function contextSkills(): Skill[] {
     { name: 'discussion', program,
       description: 'Agree deep work with the person before research and planning.',
       guidance: 'Append YYYY-MM/topic, a topic in lowercase words joined by hyphens. '
-        + 'With hybrid on ask Claude (use discussion-reader) about ambiguous requirements. '
+        + 'With hybrid on start Claude (use discussion-reader) first, with the person’s words '
+        + 'as typed and nothing of yours. Write your own points before you poll its answer. '
+        + 'Before your first question, or the ok when none comes first, wait for that answer '
+        + 'at most 60 seconds once your points are ready. Poll again before the ok: a later '
+        + 'answer goes into the next points or the agreement. '
         + 'Only the person decides. '
         + 'Ask at most five unresolved questions at a time. '
         + 'Keep agreement.md under that plan with ## Work, ## Points and ## Ok. '
