@@ -104,6 +104,12 @@ interface Check {
   readonly label: string;
 }
 
+// Folds CRLF into LF but keeps a lone CR inside its line, so line numbers do
+// not move. The verifier still reads the source as it is.
+export function sourceLines(text: string): string[] {
+  return text.replaceAll('\r\n', '\n').split('\n');
+}
+
 export async function checkClaim(snapshot: Snapshot, check: Check, ask: Ask): Promise<Finding> {
   const { question, gatherer, claim, label } = check;
   const { path, line, endLine } = claim;
@@ -124,10 +130,7 @@ export async function checkClaim(snapshot: Snapshot, check: Check, ask: Ask): Pr
     return unavailable;
   }
 
-  // Only the comparison folds CRLF into LF: a lone CR stays inside its line, so
-  // line numbers do not move, and the verifier still reads the source as it is.
-  const lines = source.replaceAll('\r\n', '\n').split('\n');
-
+  const lines = sourceLines(source);
   const excerpt = lines.slice(line - 1, endLine).join('\n');
 
   if (endLine > lines.length || claim.excerpt.trim() === ''

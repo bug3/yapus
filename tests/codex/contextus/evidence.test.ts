@@ -190,6 +190,61 @@ test('a dive asks its gatherer for no more claims than a question keeps', () => 
   assert.match(INSTRUCTIONS.gather, /at most 8 claims/);
 });
 
+test('a dive tells its gatherer to cite the shown numbers and quote without them', () => {
+  assert.ok(INSTRUCTIONS.gather.includes('Each source line starts with its number and a tab. '
+    + 'Cite those numbers. Copy the excerpt as whole lines without the numbers.'));
+});
+
+test('a gatherer sees each source line under the number that its citation passes with',
+  async (t) => {
+    const { cwd } = makeLab(t);
+    const log = 'start\r\n10%\r20%\n\ndone\r\n';
+    const rates = '7\t"A\\B"\t12  \n\tTotal\t12';
+    const question = {
+      lane: 'repository', question: 'How did the build end, and what was the total?',
+      paths: ['build.log', 'rates.tsv', 'empty.txt'],
+    } as const;
+    const inputs = new Map<string, string>();
+
+    writeFileSync(join(cwd, 'build.log'), log);
+    writeFileSync(join(cwd, 'rates.tsv'), rates);
+    writeFileSync(join(cwd, 'empty.txt'), '');
+    const findings = await research(cwd, { id: 'lines', plan: PLAN, questions: [question] },
+      (stage) => {
+        inputs.set(stage.label, stage.input);
+        const replies = {
+          gather: { complete: true, claims: [
+            { claim: 'Ends done', path: 'build.log', line: 2, endLine: 4,
+              excerpt: '10%\r20%\n\ndone' },
+            { claim: 'Ends with a line break', path: 'build.log', line: 4, endLine: 5,
+              excerpt: 'done\n' },
+            { claim: 'Lists A', path: 'rates.tsv', line: 1, endLine: 2, excerpt: rates },
+            { claim: 'Totals 12', path: 'rates.tsv', line: 2, endLine: 2,
+              excerpt: '\tTotal\t12' },
+          ] },
+          verify: { evidence: 'Shown: build.log:4 done\nVerdict: supported' },
+          completeness: { followUps: [] },
+        };
+
+        return Promise.resolve({ thread: stage.label, reply: replies[stage.mode] });
+      });
+
+    assert.deepEqual(JSON.parse(inputs.get('gather-repo:Q1') ?? ''), {
+      question: 'How did the build end, and what was the total?',
+      sources: [
+        { path: 'build.log', lines: ['1\tstart', '2\t10%\r20%', '3\t', '4\tdone', '5\t'] },
+        { path: 'rates.tsv', lines: ['1\t7\t"A\\B"\t12  ', '2\t\tTotal\t12'] },
+        { path: 'empty.txt', lines: ['1\t'] },
+      ],
+    });
+    assert.deepEqual(findings.map((finding) => finding.outcome),
+      ['verified', 'verified', 'verified', 'verified']);
+    assert.deepEqual(JSON.parse(inputs.get('verify-repo:Q1.C1') ?? ''), {
+      claim: 'Ends done', path: 'build.log', line: 2, endLine: 4, source: log,
+      related: [{ path: 'rates.tsv', text: rates }, { path: 'empty.txt', text: '' }],
+    });
+  });
+
 test('a completed question cannot be reopened by a paraphrase or a changed source list', () => {
   const allowed = ['src/words.ts', 'other.ts'];
   const coverage = [
@@ -285,6 +340,35 @@ test('a CRLF source refuses an excerpt quoted one line off', async (t) => {
   const found = await checkClaim(sources(cwd, question.paths),
     { question, claim, label: 'check', gatherer: 'reader' },
     () => Promise.reject(new Error('must not verify a shifted excerpt')));
+
+  assert.equal(found.outcome, 'undecided');
+});
+
+test('an excerpt that keeps the shown line number is refused', async (t) => {
+  const { cwd } = makeLab(t);
+  const question = { ...QUESTION, paths: ['rates.tsv'] };
+  const claim = { ...CLAIM, path: 'rates.tsv', excerpt: '2\t8\tblue' };
+
+  writeFileSync(join(cwd, 'rates.tsv'), '7\tred\n8\tblue');
+  const found = await checkClaim(sources(cwd, question.paths),
+    { question, claim, label: 'check', gatherer: 'reader' },
+    () => Promise.reject(new Error('must not verify a copied line number')));
+
+  assert.equal(found.outcome, 'undecided');
+});
+
+test('an excerpt from another file of the question is refused', async (t) => {
+  const { cwd } = makeLab(t);
+  const question = { ...QUESTION, paths: ['defaults.ini', 'local.ini'] };
+  const claim = {
+    ...CLAIM, path: 'defaults.ini', line: 1, endLine: 1, excerpt: 'port=443',
+  };
+
+  writeFileSync(join(cwd, 'defaults.ini'), 'port=80');
+  writeFileSync(join(cwd, 'local.ini'), 'port=443');
+  const found = await checkClaim(sources(cwd, question.paths),
+    { question, claim, label: 'check', gatherer: 'reader' },
+    () => Promise.reject(new Error('must not verify a line of another file')));
 
   assert.equal(found.outcome, 'undecided');
 });
