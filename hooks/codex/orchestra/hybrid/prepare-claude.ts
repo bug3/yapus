@@ -67,6 +67,9 @@ export function prepareClaude(request: Invocation): Task {
     throw new Error('Leave the slice out of a Claude task. A plan slice goes to a finisher');
   }
 
+  // Before a file is read, so the refusal names every one of them, a binary key store included.
+  refusePrivate(Array.isArray(args.paths) ? args.paths : []);
+
   const change = material(request, use);
 
   if (change.paths.length > 0) {
@@ -81,16 +84,20 @@ export function prepareClaude(request: Invocation): Task {
     }
   }
 
-  const held = change.paths.filter((path) =>
-    isPrivatePath(path) || PRIVATE_FOLDER.test(path) || PRIVATE_FILE.test(path));
-
-  if (held.length > 0) {
-    throw new Error(`Do not send private state or credential files to Claude: ${
-      held.join(', ') }`);
-  }
+  refusePrivate(change.paths);
 
   const input = JSON.stringify({ use, task: uses[use], criteria,
     ...change.text === '' ? {} : { sources: change.text } });
 
   return { use, change, input, ...'files' in change ? { files: change.files } : {} };
+}
+
+function refusePrivate(paths: readonly unknown[]): void {
+  const held = paths.filter((path) => typeof path === 'string'
+    && (isPrivatePath(path) || PRIVATE_FOLDER.test(path) || PRIVATE_FILE.test(path)));
+
+  if (held.length > 0) {
+    throw new Error(`Do not send private state or credential files to Claude: ${
+      held.join(', ') }`);
+  }
 }

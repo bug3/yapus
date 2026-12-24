@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { answerDoor } from '../../../hooks/codex/autonomia/afk/door/answer-door.ts';
@@ -92,6 +92,9 @@ test('a hunt gets the actual diff and cannot issue a Codex approval', async (t) 
   runGit(['add', 'src/words.ts'], lab.cwd);
   assert.equal((await lab.result(job)).state, 'completed');
   writeFileSync(join(lab.cwd, 'src/words.ts'), 'another change');
+  assert.partialDeepStrictEqual(await lab.result(job), { state: 'stale', text: 'APPROVE' });
+  // Git can read no diff here any more.
+  rmSync(join(lab.cwd, '.git/HEAD'));
   assert.partialDeepStrictEqual(await lab.result(job), { state: 'stale', text: 'APPROVE' });
 });
 

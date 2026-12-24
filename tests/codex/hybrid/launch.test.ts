@@ -46,14 +46,16 @@ test('refuses unknown uses, private paths, links and project files in web work',
 
 test('names each credential file a Claude task would send and starts nothing', async (t) => {
   const lab = fixture(t);
-  const held = ['deploy/id_ecdsa', '.git-credentials', '.pypirc', '.pgpass', '.docker/config.json',
-    '.kube/config', 'config/credentials.yml', 'release.jks', '.claude/settings.local.json',
-    '.claude/skills/deploy/.credentials.json', '.claude/skills/deploy/token.txt'];
+  const held = ['.env', 'deploy/id_ecdsa', '.git-credentials', '.pypirc', '.pgpass',
+    '.docker/config.json', '.kube/config', 'config/credentials.yml', 'release.jks',
+    '.claude/settings.local.json', '.claude/skills/deploy/.credentials.json',
+    '.claude/skills/deploy/token.txt'];
 
   lab.enable();
   held.map((path) => join(lab.cwd, path)).forEach((path) => {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, 'secret\n');
+    // A key store is binary.
+    writeFileSync(path, 'secret\0\n');
   });
   await assert.rejects(lab.start('blind-design', { paths: [SOURCE, ...held] }), {
     message: `Do not send private state or credential files to Claude: ${ held.join(', ') }`,
@@ -201,7 +203,8 @@ test('hands reads its JSON out of a code fence and the sentences around it', asy
   const lab = fixture(t);
 
   lab.enable();
-  lab.answer(`The change is below.\n\n\`\`\`json\n${ BUILD }\n\`\`\`\n\nRun the tests after it.`);
+  lab.answer(['I changed `import { words }` and `{ "a": 1 }`.', '```json', BUILD, '```',
+    'Callers now pass `{ id }`.'].join('\n\n'));
   const answer = await lab.result(await lab.start('hands', PATHS));
 
   assert.equal(answer.verdict, 'PROPOSAL', String(answer.text));

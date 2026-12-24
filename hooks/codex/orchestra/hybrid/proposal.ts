@@ -29,22 +29,54 @@ function lines(text: string, sign: string): string[] {
   return text === '' ? [] : text.slice(0, -1).split('\n').map((line) => sign + line);
 }
 
-function readEdits(answer: string): readonly Edit[] {
-  // Claude can put the object in a code fence or a sentence around it.
-  const object = answer.slice(answer.indexOf('{'), answer.lastIndexOf('}') + 1);
-  let reply: unknown;
+// The object with the files. Claude can put it in a code fence or among sentences, and those
+// can hold braces of their own.
+function readFiles(answer: string): readonly unknown[] {
+  for (const { index } of answer.matchAll(/\{(?=\s*")/gu)) {
+    const reply = parse(cutObject(answer.slice(index)));
 
-  try {
-    reply = JSON.parse(object);
-  } catch {
-    throw new Error('Expected JSON with the files Claude changed');
+    if (isRecord(reply) && Array.isArray(reply.files)) {
+      return reply.files;
+    }
   }
 
-  if (!isRecord(reply) || !Array.isArray(reply.files) || reply.files.length === 0) {
+  throw new Error('Expected JSON with the files Claude changed');
+}
+
+// The text from its opening brace to the one that closes it, the braces inside a string aside.
+function cutObject(text: string): string {
+  let depth = 0;
+
+  for (const { 0: token, index } of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}]/gsu)) {
+    if (token === '{') {
+      depth++;
+    } else if (token === '}') {
+      depth--;
+    }
+
+    if (depth === 0) {
+      return text.slice(0, index + 1);
+    }
+  }
+
+  return '';
+}
+
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function readEdits(answer: string): readonly Edit[] {
+  const entries = readFiles(answer);
+
+  if (entries.length === 0) {
     throw new Error('Expected one entry per changed file from Claude');
   }
 
-  const entries: readonly unknown[] = reply.files;
   const seen = new Set<string>();
 
   return entries.map((entry, index) => {

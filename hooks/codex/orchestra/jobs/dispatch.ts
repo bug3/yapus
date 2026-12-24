@@ -48,7 +48,8 @@ const WRITING_PARENTS: readonly string[] = ['workspace-write', 'danger-full-acce
 const PREVIEW_NOTE = 'Do not apply this patch. Settle the questions, then start one job for the '
   + 'whole part.';
 // Claude's answer took a launch and stays readable once its sources change.
-const STALE_ANSWER = 'The sources changed since Claude read them. Check each point against them';
+const STALE_ANSWER = 'The sources changed since Claude read them, or cannot be read. Check each '
+  + 'point against them';
 const STALE_PATCH = 'The sources changed since Claude read them. Do not apply this patch. Start '
   + 'again if the change still matters';
 // Git's usual limit for a run, doubled for a check-ignore of many paths.
@@ -142,10 +143,15 @@ export async function dispatch(
   };
 }
 
-// Whether the files or the diff a Claude answer rests on are as Claude read them.
+// Whether the files or the diff a Claude answer rests on are as Claude read them. A diff that
+// cannot be read shows nothing, and the answer comes back with the warning.
 function isCurrentAnswer(request: Invocation, job: Job): boolean {
   if (job.use === 'bug-hunt') {
-    return isCurrent(request, job);
+    try {
+      return isCurrent(request, job);
+    } catch {
+      return false;
+    }
   }
 
   return job.paths === undefined || job.paths.length === 0
