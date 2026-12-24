@@ -1,5 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { Fields } from '../../../shared/files/read-record.ts';
 import { isRecord } from '../../../shared/is-record.ts';
 import { validPath } from '../../session/valid-path.ts';
 import type { Snapshot } from '../roles/sources.ts';
@@ -30,12 +31,20 @@ function lines(text: string, sign: string): string[] {
 }
 
 // The object with the files. Claude can put it in a code fence or among sentences, and those
-// can hold braces of their own.
-function readFiles(answer: string): readonly unknown[] {
-  for (const { index } of answer.matchAll(/\{(?=\s*")/gu)) {
-    const reply = parse(cutObject(answer.slice(index)));
+// can hold braces, or a `files` list of their own, such as the one of a package.json.
+function readFiles(answer: string): readonly Fields[] {
+  for (const { index } of answer.matchAll(/\{\s*"files"\s*:/gu)) {
+    const object = cutObject(answer.slice(index));
 
-    if (isRecord(reply) && Array.isArray(reply.files)) {
+    // An object that never closes was cut off, and so is every one that opens inside it.
+    if (object === '') {
+      break;
+    }
+
+    const reply = parse(object);
+
+    if (isRecord(reply) && Array.isArray(reply.files) && reply.files.length > 0
+      && reply.files.every(isRecord)) {
       return reply.files;
     }
   }
@@ -43,11 +52,12 @@ function readFiles(answer: string): readonly unknown[] {
   throw new Error('Expected JSON with the files Claude changed');
 }
 
-// The text from its opening brace to the one that closes it, the braces inside a string aside.
+// The text from its opening brace to the one that closes it, or none when nothing does. A brace
+// inside a string closes nothing, and a string that never ends takes the rest of the text.
 function cutObject(text: string): string {
   let depth = 0;
 
-  for (const { 0: token, index } of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}]/gsu)) {
+  for (const { 0: token, index } of text.matchAll(/"(?:[^"\\]|\\.)*(?:"|$)|[{}]/gsu)) {
     if (token === '{') {
       depth++;
     } else if (token === '}') {
@@ -71,16 +81,10 @@ function parse(text: string): unknown {
 }
 
 function readEdits(answer: string): readonly Edit[] {
-  const entries = readFiles(answer);
-
-  if (entries.length === 0) {
-    throw new Error('Expected one entry per changed file from Claude');
-  }
-
   const seen = new Set<string>();
 
-  return entries.map((entry, index) => {
-    if (!isRecord(entry) || typeof entry.path !== 'string') {
+  return readFiles(answer).map((entry, index) => {
+    if (typeof entry.path !== 'string') {
       throw new Error(`Claude file entry ${ String(index + 1) } needs a path`);
     }
 

@@ -77,8 +77,9 @@ test('a hunt whose diff holds a credential file starts nothing', async (t) => {
 
   lab.enable();
   writeFileSync(join(lab.cwd, '.pypirc'), 'secret\n');
-  runGit(['add', '.pypirc'], lab.cwd);
-  await assert.rejects(lab.start('bug-hunt'), /to Claude: \.pypirc$/);
+  writeFileSync(join(lab.cwd, 'release.jks'), 'secret\0\n');
+  runGit(['add', '.pypirc', 'release.jks'], lab.cwd);
+  await assert.rejects(lab.start('bug-hunt'), /to Claude: \.pypirc, release\.jks$/);
   assert.equal(existsSync(lab.log), false);
 });
 
@@ -210,6 +211,19 @@ test('hands reads its JSON out of a code fence and the sentences around it', asy
   assert.equal(answer.verdict, 'PROPOSAL', String(answer.text));
   assert.match(String(answer.text), /\n\+export const words = \[\];\n/);
   assert.doesNotMatch(lab.calls().join(''), /Give evidence/);
+});
+
+test('hands reads file texts with braces and quotes, past another files list', async (t) => {
+  const lab = fixture(t);
+  const text = 'const words = "}{\\"";\n}\n';
+
+  lab.enable();
+  lab.answer(['I added `{ "files": ["dist"] }` and `{"files": []}` to package.json.',
+    JSON.stringify({ files: [{ path: SOURCE, text }] })].join('\n'));
+  const answer = await lab.result(await lab.start('hands', PATHS));
+
+  assert.equal(answer.verdict, 'PROPOSAL', String(answer.text));
+  assert.equal(readFileSync(join(field(answer, 'proposalFolder'), SOURCE), 'utf8'), text);
 });
 
 test('hands without a JSON object is refused', async (t) => {

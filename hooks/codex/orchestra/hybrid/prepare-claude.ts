@@ -1,13 +1,13 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { field, readRecord } from '../../../shared/files/read-record.ts';
+import { type Fields, field, readRecord } from '../../../shared/files/read-record.ts';
 import { hashText } from '../../../shared/files/hash-text.ts';
 import { projectIdentity } from '../../../shared/history/project-identity.ts';
 import { codexStateRoot } from '../../../shared/store/layout/machine-store.ts';
 import { readSessionRun } from '../../autonomia/afk/read-session-run.ts';
 import { hasPublicQuestion } from '../../contextus/research/dive-store.ts';
 import { isPrivatePath } from '../review/is-private-path.ts';
-import { readChange, type Change } from '../review/read-change.ts';
+import { type Change, changedPaths, readChange } from '../review/read-change.ts';
 import type { Invocation } from '../register.ts';
 import { sources, type Snapshot } from '../roles/sources.ts';
 import { isUse, type Use, uses } from './uses.ts';
@@ -23,6 +23,10 @@ interface Task {
   readonly input: string;
   readonly change: Change;
   readonly files?: Snapshot['files'];
+}
+
+function baseOf({ base }: Fields): string | undefined {
+  return typeof base === 'string' ? base : undefined;
 }
 
 function material(request: Invocation, use: Use): Change | Snapshot {
@@ -41,7 +45,7 @@ function material(request: Invocation, use: Use): Change | Snapshot {
       throw new Error('Claude bug-hunt reads the whole diff. Omit paths');
     }
 
-    return readChange(initial, env, typeof args.base === 'string' ? args.base : undefined);
+    return readChange(initial, env, baseOf(args));
   } else if (args.paths !== undefined || use === 'hands') {
     return sources(projectIdentity(initial, env).directory, args.paths, use === 'hands');
   }
@@ -67,8 +71,12 @@ export function prepareClaude(request: Invocation): Task {
     throw new Error('Leave the slice out of a Claude task. A plan slice goes to a finisher');
   }
 
-  // Before a file is read, so the refusal names every one of them, a binary key store included.
-  refusePrivate(Array.isArray(args.paths) ? args.paths : []);
+  // Before a file or the diff is read, so the refusal names every one of them, a binary key
+  // store included.
+  const named = use === 'bug-hunt' ? changedPaths(request.initial, request.env, baseOf(args))
+    : args.paths;
+
+  refusePrivate(Array.isArray(named) ? named : []);
 
   const change = material(request, use);
 
